@@ -279,6 +279,7 @@ Then (the second round):
   together, and the user pays one option (`costs.anyOf`). "Add another way to pay" starts a new option.
   - A monster's Tentacle is "its Multiattack pool, or the Action" (options 1 and 2).
 - **What it refills when used** (`restores`): pool and amount rows (Multiattack refills its attacks' pools).
+  An amount may be a formula with dice ("1d4 + 1"), rolled as the Action is used.
 - **Push or pull:**
   - a distance, "pulls toward the user instead", and "up to size";
   - on a save Action, "on a successful save instead", or "half as far on a successful save";

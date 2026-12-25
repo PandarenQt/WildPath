@@ -46,7 +46,8 @@ export const ROLL_OUTCOMES = Object.freeze({
     evasion: { on: "saves" },
     "none-on-success": { on: "saves" },
     "critical-on-hit": { on: ["attacked", ...ATTACK_DOMAINS] },
-    "no-advantage": { on: ["attacked"] }
+    "no-advantage": { on: ["attacked"] },
+    "no-disadvantage": { on: ATTACK_DOMAINS }
 });
 /** Statistics worked out while a creature is prepared, before the auras around it are read. */
 const prepared = (domain) => /^(resources|speed)(\.|$)/.test(domain);

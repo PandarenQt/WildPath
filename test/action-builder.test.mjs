@@ -538,7 +538,9 @@ test("a refill's amount is a number or a formula, and it can refuse a full pool"
   assert.equal(half.restores[0].refuseWhenFull, true);
   assert.deepEqual([definitionToBuilder(half).restores[0].amount, half.restores[0].amountExpression.type], ["level / 2", "divide"], "a division rounds down");
   assert.deepEqual(built(half, {restores: {0: {amount: "3", refuseWhenFull: false}}}).restores, [{resourceId: "embers", amount: 3}]);
-  assert.deepEqual(submit(refill, {restores: {0: {amount: "1d4"}}}).errors.map(error => [error.field, error.key]), [["restores.0.formula", "DiceNotAllowed"]]);
+  // Dice are rolled as it is used.
+  const rolled = built(refill, {restores: {0: {amount: "1d4 + 1"}}});
+  assert.deepEqual([rolled.restores[0].amountExpression.terms[0].type, definitionToBuilder(rolled).restores[0].amount, builderGaps(rolled)], ["dice", "1d4 + 1", []]);
 });
 
 test("a chosen number of charges is paid from its pool and scales damage and targets", async () => {

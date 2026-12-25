@@ -136,7 +136,10 @@ export default class WildPathActor extends Actor {
       foundry.utils.setProperty(changes, "system.resources.health.value", health.value);
       ui.notifications?.info(game.i18n.format("WILDPATH.NOTIFY.NoHealing", {name: this.name}));
     }
-    if ( !options?.wildpath?.notHealing && !undo ) await this.receiveHealing(changes, {hitDice: options?.wildpath?.hitDice === true});
+    if ( !options?.wildpath?.notHealing && !undo ) {
+      const spent = await this.receiveHealing(changes, {hitDice: options?.wildpath?.hitDice === true});
+      if ( spent ) foundry.utils.setProperty(options, "wildpath.healingSpent", {plan: spent, key: `healing:${foundry.utils.randomID()}`});
+    }
     // Nor gain Temporary Hit Points (`ResourceCap` on `temporaryHealth` at 0: a swarm).
     const gained = foundry.utils.getProperty(changes, "system.resources.health.temp");
     if ( Number.isFinite(gained) && (gained > (Number(health?.temp) || 0)) && (this.system.resourceCaps?.temporaryHealth === 0) && !undo ) {
@@ -163,6 +166,7 @@ export default class WildPathActor extends Actor {
    * `healing.received.hitDie` too (Chef's Replenishing Meal: 1d8 more).
    * shortcut: a dice Modifier's prompt holds the write until answered, a rolled-back heal keeps its pool spent, and before
    * its first turn in a combat it is not limited; upgrade when content needs them.
+   * Returns what the write spends as a resource mutation plan, for `pool.changed` once it has landed (_onUpdate).
    */
   async receiveHealing(changes, {hitDice=false}={}) {
     const health = this.system?.resources?.health;
@@ -180,8 +184,11 @@ export default class WildPathActor extends Actor {
     if ( healed === raised ) return;
     foundry.utils.setProperty(changes, "system.resources.health.value", healed);
     const spent = new Set(combat ? counted.map(modifier => modifier.metadata?.fromPool).filter(Boolean) : []);
-    if ( spent.size ) foundry.utils.setProperty(changes, "system.pools", pools.map(pool => (spent.has(pool.id)
+    if ( !spent.size ) return;
+    foundry.utils.setProperty(changes, "system.pools", pools.map(pool => (spent.has(pool.id)
       ? {...pool, value: Number(pool.value) - 1} : pool)));
+    return {ok: true, payments: pools.flatMap((pool, index) => (spent.has(pool.id) ? [{resourceId: pool.id,
+      path: `system.pools.${index}.value`, from: Number(pool.value), to: Number(pool.value) - 1, amount: 1}] : []))};
   }
 
   /** A received-healing dice Modifier's amount: its dice at their highest under healingMaximized (a bonus only), else rolled. */
@@ -203,6 +210,10 @@ export default class WildPathActor extends Actor {
   _onUpdate(changed, options, userId) {
     super._onUpdate(changed, options, userId);
     if ( options.wildpath?.healthChange ) floatHealthChange(this, options.wildpath.healthChange, options.wildpath.damageTypes);
+    // The pools a healing bonus spent with that write: their `pool.changed` Triggers, on the active GM alone.
+    const spent = options.wildpath?.healingSpent;
+    if ( spent ) void game.wildpath?.automation?.raisePoolChanges?.({actor: this, plans: [spent.plan], key: spent.key})
+      ?.catch(error => console.warn("Wild Path | A pool trigger failed", error));
     // 2024 Polymorph ends once its Temporary Hit Points are gone; the client that took them reverts it.
     if ( (foundry.utils.getProperty(changed, "system.resources.health.temp") === 0) && (userId === game.user.id) && !options.wildpath?.reverting
       && this.transformation?.policy?.untilTemporaryHealthLost ) void this.revertTransformation();

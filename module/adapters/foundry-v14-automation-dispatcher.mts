@@ -871,8 +871,8 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
    * overfilled (poolChanges), its data `{resourceId, from, to, past}`: `to` the pool's value now, `from` that less the
    * plans' own change (the plans as committed; the value read live in case a later write landed), `past` what restores lost to its maximum.
    * Keyed `<key>:pool:<actor uuid>:<pool id>`, so a repeated raise of one commit runs no Trigger twice. Raised by its
-   * committers on the authority (a completed Action and a reaction child, a counter that wastes, a test offer's card,
-   * a drop-to-0 rule), never by a client and never for a sheet edit, a rest or a rollback.
+   * committers on the authority (a completed Action and a reaction child, a counter that wastes, a test offer's or a
+   * Heroic Inspiration's card, a drop-to-0 rule, a healing bonus's pool), never for a sheet edit, a rest or a rollback.
    */
   async function raisePoolChanges({actor, token=null, plans=[], key, initiatorUserId=null}: {actor: AutomationActor | null;
     token?: AutomationToken | null; plans?: unknown[]; key: string; initiatorUserId?: string | null}) {

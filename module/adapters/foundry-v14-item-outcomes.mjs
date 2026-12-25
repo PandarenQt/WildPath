@@ -30,15 +30,22 @@ function grantedBy(item) {
 }
 /**
  * Its pools regain `amount`, each up to its maximum: those its own rules grant (a weapon-staff's) and those of the Actions
- * it brought (gear's). Written through WildPathActor#updatePools, as a turn's refills are.
+ * it brought (gear's). Written through WildPathActor#updatePools, as a turn's refills are. Returns what that did as a
+ * resource mutation plan (poolChanges reads it for `pool.changed`), null without a pool.
  */
 export async function rechargeOwn(item, amount) {
     const actor = item.actor;
     const ids = new Set([item, ...grantedBy(item)].flatMap(entry => grants(entry).map(({ pool }) => pool)));
-    const values = Object.fromEntries((actor?.system?.pools ?? []).filter(pool => pool.id && ids.has(pool.id))
-        .map(pool => [pool.id, Math.min((Number(pool.value) || 0) + Math.max(Math.trunc(amount) || 0, 0), Number(pool.max) || 0)]));
-    if (Object.keys(values).length)
-        await actor?.updatePools?.(values);
+    const regained = Math.max(Math.trunc(amount) || 0, 0);
+    const payments = (actor?.system?.pools ?? []).flatMap((pool, index) => {
+        const from = Number(pool.value) || 0;
+        return (pool.id && ids.has(pool.id)) ? [{ resourceId: pool.id, path: `system.pools.${index}.value`, from, amount: 0,
+                to: Math.min(from + regained, Number(pool.max) || 0) }] : [];
+    });
+    if (!payments.length)
+        return null;
+    await actor?.updatePools?.(Object.fromEntries(payments.map(({ resourceId, to }) => [resourceId, to])));
+    return { ok: true, payments, restores: payments.map(({ resourceId }) => ({ resourceId, amount: regained })) };
 }
 /**
  * The Item kept as a nonmagical object: it, the Actions it brought and its pool's kin (kinOf) are deleted, except gear
@@ -202,8 +209,9 @@ export async function wearDown(holder, wear, format) {
  * Applies a completed Action's item outcomes (`results.itemOutcomes`). A held drop resolves its creature through its
  * target's uuid (an unlinked Token's own Actor drops its own copy); one on its user is the Action's own creature. An Item
  * or creature this client cannot update (no GM connected) is told to the GM, never skipped silently. Returns the chat lines.
+ * `recharged` is given what each recharge row did to its creature's pools (rechargeOwn's plan), for its `pool.changed`.
  */
-export async function applyItemOutcomes({ options, state, initiatorUserId = null }, { fromUuid, game }) {
+export async function applyItemOutcomes({ options, state, initiatorUserId = null }, { fromUuid, game, recharged = [] }) {
     const outcomes = state?.results?.itemOutcomes ?? [];
     if (!outcomes.length)
         return [];
@@ -225,8 +233,11 @@ export async function applyItemOutcomes({ options, state, initiatorUserId = null
             done.add(`${entry.outcome}:${item.id}`);
             if (entry.outcome === "destroy")
                 await destroyOne(item, { withPool: entry.withPool === true });
-            else if (entry.outcome === "recharge")
-                await rechargeOwn(item, Number(entry.amount) || 0);
+            else if (entry.outcome === "recharge") {
+                const plan = await rechargeOwn(item, Number(entry.amount) || 0);
+                if (plan)
+                    recharged.push(plan);
+            }
             else if (entry.outcome === "nonmagical")
                 await makeNonmagical(item, { keepAttack: entry.keepAttack === true });
             else

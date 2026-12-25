@@ -1859,6 +1859,38 @@ test("a restore worked out from the event it answers (Staff of the Magi's Spell 
   assert.equal(absorbed(48, 5), 50, "clamped: its explosion is by hand");
 });
 
+test("a restore's dice are rolled once it is paid for, physical or digital, and refill by what they show", async () => {
+  const use = (id, amountExpression, {pools=[{id: "embers", value: 1, max: 9}], ...entry}={}) => planStagedActionResolution({id,
+    actorSystem: {...actorSystem(1, {pools}), details: {level: 3}}, action: definitionAction({schemaVersion: 1, id: "action:rekindle", label: "Rekindle",
+      targeting: {type: "self"}, costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+      restores: [{resourceId: "embers", amount: 1, amountExpression, ...entry}]}), source: {actorId: "actor-source"}});
+  const d4 = {type: "dice", number: 1, faces: 4};
+  const plan = use("resolution:embers", d4);
+  assert.equal(plan.state.status, RESOLUTION_STATE_STATUS.AWAITING_ROLL);
+  const rollRequest = plan.state.pendingRequests[0].payload.rollRequest;
+  assert.equal(rollFormulaForRequest(rollRequest).formula, "1d4");
+  for ( const provider of [createPhysicalDiceProvider(), createTestRollProvider({result: {total: 3}})] ) {
+    const provided = await executeRollRequest({request: rollRequest, providers: [provider], context: {physicalRolls: {[rollRequest.id]: {
+      requestId: rollRequest.id, resolutionId: rollRequest.resolutionId, type: rollRequest.type, total: 3}}}});
+    const done = answerRoll(plan, provided.result);
+    assert.equal(done.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.state.errors));
+    assert.equal(paidUpdates(done.state)["system.pools.0.value"], 4);
+    assert.deepEqual(sanitizeResolutionResultForTransport({state: done.state}).rolls.map(roll => [roll.formula, roll.rollResult?.total, roll.label]),
+      [["1d4", 3, {key: "WILDPATH.CHAT.Roll.Restored"}]]);
+  }
+  // Two dice terms and a flat part, the first with its own bonus: 2 + 1, then 4, then 1.
+  const mixed = use("resolution:embers-mixed", {type: "add", terms: [{...d4, bonus: 1}, {type: "dice", number: 1, faces: 6}, {type: "constant", value: 1}]});
+  assert.equal(paidUpdates(answerRoll(answerRoll(mixed, {total: 2}), {total: 4}).state)["system.pools.0.value"], 9);
+  // Dice a table picks by level, and none at all: nothing is rolled.
+  const tiers = use("resolution:embers-table", {type: "table", key: {type: "character-level"}, rows: {1: {type: "dice", number: 2, faces: 6}, 5: d4}});
+  assert.equal(rollFormulaForRequest(tiers.state.pendingRequests[0].payload.rollRequest).formula, "2d6");
+  assert.equal(paidUpdates(use("resolution:embers-none", {...d4, number: 0}).state)["system.pools.0.value"], 1);
+  // Refused while full, and skipped without the pool, before anything is rolled.
+  const full = use("resolution:embers-full", d4, {pools: [{id: "embers", value: 9, max: 9}], refuseWhenFull: true});
+  assert.deepEqual([full.state.status, full.state.errors.at(-1).code], [RESOLUTION_STATE_STATUS.FAILED, "PAYMENT_UNAVAILABLE"]);
+  assert.equal(use("resolution:embers-gone", d4, {pools: []}).state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT);
+});
+
 test("damageTypeFrom: \"event\" deals the first damage type its event carries, else its own damageType", () => {
   const redirect = {schemaVersion: 1, id: "action:redirect", label: "Redirect", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1},

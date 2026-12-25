@@ -188,3 +188,49 @@ test("a counter that wastes raises pool.changed for the pools it spends; one tha
     delete globalThis.ChatMessage;
   }
 });
+
+test("a ward spent by damage raises pool.changed on its own creature, once with a payment from the same pool", async () => {
+  const raised = [];
+  const automation = {raisePoolChanges: async options => { raised.push([options.actor.uuid, options.key, options.plans.flatMap(poolChanges)]); return []; }};
+  const actor = {uuid: "Actor.striker"};
+  const warded = {uuid: "Scene.s.Token.w.Actor.w"};
+  const fromUuid = async uuid => ({[warded.uuid]: warded, [actor.uuid]: actor})[uuid] ?? null;
+  const absorbed = (from, to, target) => ({type: "durabilityAbsorption", target, plan: {ok: true, type: "damage", resourceId: "shell",
+    path: "system.pools.0.value", from, to, amount: from - to, overheal: 0, updates: {"system.pools.0.value": to}}});
+  const health = {type: "durabilityDamage", target: {actorRef: warded.uuid}, plan: {ok: true, type: "damage", resourceId: "health",
+    path: "system.resources.health.value", from: 9, to: 4, amount: 5, updates: {}}};
+  // Two darts, the first on it by its Token's ref, both on one ward.
+  const state = {id: "darts:1", source: {actorRef: actor.uuid}, mutationPlans: [health, absorbed(5, 2, {tokenId: "w", actorRef: warded.uuid}),
+    absorbed(2, 0, {tokenId: "w", actorRef: warded.uuid})]};
+  const expected = [[warded.uuid, "darts:1", [{resourceId: "shell", change: -3, past: 0}, {resourceId: "shell", change: -2, past: 0}]]];
+  await raiseActionPoolChanges({resolutionId: "darts:1", options: {actor, targetActors: {"token:w": warded}}, state}, {automation, fromUuid});
+  assert.deepEqual(raised.splice(0), expected);
+  // A reaction child has no target Actors.
+  await raiseActionPoolChanges({resolutionId: "darts:1", state}, {automation, fromUuid});
+  assert.deepEqual(raised.splice(0), expected);
+  // Its own damage on its own ward, which it also paid from: one raise for both.
+  await raiseActionPoolChanges({resolutionId: "self:1", options: {actor}, state: {source: {actorRef: actor.uuid}, mutationPlans: [
+    {type: "resourcePayment", plan: spend("shell", 0, 5, 1)}, absorbed(4, 0, {actorRef: actor.uuid})]}}, {automation, fromUuid});
+  assert.deepEqual(raised.splice(0), [[actor.uuid, "self:1", [{resourceId: "shell", change: -1, past: 0}, {resourceId: "shell", change: -4, past: 0}]]]);
+  // Healing a pool past its maximum reads as a restore's overfill.
+  assert.deepEqual(poolChanges({ok: true, type: "healing", resourceId: "shell", path: "system.pools.0.value", from: 3, to: 5, overheal: 2}),
+    [{resourceId: "shell", change: 2, past: 2}]);
+});
+
+test("charges an item row gives back join its Action's own payment in one pool.changed", async () => {
+  const {applyItemOutcomes} = await import("../module/adapters/foundry-v14-item-outcomes.mjs");
+  const written = [];
+  const actor = {uuid: "Actor.mage", system: {pools: [{id: "rod", value: 0, max: 5}]}, updatePools: async values => written.push(values)};
+  const rod = {id: "rod", type: "action", name: "Rod", actor, system: {ruleElements: [{id: "rod-uses", type: "GrantResource", data: {resourceId: "rod"}}]}, flags: {}};
+  actor.items = Object.assign([rod], {get: id => (id === "rod" ? rod : undefined)});
+  const recharged = [];
+  await applyItemOutcomes({options: {actor, action: {id: "rod"}}, state: {results: {itemOutcomes: [{item: "granting", outcome: "recharge", source: true, amount: 7}]}}},
+    {fromUuid: async () => null, game: {users: []}, recharged});
+  assert.deepEqual([written, recharged.flatMap(poolChanges)], [[{rod: 5}], [{resourceId: "rod", change: 5, past: 2}]]);
+  const raised = [];
+  await raiseActionPoolChanges({resolutionId: "rod:1", options: {actor}, recharged, state: {source: {}, mutationPlans: [
+    {type: "resourcePayment", plan: spend("rod", 0, 1, 1)}]}},
+  {automation: {raisePoolChanges: async options => { raised.push([options.actor.uuid, options.plans.flatMap(poolChanges).map(entry => entry.change)]); return []; }},
+    fromUuid: async () => null});
+  assert.deepEqual(raised, [["Actor.mage", [-1, 5]]]);
+});

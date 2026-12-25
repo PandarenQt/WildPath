@@ -1244,6 +1244,8 @@ function rollOutcomeRuleElement(ruleElement) {
   // Order: on `attack`, `check` and `save`).
   // `automatic-success`: on `save`, the save succeeds unrolled (Trance against sleep magic); on `concentration`, damage
   // calls for no check (Relentless Hunter). `no-advantage`: on `attacked`, no attack roll against it has Advantage (Elusive).
+  // `no-disadvantage`: on `attack` (`attack.<melee|ranged|weapon|spell|ability>`), its attack rolls have no Disadvantage, its
+  // own or its target's; its predicate may name the one it lifts (`disadvantage.id`, attackRollModeSources).
   // `minimum-score`: a check's or save's total counts as at least the score of its ability (Indomitable Might: Might).
   // `none-on-success`: on `save`, damage a success halves becomes none on a success, a failure still taking it all
   // (Circle of Power): `evasion` without its halved failure, which wins where both apply.
@@ -1270,10 +1272,10 @@ function rollOutcomeRuleElement(ruleElement) {
   // `reroll` on `healing` or `healing.spell`: its creature's healing dice showing `threshold` or lower are rolled once more,
   // the dice term's own `reroll` (Healer's Healing Rerolls: 1, on its spells).
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
-    "no-advantage", "minimum-score", "half-on-success", "ignore-resistance", "reroll-damage-die", "critical-dice", "maximum", "double",
+    "no-advantage", "no-disadvantage", "minimum-score", "half-on-success", "ignore-resistance", "reroll-damage-die", "critical-dice", "maximum", "double",
     "damage-types", "reroll"].includes(data.outcome) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
-      + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, minimum-score, half-on-success, ignore-resistance, "
+      + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, no-disadvantage, minimum-score, half-on-success, ignore-resistance, "
       + "reroll-damage-die, critical-dice, maximum, double, damage-types or reroll.");
   }
   const count = (data.count == null) ? 1 : Number(data.count);

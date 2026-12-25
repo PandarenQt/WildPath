@@ -38,8 +38,9 @@ const ATTACKS = [attackWith("melee", "weapon"), attackWith("ranged", "weapon"), 
 
 /** Everything the engine works out of `actor`'s rolls: as attacker, target, saver, checker, and by what it receives. */
 function everyRoll(actor, {context={attack: {}}}={}) {
-  // The other creature has Advantage on its attacks, so a rule taking it away shows.
-  const other = creature([{schemaVersion: 1, id: "eager", type: "RollMode", data: {domains: ["attack"], mode: "advantage"}}], {id: "other"});
+  // The other creature has Advantage on its attacks and gives Disadvantage on those against it, so a rule taking either away shows.
+  const other = creature([{schemaVersion: 1, id: "eager", type: "RollMode", data: {domains: ["attack"], mode: "advantage"}},
+    {schemaVersion: 1, id: "blurred", type: "RollMode", data: {domains: ["attacked"], mode: "disadvantage"}}], {id: "other"});
   const attacks = (attacker, target) => ATTACKS.map(definition => {
     const ability = attackAbility(attacker, definition.attack);
     const seen = {...context, tags: attackTags(attacker, definition, {ability}).tags};

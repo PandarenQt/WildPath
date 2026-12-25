@@ -110,3 +110,14 @@ test("light its creature's grants shed: the brightest, on its Token unless the T
   applyLightToToken(lantern);
   assert.deepEqual(lantern.light, {bright: 30, dim: 60}, "its own is brighter");
 });
+
+test("targeting.eligible reads a creature's Speeds as its rules grant them, a restrained flier's too", async () => {
+  const {ineligibleTarget} = await import("../module/adapters/foundry-v14-senses.mjs");
+  const token = grants => ({id: "t", actor: {statuses: new Set(["restrained"]), getGrantedMovement: () => grants,
+    system: {speeds: {walk: 0, fly: 0}, resources: {movement: {max: 30}}}}});
+  const has = mode => ({atLeast: {path: `speeds.${mode}`, value: 1}});
+  const bird = token([{mode: "fly", distance: 60}]);
+  assert.deepEqual([has("fly"), has("swim"), has("burrow"), has("walk")].map(predicate => ineligibleTarget(predicate, bird, null)), [false, true, true, false]);
+  assert.deepEqual([ineligibleTarget(has("fly"), token([]), null), ineligibleTarget({not: has("fly")}, token([]), null)], [true, false], "\"that can't fly\"");
+  assert.equal(ineligibleTarget(has("fly"), {id: "o"}, null), true, "a Token without an Actor has none");
+});

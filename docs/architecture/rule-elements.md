@@ -775,14 +775,18 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   after the commit, `from` that less the plans' own change (the plans as committed, rebased on the pool then: a completed resolution carries those; the value is read live in case a later write landed), and
   `past` what a restore asked for beyond the maximum (0 if none). It is raised only when the value changed or `past` is
   above 0, on the payer's creature, by the active GM's dispatcher (`raisePoolChanges`, reading `poolChanges(plan)` in
-  resource-resolver.mjs), from four places, never from a client: a completed resolution's `resourcePayment` plans, its
-  own creature's and each other payer's (`payerRef`: a test offer's bearer) (`raiseActionPoolChanges` in the runtime's
+  resource-resolver.mjs), from six places: a completed resolution's `resourcePayment` plans, its
+  own creature's and each other payer's (`payerRef`: a test offer's bearer), with the charges its `recharge` item rows
+  gave back, and its damage and healing plans on a pool, on the creature each lands on (a `DamageAbsorption`'s ward: "loses
+  its magic when its ward is spent" is this event with `to` 0) (`raiseActionPoolChanges` in the runtime's
   `afterCompleted`, which holds the creature until they have run, `holdUntil`, and in `afterChildCompleted` for a
   reaction child, not awaited); what a counter that `wastes` spends (`afterCountered`); a test offer paid on a sheet
-  roll's card (`applyClaimed`); and a drop-to-0 rule's use paid outside an Action (dying's `rescueAtZero`). Each run is
+  roll's card (`applyClaimed`); a Heroic Inspiration point spent there (`claim`); a drop-to-0 rule's use paid outside an
+  Action (dying's `rescueAtZero`); and the pool a `healing.received` Modifier spends with the healing it adds to, once that
+  write has landed (`WildPathActor#_onUpdate`). One resolution's changes to one pool are one event. Each run is
   keyed `<trigger id>:<key>:pool:<payer uuid>:<pool id>`, the key being the resolution's id (the card's id and option,
   the rescue's id), so a repeated raise runs nothing twice. Not raised: a GM's edit on the sheet, regaining at a rest, a
-  grant leaving, a rollback, Heroic Inspiration (a resource, not a pool). Existing predicates pick the case: a wand's
+  grant leaving, a turn's refill, a rollback. Existing predicates pick the case: a wand's
   last charge `{all: [{equals: {path: "event.data.resourceId", value: "wand-of-fireballs"}}, {equals: {path:
   "event.data.to", value: 0}}]}` with an item row destroying it (action-definitions.md); a Staff of the Magi's
   overfill `{atLeast: {path: "event.data.past", value: 1}}` with `around`; a homebrew Dwindling Charm's `{atMost:
@@ -1438,6 +1442,13 @@ provider reads them.
   (Relentless Hunter: `hunters-mark`). Incapacitation still ends concentration.
 - `no-advantage` on `attacked`: no attack roll against the creature has Advantage; `attackRollModeSources` drops those
   sources and keeps its Disadvantages (Elusive, unless Incapacitated).
+- `no-disadvantage` on `attack` (or `attack.<melee|ranged|weapon|spell|ability>`), its mirror: the creature's attack
+  rolls have no Disadvantage, whether its own or its target's (`attacked`); its Advantages stay. Its predicate is asked
+  once per Disadvantage and may name that one by the id of the `RollMode` rule giving it (`disadvantage.id`): `{equals:
+  {path: "disadvantage.id", value: "prone.own-attacks"}}` lifts only its own being Prone. Built-in ids are in config.mjs
+  (`prone.own-attacks`, `poisoned.own-rolls`, `restrained.own-attacks`, `frightened.own-rolls`) and documents/actor.mjs
+  (`close-combat`, `unseen.target`, `untrained-armor`). Limits: neither outcome reaches a mode a reaction adds later
+  (`rider.addRollMode`), nor checks and saves; an attack at long range has no Disadvantage to lift, as none is applied.
 
 **A total floor (2026-10-31).** `minimum-score` on `check.<ability>` or `save.<ability>`: the check's or save's total counts
 as at least that ability's score (Indomitable Might: `check.might` and `save.might`). The save and check statistics carry

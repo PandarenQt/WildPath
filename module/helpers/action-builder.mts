@@ -708,7 +708,7 @@ const WRITERS = {
         delete entry.amountExpression;
         entry.amount = 1;
         const text = String(value("amount") ?? "").trim();
-        const expression = text ? readFormula(text, `restores.${index}.formula`, errors, {dice: false, abilities: options.abilities ?? null}) : null;
+        const expression = text ? readFormula(text, `restores.${index}.formula`, errors, {abilities: options.abilities ?? null}) : null;
         if ( expression?.type === "constant" ) entry.amount = Math.max(1, Math.trunc(Number(expression.value)));
         else if ( expression ) entry.amountExpression = expression;
       }

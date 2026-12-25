@@ -17,6 +17,7 @@ import {COVER_ORDER, coverBetween, foundrySightCollision, heldCover} from "./fou
 import type {CoverDegree} from "./foundry-v14-cover.mjs";
 import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {footprintDistance} from "../helpers/grid-footprints.mjs";
+import {movementSpeeds} from "../helpers/movement-modes.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {enemiesWithin} from "./foundry-v14-auras.mjs";
@@ -245,6 +246,8 @@ export function placeContext(token: (PlaceToken & FoeToken) | null | undefined):
  * creature's control" is none, `atMost` its `length` 0), its size (`size`: its Token's, as a push judges
  * it; a redirect's "a Small or Medium ally"), the level a dispellable summon was cast at (`summon.castLevel`, its Token's
  * summon flag; null for any other creature: Antimagic Field's "creatures summoned by ongoing spells" is `atLeast` 0),
+ * its Speeds (`speeds.fly`, `speeds.swim`: the feet its rules grant each mode, before anything slows it, so a restrained
+ * bird still has its Fly Speed; `speeds.walk` its walking Speed as it is now; a mode it has none of is absent),
  * and whether it sees `sourceToken` and is seen
  * by it (`seesSource`, `seenBySource`: tokenSees; `seesLitSource`: seeing a source that sheds its own light as it acts,
  * the Robe of Scintillating Colors), each sight worked out only when read. Read by the Foundry runtime (declared targets,
@@ -260,13 +263,14 @@ export function ineligibleTarget(predicate: unknown, token: EligibleToken | null
       resources: {health: token?.actor?.system?.resources?.health ?? {}}}},
     summon: {castLevel: token?.flags?.wildpath?.summon?.castLevel ?? null},
     get size() { return (foundryTokenCreatureSize as (token: unknown) => string)(token); },
+    get speeds() { return movementSpeeds(Number(token?.actor?.system?.resources?.movement?.max) || 0, token?.actor?.getGrantedMovement?.() ?? []); },
     get seesSource() { return tokenSees(scene, token, sourceToken); },
     get seesLitSource() { return tokenSees(scene, token, sourceToken, {lit: true}); },
     get seenBySource() { return tokenSees(scene, sourceToken, token); }};
   return !(evaluatePredicate as (predicate: unknown, context: unknown) => {ok: boolean})(predicate, facts).ok;
 }
-interface EligibleToken {id: string; parent?: unknown; flags?: {wildpath?: {summon?: {castLevel?: number}}}; actor?: {name?: string; statuses?: Iterable<string>; system?: {details?: unknown;
-  companion?: {controllers?: readonly string[]}; resources?: {health?: unknown}}} | null}
+interface EligibleToken {id: string; parent?: unknown; flags?: {wildpath?: {summon?: {castLevel?: number}}}; actor?: {name?: string; statuses?: Iterable<string>; getGrantedMovement?(): {mode?: string; distance?: number}[]; system?: {details?: unknown;
+  companion?: {controllers?: readonly string[]}; resources?: {health?: unknown; movement?: {max?: number}}}} | null}
 
 /** A key that changes when its creature's senses do (its Token's vision is then prepared again). */
 export function sensesKey(token: SensingToken) {

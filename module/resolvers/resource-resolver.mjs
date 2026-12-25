@@ -288,12 +288,19 @@ export function rebaseActorResourceMutationPlan(liveSystem, plan) {
  * What a resource mutation plan does to its payer's pools (`system.pools.<n>.value` paths only), for `pool.changed`:
  * `[{resourceId, change, past}]`, `change` the pool's own `to - from` (a rebased plan's too) and `past` what its
  * restores asked for that the maximum kept out (a Staff of the Magi absorbing past 50). Pools it neither changed nor
- * overfilled are left out.
+ * overfilled are left out. A durability plan (a DamageAbsorption's ward spent, healing on a pool) names its one pool by
+ * its own `path`, its `overheal` the part past the maximum.
  */
 export function poolChanges(plan) {
   if ( !plan?.ok ) return [];
+  const isPool = path => /^system\.pools\.\d+\.value$/u.test(String(path));
+  if ( plan.path ) {
+    const change = (Number(plan.to) || 0) - (Number(plan.from) || 0);
+    const past = Number(plan.overheal) || 0;
+    return (isPool(plan.path) && (change || past)) ? [{resourceId: plan.resourceId, change, past}] : [];
+  }
   return (plan.payments ?? []).flatMap(payment => {
-    if ( !/^system\.pools\.\d+\.value$/u.test(String(payment.path)) ) return [];
+    if ( !isPool(payment.path) ) return [];
     const change = (Number(payment.to) || 0) - (Number(payment.from) || 0);
     const asked = (plan.restores ?? []).filter(restore => restore.resourceId === payment.resourceId)
       .reduce((sum, restore) => sum + (Number(restore.amount) || 0), 0) - (Number(payment.amount) || 0);

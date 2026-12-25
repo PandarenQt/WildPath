@@ -98,7 +98,7 @@ import {createActorResourceMutationPlan, resolveActorResourcePayment, withResour
 import {ACTOR_RESOURCE_TO_ECONOMY_ID} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
 import {createActorHealingMutationPlan, dropsToZero, keptUp} from "./durability-resolver.mjs";
-import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
+import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
 import {TARGET_RESOLVER_CODES, resolveActionTargets} from "./target-resolver.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
@@ -4448,9 +4448,15 @@ function createPaymentStage() {
       if ( recall?.wait ) return recall.wait;
       if ( recall?.kept ) payment.mutationPlan = createActorResourceMutationPlan(input.actorSystem,
         {...payment.paymentPlan, resources: payment.paymentPlan.resources.filter(entry => entry !== recall.slot)});
-      // The pools the Action refills (Multiattack) join its payment.
-      payment.mutationPlan = withResourceRestores(input.actorSystem, payment.mutationPlan, state.actionDefinition?.restores ?? [],
+      // The pools the Action refills (Multiattack) join its payment, their dice ("regains 1d4 charges") rolled only once it
+      // is known to refill them and not be refused.
+      const refilled = restores => withResourceRestores(input.actorSystem, payment.mutationPlan, restores,
         state.actionDefinition?.costs, {event: state.sourceEvent});
+      const restores = state.actionDefinition?.restores ?? [];
+      const planned = refilled(restores);
+      const regained = rolledRestores(state, input, restores, planned);
+      if ( regained.stop ) return regained.stop;
+      payment.mutationPlan = regained.rolls.length ? refilled(regained.restores) : planned;
       if ( !payment.mutationPlan?.ok ) {
         return failActionPlanningStage({state, input, actionResult, stage: ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT,
           code: ACTION_RESOLVER_CODES.PAYMENT_UNAVAILABLE, reason: payment.mutationPlan?.code ?? "RESOURCE_FULL", data: {payment}});
@@ -4533,7 +4539,7 @@ function createPaymentStage() {
             targetKey: rollModeTargetKey(state.source) || String(state.source?.actorId ?? "")}} : {})}
         : null;
       // Its dice are rolls of its own, on its card like any other (Mirror Image's d6s, a Cutting Words die).
-      const riderRolls = [recall, penalty, reduction, damagePenalty, decoy].map(entry => entry?.rollResult).filter(Boolean);
+      const riderRolls = [recall, ...regained.rolls, penalty, reduction, damagePenalty, decoy].map(entry => entry?.rollResult).filter(Boolean);
       // A reaction that counters with no save (an Ioun Stone of Absorption) cancels the Action it answers once it is paid
       // for, whatever rider it also has, unless its check failed (a check gates it as it gates `stabilize`).
       const definition = state.actionDefinition ?? {};
@@ -5401,6 +5407,40 @@ function slotRecallRoll(state, input, paymentPlan) {
   const rollRequest = rolled.rollResult ? {...rolled.rollResult.rollRequest, metadata: {...(rolled.rollResult.rollRequest?.metadata ?? {}),
     labelKey: kept ? "WILDPATH.CHAT.Roll.SlotKept" : "WILDPATH.CHAT.Roll.SlotSpent"}} : null;
   return {...rolled, ...(rollRequest ? {rollResult: {...rolled.rollResult, rollRequest}} : {}), slot, level, kept};
+}
+
+/**
+ * An Action's `restores` with each die of an `amountExpression` ("1d4 + 1") rolled by its creature, one request per dice
+ * term, and its total written in: `{restores, rolls}`, or `{stop}` while one is rolled. Only those `planned` (their plan with
+ * the dice as 0) refills: a refused or skipped restore rolls nothing.
+ */
+function rolledRestores(state, input, restores, planned) {
+  const applied = new Set(planned?.ok ? (planned.restores ?? []).map(restore => restore.resourceId) : []);
+  const context = {actorSystem: input.actorSystem ?? null, event: state.sourceEvent ?? null};
+  const rolls = [];
+  let stop = null;
+  const roll = (expression, key) => {
+    if ( stop || !expression || (typeof expression !== "object") ) return expression;
+    if ( Array.isArray(expression) ) return expression.map((entry, index) => roll(entry, `${key}.${index}`));
+    if ( expression.type !== "dice" ) return Object.fromEntries(Object.entries(expression).map(([name, value]) => [name, roll(value, `${key}.${name}`)]));
+    // Dice that already have a number (a fixed total, an average) are not rolled.
+    if ( evaluateValueExpression(expression, context).ok ) return expression;
+    const number = Math.trunc(Number(expression.number ?? expression.count ?? 1)) || 0;
+    const bonus = roll(expression.bonus ?? 0, `${key}.bonus`);
+    if ( stop || !(number > 0) ) return bonus;
+    const rolled = riderRoll(state, input, {dice: {type: "dice", number, faces: expression.faces ?? expression.sides}}, `restore:${key}`);
+    if ( !rolled || rolled.wait ) {
+      stop = rolled?.wait ?? failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_PLANNING_FAILED,
+        reason: "The dice of what it refills could not be rolled."});
+      return expression;
+    }
+    rolls.push({rollResult: {...rolled.rollResult, rollRequest: {...rolled.rollResult.rollRequest,
+      metadata: {...(rolled.rollResult.rollRequest?.metadata ?? {}), labelKey: "WILDPATH.CHAT.Roll.Restored"}}}});
+    return {type: "add", terms: [{type: "constant", value: rolled.total}, bonus]};
+  };
+  const next = restores.map((restore, index) => ((restore.amountExpression && applied.has(restore.resourceId))
+    ? {...restore, amountExpression: roll(selectTableRows(restore.amountExpression, context), index)} : restore));
+  return stop ? {stop} : {restores: next, rolls};
 }
 
 /** Its ability check lowered by `penalty` (Cutting Words) and judged again against its DC. */

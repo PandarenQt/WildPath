@@ -100,7 +100,8 @@ import {
 import {actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, castLevelOf, controllerPaid,
   startsConcentration} from "../helpers/action-definitions.mjs";
 import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
-import {completedTargetRefs, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
+import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
+import {completedTargetRefs, resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {fieldDistance, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags} from "./action-pipeline-resolver.mjs";
@@ -210,10 +211,11 @@ export function registerFoundryV14MultiplayerResolution({
       // The Exhaustion 6 it gave dies as it completes, not when its parent does: a parent it stops never completes.
       await dying.settleDeaths([]);
       // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
-      await applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid: globalThis.fromUuid ?? (() => null), game});
+      const recharged = [];
+      await applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid: globalThis.fromUuid ?? (() => null), game, recharged});
       // Its pools' `pool.changed` Triggers (Spell Absorption refilling its staff past its maximum), not awaited: its parent
       // goes on meanwhile.
-      raiseActionPoolChanges({resolutionId, state}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
+      raiseActionPoolChanges({resolutionId, state, recharged}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
         ?.catch(error => logger.warn("Wild Path | A pool trigger failed", error));
       // Nor its `creature.dropped` Triggers, for what its own damage dropped.
       reportDropped({resolutionId, options: {actor}, state, initiatorUserId}, await dying.droppedBy({state}),
@@ -294,7 +296,8 @@ export function registerFoundryV14MultiplayerResolution({
       await gmPrompts.afterResolution(event);
       // Its item rows (an Item destroyed or dropped), once every step above has read the Items as they were, before the
       // Triggers below start.
-      await applyItemOutcomes(event, {fromUuid: globalThis.fromUuid ?? (() => null), game});
+      event.recharged = [];
+      await applyItemOutcomes(event, {fromUuid: globalThis.fromUuid ?? (() => null), game, recharged: event.recharged});
       // Its creature's `creature.dropped` Triggers, not awaited: they may wait on a prompt.
       reportDropped(event, dropped, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
         .catch(error => logger.warn("Wild Path | A drop trigger failed", error));
@@ -2048,19 +2051,29 @@ export function actionCompletedFollowUps(event, {automation, fromUuid=globalThis
 }
 
 /**
- * `pool.changed` for each creature a completed resolution's payments and restores (its `resourcePayment` plans) changed
- * a pool of (raisePoolChanges, on the automation dispatcher): its own creature (`options.actor`, else its source's), or
- * the payer a plan names (`payerRef`: a test offer's bearer). Any completed resolution, a reaction child (Spell Absorption
+ * `pool.changed` for each creature a completed resolution changed a pool of (raisePoolChanges, on the automation
+ * dispatcher), once per creature and pool: by its payments and restores (its `resourcePayment` plans) and the charges its
+ * item rows gave back (`recharged`, applyItemOutcomes' plans), its own creature (`options.actor`, else its source's) or
+ * the payer a plan names (`payerRef`: a test offer's bearer); by its damage or healing (a durability plan on a pool: a
+ * DamageAbsorption's ward spent), the creature it lands on. Any completed resolution, a reaction child (Spell Absorption
  * refilling its staff) or an authority Action too, keyed by its id. Null when no plan touched a pool.
  */
-export function raiseActionPoolChanges({resolutionId, options, state, initiatorUserId=null}={}, {automation,
+export function raiseActionPoolChanges({resolutionId, options, state, initiatorUserId=null, recharged=[]}={}, {automation,
   fromUuid=globalThis.fromUuid}={}) {
-  const plans = (state?.mutationPlans ?? []).filter(plan => (plan?.type === "resourcePayment") && poolChanges(plan.plan).length);
+  const plans = [...(state?.mutationPlans ?? []), ...recharged.map(plan => ({type: "resourcePayment", plan}))]
+    .filter(plan => ((plan?.type === "resourcePayment") || plan?.plan?.path) && poolChanges(plan.plan).length);
   if ( !plans.length || !automation?.raisePoolChanges ) return null;
   const sourceRef = state?.source?.actorRef ?? null;
   const byPayer = new Map();
+  const targetActors = new Map();
   for ( const plan of plans ) {
-    const payerRef = plan.payerRef ?? options?.actor?.uuid ?? sourceRef;
+    let payerRef = plan.payerRef ?? options?.actor?.uuid ?? sourceRef;
+    if ( plan.type !== "resourcePayment" ) {
+      const target = mutationTargetIdentity(plan.target ?? {});
+      const actor = resolveTargetLookupValue(options?.targetActors, target, plan, {selectValue: value => value?.actor ?? value});
+      payerRef = actor?.uuid ?? target.actorRef ?? null;
+      if ( actor ) targetActors.set(payerRef, actor);
+    }
     byPayer.set(payerRef, [...(byPayer.get(payerRef) ?? []), plan.plan]);
   }
   const key = String(resolutionId ?? state?.id ?? "");
@@ -2068,7 +2081,8 @@ export function raiseActionPoolChanges({resolutionId, options, state, initiatorU
     const raised = [];
     for ( const [payerRef, payerPlans] of byPayer ) {
       const own = (payerRef === (options?.actor?.uuid ?? sourceRef));
-      const actor = (own && options?.actor) ? options.actor : await fromUuid?.(String(payerRef ?? "")) ?? null;
+      const actor = (own && options?.actor) ? options.actor
+        : targetActors.get(payerRef) ?? await fromUuid?.(String(payerRef ?? "")) ?? null;
       // Its own creature on its Token as it acted; another payer on its own Token (the dispatcher finds it).
       const token = own ? await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null : null;
       raised.push(...await automation.raisePoolChanges({actor, token, plans: payerPlans, key, initiatorUserId}));

@@ -152,7 +152,10 @@ above:
   `actor.system.details` (`type`, `subtype`); and `size` (its Token's creature size, as `maxSize` judges it; 2026-11-21,
   Q47, first read by a redirect's `eligible`, reactions.md); and (2026-11-21, Q18.6) `actor.name`, its stat block's name,
   and `actor.system.companion.controllers`, who controls it; and (2026-12-06) `actor.system.resources.health`, so
-  `{bloodied: true}` admits only a Bloodied creature (Preserve Life's "Choose Bloodied creatures"). Pipes of the Sewers' "a Swarm of Rats that isn't under
+  `{bloodied: true}` admits only a Bloodied creature (Preserve Life's "Choose Bloodied creatures"); and `speeds.<mode>`
+  (`fly`, `swim`, `climb`, `burrow`), the feet its rules grant that mode before anything slows it, so a Restrained flier
+  still has its Fly Speed: `{atLeast: {path: "speeds.fly", value: 1}}` is "a creature with a Fly Speed", and `{not: ...}` of
+  it one without (a mode it lacks is absent; `speeds.walk` is its walking Speed as it is now). Pipes of the Sewers' "a Swarm of Rats that isn't under
   another creature's control" is `{equals: {path: "actor.name", value: "Swarm of Rats"}}` with `{atMost: {path:
   "actor.system.companion.controllers.length", value: 0}}`. shortcut: a name is matched as written, so a renamed Actor
   is no longer that stat block. And (2026-11-22, wave D B12) `summon.castLevel`, the level a dispellable summon was cast

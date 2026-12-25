@@ -189,12 +189,19 @@ export function attackRollMode(attacker, target, options={}) {
   return combineRollModes(attackRollModeSources(attacker, target, options));
 }
 
-/** Each source of an attack's Advantage or Disadvantage, the attacker's and the target's, before they combine. */
+/**
+ * Each source of an attack's Advantage or Disadvantage, the attacker's and the target's, before they combine. Those a
+ * `no-advantage` (the target's) or a `no-disadvantage` (the attacker's) takes away are left out.
+ */
 export function attackRollModeSources(attacker, target, {type=null, statistic=null, item=null, ability=null, context={}}={}) {
+  const domains = [...attackDomains({statistic, type}), ...(ability ? [`attack.${ability}`] : [])];
+  // Its predicate sees the Disadvantage it is asked about (`disadvantage.id`: "prone.own-attacks", "close-combat").
+  const steady = source => (attacker?.getRollOutcomes?.(domains, {item, context: {...context, disadvantage: {id: source?.id ?? null}}}) ?? [])
+    .some(outcome => outcome.outcome === "no-disadvantage");
   const sources = [
-    ...(attacker?.getRollModes?.([...attackDomains({statistic, type}), ...(ability ? [`attack.${ability}`] : [])], {item, context}) ?? []),
+    ...(attacker?.getRollModes?.(domains, {item, context}) ?? []),
     ...(target?.getRollModes?.(["attacked", `attacked.${type}`], {context}) ?? [])
-  ];
+  ].filter(source => ((source?.mode ?? source) !== "disadvantage") || !steady(source));
   // 2024 Elusive: no attack roll against it has Advantage (`no-advantage`); its Disadvantages stay.
   const elusive = (target?.getRollOutcomes?.(["attacked", `attacked.${type}`], {context}) ?? [])
     .some(outcome => outcome.outcome === "no-advantage");

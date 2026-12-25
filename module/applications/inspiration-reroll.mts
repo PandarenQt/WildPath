@@ -32,7 +32,7 @@ interface RollMessage {
 }
 interface Globals {
   canvas?: {scene?: {tokens: Iterable<{actor?: RollActor | null}>} | null};
-  game: {user?: User; settings?: {get(scope: string, key: string): unknown};
+  game: {user?: User; wildpath?: {automation?: {raisePoolChanges?(options: Data): Promise<unknown>}}; settings?: {get(scope: string, key: string): unknown};
     messages: {get(id: string): RollMessage | undefined};
     users: {activeGM?: {id?: string; query(name: string, data: Data, options: Data): Promise<{ok?: boolean} | undefined>} | null};
     i18n: {localize(key: string): string; format(key: string, data: Data): string}};
@@ -94,10 +94,15 @@ async function claim(message: RollMessage | undefined, user: User, payerUuid?: u
     if ( !test?.actorUuid || test.rerolled || test.search || !isRecentRoll(message) ) return false;
     const payer = globals().fromUuidSync(String((user.isGM && payerUuid) || test.actorUuid)) as RollActor | null;
     if ( !payer?.hasPlayerOwner || !payer.testUserPermission(user, "OWNER") || !inspirationPayment(payer) ) return false;
+    let paid: Data | null = null;
     await writeInOrder([[message, {"flags.wildpath.rollTest.rerolled": true}], () => serializeActorWrite(payer, async () => {
       const plan = inspirationPayment(payer);
       if ( !plan || !(await commitActorResourceMutationPlan(payer, plan)) ) throw new Error(`${payer.name}'s Heroic Inspiration could not be spent.`);
+      paid = plan;
     })]);
+    // That pool's `pool.changed` Triggers, as a test offer's payment raises them (test-offer-card), not awaited.
+    void globals().game.wildpath?.automation?.raisePoolChanges?.({actor: payer, plans: [paid], key: `${message.id}:${INSPIRATION.pool}`})
+      ?.catch((error: unknown) => console.warn("Wild Path | A pool trigger failed", error));
     return true;
   })) ?? false;
 }

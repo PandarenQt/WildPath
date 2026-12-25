@@ -73,6 +73,16 @@ test("Heroic Inspiration: the active GM marks the card used before the point is 
   assert.equal(queryOptions[0]?.timeout, undefined, "no timeout: a late answer may follow a point already spent, and only it rolls");
 });
 
+test("Heroic Inspiration: the point spent raises pool.changed for its pool, a refused claim none", async () => {
+  for ( const [cardFails, expected] of [[false, [["Actor.ana", "card:heroic-inspiration"]]], [true, []]] ) {
+    const raised = [];
+    const {button} = table({cardFails});
+    globalThis.game.wildpath = {automation: {raisePoolChanges: async ({actor, key}) => { raised.push([actor.uuid, key]); }}};
+    await Promise.resolve(button.listeners[0]()).catch(() => {});
+    assert.deepEqual(raised, expected);
+  }
+});
+
 test("Heroic Inspiration: the active GM's own click claims on its own client", async () => {
   const {log, button} = table();
   globalThis.game.user = gm;

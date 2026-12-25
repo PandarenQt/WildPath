@@ -63,11 +63,16 @@ async function claim(message, user, payerUuid) {
         const payer = globals().fromUuidSync(String((user.isGM && payerUuid) || test.actorUuid));
         if (!payer?.hasPlayerOwner || !payer.testUserPermission(user, "OWNER") || !inspirationPayment(payer))
             return false;
+        let paid = null;
         await writeInOrder([[message, { "flags.wildpath.rollTest.rerolled": true }], () => serializeActorWrite(payer, async () => {
                 const plan = inspirationPayment(payer);
                 if (!plan || !(await commitActorResourceMutationPlan(payer, plan)))
                     throw new Error(`${payer.name}'s Heroic Inspiration could not be spent.`);
+                paid = plan;
             })]);
+        // That pool's `pool.changed` Triggers, as a test offer's payment raises them (test-offer-card), not awaited.
+        void globals().game.wildpath?.automation?.raisePoolChanges?.({ actor: payer, plans: [paid], key: `${message.id}:${INSPIRATION.pool}` })
+            ?.catch((error) => console.warn("Wild Path | A pool trigger failed", error));
         return true;
     })) ?? false;
 }

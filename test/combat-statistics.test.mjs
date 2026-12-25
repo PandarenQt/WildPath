@@ -115,6 +115,25 @@ test("Elusive: no attack roll against it has Advantage unless it is Incapacitate
   assert.deepEqual(modes(creature([elusive, prone], ["stunned"])), ["advantage", "disadvantage"], "Stunned: Elusive does not apply");
 });
 
+test("no-disadvantage: its attacks have no Disadvantage, or none of the cause its predicate names; Advantage stays", async () => {
+  const {attackRollModeSources} = await import("../module/helpers/combat-statistics.mjs");
+  const {rollModesFromRuleElements, rollOutcomesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const creature = ruleElements => ({getRollModes: (domains, {context={}}={}) => rollModesFromRuleElements([{ruleElements}], {domains, context}),
+    getRollOutcomes: (domains, {context={}}={}) => rollOutcomesFromRuleElements([{ruleElements}], {domains, context})});
+  const mode = (id, domain, mode) => ({schemaVersion: 1, id, type: "RollMode", data: {domains: [domain], mode}});
+  const steady = (domain, predicate) => ({schemaVersion: 1, id: "steady", type: "RollOutcome", ...(predicate ? {predicate} : {}),
+    data: {domains: [domain], outcome: "no-disadvantage"}});
+  const own = [mode("eager", "attack", "advantage"), mode("prone.own-attacks", "attack", "disadvantage")];
+  const dodging = creature([mode("dodging", "attacked", "disadvantage")]);
+  const left = (rules, type="melee") => attackRollModeSources(creature([...own, ...rules]), dodging, {type, statistic: "weapon", ability: "might"})
+    .map(source => source.id);
+  assert.deepEqual(left([]), ["eager", "prone.own-attacks", "dodging"]);
+  assert.deepEqual(left([steady("attack")]), ["eager"]);
+  assert.deepEqual(left([steady("attack.might")]), ["eager"]);
+  assert.deepEqual(left([steady("attack.ranged")]), ["eager", "prone.own-attacks", "dodging"], "another kind of attack");
+  assert.deepEqual(left([steady("attack", {equals: {path: "disadvantage.id", value: "prone.own-attacks"}})]), ["eager", "dodging"], "only that cause");
+});
+
 test("a check reads check.proficient for a skill its creature is proficient in (a Commoner's Training)", async () => {
   const {checkRollModeDomains} = await import("../module/helpers/combat-statistics.mjs");
   const commoner = {system: {skills: {perception: {proficiency: 1}, stealth: {proficiency: 0}}}};

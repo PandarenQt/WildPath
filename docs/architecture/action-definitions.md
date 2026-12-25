@@ -569,7 +569,11 @@ Two optional fields (2026-10-19):
   Restore Use is refused when its use is already there.
 - `amountExpression` is a ValueExpression worked out for the payer, in place of `amount`. Sorcerous Restoration gives
   back half its sorcerer level. It may also read the event a reaction or automatic Trigger answers (`event`): the Staff of the Magi's Spell
-  Absorption gains `event.data.castLevel` charges.
+  Absorption gains `event.data.castLevel` charges. Its dice ("regains 1d4 + 1 charges": `{type: "add", terms: [{type:
+  "dice", number: 1, faces: 4}, {type: "constant", value: 1}]}`, in the Item sheet "1d4 + 1") are rolled in the payment
+  stage, one RollRequest per dice term answered by its user as the dice policy says, digital or physical
+  (`rolledRestores`); a restore that is refused or whose pool the creature lacks rolls nothing. A dice term's own `reroll`
+  is not read.
 
 ## Costs worked out from the event (2026-11-16)
 

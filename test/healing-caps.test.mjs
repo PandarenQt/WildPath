@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 
 // Only the globals needed to import and run the real Actor class's update guard; no Foundry schema emulation.
 const path = key => key.split(".");
-globalThis.Actor = class { async _preUpdate() { return undefined; } };
+globalThis.Actor = class { async _preUpdate() { return undefined; } _onUpdate() {} };
 globalThis.foundry = {
   data: {fields: {}, ActiveEffectTypeDataModel: class {}},
   utils: {
+    randomID: () => "id",
     isEmpty: value => Object.keys(value).length === 0,
     getProperty: (object, key) => path(key).reduce((node, part) => node?.[part], object),
     setProperty: (object, key, value) => {
@@ -115,6 +116,17 @@ test("healing a creature receives adds its healing.received Modifiers, within it
     const healed = await heal(receiving([boon(3)]), 15);
     assert.equal(healed.system.resources.health.value, 18, "Fortitude +3 on top");
     assert.deepEqual(healed.system.pools, [{id: "boon", value: 0, max: 1}, {id: "other", value: 2, max: 2}], "its use is spent");
+    // Once that write lands its pool raises pool.changed; a write that spends none raises nothing.
+    const {poolChanges} = await import("../module/resolvers/resource-resolver.mjs");
+    const raised = [];
+    game.wildpath = {automation: {raisePoolChanges: async ({plans, key}) => { raised.push([key, plans.flatMap(poolChanges)]); }}};
+    for ( const pool of [1, 0] ) {
+      const options = {};
+      const actor = receiving([boon(3)], {pool});
+      actor._onUpdate(await heal(actor, 15, options), options, "gm");
+    }
+    delete game.wildpath;
+    assert.deepEqual(raised, [["healing:id", [{resourceId: "boon", change: -1, past: 0}]]]);
     // Its pool spent this turn: nothing more until it refills.
     const spent = await heal(receiving([boon(3)], {pool: 0}), 15);
     assert.deepEqual(spent, {system: {resources: {health: {value: 15}}}});
