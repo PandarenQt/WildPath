@@ -204,7 +204,9 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   // shortcut: kept in memory, so a GM reload mid-turn starts the turn's total over; persist it if that shows in play.
   const turnDamage = new Map<string, {turn: string; amount: number}>();
   const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
-  const isDead = (actor: DyingActor) => hasCondition(actor, "dead") || (deathSavesOf(actor).failures >= 3);
+  // Three failures count at 0 Hit Points only: one brought back (its Dead gone, healed) is alive before onDeadEnded resets them.
+  const isDead = (actor: DyingActor) => hasCondition(actor, "dead")
+    || ((deathSavesOf(actor).failures >= 3) && ((Number(actor.system.resources?.health?.value) || 0) === 0));
   const worldTime = () => Number(game.time?.worldTime) || 0;
 
   /** A creature just became stable: it starts waiting 1d4 hours to regain 1 health. */
@@ -225,6 +227,14 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     for ( const {actorRef} of dropped ) tellSummoner(await fromUuid(actorRef) as DyingActor);
   }
 
+  async function markDefeated(actor: DyingActor, defeated: boolean) {
+    for ( const combat of game.combats ?? [] ) {
+      for ( const combatant of combat.combatants ) {
+        if ( (combatant.actor?.uuid === actor.uuid) && (Boolean(combatant.defeated) !== defeated) ) await combatant.update({defeated});
+      }
+    }
+  }
+
   /** Dead: 0 health, three failed death saves, and Defeated (the Token's dead overlay and every Combatant). */
   async function die(actor: DyingActor) {
     // A death no damage brought (one that did was told by afterPlans).
@@ -233,11 +243,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     await clearStable(actor);
     const defeated = (globalThis as {CONFIG?: {specialStatusEffects?: {DEFEATED?: string}}}).CONFIG?.specialStatusEffects?.DEFEATED ?? "dead";
     if ( !hasCondition(actor, defeated) ) await actor.toggleStatusEffect(defeated, {active: true, overlay: true});
-    for ( const combat of game.combats ?? [] ) {
-      for ( const combatant of combat.combatants ) {
-        if ( (combatant.actor?.uuid === actor.uuid) && !combatant.defeated ) await combatant.update({defeated: true});
-      }
-    }
+    await markDefeated(actor, true);
     if ( standing ) tellSummoner(actor);
     // What it does as it dies (a mephit's Death Burst): its automatic triggers on `creature.died`.
     await raise("creature.died", actor, undefined, "Wild Path | A death trigger failed");
@@ -756,5 +762,14 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     if ( await apply(actor, {die: true}) ) await settle(actor);
   }
 
-  return {afterResolution, changeDeathSaves, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime};
+  /** A creature whose last Dead condition ends (a revival's Action, or the GM) is dead no longer: its death saves start over
+   * and its Combatants fight on. */
+  async function onDeadEnded(effect: {system?: {type?: string}; parent?: unknown}) {
+    const actor = effect.parent as DyingActor | null | undefined;
+    if ( !isActiveGM() || (effect.system?.type !== "dead") || !actor?.effects || hasCondition(actor, "dead") ) return;
+    if ( deathSavesOf(actor).failures >= 3 ) await actor.update({"system.deathSaves": {...RESET}});
+    await markDefeated(actor, false);
+  }
+
+  return {onDeadEnded, afterResolution, changeDeathSaves, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime};
 }

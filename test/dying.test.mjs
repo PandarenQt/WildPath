@@ -86,6 +86,24 @@ test("the active GM applies the dying rules to the creatures an Action changed: 
   assert.deepEqual(await dying.afterResolution(event(damage(10, 15))), [], "a corpse healed since is not killed again");
 });
 
+test("a creature brought back (its Dead removed, healed) is alive: it wakes, its next drop counts, and it fights on", async () => {
+  const hero = creature({health: 7, saves: {successes: 0, failures: 3}, conditions: ["unconscious"]});
+  const combatant = {actor: hero, defeated: true, async update(data) { Object.assign(this, data); }};
+  const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [{combatants: [combatant]}]},
+    coordinator: {}, resolveAction: async () => ({ok: false})});
+  // Its healing is read before the hook's own reset is written.
+  await dying.afterPlans(hero, [{type: "healing", from: 0, to: 7, max: 20, amount: 7}]);
+  assert.deepEqual([hero.effects, hero.system.deathSaves], [[], {successes: 0, failures: 0}]);
+  hero.system.deathSaves = {successes: 0, failures: 3};
+  await dying.onDeadEnded({system: {type: "prone"}, parent: hero});
+  assert.equal(combatant.defeated, true, "another condition's end is no revival");
+  await dying.onDeadEnded({system: {type: "dead"}, parent: hero});
+  assert.deepEqual([hero.system.deathSaves.failures, combatant.defeated], [0, false]);
+  hero.system.resources.health.value = 0;
+  await dying.afterPlans(hero, [damage(7, 8)]);
+  assert.deepEqual(hero.effects.map(effect => effect.system.type), ["unconscious"]);
+});
+
 test("a critical hit counts two failures only on the Token it hit, not on another unlinked Token of the same Actor", async () => {
   const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []},
     coordinator: {}, resolveAction: async () => ({ok: false})});

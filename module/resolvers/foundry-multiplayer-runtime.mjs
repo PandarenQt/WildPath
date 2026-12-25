@@ -503,6 +503,8 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("createActiveEffect", effect => void endConcentrationOnIncapacitation(effect, game, areas)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EndConcentration") ?? "EndConcentration"}, error)));
   globalThis.Hooks?.on?.("updateActiveEffect", (effect, _changed, options, userId) => void dying.onEffectChanged(effect, options, userId));
+  globalThis.Hooks?.on?.("deleteActiveEffect", effect => void dying.onDeadEnded(effect)
+    .catch(error => logger.warn("Wild Path | Bringing a creature back failed", error)));
   // The status watcher (active GM): `statusEnds` and `sourceAway` endings, and the Temporary Hit Points an ending takes back.
   for ( const [hook, created] of [["createActiveEffect", true], ["deleteActiveEffect", false]] ) {
     globalThis.Hooks?.on?.(hook, (effect, options) => void endEffectsOnStatusChange(effect, options, {created, game})
