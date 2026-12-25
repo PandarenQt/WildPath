@@ -313,6 +313,7 @@ test("the check tells what does nothing, what is there twice and what is still b
     [reaction("attack.hit", {match: {notTargetTokenId: "{self}"}}), /match reads only/, reaction("attack.hit", {predicate: {not: {equals: {path: "toTarget.{self}.self", value: true}}}})],
     [reaction("attack.hit", {endsEffect: true}), /only an automatic Trigger reads/, automatic({endsEffect: true})],
     [automatic({around: {radius: 10, affects: "allies"}}), /around\.affects/, automatic({around: {radius: 10, affects: "others", includeSelf: true}})],
+    [automatic({around: {condition: "grappled"}}), /around\.condition needs around\.from/, automatic({around: {condition: "grappled", from: "it"}})],
     [many({count: 3}), /exactly count targets/, many({count: 3, refinementPolicy: {minSelections: 1}})],
     [many({count: 3}), /exactly count targets/, many({count: 3, repeatable: true})],
     [reaching({count: 3}), /does not read count/, reaching({count: 3, refinementPolicy: {minSelections: 1}})],

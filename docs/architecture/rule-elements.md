@@ -320,7 +320,8 @@ type, is refused.
 - A Trigger among `rules` (automatic or a reaction, 2026-12-25) runs as the summon, with the summon's own numbers and its
   controller's prompts (`summonedOwners`). Refused, as a summon has no document of the rule to end or to count on: the
   events `effect.ended` and `time.elapsed`, `endsEffect`, `stoppedBy`, `deferDeath` and any other `kind`; put those on an
-  effect or an Item of the summon's own. A `granting` item row of such a Trigger finds no Item.
+  effect or an Item of the summon's own. A summon with no Action or turn Trigger of its own takes no turn
+  (`summonInitiative`, which does not read these rules), so one on its turn needs `summon.initiative: "own"`. A `granting` item row of such a Trigger finds no Item.
 - An attack's predicates see `attack.fromSummoner`, the statuses its target has from effects the attacker's summoner
   gave it (by the attacker's Token's summon link, `summonerUuid`), beside `attack.fromAttacker`; empty for a creature
   nobody summoned.
@@ -612,7 +613,7 @@ saved again, 17, and Paralyzed ended.
 
 An effect row may also say `repeatOnDamage: true` (with or without `repeatSave`): "Whenever the target takes damage, it
 repeats the save" (Dominate Person). The damage of the Action that gave it, or of the hit a reaction giving it answered,
-repeats nothing (`metadata.resolutionIds`), as it ends no `endsWhen: "damaged"` effect. Its stored save carries `onDamage: true`; the dying adapter dispatches
+repeats nothing (`metadata.resolutionIds`), nor does damage whose own `damage.taken` Trigger gave it, as it ends no `endsWhen: "damaged"` effect. Its stored save carries `onDamage: true`; the dying adapter dispatches
 `damage.taken` to a creature bearing such an effect, and the dispatcher repeats that save then, tagged `repeat:damaged`,
 so a RollMode predicate (`tagsAll: ["repeat:damaged", "spell:hideous-laughter"]`, the second tag one its Action's save
 keeps) can give Advantage on it alone, not on another effect's damage-repeated save (Hideous Laughter's marker effect). The converter also reads the 2014 "can repeat the saving throw at the end of each of its turns" and "the

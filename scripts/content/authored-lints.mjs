@@ -116,6 +116,7 @@ export const LINTS = [
     && readsPath([predicate, data.predicate], path => /^(?:firstTurn|damaged|round|(?:target|source)(?:Sub)?[tT]ype|to(?:Source|Target)\..*)$/.test(path))},
   {says: "a reach is only ever made longer: a total of 0 or less does nothing", rule: ({type, data}) => (type === "Modifier") && domainsOf(data).includes("reach") && (Number(data.value ?? data.valueExpression?.value ?? 1) <= 0)},
   {says: "the tag \"opportunity\" cannot select a reach: an Opportunity Attack has its weapon's", rule: ({type, data, predicate}) => (type === "Modifier") && domainsOf(data).includes("reach") && tagsOf([predicate, data.predicate]).includes("opportunity")},
+  {says: "around.condition needs around.from: \"it\" (bound by it), \"them\" (binding it) or \"either\"; without one it reaches nobody", rule: ({type, data}) => (type === "Trigger") && data.around?.condition && !["it", "them", "either"].includes(data.around.from)},
   {says: "around.affects \"enemies\" beside anchor \"trigger-target\" is the enemies of the creature in its middle, not yours", rule: ({data}) => (data.around?.anchor === "trigger-target") && (data.around.affects === "enemies")},
 
   {says: "ends.summons ends the summoned creature it targets: range special, targeting single (or targeting self: every one of its user's)", definition: ({ends, targeting}) => ends?.summons && ["none"].includes(targeting?.type ?? targeting ?? "none")},

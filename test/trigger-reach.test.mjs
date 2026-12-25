@@ -233,3 +233,35 @@ test("a summon runs the Triggers its summoner's rules give it, once for copies o
     assert.equal(given([trigger(data)]), 0, JSON.stringify(data));
   }
 });
+
+test("damage repeats no save of an effect a damage Trigger gave for that same damage", async () => {
+  const place = scene([["hurt", 5, {items: [charm(trigger({event: "damage.taken"}))]}]]);
+  const token = place.tokens.get("hurt");
+  const shaken = id => ({id, name: id, flags: {wildpath: {conditionEffect: {metadata: {repeatSave: {onDamage: true, ability: "wits", dc: 12}}}}}});
+  const ran = [];
+  const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, logger: {warn() {}},
+    coordinator: {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }},
+    resolveAction: async ({action}) => {
+      ran.push(action.id);
+      if ( (action.id === "action:pulse") && !token.actor.effects.length ) token.actor.effects.push(shaken("shaken"));
+      return {ok: true};
+    }});
+  await automation.dispatch("damage.taken", {actor: token.actor, token, data: {damage: 3}});
+  assert.deepEqual(ran, ["action:pulse"], "the effect this damage brought");
+  await automation.dispatch("damage.taken", {actor: token.actor, token, data: {damage: 3}});
+  assert.equal(ran.length, 3, "the next damage repeats it");
+});
+
+test("two SummonRules of one Item give a summon rules of their own, though neither names its Trigger", async () => {
+  const pulse = (id, radius) => { const {id: _id, ...rule} = trigger({around: {radius}}, {id}); return rule; };
+  const source = {id: "bond", name: "Bond"};
+  const place = scene([["spirit", 5, {summonOwners: () => [{ruleElements: [pulse("action:near", 5)], source}, {ruleElements: [pulse("action:far", 10)], source}]}], ["foe", 6]]);
+  const ids = [];
+  const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, logger: {warn() {}},
+    coordinator: {resolveAuthorityAction: async ({resolutionId, onComplete}) => { ids.push(resolutionId); onComplete({state: {status: "completed"}}); return {ok: true}; }},
+    resolveAction: async () => ({ok: true})});
+  const token = place.tokens.get("spirit");
+  await automation.dispatch("turn.ended", {actor: token.actor, token});
+  assert.equal(ids.length, 2);
+  assert.equal(new Set(ids).size, 2, "each its own resolution: the coordinator runs one id once");
+});

@@ -1924,6 +1924,34 @@ test("a reaction's plain push (Open Hand Technique (Push)) moves the creature th
   assert.deepEqual(await run(10), [], "saved: not moved");
 });
 
+test("a reaction's own ends and granting row work on its real child state: its attacker loses the effect, its Trigger's Item goes", async t => {
+  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const {applyItemOutcomes} = await import("../module/adapters/foundry-v14-item-outcomes.mjs");
+  const gone = [];
+  const charm = {id: "charm", type: "gear", name: "Charm", delete: async () => gone.push("charm"), system: {active: true, quantity: 1,
+    ruleElements: [{schemaVersion: 1, id: "unveil", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", targetTokenId: "{self}"}, action: {schemaVersion: 1, id: "action:unveil", label: "Unveil", costs: {allOf: []},
+        targeting: {type: "single", required: true, count: 1}, range: {type: "special"}, targetChoice: {from: "trigger-source"}, ends: {statuses: ["veiled"]},
+        effects: [{id: "spent", type: "item", item: "granting", outcome: "destroy", appliesTo: "source"}]}}}]}};
+  const items = Object.assign([charm], {get: id => [charm].find(item => item.id === id) ?? null});
+  let fixture = null;
+  fixture = counterattackFixture(t, {holderItems: items, afterChild: async ({state, actor}) => {
+    const fromUuid = uuid => [fixture.sourceToken, fixture.targetToken].find(token => token.uuid === uuid) ?? null;
+    await endEffectsOnTargets({options: {actor}, state}, {fromUuid, game: {}});
+    await applyItemOutcomes({options: {actor}, state}, {fromUuid, game: {users: []}});
+  }});
+  const veil = holder => ({id: `veil-${holder.id}`, name: "Veil", statuses: new Set(["veiled"]), flags: {}});
+  for ( const actor of [fixture.sourceActor, fixture.targetActor] ) {
+    actor.effects = [veil(actor)];
+    actor.deleteEmbeddedDocuments = async (type, ids) => { gone.push(...ids); };
+  }
+  fixture.scene.tokens.get ??= id => [...fixture.scene.tokens].find(token => token.id === id) ?? null;
+  charm.actor = fixture.targetActor;
+  const declared = await fixture.player.declareActionIntent(fixture.intent);
+  assert.equal(fixture.gm.getRecord(declared.resolutionId)?.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+  assert.deepEqual(gone, [`veil-${fixture.sourceActor.id}`, "charm"]);
+});
+
 test("a reaction's card follows its chooser's message mode", async t => {
   const {gm, player, posts, intent} = counterattackFixture(t, {gmMessageMode: "gm"});
   const declared = await player.declareActionIntent(intent);

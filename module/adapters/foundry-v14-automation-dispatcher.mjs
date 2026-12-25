@@ -503,6 +503,8 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             tokenId: token?.id ?? null, data, tags, targets });
         const self = { actorRef: actor.uuid, ...(token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {}) };
         const states = [];
+        // The effects it had as this damage came: one a Trigger below gives for it repeats no save against that same damage.
+        const hadEffects = (type === "damage.taken") ? new Set([...(actor.effects ?? [])].map(effect => effect.id)) : null;
         // Predicates see its conditions too ("unless the azer has the Incapacitated condition"), and how far a possession's
         // Token stands from its body's (`form.distance`: WildPathActor#formDistance).
         const contextOf = () => ({ ...sunlightContext(token), ...environmentContext(token), conditions: [...(actor.statuses ?? [])],
@@ -647,7 +649,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         if (type === "turn.ended")
             await suffocate(actor);
         // Repeated saves: the creature rolls each again as its own Action; a success ends what that save let in.
-        for (const group of repeatSaveGroups((actor.effects ?? []), type, data.resolutionId)) {
+        for (const group of repeatSaveGroups([...(actor.effects ?? [])].filter(effect => !hadEffects || hadEffects.has(effect.id)), type, data.resolutionId)) {
             const definition = repeatSaveDefinition(group);
             const state = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
                 resolutionId: `repeat-save:${actor.id}:${sequence}:${group.key}`, definition, label: group.name, actorRef: actor.uuid,
