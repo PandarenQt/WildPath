@@ -65,6 +65,21 @@ test("healing.received.multiplier scales the healing a creature gets, by what it
   assert.equal(await after(cursed(10), 3), 3, "damage is no healing");
 });
 
+test("each target of a healing Action is planned with the Action's tags", async () => {
+  const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+  const tagsOf = tags => {
+    const definition = {schemaVersion: 1, id: "action:mend", label: "Mend", tags, costs: {allOf: []}, targeting: {type: "multiple", required: true, count: 2},
+      healing: [{id: "mend", expression: {type: "constant", value: 9}}]};
+    const hurt = {resources: {health: {value: 4, max: 24, temp: 0}}, pools: []};
+    const {state} = planStagedActionResolution({id: "resolution:mend", actorSystem: hurt, action: {id: definition.id, type: "action", name: "Mend", system: {definition}},
+      source: {actorId: "ana"}, targeting: {required: true, candidates: ["orc", "wolf"].map(id => ({id, target: {id, actorId: id, tokenId: `t-${id}`}, actor: {id}, kind: "creature"}))},
+      durability: {targetSystems: {"t-orc": hurt, "t-wolf": hurt}}});
+    return state.mutationPlans.filter(entry => entry.type === "durabilityHealing").map(entry => entry.plan.metadata.healingTags);
+  };
+  assert.deepEqual(tagsOf(["spell"]), [["spell", "magical"], ["spell", "magical"]]);
+  assert.deepEqual(tagsOf(["medicine"]), [["medicine"], ["medicine"]]);
+});
+
 test("an Action's healing tells the creature it heals its tags and whole amount, rebased on its Hit Points then", async () => {
   const {commitActorDurabilityMutationPlan, createActorHealingMutationPlan, rebaseActorDurabilityMutationPlan} = await import("../module/resolvers/durability-resolver.mjs");
   const hurt = value => ({resources: {health: {value, max: 24, temp: 0}}});

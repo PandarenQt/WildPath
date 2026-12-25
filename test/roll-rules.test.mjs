@@ -14,7 +14,7 @@ globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, u
 Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {actionCombatStatistics, attackBarsCritical, attackForcesCritical, attackProficient} = await import("../module/helpers/combat-statistics.mjs");
-const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
+const {actionDefinitionToResolverInput, withRuleCriticalDice} = await import("../module/helpers/action-definitions.mjs");
 const {ineligibleTarget, targetFacts} = await import("../module/adapters/foundry-v14-senses.mjs");
 
 const dice = (number, faces) => ({type: "dice", number, faces});
@@ -73,11 +73,41 @@ test("critical-undoubled: a Critical Hit doubles the extra dice alone; critical-
   assert.ok(added.includes("2d8") && added.includes("2d6"), added.join());
 });
 
+test("critical-undoubled with one of two targets critically hit: only the extra dice are rolled again for it", () => {
+  const formulas = rules => strike(creature(rules), {rolls: [{natural: 14}], outcomesByTarget: {"t-orc": "critical-on-hit"}}).asked.sort();
+  assert.deepEqual(formulas([]), ["1d6", "1d6", "1d8", "1d8"]);
+  assert.deepEqual(formulas([outcome("critical-undoubled", ["damage"])]), ["1d6", "1d6", "1d8"]);
+  assert.deepEqual(formulas([outcome("critical-undoubled", ["damage"]), outcome("critical-dice", ["damage"], {dice: 2})]), ["1d6", "1d6", "1d8", "2d8"]);
+});
+
+test("the roll dialog asks a physical roller of doubles with a checkbox, and its answer makes them", async t => {
+  const previous = globalThis.game;
+  globalThis.game = {i18n: {localize: key => key, format: key => key}};
+  t.after(() => { globalThis.game = previous; });
+  const {createFoundryV14PromptAdapter} = await import("../module/adapters/foundry-v14-prompt-adapter.mjs");
+  const [rollRequest] = strike(creature([outcome("critical-on-doubles", ["attack"])]), {rollMode: "advantage", rolls: [{natural: 14}]}).requests;
+  const typed = async doubles => {
+    let content = "";
+    const adapter = createFoundryV14PromptAdapter({DialogV2: {input: async options => { content = options.content; return {natural: 14, doubles}; }}});
+    const {value} = await adapter.request({id: rollRequest.id, resolutionId: rollRequest.resolutionId, type: "roll", payload: {rollRequest}}, {isGM: true});
+    assert.match(content, /name="doubles" type="checkbox"/);
+    return rollResultToResolverRoll(createRollResultFromManualInput({request: rollRequest, input: value}).result).doubles;
+  };
+  assert.deepEqual([await typed(true), await typed(false)], [14, undefined]);
+});
+
 test("critical-dice naming several types adds its dice once, to the first part it names that is dealt; an absent type to none", () => {
   const formulas = damageTypes => strike(creature([outcome("critical-dice", ["damage"], {dice: 1, damageTypes})]), {rolls: [{natural: 20}]}).asked;
   assert.ok(["3d8", "2d6"].every(formula => formulas(["fire", "slashing"]).includes(formula)));
   assert.ok(["2d8", "3d6"].every(formula => formulas(["fire", "cold"]).includes(formula)));
   assert.ok(["2d8", "2d6"].every(formula => formulas(["cold"]).includes(formula)));
+});
+
+test("critical-dice worked out again after a draw: the first part left gets them, and a part drawn twice gets them once", () => {
+  const entry = [{dice: 1, damageTypes: ["fire", "cold"]}];
+  const [fire, cold] = withRuleCriticalDice([part("a", dice(1, 6), "fire"), part("b", dice(1, 6), "cold")], entry);
+  const counts = parts => withRuleCriticalDice(parts, entry).map(component => component.metadata?.criticalDice);
+  assert.deepEqual([counts([cold]), counts([fire, cold, {...fire, id: "a:2"}])], [[1], [1, undefined, undefined]]);
 });
 
 test("reroll-damage-die keeps its types, and counts the extra damage a rule adds", () => {
@@ -125,6 +155,8 @@ test("a forced outcome on a check asks no roll; one on Initiative or an unread d
   assert.match(issue("evasion", ["check"]), /not read on check/);
   assert.match(issue("critical-on-doubles", ["attacked"]), /not read on attacked/);
   assert.equal(issue("automatic-failure", ["check.stealth"]), null);
+  assert.equal(issue("minimum-natural", ["check", "initiative"], {threshold: 10}), null, "an older rule keeps working where it is read");
+  assert.match(issue("no-critical", ["attacked", "initiative"]), /not read on initiative/);
 });
 
 test("a replacing die is compared by its worked-out average: max, min, multiply and divide too", () => {
@@ -137,7 +169,7 @@ test("proficientTool: any case, a rule's grant too, half is none; a weapon by a 
   const knows = (actor, tool="Glass Lute") => evaluatePredicate({proficientTool: tool}, {actor, actorSystem: actor.system}).ok;
   assert.equal(knows(creature([], {training: {tools: ["glass lute"]}})), true);
   assert.equal(knows(creature([], {training: {tools: ["clay drum"]}})), false);
-  assert.equal(knows(creature([rule("Proficiency", {domains: ["tool.glass lute"], level: "proficient"})], {training: {tools: []}})), true);
+  assert.equal(knows(creature([rule("Proficiency", {domains: ["tool.Glass Lute"], level: "proficient"})], {training: {tools: []}})), true);
   assert.equal(knows(creature([rule("Proficiency", {domains: ["tool.glass lute"], level: "half"})], {training: {tools: []}})), false);
   assert.equal(evaluatePredicate({proficientTool: ""}, {actor: creature()}).ok, false, "no tool named");
   // A bonus gated on it, read through the real Actor.

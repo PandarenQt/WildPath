@@ -41,7 +41,7 @@ export async function travel({pace, hours, actors, time=globalThis.game?.time, i
     let situations = null;
     for ( const dc of plan.forcedMarch ) {
       const roll = await actor.rollTest?.({save: "fortitude", judged: true, asks: true, situations});
-      situations ??= roll?.situations ?? null;
+      if ( roll ) situations ??= roll.situations ?? [];
       const total = countedRollTotal(roll);
       // A roll closed unrolled (physical dice) is no failure.
       if ( (total != null) && !(total >= dc) ) {

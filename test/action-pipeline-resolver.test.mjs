@@ -1429,6 +1429,9 @@ test("Piercer: a critical piercing hit rolls one more die; a hit's lowest die be
   assert.equal(step.formula, "1d8", "the 2, below the average 4.5, is rolled again");
   assert.equal(step.next.state.input.damage.components[0].amount, 7);
   assert.deepEqual(used(step.next.state), [{"flags.wildpath.onceUsed.f-piercer-puncture": "c:1:0"}]);
+  const beside = {rerollDice: [...puncture.rerollDice, {count: 1, damageTypes: ["cold"], once: {key: "f-frost", turn: "c:1:0"}}]};
+  step = answer(answer(answer(strike("resolution:puncture-beside", beside), {total: 15, die: 15}).next, dice([2])).next, dice([7]));
+  assert.deepEqual(used(step.next.state), [{"flags.wildpath.onceUsed.f-piercer-puncture": "c:1:0"}], "a reroll with no die of its type keeps its use");
   step = answer(strike("resolution:puncture-high", puncture), {total: 15, die: 15});
   step = answer(step.next, dice([6]));
   assert.deepEqual([step.next.state.pendingRequests.length, used(step.next.state)], [0, []], "no die to reroll: its use is kept");

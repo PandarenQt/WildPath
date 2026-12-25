@@ -3293,8 +3293,12 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
     .filter(entry => (entry.faces > 0) && (entry.value < ((entry.faces + 1) / 2)))
     .sort((a, b) => ((a.value - ((a.faces + 1) / 2)) - (b.value - ((b.faces + 1) / 2))));
   const picked = [];
-  for ( const {count, damageTypes} of budgets ) {
+  // A once-a-turn reroll with no die of its own to pick is not spent, though another rule's rolls one.
+  const idle = new Set();
+  for ( const budget of budgets ) {
+    const {count, damageTypes} = budget;
     const own = left.filter(entry => !damageTypes?.length || damageTypes.includes(values.components[entry.i].damageType)).slice(0, Number(count));
+    if ( !own.length ) idle.add(budget);
     picked.push(...own);
     for ( const entry of own ) left.splice(left.indexOf(entry), 1);
   }
@@ -3344,7 +3348,7 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
         // What its dice show now, for its event (damageFacts); null when a typed total was spread over them.
         rerolledFaces: old.some((_, j) => rerolled.has(`${i}:${j}`) && spread.has(dice[i].faces)) ? null : results}};
   });
-  return {values: finished({...values, components}), state: current};
+  return {values: finished({...values, components, ...(entries.length ? {rerollDice: entries.filter(entry => !idle.has(entry))} : {})}), state: current};
 }
 
 /**
@@ -3788,7 +3792,8 @@ function withEscapeDCs(effects, save, saveResolution) {
  * (foundry-v14-search.mts).
  */
 function withFoundDCs(effects, checkResolution) {
-  const total = finiteNumber(checkResolution?.total);
+  // A check that succeeded without a roll (`automatic-success`) has no total: its own DC, the least a success shows.
+  const total = finiteNumber(checkResolution?.total) ?? (checkResolution?.success ? finiteNumber(checkResolution.dc?.value ?? checkResolution.dc) : null);
   if ( !effects?.conditions?.some(entry => entry?.metadata?.foundDC === "check") || (total == null) ) return effects;
   return {...effects, conditions: effects.conditions.map(entry => ((entry?.metadata?.foundDC === "check")
     ? {...entry, metadata: {...entry.metadata, foundDC: total}} : entry))};

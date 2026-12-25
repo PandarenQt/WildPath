@@ -1297,7 +1297,8 @@ function abilityScoreRuleElement(ruleElement, context) {
   });
 }
 
-/** The domains each of these outcomes is read on (a RollOutcome on another is refused, never silently ignored). */
+const NEW_OUTCOMES = Object.freeze(["no-critical", "critical-on-doubles", "critical-undoubled"]);
+/** The domains each of these outcomes is read on: a RollOutcome on none of its own is refused, a new outcome's on any other. */
 const OUTCOME_DOMAINS = Object.freeze({
   "automatic-success": /^(save|check|concentration)(\.|$)/, "automatic-failure": /^(save|check)(\.|$)/,
   evasion: /^save(\.|$)/, "none-on-success": /^save(\.|$)/,
@@ -1358,8 +1359,9 @@ function rollOutcomeRuleElement(ruleElement) {
       + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, no-critical, critical-on-doubles or critical-undoubled.");
   }
   const read = OUTCOME_DOMAINS[data.outcome];
-  const unread = domains.find(domain => /^initiative(\.|$)/.test(domain) || (read && !read.test(domain)));
-  if ( unread ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A ${data.outcome} RollOutcome is not read on ${unread}.`);
+  const unread = domains.filter(domain => /^initiative(\.|$)/.test(domain) || (read && !read.test(domain)));
+  // An older rule also on a domain that is read keeps working there.
+  if ( unread.length && ((unread.length === domains.length) || NEW_OUTCOMES.includes(data.outcome)) ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A ${data.outcome} RollOutcome is not read on ${unread.join(", ")}.`);
   const count = (data.count == null) ? 1 : Number(data.count);
   if ( (data.outcome === "reroll-damage-die") && !(Number.isInteger(count) && (count >= 1) && (count <= 10)) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A reroll-damage-die RollOutcome needs a count from 1 to 10.");

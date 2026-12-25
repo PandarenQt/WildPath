@@ -401,6 +401,7 @@ test("the check knows the damage, test, area and economy building blocks, and te
     [reduce({dice: {type: "add", terms: [dice(1, 4), half]}, types: ["fire"]}), /one dice term/, reduce({dice: half, types: ["fire"]})],
     [rule("Modifier", {domains: ["check"], modifier: {value: 2}}), /without a number/, situational("Modifier", {value: 2})],
     [rule("RollOutcome", {domains: ["check"], outcome: "evasion"}), /not read on check/, situational("RollOutcome", {outcome: "automatic-success"})],
+    [situational("RollOutcome", {domains: ["check", "initiative"], outcome: "automatic-success"}), /not read on initiative/, situational("RollOutcome", {outcome: "automatic-failure"})],
     [rule("Modifier", {domains: ["speed.minimun"], value: 10}), /speed\.minimun/, rule("Modifier", {domains: ["speed.minimum"], value: 10})],
     [auto("test.resolved", is("event.data.ability", "str")), /never has that value/, auto("test.resolved", is("event.data.ability", "might"))],
     [react("test.resolved", is("event.data.test", "save")), /a reaction never sees/, auto("test.resolved", is("event.data.concentration", true))],

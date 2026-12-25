@@ -1001,7 +1001,7 @@ export function resolveActionHealing({healing, targetResolution, actionContext})
   });
 }
 
-export function resolveHealingDurability({healing, durability, healingResolution, actionContext}) {
+export function resolveHealingDurability({healing, durability, healingResolution, actionContext, metadata={}}) {
   const options = normalizeDamageDurabilityOptions(durability?.healing ?? healing?.durability ?? durability);
   if ( !options ) return null;
   return planHealingDurabilityMutations({
@@ -1011,6 +1011,7 @@ export function resolveHealingDurability({healing, durability, healingResolution
     source: actionContext.source,
     metadata: {
       action: actionContext.action,
+      ...metadata,
       ...(options.metadata ?? {})
     }
   });

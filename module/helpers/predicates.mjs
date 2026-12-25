@@ -298,7 +298,8 @@ function evaluateProficientTool(predicate, context) {
   if ( asking.has(name) ) return fail(`not proficient with ${name}`);
   ASKING_TOOLS.set(actor, asking.add(name));
   try {
-    return actor.getProficiencies([`tool.${name}`]).some(entry => entry.level !== "half") ? pass() : fail(`not proficient with ${name}`);
+    return actor.getProficiencies().some(entry => (entry.level !== "half")
+      && entry.domains.some(domain => domain.startsWith("tool.") && same(domain.slice("tool.".length)))) ? pass() : fail(`not proficient with ${name}`);
   } finally {
     asking.delete(name);
   }

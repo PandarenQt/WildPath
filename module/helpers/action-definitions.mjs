@@ -1133,8 +1133,12 @@ export function withRuleCriticalDice(components, criticalDice) {
       && (!entry.damageTypes?.length || entry.damageTypes.includes(component.damageType)));
     if ( index >= 0 ) added.set(index, (added.get(index) ?? 0) + (Number(entry.dice) || 0));
   }
-  return components.map((component, index) => (added.get(index)
-    ? {...component, metadata: {...(component.metadata ?? {}), criticalDice: added.get(index)}} : component));
+  // One that got them before the draw and is not that part now (a repeat's copy) loses them, so they are added once.
+  return components.map((component, index) => {
+    if ( !added.get(index) && !component.metadata?.criticalDice ) return component;
+    const {criticalDice: _before, ...metadata} = component.metadata ?? {};
+    return {...component, metadata: {...metadata, ...(added.get(index) ? {criticalDice: added.get(index)} : {})}};
+  });
 }
 
 /** `magicalWeapon`: its attack's weapon is magical by what is on it (actionCombatStatistics), whatever the Action's tags. */

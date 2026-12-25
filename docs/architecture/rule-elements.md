@@ -1766,8 +1766,8 @@ natural 20 still hits, and it wins over `critical-on-hit`.
 
 **A roll that always succeeds or fails.** `automatic-success` and `automatic-failure` are read on saves and, since
 2026-12-25, on an Action's `check` domains: nothing is rolled and no test offer is made. shortcut: a check rolled from the
-sheet has no DC, so it is rolled as usual. An outcome on a domain nothing reads it on (Initiative, `evasion` on a check) is
-refused by name.
+sheet has no DC, so it is rolled as usual. An outcome on no domain that reads it (Initiative alone, `evasion` on a check) is
+refused by name; beside one that does, the others are ignored in play and the authored check names them. A Hide that succeeds so is found against its DC.
 
 **Identical grants count once (2026-10-19).** Grants of one pool add up, except identical ones: the same rule id for
 the same pool. A feature converted into several Actions puts its pool's grant on each (Monk's Focus on Flurry of Blows,
