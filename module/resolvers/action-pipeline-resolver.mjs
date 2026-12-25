@@ -68,6 +68,7 @@ import {
   rollResultToDamageComponents,
   rollResultToResolverRoll,
   combineRollModes,
+  diceRerollModifiers,
   normalizeRollMode
 } from "../helpers/rolls.mjs";
 import {
@@ -2371,8 +2372,9 @@ function addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest
   const number = Number(option.addDice.number) || 1;
   // Only its highest die counts (`keep: "highest"`: Mirror Image's d6 for each duplicate).
   const highest = option.addDice.keep === "highest";
+  const modifiers = [...diceRerollModifiers(option.addDice), ...(highest ? ["kh"] : [])];
   const rollRequest = createDamageRollRequest({id: base.id, resolutionId: state.id, type: ROLL_TYPES.CUSTOM,
-    formula: `${number}d${faces}${highest ? "kh" : ""}`, definition: {dice: [{number, faces, ...(highest ? {modifiers: ["kh"]} : {})}]}, source: base.source, target: base.target, chooser: base.chooser, authority: base.authority,
+    formula: `${number}d${faces}${modifiers.join("")}`, definition: {dice: [{number, faces, ...(modifiers.length ? {modifiers} : {})}]}, source: base.source, target: base.target, chooser: base.chooser, authority: base.authority,
     metadata: {...(base.metadata ?? {}), rollKind: `${rollKind}-added-die`}});
   const accepted = getResolutionResponse(state, {requestId: rollRequest.id, type: RESOLUTION_REQUEST_TYPES.ROLL});
   if ( !accepted ) return {wait: waitResolutionStage({
@@ -5375,7 +5377,7 @@ function riderRoll(state, input, spec, key) {
   // A flat amount (a homebrew rider) needs no roll.
   if ( dice?.type === "constant" ) return {total: Math.max((Number(dice.value) || 0) + bonusOf(), 0)};
   if ( (dice?.type !== "dice") || !(Number(dice.faces) > 0) ) return null;
-  const rolled = addedDie(state, input, {option: {addDice: {number: Number(dice.number) || 1, faces: Number(dice.faces),
+  const rolled = addedDie(state, input, {option: {addDice: {number: Number(dice.number) || 1, faces: Number(dice.faces), reroll: dice.reroll,
     ...(spec.keep === "highest" ? {keep: "highest"} : {})}, label: state.actionDefinition.label},
     key, stageId: ACTION_PIPELINE_STAGE_IDS.PAYMENT, rollKind: "rider",
     makeRollRequest: suffix => ({id: requestIdFor(state, suffix), source: state.source ?? input.source ?? null,
@@ -5422,13 +5424,15 @@ function rolledRestores(state, input, restores, planned) {
   const roll = (expression, key) => {
     if ( stop || !expression || (typeof expression !== "object") ) return expression;
     if ( Array.isArray(expression) ) return expression.map((entry, index) => roll(entry, `${key}.${index}`));
+    // Still a table: its key could not be read, so no row of it is the one to roll, and it adds nothing.
+    if ( expression.type === "table" ) return expression;
     if ( expression.type !== "dice" ) return Object.fromEntries(Object.entries(expression).map(([name, value]) => [name, roll(value, `${key}.${name}`)]));
     // Dice that already have a number (a fixed total, an average) are not rolled.
     if ( evaluateValueExpression(expression, context).ok ) return expression;
     const number = Math.trunc(Number(expression.number ?? expression.count ?? 1)) || 0;
     const bonus = roll(expression.bonus ?? 0, `${key}.bonus`);
     if ( stop || !(number > 0) ) return bonus;
-    const rolled = riderRoll(state, input, {dice: {type: "dice", number, faces: expression.faces ?? expression.sides}}, `restore:${key}`);
+    const rolled = riderRoll(state, input, {dice: {type: "dice", number, faces: expression.faces ?? expression.sides, reroll: expression.reroll}}, `restore:${key}`);
     if ( !rolled || rolled.wait ) {
       stop = rolled?.wait ?? failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_PLANNING_FAILED,
         reason: "The dice of what it refills could not be rolled."});

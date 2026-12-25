@@ -1885,6 +1885,11 @@ test("a restore's dice are rolled once it is paid for, physical or digital, and 
   const tiers = use("resolution:embers-table", {type: "table", key: {type: "character-level"}, rows: {1: {type: "dice", number: 2, faces: 6}, 5: d4}});
   assert.equal(rollFormulaForRequest(tiers.state.pendingRequests[0].payload.rollRequest).formula, "2d6");
   assert.equal(paidUpdates(use("resolution:embers-none", {...d4, number: 0}).state)["system.pools.0.value"], 1);
+  // A die's own reroll is rolled; a table whose key cannot be read has no row, so none of its rows is rolled.
+  assert.equal(rollFormulaForRequest(use("resolution:embers-again", {...d4, number: 2, reroll: 1}).state.pendingRequests[0].payload.rollRequest).formula, "2d4r1");
+  const unread = use("resolution:embers-unread", {type: "add", terms: [{type: "constant", value: 1},
+    {type: "table", key: {type: "context", path: "event.data.castLevel"}, rows: {1: d4, 5: {...d4, number: 2}}}]});
+  assert.equal(unread.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT);
   // Refused while full, and skipped without the pool, before anything is rolled.
   const full = use("resolution:embers-full", d4, {pools: [{id: "embers", value: 9, max: 9}], refuseWhenFull: true});
   assert.deepEqual([full.state.status, full.state.errors.at(-1).code], [RESOLUTION_STATE_STATUS.FAILED, "PAYMENT_UNAVAILABLE"]);

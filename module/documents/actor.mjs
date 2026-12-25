@@ -138,7 +138,9 @@ export default class WildPathActor extends Actor {
     }
     if ( !options?.wildpath?.notHealing && !undo ) {
       const spent = await this.receiveHealing(changes, {hitDice: options?.wildpath?.hitDice === true});
-      if ( spent ) foundry.utils.setProperty(options, "wildpath.healingSpent", {plan: spent, key: `healing:${foundry.utils.randomID()}`});
+      // With its creature, as one write to several shares its options.
+      if ( spent ) foundry.utils.setProperty(options, "wildpath.healingSpent", [...(options.wildpath?.healingSpent ?? []),
+        {actorUuid: this.uuid, plan: spent, key: `healing:${foundry.utils.randomID()}`}]);
     }
     // Nor gain Temporary Hit Points (`ResourceCap` on `temporaryHealth` at 0: a swarm).
     const gained = foundry.utils.getProperty(changes, "system.resources.health.temp");
@@ -211,7 +213,7 @@ export default class WildPathActor extends Actor {
     super._onUpdate(changed, options, userId);
     if ( options.wildpath?.healthChange ) floatHealthChange(this, options.wildpath.healthChange, options.wildpath.damageTypes);
     // The pools a healing bonus spent with that write: their `pool.changed` Triggers, on the active GM alone.
-    const spent = options.wildpath?.healingSpent;
+    const spent = options.wildpath?.healingSpent?.findLast(entry => entry.actorUuid === this.uuid);
     if ( spent ) void game.wildpath?.automation?.raisePoolChanges?.({actor: this, plans: [spent.plan], key: spent.key})
       ?.catch(error => console.warn("Wild Path | A pool trigger failed", error));
     // 2024 Polymorph ends once its Temporary Hit Points are gone; the client that took them reverts it.

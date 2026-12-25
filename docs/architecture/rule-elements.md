@@ -783,7 +783,8 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   reaction child, not awaited); what a counter that `wastes` spends (`afterCountered`); a test offer paid on a sheet
   roll's card (`applyClaimed`); a Heroic Inspiration point spent there (`claim`); a drop-to-0 rule's use paid outside an
   Action (dying's `rescueAtZero`); and the pool a `healing.received` Modifier spends with the healing it adds to, once that
-  write has landed (`WildPathActor#_onUpdate`). One resolution's changes to one pool are one event. Each run is
+  write has landed (`WildPathActor#_onUpdate`). One resolution's changes to one pool are one event. A completed Action's own creature is held until its and its payers' runs are done,
+  never for the ward of a creature it hit, whose Trigger may wait on another user's prompt. Each run is
   keyed `<trigger id>:<key>:pool:<payer uuid>:<pool id>`, the key being the resolution's id (the card's id and option,
   the rescue's id), so a repeated raise runs nothing twice. Not raised: a GM's edit on the sheet, regaining at a rest, a
   grant leaving, a turn's refill, a rollback. Existing predicates pick the case: a wand's

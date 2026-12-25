@@ -125,6 +125,15 @@ test("healing a creature receives adds its healing.received Modifiers, within it
       const actor = receiving([boon(3)], {pool});
       actor._onUpdate(await heal(actor, 15, options), options, "gm");
     }
+    // One write to several creatures shares its options: only the one that spent its use raises it.
+    const shared = {};
+    const both = [receiving([boon(3)]), receiving([], {pool: 0})].map((actor, index) => Object.assign(actor, {uuid: `Actor.${index}`}));
+    const changes = [];
+    for ( const actor of both ) changes.push(await heal(actor, 15, shared));
+    const owners = [];
+    game.wildpath.automation.raisePoolChanges = async ({actor}) => { owners.push(actor.uuid); };
+    both.forEach((actor, index) => actor._onUpdate(changes[index], shared, "gm"));
+    assert.deepEqual(owners, ["Actor.0"]);
     delete game.wildpath;
     assert.deepEqual(raised, [["healing:id", [{resourceId: "boon", change: -1, past: 0}]]]);
     // Its pool spent this turn: nothing more until it refills.

@@ -572,8 +572,8 @@ Two optional fields (2026-10-19):
   Absorption gains `event.data.castLevel` charges. Its dice ("regains 1d4 + 1 charges": `{type: "add", terms: [{type:
   "dice", number: 1, faces: 4}, {type: "constant", value: 1}]}`, in the Item sheet "1d4 + 1") are rolled in the payment
   stage, one RollRequest per dice term answered by its user as the dice policy says, digital or physical
-  (`rolledRestores`); a restore that is refused or whose pool the creature lacks rolls nothing. A dice term's own `reroll`
-  is not read.
+  (`rolledRestores`); a restore that is refused or whose pool the creature lacks rolls nothing, as does a table
+  whose key cannot be read (it adds 0). A dice term's own `reroll` ("2d4r1") is rolled with it.
 
 ## Costs worked out from the event (2026-11-16)
 

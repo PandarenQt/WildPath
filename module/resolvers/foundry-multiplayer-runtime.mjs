@@ -215,8 +215,9 @@ export function registerFoundryV14MultiplayerResolution({
       await applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid: globalThis.fromUuid ?? (() => null), game, recharged});
       // Its pools' `pool.changed` Triggers (Spell Absorption refilling its staff past its maximum), not awaited: its parent
       // goes on meanwhile.
-      raiseActionPoolChanges({resolutionId, state, recharged}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
-        ?.catch(error => logger.warn("Wild Path | A pool trigger failed", error));
+      const poolFailed = error => logger.warn("Wild Path | A pool trigger failed", error);
+      raiseActionPoolChanges({resolutionId, state, recharged}, {automation, fromUuid: globalThis.fromUuid ?? (() => null), onError: poolFailed})
+        ?.catch(poolFailed);
       // Nor its `creature.dropped` Triggers, for what its own damage dropped.
       reportDropped({resolutionId, options: {actor}, state, initiatorUserId}, await dying.droppedBy({state}),
         {automation, fromUuid: globalThis.fromUuid ?? (() => null)}).catch(error => logger.warn("Wild Path | A drop trigger failed", error));
@@ -2044,7 +2045,7 @@ export function actionCompletedFollowUps(event, {automation, fromUuid=globalThis
   const reported = reportActionCompleted(event, {automation, fromUuid, using}).catch(onError);
   // Its pools' `pool.changed` Triggers (a wand's last charge) hold its creature too, so its next Action meets the wand
   // they left.
-  const pools = raiseActionPoolChanges(event, {automation, fromUuid});
+  const pools = raiseActionPoolChanges(event, {automation, fromUuid, onError});
   const pooled = pools?.catch(onError) ?? null;
   const holdUntil = (using && pooled) ? Promise.all([using, pooled]) : (using ?? pooled);
   return {reported, ...(holdUntil ? {holdUntil} : {})};
@@ -2056,39 +2057,45 @@ export function actionCompletedFollowUps(event, {automation, fromUuid=globalThis
  * item rows gave back (`recharged`, applyItemOutcomes' plans), its own creature (`options.actor`, else its source's) or
  * the payer a plan names (`payerRef`: a test offer's bearer); by its damage or healing (a durability plan on a pool: a
  * DamageAbsorption's ward spent), the creature it lands on. Any completed resolution, a reaction child (Spell Absorption
- * refilling its staff) or an authority Action too, keyed by its id. Null when no plan touched a pool.
+ * refilling its staff) or an authority Action too, keyed by its id. Each creature's run at once, as one may wait on a
+ * prompt. Returns the run of its own and its payers', null without one: another creature its damage or healing landed on
+ * runs apart, its failure passed to `onError`, so that one's prompt never holds the creature that acted.
  */
 export function raiseActionPoolChanges({resolutionId, options, state, initiatorUserId=null, recharged=[]}={}, {automation,
-  fromUuid=globalThis.fromUuid}={}) {
+  fromUuid=globalThis.fromUuid, onError}={}) {
   const plans = [...(state?.mutationPlans ?? []), ...recharged.map(plan => ({type: "resourcePayment", plan}))]
     .filter(plan => ((plan?.type === "resourcePayment") || plan?.plan?.path) && poolChanges(plan.plan).length);
   if ( !plans.length || !automation?.raisePoolChanges ) return null;
   const sourceRef = state?.source?.actorRef ?? null;
+  const ownRef = options?.actor?.uuid ?? sourceRef;
   const byPayer = new Map();
   const targetActors = new Map();
+  const held = new Set([ownRef]);
   for ( const plan of plans ) {
-    let payerRef = plan.payerRef ?? options?.actor?.uuid ?? sourceRef;
+    let payerRef = plan.payerRef ?? ownRef;
     if ( plan.type !== "resourcePayment" ) {
-      const target = mutationTargetIdentity(plan.target ?? {});
+      const target = mutationTargetIdentity(plan.target ?? plan.plan.target ?? {});
       const actor = resolveTargetLookupValue(options?.targetActors, target, plan, {selectValue: value => value?.actor ?? value});
       payerRef = actor?.uuid ?? target.actorRef ?? null;
       if ( actor ) targetActors.set(payerRef, actor);
-    }
+    } else held.add(payerRef);
     byPayer.set(payerRef, [...(byPayer.get(payerRef) ?? []), plan.plan]);
   }
   const key = String(resolutionId ?? state?.id ?? "");
-  return (async () => {
-    const raised = [];
-    for ( const [payerRef, payerPlans] of byPayer ) {
-      const own = (payerRef === (options?.actor?.uuid ?? sourceRef));
+  const waits = [];
+  for ( const [payerRef, payerPlans] of byPayer ) {
+    const run = (async () => {
+      const own = payerRef === ownRef;
       const actor = (own && options?.actor) ? options.actor
         : targetActors.get(payerRef) ?? await fromUuid?.(String(payerRef ?? "")) ?? null;
       // Its own creature on its Token as it acted; another payer on its own Token (the dispatcher finds it).
       const token = own ? await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null : null;
-      raised.push(...await automation.raisePoolChanges({actor, token, plans: payerPlans, key, initiatorUserId}));
-    }
-    return raised;
-  })();
+      return automation.raisePoolChanges({actor, token, plans: payerPlans, key, initiatorUserId});
+    })();
+    if ( held.has(payerRef) ) waits.push(run);
+    else run.catch(onError);
+  }
+  return waits.length ? Promise.all(waits).then(runs => runs.flat()) : null;
 }
 
 /**

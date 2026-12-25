@@ -203,10 +203,14 @@ test("a ward spent by damage raises pool.changed on its own creature, once with 
   const state = {id: "darts:1", source: {actorRef: actor.uuid}, mutationPlans: [health, absorbed(5, 2, {tokenId: "w", actorRef: warded.uuid}),
     absorbed(2, 0, {tokenId: "w", actorRef: warded.uuid})]};
   const expected = [[warded.uuid, "darts:1", [{resourceId: "shell", change: -3, past: 0}, {resourceId: "shell", change: -2, past: 0}]]];
-  await raiseActionPoolChanges({resolutionId: "darts:1", options: {actor, targetActors: {"token:w": warded}}, state}, {automation, fromUuid});
+  // Nothing of its own creature's to wait for: the warded one's run goes on apart.
+  const apart = () => new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(raiseActionPoolChanges({resolutionId: "darts:1", options: {actor, targetActors: {"token:w": warded}}, state}, {automation, fromUuid}), null);
+  await apart();
   assert.deepEqual(raised.splice(0), expected);
   // A reaction child has no target Actors.
-  await raiseActionPoolChanges({resolutionId: "darts:1", state}, {automation, fromUuid});
+  raiseActionPoolChanges({resolutionId: "darts:1", state}, {automation, fromUuid});
+  await apart();
   assert.deepEqual(raised.splice(0), expected);
   // Its own damage on its own ward, which it also paid from: one raise for both.
   await raiseActionPoolChanges({resolutionId: "self:1", options: {actor}, state: {source: {actorRef: actor.uuid}, mutationPlans: [
@@ -233,4 +237,24 @@ test("charges an item row gives back join its Action's own payment in one pool.c
   {automation: {raisePoolChanges: async options => { raised.push([options.actor.uuid, options.plans.flatMap(poolChanges).map(entry => entry.change)]); return []; }},
     fromUuid: async () => null});
   assert.deepEqual(raised, [["Actor.mage", [-1, 5]]]);
+});
+
+test("a creature's ward Trigger waiting on a prompt holds neither the creature that hit it nor that one's own Trigger", async () => {
+  const started = [];
+  const never = new Promise(() => {});
+  const automation = {dispatch: async () => [], raisePoolChanges: async ({actor}) => {
+    started.push(actor.uuid);
+    return (actor.uuid === "Actor.warded") ? never : ["ran"];
+  }};
+  const warded = {uuid: "Actor.warded"};
+  const absorbed = {type: "durabilityAbsorption", target: {tokenId: "w", actorRef: warded.uuid}, plan: {ok: true, type: "damage", resourceId: "shell",
+    path: "system.pools.0.value", from: 2, to: 0, amount: 2, overheal: 0}};
+  const run = mutationPlans => actionCompletedFollowUps({resolutionId: "zap:2", options: {actor: {id: "mage", uuid: "Actor.mage"}, targetActors: {"token:w": warded}},
+    state: {id: "zap:2", actionDefinition: {id: "action:zap", tags: []}, source: {}, mutationPlans}}, {automation, fromUuid: async () => null});
+  const both = run([absorbed, {type: "resourcePayment", plan: spend("wand", 0, 1, 1)}]);
+  assert.deepEqual(await Promise.race([both.holdUntil, new Promise(resolve => setTimeout(resolve, 20, "held"))]), ["ran"]);
+  assert.deepEqual(started.splice(0).sort(), ["Actor.mage", "Actor.warded"]);
+  assert.equal(run([absorbed]).holdUntil, undefined, "nothing of its own to wait for");
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(started, ["Actor.warded"]);
 });
