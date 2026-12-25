@@ -1707,7 +1707,8 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   utility beside a summon whose text renders "it inanimate" or makes it "revert to" its object form (`dismissesOwnSummon`),
   and a Bonus Action of its own beside a summon whose text dismisses it "as a Bonus Action" (`dismissedAsBonusAction`;
   companions.md "Dismissing one's own summon").
-  - On its user itself (`targeting: {type: "self"}`, 2026-12-25) it dismisses every creature that user summoned on the Scene.
+  - On its user itself (`targeting: {type: "self"}`, 2026-12-25) it dismisses every creature that user summoned on the Scene,
+    also when a Trigger runs it on its own creature.
   - `summonedBy: ["id:<action id>", ...]` beside it keeps it, targeted or on its user, to the creatures an Action with one of
     those tags summoned (the summon flag's `tags`: that Action's `actionTags` as it summoned, so `spell:<name>` or a tag of
     its own works too): `{"targeting": {"type": "self"}, "ends": {"summons": true, "summonedBy": ["id:action:call-lantern"]}}`

@@ -1895,7 +1895,7 @@ save made Exhaustion 2. Sight Rot blinded its creature at once, and ending Blind
   **What stops it (2026-12-25).** `ConditionImmunity {conditions: ["suffocating"]}` is a creature that needs no air;
   `{conditions: ["drowning"]}` one that breathes water: it does not suffocate while its Token stands in `environment.water`
   or under an effect that also has the status `drowning`, and still does in smoke. Either way it gets back the breath and
-  the Exhaustion that suffocating cost it. Limit: water alone starts nothing, only an effect with slug `suffocating` does.
+  the Exhaustion that suffocating cost it. Each effect is judged alone: another it can't breathe through still counts. Limit: water alone starts nothing, only an effect with slug `suffocating` does.
 
 Another damage type is one more entry. Poisoned is now the 2024 condition only: disadvantage on attack
 rolls and ability checks, and no damage.

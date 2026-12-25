@@ -2701,7 +2701,7 @@ function validateItemRow(effect, path, errors) {
 function validateHoldMetadata(metadata, path, errors, options) {
   const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, message));
   const dc = metadata?.escapeDC;
-  if ( (typeof dc === "string") && !["save", "none"].includes(dc) && !dc.includes("{{") ) {
+  if ( (dc != null) && !Number.isFinite(dc) && !((typeof dc === "string") && (["save", "none"].includes(dc) || dc.includes("{{"))) ) {
     fail("escapeDC", "An escape DC is a number, \"save\" (its Action's DC) or \"none\" (no check).");
   }
   const skills = metadata?.escapeSkills;

@@ -433,20 +433,25 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
  * `drowning` status); what suffocating cost it before then is given back.
  */
 export async function suffocate(actor, token = null) {
-    const effect = [...(actor.effects ?? [])].find(entry => !entry.disabled
-        && entry.statuses?.has?.("suffocating"));
+    // The first it can't breathe through: one in water and in smoke at once may still choke on the smoke.
+    let effect;
+    for (const entry of [...(actor.effects ?? [])]) {
+        if (entry.disabled || !entry.statuses?.has?.("suffocating") || !entry.setFlag)
+            continue;
+        const immune = actor.getConditionImmunities?.(() => effectGiverActor(entry)) ?? [];
+        if (!immune.includes("suffocating") && !(immune.includes("drowning")
+            && (entry.statuses.has("drowning") || (environmentContext(token).environment?.water === true)))) {
+            effect ??= entry;
+            continue;
+        }
+        await breatheAgain(entry);
+        if (entry.flags?.wildpath?.exhaustionGained)
+            await entry.setFlag("wildpath", "exhaustionGained", 0);
+        if (entry.flags?.wildpath?.breathLeft != null)
+            await entry.setFlag("wildpath", "breathLeft", null);
+    }
     if (!effect?.setFlag)
         return false;
-    const immune = actor.getConditionImmunities?.(() => effectGiverActor(effect)) ?? [];
-    if (immune.includes("suffocating") || (immune.includes("drowning")
-        && (effect.statuses?.has?.("drowning") || (environmentContext(token).environment?.water === true)))) {
-        await breatheAgain(effect);
-        if (effect.flags?.wildpath?.exhaustionGained)
-            await effect.setFlag("wildpath", "exhaustionGained", 0);
-        if (effect.flags?.wildpath?.breathLeft != null)
-            await effect.setFlag("wildpath", "breathLeft", null);
-        return false;
-    }
     const fortitude = Math.floor(((Number(actor.system?.abilities?.fortitude?.value) || 10) - 10) / 2);
     const breath = effect.flags?.wildpath?.breathLeft ?? Math.max(10 * (1 + fortitude), 3);
     if (breath > 0) {

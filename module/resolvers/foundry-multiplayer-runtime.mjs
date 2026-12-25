@@ -505,7 +505,7 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("deleteItem", item => void Promise.all([endEffectsWithItem(item, {gone: true, game}), summons.onItemEnded(item, {gone: true})])
     .catch(carrierFailed));
   // A finished move ends its creature's `moves` effects (Booming Blade), on the active GM.
-  globalThis.Hooks?.on?.("wildpath.automationEvent", event => void Promise.all([endEffectsWhenMoved(event, {game}), endEffectsByPlace(event, {game})])
+  globalThis.Hooks?.on?.("wildpath.automationEvent", event => void endEffectsWhenMoved(event, {game}).then(() => endEffectsByPlace(event, {game}))
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
   // Shared control of companions and summons: ownership follows their controllers (only a GM may change it).
   const companions = createFoundryCompanions({game, fromUuid: globalThis.fromUuid ?? (() => null)});
@@ -1726,6 +1726,11 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     : Number(ends.spells);
   const source = await fromUuid?.(String(state.source?.tokenRef ?? ""));
   const scene = source?.parent ?? null;
+  // Used on its user itself; a Trigger's Action on its own creature (no uuid) is resolved as a single target's (runAuthorityAction).
+  const targeting = state.actionDefinition.targeting?.type;
+  const onItself = token => Boolean(source?.actor?.uuid) && (token?.id === source.id)
+    && ((targeting === "self") || ((targeting === "single") && !options?.action?.uuid));
+  const ownSummons = () => [...scene.tokens].filter(other => (summonerUuid(other) === source.actor.uuid) && calledBy(other));
   const ended = {};
   const beyond = [];
   // What it ended, by name, for the line everyone sees: "Haste (Ogre)"; a hidden creature unnamed.
@@ -1755,10 +1760,7 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     // `fromSource`: only a creature its own user summoned.
     const ownSummon = calledBy(token) && (!ends.fromSource || (Boolean(source?.actor?.uuid) && (summonerUuid(token) === source.actor.uuid)));
     if ( (ends.control === "hostile") && turnSummons ) {
-      const own = other => (summonerUuid(other) === source?.actor?.uuid) && calledBy(other);
-      const turned = (ownSummon && summonerUuid(token)) ? [token]
-        // A Trigger's Action on its own creature is resolved as a single target's (runAuthorityAction).
-        : (["self", "single"].includes(state.actionDefinition.targeting?.type) && token && (token.id === source?.id)) ? [...scene.tokens].filter(own) : [];
+      const turned = (ownSummon && summonerUuid(token)) ? [token] : onItself(token) ? ownSummons() : [];
       if ( turned.length ) await turnSummons(scene, turned.map(other => other.id));
     }
     if ( (ends.summons === true) && dismissSummon && ownSummon && summonerUuid(token) ) {
@@ -1768,9 +1770,8 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
       continue;
     }
     // Used on its user itself ("dismiss your summons"): every creature it summoned here.
-    if ( (ends.summons === true) && dismissSummon && source?.actor?.uuid && (token?.id === source.id)
-      && (state.actionDefinition.targeting?.type === "self") ) {
-      const summons = [...scene.tokens].filter(other => (summonerUuid(other) === source.actor.uuid) && calledBy(other));
+    if ( (ends.summons === true) && dismissSummon && onItself(token) ) {
+      const summons = ownSummons();
       if ( summons.length ) await dismissSummon(scene, summons.map(other => other.id));
       for ( const other of summons ) {
         ended[other.uuid] = [other.id];
@@ -3893,8 +3894,7 @@ export async function endEffectsOnStatusChange(effect, options={}, {created=fals
  * still counts.
  */
 export async function endEffectsWithItem(item, {gone=false, game=globalThis.game}={}) {
-  if ( (game?.users?.activeGM?.id !== game?.user?.id) || !item?.actor
-) return [];
+  if ( (game?.users?.activeGM?.id !== game?.user?.id) || !item?.actor ) return [];
   const endings = itemEndings(item, gone);
   const endingOf = effect => endings.find(when => endsOn(effect, when)) ?? null;
   const ended = [];
@@ -3985,11 +3985,19 @@ export async function endEffectsByPlace(event, {game=globalThis.game}={}) {
     || (game?.users?.activeGM?.id !== game?.user?.id) ) return [];
   const ref = parseEntityRef(event.data?.tokenRef);
   const token = ref.ok ? game.scenes?.get?.(String(ref.scope))?.tokens?.get?.(String(ref.id)) : null;
-  const watching = collectionContents(token?.actor?.effects).filter(effect => endsOn(effect, "place"));
+  const key = effect => `${token.actor.uuid}.${effect.id}`;
+  const watching = collectionContents(token?.actor?.effects).filter(effect => endsOn(effect, "place") && !statusEndingsPending.has(key(effect)));
   if ( !watching.length ) return [];
   const place = {...sunlightContext(token), ...environmentContext(token)};
   const ending = watching.filter(effect => effectEndings(effect).some(({when, where}) => (when === "place") && evaluatePredicate(where, place).ok));
-  return ending.length ? endEffects(token.actor, ending.map(effect => ({effect, when: "place"}))) : [];
+  if ( !ending.length ) return [];
+  // Another ending of the same move (`sourceFar`) must not end it a second time.
+  for ( const effect of ending ) statusEndingsPending.add(key(effect));
+  try {
+    return await endEffects(token.actor, ending.map(effect => ({effect, when: "place"})));
+  } finally {
+    for ( const effect of ending ) statusEndingsPending.delete(key(effect));
+  }
 }
 
 /**

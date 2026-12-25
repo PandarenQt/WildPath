@@ -521,7 +521,6 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     const killed: string[] = [];
     if ( !isActiveGM() ) return killed;
     await stabilizeTargets({options, state});
-    killed.push(...await changeDeathSaves({options, state}));
     const hits = ((state?.results as Data | undefined)?.attackResolution as {hits?: Array<{outcome?: string; target?: Data}>} | undefined)?.hits ?? [];
     const criticalRefs = hits.filter(hit => hit.outcome === "criticalHit").map(hit => refsOf(hit.target ?? {}));
     const dropped = new Set<string>();
@@ -553,6 +552,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
         stable: ((state?.actionDefinition as {stableAtZero?: boolean} | undefined)?.stableAtZero === true)
           && ((entry.plan as Data | undefined)?.zeroHpUnchecked !== true)}) && actor ) killed.push(actor.uuid);
     }
+    // After its own damage, whose drop to 0 starts the death saves over.
+    killed.push(...await changeDeathSaves({options, state}));
     return killed;
   }
 
@@ -616,18 +617,20 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
 
   /**
    * An Action's `deathSaves` (`{failures?, successes?, on?}`) on each creature at 0 Hit Points that makes death saves: with
-   * a save, those that failed it (`on: "success"`: that made it), with an attack those it hit, else its targets; a failed
-   * check withholds it. The uuids of those it killed.
+   * a save, those that failed it (`on: "success"`: that made it), with an attack those it hit, however often, else its targets; a
+   * failed check withholds it. The uuids of those it killed.
    */
   async function changeDeathSaves({options, state}: {options?: {targetActors?: unknown} | undefined; state?: Data | undefined}) {
     const definition = state?.actionDefinition as {deathSaves?: Parameters<typeof changedDeathSaves>[0] & {on?: string}} | undefined;
     const results = state?.results as {checkResolution?: {success?: boolean}} | undefined;
     if ( !state || !definition?.deathSaves || (results?.checkResolution?.success === false) ) return [];
     const killed: string[] = [];
+    const reached = new Set<string>();
     for ( const target of (rolledTargets as (...args: unknown[]) => unknown[])(state, definition, definition.deathSaves.on) as Data[] ) {
       const actor = lookupActor(options?.targetActors, mutationTargetIdentity(target), target,
         {selectValue: value => (value as {actor?: DyingActor} | null)?.actor ?? value}) as DyingActor | null;
-      if ( !actor || !savesForDeath(actor) || ((Number(actor.system.resources?.health?.value) || 0) > 0) ) continue;
+      if ( !actor || reached.has(actor.uuid) || !savesForDeath(actor) || ((Number(actor.system.resources?.health?.value) || 0) > 0) ) continue;
+      reached.add(actor.uuid);
       if ( await apply(actor, changedDeathSaves(definition.deathSaves, deathSavesOf(actor))) ) killed.push(actor.uuid);
     }
     return killed;

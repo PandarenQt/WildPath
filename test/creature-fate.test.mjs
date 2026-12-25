@@ -36,6 +36,11 @@ test("a creature that needs no air never runs out; one that breathes water only 
   assert.deepEqual(await drown(immune("drowning"), {water: true}), [false, 0, null]);
   assert.deepEqual(await drown(immune("drowning"), {statuses: ["suffocating", "drowning"]}), [false, 0, null], "an effect that drowns it out of water");
   assert.deepEqual(await drown(immune("drowning")), [true, 1, 0], "strangled on land");
+  // Under water and in smoke at once: the water costs it nothing, the smoke still does.
+  const effect = statuses => { const flags = {breathLeft: 5}; return {statuses: new Set(statuses), flags: {wildpath: flags}, async setFlag(_scope, key, value) { flags[key] = value; }}; };
+  const [water, smoke] = [effect(["suffocating", "drowning"]), effect(["suffocating"])];
+  await suffocate({effects: [water, smoke], system: {}, getConditionImmunities: () => ["drowning"]});
+  assert.deepEqual([water.flags.wildpath.breathLeft, smoke.flags.wildpath.breathLeft], [null, 4]);
 });
 
 /* Death saves */
@@ -108,6 +113,23 @@ test("deathSaves adds, sets and clears on each dying target, by save and check",
   assert.deepEqual(errorsOf(action({deathSaves: {failures: {add: 1}, on: "failure"}})), ["deathSaves.on"], "no save to fail");
 });
 
+test("deathSaves counts after its Action's own damage, once a creature however often it was hit, and never on the dead", async () => {
+  const run = async (actor, {hits=1, plans=[], deathSaves={failures: {add: 1}}}={}) => {
+    const target = {actorRef: actor.uuid, tokenId: actor.id};
+    const {dying} = dyingFor({});
+    let killed;
+    const heard = await listening(async () => { killed = await dying.afterResolution({options: {targetActors: {[`token:${actor.id}`]: actor}},
+      state: {actionDefinition: {deathSaves, attack: {}}, targets: [target], mutationPlans: plans.map(plan => ({type: "durabilityDamage", target, plan})),
+        results: {attackResolution: {hits: Array.from({length: hits}, () => ({outcome: "hit", target}))}}}}); });
+    return [killed, Object.values(actor.system.deathSaves).join(), heard.filter(([type]) => type === "creature.died").length];
+  };
+  const drop = {type: "damage", from: 9, to: 0, max: 30, amount: 9, overflow: 0};
+  assert.deepEqual(await run(hero(), {plans: [drop]}), [[], "0,1", 0], "dropped by the hit that adds a failure");
+  assert.deepEqual(await run(hero(), {hits: 3}), [[], "0,1", 0], "three hits, one creature");
+  assert.deepEqual(await run(hero({saves: {successes: 0, failures: 2}}), {plans: [{...drop, from: 0, amount: 2}]}), [["Actor.hero"], "0,3", 1], "killed once");
+  assert.deepEqual(await run(hero({saves: {successes: 0, failures: 3}}), {deathSaves: {failures: {set: 0}}}), [[], "0,3", 0], "the dead stay dead");
+});
+
 /* Holds */
 
 const held = (id, type, metadata) => ({id, name: id, system: {type}, flags: {wildpath: {conditionEffect: {metadata}}}});
@@ -122,6 +144,7 @@ test("a hold escaped by a plain ability check, without a skill", () => {
   assert.deepEqual(errorsOf(row({escapeDC: 13, escapeSkills: ["might"]})), []);
   assert.deepEqual(errorsOf(row({escapeDC: "never", escapeSkills: ["strength"], escapeByOthers: "all"})),
     ["escapeDC", "escapeSkills", "escapeByOthers"].map(key => `effects.0.metadata.${key}`));
+  for ( const escapeDC of [{value: 13}, true] ) assert.deepEqual(errorsOf(row({escapeDC})), ["effects.0.metadata.escapeDC"], "no number, so no hold");
 });
 
 test("escapeDC \"none\": another creature beside it ends the effect with an Action and no check; \"only\", not its own creature", async () => {
@@ -202,6 +225,17 @@ test("place: an effect ends as its creature's own move ends in sunlight, Bright 
   assert.deepEqual(builderGaps(veil({when: "place", where: {equals: {path: "environment.lava", value: true}}})), ["effects.endsWhen"]);
 });
 
+test("an effect that ends by moving and by place is ended once by one move", async () => {
+  const ended = [];
+  const actor = {uuid: "Actor.a", effects: [{id: "veil", flags: {wildpath: {conditionEffect: {definition: {endsWhen: [{when: "place", where: {equals: {path: "inSunlight", value: true}}}]}}}}}],
+    async deleteEmbeddedDocuments(_type, ids) { ended.push(...ids); await null; this.effects = []; }};
+  const document = {id: "a", actor, _source: {x: 0, y: 0, width: 1, height: 1}, parent: {id: "s", grid: {size: 100, distance: 5}, lights: [], tokens: [], regions: [], flags: {wildpath: {sunlight: true}}}};
+  const options = {game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: {get: () => ({tokens: {get: () => document}})}}};
+  const event = {type: "movement.completed", data: {tokenRef: "token:s.a"}};
+  await Promise.all([endEffectsByPlace(event, options), endEffectsByPlace(event, options)]);
+  assert.deepEqual(ended, ["veil"]);
+});
+
 /* Summons */
 
 const board = () => {
@@ -262,4 +296,20 @@ test("the item sheet keeps the breathing immunity and the death-save cap", () =>
     {schemaVersion: 1, id: "b", type: "ResourceCap", data: {resources: ["deathSaves"], maximum: 0}}];
   const rows = rulesToRows(rules);
   assert.deepEqual([rows[0].conditions, rows[1].caps.deathSaves, ruleGaps(rules)], ["suffocating, drowning", true, []]);
+});
+
+test("ends.summons and ends.control on all of one's summons: from a Trigger as from a click, never from a creature that picks itself", async () => {
+  const run = async (ends, {type="single", uuid=null}={}) => {
+    const {scene, of, gone, controlled} = board();
+    const targets = [{tokenId: "witch", actorId: "witch"}];
+    await endEffectsOnTargets({options: {action: {uuid}}, state: {actionDefinition: {ends, targeting: {type}}, targets, source: {tokenRef: "witch"}, results: {actionResult: {context: {targets}}}}},
+      {fromUuid: async () => scene.tokens.get("witch"), game: {}, turnSummons: (scene, ids) => of("gm").turnHostile(scene, ids), dismissSummon: (_scene, ids) => gone.push(...ids)});
+    return ends.summons ? gone : controlled.map(([id]) => id);
+  };
+  const all = ["near", "far", "free"];
+  for ( const ends of [{summons: true}, {control: "hostile"}] ) {
+    assert.deepEqual(await run(ends), all, "a Trigger's, which runs as a single target's");
+    assert.deepEqual(await run(ends, {type: "self", uuid: "Actor.witch.Item.a"}), all);
+    assert.deepEqual(await run(ends, {uuid: "Actor.witch.Item.a"}), [], "one target, itself: no summon");
+  }
 });
