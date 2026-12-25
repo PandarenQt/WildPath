@@ -723,6 +723,9 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * waits for that Action's afterResolution, so it dies among its killed and nothing leaves mid-Action.
      */
     async function onEffectChanged(effect, options = null, userId = null) {
+        // A Dead an undone Action had removed is back: so is what onDeadEnded took from its Combatants.
+        if (isActiveGM() && (effect.system?.type === "dead") && options?.wildpath?.rollback)
+            await markDefeated(effect.parent, true);
         if (!isActiveGM() || !diesOfExhaustion(effect))
             return;
         const actor = effect.parent;
@@ -741,7 +744,9 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             return;
         if (deathSavesOf(actor).failures >= 3)
             await actor.update({ "system.deathSaves": { ...RESET } });
-        await markDefeated(actor, false);
+        // Dead again meanwhile (its Action undone).
+        if (!hasCondition(actor, "dead"))
+            await markDefeated(actor, false);
     }
     return { onDeadEnded, afterResolution, changeDeathSaves, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
 }

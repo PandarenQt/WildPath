@@ -2393,8 +2393,8 @@ the Item restores the scores.
 `{type: "Forbid", data: {actions: <predicate>, reason?: <localization key>}}`: while it applies, its creature can't use
 an Action that matches. The predicate sees the Action's tags (`actionTags`): its own, plus `attack` when it makes an
 attack roll, its id (`id:common:dash`) and what it always costs (`cost:action`, `cost:bonus-action`: what every way to pay
-it takes, leaving out a way paid from a pool the Action itself refills, so a weapon attack of a creature with Extra Attack
-is still `cost:action`). One model replaces
+it takes, leaving out a way paid from a pool the Action itself, or for a Forbid another of its creature's Actions, refills, so a
+weapon attack of a creature with Extra Attack or Multiattack is still `cost:action`). One model replaces
 the authority's separate refusals:
 
 | What | Its rule | Where it comes from |

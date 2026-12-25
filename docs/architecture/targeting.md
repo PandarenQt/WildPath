@@ -172,7 +172,8 @@ above:
   caster as source, to choose whom it bars) and an automatic Trigger's aura or pick (the
   automation dispatcher, before `runAuthorityAction`, which rebuilds the targeting without it). A reaction is not offered
   while the creature its event fixes as its target fails it (the reaction provider's `eligible.<trigger id>` gate), and one
-  that picks its creature offers only those passing both this and `targetChoice.eligible` (`pickEligible`). All read it through
+  that picks its creature offers only those passing both this and `targetChoice.eligible` (`pickEligible`; its own creature,
+  with `includeSelf`, this one alone). All read it through
   `ineligibleTarget` (`adapters/foundry-v14-senses.mts`); the pipeline's `eligibilityPolicy.predicate` is judged on
   candidates that carry none of these facts. The converter writes it, by wording only:
   - 2014 "If the target can see the mummy" (Dreadful Glare): `{equals: {path: "seesSource", value: true}}`, and with

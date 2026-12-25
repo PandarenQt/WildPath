@@ -752,7 +752,9 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * waits for that Action's afterResolution, so it dies among its killed and nothing leaves mid-Action.
    */
   async function onEffectChanged(effect: {system?: {type?: string; level?: number}; parent?: unknown},
-    options: {wildpath?: {byAction?: boolean}} | null = null, userId: string | null = null) {
+    options: {wildpath?: {byAction?: boolean; rollback?: boolean}} | null = null, userId: string | null = null) {
+    // A Dead an undone Action had removed is back: so is what onDeadEnded took from its Combatants.
+    if ( isActiveGM() && (effect.system?.type === "dead") && options?.wildpath?.rollback ) await markDefeated(effect.parent as DyingActor, true);
     if ( !isActiveGM() || !diesOfExhaustion(effect) ) return;
     const actor = effect.parent as DyingActor;
     if ( (options?.wildpath?.byAction === true) && (userId === game.user.id) && actor?.uuid ) {
@@ -768,7 +770,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     const actor = effect.parent as DyingActor | null | undefined;
     if ( !isActiveGM() || (effect.system?.type !== "dead") || !actor?.effects || hasCondition(actor, "dead") ) return;
     if ( deathSavesOf(actor).failures >= 3 ) await actor.update({"system.deathSaves": {...RESET}});
-    await markDefeated(actor, false);
+    // Dead again meanwhile (its Action undone).
+    if ( !hasCondition(actor, "dead") ) await markDefeated(actor, false);
   }
 
   return {onDeadEnded, afterResolution, changeDeathSaves, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime};

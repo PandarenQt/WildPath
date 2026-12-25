@@ -1729,7 +1729,8 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
     sourceToken: attacker, targetToken: token}) : "none");
   const grid = scene ? createFoundryV14TacticalGridAdapter({scene}) : null;
   const footprintOf = token => { const result = grid?.tokenToFootprint(token); return result?.ok ? result.footprint : null; };
-  return (tokenIds ? tokens.filter(token => token.actor && tokenIds.includes(token.id))
+  return (tokenIds ? tokens.filter(token => token.actor && tokenIds.includes(token.id)
+    && !ineligibleTarget(eligible, token, tokens.find(own => own.id === viewer) ?? token))
     : redirectTokens(scene, {around, viewer, range, exclude, notHostile, notAllied, eligible, turns}))
     .flatMap(token => {
       const actor = token.actor;

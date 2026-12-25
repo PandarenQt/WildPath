@@ -5876,7 +5876,7 @@ function redirectChoice(state, services, spec, stageId=ACTION_PIPELINE_STAGE_IDS
   const reactor = state.source?.tokenId ?? null;
   // An attack moved with its roll is judged against each creature's AC with its cover from the attacker (Q114 default).
   const cover = (spec.sameRoll && event.source?.tokenId) ? {coverFrom: {tokenId: event.source.tokenId, tags: event.tags ?? []}} : {};
-  const own = () => normalizeArray(services.redirectCandidates({tokenIds: [reactor], ...cover}));
+  const own = () => normalizeArray(services.redirectCandidates({tokenIds: [reactor], ...(spec.ownEligible ? {eligible: spec.ownEligible} : {}), ...cover}));
   const candidates = (spec.tokenIds ? normalizeArray(services.redirectCandidates({tokenIds: spec.tokenIds, ...cover}))
     : (spec.to === "self") ? own() : [...(spec.includeSelf ? own() : []),
     ...normalizeArray(services.redirectCandidates({...cover, around: spec.around ?? reactor, viewer: reactor, range: Number(spec.range) || 5,
@@ -5926,7 +5926,8 @@ function chosenTarget(state, services) {
   const prepared = state.actionDefinition?.save ? state.input?.save?.rollModesByTarget ?? null : null;
   const where = (spec.from === "around")
     ? {tokenIds: normalizeArray(state.input?.targets).map(target => target?.tokenId).filter(Boolean)}
-    : {range: spec.range, includeSelf: spec.includeSelf === true, exclude: [], eligible: pickEligible(state.actionDefinition), notAllied: spec.notAllied};
+    : {range: spec.range, includeSelf: spec.includeSelf === true, exclude: [], eligible: pickEligible(state.actionDefinition),
+      ownEligible: state.actionDefinition.targeting?.eligible ?? null, notAllied: spec.notAllied};
   const choice = redirectChoice(state, services, {...where, ...(prepared ? {only: Object.keys(prepared)} : {})},
     ACTION_PIPELINE_STAGE_IDS.TARGETING, TARGET_CHOICE_PROMPT);
   if ( choice?.wait ) return {stop: choice.wait};

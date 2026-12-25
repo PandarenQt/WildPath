@@ -1294,13 +1294,15 @@ export function exceptedArmor(document) {
  */
 const ENCHANT_TEXT_RULES = Object.freeze({
   // 2024 Oathbow: against its sworn enemy (the `sworn-enemy` mark its Swear Oath gives), Advantage on its attack rolls and
-  // an extra 3d6 Piercing on a hit. shortcut: ignoring Half and Three-Quarters Cover and long range's Disadvantage, one
+  // an extra 3d6 Piercing on a hit, with no Disadvantage at long range. shortcut: ignoring Half and Three-Quarters Cover, one
   // sworn enemy at a time, and Disadvantage with other weapons while it lives are by hand; upgrade when cover rules see
   // the attack's weapon and its target's marks.
-  oathbow: ["attack", "damage"].map(domain => ({schemaVersion: 1, id: `oathbow-${domain}`,
+  oathbow: [...["attack", "damage"].map(domain => ({schemaVersion: 1, id: `oathbow-${domain}`,
     ...((domain === "attack") ? {type: "RollMode", data: {domains: ["attack"], mode: "advantage"}}
       : {type: "ExtraDamage", data: {domains: ["damage.weapon"], expression: {type: "dice", number: 3, faces: 6}, damageType: "piercing"}}),
     predicate: {all: [{tagsAny: ["weapon:{{host}}"]}, {equals: {path: "attack.fromAttacker.sworn-enemy", value: true}}]}})),
+  {schemaVersion: 1, id: "oathbow-long-range", type: "RollOutcome", data: {domains: ["attack"], outcome: "no-disadvantage"}, predicate: {all: [
+    {tagsAny: ["weapon:{{host}}"]}, {equals: {path: "attack.fromAttacker.sworn-enemy", value: true}}, {equals: {path: "disadvantage.id", value: "long-range"}}]}}],
   "1-wand-of-the-war-mage": [{schemaVersion: 1, id: "war-mage-cover", type: "Modifier", predicate: {tagsAll: ["spell", "attack"]},
     data: {domains: ["cover.ignored"], modifierType: "untyped", value: 1}}],
   // Dragon Slayer: "an extra 3d6 damage of the weapon's type if the target is a Dragon" (the attack's `targetType`), which

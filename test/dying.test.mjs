@@ -104,6 +104,25 @@ test("a creature brought back (its Dead removed, healed) is alive: it wakes, its
   assert.deepEqual(hero.effects.map(effect => effect.system.type), ["unconscious"]);
 });
 
+test("a Dead condition a rolled back Action brings back leaves its Combatant defeated", async () => {
+  const hero = creature({saves: {successes: 0, failures: 3}});
+  const combatant = {actor: hero, defeated: true, async update(data) { Object.assign(this, data); }};
+  const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [{combatants: [combatant]}]},
+    coordinator: {}, resolveAction: async () => ({ok: false})});
+  const dead = {system: {type: "dead"}, parent: hero};
+  await dying.onDeadEnded(dead);
+  hero.effects.push(dead);
+  await dying.onEffectChanged(dead, {wildpath: {rollback: true}}, "gm");
+  assert.equal(combatant.defeated, true);
+  // Brought back while its death saves are still being written.
+  hero.effects = [];
+  hero.system.deathSaves.failures = 3;
+  const ending = dying.onDeadEnded(dead);
+  hero.effects.push(dead);
+  await Promise.all([ending, dying.onEffectChanged(dead, {wildpath: {rollback: true}}, "gm")]);
+  assert.equal(combatant.defeated, true);
+});
+
 test("a critical hit counts two failures only on the Token it hit, not on another unlinked Token of the same Actor", async () => {
   const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []},
     coordinator: {}, resolveAction: async () => ({ok: false})});

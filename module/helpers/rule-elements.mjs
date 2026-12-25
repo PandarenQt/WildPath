@@ -1152,7 +1152,7 @@ function actionsRuleElement(type, key, {lifts=false, reflects=false}={}) {
  * (`spell-slot.3`: `restore:spell-slot`; Font of Magic, Arcane Recovery). `heals` when it restores Hit Points (a
  * healing component that is not Temporary Hit Points: "a spell that restores Hit Points", Starry Form's Chalice).
  */
-export function actionTags(definition) {
+export function actionTags(definition, pools=[]) {
   const leveled = definition?.tags?.includes("spell") && (Number(definition.metadata?.spellLevel) >= 1);
   const attack = definition?.attack ? ["attack", ...[definition.attack.type, definition.attack.statistic].filter(Boolean)
     .map(kind => `attack:${kind}`)] : [];
@@ -1171,18 +1171,19 @@ export function actionTags(definition) {
     ...(leveled ? ["spell:leveled"] : []),
     ...((definition?.healing ?? []).some(entry => entry?.healingType !== "temporary") ? ["heals"] : []),
     ...(definition?.id ? [`id:${definition.id}`] : []),
-    ...alwaysCosts(definition).map(capability => `cost:${capability}`),
+    ...alwaysCosts(definition, pools).map(capability => `cost:${capability}`),
     ...[...families].map(family => `restore:${family}`)];
 }
 
 /**
  * The capabilities every way to pay an Action takes. A way paid from a pool the Action itself refills (Extra Attack's next
- * attacks) is part of what filled it, so it is no way of its own: a weapon attack still costs its Action.
+ * attacks), or from one of `pools` (those its creature's other Actions fill, where known: a Multiattack's), is part of
+ * what filled it, so it is no way of its own: a weapon attack still costs its Action.
  */
-function alwaysCosts(definition) {
+function alwaysCosts(definition, pools=[]) {
   const {allOf, anyOf} = definition?.costs ?? {};
   if ( !Array.isArray(anyOf) ) return (allOf ?? []).map(cost => cost?.capability).filter(Boolean);
-  const refills = new Set((definition.restores ?? []).map(restore => restore?.resourceId));
+  const refills = new Set([...(definition.restores ?? []).map(restore => restore?.resourceId), ...pools]);
   const ways = anyOf.map(way => way.map(cost => cost?.capability).filter(Boolean)).filter(way => !way.some(capability => refills.has(capability)));
   return [...new Set(ways[0] ?? [])].filter(capability => ways.every(way => way.includes(capability)));
 }
@@ -1194,10 +1195,11 @@ function alwaysCosts(definition) {
  * is no spell. So `{atMost: {path: "castLevel", value: 6}}` holds for a spell of level 6 or lower (a Rakshasa's).
  * @param {object|null} definition
  * @param {number|null} [castLevel]
+ * @param {string[]} [pools] The pools its creature's Actions fill (alwaysCosts).
  */
-export function actionFacts(definition, castLevel=null) {
+export function actionFacts(definition, castLevel=null, pools=[]) {
   const spell = Boolean(definition?.tags?.includes("spell"));
-  return {tags: actionTags(definition),
+  return {tags: actionTags(definition, pools),
     castLevel: spell ? (finiteNumber(castLevel) ?? finiteNumber(definition.metadata?.castLevel)
       ?? finiteNumber(definition.metadata?.spellLevel)) : null};
 }
@@ -1206,8 +1208,8 @@ export function actionFacts(definition, castLevel=null) {
  * The first of a creature's owners' rules in `key` whose actions match `definition` (actionFacts, at `castLevel`), named
  * after its owner, but for one whose id a matching rule in `liftedBy` of any of its owners lifts.
  */
-function actionsRule(key, owners, definition, context, liftedBy=null, castLevel=null) {
-  const facts = actionFacts(definition, castLevel);
+function actionsRule(key, owners, definition, context, liftedBy=null, castLevel=null, pools=[]) {
+  const facts = actionFacts(definition, castLevel, pools);
   const matches = entry => evaluatePredicate(entry.actions, facts).ok;
   const collected = owners.map(({ruleElements=[], source=null}) =>
     ({source, contributions: collectRuleElementContributions({ruleElements, context, source}).contributions}));
@@ -1225,7 +1227,9 @@ function actionsRule(key, owners, definition, context, liftedBy=null, castLevel=
  * rules carry ids as labels.
  */
 export function forbiddingRule(owners=[], definition=null, context={}) {
-  return actionsRule("forbids", owners, definition, context, "allows");
+  const pools = definition?.costs?.anyOf ? [...(context.actor?.items ?? [])].flatMap(item => item?.system?.definition?.restores ?? [])
+    .map(restore => restore?.resourceId) : [];
+  return actionsRule("forbids", owners, definition, context, "allows", null, pools);
 }
 
 /**

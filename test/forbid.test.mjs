@@ -99,6 +99,11 @@ test("states forbid by rule: Gaseous Form attacks and spells, a transformation s
   assert.equal(fleeing.forbiddingRule(costing("common:dash", "action")), null);
   assert.equal(fleeing.forbiddingRule(costing("common:disengage", "bonus-action")), null);
   assert.equal(fleeing.forbiddingRule(costing("action:shield", "reaction")), null, "a Reaction is not its turn");
+  // A monster's attack, paid with its Action or from the pool its Multiattack fills.
+  const claw = {id: "action:claw", tags: [], costs: {anyOf: [[{capability: "multiattack", amount: 1}], [{capability: "action", amount: 1}]]}};
+  const multiattack = {type: "action", system: {definition: {id: "action:multiattack", restores: [{resourceId: "multiattack", amount: 2}]}}};
+  assert.equal(creature({statuses: ["commanded-flee"], items: [multiattack]}).forbiddingRule(claw)?.reason, "WILDPATH.REFUSAL.Flee");
+  assert.equal(fleeing.forbiddingRule(claw), null, "a pool no Action of its fills is a way of its own");
 
   const plate = {id: "plate", name: "Plate Armor", type: "gear", system: {active: true, armor: "heavy", ruleElements: []}};
   const shield = {id: "shield", name: "Shield", type: "gear", system: {active: true, armor: "shield", ruleElements: []}};

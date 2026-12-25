@@ -106,7 +106,8 @@ dying rules: further damage or failures change nothing.
 
 When its last Dead condition ends (a revival's Action, or the GM removing it), `onDeadEnded` starts its death saves over
 and its Combatants are defeated no longer. Three failures count as death only at 0 health, so a creature healed by the
-Action that ends its Dead wakes and can drop again.
+Action that ends its Dead wakes and can drop again. When that Action is rolled back, the restored Dead marks its Combatants
+defeated again.
 
 ## What ends with a death (2026-11-21, wave D, S2)
 

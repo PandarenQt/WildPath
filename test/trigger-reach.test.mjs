@@ -11,6 +11,7 @@ import {collectReactionWindows, createAutomationEvent} from "../module/helpers/a
 import {summonRulesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {pickEligible} from "../module/resolvers/reaction-resolver.mjs";
+import {redirectCandidates} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {withEventNumbers} from "../module/helpers/value-expressions.mjs";
 
 /** A square 100-px, 5-ft grid Scene of 1x1 creature Tokens, `[id, column, {disposition, size, ...actor}]`, in one row. */
@@ -211,6 +212,10 @@ test("a reaction's targeting.eligible is judged on the creature its event fixes,
   const pick = {from: "creatures", range: 10};
   assert.deepEqual([offered("humanoid", pick), offered("ooze", pick)], [true, false]);
   assert.deepEqual(pickEligible({targeting: {eligible: humanoid}, targetChoice: {...pick, eligible: {bloodied: true}}}), {all: [{bloodied: true}, humanoid]});
+  // Its own creature, which a pick may include, is judged by `targeting.eligible` too.
+  const place = scene([["guard", 5]]);
+  const own = eligible => redirectCandidates(place, {}, {}, {tokenIds: ["guard"], eligible}).length;
+  assert.deepEqual([own(null), own(humanoid)], [1, 0]);
 });
 
 test("a rest's Triggers know their creature's Token, on the GM's client and from a Player's report", async () => {

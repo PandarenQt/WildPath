@@ -883,10 +883,13 @@ test("Fire Opal Flames enchant a weapon and leave the helm's other uses; a Dagge
   const [enchant, swear] = actions(bow).map(item => item.system.definition);
   // Only against its sworn enemy: the mark its wielder gave.
   const rules = enchant.enchant.effects[0].ruleElements;
-  assert.deepEqual(rules.map(rule => rule.type), ["RollMode", "ExtraDamage"]);
+  assert.deepEqual(rules.map(rule => rule.type), ["RollMode", "ExtraDamage", "RollOutcome"]);
+  const asked = {id: "long-range"};
+  assert.equal(evaluatePredicate(rules[2].predicate, {tags: ["weapon:{{host}}"], disadvantage: {id: "prone.own-attacks"},
+    attack: {fromAttacker: {"sworn-enemy": true}}}).ok, false, "only long range's Disadvantage is lifted");
   for ( const rule of rules ) {
-    assert.equal(evaluatePredicate(rule.predicate, {tags: ["weapon:{{host}}"], attack: {fromAttacker: {"sworn-enemy": true}}}).ok, true);
-    assert.equal(evaluatePredicate(rule.predicate, {tags: ["weapon:{{host}}"], attack: {fromAttacker: {}}}).ok, false);
+    assert.equal(evaluatePredicate(rule.predicate, {tags: ["weapon:{{host}}"], disadvantage: asked, attack: {fromAttacker: {"sworn-enemy": true}}}).ok, true);
+    assert.equal(evaluatePredicate(rule.predicate, {tags: ["weapon:{{host}}"], disadvantage: asked, attack: {fromAttacker: {}}}).ok, false);
   }
   // Sworn once until dawn (its own use), marking its enemy for 7 days; one at a time and other weapons' Disadvantage stay noted.
   assert.deepEqual([swear.costs, swear.targeting.type, swear.effects[0].slug, swear.effects[0].ruleElements, swear.effects[0].duration],
