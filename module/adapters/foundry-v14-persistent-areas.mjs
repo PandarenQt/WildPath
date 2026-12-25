@@ -1172,13 +1172,13 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     }
     /**
      * `ends.ownAreas`: each lasting area `actor` left with an Action ends (`end`), on any Scene, or with `tags` only those
-     * whose Action has one of them (`id:<action id>` for any). Not one it carries (its `carriedBy` rule keeps it), a pending
+     * whose Action has one of them (`id:<action id>` for any, what its spent area leaves and its openings too). Not one it carries (its `carriedBy` rule keeps it), a pending
      * opening, nor what an opened section left, which goes with its wall. The names of those ended.
      */
     async function endOwn(actor, tags = null) {
         const own = [...(game.scenes ?? [])].flatMap(scene => sceneAreas(scene)).filter(({ flag }) => Boolean(actor?.uuid)
             && (flag.sourceActorRef === actor.uuid) && !flag.carriedBy && !flag.pending && !flag.parentRegionId
-            && (!tags || tags.some(tag => (tag === `id:${flag.actionDefinitionId}`) || (flag.actionTags ?? []).includes(tag))));
+            && (!tags || tags.some(tag => (tag === `id:${String(flag.actionDefinitionId).replace(/(:(leaves|opens))+$/, "")}`) || (flag.actionTags ?? []).includes(tag))));
         const names = [];
         for (const { region, flag } of own) {
             // Gone meanwhile: another area's end took it along (a summon's whole cast).
@@ -1370,7 +1370,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const definition = { id: `${flag.actionDefinitionId}:leaves`, label: triggers?.[0]?.action?.label ?? flag.label, area };
         const data = persistentAreaRegionData({ placement: { footprint: { topology: flag.topology, fields }, sceneId: caster.parent.id,
                 sourceTokenId: caster.id, definition }, sourceToken: caster, combat, color: DERIVED_AREA_COLORS.derived });
-        Object.assign(data.flags.wildpath.area, { band: flag.band, castLevel: flag.castLevel ?? null, ...(parentRegionId ? { parentRegionId } : {}) });
+        Object.assign(data.flags.wildpath.area, { band: flag.band, castLevel: flag.castLevel ?? null,
+            ...(flag.actionTags ? { actionTags: flag.actionTags } : {}), ...(parentRegionId ? { parentRegionId } : {}) });
         await workDuration(data.flags.wildpath.area, caster, flag.castLevel ?? null);
         Object.assign(data, { elevation: { ...flag.band }, ...(other.levels ? { levels: [...other.levels] } : {}) });
         return createRegion(caster, data, definition, created);

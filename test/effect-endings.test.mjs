@@ -512,7 +512,7 @@ test("sourceFar needs a positive feet and nothing else", () => {
 
 test("sourceFar: a move that leaves an effect's creature and giver farther apart than its feet ends it, whoever moved", async () => {
   const {endEffectsBeyondGiver} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const run = async ({moved, type="movement.completed", user="gm", x={}}={}) => {
+  const run = async ({moved, type="movement.completed", user="gm", x={}, up=0, settled=null}={}) => {
     const leash = (id, giver, feet) => ({id, flags: {wildpath: {conditionEffect: {sourceRef: `actor:${giver}`, definition: {endsWhen: {when: "sourceFar", feet}}}}}});
     const actor = (id, effects) => {
       const made = recorded(id, []);
@@ -526,18 +526,23 @@ test("sourceFar: a move that leaves an effect's creature and giver farther apart
       getOffset: point => ({i: Math.floor(point.y / 100), j: Math.floor(point.x / 100)})}, dimensions: {distance: 5, size: 100, units: "ft"}};
     const token = (id, field, owner) => ({id, documentName: "Token", parent: scene, actor: owner, width: 1, height: 1, elevation: 0,
       // Mid-animation: only where it was committed to counts.
-      x: 0, y: 0, _source: {x: field * 100, y: 0},
+      x: 0, y: 0, _source: {x: field * 100, y: 0, elevation: (id === "f") ? up : 0},
       getOccupiedGridSpaceOffsets: (at={}) => [{i: 0, j: (at.x ?? 0) / 100}]});
     const tokens = [token("w", x.w ?? 0, warden), token("n", 4, near), token("f", x.f ?? 9, far), token("o", 20, other), token("n2", 3, near)];
     scene.tokens = Object.assign(tokens, {get: id => tokens.find(entry => entry.id === id)});
     const actors = [warden, near, far, other];
     const game = {...gmGame(actors), user: {id: user}, actors, scenes: {get: id => ((id === "s") ? scene : null)}};
-    await endEffectsBeyondGiver({type, data: {tokenRef: `token:s.${moved}`}}, {game});
+    await endEffectsBeyondGiver({type, data: {tokenRef: `token:s.${moved}`}}, {game, settled: settled && (() => settled(tokens))});
     return actors.flatMap(entry => entry.deletions);
   };
   assert.deepEqual(await run({moved: "w"}), [{ids: ["short"], options: endedBy("sourceFar")}, {ids: ["b"], options: endedBy("sourceFar")}],
     "the giver moved: 15 feet from the nearer Token of one, 45 from the other; its own effect on itself stays");
   assert.deepEqual(await run({moved: "f"}), [{ids: ["b"], options: endedBy("sourceFar")}], "the bearer moved: only its own");
   assert.deepEqual(await run({moved: "f", x: {f: 6}}), [], "exactly 30 feet is not more than 30");
+  assert.deepEqual(await run({moved: "f", x: {f: 6}, up: 40}), [{ids: ["b"], options: endedBy("sourceFar")}], "35 feet up, from where it was committed to");
+  // A teleport taking a companion along sets it down after its user: judged once both have landed.
+  const lands = field => async tokens => { await null; tokens.find(token => token.id === "f")._source.x = field * 100; };
+  assert.deepEqual(await run({moved: "f", settled: lands(2)}), [], "beside its giver by then");
+  assert.deepEqual(await run({moved: "f", settled: async () => { throw new Error("no landing"); }}), [{ids: ["b"], options: endedBy("sourceFar")}]);
   for ( const options of [{moved: "w", user: "player"}, {moved: "w", type: "movement.started"}, {moved: "gone"}] ) assert.deepEqual(await run(options), []);
 });

@@ -203,6 +203,8 @@ test("ends.ownAreas is true or a list of tags, and not beside a lasting area of 
   assert.deepEqual([paths({ownAreas: true}), paths({ownAreas: ["id:action:hang"]})], [[], []]);
   for ( const ownAreas of [false, [], [""], "lantern"] ) assert.deepEqual(paths({ownAreas}), ["ends.ownAreas"], JSON.stringify(ownAreas));
   assert.deepEqual(paths({ownAreas: true}, {targeting: {type: "area"}, area: {shape: "radial", size: {value: 5}, persistence: {}}}), ["ends.ownAreas"]);
+  // Its summon's carried area exists before the endings run, so ending it would dismiss the new summon.
+  assert.deepEqual(paths({ownAreas: true}, {summon: {actorRef: "Actor.wisp", area: {shape: "emanation", size: {value: 5}, persistence: {triggers: []}}}}), ["ends.ownAreas"]);
 });
 
 test("ends.ownAreas ends its user's own areas on any Scene, by tag or all; another's, a carried and a section's stay", async () => {
@@ -221,7 +223,7 @@ test("ends.ownAreas ends its user's own areas on any Scene, by tag or all; anoth
     };
     scene("s", [["lantern", {actionTags: ["light", "id:action:lantern"]}], ["fog", {}], ["theirs", {sourceActorRef: "Actor.druid"}],
       ["aura", {carriedBy: {owner: "x", rule: "y"}}], ["frost", {parentRegionId: "wall"}]]);
-    scene("t", [["candle", {actionTags: ["light"]}]]);
+    scene("t", [["candle", {actionTags: ["light"]}], ["burst", {actionDefinitionId: "action:rune:leaves"}], ["pit", {actionDefinitionId: "action:rune:opens"}]]);
     return {scenes: Object.assign(scenes, {get: id => scenes.find(entry => entry.id === id)}), user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   };
   const run = async (ends, extra={}) => {
@@ -231,7 +233,8 @@ test("ends.ownAreas ends its user's own areas on any Scene, by tag or all; anoth
       {fromUuid: async () => ({id: "witch", parent: game.scenes[0], actor: {uuid: "Actor.witch"}}), game, endOwnAreas: (actor, tags) => areas.endOwn(actor, tags)});
     return [...deleted];
   };
-  assert.deepEqual(await run({ownAreas: true}), ["lantern", "fog", "candle"]);
+  assert.deepEqual(await run({ownAreas: true}), ["lantern", "fog", "candle", "burst", "pit"]);
+  assert.deepEqual(await run({ownAreas: ["id:action:rune"]}), ["burst", "pit"], "what its spent area left, and its openings");
   assert.deepEqual(await run({ownAreas: ["light"]}), ["lantern", "candle"]);
   assert.deepEqual(await run({ownAreas: ["id:action:fog"]}), ["fog"], "an area placed before tags were kept");
   assert.deepEqual(await run({ownAreas: true, on: "failure"}, {definition: {save: {ability: "wits"}},

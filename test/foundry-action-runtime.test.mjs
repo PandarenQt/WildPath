@@ -3320,8 +3320,10 @@ test("what a glyph leaves works out a duration that is a ValueExpression as it a
   await player.declareActionIntent({...intent, area: {points: [{x: 225, y: 25}]}});
   const [region] = scene.regions;
   const flag = region.flags.wildpath.area;
+  flag.actionTags = ["rune"];
   await areas.apply(region, flag, farToken, "area.entered");
   assert.notEqual(scene.regions[0], region);
+  assert.deepEqual(scene.regions[0].flags.wildpath.area.actionTags, ["rune"], "ends.ownAreas picks it by its Action's tags still");
   assert.deepEqual(scene.regions[0].flags.wildpath.area.persistence.duration, {unit: "round", value: 6},
     "a number areaExpired reads");
 });

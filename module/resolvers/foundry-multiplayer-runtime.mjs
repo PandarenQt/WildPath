@@ -261,7 +261,8 @@ export function registerFoundryV14MultiplayerResolution({
       // Its `fall`: the creatures it acts on drop into the opening below them.
       await falling.afterResolution(event);
       await areas.move(event);
-      await teleports.afterResolution(event);
+      teleporting = teleports.afterResolution(event);
+      await teleporting;
       await masteries.afterResolution(event);
       await endEffectsWhenAttacked(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await spendDecoys(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
@@ -511,12 +512,14 @@ export function registerFoundryV14MultiplayerResolution({
   // Pushes and pulls: the GM moves each creature an Action forces, as forced movement.
   const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null)});
   const teleports = createFoundryTeleports({game});
+  // The last Action's teleport, until everyone it moves has landed (endEffectsBeyondGiver).
+  let teleporting = null;
   // A creature carried along (Step of the Wind): after its carrier's move, the active GM walks it the same route.
   const carry = createFoundryCarry({game});
   globalThis.Hooks?.on?.("wildpath.automationEvent", event => void carry.onMovementEvent(event)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Carry") ?? "Carry"}, error))
     // Once those carried stand beside it again: effects ending when their creature and giver are too far apart (`sourceFar`).
-    .then(() => endEffectsBeyondGiver(event, {game}))
+    .then(() => endEffectsBeyondGiver(event, {game, settled: () => teleporting}))
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
   // A ram (`occupancy.ram`: a Flaming Sphere rolled into a creature): what its creature carries answers `area.rammed`.
   globalThis.Hooks?.on?.("wildpath.automationEvent", (event, context) => void areas.rammed(event, context)
@@ -3805,10 +3808,13 @@ export async function endEffectsWhenMoved(event, {game=globalThis.game}={}) {
  * Effects that end once their creature and the creature that gave them are more than `feet` apart (`{when: "sourceFar",
  * feet}`), on the active GM as a move ends (`movement.completed`, `movement.interrupted`): the mover's own, and those it
  * gave the others on its Scene. Measured between the nearest of their Tokens there, so one with no Token there is not judged.
+ * `settled`: what to wait for first, the teleport under way, which sets its companions down one after the other.
  */
-export async function endEffectsBeyondGiver(event, {game=globalThis.game}={}) {
+export async function endEffectsBeyondGiver(event, {game=globalThis.game, settled=null}={}) {
   if ( ![AUTOMATION_EVENT_TYPES.MOVEMENT_COMPLETED, AUTOMATION_EVENT_TYPES.MOVEMENT_INTERRUPTED].includes(event?.type)
     || (game?.users?.activeGM?.id !== game?.user?.id) ) return [];
+  // A teleport that failed has told of it itself; where everyone stands now is what counts.
+  await Promise.resolve(settled?.()).catch(() => null);
   const ref = parseEntityRef(event.data?.tokenRef);
   const tokens = ref.ok ? collectionContents(game.scenes?.get?.(String(ref.scope))?.tokens) : [];
   const mover = tokens.find(token => token.id === String(ref.id))?.actor?.uuid;

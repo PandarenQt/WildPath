@@ -827,7 +827,7 @@ const WRITERS = {
             const rounds = number(value("rounds"));
             // A ValueExpression of rounds has no field: left empty, it stays.
             const kept = area.persistence?.duration?.value;
-            const expressed = ((rounds === null) && kept && (typeof kept === "object")) ? kept : null;
+            const expressed = ((rounds === null) && !value("until") && kept && (typeof kept === "object")) ? kept : null;
             area.persistence = { oncePerTurn: true, triggers: [], ...(area.persistence ?? {}),
                 // Counted in rounds, or in its user's turns.
                 duration: { ...(area.persistence?.duration ?? {}), unit: String(value("until") || "round"),

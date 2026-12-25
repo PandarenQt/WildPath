@@ -377,8 +377,8 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( (ownAreas != null) && (ownAreas !== true) && !(Array.isArray(ownAreas) && ownAreas.length
     && ownAreas.every(tag => (typeof tag === "string") && tag)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.ownAreas", "ownAreas is true, or a list of the tags of the Actions that placed them."));
-  } else if ( ownAreas && definition.area?.persistence ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.ownAreas", "An Action that places a lasting area does not end its user's own: it would end the new one too."));
+  } else if ( ownAreas && (definition.area?.persistence || definition.summon?.area) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.ownAreas", "An Action that places a lasting area, or summons one, does not end its user's own: it would end the new one too."));
   }
   if ( (definition.ends?.enchantments != null) && !(Array.isArray(definition.ends.enchantments)
     && definition.ends.enchantments.every(key => (typeof key === "string") && key)) ) {

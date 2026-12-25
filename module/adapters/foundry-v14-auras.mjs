@@ -92,7 +92,7 @@ export function tokenDistance(token, other, { committed = false } = {}) {
         return null;
     const adapter = createFoundryV14TacticalGridAdapter({ scene });
     const at = (each) => (committed ? each._source : undefined);
-    const footprintOf = (each) => adapter.tokenToFootprint(each, at(each) ? { position: { x: at(each).x, y: at(each).y } } : {}).footprint ?? null;
+    const footprintOf = (each) => adapter.tokenToFootprint(each, at(each) ? { position: { x: at(each).x, y: at(each).y, elevation: at(each).elevation } } : {}).footprint ?? null;
     const [from, to] = [footprintOf(token), footprintOf(other)];
     return (from && to) ? footprintDistance(from, to) * scene.grid.distance : null;
 }

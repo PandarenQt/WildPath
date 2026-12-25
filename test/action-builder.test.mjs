@@ -713,4 +713,7 @@ test("own areas ended, an area counted in turns and a push of the user are Build
   const written = changes => { const out = built(changes, area); return (out.definition ?? out).area.persistence.duration; };
   assert.deepEqual(written({area: {concentration: true}}), {unit: "turnEnd", value: 1}, "still its user's next turn");
   assert.deepEqual(written({area: {until: "", rounds: 10}}), {unit: "round", value: 10});
+  // Rounds worked out as it is placed are no count of turns.
+  area.area.persistence.duration = {unit: "round", value: {type: "multiply", terms: [2, 3]}};
+  assert.deepEqual(written({area: {until: "turnEnd"}}), {unit: "turnEnd", value: 1});
 });

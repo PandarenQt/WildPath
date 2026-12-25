@@ -110,8 +110,8 @@ export function tokenDistance(token: AuraToken, other: AuraToken, {committed=fal
   const scene = token.parent;
   if ( !scene ) return null;
   const adapter = createFoundryV14TacticalGridAdapter({scene});
-  const at = (each: AuraToken) => (committed ? (each as {_source?: {x?: number; y?: number}})._source : undefined);
-  const footprintOf = (each: AuraToken) => (adapter.tokenToFootprint(each, at(each) ? {position: {x: at(each)!.x, y: at(each)!.y}} : {}) as
+  const at = (each: AuraToken) => (committed ? (each as {_source?: {x?: number; y?: number; elevation?: number}})._source : undefined);
+  const footprintOf = (each: AuraToken) => (adapter.tokenToFootprint(each, at(each) ? {position: {x: at(each)!.x, y: at(each)!.y, elevation: at(each)!.elevation}} : {}) as
     {footprint?: Data}).footprint ?? null;
   const [from, to] = [footprintOf(token), footprintOf(other)];
   return (from && to) ? (footprintDistance as (a: Data, b: Data) => number)(from, to) * scene.grid.distance : null;
