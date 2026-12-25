@@ -1649,7 +1649,9 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   effect on that creature from the same use (its effect group, `effectGroupKey`: the same Action's id and source), so
   Guarded Mind ends Hypnotic Pattern's Incapacitated beside its Charmed. Effects from another source are judged on their
   own; a status toggled by hand has no group and ends alone. Only the target's copies end: a caster concentrating on the
-  same spell over others keeps it on them (Q123's default).
+  same spell over others keeps it on them (Q123's default). To keep a mark the same use gave (a cooldown on the same
+  creature), tag the other effect (`metadata: {tags: ["glow"]}`) and end that one with `{tags: ["glow"]}`: tags end only the
+  effects that have them. The authored check says where a mark would go too (`lostMarks`).
 - `{enchantments: ["magic-jar"]}` (2026-11-22, wave D MJ1): each Item binding with one of those `enchant` keys that
   its target made (`enchantmentsOf`, on any creature's Item), deleted as a real ending, so the binding's own
   `effect.ended` Triggers run (rule-elements.md). Magic Jar's state ending ends its container's binding this way, so a

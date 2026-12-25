@@ -331,6 +331,23 @@
       {{/unless}}
       {{#if row.partial}}<span class="hint">{{localize "WILDPATH.RULES.Trigger.Partial"}}</span>{{/if}}
       {{#each row.t.errors as |error|}}<span class="field-error">{{error}}</span>{{/each}}
+      {{else if row.isAttunement}}
+        <label>{{localize "WILDPATH.RULES.Attune.Label"}}
+          <input type="text" name="{{row.name}}.attuneLabel" value="{{row.attuneLabel}}" maxlength="80"
+                 data-tooltip="{{localize "WILDPATH.RULES.Attune.LabelHint"}}"></label>
+        <label>{{localize "WILDPATH.RULES.Attune.Classes"}}
+          <input type="text" name="{{row.name}}.attuneClasses" value="{{row.attuneClasses}}" placeholder="druid, wizard"
+                 data-tooltip="{{localize "WILDPATH.RULES.Attune.AnyHint"}}"></label>
+        <label>{{localize "WILDPATH.RULES.Attune.Species"}}
+          <input type="text" name="{{row.name}}.attuneSpecies" value="{{row.attuneSpecies}}" placeholder="dwarf"
+                 data-tooltip="{{localize "WILDPATH.RULES.Attune.AnyHint"}}"></label>
+        <label class="checkbox"><input type="checkbox" name="{{row.name}}.attuneSpellcaster" {{checked row.attuneSpellcaster}}>
+          {{localize "WILDPATH.RULES.Attune.Spellcaster"}}</label>
+        <label>{{localize "WILDPATH.RULES.Attune.Ability"}}
+          <select name="{{row.name}}.attuneAbility">{{selectOptions ../ctx.attuneAbilities selected=row.attuneAbility localize=true}}</select></label>
+        <label>{{localize "WILDPATH.RULES.Attune.Score"}}
+          <input type="number" name="{{row.name}}.attuneScore" value="{{row.attuneScore}}" min="1" step="1"></label>
+        {{#if row.attuneRequires}}<span class="hint">{{localize "WILDPATH.RULES.While.Custom"}}</span>{{/if}}
       {{else}}
       {{#if row.whileReadOnly}}<span class="hint">{{localize "WILDPATH.RULES.While.Custom"}}</span>{{else}}
       <label>{{localize "WILDPATH.RULES.While.Label"}}

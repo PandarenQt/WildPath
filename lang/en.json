@@ -903,6 +903,18 @@
       "WeightLabel": "Weight (lb.)",
       "Slot": "Slot",
       "SlotPlaceholder": "body, hands, ring...",
+      "Attunement": "Attunement",
+      "AttunementKind": {
+        "none": "Not needed",
+        "required": "Needed"
+      },
+      "AttunedBy": "Attunement by: {who}",
+      "Metal": "Metal",
+      "MetalKind": {
+        "byKind": "By its kind",
+        "yes": "Metal",
+        "no": "Not metal"
+      },
       "Armor": "Armor",
       "ArmorKind": {
         "none": "Not armor",
@@ -1052,6 +1064,16 @@
       "Ability": "Ability",
       "ScoreModeLabel": "How it changes",
       "Score": "Score",
+      "Attune": {
+        "Label": "Who, in words",
+        "LabelHint": "Shown on the item and when attuning is refused, such as: a druid. With nothing else set, only the GM can attune a creature.",
+        "Classes": "Classes",
+        "Species": "Species",
+        "AnyHint": "Comma-separated. One of them is enough.",
+        "Spellcaster": "A spellcaster",
+        "Ability": "Ability",
+        "Score": "At least"
+      },
       "ScoreMaximum": "To at most",
       "ScoreMode": {
         "upgrade": "is at least",
@@ -1123,7 +1145,8 @@
         "allow": "Can use despite a \"Can't use\" rule",
         "aura": "An aura",
         "trigger": "Something happens when...",
-        "testOffer": "Change a roll after seeing it"
+        "testOffer": "Change a roll after seeing it",
+        "attunement": "Who can attune to it"
       },
       "Trigger": {
         "WhenLabel": "When",
@@ -1218,6 +1241,9 @@
         "inSunlight": "in sunlight",
         "inBrightLight": "in Bright Light",
         "unarmored": "wearing no armor",
+        "day": "it is day (6:00 to 18:00)",
+        "night": "it is night (18:00 to 6:00)",
+        "targetMetal": "the target wears metal armor",
         "targetFlying": "the target is in the air",
         "enemiesNear": "two or more enemies are within 5 feet",
         "target": "the target is: {type}",
@@ -1524,6 +1550,8 @@
           "heavily": "Heavily"
         },
         "Difficult": "Difficult Terrain",
+        "Replaces": "Placed again, ends the earlier one",
+        "Beyond": "Ends when farther from its user than (ft)",
         "Blocks": "Its edge blocks",
         "Block": {
           "move": "Movement",
@@ -1799,6 +1827,9 @@
       "NotAttuned": "Not attuned",
       "AttunementHint": "This magic item gives its benefits only while you are attuned to it (and, for gear, while it is equipped).",
       "EndEnchantment": "End this enchantment",
+      "AttunementHeading": "Attunement",
+      "AttuneUnmet": "{name} can be attuned only by: {who}.",
+      "AttuneAnyway": "Attune anyway?",
       "AttuneLimit": "You can be attuned to at most {max} magic items. End an attunement first.",
       "Quantity": "Quantity",
       "Weight": "{weight} lb. each",

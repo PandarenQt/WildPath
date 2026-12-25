@@ -209,6 +209,7 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
                     ...(persistence.budget.leaves ? { leaves: structuredClone(persistence.budget.leaves) } : {}) } } : {}),
             ...(AREA_ENDS_WHEN.includes(persistence.endsWhen)
                 ? { endsWhen: persistence.endsWhen } : {}),
+            ...((Number(persistence.endsBeyond) > 0) ? { endsBeyond: Number(persistence.endsBeyond) } : {}),
             ...(persistence.blocks?.length ? { blocks: [...persistence.blocks] } : {}),
             ...(persistence.sections ? { sections: structuredClone(persistence.sections) } : {}),
             ...(persistence.walls === "open" ? { walls: "open" } : {}),
@@ -480,18 +481,24 @@ export function areasLeftBy(scene, { of, actorRef }) {
 export function areaOfFlag(flag) {
     return { shape: flag.shape, size: { value: flag.size, unit: "ft" }, ...(flag.width ? { width: { value: flag.width, unit: "ft" } } : {}) };
 }
+/** The feet between a Token's space and a lasting area's nearest field, as targets are measured; null when either has none.
+ * `committed`: from where each Token was written to (`_source`), not where its movement animation has it. */
+function feetToArea(token, flag, { committed = false } = {}) {
+    const at = (each) => (committed ? each?._source ?? null : null);
+    const scene = token.parent;
+    const fields = areaFields(flag, scene, { position: flag.attached ? at(scene.tokens.get(anchorOf(flag) ?? "")) : null });
+    const position = at(token);
+    const footprint = createFoundryV14TacticalGridAdapter({ scene }).tokenToFootprint(token, position ? { position } : {});
+    if (!footprint.ok || !footprint.footprint || !fields.length)
+        return null;
+    return footprintDistance(footprint.footprint, { topology: flag.topology, fields }) * (Number(scene.grid.distance) || 5);
+}
 /**
  * The lasting areas of spells (their cast level known) that reach within `feet` of a Token's space: what Dispel Magic
  * can choose as its "magical effect". Measured as targets are, between the nearest spaces.
  */
 export function spellAreasWithin(token, feet) {
-    const scene = token.parent;
-    const footprint = createFoundryV14TacticalGridAdapter({ scene }).tokenToFootprint(token);
-    if (!footprint.ok || !footprint.footprint)
-        return [];
-    const grid = Number(scene.grid.distance) || 5;
-    return sceneAreas(scene).filter(({ flag }) => Number.isFinite(flag.castLevel ?? NaN) && (areaFields(flag, scene).length > 0)
-        && ((footprintDistance(footprint.footprint, { topology: flag.topology, fields: areaFields(flag, scene) }) * grid) <= feet));
+    return sceneAreas(token.parent).filter(({ flag }) => Number.isFinite(flag.castLevel ?? NaN) && ((feetToArea(token, flag) ?? Infinity) <= feet));
 }
 /** Where a placed area's fields are centered, in canvas coordinates; null with no fields. */
 export function areaFieldsCenter(fields, scene) {
@@ -541,11 +548,18 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     const refused = new Set();
     /** The lasting area an Action leaves (the first one's Region), and each other one of a use placing several (`more`). */
     async function create(event, extra = {}) {
-        const region = await createOne(event, extra);
         const placement = event.options.persistentArea;
+        // `replacesEarlier`: the areas an earlier use of this Action left, read before this use's own and ended once it stands.
+        const definition = event.state?.configuration?.effectiveDefinition ?? placement?.definition;
+        const caster = game.scenes?.get(placement?.sceneId ?? "")?.tokens.get(placement?.sourceTokenId ?? "")?.actor;
+        const earlier = definition?.area?.persistence?.replacesEarlier === true
+            ? ownAreasOf(caster, [`id:${definition.id}`]) : [];
+        const region = await createOne(event, extra);
         for (const footprint of placement?.more ?? []) {
             await createOne({ ...event, options: { ...event.options, persistentArea: { ...placement, footprint, more: [] } } }, extra);
         }
+        if (region)
+            await endAreas(earlier);
         return region;
     }
     async function createOne({ options, state }, { anchor = null, pending = null, carriedBy = null } = {}) {
@@ -1176,9 +1190,16 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      * opening, nor what an opened section left, which goes with its wall. The names of those ended.
      */
     async function endOwn(actor, tags = null) {
-        const own = [...(game.scenes ?? [])].flatMap(scene => sceneAreas(scene)).filter(({ flag }) => Boolean(actor?.uuid)
+        return endAreas(ownAreasOf(actor, tags));
+    }
+    /** The lasting areas endOwn ends. */
+    function ownAreasOf(actor, tags = null) {
+        return [...(game.scenes ?? [])].flatMap(scene => sceneAreas(scene)).filter(({ flag }) => Boolean(actor?.uuid)
             && (flag.sourceActorRef === actor.uuid) && !flag.carriedBy && !flag.pending && !flag.parentRegionId
             && (!tags || tags.some(tag => (tag === `id:${String(flag.actionDefinitionId).replace(/(:(leaves|opens))+$/, "")}`) || (flag.actionTags ?? []).includes(tag))));
+    }
+    /** End each of `own` that still stands; the names of those ended. */
+    async function endAreas(own) {
         const names = [];
         for (const { region, flag } of own) {
             // Gone meanwhile: another area's end took it along (a summon's whole cast).
@@ -1188,6 +1209,19 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             names.push(flag.label);
         }
         return names;
+    }
+    /**
+     * `persistence.endsBeyond`: each lasting area on `scene` farther than that many feet from its caster ends, measured from
+     * its nearest field as either has moved (a move's end, relocate). One whose caster has no Token there is not judged.
+     */
+    async function endBeyond(scene) {
+        if (!scene || !isActiveGM())
+            return [];
+        return endAreas(sceneAreas(scene).filter(({ flag }) => {
+            const caster = flag.persistence.endsBeyond && !flag.pending ? scene.tokens.get(flag.sourceTokenId ?? "") : null;
+            const feet = caster ? feetToArea(caster, flag, { committed: true }) : null;
+            return (feet !== null) && (feet > flag.persistence.endsBeyond);
+        }));
     }
     /**
      * A concentration area is sustained like any concentration effect: a marker on the caster names the caster
@@ -1962,7 +1996,9 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         await region.update({ ...(drawn ? {} : { shapes: [{ type: "grid", offsets }] }), "flags.wildpath.area.fields": fields }, { wildpath: { areaMove: true } });
         if (flag.persistence.walls === "open")
             await syncOpenedWalls(region);
-        return rehome(region, before, { ...flag, fields });
+        const states = await rehome(region, before, { ...flag, fields });
+        await endBeyond(scene);
+        return states;
     }
     /**
      * An area now covering what `flag` covers (moved, or resized by its clock): each creature newly inside (not among
@@ -2018,5 +2054,5 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     }
     return { create, carry, end, endOwn, endWithSource, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
         hasCrossingAreas, afterResolution, onEffectDeleted,
-        onRegionDeleted, onTokenDeleted, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, ownAreas };
+        onRegionDeleted, onTokenDeleted, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, ownAreas, endBeyond };
 }

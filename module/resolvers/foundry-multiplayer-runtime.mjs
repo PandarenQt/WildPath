@@ -424,6 +424,8 @@ export function registerFoundryV14MultiplayerResolution({
   // World time the GM moves on runs the `time.elapsed` Triggers it covered (Ring of Regeneration), on the active GM.
   globalThis.Hooks?.on?.("updateWorldTime", (worldTime, dt) => void automation.onWorldTime(dt)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Interval") ?? "Interval"}, error)));
+  // A new hour: what each client worked out by the time of day (an AC at night) is worked out again, on every client.
+  globalThis.Hooks?.on?.("updateWorldTime", (worldTime, dt) => refreshTimeOfDay({dt, game}));
   // Dying and death (2024 death saves): after Actions, at turn start, and when Exhaustion reaches 6.
   const dying = createFoundryDying({game, coordinator, logger,
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort}),
@@ -534,6 +536,12 @@ export function registerFoundryV14MultiplayerResolution({
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Carry") ?? "Carry"}, error))
     // Once those carried stand beside it again: effects ending when their creature and giver are too far apart (`sourceFar`).
     .then(() => endEffectsBeyondGiver(event, {game, settled: () => teleporting}))
+    // ... and lasting areas too far from their caster (`endsBeyond`).
+    .then(() => {
+      if ( ![AUTOMATION_EVENT_TYPES.MOVEMENT_COMPLETED, AUTOMATION_EVENT_TYPES.MOVEMENT_INTERRUPTED].includes(event?.type) ) return null;
+      const ref = parseEntityRef(event.data?.tokenRef);
+      return ref.ok ? areas.endBeyond(game.scenes?.get?.(String(ref.scope))) : null;
+    })
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
   // A ram (`occupancy.ram`: a Flaming Sphere rolled into a creature): what its creature carries answers `area.rammed`.
   globalThis.Hooks?.on?.("wildpath.automationEvent", (event, context) => void areas.rammed(event, context)
@@ -3957,6 +3965,24 @@ export async function endEffectsWhenMoved(event, {game=globalThis.game}={}) {
   const moved = effect => walked.has(effect.id) && effectEndings(effect).some(ending => (ending.when === "moves")
     && (walked.get(effect.id) >= (ending.feet ?? 0)) && (willing || !ending.willing));
   return endEffects(actor, moving.filter(moved).map(effect => ({effect, when: "moves"})));
+}
+
+/**
+ * World time moved on by `dt` seconds into another hour: every creature with a rule that reads the time of day (`timeOfDay`)
+ * is prepared again on this client, and its open sheets drawn. Nothing is written. Returns those creatures.
+ */
+export function refreshTimeOfDay({dt=0, game=globalThis.game}={}) {
+  const {calendar, components, worldTime} = game?.time ?? {};
+  if ( calendar?.timeToComponents && (Math.abs(dt) < 3600)
+    && (calendar.timeToComponents(worldTime - dt).hour === components?.hour) ) return [];
+  const reads = document => JSON.stringify(document?.system?.ruleElements ?? []).includes('"timeOfDay"');
+  const changed = [...worldCreatures(game)].filter(actor => collectionContents(actor.items)
+    .some(item => reads(item) || collectionContents(item.effects).some(reads)) || collectionContents(actor.effects).some(reads));
+  for ( const actor of changed ) {
+    actor.reset?.();
+    actor.render?.(false);
+  }
+  return changed;
 }
 
 /**

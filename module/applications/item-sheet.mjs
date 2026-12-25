@@ -9,6 +9,7 @@ import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilder
 import {WEAPONS} from "../helpers/level-up.mjs";
 import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules} from "../helpers/rule-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
+import {attunementRequirements} from "../helpers/effect-sources.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
 import {previewAction} from "../helpers/action-preview.mjs";
 import {actionCombatStatistics, resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
@@ -415,6 +416,12 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       && !this.item.system.definition?.scroll;
     context.armorKinds = {"": "WILDPATH.ITEMSHEET.ArmorKind.none", light: "WILDPATH.ITEMSHEET.ArmorKind.light",
       medium: "WILDPATH.ITEMSHEET.ArmorKind.medium", heavy: "WILDPATH.ITEMSHEET.ArmorKind.heavy", shield: "WILDPATH.ITEMSHEET.ArmorKind.shield"};
+    context.metalKinds = {"": "WILDPATH.ITEMSHEET.MetalKind.byKind", yes: "WILDPATH.ITEMSHEET.MetalKind.yes", no: "WILDPATH.ITEMSHEET.MetalKind.no"};
+    // Attuned is its creature's doing (the character sheet); here the GM says whether it needs attunement at all.
+    context.attunementKinds = {"": "WILDPATH.ITEMSHEET.AttunementKind.none", required: "WILDPATH.ITEMSHEET.AttunementKind.required",
+      ...(this.item.system.attunement === "attuned" ? {attuned: "WILDPATH.SHEET.Attuned"} : {})};
+    context.attunedBy = (context.isGM || (this.item.system.identified !== false))
+      ? attunementRequirements(this.item).map(rule => rule.data?.label).filter(Boolean).join("; ") : "";
     // A magic item's rarity (GM), which also picks the tier its granted Actions offer (Q44).
     context.rarities = Object.fromEntries(["", "common", "uncommon", "rare", "veryRare", "legendary", "artifact"]
       .map(rarity => [rarity, `WILDPATH.ITEMSHEET.RarityKind.${rarity || "none"}`]));

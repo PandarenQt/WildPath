@@ -6,7 +6,7 @@
  * around one representation.
  */
 import {RELATED_CREATURES, relatedContext, relatedCreature} from "./related-creatures.mjs";
-import {evaluateValueExpression} from "./value-expressions.mjs";
+import {activeIdentifiers, evaluateValueExpression} from "./value-expressions.mjs";
 
 export const PREDICATE_CODES = Object.freeze({
   OK: "OK",
@@ -34,6 +34,8 @@ const PREDICATE_KEYS = new Set([
   "wearing",
   "hasFeature",
   "classLevel",
+  "itemCount",
+  "timeOfDay",
   "related"
 ]);
 
@@ -79,7 +81,9 @@ export function evaluatePredicate(predicate, context={}) {
     evaluateBloodied(predicate, context),
     evaluateWearing(predicate, context),
     evaluateHasFeature(predicate, context),
-    evaluateClassLevel(predicate, context)
+    evaluateClassLevel(predicate, context),
+    evaluateItemCount(predicate, context),
+    evaluateTimeOfDay(predicate, context)
   ];
   return tests.find(result => !result.ok) ?? pass();
 }
@@ -135,7 +139,7 @@ export function bindRelated(predicate, context={}) {
 }
 
 /** What only the rule's own creature can answer: its conditions, pools, Hit Points, gear and features. */
-const OWN_KEYS = Object.freeze(["hasCondition", "missingCondition", "poolEmpty", "poolBelowMax", "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel"]);
+const OWN_KEYS = Object.freeze(["hasCondition", "missingCondition", "poolEmpty", "poolBelowMax", "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "itemCount"]);
 
 /** `predicate` with each part only the rule's creature can answer judged now against `context`, as bindRelated does its `related` parts. */
 export function bindOwn(predicate, context={}) {
@@ -228,21 +232,33 @@ function evaluateOneOf(predicate, context) {
 /**
  * What its creature wears, by its equipped gear (`wearing: {armor?, shield?, light?, medium?, heavy?}`, each true or false):
  * 2024 Unarmored Defense, Martial Arts and Unarmored Movement "while you aren't wearing armor or wielding a Shield". `armor`
- * is any Light, Medium or Heavy armor; `light`, `medium` and `heavy` that category only (Medium Armor Master). With no
+ * is any Light, Medium or Heavy armor; `light`, `medium` and `heavy` that category only (Medium Armor Master); `metal` armor
+ * (or a Shield) made of metal (metalArmor). With no
  * creature's Items to read (a definition checked on its own), it holds.
  */
 function evaluateWearing(predicate, context) {
   if ( predicate.wearing == null ) return pass();
   const items = context.actor?.items;
   if ( !items ) return pass();
-  const worn = new Set([...items].filter(item => (item?.type === "gear") && (item.system?.active === true) && item.system?.armor)
-    .map(item => item.system.armor));
+  const pieces = [...items].filter(item => (item?.type === "gear") && (item.system?.active === true) && item.system?.armor);
+  const worn = new Set(pieces.map(item => item.system.armor));
   const has = {armor: ["light", "medium", "heavy"].some(kind => worn.has(kind)), shield: worn.has("shield"), light: worn.has("light"),
-    medium: worn.has("medium"), heavy: worn.has("heavy")};
+    medium: worn.has("medium"), heavy: worn.has("heavy"), metal: pieces.some(metalArmor)};
   for ( const [key, wanted] of Object.entries(predicate.wearing) ) {
     if ( (key in has) && (has[key] !== Boolean(wanted)) ) return fail(`wearing ${key} is not ${wanted}`);
   }
   return pass();
+}
+
+/**
+ * Whether a piece of armor is metal: as its sheet says (`flags.wildpath.metal`, "yes" or "no"), else by its kind: Heavy armor
+ * is, and Medium armor but hide (its source identifier); Light armor and a Shield are not.
+ */
+function metalArmor(item) {
+  const said = item.flags?.wildpath?.metal;
+  if ( ["yes", "no"].includes(said) ) return said === "yes";
+  return (item.system.armor === "heavy")
+    || ((item.system.armor === "medium") && !/(^|-)hide(-|$)/.test(item.flags?.wildpath?.source?.identifier ?? ""));
 }
 
 /**
@@ -254,12 +270,7 @@ function evaluateWearing(predicate, context) {
  */
 function evaluateHasFeature(predicate, context) {
   if ( predicate.hasFeature == null ) return pass();
-  const items = [...(context.actor?.items ?? [])];
-  const counts = item => (item?.system?.active !== false) && (item?.system?.attunement !== "required");
-  const granter = item => (item?.flags?.wildpath?.grantedBy ? items.find(other => other?.id === item.flags.wildpath.grantedBy) : null);
-  const found = items.some(item => counts(item) && (!granter(item) || counts(granter(item)))
-    && (item?.flags?.wildpath?.source?.identifier === predicate.hasFeature));
-  return found ? pass() : fail(`lacks feature ${predicate.hasFeature}`);
+  return activeIdentifiers(context).has(predicate.hasFeature) ? pass() : fail(`lacks feature ${predicate.hasFeature}`);
 }
 
 /**
@@ -277,7 +288,44 @@ function evaluateClassLevel(predicate, context) {
 }
 
 /**
- * A pool of its creature, by id (`poolEmpty: "wild-shape"`, `poolBelowMax: "rage"`, `poolLeft: "ruby"`): Persistent Rage
+ * How many different Items of a list its creature has (`itemCount: {items: [identifiers], attuned?: true, atLeast?, atMost?}`,
+ * at least 1 when unsaid), as the `item-count` value counts them: a set's bonus with three of its pieces.
+ */
+function evaluateItemCount(predicate, context) {
+  if ( !("itemCount" in predicate) ) return pass();
+  const {atLeast=1, atMost=Infinity, ...counted} = isPlainObject(predicate.itemCount) ? predicate.itemCount : {};
+  const count = evaluateValueExpression({...counted, type: "item-count"}, context);
+  if ( !count.ok || (typeof atLeast !== "number") || (typeof atMost !== "number") || !(atLeast <= atMost) ) {
+    return invalid("Predicate 'itemCount' is {items: a list of identifiers, attuned?: true, atLeast?, atMost?: numbers}.");
+  }
+  return ((count.value >= atLeast) && (count.value <= atMost)) ? pass() : fail(`${count.value} of the counted items`);
+}
+
+/** The hours (0 to 24) of a named time of day; the night wraps past midnight, as any `{from, to}` with a later `from` does. */
+const TIMES_OF_DAY = Object.freeze({day: {from: 6, to: 18}, night: {from: 18, to: 6}, dawn: {from: 6, to: 7}, dusk: {from: 18, to: 19}});
+
+/**
+ * The world's time of day (`timeOfDay: "day" | "night" | "dawn" | "dusk" | {from, to}`, whole hours from 0 to 24, `to` not
+ * included): `context.worldHour`, else the hour of Foundry's own calendar (V14 `game.time.components`). It fails where no
+ * time is known. shortcut: hours are a 24-hour day's; scale them by the calendar's hoursPerDay when a world needs another day.
+ */
+function evaluateTimeOfDay(predicate, context) {
+  if ( !("timeOfDay" in predicate) ) return pass();
+  const asked = predicate.timeOfDay;
+  const span = (typeof asked === "string") ? (Object.hasOwn(TIMES_OF_DAY, asked) ? TIMES_OF_DAY[asked] : null) : asked;
+  if ( !isPlainObject(span) || Object.keys(span).some(key => !["from", "to"].includes(key)) || (span.from === span.to)
+    || ![span.from, span.to].every(hour => Number.isInteger(hour) && (hour >= 0) && (hour <= 24)) ) {
+    return invalid("Predicate 'timeOfDay' is day, night, dawn, dusk, or {from, to}: two different whole hours from 0 to 24.");
+  }
+  const hour = context.worldHour ?? globalThis.game?.time?.components?.hour;
+  if ( !Number.isFinite(hour) ) return fail("the time of day is not known");
+  const within = (span.from < span.to) ? ((hour >= span.from) && (hour < span.to)) : ((hour >= span.from) || (hour < span.to));
+  return within ? pass() : fail(`it is not ${(typeof asked === "string") ? asked : `between ${span.from} and ${span.to}`}`);
+}
+
+/**
+ * A pool of its creature, by id (`poolEmpty: "wild-shape"`, `poolBelowMax: "rage"`, `poolLeft: "ruby"`; `poolLeft: {pool,
+ * atLeast?, atMost?}` for an amount left): Persistent Rage
  * regains Rage when it rolls Initiative only while some is spent; a Helm of Brilliance's Ruby Resistance lasts while it has
  * a ruby left. A pool it lacks is none of them (a rolled start not yet rolled has nothing left).
  */
@@ -293,8 +341,13 @@ function evaluatePools(predicate, context) {
     if ( !found || ((Number(found.value) || 0) >= (Number(found.max) || 0)) ) return fail(`pool ${predicate.poolBelowMax} is not below its maximum`);
   }
   if ( predicate.poolLeft != null ) {
-    const found = pool(predicate.poolLeft);
-    if ( !found || !((Number(found.value) || 0) > 0) ) return fail(`pool ${predicate.poolLeft} has none left`);
+    const {pool: id, atLeast=1, atMost=Infinity, ...other} = isPlainObject(predicate.poolLeft) ? predicate.poolLeft : {pool: predicate.poolLeft};
+    if ( (typeof id !== "string") || !id || Object.keys(other).length || (typeof atLeast !== "number") || (typeof atMost !== "number") || !(atLeast <= atMost) ) {
+      return invalid("Predicate 'poolLeft' is a pool's id, or {pool: its id, atLeast?, atMost?: numbers}.");
+    }
+    const found = pool(id);
+    const left = Number(found?.value) || 0;
+    if ( !found || (left < atLeast) || (left > atMost) ) return fail(`pool ${id} has ${left} left`);
   }
   return pass();
 }

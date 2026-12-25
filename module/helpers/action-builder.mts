@@ -401,6 +401,8 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       obscures: persistence?.obscures ?? "",
       affects: persistence?.affects ?? "",
       difficult: Boolean(persistence?.difficultTerrain),
+      replaces: persistence?.replacesEarlier === true,
+      beyond: persistence?.endsBeyond ?? null,
       blocks: AREA_WALL_SENSES.filter((sense: string) => (persistence?.blocks ?? []).includes(sense)),
       endedBy: textOf(reachedTags(persistence?.endsWhenReached))
     },
@@ -819,6 +821,8 @@ const WRITERS = {
       };
       for ( const field of ["obscures", "affects"] ) if ( changed(field) ) set(field, value(field));
       if ( changed("difficult") ) set("difficultTerrain", value("difficult") && {types: []});
+      if ( changed("replaces") ) set("replacesEarlier", Boolean(value("replaces")));
+      if ( changed("beyond") ) set("endsBeyond", Math.max(0, number(value("beyond")) ?? 0));
       if ( changed("blocks") ) set("blocks", rowsOf(value("blocks")).length && [...rowsOf(value("blocks"))]);
       if ( changed("endedBy") && !view.endedByReadOnly ) {
         const tags = listOf(value("endedBy"));
@@ -1335,7 +1339,7 @@ const GAP_SPEC: GapSpec = {
   summon: {actorRef: true, count: (count: unknown) => gapIf(!Number.isInteger(count)), rounds: true, concentration: true, spellLevel: true},
   area: {shape: (shape: string) => gapIf(!AREA_SHAPES.includes(shape)), size: distance, width: distance, height: distance,
     persistence: {oncePerTurn: true, duration: {value: true, unit: true}, concentration: true,
-      obscures: true, affects: true, difficultTerrain: {}, blocks: true, endsWhenReached: (entries: unknown) => gapIf(reachedTags(entries) === null),
+      obscures: true, affects: true, difficultTerrain: {}, blocks: true, replacesEarlier: true, endsBeyond: true, endsWhenReached: (entries: unknown) => gapIf(reachedTags(entries) === null),
       triggers: [{on: true, once: true, per: true, action: triggerGaps}]}},
   attack: {type: true, statistic: true, defenseKey: true, proficient: true, ability: true, weapon: {category: true, base: true, mastery: true, melee: true},
     properties: (properties: string[]) => gapIf(properties.some(property => !Object.values(ATTACK_PROPERTIES).includes(property)))},
