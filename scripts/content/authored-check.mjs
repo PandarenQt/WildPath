@@ -37,8 +37,10 @@ const ALSO_READ = new Set([...["tests", "pool", "amount", "faces", "number", "bo
   "Forbid:reason", "Trigger:ownTurn", "Trigger:actsFor", "Trigger:once", "Trigger:whileFeature", "Trigger:whileStatus", "Trigger:around.anchor", "Action:rider.healing.expression", "Action:rider.addRollMode", "Action:rider.rerollDamage",
   "Action:rider.rerollDamage.count", "Action:rider.rerollDamage.damageTypes", "Action:longUse", "Action:longUse.value", "Action:longUse.units", "Action:effects.toggle", "Action:effects.maxSize", "Action:configuration.effects.per",
   "Action:transform.formRef", "Action:save.abilities", "Action:effects.amount.temporaryHealth", "Action:effects.temporaryHealthVanishes", "Action:effects.endsWhen.feet", "Action:effects.endsWhen.willing", "Action:effects.endsWhen.status",
-  "Action:effects.endsWhen.of", "Action:effects.replacesEarlier", "Action:effects.whenHealed", "Action:effects.whenDropped", "Action:area.persistence.budget.damage", "Action:area.persistence.budget.springs", "Action:area.persistence.budget.leaves",
+  "Action:effects.endsWhen.of", "Action:effects.replacesEarlier", "Action:effects.whenHealed", "Action:effects.whenDropped", "Action:area.persistence.includesSpace", "Action:area.persistence.budget.damage", "Action:area.persistence.budget.springs", "Action:area.persistence.budget.leaves",
   "Action:configuration.options.effects.key", "Action:configuration.options.effects.value", "Action:configuration.options.effects.value.value", "CarriedArea:area.persistence.affects", "CarriedArea:area.persistence.includesAnchor", "GrantResistance:tags"]);
+/** Domains a reader asks for that no SRD rule of the type applies to. */
+const ALSO_DOMAINS = {Modifier: /^(?:speed\.(?:walk|fly|swim|climb|burrow)|range(?:\.spell)?|concentration|save\.death|healing(?:\.spell|\.received)?|initiative)$/, RollMode: /^(?:imposed\.save(?:\.\w+)?|concentration|initiative|attack\.(?:might|agility|fortitude|intellect|wits|presence))$/};
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
 const ALSO_EVENTS = new Set(["creature.dropped", "action.cast", "effect.applied"]);
 const ALSO_TAGS = /^(?:spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):|^(?:cast|slot|heals|countered|critical|hit|melee|ranged|weapon|unarmed|metamagic|opportunity)$/;
@@ -174,7 +176,7 @@ export function checkEntry(document, source, entry, known) {
   for ( const kind of Object.keys(said).filter(key => key.startsWith("domain:")) ) for ( const word of fresh(kind) ) {
     const [group, own] = word.split("."), like = have(kind);
     const each = (["save", "check"].includes(group) && (ABILITIES.includes(own) || Object.hasOwn(WILDPATH.SKILLS, own))) || (group === "damage") || /^attack(?:ed)?\.(?:melee|ranged)$/.test(word);
-    if ( !like.has(word) && !each ) checks.push(`no SRD ${kind.slice(7)} applies to "${word}"`);
+    if ( !like.has(word) && !each && !ALSO_DOMAINS[kind.slice(7)]?.test(word) ) checks.push(`no SRD ${kind.slice(7)} applies to "${word}"`);
   }
   for ( const word of fresh("event") ) if ( !have("event").has(word) && !ALSO_EVENTS.has(word) ) checks.push(`no SRD Trigger answers "${word}"`);
   for ( const word of fresh("kind") ) if ( !have("kind").has(word) ) checks.push(`no SRD Trigger is of the kind "${word}"`);

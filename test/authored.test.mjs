@@ -109,6 +109,32 @@ test("an entry takes away, merges or replaces what the conversion made", () => {
   refused({actions: {"@{name} (Burst) #1": {into: "@{name} (Shake)"}}}, /both have a save/);
 });
 
+test("a merge keeps what it did on whom it did it, and a pool outlives the Action that spent it", () => {
+  const [document, result] = lamp(), shake = result.items[1];
+  const self = {range: {type: "self"}, targeting: {type: "self"}};
+  shake.system.definition = {...shake.system.definition, range: {type: "touch"}, targeting: {type: "single", count: 1}, damage: [{id: "damage-1", expression: dice(1, 4), damageType: "fire"}]};
+  const extra = (id, name, definition, rules=[]) => { const made = action(id, name, "Humming Lamp", [], definition); made.system.ruleElements = rules; return made; };
+  const burst = n => extra(`b${n}`, `Burst ${n}`, {range: {type: "self"}, targeting: {type: "area"}, area: {shape: "cone", size: {value: 15, unit: "ft"}}, damage: [{id: "damage-1", expression: dice(n, 6), damageType: "cold"}]});
+  const grant = {schemaVersion: 1, id: "uses", type: "GrantResource", data: {resourceId: "humming-lamp", maximum: 3, recovery: "longRest"}};
+  result.items.push(burst(1), burst(2), extra("w", "Warm", {...self, costs: {allOf: [{capability: "humming-lamp", amount: 1}]}, healing: [{id: "healing-1", expression: dice(1, 8)}]}, [grant]), extra("s", "Scald", {...self, damage: [{id: "damage-1", expression: dice(1, 4), damageType: "fire"}], effects: [{type: "condition", conditionId: "prone"}]}));
+  const apply = entry => applyEntry(document, result, entry);
+  const merged = apply({actions: {"Burst 1": {into: "@{name} (Shake)"}, "Burst 2": {into: "@{name} (Shake)"}, Warm: {into: "@{name} (Shake)"}}});
+  assert.deepEqual(merged.problems, []);
+  const {damage, area, healing} = merged.result.items[1].system.definition;
+  assert.deepEqual([area, healing[0].appliesTo, new Set(damage.map(part => part.id)).size], [undefined, "source", 3]);
+  const scalded = apply({actions: {Scald: {into: "@{name} (Shake)"}}}).result.items[1].system.definition;
+  assert.deepEqual([scalded.damage.length, scalded.effects[0].appliesTo], [2, undefined], "a leftover's damage and effects are for the target");
+
+  // Its only spender gone, the pool goes with it; unless something new spends it, or the entry changes it.
+  const poolsOf = made => made.result.items.flatMap(item => item.system.ruleElements ?? []).filter(rule => rule.type === "GrantResource").map(rule => rule.data.maximum);
+  const pay = {name: "Pay", definition: {...self, costs: {allOf: [{capability: "@{item}", amount: 1}]}, healing: [{expression: dice(1, 4)}]}};
+  assert.deepEqual(poolsOf(apply({actions: {Warm: null}})), []);
+  assert.deepEqual(poolsOf(apply({actions: {Warm: null}, add: [pay]})), [3]);
+  assert.deepEqual(poolsOf(apply({actions: {Warm: null}, add: [pay], pools: [{id: "@{item}", maximum: 5}]})), [5]);
+  assert.deepEqual(apply({actions: {Warm: null}, pools: [{id: "@{item}", remove: true}]}).problems, []);
+  assert.deepEqual(result.items[4].system.ruleElements, [grant], "the conversion itself is never changed");
+});
+
 test("a carried area's Actions are filled in as any other", () => {
   const [document, result] = lamp();
   const {problems, result: made} = applyEntry(document, result, {ruleElements: [{type: "CarriedArea", data: {area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence: {triggers: [
@@ -210,8 +236,14 @@ test("the check tells what does nothing, what is there twice and what is still b
   const others = ["acid", "bludgeoning", "cold", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"].map(type => `damage:${type}`);
   const area = persistence => use({range: {type: "point", distance: {value: 30, unit: "ft"}}, targeting: {type: "area"}, area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence}});
   const summons = (range, targeting) => use({range, targeting, ends: {summons: true, fromSource: true}});
-  const spend = requires => ({pools: [{maximum: 5}], ...use({range: {type: "self"}, targeting: {type: "self"}, healing: [{id: "healing-1", expression: {type: "constant", value: 1}}], ...(requires ? {requires} : {}),
-    configuration: [{id: "charges", type: "number", label: "Charges", min: 1, max: 5, effects: [{type: "spendAmount", resourceId: "@{item}", componentIds: ["healing-1"], collection: "healing"}]}]})});
+  const spend = (requires, min=1) => ({pools: [{maximum: 5}], ...use({range: {type: "self"}, targeting: {type: "self"}, healing: [{id: "healing-1", expression: {type: "constant", value: 1}}], ...(requires ? {requires} : {}),
+    configuration: [{id: "charges", type: "number", label: "Charges", min, max: 5, effects: [{type: "spendAmount", resourceId: "@{item}", componentIds: ["healing-1"], collection: "healing"}]}]})});
+  const undead = {equals: {path: "attack.targetType", value: "undead"}}, sunny = {equals: {path: "inSunlight", value: true}};
+  const aura = domain => rule("Aura", {radius: 10, affects: "allies", ruleElements: [{type: "Modifier", data: {domains: [domain], value: 1}}]});
+  const automatic = data => rule("Trigger", {event: "turn.started", action: {range: {type: "self"}, targeting: {type: "self"}, healing: [{expression: dice(1, 4)}]}, ...data});
+  const mending = type => use({range: {type: "self"}, targeting: {type: "self"}, healing: [{id: "mend", expression: dice(1, 4)}],
+    configuration: [{id: "how", type: "option", label: "How", required: true, options: [{id: "mend", label: "Mend", value: "mend"}, {id: "rest", label: "Rest", value: "rest"}], effects: [{type, effectIds: ["mend"]}]}]});
+  const bound = definition => use({...ward, ...definition, configuration: [{id: "charges", type: "number", label: "Charges", min: 1, max: 3, effects: [{type: "bindChoice"}]}]});
   const chosen = type => use({...ward, damage: [{id: "orb", expression: dice(3, 8), damageType: "acid"}], configuration: [{id: "element", type: "damage-type", label: "Element", required: true,
     options: [{id: "acid", label: "Acid", value: "acid"}, {id: "cold", label: "Cold", value: "cold"}], effects: [{type, componentIds: ["orb"], damageTypeChoiceId: "element"}]}]});
   const condition = extra => use({...ward, effects: [{type: "condition", conditionId: "charmed", saveOutcomePolicy: "failure", ...extra}]});
@@ -225,6 +257,17 @@ test("the check tells what does nothing, what is there twice and what is still b
     [chosen("substitute-damage-type"), /another type is ignored/, chosen("replaceDamageType")],
     [summons({type: "self"}, {type: "self"}), /ends\.summons/, summons({type: "special"}, {type: "single", count: 1})],
     [spend(), /poolLeft/, spend({poolLeft: "@{item}"})],
+    [rule("Modifier", {domains: ["damage"], value: 2}, undead), /without this fact of the roll/, rule("ExtraDamage", {domains: ["damage"], expression: {type: "constant", value: 2}}, undead)],
+    [rule("ExtraDamage", {domains: ["damage"], expression: dice(1, 4)}, sunny), /without this fact/, rule("RollMode", {domains: ["attack"], mode: "advantage"}, sunny)],
+    [rule("Modifier", {domains: ["save"], value: 1}, {tagsAny: ["spell"]}), /sees no tags/, rule("RollMode", {domains: ["save"], mode: "advantage"}, {tagsAny: ["spell"]})],
+    [rule("Modifier", {domains: ["damage"], value: 1}, {tagsAny: ["weapon"]}), /not tagged weapon here/, rule("Modifier", {domains: ["damage.weapon"], value: 1}, {tagsAny: ["melee"]})],
+    [rule("Modifier", {domains: ["damage"], valueExpression: dice(1, 4)}), /dice are only rolled/, rule("Modifier", {domains: ["attack", "save"], valueExpression: dice(1, 4)})],
+    [aura("speed"), /what its creature has prepared/, aura("save")],
+    [automatic({match: {sourceTokenId: "{self}"}}), /does not know \{self\}/, automatic({})],
+    [automatic({match: {phase: "interrupt"}}), /no phase/, automatic({match: {phase: "after"}})],
+    [mending("keepEffect"), /healing it names/, mending("scaleHealing")],
+    [bound({save: {ability: "wits", dc: {value: "{{charges}}"}}}), /here its \{\{/, bound({})],
+    [spend(), /poolLeft/, spend(null, 0)],
     [reduce({phase: "before", tagsAny: ["damage:fire"]}), /whole hit/, reduce({phase: "before", tagsAny: ["damage:fire"], notTagsAny: others})]
   ] ) {
     assert.match(checks(wrong), pattern);
@@ -255,7 +298,7 @@ test("the work list has one entry for each text, alike for a weapon's kinds, tha
 
 test("the SRD packs have next to none of the shapes that do nothing", () => {
   const items = ["srd-items", "srd-creatures", "srd-classes", "actions"].flatMap(pack => readPack("packs/_source", pack)).flatMap(document => document.items ?? [document]);
-  // Two areas centred on their user, and three pools whose use is offered while empty.
+  // Two areas centred on their user, and two pools whose use is offered while empty.
   assert.deepEqual(items.flatMap(item => lintsOf([item]).map(() => item.name)).sort(),
-    ["Bag of Beans (Dump Beans)", "Lay on Hands (heal)", "Pipes of the Sewers (Call Swarm of Rats)", "Staff of Striking (Charge Damage)", "Whelm (Save)"]);
+    ["Bag of Beans (Dump Beans)", "Pipes of the Sewers (Call Swarm of Rats)", "Staff of Striking (Charge Damage)", "Whelm (Save)"]);
 });

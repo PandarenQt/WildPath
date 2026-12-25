@@ -21,7 +21,8 @@ import {insideRepository} from "./local-module.mjs";
  * - `converted`: `{"<rule's id>": null | {type, data, predicate?}}`, a rule the conversion made taken away or replaced;
  * - `actions`: `{"<Action's name, id or definition id>": {name?, definition?, ruleElements?, narrative?}}`, `definition`
  *   replacing whole top-level keys (null removes one). null takes the Action away; `{into: "<another>"}` too, its damage,
- *   healing, effects, choices, tags and rules added to the other one, and any other part the other has not (never its cost).
+ *   healing, effects, choices, tags and rules added to the other one, and any other part the other has not (never its cost, nor
+ *   its area where the other has targets). What it did for its own user stays on its user (`appliesTo: "source"`).
  *   Of several Actions sharing a name, "<name> #2" is the second;
  * - `add`: `[{name, definition, ruleElements?, narrative?}]`, new Actions;
  * - `byHand`: `["what stays by hand", ...]`.
@@ -211,13 +212,20 @@ function mergeAction(item, into) {
     if ( from[part] && to[part] && (JSON.stringify(from[part]) !== JSON.stringify(to[part])) ) return `both have ${(part === "attack") ? "an" : "a"} ${part} of their own`;
   }
   const {id: _id, label: _label, costs: _costs, ...parts} = from;
+  // An area is whom it reaches, so it goes with the targeting it came with.
+  if ( to.targeting ) delete parts.area;
+  // What a "self" Action did for its user must not land on the other's targets. One with damage or a save is a leftover ("Extra
+  // Damage") whose targets the source did not say: its damage and effects are for the other's targets.
+  const own = (from.targeting?.type !== "self") || (to.targeting?.type === "self") ? [] : (from.damage?.length || from.save) ? ["healing"] : ["healing", "effects"];
+  for ( const key of own ) if ( parts[key] ) parts[key] = parts[key].map(entry => ({appliesTo: "source", ...entry}));
   for ( const [key, value] of Object.entries(parts) ) {
     if ( !JOINED.includes(key) ) { to[key] ??= value; continue; }
     const had = to[key] ?? [], ids = new Set(had.map(entry => entry?.id));
     // A choice or a component its choices name keeps its id, so it can't be one the other Action uses too.
     const named = (value ?? []).find(entry => entry?.id && ids.has(entry.id) && ((key === "configuration") || JSON.stringify(from.configuration ?? []).includes(JSON.stringify(entry.id))));
     if ( named ) return `both have "${named.id}" in their ${key}: patch one of them`;
-    if ( value?.length ) to[key] = (key === "tags") ? [...new Set([...had, ...value])] : [...had, ...value.map((entry, index) => (ids.has(entry.id) ? {...entry, id: `${entry.id}-merged-${index + 1}`} : entry))];
+    const free = id => { let made = id; for ( let more = 2; ids.has(made); more++ ) made = `${id}-merged-${more}`; ids.add(made); return made; };
+    if ( value?.length ) to[key] = (key === "tags") ? [...new Set([...had, ...value])] : [...had, ...value.map(entry => (entry.id ? {...entry, id: free(entry.id)} : entry))];
   }
   const had = new Set((into.system.ruleElements ?? []).map(rule => rule.id));
   into.system.ruleElements = [...(into.system.ruleElements ?? []), ...(item.system.ruleElements ?? []).filter(rule => !had.has(rule.id))];
@@ -242,7 +250,8 @@ export function applyEntry(document, source, rawEntry) {
   if ( !first ) return {ok: false, problems: ["it converted to no Item"]};
   const wildpath = first.flags.wildpath, description = first.system.description, look = {img: first.img, name: document.name};
   const taken = new Set(items.flatMap(item => (item.system.ruleElements ?? []).map(rule => rule.id)));
-  const ownPools = () => new Map(items.flatMap(item => item.system.ruleElements ?? []).filter(rule => rule.type === "GrantResource").map(rule => [rule.data.resourceId, rule]));
+  // Read before any Action goes: a pool only that Action spent is still the item's, for a new Action to spend.
+  const converted = new Map(items.flatMap(item => item.system.ruleElements ?? []).filter(rule => rule.type === "GrantResource").map(rule => [rule.data.resourceId, rule]));
 
   /** What gives its holder rules and brings its Actions; a weapon that had none gets one, as the item-text readers make it. */
   const holder = why => {
@@ -257,8 +266,9 @@ export function applyEntry(document, source, rawEntry) {
   const touched = new Set(), handled = new Set();
   /** The Action a key names: its id, else its name or its definition's id while only one has it, else the one of that number. */
   const actionOf = key => {
-    const [, plainKey, number] = /^(.*) #(\d+)$/s.exec(key) ?? [null, key, null];
-    const all = actions.filter(item => [item._id, item.name, item.system.definition?.id].includes(plainKey));
+    const called = name => actions.filter(item => [item._id, item.name, item.system.definition?.id].includes(name));
+    const [, plainKey, number] = (called(key).length ? null : /^(.*) #(\d+)$/s.exec(key)) ?? [null, key, null];
+    const all = called(plainKey);
     const own = all[number ? number - 1 : 0];
     if ( own && (number || (all.length === 1)) ) return own;
     problems.push(own ? `${all.length} Actions are called "${key}": in their order they are ${all.map((_item, index) => `"${key} #${index + 1}"`).join(", ")}`
@@ -341,10 +351,11 @@ export function applyEntry(document, source, rawEntry) {
     for ( const attack of attacks ) attack.system.definition.tags = [...new Set([...(attack.system.definition.tags ?? []), tag])];
   }
 
-  const pools = ownPools();
+  const pools = new Map(converted);
   const names = (item, id) => JSON.stringify([item.system.definition ?? null, item.system.ruleElements ?? []]).includes(JSON.stringify(id));
   for ( const {id: own, remove, ...data} of entry.pools ?? [] ) {
-    const id = own ?? base, grants = items.flatMap(item => item.system.ruleElements ?? []).filter(rule => (rule.type === "GrantResource") && (rule.data.resourceId === id));
+    const id = own ?? base, grants = [...new Set([...items.flatMap(item => item.system.ruleElements ?? []).filter(rule => (rule.type === "GrantResource") && (rule.data.resourceId === id)),
+      ...(converted.has(id) ? [converted.get(id)] : [])])];
     if ( remove && grants.length ) {
       for ( const item of items ) item.system.ruleElements = (item.system.ruleElements ?? []).filter(rule => !grants.includes(rule));
       pools.delete(id);
@@ -362,7 +373,10 @@ export function applyEntry(document, source, rawEntry) {
     const has = item => (item.system.ruleElements ?? []).some(own => (own.type === "GrantResource") && (own.data.resourceId === id));
     if ( gear && has(gear) ) continue;
     const spenders = items.filter(item => !has(item) && names(item, id));
-    if ( !items.some(has) && !spenders.length ) spenders.push(gear ?? items[0]);
+    if ( !items.some(has) && !spenders.length ) {
+      if ( converted.has(id) ) continue;
+      spenders.push(gear ?? items[0]);
+    }
     for ( const item of spenders ) item.system.ruleElements = [...(item.system.ruleElements ?? []), structuredClone(rule)];
   }
 

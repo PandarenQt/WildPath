@@ -1,3 +1,4 @@
+import {WILDPATH} from "../../module/config.mjs";
 import {normalizeActionDefinition} from "../../module/helpers/action-definitions.mjs";
 import {normalizeRuleElementType} from "../../module/helpers/rule-elements.mjs";
 
@@ -11,7 +12,7 @@ const isObject = value => Boolean(value) && (typeof value === "object") && !Arra
 /** Whether `test(object)` holds for `value` or any object in it. */
 const some = (value, test) => (Array.isArray(value) ? value.some(entry => some(entry, test)) : isObject(value) && (test(value) || Object.values(value).some(entry => some(entry, test))));
 const tagsOf = value => { const found = []; some(value, entry => { found.push(...[entry.tagsAny ?? [], entry.tagsAll ?? [], entry.notTagsAny ?? []].flat()); return false; }); return found; };
-const reads = (value, start) => some(value, entry => [entry.path, entry.valuesPath].some(path => (typeof path === "string") && path.startsWith(start)));
+const reads = (value, start) => some(value, entry => [entry.path, entry.valuesPath].some(path => (typeof path === "string") && ((start instanceof RegExp) ? start.test(path) : path.startsWith(start))));
 const hasDice = value => some(value, entry => entry.type === "dice");
 const asksConditions = value => some(value, entry => (entry.hasCondition ?? entry.missingCondition) != null);
 const listed = value => [value ?? []].flat();
@@ -23,7 +24,17 @@ const reaction = isTrigger("reaction"), automation = isTrigger("automation");
 const domainsOf = data => listed(data.domains ?? data.domain).map(String);
 
 /** Rules read without their creature's conditions (actor.mjs passes its other readers `conditions`). */
-const NO_CONDITIONS = ["AbilityScore", "GrantLight", "GrantLanguage", "GrantResource"];
+const NO_CONDITIONS = ["AbilityScore", "GrantLight", "GrantLanguage", "GrantResource", "Suppress"];
+/** Facts of a roll that a rule's reader does not pass on (WildPathActor#getStatistic, #getExtraDamage): RollMode sees them all. */
+const UNREAD_FACTS = {Modifier: /^(?:attack|save|check|event|environment|target\w*|to(?:Source|Target)|in(?:Sun|Bright)[lL]ight)(?:\.|$)/,
+  ExtraDamage: /^(?:save|check|event|environment|target\w*|to(?:Source|Target)|in(?:Sun|Bright)[lL]ight)(?:\.|$)/};
+/** Statistics read with no tags of the Action: a save's and a check's Modifier know their ability and skill, the others nothing. */
+const UNTAGGED = /^(?:save|check|initiative|concentration|defense|speed|resources)(?:\.|$)/;
+const OWN_TAGS = new Set([...Object.keys(WILDPATH.ABILITIES), ...Object.keys(WILDPATH.SKILLS)]);
+/** Statistics whose dice are rolled; elsewhere only a Modifier's number counts. */
+const ROLLED = /^(?:attack|save|check|concentration|healing\.received)(?:\.|$)/;
+/** Statistics an aura's Modifier joins: those worked out for a roll, not those prepared with its creature. */
+const AURA_STATISTICS = /^(?:attack|damage|save|check|concentration|defense|healing(?!\.received))(?:\.|$)/;
 /** RollMode domains nobody reads: a d20's Advantage is asked for by melee or ranged, or by ability. */
 const UNREAD_ROLL_MODES = /^attack(?:ed)?\.(?:weapon|spell|unarmed)$/;
 /** Tags an attack's Advantage is not judged with: only its Action's own tags are, and none on an attack made as a reaction. */
@@ -59,12 +70,25 @@ export const LINTS = [
     && listed(data.domains ?? data.domain ?? data.tests).some(domain => /^(?:save|imposed\.save)/.test(domain)) && tagsOf([predicate, data.predicate, data.tagsAll]).some(tag => /^damage:/.test(tag))},
   {says: "an Aura passes only Modifier, RollMode and ConditionImmunity rules on: use a CarriedArea whose effect ends as it is left", rule: ({type, data}) => (type === "Aura")
     && listed(data.rules ?? data.ruleElements).some(rule => !["Modifier", "RollMode", "ConditionImmunity"].includes(normalizeRuleElementType(rule?.type)))},
-  {says: "dice in a healing Modifier are only rolled on healing.received", rule: ({type, data}) => (type === "Modifier") && domainsOf(data).some(domain => /^healing(?!\.received)/.test(domain)) && hasDice(data.valueExpression ?? data.value)},
+  {says: "an Aura's Modifier counts on rolls and AC, not on what its creature has prepared (speed, resources, initiative, dc)", rule: ({type, data}) => (type === "Aura")
+    && listed(data.rules ?? data.ruleElements).some(rule => (normalizeRuleElementType(rule?.type) === "Modifier") && domainsOf(rule.data ?? {}).some(domain => !AURA_STATISTICS.test(domain)))},
+  {says: "a Modifier's dice are only rolled on attack, save, check and healing.received (extra damage dice are an ExtraDamage)", rule: ({type, data}) => (type === "Modifier") && domainsOf(data).some(domain => !ROLLED.test(domain)) && hasDice(data.valueExpression ?? data.value)},
+  {says: "it is read without this fact of the roll: a Modifier sees none, an ExtraDamage only attack.*; a RollMode sees them all", rule: ({type, data, predicate}) => UNREAD_FACTS[type] && reads([predicate, data.predicate, data.value, data.valueExpression, data.expression], UNREAD_FACTS[type])},
+  {says: "a save's or check's Modifier sees no tags but its ability and skill (none on AC, speed and the like): use a RollMode, or say it in byHand", rule: ({type, data, predicate}) => (type === "Modifier")
+    && domainsOf(data).some(domain => UNTAGGED.test(domain)) && tagsOf([predicate, data.predicate]).some(tag => !OWN_TAGS.has(tag))},
+  {says: "an attack is not tagged weapon here (it is on a reaction's event): use the domain attack.weapon or damage.weapon", rule: ({type, data, predicate}) => ["Modifier", "ExtraDamage", "RollOutcome"].includes(type)
+    && domainsOf(data).some(domain => /^(?:attack|damage)/.test(domain)) && tagsOf([predicate, data.predicate]).some(tag => /^(?:weapon|attack|attack:.*)$/.test(tag))},
+  {says: "an automatic Trigger does not know {self}: it is always its own creature's event", rule: value => automation(value) && JSON.stringify(asked(value.data)).includes("{self}")},
+  {says: "an automatic Trigger's event has no phase but \"after\"", rule: value => automation(value) && !["after", undefined, null].includes(value.data.match?.phase)},
 
   {says: "an area's duration can't be dice: it gets none, and stays (bind a choice, or roll it as an effect)", definition: ({area, summon}) => [area, summon?.area].some(own => hasDice(own?.persistence?.duration))},
   {says: "ends.summons ends the summoned creature it targets: range special, targeting single", definition: ({ends, targeting}) => ends?.summons && ["self", "none"].includes(targeting?.type ?? targeting ?? "none")},
   {says: `a choice's effects are ${CHOICE_EFFECTS.filter(type => !/[A-Z]/.test(type)).join(", ")}: another type is ignored`, definition: ({configuration}) => listed(configuration)
     .flatMap(choice => [choice, ...listed(choice?.options)]).some(own => listed(own?.effects).some(effect => !CHOICE_EFFECTS.includes(effect?.type ?? effect?.kind)))},
+  {says: "keepEffect keeps effects and damage: healing it names is always given, but in a draw", definition: ({configuration, healing, draw}) => { if ( draw ) return false; const ids = new Set(listed(healing).map(entry => entry?.id).filter(Boolean));
+    return listed(configuration).flatMap(choice => [choice, ...listed(choice?.options)]).some(own => listed(own?.effects).some(effect => /^keep-?effect$/i.test(effect?.type ?? "") && listed(effect.effectIds).some(id => ids.has(id)))); }},
+  {says: "a choice is only written into effects, a lasting area, uses and the rider: here its {{...}} stays", definition: ({configuration, damage, healing, save, costs, push, attack, ends}) => listed(configuration)
+    .some(choice => choice?.id && JSON.stringify([damage, healing, save, costs, push, attack, ends]).includes(`{{${choice.id}}}`))},
   {says: "it spends a chosen amount and is offered with none left: requires {poolLeft: \"<pool>\"}", definition: (definition, by) => chosenPools(definition).some(pool => !some([definition.requires, ...(by ? asked(by) : [])], entry => listed(entry.poolLeft).includes(pool)))},
   {says: "an automatic Trigger does not read its Action's requires: put it in the Trigger's predicate", definition: (definition, by) => by && ((by.kind ?? "automation") === "automation") && definition.requires},
   {says: "a rider changes the Action a reaction answers: here there is none", definition: (definition, by) => definition.rider && by && ((by.kind ?? "automation") === "automation")},
@@ -77,7 +101,8 @@ export const LINTS = [
 /** The pools an Action spends a chosen amount of, and pays no fixed amount of besides. */
 function chosenPools(definition) {
   const paid = JSON.stringify(definition.costs ?? null);
-  return listed(definition.configuration).flatMap(choice => listed(choice?.effects)).filter(effect => (effect?.type === "spendAmount") && effect.resourceId)
+  // One that may be nothing (`min: 0`) is rightly offered with an empty pool.
+  return listed(definition.configuration).filter(choice => choice?.min !== 0).flatMap(choice => listed(choice?.effects)).filter(effect => (effect?.type === "spendAmount") && effect.resourceId)
     .map(effect => effect.resourceId).filter(pool => !paid.includes(JSON.stringify(pool)));
 }
 
