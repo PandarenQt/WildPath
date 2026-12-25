@@ -1054,7 +1054,7 @@ carrying a `damage.taken` Trigger is dispatched for too, as an Item carrying one
 automatic Trigger an effect carries deletes that effect as the Trigger fires, before its Action runs (an ordinary
 ending: its `effect.ended` Triggers run), so damage that Action deals cannot fire it again; an event that listed it
 before then (its deletion pending or done) finds it ending or gone and runs nothing. It ends as its event comes, also when
-the Action reaches nobody or cannot be paid (2026-12-25); a creature that answered Never keeps it, and a `time.elapsed` one
+the Action reaches nobody or cannot be paid (2026-12-25; the effect's next such Trigger on that event then still answers); a creature that answered Never keeps it, and a `time.elapsed` one
 ends once its interval is over. On an Item it does nothing; absent or false, the effect stays (every
 other Trigger). The zero-HP rescue's `zeroHp.endsEffect` is its own key, defaulting the other way. Oil: a failed save gives
 a 1-minute effect whose Trigger answers `damageTaken.fire`, ends the effect and deals 5 Fire to its creature. The

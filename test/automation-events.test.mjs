@@ -308,9 +308,9 @@ test("endsEffect: an effect's Trigger deletes its effect before its Action runs;
 
 test("endsEffect ends its effect as its event comes, though its Action reaches nobody or can't be paid; an interval's only once it is over", async () => {
   const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
-  const run = async (data, {event="damage.taken", payload={}, flags={}}={}) => {
+  const run = async (data, {event="damage.taken", payload={}, flags={}, more=[]}={}) => {
     const mark = {id: "mark", type: "effect", name: "Mark", disabled: false, flags, system: {ruleElements: [{id: "once", type: "Trigger",
-      data: {event, endsEffect: true, action: {id: "action:once", label: "Once", costs: {allOf: []}, targeting: {type: "self"}}, ...data}}]},
+      data: {event, endsEffect: true, action: {id: "action:once", label: "Once", costs: {allOf: []}, targeting: {type: "self"}}, ...data}}, ...more]},
       update: async changes => { assert.ok(actor.effects.includes(mark), "a deleted effect is never written"); updates.push(changes); }};
     const intents = [], updates = [];
     const actor = {id: "pc", uuid: "Actor.pc", documentName: "Actor", items: [], effects: [mark], statuses: new Set(),
@@ -327,6 +327,10 @@ test("endsEffect ends its effect as its event comes, though its Action reaches n
   assert.deepEqual(await run({around: {radius: 5}}), [0, 0, 0], "nobody around it");
   assert.deepEqual(await run({action: {id: "action:once", label: "Once", costs: {allOf: [{capability: "charges", amount: 1}]}, targeting: {type: "self"}}}),
     [0, 0, 0], "it can't pay");
+  const action = {id: "action:once", label: "Once", costs: {allOf: []}, targeting: {type: "self"}};
+  assert.deepEqual(await run({around: {radius: 5}}, {more: [{id: "else", type: "Trigger", data: {event: "damage.taken", endsEffect: true, action}}]}),
+    [0, 1, 0], "its other Trigger still answers the event when the first reached nobody");
+  assert.deepEqual(await run({}, {more: [{id: "else", type: "Trigger", data: {event: "damage.taken", endsEffect: true, action}}]}), [0, 1, 0], "but only one runs");
   const minute = {event: "time.elapsed"};
   assert.deepEqual(await run({every: {value: 1, units: "minutes"}}, {...minute, payload: {seconds: 30}}), [1, 0, 1], "half its interval is counted");
   assert.deepEqual(await run({every: {value: 1, units: "minutes"}}, {...minute, payload: {seconds: 200}}), [0, 1, 0], "its interval ends it, once");

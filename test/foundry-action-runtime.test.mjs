@@ -7586,6 +7586,21 @@ test("a save is prepared again once an option changes it (set-save rollModes): a
   assert.deepEqual([request?.rollMode, request?.expected?.modifierTotal], ["disadvantage", 3], "its own, as its user chose before using it");
 });
 
+test("an option that changes a save's ability leaves nothing of the first ability's (Evasion, a situation asked)", async () => {
+  const rules = [{schemaVersion: 1, id: "evasion", type: "RollOutcome", data: {domains: ["save.agility"], outcome: "evasion"}}];
+  const definition = {...fortitudeBlast("agility"), id: "action:runtime-turned-burst", damage: [{id: "burst", expression: {type: "constant", value: 10},
+    damageType: "fire", provenance: "spell-base", saveOutcomePolicy: {success: "half", failure: "full"}}],
+  configuration: [{id: "kind", type: "option", label: "Kind", required: true, options: [{id: "mind", value: "mind", label: "Mind",
+    effects: [{type: "set-save", key: "ability", value: "wits"}]}]}]};
+  const asks = domain => actor => { actor.getSituations = domains => (domains.includes(domain) ? ["In the dark"] : []); };
+  const planned = (domain, saveRoll=null) => plannedWithConditions(definition, {target: [rules], configuration: {choices: {kind: "mind"}},
+    services: true, prepareTarget: asks(domain), saveRoll});
+  const {state} = await planned("none", {total: 15, natural: 15, die: 15});
+  assert.equal(state.results.damageResolution?.results[0].total, 5, "Evasion is for Agility saves");
+  const asked = async domain => Object.values((await planned(domain)).state.input.save.situationsByTarget ?? {}).flat();
+  assert.deepEqual([await asked("save.agility"), await asked("save.wits")], [[], ["In the dark"]]);
+});
+
 test("addConcentrationHolders keeps an ambiguous base-Actor key dropped, across a second pass over a filled map (a reaction child's)", async () => {
   const {addConcentrationHolders} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   // Two unlinked Goblins: one base Actor id X, each its own synthetic uuid.

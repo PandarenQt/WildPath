@@ -94,7 +94,8 @@ another choice) is asked in a further dialog, and the answer to a choice a later
 them cancels the use.
 
 An option's `set-save` reaches the save's prepared part too: with a save changed by the answers, the configuration stage asks
-the runtime's `configuredSave` service to prepare it again for the same creatures (its `rollModes`, its ability's modifiers).
+the runtime's `configuredSave` service to prepare it again for the same creatures (its `rollModes`, its ability's modifiers),
+and nothing prepared for the save as written stays (its first ability's Evasion, dice or situations asked).
 
 ## Domain-Contributed Choices
 

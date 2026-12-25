@@ -530,6 +530,8 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             enemiesWithin: enemiesWithin(token), form: { distance: actor.formDistance ?? null },
             // Its first turn of this combat: a turn event tells its own round, as the combat has gone on from one that ended.
             firstTurn: type.startsWith("turn.") ? (data.round === 1) : firstTurnOf(token, game) });
+        // The effects an `endsEffect` Trigger ended here with nothing run yet: another of the same effect may still answer.
+        const unanswered = new Set();
         // Whether a trigger's predicate still holds on the creature as the Actions run so far left it.
         const stillHolds = (id) => automationTriggers(actor, event, contextOf(), owners, token).some(entry => entry.id === id);
         const eventSequence = key ?? sequence;
@@ -555,7 +557,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             // gone and runs nothing. Not an Item's, nor one an ended effect's own dispatch (`owners`) runs, nor an interval's
             // before it is over.
             const ends = endsEffect && !owners && ![...(actor.items ?? [])].includes(owner) && ((type !== TIME_ELAPSED) || (elapsed >= every));
-            if (ends) {
+            if (ends && !unanswered.has(owner.id)) {
                 if (ending.has(`${actor.uuid}:${owner.id}`) || ![...(actor.effects ?? [])].includes(owner))
                     continue;
                 ending.add(`${actor.uuid}:${owner.id}`);
@@ -565,6 +567,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                 finally {
                     ending.delete(`${actor.uuid}:${owner.id}`);
                 }
+                unanswered.add(owner.id);
             }
             // One acting for a related creature (`actsFor`: "giver", the creature that grafted its own as that one dies) runs as
             // that creature, from its Token (creatureToken): its cost, range, Emanation and `self` are that creature's. None
@@ -609,6 +612,8 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                         : [own];
             if (!acted.length)
                 continue;
+            if (ends)
+                unanswered.delete(owner.id);
             let runs = 1;
             // An interval's rest is written before any run, so a failed or repeated run never runs twice. One whose effect it just
             // ended runs once, with nothing left to write on.
