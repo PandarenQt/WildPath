@@ -77,10 +77,10 @@ test("a hit's event tells what its damage dice show: maximums, doubles, the weap
   assert.equal(asks(mixed, atLeast("dice.same", 2)), false, "no doubles");
 });
 
-test("a typed total several faces could make tells none: every dice predicate is false and an amount reading a face stays unfilled", () => {
+test("a typed total several faces could make tells only their number and sum: every face's predicate is false and an amount reading a face stays unfilled", () => {
   const {taken} = strike(blade("ember-axe", [part("axe", dice(2, 8))]), {rolls: [8]});
   assert.equal(taken.data.damage, 8);
-  assert.equal("dice" in taken.data, false);
+  assert.deepEqual([taken.data.dice.count, taken.data.dice.total, "highest" in taken.data.dice], [2, 8, false]);
   assert.equal(asks(taken, atLeast("dice.maximum", 1)), false);
   assert.equal(asks(taken, {atMost: {path: "event.data.dice.lowest", value: 8}}), false);
   const reads = {damage: [part("again", {type: "context", path: "event.data.dice.highest"})]};
@@ -92,7 +92,7 @@ test("a typed total only one answer fits tells its faces, as a digital roll does
     {rolls: [total], ...options}).taken.data.dice?.weapon;
   const plus = {type: "add", terms: [dice(1, 8), constant(3)]};
   assert.deepEqual([typed(plus, 11).maximum, typed(plus, 11).first, typed(plus, 5).first], [1, 8, 2]);
-  assert.deepEqual([typed(dice(2, 6), 12).same, typed(dice(2, 6), 2).shows, typed(dice(2, 6), 7)], [2, {1: 2}, undefined]);
+  assert.deepEqual([typed(dice(2, 6), 12).same, typed(dice(2, 6), 2).shows, typed(dice(2, 6), 7)], [2, {1: 2}, {count: 2, total: 7}]);
   assert.equal(typed({type: "multiply", terms: [constant(2), dice(1, 6)]}, 6), undefined, "a compound roll's total");
   const definition = {...blade("ember-axe", [part("axe", dice(1, 8))]), metadata: {maximized: true}};
   const {taken} = strike(definition, {});

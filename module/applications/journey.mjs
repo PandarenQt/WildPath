@@ -37,8 +37,12 @@ export async function travel({pace, hours, actors, time=globalThis.game?.time, i
   for ( const actor of actors ) {
     for ( const old of [...(actor.effects ?? [])].filter(entry => entry.flags?.wildpath?.journeyPace) ) await old.delete();
     if ( effect ) await actor.createEmbeddedDocuments("ActiveEffect", [{...effect, flags: {wildpath: {journeyPace: pace}}}]);
+    // The situations its rules ask about ("against a forced march") are asked on its first save and hold for the rest.
+    let situations = null;
     for ( const dc of plan.forcedMarch ) {
-      const total = countedRollTotal(await actor.rollTest?.({save: "fortitude", judged: true}));
+      const roll = await actor.rollTest?.({save: "fortitude", judged: true, asks: true, situations});
+      if ( roll ) situations ??= roll.situations ?? [];
+      const total = countedRollTotal(roll);
       // A roll closed unrolled (physical dice) is no failure.
       if ( (total != null) && !(total >= dc) ) {
         await actor.toggleCondition?.("exhaustion");

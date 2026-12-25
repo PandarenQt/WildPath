@@ -155,6 +155,9 @@ function rollControl(rollRequest) {
     ...(natural && (request.definition?.dice ?? []).some(die => die?.purpose === "bonus")
       ? {total: {label: "WILDPATH.PROMPT.Roll.TotalWithBonus", labelData: {formula: formula ?? "?"},
         ...(simpleFormulaBounds(formula) ?? {})}} : {}),
+    // Whether both d20s show one number, where a rule reads it: a physical roller enters only the one that counts.
+    ...((natural && expected.asksDoubles && ["advantage", "disadvantage"].includes(request.rollMode))
+      ? {doubles: {label: "WILDPATH.PROMPT.Roll.Doubles"}} : {}),
     formula,
     modifierTotal: finiteNumber(expected.modifierTotal ?? request.definition?.modifierTotal),
     rollMode: request.rollMode ?? null,

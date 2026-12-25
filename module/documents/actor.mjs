@@ -139,7 +139,7 @@ export default class WildPathActor extends Actor {
       ui.notifications?.info(game.i18n.format("WILDPATH.NOTIFY.NoHealing", {name: this.name}));
     }
     if ( !options?.wildpath?.notHealing && !undo ) {
-      const spent = await this.receiveHealing(changes, {hitDice: options?.wildpath?.hitDice === true});
+      const spent = await this.receiveHealing(changes, {hitDice: options?.wildpath?.hitDice === true, ...(options?.wildpath?.healing ?? {})});
       // With its creature, as one write to several shares its options.
       if ( spent ) foundry.utils.setProperty(options, "wildpath.healingSpent", [...(options.wildpath?.healingSpent ?? []),
         {actorUuid: this.uuid, plan: spent, key: `healing:${foundry.utils.randomID()}`}]);
@@ -170,21 +170,30 @@ export default class WildPathActor extends Actor {
    * `healing.received.hitDie` too (Chef's Replenishing Meal: 1d8 more).
    * shortcut: a dice Modifier's prompt holds the write until answered, a rolled-back heal keeps its pool spent, and before
    * its first turn in a combat it is not limited; upgrade when content needs them.
+   * Its `healing.received.multiplier` Modifiers then scale the whole, rounded down, each times the others (0.5: half, 2:
+   * twice). Both see `tags`, what the healing comes from when an Action gives it (its tags, and `magical` for any spell), and
+   * `amount` is what it was before its maximum held it, so half of a large healing is not half of the little it lacked.
+   * shortcut: healing no Action gives (a rest, a death save, an edit on the sheet) has no tags and only the amount written; name them when a rule needs it.
    * Returns what the write spends as a resource mutation plan, for `pool.changed` once it has landed (_onUpdate).
    */
-  async receiveHealing(changes, {hitDice=false}={}) {
+  async receiveHealing(changes, {hitDice=false, tags=[], amount=null}={}) {
     const health = this.system?.resources?.health;
     const raised = foundry.utils.getProperty(changes, "system.resources.health.value");
-    if ( !(Number.isFinite(raised) && Number.isFinite(health?.value) && (raised > health.value) && (raised < health.max)) ) return;
+    if ( !(Number.isFinite(raised) && Number.isFinite(health?.value) && (raised > health.value)) ) return;
+    const factor = (this.getStatistic("healing.received.multiplier", {tags}).applied ?? [])
+      .filter(modifier => [...(modifier.domains ?? [])].includes("healing.received.multiplier") && Number.isFinite(modifier.value))
+      .reduce((product, modifier) => product * Math.max(modifier.value, 0), 1);
+    if ( (raised >= health.max) && (factor >= 1) ) return;
     const pools = foundry.utils.getProperty(changes, "system.pools") ?? this.toObject(true).system?.pools ?? [];
     const token = creatureToken(this);
     const combat = combatTurnContext(token, token).targetActed === true;
     const left = id => Number(pools.find(pool => pool?.id === id)?.value) > 0;
-    const counted = (this.getStatistic(hitDice ? ["healing.received", "healing.received.hitDie"] : "healing.received").applied ?? [])
+    const counted = (this.getStatistic(hitDice ? ["healing.received", "healing.received.hitDie"] : "healing.received", {tags}).applied ?? [])
       .filter(modifier => Number.isFinite(modifier.value) && !(combat && modifier.metadata?.fromPool && !left(modifier.metadata.fromPool)));
     let added = 0;
     for ( const modifier of counted ) added += modifier.dice ? await this.receivedDice(modifier) : modifier.value;
-    const healed = Math.clamp(raised + added, health.value, health.max);
+    const given = (factor === 1) ? raised - health.value : Math.max(raised - health.value, Number(amount) || 0);
+    const healed = Math.clamp(health.value + Math.floor((given + added) * factor), health.value, health.max);
     if ( healed === raised ) return;
     foundry.utils.setProperty(changes, "system.resources.health.value", healed);
     const spent = new Set(combat ? counted.map(modifier => modifier.metadata?.fromPool).filter(Boolean) : []);
@@ -1261,10 +1270,11 @@ export default class WildPathActor extends Actor {
    * total as it counts: countedRollTotal) with its card's `messageId`, or null when not rolled. A check a test Action
    * `finds` with (`search`: Search's Perception) marks its card so, with each source's roll mode and its d20's floor, for
    * the GM to search from that card alone (adapters/foundry-v14-search.mts). `situations`: those its roller already said
-   * hold (a reroll's: its card's), else asked here (askSituations), but not for a `judged` roll, which is often one of many.
+   * hold (a reroll's: its card's), else asked here (askSituations), but not for a `judged` roll, which is often one of many,
+   * unless it `asks` (a forced march's first save). The result names those that held (`situations`).
    */
   async rollTest({ability=null, skill=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
-    token=null, judged=false, search=false, situations=null}={}) {
+    token=null, judged=false, asks=!judged, search=false, situations=null}={}) {
     const {ABILITIES, SKILLS} = CONFIG.WILDPATH;
     const used = save ?? ability ?? SKILLS[skill]?.ability ?? null;
     if ( !used ) return null;
@@ -1276,7 +1286,7 @@ export default class WildPathActor extends Actor {
       : skill ? game.i18n.format("WILDPATH.ROLL.Skill", {skill: game.i18n.localize(SKILLS[skill]?.label ?? skill), ability: abilityLabel})
       : game.i18n.format("WILDPATH.ROLL.Check", {ability: abilityLabel});
     const seen = {...place, ...(save ? {} : {check: {ability: used, skill}})};
-    const said = situations ?? (judged ? [] : await askSituations(this.getSituations([...domains, ...(save ? [] : ["check.unproficient"])],
+    const said = situations ?? (!asks ? [] : await askSituations(this.getSituations([...domains, ...(save ? [] : ["check.unproficient"])],
       {context: {...seen, tags: [used, skill].filter(Boolean)}}), {title: label, name: this.name}));
     const statistic = save ? resolveActorSaveStatistic(this, save, [], {...place, situations: said})
       : resolveActorCheckStatistic(this, {ability: used, skill}, {situations: said});
@@ -1328,7 +1338,7 @@ export default class WildPathActor extends Actor {
           ...((Number(statistic?.naturalMinimum) > 1) ? {naturalMinimum: Number(statistic.naturalMinimum)} : {})} : {})}}}});
     // A check uses up the help it had (Assist's Advantage).
     if ( !save ) await game.wildpath?.endEffectsWhenChecked?.(this, {ability: used, skill});
-    return {...result, messageId: message?.id ?? null};
+    return {...result, messageId: message?.id ?? null, ...(said.length ? {situations: said} : {})};
   }
 
   /** What this creature's `RollOutcome`s on `healing.hitDie` do to the Hit Point Dice it spends: `{maximum, factor}`. */

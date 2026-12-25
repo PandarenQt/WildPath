@@ -251,11 +251,15 @@ export async function commitActorDurabilityMutationPlan(actor, mutationPlan, {pe
   // Its damage types, most first, for the floating text over the creature (floating-text.mts).
   const byType = mutationPlan.metadata?.damageResult?.byDamageType ?? {};
   const damageTypes = Object.keys(byType).filter(type => Number(byType[type]) > 0).sort((a, b) => byType[b] - byType[a]);
+  // What healing it is, for its creature's `healing.received` rules (WildPathActor#receiveHealing).
+  const {healingTags} = mutationPlan.metadata ?? {};
+  const healing = healingTags ? {tags: healingTags, amount: mutationPlan.amount} : null;
   const result = await persistence.updateActor({
     actor,
     actorRef: actor?.uuid ?? (actor?.id ? `actor:${actor.id}` : null),
     updates: mutationPlan.updates,
-    ...((damageTypes.length || deferEndings) ? {operation: {wildpath: {...(damageTypes.length ? {damageTypes} : {}),
+    ...((damageTypes.length || deferEndings || healing) ? {operation: {wildpath: {...(damageTypes.length ? {damageTypes} : {}),
+      ...(healing ? {healing} : {}),
       ...(deferEndings ? {endsAfterCommit: true} : {})}}} : {}),
     metadata: {
       resolver: "DurabilityResolver",

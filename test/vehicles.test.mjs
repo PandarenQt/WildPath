@@ -106,6 +106,18 @@ test("`resources.<id>.max.multiplier` factors a maximum after its bonuses, round
   assert.equal(preparedWith().health.max, 61, "no factor, unchanged");
 });
 
+test("`speed.minimum` stops a reduction at its floor, never raises a Speed above its own, and leaves other Speeds' own floors alone", () => {
+  const both = ["resources.movement.max", "speed"], slowed = [both, -25], floor = (value, mode="") => [[`speed.${mode}minimum`], value];
+  assert.deepEqual([preparedWith(slowed).movement, preparedWith(slowed, floor(10)).movement], [5, 10]);
+  assert.equal(preparedWith(slowed, floor(10), floor(15)).movement, 15, "the highest floor");
+  assert.equal(preparedWith([["speed.multiplier"], 0.25], floor(10)).movement, 10, "after its factors too");
+  assert.equal(preparedWith(floor(40)).movement, 30, "a floor is no bonus");
+  assert.equal(preparedWith([both, 10], floor(10)).movement, 40);
+  const flier = {type: "GrantMovement", data: {mode: "fly", distance: 60}};
+  assert.deepEqual([preparedWith(flier, [both, -55], floor(20, "fly.")).speeds.fly, preparedWith(flier, [both, -55], floor(20, "fly.")).movement], [20, 0]);
+  assert.equal(preparedWith(floor(10), {type: "ResourceCap", data: {resource: "movement", max: 0}}).movement, 0, "a Speed of 0 is still 0");
+});
+
 test("each maximum's factors are read alone, so typed factors on two maxima both count; Speed's factors still apply", () => {
   const both = preparedWith([["resources.health.max.multiplier"], 0.5, "status"], [["resources.movement.max.multiplier"], 2, "status"]);
   assert.deepEqual([both.health.max, both.movement], [30, 60], "a single read would keep only the larger status factor");

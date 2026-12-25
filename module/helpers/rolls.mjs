@@ -401,7 +401,7 @@ export function createRollResultFromManualInput({request, input, provider=null, 
     type: requestData.type,
     total,
     natural,
-    dice: supplied.dice ?? diceFromManualNatural({request: requestData, natural}),
+    dice: supplied.dice ?? diceFromManualNatural({request: requestData, natural, doubles: supplied.doubles === true}),
     formula: supplied.formula ?? rollFormulaForRequest(requestData).formula ?? requestData.formula,
     terms: supplied.terms ?? null,
     provider,
@@ -509,6 +509,12 @@ export function bonusDiceRequest(dice, modifier) {
   expected: {validateTotalFromNatural: modifier.known, modifierTotal: null}};
 }
 
+/** Whether both d20s of a roll with Advantage or Disadvantage show the same number, however they were rolled. */
+function d20Doubles({rollMode, dice, natural}) {
+  const shown = (dice ?? []).find(die => die.faces === 20)?.results?.filter(entry => !entry.rerolled).map(entry => entry.result) ?? [];
+  return (rollMode !== ROLL_MODES.NORMAL) && (shown.length === 2) && shown.every(face => face === natural);
+}
+
 export function rollResultToResolverRoll(result) {
   const data = normalizeRollResult(result);
   return {
@@ -519,6 +525,7 @@ export function rollResultToResolverRoll(result) {
     die: data.natural,
     natural: data.natural,
     d20: data.natural,
+    ...(d20Doubles(data) ? {doubles: data.natural} : {}),
     formula: data.formula,
     mode: data.rollMode,
     modifiers: data.modifiers,
@@ -619,6 +626,8 @@ function normalizeRollExpected(expected, type=null) {
     modifierTotal: finiteNumber(data.modifierTotal ?? data.modifier) ?? null,
     // A d20 below it counts as it (Reliable Talent: 10); `natural` stays the die as rolled.
     ...(finiteInteger(data.naturalMinimum) > 1 ? {naturalMinimum: finiteInteger(data.naturalMinimum)} : {}),
+    // Whether both d20s of its Advantage or Disadvantage show one number counts (`critical-on-doubles`): asked of typed dice.
+    ...(data.asksDoubles === true ? {asksDoubles: true} : {}),
     // Its total counts as at least it when judged (Indomitable Might: the Might score); the total stays as rolled, so a
     // later change to the roll (Portent, Bardic Inspiration, Cutting Words) works from it (save-resolver).
     ...(finiteInteger(data.totalMinimum) > 1 ? {totalMinimum: finiteInteger(data.totalMinimum)} : {}),
@@ -1073,15 +1082,18 @@ function manualInputSource(input) {
   return clonePlainData(source ?? {}, "manualInput") ?? {};
 }
 
-function diceFromManualNatural({request, natural}) {
+/** `doubles`: the other d20 of its Advantage or Disadvantage shows the same number, where the request asks. */
+function diceFromManualNatural({request, natural, doubles=false}) {
   if ( natural == null ) return [];
   const faces = finiteInteger(request.expected.primaryDieFaces) ?? 20;
+  const two = doubles && request.expected.asksDoubles && (request.rollMode !== ROLL_MODES.NORMAL);
   return [{
     id: "manual-natural",
-    number: 1,
+    number: two ? 2 : 1,
     faces,
     purpose: request.type,
-    results: [{index: 0, result: natural, active: true, discarded: false, rerolled: false, exploded: false, critical: false, fumble: false, metadata: {}}],
+    results: [{index: 0, result: natural, active: true, discarded: false, rerolled: false, exploded: false, critical: false, fumble: false, metadata: {}},
+      ...(two ? [{index: 1, result: natural, active: false, discarded: true, rerolled: false, exploded: false, critical: false, fumble: false, metadata: {}}] : [])],
     modifiers: [],
     source: null,
     metadata: {}

@@ -2,7 +2,7 @@ import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
 import { createActionResolutionState, createActionReactionChildState } from "../resolvers/action-pipeline-resolver.mjs";
 import { reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
-import { actionCombatStatistics, attackAbility, attackForcesCritical, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, resolveActorDefense, slotRecallFor } from "../helpers/combat-statistics.mjs";
+import { actionCombatStatistics, attackAbility, attackBarsCritical, attackForcesCritical, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, resolveActorDefense, slotRecallFor } from "../helpers/combat-statistics.mjs";
 import { conditionsFrom } from "../helpers/effect-sources.mjs";
 import { combatTurnContext } from "./foundry-v14-creature-tokens.mjs";
 import { movedToward } from "./foundry-v14-forced-movement.mjs";
@@ -12,7 +12,7 @@ import { turnKey } from "./foundry-v14-persistent-areas.mjs";
 import { alliesOf, allyNearTarget, enemiesWithin, helpedByAlly, inTheAir } from "./foundry-v14-auras.mjs";
 import { sunlightContext } from "./foundry-v14-sunlight.mjs";
 import { environmentContext } from "./foundry-v14-environment.mjs";
-import { attackSight, closeCombatContext } from "./foundry-v14-senses.mjs";
+import { attackSight, closeCombatContext, targetFacts } from "./foundry-v14-senses.mjs";
 import { fearContext } from "./foundry-v14-fear.mjs";
 import { economyResourcesFromActorResources } from "../helpers/action-economy.mjs";
 import { createAutomationEvent } from "../helpers/automation-events.mjs";
@@ -106,6 +106,8 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
             movedToward: movedToward(reactor, target), targetFlying: inTheAir(target),
             // ... the combat's round and whether it has taken a turn (Assassinate).
             ...combatTurnContext(reactor, target, game),
+            // Whose turn it is, and its target's side, immunities and place.
+            ...targetFacts(reactor, target, { attacker: reactor.actor, target: actor, game }),
             // An attack answering a creature's move is an Opportunity Attack (2024 Escape the Horde gives it Disadvantage).
             // ... or one a feature makes as one (Sentinel's, tagged "opportunity").
             opportunity: ((args.baseChildState.sourceEvent ?? args.candidate.event)?.type === PROPOSED_EVENT)
@@ -114,7 +116,9 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
         related: { target: actor }, enemiesWithin: enemiesWithin(reactor),
         ...sunlightContext(reactor), ...environmentContext(reactor), ...fearContext(reactor) };
     const rollMode = definition.attack ? attackRollMode(reactor.actor, actor, { type, statistic: definition.attack.statistic ?? null, item: reactionItem, ability, context }) : null;
-    const critical = !!definition.attack && attackForcesCritical(actor, { type, context, attacker: reactor.actor, definition, item: reactionItem });
+    const criticalBy = { type, context, attacker: reactor.actor, definition, item: reactionItem };
+    const critical = !!definition.attack && attackForcesCritical(actor, criticalBy);
+    const uncritical = !!definition.attack && attackBarsCritical(actor, criticalBy);
     // Its target's own Modifiers on attacks against it (`attacked`), as a declared attack's (foundryAttackBonuses).
     const attackedBonus = definition.attack ? Number(actor
         .getStatistic?.("attacked", { context, auras: true, tags: [...tags, ...Object.keys(context.attack.fromAttacker).map(id => `from:${id}`)] })?.totalModifier) || 0 : 0;
@@ -174,7 +178,7 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
                 ...(statistics.attack.enchantments ? { enchantments: statistics.attack.enchantments } : {}),
                 ...(statistics.attack.magical ? { magical: true } : {}) } : {}),
             ...(attackedBonus ? { bonusByTarget: { [target.id]: attackedBonus } } : {}),
-            ...(rollMode ? { rollMode } : {}), ...(critical ? { outcomesByTarget: { [target.id]: "critical-on-hit" } } : {})
+            ...(rollMode ? { rollMode } : {}), ...((critical || uncritical) ? { outcomesByTarget: { [target.id]: uncritical ? "no-critical" : "critical-on-hit" } } : {})
         } : null,
         save,
         // Damage added to its own critical hit (2014 Divine Smite) has its dice doubled too.

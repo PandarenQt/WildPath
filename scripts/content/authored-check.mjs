@@ -81,9 +81,9 @@ const ABILITY = either(ABILITIES), DAMAGE_TYPE = either(DAMAGE_TYPES), SPEED = "
 
 /** Domains a reader asks for that no SRD rule of the type applies to. */
 const ALSO_DOMAINS = {
-  Modifier: anyOf([`speed.${SPEED}`, "range(|.spell)", "reach", "size", "initiative", "concentration", "save.death", "healing(|.spell|.received)", "terrain.ignore.<id>", "pools.<path>.max"]),
-  RollOutcome: anyOf(["check", "healing(|.spell|.received|.hitDie)"]),
-  Proficiency: anyOf(["(check|save|tool).{{<id>}}"]),
+  Modifier: anyOf([`speed.${SPEED}`, "range(|.spell)", "reach", "size", "initiative", "concentration", "save.death", "healing(|.spell|.received|.received.multiplier)", `speed.(minimum|${SPEED}.minimum)`, "terrain.ignore.<id>", "pools.<path>.max"]),
+  RollOutcome: anyOf(["check", "check.*", "attack", "attack.*", "attacked", "save", "save.*", "healing(|.spell|.received|.hitDie)"]),
+  Proficiency: anyOf(["(check|save|tool).{{<id>}}", "weapon.*"]),
   RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
 };
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
@@ -99,8 +99,9 @@ const ALSO_FACTS = anyOf([
   "actor(System|.system).details.(level|type|subtype|threat)", `actor(System|.system).abilities.${ABILITY}.value`, "actor(System|.system).resources.health.(value|max|temp)",
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.
+  "attack.(ownTurn|targetHostile|targetFriendly|targetImmune.<id>|targetPlace.(light|inSunlight|inBrightLight|environment.*))", "immune.<id>", "place.(light|inSunlight|inBrightLight|environment.*)",
   "attack.(firstTurn|movedToward|helpedByAlly|attackerSubtype)", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
-  "save.(ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|sourceType|sourceSubtype)", "save.fromSource.<id>",
+  "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|sourceType|sourceSubtype)", "save.fromSource.<id>",
   "check.(initiative|skill|ability|proficient)",
   // A reaction's two creatures.
   "(target|source)Subtype", "targetHealth.(value|max|temp)", "targetEffects.<id>", "targetFrom.{self}.*",

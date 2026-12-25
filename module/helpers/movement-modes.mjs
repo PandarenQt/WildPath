@@ -23,6 +23,13 @@ export function movementSpeeds(walk, grants = []) {
     return speeds;
 }
 /**
+ * A Speed after its bonuses and factors, held to its floors (`speed.minimum`: "never below 10 feet"): the highest counts. A
+ * floor only stops a reduction, so it never raises a Speed above the `own` one it was before them.
+ */
+export function flooredSpeed(speed, own, floors = []) {
+    return floors.length ? Math.max(speed, Math.min(own, Math.max(...floors))) : speed;
+}
+/**
  * What moving in `mode` allows: the Speed that applies and what each foot costs. A mode WildPath does not know
  * (a teleport, a custom action) moves at walking Speed.
  */

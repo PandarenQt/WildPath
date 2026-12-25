@@ -397,6 +397,10 @@ test("2024 Hide's Invisible keeps its Stealth total as the DC to find it (foundD
   assert.deepEqual(hide.effects[0].metadata, {foundDC: "check",
     endsWhen: ["attacks", {when: "acts", actions: {tagsAll: ["cast", "component:verbal"]}}]});
   assert.deepEqual(commonAction({uuid: "Actor.rogue"}, "search").system.definition.metadata.test.finds, ["perception"]);
+  const sure = planStagedActionResolution({id: "resolution:hide-sure", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []}, check: {outcome: "automatic-success"},
+    action: {id: hide.id, type: "action", name: hide.label, system: {definition: hide}}, source: {actorId: "actor-rogue"},
+    targets: [{id: "rogue", actorId: "actor-rogue", tokenId: "token-rogue", disposition: "ally"}]});
+  assert.equal(sure.state.mutationPlans.find(entry => entry.type === "conditionEffect")?.metadata?.foundDC, 15, "a Hide that succeeds unrolled is found against its DC");
   const hidden = natural => {
     const plan = planStagedActionResolution({id: `resolution:hide-${natural}`, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
       action: {id: hide.id, type: "action", name: hide.label, system: {definition: hide}}, source: {actorId: "actor-rogue"},

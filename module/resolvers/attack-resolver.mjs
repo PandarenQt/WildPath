@@ -19,6 +19,7 @@ export const ATTACK_DEFAULT_POLICY = Object.freeze({
   naturalCriticalHits: true,
   naturalCriticalMisses: true,
   criticalHitThreshold: 20,
+  criticalOnDoubles: false,
   criticalMissThreshold: 1
 });
 
@@ -89,8 +90,11 @@ export function resolveAttackAgainstDefense({
   const criticalHit = naturalCritical && !normalizedRoll.metadata?.notCritical;
   const criticalMiss = isNaturalCriticalMiss(counted, activePolicy);
   // A roll a feature turned into a hit (Peerless Aim's `forcedHit`) hits, even on a natural 1; a critical stays one.
-  const outcome = ((normalizedRoll.metadata?.forcedHit || naturalCritical) && !criticalHit) ? ATTACK_OUTCOMES.HIT
+  const judged = ((normalizedRoll.metadata?.forcedHit || naturalCritical) && !criticalHit) ? ATTACK_OUTCOMES.HIT
     : attackOutcome({criticalHit, criticalMiss, margin, policy: activePolicy});
+  // A hit whose two d20s show the same number (`criticalOnDoubles`); it still has to hit.
+  const outcome = ((judged === ATTACK_OUTCOMES.HIT) && activePolicy.criticalOnDoubles && (normalizedRoll.doubles === normalizedRoll.die) && normalizedRoll.doubles
+    && !normalizedRoll.metadata?.notCritical) ? ATTACK_OUTCOMES.CRITICAL_HIT : judged;
 
   return {
     ok: true,
@@ -191,8 +195,11 @@ function resolveAttackTarget({roll: shared, targetContext, defense, defenseKey, 
   // A bonus against this target only (high ground, Baldur's Gate 3); the natural die stays as rolled.
   const bonus = sum("attack-bonus");
   const total = Number(normalizeAttackRoll(roll).total);
+  // No attack on this target is a critical hit (`no-critical`): its natural 20 only hits.
+  const uncritical = normalizedContext.overrides.some(override => override?.type === "no-critical");
+  const against = (bonus && Number.isFinite(total)) ? {...roll, total: total + bonus} : roll;
   const result = resolveAttackAgainstDefense({
-    roll: (bonus && Number.isFinite(total)) ? {...roll, total: total + bonus} : roll,
+    roll: uncritical ? {...normalizeAttackRoll(against), metadata: {...(against?.metadata ?? {}), notCritical: true}} : against,
     defense: targetDefense,
     target: normalizedContext.target,
     policy,
@@ -259,6 +266,8 @@ function normalizeAttackRoll(roll={}) {
     total: finiteNumber(roll?.total),
     die: finiteNumber(roll?.die ?? roll?.natural ?? roll?.d20),
     ...(finiteNumber(roll?.naturalMinimum) > 1 ? {naturalMinimum: finiteNumber(roll.naturalMinimum)} : {}),
+    // The number both its d20s show, void once something sets its d20 to another.
+    ...(finiteNumber(roll?.doubles) ? {doubles: finiteNumber(roll.doubles)} : {}),
     formula: roll?.formula ?? null,
     mode: roll?.mode ?? null,
     statistic: roll?.statistic ? clonePlain(roll.statistic) : null,

@@ -122,6 +122,16 @@ test("targeting.eligible reads a creature's Speeds as its rules grant them, a re
   assert.equal(ineligibleTarget(has("fly"), {id: "o"}, null), true, "a Token without an Actor has none");
 });
 
+test("GrantSense extend gives a sense, or lengthens the one its creature has; two both count; beside `add` it is refused", async () => {
+  const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
+  const extend = {sense: "darkvision", range: 60, extend: true};
+  assert.deepEqual([bestSenses([extend]).darkvision, bestSenses([extend, {sense: "darkvision", range: 60}]).darkvision,
+    bestSenses([extend, {sense: "truesight", range: 10}]).truesight], [60, 120, 10]);
+  const rule = data => evaluateRuleElement({schemaVersion: 1, id: "lens", type: "GrantSense", data});
+  assert.equal(rule(extend).contributions.senses[0].extend, true);
+  assert.deepEqual([rule({...extend, add: true}).ok, rule({...extend, extend: "yes"}).ok, rule({...extend, sense: "blindBeyond"}).ok], [false, false, false]);
+});
+
 test("GrantSense add lengthens a sense its creature has from elsewhere, and gives nothing without it", async () => {
   const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
   const add = (sense, range) => ({sense, range, add: true});

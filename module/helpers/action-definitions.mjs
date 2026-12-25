@@ -646,8 +646,8 @@ function withOwnSpells(raw, item) {
 /**
  * A ranged Action's range (10 feet or more) made longer by its creature's `range` Modifiers, and a spell's by `range.spell`
  * ones, as its tags select (2024 Eldritch Spear: a damaging cantrip's range + 30 feet per warlock level), worked out
- * whenever the Action is read. A `reach` range (never `touch`) grows by its `reach` Modifiers, which see the tags a
- * Forbid does (actionTags); marked, so a weapon's Action read again (the common Opportunity Attack) grows once.
+ * whenever the Action is read. A `reach` range (never `touch`) grows by its `reach` Modifiers; both see the tags a
+ * Forbid does (actionTags: `id:`, `cost:`). A reach is marked, so a weapon's Action read again (the common Opportunity Attack) grows once.
  */
 function withRangeBonus(raw, item) {
   const range = raw?.range;
@@ -660,7 +660,7 @@ function withRangeBonus(raw, item) {
   }
   if ( (range?.type !== "ranged") || !(Number(range.normal?.value) >= 10) || (typeof item?.actor?.getStatistic !== "function") ) return raw;
   // An attack's too (Spell Sniper: spell attacks).
-  const tags = [...(raw.tags ?? []), ...(raw.attack ? ["attack"] : [])];
+  const tags = actionTags(raw);
   const bonus = Number(item.actor.getStatistic([...(tags.includes("spell") ? ["range.spell"] : []), "range"], {item, tags})?.totalModifier) || 0;
   if ( !(bonus > 0) ) return raw;
   const longer = distance => (distance ? {...distance, value: Number(distance.value) + bonus} : distance);
@@ -1121,6 +1121,27 @@ export function damageCauses(definition) {
     .filter(cause => (typeof cause === "string") && cause))];
 }
 
+/**
+ * `components` with a Critical Hit's extra dice (Piercer: `criticalDice`) on the first component of a damage type each entry
+ * names (`metadata.criticalDice`); run again once a draw has taken parts away (withDrawnParts), so a drawn part gets them.
+ */
+export function withRuleCriticalDice(components, criticalDice) {
+  const entries = normalizeArray(criticalDice);
+  if ( !entries.length ) return components;
+  const added = new Map();
+  for ( const entry of entries ) {
+    const index = components.findIndex(component => !component.metadata?.subtract
+      && (!entry.damageTypes?.length || entry.damageTypes.includes(component.damageType)));
+    if ( index >= 0 ) added.set(index, (added.get(index) ?? 0) + (Number(entry.dice) || 0));
+  }
+  // One that got them before the draw and is not that part now (a repeat's copy) loses them, so they are added once.
+  return components.map((component, index) => {
+    if ( !added.get(index) && !component.metadata?.criticalDice ) return component;
+    const {criticalDice: _before, ...metadata} = component.metadata ?? {};
+    return {...component, metadata: {...metadata, ...(added.get(index) ? {criticalDice: added.get(index)} : {})}};
+  });
+}
+
 /** `magicalWeapon`: its attack's weapon is magical by what is on it (actionCombatStatistics), whatever the Action's tags. */
 function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluationContext, magicalWeapon=false) {
   if ( !definition.damage.length ) return runtimeDamage ?? null;
@@ -1152,12 +1173,6 @@ function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluati
     runtimeComponents,
     evaluationContext
   }))));
-  // A Critical Hit's extra dice (Piercer: `criticalDice`), on the first component of a damage type each names.
-  const criticalDice = new Map();
-  for ( const entry of normalizeArray(runtimeDamage?.criticalDice) ) {
-    const index = resolved.findIndex(component => !entry.damageTypes?.length || entry.damageTypes.includes(component.damageType));
-    if ( index >= 0 ) criticalDice.set(index, (criticalDice.get(index) ?? 0) + (Number(entry.dice) || 0));
-  }
   // Its own dice at their highest, unrolled (`maximumDice`: Sword of Sharpness against an object); its extras are rolled.
   const maximized = index => (runtimeDamage?.maximumDice === true) && (index < own.length);
   // The types its own parts may deal instead (`damageTypeOptions`: Exceptional Training's Force), its own type first, which
@@ -1169,10 +1184,12 @@ function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluati
       .filter(type => type !== component.damageType) : [];
     return others.length ? [component.damageType, ...others] : null;
   };
-  const components = resolved.map((component, index) => ((criticalDice.get(index) || maximized(index) || typeOptions(component, index))
-    ? {...component, metadata: {...(component.metadata ?? {}), ...(criticalDice.get(index) ? {criticalDice: criticalDice.get(index)} : {}),
+  // Its weapon's own dice a Critical Hit leaves undoubled (`criticalUndoubled`).
+  const undoubled = component => (runtimeDamage?.criticalUndoubled === true) && (component.provenance === "weapon-base");
+  const components = withRuleCriticalDice(resolved.map((component, index) => ((undoubled(component) || maximized(index) || typeOptions(component, index))
+    ? {...component, metadata: {...(component.metadata ?? {}), ...(undoubled(component) ? {criticalUndoubled: true} : {}),
       ...(maximized(index) ? {maximized: true} : {}),
-      ...(typeOptions(component, index) ? {damageTypeOptions: typeOptions(component, index)} : {})}} : component));
+      ...(typeOptions(component, index) ? {damageTypeOptions: typeOptions(component, index)} : {})}} : component)), runtimeDamage?.criticalDice);
   return mergeResolverRequest({
     components,
     saveOutcomePolicy: firstDefined(definition.damage.map(component => component.outcomePolicy?.saveOutcomePolicy ?? component.saveOutcomePolicy)),

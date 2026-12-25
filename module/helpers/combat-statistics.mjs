@@ -1,6 +1,6 @@
 import {combineRollModes, ROLL_MODES} from "./rolls.mjs";
 import {WILDPATH} from "../config.mjs";
-import {selectTableRows, warnUnknownAbility} from "./value-expressions.mjs";
+import {evaluateValueExpression, selectTableRows, warnUnknownAbility} from "./value-expressions.mjs";
 import {PROFICIENCY_LEVELS} from "./rule-elements.mjs";
 import {itemCounts, workingEnchantmentKeys} from "./effect-sources.mjs";
 import {firedAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
@@ -79,7 +79,10 @@ export function attackProficient(actor, attack) {
   if ( attack?.proficient !== true ) return false;
   const trained = actor?.system?.training?.weapons ?? [];
   const weapon = attack.weapon;
-  return !weapon || !trained.length || trained.includes(weapon.category) || (!!weapon.base && trained.includes(weapon.base));
+  if ( !weapon || !trained.length || trained.includes(weapon.category) || (!!weapon.base && trained.includes(weapon.base)) ) return true;
+  // A rule's too (`Proficiency` on `weapon.martial` or `weapon.<weapon>`); a weapon proficiency is whole or none.
+  return (actor.getProficiencies?.([weapon.category, weapon.base].filter(Boolean).map(name => `weapon.${name}`)) ?? [])
+    .some(entry => entry.level !== "half");
 }
 
 /**
@@ -213,26 +216,40 @@ function attackDomains(attack) {
   return ["attack", `attack.${attack?.statistic ?? "weapon"}`, ...(attack?.type ? [`attack.${attack.type}`] : [])];
 }
 
-/** `{policy: {criticalHitThreshold}}` when a rule widens the attacker's critical range for this attack, else nothing. */
-function criticalRange(actor, attackDefinition, context) {
-  const ranges = (actor?.getRollOutcomes?.(attackDomains(attackDefinition), {context}) ?? [])
-    .filter(outcome => outcome.outcome === "critical-range");
-  if ( !ranges.length ) return {};
+/**
+ * What a rule changes of when the attacker's hits are critical, as the attack's `{policy}`: `criticalHitThreshold` (its
+ * critical range) and `criticalOnDoubles` (its two d20s show the same number), else nothing.
+ */
+function criticalPolicy(actor, attackDefinition, context) {
+  const outcomes = actor?.getRollOutcomes?.(attackDomains(attackDefinition), {context}) ?? [];
+  const ranges = outcomes.filter(outcome => outcome.outcome === "critical-range");
+  const doubles = outcomes.some(outcome => outcome.outcome === "critical-on-doubles") ? {criticalOnDoubles: true} : {};
+  if ( !ranges.length ) return doubles.criticalOnDoubles ? {policy: doubles} : {};
   // The lowest set threshold (20 without one), less every widening (Improved and Superior Critical: 1 each, 18-20).
   const thresholds = ranges.map(outcome => Number(outcome.threshold)).filter(Number.isFinite);
   const widened = ranges.reduce((total, outcome) => total + (Number(outcome.widen) || 0), 0);
-  return {policy: {criticalHitThreshold: Math.max(2, Math.min(20, ...thresholds) - widened)}};
+  return {policy: {criticalHitThreshold: Math.max(2, Math.min(20, ...thresholds) - widened), ...doubles}};
 }
 
 /**
  * Whether every hit on `target` is a critical hit (`critical-on-hit`): the target's own (Paralyzed or Unconscious, within
  * 5 ft), or its `attacker`'s with this Action's attack (`definition`, its `item`), whose predicate sees the target too.
  */
-export function attackForcesCritical(target, {type=null, context={}, attacker=null, definition=null, item=null}={}) {
-  const forced = outcomes => (outcomes ?? []).some(outcome => outcome.outcome === "critical-on-hit");
+export function attackForcesCritical(target, options={}) {
+  return forcesOutcome("critical-on-hit", target, options);
+}
+
+/** Whether an attack on `target` has `wanted`, its target's own (`attacked`) or its attacker's (`attack`). */
+function forcesOutcome(wanted, target, {type=null, context={}, attacker=null, definition=null, item=null}) {
+  const forced = outcomes => (outcomes ?? []).some(outcome => outcome.outcome === wanted);
   return forced(target?.getRollOutcomes?.(["attacked", `attacked.${type}`], {context}))
     || (Boolean(definition?.attack) && forced(attacker?.getRollOutcomes?.(attackDomains(definition.attack),
       {item, context: {...context, tags: dealingTags(attacker, definition, item)}})));
+}
+
+/** Whether no hit on `target` is a critical hit (`no-critical`), read as attackForcesCritical reads its own; it wins over that. */
+export function attackBarsCritical(target, options={}) {
+  return forcesOutcome("no-critical", target, options);
 }
 
 /**
@@ -346,7 +363,12 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // shortcut: one gated on the roll mode is settled from the mode now, as baseExpression has no gate; add one when content
   // gates a replacing die on the mode.
   const own = components.find(component => component.provenance === "weapon-base");
-  const average = expression => diceAverage(selectTableRows(expression, {actorSystem: actor?.system ?? null}));
+  // The average of its dice and numbers (1d8 is 4.5): which die is larger. One that can't be worked out is no larger.
+  const average = expression => {
+    const worked = evaluateValueExpression(selectTableRows(expression, {actorSystem: actor?.system ?? null}),
+      {actor, actorSystem: actor?.system ?? null, diceMode: "average"});
+    return worked.ok ? (Number(worked.value) || 0) : 0;
+  };
   const baseExpression = own ? found.filter(entry => entry.replacesBase && (entry.rollModes?.includes(currentMode) ?? true))
     .map(entry => entry.expression)
     .reduce((best, expression) => ((average(expression) > average(best)) ? expression : best), own.expression) : null;
@@ -390,14 +412,17 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const bestOfTwo = twice ? (((twice.spec.once === "turn") && turn) ? {once: {key: damageTwiceKey(twice.entry), turn}} : {}) : null;
   // An attack's damage dice rolled again (`reroll-damage-die`: Piercer's Puncture) and a Critical Hit's extra dice
   // (`critical-dice`), each only for damage of one of its types; a once-a-turn reroll already used this turn is left out.
-  // `damage-types` names the types its parts may deal instead, not the types it needs.
+  // `damage-types` names the types its parts may deal instead, not the types it needs. Its extra damage's types count too.
   const typed = outcome => (outcome.outcome === "damage-types") || !outcome.damageTypes?.length
-    || components.some(entry => outcome.damageTypes.includes(entry.damageType));
+    || [...components, ...extraComponents].some(entry => outcome.damageTypes.includes(entry.damageType));
   const outcomes = damageOutcomes.filter(typed);
   const criticalDice = outcomes.filter(outcome => outcome.outcome === "critical-dice")
     .map(outcome => ({dice: outcome.dice, damageTypes: outcome.damageTypes ?? []}));
   const rerollDice = outcomes.filter(outcome => (outcome.outcome === "reroll-damage-die") && unused(outcome))
-    .map(outcome => ({count: outcome.count, ...(((outcome.once === "turn") && turn) ? {once: {key: onceKey(outcome), turn}} : {})}));
+    .map(outcome => ({count: outcome.count, ...(outcome.damageTypes?.length ? {damageTypes: outcome.damageTypes} : {}),
+      ...(((outcome.once === "turn") && turn) ? {once: {key: onceKey(outcome), turn}} : {})}));
+  // Its weapon's own dice are not doubled by a Critical Hit (`critical-undoubled`); extra damage's are, and `critical-dice` still adds.
+  const criticalUndoubled = outcomes.some(outcome => outcome.outcome === "critical-undoubled");
   // Its own damage dice at their highest, unrolled (`maximum`: Sword of Sharpness against an object).
   const maximumDice = outcomes.some(outcome => outcome.outcome === "maximum");
   // The types its own damage may deal instead (`damage-types`: Exceptional Training's Force).
@@ -417,10 +442,11 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   return {
     defenseKey: attackDefinition ? (attackDefinition.defenseKey ?? "ac") : null,
     damage: (components.length && (weapon || bonus || extraComponents.length || replaced || dieMinimums.length || bestOfTwo
-      || criticalDice.length || rerollDice.length || maximumDice || damageTypeOptions.length || forcedDamageTypes.length))
+      || criticalDice.length || criticalUndoubled || rerollDice.length || maximumDice || damageTypeOptions.length || forcedDamageTypes.length))
       ? {modifierTotal, ...(modifierOneRoll ? {modifierOneRoll} : {}), ...(extraComponents.length ? {extraComponents} : {}), ...(replaced ? {baseExpression: replaced} : {}),
         // Dice at their highest are not rolled twice, so a once-a-turn Savage Attacker is not spent on them.
         ...(dieMinimums.length ? {dieMinimums} : {}), ...((bestOfTwo && !maximumDice) ? {bestOfTwo} : {}), ...(criticalDice.length ? {criticalDice} : {}),
+        ...(criticalUndoubled ? {criticalUndoubled} : {}),
         ...(rerollDice.length ? {rerollDice} : {}), ...(maximumDice ? {maximumDice} : {}),
         ...(damageTypeOptions.length ? {damageTypeOptions} : {}), ...(forcedDamageTypes.length ? {forcedDamageTypes} : {})} : null,
     ...((healing || healingReroll || healingDice.length) ? {healing: {modifierTotal: healing, ...(healingDice.length ? {dice: healingDice} : {}), ...(healingReroll ? {reroll: healingReroll} : {})}} : {}),
@@ -428,7 +454,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
       statistic,
       modifierTotal: statistic.totalModifier,
       // Its own critical range (Improved Critical: 19-20), the lowest that applies.
-      ...criticalRange(actor, attackDefinition, {...context, tags: extraTags}),
+      ...criticalPolicy(actor, attackDefinition, {...context, tags: extraTags}),
       // Its d20's floor (Trance of Order: a 9 or lower counts as 10), on the domains its critical range reads.
       ...naturalMinimum(actor, attackDomains(attackDefinition), {context: {...context, tags: extraTags}}),
       ...(statistic.dice?.length ? {dice: statistic.dice} : {}),
@@ -463,15 +489,6 @@ const isSpellAttack = (attack, tags=[]) => (attack?.statistic === "spell") || ta
  * ability; for a weapon with the `finesse` property the better of Might and Agility; else Might in melee and
  * Agility at range.
  */
-/** The average of an expression's dice and constants (1d8 is 4.5): which die is larger. */
-function diceAverage(expression) {
-  if ( !expression || (typeof expression !== "object") ) return Number(expression) || 0;
-  if ( expression.type === "dice" ) return (Number(expression.number) || 0) * ((Number(expression.faces) || 0) + 1) / 2;
-  if ( expression.type === "constant" ) return Number(expression.value) || 0;
-  if ( (expression.type === "add") && Array.isArray(expression.terms) ) return expression.terms.reduce((sum, term) => sum + diceAverage(term), 0);
-  return 0;
-}
-
 export function attackAbility(actor, attack={}, {tags=[]}={}) {
   // "spellcasting": its creature's spellcasting ability, a weapon attack still (True Strike's used attack, `uses`).
   if ( attack.ability === "spellcasting" ) return actor?.system?.spellcasting?.ability ?? null;

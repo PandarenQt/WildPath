@@ -43,7 +43,7 @@ import {createFoundryTokenSize} from "../adapters/foundry-v14-token-size.mjs";
 import {createFoundryRemoved, removedFromScene} from "../adapters/foundry-v14-removed.mjs";
 import {createFoundryHolders} from "../adapters/foundry-v14-holders.mjs";
 import {createFoundryTurnDamage} from "../adapters/foundry-v14-turn-damage.mjs";
-import {attackSight, closeCombatContext, ineligibleTarget, placeContext} from "../adapters/foundry-v14-senses.mjs";
+import {attackSight, closeCombatContext, conditionImmunityFacts, ineligibleTarget, placeContext, targetFacts} from "../adapters/foundry-v14-senses.mjs";
 import {compelledAttackBarred, fearContext} from "../adapters/foundry-v14-fear.mjs";
 import {COVER_BONUS, COVER_ORDER, coverBetween, foundrySightCollision, heldCover} from "../adapters/foundry-v14-cover.mjs";
 
@@ -117,6 +117,7 @@ import {commonAction, commonActionId, effectGroupKey} from "../helpers/common-ac
 import {
   actionCombatStatistics,
   attackAbility,
+  attackBarsCritical,
   attackForcesCritical,
   attackRollModeSources,
   attackTags,
@@ -953,7 +954,10 @@ function actionCheckInput(actor, {ability=null, skill=null, escapes=null}={}, so
     ...fearContext(sourceToken), situations};
   const asked = situations ? [] : (actor.getSituations?.([...domains, "check.unproficient"], {context: {...context,
     tags: [ability ?? globalThis.CONFIG?.WILDPATH?.SKILLS?.[skill]?.ability, skill].filter(Boolean)}}) ?? []);
-  return {...(asked.length ? {situations: asked} : {}),
+  // Forced by its rules (`automatic-success` wins, as on a save).
+  const forced = (actor.getRollOutcomes?.(domains, {context}) ?? []).map(entry => entry.outcome);
+  const outcome = ["automatic-success", "automatic-failure"].find(entry => forced.includes(entry));
+  return {...(asked.length ? {situations: asked} : {}), ...(outcome ? {outcome} : {}),
     ...(bonus ? {modifier: bonus.totalModifier} : {}), ...(bonus?.dice?.length ? {dice: bonus.dice} : {}),
     ...(bonus?.naturalMinimum ? {naturalMinimum: bonus.naturalMinimum} : {}),
     ...(bonus?.totalMinimum ? {totalMinimum: bonus.totalMinimum} : {}),
@@ -2836,16 +2840,17 @@ function foundryAttackBonuses({actor, action, definition, targets, targetEntries
     ...(Object.keys(defenses).length ? {defenseBonusByTarget: defenses} : {})};
 }
 
-/** Outcomes forced on hits against each target (`critical-on-hit`: its own, or its attacker's), keyed by Token like the targets. */
+/** Outcomes forced on hits against each target (`critical-on-hit`, or `no-critical`, which wins: its own, or its attacker's), keyed by Token like the targets. */
 function foundryAttackOutcomes({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) {
   const type = definition.attack.type ?? null;
   const {tags} = attackTags(actor, definition, {item: action, ability: attackAbility(actor, definition.attack, {tags: definition.tags ?? []})});
   const outcomes = {};
   targetEntries.forEach((entry, index) => {
-    if ( attackForcesCritical(entry.actor, {type, attacker: actor, definition, item: action,
-      context: {...attackContext(type, spatial, entry, game, sourceToken, actor), tags}}) ) {
+    const judged = {type, attacker: actor, definition, item: action, context: {...attackContext(type, spatial, entry, game, sourceToken, actor), tags}};
+    if ( attackForcesCritical(entry.actor, judged) ) {
       outcomes[targets[index].tokenId ?? targets[index].id] = "critical-on-hit";
     }
+    if ( attackBarsCritical(entry.actor, judged) ) outcomes[targets[index].tokenId ?? targets[index].id] = "no-critical";
   });
   return Object.keys(outcomes).length ? outcomes : null;
 }
@@ -2899,7 +2904,9 @@ function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
     // The feet the attacker has moved straight toward it this turn.
     movedToward: movedToward(sourceToken, token),
     // The combat's round and whether the target has taken a turn in it (Assassinate's first round).
-    ...combatTurnContext(sourceToken, token, game)},
+    ...combatTurnContext(sourceToken, token, game),
+    // The attacker's own turn, and the target's side, immunities and place.
+    ...targetFacts(sourceToken, token, {attacker, target: entry?.actor, game})},
     // The target as a related creature (`{related: {creature: "target", predicate}}`: Terror Frenzy's Frightened creature).
     related: {target: entry?.actor ?? null},
     // How many enemies stand near the attacker (`enemiesWithin.10`).
@@ -3094,10 +3101,12 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
     for ( const {uses, times, plan} of offerPayments(spec, system, Boolean(spec.reaction)) ) {
       if ( bearer !== roller ) register(bearer);
       const value = spec.spend ? `${offerValue}:${uses}` : offerValue;
+      // Only when the d20 shows this number (Halfling Luck's 1), whatever it changes.
+      const natural = (Number(spec.natural) > 0) ? {natural: Number(spec.natural)} : {};
       // `anyResult: true` (Ambush, Q101 (e) default): offered whatever the roll shows, not only on a failure.
       const push = option => options.push({value, payerRef: bearer.uuid, ...option,
         label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label: option.label, uses}) : option.label,
-        ...(spec.anyResult ? {anyResult: true} : {})});
+        ...natural, ...(spec.anyResult ? {anyResult: true} : {})});
       // The failed save or check succeeds instead (`succeed`: Ring of Evasion, Mage Slayer's Guarded Mind), even an automatic
       // failure, as Legendary Resistance does (succeedInstead). An attack hits instead by `forceHit`.
       if ( spec.succeed ) {
@@ -3109,7 +3118,7 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
         // Its own Advantage or bonus on the new roll: a number or a value expression (Indomitable: its fighter level).
         const bonus = Math.trunc(Number((spec.bonus && (typeof spec.bonus === "object"))
           ? evaluateValueExpression(spec.bonus, {actor: bearer, actorSystem: system}).value : spec.bonus) || 0);
-        push({name, ...(plan ? {plan} : {}), ...(Number(spec.natural) > 0 ? {natural: Number(spec.natural)} : {}),
+        push({name, ...(plan ? {plan} : {}),
           ...(spec.rollMode ? {rollMode: spec.rollMode} : {}), ...(bonus ? {bonus} : {}),
           label: bonus ? format("WILDPATH.INSPIRATION.RerollWithBonus", {name, bonus}) : format("WILDPATH.INSPIRATION.RerollWith", {name})});
         continue;
@@ -3297,17 +3306,19 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
           options.push({value: `${kind}:${bearer.uuid}:${id}${spec.spend ? `:${uses}` : ""}`, name, payerRef: bearer.uuid, plan, ...authority, ...option,
             label: spec.spend ? format("WILDPATH.INSPIRATION.Spending", {label, uses}) : label});
         };
+        // Only when the d20 shows this number (Bountiful Luck's 1), and whatever the roll shows (`anyResult`).
+        const natural = (Number(spec.natural) > 0) ? {natural: Number(spec.natural)} : {};
+        const any = {...natural, ...(spec.anyResult ? {anyResult: true} : {})};
         // A foe's success (`succeededOnly`), asked of its bearer in its own words: its dice or number subtracted, its
         // critical hit made normal (`criticalOnly`), else its roller rolls the d20 again.
         if ( foe ) {
           const kind = spec.uncritical ? {uncritical: true, criticalOnly: true} : (faces > 0) ? {addDice: {number, faces, subtract: true}}
             : (added !== null) ? {addFlat: -added} : {};
-          push("foe-offer", spec.uncritical ? "FoeUncritical" : (faces > 0) ? "FoeDice" : (added !== null) ? "FoeFlat" : "FoeReroll", {...kind,
+          push("foe-offer", spec.uncritical ? "FoeUncritical" : (faces > 0) ? "FoeDice" : (added !== null) ? "FoeFlat" : "FoeReroll", {...kind, ...natural,
             succeededOnly: true, offerLabel: format((test === "save") ? "WILDPATH.INSPIRATION.FoeSave" : "WILDPATH.INSPIRATION.FoeTest",
               {name: saverToken.name ?? saverToken.actor?.name ?? ""})});
           continue;
         }
-        const any = spec.anyResult ? {anyResult: true} : {};
         // Its bearer's own words for these name its feature alone, as on its own roll.
         const instead = spec.succeed ? {succeed: true, label: format("WILDPATH.INSPIRATION.SucceedInstead", {name})}
           : spec.forceHit ? {forceHit: true, label: format("WILDPATH.INSPIRATION.ForceHit", {name})}
@@ -3319,9 +3330,7 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
         }
         push("ally-offer", (faces > 0) ? "AllyDice" : (added !== null) ? "AllyAdd" : spec.rollMode ? "AllyReroll" : "AllyRerollPlain", {...any,
           ...(spec.rollMode ? {rollMode: spec.rollMode} : {}), ...((added !== null) ? {addFlat: added} : {}),
-          ...((faces > 0) ? {addDice: {number, faces}} : {}),
-          // Only when the d20 shows this number (Bountiful Luck's 1).
-          ...(Number(spec.natural) > 0 ? {natural: Number(spec.natural)} : {})});
+          ...((faces > 0) ? {addDice: {number, faces}} : {})});
       }
     }
   }
@@ -3543,7 +3552,10 @@ export function saveContext(definition, ability, token=null, {saver=null, source
   // `save.saverType` and `save.saverSubtype`: what the saver is, for its Action's `save.rollOutcomes` ("demons succeed
   // automatically"), whose predicates see no saver Actor.
   const allied = Boolean(token && sourceToken && ((token.id === sourceToken.id) || alliedTokens(sourceToken, token)));
-  return {context: {save: {ability, fighting, allied, fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
+  // `save.distance`: feet from the saver to the Action's user (absent when not measured); `save.immune`: the conditions the
+  // saver can't be given by that user (`save.immune.charmed`).
+  const distance = (token?.parent && sourceToken && (token.parent === sourceToken.parent)) ? tokenDistance(token, sourceToken) : null;
+  return {context: {save: {ability, fighting, allied, ...(Number.isFinite(distance) ? {distance} : {}), immune: conditionImmunityFacts(saver, source), fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
     sourceType: source?.system?.details?.type || null, sourceSubtype: source?.system?.details?.subtype || null, saverType: saver?.system?.details?.type || null,
     saverSubtype: saver?.system?.details?.subtype || null},
     tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...against],

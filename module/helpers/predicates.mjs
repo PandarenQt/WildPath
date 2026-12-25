@@ -34,6 +34,7 @@ const PREDICATE_KEYS = new Set([
   "wearing",
   "hasFeature",
   "classLevel",
+  "proficientTool",
   "related"
 ]);
 
@@ -79,7 +80,8 @@ export function evaluatePredicate(predicate, context={}) {
     evaluateBloodied(predicate, context),
     evaluateWearing(predicate, context),
     evaluateHasFeature(predicate, context),
-    evaluateClassLevel(predicate, context)
+    evaluateClassLevel(predicate, context),
+    evaluateProficientTool(predicate, context)
   ];
   return tests.find(result => !result.ok) ?? pass();
 }
@@ -135,7 +137,7 @@ export function bindRelated(predicate, context={}) {
 }
 
 /** What only the rule's own creature can answer: its conditions, pools, Hit Points, gear and features. */
-const OWN_KEYS = Object.freeze(["hasCondition", "missingCondition", "poolEmpty", "poolBelowMax", "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel"]);
+const OWN_KEYS = Object.freeze(["hasCondition", "missingCondition", "poolEmpty", "poolBelowMax", "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "proficientTool"]);
 
 /** `predicate` with each part only the rule's creature can answer judged now against `context`, as bindRelated does its `related` parts. */
 export function bindOwn(predicate, context={}) {
@@ -274,6 +276,33 @@ function evaluateClassLevel(predicate, context) {
     || !(atLeast <= atMost) ) return invalid("Predicate 'classLevel' is {class: a class's id, atLeast?, atMost?: numbers}.");
   const level = evaluateValueExpression({type: "class-level", class: name}, context);
   return (level.ok && (level.value >= atLeast) && (level.value <= atMost)) ? pass() : fail(`${name} level is not ${atLeast} or more, within its limit`);
+}
+
+/** The tools being asked about, by creature: a proficiency that depends on a tool never answers for that same tool. */
+const ASKING_TOOLS = new WeakMap();
+
+/**
+ * Whether its creature is proficient with a tool, by its name in any case (`proficientTool: "smith's tools"`): by its own
+ * training (`training.tools`) or a rule's `Proficiency` on `tool.<name>`. Half proficiency is none; no creature to read fails.
+ */
+function evaluateProficientTool(predicate, context) {
+  if ( !("proficientTool" in predicate) ) return pass();
+  const wanted = predicate.proficientTool;
+  if ( (typeof wanted !== "string") || !wanted.trim() ) return invalid("Predicate 'proficientTool' must be a tool's name.");
+  const name = wanted.trim().toLowerCase();
+  const actor = context.actor;
+  const same = tool => String(tool).trim().toLowerCase() === name;
+  if ( ((context.actorSystem ?? actor?.system)?.training?.tools ?? []).some(same) ) return pass();
+  if ( typeof actor?.getProficiencies !== "function" ) return fail(`not proficient with ${name}`);
+  const asking = ASKING_TOOLS.get(actor) ?? new Set();
+  if ( asking.has(name) ) return fail(`not proficient with ${name}`);
+  ASKING_TOOLS.set(actor, asking.add(name));
+  try {
+    return actor.getProficiencies().some(entry => (entry.level !== "half")
+      && entry.domains.some(domain => domain.startsWith("tool.") && same(domain.slice("tool.".length)))) ? pass() : fail(`not proficient with ${name}`);
+  } finally {
+    asking.delete(name);
+  }
 }
 
 /**
