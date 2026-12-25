@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {reportTests, resolvedTests} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+
+/* `test.resolved`: a creature's d20 tests of a completed Action, as they ended. */
+
+const rule = predicate => ({type: "Trigger", id: "echo", data: {event: "test.resolved", predicate, action: {schemaVersion: 1, id: "action:echo", label: "Echo",
+  costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}, healing: [{id: "healing-1", expression: {type: "constant", value: 1}, healingType: "temporary"}]}}});
+const is = (name, value) => ({equals: {path: `event.data.${name}`, value}});
+
+/** A scene of creatures by id, each with the Trigger its predicate names (none: it listens for nothing). */
+function setting(listeners) {
+  const scene = {id: "s", tokens: new Map()};
+  for ( const [id, predicate] of Object.entries(listeners) ) {
+    const items = predicate ? [{id: "bell", type: "feature", name: "Bell", system: {active: true, ruleElements: [rule(predicate)]}}] : [];
+    const actor = {id, uuid: `Actor.${id}`, items, effects: [], statuses: new Set(), system: {resources: {health: {value: 5, max: 9}}}, getActiveTokens: () => []};
+    scene.tokens.set(`token-${id}`, {id: `token-${id}`, uuid: `Scene.s.Token.token-${id}`, actor, parent: scene});
+  }
+  return scene;
+}
+
+async function run(scene, state, {user="gm", used=new Set(), source="caster"}={}) {
+  const runs = [];
+  const seen = [];
+  const dispatcher = createFoundryAutomationDispatcher({game: {user: {id: user}, users: {activeGM: {id: "gm"}, values: () => []}}, logger: {warn() {}},
+    resolveAction: async ({intent, action}) => ({ok: true, intent, action}), coordinator: {resolveAuthorityAction: async ({resolutionId, resolved, onComplete}) => {
+      if ( used.has(resolutionId) ) return {ok: true, duplicate: true};
+      used.add(resolutionId);
+      runs.push(resolved.intent.targetRefs[0].actorRef);
+      onComplete({state: {status: "completed"}});
+      return {ok: true};
+    }}});
+  const automation = {dispatch: (type, event) => { seen.push(event); return dispatcher.dispatch(type, event); }};
+  const token = scene.tokens.get(`token-${source}`);
+  await reportTests({resolutionId: "r:1", options: {actor: token.actor}, initiatorUserId: "player", state: {actionDefinition: {id: "action:gust", tags: ["spell"]},
+    source: {actorId: source, tokenId: token.id, tokenRef: token.uuid}, ...state}}, {automation, fromUuid: async uuid => [...scene.tokens.values()].find(entry => entry.uuid === uuid) ?? null});
+  return {runs, seen};
+}
+
+const saver = (id, success, die, extra={}) => ({ok: true, success, margin: success ? 2 : -3, total: 10, roll: {total: 10, die},
+  target: {actorId: id, tokenId: `token-${id}`}, ...extra});
+const saves = results => ({input: {save: {ability: "might", abilityByTarget: {"token-c": "cunning"}}}, results: {saveResolution: {results}}});
+
+test("each saver's own Trigger answers its own save, once, on the active GM only", async () => {
+  const scene = setting({caster: null, a: is("success", false), b: is("success", false), c: {all: [is("ability", "cunning"), is("natural", 1)]}, d: null});
+  const state = saves([saver("a", false, 7), saver("b", true, 12), saver("c", false, 1), saver("d", false, 1), {ok: false, code: "TARGET_SKIPPED", target: {tokenId: "token-a"}}]);
+  const used = new Set();
+  const {runs, seen} = await run(scene, state, {used});
+  assert.deepEqual(runs.sort(), ["Actor.a", "Actor.c"]);
+  assert.equal(seen.length, 3, "a creature without such a Trigger raises nothing");
+  assert.deepEqual(seen[0].data, {test: "save", ability: "might", skill: null, success: false, natural: 7, total: 10, margin: -3});
+  assert.deepEqual([seen[0].targets, seen[0].tags, seen[0].initiatorUserId], [[{actorId: "caster", tokenId: "token-caster"}], ["spell", "id:action:gust", "cast"], null]);
+  assert.deepEqual((await run(scene, state, {used})).runs, [], "reported again, it runs nothing twice");
+  assert.deepEqual((await run(scene, state, {user: "player"})).runs, []);
+});
+
+test("its own check and attack rolls: one per roll, whatever it hits", async () => {
+  const scene = setting({caster: is("natural", 1), a: is("test", "check")});
+  const check = {ok: true, success: false, margin: -9, total: 4, roll: {total: 4, die: 1}};
+  const {runs, seen} = await run(scene, {input: {check: {ability: "cunning", skill: "stealth"}}, targets: [{actorId: "a", tokenId: "token-a"}], results: {checkResolution: check}});
+  assert.deepEqual(runs, ["Actor.caster"], "never the creature it acts on");
+  assert.deepEqual([seen[0].data.skill, seen[0].data.ability, seen[0].initiatorUserId], ["stealth", "cunning", "player"]);
+  const swing = (id, hit, die, rollRequestId) => ({ok: true, hit, margin: hit ? 1 : -1, roll: {total: 15, die, metadata: {rollRequestId}}, target: {tokenId: `token-${id}`}});
+  const tests = resolvedTests({input: {attack: {}}, results: {attackResolution: {results: [swing("a", false, 9, "one"), swing("b", true, 9, "one"), swing("a", false, 1, "two")]}}});
+  assert.deepEqual(tests.map(({targets, data}) => [targets.length, data.success, data.natural, data.margin]), [[2, true, 9, null], [1, false, 1, -1]]);
+});
+
+test("a save to keep Concentration is told as one, and a save with no d20 has no natural die", () => {
+  const [kept, failed] = resolvedTests({input: {save: {ability: "might"}, concentration: {rolled: {c1: {total: 14, natural: 12}}}}, results: {
+    saveResolution: {results: [saver("a", false, null)]},
+    concentrationResolution: {checks: {decisions: [{success: true, total: 14, margin: 4, checkRequest: {id: "c1", dc: 10, ability: "fortitude", target: {tokenId: "token-a"}}}]}}}}).reverse();
+  assert.deepEqual(kept.data, {test: "save", ability: "fortitude", skill: null, success: true, natural: 12, total: 14, margin: 4, concentration: true});
+  assert.equal(failed.data.natural, null);
+});
+
+test("a test of an Action such a Trigger ran raises nothing, so two never answer each other for ever", async () => {
+  const scene = setting({caster: null, a: is("success", false)});
+  const {seen} = await run(scene, {...saves([saver("a", false, 1)]), sourceEvent: {type: "test.resolved"}});
+  assert.equal(seen.length, 0);
+});
+
+test("the runtime reports them for a completed Action and for a reaction's", () => {
+  // registerFoundryV14MultiplayerResolution has no harness of its own; its calls are read from its source.
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  assert.ok(runtime.includes("reportTests(event, {automation") && runtime.includes("reportTests({resolutionId, options: {actor}, state, initiatorUserId}, {automation"));
+});

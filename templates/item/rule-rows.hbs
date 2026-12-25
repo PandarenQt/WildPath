@@ -175,11 +175,11 @@
           <input type="number" name="{{row.name}}.scoreMaximum" value="{{row.scoreMaximum}}" step="1" placeholder="20"></label>{{/if}}
       {{/if}}
       {{#if row.isTestOffer}}
-        {{#unless row.offer.savesOnly}}<fieldset class="inline"><legend>{{localize "WILDPATH.RULES.Offer.Rolls"}}</legend>
-        <label class="checkbox"><input type="checkbox" name="{{row.name}}.offerAttack" {{checked row.offerAttack}}>{{localize "WILDPATH.RULES.Offer.attack"}}</label>
+        <fieldset class="inline"><legend>{{localize "WILDPATH.RULES.Offer.Rolls"}}</legend>
+        {{#unless row.offer.noAttack}}<label class="checkbox"><input type="checkbox" name="{{row.name}}.offerAttack" {{checked row.offerAttack}}>{{localize "WILDPATH.RULES.Offer.attack"}}</label>{{/unless}}
         <label class="checkbox"><input type="checkbox" name="{{row.name}}.offerCheck" {{checked row.offerCheck}}>{{localize "WILDPATH.RULES.Offer.check"}}</label>
         <label class="checkbox"><input type="checkbox" name="{{row.name}}.offerSave" {{checked row.offerSave}}>{{localize "WILDPATH.RULES.Offer.save"}}</label>
-        </fieldset>{{else}}<span class="hint">{{localize "WILDPATH.RULES.Offer.save"}}</span>{{/unless}}
+        </fieldset>
         <select name="{{row.name}}.offerChange" aria-label="{{localize "WILDPATH.RULES.Offer.ChangeLabel"}}">
           {{selectOptions row.offer.changes selected=row.offerChange localize=true}}</select>
         {{#if row.offer.adds}}{{#if row.offerAmountReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
@@ -329,6 +329,9 @@
       <label>{{localize "WILDPATH.RULES.While.Label"}}
         <select name="{{row.name}}.while">{{selectOptions row.whileChoices selected=row.while localize=true}}</select></label>
       {{/if}}
+      {{#if row.asksWhen}}<label>{{localize "WILDPATH.RULES.OnlyWhen"}}
+        <input type="text" name="{{row.name}}.onlyWhen" value="{{row.onlyWhen}}" maxlength="80"
+               data-tooltip="{{localize "WILDPATH.RULES.OnlyWhenHint"}}"></label>{{/if}}
       {{/if}}
     {{/if}}
     {{#if ../ctx.editable}}<button type="button" class="icon" data-action="ruleRemove" data-list="{{../ctx.list}}" data-path="{{row.path}}"

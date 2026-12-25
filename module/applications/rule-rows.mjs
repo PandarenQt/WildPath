@@ -126,7 +126,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       isTestOffer: row.kind === "testOffer",
       offer: row.kind === "testOffer" ? {adds: row.offerChange === "add", sets: row.offerChange === "setNatural",
         spends: Boolean(row.offerPool) && (row.offerChange === "add"), takesSide: !["setNatural", "succeed"].includes(row.offerChange),
-        savesOnly: row.offerChange === "succeed", changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
+        noAttack: row.offerChange === "succeed", changes: keep(options(OFFER_CHANGES, "WILDPATH.RULES.Offer.Change."), row.offerChange)} : null,
       scoreAdds: row.scoreMode === "add",
       isLight: row.kind === "light", isCap: row.kind === "cap", isArmorClass: row.kind === "armorClass", isRollOutcome: row.kind === "rollOutcome",
       isTagged: ["unaffected", "allow"].includes(row.kind), isAllow: row.kind === "allow",

@@ -796,6 +796,20 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   last charge on 15 wands, staves and rods and on the Scarab and both Talismans, and the Staff of the Magi's overfill;
   since 2026-12-06 also the last charge's `nonmagical` and `recharge` rows (Staff of Power, the Magi, Striking, the
   Woodlands, the Ring of Three Wishes).
+- `test.resolved` (2026-12-25) is raised on a creature for each d20 test an Action had it roll, once the Action completed,
+  so with every reroll and offer settled: its own check and attack rolls, each target's save, and a save to keep
+  Concentration. `event.data` is `{test: "check"|"save"|"attack", ability, skill, success, natural, total, margin}`, with
+  `concentration: true` on the last. `natural` is the d20 as rolled (a floor does not change it), null for a save that
+  failed or succeeded without a roll. One attack roll against several creatures is one test: a success when it hit any, its
+  `margin` null. Its tags are the Action's; its targets are the Action's for its own tests, the Action's creature for a
+  save (`trigger-target` answers whoever forced it). `reportTests` dispatches on the active GM, not awaited, keyed
+  `<resolution id>:test:<test>:<place>`, and only for a creature with a Trigger on it. Example, "when you roll a 1 on a
+  save, gain 5 Temporary Hit Points": `{event: "test.resolved", predicate: {all: [{equals: {path: "event.data.test", value:
+  "save"}}, {equals: {path: "event.data.natural", value: 1}}]}, action: {...}}`. The Trigger row offers a failed or made
+  save or check and a natural 1 or 20. It answers after the Action: it cannot change the test (a TestOffer or a reaction
+  does). Not raised: for a roll from the sheet or tracker (its card has no DC and stays open to rerolls), a death save, an
+  Action that was cancelled or refused, a save to stay above 0 Hit Points, or a test of the Action such a Trigger itself
+  ran (so two never answer each other for ever).
 - `creature.dropped` (2026-12-24) is raised on the creature whose Action's damage reduced another creature to 0 Hit
   Points, once per creature. The Action may be a user's, a Trigger's, its lasting area's or a reaction. `event.data` is
   `{killed, targetType, size, challenge}`: whether it died rather than fell Unconscious, its creature type, its Token's
@@ -2524,7 +2538,7 @@ A change to an attack roll, check or save its creature may pay for once it sees 
 
 - `tests`: one or more of `attack`, `check`, `save`.
 - One change: `add` (a number or value expression), `addAbility`, `faces` (with `number`), `reroll` (with `rollMode`,
-  `bonus`), `setNatural`, `succeed` (saves only), `forceHit` or `uncritical` (attacks only). `add` is above 0 and has no
+  `bonus`), `setNatural`, `succeed` (saves and checks), `forceHit` or `uncritical` (attacks only). `add` is above 0 and has no
   dice (those are `faces` and `number`), `addAbility` is a configured ability; anything else is refused. An amount that
   comes to less than 1 for its creature, or can't be worked out, is not offered.
 - `pool` and `amount` (uses, 1 by default), `reaction`. An offer that names neither is free.
@@ -2539,6 +2553,33 @@ An offer from an unidentified magic item is asked under the name its players see
 
 `actor.getTestOffers(context)` reads the rules of the creature's own features, gear and effects; an aura grants none. The
 rule row is "Change a roll after seeing it"; `rollMode`, `bonus`, `forceHit` and the like stay in Advanced.
+
+`succeed` on a check (2026-12-25) turns a failed check an Action asked for, whose DC is known, into a success with no roll,
+as it does a save. On a sheet's check, which has no DC, it is not offered. To pay **before** the roll for Advantage, use
+the Item flag `rollModeOffer` with `add: "advantage"` and `side: "self"` (classes-and-spellcasting.md); it is no rule row.
+
+## Situational rules: `onlyWhen` (2026-12-25)
+
+A Modifier, RollMode or RollOutcome whose domains are all of `check`, `save` or `initiative` may say in a few words when it
+counts, for what only the table can judge ("picking a lock", "relying on smell"):
+
+```js
+{schemaVersion: 1, id: "deft", type: "RollMode", data: {domains: ["check.sleight-of-hand"], mode: "advantage", onlyWhen: "picking a lock"}}
+```
+
+- **Off by default.** `evaluateValidated` skips such a rule unless the context's `situations` lists its text, so every
+  reader is covered at once: odds, passive scores, the sheet's shown bonuses and automatic rolls never count it. The
+  same text on several rules is asked once and turns them all on. Its predicate still applies; a rule that fails it is not
+  asked about. Any other type or domain, or a text that is empty or over 80 characters, is refused (`onlyWhenIssue`; the row's
+  issue is `WILDPATH.RULES.Unread.OnlyWhen`).
+- **On the sheet** (`Actor#rollTest`: checks, saves, tools, physical dice too) and for Initiative a dialog lists them before
+  the roll; closing it counts none. What was ticked stays with the card, so a reroll does not ask again.
+- **In an Action** the check and save stages ask the roller, by the same prompts as other choices, before the d20 is
+  requested (`check.situations`, `save.situationsByTarget`); several savers are each asked at once. The runtime works out what
+  the ticked rules change (`services.situationChange`), so digital and physical dice get the same request.
+- **Never asked:** saves to keep Concentration, saves a reaction's own Action asks for, and rolls nobody makes. A death save
+  asks only for rules on `save.death`, Initiative only for rules on `initiative`.
+- The rule row's field is "Only when", beside "while".
 
 ## What a rule's readers see (2026-12-25)
 

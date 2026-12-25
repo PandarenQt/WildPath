@@ -62,6 +62,9 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   POOL_CHANGED: "pool.changed",
   // Its creature's Action reduced another creature to 0 Hit Points and nothing kept it up (`{killed, targetType, size, challenge}`).
   CREATURE_DROPPED: "creature.dropped",
+  // Its creature's check, save or attack roll in a completed Action, rerolls and offers settled (`{test, ability, skill,
+  // success, natural, total, margin}`): "when you roll a natural 1 on a save".
+  TEST_RESOLVED: "test.resolved",
   // World time the GM moved on: a Trigger with `every: {value, units}` runs once per interval it covered (Ring of Regeneration).
   TIME_ELAPSED: "time.elapsed"
 });

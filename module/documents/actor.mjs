@@ -19,13 +19,15 @@ import {
   modifiersFromRuleElements,
   resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, normalizeRuleElementType,
-  armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements, testOffersFromRuleElements
+  armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements, testOffersFromRuleElements,
+  situationsFromRuleElements
 } from "../helpers/rule-elements.mjs";
 import {DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES, itemContributesWhileTransformed} from "../helpers/transformations.mjs";
 import {trainingRuleElements, withRecordedChoices} from "../helpers/level-up.mjs";
 import {selectTableRows} from "../helpers/value-expressions.mjs";
 import WildPathConditionEffect from "../data/active-effect/condition.mjs";
 import {floatHealthChange} from "../applications/floating-text.mjs";
+import {askSituations} from "../applications/situations.mjs";
 import {effectiveSpellcasting, hitDiceSpend, hitDieOutcomes, hitDiePoolId, longRestHitDice} from "../helpers/spellcasting.mjs";
 import {actorAbilityModifier, actorProficiencyBonus, checkRollModeDomains, resolveActorCheckStatistic, resolveActorSaveStatistic}
   from "../helpers/combat-statistics.mjs";
@@ -534,6 +536,15 @@ export default class WildPathActor extends Actor {
     if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
     return rollOutcomesFromRuleElements(owners, {domains, context: {actor: this, actorSystem: this.system,
       conditions: [...(this.statuses ?? [])], ...context}});
+  }
+
+  /**
+   * The situations its rules on a roll in `domains` ask the roller about (`onlyWhen`: "picking a lock"), read as its roll
+   * modes are; those said to hold go into the roll's context as `situations`.
+   */
+  getSituations(domains, {context={}}={}) {
+    return situationsFromRuleElements([...grantOwners(this), ...this.auraOwners()], {domains, context: {actor: this,
+      actorSystem: this.system, conditions: [...(this.statuses ?? [])], ...context}});
   }
 
   /** The changes to a d20 test its features, gear and effects let it pay for (`TestOffer`), for the roll's `context`. */
@@ -1249,18 +1260,27 @@ export default class WildPathActor extends Actor {
    * (Heroic Inspiration, Portent, a test offer) is offered on it, as it could no longer count. Returns the RollResult (its
    * total as it counts: countedRollTotal) with its card's `messageId`, or null when not rolled. A check a test Action
    * `finds` with (`search`: Search's Perception) marks its card so, with each source's roll mode and its d20's floor, for
-   * the GM to search from that card alone (adapters/foundry-v14-search.mts).
+   * the GM to search from that card alone (adapters/foundry-v14-search.mts). `situations`: those its roller already said
+   * hold (a reroll's: its card's), else asked here (askSituations), but not for a `judged` roll, which is often one of many.
    */
   async rollTest({ability=null, skill=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
-    token=null, judged=false, search=false}={}) {
+    token=null, judged=false, search=false, situations=null}={}) {
     const {ABILITIES, SKILLS} = CONFIG.WILDPATH;
     const used = save ?? ability ?? SKILLS[skill]?.ability ?? null;
     if ( !used ) return null;
     const stands = token ?? this.token ?? this.getActiveTokens?.()[0]?.document ?? null;
     const place = stands ? {...sunlightContext(stands), ...environmentContext(stands)} : {};
-    const statistic = save ? resolveActorSaveStatistic(this, save, [], place) : resolveActorCheckStatistic(this, {ability: used, skill});
     const domains = save ? ["save", `save.${save}`] : checkRollModeDomains(this, {ability: used, skill});
-    const modes = [...this.getRollModes(domains, {context: {...place, ...(save ? {} : {check: {ability: used, skill}})}}),
+    const abilityLabel = game.i18n.localize(ABILITIES[used]?.label ?? used);
+    const label = save ? game.i18n.format("WILDPATH.ROLL.Save", {ability: abilityLabel})
+      : skill ? game.i18n.format("WILDPATH.ROLL.Skill", {skill: game.i18n.localize(SKILLS[skill]?.label ?? skill), ability: abilityLabel})
+      : game.i18n.format("WILDPATH.ROLL.Check", {ability: abilityLabel});
+    const seen = {...place, ...(save ? {} : {check: {ability: used, skill}})};
+    const said = situations ?? (judged ? [] : await askSituations(this.getSituations([...domains, ...(save ? [] : ["check.unproficient"])],
+      {context: {...seen, tags: [used, skill].filter(Boolean)}}), {title: label, name: this.name}));
+    const statistic = save ? resolveActorSaveStatistic(this, save, [], {...place, situations: said})
+      : resolveActorCheckStatistic(this, {ability: used, skill}, {situations: said});
+    const modes = [...this.getRollModes(domains, {context: {...seen, situations: said}}),
       ...(extraMode ? [extraMode] : [])];
     const rollMode = combineRollModes(modes);
     const bonus = (statistic?.dice ?? []).filter(die => (Number(die?.number) > 0) && (Number(die?.faces) > 0));
@@ -1280,10 +1300,6 @@ export default class WildPathActor extends Actor {
     const modifier = (statistic?.totalModifier ?? 0) + (Math.trunc(Number(extra)) || 0);
     const formula = d20FormulaWith(["1d20", ...bonus.map(die => `${die.sign < 0 ? "-" : "+"} ${die.number}d${die.faces}`)].join(" "),
       {rollMode, modifier, naturalMinimum: statistic?.naturalMinimum ?? null});
-    const abilityLabel = game.i18n.localize(ABILITIES[used]?.label ?? used);
-    const label = save ? game.i18n.format("WILDPATH.ROLL.Save", {ability: abilityLabel})
-      : skill ? game.i18n.format("WILDPATH.ROLL.Skill", {skill: game.i18n.localize(SKILLS[skill]?.label ?? skill), ability: abilityLabel})
-      : game.i18n.format("WILDPATH.ROLL.Check", {ability: abilityLabel});
     const resolutionId = `roll-test:${foundry.utils.randomID()}`;
     // Bonus dice (Guidance) leave the total to the roller, as on an Action's check: a physical roller types the d20 and the total.
     const dice = bonusDiceRequest(bonus, {known: true, value: modifier});
@@ -1306,6 +1322,7 @@ export default class WildPathActor extends Actor {
       flavor: `${label} (${formula}${note})`,
       // Its floor (Indomitable Might), for a later Portent on this card.
       flags: judged ? {} : {wildpath: {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(folded.length ? {folded} : {}),
+        ...(said.length ? {situations: said} : {}),
         ...((Number(statistic?.totalMinimum) > 1) ? {totalMinimum: Number(statistic.totalMinimum)} : {}),
         ...(search ? {search: true, rollModes: modes.map(entry => entry?.mode ?? entry),
           ...((Number(statistic?.naturalMinimum) > 1) ? {naturalMinimum: Number(statistic.naturalMinimum)} : {})} : {})}}}});

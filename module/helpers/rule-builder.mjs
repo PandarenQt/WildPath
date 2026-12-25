@@ -9,7 +9,7 @@ import { formatFormula, parseFormula } from "./formula.mjs";
 import { withEventNumbers } from "./value-expressions.mjs";
 import { modifierDice } from "./modifiers.mjs";
 import { WILDPATH } from "../config.mjs";
-import { DEFAULT_RULE_ELEMENT_REGISTRY, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition } from "./rule-elements.mjs";
+import { DEFAULT_RULE_ELEMENT_REGISTRY, SITUATIONAL_DOMAINS, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition } from "./rule-elements.mjs";
 import { defaultTriggerData, triggerGaps, triggerToRow, writeTrigger } from "./trigger-builder.mjs";
 const TYPE_OF_KIND = { bonus: "Modifier", rollMode: "RollMode", resistance: "GrantResistance",
     immunity: "GrantImmunity", vulnerability: "GrantVulnerability", conditionImmunity: "ConditionImmunity", reveal: "Reveal",
@@ -114,7 +114,7 @@ export const TARGET_PREDICATES = Object.freeze({
     "@enemiesNear": { atLeast: { path: "enemiesWithin.5", value: 2 } },
     ...Object.fromEntries(["object", ...CREATURE_TYPE_IDS].map(type => [`@target:${type}`, { equals: { path: "attack.targetType", value: type } }]))
 });
-export const TARGET_KINDS = Object.freeze(["rollMode", "extraDamage", "rollOutcome"]);
+export const TARGET_KINDS = Object.freeze(["bonus", "rollMode", "extraDamage", "rollOutcome"]);
 /** Conditions a row's "while" offers besides a condition on its creature, by key ("@magical": against magic). */
 export const WHILE_PREDICATES = Object.freeze({
     "@magical": { tagsAny: ["magical"] },
@@ -206,6 +206,8 @@ function tagFields(actions) {
         return null;
     return Object.fromEntries(Object.entries(TAG_ROWS).map(([field, key]) => [field, listText(actions[key])]));
 }
+/** The rows whose rule may count only when the roller says so (`onlyWhen`), on checks, saves and Initiative (`asksWhen`). */
+const SITUATIONAL_KINDS = ["bonus", "rollMode", "rollOutcome"];
 /** The row for one stored RuleElement. */
 function ruleToRow(rule, abilities) {
     const validation = validateRuleElementDefinition(rule);
@@ -279,6 +281,8 @@ function ruleToRow(rule, abilities) {
         outcomeReadOnly: (kind === "rollOutcome") && !ROLL_OUTCOMES[outcome],
         outcomeNumber: number(data[ROLL_OUTCOMES[outcome]?.number ?? ""]) ?? "",
         force: data.force === true,
+        onlyWhen: typeof data.onlyWhen === "string" ? data.onlyWhen : "",
+        asksWhen: SITUATIONAL_KINDS.includes(kind) && domains.length > 0 && domains.every(domain => SITUATIONAL_DOMAINS.test(domain)),
         anyTags: tags?.anyTags ?? "", allTags: tags?.allTags ?? "", notTags: tags?.notTags ?? "",
         tagsReadOnly: ["unaffected", "allow"].includes(kind) && (tags === null),
         lifts: typeof data.lifts === "string" ? data.lifts : "",
@@ -302,8 +306,8 @@ export function rulesToRows(ruleElements, { abilities = [] } = {}) {
 }
 /** The rule data each row kind shows (aliases included); `label` and `details` change nothing a row could. */
 const ROW_DATA = {
-    bonus: ["domains", "domain", "selector", "value", "valueExpression", "expression", "modifierType", "type"],
-    rollMode: ["domains", "domain", "selector", "mode"],
+    bonus: ["domains", "domain", "selector", "value", "valueExpression", "expression", "modifierType", "type", "onlyWhen"],
+    rollMode: ["domains", "domain", "selector", "mode", "onlyWhen"],
     resistance: ["damageTypes", "types", "damageType", "from"],
     immunity: ["damageTypes", "types", "damageType", "from"],
     vulnerability: ["damageTypes", "types", "damageType", "from"],
@@ -320,7 +324,7 @@ const ROW_DATA = {
     light: ["bright", "dim", "angle"],
     cap: ["resources", "resource", "maximum", "max"],
     armorClass: ["value", "valueExpression", "armor", "minimum"],
-    rollOutcome: ["domains", "domain", "outcome", "threshold", "widen", "dice", "damageTypes", "force"],
+    rollOutcome: ["domains", "domain", "outcome", "threshold", "widen", "dice", "damageTypes", "force", "onlyWhen"],
     unaffected: ["actions"],
     allow: ["actions", "lifts"],
     aura: ["radius", "affects", "ruleElements"],
@@ -737,7 +741,7 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 for (const key of ["faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "forceHit", "uncritical"])
                     set(key, undefined);
                 set(change, (adds) ? 1 : (change === "setNatural") ? 20 : true);
-                // Only what adds something counts uses, and only a save's stage lets it succeed instead.
+                // Only what adds something counts uses, and an attack never succeeds instead.
                 if (!adds)
                     set("spend", undefined);
                 if (["setNatural", "succeed"].includes(change))
@@ -769,8 +773,11 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 else
                     errors.push({ field: `${field}.${index}.offerNatural`, key: "D20Needed", data: {} });
             }
-            if (changed("offerChange") && (change === "succeed"))
-                set("tests", ["save"]);
+            if (change === "succeed") {
+                const kept = [].concat(rule.data.tests ?? []).filter(test => test !== "attack");
+                if (changed("offerChange") || (kept.length !== rule.data.tests?.length))
+                    set("tests", kept.length ? kept : ["save"]);
+            }
             if (changed("offerPool"))
                 set("pool", String(row.offerPool ?? "").trim() || undefined);
             if (changed("offerUses"))
@@ -803,6 +810,14 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 rule.data.ruleElements = nested;
             }
             break;
+    }
+    if (SITUATIONAL_KINDS.includes(model.kind)) {
+        if (changed("onlyWhen"))
+            set("onlyWhen", String(row.onlyWhen).trim() || undefined);
+        // What it applies to now asks no roller, and its field is gone with it.
+        if (model.asksWhen && ![].concat(rule.data.domains ?? rule.domains ?? []).every(domain => SITUATIONAL_DOMAINS.test(domain))) {
+            set("onlyWhen", undefined);
+        }
     }
     return rule;
 }
@@ -931,6 +946,10 @@ function unreadIssue(rule, { type, data }) {
     const named = whileOf(rule.predicate ?? data.predicate ?? null);
     if (named && kind && !["trigger", "aura"].includes(kind) && !whilesOf(kind, data).includes(named)) {
         return issue("While", "What it applies to never knows its \"while\", so the rule would never count.");
+    }
+    if ((data.onlyWhen != null) && !(SITUATIONAL_KINDS.includes(kind)
+        && [].concat(data.domains ?? data.domain ?? data.selector ?? []).every(domain => SITUATIONAL_DOMAINS.test(domain)))) {
+        return issue("OnlyWhen", "\"Only when\" is asked before a check, a save or Initiative: a bonus, Advantage or a forced outcome on those only.");
     }
     const value = data.valueExpression ?? data.expression ?? data.value;
     if ((type === "Modifier") && rollsDice(value)) {

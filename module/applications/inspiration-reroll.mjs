@@ -98,7 +98,8 @@ async function reroll(message, actor, test, payers) {
         : (await activeGM?.query(INSPIRATION_QUERY, { messageId: message.id, payerUuid: payer.uuid }, {}).catch(() => undefined))?.ok;
     if (!claimed)
         return false;
-    await actor.rollTest({ ability: test.ability ?? null, skill: test.skill ?? null, save: test.save ?? null, rerolled: true });
+    await actor.rollTest({ ability: test.ability ?? null, skill: test.skill ?? null, save: test.save ?? null, rerolled: true,
+        situations: test.situations ?? [] });
     return true;
 }
 export function registerInspirationRerolls() {

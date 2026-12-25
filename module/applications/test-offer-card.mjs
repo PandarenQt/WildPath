@@ -208,7 +208,8 @@ export async function useCardOffer(message, card, option, game) {
     if (kindOf(option) === "reroll") {
         const rollTest = message.flags?.wildpath?.rollTest ?? {};
         await card.actor.rollTest({ ability: rollTest.ability ?? null, skill: rollTest.skill ?? null, save: rollTest.save ?? null, rerolled: true,
-            rerolledWith: option.name || option.label, bonus: Number(option.bonus) || 0, rollMode: option.rollMode ?? null, token: card.token });
+            rerolledWith: option.name || option.label, bonus: Number(option.bonus) || 0, rollMode: option.rollMode ?? null, token: card.token,
+            situations: rollTest.situations ?? [] });
     }
     return true;
 }

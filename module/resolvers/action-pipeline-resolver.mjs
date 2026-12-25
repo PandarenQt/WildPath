@@ -107,7 +107,7 @@ import {effectEndings} from "../helpers/effect-sources.mjs";
 import {resolveDamageTargets} from "./damage-resolver.mjs";
 import {resolveHealingTargets} from "./healing-resolver.mjs";
 import {ATTACK_DEFAULT_POLICY, isNaturalCriticalHit, resolveAttackTargets} from "./attack-resolver.mjs";
-import {resolveSaveAgainstDC, resolveSaveTargets} from "./save-resolver.mjs";
+import {resolveSaveAgainstDC, succeedInstead, resolveSaveTargets} from "./save-resolver.mjs";
 import {CONCENTRATION_OUTCOMES, planConcentrationChecks, resolveConcentrationCheckResults} from "./concentration-resolver.mjs";
 import {planEffectLifecycle} from "./effect-lifecycle-resolver.mjs";
 import {
@@ -1597,8 +1597,8 @@ function withDrawnParts(input, drawResolution, choice) {
 function createCheckRollStage() {
   return createResolutionPipelineStage({
     id: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL,
-    run(state) {
-      const input = preparedResolverInput(state);
+    run(state, services={}) {
+      let input = preparedResolverInput(state);
       const requestId = requestIdFor(state, "check-roll");
       const accepted = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
       if ( accepted ) {
@@ -1621,13 +1621,19 @@ function createCheckRollStage() {
         });
       }
       if ( !input.check || hasRollTotal(input.check.roll) ) return continueResolutionStage({state: updateResolutionState(state, {input})});
+      // Which of its rules' situations hold, before its other offers read its mode.
+      const situated = situationChoices(state, input, services, {stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL,
+        chooser: input.check.chooser ?? ROLL_AUTHORITY.SOURCE_CONTROLLER,
+        asked: [{key: "check", situations: input.check.situations, name: state.source?.name ?? input.source?.name, targets: []}]});
+      if ( situated.wait ) return situated.wait;
+      if ( situated.changes ) input = {...input, check: withCheckChange(input.check, situated.changes.check)};
       const before = rollModeCancel(state, input, {offer: input.check.rollModeOffer, mode: input.check.rollMode,
         sources: input.check.rollModeSources, key: "check", stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL});
       if ( before.wait ) return before.wait;
       const checked = before.cancelled ? {...input, check: {...input.check, rollModeCancelled: before.cancelled}} : input;
       const rollRequest = checkRollRequestForState(state, checked, {mode: firstRollMode(before.cancelled)});
       return waitResolutionStage({
-        state: updateResolutionState(state, {...(before.cancelled ? {input: checked} : {}),
+        state: updateResolutionState(state, {...((before.cancelled || situated.changes) ? {input: checked} : {}),
           rollRequests: appendRollRequest(state.rollRequests, rollRequest)}),
         request: createResolutionRequest({
           id: rollRequest.id,
@@ -1671,7 +1677,9 @@ function createCheckOutcomeStage() {
         paid: new Set(rollModeCancelPayments(input).flatMap(spentPaths)),
         makeRollRequest: (suffix, bonus=0, rollMode=null) => checkRollRequestForState(state, input, {suffix, bonus, rollMode})});
       if ( reroll.wait || reroll.fail ) return reroll.wait ?? reroll.fail;
-      if ( !reroll.roll && !portent.payment ) return continueResolutionStage({
+      // An offer may make the failed check succeed instead, its roll kept.
+      if ( reroll.succeed ) checkResolution = succeedInstead(checkResolution, reroll.name);
+      if ( !reroll.roll && !reroll.succeed && !portent.payment ) return continueResolutionStage({
         state: withRerolls(updateResolutionState(state, {input: foretold, results: {...state.results, checkResolution}}),
           portent.roll ? [portent] : []),
         data: {success: checkResolution.success}
@@ -1680,9 +1688,9 @@ function createCheckOutcomeStage() {
         const planning = ensureActionPlanningResult(state, foretold);
         if ( planning.failed ) return planning.failed;
         const actionResult = addResolutionStep(planning.actionResult, {stage: ACTION_RESOLUTION_STAGES.ROLL, events: [], consequences: [],
-          mutationPlans: [portent.payment], data: {checkResolution}});
+          mutationPlans: [portent.payment, reroll.payment].filter(Boolean), data: {checkResolution}});
         return continueResolutionStage({
-          state: withRerolls(stateWithActionResult(state, {input: foretold, actionResult, results: {checkResolution}}), [portent]),
+          state: withRerolls(stateWithActionResult(state, {input: foretold, actionResult, results: {checkResolution}}), portent.roll ? [portent] : []),
           data: {success: checkResolution.success}
         });
       }
@@ -2026,13 +2034,21 @@ function createAttackOutcomeStage() {
 function createSaveRollStage() {
   return createResolutionPipelineStage({
     id: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL,
-    run(state) {
+    run(state, services={}) {
       let input = preparedResolverInput(state);
       const saveTargets = input.save ? selectedSaveTargets(state, input) : [];
       // Heightened and Careful Spell: its caster says who, before anyone rolls.
       const metamagic = metamagicSaves(state, input, saveTargets);
       if ( metamagic.wait ) return metamagic.wait;
       input = metamagic.input;
+      // Each saver's own rules that count only in a situation: its controller says which hold, all asked at once.
+      const situated = situationChoices(state, input, services, {stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL,
+        chooser: input.save?.chooser ?? ROLL_AUTHORITY.TARGET_CONTROLLER,
+        asked: saveTargets.map(target => ({target, key: rollModeTargetKey(target)})).filter(({key}) => !input.save.outcomesByTarget?.[key])
+          .map(({target, key}) => ({key, situations: input.save.situationsByTarget?.[key], name: target?.name ?? target?.target?.name,
+            targets: [target]}))});
+      if ( situated.wait ) return situated.wait;
+      if ( situated.changes ) input = {...input, save: withSaveChanges(input.save, situated.changes)};
       // A target that fails automatically rolls nothing; the others roll their own saves.
       const rolling = saveTargets.filter(target => !input.save?.outcomesByTarget?.[rollModeTargetKey(target)]);
       if ( rolling.length < saveTargets.length ) {
@@ -2111,7 +2127,7 @@ function createSaveRollStage() {
       const rollRequest = saveRollRequestForState(state, before.input, {mode: firstRollMode(cancelled)});
       return waitResolutionStage({
         state: updateResolutionState(state, {
-          ...(cancelled ? {input: before.input} : {}),
+          ...((cancelled || situated.changes) ? {input: before.input} : {}),
           rollRequests: appendRollRequest(state.rollRequests, rollRequest)
         }),
         request: createResolutionRequest({
@@ -2284,6 +2300,67 @@ function metamagicSaves(state, input, saveTargets) {
       evasionByTarget: {...(next.save.evasionByTarget ?? {}), ...Object.fromEntries(keys.map(key => [key, "evasion"]))}}};
   }
   return {input: next};
+}
+
+/**
+ * Before a d20 whose creature has rules that count only when its roller says so (`onlyWhen`): each of `asked` whose
+ * `situations` (the runtime's, those rules' own texts) are not settled is asked which hold, none ticked. `{wait}` while
+ * asked, then `{changes}`: what the chosen ones change of each roll by its key (`services.situationChange`, null for
+ * none), or `{}` with nothing to ask. The caller writes the changes to its input, which settles them.
+ */
+function situationChoices(state, input, services, {stageId, chooser, asked}) {
+  const open = (typeof services?.situationChange === "function") ? asked.filter(entry => entry.situations?.length) : [];
+  if ( !open.length ) return {};
+  const id = "situations";
+  const answers = open.map(entry => {
+    const requestId = requestIdFor(state, `${id}:${entry.key}`);
+    return {...entry, requestId, answer: getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE})};
+  });
+  const waiting = answers.filter(({answer}) => !answer).map(({requestId, situations, name, targets}) => createResolutionRequest({
+    id: requestId, resolutionId: state.id, stageId, type: RESOLUTION_REQUEST_TYPES.CHOICE, expectedResponseType: "choice",
+    chooser, authority: {kind: chooser},
+    payload: {id, type: "select-many", label: "WILDPATH.SITUATION.Ask", labelData: {name: name ?? ""},
+      options: situations.map(situation => ({value: situation, label: situation})), defaultValue: [], targets},
+    metadata: {title: "WILDPATH.SITUATION.Title"}}));
+  if ( waiting.length ) return {wait: waitResolutionStage({state: updateResolutionState(state, {input}), requests: waiting,
+    reason: "A creature's roller says which of its rules' situations hold."})};
+  return {changes: Object.fromEntries(answers.map(({key, situations, answer}) => {
+    const value = answer.response?.value;
+    const held = normalizeArray(value?.choices?.[id] ?? (Array.isArray(value) ? value : [])).filter(entry => situations.includes(entry));
+    return [key, held.length ? services.situationChange(key, held) : null];
+  }))};
+}
+
+/** The keys a check's bonus is read from, the first that is a number. */
+const CHECK_MODIFIER_KEYS = ["checkBonus", "modifierTotal", "totalModifier", "modifier", "bonus"];
+
+/** A check's input with what its situations change (`change`), settled so it is never asked again (a reroll keeps it). */
+function withCheckChange(check, change) {
+  if ( !change ) return {...check, situations: null};
+  const key = CHECK_MODIFIER_KEYS.find(entry => finiteNumber(check[entry]) != null) ?? "modifier";
+  const sources = [...(check.rollModeSources ?? [check.rollMode].filter(Boolean)), ...change.rollModeSources];
+  return {...check, situations: null, [key]: (finiteNumber(check[key]) ?? 0) + change.modifier, dice: [...(check.dice ?? []), ...change.dice],
+    rollModeSources: sources, rollMode: combineRollModes(sources), naturalMinimum: change.naturalMinimum, totalMinimum: change.totalMinimum};
+}
+
+/** A save's input with what each saver's situations change (`changes`, by Token), as withCheckChange. */
+function withSaveChanges(save, changes) {
+  const next = {...save, situationsByTarget: null};
+  const put = (map, key, value) => { next[map] = {...(next[map] ?? {}), [key]: value}; };
+  for ( const [key, change] of Object.entries(changes) ) {
+    if ( !change ) continue;
+    const own = save.rollModesByTarget?.[key] ?? save.rollMode ?? null;
+    const sources = [...(save.rollModeSourcesByTarget?.[key] ?? [own].filter(Boolean)), ...change.rollModeSources];
+    put("rollModeSourcesByTarget", key, sources);
+    put("rollModesByTarget", key, combineRollModes(sources));
+    put("modifiersByTarget", key, (finiteNumber(save.modifiersByTarget?.[key]) ?? 0) + change.modifier);
+    if ( change.dice.length ) put("diceByTarget", key, [...(save.diceByTarget?.[key] ?? []), ...change.dice]);
+    if ( change.naturalMinimum ) put("naturalMinimumByTarget", key, change.naturalMinimum);
+    if ( change.totalMinimum ) put("totalMinimumByTarget", key, change.totalMinimum);
+    if ( change.outcome ) put("outcomesByTarget", key, change.outcome);
+    if ( change.evasion ) put("evasionByTarget", key, change.evasion);
+  }
+  return next;
 }
 
 /**
@@ -6178,7 +6255,7 @@ function naturalMinimumRequest(minimum, definition=null) {
 
 function checkRollRequestForState(state, input, {suffix="check-roll", bonus: rerollBonus=0, rollMode=null, mode=null}={}) {
   const check = input.check ?? {};
-  const modifier = withRerollBonus(rollModifierInfo(check, ["checkBonus", "modifierTotal", "totalModifier", "modifier", "bonus"]), rerollBonus);
+  const modifier = withRerollBonus(rollModifierInfo(check, CHECK_MODIFIER_KEYS), rerollBonus);
   const bonus = bonusDiceRequest(check.dice, modifier);
   const floor = naturalMinimumRequest(check.naturalMinimum, bonus.definition);
   return createD20RollRequest({

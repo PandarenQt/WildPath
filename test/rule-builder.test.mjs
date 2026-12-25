@@ -255,7 +255,7 @@ test("a test offer row: what it adds or does, its pool, a chosen number of uses,
   assert.deepEqual([ruleGaps(many), ruleIssues(many)], [[], []]);
   assert.equal(submit(many, {}).changed, false);
   assert.deepEqual(data({offerAmount: "2d4"}), {tests: ["save"], pool: "points", faces: 4, number: 2});
-  assert.deepEqual(data({offerChange: "succeed"}, many), {tests: ["save"], pool: "embers", range: 30, succeed: true}, "saves only, one use");
+  assert.deepEqual(data({offerChange: "succeed"}, many), {tests: ["check", "save"], pool: "embers", range: 30, succeed: true}, "never an attack, one use");
   const natural = write({offerChange: "setNatural"});
   assert.deepEqual(data({offerNatural: "18", offerReaction: true, offerAnyResult: true, while: "raging"}, natural),
     {tests: ["save"], pool: "points", setNatural: 18, reaction: true, anyResult: true});
@@ -306,6 +306,12 @@ test("a limit on regaining Hit Points or Temporary Hit Points can only be 0: ano
   const cap = (resources, maximum) => ruleIssues([{id: "c", type: "ResourceCap", data: {resources, maximum}}]).length;
   assert.deepEqual([cap(["healing"], 5), cap(["reaction", "temporaryHealth"], 1), cap(["healing"], {type: "constant", value: 5})], [1, 1, 1]);
   assert.deepEqual([cap(["healing", "temporaryHealth"], 0), cap(["movement"], 5)], [0, 0]);
+});
+
+test("a bonus to attacks or damage may ask what kind of creature is attacked, as its engine reads it; a check's may not", () => {
+  const bonus = domain => ruleIssues([{id: "b", type: "Modifier", data: {domains: [domain], modifier: {type: "status", value: 2}},
+    predicate: {equals: {path: "attack.targetType", value: "undead"}}}]).length;
+  assert.deepEqual(["attack", "attack.melee", "damage", "damage.weapon", "check"].map(bonus), [0, 0, 0, 0, 1]);
 });
 
 test("a proficiency row, a resistance by cause, and a condition on the target", () => {

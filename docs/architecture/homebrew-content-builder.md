@@ -164,7 +164,8 @@ A new one starts as "when you hit, 1d6 fire damage to the target".
 - **When:** you hit, you deal damage, you score a Critical Hit, you are hit, a creature damages you, you take damage (of chosen types),
   your turn starts or ends, you roll Initiative, you finish a rest, you die, you reduce a
   creature to 0 Hit Points (with any attack or one kind; "spell" is any spell there), a pool of yours is emptied, every N rounds,
-  minutes, hours or days; and, on an effect, it ends. Each is an event the engine raises to the Trigger's own creature.
+  minutes, hours or days; you fail or succeed on a save or check an Action asked for, you roll a 1 or 20 on such a d20
+  (`test.resolved`); and, on an effect, it ends. Each is an event the engine raises to the Trigger's own creature.
 - **Only if:** the "while" select. A reaction can test only a status of its own (`whileStatus`).
 - **Ask first**, or always. **Once a turn** is offered on the attack and damage reactions, the only ones that read it.
 - **At least N damage** (2026-12-25), when you deal damage, a creature damages you, you take damage or you drop a creature.

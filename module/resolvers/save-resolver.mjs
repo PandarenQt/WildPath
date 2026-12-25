@@ -173,9 +173,12 @@ function resolveSaveTarget(options) {
   const result = resolveSaveTargetRoll(options);
   if ( !result.ok || (result.success !== false) ) return result;
   const override = (result.targetContext?.overrides ?? []).find(entry => entry?.type === "succeed-instead");
-  if ( !override ) return result;
-  return {...result, outcome: SAVE_OUTCOMES.SUCCESS, success: true, succeededInstead: true,
-    ...(override.name ? {succeededBy: String(override.name)} : {})};
+  return override ? succeedInstead(result, override.name) : result;
+}
+
+/** A failed save or check turned into a success, `name` what did it. */
+export function succeedInstead(result, name=null) {
+  return {...result, outcome: SAVE_OUTCOMES.SUCCESS, success: true, succeededInstead: true, ...(name ? {succeededBy: String(name)} : {})};
 }
 
 function resolveSaveTargetRoll({roll, targetContext, dc, dcKey, saveKey, policy, context}) {

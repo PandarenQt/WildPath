@@ -37,6 +37,13 @@ export const TRIGGER_MOMENTS = Object.freeze({
     // Its Action's tags narrow it: "spell" is any spell here, not only a spell attack.
     drops: { event: "creature.dropped", kind: "automation", match: {}, attack: true, damage: DAMAGE, who: AROUND },
     poolEmpty: { event: "pool.changed", kind: "automation", pool: true, who: AROUND },
+    // A d20 test of its own an Action asked for, as it ended (`fixed`: what of the event tells the moment apart).
+    saveFailed: { event: "test.resolved", kind: "automation", fixed: { test: "save", success: false }, who: AROUND },
+    saveMade: { event: "test.resolved", kind: "automation", fixed: { test: "save", success: true }, who: AROUND },
+    checkFailed: { event: "test.resolved", kind: "automation", fixed: { test: "check", success: false }, who: AROUND },
+    checkMade: { event: "test.resolved", kind: "automation", fixed: { test: "check", success: true }, who: AROUND },
+    natural1: { event: "test.resolved", kind: "automation", fixed: { natural: 1 }, who: AROUND },
+    natural20: { event: "test.resolved", kind: "automation", fixed: { natural: 20 }, who: AROUND },
     // Only an effect's own ending: offered on an effect's rules alone.
     ended: { event: "effect.ended", kind: "automation", who: AROUND },
     every: { event: "time.elapsed", kind: "automation", every: true, who: AROUND }
@@ -116,6 +123,16 @@ function readHead(rule) {
         else
             when = "anyRest";
     }
+    if (moment.fixed) {
+        // Whichever moment of this event its predicate names; one that names none (any test) is Advanced's.
+        const named = Object.entries(TRIGGER_MOMENTS).find(([, each]) => (each.event === event) && each.fixed
+            && fixedIs(each.fixed).every(fact => parts.some(part => same(part, fact))));
+        if (!named)
+            return null;
+        [when, moment] = named;
+        for (const fact of fixedIs(moment.fixed))
+            take(part => same(part, fact) || null);
+    }
     const types = moment.types ? take(part => {
         const each = (Array.isArray(part?.any) ? part.any : [part]).map((entry) => /^event\.data\.damageTaken\.([^.]+)$/
             .exec(String(entry?.equals?.path ?? ""))?.[1] ?? "");
@@ -169,6 +186,7 @@ function readHead(rule) {
 const restIs = (rest) => ({ equals: { path: "event.data.restType", value: rest } });
 const damageIs = (path, value) => ({ atLeast: { path, value: Number(value) } });
 const poolIs = (id) => ({ equals: { path: "event.data.resourceId", value: id } });
+const fixedIs = (facts) => Object.entries(facts).map(([name, value]) => ({ equals: { path: `event.data.${name}`, value } }));
 const EMPTIED = Object.freeze({ equals: { path: "event.data.to", value: 0 } });
 function tookTypes(types) {
     const each = types.map(type => ({ equals: { path: `event.data.damageTaken.${type}`, value: true } }));
@@ -257,7 +275,7 @@ function writeHead(fields, action, was) {
     }
     else {
         const types = moment.types ? typesOf(fields.damageTypes) : [];
-        const parts = [...(moment.rest ? [restIs(moment.rest)] : []), ...(types.length ? [tookTypes(types)] : []), ...least,
+        const parts = [...(moment.rest ? [restIs(moment.rest)] : []), ...(moment.fixed ? fixedIs(moment.fixed) : []), ...(types.length ? [tookTypes(types)] : []), ...least,
             ...(moment.pool ? [poolIs(text(fields.pool) || "points"), EMPTIED] : []),
             ...(place ? [clone(place)] : fields.while ? [{ hasCondition: String(fields.while) }] : [])];
         if (parts.length)

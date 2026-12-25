@@ -80,7 +80,7 @@ test("a chosen amount turns a failed save into a success, and its pool pays that
 test("a TestOffer that could not work is refused", () => {
   const refused = data => evaluateRuleElement(offerRule(data), {}).ok === false;
   for ( const data of [{pool: "embers", add: 1}, {tests: ["damage"], add: 1}, {tests: ["save"]}, {tests: ["save"], add: 1, reroll: true},
-    {tests: ["save", "check"], succeed: true}, {tests: ["check"], setNatural: 21}, {tests: ["save"], add: 1, spend: {max: 3}},
+    {tests: ["save", "attack"], succeed: true}, {tests: ["check"], setNatural: 21}, {tests: ["save"], add: 1, spend: {max: 3}},
     {tests: ["save"], pool: "embers", reroll: true, spend: {max: 3}}, {tests: ["save"], pool: "embers", add: 1, spend: {max: 0}},
     {tests: ["save"], add: 1, side: "friends"}, {tests: ["save"], succeed: true, side: "foes"}, {tests: ["save"], add: 1, amount: 0}] ) {
     assert.ok(refused(data), JSON.stringify(data));
