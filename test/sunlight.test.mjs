@@ -146,3 +146,21 @@ test("how obscured a creature's place is: darkness heavily, Dim Light or fog the
   assert.equal(obscurityAt(lit(scene({lights: [{x: 1050, y: 1050, config: {bright: 15, negative: true}}]}))), "heavily", "magical Darkness");
   assert.equal(obscurityAt(null), null);
 });
+
+test("a creature's GrantLight that is sunlight puts itself and those it reaches in sunlight, unless its Token's own light is wider", async () => {
+  const {brightestLight} = await import("../module/helpers/senses.mjs");
+  const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
+  const grant = data => evaluateRuleElement({schemaVersion: 1, id: "lamp", type: "GrantLight", data});
+  const light = brightestLight(grant({bright: 10, dim: 20, sunlight: true}).contributions.lights);
+  assert.deepEqual(light, {bright: 10, dim: 20, sunlight: true});
+  assert.deepEqual(brightestLight([{bright: 10, dim: 20}]), {bright: 10, dim: 20}, "an ordinary light says nothing");
+  assert.equal(grant({bright: 10, sunlight: "yes"}).ok, false);
+  const scene = {grid: {size: 100, distance: 5}, walls: [], lights: []};
+  const token = (id, x, extra={}) => ({id, x, y: 0, width: 1, height: 1, parent: scene, light: {bright: 0, dim: 0}, ...extra});
+  const bearer = token("bearer", 0, {light: {bright: 10, dim: 20}, actor: {system: {light}}});
+  const [near, far] = [token("near", 300), token("far", 1500)];
+  scene.tokens = [bearer, near, far];
+  assert.deepEqual([bearer, near, far].map(entry => inSunlight(entry, {canvas: undefined})), [true, true, false]);
+  bearer.light = {bright: 20, dim: 40};
+  assert.deepEqual([bearer, near].map(entry => inSunlight(entry, {canvas: undefined})), [false, false], "the Token's own wider light is not the lamp's");
+});

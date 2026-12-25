@@ -27,13 +27,14 @@ import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMa
  * makes another creature save (`forcesSave`), or is one it used (`acts`: Invisibility's "casts a spell"); an Action
  * restores Hit Points to it (`healed`); its creature's Temporary Hit Points reach 0 (`temporaryHealthGone`); its creature,
  * or its giver (`of: "source"`), has none of `status` any more (`statusEnds`: "when your Rage ends"); its giver and its
- * creature are on different planes (`sourceAway`: "until the aboleth ... is on a different plane"); its creature finished a
+ * creature are on different planes (`sourceAway`: "until the aboleth ... is on a different plane"), or more than `feet`
+ * apart once either has moved (`sourceFar`: "ends if you are more than 60 feet apart"); its creature finished a
  * move of at least `feet` along its route, a willing one only with `willing: true` (`moves`: Booming Blade's "willingly
  * moves 5 feet or more").
  */
 export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
   "hits", "saves", "savedBySource", "checks", "damaged", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
-  "temporaryHealthGone", "statusEnds", "sourceAway", "moves"]);
+  "temporaryHealthGone", "statusEnds", "sourceAway", "moves", "sourceFar"]);
 
 /**
  * The endings an Action brings about, which an ending object may narrow to some Actions (`actions`: a predicate on that
@@ -46,6 +47,8 @@ export const ACTION_ENDINGS = Object.freeze(["attacked", "attackedBySource", "at
  * When a creature an effect reached repeats the save that let it in (2024: "At the end of each of its turns, the target
  * repeats the save, ending the spell on itself on a success"): `turnEnd` or `turnStart` of its own turns.
  */
+/** A lasting area's `duration.unit` counted on its user's own turns: to the start, or the end, of the next one (or the `value`th). */
+export const AREA_TURN_UNITS = Object.freeze(["turnStart", "turnEnd"]);
 /** The most lasting areas one use places (`area.persistence.count`), and the most the authority's sanitizer passes on. */
 export const MAX_AREA_PLACEMENTS = 21;
 export const REPEAT_SAVE_TIMINGS =Object.freeze(["turnEnd", "turnStart"]);
@@ -369,6 +372,14 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     && definition.ends.summonedBy.length && definition.ends.summonedBy.every(tag => (typeof tag === "string") && tag)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.summonedBy", "summonedBy is a list of the summoning Action's tags, beside summons: true."));
   }
+  // `ends.ownAreas`: its user's own lasting areas end, all or those of the Actions with one of these tags.
+  const ownAreas = definition.ends?.ownAreas;
+  if ( (ownAreas != null) && (ownAreas !== true) && !(Array.isArray(ownAreas) && ownAreas.length
+    && ownAreas.every(tag => (typeof tag === "string") && tag)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.ownAreas", "ownAreas is true, or a list of the tags of the Actions that placed them."));
+  } else if ( ownAreas && definition.area?.persistence ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.ownAreas", "An Action that places a lasting area does not end its user's own: it would end the new one too."));
+  }
   if ( (definition.ends?.enchantments != null) && !(Array.isArray(definition.ends.enchantments)
     && definition.ends.enchantments.every(key => (typeof key === "string") && key)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.enchantments", "enchantments is a list of enchantment keys."));
@@ -628,10 +639,18 @@ function withOwnSpells(raw, item) {
 /**
  * A ranged Action's range (10 feet or more) made longer by its creature's `range` Modifiers, and a spell's by `range.spell`
  * ones, as its tags select (2024 Eldritch Spear: a damaging cantrip's range + 30 feet per warlock level), worked out
- * whenever the Action is read.
+ * whenever the Action is read. A `reach` range (never `touch`) grows by its `reach` Modifiers, which see the tags a
+ * Forbid does (actionTags); marked, so a weapon's Action read again (the common Opportunity Attack) grows once.
  */
 function withRangeBonus(raw, item) {
   const range = raw?.range;
+  if ( (range?.type === "reach") && !range.metadata?.reachAdded && (typeof item?.actor?.getStatistic === "function") ) {
+    const added = Number(item.actor.getStatistic(["reach"], {item, tags: actionTags(raw)})?.totalModifier) || 0;
+    if ( !(added > 0) ) return raw;
+    const distance = normalizeDistanceDefinition(range.distance ?? range.value ?? range.normal) ?? {};
+    return {...raw, range: {...range, distance: {unit: "ft", ...distance, value: (Number(distance.value) || 5) + added},
+      metadata: {...(range.metadata ?? {}), reachAdded: true}}};
+  }
   if ( (range?.type !== "ranged") || !(Number(range.normal?.value) >= 10) || (typeof item?.actor?.getStatistic !== "function") ) return raw;
   // An attack's too (Spell Sniper: spell attacks).
   const tags = [...(raw.tags ?? []), ...(raw.attack ? ["attack"] : [])];
@@ -1785,6 +1804,10 @@ function validatePush(push, errors, targeting, targetChoice) {
     }
   } else if ( !(Number(push.distance) > 0) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.distance",
     "A push moves its creature a positive number of feet."));
+  // `self`: its own user moves instead, away from (or toward) the nearest creature it would have pushed.
+  if ( push.self ) for ( const key of ["maxSize", "choose", "inRange", "thrown", "seen", "from", "out", "half"] ) if ( (push[key] != null) && (push[key] !== false) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push that moves its own user has no ${key}.`));
+  }
   if ( (push.maxSize != null) && !CREATURE_SIZE_ORDER.includes(push.maxSize) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.maxSize", `Unknown creature size: ${push.maxSize}`));
   }
@@ -1806,7 +1829,7 @@ function validatePush(push, errors, targeting, targetChoice) {
     || ((targeting?.type === "single") && ([1, null, undefined].includes(targeting.count)))) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.choose", "An aimed push moves one target."));
   }
-  for ( const key of ["inRange", "thrown", "seen", "out", "half"] ) if ( (push[key] != null) && (typeof push[key] !== "boolean") ) {
+  for ( const key of ["self", "inRange", "thrown", "seen", "out", "half"] ) if ( (push[key] != null) && (typeof push[key] !== "boolean") ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `${key} is true or false.`));
   }
   // A throw, and a landing its user must see, are where an aimed push lands on any space.
@@ -1991,7 +2014,7 @@ const standaloneKeys = persistence => ["concentration", "elevation", "endsWhen",
 const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
 
 /**
- * A lasting area: `{duration: {unit: "round", value}, concentration, oncePerTurn, elevation: {bottom, top},
+ * A lasting area: `{duration: {unit: "round", value} | {unit: "turnStart" | "turnEnd", value?: turns}, concentration, oncePerTurn, elevation: {bottom, top},
  * triggers: [{on: [...events], once?: "turn" | "area", per?: feet, turnOf?: "source", mover?: "anchor" | "creature", ticks?: {from?, to?},
  * action?: ActionDefinition}], clock?: {at?: "turn.started" | "turn.ended", every?: {value, units}, ends?: ticks,
  * resize?: {size?, top?, min?, max?}, drift?: {distance, carries?}},
@@ -2027,7 +2050,12 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   const duration = persistence.duration;
   // Or a ValueExpression of rounds worked out as it is placed (Magic Circle's hour more for each slot level above 3).
   const expressed = isPlainObject(duration?.value) && (typeof duration.value.type === "string");
-  if ( duration != null && !((duration.unit === "round") && (expressed || (Number.isInteger(Number(duration.value)) && (Number(duration.value) > 0)))) ) {
+  if ( AREA_TURN_UNITS.includes(duration?.unit) ) {
+    if ( (duration.value != null) && !(Number.isInteger(duration.value) && (duration.value > 0)) ) {
+      fail(".duration", "A lasting area's duration to the start or end of its user's turn is a positive whole number of turns (1 without one).");
+    }
+    if ( persistence.clock != null ) fail(".duration", "An area that lasts to its user's turn has no clock of its own: give the clock ends instead.");
+  } else if ( duration != null && !((duration.unit === "round") && (expressed || (Number.isInteger(Number(duration.value)) && (Number(duration.value) > 0)))) ) {
     fail(".duration", "A lasting area's duration is a positive whole number of rounds, or a ValueExpression of them.");
   }
   // Whom its triggers and Difficult Terrain affect: everyone in it (the default), only its caster's enemies (Spirit
@@ -2699,7 +2727,7 @@ function validateGrantedActions(grantedActions, path, errors) {
  * An effect's endings (a custom effect's `endsWhen`, any row's `metadata.endsWhen`): a string on EFFECT_ENDS_WHEN, a
  * `{when, actions?}` object, or a list of them; `actions` (a predicate on the acting Action's tags) only on an
  * ACTION_ENDINGS value; `status` (required) and `of` only on `statusEnds`; `feet` (0 or more) and `willing` (a boolean)
- * only on `moves`. An object's other keys are refused until an ending reads them.
+ * only on `moves`; `feet` (above 0, required) on `sourceFar`. An object's other keys are refused until an ending reads them.
  */
 function validateEndsWhen(endsWhen, path, errors) {
   if ( endsWhen == null ) return;
@@ -2711,15 +2739,21 @@ function validateEndsWhen(endsWhen, path, errors) {
     const filtered = keys.includes("actions") && ACTION_ENDINGS.includes(when);
     const watched = when === "statusEnds";
     const moves = when === "moves";
+    const far = when === "sourceFar";
     if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered)
-      || (["status", "of"].includes(key) && watched) || (["feet", "willing"].includes(key) && moves))) ) {
+      || (["status", "of"].includes(key) && watched) || (["feet", "willing"].includes(key) && moves)
+      || ((key === "feet") && far))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of only on statusEnds; feet and willing only on moves).`));
+        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of only on statusEnds; feet and willing only on moves; feet on sourceFar).`));
       return;
     }
     if ( moves && !(((ending?.feet === undefined) || (Number.isFinite(ending.feet) && (ending.feet >= 0)))
       && [undefined, true, false].includes(ending?.willing)) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "moves is {when: \"moves\", feet?: a number of 0 or more, willing?: a boolean}."));
+      return;
+    }
+    if ( far && !(Number.isFinite(ending.feet) && (ending.feet > 0)) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "sourceFar is {when: \"sourceFar\", feet: a number above 0}."));
       return;
     }
     const statuses = [ending?.status ?? []].flat();

@@ -8,7 +8,7 @@
  * `builderToDefinition(definitionToBuilder(d), d)` gives back `d` unchanged.
  */
 import { formatFormula, parseFormula } from "./formula.mjs";
-import { AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, EFFECT_ENDS_WHEN, REPEAT_SAVE_TIMINGS, validateActionDefinition } from "./action-definitions.mjs";
+import { AREA_PERSISTENCE_EVENTS, AREA_TURN_UNITS, AREA_WALL_SENSES, EFFECT_ENDS_WHEN, REPEAT_SAVE_TIMINGS, validateActionDefinition } from "./action-definitions.mjs";
 import { ruleGaps, rowsToRules, rulesToRows } from "./rule-builder.mjs";
 const ROW_SECTIONS = ["costs", "restores", "triggers", "damage", "healing", "effects"];
 /** `{0: {...}, 1: {...}}` (a form's rows) or an array, as an array in index order. */
@@ -105,7 +105,7 @@ function requirement(predicate) {
 /** The early endings the Builder offers, by key: the engine's own that need nothing more, and casting a spell. */
 const CASTS = { when: "acts", actions: { tagsAny: ["cast"] } };
 const CASTS_ALOUD = { when: "acts", actions: { tagsAll: ["cast", "component:verbal"] } };
-export const EFFECT_ENDINGS = Object.freeze([...EFFECT_ENDS_WHEN.filter((ending) => ending !== "statusEnds"), "casts", "castsAloud"]);
+export const EFFECT_ENDINGS = Object.freeze([...EFFECT_ENDS_WHEN.filter((ending) => !["statusEnds", "sourceFar"].includes(ending)), "casts", "castsAloud"]);
 const endingOf = (key) => ({ casts: clone(CASTS), castsAloud: clone(CASTS_ALOUD) }[key] ?? key);
 /** An effect's early endings as keys in the offered order; null when one has no key. */
 function endingKeys(endsWhen) {
@@ -379,6 +379,7 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             lasting: Boolean(persistence),
             // A ValueExpression (Magic Circle's, by cast level) has no number to show; it stays while no number replaces it.
             rounds: (typeof persistence?.duration?.value === "number") ? persistence.duration.value : null,
+            until: AREA_TURN_UNITS.includes(persistence?.duration?.unit) ? persistence.duration.unit : "",
             concentration: Boolean(persistence?.concentration),
             obscures: persistence?.obscures ?? "",
             affects: persistence?.affects ?? "",
@@ -424,10 +425,11 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
         teleport: { distance: d.teleport?.distance ?? null, withTargets: d.teleport?.withTargets === true },
         // What it ends on its targets, beside a condition an effect row ends.
         ends: { spells: d.ends?.spells ?? "", tags: textOf(d.ends?.tags), statuses: textOf(d.ends?.statuses), concentration: d.ends?.concentration === true,
-            summons: d.ends?.summons === true, areas: d.ends?.areas === true, fromSource: d.ends?.fromSource === true, summonedBy: textOf(d.ends?.summonedBy), on: d.ends?.on ?? "" },
+            summons: d.ends?.summons === true, areas: d.ends?.areas === true, fromSource: d.ends?.fromSource === true, summonedBy: textOf(d.ends?.summonedBy),
+            ownAreas: Boolean(d.ends?.ownAreas), ownAreaTags: textOf(d.ends?.ownAreas), on: d.ends?.on ?? "" },
         // Forced movement on a hit or a failed save (or, `onSuccess`, on a successful one); `toward` pulls.
         push: { distance: d.push?.distance ?? null, toward: d.push?.toward === true, maxSize: d.push?.maxSize ?? "",
-            onSuccess: d.push?.on === "success", fromArea: d.push?.from === "area", half: d.push?.half === true },
+            onSuccess: d.push?.on === "success", fromArea: d.push?.from === "area", half: d.push?.half === true, self: d.push?.self === true },
         // A reaction's damage dice rolled again: how many, or (`spent`) as many as the charges its user spends.
         reroll: { count: rerollCount ?? "", countReadOnly: rerollCount === null, spent: rerollSpent, damageTypes: textOf(d.rider?.rerollDamage?.damageTypes) },
         // Its own level (the slot it needs, or what a fixed level grows from), and the level it is cast at with no slot (`fixed`).
@@ -580,6 +582,12 @@ const WRITERS = {
         for (const field of ["concentration", "summons", "areas", "fromSource"])
             set(field, Boolean);
         set("on", String);
+        if (changed("ownAreas") || changed("ownAreaTags")) {
+            if (value("ownAreas"))
+                ends.ownAreas = listOf(value("ownAreaTags")).length ? listOf(value("ownAreaTags")) : true;
+            else
+                delete ends.ownAreas;
+        }
         // Whose save, whose effects and which summons say nothing alone.
         next.ends = Object.keys(ends).some(key => !["on", "fromSource", "summonedBy"].includes(key)) ? ends : null;
     },
@@ -666,6 +674,14 @@ const WRITERS = {
             push.half = true;
         else
             delete push.half;
+        // Its own user moves, whatever its size and wherever the area is.
+        if (value("self") && !["choose", "thrown", "out"].some(key => push[key])) {
+            push.self = true;
+            for (const key of ["maxSize", "from", "half"])
+                delete push[key];
+        }
+        else
+            delete push.self;
         next.push = push;
     },
     reroll({ next, submitted, model, errors, options }) {
@@ -813,7 +829,9 @@ const WRITERS = {
             const kept = area.persistence?.duration?.value;
             const expressed = ((rounds === null) && kept && (typeof kept === "object")) ? kept : null;
             area.persistence = { oncePerTurn: true, triggers: [], ...(area.persistence ?? {}),
-                duration: { ...(area.persistence?.duration ?? {}), unit: "round", value: expressed ?? Math.max(1, Math.trunc(rounds ?? 10)) },
+                // Counted in rounds, or in its user's turns.
+                duration: { ...(area.persistence?.duration ?? {}), unit: String(value("until") || "round"),
+                    value: expressed ?? Math.max(1, Math.trunc(rounds ?? (value("until") ? 1 : 10))) },
                 concentration: Boolean(value("concentration")) };
             const set = (key, content) => {
                 if (content)
@@ -1393,7 +1411,7 @@ const GAP_SPEC = {
     tags: (tags) => ((Array.isArray(tags) ? tags : []).filter(isSchool).length > 1 ? [".school"] : []),
     concentration: { duration: { value: (value) => gapIf(typeof value !== "number"), units: true } },
     requires: (predicate) => gapIf(requirement(predicate) === null),
-    ends: { spells: true, tags: true, statuses: true, concentration: true, summons: true, areas: true, fromSource: true, summonedBy: true, on: true },
+    ends: { spells: true, tags: true, statuses: true, concentration: true, summons: true, areas: true, fromSource: true, summonedBy: true, ownAreas: true, on: true },
     // Shown with an attack, below.
     ammunition: true,
     costs: { allOf: [{ capability: true, amount: true, unit: true }], anyOf: [[{ capability: true, amount: true, unit: true }]] },
@@ -1403,7 +1421,7 @@ const GAP_SPEC = {
     targeting: { type: true, required: true, count: (count) => gapIf(typeof count !== "number"), refinementPolicy: { minSelections: true, requiresSelection: true },
         notHostile: true, notSelf: true, selfIfNone: true, repeatable: true, maxSize: true, sourceCondition: true,
         eligible: (predicate) => gapIf(eligibility(predicate) === null) },
-    push: { distance: true, toward: true, maxSize: true, from: true, half: true, on: (on) => gapIf(!["failure", "success"].includes(String(on))) },
+    push: { distance: true, toward: true, maxSize: true, from: true, half: true, self: true, on: (on) => gapIf(!["failure", "success"].includes(String(on))) },
     teleport: { distance: true, withTargets: true },
     rider: (rider) => gapIf(Object.keys(rider).some(key => key !== "rerollDamage")),
     // `spellLevel` is the cast level its bonuses read when no slot is chosen.

@@ -605,3 +605,9 @@ test("auras are read from Aura rules only, whatever name their type goes by, and
   assert.equal(collectRuleElementContributions({ruleElements: [{...other, data: {domains: ["save"], value: 1, predicate: {nonsense: 1}}}]}).ok, false,
     "a rule read this way is still validated");
 });
+
+test("a Trigger's around.includeAnchor is a boolean, beside a trigger-target anchor only", () => {
+  const trigger = around => evaluateRuleElement({schemaVersion: 1, id: "spray", type: "Trigger", data: {event: "action.completed", around}}).ok;
+  assert.deepEqual([{radius: 5, anchor: "trigger-target", includeAnchor: false}, {radius: 5, anchor: "trigger-target", includeAnchor: "no"},
+    {radius: 5, includeAnchor: false}, {radius: 5, anchor: "self", includeAnchor: true}].map(trigger), [true, false, false, false]);
+});

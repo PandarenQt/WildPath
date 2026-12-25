@@ -901,27 +901,36 @@ function revealRuleElement(ruleElement) {
 }
 const REVEAL_DETAILS = ["defenses", "damage"];
 
-/** A sense (Darkvision, Blindsight, Tremorsense, Truesight) out to `range` feet: `{sense, range}`. */
+/**
+ * A sense (Darkvision, Blindsight, Tremorsense, Truesight) out to `range` feet: `{sense, range}`. With `add`, those feet
+ * are added to that sense where its creature has it from elsewhere, and give nothing where it has not.
+ */
 function grantSenseRuleElement(ruleElement, context) {
   const data = ruleElement.data;
+  if ( (data.add !== undefined) && (typeof data.add !== "boolean") ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantSense add must be a boolean.");
+  if ( data.add && (data.sense === "blindBeyond") ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantSense add does not apply to blindBeyond, a limit.");
   const range = evaluateNumeric(data.range ?? data.value ?? 0, context);
   if ( !range.ok ) return range;
-  return success({senses: [{sense: String(data.sense ?? ""), range: range.value, source: ruleElementSource(ruleElement)}]});
+  return success({senses: [{sense: String(data.sense ?? ""), range: range.value, ...(data.add ? {add: true} : {}), source: ruleElementSource(ruleElement)}]});
 }
 
 /**
  * Light its creature sheds (a lit Torch: Bright Light 20 feet, Dim Light 20 more): `bright` and `dim` radii in feet, dim
- * counted from the creature (40 for the Torch), and `angle` for a cone (a Bullseye Lantern's 60).
+ * counted from the creature (40 for the Torch), and `angle` for a cone (a Bullseye Lantern's 60). `sunlight`: it is
+ * sunlight (foundry-v14-sunlight.mts), as a lasting area's light can be.
  */
 function grantLightRuleElement(ruleElement, context) {
   const data = ruleElement.data;
+  if ( (data.sunlight !== undefined) && (typeof data.sunlight !== "boolean") ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantLight sunlight must be a boolean.");
+  }
   const bright = evaluateNumeric(data.bright ?? 0, context);
   if ( !bright.ok ) return bright;
   const dim = evaluateNumeric(data.dim ?? data.bright ?? 0, context);
   if ( !dim.ok ) return dim;
   const angle = Number(data.angle);
   return success({lights: [{bright: Math.max(bright.value, 0), dim: Math.max(dim.value, bright.value, 0),
-    ...(((angle > 0) && (angle < 360)) ? {angle} : {}), source: ruleElementSource(ruleElement)}]});
+    ...(((angle > 0) && (angle < 360)) ? {angle} : {}), ...(data.sunlight ? {sunlight: true} : {}), source: ruleElementSource(ruleElement)}]});
 }
 
 function grantMovementRuleElement(ruleElement, context) {
@@ -1519,6 +1528,10 @@ function triggerRuleElement(ruleElement) {
   // An Emanation centred on its event's first target (Ice Knife's shard), or on its own creature (`self`, the default).
   if ( (data.around?.anchor != null) && (!["self", "trigger-target"].includes(data.around.anchor) || !(Number(data.around.radius) > 0)) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's around.anchor is \"self\" or \"trigger-target\", with a radius.");
+  }
+  // `includeAnchor: false`: the creature it is centred on is not in it ("each other creature within 5 feet of the target").
+  if ( (data.around?.includeAnchor !== undefined) && ((typeof data.around.includeAnchor !== "boolean") || (data.around.anchor !== "trigger-target")) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's around.includeAnchor is a boolean, beside anchor \"trigger-target\".");
   }
   // An automatic Trigger acting as one of its rule's related creatures (an effect's giver healing as its creature dies).
   if ( (data.actsFor != null) && !ACTING_CREATURES.includes(data.actsFor) ) {

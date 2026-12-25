@@ -18,6 +18,7 @@ import {areaBarsLanding, areaFieldsCenter} from "./foundry-v14-persistent-areas.
  * A thrown one (`push.thrown`) sets its creature down on the landing, on the floor, without walking. One out of its area
  * (`push.out`: a fissure's edge, a wall appearing in a creature's space) steps each creature in it out (stepOut). One
  * `from: "area"` is measured from its area's centre; `half` moves those that saved half as far, down to a whole field.
+ * `self` moves its source instead, away from (or toward) the nearest creature it would have pushed.
  */
 
 type Data = Record<string, unknown>;
@@ -218,10 +219,13 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid}: {g
     const gridDistance = Number(scene.grid.distance) || 5;
     const reduction = (state.input as {pushReduction?: Record<string, number>} | undefined)?.pushReduction ?? {};
     const own = source.getCenterPoint();
+    const reached = pushedTargets(state, definition ?? {}).map(target => scene.tokens.get(String(target?.tokenId ?? "")));
+    const others = spec.self ? reached.filter((token): token is PushToken => Boolean(token) && (token !== source)) : [];
+    if ( spec.self && !others.length ) return [];
     // The centres of its area's placements, else of the lasting area whose trigger ran it: each creature moves from (or
     // toward) the one nearest it, and stays when it stands right on it.
     const centres = (spec.from === "area") ? (options?.areaFootprints?.footprints ?? [options?.parentArea ?? {}])
-      .flatMap(({fields}) => areaFieldsCenter((fields ?? []) as never, scene as never) ?? []) : [own];
+      .flatMap(({fields}) => areaFieldsCenter((fields ?? []) as never, scene as never) ?? []) : spec.self ? others.map(token => token.getCenterPoint()) : [own];
     if ( !centres.length ) {
       gmNotice("WILDPATH.NOTICE.PushNoArea", {}, undefined, {logger});
       return [];
@@ -239,7 +243,7 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid}: {g
       undefined, {logger});
     const aimed = spec.choose ? (options?.pushTo ?? (checked?.ok ? {tokenId: String(offered!.tokenId), ...checked.position} : null)) : null;
     const distanceOf = (token: PushToken) => away(token, fromOf(token));
-    const tokens = pushedTargets(state, definition ?? {}).map(target => scene.tokens.get(String(target?.tokenId ?? "")))
+    const tokens = spec.self ? [source] : reached
       // An aimed push may move its user itself (a self-targeted Action), and a step out of an area its user too (a caster in
       // its own fissure); any other never moves its source.
       .filter((token): token is PushToken => Boolean(token) && (spec.choose ? (token!.id === aimed?.tokenId) : (spec.out || (token !== source)))

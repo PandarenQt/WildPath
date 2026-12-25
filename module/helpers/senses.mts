@@ -12,25 +12,37 @@ export const SENSES = Object.freeze(["darkvision", "blindsight", "tremorsense", 
 export type Sense = typeof SENSES[number];
 export type Senses = Record<Sense, number>;
 
-/** Each sense's best range among `grants` (`{sense, range}`), the tightest `blindBeyond` limit; 0 where none grants it. */
-export function bestSenses(grants: ReadonlyArray<{sense?: string; range?: number}> = []): Senses {
+/**
+ * Each sense's best range among `grants` (`{sense, range}`), the tightest `blindBeyond` limit; 0 where none grants it.
+ * Then each `add` grant's feet on top, for a sense another grant gave.
+ */
+export function bestSenses(grants: ReadonlyArray<{sense?: string; range?: number; add?: boolean}> = []): Senses {
   const senses = Object.fromEntries(SENSES.map(sense => [sense, 0])) as Senses;
   for ( const grant of grants ) {
     const sense = String(grant?.sense ?? "") as Sense;
-    if ( !SENSES.includes(sense) ) continue;
+    if ( !SENSES.includes(sense) || grant.add ) continue;
     const range = Number(grant.range) || 0;
     if ( sense !== "blindBeyond" ) senses[sense] = Math.max(senses[sense], range);
     else if ( range > 0 ) senses[sense] = senses[sense] ? Math.min(senses[sense], range) : range;
+  }
+  const had = {...senses};
+  for ( const grant of grants ) {
+    const sense = String(grant?.sense ?? "") as Sense;
+    if ( grant?.add && had[sense] ) senses[sense] = Math.max(senses[sense] + (Number(grant.range) || 0), 0);
   }
   return senses;
 }
 
 interface GroundToken {elevation?: number | null; level?: unknown; parent?: {levels?: {get?(id: string): {elevation?: {bottom?: number}} | undefined}} | null}
 
-/** The brightest of a creature's lights (`{bright, dim, angle?}`, by its dim radius), or null when it sheds none. */
-export function brightestLight(lights: ReadonlyArray<{bright?: number; dim?: number; angle?: number}> = []) {
+/**
+ * The brightest of a creature's lights (`{bright, dim, angle?, sunlight?}`, by its dim radius), or null when it sheds none.
+ * shortcut: a wider light hides a narrower one that is sunlight; upgrade when a creature sheds two at once in play.
+ */
+export function brightestLight(lights: ReadonlyArray<{bright?: number; dim?: number; angle?: number; sunlight?: boolean}> = []) {
   const best = [...lights].filter(light => (Number(light?.dim) || 0) > 0).sort((a, b) => (Number(b.dim) || 0) - (Number(a.dim) || 0))[0];
-  return best ? {bright: Number(best.bright) || 0, dim: Number(best.dim) || 0, ...(best.angle ? {angle: Number(best.angle)} : {})} : null;
+  return best ? {bright: Number(best.bright) || 0, dim: Number(best.dim) || 0, ...(best.angle ? {angle: Number(best.angle)} : {}),
+    ...(best.sunlight ? {sunlight: true} : {})} : null;
 }
 
 /** Whether a Token stands on its Level's floor (Tremorsense feels only what touches the ground); unknown counts as on it. */

@@ -184,10 +184,14 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid }
         const gridDistance = Number(scene.grid.distance) || 5;
         const reduction = state.input?.pushReduction ?? {};
         const own = source.getCenterPoint();
+        const reached = pushedTargets(state, definition ?? {}).map(target => scene.tokens.get(String(target?.tokenId ?? "")));
+        const others = spec.self ? reached.filter((token) => Boolean(token) && (token !== source)) : [];
+        if (spec.self && !others.length)
+            return [];
         // The centres of its area's placements, else of the lasting area whose trigger ran it: each creature moves from (or
         // toward) the one nearest it, and stays when it stands right on it.
         const centres = (spec.from === "area") ? (options?.areaFootprints?.footprints ?? [options?.parentArea ?? {}])
-            .flatMap(({ fields }) => areaFieldsCenter((fields ?? []), scene) ?? []) : [own];
+            .flatMap(({ fields }) => areaFieldsCenter((fields ?? []), scene) ?? []) : spec.self ? others.map(token => token.getCenterPoint()) : [own];
         if (!centres.length) {
             gmNotice("WILDPATH.NOTICE.PushNoArea", {}, undefined, { logger });
             return [];
@@ -205,7 +209,7 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid }
             gmNotice("WILDPATH.NOTICE.PushLanding", { name: scene.tokens.get(String(offered.tokenId))?.name ?? "" }, undefined, { logger });
         const aimed = spec.choose ? (options?.pushTo ?? (checked?.ok ? { tokenId: String(offered.tokenId), ...checked.position } : null)) : null;
         const distanceOf = (token) => away(token, fromOf(token));
-        const tokens = pushedTargets(state, definition ?? {}).map(target => scene.tokens.get(String(target?.tokenId ?? "")))
+        const tokens = spec.self ? [source] : reached
             // An aimed push may move its user itself (a self-targeted Action), and a step out of an area its user too (a caster in
             // its own fissure); any other never moves its source.
             .filter((token) => Boolean(token) && (spec.choose ? (token.id === aimed?.tokenId) : (spec.out || (token !== source)))

@@ -980,6 +980,7 @@
       "Conditions": "Conditions",
       "MovementLabel": "Movement",
       "SenseLabel": "Sense",
+      "SenseAdd": "Only add to a sense it already has",
       "LanguageLabel": "Language",
       "Range": "Range (ft)",
       "Distance": "Speed (ft)",
@@ -996,6 +997,7 @@
       "Dim": "Dim Light (ft)",
       "DimHint": "Counted from the creature, so a torch is 20 and 40.",
       "Angle": "Cone (degrees)",
+      "Sunlight": "Counts as sunlight",
       "CapOther": "Ids of other pools",
       "AtMost": "At most",
       "Cap": {
@@ -1221,6 +1223,7 @@
         "ac": "Armor Class",
         "hp": "Hit Point maximum",
         "speed": "Speed",
+        "reach": "Melee reach (ft)",
         "damage": "Damage",
         "damageMelee": "Melee damage",
         "damageRanged": "Ranged damage",
@@ -1403,6 +1406,7 @@
         "Legend": "Does it push or pull?",
         "Distance": "Distance (ft)",
         "Toward": "Pulls toward the user instead",
+        "Self": "Moves the user instead, from or toward the target",
         "MaxSize": "Up to size",
         "AnySize": "Any size",
         "OnSuccess": "On a successful save instead",
@@ -1471,6 +1475,12 @@
         "Height": "Height (ft), for a cylinder or wall",
         "Lasting": "It lasts on the battlefield",
         "Rounds": "Rounds",
+        "Until": "Counted in",
+        "UntilTurn": {
+          "NotSet": "Rounds",
+          "turnStart": "Starts of the user's next turns",
+          "turnEnd": "Ends of the user's next turns"
+        },
         "Triggers": "What it does to creatures in it:",
         "When": "When",
         "HowOften": "How often",
@@ -1674,6 +1684,8 @@
         "Summons": "Summoned creatures",
         "SummonedBy": "Only those summoned by Actions tagged",
         "Areas": "Lasting areas",
+        "OwnAreas": "The user's own lasting areas",
+        "OwnAreaTags": "Only those of Actions tagged",
         "FromSource": "Only effects from the user",
         "On": "When",
         "Outcome": {

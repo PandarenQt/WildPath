@@ -8,12 +8,15 @@
  */
 export const SENSES = Object.freeze(["darkvision", "blindsight", "tremorsense", "truesight", "devilsSight", "seeInvisibility",
     "blindBeyond"]);
-/** Each sense's best range among `grants` (`{sense, range}`), the tightest `blindBeyond` limit; 0 where none grants it. */
+/**
+ * Each sense's best range among `grants` (`{sense, range}`), the tightest `blindBeyond` limit; 0 where none grants it.
+ * Then each `add` grant's feet on top, for a sense another grant gave.
+ */
 export function bestSenses(grants = []) {
     const senses = Object.fromEntries(SENSES.map(sense => [sense, 0]));
     for (const grant of grants) {
         const sense = String(grant?.sense ?? "");
-        if (!SENSES.includes(sense))
+        if (!SENSES.includes(sense) || grant.add)
             continue;
         const range = Number(grant.range) || 0;
         if (sense !== "blindBeyond")
@@ -21,12 +24,22 @@ export function bestSenses(grants = []) {
         else if (range > 0)
             senses[sense] = senses[sense] ? Math.min(senses[sense], range) : range;
     }
+    const had = { ...senses };
+    for (const grant of grants) {
+        const sense = String(grant?.sense ?? "");
+        if (grant?.add && had[sense])
+            senses[sense] = Math.max(senses[sense] + (Number(grant.range) || 0), 0);
+    }
     return senses;
 }
-/** The brightest of a creature's lights (`{bright, dim, angle?}`, by its dim radius), or null when it sheds none. */
+/**
+ * The brightest of a creature's lights (`{bright, dim, angle?, sunlight?}`, by its dim radius), or null when it sheds none.
+ * shortcut: a wider light hides a narrower one that is sunlight; upgrade when a creature sheds two at once in play.
+ */
 export function brightestLight(lights = []) {
     const best = [...lights].filter(light => (Number(light?.dim) || 0) > 0).sort((a, b) => (Number(b.dim) || 0) - (Number(a.dim) || 0))[0];
-    return best ? { bright: Number(best.bright) || 0, dim: Number(best.dim) || 0, ...(best.angle ? { angle: Number(best.angle) } : {}) } : null;
+    return best ? { bright: Number(best.bright) || 0, dim: Number(best.dim) || 0, ...(best.angle ? { angle: Number(best.angle) } : {}),
+        ...(best.sunlight ? { sunlight: true } : {}) } : null;
 }
 /** Whether a Token stands on its Level's floor (Tremorsense feels only what touches the ground); unknown counts as on it. */
 export function onGround(token) {

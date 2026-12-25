@@ -1,5 +1,11 @@
 import { wallsBlock } from "./foundry-v14-walls.mjs";
-const tagged = (document) => document.flags?.wildpath?.sunlight === true;
+const tagged = (document) => {
+    if (document.flags?.wildpath?.sunlight === true)
+        return true;
+    const own = document.actor?.system?.light;
+    // Its Token's own wider light stands in place of its creature's (applyLightToToken).
+    return (own?.sunlight === true) && ((Number(document.light?.dim) || 0) <= Number(own.dim));
+};
 /**
  * Where a placed document stands, for what is there (its light, its environment): a Token's center by Foundry's own
  * shape when it can tell, else from its corner and size; an ambient light's position is its center. Always where it was

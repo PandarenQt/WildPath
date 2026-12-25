@@ -331,3 +331,13 @@ test("\"damage\" in what a Trigger does is an issue on an event that tells none,
     .map(event => ruleIssues([trigger(event, heal)]).length), [1, 1, 0, 0, 0]);
   assert.equal(ruleIssues([trigger("attack.hit", {effects: [{id: "e", type: "effect", ruleElements: [trigger("damage.taken", heal)]}]})]).length, 0);
 });
+
+test("a sense added to, a light that is sunlight and a reach bonus are row fields", () => {
+  const rules = [{schemaVersion: 1, id: "a", type: "GrantSense", data: {sense: "darkvision", range: 60}},
+    {schemaVersion: 1, id: "b", type: "GrantLight", data: {bright: 20, dim: 40}},
+    {schemaVersion: 1, id: "c", type: "Modifier", data: {domains: ["reach"], value: 5, modifierType: "untyped"}}];
+  const set = submit(rules, {0: {senseAdd: true}, 1: {sunlight: true}}).ruleElements;
+  assert.deepEqual([set[0].data, set[1].data], [{sense: "darkvision", range: 60, add: true}, {bright: 20, dim: 40, sunlight: true}]);
+  assert.deepEqual([ruleGaps(set, {abilities}), ruleIssues(set)], [[], []]);
+  assert.deepEqual(submit(set, {0: {senseAdd: false}, 1: {sunlight: false}}).ruleElements.map(rule => rule.data), rules.map(rule => rule.data));
+});

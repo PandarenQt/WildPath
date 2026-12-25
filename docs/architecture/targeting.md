@@ -296,7 +296,8 @@ already written changes.
   `coverFrom`, multiplayer-authority.md), so a wall between the caster and a creature beside the target is no cover,
   one between that creature and the target is, and the centre has none against itself. Validation: `self` or
   `trigger-target`, with a positive `radius`. The dispatcher's `anchorToken` turns an anchor word into its Token, and
-  `targetChoice.from: "trigger-target"` reads it there too. `affects: "enemies"` would read the centre's enemies; nothing writes it with an anchor.
+  `targetChoice.from: "trigger-target"` reads it there too. `includeAnchor: false`
+  leaves the centre's creature out. `affects: "enemies"` would read the centre's enemies; nothing writes it with an anchor.
 - **`targeting.within: {anchor: "first-target", feet}`** on an Action with several targets (action-definitions.md):
   one target, its first, is in the Action's range and every other is within `feet` of it, however far from the user
   (Chain Lightning's three bolts "within 30 feet of the first target"). The range stage takes as first any target that

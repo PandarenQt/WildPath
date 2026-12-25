@@ -28,7 +28,7 @@ import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy
 import {combatTurnKey, requiresContext, tooLongForCombat} from "../helpers/combat.mjs";
 import {NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
 import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
-import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir} from "../adapters/foundry-v14-auras.mjs";
+import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
 import {AUTOMATION_QUERY, RELEASE_QUERY, breatheAgain, createFoundryAutomationDispatcher, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
@@ -266,7 +266,7 @@ export function registerFoundryV14MultiplayerResolution({
       await endEffectsWhenAttacked(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await spendDecoys(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsOnTargets(event, {fromUuid: globalThis.fromUuid ?? (() => null), endArea: region => areas.end(region),
-        endSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds), dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds)});
+        endOwnAreas: (actor, tags) => areas.endOwn(actor, tags), endSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds), dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds)});
       await endEffectsWhenSaved(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsWhenDamaged(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsWhenHealed(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
@@ -514,7 +514,10 @@ export function registerFoundryV14MultiplayerResolution({
   // A creature carried along (Step of the Wind): after its carrier's move, the active GM walks it the same route.
   const carry = createFoundryCarry({game});
   globalThis.Hooks?.on?.("wildpath.automationEvent", event => void carry.onMovementEvent(event)
-    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Carry") ?? "Carry"}, error)));
+    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Carry") ?? "Carry"}, error))
+    // Once those carried stand beside it again: effects ending when their creature and giver are too far apart (`sourceFar`).
+    .then(() => endEffectsBeyondGiver(event, {game}))
+    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
   // A ram (`occupancy.ram`: a Flaming Sphere rolled into a creature): what its creature carries answers `area.rammed`.
   globalThis.Hooks?.on?.("wildpath.automationEvent", (event, context) => void areas.rammed(event, context)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Ram") ?? "Ram"}, error)));
@@ -1644,10 +1647,12 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
  * spell summoned (its summon flag's `castLevel`), targeted itself, through `endSummon` (its whole cast dismissed, Q99 (f)).
  * `summons: true` dismisses any summoned creature it targets, that Token alone, through `dismissSummon` (a broom rendered
  * inanimate; with `fromSource`, only its own user's); on itself (`targeting.type: "self"`), every creature its user summoned.
+ * `ownAreas` ends its user's own lasting areas, whatever it targets (all with true, else those of the Actions with one of
+ * its tags), through `endOwnAreas`; with `on`, only when some target's save had that outcome.
  * `summonedBy` keeps either to the creatures an Action with one of those tags summoned (the summon flag's `tags`: `id:<action id>`).
  */
 export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalThis.fromUuid, game=globalThis.game,
-  endArea=region => region.delete(), endSummon=null, dismissSummon=null}={}) {
+  endArea=region => region.delete(), endOwnAreas=null, endSummon=null, dismissSummon=null}={}) {
   const ends = state?.actionDefinition?.ends;
   if ( !ends ) return {};
   const tags = new Set(ends.tags ?? []);
@@ -1738,6 +1743,9 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     // `enchantments`: the Item bindings with those keys this creature made, wherever their Items are, as an ending (its
     // spell over: Magic Jar's container is a container no more).
     for ( const key of ends.enchantments ?? [] ) for ( const {effect} of enchantmentsOf(game, key, actor.uuid) ) await effect.delete();
+  }
+  if ( ends.ownAreas && endOwnAreas && (!ends.on || targets.length) ) {
+    endedNames.push(...new Set(await endOwnAreas(source?.actor ?? caster, Array.isArray(ends.ownAreas) ? ends.ownAreas : null)));
   }
   // shortcut: `fromSource` does not limit a chosen area or object (`areas: true`); upgrade when an Action pairs the two.
   const regions = options?.dispelArea ? game?.scenes?.get?.(options.dispelArea.sceneId)?.regions : null;
@@ -3791,6 +3799,42 @@ export async function endEffectsWhenMoved(event, {game=globalThis.game}={}) {
   const moved = effect => walked.has(effect.id) && effectEndings(effect).some(ending => (ending.when === "moves")
     && (walked.get(effect.id) >= (ending.feet ?? 0)) && (willing || !ending.willing));
   return endEffects(actor, moving.filter(moved).map(effect => ({effect, when: "moves"})));
+}
+
+/**
+ * Effects that end once their creature and the creature that gave them are more than `feet` apart (`{when: "sourceFar",
+ * feet}`), on the active GM as a move ends (`movement.completed`, `movement.interrupted`): the mover's own, and those it
+ * gave the others on its Scene. Measured between the nearest of their Tokens there, so one with no Token there is not judged.
+ */
+export async function endEffectsBeyondGiver(event, {game=globalThis.game}={}) {
+  if ( ![AUTOMATION_EVENT_TYPES.MOVEMENT_COMPLETED, AUTOMATION_EVENT_TYPES.MOVEMENT_INTERRUPTED].includes(event?.type)
+    || (game?.users?.activeGM?.id !== game?.user?.id) ) return [];
+  const ref = parseEntityRef(event.data?.tokenRef);
+  const tokens = ref.ok ? collectionContents(game.scenes?.get?.(String(ref.scope))?.tokens) : [];
+  const mover = tokens.find(token => token.id === String(ref.id))?.actor?.uuid;
+  if ( !mover ) return [];
+  const of = uuid => tokens.filter(token => token.actor?.uuid === uuid);
+  const ended = [];
+  for ( const holder of new Map(tokens.filter(token => token.actor).map(token => [token.actor.uuid, token.actor])).values() ) {
+    const far = collectionContents(holder.effects).filter(effect => {
+      const feet = Math.min(...effectEndings(effect).filter(ending => ending.when === "sourceFar").map(ending => Number(ending.feet)));
+      if ( !Number.isFinite(feet) || statusEndingsPending.has(`${holder.uuid}.${effect.id}`) ) return false;
+      const giver = effectGiverActor(effect, globalThis.fromUuidSync, game)?.uuid;
+      if ( !giver || (giver === holder.uuid) || ![giver, holder.uuid].includes(mover) ) return false;
+      const apart = of(holder.uuid).flatMap(token => of(giver).map(other => tokenDistance(token, other, {committed: true})))
+        .filter(distance => distance !== null);
+      return (apart.length > 0) && (Math.min(...apart) > feet);
+    });
+    if ( !far.length ) continue;
+    const keys = far.map(effect => `${holder.uuid}.${effect.id}`);
+    for ( const key of keys ) statusEndingsPending.add(key);
+    try {
+      ended.push(...await endEffects(holder, far.map(effect => ({effect, when: "sourceFar"}))));
+    } finally {
+      for ( const key of keys ) statusEndingsPending.delete(key);
+    }
+  }
+  return ended;
 }
 
 /**

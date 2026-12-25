@@ -274,6 +274,8 @@
     {{#if b.values.area.lasting}}
     <label>{{localize "WILDPATH.BUILDER.Area.Rounds"}}
       <input type="number" name="wildpath.builder.area.rounds" value="{{b.values.area.rounds}}" min="1" step="1"></label>
+    <label>{{localize "WILDPATH.BUILDER.Area.Until"}}
+      <select name="wildpath.builder.area.until">{{selectOptions b.choices.areaUntil selected=b.values.area.until localize=true}}</select></label>
     <label class="checkbox"><input type="checkbox" name="wildpath.builder.area.concentration" {{checked b.values.area.concentration}}>
       {{localize "WILDPATH.BUILDER.Concentration"}}</label>
     <label>{{localize "WILDPATH.BUILDER.Area.Affects"}}
@@ -544,6 +546,10 @@
       <input type="text" name="wildpath.builder.ends.summonedBy" value="{{b.values.ends.summonedBy}}"></label>
     <label class="checkbox"><input type="checkbox" name="wildpath.builder.ends.areas" {{checked b.values.ends.areas}}>
       {{localize "WILDPATH.BUILDER.Ends.Areas"}}</label>
+    <label class="checkbox"><input type="checkbox" name="wildpath.builder.ends.ownAreas" {{checked b.values.ends.ownAreas}}>
+      {{localize "WILDPATH.BUILDER.Ends.OwnAreas"}}</label>
+    <label>{{localize "WILDPATH.BUILDER.Ends.OwnAreaTags"}}
+      <input type="text" name="wildpath.builder.ends.ownAreaTags" value="{{b.values.ends.ownAreaTags}}"></label>
     <label class="checkbox"><input type="checkbox" name="wildpath.builder.ends.fromSource" {{checked b.values.ends.fromSource}}>
       {{localize "WILDPATH.BUILDER.Ends.FromSource"}}</label>
     {{#if b.rollIsSave}}
@@ -589,6 +595,8 @@
     {{#if b.values.push.distance}}
     <label class="checkbox"><input type="checkbox" name="wildpath.builder.push.toward" {{checked b.values.push.toward}}>
       {{localize "WILDPATH.BUILDER.Push.Toward"}}</label>
+    <label class="checkbox"><input type="checkbox" name="wildpath.builder.push.self" {{checked b.values.push.self}}>
+      {{localize "WILDPATH.BUILDER.Push.Self"}}</label>
     <label>{{localize "WILDPATH.BUILDER.Push.MaxSize"}}
       <select name="wildpath.builder.push.maxSize">{{selectOptions b.choices.sizes selected=b.values.push.maxSize localize=true}}</select></label>
     {{#if b.rollIsSave}}<label class="checkbox"><input type="checkbox" name="wildpath.builder.push.onSuccess" {{checked b.values.push.onSuccess}}>

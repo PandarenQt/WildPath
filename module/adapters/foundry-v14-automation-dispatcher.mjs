@@ -517,7 +517,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             const eventTarget = String(targets[0]?.tokenId ?? "");
             // Its Emanation's centre (`around.anchor`, docs/architecture/targeting.md "Anchors"): its own creature, or the
             // event's first target ("trigger-target": Ice Knife's shard bursting on the creature it was flung at, hit or miss),
-            // that creature then in it too. One whose anchor is gone from the scene runs nothing.
+            // that creature then in it too (not with `includeAnchor: false`). One whose anchor is gone from the scene runs nothing.
             const anchoring = (around?.anchor ?? "self") !== "self";
             const anchored = anchoring ? anchorToken(String(around?.anchor), at, sceneTokens, eventTarget) : null;
             if (anchoring && !anchored)
@@ -526,9 +526,11 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             // Never a dead creature, an object now (a creature that died swallowed).
             const acted = around ? placed((around.swallowed ? swallowedBy(runner, at)
                 : around.condition ? heldBy(runner, at, around)
-                    : anchored ? [anchored, ...tokensAround(anchored, around)]
+                    : anchored ? [...((around.includeAnchor === false) ? [] : [anchored]), ...tokensAround(anchored, around)]
                         : [...((around.includeSelf && at) ? [at] : []), ...tokensAround(at, around)])
-                .filter(other => actsOn(definition, at)(other) && (!picksAround || pickable(other))))
+                .filter(other => actsOn(definition, at)(other)
+                // "Other than you", standing beside the creature it is centred on.
+                && !(anchored && (other.id === at?.id) && (definition.targeting?.notSelf === true)) && (!picksAround || pickable(other))))
                 : choosing ? [...(choice?.includeSelf ? [own] : []), ...placed(creaturesInRange(at, definition))]
                     : (choice?.from === "trigger-target") ? placed([anchorToken("trigger-target", null, sceneTokens, eventTarget)]
                         .filter((other) => Boolean(other?.actor)))

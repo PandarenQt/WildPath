@@ -3,7 +3,8 @@ import {wallsBlock} from "./foundry-v14-walls.mjs";
 /**
  * Light at a Token. Sunlight (Sunlight Sensitivity, a Vampire's Regeneration): a Token stands in sunlight when its Scene
  * is tagged as sunlit (`flags.wildpath.sunlight`, daytime outdoors), or a light tagged as sunlight reaches it. Such a
- * light is an ambient light or a Token's own light: a Daylight spell, a sunbeam through a window. And whether it stands
+ * light is an ambient light or a Token's own light: a Daylight spell, a sunbeam through a window; or its creature's
+ * (`GrantLight` with `sunlight`) while that is the light its Token sheds. And whether it stands
  * in light, darkness or magical Darkness (`lightAt`: what can see it). On the viewed Scene Foundry's own light sources
  * decide (walls and elevation included); elsewhere a light's radius does.
  */
@@ -19,6 +20,7 @@ interface SunlitDocument extends Placement {
   config?: LightConfig; light?: LightConfig;
   _source?: Placement; getCenterPoint?(data: Placement): {x: number; y: number};
   object?: {lightSource?: LightSourceLike; light?: LightSourceLike} | null;
+  actor?: {system?: {light?: (LightConfig & {sunlight?: boolean}) | null} | null} | null;
 }
 interface SceneLike {
   flags?: {wildpath?: {sunlight?: boolean}}; tokenVision?: boolean; environment?: {globalLight?: {enabled?: boolean; bright?: boolean}};
@@ -27,7 +29,12 @@ interface SceneLike {
 }
 interface TokenLike extends SunlitDocument {parent?: SceneLike | null}
 
-const tagged = (document: SunlitDocument) => document.flags?.wildpath?.sunlight === true;
+const tagged = (document: SunlitDocument) => {
+  if ( document.flags?.wildpath?.sunlight === true ) return true;
+  const own = document.actor?.system?.light;
+  // Its Token's own wider light stands in place of its creature's (applyLightToToken).
+  return (own?.sunlight === true) && ((Number(document.light?.dim) || 0) <= Number(own.dim));
+};
 
 /**
  * Where a placed document stands, for what is there (its light, its environment): a Token's center by Foundry's own
