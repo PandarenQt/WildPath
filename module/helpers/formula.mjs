@@ -111,6 +111,9 @@ export function parseFormula(text, { dice = true, abilities = null, variables = 
                 const counted = peek();
                 if ((counted?.kind !== "dice") || !/^d/i.test(counted.text))
                     return inner;
+                // A rolled number of dice is no count the evaluator can work out.
+                if (JSON.stringify(inner).includes('"dice"'))
+                    throw new FormulaFailure("Unexpected", { token: counted.text }, counted.at);
                 return { ...factor(), number: inner };
             }
             if (token.kind !== "word")
@@ -254,10 +257,11 @@ function format(expression, parent) {
     switch (e.type) {
         case "constant": return String(e.value);
         case "dice": {
-            const count = e.number ?? 1;
-            if (e.faces && (typeof e.faces === "object"))
+            const count = e.number ?? e.count ?? 1;
+            const faces = e.faces ?? e.sides;
+            if (typeof faces === "object")
                 throw new Error("not a formula");
-            const dice = `${(typeof count === "object") ? `(${format(count, 0)})` : count}d${e.faces}${rerollText(e.reroll)}`;
+            const dice = `${(typeof count === "object") ? `(${format(count, 0)})` : count}d${faces}${rerollText(e.reroll)}`;
             if (e.bonus && (typeof e.bonus === "object"))
                 return wrap(`${dice} + ${format(e.bonus, 2)}`, 1);
             return Number(e.bonus) ? wrap(`${dice} ${Number(e.bonus) < 0 ? "-" : "+"} ${Math.abs(Number(e.bonus))}`, 1) : dice;

@@ -124,6 +124,11 @@ export function selectTableRows(expression, context={}) {
   for ( const key of ["value", "numerator", "denominator", "bonus"] ) {
     if ( next[key] && (typeof next[key] === "object") ) next[key] = selectTableRows(next[key], context);
   }
+  // A die's bonus is a number wherever it is rolled.
+  if ( (next.type === "dice") && next.bonus && (typeof next.bonus === "object") ) {
+    const bonus = evaluateValueExpression(next.bonus, context);
+    if ( bonus.ok ) next.bonus = bonus.value;
+  }
   return next;
 }
 

@@ -53,7 +53,8 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
   - effect rows: a condition with levels, or a custom effect with a name and duration; "only on a failed save".
 - **Formulas** use a small safe grammar, never eval (`module/helpers/formula.mts`):
   - numbers, `NdM`, `+ - * /` and parentheses;
-  - A number of dice worked out: `(level / 2)d6`.
+  - a number of dice worked out: `(level / 2)d6`, wherever dice are rolled (0 rolls none). The number itself has no dice in it, and a
+    test offer or a bonus to a roll takes a plain number of dice only.
   - `prof`, `level`, `level(class)`, `mod(ability)`, `spellmod`, `resource(id)`, `resourcemax(id)`, `floor()` and
     `ceil()`;
   - (2026-12-24) `score(ability)`, and `table(level(monk), 1: 1d6, 5: 1d8, else: 1)`: the row with the highest number at

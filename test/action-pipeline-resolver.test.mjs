@@ -2634,3 +2634,20 @@ test("whenHealed reads only the Action's own healing: a caster's Blessed Healer 
   assert.deepEqual(unshared.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.target?.target?.tokenId),
     ["token-ally"], "the caster, given none, keeps its condition despite the reward");
 });
+
+test("a worked-out number of dice: a critical hit doubles it, none stays none, and dice keep their worked-out bonus", () => {
+  const strike = (might, die) => {
+    const lit = {type: "dice", number: {type: "ability-modifier", ability: "might"}, faces: 6, bonus: {type: "ability-modifier", ability: "might"}};
+    const definition = {schemaVersion: 1, id: "action:swing", label: "Swing", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+      attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+      damage: [{id: "swing", expression: {type: "add", terms: [lit, {type: "dice", number: 1, faces: 4}]}, damageType: "fire"}]};
+    const start = planStagedActionResolution({id: "resolution:swing", actorSystem: {...actorSystem(1), abilities: {might: {value: 10 + (might * 2), mod: might}}},
+      action: definitionAction(definition), source: {actorId: "actor-source"}, attack: {},
+      targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 10}}}), actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}});
+    const request = start.state.pendingRequests[0];
+    const next = resumeStagedActionResolution({state: start.state, response: {resolutionId: start.state.id, requestId: request.id,
+      type: RESOLUTION_REQUEST_TYPES.ROLL, value: {total: die, die}}});
+    return rollFormulaForRequest(next.state.pendingRequests[0].payload.rollRequest).formula;
+  };
+  assert.deepEqual([strike(2, 15), strike(2, 20), strike(0, 20)], ["2d6 + 1d4 + 2", "4d6 + 2d4 + 2", "2d4"]);
+});

@@ -98,7 +98,7 @@ import {createActorResourceMutationPlan, resolveActorResourcePayment, withResour
 import {ACTOR_RESOURCE_TO_ECONOMY_ID} from "../helpers/action-economy.mjs";
 import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
 import {createActorHealingMutationPlan, dropsToZero, keptUp} from "./durability-resolver.mjs";
-import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
+import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
 import {TARGET_RESOLVER_CODES, resolveActionTargets} from "./target-resolver.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
@@ -3746,10 +3746,12 @@ function withResolutionIds(effects, state) {
  */
 function effectDurations(state, input, drawn, missing, unread) {
   const work = (duration, request) => {
-    const value = duration?.value;
-    if ( !value || (typeof value !== "object") ) return duration;
+    if ( !duration?.value || (typeof duration.value !== "object") ) return duration;
+    const context = {actorSystem: input.actorSystem ?? null, castLevel: castLevelOf(state)};
+    const value = selectTableRows(duration.value, context);
     const key = `duration:${request.id}`;
-    if ( value.type === "dice" ) {
+    // No dice, or a number of them its user can't work out, is no duration (unread, below).
+    if ( (value.type === "dice") && (Number(value.number ?? value.count ?? 1) > 0) ) {
       if ( !(key in drawn) ) {
         if ( !missing.some(entry => entry.key === key) ) missing.push({key, target: null, formula: formatFormula(value),
           label: request.conditionDefinitions?.[request.conditionId]?.name ?? request.id});
@@ -3759,7 +3761,7 @@ function effectDurations(state, input, drawn, missing, unread) {
       if ( !(total > 0) ) unread.push(request.id);
       return {...duration, value: total};
     }
-    const worked = evaluateValueExpression(value, {actorSystem: input.actorSystem ?? null, castLevel: castLevelOf(state)});
+    const worked = evaluateValueExpression(value, context);
     if ( !(worked.ok && (worked.value > 0)) ) unread.push(request.id);
     return {...duration, value: worked.ok ? worked.value : 0};
   };
@@ -4979,7 +4981,7 @@ function withDoubledDice(expression) {
   if ( !expression || (typeof expression !== "object") ) return expression;
   if ( Array.isArray(expression) ) return expression.map(withDoubledDice);
   const doubled = Object.fromEntries(Object.entries(expression).map(([key, value]) => [key, withDoubledDice(value)]));
-  return expression.type === "dice" ? {...doubled, number: (Number(expression.number) || 1) * 2} : doubled;
+  return expression.type === "dice" ? {...doubled, number: Number(expression.number ?? expression.count ?? 1) * 2} : doubled;
 }
 
 /** A ValueExpression with `extra` more dice in its first dice term (a Critical Hit's extra die: Piercer). */
@@ -4991,7 +4993,7 @@ function withMoreDice(expression, extra) {
     if ( node.type === "dice" ) {
       const added = left;
       left = 0;
-      return {...node, number: (Number(node.number) || 1) + added};
+      return {...node, number: Number(node.number ?? node.count ?? 1) + added};
     }
     return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, walk(value)]));
   };

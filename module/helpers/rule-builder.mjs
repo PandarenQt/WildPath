@@ -745,7 +745,8 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
             else if (adds && changed("offerAmount") && !model.offerAmountReadOnly) {
                 const expression = formula("offerAmount", true);
                 const dice = expression?.type === "dice";
-                if (expression && !dice && JSON.stringify(expression).includes('"dice"')) {
+                // The offer rolls a fixed number of dice (rule-elements.mjs), never a worked-out one.
+                if (expression && (dice ? (typeof expression.number !== "number") : JSON.stringify(expression).includes('"dice"'))) {
                     errors.push({ field: `${field}.${index}.offerAmount`, key: "DiceOnly", data: {} });
                 }
                 else if (expression) {

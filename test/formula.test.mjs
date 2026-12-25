@@ -48,9 +48,11 @@ test("a worked-out number of dice reads and writes; other parts that are no numb
   }
   assert.equal(parseFormula("(level)d6", {dice: false}).key, "DiceNotAllowed");
   assert.equal(parseFormula("(level)2d6").ok, false);
+  assert.equal(parseFormula("(1d4)d6").ok, false, "a rolled number of dice is never worked out");
   assert.equal(formatFormula({type: "dice", number: {type: "context", path: "castLevel"}, faces: 6}), null, "a count outside the grammar");
   assert.equal(formatFormula({type: "dice", number: 1, faces: {type: "character-level"}}), null);
   assert.equal(formatFormula({type: "dice", number: 1, faces: 6, bonus: {type: "proficiency-bonus"}}), "1d6 + prof");
+  assert.equal(formatFormula({type: "dice", count: 2, sides: 6}), "2d6", "the other names the evaluator reads");
 });
 
 test("every pack damage and healing expression formats and parses back unchanged", () => {
