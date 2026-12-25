@@ -260,6 +260,12 @@ test("the check tells what does nothing, what is there twice and what is still b
   spending.items[1].system.ruleElements = [{schemaVersion: 1, id: "uses", type: "GrantResource", data: {resourceId: "humming-lamp", maximum: 1}}];
   assert.match(checkEntry(paid, spending, {actions: {"@{name} (Shake)": {definition: {costs: {allOf: []}}}}}, known).checks.join("\n"), /nothing spends its converted pool/);
 
+  const [kept, holding] = lamp();
+  holding.items[1].system.definition.costs.allOf.push({capability: "humming-lamp", amount: 1});
+  holding.items[1].system.ruleElements = [{schemaVersion: 1, id: "uses", type: "GrantResource", data: {resourceId: "humming-lamp", maximum: 1}}];
+  assert.doesNotMatch(checkEntry(kept, holding, {actions: {"@{name} (Shake)": {definition: {costs: {allOf: []}}}},
+    ruleElements: [{type: "Trigger", data: {event: "health.zero", zeroHp: {hitPoints: 1, pool: "humming-lamp"}}}]}, known).checks.join("\n"), /converted pool/);
+
   // Shapes the engine takes and does nothing with; beside each, the one that works.
   const rule = (type, data, predicate) => ({ruleElements: [{type, data, ...(predicate ? {predicate} : {})}]});
   const reaction = (event, data) => rule("Trigger", {kind: "reaction", event, action: {range: {type: "self"}, targeting: {type: "self"}, healing: [{expression: dice(1, 4)}]}, ...data});
@@ -304,7 +310,7 @@ test("the check tells what does nothing, what is there twice and what is still b
     [rule("Modifier", {domains: ["damage"], value: 1}, {tagsAny: ["weapon"]}), /no attack has these tags/, rule("Modifier", {domains: ["damage.weapon"], value: 1}, {tagsAny: ["melee"]})],
     [automatic({match: {sourceTokenId: "{self}"}}), /does not know \{self\}/, automatic({})],
     [automatic({match: {phase: "interrupt"}}), /no phase/, automatic({match: {phase: "after"}})],
-    [mending("keepEffect"), /healing it names/, mending("scaleHealing")],
+    [mending("scale-heal"), /another type is ignored/, mending("keepEffect")],
     [bound({save: {ability: "wits", dc: {value: "{{charges}}"}}}), /here its \{\{/, bound({})],
     [spend(), /poolLeft/, spend(null, 0)],
     [reduce({phase: "before", tagsAny: ["damage:fire"]}), /whole hit/, reduce({phase: "before", tagsAny: ["damage:fire"], notTagsAny: others})],
@@ -359,6 +365,15 @@ test("the check tells what does nothing, what is there twice and what is still b
   const bitten = id => ({id, type: "effect", name: id, slug: `@{item}-${id}`, ruleElements: [{type: "Trigger", data: {event: "turn.started", action: {damage: [{expression: dice(1, 4), damageType: "acid"}]}}}]});
   assert.equal(checks(use({range: {type: "self"}, targeting: {type: "self"}, effects: [bitten("one"), bitten("two")],
     configuration: [{id: "which", type: "option", label: "Which", required: true, options: ["one", "two"].map(id => ({id, label: id, value: id})), effects: [{type: "keepEffect", effectIds: ["one", "two"], keep: {one: ["one"], two: ["two"]}}]}]})), "");
+  // Nor what never comes together: options of two Actions, and Triggers that answer different events or tags.
+  const shock = [{expression: dice(2, 6), damageType: "lightning"}], option = name => ({name, ...optioned([{type: "add-damage", damage: shock}]).add[0], ...{name}});
+  const plain = {name: "Plain", definition: {...ward, save: undefined, damage: shock}};
+  assert.doesNotMatch(checks({add: [option("One"), option("Two")]}), /twice: damage/);
+  assert.match(checks({add: [option("One"), plain]}), /twice: damage/);
+  const shocks = (event, tag, phase) => ({type: "Trigger", data: {event, ...(tag ? {match: {tagsAll: [tag]}} : {}), ...(phase ? {kind: "reaction"} : {}), action: {targeting: {type: "single"}, damage: shock}}});
+  assert.doesNotMatch(checks({ruleElements: [shocks("damage.taken"), shocks("turn.started")]}), /twice/);
+  assert.doesNotMatch(checks({ruleElements: [shocks("action.completed", "spell"), shocks("action.completed", "weapon")]}), /twice/);
+  assert.match(checks({ruleElements: [shocks("turn.started"), shocks("turn.started")]}), /twice/);
   // What an effect remembers of the damage (`amount`) is no damage; a condition only on whom the Action damaged is read.
   const drained = name => ({name, definition: {...ward, damage: [{expression: dice(name.length, 4), damageType: "acid", saveOutcomePolicy: "failure"}], effects: [{type: "effect", name, slug: `@{item}-${name.toLowerCase()}`, ruleElements: [], amount: {damage: ["acid"]}, whenDamaged: true}]}});
   assert.equal(checks({add: [drained("Sip"), drained("Gulp")]}), "");
@@ -395,8 +410,17 @@ test("the check knows the damage, test, area and economy building blocks, and te
     configuration: [{id: "feet", type: "select-one", label: "Feet", required: true, options: values.map(value => ({id: value, label: value, value})), effects: [{type: "bindChoice"}]}]});
   const spark = {type: "effect", name: "Spark", slug: "@{item}-spark", statuses: ["sparked"], ruleElements: [], metadata: {tags: ["spark"]}, duration: {value: 60, units: "seconds"}};
   const marked = ends => both(use({effects: [spark, {type: "effect", name: "Spent", slug: "@{item}-spent", ruleElements: [], duration: {value: 3600, units: "seconds"}}]}), {add: [{name: "Stop", definition: {...self, ends}}]});
+  const helper = {actorRef: "helper"};
   const situational = (type, data) => rule(type, {domains: ["check"], onlyWhen: "winding a clock", ...data});
   for ( const [wrong, pattern, right] of [
+    // What the engine reads though no SRD rule has it.
+    [rule("Modifier", {domains: ["check"], value: 1}, {tagsAny: ["stealthy"]}), /nothing is tagged "stealthy"/, rule("Modifier", {domains: ["check"], value: 1}, {tagsAny: ["stealth"]})],
+    [rule("Forbid", {actions: {tagsAny: ["rests:longRest"]}}), /nothing is tagged "rests:longRest"/, rule("Forbid", {actions: {tagsAny: ["rest:longRest"]}})],
+    [rule("RollMode", {domains: ["save"], mode: "advantage"}, is("actorSystem.abilities.wits.saveProficiency", true)), /reads the fact/, rule("RollMode", {domains: ["save"], mode: "advantage"}, is("actorSystem.abilities.wits.saveProficient", true))],
+    [rule("ExtraDamage", {ids: "burn", domains: ["damage"], expression: dice(1, 4)}), /"ExtraDamage ids"/, rule("ExtraDamage", {id: "burn", domains: ["damage"], expression: dice(1, 4)})],
+    [auto("turn.started", null, {actionIds: "use"}), /"Trigger actionIds"/, auto("turn.started", null, {actionId: "use"})],
+    [react("attack.hit", null, {action: {...self, rider: {teleportNext: true}}}), /rider\.teleportNext"/, react("attack.hit", null, {action: {...self, rider: {teleportNextTo: true}}})],
+    [use({summon: {...helper, endsWithSummoned: true}}), /summon\.endsWithSummoned"/, use({summon: {...helper, endsWithSummoner: true}})],
     [react("attack.hit", least("event.data.dice.same", 2)), /does not tell this fact/, react("damage.applied", least("event.data.dice.same", 2))],
     [auto("damage.taken", least("event.data.damageByType.sonic", 5)), /"sonic" is no damage type/, auto("damage.taken", least("event.data.damageByType.fire", 5))],
     [react("damage.applied", null, reads), /not always known/, react("damage.applied", least("event.data.dice.highest", 1), reads)],

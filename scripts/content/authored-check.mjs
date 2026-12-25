@@ -41,7 +41,7 @@ const ALSO_READ_AT = {
   Modifier: "onlyWhen",
   RollMode: "onlyWhen",
   RollOutcome: "force damageTypes threshold widen count dice once onlyWhen",
-  ExtraDamage: "natural minimum subtract damageTypes metadata",
+  ExtraDamage: "id natural minimum subtract damageTypes metadata",
   DamageDieMinimum: "minimum damageTypes",
   DamageReduction: "amount damageTypes tags attackOnly from notFrom",
   DamageAbsorption: "amount damageTypes tags attackOnly pool",
@@ -55,13 +55,13 @@ const ALSO_READ_AT = {
   Forbid: "reason",
   SummonRules: "rules",
   AvoidOpportunityAttacks: "feet",
-  Trigger: "ownTurn actsFor once whileFeature whileStatus asOpportunity around.anchor around.includeAnchor around.includeSelf",
+  Trigger: "actionId ownTurn actsFor once whileFeature whileStatus asOpportunity around.anchor around.includeAnchor around.includeSelf",
   Action: "longUse longUse.value longUse.units replacesAttack sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression "
     + "uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression ends.ownAreas ends.summonedBy ends.control "
     + "deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
-    + "summon.endsWhen summon.endsWhen.when summon.endsWhen.feet "
+    + "summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet "
     + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
-  "Action:rider": "healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all",
+  "Action:rider": "teleportNextTo healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all",
   "Action:effects": "toggle maxSize amount.temporaryHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
   AttunementRequirement: "label classes species spellcaster ability score requires",
   "Action:area.persistence": "replacesEarlier endsBeyond includesSpace budget.damage budget.springs budget.leaves",
@@ -94,13 +94,15 @@ const ALSO_DOMAINS = {
 const ALSO_EVENTS = new Set(["creature.dropped", "summon.ended", "test.resolved", "deathSave.resolved", "action.cast", "effect.applied", "movement.transition-proposed"]);
 const ALSO_TAGS = anyOf([
   "(spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):*",
+  // A check's own ability and skill, and a rest's kind.
+  either(Object.keys(WILDPATH.SKILLS)), "rest:<word>",
   "cast", "slot", "heals", "countered", "metamagic", "death-save", "healing:temporary", ABILITY,
   "hit", "critical", "melee", "ranged", "weapon", "unarmed", "thrown", "opportunity"
 ]);
 const ALSO_FACTS = anyOf([
   // Its creature, and what is around it.
   "bloodied", "damaged", "largerBy", "firstTurn", "round", "startedThisTurn.*", "environment.*", `speeds.${SPEED}`, "enemiesWithin.([5-9]|[1-5][05]|60)", "disadvantage.id", "choices.<id>.metadata.castingLevel",
-  "actor(System|.system).details.(level|type|subtype|threat)", `actor(System|.system).abilities.${ABILITY}.value`, "actor(System|.system).resources.health.(value|max|temp)",
+  "actor(System|.system).details.(level|type|subtype|threat)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.
   "attack.(ownTurn|targetHostile|targetFriendly|targetImmune.<id>|targetPlace.(light|inSunlight|inBrightLight|environment.*))", "immune.<id>", "place.(light|inSunlight|inBrightLight|environment.*)",
@@ -135,7 +137,7 @@ export function wordsOf(items) {
     say("spent", [data.domains ?? data.domain ?? []].flat().map(domain => /^pools\.(.+)\.max$/.exec(domain)?.[1]));
     // A pool's grant is not a use of it.
     if ( type === "GrantResource" ) { say("pool", data.resourceId); delete data.resourceId; }
-    if ( type === "Trigger" ) { say("event", data.event); say("kind", data.kind); }
+    if ( type === "Trigger" ) { say("event", data.event); say("kind", data.kind); say("spent", data.zeroHp?.pool ?? data.zeroHp?.dc?.usesPool); }
     if ( type === "ResourceCap" ) say("spent", data.resources ?? []);
     if ( ["TestOffer", "DamageAbsorption", "Modifier"].includes(type) ) say("spent", data.pool);
     if ( data.ability ) say("ability", data.ability);
@@ -215,7 +217,7 @@ export function knownWords() {
 /**
  * Each save and damage an item's Actions and Triggers deal, and each rule it gives, as text, to tell what it has twice: the
  * Action or rule it is in (`owner`: the parts of one, its options and its area, were written as one), and what must hold for
- * it (`when`: `requires`, a Trigger's condition).
+ * it (`when`: `requires`, a Trigger's event and condition, being chosen as an option).
  */
 function automationOf(items) {
   const found = [];
@@ -225,14 +227,15 @@ function automationOf(items) {
   const visit = (value, when="") => {
     if ( Array.isArray(value) ) return value.forEach(entry => visit(entry, when));
     if ( !isObject(value) ) return;
-    const asked = [value.requires, ...((value.type === "Trigger") ? [value.data?.triggerPredicate, value.data?.eventPredicate, value.data?.predicate] : [])]
+    const asked = [value.requires, ...((value.type === "Trigger") ? [value.data?.event, value.data?.match, value.data?.triggerPredicate, value.data?.eventPredicate, value.data?.predicate] : [])]
       // Attunement, which the layer adds, tells no two apart.
       .filter(predicate => predicate && (predicate.not?.equals?.path !== "owner.system.attunement"));
     if ( asked.length ) when += JSON.stringify(asked);
     if ( value.save?.ability ) add("a save", [value.save.ability, value.save.dc?.value ?? value.save.dc?.valueExpression, parts(value.damage), (value.effects ?? []).map(effect => effect.conditionId ?? (effect.ruleElements ?? []).map(textOfRule)), value.push, value.ends], when);
     // An effect's `amount.damage` lists damage types.
     else if ( isObject(value.damage?.[0]) && !value.attack ) add("damage", parts(value.damage), when);
-    Object.values(value).forEach(entry => visit(entry, when));
+    // What a choice brings is had when it is chosen: no two Actions' are chosen together.
+    for ( const [key, entry] of Object.entries(value) ) visit(entry, (key === "configuration") ? `${when}chosen in ${items.indexOf(owner)} ${owner.id ?? ""}` : when);
   };
   const seen = new Set(), worn = new Set(), textOfRule = rule => JSON.stringify([{...rule.data, label: null}, rule.predicate ?? null]);
   for ( const item of items ) {

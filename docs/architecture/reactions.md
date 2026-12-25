@@ -817,7 +817,10 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
       reactor that was the Action's target never rolls another's save or spends its Legendary Resistance. shortcut: no
       cover chip on its card and no test offers on it (Heroic Inspiration, Portent, a roll-mode offer), whose payers the
       child's commit does not hold; a movement reaction's save (`foundryMovementReactionServices`) is still not
-      prepared; upgrade each when a reaction needs it.
+      prepared; upgrade each when a reaction needs it. Its save is prepared again once its own options are answered
+      (`configuredSave`, 2026-12-25: action-configuration.md, "Choices Opened by an Answer").
+    - **What a reaction starts (2026-12-25).** An Action it draws (`useAction`) or its `action.completed` Triggers start
+      carries its `ancestry`, so an effect they give is spared by `endsWhen: "damaged"` from the damage being answered.
     - **A reaction child's Concentration checks (wave F, 2026-11-28).** A reaction's damage (an Opportunity Attack,
       Hellish Rebuke, a Riposte) makes a concentrating creature's Concentration check as an Action's does:
       `reactionChildState` builds the child's `concentration` input with the runtime's `foundryConcentrationContext`
