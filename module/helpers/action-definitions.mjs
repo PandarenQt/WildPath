@@ -251,6 +251,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     ...(raw.requires ? {requires: clonePlain(raw.requires)} : {}),
     // How long using it takes when that is a minute or more (`{value, units}`, LONG_USE_UNITS): refused in a started combat.
     ...(raw.longUse ? {longUse: normalizePlainComponent(raw.longUse)} : {}),
+    // Not an attack, but it takes the place of one of its Attack action's (withExtraAttacks pays it as one).
+    ...(raw.replacesAttack ? {replacesAttack: raw.replacesAttack} : {}),
     // A reaction's changes to the Action it answers (reactions.md): {forgoDice, damage, healing, forgoRollMode, addRollMode, tags, push}.
     ...(raw.rider ? {rider: normalizePlainComponent(raw.rider)} : {}),
     // Its own damage, moved to a creature within `range` of its target (Superior Hunter's Prey): {range}.
@@ -314,6 +316,9 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   const {longUse} = definition;
   if ( longUse && (!Number.isInteger(longUse.value) || (longUse.value < 1) || !LONG_USE_UNITS.includes(longUse.units)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "longUse", `A long use is a whole number of ${LONG_USE_UNITS.join(", ")}.`));
+  }
+  if ( definition.replacesAttack && !((definition.replacesAttack === true) && costsOneAction(definition.costs)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_COST, "replacesAttack", "replacesAttack is true, on an Action that costs one Action (costs.allOf)."));
   }
   validateSummon(definition.summon, errors);
   validateEnchant(definition.enchant, errors);
@@ -422,7 +427,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   validateDamage(definition.damage, errors);
   validateHealing(definition.healing, errors);
   if ( definition.rider?.healing != null ) validateRiderHealing(definition.rider.healing, errors);
-  validateEffects(definition.effects, errors, options);
+  validateEffects(withBoundNumbers(definition).effects, errors, options);
   validateRuleElements(definition.ruleElements, errors);
 
   return {
@@ -536,7 +541,8 @@ function withToggledOff(raw, item) {
 
 /**
  * 2024 Extra Attack: while the Item's creature has an `ExtraAttack` pool, each of its weapon attacks that costs the
- * Action may instead be paid from that pool, and paying with the Action fills the pool. The stored definition is
+ * Action may instead be paid from that pool, and paying with the Action fills the pool. An Action that replaces one of
+ * those attacks (`replacesAttack`: "you can replace one attack with ...") is paid the same way. The stored definition is
  * untouched; this is what the creature can pay now.
  */
 /**
@@ -846,16 +852,23 @@ export function withGrantedCastingAbility(raw, item) {
   return raw.attack?.statistic === "spell" ? {...pinned, attack: {...pinned.attack, ability}} : pinned;
 }
 
-function withExtraAttacks(raw, item) {
+/** Whether its one way to pay takes one Action (beside whatever else: a charge). */
+const costsOneAction = costs => !costs?.anyOf && normalizeArray(costs?.allOf).some(cost => (cost?.capability === "action") && ((cost.amount ?? 1) === 1));
+
+function withExtraAttacks(stored, item) {
   const actor = item?.actor ?? null;
+  // Read once, here: a cost changed later (a use of it by another Action, free) is no longer an attack's to replace.
+  const replaces = (stored?.replacesAttack === true) && costsOneAction(stored.costs);
+  const {replacesAttack: _read, ...rest} = replaces ? stored : {};
+  const raw = replaces ? rest : stored;
   const allOf = raw?.costs?.allOf;
-  if ( (raw?.attack?.statistic !== "weapon") || !Array.isArray(allOf) || raw.costs.anyOf
+  if ( ((raw?.attack?.statistic !== "weapon") && !replaces) || !Array.isArray(allOf) || raw.costs.anyOf
     || !allOf.some(cost => cost?.capability === "action") || (typeof actor?.getExtraAttacks !== "function") ) return raw;
   const resourceId = actor.getExtraAttacks()[0];
   const pool = (actor.system?.pools ?? []).find(entry => entry.id === resourceId);
   if ( !pool ) return raw;
-  const rest = allOf.filter(cost => cost?.capability !== "action");
-  return {...raw, costs: {anyOf: [[{capability: resourceId, amount: 1}, ...rest], allOf]},
+  const others = allOf.filter(cost => cost?.capability !== "action");
+  return {...raw, costs: {anyOf: [[{capability: resourceId, amount: 1}, ...others], allOf]},
     restores: [...(raw.restores ?? []), {resourceId, amount: Math.max(Number(pool.max) || 0, 1)}]};
 }
 
@@ -1869,6 +1882,33 @@ function validatePredicateCandidates(definition, errors) {
 function boundTokens(definition) {
   return new Map((definition.configuration ?? []).flatMap(choice => normalizeArray(choice?.effects)
     .filter(effect => ["bindChoice", "bind-choice"].includes(effect?.type)).map(effect => [effect.token ?? choice.id, choice])));
+}
+
+/** The number a choice's pick may bind, for checking what holds its token; null when a pick need not be a number. */
+function sampleNumber(choice) {
+  if ( choice?.type === "number" ) return Number(choice.min ?? choice.default ?? 1) || 1;
+  if ( choice?.type === "resource" ) return 1;
+  if ( !["select-one", "option"].includes(choice?.type) || choice.optionsFrom || !choice.options?.length ) return null;
+  const values = choice.options.map(option => option?.metadata?.castingLevel ?? option?.value ?? option?.id ?? option);
+  return values.every(value => (String(value).trim() !== "") && Number.isFinite(Number(value))) ? Number(values[0]) : null;
+}
+
+/** Whether every pick of `choice` is a number, so its lone token may stand where a number does (bindChoice). */
+export const picksNumber = choice => sampleNumber(choice) != null;
+
+/**
+ * `definition` as its rules are checked before its choices are made: in every `ruleElements` list (an effect's, deep: a
+ * nested Trigger's Action too), a lone `"{{token}}"` one of its own number choices binds is a number that choice gives.
+ * A choice of words binds none, so a word where a number belongs is still refused.
+ */
+export function withBoundNumbers(definition) {
+  const samples = new Map([...boundTokens({configuration: normalizeArray(definition?.configuration)})]
+    .map(([token, choice]) => [`{{${token}}}`, sampleNumber(choice)]).filter(([, sample]) => sample != null));
+  if ( !samples.size ) return definition;
+  const fill = (value, inRules) => Array.isArray(value) ? value.map(entry => fill(entry, inRules))
+    : isPlainObject(value) ? Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, fill(entry, inRules || (key === "ruleElements"))]))
+      : ((inRules && samples.has(value)) ? samples.get(value) : value);
+  return fill(definition, false);
 }
 
 function validatePredicate(predicate, path, errors, bound=null) {

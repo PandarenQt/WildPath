@@ -145,7 +145,9 @@ alone (Heal: "increases by 10 for each spell slot level above 6", 70 becomes 90 
 constant folds into the component's constant; anything else gains an added constant term. The Action Builder
 shows a scale with `bonus` read-only (a gap). Like `replaceDamageType`, it reaches every place the Action's damage lives
 (`configuredComponents`): its own, a lasting area's triggers, `gmPrompt`, `repeatDamage` and, since wave E B26, the damage
-it adds to an Action it uses (`uses[].with.damage`).
+it adds to an Action it uses (`uses[].with.damage`), and since lane "economy" the damage a reaction adds to the Action it
+answers (`rider.damage`). `componentIds` names a rider's component by its `id`; without `componentIds` (or `tags`) every
+component is reached, the rider's too.
 
 Example:
 
@@ -515,6 +517,16 @@ cast offers levels 1 to 3. An option without a numeric value is always offered.
   (`["{{creature-types}}", "dragon"]` becomes `["fiend", "undead", "dragon"]`: a ward against the chosen creature
   types; a homebrew aura harming only the chosen types), so the stored list stays a list of strings. A token inside a
   longer string takes the value's text.
+  **As a number in an effect's rules** (lane "economy"): a lone `"{{id}}"` anywhere in an effect's `ruleElements`, as a
+  plain number, a `{type: "constant"}`, a dice count or a predicate's `atLeast`/`atMost` value, a nested Trigger's Action
+  included, is checked as a number when its choice always picks one: a `number` choice, a slot or charges choice
+  (`resource`), or a `select-one` whose every option's `value` (else `id`) is a number and that has no `optionsFrom`.
+  One option's value is stored as text; alone in a rule it is bound as a number (text inside `equals` and `oneOf`). A
+  choice of words stays refused where a number stands. Once bound, each such rule is checked again, and one the number
+  broke (a slot with no level to give) refuses the use, naming the choice and the effect. Example, a glow whose size is
+  chosen: `configuration: [{id: "glow", type: "select-one", required: true, options: [{id: "20", label: "20 feet",
+  value: "20"}, {id: "40", label: "40 feet", value: "40"}], effects: [{type: "bindChoice"}]}]` with the effect's rule
+  `{type: "GrantLight", data: {bright: "{{glow}}", dim: "{{glow}}"}}`.
 - **`optionsFrom: {type: "spells", slotChoice?, actions?}`** (wave D A10) on a `select-one` choice lists its creature's
   own spells whenever the Action is read (`withOwnSpells`), by Item id, so a forged id is refused as the weapons choice
   refuses one. A spell is listed when it is an active Action Item tagged `spell`, not unprepared (`isUnprepared`), not

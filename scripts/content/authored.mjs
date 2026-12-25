@@ -1,7 +1,7 @@
 import {createHash} from "node:crypto";
 import {existsSync, readdirSync, readFileSync} from "node:fs";
 import {join} from "node:path";
-import {validateActionDefinition, validateCarriedArea} from "../../module/helpers/action-definitions.mjs";
+import {validateActionDefinition, validateCarriedArea, withBoundNumbers} from "../../module/helpers/action-definitions.mjs";
 import {realGapNotes} from "../../module/helpers/conversion-notes.mjs";
 import {ruleIssues} from "../../module/helpers/rule-builder.mjs";
 import {evaluateRuleElement, normalizeRuleElementType, RULE_ELEMENT_CODES} from "../../module/helpers/rule-elements.mjs";
@@ -102,7 +102,7 @@ export function problemsOf(items) {
     // The engine takes a save with no DC, and nobody can fail or make it.
     const dc = value?.save?.dc;
     if ( value?.save && ![dc?.value, dc?.valueExpression, dc?.fromSource].some(Boolean) ) problems.push(`${at}.save.dc: a save needs its DC`);
-    if ( result.ok || result.definition ) nested(value, at);
+    if ( result.ok || result.definition ) nested(withBoundNumbers(value), at);
   };
   const rules = (list, at) => list.forEach((rule, index) => {
     const own = `${at}[${rule?.id ?? index}]`;

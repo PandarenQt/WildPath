@@ -1665,6 +1665,12 @@ double its maximum. Live: an SRD Mage's Protective Magic went from 6 to 3.
 - Each Extra Attack feature grants one more use of the same pool, so Fighter's Two and Three Extra Attacks add up.
 - A weapon attack is any attack with `attack.statistic: "weapon"`: manufactured and natural weapons, and the common
   Unarmed Strike. Its cost on the action bar includes the pool too.
+- **`replacesAttack: true`** on an ActionDefinition that costs one Action (`costs.allOf`, no `anyOf`; anything else is
+  refused by name) makes an Action that is no attack stand in for one ("when you take the Attack action, you can replace
+  one attack with ..."): it is paid as a weapon attack is, with the Action before any attack (filling the pool, so the
+  other attacks remain), else from the pool. On a creature without Extra Attack it simply costs its Action. The Builder's
+  cost section has it as a checkbox. Limits: a monster's Multiattack pool pays only the attacks it names, and an extra
+  Action limited to `attack` tags (Haste's) does not pay for it, as it is not tagged `attack`.
 
 Live (GM): a Rogue 5 duelist with Extra Attack and a Rapier attacked the Bandit Captain three times in one turn.
 The first was paid with the Action and filled the pool (it missed). The second was paid from the pool, hit, and

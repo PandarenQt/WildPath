@@ -1257,6 +1257,10 @@
         "Label": "Takes a minute or longer",
         "Hint": "How long using it takes. It can't be used in combat. Leave empty for an ordinary Action."
       },
+      "ReplacesAttack": {
+        "Label": "Replaces one attack of the Attack action",
+        "Hint": "A creature with Extra Attack pays with one attack, not all of them. It must cost one Action."
+      },
       "Concentration": "Needs concentration",
       "Section": {
         "basics": "Basics",
