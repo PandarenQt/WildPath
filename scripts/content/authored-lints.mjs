@@ -31,8 +31,8 @@ const asksUnread = (domain, value) => { const seen = ROLL_FACTS.find(([on]) => o
 /** Statistics read with no tags of the Action: a check's Modifier knows its ability and skill, the others nothing. */
 const UNTAGGED = /^(?:check|initiative|concentration|defense|speed|resources)(?:\.|$)/;
 const OWN_TAGS = new Set([...Object.keys(WILDPATH.ABILITIES), ...Object.keys(WILDPATH.SKILLS)]);
-/** Tags no attack has where its rules are read (attackTags): some are on a reaction's event only. */
-const NOT_ATTACK_TAGS = /^(?:weapon|spell-attack|unarmed|str|dex|con|int|wis|cha|opportunity|attack|attack:.*)$/;
+/** Tags no attack has where its rules are read (attackTags): some are on a reaction's event only. An unarmed strike's own tag `unarmed` is there. */
+const NOT_ATTACK_TAGS = /^(?:weapon|spell-attack|str|dex|con|int|wis|cha|opportunity|attack|attack:.*)$/;
 /** Events an Action opens a reaction window on (REACTION_STAGE_BY_TIMING), which automatic Triggers never see. */
 export const REACTION_EVENTS = ["action.declared", "attack.hit", "attack.miss", "check.succeeded", "damage.applied", "damage.reduced", "push.applied"];
 /** Events an Action's result only records: no window opens on them, and no automatic Trigger runs. */
@@ -44,7 +44,14 @@ export const CHOICE_EFFECTS = ["addCost", "add-cost", "cost", "scaleDamage", "sc
   "add-effects", "add-to-effect", "weapon-mastery", "set-range", "set-check", "set-save", "add-tags", "scale-duration", "set-duration", "replaceDamageType", "setDamageType", "replace-damage-type", "set-damage-type", "keepEffect", "keep-effect",
   "bindChoice", "bind-choice", "decline", "remove-components", "empower-damage", "maximize-damage", "add-source-damage", "add-damage", "add-healing", "require-level"];
 
-/** A row: `rule` judges `{type, data, predicate}`, `definition` judges `(definition, by)`, `by` the Trigger's data that runs it, or null. */
+/** What an event is matched by (automation-events.mjs, eventMatches): another key is ignored. */
+const MATCH_KEYS = ["type", "phase", "actorId", "sourceActorId", "sourceTokenId", "notSourceTokenId", "targetActorId", "targetActorIdsAny", "targetActorIdsAll", "targetTokenId", "tagsAny", "tagsAll", "notTagsAny"];
+/** A rider's amounts, rolled by riderRoll: dice, a constant, or a table of them. */
+const RIDER_AMOUNTS = ["attackPenalty", "reduceDamage", "damagePenalty", "missChance"];
+/** The Action's own rows and those its choices add. */
+const rowsOf = (definition, key) => [definition, ...listed(definition.configuration).flatMap(choice => [choice, ...listed(choice?.options)]).flatMap(own => listed(own?.effects))].flatMap(own => listed(own?.[key])).filter(isObject);
+
+/** A row: `rule` judges `{type, data, predicate, onAction}` (`onAction`: it is one of an Action's own rules), `definition` judges `(definition, by)`, `by` the Trigger's data that runs it, or null. */
 export const LINTS = [
   {says: "a reaction reads only the first of data.triggerPredicate, data.eventPredicate and data.predicate: write one", rule: value => reaction(value)
     && (["triggerPredicate", "eventPredicate", "predicate"].filter(key => value.data[key] != null).length > 1)},
@@ -71,6 +78,9 @@ export const LINTS = [
     && domainsOf(data).some(domain => UNTAGGED.test(domain)) && tagsOf([predicate, data.predicate]).some(tag => !OWN_TAGS.has(tag))},
   {says: "an automatic Trigger does not know {self}: it is always its own creature's event", rule: value => automation(value) && JSON.stringify(asked(value.data)).includes("{self}")},
   {says: "an automatic Trigger's event has no phase but \"after\"", rule: value => automation(value) && !["after", undefined, null].includes(value.data.match?.phase)},
+  {says: `match reads only ${MATCH_KEYS.join(", ")}: ask for anything else in the predicate (not the target itself: not toTarget.{self}.self)`, rule: ({type, data}) => (type === "Trigger") && isObject(data.match) && Object.keys(data.match).some(key => !MATCH_KEYS.includes(key))},
+  {says: "around.affects is \"others\" or \"enemies\", and anything else acts on everyone: for allies write targeting.notHostile in the Action, or a CarriedArea that affects allies", rule: ({type, data}) => (type === "Trigger") && ![undefined, null, "others", "enemies"].includes(data.around?.affects)},
+  {says: "ignore-resistance is read among its creature's rules, never on one Action: write it in ruleElements with the predicate tagsAny hit:@{item}, or ignoreResistance on the damage row", rule: ({type, data, onAction}) => onAction && (type === "RollOutcome") && (data.outcome === "ignore-resistance")},
 
   {says: "ends.summons ends the summoned creature it targets: range special, targeting single (or targeting self: every one of its user's)", definition: ({ends, targeting}) => ends?.summons && ["none"].includes(targeting?.type ?? targeting ?? "none")},
   {says: `a choice's effects are ${CHOICE_EFFECTS.filter(type => !/[A-Z]/.test(type)).join(", ")}: another type is ignored`, definition: ({configuration}) => listed(configuration)
@@ -85,7 +95,12 @@ export const LINTS = [
   {says: "rider.reduceDamage comes before the damage is dealt: match.phase \"before\" on damage.applied", definition: ({rider}, by) => rider?.reduceDamage && by && !((by.event === "damage.applied") && (by.match?.phase === "before"))},
   {says: "rider.reduceDamage takes from the whole hit: add match.notTagsAny with every other damage:<type>, and name mixed hits in byHand", definition: ({rider}, by) => rider?.reduceDamage && by
     && [by.match, by.triggerPredicate].some(value => some(value, entry => [...listed(entry.tagsAny), ...listed(entry.tagsAll)].some(tag => /^damage:/.test(tag)))) && !some(asked(by), entry => listed(entry.notTagsAny).some(tag => /^damage:/.test(tag)))},
-  {says: "a radial area with range self can be placed anywhere: use an emanation (it moves with its user), or range ranged with normal 0 (placed on its user, and stays)", definition: ({area, range}) => (area?.shape === "radial") && (range?.type === "self") && !Number.isFinite(Number(range.distance?.value ?? undefined))}
+  {says: "a radial area with range self can be placed anywhere: use an emanation (it moves with its user), or range ranged with normal 0 (placed on its user, and stays)", definition: ({area, range}) => (area?.shape === "radial") && (range?.type === "self") && !Number.isFinite(Number(range.distance?.value ?? undefined))},
+  {says: "a damage or healing row's predicate is never read: use an ExtraDamage, a choice that keeps the row, or a second Trigger", definition: definition => ["damage", "healing", "sourceDamage"].some(key => rowsOf(definition, key).some(row => row.predicate))},
+  {says: "targeting multiple that is required takes exactly count targets: add refinementPolicy {minSelections: 1} for \"up to\"; if it must be exactly that many, say minSelections so", definition: ({targeting}) => (targeting?.type === "multiple") && (targeting.required !== false) && (targeting.count != null) && (targeting.count !== 1) && !targeting.repeatable && (targeting.refinementPolicy?.minSelections == null)},
+  {says: "targeting.notSelf on an area refuses the whole use when its user stands in it: use refinementPolicy {requiresSelection: true}, or an emanation, which leaves its user out", definition: ({targeting, area}, by) => !by && targeting?.notSelf && (targeting.type === "area") && (area?.shape !== "emanation")},
+  {says: "a reaction places no area and does not teleport its user: give its Action a tag and answer it with an action.completed Trigger and around, or give a short effect that a free Action requires", definition: (definition, by) => (by?.kind === "reaction") && (definition.area || definition.teleport)},
+  {says: "a rider's dice are dice, a constant or a table of them; anything else gives nothing: put it in bonus", definition: ({rider}) => RIDER_AMOUNTS.some(key => rider?.[key]?.dice != null && !["dice", "constant", "table"].includes(rider[key].dice.type))}
 ];
 
 /** The pools an Action spends a chosen amount of, and pays no fixed amount of besides. */
@@ -110,8 +125,8 @@ function droppedKeys(definition) {
 export function lintsOf(items) {
   const found = new Set();
   let at = "";
-  const visitRule = (value, owner) => {
-    const rule = {type: normalizeRuleElementType(value.type), data: value.data ?? {}, predicate: value.predicate}, was = at;
+  const visitRule = (value, owner, onAction=false) => {
+    const rule = {type: normalizeRuleElementType(value.type), data: value.data ?? {}, predicate: value.predicate, onAction}, was = at;
     at = `${owner}: ${value.type}${rule.data.event ? ` on ${rule.data.event}` : ""}`;
     for ( const lint of LINTS ) if ( lint.rule?.(rule) ) found.add(`${at}: ${lint.says}`);
     const {action, ...data} = rule.data;
@@ -136,7 +151,7 @@ export function lintsOf(items) {
   for ( const item of items ) {
     at = item.name;
     if ( item.system?.definition ) visitDefinition(item.system.definition, null);
-    for ( const rule of item.system?.ruleElements ?? [] ) visitRule(rule, item.name);
+    for ( const rule of item.system?.ruleElements ?? [] ) visitRule(rule, item.name, item.type === "action");
   }
   return [...found, ...unseenStatuses(items)];
 }

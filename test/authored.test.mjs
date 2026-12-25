@@ -190,6 +190,26 @@ test("an entry with anything wrong is refused whole", () => {
   refused({pools: [{maximum: 2}]}, /already/, pooled);
 });
 
+test("a rule is judged with the value a choice writes into it", () => {
+  const glow = (range, choice) => applyEntry(...lamp(), {add: [{name: "Glow", definition: {range: {type: "self"}, targeting: {type: "self"},
+    effects: [{type: "effect", name: "Glow", slug: "@{item}-glow", ruleElements: [{type: "Modifier", data: {domains: ["speed"], valueExpression: {type: "constant", value: range}}},
+      {type: "Trigger", data: {event: "turn.started", action: {range: {type: "self"}, targeting: {type: "self"}, healing: [{expression: {type: "constant", value: range}}]}}}]}],
+    configuration: [{id: "feet", type: "number", label: "Feet", required: true, min: 5, max: 30, effects: [{type: "bindChoice"}], ...choice}]}}]});
+  assert.equal(glow("{{feet}}").ok, true);
+  assert.equal(glow("{{feet}}", {type: "option", options: [{id: "far", label: "Far", value: 30}]}).ok, true);
+  assert.match(glow("{{feat}}").problems.join(), /numeric/, "no choice writes it");
+  assert.match(glow("{{feet}}", {effects: []}).problems.join(), /numeric/, "it is not written in");
+  assert.match(glow("{{feet}}", {type: "option", options: [{id: "far", label: "Far", value: "far"}]}).problems.join(), /numeric/, "a word is no number");
+});
+
+test("the options of a rolled draw only keep parts", () => {
+  const drawn = effects => applyEntry(...lamp(), {add: [{name: "Roll", definition: {range: {type: "self"}, targeting: {type: "self"}, effects: [{id: "slow", type: "condition", conditionId: "prone"}],
+    draw: {choiceId: "roll", formula: "1d2"}, configuration: [{id: "roll", type: "option", label: "Roll", required: true, effects: [{type: "keepEffect", effectIds: ["slow"], keep: {low: ["slow"], high: []}}],
+      options: [{id: "low", label: "1", range: [1, 1], ...(effects ? {effects} : {})}, {id: "high", label: "2", range: [2, 2]}]}]}}]});
+  assert.equal(drawn().ok, true);
+  assert.equal(drawn([{type: "add-tags", tags: ["low"]}]).ok, false);
+});
+
 test("authored files are read from a folder outside the repository, by id and text hash", () => {
   const folder = mkdtempSync(join(tmpdir(), "authored-"));
   try {
@@ -247,6 +267,11 @@ test("the check tells what does nothing, what is there twice and what is still b
   const chosen = type => use({...ward, damage: [{id: "orb", expression: dice(3, 8), damageType: "acid"}], configuration: [{id: "element", type: "damage-type", label: "Element", required: true,
     options: [{id: "acid", label: "Acid", value: "acid"}, {id: "cold", label: "Cold", value: "cold"}], effects: [{type, componentIds: ["orb"], damageTypeChoiceId: "element"}]}]});
   const pushes = type => use({...ward, push: {distance: 5}, configuration: [{id: "charges", type: "number", label: "Charges", min: 1, max: 3, effects: [{type}]}]});
+  const optioned = effects => use({...ward, configuration: [{id: "how", type: "option", label: "How", required: true, options: [{id: "one", label: "One", value: "one", effects}]}]});
+  const many = targeting => use({...ward, targeting: {type: "multiple", required: true, ...targeting}});
+  const burst = shape => use({range: {type: "ranged", normal: {value: 0, unit: "ft"}}, area: {shape, size: {value: 10, unit: "ft"}}, targeting: {type: "area", notSelf: true}, damage: [{expression: dice(1, 4), damageType: "fire"}]});
+  const penalty = amount => reaction("attack.hit", {action: {range: {type: "self"}, targeting: {type: "self"}, rider: {attackPenalty: {dice: amount}}}});
+  const unresisted = {type: "RollOutcome", data: {domains: ["damage"], outcome: "ignore-resistance", damageTypes: ["fire"]}};
   // A condition row's own endsWhen is kept in its metadata, in an Action and in a Trigger's alike.
   const dazed = {...ward, effects: [{type: "condition", conditionId: "prone", endsWhen: "damaged"}]};
   assert.equal(checks(use(dazed)), "");
@@ -270,11 +295,54 @@ test("the check tells what does nothing, what is there twice and what is still b
     [mending("keepEffect"), /healing it names/, mending("scaleHealing")],
     [bound({save: {ability: "wits", dc: {value: "{{charges}}"}}}), /here its \{\{/, bound({})],
     [spend(), /poolLeft/, spend(null, 0)],
-    [reduce({phase: "before", tagsAny: ["damage:fire"]}), /whole hit/, reduce({phase: "before", tagsAny: ["damage:fire"], notTagsAny: others})]
+    [reduce({phase: "before", tagsAny: ["damage:fire"]}), /whole hit/, reduce({phase: "before", tagsAny: ["damage:fire"], notTagsAny: others})],
+    [use({...ward, damage: [{expression: dice(1, 4), damageType: "fire", predicate: poisoned}]}), /row's predicate is never read/, use({...ward, damage: [{expression: dice(1, 4), damageType: "fire", ignoreResistance: true, ignoreImmunity: true}]})],
+    [optioned([{type: "add-healing", healing: [{expression: dice(1, 4), predicate: poisoned}]}]), /row's predicate is never read/, optioned([{type: "add-healing", healing: [{id: "more", expression: dice(1, 4), healingType: "temporary"}]}])],
+    [reaction("attack.hit", {match: {notTargetTokenId: "{self}"}}), /match reads only/, reaction("attack.hit", {predicate: {not: {equals: {path: "toTarget.{self}.self", value: true}}}})],
+    [reaction("attack.hit", {endsEffect: true}), /only an automatic Trigger reads/, automatic({endsEffect: true})],
+    [automatic({around: {radius: 10, affects: "allies"}}), /around\.affects/, automatic({around: {radius: 10, affects: "others", includeSelf: true}})],
+    [many({count: 3}), /exactly count targets/, many({count: 3, refinementPolicy: {minSelections: 1}})],
+    [many({count: 3}), /exactly count targets/, many({count: 3, repeatable: true})],
+    [burst("radial"), /when its user stands in it/, burst("emanation")],
+    [reaction("attack.hit", {action: {range: {type: "self"}, targeting: {type: "self"}, teleport: {distance: 10}}}), /places no area/, use({range: {type: "self"}, targeting: {type: "self"}, teleport: {distance: 10}})],
+    [penalty({type: "ability-modifier", ability: "might"}), /a rider's dice are dice/, penalty(dice(1, 6))],
+    [{add: [{name: "Use", definition: ward, ruleElements: [unresisted]}]}, /never on one Action/, {ruleElements: [unresisted]}]
   ] ) {
     assert.match(checks(wrong), pattern);
     assert.equal(checks(right), "", String(pattern));
   }
+  // Words the engine reads though no SRD rule has them; beside them, one misspelt in the same place.
+  const saver = path => use({...ward, save: {...ward.save, rollModes: [{type: "RollMode", data: {domains: ["save"], mode: "advantage"}, predicate: {equals: {path, value: "undead"}}}]}});
+  const granting = tag => rule("Trigger", {event: "action.completed", match: {tagsAll: [tag]}, action: {range: {type: "self"}, targeting: {type: "self"}, healing: [{expression: dice(1, 4)}]}});
+  const granted = {name: "Gift", definition: {range: {type: "self"}, targeting: {type: "self"}, effects: [{type: "effect", name: "Gift", slug: "@{item}-gift", ruleElements: [], grantedActions: [{name: "Puff", system: {definition: {tags: ["puffing"], range: {type: "self"}, targeting: {type: "self"}}}}]}]}};
+  for ( const [wrong, pattern, right] of [
+    [saver("save.savertype"), /reads the fact "save\.savertype"/, saver("save.saverType")],
+    [optioned([{type: "add-damage", damage: [{expression: dice(1, 4), damageType: "fire", ignoreResistence: true}]}]), /"Action damage\.ignoreResistence"/, optioned([{type: "add-damage", damage: [{expression: dice(1, 4), damageType: "fire", ignoreResistance: true}]}])],
+    [use({...ward, sourceDamage: [{expression: dice(1, 4), type: "fire"}]}), /"Action sourceDamage\.type"/, use({...ward, sourceDamage: [{expression: dice(1, 4), damageType: "fire"}]})],
+    [rule("Modifier", {domains: ["terrain.ignored.ice"], value: 1}), /applies to "terrain\.ignored\.ice"/, rule("Modifier", {domains: ["terrain.ignore.ice"], value: 1})],
+    [rule("Modifier", {domains: ["pools.no-pool.max"], value: 1}), /nobody grants the pool "no-pool"/, {pools: [{maximum: 1}], ...rule("Modifier", {domains: ["pools.humming-lamp.max"], value: 1}), ...use({costs: {allOf: [{capability: "@{item}", amount: 1}]}, range: {type: "self"}, targeting: {type: "self"}})}],
+    [{...granting("puffed"), add: [granted]}, /nothing is tagged "puffed"/, {...granting("puffing"), add: [granted]}],
+    [rule("Modifier", {domains: ["save"], value: 1}, {hasCondition: "lamp-lit"}), /status "lamp-lit"/, rule("Modifier", {domains: ["save"], value: 1}, {hasCondition: "wild-shape"})],
+    [rule("RollMode", {domains: ["attack"], mode: "advantage"}, {tagsAny: ["weapon"]}), /no attack has these tags/, rule("RollMode", {domains: ["attack"], mode: "advantage"}, {tagsAny: ["unarmed"]})]
+  ] ) {
+    assert.match(checks(wrong), pattern);
+    assert.equal(checks(right), "", String(pattern));
+  }
+  const carried = light => rule("CarriedArea", {area: {shape: "emanation", size: {value: 10, unit: "ft"}, persistence: {light}}});
+  assert.equal(checks(carried({bright: 5, dim: 10})), "");
+  assert.match(checks(carried({brightt: 5})), /persistence\.light\.brightt/);
+
+  // The same save in two places is there twice, but not when each asks something else first, nor in the parts of one Action.
+  const scare = requires => ({...ward, ...(requires ? {requires} : {}), effects: [{type: "condition", conditionId: "frightened", saveOutcomePolicy: "failure"}]});
+  const both = (one, two) => checks({add: [{name: "One", definition: one}, {name: "Two", definition: two}]});
+  assert.match(both(scare(), scare()), /twice/);
+  assert.match(both(scare({bloodied: true}), scare({bloodied: true})), /twice/);
+  assert.match(both(scare({bloodied: true}), scare()), /twice/);
+  assert.equal(both(scare({bloodied: true}), scare({not: {bloodied: true}})), "");
+  assert.equal(both(scare(), {...scare(), effects: [{type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]}), "", "a different outcome");
+  const bitten = id => ({id, type: "effect", name: id, slug: `@{item}-${id}`, ruleElements: [{type: "Trigger", data: {event: "turn.started", action: {damage: [{expression: dice(1, 4), damageType: "acid"}]}}}]});
+  assert.equal(checks(use({range: {type: "self"}, targeting: {type: "self"}, effects: [bitten("one"), bitten("two")],
+    configuration: [{id: "which", type: "option", label: "Which", required: true, options: ["one", "two"].map(id => ({id, label: id, value: id})), effects: [{type: "keepEffect", effectIds: ["one", "two"], keep: {one: ["one"], two: ["two"]}}]}]})), "");
   const [document, result] = lamp(), textHashOf = textHash(document);
   const dump = [{document: {...document, textHash: textHashOf}, items: result.items, notes: result.notes}];
   const report = checkEntries([{ids: ["lamp"], textHash: textHashOf, ruleElements: [sense]}, {ids: ["nobody"], textHash: "x"}], dump, {known, explain: true});

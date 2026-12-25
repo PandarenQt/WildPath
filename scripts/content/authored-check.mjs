@@ -29,7 +29,7 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const ABILITIES = Object.keys(WILDPATH.ABILITIES);
 const isObject = value => Boolean(value) && (typeof value === "object") && !Array.isArray(value);
 /** Objects whose keys are ids or numbers, not words of a shape. */
-const OPEN = new Set(["rows", "metadata", "options", "source", "system", "keep"]);
+const OPEN = new Set(["rows", "metadata", "options", "source", "system", "keep", "levelByResourceId"]);
 /** Shapes the engine reads (each from its reader or validator) that no SRD document happens to use. */
 const ALSO_READ = new Set([...["tests", "pool", "amount", "faces", "number", "bonus", "add", "addAbility", "reroll", "rollMode", "setNatural", "succeed", "forceHit", "uncritical", "spend", "spend.max", "spend.per", "side", "range",
   "rangeTo", "reaction", "anyResult", "seen", "unseen", "others", "nonhostile", "against", "tagsAll", "whileStatus", "whileStatus.allies", "whileStatus.foes", "unlessStatus", "givenStatus", "heldUntilGiven", "natural", "requires"].map(key => `TestOffer:${key}`), ...["amount", "damageTypes", "tags", "attackOnly"].flatMap(key => [`DamageReduction:${key}`, `DamageAbsorption:${key}`]), "DamageAbsorption:pool",
@@ -39,13 +39,20 @@ const ALSO_READ = new Set([...["tests", "pool", "amount", "faces", "number", "bo
   ...["GrantResistance", "GrantImmunity", "GrantVulnerability", "DamageReduction"].map(type => `${type}:from`), "Proficiency:domains", "Proficiency:level", "Action:push.from", "Action:push.half",
   "Action:transform.formRef", "Action:save.abilities", "Action:effects.amount.temporaryHealth", "Action:effects.temporaryHealthVanishes", "Action:effects.endsWhen.feet", "Action:effects.endsWhen.willing", "Action:effects.endsWhen.status",
   "Action:effects.endsWhen.of", "Action:ends.summonedBy", "Action:effects.replacesEarlier", "Action:effects.whenHealed", "Action:effects.whenDropped", "Action:area.persistence.includesSpace", "Action:area.persistence.budget.damage", "Action:area.persistence.budget.springs", "Action:area.persistence.budget.leaves",
-  "Action:configuration.options.effects.key", "Action:configuration.options.effects.value", "Action:configuration.options.effects.value.value", "CarriedArea:area.persistence.affects", "CarriedArea:area.persistence.includesAnchor", "GrantResistance:tags"]);
+  "Action:configuration.options.effects.key", "Action:configuration.options.effects.value", "Action:configuration.options.effects.value.value", "GrantResistance:tags", "Action:targeting.maxSizeAboveSource", "Action:healing.appliesTo.range", "Action:check.dc.valueExpression", "Action:uses.when", "Action:uses.with.effects", "Action:uses.with.damage", "Action:damage.missOutcomePolicy", "Action:retarget.eligible", ...["", ".allOf", ".allOf.capability", ".allOf.amount"].map(key => `Action:summon.controllerCosts${key}`), "Trigger:asOpportunity", "DamageDieMinimum:minimum", "DamageDieMinimum:damageTypes", "Action:rider.saveOutcomePolicy", "Action:sourceDamage",
+  ...["id", "expression", "damageType"].map(key => `Action:sourceDamage.${key}`), ...["damage", "sourceDamage", "rider.damage"].flatMap(rows => [`Action:${rows}.ignoreResistance`, `Action:${rows}.ignoreImmunity`]), "Trigger:around.includeSelf",
+  "ExtraDamage:metadata", "GrantLanguage:writtenOnly", "GrantLanguage:spokenOnly", "GrantLanguage:understood", "SummonRules:rules", ...["effect", "effects", "damage", "healing", "check", "range", "duration", "concentration", "tags", "statuses",
+    "ruleElements", "from", "to", "pools", "pools.resourceId", "pools.faces", "levelChoiceId", "baseLevel", "perLevel", "level", "min", "max", "amount", "componentIds", "collection", "dice", "dice.number", "dice.faces", "bonus"].flatMap(key => [`Action:configuration.effects.${key}`, `Action:configuration.options.effects.${key}`])]);
+/** What an effect of a choice or an option brings, by its key, and the part of its Action that then reads it. */
+const CHOICE_PARTS = {effects: "effects", damage: "damage", healing: "healing", check: "check", range: "range", duration: "effects.duration"};
+/** An area is read alike wherever it is carried: by a creature, by what an Action summons, as what another leaves. */
+const sameArea = word => word.replace(/^(?:CarriedArea:area|Action:summon\.area|Action:area\.persistence\.budget\.leaves)\./, "Action:area.");
 /** Domains a reader asks for that no SRD rule of the type applies to. */
-const ALSO_DOMAINS = {Modifier: /^(?:speed\.(?:walk|fly|swim|climb|burrow)|range(?:\.spell)?|concentration|save\.death|healing(?:\.spell|\.received)?|initiative)$/, RollMode: /^(?:imposed\.save(?:\.\w+)?|concentration|initiative|attack\.(?:might|agility|fortitude|intellect|wits|presence))$/};
+const ALSO_DOMAINS = {Modifier: /^(?:speed\.(?:walk|fly|swim|climb|burrow)|range(?:\.spell)?|concentration|save\.death|healing(?:\.spell|\.received)?|initiative|size|terrain\.ignore\.[\w-]+|pools\.[\w.-]+\.max)$/, RollOutcome: /^healing(?:\.(?:spell|received|hitDie))?$/, Proficiency: /^(?:check|save|tool)\.\{\{[\w-]+\}\}$/, RollMode: /^(?:imposed\.save(?:\.\w+)?|concentration|initiative|attack\.(?:might|agility|fortitude|intellect|wits|presence))$/};
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
-const ALSO_EVENTS = new Set(["creature.dropped", "action.cast", "effect.applied"]);
-const ALSO_TAGS = /^(?:spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):|^(?:cast|slot|heals|countered|critical|hit|melee|ranged|weapon|unarmed|metamagic|opportunity)$/;
-const ALSO_FACTS = /^event\.data\.(?:damageTaken\.(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)|killed|targetType|size|challenge|endedBy|from|health\.(?:from|to|max)|damageTypes\.\d|attackResults\.0\.(?:margin|outcome|roll\.die)|castLevel|targetCount)$|^to(?:Source|Target)\.\{self\}\.(?:hostile|friendly|distance|size|visible)$|^targetFrom\.\{self\}\.|^check\.(?:initiative|skill|ability|proficient)$|^save\.(?:ability|concentration|fighting|allied|fromSource|sourceType)$|^actorSystem\.details\.level$|^(?:attack\.(?:adjacent|fromAttacker\.|fromTarget\.)|environment\.|startedThisTurn\.|targetHealth\.(?:value|max|temp)$)|^bloodied$|^enemiesWithin\.(?:[5-9]|[1-5][05]|60)$|^attack\.target(?:Flying|Type)$|^event\.data\.relations\.\{self\}\.damage$|^event\.data\.(?:damage$|damageTaken\.(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)|killed|targetType|size|challenge|endedBy|from|health\.from)$|^(?:attack\.(?:adjacent|fromAttacker\.|fromTarget\.)|environment\.|startedThisTurn\.|targetHealth\.(?:value|max|temp)$)|^bloodied$/;
+const ALSO_EVENTS = new Set(["creature.dropped", "action.cast", "effect.applied", "movement.transition-proposed"]);
+const ALSO_TAGS = /^(?:spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):|^(?:cast|slot|heals|countered|critical|hit|melee|ranged|weapon|unarmed|metamagic|opportunity|thrown|healing:temporary|death-save|might|agility|fortitude|intellect|wits|presence)$/;
+const ALSO_FACTS = /^save\.(?:saverType|saverSubtype|fromSource\.[\w-]+)$|^targetEffects\.[\w-]+$|^speeds\.(?:walk|fly|swim|climb|burrow)$|^disadvantage\.id$|^choices\.[\w-]+\.metadata\.castingLevel$|^to(?:Source|Target)\.\{self\}\.(?:self|sees|undeceived|controlledBy)$|^attack\.helpedByAlly$|^event\.(?:targets\.length|data\.(?:damageTypes\.length|attackResolution\.(?:hits|misses)\.length|attacks|attackRollMode|harmsTarget|area|attackResults\.0\.roll\.(?:mode|total)|relations\.\{self\}\.health\.(?:from|to|max)|action\.activationCost\.allOf\.\d\.capability))$|^actor(?:System|\.system)\.(?:details\.(?:level|type|subtype|threat)|abilities\.(?:might|agility|fortitude|intellect|wits|presence)\.value|resources\.health\.(?:value|max|temp)|skills\.[\w-]+\.proficiency|spellcasting\.ability)$|^event\.data\.(?:damageTaken\.(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)|killed|targetType|size|challenge|endedBy|from|health\.(?:from|to|max)|damageTypes\.\d|attackResults\.0\.(?:margin|outcome|roll\.die)|castLevel|targetCount)$|^to(?:Source|Target)\.\{self\}\.(?:hostile|friendly|distance|size|visible)$|^targetFrom\.\{self\}\.|^check\.(?:initiative|skill|ability|proficient)$|^save\.(?:ability|concentration|fighting|allied|fromSource|sourceType)$|^actorSystem\.details\.level$|^(?:attack\.(?:adjacent|fromAttacker\.|fromTarget\.)|environment\.|startedThisTurn\.|targetHealth\.(?:value|max|temp)$)|^bloodied$|^enemiesWithin\.(?:[5-9]|[1-5][05]|60)$|^attack\.target(?:Flying|Type)$|^event\.data\.relations\.\{self\}\.damage$|^event\.data\.(?:damage$|damageTaken\.(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)|killed|targetType|size|challenge|endedBy|from|health\.from)$|^(?:attack\.(?:adjacent|fromAttacker\.|fromTarget\.)|environment\.|startedThisTurn\.|targetHealth\.(?:value|max|temp)$)|^bloodied$/;
 
 /**
  * Everything a list of documents says, by kind: `shape` (each key where it stands: `Aura:radius`, `Action:save.dc.value`),
@@ -59,6 +66,7 @@ export function wordsOf(items) {
     const type = normalizeRuleElementType(value?.type);
     const data = {...value?.data};
     say(`domain:${type}`, data.domains ?? data.domain ?? []);
+    say("spent", [data.domains ?? data.domain ?? []].flat().map(domain => /^pools\.(.+)\.max$/.exec(domain)?.[1]));
     // A pool's grant is not a use of it.
     if ( type === "GrantResource" ) { say("pool", data.resourceId); delete data.resourceId; }
     if ( type === "Trigger" ) { say("event", data.event); say("kind", data.kind); }
@@ -109,10 +117,17 @@ export function wordsOf(items) {
       if ( ["slug", "statuses"].includes(key) && /effects$/.test(path) ) say("status", entry);
       if ( (key === "ability") && !/^options/.test(at) ) say("ability", entry);
       if ( (key === "capability") || (key === "resourceId") ) say("spent", entry);
+      if ( (key === "status") && (path === "transform") ) say("status", entry);
       if ( OPEN.has(key) && (key !== "options") ) continue;
+      const choice = /^configuration(?:\.options)?\.effects$/.test(path);
       if ( (key === "ruleElements") || (key === "sourceRules") || (key === "rollOutcomes") || ((key === "rules") && Array.isArray(entry)) ) (Array.isArray(entry) ? entry : []).forEach(rule);
       else if ( (key === "action") && isObject(entry) ) walk(entry, "Action");
       else if ( (key === "definition") && isObject(entry) ) walk(entry, "Action");
+      else if ( key === "grantedActions" ) [entry].flat().forEach(granted => { walk(granted?.system?.definition, "Action"); (granted?.system?.ruleElements ?? []).forEach(rule); });
+      else if ( (path === "uses.with") && ["damage", "effects", "configuration"].includes(key) ) walk(entry, root, key);
+      else if ( choice && CHOICE_PARTS[key] ) walk(entry, root, CHOICE_PARTS[key]);
+      else if ( choice && (key === "value") && ["rollModes", "rollOutcomes"].includes(value.key) ) [entry].flat().forEach(rule);
+      else if ( choice && (key === "value") && value.key ) walk(entry, root, `save.${value.key}`);
       else walk(entry, root, at);
     }
   }
@@ -129,34 +144,48 @@ export function knownWords() {
   return wordsOf(documents.flatMap(document => document.items ?? [document]));
 }
 
-/** Each definition an item's Actions and Triggers run, and each rule it gives, as text, to tell what it has twice. */
+/**
+ * Each save and damage an item's Actions and Triggers deal, and each rule it gives, as text, to tell what it has twice: the
+ * Action or rule it is in (`owner`: the parts of one, its options and its area, were written as one), and what must hold for
+ * it (`when`: `requires`, a Trigger's condition).
+ */
 function automationOf(items) {
   const found = [];
-  const add = (kind, value, owner="") => found.push(`${kind} ${JSON.stringify(value)}${owner}`);
-  const visit = value => {
-    if ( Array.isArray(value) ) return value.forEach(visit);
+  let owner = null;
+  const add = (kind, value, when="", where="") => found.push({text: `${kind} ${JSON.stringify(value)}${where}`, owner, when});
+  const parts = list => (list ?? []).map(part => [part.expression, part.damageType]);
+  const visit = (value, when="") => {
+    if ( Array.isArray(value) ) return value.forEach(entry => visit(entry, when));
     if ( !isObject(value) ) return;
-    if ( value.save?.ability ) add("a save", [value.save.ability, value.save.dc?.value ?? value.save.dc?.valueExpression, (value.damage ?? []).map(part => [part.expression, part.damageType])]);
-    else if ( value.damage?.length && !value.attack ) add("damage", value.damage.map(part => [part.expression, part.damageType]));
-    Object.values(value).forEach(visit);
+    const asked = [value.requires, ...((value.type === "Trigger") ? [value.data?.triggerPredicate, value.data?.eventPredicate, value.data?.predicate] : [])]
+      // Attunement, which the layer adds, tells no two apart.
+      .filter(predicate => predicate && (predicate.not?.equals?.path !== "owner.system.attunement"));
+    if ( asked.length ) when += JSON.stringify(asked);
+    if ( value.save?.ability ) add("a save", [value.save.ability, value.save.dc?.value ?? value.save.dc?.valueExpression, parts(value.damage), (value.effects ?? []).map(effect => effect.conditionId ?? (effect.ruleElements ?? []).map(textOfRule)), value.push, value.ends], when);
+    else if ( value.damage?.length && !value.attack ) add("damage", parts(value.damage), when);
+    Object.values(value).forEach(entry => visit(entry, when));
   };
   const seen = new Set(), worn = new Set(), textOfRule = rule => JSON.stringify([{...rule.data, label: null}, rule.predicate ?? null]);
   for ( const item of items ) {
+    owner = item;
     visit(item.system?.definition);
     for ( const rule of item.system?.ruleElements ?? [] ) {
       if ( seen.has(rule.id) || (rule.type === "GrantResource") ) continue;
       seen.add(rule.id);
-      visit(rule.data?.action);
+      owner = rule;
+      if ( rule.data?.action ) visit(rule);
       if ( rule.type === "Trigger" ) continue;
       // An Action's own rule is that Action's only: twice when its holder has it too.
       if ( item.type !== "action" ) worn.add(textOfRule(rule));
       const own = (item.type === "action") && !worn.has(textOfRule(rule));
-      add(`a ${rule.type}`, JSON.parse(textOfRule(rule)), own ? ` on "${item.name}"` : "");
+      add(`a ${rule.type}`, JSON.parse(textOfRule(rule)), "", own ? ` on "${item.name}"` : "");
     }
   }
   return found;
 }
-const twice = list => new Set(list.filter((entry, index) => list.indexOf(entry) !== index));
+/** What two owners have alike, but for two that each ask something else first: they were written for different cases. */
+const twice = list => new Set(list.filter((entry, index) => list.slice(0, index).some(other => (other.text === entry.text) && (other.owner !== entry.owner)
+  && !(other.when && entry.when && (other.when !== entry.when)))).map(({text}) => text));
 
 /** What an entry does to one item: `{errors, checks, sheet, hand, items}`. */
 export function checkEntry(document, source, entry, known) {
@@ -166,11 +195,11 @@ export function checkEntry(document, source, entry, known) {
   const was = wordsOf(source.items), said = wordsOf(items);
   const fresh = kind => [...(said[kind] ?? [])].filter(word => !was[kind]?.has(word));
   const have = kind => new Set([...(known[kind] ?? []), ...(was[kind] ?? [])]);
-  const shapes = have("shape");
+  const shapes = new Set([...have("shape")].map(sameArea));
   const silent = new Set(lintsOf(source.items));
   checks.push(...lintsOf(items).filter(text => !silent.has(text)));
   // Every rule's own predicate is read.
-  for ( const word of fresh("shape") ) if ( !shapes.has(word) && !ALSO_READ.has(word) && !/^\w+:predicate$/.test(word) ) checks.push(`no SRD rule has "${word.replace(":", " ")}": is it read there?`);
+  for ( const word of fresh("shape") ) if ( !shapes.has(sameArea(word)) && !ALSO_READ.has(sameArea(word)) && !/^\w+:predicate$/.test(word) ) checks.push(`no SRD rule has "${word.replace(":", " ")}": is it read there?`);
   for ( const word of fresh("fact") ) if ( !have("fact").has(word) && !ALSO_FACTS.test(word) ) checks.push(`no SRD rule reads the fact "${word}"`);
   const tags = new Set([...have("tag"), ...have("given"), ...(said.given ?? [])]);
   for ( const word of fresh("tag") ) if ( !tags.has(word) && !ALSO_TAGS.test(word) ) checks.push(`nothing is tagged "${word}"`);
@@ -182,8 +211,10 @@ export function checkEntry(document, source, entry, known) {
   for ( const word of fresh("event") ) if ( !have("event").has(word) && !ALSO_EVENTS.has(word) ) checks.push(`no SRD Trigger answers "${word}"`);
   for ( const word of fresh("kind") ) if ( !have("kind").has(word) ) checks.push(`no SRD Trigger is of the kind "${word}"`);
   const statuses = new Set([...Object.keys(WILDPATH.CONDITIONS), ...(known.status ?? []), ...(known.asked ?? []), ...(said.status ?? [])]);
+  // `@{item}-{{mode}}` is any of its choice's (bindChoice).
+  const bound = [...statuses].filter(status => status.includes("{{")).map(status => new RegExp(`^${status.split(/\{\{[^{}]*\}\}/).join(".+")}$`));
   for ( const word of fresh("condition") ) if ( !Object.hasOwn(WILDPATH.CONDITIONS, word) ) checks.push(`"${word}" is no condition (${Object.keys(WILDPATH.CONDITIONS).join(", ")})`);
-  for ( const word of fresh("asked") ) if ( !statuses.has(word) ) checks.push(`nothing gives the status "${word}"`);
+  for ( const word of fresh("asked") ) if ( !statuses.has(word) && !bound.some(status => status.test(word)) ) checks.push(`nothing gives the status "${word}"`);
   for ( const word of fresh("damage") ) if ( !DAMAGE_TYPES.includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no damage type`);
   for ( const word of fresh("ability") ) if ( ![...ABILITIES, "spellcasting"].includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no ability (${ABILITIES.join(", ")})`);
   const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth"]);

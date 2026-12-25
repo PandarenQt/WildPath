@@ -92,6 +92,21 @@ function ruleProblems(rule) {
   return issues;
 }
 
+/**
+ * A definition as one of its uses has it: each `{{token}}` a choice binds (bindChoice) as a value that choice can give, so a
+ * rule is judged as it lands (a Speed of `"{{feet}}"` is a number then). One that picks among a creature's own things stays.
+ */
+function asChosen(definition) {
+  let text = JSON.stringify(definition);
+  for ( const choice of [definition?.configuration ?? []].flat() ) for ( const effect of [choice?.effects ?? []].flat() ) {
+    if ( !["bindChoice", "bind-choice"].includes(effect?.type) ) continue;
+    const token = `{{${effect.token ?? choice.id}}}`, first = [choice.options ?? []].flat()[0];
+    const value = (choice.type === "number") ? (Number(choice.min) || 1) : (choice.type === "resource") ? 1 : first?.value ?? first?.id ?? choice.allowedDamageTypes?.[0];
+    if ( value != null ) text = text.replaceAll(JSON.stringify(token), JSON.stringify(value)).replaceAll(token, JSON.stringify(String(value)).slice(1, -1));
+  }
+  return JSON.parse(text);
+}
+
 /** Every problem in converted Items, `<Item>: <where>: <reason>`: each definition, and each rule wherever it is nested. */
 export function problemsOf(items) {
   const problems = [];
@@ -102,7 +117,7 @@ export function problemsOf(items) {
     // The engine takes a save with no DC, and nobody can fail or make it.
     const dc = value?.save?.dc;
     if ( value?.save && ![dc?.value, dc?.valueExpression, dc?.fromSource].some(Boolean) ) problems.push(`${at}.save.dc: a save needs its DC`);
-    if ( result.ok || result.definition ) nested(value, at);
+    if ( result.ok || result.definition ) nested(asChosen(value), at);
   };
   const rules = (list, at) => list.forEach((rule, index) => {
     const own = `${at}[${rule?.id ?? index}]`;

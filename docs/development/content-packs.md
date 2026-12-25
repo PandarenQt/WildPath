@@ -411,10 +411,18 @@ What the readers leave by hand, because each item says it in its own words, some
 - **Tools.** `authored-work.mjs` writes the work list (one entry for each distinct text with something by hand, in
   batches, and the converted items); `authored-check.mjs <file> --items <dump> [--explain]` tells an author in seconds what
   would be refused, what no SRD rule uses there (a misspelt key, fact, tag or domain does nothing without a sound), what
-  the item has twice, pools nobody grants, and what the item sheet shows only as JSON.
+  the item has twice, pools nobody grants, and what the item sheet shows only as JSON. A word the engine reads that no SRD
+  rule has goes in its `ALSO_...` lists, from the code that reads it. Parts are read where they end up: what a choice's
+  option adds as its Action's own rows, a carried or summoned area as an Action's, a granted Action as an Action. A save or
+  damage is there twice only in two Actions or rules, not in the options or the area of one, nor where each asks something
+  else first (`requires`, a Trigger's condition).
+- **Chosen values.** A rule that holds a choice's `{{token}}` (`bindChoice`) is judged with a value that choice can give, as
+  it is when it lands, so a chosen number may stand in an effect's rule; a token no choice writes there is refused.
 - **Shapes that do nothing.** `authored-lints.mjs` is the check's table of shapes the engine takes and ignores where they
   stand (a reaction's `data.predicate`, a Trigger on an event nothing answers, a RollMode domain nobody reads, dice as an area's
-  duration, a Modifier asking for a fact of the roll, keys the normalizer drops). When a reader learns to read one, its row goes. The test holds the table against
+  duration, a Modifier asking for a fact of the roll, a damage row's `predicate`, a `match` key no event is matched by,
+  `around.affects` "allies", `ignore-resistance` on one Action, an area in a reaction, keys the normalizer drops) or that
+  refuse more than their text says (`multiple` targets without `minSelections`, `notSelf` on an area). When a reader learns to read one, its row goes. The test holds the table against
   the SRD packs, where four Actions show one: two radial areas with range self (Bag of Beans, Whelm) and two that spend a
   chosen amount and are offered with an empty pool.
 
