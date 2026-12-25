@@ -8,7 +8,7 @@ import {summarizeActionDefinition} from "../../module/helpers/action-definition-
 import {ruleGaps} from "../../module/helpers/rule-builder.mjs";
 import {normalizeRuleElementType} from "../../module/helpers/rule-elements.mjs";
 import {applyEntry, entriesOf, unnamed} from "./authored.mjs";
-import {lintsOf} from "./authored-lints.mjs";
+import {lintsOf, some} from "./authored-lints.mjs";
 import {DAMAGE_TYPES} from "./dnd5e-to-wildpath.mjs";
 import {readPack} from "./packs.mjs";
 
@@ -30,29 +30,90 @@ const ABILITIES = Object.keys(WILDPATH.ABILITIES);
 const isObject = value => Boolean(value) && (typeof value === "object") && !Array.isArray(value);
 /** Objects whose keys are ids or numbers, not words of a shape. */
 const OPEN = new Set(["rows", "metadata", "options", "source", "system", "keep", "levelByResourceId"]);
-/** Shapes the engine reads (each from its reader or validator) that no SRD document happens to use. */
-const ALSO_READ = new Set([...["tests", "pool", "amount", "faces", "number", "bonus", "add", "addAbility", "reroll", "rollMode", "setNatural", "succeed", "forceHit", "uncritical", "spend", "spend.max", "spend.per", "side", "range",
-  "rangeTo", "reaction", "anyResult", "seen", "unseen", "others", "nonhostile", "against", "tagsAll", "whileStatus", "whileStatus.allies", "whileStatus.foes", "unlessStatus", "givenStatus", "heldUntilGiven", "natural", "requires"].map(key => `TestOffer:${key}`), ...["amount", "damageTypes", "tags", "attackOnly"].flatMap(key => [`DamageReduction:${key}`, `DamageAbsorption:${key}`]), "DamageAbsorption:pool",
-  "ExtraDamage:natural", "ExtraDamage:minimum", "ExtraDamage:subtract", "ExtraDamage:damageTypes", "RollOutcome:force", "RollOutcome:damageTypes", "RollOutcome:threshold", "RollOutcome:widen", "RollOutcome:count", "RollOutcome:dice", "RollOutcome:once",
-  "Forbid:reason", "Trigger:ownTurn", "Trigger:actsFor", "Trigger:once", "Trigger:whileFeature", "Trigger:whileStatus", "Trigger:around.anchor", "Trigger:around.includeAnchor", "Action:rider.healing.expression", "Action:rider.addRollMode", "Action:rider.rerollDamage",
-  "Action:rider.rerollDamage.count", "Action:rider.rerollDamage.damageTypes", "Action:longUse", "Action:longUse.value", "Action:longUse.units", "Action:effects.toggle", "Action:effects.maxSize", "Action:configuration.effects.per",
-  ...["GrantResistance", "GrantImmunity", "GrantVulnerability", "DamageReduction"].flatMap(type => [`${type}:from`, `${type}:notFrom`]), "Action:rider.reduceDamage.types", "Action:rider.reduceDamage.all", "Action:damage.missOutcomePolicy", "Proficiency:domains", "Proficiency:level", "Action:push.from", "Action:push.half", "Action:push.self", "Action:ends.ownAreas", "GrantSense:add", "GrantLight:sunlight",
-  "Action:transform.formRef", "Action:save.abilities", "Action:effects.amount.temporaryHealth", "Action:effects.temporaryHealthVanishes", "Action:effects.endsWhen.feet", "Action:effects.endsWhen.willing", "Action:effects.endsWhen.status",
-  "Action:effects.endsWhen.of", "Action:ends.summonedBy", "Action:effects.replacesEarlier", "Action:effects.whenDamaged", "Action:effects.whenHealed", "Action:effects.whenDropped", "Action:area.persistence.includesSpace", "Action:area.persistence.budget.damage", "Action:area.persistence.budget.springs", "Action:area.persistence.budget.leaves",
-  "Action:configuration.options.effects.key", "Action:configuration.options.effects.value", "Action:configuration.options.effects.value.value", "GrantResistance:tags", "Action:targeting.maxSizeAboveSource", "Action:healing.appliesTo.range", "Action:check.dc.valueExpression", "Action:uses.when", "Action:uses.with.effects", "Action:uses.with.damage", "Action:damage.missOutcomePolicy", "Action:retarget.eligible", ...["", ".allOf", ".allOf.capability", ".allOf.amount"].map(key => `Action:summon.controllerCosts${key}`), "Trigger:asOpportunity", "DamageDieMinimum:minimum", "DamageDieMinimum:damageTypes", "Action:rider.saveOutcomePolicy", "Action:sourceDamage",
-  ...["id", "expression", "damageType"].map(key => `Action:sourceDamage.${key}`), ...["damage", "sourceDamage", "rider.damage"].flatMap(rows => [`Action:${rows}.ignoreResistance`, `Action:${rows}.ignoreImmunity`]), "Trigger:around.includeSelf",
-  "ExtraDamage:metadata", "GrantLanguage:writtenOnly", "GrantLanguage:spokenOnly", "GrantLanguage:understood", "SummonRules:rules", ...["effect", "effects", "damage", "healing", "check", "range", "duration", "concentration", "tags", "statuses",
-    "ruleElements", "from", "to", "pools", "pools.resourceId", "pools.faces", "levelChoiceId", "baseLevel", "perLevel", "level", "min", "max", "amount", "componentIds", "collection", "dice", "dice.number", "dice.faces", "bonus"].flatMap(key => [`Action:configuration.effects.${key}`, `Action:configuration.options.effects.${key}`])]);
+/** Rows of damage, and what a choice or one of its options can bring. */
+const DAMAGE_ROWS = ["damage", "sourceDamage", "rider.damage"];
+const CHOICE_EFFECT_KEYS = "effect effects damage healing check range duration concentration tags statuses ruleElements from to pools pools.resourceId pools.faces levelChoiceId baseLevel perLevel level min max amount "
+  + "componentIds collection dice dice.number dice.faces bonus";
+/** Shapes the engine reads (each from its reader or validator) that no SRD document happens to use, by rule type, or by where in an Action. */
+const ALSO_READ_AT = {
+  TestOffer: "tests pool amount faces number bonus add addAbility reroll rollMode setNatural succeed forceHit uncritical spend spend.max spend.per side range rangeTo reaction anyResult seen unseen others nonhostile against "
+    + "tagsAll whileStatus whileStatus.allies whileStatus.foes unlessStatus givenStatus heldUntilGiven natural requires",
+  Modifier: "onlyWhen",
+  RollMode: "onlyWhen",
+  RollOutcome: "force damageTypes threshold widen count dice once onlyWhen",
+  ExtraDamage: "natural minimum subtract damageTypes metadata",
+  DamageDieMinimum: "minimum damageTypes",
+  DamageReduction: "amount damageTypes tags attackOnly from notFrom",
+  DamageAbsorption: "amount damageTypes tags attackOnly pool",
+  GrantResistance: "from notFrom tags",
+  GrantImmunity: "from notFrom",
+  GrantVulnerability: "from notFrom",
+  GrantSense: "add",
+  GrantLight: "sunlight",
+  GrantLanguage: "writtenOnly spokenOnly understood",
+  Proficiency: "domains level",
+  Forbid: "reason",
+  SummonRules: "rules",
+  Trigger: "ownTurn actsFor once whileFeature whileStatus asOpportunity around.anchor around.includeAnchor around.includeSelf",
+  Action: "longUse longUse.value longUse.units replacesAttack sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression "
+    + "uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self ends.ownAreas ends.summonedBy "
+    + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
+  "Action:rider": "healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all",
+  "Action:effects": "toggle maxSize amount.temporaryHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of",
+  "Action:area.persistence": "includesSpace budget.damage budget.springs budget.leaves",
+  "Action:configuration.effects": `per ${CHOICE_EFFECT_KEYS}`,
+  "Action:configuration.options.effects": `key value value.value ${CHOICE_EFFECT_KEYS}`,
+  ...Object.fromEntries(DAMAGE_ROWS.map(rows => [`Action:${rows}`, "ignoreResistance ignoreImmunity"]))
+};
+const ALSO_READ = new Set(Object.entries(ALSO_READ_AT).flatMap(([at, keys]) => keys.split(" ").map(key => `${at}${at.includes(":") ? "." : ":"}${key}`)));
 /** What an effect of a choice or an option brings, by its key, and the part of its Action that then reads it. */
 const CHOICE_PARTS = {effects: "effects", damage: "damage", healing: "healing", check: "check", range: "range", duration: "effects.duration"};
 /** An area is read alike wherever it is carried: by a creature, by what an Action summons, as what another leaves. */
 const sameArea = word => word.replace(/^(?:CarriedArea:area|Action:summon\.area|Action:area\.persistence\.budget\.leaves)\./, "Action:area.");
+/**
+ * Any of the words in `list`, as one expression. Each stands for itself but `(one|other)`, either or nothing (`(|.spell)`), and
+ * `<id>`: letters, digits and hyphens; `<path>`: those and dots; `<word>`, `<number>`, `<digit>`, `<type>`: a damage type; `*` at its end: anything more.
+ */
+const PARTS = {id: "[\\w-]+", path: "[\\w.-]+", word: "\\w+", number: "\\d+", digit: "\\d", type: "[a-z]+"};
+const anyOf = list => new RegExp(`^(?:${list.map(text => text.replace(/[.{}]/g, "\\$&").replace(/<(\w+)>/g, (_all, part) => PARTS[part]).replace(/\*$/, ".*")).join("|")})$`);
+const either = list => `(${list.join("|")})`;
+const ABILITY = either(ABILITIES), DAMAGE_TYPE = either(DAMAGE_TYPES), SPEED = "(walk|fly|swim|climb|burrow)";
+
 /** Domains a reader asks for that no SRD rule of the type applies to. */
-const ALSO_DOMAINS = {Modifier: /^(?:speed\.(?:walk|fly|swim|climb|burrow)|range(?:\.spell)?|concentration|save\.death|healing(?:\.spell|\.received)?|initiative|reach|size|terrain\.ignore\.[\w-]+|pools\.[\w.-]+\.max)$/, RollOutcome: /^healing(?:\.(?:spell|received|hitDie))?$/, Proficiency: /^(?:check|save|tool)\.\{\{[\w-]+\}\}$/, RollMode: /^(?:imposed\.save(?:\.\w+)?|concentration|initiative|attack\.(?:might|agility|fortitude|intellect|wits|presence))$/};
+const ALSO_DOMAINS = {
+  Modifier: anyOf([`speed.${SPEED}`, "range(|.spell)", "reach", "size", "initiative", "concentration", "save.death", "healing(|.spell|.received)", "terrain.ignore.<id>", "pools.<path>.max"]),
+  RollOutcome: anyOf(["check", "healing(|.spell|.received|.hitDie)"]),
+  Proficiency: anyOf(["(check|save|tool).{{<id>}}"]),
+  RollMode: anyOf(["imposed.save(|.<word>)", "concentration", "initiative", `attack.${ABILITY}`])
+};
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
 const ALSO_EVENTS = new Set(["creature.dropped", "summon.ended", "test.resolved", "action.cast", "effect.applied", "movement.transition-proposed"]);
-const ALSO_TAGS = /^(?:spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):|^(?:cast|slot|heals|countered|critical|hit|melee|ranged|weapon|unarmed|metamagic|opportunity|thrown|healing:temporary|death-save|might|agility|fortitude|intellect|wits|presence)$/;
-const ALSO_FACTS = /^event\.data\.(?:hostile|targetSubtype|round|reason|killed|test|ability|skill|success|natural|total|margin)$|^to(?:Source|Target)\.\{self\}\.(?:largerBy|movedToward)$|^(?:firstTurn|round|damaged|targetSubtype|sourceSubtype|save\.sourceSubtype)$|^attack\.(?:firstTurn|movedToward|targetSubtype|attackerSubtype)$|^event\.data\.(?:relations\.\{self\}\.)?(?:damageByType\.[a-z]+|dice\.(?:weapon\.|parts\.[\w-]+\.)?(?:count|total|first|highest|lowest|maximum|same|shows\.\d+))$|^save\.(?:saverType|saverSubtype|fromSource\.[\w-]+)$|^targetEffects\.[\w-]+$|^speeds\.(?:walk|fly|swim|climb|burrow)$|^disadvantage\.id$|^choices\.[\w-]+\.metadata\.castingLevel$|^to(?:Source|Target)\.\{self\}\.(?:self|sees|undeceived|controlledBy)$|^attack\.helpedByAlly$|^event\.(?:targets\.length|data\.(?:damageTypes\.length|attackResolution\.(?:hits|misses)\.length|attacks|attackRollMode|harmsTarget|area|attackResults\.0\.roll\.(?:mode|total)|relations\.\{self\}\.health\.(?:from|to|max)|action\.activationCost\.allOf\.\d\.capability))$|^actor(?:System|\.system)\.(?:details\.(?:level|type|subtype|threat)|abilities\.(?:might|agility|fortitude|intellect|wits|presence)\.value|resources\.health\.(?:value|max|temp)|skills\.[\w-]+\.proficiency|spellcasting\.ability)$|^event\.data\.(?:damageTaken\.(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)|killed|targetType|size|challenge|endedBy|from|health\.(?:from|to|max)|damageTypes\.\d|attackResults\.0\.(?:margin|outcome|roll\.die)|castLevel|targetCount)$|^to(?:Source|Target)\.\{self\}\.(?:hostile|friendly|distance|size|visible)$|^targetFrom\.\{self\}\.|^check\.(?:initiative|skill|ability|proficient)$|^save\.(?:ability|concentration|fighting|allied|fromSource|sourceType)$|^actorSystem\.details\.level$|^(?:attack\.(?:adjacent|fromAttacker\.|fromTarget\.)|environment\.|startedThisTurn\.|targetHealth\.(?:value|max|temp)$)|^bloodied$|^enemiesWithin\.(?:[5-9]|[1-5][05]|60)$|^attack\.target(?:Flying|Type)$|^event\.data\.relations\.\{self\}\.damage$|^event\.data\.(?:damage$|damageTaken\.(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)|killed|targetType|size|challenge|endedBy|from|health\.from)$|^(?:attack\.(?:adjacent|fromAttacker\.|fromTarget\.)|environment\.|startedThisTurn\.|targetHealth\.(?:value|max|temp)$)|^bloodied$/;
+const ALSO_TAGS = anyOf([
+  "(spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):*",
+  "cast", "slot", "heals", "countered", "metamagic", "death-save", "healing:temporary", ABILITY,
+  "hit", "critical", "melee", "ranged", "weapon", "unarmed", "thrown", "opportunity"
+]);
+const ALSO_FACTS = anyOf([
+  // Its creature, and what is around it.
+  "bloodied", "damaged", "firstTurn", "round", "startedThisTurn.*", "environment.*", `speeds.${SPEED}`, "enemiesWithin.([5-9]|[1-5][05]|60)", "disadvantage.id", "choices.<id>.metadata.castingLevel",
+  "actor(System|.system).details.(level|type|subtype|threat)", `actor(System|.system).abilities.${ABILITY}.value`, "actor(System|.system).resources.health.(value|max|temp)",
+  "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
+  // The roll.
+  "attack.(firstTurn|movedToward|helpedByAlly|attackerSubtype)", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
+  "save.(ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|sourceType|sourceSubtype)", "save.fromSource.<id>",
+  "check.(initiative|skill|ability|proficient)",
+  // A reaction's two creatures.
+  "(target|source)Subtype", "targetHealth.(value|max|temp)", "targetEffects.<id>", "targetFrom.{self}.*",
+  "to(Source|Target).{self}.(self|sees|visible|undeceived|controlledBy|hostile|friendly|distance|size|largerBy|movedToward)",
+  // The event: any, the Action's, a d20 test's, damage's, and an ending's.
+  "event.targets.length", "event.data.(targetCount|castLevel|area|harmsTarget|attacks|attackRollMode)", "event.data.action.activationCost.allOf.<digit>.capability",
+  "event.data.attackResolution.(hits|misses).length", "event.data.attackResults.0.(margin|outcome)", "event.data.attackResults.0.roll.(mode|total|die)",
+  "event.data.(test|ability|skill|success|natural|total|margin|concentration)",
+  "event.data.(|relations.{self}.)damage", "event.data.(|relations.{self}.)health.(from|to|max)", "event.data.(|relations.{self}.)damageByType.<type>",
+  "event.data.(|relations.{self}.)dice.(|weapon.|parts.<id>.)(count|total|first|highest|lowest|maximum|same|shows.<number>)",
+  `event.data.damageTaken.${DAMAGE_TYPE}`, "event.data.damageTypes.(length|<digit>)",
+  "event.data.(killed|hostile|targetType|targetSubtype|size|challenge|reason|endedBy|from|round)"
+]);
 
 /**
  * Everything a list of documents says, by kind: `shape` (each key where it stands: `Aura:radius`, `Action:save.dc.value`),
@@ -78,24 +139,27 @@ export function wordsOf(items) {
     walk(data, type);
     walk({predicate: value?.predicate}, type);
   };
+  // The type a path names is a word of its own.
+  const fact = (...paths) => { say("fact", paths); say("damage", paths.map(path => /\bdamageByType\.([\w-]+)$/.exec(path)?.[1])); };
   const predicate = value => {
     if ( Array.isArray(value) ) return value.forEach(predicate);
     if ( !isObject(value) ) return;
     say("tag", value.tagsAny ?? [], value.tagsAll ?? [], value.notTagsAny ?? []);
     say("asked", value.hasCondition ?? [], value.missingCondition ?? []);
     say("spent", value.poolEmpty ?? [], value.poolLeft ?? [], value.poolBelowMax ?? []);
-    for ( const key of ["equals", "oneOf", "atMost", "atLeast"] ) if ( value[key] ) say("fact", value[key].path, value[key].valuesPath);
+    for ( const key of ["equals", "oneOf", "atMost", "atLeast"] ) if ( value[key] ) fact(value[key].path, value[key].valuesPath);
     for ( const key of ["all", "any", "not"] ) predicate(value[key]);
     predicate(value.related?.predicate);
   };
-  const isPredicate = value => isObject(value) && ["all", "any", "not", "tagsAny", "tagsAll", "notTagsAny", "hasCondition", "missingCondition", "equals", "oneOf", "atMost", "atLeast", "poolEmpty", "poolBelowMax",
+  // A rider's `{all: true}` is all of the damage.
+  const isPredicate = value => isObject(value) && (value.all !== true) && ["all", "any", "not", "tagsAny", "tagsAll", "notTagsAny", "hasCondition", "missingCondition", "equals", "oneOf", "atMost", "atLeast", "poolEmpty", "poolBelowMax",
     "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "related"].some(key => key in value);
   const expressions = new Set(["constant", "context", "ability-score", "ability-modifier", "proficiency-bonus", "controller-proficiency-bonus", "character-level", "class-level", "spellcasting-modifier",
     "resource-current", "resource-max", "add", "subtract", "multiply", "divide", "min", "max", "floor", "ceil", "dice", "table", "related"]);
   const expression = value => {
     if ( Array.isArray(value) ) return value.forEach(expression);
     if ( !isObject(value) ) return;
-    if ( value.type === "context" ) say("fact", value.path);
+    if ( value.type === "context" ) fact(value.path);
     if ( /^ability-/.test(value.type) ) say("ability", value.ability);
     if ( /^resource-/.test(value.type) ) say("spent", value.resource);
     Object.values(value).forEach(expression);
@@ -111,8 +175,7 @@ export function wordsOf(items) {
       say("shape", `${root}:${at}`);
       if ( (key === "tags") && Array.isArray(entry) ) say("given", entry);
       if ( (key === "tagsAll") || (key === "tagsAny") ) say("tag", entry);
-      if ( ["damageType"].includes(key) ) say("damage", entry);
-      if ( key === "damageTypes" ) say("damage", entry);
+      if ( ["damageType", "damageTypes", "allowedDamageTypes"].includes(key) || (at === "rider.reduceDamage.types") ) say("damage", entry);
       if ( key === "conditionId" ) say("condition", entry);
       if ( ["slug", "statuses"].includes(key) && /effects$/.test(path) ) say("status", entry);
       if ( (key === "ability") && !/^options/.test(at) ) say("ability", entry);
@@ -199,6 +262,7 @@ export function checkEntry(document, source, entry, known) {
   const shapes = new Set([...have("shape")].map(sameArea));
   const silent = new Set(lintsOf(source.items));
   checks.push(...lintsOf(items).filter(text => !silent.has(text)));
+  if ( (document.type === "consumable") && some(items, ({endsWhen}) => [endsWhen].flat().some(ending => (ending?.when ?? ending) === "itemGone")) ) checks.push("an effect that ends with its item (itemGone) ends as the last of a consumable is used up");
   // Every rule's own predicate is read.
   for ( const word of fresh("shape") ) if ( !shapes.has(sameArea(word)) && !ALSO_READ.has(sameArea(word)) && !/^\w+:predicate$/.test(word) ) checks.push(`no SRD rule has "${word.replace(":", " ")}": is it read there?`);
   for ( const word of fresh("fact") ) if ( !have("fact").has(word) && !ALSO_FACTS.test(word.replace(/\{\{[\w-]+\}\}/g, "x")) ) checks.push(`no SRD rule reads the fact "${word}"`);

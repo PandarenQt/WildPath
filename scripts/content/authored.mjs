@@ -102,10 +102,12 @@ function asChosen(definition) {
   choices.forEach((choice, index) => {
     for ( const effect of [choice?.effects ?? []].flat() ) {
       if ( !["bindChoice", "bind-choice"].includes(effect?.type) ) continue;
-      const token = `{{${effect.token ?? choice.id}}}`, first = [choice.options ?? []].flat()[0];
-      const value = (choice.type === "number") ? (Number(choice.min) || 1) : (choice.type === "resource") ? 1 : first?.value ?? first?.id ?? choice.allowedDamageTypes?.[0];
+      const token = `{{${effect.token ?? choice.id}}}`, given = [choice.options ?? []].flat().map(option => option?.value ?? option?.id);
+      const isNumber = value => (String(value).trim() !== "") && Number.isFinite(Number(value));
+      // Its options' numbers count only when every one is: with a word among them, that word is what a rule must take.
+      const value = (choice.type === "number") ? (Number(choice.min) || 1) : (choice.type === "resource") ? 1 : given.find(own => !isNumber(own)) ?? given[0] ?? choice.allowedDamageTypes?.[0];
       // A choice that may go unanswered leaves its token there: never a number a rule can count on.
-      const number = (String(value).trim() !== "") && Number.isFinite(Number(value)), answered = (choice.required === true) && !choice.predicate && ![choice.dependsOn ?? choice.dependencies ?? []].flat().length;
+      const number = isNumber(value), answered = (choice.required === true) && !choice.predicate && ![choice.dependsOn ?? choice.dependencies ?? []].flat().length;
       if ( (value == null) || (!answered && number) ) continue;
       const bind = part => JSON.parse(JSON.stringify(part).replaceAll(JSON.stringify(token), () => JSON.stringify(number ? Number(value) : value)).replaceAll(token, () => JSON.stringify(String(value)).slice(1, -1)));
       for ( const key of ["effects", "uses", "rider"] ) if ( made[key] ) made[key] = bind(made[key]);

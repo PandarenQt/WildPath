@@ -422,7 +422,8 @@ What the readers leave by hand, because each item says it in its own words, some
 - **Shapes that do nothing.** `authored-lints.mjs` is the check's table of shapes the engine takes and ignores where they
   stand (a reaction's `data.predicate`, a Trigger on an event nothing answers, a RollMode domain nobody reads, dice as an area's
   duration, a Modifier asking for a fact of the roll, a damage row's `predicate`, a `match` key no event is matched by,
-  `around.affects` "allies", `ignore-resistance` on one Action, an area in a reaction, keys the normalizer drops) or that
+  `around.affects` "allies", an area in a reaction, a fact its event does not tell, a component no part of the Action is named by,
+  keys the normalizer drops) or that
   refuse more than their text says (`multiple` targets without `minSelections`, `notSelf` on an area). When a reader learns to read one, its row goes. The test holds the table against
   the SRD packs, where four Actions show one: two radial areas with range self (Bag of Beans, Whelm) and two that spend a
   chosen amount and are offered with an empty pool.

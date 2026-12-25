@@ -319,8 +319,8 @@ test("the check tells what does nothing, what is there twice and what is still b
     [reaching({count: 3}), /does not read count/, reaching({})],
     [burst("radial"), /when its user stands in it/, burst("emanation")],
     [reaction("attack.hit", {action: {range: {type: "self"}, targeting: {type: "self"}, teleport: {distance: 10}}}), /places no area/, use({range: {type: "self"}, targeting: {type: "self"}, teleport: {distance: 10}})],
-    [penalty({type: "ability-modifier", ability: "might"}), /a rider's dice are dice/, penalty(dice(1, 6))],
-    [{add: [{name: "Use", definition: ward, ruleElements: [unresisted]}]}, /never on one Action/, {ruleElements: [unresisted]}]
+    [penalty({type: "add", terms: [dice(1, 6), {type: "constant", value: 2}]}), /a rider's dice are one dice term/, penalty({type: "ability-modifier", ability: "might"})],
+    [{add: [{name: "Use", definition: ward, ruleElements: [{...unresisted, data: {...unresisted.data, domains: ["damage.fire"]}}]}]}, /ignore-immunity are read on damage/, {add: [{name: "Use", definition: ward, ruleElements: [unresisted]}]}]
   ] ) {
     assert.match(checks(wrong), pattern);
     assert.equal(checks(right), "", String(pattern));
@@ -367,6 +367,66 @@ test("the check tells what does nothing, what is there twice and what is still b
   const report = checkEntries([{ids: ["lamp"], textHash: textHashOf, ruleElements: [sense]}, {ids: ["nobody"], textHash: "x"}], dump, {known, explain: true});
   assert.equal(report.errors, 1);
   assert.match(report.lines.join("\n"), /still by hand[\s\S]*gear "Humming Lamp" \[GrantSense\][\s\S]*REFUSED/);
+});
+
+test("the check knows the damage, test, area and economy building blocks, and tells where one does nothing", () => {
+  const known = knownWords();
+  const told = (entry, change=document => document) => { const [document, result] = lamp(), {errors, checks} = checkEntry(change(document), result, entry, known); return [...errors, ...checks].join("\n"); };
+  const self = {range: {type: "self"}, targeting: {type: "self"}}, heal = {...self, healing: [{expression: {type: "constant", value: 3}}]};
+  const is = (path, value) => ({equals: {path, value}}), least = (path, value) => ({atLeast: {path, value}}), context = path => ({type: "context", path});
+  const rule = (type, data, predicate) => ({ruleElements: [{type, data, ...(predicate ? {predicate} : {})}]});
+  const auto = (event, predicate, data) => rule("Trigger", {event, action: heal, ...(predicate ? {predicate} : {}), ...data});
+  const react = (event, predicate, data) => rule("Trigger", {kind: "reaction", event, action: heal, ...(predicate ? {predicate} : {}), ...data});
+  const use = (definition, ruleElements=[]) => ({add: [{name: "Use", definition: {...self, ...definition}, ruleElements}]});
+  const both = (...entries) => ({ruleElements: entries.flatMap(entry => entry.ruleElements ?? []), add: entries.flatMap(entry => entry.add ?? [])});
+  const answer = {type: "Trigger", data: {kind: "reaction", event: "attack.hit"}}, hits = {type: "single", required: true, count: 1};
+  const reads = {action: {...self, healing: [{expression: context("event.data.dice.highest")}]}};
+  const reduce = reduceDamage => react("damage.applied", null, {match: {phase: "before"}, action: {...self, rider: {reduceDamage}}});
+  const half = {type: "divide", numerator: context("event.data.damageByType.fire"), denominator: {type: "constant", value: 2}};
+  const burst = (around, tag="sizzling") => auto("action.completed", null, {match: {tagsAny: [tag]}, around: {radius: 5, anchor: "trigger-target", includeAnchor: false, ...around},
+    action: {targeting: {type: "multiple", count: 99, notSelf: true}, damage: [{expression: dice(1, 4), damageType: "fire"}]}});
+  const sizzle = use({...heal, tags: ["sizzling"]}), sizzled = auto("turn.started", null, {action: {...heal, tags: ["sizzling"]}});
+  const reach = (value, tag) => rule("Modifier", {domains: ["reach"], value}, tag && {tagsAny: [tag]});
+  const paid = {costs: {allOf: [{capability: "action", amount: 1}]}, replacesAttack: true, healing: heal.healing};
+  const brand = componentIds => ({add: [{name: "Brand", definition: {...self, rider: {damage: [{id: "brand", damageType: "fire", expression: dice(1, 6)}]},
+    configuration: [{id: "kind", type: "damage-type", label: "Kind", required: true, allowedDamageTypes: ["cold", "acid"], effects: [{type: "replaceDamageType", componentIds, damageTypeChoiceId: "kind"}]}]}, ruleElements: [answer]}]});
+  const glow = (...values) => use({effects: [{type: "effect", name: "Glow", slug: "@{item}-glow", ruleElements: [{type: "GrantLight", data: {bright: "{{feet}}", dim: 5}}]}],
+    configuration: [{id: "feet", type: "select-one", label: "Feet", required: true, options: values.map(value => ({id: value, label: value, value})), effects: [{type: "bindChoice"}]}]});
+  const situational = (type, data) => rule(type, {domains: ["check"], onlyWhen: "winding a clock", ...data});
+  for ( const [wrong, pattern, right] of [
+    [react("attack.hit", least("event.data.dice.same", 2)), /does not tell this fact/, react("damage.applied", least("event.data.dice.same", 2))],
+    [auto("damage.taken", least("event.data.damageByType.sonic", 5)), /"sonic" is no damage type/, auto("damage.taken", least("event.data.damageByType.fire", 5))],
+    [react("damage.applied", null, reads), /not always known/, react("damage.applied", least("event.data.dice.highest", 1), reads)],
+    [reduce({all: true, types: ["sonic"]}), /"sonic" is no damage type/, reduce({all: true, types: ["fire"]})],
+    [reduce({dice: {type: "add", terms: [dice(1, 4), half]}, types: ["fire"]}), /one dice term/, reduce({dice: half, types: ["fire"]})],
+    [rule("Modifier", {domains: ["check"], modifier: {value: 2}}), /without a number/, situational("Modifier", {value: 2})],
+    [situational("RollOutcome", {outcome: "automatic-success"}), /only forced on a save/, situational("RollOutcome", {outcome: "minimum-natural", threshold: 10})],
+    [auto("test.resolved", is("event.data.ability", "str")), /never has that value/, auto("test.resolved", is("event.data.ability", "might"))],
+    [react("test.resolved", is("event.data.test", "save")), /a reaction never sees/, auto("test.resolved", is("event.data.concentration", true))],
+    [auto("creature.dropped", is("event.data.reason", "dropped")), /does not tell this fact/, auto("summon.ended", is("event.data.reason", "dropped"))],
+    [react("attack.hit", is("firstTurn", true)), /does not know firstTurn/, react("attack.hit", is("round", 1), {ownTurn: true})],
+    [auto("damage.taken", is("sourceSubtype", "ooze")), /only a reaction knows/, react("attack.hit", is("sourceSubtype", "ooze"))],
+    [rule("RollMode", {domains: ["attack"], mode: "advantage"}, is("damaged", true)), /a roll's rule does not know/, rule("RollMode", {domains: ["attack"], mode: "advantage"}, is("attack.firstTurn", true))],
+    [use({...heal, requires: is("damaged", true)}), /requires does not know/, use({...heal, requires: is("firstTurn", true)})],
+    [both(burst(), sizzled), /raises action\.completed/, both(burst(), sizzle)],
+    [both(burst({affects: "enemies"}), sizzle), /creature in its middle/, both(burst({affects: "others"}), sizzle)],
+    [both(reach(5, "sizzling"), sizzled), /none of those is lengthened/, both(reach(5, "sizzling"), sizzle)],
+    [reach(-5), /only ever made longer/, reach(5)],
+    [reach(5, "opportunity"), /cannot select a reach/, reach(5, "attack:weapon")],
+    [use({ends: {ownAreas: true}}, [answer]), /on a reaction's own Action/, use({ends: {ownAreas: true}})],
+    [use(paid, [answer]), /replaces no attack/, use(paid)],
+    [react("attack.hit", null, {action: {...self, rider: {push: {distance: 5, self: true}}}}), /push\.self/, use({targeting: hits, range: {type: "touch"}, save: {ability: "wits", dc: {value: 12}}, push: {distance: 5, self: true}})],
+    [brand(["bramd"]), /does not have, so nothing/, brand(["brand"])],
+    [glow("20", "far"), /ValueExpression/, glow("20", "40")]
+  ] ) {
+    assert.match(told(wrong), pattern);
+    assert.equal(told(right), "", String(pattern));
+  }
+  // A Trigger may leave out its own Action by the tag only that has.
+  assert.equal(told(auto("action.completed", null, {match: {notTagsAny: ["echoing"]}, action: {...heal, tags: ["echoing"]}})), "");
+  const ward = use({effects: [{type: "effect", name: "Ward", slug: "@{item}-ward", ruleElements: [], endsWhen: ["itemGone"]}]});
+  assert.equal(told(ward), "");
+  assert.match(told(ward, document => ({...document, type: "consumable"})), /used up/);
 });
 
 test("the choice effects the check knows are the ones the engine applies, and its reaction events the ones the item sheet offers", () => {

@@ -1,5 +1,7 @@
 import {WILDPATH} from "../../module/config.mjs";
-import {normalizeActionDefinition} from "../../module/helpers/action-definitions.mjs";
+import {EFFECT_ENDINGS} from "../../module/helpers/action-builder.mjs";
+import {EFFECT_ENDS_WHEN, normalizeActionDefinition} from "../../module/helpers/action-definitions.mjs";
+import {CREATURE_TYPE_IDS, DAMAGE_DOMAINS} from "../../module/helpers/rule-builder.mjs";
 import {normalizeRuleElementType} from "../../module/helpers/rule-elements.mjs";
 
 /**
@@ -10,9 +12,11 @@ import {normalizeRuleElementType} from "../../module/helpers/rule-elements.mjs";
 
 const isObject = value => Boolean(value) && (typeof value === "object") && !Array.isArray(value);
 /** Whether `test(object)` holds for `value` or any object in it. */
-const some = (value, test) => (Array.isArray(value) ? value.some(entry => some(entry, test)) : isObject(value) && (test(value) || Object.values(value).some(entry => some(entry, test))));
+export const some = (value, test) => (Array.isArray(value) ? value.some(entry => some(entry, test)) : isObject(value) && (test(value) || Object.values(value).some(entry => some(entry, test))));
 const tagsOf = value => { const found = []; some(value, entry => { found.push(...[entry.tagsAny ?? [], entry.tagsAll ?? [], entry.notTagsAny ?? []].flat()); return false; }); return found; };
-const reads = (value, start) => some(value, entry => [entry.path, entry.valuesPath].some(path => (typeof path === "string") && ((start instanceof RegExp) ? start.test(path) : path.startsWith(start))));
+/** Whether `test` holds for a path that `value` reads. */
+const readsPath = (value, test) => some(value, entry => [entry.path, entry.valuesPath].some(path => (typeof path === "string") && test(path)));
+const reads = (value, start) => readsPath(value, path => ((start instanceof RegExp) ? start.test(path) : path.startsWith(start)));
 const asksConditions = value => some(value, entry => (entry.hasCondition ?? entry.missingCondition) != null);
 const listed = value => [value ?? []].flat();
 
@@ -37,7 +41,24 @@ const NOT_ATTACK_TAGS = /^(?:weapon|spell-attack|str|dex|con|int|wis|cha|opportu
 export const REACTION_EVENTS = ["action.declared", "attack.hit", "attack.miss", "check.succeeded", "damage.applied", "damage.reduced", "push.applied"];
 /** Events an Action's result only records: no window opens on them, and no automatic Trigger runs. */
 const RECORDED_EVENTS = ["attack.roll", "save.roll", "save.success", "save.failure"];
-const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "creature.dropped", "summon.ended", "creature.died", "pool.changed", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
+const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "creature.dropped", "summon.ended", "creature.died", "pool.changed", "test.resolved", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
+
+/** What only some events tell (`event.data.<fact>`, a creature's own in its `relations`); any other tells nothing there, and its predicate is false. */
+const DAMAGE_EVENTS = ["damage.applied", "damage.taken", "creature.dropped"];
+const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], round: ["turn.started", "turn.ended"], endedBy: ["effect.ended"],
+  total: ["test.resolved", "check.succeeded"], ...Object.fromEntries(["test", "ability", "skill", "success", "natural", "margin", "concentration"].map(fact => [fact, ["test.resolved"]]))};
+const eventFact = path => (/^event\.data\.(?:relations\.\{self\}\.)?(\w+)/.exec(path)?.[1]);
+/** Facts of one of a few words: compared with another, they never hold. */
+const FACT_WORDS = [[/^event\.data\.test$/, ["check", "save", "attack"]], [/^event\.data\.ability$/, Object.keys(WILDPATH.ABILITIES)], [/^event\.data\.skill$/, Object.keys(WILDPATH.SKILLS)], [/^event\.data\.reason$/, ["dropped", "left"]],
+  [/^event\.data\.endedBy$/, [...EFFECT_ENDS_WHEN, ...EFFECT_ENDINGS]], [/(?:^|\.)(?:target|source|attacker|saver)Type$/, [...CREATURE_TYPE_IDS, "object"]]];
+const neverSaid = value => some(value, ({equals, oneOf}) => [equals && [equals.path, [equals.value]], oneOf && [oneOf.path, listed(oneOf.values)]].some(asks => { const words = asks && FACT_WORDS.find(([path]) => path.test(asks[0]))?.[1];
+  return words && asks[1].some(word => (typeof word === "string") && !word.includes("{{") && !words.includes(word)); }));
+/** `value` without the rules it gives: those answer events of their own. */
+const withoutRules = value => (Array.isArray(value) ? value.map(withoutRules) : isObject(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== "ruleElements").map(([key, entry]) => [key, withoutRules(entry)])) : value);
+const readsDice = value => readsPath(value, path => eventFact(path) === "dice");
+/** The components a choice's or an option's effects name (action-configuration.mjs, matchingDamageComponents). One that spends an amount may name none on purpose: it only spends. */
+const namedComponents = ({configuration}) => listed(configuration).flatMap(choice => [choice, ...listed(choice?.options)]).flatMap(own => listed(own?.effects))
+  .filter(effect => !/^spend-?amount$/i.test(effect?.type ?? "")).flatMap(effect => listed(effect?.componentIds ?? effect?.components ?? effect?.componentId ?? effect?.selector?.componentIds));
 
 /** What a choice's or an option's `effects` can do (action-configuration.mjs, applyConfigurationEffect); another type is ignored. */
 export const CHOICE_EFFECTS = ["addCost", "add-cost", "cost", "scaleDamage", "scale-damage", "scaleHealing", "scale-healing", "scaleTargets", "scale-targets", "scaleArea", "scale-area", "scalePush", "scale-push", "spendAmount", "spend-amount", "restore", "replace-cost",
@@ -53,7 +74,7 @@ const RIDER_AMOUNTS = ["attackPenalty", "reduceDamage", "damagePenalty", "missCh
 /** The Action's own rows and those its choices add. */
 const rowsOf = (definition, key) => [definition, ...listed(definition.configuration).flatMap(choice => [choice, ...listed(choice?.options)]).flatMap(own => listed(own?.effects))].flatMap(own => listed(own?.[key])).filter(isObject);
 
-/** A row: `rule` judges `{type, data, predicate, onAction}` (`onAction`: it is one of an Action's own rules), `definition` judges `(definition, by)`, `by` the Trigger's data that runs it, or null. */
+/** A row: `rule` judges `{type, data, predicate}`, `definition` judges `(definition, by, answers)`, `by` the data of the Trigger it is written in, or null, and `answers` those of every Trigger that runs it, its own Item's too. */
 export const LINTS = [
   {says: "a reaction reads only the first of data.triggerPredicate, data.eventPredicate and data.predicate: write one", rule: value => reaction(value)
     && (["triggerPredicate", "eventPredicate", "predicate"].filter(key => value.data[key] != null).length > 1)},
@@ -82,7 +103,20 @@ export const LINTS = [
   {says: "an automatic Trigger's event has no phase but \"after\"", rule: value => automation(value) && !["after", undefined, null].includes(value.data.match?.phase)},
   {says: `match reads only ${MATCH_KEYS.join(", ")}: ask for anything else in the predicate (not the target itself: not toTarget.{self}.self)`, rule: ({type, data}) => (type === "Trigger") && isObject(data.match) && Object.keys(data.match).some(key => !MATCH_KEYS.includes(key))},
   {says: "around.affects is \"others\" or \"enemies\", and anything else acts on everyone: for allies write targeting.notHostile in the Action, or a CarriedArea that affects allies", rule: ({type, data}) => (type === "Trigger") && ![undefined, null, "others", "enemies"].includes(data.around?.affects)},
-  {says: "ignore-resistance is read among its creature's rules, never on one Action: write it in ruleElements with the predicate tagsAny hit:@{item}, or ignoreResistance on the damage row", rule: ({type, data, onAction}) => onAction && (type === "RollOutcome") && (data.outcome === "ignore-resistance")},
+  {says: `ignore-resistance and ignore-immunity are read on ${DAMAGE_DOMAINS.join(", ")} only; the types go in damageTypes`, rule: ({type, data}) => (type === "RollOutcome") && /^ignore-/.test(data.outcome) && domainsOf(data).some(domain => !DAMAGE_DOMAINS.includes(domain))},
+  {says: "an outcome is only forced on a save (automatic-success, automatic-failure, evasion, none-on-success): on a check or Initiative it does nothing", rule: ({type, data}) => (type === "RollOutcome") && ["automatic-success", "automatic-failure", "evasion", "none-on-success"].includes(data.outcome)
+    && domainsOf(data).some(domain => /^(?:check|initiative)(?:\.|$)/.test(domain))},
+  {says: "a Modifier's number is its value or valueExpression, and its kind modifierType: without a number it never counts", rule: ({type, data}) => (type === "Modifier") && [data.value, data.valueExpression, data.expression].every(value => value == null)},
+  {says: `its event does not tell this fact: ${Object.entries(EVENT_FACTS).map(([fact, events]) => `${fact} is told by ${events.join(", ")}`).join("; ")}`, rule: ({type, data}) => (type === "Trigger") && readsPath(asked(data), path => { const fact = eventFact(path);
+    return Object.hasOwn(EVENT_FACTS, fact ?? "") && !EVENT_FACTS[fact].includes(data.event); })},
+  {says: "this fact never has that value: event.data.test is check, save or attack, event.data.reason dropped or left, event.data.endedBy an endsWhen value, and an ability, a skill or a creature type is one of this system's ids", rule: ({data, predicate}) => neverSaid([predicate, asked(data)])},
+  {says: "a reaction does not know firstTurn or damaged: for its first turn write data.ownTurn with the predicate round 1", rule: value => reaction(value) && readsPath(asked(value.data), path => /^(?:firstTurn|damaged)$/.test(path))},
+  {says: "only a reaction knows round, targetType, targetSubtype, sourceType, sourceSubtype and targetHealth: ask event.data here, or firstTurn", rule: value => automation(value) && readsPath(asked(value.data), path => /^(?:round$|(?:target|source)(?:Sub)?[tT]ype$|targetHealth\.)/.test(path))},
+  {says: "a roll's rule does not know this: firstTurn, the subtypes and movedToward are attack.<fact> here, round attack.round, and damaged, toTarget and toSource are not told", rule: ({type, data, predicate}) => ["RollMode", "Modifier", "ExtraDamage", "RollOutcome"].includes(type)
+    && readsPath([predicate, data.predicate], path => /^(?:firstTurn|damaged|round|(?:target|source)(?:Sub)?[tT]ype|to(?:Source|Target)\..*)$/.test(path))},
+  {says: "a reach is only ever made longer: a total of 0 or less does nothing", rule: ({type, data}) => (type === "Modifier") && domainsOf(data).includes("reach") && (Number(data.value ?? data.valueExpression?.value ?? 1) <= 0)},
+  {says: "the tag \"opportunity\" cannot select a reach: an Opportunity Attack has its weapon's", rule: ({type, data, predicate}) => (type === "Modifier") && domainsOf(data).includes("reach") && tagsOf([predicate, data.predicate]).includes("opportunity")},
+  {says: "around.affects \"enemies\" beside anchor \"trigger-target\" is the enemies of the creature in its middle, not yours", rule: ({data}) => (data.around?.anchor === "trigger-target") && (data.around.affects === "enemies")},
 
   {says: "ends.summons ends the summoned creature it targets: range special, targeting single (or targeting self: every one of its user's)", definition: ({ends, targeting}) => ends?.summons && ["none"].includes(targeting?.type ?? targeting ?? "none")},
   {says: `a choice's effects are ${CHOICE_EFFECTS.filter(type => !/[A-Z]/.test(type)).join(", ")}: another type is ignored`, definition: ({configuration}) => listed(configuration)
@@ -93,6 +127,7 @@ export const LINTS = [
     .some(choice => choice?.id && JSON.stringify([damage, healing, save, costs, push, attack, ends, check, restores]).includes(`{{${choice.id}}}`))},
   {says: "it spends a chosen amount and is offered with none left: requires {poolLeft: \"<pool>\"}", definition: (definition, by) => chosenPools(definition).some(pool => !some([definition.requires, ...(by ? asked(by) : [])], entry => listed(entry.poolLeft).includes(pool)))},
   {says: "an automatic Trigger does not read its Action's requires: put it in the Trigger's predicate", definition: (definition, by) => by && ((by.kind ?? "automation") === "automation") && definition.requires},
+  {says: "requires does not know this: damaged is read by targeting.eligible and an automatic Trigger, round and the subtypes by a reaction", definition: ({requires}) => readsPath(requires, path => /^(?:damaged|round|(?:target|source)Subtype)$/.test(path))},
   {says: "a rider changes the Action a reaction answers: here there is none", definition: (definition, by) => definition.rider && by && ((by.kind ?? "automation") === "automation")},
   {says: "rider.reduceDamage comes before the damage is dealt: match.phase \"before\" on damage.applied", definition: ({rider}, by) => rider?.reduceDamage && by && !((by.event === "damage.applied") && (by.match?.phase === "before"))},
   {says: "rider.reduceDamage takes from the whole hit: give it types, or add match.notTagsAny with every other damage:<type>, and name mixed hits in byHand", definition: ({rider}, by) => rider?.reduceDamage && !rider.reduceDamage.types && by
@@ -100,10 +135,17 @@ export const LINTS = [
   {says: "a radial area with range self can be placed anywhere: use an emanation (it moves with its user), or range ranged with normal 0 (placed on its user, and stays)", definition: ({area, range}) => (area?.shape === "radial") && (range?.type === "self") && !Number.isFinite(Number(range.distance?.value ?? undefined))},
   {says: "a damage or healing row's predicate is never read: use an ExtraDamage, a choice that keeps the row, or a second Trigger", definition: definition => ["damage", "healing", "sourceDamage"].some(key => rowsOf(definition, key).some(row => row.predicate))},
   {says: "targeting multiple that is required takes exactly count targets: add refinementPolicy {minSelections: 1} for \"up to\"; if it must be exactly that many, say minSelections so", definition: ({targeting}, by) => !runs(by) && (targeting?.type === "multiple") && (targeting.required !== false) && (targeting.count != null) && (targeting.count !== 1) && !targeting.repeatable && (targeting.refinementPolicy?.minSelections == null)},
-  {says: "an automatic Trigger does not read count alone, and acts on every creature it reaches: leave it out for all of them, or add refinementPolicy {minSelections: 1} for \"up to\"", definition: ({targeting}, by) => runs(by) && (targeting?.type === "multiple") && (targeting.count != null) && (targeting.count !== 1) && !targeting.refinementPolicy},
+  {says: "an automatic Trigger does not read count alone, and acts on every creature it reaches: leave it out (or write 20 or more) for all of them, or add refinementPolicy {minSelections: 1} for \"up to\"", definition: ({targeting}, by) => runs(by) && (targeting?.type === "multiple") && (targeting.count != null) && (targeting.count !== 1) && !(targeting.count >= 20) && !targeting.refinementPolicy},
   {says: "targeting.notSelf on an area refuses the whole use when its user stands in it: use refinementPolicy {requiresSelection: true}, or an emanation, which leaves its user out", definition: ({targeting, area}, by) => !by && targeting?.notSelf && (targeting.type === "area") && (area?.shape !== "emanation")},
   {says: "a reaction places no area and does not teleport its user: give its Action a tag and answer it with an action.completed Trigger and around, or give a short effect that a free Action requires", definition: (definition, by) => (by?.kind === "reaction") && (definition.area || definition.teleport)},
-  {says: "a rider's dice are dice, a constant or a table of them; anything else gives nothing: put it in bonus", definition: ({rider}) => RIDER_AMOUNTS.some(key => rider?.[key]?.dice != null && !["dice", "constant", "table"].includes(rider[key].dice.type))}
+  {says: "a rider's dice are one dice term, a table of them, or an amount without dice; dice in a sum or a share give nothing: put the rest in bonus", definition: ({rider}) => RIDER_AMOUNTS.some(key => { const amount = rider?.[key]?.dice;
+    return ((amount?.type === "table") ? Object.values(amount.rows ?? {}) : [amount]).some(own => isObject(own) && (own.type !== "dice") && some(own, entry => entry.type === "dice")); })},
+  {says: "it reads what the damage dice show, which is not always known, and then the Action does not resolve: ask event.data.dice in its Trigger's predicate too", definition: (definition, by, answers) => readsDice(withoutRules(definition)) && answers.some(own => !readsDice(asked(own)))},
+  {says: "ends.ownAreas does nothing on a reaction's own Action: put it on an action.completed Trigger that answers it", definition: ({ends}, by, answers) => ends?.ownAreas && answers.some(own => own.kind === "reaction")},
+  {says: "replacesAttack replaces no attack when a Trigger runs the Action", definition: ({replacesAttack}, by, answers) => replacesAttack && answers.length > 0},
+  {says: "a rider's push moves the creature the reaction answers for: write push.self on an Action", definition: ({rider}) => rider?.push?.self},
+  {says: "a choice names a component (componentIds) that this Action does not have, so nothing of it changes", definition: definition => { const names = namedComponents(definition);
+    return names.length > 0 && names.some(id => (typeof id === "string") && !some(definition, entry => entry.id === id)); }}
 ];
 
 /** The pools an Action spends a chosen amount of, and pays no fixed amount of besides. */
@@ -128,8 +170,8 @@ function droppedKeys(definition) {
 export function lintsOf(items) {
   const found = new Set();
   let at = "";
-  const visitRule = (value, owner, onAction=false) => {
-    const rule = {type: normalizeRuleElementType(value.type), data: value.data ?? {}, predicate: value.predicate, onAction}, was = at;
+  const visitRule = (value, owner) => {
+    const rule = {type: normalizeRuleElementType(value.type), data: value.data ?? {}, predicate: value.predicate}, was = at;
     at = `${owner}: ${value.type}${rule.data.event ? ` on ${rule.data.event}` : ""}`;
     for ( const lint of LINTS ) if ( lint.rule?.(rule) ) found.add(`${at}: ${lint.says}`);
     const {action, ...data} = rule.data;
@@ -137,8 +179,8 @@ export function lintsOf(items) {
     visit(data);
     at = was;
   };
-  const visitDefinition = (definition, by) => {
-    for ( const lint of LINTS ) if ( lint.definition?.(definition, by) ) found.add(`${at}: ${lint.says}`);
+  const visitDefinition = (definition, by, answers=by ? [by] : []) => {
+    for ( const lint of LINTS ) if ( lint.definition?.(definition, by, answers) ) found.add(`${at}: ${lint.says}`);
     for ( const key of droppedKeys(definition) ) found.add(`${at}: ${key} is not read there`);
     visit(definition);
   };
@@ -153,10 +195,38 @@ export function lintsOf(items) {
   };
   for ( const item of items ) {
     at = item.name;
-    if ( item.system?.definition ) visitDefinition(item.system.definition, null);
-    for ( const rule of item.system?.ruleElements ?? [] ) visitRule(rule, item.name, item.type === "action");
+    if ( item.system?.definition ) visitDefinition(item.system.definition, null, (item.system.ruleElements ?? []).filter(rule => (rule.type === "Trigger") && !rule.data?.action).map(rule => rule.data ?? {}));
+    for ( const rule of item.system?.ruleElements ?? [] ) visitRule(rule, item.name);
   }
-  return [...found, ...unseenStatuses(items)];
+  return [...found, ...unseenStatuses(items), ...unheardTags(items)];
+}
+
+/**
+ * Tags only Actions have that a rule never hears of: `action.completed` is not raised for one that an automatic Trigger or an
+ * area runs, and a `reach` Modifier lengthens no Action written in a Trigger or an effect.
+ */
+function unheardTags(items) {
+  const given = [];
+  // `at`: "own", an Action Item's own; "run", by an automatic Trigger or an area; "written", anywhere else.
+  const visit = (value, at) => {
+    if ( Array.isArray(value) ) return value.forEach(entry => visit(entry, at));
+    if ( !isObject(value) ) return;
+    if ( Array.isArray(value.tags) ) given.push(...value.tags.map(tag => [tag, at]));
+    for ( const [key, entry] of Object.entries(value) ) {
+      if ( (key === "grantedActions") || (value.type === "Trigger") ) visit(entry, runs(value.type === "Trigger" && value.data) ? "run" : "written");
+      else if ( isObject(entry?.persistence) ) { const {triggers, ...others} = entry.persistence; visit(triggers, "run"); visit(others, at); }
+      else visit(entry, at);
+    }
+  };
+  for ( const item of items ) { visit(item.system?.definition, "own"); visit(item.system?.ruleElements, "written"); }
+  // One it must not have (`notTagsAny`) is rightly there to keep a Trigger from its own Action.
+  const wanted = asks => [asks?.tagsAny ?? [], asks?.tagsAll ?? []].flat();
+  const only = (tag, places) => given.some(([own]) => own === tag) && given.every(([own, at]) => (own !== tag) || places.includes(at));
+  return items.flatMap(item => (item.system?.ruleElements ?? []).flatMap(({type, data={}, predicate}) => {
+    if ( (type === "Trigger") && (data.event === "action.completed") ) return wanted(data.match).filter(tag => only(tag, ["run"])).map(tag => `${item.name}: Trigger on action.completed: only an Action that a Trigger or an area runs is tagged "${tag}", and none of those raises action.completed`);
+    if ( (type === "Modifier") && domainsOf(data).includes("reach") ) return wanted(predicate).filter(tag => only(tag, ["run", "written"])).map(tag => `${item.name}: Modifier: only an Action written in a Trigger or an effect is tagged "${tag}", and none of those is lengthened`);
+    return [];
+  }));
 }
 
 /** Reactions waiting for a status that a reaction to the same Action's start gives: Triggers are collected once, as it starts. */
