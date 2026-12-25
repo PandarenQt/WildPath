@@ -66,7 +66,7 @@ export function cardTest(message: Data, game: Data): CardTest | null {
     context: {tags: [], check: {...checkContext(actor, {ability: "agility"}), initiative: true}}} : null;
 }
 
-/** What an option does to the card: a die, a number, a set d20, a save succeeding instead, or a reroll. */
+/** What an option does to the card: a die, a number, a set d20, a success instead, or a reroll. */
 function kindOf(option: Data): "dice" | "flat" | "natural" | "succeed" | "reroll" {
   return option.succeed ? "succeed" : option.addDice ? "dice" : (option.addFlat != null) ? "flat"
     : (Number(option.setNatural) > 0) ? "natural" : "reroll";
@@ -202,7 +202,8 @@ export async function useCardOffer(message: Data, card: CardTest, option: Data, 
   if ( kindOf(option) === "reroll" ) {
     const rollTest = message.flags?.wildpath?.rollTest ?? {};
     await card.actor.rollTest({ability: rollTest.ability ?? null, skill: rollTest.skill ?? null, save: rollTest.save ?? null, rerolled: true,
-      rerolledWith: option.name || option.label, bonus: Number(option.bonus) || 0, rollMode: option.rollMode ?? null, token: card.token});
+      rerolledWith: option.name || option.label, bonus: Number(option.bonus) || 0, rollMode: option.rollMode ?? null, token: card.token,
+      situations: rollTest.situations ?? []});
   }
   return true;
 }

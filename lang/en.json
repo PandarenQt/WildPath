@@ -676,6 +676,11 @@
       "ChoosePayer": "Whose point pays for the reroll?",
       "NoPoints": "{name} has no Heroic Inspiration left."
     },
+    "SITUATION": {
+      "Title": "Before the roll",
+      "Ask": "What applies to {name}'s roll?",
+      "Roll": "Roll"
+    },
     "ROLLMODEOFFER": {
       "Title": "Before the roll",
       "Advantage": "{name} is about to roll a d20 with Advantage.",
@@ -1136,6 +1141,12 @@
           "dies": "you die",
           "drops": "you reduce a creature to 0 Hit Points",
           "poolEmpty": "a pool of yours is emptied:",
+          "saveFailed": "you fail a saving throw",
+          "saveMade": "you succeed on a saving throw",
+          "checkFailed": "you fail an ability check",
+          "checkMade": "you succeed on an ability check",
+          "natural1": "you roll a 1 on the d20",
+          "natural20": "you roll a 20 on the d20",
           "ended": "this effect ends",
           "every": "time passes: every"
         },
@@ -1237,8 +1248,11 @@
         "healingHitDie": "Hit Point Dice it spends",
         "tool": "A tool"
       },
+      "OnlyWhen": "Only when",
+      "OnlyWhenHint": "A short text the roller is shown before the roll, to tick when it holds. Unticked, the rule does not count. Empty: always.",
       "Issue": "Rule {n}: {text}",
       "Unread": {
+        "OnlyWhen": "\"Only when\" is asked before a check, a save or Initiative: a bonus, Advantage or a forced outcome on those only.",
         "While": "What it applies to never knows its \"while\", so the rule would never count.",
         "Dice": "This bonus is a number: dice are never rolled for it.",
         "DamageDice": "A bonus to damage is a number. For dice, use Extra damage.",

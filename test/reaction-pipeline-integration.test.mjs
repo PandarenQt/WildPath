@@ -1026,6 +1026,23 @@ test("Cutting Words on an ability check: a successful check is lowered by its di
     createChildState: ({parentState, candidate, baseChildState}) => createActionResolutionState({...baseChildState,
       actorSystem: bard.system, action: actionItem(candidate.actionDefinition), source: candidate.reactor, targets: [targetRef(escaper.id)],
       metadata: {...baseChildState.metadata, parentResolutionId: parentState.id}})}};
+  // A check an offer made succeed instead stays one, as a save does: the die lowers a roll that no longer counts.
+  const offer = {own: true, chooser: "source-controller", label: "x", options: [{value: "charm", label: "Charm", name: "Charm",
+    succeed: true, payerRef: escaper.uuid, plan: null}]};
+  let state = planStagedActionResolution({id: "resolution:cutting-charmed", actor: escaper, action: actionItem(escape),
+    source: {actorId: escaper.id, actorRef: escaper.uuid}, targets: [], check: {ability: "agility", skill: "acrobatics", dc: 13,
+      roll: {total: 6, die: 2}, inspiration: offer}, targetActors, services}).state;
+  state = resumeStagedActionResolution({state, services, response: {resolutionId: state.id, requestId: state.pendingRequests[0].id,
+    type: "choice", value: "charm"}}).state;
+  assert.equal(state.currentStageId, ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_CHECK_OUTCOME);
+  state = resumeStagedActionResolution({state, response: acceptResponse(state.pendingRequests[0]), services}).state;
+  const cut = await executeStagedActionResolution({state: state.metadata.activeChildResolution, actor: bard,
+    action: actionItem(words), targetActors, authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"},
+    persistencePort: createTestDocumentPersistenceAdapter()});
+  const after = completeStagedReactionChildResolution({parentState: state, childState: cut.state, services});
+  assert.deepEqual([after.state.results.checkResolution.success, after.state.results.checkResolution.succeededBy], [true, "Charm"]);
+
+  Object.assign(bard, {system: actorSystem({action: 1, reaction: 1, hp: 20, ac: 12})});
   const waiting = planStagedActionResolution({id: "resolution:cutting-check", actor: escaper, action: actionItem(escape),
     source: {actorId: escaper.id, actorRef: escaper.uuid}, targets: [], check: {ability: "agility", skill: "acrobatics", dc: 13,
       roll: {total: 16, die: 12}}, targetActors, services});

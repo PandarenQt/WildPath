@@ -11309,3 +11309,35 @@ test("\"when you deal damage, 1 Fire damage\" answers its creature's hit once, n
   assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors).slice(0, 1500));
   assert.equal(targetActor.system.resources.health.value, 30 - state.results.damageResolution.results[0].total - 1);
 });
+
+test("situational rules: a check's and each saver's are listed for its roller, and worked out again with those that hold", async t => {
+  // What a WildPath Actor's rules give (`getSituations`, `getRollModes`, `getStatistic`), its situational part read from the context.
+  const situational = (actor, situation, mode) => Object.assign(actor, {
+    getSituations: domains => (domains.some(domain => ["check", "save"].includes(domain)) ? [situation] : []),
+    getRollModes: (_domains, {context={}}={}) => (context.situations?.includes(situation) ? [{mode}] : []),
+    getStatistic: (_domains, {context={}}={}) => ({totalModifier: context.situations?.includes(situation) ? 4 : 1, dice: []})});
+  const save = {schemaVersion: 1, id: "action:runtime-frost", label: "Frost", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    range: {type: "reach", distance: {value: 5, unit: "ft"}}, save: {ability: "wits", dc: {value: 13}}};
+  const saving = syntheticRuntimeFixture(t, save);
+  situational(saving.targetActor, "against cold", "advantage");
+  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: saving.game, intent: saving.intent});
+  assert.equal(resolved.ok, true, resolved.reason);
+  assert.deepEqual([resolved.options.save.situationsByTarget, resolved.options.save.modifiersByTarget, resolved.options.save.rollModesByTarget],
+    [{"target-token": ["against cold"]}, {"target-token": 1}, {"target-token": "normal"}]);
+  const change = resolved.services.situationChange("target-token", ["against cold"]);
+  assert.deepEqual([change.modifier, change.rollModeSources, change.dice], [3, ["advantage"], []]);
+  let state = planStagedActionResolution({...resolved.options, services: resolved.services}).state;
+  state = resumeStagedActionResolution({state, services: resolved.services, response: {resolutionId: state.id, requestId: state.pendingRequests[0].id,
+    type: "choice", value: {choices: {situations: ["against cold"]}}}}).state;
+  const {rollMode, expected} = state.pendingRequests[0].payload.rollRequest;
+  assert.deepEqual([rollMode, expected.modifierTotal], ["advantage", 4]);
+
+  const check = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:runtime-pick", label: "Pick", costs: {allOf: []}, targeting: {type: "self"},
+    check: {ability: "agility", dc: {value: 15}}});
+  situational(check.sourceActor, "opening a lock", "disadvantage");
+  const own = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: check.game, intent: {...check.intent, targetRefs: []}});
+  assert.equal(own.ok, true, own.reason);
+  assert.deepEqual(own.options.check.situations, ["opening a lock"]);
+  const {modifier, rollModeSources} = own.services.situationChange("check", ["opening a lock"]);
+  assert.deepEqual([modifier, rollModeSources.map(entry => entry.mode)], [3, ["disadvantage"]]);
+});

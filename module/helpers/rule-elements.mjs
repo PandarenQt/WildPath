@@ -319,6 +319,9 @@ function evaluateValidated(validation, ruleElement, context, registry) {
     );
   }
 
+  const unfit = onlyWhenIssue(ruleElement);
+  if ( unfit ) return ruleElementFailure(ruleElement, RULE_ELEMENT_CODES.INVALID, unfit, predicate);
+
   const handler = registry.get(ruleElement.type);
   if ( !handler ) {
     return ruleElementFailure(ruleElement, RULE_ELEMENT_CODES.UNKNOWN_TYPE, `Unknown RuleElement type: ${ruleElement.type}`, predicate);
@@ -332,6 +335,13 @@ function evaluateValidated(validation, ruleElement, context, registry) {
   }
   if ( !result.ok ) {
     return ruleElementFailure(ruleElement, result.code ?? RULE_ELEMENT_CODES.INVALID, result.reason, predicate, result);
+  }
+
+  // Gated here, once for every reader: what never asks (odds, passive scores, an automatic roll) never counts it.
+  const situation = situationOf(ruleElement);
+  if ( situation && !normalizeArray(ruleContext.situations).includes(situation) ) {
+    return ruleElementSkipped(ruleElement, RULE_ELEMENT_CODES.PREDICATE_FAILED, RULE_ELEMENT_TRACE_STATUS.PREDICATE_FAILED,
+      `Only when its roller says so: ${situation}`, predicate);
   }
 
   const contributions = normalizeContributions(result.contributions);
@@ -527,6 +537,39 @@ function contributionsInDomains(owners, type, key, domains, context) {
 /** The damage die minimums (`DamageDieMinimum`) a creature's owners give in any of `domains`. */
 export function dieMinimumsFromRuleElements(owners=[], {domains=[], context={}}={}) {
   return contributionsInDomains(owners, RULE_ELEMENT_TYPES.DAMAGE_DIE_MINIMUM, "dieMinimums", domains, context);
+}
+
+/** The rules that may count only when the roller says so (`data.onlyWhen`), and the domains whose rolls ask for it. */
+const SITUATIONAL_TYPES = [RULE_ELEMENT_TYPES.MODIFIER, RULE_ELEMENT_TYPES.ROLL_MODE, RULE_ELEMENT_TYPES.ROLL_OUTCOME];
+export const SITUATIONAL_DOMAINS = /^(check|save|initiative)(\.|$)/;
+const SITUATION_LENGTH = 80;
+
+/** What a rule's roller must say holds for it to count (`onlyWhen`: "picking a lock"), or null. */
+const situationOf = rule => ((typeof rule?.data?.onlyWhen === "string") ? rule.data.onlyWhen.trim() : null) || null;
+
+/** Why a rule's `onlyWhen` can't be asked of a roller, or null. */
+function onlyWhenIssue(ruleElement) {
+  const {onlyWhen, ...data} = ruleElement.data ?? {};
+  if ( onlyWhen == null ) return null;
+  if ( !SITUATIONAL_TYPES.includes(ruleElement.type) ) return "onlyWhen is for a Modifier, RollMode or RollOutcome only.";
+  if ( !situationOf(ruleElement) || (situationOf(ruleElement).length > SITUATION_LENGTH) ) return `onlyWhen is a text of 1 to ${SITUATION_LENGTH} characters.`;
+  return normalizeStrings(data.domains ?? data.domain ?? data.selector).every(domain => SITUATIONAL_DOMAINS.test(domain)) ? null
+    : "onlyWhen is asked on checks, saves and Initiative only.";
+}
+
+/**
+ * The situations a creature's owners have rules for in any of `domains` (`onlyWhen`), each once, for its roller to say
+ * which hold: a rule whose predicate fails is not asked about. Those said to hold are the context's `situations`.
+ */
+export function situationsFromRuleElements(owners=[], {domains=[], context={}}={}) {
+  const wanted = new Set(domains);
+  return [...new Set(owners.flatMap(({ruleElements=[], source=null}) => collectionContents(ruleElements).flatMap((rule, index) => {
+    if ( (rule?.data?.onlyWhen ?? rule?.onlyWhen) == null ) return [];
+    const situation = situationOf(normalizeRuleElementDefinition(rule, {source, index}));
+    const {contributions} = evaluateRuleElement(rule, {...context, situations: [situation]}, {source, index});
+    return [...contributions.modifiers, ...contributions.rollModes, ...contributions.rollOutcomes]
+      .some(entry => entry.domains.some(domain => wanted.has(domain))) ? [situation] : [];
+  })))];
 }
 
 /** The proficiencies (`Proficiency`) a creature's owners give in any of `domains`, or in anything without: `{domains, level}`. */
@@ -1479,7 +1522,7 @@ function testOfferRuleElement(ruleElement, context) {
   if ( (spec.faces != null) && !(isPlainObject(spec.faces) ? amount(spec.faces) : whole(spec.faces)) ) return invalid("has dice whose faces are a whole number from 1 or a formula.");
   if ( (spec.number != null) && !whole(spec.number) ) return invalid("rolls a whole number of dice from 1.");
   if ( (spec.bonus != null) && !amount(spec.bonus) ) return invalid("has a bonus that is a number or a formula.");
-  if ( (change === "succeed") && tests.some(test => test !== "save") ) return invalid("that succeeds instead is for saves only.");
+  if ( (change === "succeed") && tests.includes("attack") ) return invalid("that succeeds instead is for saves and checks only.");
   if ( ["forceHit", "uncritical"].includes(change) && tests.some(test => test !== "attack") ) return invalid(`with ${change} is for attacks only.`);
   if ( (change === "setNatural") && !whole(spec.setNatural, 20) ) return invalid("sets a natural from 1 to 20.");
   if ( (spec.side != null) && !["both", "foes"].includes(spec.side) ) return invalid("side is both or foes.");

@@ -189,7 +189,7 @@ test("a sheet save's reroll (Indomitable): claimed, then the save rolled again w
   await shown[0].listeners[0]();
   assert.equal(log.some(entry => entry[0] === "posted"), false, "the reroll posts its own card");
   assert.deepEqual(log.at(-1), ["reroll", {ability: null, skill: null, save: "wits", rerolled: true, rerolledWith: "Indomitable", bonus: 9,
-    rollMode: null, token: log.at(-1)[1].token}]);
+    rollMode: null, token: log.at(-1)[1].token, situations: []}]);
   assert.equal(log.filter(entry => entry[0] === "spend").length, 1);
 });
 
@@ -213,6 +213,13 @@ test("a sheet save's 'succeed instead' (Ring of Evasion) on the save its predica
   await buttons()[0].listeners[0]();
   assert.equal(uses(), 2);
   assert.match(log.find(entry => entry[0] === "posted")[1], /TESTOFFER\.Succeeded .*"roller":"Ana"/);
+  // A check's too, once its roller says it failed.
+  const charm = offerItem("charm", "Charm", {tests: ["check"], succeed: true, pool: "bardic-inspiration"});
+  for ( const [answer, left] of [[true, 2], [false, 3]] ) {
+    const check = table({items: [charm], answers: [answer]});
+    await check.buttons()[0].listeners[0]();
+    assert.equal(check.uses(), left);
+  }
 });
 
 test("a payment that fails gives the card back: both marks written false, so it is offered again", async () => {

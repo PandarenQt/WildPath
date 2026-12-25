@@ -535,7 +535,7 @@ export function resolveActorSaveStatistic(actor, ability=null, domains=[], conte
   if ( !save ) return save;
   const own = [ability ? `save.${ability}` : null, "save"];
   // A floor on the further domains counts too (Starry Form's Dragon: `concentration`).
-  const minimum = {...naturalMinimum(actor, [...own, ...domains], {context}), ...scoreMinimum(actor, own, ability)};
+  const minimum = {...naturalMinimum(actor, [...own, ...domains], {context}), ...scoreMinimum(actor, own, ability, {context: {situations: context.situations}})};
   const level = saveProficiency(actor, ability);
   if ( !level ) return {...save, ...minimum};
   const proficiency = Math.floor(actorProficiencyBonus(actor) * level);
@@ -553,10 +553,10 @@ function naturalMinimum(actor, domains, options={}) {
 }
 
 /** `{totalMinimum}`: its ability's score, when a `minimum-score` RollOutcome is on `domains` (Indomitable Might). */
-function scoreMinimum(actor, domains, ability) {
+function scoreMinimum(actor, domains, ability, options={}) {
   const score = ability ? finiteNumber(actor?.system?.abilities?.[ability]?.value) : null;
   if ( !(score > 1) ) return {};
-  const outcomes = actor?.getRollOutcomes?.(domains.filter(Boolean)) ?? [];
+  const outcomes = actor?.getRollOutcomes?.(domains.filter(Boolean), options) ?? [];
   return outcomes.some(outcome => outcome.outcome === "minimum-score") ? {totalMinimum: score} : {};
 }
 
@@ -619,9 +619,10 @@ export function checkRollModeDomains(actor, {ability=null, skill=null}={}) {
 /**
  * A creature's check bonus: its ability modifier (the skill's own ability when the check names none), every Modifier
  * on `check.<skill>`, `check.<ability>` and `check`, and its proficiency bonus once for a proficient skill or twice
- * for expertise (skillProficiency); half of it, rounded down, for half proficiency.
+ * for expertise (skillProficiency); half of it, rounded down, for half proficiency. `context`: what else its rules see
+ * (`situations`, those its roller said hold).
  */
-export function resolveActorCheckStatistic(actor, {ability=null, skill=null}={}) {
+export function resolveActorCheckStatistic(actor, {ability=null, skill=null}={}, context={}) {
   const used = ability ?? WILDPATH.SKILLS?.[skill]?.ability ?? null;
   // A save's ability may be no score at all (a death save's "death"); a check's always names one.
   warnUnknownAbility(used, actor?.system?.abilities);
@@ -629,13 +630,13 @@ export function resolveActorCheckStatistic(actor, {ability=null, skill=null}={})
   // A skill check without its proficiency also reads `check.unproficient` (Jack of All Trades: half the Proficiency Bonus).
   const check = withAbilityModifier(resolveActorStatisticModifier(actor, [skill ? `check.${skill}` : null,
     used ? `check.${used}` : null, (skill && !level) ? "check.unproficient" : null, "check"].filter(Boolean),
-  {tags: [used, skill].filter(Boolean)}), actor, used);
+  {context, tags: [used, skill].filter(Boolean)}), actor, used);
   if ( !check ) return check;
   // Its d20's minimums: on every check (Trance of Order), its ability or skill (Glibness: a Charisma check's d20 of 14 or
   // lower counts as 15), and with its proficiency on `check.proficient` (Reliable Talent: a d20 of 9 or lower counts as 10).
   const minimum = {...naturalMinimum(actor, ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null,
-    (level >= 1) ? "check.proficient" : null]),
-    ...scoreMinimum(actor, ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null], used)};
+    (level >= 1) ? "check.proficient" : null], {context}),
+    ...scoreMinimum(actor, ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null], used, {context})};
   if ( !level ) return {...check, ...minimum};
   const proficiency = Math.floor(actorProficiencyBonus(actor) * level);
   return {...check, totalModifier: check.totalModifier + proficiency, proficiency, ...minimum};

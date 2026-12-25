@@ -937,7 +937,7 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
   bearer or an ally within 60 feet, paid with its use, which a Short Rest or rolling Initiative restores (an automation
   Trigger on `initiative.rolled`). Its 2d4 penalty on a foe's success is its offer's foe side (`side: "both"`, below),
   seen or not (`unseen: true`: its text has no "you can see").
-- **Succeed instead (2026-11-13):** `testOffer.succeed: true` on a save. The failed save becomes a success with no roll,
+- **Succeed instead (2026-11-13):** `testOffer.succeed: true` on a save (since 2026-12-25 also a check with a known DC). The failed save becomes a success with no roll,
   through the save stage's `succeed-instead` override, the one Legendary Resistance uses. So it holds when the stage
   works the saves out again, it turns even an automatic failure (Stunned) into a success (Q22), and Legendary Resistance
   is not asked after it, but never while its creature is Unconscious (`unlessStatus`, above). The override names the Item (`succeededBy`), and the card says "Saved: <name>". It floats as

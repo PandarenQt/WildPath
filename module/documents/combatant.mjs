@@ -4,20 +4,26 @@ import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
 import {fearContext} from "../adapters/foundry-v14-fear.mjs";
 import {requestShownDice, requestShownRoll} from "../adapters/foundry-digital-roll-provider.mjs";
+import {askSituations} from "../applications/situations.mjs";
 
 const FoundryCombatantDocument = globalThis.foundry?.documents?.Combatant ?? globalThis.Combatant;
 
 /** Initiative is an Agility check (2024's Dexterity): these domains carry its advantage, disadvantage and Modifiers. */
 const INITIATIVE_DOMAINS = Object.freeze(["initiative", "check", "check.agility"]);
 
-/** A Combatant's initiative as a d20 test: `{rollMode, modifier, dice}`, or null for a creature with no roll modes. */
-function initiativeTest(combatant) {
+/** What its rules' predicates see of where it stands: a creature in sunlight with Sunlight Sensitivity has Disadvantage. */
+const standing = ({token}) => ({...sunlightContext(token), ...environmentContext(token), ...fearContext(token)});
+
+/**
+ * A Combatant's initiative as a d20 test: `{rollMode, modifier, dice}`, or null for a creature with no roll modes.
+ * `situations`: those its roller said hold.
+ */
+function initiativeTest(combatant, situations=[]) {
   const actor = combatant.actor;
   if ( !actor?.getRollModes ) return null;
-  const statistic = actor.getStatistic?.([...INITIATIVE_DOMAINS], {auras: true});
+  const statistic = actor.getStatistic?.([...INITIATIVE_DOMAINS], {auras: true, context: {situations}});
   return {
-    // Initiative is an Agility check: a creature in sunlight with Sunlight Sensitivity rolls it with Disadvantage.
-    rollMode: combineRollModes(actor.getRollModes([...INITIATIVE_DOMAINS], {context: {...sunlightContext(combatant.token), ...environmentContext(combatant.token), ...fearContext(combatant.token)}})),
+    rollMode: combineRollModes(actor.getRollModes([...INITIATIVE_DOMAINS], {context: {...standing(combatant), situations}})),
     modifier: (statistic?.totalModifier ?? 0) + (actorAbilityModifier(actor, "agility") ?? 0),
     // Its Modifiers' dice (+1d4 to checks), as on a check.
     dice: statistic?.dice ?? []
@@ -31,25 +37,26 @@ function initiativeTest(combatant) {
 export default class WildPathCombatant extends FoundryCombatantDocument {
 
   /** @override */
-  _getInitiativeFormula() {
+  _getInitiativeFormula(test=initiativeTest(this)) {
     const formula = super._getInitiativeFormula();
-    const test = initiativeTest(this);
     return test ? d20FormulaWith([formula, ...test.dice.map(die => `${die.sign < 0 ? "-" : "+"} ${die.number}d${die.faces}`)].join(" "), test) : formula;
   }
 
   /**
    * Its initiative rolled by the dice policy, as every roll outside an Action (`requestShownRoll`): a physical roller types
-   * the d20; an explicit formula is typed as its total. `{result, roll}`, or null when closed unrolled.
+   * the d20; an explicit formula is typed as its total. `{result, roll}`, or null when closed unrolled. Its roller first says
+   * which situations hold, of the rules on `initiative` itself: one on every check is about a check's subject.
    * @param {string|null} [formula]
    */
-  rollInitiativeDice(formula=null) {
+  async rollInitiativeDice(formula=null) {
     const title = game.i18n.format("COMBAT.RollsInitiative", {name: this.name});
-    const test = formula ? null : initiativeTest(this);
+    const test = formula ? null : initiativeTest(this, await askSituations(this.actor?.getSituations?.(["initiative"], {context: standing(this)}) ?? [],
+      {title, name: this.name}));
     if ( !test ) return requestShownDice(formula || this._getInitiativeFormula(), {title});
     const {dice, ...d20} = test;
     const resolutionId = `initiative:${foundry.utils.randomID()}`;
     return requestShownRoll(createD20RollRequest({id: `${resolutionId}:roll`, resolutionId, type: ROLL_TYPES.INITIATIVE,
-      formula: this._getInitiativeFormula(), ...d20, ...bonusDiceRequest(dice, {known: true, value: test.modifier})}), {title});
+      formula: this._getInitiativeFormula(test), ...d20, ...bonusDiceRequest(dice, {known: true, value: test.modifier})}), {title});
   }
 
   /**

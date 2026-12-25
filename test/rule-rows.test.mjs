@@ -112,8 +112,10 @@ test("only a rule judged on an attack or its damage offers what its target is; o
   const {ruleRowsContext} = await import("../module/applications/rule-rows.mjs");
   const {defaultRule, WHILE_PREDICATES} = await import("../module/helpers/rule-builder.mjs");
   const target = {...bonus, predicate: WHILE_PREDICATES["@target:undead"]};
-  const {rows} = ruleRowsContext([bonus, defaultRule("rollOutcome", "bane"), target, defaultRule("proficiency", "deft")], {prefix: "wildpath.rules", list: "item"});
+  const {rows} = ruleRowsContext([{...bonus, data: {...bonus.data, domains: ["check"]}}, defaultRule("rollOutcome", "bane"), target,
+    defaultRule("proficiency", "deft"), bonus], {prefix: "wildpath.rules", list: "item"});
   assert.equal("@target:undead" in rows[0].whileChoices, false);
+  assert.ok("@target:undead" in rows[4].whileChoices, "a bonus to an attack does");
   assert.match(rows[1].whileChoices["@target:undead"], new RegExp(format("WILDPATH.CREATURE_TYPES.Undead"), "u"));
   assert.match(rows[1].whileChoices["@target:object"], new RegExp(format("WILDPATH.RULES.While.object"), "u"));
   assert.match(rows[2].whileChoices["@target:undead"] ?? "", new RegExp(format("WILDPATH.CREATURE_TYPES.Undead"), "u"), "a stored one is kept, by name");
