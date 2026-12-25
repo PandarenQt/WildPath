@@ -10,6 +10,7 @@ import {movedToward} from "../module/adapters/foundry-v14-forced-movement.mjs";
 import {combatTurnContext} from "../module/adapters/foundry-v14-creature-tokens.mjs";
 import {relationsToSource} from "../module/adapters/foundry-v14-reaction-provider.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
+import {createFoundrySummons} from "../module/adapters/foundry-v14-summons.mjs";
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {problemsOf} from "../scripts/content/authored.mjs";
 
@@ -152,7 +153,7 @@ function fight(tokens, {turnOf=null, round=1}={}) {
       actor: {id, uuid: `Actor.${id}`, type: "npc", items: [], effects: [], statuses: new Set(), system: {senses: {}, details, resources: {health: {value: 5, max: 5}}}}};
     return token;
   });
-  const combatants = scene.tokens.map(token => ({id: `c-${token.id}`, tokenId: token.id, sceneId: "s", actor: token.actor}));
+  const combatants = scene.tokens.map(token => ({id: `c-${token.id}`, tokenId: token.id, sceneId: "s", actor: token.actor, update: async () => {}}));
   const combat = {id: "fight", started: true, round, turn: 0, turns: combatants, combatants, combatant: combatants.find(entry => entry.tokenId === turnOf) ?? null};
   return {scene, at: id => scene.tokens.find(token => token.id === id), game: {combat, combats: [combat], scenes: [scene]}};
 }
@@ -216,4 +217,61 @@ test("a creature dropped tells whether it was the user's enemy, and its subtype"
   const hit = id => ({type: "durabilityDamage", target: {actorRef: `Actor.${id}`, actorId: id, tokenId: id}, plan: {type: "damage", from: 5, to: 0, amount: 5, max: 5}});
   const dropped = await dying.droppedBy({state: {source: {tokenRef: at("hero").uuid}, mutationPlans: [hit("fiend"), hit("friend")]}});
   assert.deepEqual(dropped.map(({data}) => [data.hostile, data.targetSubtype]), [[true, "demon"], [false, null]]);
+});
+
+/* A summoner told of its summons' ends */
+
+/** Two hounds a hero called, and a stray nobody did; what `summon.ended` told, on client `user`. */
+function called(user="gm") {
+  const world = fight([{id: "hero"}, {id: "one", type: "beast"}, {id: "two", type: "beast"}, {id: "stray", type: "beast"}]);
+  const told = [];
+  const game = {...world.game, user: {id: user}, users: {activeGM: {id: "gm"}},
+    wildpath: {automation: {dispatch: async (type, event) => { if ( type === "summon.ended" ) told.push([event.actor.id, event.targets.map(target => target.tokenId), event.data.reason, event.tags]); }}}};
+  for ( const token of world.scene.tokens ) {
+    token.actor.token = token;
+    token.actor.isToken = true;
+    token.actor.update = async data => { if ( "system.resources.health.value" in data ) token.actor.system.resources.health.value = data["system.resources.health.value"]; };
+    token.actor.toggleStatusEffect = async status => { token.actor.statuses.add(status); };
+    if ( ["one", "two"].includes(token.id) ) token.flags = {wildpath: {summon: {casterUuid: "Actor.hero", kind: "summon", tags: ["id:action:call"]}}};
+  }
+  const before = {game: globalThis.game, fromUuidSync: globalThis.fromUuidSync};
+  Object.assign(globalThis, {game, fromUuidSync: uuid => world.scene.tokens.find(token => token.actor.uuid === uuid)?.actor ?? null});
+  const dying = createFoundryDying({game, coordinator: {}, resolveAction: async () => ({ok: false}), fromUuid: async () => null});
+  const summons = createFoundrySummons({game, companions: {}, logger: console, fromUuid: async () => null});
+  const damage = async (id, from, to) => {
+    world.at(id).actor.system.resources.health.value = to;
+    await dying.afterPlans(world.at(id).actor, [{type: "durabilityDamage", plan: {type: "damage", from, to, amount: from - to, max: 5}}]);
+  };
+  return {...world, told, dying, summons, damage, done: () => Object.assign(globalThis, before)};
+}
+
+test("a summoner is told once of each summon that drops or leaves, with why, never both", async t => {
+  const {at, told, summons, damage, done} = called();
+  t.after(done);
+  await damage("one", 5, 2);
+  assert.deepEqual(told, [], "hurt only");
+  await damage("one", 2, 0);
+  await damage("stray", 5, 0);
+  assert.deepEqual(told, [["hero", ["one"], "dropped", ["id:action:call"]]]);
+  await summons.onTokenDeleted(at("one"));
+  assert.equal(told.length, 1, "its Token going after it dropped tells nothing more");
+  await summons.onTokenDeleted(at("two"));
+  await summons.onTokenDeleted(at("stray"));
+  assert.deepEqual(told.slice(1), [["hero", [], "left", ["id:action:call"]]]);
+});
+
+test("a death without damage is told too; a dead summoner and another client tell nothing", async t => {
+  const {at, told, dying, damage, done} = called();
+  t.after(done);
+  await dying.die(at("one").actor);
+  assert.deepEqual(told.map(([, , reason]) => reason), ["dropped"]);
+  at("hero").actor.statuses.add("dead");
+  await damage("two", 5, 0);
+  assert.equal(told.length, 1);
+  done();
+  const player = called("player");
+  t.after(player.done);
+  await player.damage("one", 5, 0);
+  await player.summons.onTokenDeleted(player.at("two"));
+  assert.deepEqual(player.told, []);
 });

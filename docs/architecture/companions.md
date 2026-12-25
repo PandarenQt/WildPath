@@ -151,8 +151,9 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
     ending): it had `creature.died`, so a burst on both runs once. A copy pushed out by its limit leaves through a
     standing Token's dismissal, so it raises the event too. A Token a trigger's own consequences dismiss again (its
     burst breaking the caster's concentration) is left to the dismissal under way, so it raises once; Tokens are read
-    again after the triggers, so one removed meanwhile is not deleted twice. A Token deleted by hand raises nothing. A
-    failing trigger is logged and the summon still leaves.
+    again after the triggers, so one removed meanwhile is not deleted twice. A Token deleted by hand raises nothing on
+    itself. A failing trigger is logged and the summon still leaves. Its summoner is told apart, by `summon.ended`
+    (rule-elements.md), whether it dropped to 0 Hit Points or left, a Token deleted by hand too.
   - A concentration summon's spell ends with its last creature (2026-11-21): `dismiss` deletes its caster's marker once
     none of the Tokens it names is on the Scene, whatever dismissed them (dispelled, a carried area's budget, rounds).
   - Dispel Magic (Q31, Q99 (f)): a lasting spell's summon (`rounds` or `concentration`, with `summon.spellLevel` or its

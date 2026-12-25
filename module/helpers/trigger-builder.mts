@@ -45,6 +45,8 @@ export const TRIGGER_MOMENTS: Readonly<Record<string, Moment>> = Object.freeze({
   dies: {event: "creature.died", kind: "automation", who: ["others", "enemies"]},
   // Its Action's tags narrow it: "spell" is any spell here, not only a spell attack.
   drops: {event: "creature.dropped", kind: "automation", match: {}, attack: true, damage: DAMAGE, who: AROUND},
+  // Dropped to 0 Hit Points, or gone; its reason narrows it on the Advanced tab.
+  summonEnds: {event: "summon.ended", kind: "automation", match: {}, who: AROUND},
   poolEmpty: {event: "pool.changed", kind: "automation", pool: true, who: AROUND},
   // Only an effect's own ending: offered on an effect's rules alone.
   ended: {event: "effect.ended", kind: "automation", who: AROUND},

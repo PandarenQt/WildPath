@@ -826,6 +826,17 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   Not raised: for an object (type `object`) or a vehicle, which are no creatures; for a creature dropping itself; for damage no Action of the causer deals (a condition's at turn start, a
   fall, a repeated save's, which runs as the creature it hurts); for a Dead condition given without damage; for a
   possessed body. shortcut: a reaction's own damage does not run the dying rules, so its `killed` is false.
+- `summon.ended` (lane "economy", 2026-12-25) is raised on a summoner for each creature it summoned (a Token's summon
+  link, whatever summoned it) that ends: `event.data` is `{reason, targetType, targetSubtype}`, `reason` "dropped" when
+  damage or a death took it from above 0 Hit Points to 0 and nothing kept it up, or "left" when its Token goes while it
+  has Hit Points (its spell ended, its rounds ran out, dismissed, deleted by hand). One that dropped and then goes raises
+  only "dropped". Its tags are the summoning Action's (`id:<definition id>`, `spell`), so `match.tagsAny` picks one
+  summon; the creature is its first target only when it dropped. Raised by the dying adapter's `afterPlans` and `die` and
+  by `onTokenDeleted` (`summonEnded`, summons adapter), on the active GM, not awaited; not for a dead summoner. The sheet's
+  Trigger row has it as "a creature you summoned drops to 0 Hit Points or leaves". Example: `{event: "summon.ended",
+  match: {tagsAny: ["id:action:call-hound"]}, predicate: {equals: {path: "event.data.reason", value: "dropped"}}, action:
+  {restores: [{resourceId: "hound-whistle", amount: 1}], ...}}`. shortcut: Hit Points the GM sets to 0 on a sheet raise
+  nothing until the creature dies or goes; a creature healed and dropped again raises again.
 
 **Identical Triggers count once (wave E B23, S11).** Of several Items of one creature answering an event with a Trigger of
 the same rule id and the same `data` (an Item's Trigger copied onto each of its Action Items, as its pool's GrantResource

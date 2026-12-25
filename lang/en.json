@@ -1132,6 +1132,7 @@
           "anyRest": "you finish a Short or Long Rest",
           "dies": "you die",
           "drops": "you reduce a creature to 0 Hit Points",
+          "summonEnds": "a creature you summoned drops to 0 Hit Points or leaves",
           "poolEmpty": "a pool of yours is emptied:",
           "ended": "this effect ends",
           "every": "time passes: every"

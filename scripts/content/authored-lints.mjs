@@ -37,7 +37,7 @@ const NOT_ATTACK_TAGS = /^(?:weapon|spell-attack|unarmed|str|dex|con|int|wis|cha
 export const REACTION_EVENTS = ["action.declared", "attack.hit", "attack.miss", "check.succeeded", "damage.applied", "damage.reduced", "push.applied"];
 /** Events an Action's result only records: no window opens on them, and no automatic Trigger runs. */
 const RECORDED_EVENTS = ["attack.roll", "save.roll", "save.success", "save.failure"];
-const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "creature.dropped", "creature.died", "pool.changed", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
+const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "creature.dropped", "summon.ended", "creature.died", "pool.changed", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
 
 /** What a choice's or an option's `effects` can do (action-configuration.mjs, applyConfigurationEffect); another type is ignored. */
 export const CHOICE_EFFECTS = ["addCost", "add-cost", "cost", "scaleDamage", "scale-damage", "scaleHealing", "scale-healing", "scaleTargets", "scale-targets", "scaleArea", "scale-area", "scalePush", "scale-push", "spendAmount", "spend-amount", "restore", "replace-cost",

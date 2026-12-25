@@ -5,6 +5,8 @@ import { zeroHpFor, beginPhase, killsAtZeroFor } from "./foundry-v14-zero-hp.mjs
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
 import { commitActorResourceMutationPlan } from "../resolvers/resource-resolver.mjs";
 import { creatureToken, creatureTokens } from "./foundry-v14-creature-tokens.mjs";
+import { summonTokenOf } from "../helpers/related-creatures.mjs";
+import { summonEnded } from "./foundry-v14-summons.mjs";
 import { effectsFrom, endsOn, itemCounts } from "../helpers/effect-sources.mjs";
 import { combatTurnKey } from "../helpers/combat.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
@@ -130,7 +132,10 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             await actor.unsetFlag("wildpath", "stableSince");
     }
     /** Dead: 0 health, three failed death saves, and Defeated (the Token's dead overlay and every Combatant). */
+    const tellSummoner = (actor) => summonEnded(summonTokenOf(actor, game), "dropped", { game: globalThis.game ?? game, logger });
     async function die(actor) {
+        // A death no damage brought (one that did was told by afterPlans).
+        const standing = (Number(actor.system.resources?.health?.value) || 0) > 0;
         await actor.update({ "system.resources.health.value": 0, "system.deathSaves": { successes: 0, failures: 3 } });
         await clearStable(actor);
         const defeated = globalThis.CONFIG?.specialStatusEffects?.DEFEATED ?? "dead";
@@ -142,6 +147,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                     await combatant.update({ defeated: true });
             }
         }
+        if (standing)
+            tellSummoner(actor);
         // What it does as it dies (a mephit's Death Burst): its automatic triggers on `creature.died`.
         await raise("creature.died", actor, undefined, "Wild Path | A death trigger failed");
     }
@@ -310,6 +317,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (!actor || !isActiveGM())
             return false;
         let died = false;
+        let fell = false;
         for (const entry of plans) {
             // shortcut: its later plans were its form's Hit Points, which dropForm left the form at 0, so they are dropped (a
             // second ray's failed death save on a body that makes them); carry them to the form if a table needs it.
@@ -325,6 +333,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                 await dispatchDamageTaken(actor, entry);
             if (rescued)
                 continue;
+            fell ||= DAMAGE.has(type) && ((Number(change.from) || 0) > 0) && ((Number(change.to) || 0) === 0);
             if (DAMAGE.has(type) && actor.transformation?.policy?.hitPoints && ((Number(change.amount) || 0) > 0)
                 && ((Number(change.to) || 0) === 0)) {
                 dropped.add(actor.uuid);
@@ -333,6 +342,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             }
             died = await apply(actor, consequenceOf(actor, { ...change, type }, critical, kills, stable)) || died;
         }
+        if (fell && !dropped.has(actor.uuid) && ((Number(actor.system.resources?.health?.value) || 0) === 0))
+            tellSummoner(actor);
         return died;
     }
     /**
