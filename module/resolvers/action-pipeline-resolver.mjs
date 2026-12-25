@@ -970,7 +970,7 @@ function createActionPipelineReactionStage({id, timing, eventSelector}) {
 function createConfigurationStage() {
   return createResolutionPipelineStage({
     id: ACTION_PIPELINE_STAGE_IDS.CONFIGURATION,
-    run(state) {
+    run(state, services={}) {
       const input = state.input ?? {};
       const invalidDefinition = invalidActionDefinitionValidation(state);
       if ( invalidDefinition ) {
@@ -1101,12 +1101,17 @@ function createConfigurationStage() {
         context,
         policies: input.policies ?? {}
       });
+      // Its creatures' saves were prepared from the Action as written: again, when its options changed the save.
+      const effective = resolved.configuration.effectiveDefinition;
+      const save = (input.save && effective.save && (JSON.stringify(effective.save) !== JSON.stringify(discovery.actionDefinition?.save)))
+        ? services.configuredSave?.({state, definition: effective}) ?? null : null;
       return continueResolutionStage({
         state: updateResolutionState(state, {
           actionDefinition: resolved.configuration.effectiveDefinition,
           configuration: resolved.configuration,
           input: {
             ...input,
+            ...(save ? {save: {...input.save, ...save}} : {}),
             configuration: resolved.configuration,
             selectedPaymentOptionId: input.selectedPaymentOptionId ?? resolved.configuration.selectedPaymentOptionId
           },

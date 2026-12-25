@@ -1275,3 +1275,16 @@ test("a push grows with the charges chosen (scalePush)", () => {
   const feet = charges => resolveActionConfiguration({definition, choices: {charges}}).configuration.effectiveDefinition.push.distance;
   assert.deepEqual([feet("c1"), feet("c3")], [10, 20]);
 });
+
+test("keepEffect drops the healing and the save it lists by id that its option does not keep", () => {
+  const definition = {schemaVersion: 1, id: "action:last-charge", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    save: {id: "resist", ability: "fortitude", dc: {value: 13}}, damage: [{id: "blast", damageType: "fire", expression: {type: "constant", value: 5}}],
+    healing: [{id: "mend", healingType: "healing", expression: {type: "constant", value: 5}}],
+    configuration: [{id: "end", type: "option", required: true, options: ["bad", "good"].map(id => ({id, value: id})),
+      effects: [{type: "keepEffect", effectIds: ["resist", "blast", "mend"], keep: {bad: ["resist", "blast"], good: ["mend"]}}]}]};
+  const parts = end => {
+    const {effectiveDefinition: made} = resolveActionConfiguration({definition, actorSystem: actorSystem(), choices: {end}}).configuration;
+    return [made.save?.id ?? null, made.damage.map(entry => entry.id), made.healing.map(entry => entry.id)];
+  };
+  assert.deepEqual([parts("bad"), parts("good")], [["resist", ["blast"], []], [null, [], ["mend"]]]);
+});

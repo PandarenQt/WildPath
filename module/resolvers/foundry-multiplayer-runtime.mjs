@@ -1153,6 +1153,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const saveInput = {};
   // Each d20 whose creature's rules ask about its situation (`onlyWhen`), prepared again with those said to hold.
   const situational = {};
+  // Each saver as it was prepared, by its Token: prepared again once the Action's options have changed its save.
+  const savers = new Map();
   // Each target's cover where it changed a roll (shown on the card): an attack's AC, a Dexterity save's bonus.
   const coverByTarget = [];
   // Each target its rules leave untouched by this Action (`Unaffected`), shown on the card.
@@ -1258,6 +1260,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       const saverToken = targetTokenFor(targetActor, hint, game);
       const saver = {definition, targetActor, targetSystem: systemSnapshots.get(targetActor), saverToken, cover, actor, actorSystem, sourceToken, game};
       const {ability, covered} = prepareTargetSave(saveInput, key, saver);
+      savers.set(key, saver);
       if ( covered ) coverCounted = true;
       const saving = saveContext(definition, ability, saverToken, {saver: targetActor, source: actor, sourceToken, game});
       const asked = targetActor.getSituations?.((ability === "death") ? ["save.death"] : ["save", `save.${ability}`], saving) ?? [];
@@ -1669,6 +1672,18 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         const entry = targetEntries.find(candidate => candidate.actor === actor);
         return clonePlainData(actor.getDamageProfile?.({token: entry ? targetTokenFor(actor, entry.hint, game) : null}) ?? null,
           "target.damageProfile");
+      },
+      // Its save (a reaction's own, by its reaction services) prepared again as its options made it (`set-save`: its own modes
+      // and outcomes), over what was prepared from the Action as written.
+      configuredSave: ({state, definition: configuredDefinition}) => {
+        if ( state.parentId ) return reactions?.services?.reactions?.configuredSave?.({state, definition: configuredDefinition}) ?? null;
+        if ( !savers.size ) return null;
+        const save = {};
+        for ( const [key, saver] of savers ) {
+          saver.definition = configuredDefinition;
+          prepareTargetSave(save, key, saver);
+        }
+        return save;
       },
       redirectCandidates: options => redirectCandidates(scene, game, targetActors, {...options, turns}),
       situationChange: (key, situations) => situationChange((key === "check")
@@ -2222,8 +2237,9 @@ export function useDrawnActions({resolutionId, options, state, used=true, initia
     const {tags, targets} = actionCompletedEvent({state});
     // Held, and checked as its creature's own use (Forbid, its gear), only for a user's own Action: a Trigger's or an
     // area's (cast already) neither holds its creature nor is checked again.
+    // A reaction's follow what it answers (`ancestry`): the attack's damage, still to come, is not theirs to be ended by.
     return await automation.useActions?.({actor, token, uses, key, initiatorUserId, holdsActor: used, ownUse: used,
-      event: {tags, targets}}) ?? [];
+      event: {tags, targets}, ...(state.ancestry?.length ? {ancestry: state.ancestry} : {})}) ?? [];
   })();
 }
 
@@ -2247,7 +2263,7 @@ export async function reportActionCompleted({resolutionId, options, state, used=
   if ( !used ) return ran;
   const token = await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null;
   const {tags, targets, data} = actionCompletedEvent({state});
-  const event = {actor, token, tags, targets, data, key, initiatorUserId};
+  const event = {actor, token, tags, targets, data, key, initiatorUserId, ...(state.ancestry?.length ? {ancestry: state.ancestry} : {})};
   // A completed cast is a cast too: its "when you cast" Triggers (`action.cast`) before its "after you cast" ones.
   const cast = tags.includes("cast") ? await automation.dispatch("action.cast", event) : [];
   return [...ran, ...cast, ...await automation.dispatch("action.completed", event)];

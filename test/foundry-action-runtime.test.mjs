@@ -472,7 +472,7 @@ async function firstRollRequest(definition, options={}) {
 /** The planned resolution of an Action between two conditioned creatures (`attackRoll` answers the attack). */
 async function plannedWithConditions(definition, {attacker=[], target=[], offset={i: 1, j: 0}, targetStatistics={}, attackRoll=null,
   allies=[], enemies=[], prepareTarget=null, prepareSource=null, extraActors=[], saveRoll=null, sunlit=false, actionFlags=null, configuration=null,
-  sourceTokenFlags=null, combat=null}={}) {
+  sourceTokenFlags=null, combat=null, services=false}={}) {
   const scene = fakeScene(new FakeSquareGrid(), {id: "scene-roll-modes"});
   if ( sunlit ) scene.flags = {wildpath: {sunlight: true}};
   const sourceActor = withConditions(fakeActor("roll-source", {system: actorSystem(),
@@ -510,7 +510,8 @@ async function plannedWithConditions(definition, {attacker=[], target=[], offset
   if ( attackRoll ) resolved.options.attack = {...resolved.options.attack, roll: attackRoll};
   if ( saveRoll ) resolved.options.save = {...resolved.options.save, roll: saveRoll};
   // Who its commit writes to besides its source (a paying ally).
-  return {...planStagedActionResolution(resolved.options), targetActors: resolved.options.targetActors};
+  return {...planStagedActionResolution({...resolved.options, ...(services ? {services: resolved.services} : {})}),
+    targetActors: resolved.options.targetActors};
 }
 
 test("an Action's source carries its Token's name for the events it makes (a reaction prompt), never a hidden Token's", async () => {
@@ -1807,6 +1808,7 @@ function counterattackFixture(t, {decision="use", reactor="target", event="attac
     ...(afterResumed ? {afterChildResumed: afterResumed} : {}),
     // One answer for each creature asked in turn (a bard's Cutting Words, then the target's own reaction).
     promptPorts: [createTestPromptAdapter({id: "counterattack-choice", queue: Array.from({length: 2}, () => request => {
+      if ( request.type === "action-configuration" ) return {choices: Object.fromEntries(request.payload.requests.map(entry => [entry.id, entry.defaultValue]))};
       offers.push(request);
       return decision === "use" ? {decision, candidateId: request.payload.candidates[0].id} : {decision};
     })})],
@@ -7565,6 +7567,25 @@ test("a reaction's save is prepared for its target (Hellish Rebuke): the attacke
   assert.equal(sourceActor.system.resources.health.value, 10, "14 fails against 13 + 2: the full 10");
 });
 
+test("a save is prepared again once an option changes it (set-save rollModes): a reaction's, and an Action's", async t => {
+  const spell = reactionSaveSpell("agility", {configuration: [{id: "grip", type: "option", label: "Grip", required: true, defaultValue: "tight",
+    options: [{id: "tight", value: "tight", label: "Tight", effects: [{type: "set-save", key: "rollModes",
+      value: [{id: "tight", type: "RollMode", data: {domains: ["save"], mode: "disadvantage"}}]}]}]}]});
+  const {gm, player, intent, playerRollRequests, sourceActor} = counterattackFixture(t, {holderItems: [spell],
+    queue: [{natural: 18, total: 22}, {natural: 9, total: 14}]});
+  withSaveBonus(sourceActor, "save.agility", 5);
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  const save = playerRollRequests.find(request => request.type === "saving-throw");
+  assert.deepEqual([save?.rollMode, save?.expected?.modifierTotal], ["disadvantage", 5]);
+
+  const definition = {...spell.system.definition, costs: {allOf: []}};
+  const {state} = await plannedWithConditions(definition, {configuration: {choices: {grip: "tight"}}, services: true,
+    prepareTarget: actor => withSaveBonus(actor, "save.agility", 3)});
+  const request = state.pendingRequests[0]?.payload?.rollRequest;
+  assert.deepEqual([request?.rollMode, request?.expected?.modifierTotal], ["disadvantage", 3], "its own, as its user chose before using it");
+});
+
 test("addConcentrationHolders keeps an ambiguous base-Actor key dropped, across a second pass over a filled map (a reaction child's)", async () => {
   const {addConcentrationHolders} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   // Two unlinked Goblins: one base Actor id X, each its own synthetic uuid.
@@ -9339,6 +9360,17 @@ test("reportReactionCompleted: a reaction reports action.cast for a spell and ac
     ["action.completed", "shield:1", "Actor.a", "player-a", ["spell", "cast"], "token"],
     ["action.completed", "parry:1", "Actor.a", "player-a", [], "token"]],
   "a completed cast's events (Beguiling Magic's \"after you cast\" too), keyed by the reaction's own resolution; a Parry's completion only");
+});
+
+test("the Actions and Triggers a completed reaction starts know the attack it answered (its ancestry)", async () => {
+  const seen = [];
+  const automation = {dispatch: async (type, {ancestry}) => { seen.push([type, ancestry]); return []; },
+    useActions: async ({ancestry}) => { seen.push(["use", ancestry]); return []; }};
+  const ancestry = [{id: "attack:1"}];
+  await reportReactionCompleted({resolutionId: "draw:1", actor: {id: "a", uuid: "Actor.a"}, state: {id: "draw:1", ancestry, source: {},
+    status: RESOLUTION_STATE_STATUS.COMPLETED, targets: [{tokenId: "orc"}], actionDefinition: {id: "action:draw", uses: [{action: "action:shout", target: "same"}]}}},
+  {automation, fromUuid: async () => null});
+  assert.deepEqual(seen, [["use", ancestry], ["action.completed", ancestry]]);
 });
 
 test("reportReactionCompleted: a use with when \"missed\" runs only once the attack it answers missed the creature its event names", async () => {

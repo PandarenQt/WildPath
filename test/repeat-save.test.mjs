@@ -964,6 +964,28 @@ test("a counted repeated save (Prismatic Spray's Indigo): its tally kept on the 
   assert.deepEqual([deleted, held.flags.wildpath.repeatTally], [[], {successes: 0, failures: 2}], "the Restrained is kept");
 });
 
+test("a counted save's last failure giving one of its own effects again, in place, keeps that one and ends the rest", async () => {
+  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  const sting = {timing: "turnEnd", ability: "fortitude", dc: 12, failures: 1, failed: [{id: "worse", type: "effect", slug: "numb", name: "Numb", ruleElements: []}]};
+  const effects = ["numb", "slow"].map(id => ({...effect(id, "action:sting", "s", sting), statuses: new Set([id]), disabled: false}));
+  effects.get = id => effects.find(entry => entry.id === id);
+  const deleted = [], updated = [];
+  const actor = {id: "a", uuid: "Actor.a", items: [], statuses: new Set(), effects,
+    async updateEmbeddedDocuments(_type, updates) { updated.push(...updates); },
+    async deleteEmbeddedDocuments(_type, ids) { deleted.push(...ids); }};
+  const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}},
+    coordinator: {resolveAuthorityAction: async ({resolved, onComplete}) => {
+      const gives = resolved.action.system.definition.id.startsWith("action:repeat-failed");
+      if ( gives ) Object.assign(effects.get("numb").flags.wildpath.conditionEffect.metadata, {actionDefinitionId: resolved.action.id});
+      onComplete({state: {status: "completed", results: gives ? {} : {saveResolution: {successes: [], failures: [{}]}}}});
+      return {ok: true};
+    }}, resolveAction: async ({action}) => ({ok: true, action})});
+  await automation.dispatch("turn.ended", {actor});
+  assert.deepEqual(deleted, ["slow"], "the one the failure gave stays");
+  assert.deepEqual(updated, [{_id: "numb", "flags.wildpath.repeatTally": null, "flags.wildpath.conditionEffect.metadata.repeatSave": null}],
+    "and repeats the old save no more");
+});
+
 test("a counted repeat's counts and its failed effects are validated, and kept on the effect as it lands", () => {
   const fumes = {schemaVersion: 1, id: "action:fumes", label: "Burnt Othur Fumes", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 13}},

@@ -2253,6 +2253,15 @@ test("healing its own user on a failed save (Consume Life): rolled after the sav
   assert.deepEqual(healingPlansOn(saved.state, "token-source"), []);
 });
 
+test("an effect on its Action's own user lands with a saveOutcomePolicy only once a creature's save matches it", () => {
+  const landed = (policy, natural) => answerFirst(planStagedActionResolution({id: `resolution:own-${policy}-${natural}`, actorSystem: userAt(10), source: ownHealingSource,
+    targets: [target("orc")], action: definitionAction({schemaVersion: 1, id: "action:feed", label: "Feed", costs: {allOf: []},
+      targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 15}},
+      effects: [{id: "fed", type: "effect", name: "Fed", ruleElements: [], appliesTo: "source", saveOutcomePolicy: policy}]})}).state, {natural, total: natural})
+    .state.mutationPlans.filter(plan => plan.type === "conditionEffect").length;
+  assert.deepEqual([landed("failure", 3), landed("failure", 18), landed("success", 18), landed(null, 18)], [1, 0, 1, 1]);
+});
+
 test("healing its own user by the damage dealt (a vampire's Bite): only the types counted, Temporary Hit Points lost too, halved on request", () => {
   const plan = (id, natural, healing, temp=0) => answerFirst(planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
     targets: [target("orc")], action: definitionAction({schemaVersion: 1, id: "action:bite", label: "Bite", costs: {allOf: []},

@@ -247,7 +247,8 @@ export function foundryMovementReactionServices({ game, token, supplied, adapter
  * Action events (`action.declared`, `attack.hit`, `attack.miss`). A reaction Action that targets `self`
  * acts on its own Token; any other acts on the creature whose Action triggered it, where it stands, or on the one its
  * `targetChoice` names.
- * `prepareSave` (the runtime's preparedSaveInput) prepares a reaction's save for the creatures it may target.
+ * `prepareSave` (the runtime's preparedSaveInput) prepares a reaction's save for the creatures it may target;
+ * `configuredSave` does so again once its own options have changed that save (`set-save`), for the same creatures.
  * Returns null when no such trigger is on the Scene, so Actions without reactors keep their plain path.
  */
 export function foundryActionReactionServices({ game, scene, token, supplied, prepareSave }) {
@@ -291,6 +292,15 @@ export function foundryActionReactionServices({ game, scene, token, supplied, pr
                     controllers[key] ??= ids;
                 return reactionChildState({ args, game, reactor, target, targetFootprint: targetResult.tokenFootprint,
                     sourceFootprint: sourceResult.footprint, sceneContext: grid, prepareSave, savers });
+            },
+            configuredSave: ({ state, definition }) => {
+                const reactor = reactors.find(token => token.id === state.source?.tokenId);
+                const prepared = state.input?.save?.rollModesByTarget;
+                if (!reactor || !prepared)
+                    return null;
+                const savers = [...(reactor.parent.tokens ?? [])].filter(token => token.actor && Object.hasOwn(prepared, token.id));
+                const item = [...(reactor.actor.items ?? [])].find(entry => entry.type === "action" && entry.system?.definition?.id === definition.id) ?? null;
+                return prepareSave?.({ definition, actor: reactor.actor, item, sourceToken: reactor, savers: savers.map(token => ({ actor: token.actor, token })) }) ?? null;
             } } };
     return { services, actorDocuments, controllers };
 }

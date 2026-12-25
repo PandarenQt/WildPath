@@ -525,3 +525,18 @@ test("a lasting area's trigger runs on given creatures, and its damage is still 
   assert.deepEqual(await causes({parentArea: {sceneId: "s", regionId: "a"}}), ["spell", "magical", "area"]);
   assert.deepEqual(await causes({}), ["spell", "magical"]);
 });
+
+test("a recharge gives nothing back to the pool that paid for it while its Item has another", async () => {
+  const pools = [{id: "charges", value: 0, max: 10}, {id: "daily", value: 0, max: 1}];
+  const run = async (paid, ids) => {
+    const log = [];
+    const actor = creature([{id: "wand", name: "Wand", system: {ruleElements: ids.map(id => grant(`${id}-uses`, id))}}], log,
+      {system: {pools}, updatePools: async values => log.push(values)});
+    await applyItemOutcomes({options: {actor, action: {id: "wand"}}, state: {
+      mutationPlans: [{type: "resourcePayment", plan: {payments: [{resourceId: paid, amount: 1}]}}],
+      results: {itemOutcomes: [{rowId: "r", item: "granting", outcome: "recharge", source: true, amount: 4}]}}}, {fromUuid: async () => null, game: {users: []}});
+    return log;
+  };
+  assert.deepEqual(await run("daily", ["charges", "daily"]), [{charges: 4}]);
+  assert.deepEqual(await run("charges", ["charges"]), [{charges: 4}], "its only pool is what it refills");
+});

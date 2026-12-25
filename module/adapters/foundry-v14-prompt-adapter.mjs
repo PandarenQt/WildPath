@@ -198,24 +198,40 @@ function renderBatchContent(rows) {
 /**
  * Ask the user for an Action's choices before it is used (a spell slot, a damage type), with a live preview of what
  * the choices make: what it spends, its damage dice and its save. The same controls as the authority's own
- * configuration prompt, so the answer is the same `{choices}`; the authority still checks everything.
+ * configuration prompt, so the answer is the same `{choices}`; the authority still checks everything. Choices another
+ * answer opens (`dependsOn`, a `predicate`) are asked next, in a dialog of their own, and an answer to one it closed goes.
  * @returns {Promise<object|null|undefined>} the choices, null when cancelled, undefined when the Action asks nothing.
  */
 export async function promptActionConfiguration({definition, actorSystem, name=null, DialogV2=null}={}) {
   // A follow-up's cast level is the authority's to answer (`fromCast`), never asked.
   definition = {...definition, configuration: (definition?.configuration ?? []).filter(choice => !choice?.fromCast)};
-  const discovery = discoverActionConfigurationChoices({definition, actorSystem});
-  if ( !discovery.ok || !discovery.requests?.length ) return undefined;
   const Dialog = resolveDialogV2({DialogV2, context: {}});
-  if ( !Dialog?.input ) return undefined;
+  const asked = new Set();
+  let answered;
+  while ( true ) {
+    const discovery = discoverActionConfigurationChoices({definition, actorSystem, choices: answered ?? {}});
+    if ( !discovery.ok ) return answered;
+    const open = new Set(discovery.requests.map(request => request.id));
+    if ( answered ) answered = Object.fromEntries(Object.entries(answered).filter(([id]) => open.has(id)));
+    const requests = discovery.requests.filter(request => !asked.has(request.id));
+    if ( !requests.length || !Dialog?.input ) return answered;
+    for ( const {id} of requests ) asked.add(id);
+    const choices = await askChoices({definition, actorSystem, name, requests, answered: answered ?? {}, Dialog});
+    if ( !choices ) return null;
+    answered = {...answered, ...choices};
+  }
+}
+
+/** One dialog of an Action's choices (`requests`), its preview made with those already `answered`; null when cancelled. */
+async function askChoices({definition, actorSystem, name, requests, answered, Dialog}) {
   const viewModel = createPromptViewModel({id: "configuration", resolutionId: "use", type: RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION,
-    payload: {requests: discovery.requests}});
+    payload: {requests}});
   const shown = localizeViewModel(viewModel);
   const FormData = globalThis.foundry?.applications?.ux?.FormDataExtended;
   const refresh = form => {
     const box = form?.querySelector(".wildpath-configuration-preview");
     if ( !box || !FormData ) return;
-    const choices = actionConfigurationChoicesFromForm(viewModel, new FormData(form).object);
+    const choices = {...answered, ...actionConfigurationChoicesFromForm(viewModel, new FormData(form).object)};
     box.innerHTML = renderConfigurationPreview({definition, actorSystem, choices});
   };
   const response = await Dialog.input({classes: ["wildpath", "themed", "theme-light"],

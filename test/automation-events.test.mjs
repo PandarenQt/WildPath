@@ -306,6 +306,32 @@ test("endsEffect: an effect's Trigger deletes its effect before its Action runs;
   assert.deepEqual([intents, deleted.length], [["action:item"], 1], "the Item's still answers, deleting nothing");
 });
 
+test("endsEffect ends its effect as its event comes, though its Action reaches nobody or can't be paid; an interval's only once it is over", async () => {
+  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  const run = async (data, {event="damage.taken", payload={}, flags={}}={}) => {
+    const mark = {id: "mark", type: "effect", name: "Mark", disabled: false, flags, system: {ruleElements: [{id: "once", type: "Trigger",
+      data: {event, endsEffect: true, action: {id: "action:once", label: "Once", costs: {allOf: []}, targeting: {type: "self"}}, ...data}}]},
+      update: async changes => { assert.ok(actor.effects.includes(mark), "a deleted effect is never written"); updates.push(changes); }};
+    const intents = [], updates = [];
+    const actor = {id: "pc", uuid: "Actor.pc", documentName: "Actor", items: [], effects: [mark], statuses: new Set(),
+      system: {resources: {}, pools: []}, toObject: () => ({system: {resources: {}, pools: []}}),
+      getActiveTokens: () => [], getDependentTokens: () => [],
+      deleteEmbeddedDocuments: async (_type, ids) => { actor.effects = actor.effects.filter(effect => !ids.includes(effect.id)); }};
+    const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}},
+      coordinator: {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }},
+      resolveAction: async ({action}) => { intents.push(action.id); return {ok: true}; }, logger: {warn() {}}});
+    await automation.dispatch(event, {actor, data: payload});
+    return [actor.effects.length, intents.length, updates.length];
+  };
+  assert.deepEqual(await run({}), [0, 1, 0]);
+  assert.deepEqual(await run({around: {radius: 5}}), [0, 0, 0], "nobody around it");
+  assert.deepEqual(await run({action: {id: "action:once", label: "Once", costs: {allOf: [{capability: "charges", amount: 1}]}, targeting: {type: "self"}}}),
+    [0, 0, 0], "it can't pay");
+  const minute = {event: "time.elapsed"};
+  assert.deepEqual(await run({every: {value: 1, units: "minutes"}}, {...minute, payload: {seconds: 30}}), [1, 0, 1], "half its interval is counted");
+  assert.deepEqual(await run({every: {value: 1, units: "minutes"}}, {...minute, payload: {seconds: 200}}), [0, 1, 0], "its interval ends it, once");
+});
+
 test("a status newly gained runs its creature's effect.applied Triggers matching it, on the active GM (Prone Deficiency)", async () => {
   const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
   // Hand-written: a trait answering Prone (the converter's conditionGainedRoll shape, without its draw).

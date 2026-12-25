@@ -156,7 +156,7 @@ export function playerOf(game, actor) {
  * Its options beside the intent (`noCover`, `parentArea`, `item`, `ownUse`, `coverFrom`) are the authority's own callers' only: the
  * transport never carries them from a client (multiplayer-authority.md "Authority-only run options").
  */
-export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, coverFrom = null, triggerIdentities = null, logger = globalThis.console }) {
+export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, coverFrom = null, triggerIdentities = null, ancestry = null, logger = globalThis.console }) {
     // Several creatures at once (an aura's): one Action, one damage roll for all of them (2024). Or the creatures its
     // controller picks one of (`targetChoice`), each prepared as a target so the one picked rolls its own save.
     const targetRefs = targets?.length ? targets : [target];
@@ -208,8 +208,8 @@ export async function runAuthorityAction({ coordinator, resolveAction, senderUse
     }
     // The event it answers (`sourceEvent`): a pick of its target (the pipeline's chosenTarget), a cost or restore worked out
     // from it (costsAtEvent, withResourceRestores).
-    const resolved = (sourceEvent || triggerIdentities?.length) ? { ...intended, options: { ...(intended.options ?? intended),
-            ...(sourceEvent ? { sourceEvent } : {}), ...(triggerIdentities?.length ? { triggerIdentities } : {}) } } : intended;
+    const resolved = (sourceEvent || triggerIdentities?.length || ancestry?.length) ? { ...intended, options: { ...(intended.options ?? intended),
+            ...(sourceEvent ? { sourceEvent } : {}), ...(triggerIdentities?.length ? { triggerIdentities } : {}), ...(ancestry?.length ? { ancestry } : {}) } } : intended;
     let finish = () => { };
     const finished = new Promise(resolve => { finish = resolve; });
     // On behalf of the user whose Action it follows (`initiatorUserId`), who answers its choices; else the authority's own.
@@ -510,9 +510,10 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
      * `tags` and `targets` are the event's (an `action.completed`'s Action: its tags, its targets), which a Trigger's
      * `match` (tagsAll, tagsAny, notTagsAny) reads. `key` names the event once and for all (the completed Action's
      * resolution id): each Trigger's run is keyed by it, so the same event never runs a Trigger twice. `initiatorUserId`:
-     * the user whose Action it follows, who answers its Triggers' choices ("you can", a creature to pick).
+     * the user whose Action it follows, who answers its Triggers' choices ("you can", a creature to pick). `ancestry`: a
+     * reaction's, whose completion this event is (runAuthorityAction).
      */
-    async function dispatch(type, { actor, token = null, data = {}, owners = null, tags = [], targets = [], key = null, initiatorUserId = null }) {
+    async function dispatch(type, { actor, token = null, data = {}, owners = null, tags = [], targets = [], key = null, initiatorUserId = null, ancestry = null }) {
         if (!actor || !isActiveGM())
             return [];
         // An event the GM raises itself (a turn, an initiative) is a creature's: its Triggers' choices go to its player.
@@ -538,6 +539,33 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         for (const { id, definition, label, policy, around, owner, runsFor, carryKey, every, actsFor, endsEffect } of automationTriggers(actor, event, contextOf(), owners, token)) {
             if (["others", "swallowed"].includes(String(around?.on)))
                 continue;
+            // A "you can" (Persistent Rage when initiative is rolled): Never skips it, Always uses it, Ask asks its controller.
+            const optional = (definition.configuration ?? []).some(choice => choice.id === "use");
+            if (optional && (policy === "never"))
+                continue;
+            // Once per interval the time covered, counting on from what earlier time changes left over (its owner's
+            // `flags.wildpath.elapsed`). An earlier interval's Actions may have changed the creature (healed it full): time counts
+            // only while its predicate holds, and stands still, kept, while it does not.
+            if ((type === TIME_ELAPSED) && (!(every > 0) || (states.length && !stillHolds(id))))
+                continue;
+            const elapsed = (type === TIME_ELAPSED) ? (Number(owner.flags?.wildpath?.elapsed?.[carryKey]) || 0) + Math.max(0, Number(data.seconds) || 0) : 0;
+            // One that ends its own effect (`endsEffect`: Oil's extra Fire, "and the oil is gone") does so as its event comes,
+            // whoever its Action then reaches and whether it can be paid: "the next time" is over. It goes before its Action's
+            // damage lands, so that damage cannot fire it again; a second event that listed it before then finds it ending or
+            // gone and runs nothing. Not an Item's, nor one an ended effect's own dispatch (`owners`) runs, nor an interval's
+            // before it is over.
+            const ends = endsEffect && !owners && ![...(actor.items ?? [])].includes(owner) && ((type !== TIME_ELAPSED) || (elapsed >= every));
+            if (ends) {
+                if (ending.has(`${actor.uuid}:${owner.id}`) || ![...(actor.effects ?? [])].includes(owner))
+                    continue;
+                ending.add(`${actor.uuid}:${owner.id}`);
+                try {
+                    await actor.deleteEmbeddedDocuments?.("ActiveEffect", [owner.id]);
+                }
+                finally {
+                    ending.delete(`${actor.uuid}:${owner.id}`);
+                }
+            }
             // One acting for a related creature (`actsFor`: "giver", the creature that grafted its own as that one dies) runs as
             // that creature, from its Token (creatureToken): its cost, range, Emanation and `self` are that creature's. None
             // living runs nothing.
@@ -546,9 +574,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                 continue;
             const at = (actsFor ? creatureToken(runner) : token);
             const own = actsFor ? { actorRef: runner.uuid, ...(at?.parent ? { tokenId: at.id, sceneId: at.parent.id } : {}) } : self;
-            // A "you can" (Persistent Rage when initiative is rolled): Never skips it, Always uses it, Ask asks its controller.
-            const optional = (definition.configuration ?? []).some(choice => choice.id === "use");
-            if ((optional && (policy === "never")) || !affordable(runner, definition, event))
+            if (!affordable(runner, definition, event))
                 continue;
             // A creature its controller picks as it runs (`targetChoice: {from: "creatures", range, includeSelf}`: "a creature
             // you can see within 60 feet"): every creature in range (creaturesInRange). Or the first creature its event names
@@ -583,30 +609,12 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                         : [own];
             if (!acted.length)
                 continue;
-            // One that ends its own effect (`endsEffect`: Oil's extra Fire, "and the oil is gone") does so before its Action's
-            // damage lands, so that damage cannot fire it again; a second event that listed it before then finds it ending or
-            // gone and runs nothing. Not an Item's, nor one an ended effect's own dispatch (`owners`) runs.
-            if (endsEffect && !owners && ![...(actor.items ?? [])].includes(owner)) {
-                if (ending.has(`${actor.uuid}:${owner.id}`) || ![...(actor.effects ?? [])].includes(owner))
-                    continue;
-                ending.add(`${actor.uuid}:${owner.id}`);
-                try {
-                    await actor.deleteEmbeddedDocuments?.("ActiveEffect", [owner.id]);
-                }
-                finally {
-                    ending.delete(`${actor.uuid}:${owner.id}`);
-                }
-            }
             let runs = 1;
-            if (type === TIME_ELAPSED) {
-                // Once per interval the time covered, counting on from what earlier time changes left over (its owner's
-                // `flags.wildpath.elapsed`). The rest is written before any run, so a failed or repeated run never runs twice.
-                // An earlier interval's Actions may have changed the creature (healed it full): time counts only while it holds.
-                if (!(every > 0) || (states.length && !stillHolds(id)))
-                    continue;
-                const carried = (Number(owner.flags?.wildpath?.elapsed?.[carryKey]) || 0) + Math.max(0, Number(data.seconds) || 0);
-                runs = Math.min(Math.floor(carried / every), MAX_INTERVAL_RUNS);
-                await owner.update?.({ [`flags.wildpath.elapsed.${carryKey}`]: carried % every });
+            // An interval's rest is written before any run, so a failed or repeated run never runs twice. One whose effect it just
+            // ended runs once, with nothing left to write on.
+            if ((type === TIME_ELAPSED) && !ends) {
+                runs = Math.min(Math.floor(elapsed / every), MAX_INTERVAL_RUNS);
+                await owner.update?.({ [`flags.wildpath.elapsed.${carryKey}`]: elapsed % every });
             }
             for (let run = 0; run < runs; run++) {
                 // Each further run only while its predicate still holds on the creature as the last one left it.
@@ -616,7 +624,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                     resolutionId: run ? `${id}:${eventSequence}:${run}` : `${id}:${eventSequence}`, definition, label, actorRef: runner.uuid,
                     source: at?.parent ? { tokenId: at.id, sceneId: at.parent.id } : {}, targets: acted,
                     // One creature it picks (the Faithful Hound's bite) is a targeted attack, not an aura's save: it keeps cover.
-                    sourceEvent: event, initiatorUserId: actsFor ? playerOf(game, runner) : initiatorUserId, noCover: lastingAura(around) && !picksAround, item: runsFor,
+                    sourceEvent: event, initiatorUserId: actsFor ? playerOf(game, runner) : initiatorUserId, noCover: lastingAura(around) && !picksAround, item: runsFor, ancestry,
                     // An anchored burst's cover is judged from its centre, not from the creature whose Trigger it is.
                     ...(anchored ? { coverFrom: anchored.id } : {}),
                     ...((optional && (policy === "always")) ? { configuration: { choices: { use: "use" } } } : {}) });
@@ -690,7 +698,9 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                 continue;
             const { tally, ends } = tallyRepeatSave(group, saved);
             const held = actor;
-            const present = group.effectIds.filter(effectId => held.effects?.get?.(effectId));
+            const stored = (effectId) => JSON.stringify(held.effects?.get?.(effectId)?.flags?.wildpath?.conditionEffect ?? null);
+            let present = group.effectIds.filter(effectId => held.effects?.get?.(effectId));
+            const before = new Map(present.map(effectId => [effectId, stored(effectId)]));
             const failed = (ends && lost) ? repeatFailedDefinition(group) : null;
             if (failed) {
                 const given = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
@@ -702,6 +712,14 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                 // tries again rather than the creature going free.
                 if (given?.status !== "completed")
                     continue;
+                // One of its own effects given again in place (the same slug) is what the failure gives now: it stays, its tally
+                // over, and its save too (a refresh merges its flags) unless a row it gives repeats one.
+                const again = present.filter(effectId => ![before.get(effectId), "null"].includes(stored(effectId)));
+                present = present.filter(effectId => stored(effectId) === before.get(effectId));
+                const repeats = group.failed.some(row => row.repeatSave);
+                if (again.length)
+                    await held.updateEmbeddedDocuments?.("ActiveEffect", again.map(_id => ({ _id, "flags.wildpath.repeatTally": null,
+                        ...(repeats ? {} : { "flags.wildpath.conditionEffect.metadata.repeatSave": null }) })));
             }
             if (ends) {
                 if (present.length)
@@ -772,7 +790,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
      * and one its own use refuses (Forbid, its gear, ammunition, Charmed), is told to the GM and, for its creature's own use,
      * to its user (`coordinator.tellUser`).
      */
-    async function useActions({ actor, token = null, uses = [], key, initiatorUserId = null, holdsActor = false, ownUse = true, event = null }) {
+    async function useActions({ actor, token = null, uses = [], key, initiatorUserId = null, holdsActor = false, ownUse = true, event = null, ancestry = null }) {
         if (!actor || !isActiveGM())
             return [];
         const items = [...(actor.items ?? [])];
@@ -850,7 +868,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                 resolutionId, definition: { ...definition, ...(use ? {} : { costs: { allOf: [] } }), ...(confirm ? { configuration } : {}) },
                 label: used, actorRef: actor.uuid, source: token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {},
                 ...(placed.length ? { targets: placed } : { target: self }), ...(use ? { sourceEvent } : {}), initiatorUserId, holdsActor,
-                item: item ?? null, ownUse, limits: true });
+                item: item ?? null, ownUse, limits: true, ancestry });
             if (state)
                 states.push(state);
             else if (refusal !== null)
