@@ -122,7 +122,7 @@ import {
   attackTags,
   checkRollModeDomains,
   damageMultiplier,
-  ignoredResistances,
+  ignoredDefenses,
   resolveActorCheckStatistic,
   resolveActorSaveStatistic,
   resolveActorDefense,
@@ -1384,6 +1384,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     target: targetEntries.length === 1 ? targetEntries[0].actor : null,
     targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index])})) : null})
     : combatStatistics;
+  // Resistance and Immunity its damage ignores, by its creature's rules and the Action's own.
+  const ignored = ignoredDefenses(actor, {tags: definition?.tags ?? [], attack: definition?.attack, context: ownAttackContext, item: action});
   const healingStatistic = definition?.healing?.length ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
     context: {castLevel}}).healing ?? null : null;
   // Damage it may deal its own creature (`sourceDamage`, or a choice adding it: Overchannel's backlash) is planned and
@@ -1545,8 +1547,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))} : {}),
       // Rules consume plain effective snapshots; commit retains the exact live (possibly synthetic) Actors.
       durability: {targetSystems, ...(multipliers.length ? {multipliersByTarget: Object.fromEntries(multipliers)} : {}), ...(Object.keys(targetProfiles).length ? {adjustmentProfiles: targetProfiles} : {}),
-        ...(ignoredResistances(actor, {tags: definition?.tags ?? [], attack: definition?.attack, context: ownAttackContext}).length
-          ? {adjustments: {ignoresResistance: ignoredResistances(actor, {tags: definition?.tags ?? [], attack: definition?.attack, context: ownAttackContext})}} : {}),
+        ...(ignored ? {adjustments: ignored} : {}),
         ...(Object.keys(zeroHpByTarget).length ? {zeroHpByTarget} : {}),
         ...(onReduce ? {onReduce: {...onReduce, hostileKeys}} : {}), ...(onHeal ? {onHeal} : {}), ...(lifeBonds.length ? {lifeBonds} : {})},
       configuration: clonePlainData(intent.configuration ?? null, "intent.configuration"),

@@ -64,8 +64,11 @@ import {
   createD20RollRequest,
   createDamageRollRequest,
   normalizeRollResponseValue,
+  rollBounds,
   rollFormulaForRequest,
   rollResultToDamageComponents,
+  compoundFormula,
+  isCompoundRoll,
   rollResultToResolverRoll,
   combineRollModes,
   diceRerollModifiers,
@@ -105,6 +108,7 @@ import {TARGET_RESOLVER_CODES, resolveActionTargets} from "./target-resolver.mjs
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {effectEndings} from "../helpers/effect-sources.mjs";
 import {resolveDamageTargets} from "./damage-resolver.mjs";
+import {damageFacts} from "../helpers/damage-facts.mjs";
 import {resolveHealingTargets} from "./healing-resolver.mjs";
 import {ATTACK_DEFAULT_POLICY, isNaturalCriticalHit, resolveAttackTargets} from "./attack-resolver.mjs";
 import {resolveSaveAgainstDC, resolveSaveTargets} from "./save-resolver.mjs";
@@ -669,8 +673,7 @@ function damageComingReactionEvent(state) {
   const damageTypes = dealtTypes(dealt);
   // As rolled: no Resistance or reduction has changed it yet.
   const related = withDamage(targetRelations(input, damaged), damaged, target => dealt
-    .filter(result => sameTargetRefs(targetLookupRefs(result.target), targetLookupRefs(target)))
-    .reduce((sum, result) => sum + Number(result.total), 0));
+    .filter(result => sameTargetRefs(targetLookupRefs(result.target), targetLookupRefs(target))));
   return createAutomationEvent({
     id: `event:${state.id}:damage-coming`,
     type: AUTOMATION_EVENT_TYPES.DAMAGE_APPLIED,
@@ -746,15 +749,15 @@ function dealtTypes(results) {
 }
 
 /**
- * A damage event's relations with what each creature takes of it: `relations.<Token id>.damage` (`amountOf`), and all of it
- * together at the top (`event.data.damage`).
+ * A damage event's relations with what each creature takes of it (damageFacts of its damage results, `resultsOf`):
+ * `relations.<Token id>.damage`, `damageByType` and `dice`, and all of it together at the top (`event.data.damage`).
  */
-function withDamage(related, targets, amountOf) {
+function withDamage(related, targets, resultsOf) {
   for ( const target of targets ) {
     const entry = related.relations?.[target?.tokenId ?? target?.id];
-    if ( entry ) entry.damage = amountOf(target);
+    if ( entry ) Object.assign(entry, damageFacts(resultsOf(target)));
   }
-  return {...related, damage: eachCreatureOnce(targets).reduce((sum, target) => sum + amountOf(target), 0)};
+  return {...related, ...damageFacts(eachCreatureOnce(targets).flatMap(resultsOf))};
 }
 
 /** Each creature once, however many of the Action's hits are on it (Magic Missile's darts, Scorching Ray's rays). */
@@ -844,7 +847,8 @@ function damageTakenReactionEvent(state) {
   if ( !damaged.length ) return null;
   const input = preparedResolverInput(state);
   // Each creature's Hit Points join its relation (`relations.{self}.health`), the first's also at the top, as targetSize.
-  const related = withDamage(targetRelations(input, damaged), damaged, target => damageDealt(state, [target], "all"));
+  const related = withDamage(targetRelations(input, damaged), damaged, target => damagePlans(state)
+    .filter(entry => sameEffectTarget(entry.target, target)).map(entry => entry.plan?.metadata?.damageResult));
   for ( const target of damaged ) {
     const entry = related.relations?.[target?.tokenId ?? target?.id];
     const health = damagedHealth(state, target);
@@ -3141,6 +3145,9 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
       errors: [{code: normalized.code, reason: normalized.reason, requestId, validation: normalized.validation}],
       data: {requestId, rollRequest, validation: normalized.validation}})};
     let [rolled] = rollResultToDamageComponents({result: normalized.result, components: [components[index]]});
+    // Whole and never below 0: "1d4 - 2" can come to -1, half a die to 3.5. Unrolled, its dice show nothing (damageFacts).
+    rolled = {...rolled, amount: Math.max(Math.floor(rolled.amount), 0),
+      ...(accepted ? {} : {metadata: {...rolled.metadata, rerolledFaces: null}})};
     // Set once with its amount, so a resumed state never floors or doubles it again. Its flat part is in the total already.
     const spent = total => (hitDie ? hitDiceSpend(Number(hitDie.count) || 0, 0, 0,
       {minimum: Number(hitDie.minimum) || 0, factor: Number(outcomes.factor) || 1}).healing(total) : total);
@@ -3162,8 +3169,10 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
   }
 }
 
-/** A roll request's highest total: every die at its largest face, and its modifier. */
+/** A roll request's highest total: the most its whole formula can come to, else every die at its largest face and its modifier. */
 function highestRoll(rollRequest) {
+  const bounds = isCompoundRoll(rollRequest.definition?.components?.[0]?.expression) ? rollBounds(rollRequest) : null;
+  if ( bounds ) return bounds.max;
   return (rollRequest.definition?.dice ?? []).reduce((total, die) => total + ((Number(die.number) || 0) * (Number(die.faces) || 0)),
     Number(rollRequest.definition?.modifierTotal) || 0);
 }
@@ -3209,6 +3218,7 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
   for ( const entry of picked ) bySize.set(entry.faces, [...(bySize.get(entry.faces) ?? []), entry]);
   let current = state;
   const rerolled = new Map();
+  const spread = new Set();
   for ( const [faces, entries] of bySize ) {
     const requestId = requestIdFor(current, `damage-roll:empowered:${faces}${late ? ":late" : ""}`);
     const rollRequest = createDamageRollRequest({id: requestId, resolutionId: current.id, type: ROLL_TYPES.CUSTOM, formula: `${entries.length}d${faces}`,
@@ -3230,6 +3240,7 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
     // Without each die's face (a total typed in), the total is spread evenly over the dice it rerolled.
     const newResults = results.length === entries.length ? results
       : entries.map((_, k) => Math.floor((Number(normalized.result.total) || 0) / entries.length) + ((k < ((Number(normalized.result.total) || 0) % entries.length)) ? 1 : 0));
+    if ( (results.length !== entries.length) && (entries.length > 1) ) spread.add(faces);
     entries.forEach((entry, k) => rerolled.set(`${entry.i}:${entry.j}`, newResults[k]));
     current = updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, request),
       rollResults: [...current.rollResults, {requestId, type: "damage-roll", semanticType: normalized.result.type, rollRequest: request,
@@ -3241,7 +3252,9 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
     const results = old.map((value, j) => (rerolled.has(`${i}:${j}`) ? rerolled.get(`${i}:${j}`) : value));
     const delta = results.reduce((sum, value, j) => sum + (Number(value) - Number(old[j])), 0);
     return {...component, amount: Math.max((Number(component.amount) || 0) + delta, 0), rolled: (Number(component.rolled) || 0) + delta,
-      dice: {...dice[i], results}, metadata: {...(component.metadata ?? {}), empowered: picked.filter(entry => entry.i === i).length}};
+      dice: {...dice[i], results}, metadata: {...(component.metadata ?? {}), empowered: picked.filter(entry => entry.i === i).length,
+        // What its dice show now, for its event (damageFacts); null when a typed total was spread over them.
+        rerolledFaces: old.some((_, j) => rerolled.has(`${i}:${j}`) && spread.has(dice[i].faces)) ? null : results}};
   });
   return {values: finished({...values, components}), state: current};
 }
@@ -3253,6 +3266,8 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
  * die of it can be below its average, or it has none.
  */
 function rolledDamageDice(state, component) {
+  // shortcut: dice multiplied, halved or bounded are never rolled again, as one die's change is not the total's.
+  if ( isCompoundRoll(component?.expression) ) return null;
   if ( component?.dice?.results?.length ) return component.dice;
   const request = normalizeArray(state.rollRequests).find(entry => entry?.id === component?.metadata?.rollRequestId);
   const terms = normalizeArray(request?.definition?.dice).filter(term => (Number(term.number) > 0) && (Number(term.faces) > 0));
@@ -4511,7 +4526,8 @@ function createPaymentStage() {
       // Endurance: its roll comes off the damage of the attack it answers.
       const penalty = riderRoll(state, input, own?.attackPenalty, "penalty");
       if ( penalty?.wait ) return penalty.wait;
-      const reduction = riderRoll(state, input, own?.reduceDamage, "reduction");
+      // All of it (`all`), so nothing to roll.
+      const reduction = own?.reduceDamage?.all ? null : riderRoll(state, input, own?.reduceDamage, "reduction");
       if ( reduction?.wait ) return reduction.wait;
       // Cutting Words on a damage roll: its die comes off that roll.
       const damagePenalty = riderRoll(state, input, own?.damagePenalty, "damage-penalty");
@@ -4530,7 +4546,7 @@ function createPaymentStage() {
       }
       const rider = own
         ? {...clonePlain(own), ...(penalty ? {attackPenalty: penalty.total} : {}),
-          ...(reduction ? {reduceDamage: reduction.total} : {}), ...(damagePenalty ? {damagePenalty: damagePenalty.total} : {}),
+          ...(reduction ? {reduceDamage: own.reduceDamage.types ? {amount: reduction.total, types: own.reduceDamage.types} : reduction.total} : {}), ...(damagePenalty ? {damagePenalty: damagePenalty.total} : {}),
           ...(redirect?.candidate ? {redirectTo: redirect.candidate} : {}),
           // How many dice it rolls again, by its own creature's numbers (Empowered Spell's kind, bought with charges).
           ...(own.rerollDamage ? {rerollDamage: {...clonePlain(own.rerollDamage), count: Math.trunc(Number((typeof own.rerollDamage.count === "object")
@@ -4879,7 +4895,9 @@ function componentRollRequestForState(state, input, {kind, rollType, requestId, 
     resolutionId: state.id,
     type: rollType,
     components: [rolled],
-    formula: (values.components.length === 1) ? (values.formula ?? values.rollFormula ?? null) : null,
+    // Dice multiplied, halved or bounded are no list of dice to add up: they roll as their whole formula.
+    formula: isCompoundRoll(rolled.expression) ? `${compoundFormula(rolled.expression)}${modifier ? ` ${modifier < 0 ? "-" : "+"} ${Math.abs(modifier)}` : ""}`
+      : (values.components.length === 1) ? (values.formula ?? values.rollFormula ?? null) : null,
     definition: {modifierTotal: modifier},
     visibility: values.visibility ?? input.context?.messageMode,
     source: state.source ?? input.source ?? null,
@@ -4962,7 +4980,7 @@ function withCriticalDice(state, input, damage) {
     const own = Array.isArray(component.metadata?.targetRefs) ? component.metadata.targetRefs : null;
     const refs = critical.map(hit => targetLookupRefs(hit.target)).filter(hitRefs => !own || sameTargetRefs(hitRefs, own))
       .flat().filter(ref => !others.has(ref));
-    const dice = diceTermsOf(component.expression);
+    const dice = isCompoundRoll(component.expression) ? rolledTermsOf(component.expression) : diceTermsOf(component.expression);
     if ( !refs.length || (!component.dice && !dice.length) ) return [];
     const more = Number(component.metadata?.criticalDice) || 0;
     const {expression: _expression, bonus: _bonus, ...rest} = component;
@@ -4984,10 +5002,20 @@ function diceTermsOf(expression) {
   return Object.values(expression).flatMap(diceTermsOf);
 }
 
-/** A ValueExpression with every dice term's count doubled, wherever it is nested. */
+/** The terms of a compound roll's sum that have dice, whole ("2 * 1d4"), without its flat parts. */
+function rolledTermsOf(expression) {
+  if ( expression?.type === "add" ) return normalizeArray(expression.terms).flatMap(rolledTermsOf);
+  return diceTermsOf(expression).length ? [expression] : [];
+}
+
+/** A ValueExpression with every dice term's count doubled, wherever it is nested; of dice multiplied by dice, only the last. */
 function withDoubledDice(expression) {
   if ( !expression || (typeof expression !== "object") ) return expression;
   if ( Array.isArray(expression) ) return expression.map(withDoubledDice);
+  if ( (expression.type === "multiply") && Array.isArray(expression.terms) ) {
+    const last = expression.terms.findLastIndex(term => diceTermsOf(term).length > 0);
+    return {...expression, terms: expression.terms.map((term, index) => ((index === last) ? withDoubledDice(term) : term))};
+  }
   const doubled = Object.fromEntries(Object.entries(expression).map(([key, value]) => [key, withDoubledDice(value)]));
   return expression.type === "dice" ? {...doubled, number: Number(expression.number ?? expression.count ?? 1) * 2} : doubled;
 }
@@ -5376,9 +5404,12 @@ function riderRoll(state, input, spec, key) {
     dice = (row === undefined) ? null : dice.rows[String(row)] ?? dice.rows[row];
   }
   const bonusOf = () => (spec.bonus ? (Number(evaluateValueExpression(spec.bonus, context).value) || 0) : 0);
-  // A flat amount (a homebrew rider) needs no roll.
-  if ( dice?.type === "constant" ) return {total: Math.max((Number(dice.value) || 0) + bonusOf(), 0)};
-  if ( (dice?.type !== "dice") || !(Number(dice.faces) > 0) ) return null;
+  // An amount without dice (a homebrew rider: a number, half the damage coming) needs no roll.
+  if ( dice?.type !== "dice" ) {
+    const flat = (dice == null) ? null : evaluateValueExpression(dice, context);
+    return flat?.ok ? {total: Math.max(Math.floor(flat.value) + bonusOf(), 0)} : null;
+  }
+  if ( !(Number(dice.faces) > 0) ) return null;
   const rolled = addedDie(state, input, {option: {addDice: {number: Number(dice.number) || 1, faces: Number(dice.faces), reroll: dice.reroll,
     ...(spec.keep === "highest" ? {keep: "highest"} : {})}, label: state.actionDefinition.label},
     key, stageId: ACTION_PIPELINE_STAGE_IDS.PAYMENT, rollKind: "rider",
@@ -5621,9 +5652,11 @@ function riderDurability(input, rider, childState) {
   if ( !durability ) return durability;
   const protectedId = (rider.protects === "target") ? protectedTokenId(childState) : null;
   // Its reactor and Action (`by`, `actionId`) name it in damage.reduced (damageReducedReactionEvent); planning ignores them.
-  if ( Number(rider.reduceDamage) > 0 ) durability = withDamageReduction(durability,
+  // Off the damage of some types only (`types`), or all of it (`all`).
+  const {amount=rider.reduceDamage, types=null, all=false} = rider.reduceDamage ?? {};
+  if ( all || (Number(amount) > 0) ) durability = withDamageReduction(durability,
     protectedId ?? childState?.source?.tokenId ?? childState?.source?.actorId ?? null,
-    {id: `rider:${childState?.id ?? "rider"}`, type: "flat", amount: Number(rider.reduceDamage),
+    {id: `rider:${childState?.id ?? "rider"}`, ...(all ? {type: "scaled", scale: 1} : {type: "flat", amount: Number(amount)}), ...(types ? {damageTypes: types} : {}),
       by: childState?.source?.tokenId ?? null, actionId: childState?.actionDefinition?.id ?? null});
   if ( rider.redirectTo?.target ) durability = withRedirect(durability, protectedId ?? protectedTokenId(childState), rider.redirectTo,
     rider.redirectDamage);

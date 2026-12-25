@@ -39,6 +39,7 @@ export const ROLL_OUTCOMES = Object.freeze({
     "minimum-natural": { on: "d20", number: "threshold", min: 1, max: 20, initial: 10 },
     "damage-types": { on: DAMAGE_DOMAINS, types: true },
     "ignore-resistance": { on: DAMAGE_DOMAINS, types: true },
+    "ignore-immunity": { on: DAMAGE_DOMAINS, types: true },
     maximum: { on: [...DAMAGE_DOMAINS, "healing.received", "healing.hitDie"] },
     double: { on: [...DAMAGE_DOMAINS, "healing.hitDie"] },
     "automatic-success": { on: "saves" },
@@ -239,6 +240,7 @@ function ruleToRow(rule, abilities) {
         mode: data.mode ?? (kind === "speed" ? "walk" : "advantage"),
         damageTypes: listText(data.damageTypes ?? data.types ?? data.damageType),
         from: listText(data.from),
+        notFrom: listText(data.notFrom),
         level: data.level ?? "proficient", tool: tool ?? "",
         conditions: listText(data.conditions),
         distance: number(data.distance ?? data.value),
@@ -304,9 +306,9 @@ export function rulesToRows(ruleElements, { abilities = [] } = {}) {
 const ROW_DATA = {
     bonus: ["domains", "domain", "selector", "value", "valueExpression", "expression", "modifierType", "type"],
     rollMode: ["domains", "domain", "selector", "mode"],
-    resistance: ["damageTypes", "types", "damageType", "from"],
-    immunity: ["damageTypes", "types", "damageType", "from"],
-    vulnerability: ["damageTypes", "types", "damageType", "from"],
+    resistance: ["damageTypes", "types", "damageType", "from", "notFrom"],
+    immunity: ["damageTypes", "types", "damageType", "from", "notFrom"],
+    vulnerability: ["damageTypes", "types", "damageType", "from", "notFrom"],
     proficiency: ["domains", "domain", "level"],
     conditionImmunity: ["conditions"],
     reveal: ["details"],
@@ -516,8 +518,9 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 set("damageType", undefined);
                 set("damageTypes", listOf(row.damageTypes));
             }
-            if (changed("from"))
-                set("from", listOf(row.from).length ? listOf(row.from) : undefined);
+            for (const key of ["from", "notFrom"])
+                if (changed(key))
+                    set(key, listOf(row[key]).length ? listOf(row[key]) : undefined);
             break;
         case "proficiency":
             if (changed("tool") || (changed("appliesTo") && (row.appliesTo === "tool"))) {
@@ -875,7 +878,7 @@ export function removeRule(rules, index, path = []) {
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
     "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer"]);
-/** The events that tell the damage (`event.data.damage`). */
+/** The events that tell the damage (`event.data.damage`, `event.data.damageByType`). */
 const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "creature.dropped"]);
 /**
  * What is wrong with a list of RuleElements, one message per rule: its shape, an unknown type, or what the rule's
@@ -905,7 +908,7 @@ export function ruleIssues(ruleElements) {
         if (type === "Trigger") {
             // Its Action's own "damage" (not one a rule it gives answers): an event telling none would leave the Action unresolved.
             const { action, event, eventType } = validation.ruleElement.data;
-            if (action && !DAMAGE_EVENTS.has(event ?? eventType) && (withEventNumbers(action, { data: { damage: 0 } }) !== action))
+            if (action && !DAMAGE_EVENTS.has(event ?? eventType) && (withEventNumbers(action, { data: { damage: 0, damageByType: {} } }) !== action))
                 return [{ index, text: "\"damage\" is known only when damage is dealt or taken, or a creature drops to 0 Hit Points." }];
         }
         if (!CONTEXT_FREE.has(type))

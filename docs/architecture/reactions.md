@@ -580,6 +580,11 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     `before` phase on itself (the before-damage window below). Its rider `reduceDamage: {dice, bonus}` (1d12 + its
     Fortitude modifier) is rolled when it is paid (`riderRoll`, as Cutting Words' die), and that much comes off the
     damage its own creature takes (`durability.reductionsByTarget`, by its Token), no one else's.
+    `reduceDamage.types: ["fire"]` takes it off the damage of those types only, no more than there is of them, and
+    `reduceDamage: {all: true}` takes all of it (with `types`, all of those types) without a roll. `all` beside `dice` or
+    `bonus`, a `types` that is no list of damage types, or one with neither `dice` nor `all` is refused
+    (`rider.reduceDamage.<key>`). Without either field it takes from the whole hit, as before. `dice` may also be an
+    amount without dice, rounded down: half its fire is a `divide` of `event.data.damageByType.fire` by 2 with `types: ["fire"]`.
   - **Countercharm** (bard): a test offer with a `range` (30 ft), the conditions it answers (`against`: Charmed,
     Frightened), its `pool` (its Reaction) and a `rollMode` (Advantage). When a creature fails a save against an effect
     giving one of them, it or an ally within range that has it may reroll that save (`withAllyTestOffers`): the reroll

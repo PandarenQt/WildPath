@@ -3,7 +3,7 @@ import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-a
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
 import {createActionResolutionState, createActionReactionChildState} from "../resolvers/action-pipeline-resolver.mjs";
 import {reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
-import {actionCombatStatistics, attackAbility, attackForcesCritical, attackRollMode, attackTags, damageMultiplier, ignoredResistances, resolveActorDefense, slotRecallFor} from "../helpers/combat-statistics.mjs";
+import {actionCombatStatistics, attackAbility, attackForcesCritical, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, resolveActorDefense, slotRecallFor} from "../helpers/combat-statistics.mjs";
 import {conditionsFrom} from "../helpers/effect-sources.mjs";
 import {combatTurnContext} from "./foundry-v14-creature-tokens.mjs";
 import {hitDieContext} from "../helpers/spellcasting.mjs";
@@ -156,7 +156,8 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
   const combat = (globalThis as {game?: {combat?: {id: string; round: number; turn: number | null; started?: boolean} | null}}).game?.combat;
   const statistics = actionCombatStatistics(reactor.actor, definition, {item: reactionItem,
     turn: combat?.started ? turnKey(combat) : null, context: {...context, attack: {...context.attack, rollMode}}, target: actor});
-  const ignored = ignoredResistances(reactor.actor, {tags: attackDefinitionTags, attack: definition.attack, context});
+  const ignored = (ignoredDefenses as unknown as (a: unknown, o: Data) => Data | null)(reactor.actor, {tags: attackDefinitionTags, attack: definition.attack, context,
+    item: reactionItem});
   const targetSystem = foundryActorSystemSnapshot(actor);
   const profile = (actor as {getDamageProfile?(options?: {token?: unknown}): Data | null}).getDamageProfile?.({token: target}) ?? null;
   const targetKeys = [actor.id, actor.uuid, `actor:${actor.id}`];
@@ -200,7 +201,8 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
         // Opportunity Attack's too.
         ...(statistics.attack.weaponId ? {weaponId: statistics.attack.weaponId} : {}),
         ...(statistics.attack.ammunitionId ? {ammunitionId: statistics.attack.ammunitionId} : {}),
-        ...(statistics.attack.enchantments ? {enchantments: statistics.attack.enchantments} : {})} : {}),
+        ...(statistics.attack.enchantments ? {enchantments: statistics.attack.enchantments} : {}),
+        ...(statistics.attack.magical ? {magical: true} : {})} : {}),
       ...(attackedBonus ? {bonusByTarget: {[target.id]: attackedBonus}} : {}),
       ...(rollMode ? {rollMode} : {}), ...(critical ? {outcomesByTarget: {[target.id]: "critical-on-hit"}} : {})} : null,
     save,
@@ -216,7 +218,7 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
       ...((multiplier > 1) ? {multipliersByTarget: Object.fromEntries(targetKeys.map(key => [key, multiplier]))} : {}),
       ...(profile ? {adjustmentProfiles: Object.fromEntries(targetKeys.map(key => [key, structuredClone(profile)]))} : {}),
       // Its own damage's ignored Resistances (an Opportunity Attack with Boon of Irresistible Offense).
-      ...(ignored.length ? {adjustments: {ignoresResistance: ignored}} : {})}});
+      ...(ignored ? {adjustments: ignored} : {})}});
 }
 
 /** Whether `reactor`'s own attack, the event it answers, was a critical hit on `target`. */

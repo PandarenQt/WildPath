@@ -329,7 +329,7 @@ export function validateRollResult(result, {
   // modifier is known (validateTotalFromNatural), since the roller may add one the authority cannot see.
   const formulaComplete = requestData && ((requestData.expected?.manualInputMode === ROLL_INPUT_MODES.TOTAL)
     || (requestData.expected?.validateTotalFromNatural !== false));
-  const bounds = formulaComplete ? simpleFormulaBounds(rollFormulaForRequest(requestData).formula) : null;
+  const bounds = formulaComplete ? rollBounds(requestData) : null;
   if ( bounds && ((data.total < bounds.min) || (data.total > bounds.max)) ) {
     return validationFailure(ROLL_CODES.INVALID_ROLL_RESULT,
       `RollResult total must be between ${bounds.min} and ${bounds.max} for ${bounds.formula}.`, "total");
@@ -870,6 +870,83 @@ function diceTermsFromValueExpression(expression) {
 export function diceRerollModifiers(expression) {
   const reroll = finiteInteger(expression?.reroll);
   return (reroll >= 1) ? [(reroll === 1) ? "r1" : `r<=${reroll}`] : [];
+}
+
+const COMPOUND_TYPES = new Set(["multiply", "divide", "min", "max", "floor", "ceil"]);
+const expressionParts = expression => [...normalizeArray(expression?.terms), expression?.left, expression?.right, expression?.value, expression?.bonus,
+  expression?.minus, expression?.numerator, expression?.denominator].filter(part => part && (typeof part === "object"));
+const hasDice = expression => (expression?.type === "dice") || expressionParts(expression).some(hasDice);
+
+/**
+ * Whether an expression does more with its dice than add them up: it multiplies, divides, rounds, bounds or takes them away
+ * ("2 * 1d4", "max(1, 1d6 - 2)"). Such a component rolls as its whole formula (compoundFormula), not as a list of dice.
+ */
+export function isCompoundRoll(expression) {
+  if ( COMPOUND_TYPES.has(expression?.type) && hasDice(expression) ) return true;
+  if ( (expression?.type === "subtract") && (Array.isArray(expression.terms) ? expression.terms.slice(1)
+    : [expression.right ?? expression.minus]).some(hasDice) ) return true;
+  return expressionParts(expression).some(isCompoundRoll);
+}
+
+/** The roll formula of a compound roll whose other parts are constants; a division with no rounding of its own rounds down. */
+export function compoundFormula(expression) {
+  return foldCompound(expression, {
+    dice: die => `${die.number ?? die.count ?? 1}d${die.faces ?? die.sides}${diceRerollModifiers(die).join("")}${Number(die.bonus) ? ` + ${Number(die.bonus)}` : ""}`,
+    join: (sign, parts) => parts.join(` ${sign} `),
+    call: (name, parts) => `${name}(${parts.join(", ")})`,
+    group: text => (/^(?:[\d.]+|\d+d\d+[^ ]*|[a-z]+\([^()]*\))$/.test(text) ? text : `(${text})`),
+    value: String
+  });
+}
+
+/** The least and most a compound roll whose other parts are constants can come to, or null when that is no number. */
+function compoundBounds(expression) {
+  const math = {"+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => a / b};
+  // Each operation is at its least and most where its parts are at an end of theirs.
+  const between = operation => (a, b) => {
+    const ends = [a.min, a.max].flatMap(x => [b.min, b.max].map(y => operation(x, y)));
+    return {min: Math.min(...ends), max: Math.max(...ends)};
+  };
+  const {min, max} = foldCompound(expression, {
+    dice: die => {
+      const number = Number(die.number ?? die.count ?? 1) || 0, bonus = Number(die.bonus) || 0;
+      return {min: number + bonus, max: (number * (Number(die.faces ?? die.sides) || 0)) + bonus};
+    },
+    join: (sign, parts) => parts.reduce(between(math[sign])),
+    call: (name, parts) => ({min: Math[name](...parts.map(part => part.min)), max: Math[name](...parts.map(part => part.max))}),
+    group: bounds => bounds,
+    value: number => ({min: number, max: number})
+  });
+  return (Number.isFinite(min) && Number.isFinite(max)) ? {min, max} : null;
+}
+
+/** The least and most a roll request's total can be, `{formula, min, max}`; null when its formula is not one whose bounds are known. */
+export function rollBounds(request, formula=rollFormulaForRequestOrNull(request)) {
+  const whole = request?.definition?.components?.[0]?.expression;
+  if ( !isCompoundRoll(whole) ) return simpleFormulaBounds(formula);
+  const bounds = compoundBounds(whole);
+  const modifier = finiteNumber(request.definition.modifierTotal) ?? 0;
+  return bounds && {formula, min: bounds.min + modifier, max: bounds.max + modifier};
+}
+
+/** One walk of a compound roll for both readers above, so its formula and its bounds cannot differ. */
+function foldCompound(expression, as) {
+  const fold = node => foldCompound(node, as);
+  const grouped = nodes => nodes.map(node => as.group(fold(node)));
+  switch ( expression?.type ) {
+    case "dice": return as.dice(expression);
+    case "add": return as.join("+", grouped(normalizeArray(expression.terms)));
+    case "subtract": return as.join("-", grouped(Array.isArray(expression.terms) ? expression.terms
+      : [expression.left ?? expression.value ?? 0, expression.right ?? expression.minus ?? 0]));
+    case "multiply": return as.join("*", grouped(normalizeArray(expression.terms)));
+    case "divide": return as.call(["ceil", "round"].includes(expression.round) ? expression.round : "floor",
+      [as.join("/", grouped([expression.numerator ?? expression.left, expression.denominator ?? expression.right]))]);
+    case "min":
+    case "max": return as.call(expression.type, normalizeArray(expression.terms).map(fold));
+    case "floor":
+    case "ceil": return as.call(expression.type, [fold(expression.value)]);
+    default: return as.value(finiteNumber(expression?.value ?? expression) ?? 0);
+  }
 }
 
 function formulaFromValueExpression(expression) {

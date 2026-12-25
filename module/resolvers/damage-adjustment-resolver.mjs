@@ -144,10 +144,12 @@ export function withChosenDamageTypes(damageResult, profile) {
 
 /**
  * `profile` for damage with these `causes` (damageCauses: its Action's tags and how it is dealt): an adjustment limited by
- * cause (`from: ["spell"]`: "Resistance to damage from spells") counts only for damage with one of its causes.
+ * cause (`from: ["spell"]`: "Resistance to damage from spells") counts only for damage with one of its causes, and one with
+ * `notFrom` (`["magical"]`: nonmagical damage) only for damage with none of those.
  */
 function causedProfile(profile, causes) {
-  const applies = ({from}) => !from?.length || from.some(cause => (causes ?? []).includes(cause));
+  const has = cause => (causes ?? []).includes(cause);
+  const applies = ({from, notFrom}) => (!from?.length || from.some(has)) && !notFrom?.some(has);
   return {...profile, ...Object.fromEntries(["immunities", "resistances", "vulnerabilities", "reductions"]
     .map(kind => [kind, profile[kind].filter(applies)]))};
 }
@@ -174,6 +176,8 @@ export function normalizeDamageAdjustmentProfile(profile={}) {
     reductions: normalizeReductions(profile.reductions ?? profile.damageReductions ?? profile.reduction),
     // Damage types whose Resistance the damage ignores (its attacker's: Boon of Irresistible Offense).
     ignoresResistance: [...new Set((profile.ignoresResistance ?? []).map(String))],
+    // ... and whose Immunity it ignores (`ignore-immunity`); absent for almost all damage.
+    ...(profile.ignoresImmunity?.length ? {ignoresImmunity: [...new Set(profile.ignoresImmunity.map(String))]} : {}),
     // A vehicle's or object's Damage Threshold (DMG 2024): less damage than this from one source is superficial.
     damageThreshold: Math.max(0, finiteNumber(profile.damageThreshold) ?? 0),
     // Its dealer's damage counts this many times over, before its creature's own adjustments (`double`: damageMultiplier).
@@ -194,6 +198,8 @@ export function mergeDamageAdjustmentProfiles(...profiles) {
     absorptions: normalized.flatMap(profile => profile.absorptions),
     reductions: normalized.flatMap(profile => profile.reductions),
     ignoresResistance: [...new Set(normalized.flatMap(profile => profile.ignoresResistance))],
+    ...(normalized.some(profile => profile.ignoresImmunity)
+      ? {ignoresImmunity: [...new Set(normalized.flatMap(profile => profile.ignoresImmunity ?? []))]} : {}),
     damageThreshold: Math.max(...normalized.map(profile => profile.damageThreshold)),
     ...(normalized.some(profile => profile.damageMultiplier)
       ? {damageMultiplier: Math.max(...normalized.map(profile => profile.damageMultiplier ?? 1))} : {}),
@@ -207,7 +213,10 @@ function applyImmunities(components, profile) {
   const applications = [];
   const adjustedComponents = components.map(component => {
     // Damage that ignores Immunity to its type (Overchannel's backlash: `ignoreImmunity`).
-    const immunities = component.ignoreImmunity ? [] : profile.immunities.filter(adjustment => matchesComponent(component, adjustment));
+    // Its attacker's damage of a type it ignores Immunity to skips only an Immunity naming that type, as for Resistance below.
+    const ignored = adjustment => component.ignoreImmunity || (profile.ignoresImmunity?.includes(component.damageType)
+      && (adjustment.damageTypes ?? []).includes(component.damageType));
+    const immunities = profile.immunities.filter(adjustment => matchesComponent(component, adjustment) && !ignored(adjustment));
     if ( !immunities.length ) return component;
     const adjusted = adjustedComponent(component, 0, [{
       kind: DAMAGE_ADJUSTMENT_KINDS.IMMUNITY,
@@ -470,10 +479,11 @@ function matchesComponent(component, adjustment) {
   return damageTypes.includes(component.damageType) || tags.some(tag => (component.tags ?? []).includes(tag));
 }
 
-/** `{from}`: the causes an adjustment is limited to, when it names any (causedProfile). */
+/** `{from, notFrom}`: the causes an adjustment is limited to, and those it never counts for, when it names any (causedProfile). */
 function causesOf(data) {
   const from = uniqueStrings(data.from);
-  return from.length ? {from} : {};
+  const notFrom = uniqueStrings(data.notFrom);
+  return {...(from.length ? {from} : {}), ...(notFrom.length ? {notFrom} : {})};
 }
 
 function normalizeTypedAdjustments(value, defaults) {

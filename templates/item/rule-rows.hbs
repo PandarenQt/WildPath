@@ -30,6 +30,9 @@
         <label>{{localize "WILDPATH.RULES.From"}}
           <input type="text" name="{{row.name}}.from" value="{{row.from}}" placeholder="{{localize "WILDPATH.RULES.FromAny"}}"
                  data-tooltip="{{localize "WILDPATH.RULES.FromHint"}}"></label>
+        <label>{{localize "WILDPATH.RULES.NotFrom"}}
+          <input type="text" name="{{row.name}}.notFrom" value="{{row.notFrom}}"
+                 data-tooltip="{{localize "WILDPATH.RULES.NotFromHint"}}"></label>
       {{/if}}
       {{#if row.isProficiency}}
         {{#if row.isTool}}<input type="text" name="{{row.name}}.tool" value="{{row.tool}}" aria-label="{{localize "WILDPATH.RULES.ToolName"}}"

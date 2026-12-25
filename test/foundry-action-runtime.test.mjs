@@ -7681,6 +7681,34 @@ for ( const [amount, boundTo, offered] of [[10, "action:reduce", true], [4, "act
   assert.deepEqual(event.data.damageTypes, ["slashing"]);
 });
 
+for ( const [name, reduceDamage, left] of [["4 off its fire only", {dice: {type: "constant", value: 4}, types: ["fire"]}, 23],
+  ["no more than the fire there is", {dice: {type: "constant", value: 40}, types: ["fire"]}, 24],
+  ["all of its fire", {all: true, types: ["fire"]}, 24], ["all of the hit", {all: true}, 30],
+  ["half of its fire, rounded down", {dice: {type: "divide", numerator: {type: "context", path: "event.data.damageByType.fire"},
+    denominator: {type: "constant", value: 2}}, types: ["fire"]}, 21],
+  ["a type the hit has none of", {all: true, types: ["cold"]}, 19]] ) test(`a reduction limited to some types of a mixed hit: ${name}`, async t => {
+  const [reduce] = reduceAndRedirect(0);
+  reduce.system.definition.rider = {reduceDamage};
+  const {targetActor, gm, player, intent, action} = counterattackFixture(t, {holderItems: [reduce]});
+  action.system.definition.damage.push({id: "ember", expression: {type: "constant", value: 5}, damageType: "fire", provenance: "additional"});
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(targetActor.system.resources.health.value, left, "of 30, hit for 6 Slashing and 5 Fire");
+});
+
+for ( const [outcome, grant, left] of [["ignore-resistance", "GrantResistance", 24], ["ignore-immunity", "GrantImmunity", 24],
+  ["ignore-resistance", "GrantImmunity", 30], [null, "GrantResistance", 27]] ) test(`the attack's own rule (${outcome}) against its target's ${grant}`, async t => {
+  const {sourceActor, targetActor, gm, player, intent, action} = counterattackFixture(t, {holderItems: []});
+  sourceActor.getRollOutcomes = (domains, {item, context}={}) => rollOutcomesFromRuleElements(item ? [{ruleElements: item.system.ruleElements}] : [],
+    {domains, context});
+  targetActor.getDamageProfile = () => damageProfileFromRuleElements([{ruleElements: [
+    {schemaVersion: 1, id: "hide", type: grant, data: {damageTypes: ["slashing"]}}]}]);
+  action.system.ruleElements = outcome ? [{schemaVersion: 1, id: "keen", type: "RollOutcome", data: {outcome, domains: ["damage"], damageTypes: ["slashing"]}}] : [];
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(targetActor.system.resources.health.value, left, "of 30, hit for 6 Slashing");
+});
+
 test("the damage a hit dealt: half of it heals its dealer, all of it at least N opens the row, and the creature hit reads its own", async t => {
   const event = (id, match, action, more={}) => ({id, type: "feature", name: id, system: {active: true, ruleElements: [{schemaVersion: 1, id, type: "Trigger",
     data: {kind: "reaction", event: "damage.applied", policy: "always", match: {phase: "interrupt", ...match}, ...more,

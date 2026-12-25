@@ -388,7 +388,7 @@ test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched wh
     const vault = {id: "golem-token", parent: {id: "vault"}};
     Object.assign(golem, {getActiveTokens: () => [], getDependentTokens: () => [vault]});
     await dying.afterPlans(golem, [hit({fire: 6, slashing: 3, cold: 0})]);
-    assert.deepEqual(dispatched, [["damage.taken", {damageTaken: {fire: true, slashing: true}, damage: 9, damageThisTurn: 9, damageBeforeThisTurn: 0}]]);
+    assert.deepEqual(dispatched, [["damage.taken", {damageTaken: {fire: true, slashing: true}, damage: 9, damageByType: {fire: 6, slashing: 3}, damageThisTurn: 9, damageBeforeThisTurn: 0}]]);
     assert.equal(tokens[0], vault, "at its own Token, on a Scene the GM is not viewing");
     const ogre = creature({type: "npc", health: 90});
     ogre.items = [];
@@ -401,7 +401,7 @@ test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched wh
     assert.equal(dispatched.length, 1, "nothing repeats on damage");
     ogre.effects = [dominated(true)];
     await dying.afterPlans(ogre, [hit({fire: 6})]);
-    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {fire: true}, damage: 6, damageThisTurn: 6, damageBeforeThisTurn: 0}]);
+    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {fire: true}, damage: 6, damageByType: {fire: 6}, damageThisTurn: 6, damageBeforeThisTurn: 0}]);
     // An effect carrying its own damage.taken Trigger (Oil's burning) listens too; a disabled one does not.
     const oiled = {system: {ruleElements: [{type: "Trigger", data: {event: "damage.taken", endsEffect: true}}]}};
     const heard = dispatched.length;
@@ -410,7 +410,7 @@ test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched wh
     assert.equal(dispatched.length, heard, "a disabled effect's Trigger is not heard");
     ogre.effects = [oiled];
     await dying.afterPlans(ogre, [hit({fire: 4})]);
-    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {fire: true}, damage: 4, damageThisTurn: 4, damageBeforeThisTurn: 0}]);
+    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {fire: true}, damage: 4, damageByType: {fire: 4}, damageThisTurn: 4, damageBeforeThisTurn: 0}]);
     // A drop to 0 its zero-HP rule keeps it up from (Relentless Endurance) still took the damage.
     const orc = creature({type: "npc", health: 0});
     orc.items = [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "damage.taken"}}]}},
@@ -421,7 +421,7 @@ test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched wh
     await dying.afterPlans(orc, [{type: "durabilityDamage", plan: {...damage(2, 3), metadata: {damageResult: {byDamageType: {cold: 3}}}}}],
       {rescue: true});
     assert.equal(orc.system.resources.health.value, 1, "kept at 1 HP");
-    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {cold: true}, damage: 3, damageThisTurn: 3, damageBeforeThisTurn: 0}]);
+    assert.deepEqual(dispatched.at(-1), ["damage.taken", {damageTaken: {cold: true}, damage: 3, damageByType: {cold: 3}, damageThisTurn: 3, damageBeforeThisTurn: 0}]);
   } finally {
     globalThis.game = previous;
   }

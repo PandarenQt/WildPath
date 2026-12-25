@@ -121,7 +121,7 @@ export function selectTableRows(expression, context={}) {
     if ( count.ok ) next.number = Math.max(0, Math.trunc(count.value));
   }
   if ( Array.isArray(next.terms) ) next.terms = next.terms.map(term => selectTableRows(term, context));
-  for ( const key of ["value", "numerator", "denominator", "bonus"] ) {
+  for ( const key of ["value", "left", "right", "minus", "numerator", "denominator", "bonus"] ) {
     if ( next[key] && (typeof next[key] === "object") ) next[key] = selectTableRows(next[key], context);
   }
   // A die's bonus is a number wherever it is rolled.
@@ -147,8 +147,10 @@ export function fillContextPaths(expression, numbers, parent=null) {
     const filled = expression.map(entry => fillContextPaths(entry, numbers));
     return filled.some((entry, index) => entry !== expression[index]) ? filled : expression;
   }
-  if ( (expression.type === "context") && Object.hasOwn(numbers, expression.path) ) {
-    return {type: "constant", value: numbers[expression.path]};
+  if ( expression.type === "context" ) {
+    // `<path>.*`: what a path under it that is not there counts as (a damage type nobody was dealt: 0).
+    const path = [expression.path, String(expression.path).replace(/\.[^.]+$/, ".*")].find(path => Object.hasOwn(numbers, path));
+    if ( path ) return {type: "constant", value: numbers[path]};
   }
   let changed = false;
   const without = (...roots) => Object.fromEntries(Object.entries(numbers).filter(([path]) => !roots.some(root => path.startsWith(root))));
@@ -171,13 +173,24 @@ export function fillContextPaths(expression, numbers, parent=null) {
  * What a Trigger runs (a whole ActionDefinition) with the numbers of the event it answers written in: each finite number at
  * the top of `event.data` as `event.data.<name>` (`damage`: half the damage dealt). When the creature answering
  * (`tokenId`) is one the event is about, `event.data.damage` is what that creature takes (`relations.<Token id>.damage`),
- * not every target's together; its dealer, caught in its own blast, still reads all it dealt.
+ * not every target's together; its dealer, caught in its own blast, still reads all it dealt. So with the damage of each
+ * type (`event.data.damageByType.<type>`, 0 for one not dealt) and what the damage dice show (`event.data.dice.*`), which
+ * stays unfilled when no face is known.
  */
 export function withEventNumbers(definition, event, tokenId=null) {
   const data = event?.data ?? {};
-  const own = (event?.source?.tokenId === tokenId) ? null : data.relations?.[tokenId]?.damage;
-  return fillContextPaths(definition, Object.fromEntries(Object.entries({...data, ...(Number.isFinite(own) ? {damage: own} : {})})
-    .filter(([, value]) => Number.isFinite(value)).map(([name, value]) => [`event.data.${name}`, value])));
+  const own = (event?.source?.tokenId === tokenId) ? null : data.relations?.[tokenId];
+  const told = Number.isFinite(own?.damage) ? {...data, damage: own.damage, damageByType: own.damageByType, dice: own.dice} : data;
+  return fillContextPaths(definition, Object.fromEntries([
+    ...Object.entries(told).filter(([, value]) => Number.isFinite(value)).map(([name, value]) => [`event.data.${name}`, value]),
+    ...(told.damageByType ? [["event.data.damageByType.*", 0]] : []),
+    ...numbersUnder("event.data.damageByType", told.damageByType), ...numbersUnder("event.data.dice", told.dice)]));
+}
+
+/** Each number in nested plain data, as `[path, number]`. */
+function numbersUnder(path, value) {
+  if ( Number.isFinite(value) ) return [[path, value]];
+  return (value && (typeof value === "object")) ? Object.entries(value).flatMap(([name, entry]) => numbersUnder(`${path}.${name}`, entry)) : [];
 }
 
 export function evaluateValueExpressionNumber(expression, context={}, fallback=0) {
