@@ -121,6 +121,9 @@
              data-tooltip="{{localize "WILDPATH.BUILDER.LongUse.Hint"}}"></label>
     <select name="wildpath.builder.longUse.units" aria-label="{{localize "WILDPATH.BUILDER.Effects.Units"}}">
       {{selectOptions b.choices.longUseUnits selected=b.values.longUse.units localize=true}}</select>
+    <label class="checkbox" data-tooltip="{{localize "WILDPATH.BUILDER.ReplacesAttack.Hint"}}">
+      <input type="checkbox" name="wildpath.builder.sequence.replacesAttack" {{checked b.values.sequence.replacesAttack}}>
+      {{localize "WILDPATH.BUILDER.ReplacesAttack.Label"}}</label>
     <datalist id="{{b.listId}}-capabilities">{{#each b.capabilities as |value|}}<option value="{{value}}"></option>{{/each}}</datalist>
   </fieldset>
 

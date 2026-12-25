@@ -4,7 +4,7 @@ import {outcomeTargets, pushable, pushedTargets, type PushSpec} from "../helpers
 import {foundryTokenCreatureSize, gridFieldToFoundryOffset} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {blink, spaceBeside, teleportDestination, type TeleportToken} from "./foundry-v14-teleport.mjs";
 import {foundryPointInRange} from "./foundry-v14-area-placement.mjs";
-import {deadCreature, liesOnCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {deadCreature, liesOnCreature, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {areaBarsLanding, areaFieldsCenter} from "./foundry-v14-persistent-areas.mjs";
 /**
  * Forced movement (G6, areas.md): when an Action with `push` completes, the active GM moves each creature it pushed
@@ -50,6 +50,33 @@ const key = (offset: Offset) => `${offset.i}.${offset.j}`;
 export function lineFields(grid: PushScene["grid"], dx: number, dy: number) {
   const [sizeX, sizeY] = [grid.sizeX ?? grid.size ?? 100, grid.sizeY ?? grid.size ?? 100];
   return grid.isSquare ? Math.max(Math.abs(dx) / sizeX, Math.abs(dy) / sizeY) : Math.hypot(dx / sizeX, dy / sizeY);
+}
+
+/**
+ * The feet `token` has moved straight toward `target` this turn, up to where it stands: the longest last part of its
+ * recorded path (V14's `movementHistory`, cleared as its own turn starts) that keeps within half a field of one line,
+ * each step bringing it nearer; a teleport ends it. 0 outside its own turn of a started combat, where no path is kept.
+ * shortcut: a push or a pull on its own turn counts as its own movement; upgrade by recording each step's movementKind.
+ */
+export function movedToward(token: (PushToken & {movementHistory?: Array<Point & {action?: string}>}) | null | undefined,
+  target: PushToken | null | undefined): number {
+  const grid = token?.parent?.grid;
+  const path = token?.movementHistory ?? [];
+  if ( !grid || !target || (path.length < 2) || !ownTurnCombat(token as never) ) return 0;
+  const goal = target.getCenterPoint();
+  const points = path.map(point => token!.getCenterPoint(point));
+  const end = points.at(-1)!;
+  const field = grid.sizeX ?? grid.size ?? 100;
+  const away = (point: Point) => Math.hypot(point.x - goal.x, point.y - goal.y);
+  let feet = 0;
+  for ( let from = points.length - 2; from >= 0; from-- ) {
+    if ( (path[from + 1]!.action === "blink") || !(away(points[from]!) > away(points[from + 1]!)) ) break;
+    const [dx, dy] = [end.x - points[from]!.x, end.y - points[from]!.y];
+    const straight = points.slice(from + 1, -1).every(point =>
+      Math.abs((dx * (point.y - points[from]!.y)) - (dy * (point.x - points[from]!.x))) <= ((field * 0.51) * Math.hypot(dx, dy)));
+    if ( straight ) feet = lineFields(grid, dx, dy) * (Number(grid.distance) || 5);
+  }
+  return feet;
 }
 
 /**

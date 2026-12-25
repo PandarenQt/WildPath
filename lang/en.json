@@ -1142,6 +1142,7 @@
           "anyRest": "you finish a Short or Long Rest",
           "dies": "you die",
           "drops": "you reduce a creature to 0 Hit Points",
+          "summonEnds": "a creature you summoned drops to 0 Hit Points or leaves",
           "poolEmpty": "a pool of yours is emptied:",
           "saveFailed": "you fail a saving throw",
           "saveMade": "you succeed on a saving throw",
@@ -1276,6 +1277,10 @@
       "LongUse": {
         "Label": "Takes a minute or longer",
         "Hint": "How long using it takes. It can't be used in combat. Leave empty for an ordinary Action."
+      },
+      "ReplacesAttack": {
+        "Label": "Replaces one attack of the Attack action",
+        "Hint": "A creature with Extra Attack pays with one attack, not all of them. It must cost one Action."
       },
       "Concentration": "Needs concentration",
       "Section": {
@@ -1731,6 +1736,7 @@
         "temporaryHealthGone": "Its Temporary Hit Points are gone",
         "sourceAway": "The giver is on another plane",
         "moves": "It moves",
+        "itemGone": "The item is unequipped, unattuned or gone",
         "casts": "It casts a spell",
         "castsAloud": "It casts a spell with a Verbal component"
       }

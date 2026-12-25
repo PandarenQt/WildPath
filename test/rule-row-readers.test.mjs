@@ -62,8 +62,8 @@ function everyRoll(actor, {context={attack: {}}}={}) {
     resolveActorDefense(actor, "ac"), actor.healingMaximized(), actor.hitDieOutcomes()]);
 }
 
-/** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs). */
-const ELSEWHERE = {"resources.health.max": 1, "resources.movement.max": 1, perceived: 1};
+/** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs), or as an Action's reach is worked out (action-definitions.mjs; homebrew-space test). */
+const ELSEWHERE = {"resources.health.max": 1, "resources.movement.max": 1, perceived: 1, reach: 1};
 
 const offered = [
   ...["bonus", "rollMode", "extraDamage"].flatMap(kind => ruleDomains(kind, ABILITIES).map(domain => ({kind, domain, rule: defaultRule(kind, "r")}))),

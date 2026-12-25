@@ -358,6 +358,22 @@ included, also has:
   one sorted ahead of the current turn after it began (joining late, or rolling or changing its initiative then) counts
   as having acted though it never had a turn. Both facts are an attack's: a spell's or a save's damage has no attack
   context, so an ExtraDamage on them never holds there.
+- Lane "economy" (2026-12-25) adds, all optional to read:
+  - `attack.firstTurn`: true on the attacker's own turn in round 1 of its started combat (false for one joining from round
+    2 on). An automatic Trigger's predicate and an Action's `requires` read the same as the root fact `firstTurn` (on
+    `turn.started` and `turn.ended` that turn's own round, also `event.data.round`); a reaction reads the root fact
+    `round` of the event source's combat (null outside one), so "on your first turn" is `data.ownTurn: true` with `{equals:
+    {path: "round", value: 1}}`.
+  - `attack.movedToward`: the feet its attacker has moved straight toward the target this turn, up to where it stands
+    (`movedToward`, forced-movement): the longest last part of its recorded path (V14's `movementHistory`) within half a
+    field of one line, each step nearer, a teleport ending it. "Moved at least 20 feet straight toward the target" is
+    `{atLeast: {path: "attack.movedToward", value: 20}}`. 0 outside its own turn of a started combat. shortcut: a push on
+    its own turn counts too.
+  - `attack.targetSubtype` and `attack.attackerSubtype` beside the types (`system.details.subtype`, null when empty), and
+    `save.sourceSubtype` beside `save.sourceType`.
+- **`classLevel`** (lane "economy") is a predicate on the rule's creature: `{classLevel: {class: "<class id>", atLeast?:
+  number, atMost?: number}}`, at least 1 level when unsaid, read as the `class-level` value reads it; a creature without
+  the class fails, a bad shape is invalid. It works wherever `hasFeature` does, inside `related` too (the giver's level).
 - Converter reads, each a whole sentence with its creature as subject (a gate, another subject, a negation or a trailing
   qualifier is no match): `attackFactRules` (a feat's wording: Advantage against a creature with a condition, folding a
   passive utility carrying nothing beside it; 2024 Assassinate's
@@ -821,8 +837,9 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   ran or of one that Action used (so two never answer each other for ever).
 - `creature.dropped` (2026-12-24) is raised on the creature whose Action's damage reduced another creature to 0 Hit
   Points, once per creature. The Action may be a user's, a Trigger's, its lasting area's or a reaction. `event.data` is
-  `{killed, targetType, size, challenge}`: whether it died rather than fell Unconscious, its creature type, its Token's
-  size and its Challenge Rating (null when it has none). Its tags are the Action's (`spell`, `id:<definition id>`) and
+  `{killed, targetType, targetSubtype, hostile, size, challenge}`: whether it died rather than fell Unconscious, its
+  creature type and subtype, whether it was hostile to the Action's user (`tokensHostile`; false when either has no
+  Token), its Token's size and its Challenge Rating (null when it has none). Its tags are the Action's (`spell`, `id:<definition id>`) and
   its attack's (`melee`, `weapon:<id>`, `critical`: `attackEventTags`); extra damage riding the creature's own hit has
   that hit's tags too, as damage answering its own miss (Graze) has that miss's. The dropped creature is its first target. The dying adapter's `droppedBy` reads the committed
   damage plans after `afterResolution`, so a creature kept up (Relentless Endurance, Death Ward) has Hit Points again
@@ -832,6 +849,17 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   Not raised: for an object (type `object`) or a vehicle, which are no creatures; for a creature dropping itself; for damage no Action of the causer deals (a condition's at turn start, a
   fall, a repeated save's, which runs as the creature it hurts); for a Dead condition given without damage; for a
   possessed body. shortcut: a reaction's own damage does not run the dying rules, so its `killed` is false.
+- `summon.ended` (lane "economy", 2026-12-25) is raised on a summoner for each creature it summoned (a Token's summon
+  link, whatever summoned it) that ends: `event.data` is `{reason, targetType, targetSubtype}`, `reason` "dropped" when
+  damage or a death took it from above 0 Hit Points to 0 and nothing kept it up, or "left" when its Token goes while it
+  has Hit Points (its spell ended, its rounds ran out, dismissed, deleted by hand). One that dropped and then goes raises
+  only "dropped". Its tags are the summoning Action's (`id:<definition id>`, `spell`), so `match.tagsAny` picks one
+  summon; the creature is its first target only when it dropped. Raised by the dying adapter's `afterPlans` and `die` and
+  by `onTokenDeleted` (`summonEnded`, summons adapter); a reaction's own damage by the runtime (`tellSummoners`), on the active GM, not awaited; not for a dead summoner. The sheet's
+  Trigger row has it as "a creature you summoned drops to 0 Hit Points or leaves". Example: `{event: "summon.ended",
+  match: {tagsAny: ["id:action:call-hound"]}, predicate: {equals: {path: "event.data.reason", value: "dropped"}}, action:
+  {restores: [{resourceId: "hound-whistle", amount: 1}], ...}}`. shortcut: Hit Points the GM sets to 0 on a sheet raise
+  nothing, then or when the creature dies or goes; a creature healed and dropped again raises again.
 
 **Identical Triggers count once (wave E B23, S11).** Of several Items of one creature answering an event with a Trigger of
 the same rule id and the same `data` (an Item's Trigger copied onto each of its Action Items, as its pool's GrantResource
@@ -1722,6 +1750,14 @@ double its maximum. Live: an SRD Mage's Protective Magic went from 6 to 3.
 - Each Extra Attack feature grants one more use of the same pool, so Fighter's Two and Three Extra Attacks add up.
 - A weapon attack is any attack with `attack.statistic: "weapon"`: manufactured and natural weapons, and the common
   Unarmed Strike. Its cost on the action bar includes the pool too.
+- **`replacesAttack: true`** on an ActionDefinition that costs one Action (`costs.allOf`, no `anyOf`; anything else is
+  refused by name) makes an Action that is no attack stand in for one ("when you take the Attack action, you can replace
+  one attack with ..."): it is paid as a weapon attack is, with the Action before any attack (filling the pool, so the
+  other attacks remain), else from the pool. On a creature without Extra Attack it simply costs its Action. The Builder's
+  cost section has it as a checkbox. Limits: a monster's Multiattack pool pays only the attacks it names, and an extra
+  Action limited to `attack` tags (Haste's) does not pay for it, as it is not tagged `attack`. Used with its Action paid
+  otherwise (a reaction's `replaceCost`, a `replace-cost` choice), or free by another Action, it replaces no attack: it
+  neither draws on the pool nor fills it.
 
 Live (GM): a Rogue 5 duelist with Extra Attack and a Rapier attacked the Bandit Captain three times in one turn.
 The first was paid with the Action and filled the pool (it missed). The second was paid from the pool, hit, and

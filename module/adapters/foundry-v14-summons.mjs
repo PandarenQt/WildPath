@@ -5,9 +5,9 @@ import { evaluateValueExpression, fillContextPaths } from "../helpers/value-expr
 import { resolveActorAttackStatistic } from "../helpers/combat-statistics.mjs";
 import { controllerPaid, withGrantedCastingAbility } from "../helpers/action-definitions.mjs";
 import { completedTargetRefs } from "../helpers/target-actor-refs.mjs";
-import { summonerUuid } from "../helpers/related-creatures.mjs";
+import { summonerFromToken, summonerUuid } from "../helpers/related-creatures.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
-import { combatantOf, combatOf, combatStart, deadCreature, liesOnCreature, planeOf, roundsPassed } from "./foundry-v14-creature-tokens.mjs";
+import { combatantOf, combatOf, combatStart, creatureToken, deadCreature, liesOnCreature, planeOf, roundsPassed } from "./foundry-v14-creature-tokens.mjs";
 const key = (offset) => `${offset.i},${offset.j}`;
 const evaluate = evaluateValueExpression;
 /** An expression at the spell's cast level: its `castLevel` put in, and each dice count worked out to a number. */
@@ -259,6 +259,26 @@ export function copiedActorData(source, { name, img, label, flag, disposition, s
     if (img)
         prototype.texture = { ...(prototype.texture ?? {}), src: img };
     return data;
+}
+/**
+ * Tells the summoner that a creature it summoned (`token`, its summon link) has `dropped` to 0 Hit Points or `left`:
+ * `summon.ended` on the summoner, tagged as the summoning Action was, once per ending as the active GM alone dispatches.
+ * Not awaited: its Trigger may ask its player something, and the drop or the leaving goes on meanwhile.
+ */
+export function summonEnded(token, reason, { game, logger = globalThis.console }) {
+    const { wildpath, users, user } = game;
+    if (!token?.actor || !user || (users?.activeGM?.id !== user.id))
+        return;
+    const summoner = summonerFromToken(token);
+    if (!summoner || deadCreature(summoner))
+        return;
+    const flag = token.flags?.wildpath?.summon;
+    const details = token.actor.system?.details;
+    void wildpath?.automation?.dispatch?.("summon.ended", { actor: summoner, token: creatureToken(summoner, game), tags: [...(flag?.tags ?? [])],
+        // One that left has no Token to act on.
+        targets: (reason === "dropped") ? [{ actorId: token.actor.id ?? null, tokenId: token.id ?? null }] : [],
+        data: { reason, targetType: details?.type || null, targetSubtype: details?.subtype || null } })
+        ?.catch(error => logger.warn("Wild Path | A summoner's trigger failed", error));
 }
 /**
  * A copy's data filled from its own prepared statistics (`prepared`: an unsaved Actor built from `data`, with its rules):
@@ -771,6 +791,9 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
      * Only a summon's: a Token the GM placed of an Actor by hand never removes it.
      */
     async function onTokenDeleted(token) {
+        // Every way it leaves ends here: dismissed, its time up, or deleted by hand. One at 0 Hit Points was already told.
+        if (Number(token.actor?.system?.resources?.health?.value) > 0)
+            summonEnded(token, "left", { game, logger });
         if (token.actorId && token.flags?.wildpath?.summon)
             await removeUnusedImport(token.actorId);
     }

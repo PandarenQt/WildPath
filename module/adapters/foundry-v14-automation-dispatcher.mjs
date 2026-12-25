@@ -9,9 +9,9 @@ import { environmentContext } from "./foundry-v14-environment.mjs";
 import { alliedTokens, enemiesWithin, tokenDistance, tokensAround } from "./foundry-v14-auras.mjs";
 import { foundryAreaFootprint, foundryAreaTargetTokens } from "./foundry-v14-area-placement.mjs";
 import { ineligibleTarget } from "./foundry-v14-senses.mjs";
-import { conditionsFrom, effectGiverActor, effectsFrom, itemCounts, sourceSuppressed } from "../helpers/effect-sources.mjs";
+import { conditionsFrom, effectGiverActor, effectsFrom, itemCounts, sourceSuppressed, withCarrier } from "../helpers/effect-sources.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
-import { creatureToken, creatureTokens, deadCreature } from "./foundry-v14-creature-tokens.mjs";
+import { creatureToken, creatureTokens, deadCreature, firstTurnOf } from "./foundry-v14-creature-tokens.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 import { atCastLevel } from "../helpers/spellcasting.mjs";
 import { configurationDeclined } from "../helpers/action-configuration.mjs";
@@ -397,7 +397,7 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
             get giver() { return giverFacts(owner, token); } }).ok)
             return [];
         const actionItem = owner.type === "action" ? owner : actionItemOf(items, data.actionId);
-        const definition = data.action ?? (actionItem ? definitionFor(actionItem).definition : null);
+        const definition = (data.action ? withCarrier(data.action, owner) : null) ?? (actionItem ? definitionFor(actionItem).definition : null);
         const policy = reactionPolicyOf(owner);
         // Checked once it answers, so a copy whose own owner fails its predicate (unattuned) leaves the next copy to answer.
         // A copy runs the same Action: the Action Item it runs (its own, or `actionId`'s) is part of it unless that is inline.
@@ -482,7 +482,9 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         // Predicates see its conditions too ("unless the azer has the Incapacitated condition"), and how far a possession's
         // Token stands from its body's (`form.distance`: WildPathActor#formDistance).
         const contextOf = () => ({ ...sunlightContext(token), ...environmentContext(token), conditions: [...(actor.statuses ?? [])],
-            enemiesWithin: enemiesWithin(token), form: { distance: actor.formDistance ?? null } });
+            enemiesWithin: enemiesWithin(token), form: { distance: actor.formDistance ?? null },
+            // Its first turn of this combat: a turn event tells its own round, as the combat has gone on from one that ended.
+            firstTurn: type.startsWith("turn.") ? (data.round === 1) : firstTurnOf(token, game) });
         // Whether a trigger's predicate still holds on the creature as the Actions run so far left it.
         const stillHolds = (id) => automationTriggers(actor, event, contextOf(), owners, token).some(entry => entry.id === id);
         const eventSequence = key ?? sequence;

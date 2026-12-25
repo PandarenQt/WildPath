@@ -104,8 +104,10 @@ function asChosen(definition) {
       if ( !["bindChoice", "bind-choice"].includes(effect?.type) ) continue;
       const token = `{{${effect.token ?? choice.id}}}`, first = [choice.options ?? []].flat()[0];
       const value = (choice.type === "number") ? (Number(choice.min) || 1) : (choice.type === "resource") ? 1 : first?.value ?? first?.id ?? choice.allowedDamageTypes?.[0];
-      if ( value == null ) continue;
-      const bind = part => JSON.parse(JSON.stringify(part).replaceAll(JSON.stringify(token), () => JSON.stringify(value)).replaceAll(token, () => JSON.stringify(String(value)).slice(1, -1)));
+      // A choice that may go unanswered leaves its token there: never a number a rule can count on.
+      const number = (String(value).trim() !== "") && Number.isFinite(Number(value)), answered = (choice.required === true) && !choice.predicate && ![choice.dependsOn ?? choice.dependencies ?? []].flat().length;
+      if ( (value == null) || (!answered && number) ) continue;
+      const bind = part => JSON.parse(JSON.stringify(part).replaceAll(JSON.stringify(token), () => JSON.stringify(number ? Number(value) : value)).replaceAll(token, () => JSON.stringify(String(value)).slice(1, -1)));
       for ( const key of ["effects", "uses", "rider"] ) if ( made[key] ) made[key] = bind(made[key]);
       for ( const area of [made.area, made.summon?.area] ) if ( area?.persistence ) area.persistence = bind(area.persistence);
       // Choices apply in turn: what an earlier one adds is there to be written into.

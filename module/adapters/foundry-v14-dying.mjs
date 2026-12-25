@@ -5,9 +5,12 @@ import { zeroHpFor, beginPhase, killsAtZeroFor } from "./foundry-v14-zero-hp.mjs
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
 import { commitActorResourceMutationPlan } from "../resolvers/resource-resolver.mjs";
 import { creatureToken, creatureTokens } from "./foundry-v14-creature-tokens.mjs";
+import { summonTokenOf } from "../helpers/related-creatures.mjs";
+import { summonEnded } from "./foundry-v14-summons.mjs";
 import { effectsFrom, endsOn, itemCounts } from "../helpers/effect-sources.mjs";
 import { combatTurnKey } from "../helpers/combat.mjs";
 import { damageFacts } from "../helpers/damage-facts.mjs";
+import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 export const DEATH_SAVE_DC = 10;
 const RESET = Object.freeze({ successes: 0, failures: 0 });
@@ -129,8 +132,16 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (actor.flags?.wildpath?.stableSince)
             await actor.unsetFlag("wildpath", "stableSince");
     }
+    const tellSummoner = (actor) => summonEnded(summonTokenOf(actor, game), "dropped", { game: globalThis.game ?? game, logger });
+    /** The summoners of the creatures a reaction's own damage dropped (droppedBy), which runs no afterPlans to tell them. */
+    async function tellSummoners(dropped) {
+        for (const { actorRef } of dropped)
+            tellSummoner(await fromUuid(actorRef));
+    }
     /** Dead: 0 health, three failed death saves, and Defeated (the Token's dead overlay and every Combatant). */
     async function die(actor) {
+        // A death no damage brought (one that did was told by afterPlans).
+        const standing = (Number(actor.system.resources?.health?.value) || 0) > 0;
         await actor.update({ "system.resources.health.value": 0, "system.deathSaves": { successes: 0, failures: 3 } });
         await clearStable(actor);
         const defeated = globalThis.CONFIG?.specialStatusEffects?.DEFEATED ?? "dead";
@@ -142,6 +153,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                     await combatant.update({ defeated: true });
             }
         }
+        if (standing)
+            tellSummoner(actor);
         // What it does as it dies (a mephit's Death Burst): its automatic triggers on `creature.died`.
         await raise("creature.died", actor, undefined, "Wild Path | A death trigger failed");
     }
@@ -309,6 +322,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (!actor || !isActiveGM())
             return false;
         let died = false;
+        let fell = false;
         for (const entry of plans) {
             // shortcut: its later plans were its form's Hit Points, which dropForm left the form at 0, so they are dropped (a
             // second ray's failed death save on a body that makes them); carry them to the form if a table needs it.
@@ -324,6 +338,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                 await dispatchDamageTaken(actor, entry);
             if (rescued)
                 continue;
+            fell ||= DAMAGE.has(type) && ((Number(change.from) || 0) > 0) && ((Number(change.to) || 0) === 0);
             if (DAMAGE.has(type) && actor.transformation?.policy?.hitPoints && ((Number(change.amount) || 0) > 0)
                 && ((Number(change.to) || 0) === 0)) {
                 dropped.add(actor.uuid);
@@ -332,6 +347,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             }
             died = await apply(actor, consequenceOf(actor, { ...change, type }, critical, kills, stable)) || died;
         }
+        if (fell && !dropped.has(actor.uuid) && ((Number(actor.system.resources?.health?.value) || 0) === 0))
+            tellSummoner(actor);
         return died;
     }
     /**
@@ -495,6 +512,8 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const dealt = new Map();
         if (!isActiveGM())
             return [];
+        const sourceRef = state?.source?.tokenRef;
+        const source = (sourceRef ? await fromUuid(String(sourceRef)) : null);
         for (const entry of state?.mutationPlans ?? []) {
             const change = (entry.plan ?? entry);
             if (!DAMAGE.has(String(entry.type)) || (entry.plan?.ok === false))
@@ -519,7 +538,9 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             const token = creatureToken(actor, game);
             dropped.set(actor.uuid, { actorRef: actor.uuid, actorId: actor.id, tokenId: target.tokenId ?? token?.id ?? null,
                 // The same object its later hits add to.
-                data: Object.assign(data, { killed: isDead(actor), targetType: details?.type || null, size: token ? foundryTokenCreatureSize(token) : null,
+                data: Object.assign(data, { killed: isDead(actor), targetType: details?.type || null,
+                    // ... whether it was an enemy of the Action's user, read before a dead creature's Token leaves.
+                    targetSubtype: details?.subtype || null, hostile: Boolean(source && token && tokensHostile(source, token, game)), size: token ? foundryTokenCreatureSize(token) : null,
                     challenge: details?.threat ?? null }) });
         }
         return [...dropped.values()];
@@ -656,5 +677,5 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (await apply(actor, { die: true }))
             await settle(actor);
     }
-    return { afterResolution, droppedBy, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
+    return { afterResolution, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
 }

@@ -63,7 +63,7 @@ export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "d20" | reado
 });
 
 /** Statistics worked out while a creature is prepared, before the auras around it are read. */
-const prepared = (domain: string) => /^(resources|speed)(\.|$)/.test(domain);
+const prepared = (domain: string) => /^(resources|speed|reach|range)(\.|$)/.test(domain);
 
 /**
  * What a row of `kind` can apply to, as the engine's statistic domains; a `rollOutcome` row's follow its `outcome`, and one
@@ -158,6 +158,8 @@ export function readableWhiles(kind: string, domain = ""): readonly string[] {
   if ( ["attack", "attacked", "damage"].includes(family) ) return [...ATTACK_WHILES.filter(key => key !== never), ...targets, ...own];
   if ( family === "save" ) return (domain === "save.death") ? own : ["@magical", ...LIGHT_WHILES, ...own];
   if ( ["check", "initiative"].includes(family) ) return (kind === "rollMode") ? [...LIGHT_WHILES, ...own] : own;
+  // An Action's reach is read with its own tags alone.
+  if ( ["reach", "range"].includes(family) ) return ["@magical", ...own];
   return ["defense", "resources", "speed", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
@@ -830,7 +832,7 @@ export function ruleIssues(ruleElements: unknown): Array<{index: number; text: s
 }
 
 /** Statistics that take a number alone: a die in their Modifier is never rolled. */
-const DICELESS = /^(damage|defense|resources|speed|attacked|proficiency|dc)(\.|$)/;
+const DICELESS = /^(damage|defense|resources|speed|reach|range|attacked|proficiency|dc)(\.|$)/;
 
 /** Whether an expression has dice in it that would have to be rolled. */
 const rollsDice = (node: any): boolean => Boolean(node) && (typeof node === "object") && (((node.type === "dice") && (node.total == null) && ![node.evaluation, node.mode].includes("average")) || Object.values(node).some(rollsDice));

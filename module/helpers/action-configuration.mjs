@@ -8,12 +8,13 @@ import {
   actionDefinitionActivationCost,
   configuredAreaPersistences,
   normalizeActionDefinition,
+  picksNumber,
   validateActionDefinition
 } from "./action-definitions.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
-import {evaluatePredicate} from "./predicates.mjs";
-import {actionTags} from "./rule-elements.mjs";
-import {evaluateValueExpression} from "./value-expressions.mjs";
+import {PREDICATE_CODES, evaluatePredicate} from "./predicates.mjs";
+import {RULE_ELEMENT_CODES, actionTags, evaluateRuleElement} from "./rule-elements.mjs";
+import {VALUE_EXPRESSION_CODES, evaluateValueExpression} from "./value-expressions.mjs";
 import {masteryRider} from "./weapon-mastery.mjs";
 
 export const ACTION_CHOICE_TYPES = Object.freeze({
@@ -960,6 +961,7 @@ function applySelectionsToDefinition({baseDefinition, selections, context}) {
   if ( declined ) return {definition: declinedDefinition(definition), trace, errors};
   // Spending 0 is allowed only for something else the use does (Lay on Hands with Restoring Touch's conditions), checked
   // once every choice has applied; otherwise its Bonus Action would buy nothing.
+  errors.push(...boundNumberErrors(baseDefinition, definition, selections));
   const zero = selections.find(selection => selection.active && (Number(selection.value) === 0)
     && normalizeArray(selection.choiceDefinition?.effects).some(effect => (normalizeEffectType(effect.type ?? effect.kind) === "spend-amount")
       && (effect.resourceId || normalizeArray(effect.pools).length) && (effect.collection !== "summon")));
@@ -968,6 +970,41 @@ function applySelectionsToDefinition({baseDefinition, selections, context}) {
   }
 
   return {definition, trace, errors};
+}
+
+/**
+ * The effects' rules that held a number choice's lone token, checked again with the number it bound: a rule it broke (a
+ * slot with no level to give, a number its rule refuses) is refused by its choice's name rather than landing dead.
+ */
+function boundNumberErrors(base, definition, selections) {
+  const bound = selections.filter(selection => selection.active && picksNumber(selection.choiceDefinition)
+    && normalizeArray(selection.choiceDefinition.effects).some(effect => normalizeEffectType(effect.type ?? effect.kind) === "bind-choice"));
+  return bound.flatMap(selection => {
+    const effect = normalizeArray(selection.choiceDefinition.effects).find(entry => normalizeEffectType(entry.type ?? entry.kind) === "bind-choice");
+    const token = JSON.stringify(`{{${effect.token ?? selection.id}}}`);
+    return normalizeArray(base.effects).flatMap(entry => normalizeArray(entry.ruleElements).flatMap((rule, index) => {
+      if ( !JSON.stringify(rule).includes(token) ) return [];
+      const now = normalizeArray(definition.effects).find(kept => kept?.id === entry.id)?.ruleElements?.[index];
+      const reason = now ? boundRuleIssue(now) : null;
+      return reason ? [choiceError(ACTION_CONFIGURATION_CODES.INVALID_CHOICE, selection.id,
+        `${selection.id} gives ${entry.name ?? entry.id} a rule it can't use: ${reason}`)] : [];
+    }));
+  });
+}
+
+/** Why a bound rule is broken, or null: its values, its predicate, the Action its Trigger runs. A value only its creature can tell is fine. */
+function boundRuleIssue(rule) {
+  const {predicate, ...unconditional} = rule;
+  const condition = evaluatePredicate(predicate ?? null, {});
+  if ( condition.code === PREDICATE_CODES.INVALID ) return condition.reason;
+  const result = evaluateRuleElement(unconditional, {});
+  if ( !result.ok && ((result.code !== RULE_ELEMENT_CODES.INVALID_VALUE)
+    || (result.result?.valueResult?.code === VALUE_EXPRESSION_CODES.INVALID_EXPRESSION)) ) return result.reason ?? result.code;
+  // The effect's own `{{level}}` is a number once its Trigger runs (effectActionDefinition).
+  const action = rule.data?.action;
+  if ( !action || (typeof action !== "object") ) return null;
+  const nested = validateActionDefinition(JSON.parse(JSON.stringify(action).replaceAll("\"{{level}}\"", "1")));
+  return nested.ok ? null : (nested.errors?.[0]?.reason ?? nested.code);
 }
 
 function applyConfigurationEffect({definition, effect, selection, selectionsById, context}) {
@@ -1108,6 +1145,9 @@ function normalizeEffectType(type) {
     case "replace-damage-type":
     case "set-damage-type":
       return "replace-damage-type";
+    case "bindChoice":
+    case "bind-choice":
+      return "bind-choice";
     default:
       return String(type ?? "");
   }
@@ -1150,9 +1190,13 @@ function applyScalePushEffect({definition, effect, selection, selectionsById}) {
 function applyBindChoiceEffect({definition, effect, selection}) {
   const token = `{{${effect.token ?? selection.id}}}`;
   const value = finiteNumber(selection.metadata?.castingLevel) ?? selection.value;
-  const bind = entry => ((typeof entry === "string") ? ((entry === token) ? value : entry.replaceAll(token, String(value)))
-    : Array.isArray(entry) ? entry.flatMap(inner => (((inner === token) && Array.isArray(value)) ? value : [bind(inner)]))
-      : (entry && (typeof entry === "object")) ? Object.fromEntries(Object.entries(entry).map(([key, inner]) => [key, bind(inner)])) : entry);
+  // Alone in a rule, a number choice's pick is a number (an option's value is stored as text), but text in a comparison.
+  const number = picksNumber(selection.choiceDefinition) ? finiteNumber(value) : null;
+  const bind = (entry, rules=false) => ((typeof entry === "string") ? ((entry === token) ? ((rules ? number : null) ?? value)
+    : entry.replaceAll(token, String(value)))
+    : Array.isArray(entry) ? entry.flatMap(inner => (((inner === token) && Array.isArray(value)) ? value : [bind(inner, rules)]))
+      : (entry && (typeof entry === "object")) ? Object.fromEntries(Object.entries(entry).map(([key, inner]) =>
+        [key, bind(inner, (rules || (key === "ruleElements")) && !["equals", "oneOf", "tagsAny", "tagsAll", "notTagsAny"].includes(key))])) : entry);
   definition.effects = bind(normalizeArray(definition.effects));
   if ( definition.area?.persistence ) definition.area.persistence = bind(definition.area.persistence);
   if ( definition.summon?.area?.persistence ) definition.summon.area.persistence = bind(definition.summon.area.persistence);
@@ -1337,12 +1381,27 @@ function applyAddToEffectEffect({definition, effect, selection}) {
 
 /** One activation cost paid as another (Quickened Spell: its Action as a Bonus Action): `{type: "replace-cost", from, to}`. */
 function applyReplaceCostEffect({definition, effect, selection}) {
-  definition.costs = replacedCosts(definition.costs, effect);
+  Object.assign(definition, withReplacedCosts(definition, effect));
   return {ok: true, trace: [appliedTrace(selection, "replace-cost", {from: effect.from, to: effect.to})], errors: []};
 }
 
+/**
+ * `definition` with its costs replaced (replacedCosts). An Action that stands in for an attack (`replacesAttack`), its Action
+ * paid as something else, stands in for none: it neither draws on the extra attacks' pool nor fills it.
+ */
+export function withReplacedCosts(definition, swap) {
+  const {costs, restores} = definition;
+  const pools = new Set(((swap.from === "action") && (definition.attack?.statistic !== "weapon")) ? normalizeArray(restores).map(entry => entry?.resourceId) : []);
+  const branches = normalizeArray(costs?.anyOf);
+  const own = branches.filter(branch => !branch.some(cost => pools.has(cost?.capability)));
+  if ( !own.length || (own.length === branches.length) ) return {...definition, costs: replacedCosts(costs, swap)};
+  const drawn = new Set(branches.flat().map(cost => cost?.capability).filter(capability => pools.has(capability)));
+  return {...definition, costs: replacedCosts((own.length === 1) ? {allOf: own[0]} : {anyOf: own}, swap),
+    restores: normalizeArray(restores).filter(entry => !drawn.has(entry?.resourceId))};
+}
+
 /** `costs` with each `from` capability paid as `to` (a reaction Trigger's `replaceCost` too: War Caster's spell). */
-export function replacedCosts(costs, {from, to}) {
+function replacedCosts(costs, {from, to}) {
   const swap = branch => branch.map(cost => ((cost?.capability === from) ? {...cost, capability: to} : cost));
   return costs?.anyOf ? {anyOf: costs.anyOf.map(swap)} : {allOf: swap(costs?.allOf ?? [])};
 }
@@ -1578,7 +1637,9 @@ function configuredComponents(definition, collection, effect) {
       .flatMap(trigger => matchingDamageComponents(trigger?.action?.[collection] ?? [], effect)),
     ...((collection === "damage") ? (definition.effects ?? []).flatMap(entry => matchingDamageComponents(entry?.repeatDamage ?? [], effect)) : []),
     // What it adds to an Action it uses (`uses[].with.damage`): a slot's dice and a chosen type reach it too.
-    ...((collection === "damage") ? (definition.uses ?? []).flatMap(use => matchingDamageComponents(use?.with?.damage ?? [], effect)) : [])];
+    ...((collection === "damage") ? (definition.uses ?? []).flatMap(use => matchingDamageComponents(use?.with?.damage ?? [], effect)) : []),
+    // What it adds to the Action it answers (`rider.damage`).
+    ...((collection === "damage") ? matchingDamageComponents(normalizeArray(definition.rider?.damage), effect) : [])];
 }
 
 function matchingDamageComponents(components, effect) {

@@ -35,7 +35,7 @@ import {AUTOMATION_QUERY, RELEASE_QUERY, breatheAgain, createFoundryAutomationDi
 import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-companions.mjs";
 import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
-import {createFoundryForcedMovement, pushLanding} from "../adapters/foundry-v14-forced-movement.mjs";
+import {createFoundryForcedMovement, movedToward, pushLanding} from "../adapters/foundry-v14-forced-movement.mjs";
 import {createFoundryCarry} from "../adapters/foundry-v14-carry.mjs";
 import {createFoundryFalling} from "../adapters/foundry-v14-falling.mjs";
 import {createFoundryGmPrompts, GM_PROMPT_QUERY} from "../adapters/foundry-v14-gm-prompts.mjs";
@@ -219,7 +219,9 @@ export function registerFoundryV14MultiplayerResolution({
       raiseActionPoolChanges({resolutionId, state, recharged}, {automation, fromUuid: globalThis.fromUuid ?? (() => null), onError: poolFailed})
         ?.catch(poolFailed);
       // Nor its `creature.dropped` Triggers, for what its own damage dropped.
-      reportDropped({resolutionId, options: {actor}, state, initiatorUserId}, await dying.droppedBy({state}),
+      const dropped = await dying.droppedBy({state});
+      await dying.tellSummoners(dropped);
+      reportDropped({resolutionId, options: {actor}, state, initiatorUserId}, dropped,
         {automation, fromUuid: globalThis.fromUuid ?? (() => null)}).catch(error => logger.warn("Wild Path | A drop trigger failed", error));
       // Nor the `test.resolved` Triggers of what it rolled or made roll.
       reportTests({resolutionId, options: {actor}, state, initiatorUserId}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
@@ -494,6 +496,12 @@ export function registerFoundryV14MultiplayerResolution({
     globalThis.Hooks?.on?.(hook, (effect, options) => void endEffectsOnStatusChange(effect, options, {created, game})
       .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
   }
+  // Gear put away, unattuned or gone ends the effects that last only with it (`itemGone`), on the active GM.
+  const carrierFailed = error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error);
+  globalThis.Hooks?.on?.("updateItem", (item, changed) => {
+    if ( ["active", "attunement"].some(key => key in (changed?.system ?? {})) ) void endEffectsWithItem(item, {game}).catch(carrierFailed);
+  });
+  globalThis.Hooks?.on?.("deleteItem", item => void endEffectsWithItem(item, {gone: true, game}).catch(carrierFailed));
   // A finished move ends its creature's `moves` effects (Booming Blade), on the active GM.
   globalThis.Hooks?.on?.("wildpath.automationEvent", event => void endEffectsWhenMoved(event, {game})
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
@@ -2878,11 +2886,13 @@ function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
     // The attacker's allies' Token ids, for an aura granting its bearer's allies alone (`source.bearerTokenId`: Wolf).
     attackerAllies: alliesOf(sourceToken),
     // What it is (2024: a Mace of Disruption's Fiend or Undead).
-    targetType: entry?.actor?.system?.details?.type || null,
+    targetType: entry?.actor?.system?.details?.type || null, targetSubtype: entry?.actor?.system?.details?.subtype || null,
     // ... whether it is in the air
     targetFlying: inTheAir(token),
     // ... and what attacks it (Protection from Evil and Good).
-    attackerType: attacker?.system?.details?.type || null,
+    attackerType: attacker?.system?.details?.type || null, attackerSubtype: attacker?.system?.details?.subtype || null,
+    // The feet the attacker has moved straight toward it this turn.
+    movedToward: movedToward(sourceToken, token),
     // The combat's round and whether the target has taken a turn in it (Assassinate's first round).
     ...combatTurnContext(sourceToken, token, game)},
     // The target as a related creature (`{related: {creature: "target", predicate}}`: Terror Frenzy's Frightened creature).
@@ -3524,12 +3534,12 @@ export function saveContext(definition, ability, token=null, {saver=null, source
     ...(definition?.save?.against ?? [])].filter(Boolean))].map(condition => `against:${condition}`);
   // Any started combat holding its Token, not the viewed one (`game.combat`): the authority may view another Scene.
   const fighting = Boolean(tokensHostile(sourceToken, token, game) && combatOf(token?.document ?? token, game)?.started);
-  // `save.sourceType`: what the Action's user is (Scarab of Protection: "a harmful effect originating from an Undead");
+  // `save.sourceType` and `save.sourceSubtype`: what the Action's user is (Scarab of Protection: "a harmful effect originating from an Undead");
   // `save.saverType` and `save.saverSubtype`: what the saver is, for its Action's `save.rollOutcomes` ("demons succeed
   // automatically"), whose predicates see no saver Actor.
   const allied = Boolean(token && sourceToken && ((token.id === sourceToken.id) || alliedTokens(sourceToken, token)));
   return {context: {save: {ability, fighting, allied, fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
-    sourceType: source?.system?.details?.type || null, saverType: saver?.system?.details?.type || null,
+    sourceType: source?.system?.details?.type || null, sourceSubtype: source?.system?.details?.subtype || null, saverType: saver?.system?.details?.type || null,
     saverSubtype: saver?.system?.details?.subtype || null},
     tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...against],
     ...(situations ? {situations} : {}), ...sunlightContext(token), ...environmentContext(token), ...fearContext(token)}};
@@ -3858,6 +3868,30 @@ export async function endEffectsOnStatusChange(effect, options={}, {created=fals
       ended.push(...await endEffects(holder, ending));
     } finally {
       for ( const key of keys ) statusEndingsPending.delete(key);
+    }
+  }
+  return ended;
+}
+
+/**
+ * Effects that end with the gear they came from (`itemGone`; `metadata.fromItem`, withCarrier), on whichever creature they
+ * landed, on the active GM: once `item` is `gone` (deleted, handed over) or, still carried, is unequipped or needs an
+ * attunement it no longer has. A stack one smaller still counts.
+ */
+export async function endEffectsWithItem(item, {gone=false, game=globalThis.game}={}) {
+  if ( (game?.users?.activeGM?.id !== game?.user?.id) || !item?.actor
+    || (!gone && (item.system?.active !== false) && (item.system?.attunement !== "required")) ) return [];
+  const ended = [];
+  for ( const holder of new Set([item.actor, ...worldCreatures(game)]) ) {
+    const key = effect => `${holder.uuid}.${effect.id}`;
+    const ending = [...(holder.effects ?? [])].filter(effect => endsOn(effect, "itemGone") && !statusEndingsPending.has(key(effect))
+      && (effect.flags?.wildpath?.conditionEffect?.metadata?.fromItem === item.uuid));
+    if ( !ending.length ) continue;
+    for ( const effect of ending ) statusEndingsPending.add(key(effect));
+    try {
+      ended.push(...await endEffects(holder, ending.map(effect => ({effect, when: "itemGone"}))));
+    } finally {
+      for ( const effect of ending ) statusEndingsPending.delete(key(effect));
     }
   }
   return ended;

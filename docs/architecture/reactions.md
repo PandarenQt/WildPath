@@ -1033,7 +1033,14 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   from it;
 - `controlledBy` (2026-12-06): the source's creature is one of its creature's controllers (`system.companion.controllers`
   lists its uuid), so `toTarget.{self}.controlledBy` is "the creature hit commands it" (a Shield Guardian's amulet
-  wearer) and `toSource.{self}.controlledBy` "the creature acting commands it".
+  wearer) and `toSource.{self}.controlledBy` "the creature acting commands it";
+- `largerBy` (lane "economy"): how many sizes the source is larger than it, negative when smaller, so "a creature no more
+  than one size larger than you" is `{atMost: {path: "toTarget.{self}.largerBy", value: 1}}`;
+- `movedToward` (lane "economy"): the feet it has moved straight toward the source this turn (rule-elements.md), so
+  `toTarget.{self}.movedToward` at least 20 is a charge on the creature it hit.
+
+Beside `targetType` and `sourceType` stand `targetSubtype` and `sourceSubtype` (`system.details.subtype`), and `round`, the
+round of the source's started combat (null outside one).
 
 `toArea.<tokenId>.distance` (2026-11-29, wave E B14, `relationsToArea`) is the feet from each Token's space to the
 origin of the area the event's Action placed (`action.declared`'s `event.data.areaPoints`, from the runtime's

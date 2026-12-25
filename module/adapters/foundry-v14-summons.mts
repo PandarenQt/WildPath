@@ -5,9 +5,9 @@ import {evaluateValueExpression, fillContextPaths} from "../helpers/value-expres
 import {resolveActorAttackStatistic} from "../helpers/combat-statistics.mjs";
 import {controllerPaid, withGrantedCastingAbility} from "../helpers/action-definitions.mjs";
 import {completedTargetRefs} from "../helpers/target-actor-refs.mjs";
-import {summonerUuid} from "../helpers/related-creatures.mjs";
+import {summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
-import {combatantOf, combatOf, combatStart, deadCreature, liesOnCreature, planeOf, roundsPassed} from "./foundry-v14-creature-tokens.mjs";
+import {combatantOf, combatOf, combatStart, creatureToken, deadCreature, liesOnCreature, planeOf, roundsPassed} from "./foundry-v14-creature-tokens.mjs";
 import type {CombatStart} from "./foundry-v14-creature-tokens.mjs";
 
 /**
@@ -331,6 +331,30 @@ export function copiedActorData(source: Data, {name, img, label, flag, dispositi
       ...(spec.leavesAtDeath ? {leavesAtDeath: true} : {})}}});
   if ( img ) prototype.texture = {...((prototype.texture as Data) ?? {}), src: img};
   return data;
+}
+
+interface EndedSummon {id?: string; actorId?: string | null; flags?: {wildpath?: {summon?: {actionId?: string | null; tags?: string[]}}};
+  actor?: {id?: string; statuses?: Iterable<string> | null; system?: {details?: {type?: string; subtype?: string}; resources?: {health?: {value?: number}}}} | null}
+
+/**
+ * Tells the summoner that a creature it summoned (`token`, its summon link) has `dropped` to 0 Hit Points or `left`:
+ * `summon.ended` on the summoner, tagged as the summoning Action was, once per ending as the active GM alone dispatches.
+ * Not awaited: its Trigger may ask its player something, and the drop or the leaving goes on meanwhile.
+ */
+export function summonEnded(token: EndedSummon | null | undefined, reason: "dropped" | "left", {game, logger=globalThis.console}:
+  {game: unknown; logger?: {warn(...args: unknown[]): void}}) {
+  const {wildpath, users, user} = game as {wildpath?: {automation?: {dispatch?(type: string, data: Record<string, unknown>): Promise<unknown>}};
+    users?: {activeGM?: {id: string} | null}; user?: {id: string}};
+  if ( !token?.actor || !user || (users?.activeGM?.id !== user.id) ) return;
+  const summoner = (summonerFromToken as (token: unknown) => {statuses?: Iterable<string>} | null)(token);
+  if ( !summoner || deadCreature(summoner) ) return;
+  const flag = token.flags?.wildpath?.summon;
+  const details = token.actor.system?.details;
+  void wildpath?.automation?.dispatch?.("summon.ended", {actor: summoner, token: creatureToken(summoner as never, game as never), tags: [...(flag?.tags ?? [])],
+    // One that left has no Token to act on.
+    targets: (reason === "dropped") ? [{actorId: token.actor.id ?? null, tokenId: token.id ?? null}] : [],
+    data: {reason, targetType: details?.type || null, targetSubtype: details?.subtype || null}})
+    ?.catch(error => logger.warn("Wild Path | A summoner's trigger failed", error));
 }
 
 /**
@@ -822,6 +846,8 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
    * Only a summon's: a Token the GM placed of an Actor by hand never removes it.
    */
   async function onTokenDeleted(token: Pick<SummonToken, "actorId" | "flags">) {
+    // Every way it leaves ends here: dismissed, its time up, or deleted by hand. One at 0 Hit Points was already told.
+    if ( Number((token as EndedSummon).actor?.system?.resources?.health?.value) > 0 ) summonEnded(token as EndedSummon, "left", {game, logger});
     if ( token.actorId && token.flags?.wildpath?.summon ) await removeUnusedImport(token.actorId);
   }
 

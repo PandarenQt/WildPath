@@ -46,6 +46,8 @@ export const TRIGGER_MOMENTS: Readonly<Record<string, Moment>> = Object.freeze({
   dies: {event: "creature.died", kind: "automation", who: ["others", "enemies"]},
   // Its Action's tags narrow it: "spell" is any spell here, not only a spell attack.
   drops: {event: "creature.dropped", kind: "automation", match: {}, attack: true, damage: DAMAGE, who: AROUND},
+  // Dropped to 0 Hit Points, or gone; its reason narrows it on the Advanced tab.
+  summonEnds: {event: "summon.ended", kind: "automation", match: {}, who: AROUND},
   poolEmpty: {event: "pool.changed", kind: "automation", pool: true, who: AROUND},
   // A d20 test of its own an Action asked for, as it ended (`fixed`: what of the event tells the moment apart).
   saveFailed: {event: "test.resolved", kind: "automation", fixed: {test: "save", success: false}, who: AROUND},

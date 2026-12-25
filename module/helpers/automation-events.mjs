@@ -60,11 +60,14 @@ export const AUTOMATION_EVENT_TYPES = Object.freeze({
   // A creature's pool changed or overfilled through a committed payment or restore (`{resourceId, from, to, past}`): a
   // wand's last charge spent (`to` 0), a Staff of the Magi absorbing past its maximum (`past` 1 or more).
   POOL_CHANGED: "pool.changed",
-  // Its creature's Action reduced another creature to 0 Hit Points and nothing kept it up (`{killed, targetType, size, challenge}`).
+  // Its creature's Action reduced another creature to 0 Hit Points and nothing kept it up (`{killed, targetType, targetSubtype, hostile, size,
+  // challenge}`).
   CREATURE_DROPPED: "creature.dropped",
   // Its creature's check, save or attack roll in a completed Action, rerolls and offers settled (`{test, ability, skill,
   // success, natural, total, margin}`): "when you roll a natural 1 on a save".
   TEST_RESOLVED: "test.resolved",
+  // A creature its creature summoned dropped to 0 Hit Points or left (`{reason: "dropped" | "left", ...}`: summonEnded).
+  SUMMON_ENDED: "summon.ended",
   // World time the GM moved on: a Trigger with `every: {value, units}` runs once per interval it covered (Ring of Regeneration).
   TIME_ELAPSED: "time.elapsed"
 });

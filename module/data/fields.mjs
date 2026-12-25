@@ -230,6 +230,8 @@ export function actionDefinitionField() {
     requires: new ObjectField({nullable: true, initial: null}),
     // How long using it takes when that is a minute or more: {value, units}; refused in a started combat.
     longUse: new ObjectField({nullable: true, initial: null}),
+    // Not an attack, but used in place of one attack of the Attack action (action-definitions.md "Replacing an attack").
+    replacesAttack: new BooleanField({required: true, initial: false}),
     // Pools of the acting creature the Action refills when used (Multiattack's attacks): [{resourceId, amount}].
     restores: objectArrayField(),
     range: new ObjectField({nullable: true, initial: null}),

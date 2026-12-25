@@ -307,6 +307,25 @@ export function itemCounts(item, actor=ownerOf(item)) {
   return (item?.system?.active !== false) && !sourceSuppressed(item, actor);
 }
 
+/**
+ * `definition` as `owner` (the Item it is on, or an effect on an Item) runs it, with the gear it comes from (an Action's
+ * `grantedBy`, else the Item itself) named in every effect row ending with it (`endsWhen: "itemGone"`), however deep, as
+ * `metadata.fromItem`: endEffectsWithItem finds them by it wherever they landed. Itself when it has none.
+ */
+export function withCarrier(definition, owner) {
+  if ( !definition || !JSON.stringify(definition).includes("\"itemGone\"") ) return definition;
+  const item = (owner?.documentName === "ActiveEffect") ? ((owner.parent?.documentName === "Item") ? owner.parent : null) : owner;
+  const gear = item?.actor?.items?.get?.(item.flags?.wildpath?.grantedBy) ?? item;
+  if ( !gear?.uuid ) return definition;
+  const named = value => {
+    if ( Array.isArray(value) ) return value.map(named);
+    if ( !value || (typeof value !== "object") ) return value;
+    const entry = Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, named(inner)]));
+    return endsOn(entry, "itemGone") ? {...entry, metadata: {fromItem: gear.uuid, ...entry.metadata}} : entry;
+  };
+  return named(definition);
+}
+
 /** What players see an unidentified magic item, or what it granted, called (as WildPathItem names it to them); null for any other. */
 export function unidentifiedName(item) {
   const gear = (item?.type === "gear") ? item : (item?.actor?.items?.get?.(item?.flags?.wildpath?.grantedBy) ?? null);

@@ -6,6 +6,7 @@ import {reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
 import {actionCombatStatistics, attackAbility, attackForcesCritical, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, resolveActorDefense, slotRecallFor} from "../helpers/combat-statistics.mjs";
 import {conditionsFrom} from "../helpers/effect-sources.mjs";
 import {combatTurnContext} from "./foundry-v14-creature-tokens.mjs";
+import {movedToward} from "./foundry-v14-forced-movement.mjs";
 import {hitDieContext} from "../helpers/spellcasting.mjs";
 import {footprintDistance} from "../helpers/grid-footprints.mjs";
 import {turnKey} from "./foundry-v14-persistent-areas.mjs";
@@ -132,7 +133,9 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
     // Its target's health, as an Action's own attacks see it (Colossus Slayer, Blood Frenzy; Warrior's Wrath).
     ...healthContext(actor),
     // What it is and whether it is in the air, and what attacks it.
-    targetType: (actor.system?.details as Data | undefined)?.type || null, attackerType: (reactor.actor.system?.details as Data | undefined)?.type || null, targetFlying: inTheAir(target as never),
+    targetType: (actor.system?.details as Data | undefined)?.type || null, attackerType: (reactor.actor.system?.details as Data | undefined)?.type || null,
+    targetSubtype: (actor.system?.details as Data | undefined)?.subtype || null, attackerSubtype: (reactor.actor.system?.details as Data | undefined)?.subtype || null,
+    movedToward: movedToward(reactor as never, target as never), targetFlying: inTheAir(target as never),
     // ... the combat's round and whether it has taken a turn (Assassinate).
     ...combatTurnContext(reactor as never, target as never, game as never),
     // An attack answering a creature's move is an Opportunity Attack (2024 Escape the Horde gives it Disadvantage).

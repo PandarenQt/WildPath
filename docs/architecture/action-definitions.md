@@ -973,6 +973,17 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   built-in condition can carry it too. Applied any other way, it is never stamped and never ends this way. One with no
   outcome policy is on every creature in the area: the area gives it as it appears and on every entering, whatever once
   per turn has spent (areas.md "Leaving", 2026-11-14).
+- **Ending with the item it came from (lane "economy", 2026-12-25).** `"itemGone"`, on a custom effect's `endsWhen` or any
+  row's `metadata.endsWhen`, ends an effect, on whichever creature it landed, once the item that gave it is unequipped
+  (`system.active` false), needs an attunement it no longer has (`system.attunement` "required") or leaves its creature
+  (deleted, dropped, handed over). The item is the gear that brought the Action (`grantedBy`), else the Item the Action,
+  the automatic Trigger or the reaction is on; `withCarrier` names it as `metadata.fromItem` when the Action is read, deep
+  (a Trigger's Action inside an effect too), and `endEffectsWithItem` ends them on the active GM (`event.data.endedBy` is
+  "itemGone"). Example, a cloak that keeps a ward up: `{id: "ward", type: "effect", name: "Ward", duration: {value: 8,
+  units: "hours"}, endsWhen: ["itemGone", "sourceDies"], ruleElements: [...]}`. The Builder's endings list has it. Limits:
+  one less of a stack is not gone until the last, so a consumable's own effect should not have it; an Action no Item
+  carries (an effect's own Trigger given by hand) names none and never ends this way; effects already lying when an item
+  gains it do not change; a creature deleted whole takes its items without ending what they gave others.
 - **Ending when its giver dies (2026-11-21, wave D, S2).** `metadata.endsWhen: "sourceDies"`, one more value of the
   same key as `"damaged"` and `"leavesArea"`, ends the effect, on whoever holds it, once the creature that gave it
   dies (dying-and-death.md, "What ends with a death"). The dying adapter reads only this value.

@@ -114,8 +114,8 @@ test("droppedBy: each creature the damage took to 0 and left there, once; a resc
   const state = {mutationPlans: [hit("wolf", 6, 3, dealing(3)), hit("wolf", 3, 0, dealing(7)), hit("wolf", 0, 0, dealing(2)), hit("knight", 8, 0, dealing(20)), hit("ward", 5, 0), hit("fallen", 0, 0), hit("hurt", 9, 4),
     {type: "durabilityHealing", target: hit("fallen").target, plan: {from: 1, to: 0}}]};
   assert.deepEqual((await make("gm").droppedBy({state})).map(({actorId, tokenId, data}) => [actorId, tokenId, data]), [
-    ["wolf", "token-wolf", {killed: true, targetType: "beast", size: null, challenge: 2, damage: 12}],
-    ["knight", "token-knight", {killed: false, targetType: "humanoid", size: null, challenge: null, damage: 20}]],
+    ["wolf", "token-wolf", {killed: true, targetType: "beast", targetSubtype: null, hostile: false, size: null, challenge: 2, damage: 12, damageByType: {fire: 9, cold: 3}}],
+    ["knight", "token-knight", {killed: false, targetType: "humanoid", targetSubtype: null, hostile: false, size: null, challenge: null, damage: 20, damageByType: {fire: 19, cold: 1}}]],
   "with all the Action dealt it, more than its Hit Points included");
   assert.deepEqual(await make("player").droppedBy({state}), [], "the active GM only");
 });

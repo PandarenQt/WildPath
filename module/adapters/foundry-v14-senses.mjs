@@ -234,7 +234,7 @@ export function placeContext(token) {
  * by it (`seesSource`, `seenBySource`: tokenSees; `seesLitSource`: seeing a source that sheds its own light as it acts,
  * the Robe of Scintillating Colors), each sight worked out only when read. Read by the Foundry runtime (declared targets,
  * an area's creatures), lasting areas, automatic triggers and a redirect's candidates (redirectTokens); not by the pipeline,
- * whose candidates carry none of these.
+ * whose candidates carry none of these. `damaged`: it is missing any Hit Points.
  */
 export function ineligibleTarget(predicate, token, sourceToken) {
     if (!predicate)
@@ -244,6 +244,11 @@ export function ineligibleTarget(predicate, token, sourceToken) {
             system: { details: token?.actor?.system?.details ?? {}, companion: { controllers: [...(token?.actor?.system?.companion?.controllers ?? [])] },
                 // Its Hit Points, so `{bloodied: true}` reads (Preserve Life's Bloodied creatures).
                 resources: { health: token?.actor?.system?.resources?.health ?? {} } } },
+        // Missing any Hit Points ("a creature that is hurt").
+        get damaged() {
+            const health = token?.actor?.system?.resources?.health;
+            return Number.isFinite(Number(health?.value)) && (Number(health.value) < Number(health.max));
+        },
         summon: { castLevel: token?.flags?.wildpath?.summon?.castLevel ?? null },
         get size() { return foundryTokenCreatureSize(token); },
         get speeds() { return movementSpeeds(Number(token?.actor?.system?.resources?.movement?.max) || 0, token?.actor?.getGrantedMovement?.() ?? []); },

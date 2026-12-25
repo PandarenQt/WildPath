@@ -5,17 +5,18 @@ import { movementTracked, requiresContext } from "../helpers/combat.mjs";
 import { areaBarsReach, sceneAreas, turnKey } from "./foundry-v14-persistent-areas.mjs";
 import { reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
 import { evaluateValueExpression } from "../helpers/value-expressions.mjs";
-import { footprintDistance } from "../helpers/grid-footprints.mjs";
-import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
+import { CREATURE_SIZE_ORDER, footprintDistance } from "../helpers/grid-footprints.mjs";
+import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { ineligibleTarget, placeContext, tokenSees } from "./foundry-v14-senses.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
-import { deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { combatOf, deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
+import { movedToward } from "./foundry-v14-forced-movement.mjs";
 import { alliedTokens } from "./foundry-v14-auras.mjs";
 import { piercesIllusion } from "../helpers/senses.mjs";
-import { conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules } from "../helpers/effect-sources.mjs";
+import { conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, withCarrier } from "../helpers/effect-sources.mjs";
 import { bindOwn, bindRelated, evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
-import { replacedCosts } from "../helpers/action-configuration.mjs";
+import { withReplacedCosts } from "../helpers/action-configuration.mjs";
 import { isUnprepared } from "../helpers/spellcasting.mjs";
 /**
  * An Item's own rules and its working bindings' (an Item enchantment, enabled and unsuppressed), `{{host}}` in them the
@@ -155,7 +156,13 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                         let memo = null;
                         Object.defineProperty(reachBarred, key, { enumerable: true, get: () => (memo ??= reachBarredFor(scene, token, definition, event)) });
                     }
-                    return { toSource: relationsToSource(scene, event, { turns }), toTarget: relationsToSource(scene, { source: { tokenId: targetId } }, { includeSource: true, turns }),
+                    const subtypeOf = (token) => token?.actor?.system?.details?.subtype || null;
+                    const sourceToken = [...scene.tokens].find(token => token.id === sourceId) ?? null;
+                    const combat = combatOf(sourceToken);
+                    return { targetSubtype: subtypeOf(target), sourceSubtype: subtypeOf(sourceToken),
+                        // The round of the source's started combat, null outside one: with `ownTurn`, round 1 is the reactor's first turn.
+                        round: combat?.started ? (combat.round ?? null) : null,
+                        toSource: relationsToSource(scene, event, { turns }), toTarget: relationsToSource(scene, { source: { tokenId: targetId } }, { includeSource: true, turns }),
                         toArea: relationsToArea(scene, event),
                         targetFrom, redirectable, reachBarred,
                         targetEffects: Object.fromEntries([...(target?.actor?.effects ?? [])].filter(effect => !effect.disabled && !effect.isSuppressed)
@@ -261,7 +268,7 @@ function tokenReactions(token, { avoidedModes = [], scene } = {}) {
             const answers = !data.eachAction && !data.commonAction && !data.action && (item.type === "action") && Boolean(named) && (named !== item);
             const actionItems = data.eachAction ? items.filter(entry => (entry !== item) && (entry.type === "action") && usable(entry))
                 : [data.commonAction ? common(actor, String(data.commonAction), { localize, meets: requiresMet })
-                        : data.action ? { id: item.id, type: "action", system: { active: true, definition: data.action },
+                        : data.action ? { id: item.id, type: "action", system: { active: true, definition: withCarrier(data.action, item) },
                             ...(data.policy ? { flags: { wildpath: { reactionPolicy: String(data.policy) } } } : {}) }
                             : (item.type === "action") && !answers ? item : named];
             const carrying = answers ? definitionFor(item) : null;
@@ -301,8 +308,7 @@ function tokenReactions(token, { avoidedModes = [], scene } = {}) {
                 // Its Action paid otherwise (`replaceCost: {from, to}`, as the `replace-cost` configuration effect): War Caster's
                 // one-action spell cast with the Reaction instead. The spell's slot is still its own configuration's.
                 if (data.replaceCost)
-                    definition.definition = { ...definition.definition,
-                        costs: replacedCosts(definition.definition.costs, data.replaceCost) };
+                    definition.definition = withReplacedCosts(definition.definition, data.replaceCost);
                 // Offered under its Item's name: "Retaliation (Dagger)", not "Opportunity Attack (Dagger)".
                 if (data.commonAction)
                     definition.definition = { ...definition.definition,
@@ -487,7 +493,9 @@ function reachFields(definition, scene) {
  * Each Token's relation to `event`'s source, by Token id, worked out when a predicate reads it (`toSource.<id>`):
  * `hostile` (tokensHostile, with an Action's own `turns`), `distance` in feet between their spaces, and `sees`: it sees the source (tokenSees: Blinded,
  * Invisible, light, and a wall blocking sight hiding it entirely), and `controlledBy`: the source's creature is one of
- * its creature's controllers (`system.companion.controllers`: a Shield Guardian's amulet wearer). Nothing for an event
+ * its creature's controllers (`system.companion.controllers`: a Shield Guardian's amulet wearer), `largerBy`: how many
+ * sizes the source is larger than it (negative when smaller, 0 the same; "no more than one size larger than you" is
+ * `atMost` 1), and `movedToward`: the feet it has moved straight toward the source this turn (movedToward). Nothing for an event
  * without a source Token on the Scene, so a predicate reading it fails (no "creature you can see").
  */
 export function relationsToSource(scene, event, { includeSource = false, turns = [] } = {}) {
@@ -498,10 +506,11 @@ export function relationsToSource(scene, event, { includeSource = false, turns =
     if (!source?.actor)
         return relations;
     if (includeSource)
-        relations[source.id] = { hostile: false, distance: 0, sees: true, self: true };
+        relations[source.id] = { hostile: false, distance: 0, sees: true, self: true, largerBy: 0, movedToward: 0 };
     const grid = createFoundryV14TacticalGridAdapter({ scene: scene });
     const footprintOf = (token) => { const result = grid.tokenToFootprint(token); return result.ok ? result.footprint : null; };
     const from = footprintOf(source);
+    const sizeOf = (token) => CREATURE_SIZE_ORDER.indexOf(foundryTokenCreatureSize(token));
     const fieldDistance = Number(scene.grid?.distance) || 5;
     for (const token of tokens) {
         if (!token.actor || (token.id === source.id))
@@ -516,7 +525,8 @@ export function relationsToSource(scene, event, { includeSource = false, turns =
                 const sees = tokenSees(scene, token, source, { distance });
                 // The source is not fooled by an illusion around this one (Mirror Image): Blinded, or its Blindsight or Truesight reach it.
                 memo = { hostile: tokensHostile(token, source, null, turns), distance, sees, undeceived: piercesIllusion(source.actor, { distance }),
-                    controlledBy: (token.actor.system?.companion?.controllers ?? []).includes(source.actor.uuid) };
+                    controlledBy: (token.actor.system?.companion?.controllers ?? []).includes(source.actor.uuid),
+                    largerBy: sizeOf(source) - sizeOf(token), movedToward: movedToward(token, source) };
                 return memo;
             } });
     }
