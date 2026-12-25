@@ -1,6 +1,6 @@
 import {ACTION_CHOICE_TYPES} from "./action-configuration.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "./resolution-state.mjs";
-import {ROLL_INPUT_MODES, rollFormulaForRequest, simpleFormulaBounds} from "./rolls.mjs";
+import {ROLL_INPUT_MODES, rollBounds, rollFormulaForRequest, simpleFormulaBounds} from "./rolls.mjs";
 import {rollLabel} from "./multiplayer-authority.mjs";
 
 export const PROMPT_VIEW_SCHEMA_VERSION = 1;
@@ -135,7 +135,7 @@ function rollControl(rollRequest) {
   const formula = formulaForRollRequest(request);
   const natural = inputMode === ROLL_INPUT_MODES.NATURAL || expected.requireNatural === true;
   // The same bounds the authority enforces, so a mistyped physical total is refused in the dialog.
-  const bounds = natural ? null : simpleFormulaBounds(formula);
+  const bounds = natural ? null : rollBounds(request, formula);
   return {
     id: "roll",
     type: natural ? PROMPT_CONTROL_TYPES.ROLL_NATURAL : PROMPT_CONTROL_TYPES.ROLL_TOTAL,

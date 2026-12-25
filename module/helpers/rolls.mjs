@@ -329,7 +329,7 @@ export function validateRollResult(result, {
   // modifier is known (validateTotalFromNatural), since the roller may add one the authority cannot see.
   const formulaComplete = requestData && ((requestData.expected?.manualInputMode === ROLL_INPUT_MODES.TOTAL)
     || (requestData.expected?.validateTotalFromNatural !== false));
-  const bounds = formulaComplete ? simpleFormulaBounds(rollFormulaForRequest(requestData).formula) : null;
+  const bounds = formulaComplete ? rollBounds(requestData) : null;
   if ( bounds && ((data.total < bounds.min) || (data.total > bounds.max)) ) {
     return validationFailure(ROLL_CODES.INVALID_ROLL_RESULT,
       `RollResult total must be between ${bounds.min} and ${bounds.max} for ${bounds.formula}.`, "total");
@@ -899,19 +899,37 @@ export function compoundFormula(expression) {
   });
 }
 
-/** The most a compound roll can come to with every die at its largest face. */
-export function highestCompound(expression) {
+/** The least and most a compound roll whose other parts are constants can come to, or null when that is no number. */
+function compoundBounds(expression) {
   const math = {"+": (a, b) => a + b, "-": (a, b) => a - b, "*": (a, b) => a * b, "/": (a, b) => a / b};
-  return foldCompound(expression, {
-    dice: die => ((Number(die.number ?? die.count ?? 1) || 0) * (Number(die.faces ?? die.sides) || 0)) + (Number(die.bonus) || 0),
-    join: (sign, parts) => parts.reduce(math[sign]),
-    call: (name, parts) => Math[name](...parts),
-    group: number => number,
-    value: Number
+  // Each operation is at its least and most where its parts are at an end of theirs.
+  const between = operation => (a, b) => {
+    const ends = [a.min, a.max].flatMap(x => [b.min, b.max].map(y => operation(x, y)));
+    return {min: Math.min(...ends), max: Math.max(...ends)};
+  };
+  const {min, max} = foldCompound(expression, {
+    dice: die => {
+      const number = Number(die.number ?? die.count ?? 1) || 0, bonus = Number(die.bonus) || 0;
+      return {min: number + bonus, max: (number * (Number(die.faces ?? die.sides) || 0)) + bonus};
+    },
+    join: (sign, parts) => parts.reduce(between(math[sign])),
+    call: (name, parts) => ({min: Math[name](...parts.map(part => part.min)), max: Math[name](...parts.map(part => part.max))}),
+    group: bounds => bounds,
+    value: number => ({min: number, max: number})
   });
+  return (Number.isFinite(min) && Number.isFinite(max)) ? {min, max} : null;
 }
 
-/** One walk of a compound roll for both readers above, so its formula and its maximum cannot differ. */
+/** The least and most a roll request's total can be, `{formula, min, max}`; null when its formula is not one whose bounds are known. */
+export function rollBounds(request, formula=rollFormulaForRequestOrNull(request)) {
+  const whole = request?.definition?.components?.[0]?.expression;
+  if ( !isCompoundRoll(whole) ) return simpleFormulaBounds(formula);
+  const bounds = compoundBounds(whole);
+  const modifier = finiteNumber(request.definition.modifierTotal) ?? 0;
+  return bounds && {formula, min: bounds.min + modifier, max: bounds.max + modifier};
+}
+
+/** One walk of a compound roll for both readers above, so its formula and its bounds cannot differ. */
 function foldCompound(expression, as) {
   const fold = node => foldCompound(node, as);
   const grouped = nodes => nodes.map(node => as.group(fold(node)));

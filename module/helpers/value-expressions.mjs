@@ -121,7 +121,7 @@ export function selectTableRows(expression, context={}) {
     if ( count.ok ) next.number = Math.max(0, Math.trunc(count.value));
   }
   if ( Array.isArray(next.terms) ) next.terms = next.terms.map(term => selectTableRows(term, context));
-  for ( const key of ["value", "numerator", "denominator", "bonus"] ) {
+  for ( const key of ["value", "left", "right", "minus", "numerator", "denominator", "bonus"] ) {
     if ( next[key] && (typeof next[key] === "object") ) next[key] = selectTableRows(next[key], context);
   }
   // A die's bonus is a number wherever it is rolled.

@@ -8,7 +8,8 @@ import {damageProfileFromRuleElements} from "../module/helpers/rule-elements.mjs
 import {ruleIssues} from "../module/helpers/rule-builder.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {withEventNumbers} from "../module/helpers/value-expressions.mjs";
-import {rollFormulaForRequest} from "../module/helpers/rolls.mjs";
+import {compoundFormula, createDamageRollRequest, normalizeRollResponseValue, rollBounds, rollFormulaForRequest} from "../module/helpers/rolls.mjs";
+import {createPromptViewModel} from "../module/helpers/prompt-view-models.mjs";
 import {damageFacts} from "../module/helpers/damage-facts.mjs";
 import {ignoredDefenses} from "../module/helpers/combat-statistics.mjs";
 
@@ -76,14 +77,55 @@ test("a hit's event tells what its damage dice show: maximums, doubles, the weap
   assert.equal(asks(mixed, atLeast("dice.same", 2)), false, "no doubles");
 });
 
-test("a total typed in tells no faces: every dice predicate is false and an amount reading a face stays unfilled", () => {
-  const {taken} = strike(blade("ember-axe", [part("axe", dice(1, 8))]), {rolls: [8]});
+test("a typed total several faces could make tells none: every dice predicate is false and an amount reading a face stays unfilled", () => {
+  const {taken} = strike(blade("ember-axe", [part("axe", dice(2, 8))]), {rolls: [8]});
   assert.equal(taken.data.damage, 8);
   assert.equal("dice" in taken.data, false);
   assert.equal(asks(taken, atLeast("dice.maximum", 1)), false);
   assert.equal(asks(taken, {atMost: {path: "event.data.dice.lowest", value: 8}}), false);
   const reads = {damage: [part("again", {type: "context", path: "event.data.dice.highest"})]};
   assert.deepEqual(withEventNumbers(reads, taken), reads);
+});
+
+test("a typed total only one answer fits tells its faces, as a digital roll does; a maximized one shows none", () => {
+  const typed = (expression, total, options) => strike(blade("ember-axe", [part("axe", expression, "slashing", {provenance: "weapon-base"})]),
+    {rolls: [total], ...options}).taken.data.dice?.weapon;
+  const plus = {type: "add", terms: [dice(1, 8), constant(3)]};
+  assert.deepEqual([typed(plus, 11).maximum, typed(plus, 11).first, typed(plus, 5).first], [1, 8, 2]);
+  assert.deepEqual([typed(dice(2, 6), 12).same, typed(dice(2, 6), 2).shows, typed(dice(2, 6), 7)], [2, {1: 2}, undefined]);
+  assert.equal(typed({type: "multiply", terms: [constant(2), dice(1, 6)]}, 6), undefined, "a compound roll's total");
+  const definition = {...blade("ember-axe", [part("axe", dice(1, 8))]), metadata: {maximized: true}};
+  const {taken} = strike(definition, {});
+  assert.deepEqual([taken.data.damage, "dice" in taken.data], [8, false], "not rolled");
+});
+
+test("damage is whole and never below 0, whatever its dice come to; the Action still resolves", () => {
+  const minus = (first, second) => ({type: "subtract", terms: [first, second]});
+  const dealt = (parts, rolls) => strike(blade("odd-maul", parts), {rolls}).taken?.data.damageByType ?? null;
+  assert.equal(dealt([part("maul", minus(dice(1, 8), dice(1, 4)))], [-2]), null);
+  assert.deepEqual(dealt([part("maul", minus(dice(1, 4), constant(2))), part("ember", dice(1, 6), "fire")], [-1, 3]), {fire: 3});
+  assert.deepEqual(dealt([part("maul", {type: "multiply", terms: [dice(1, 8), constant(0.5)]})], [3.5]), {slashing: 3});
+});
+
+test("a compound roll's total its dice cannot make is refused, whoever tells it, with its bounds in the dialog", () => {
+  const request = expression => createDamageRollRequest({id: "r", resolutionId: "x", formula: compoundFormula(expression), components: [{id: "maul", expression}],
+    definition: {modifierTotal: 3}});
+  const bounds = expression => { const {min, max} = rollBounds(request(expression)); return [min, max]; };
+  assert.deepEqual(bounds({type: "multiply", terms: [constant(2), dice(1, 4)]}), [5, 11]);
+  assert.deepEqual(bounds({type: "subtract", terms: [dice(1, 8), dice(1, 4)]}), [0, 10]);
+  assert.deepEqual(bounds({type: "max", terms: [constant(1), {type: "divide", numerator: dice(2, 6), denominator: constant(4)}]}), [4, 6]);
+  const doubled = request({type: "multiply", terms: [constant(2), dice(1, 4)]});
+  assert.equal(normalizeRollResponseValue({total: 11}, {request: doubled}).ok, true);
+  assert.equal(normalizeRollResponseValue({total: 900}, {request: doubled}).ok, false);
+  const [control] = createPromptViewModel({id: "p", type: RESOLUTION_REQUEST_TYPES.ROLL, payload: {rollRequest: doubled}}).controls;
+  assert.deepEqual([control.min, control.max], [5, 11]);
+});
+
+test("dice counts and tables are worked out on either side of a subtraction or division", () => {
+  const counted = {type: "dice", number: {type: "add", terms: [constant(1), constant(1)]}, faces: 4};
+  const table = {type: "table", key: constant(3), rows: {1: dice(2, 6)}};
+  assert.deepEqual(strike(blade("maul", [part("maul", {type: "subtract", left: dice(2, 6), right: counted})]), {rolls: [3]}).asked, ["2d6 - 2d4"]);
+  assert.deepEqual(strike(blade("maul", [part("maul", {type: "divide", left: table, right: constant(2)})]), {rolls: [3]}).asked, ["floor(2d6 / 2)"]);
 });
 
 test("a die rolled again or dropped does not count; a creature's own extra damage has its own part", () => {
@@ -121,8 +163,8 @@ test("dice multiplied, divided, bounded or taken away roll as written, not as th
   for ( const [expression, formula] of cases ) {
     const definition = blade("odd-maul", [part("maul", expression)]);
     assert.equal(validateActionDefinition(definition).ok, true, formula);
-    const {asked, taken} = strike(definition, {rolls: [6]});
-    assert.deepEqual([asked, taken.data.damage], [[formula], 6]);
+    const {asked, taken} = strike(definition, {rolls: [4]});
+    assert.deepEqual([asked, taken.data.damage], [[formula], 4]);
   }
   // A sum of dice and flat parts is asked as it always was.
   assert.deepEqual(strike(blade("maul", [part("maul", {type: "add", terms: [dice(1, 8), constant(3)]})]), {rolls: [9]}).asked, ["1d8 + 3"]);
@@ -142,7 +184,7 @@ test("reduceDamage names the types it takes from, or takes all; a bad shape is r
   assert.deepEqual(issues({dice: constant(4), types: "fire"}), ["rider.reduceDamage.types"]);
   assert.deepEqual(issues({all: "yes"}), ["rider.reduceDamage.all"]);
   assert.deepEqual(issues({all: true, dice: constant(4)}), ["rider.reduceDamage.all"]);
-  assert.deepEqual(issues({types: ["fire"]}), ["rider.reduceDamage.dice"]);
+  for ( const none of [{types: ["fire"]}, {all: false}, {bonus: constant(2)}, {}] ) assert.deepEqual(issues(none), ["rider.reduceDamage.dice"], JSON.stringify(none));
 });
 
 test("a part with missOutcomePolicy deals half on a miss, counts as no hit, and leaves the other parts out", () => {

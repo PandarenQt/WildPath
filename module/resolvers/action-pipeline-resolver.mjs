@@ -64,10 +64,10 @@ import {
   createD20RollRequest,
   createDamageRollRequest,
   normalizeRollResponseValue,
+  rollBounds,
   rollFormulaForRequest,
   rollResultToDamageComponents,
   compoundFormula,
-  highestCompound,
   isCompoundRoll,
   rollResultToResolverRoll,
   combineRollModes,
@@ -3145,6 +3145,9 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
       errors: [{code: normalized.code, reason: normalized.reason, requestId, validation: normalized.validation}],
       data: {requestId, rollRequest, validation: normalized.validation}})};
     let [rolled] = rollResultToDamageComponents({result: normalized.result, components: [components[index]]});
+    // Whole and never below 0: "1d4 - 2" can come to -1, half a die to 3.5. Unrolled, its dice show nothing (damageFacts).
+    rolled = {...rolled, amount: Math.max(Math.floor(rolled.amount), 0),
+      ...(accepted ? {} : {metadata: {...rolled.metadata, rerolledFaces: null}})};
     // Set once with its amount, so a resumed state never floors or doubles it again. Its flat part is in the total already.
     const spent = total => (hitDie ? hitDiceSpend(Number(hitDie.count) || 0, 0, 0,
       {minimum: Number(hitDie.minimum) || 0, factor: Number(outcomes.factor) || 1}).healing(total) : total);
@@ -3166,10 +3169,10 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
   }
 }
 
-/** A roll request's highest total: every die at its largest face, and its modifier. */
+/** A roll request's highest total: the most its whole formula can come to, else every die at its largest face and its modifier. */
 function highestRoll(rollRequest) {
-  const whole = rollRequest.definition?.components?.[0]?.expression;
-  if ( isCompoundRoll(whole) ) return highestCompound(whole) + (Number(rollRequest.definition?.modifierTotal) || 0);
+  const bounds = isCompoundRoll(rollRequest.definition?.components?.[0]?.expression) ? rollBounds(rollRequest) : null;
+  if ( bounds ) return bounds.max;
   return (rollRequest.definition?.dice ?? []).reduce((total, die) => total + ((Number(die.number) || 0) * (Number(die.faces) || 0)),
     Number(rollRequest.definition?.modifierTotal) || 0);
 }
@@ -3237,7 +3240,7 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
     // Without each die's face (a total typed in), the total is spread evenly over the dice it rerolled.
     const newResults = results.length === entries.length ? results
       : entries.map((_, k) => Math.floor((Number(normalized.result.total) || 0) / entries.length) + ((k < ((Number(normalized.result.total) || 0) % entries.length)) ? 1 : 0));
-    if ( results.length !== entries.length ) spread.add(faces);
+    if ( (results.length !== entries.length) && (entries.length > 1) ) spread.add(faces);
     entries.forEach((entry, k) => rerolled.set(`${entry.i}:${entry.j}`, newResults[k]));
     current = updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, request),
       rollResults: [...current.rollResults, {requestId, type: "damage-roll", semanticType: normalized.result.type, rollRequest: request,
@@ -5401,9 +5404,12 @@ function riderRoll(state, input, spec, key) {
     dice = (row === undefined) ? null : dice.rows[String(row)] ?? dice.rows[row];
   }
   const bonusOf = () => (spec.bonus ? (Number(evaluateValueExpression(spec.bonus, context).value) || 0) : 0);
-  // A flat amount (a homebrew rider) needs no roll.
-  if ( dice?.type === "constant" ) return {total: Math.max((Number(dice.value) || 0) + bonusOf(), 0)};
-  if ( (dice?.type !== "dice") || !(Number(dice.faces) > 0) ) return null;
+  // An amount without dice (a homebrew rider: a number, half the damage coming) needs no roll.
+  if ( dice?.type !== "dice" ) {
+    const flat = (dice == null) ? null : evaluateValueExpression(dice, context);
+    return flat?.ok ? {total: Math.max(Math.floor(flat.value) + bonusOf(), 0)} : null;
+  }
+  if ( !(Number(dice.faces) > 0) ) return null;
   const rolled = addedDie(state, input, {option: {addDice: {number: Number(dice.number) || 1, faces: Number(dice.faces), reroll: dice.reroll,
     ...(spec.keep === "highest" ? {keep: "highest"} : {})}, label: state.actionDefinition.label},
     key, stageId: ACTION_PIPELINE_STAGE_IDS.PAYMENT, rollKind: "rider",

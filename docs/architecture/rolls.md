@@ -165,7 +165,9 @@ Each damage or healing component without a fixed amount is its own roll request:
 - **Misses.** When every attack misses, nothing rolls, unless a part has a `missOutcomePolicy` (rule-elements.md).
 - **Compound rolls.** A component whose expression multiplies, divides, rounds, bounds (`min`, `max`) or subtracts dice
   rolls as its whole formula ("2 * 1d4", "max(1, 1d6 - 2)", `compoundFormula`), healing too; a division without a
-  rounding of its own rounds down. On a critical hit each die count doubles; of dice multiplied by dice only the last.
+  rounding of its own rounds down. A total outside what the formula can come to is refused (`rollBounds`), typed or
+  digital, as for a plain sum. A component's rolled amount is whole and never below 0, so "1d4 - 2" deals nothing on a 1.
+  On a critical hit each die count doubles; of dice multiplied by dice only the last.
   shortcut: such a roll's dice are never rolled again (Empowered Spell's kind), as one die's change is not the total's.
 
 Before this, a second rolled component failed with `MISSING_AMOUNT`, a bonus written into a damage formula was

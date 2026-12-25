@@ -1,7 +1,7 @@
 /**
  * What an event tells of damage (`event.data`, and each creature's own in `event.data.relations.<Token id>`), from the
  * damage results it is about: `damage` (every type together), `damageByType` (each type dealt) and `dice` (the faces its
- * damage dice show, absent when nobody told them: a physical roller who typed only a total, unrolled or fixed damage).
+ * damage dice show, absent when that is not known: a typed total several faces could make, unrolled or fixed damage).
  * @param {object[]} results  damage results, `{byDamageType, components}`
  */
 export function damageFacts(results) {
@@ -43,10 +43,19 @@ function diceFacts(components) {
 function shownDice({rollResult, rerolledFaces}) {
   // Rerolled by a total alone: which die shows what is not known.
   if ( rerolledFaces === null ) return [];
-  return (rollResult?.dice ?? []).flatMap((die, index) => (die.results ?? [])
+  return (rollResult?.dice?.length ? rollResult.dice : typedDice(rollResult, rerolledFaces)).flatMap((die, index) => (die.results ?? [])
     .map((result, at) => ({face: Number((index === 0 ? rerolledFaces?.[at] : null) ?? result?.result), faces: Number(die.faces),
       counts: (result?.active !== false) && (result?.result != null)}))
     .filter(entry => entry.counts && Number.isFinite(entry.face)));
+}
+
+/** The dice of a typed total when only one answer is possible: a single die, or every die at its lowest or highest. */
+function typedDice(rollResult, rerolledFaces) {
+  const [, count, die, sign, flat] = /^(\d+)d(\d+)(?: ([+-]) (\d+))?$/.exec(rollResult?.formula ?? "") ?? [];
+  const number = Number(count), faces = Number(die);
+  const total = Number(rollResult?.total) - (Number(flat ?? 0) * ((sign === "-") ? -1 : 1));
+  const shown = rerolledFaces ?? ((number === 1) ? [total] : [1, faces].filter(face => total === (face * number)).flatMap(face => Array(number).fill(face)));
+  return shown.length ? [{faces, results: shown.map(result => ({result}))}] : [];
 }
 
 /**

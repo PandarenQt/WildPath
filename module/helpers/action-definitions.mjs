@@ -2407,7 +2407,7 @@ function validateReduceDamage(reduceDamage, errors) {
   if ( (types != null) && !(Array.isArray(types) && types.length && types.every(isValidDamageType)) ) fail("types", "reduceDamage's types is a list of damage types.");
   if ( (all != null) && (typeof all !== "boolean") ) fail("all", "reduceDamage's all is true or false.");
   if ( (all === true) && ((dice != null) || (bonus != null)) ) fail("all", "reduceDamage takes all of the damage or an amount of it (dice, bonus), not both.");
-  if ( (types != null) && (all !== true) && (dice == null) ) fail("dice", "reduceDamage needs the dice it takes off, or all: true.");
+  if ( isPlainObject(reduceDamage) && !all && (dice == null) ) fail("dice", "reduceDamage needs the dice it takes off, or all: true.");
 }
 
 /**

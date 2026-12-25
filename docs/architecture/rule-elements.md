@@ -917,8 +917,9 @@ Beside `damage`, on the same three events and per creature in `relations.<token 
   "event.data.dice.parts.ember.first", values: [2, 4, 6]}}`. "Doubles": `{atLeast: {path: "event.data.dice.same", value: 2}}`.
 
 A die rolled again counts by its new face, a dropped one not at all, and a roll several creatures share counts once. When
-nobody told the faces (a physical roller who types only a total, fixed or maximized damage) `dice` is absent and every
-predicate on it is false; an amount that reads it cannot be worked out then, so gate it with such a predicate.
+the faces are not known (a typed total that several faces could make, fixed or maximized damage) `dice` is absent and every
+predicate on it is false. A typed total only one answer fits (one die and a number: "1d8 + 3" typed as 11; every die at its
+lowest or highest) tells its faces. An amount that reads absent dice cannot be worked out, so gate it with such a predicate.
 
 **Damage in one turn (2026-12-06, gap cluster `p-damage-threshold`).** The dying adapter's `damage.taken` event (sent
 only to a creature with a `damage.taken` Trigger or a save its damage repeats) carries, beside `damageTaken.<type>`,

@@ -7684,6 +7684,8 @@ for ( const [amount, boundTo, offered] of [[10, "action:reduce", true], [4, "act
 for ( const [name, reduceDamage, left] of [["4 off its fire only", {dice: {type: "constant", value: 4}, types: ["fire"]}, 23],
   ["no more than the fire there is", {dice: {type: "constant", value: 40}, types: ["fire"]}, 24],
   ["all of its fire", {all: true, types: ["fire"]}, 24], ["all of the hit", {all: true}, 30],
+  ["half of its fire, rounded down", {dice: {type: "divide", numerator: {type: "context", path: "event.data.damageByType.fire"},
+    denominator: {type: "constant", value: 2}}, types: ["fire"]}, 21],
   ["a type the hit has none of", {all: true, types: ["cold"]}, 19]] ) test(`a reduction limited to some types of a mixed hit: ${name}`, async t => {
   const [reduce] = reduceAndRedirect(0);
   reduce.system.definition.rider = {reduceDamage};
