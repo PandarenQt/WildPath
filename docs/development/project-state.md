@@ -80,9 +80,11 @@
   - Live (14.369, one GM, 2026-12-25): all 8,239 documents of the four books load, none invalid; every one of the 8,176
     items was put, equipped and attuned, on a character without an error. Tried in play: ally heals sparing enemies,
     halved magical healing, an ending by place, a push into a wall, a night-only bonus, free movement, long range, the
-    revival reset, "Attune anyway?", the Metal choice, `summon.ended`, bursts, test events and offers, long uses. Not
-    tried live: players' own clients, a second GM, a summon turning hostile, `replacesAttack`, chained targets, random
-    pushes, death-save Triggers, typed dice for the new questions.
+    revival reset, "Attune anyway?", the Metal choice, `summon.ended`, bursts, test events and offers, long uses. With
+    a second browser as Player1: attunement refused by name, the "only when" and test-offer questions of a save the GM's
+    creature forces go to the player alone, a player's push into a wall deals its damage once, `replacesAttack` is paid
+    with the Action, a summon turns hostile. Not tried live: a second GM, `replacesAttack` with Extra Attack, chained
+    targets, random pushes, death-save Triggers, typed dice for the new questions.
   - Known faults left: the SRD revival spells don't end Dead (the GM removes it); the converter makes thrown melee weapons
     ranged only, ends ability-score curses after 1 round and gives reaction spells an extra action-cost Action (authored
     entries patch these, so change the converter and the entries together); in the SRD packs, Chill Touch and Guiding Bolt
