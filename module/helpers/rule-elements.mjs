@@ -41,7 +41,8 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   CARRIED_AREA: "CarriedArea",
   COMPEL: "Compel",
   SUMMON_RULES: "SummonRules",
-  TEST_OFFER: "TestOffer"
+  TEST_OFFER: "TestOffer",
+  ATTUNEMENT_REQUIREMENT: "AttunementRequirement"
 });
 
 export const RULE_ELEMENT_CODES = Object.freeze({
@@ -106,7 +107,8 @@ const TYPE_ALIASES = Object.freeze({
   phase: RULE_ELEMENT_TYPES.PHASE,
   carriedarea: RULE_ELEMENT_TYPES.CARRIED_AREA,
   summonrules: RULE_ELEMENT_TYPES.SUMMON_RULES,
-  testoffer: RULE_ELEMENT_TYPES.TEST_OFFER
+  testoffer: RULE_ELEMENT_TYPES.TEST_OFFER,
+  attunementrequirement: RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT
 });
 
 /* -------------------------------------------- */
@@ -174,7 +176,8 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.CARRIED_AREA, carriedAreaRuleElement],
     [RULE_ELEMENT_TYPES.COMPEL, compelRuleElement],
     [RULE_ELEMENT_TYPES.SUMMON_RULES, summonRulesRuleElement],
-    [RULE_ELEMENT_TYPES.TEST_OFFER, testOfferRuleElement]
+    [RULE_ELEMENT_TYPES.TEST_OFFER, testOfferRuleElement],
+    [RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT, attunementRequirementRuleElement]
   ]);
 }
 
@@ -1436,10 +1439,37 @@ function carriedAreaRuleElement(ruleElement) {
   // It lasts as its owner counts: none of its own lifetime. Its predicate is refused by validateCarriedArea, which reads
   // the raw rule: a failing predicate is skipped before any handler runs, so a check here would depend on the context.
   const persistence = area.persistence ?? {};
-  if ( (persistence.concentration === true) || ["duration", "onObject", "budget", "endsWhen"].some(key => persistence[key] != null) ) {
+  if ( (persistence.concentration === true) || ["duration", "onObject", "budget", "endsWhen", "endsBeyond"].some(key => persistence[key] != null) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID,
-      "A CarriedArea lasts as its owner counts: no concentration, duration, onObject, budget or endsWhen of its own.");
+      "A CarriedArea lasts as its owner counts: no concentration, duration, onObject, budget, endsWhen or endsBeyond of its own.");
   }
+  return success(emptyContributions());
+}
+
+const ATTUNEMENT_KEYS = Object.freeze(["label", "classes", "species", "spellcaster", "ability", "score", "requires"]);
+
+/**
+ * Who may attune to the rule's Item: `{label, classes?: [ids], species?: [identifiers], spellcaster?: true, ability?, score?,
+ * requires?: Predicate}`, every part given holding (one of a list's). `label` says it in words ("a druid"); with no other
+ * part only the GM can tell (an alignment). It contributes nothing here: attuning reads it (effect-sources.mjs
+ * unmetAttunement), before the Item's rules count at all, so it has no predicate beside its data.
+ */
+function attunementRequirementRuleElement(ruleElement) {
+  const {data} = ruleElement, listed = list => (list === undefined) || (Array.isArray(list) && list.length && list.every(entry => (typeof entry === "string") && entry));
+  const fail = reason => handlerFailure(RULE_ELEMENT_CODES.INVALID, `AttunementRequirement RuleElement ${reason}`);
+  const unknown = Object.keys(data).filter(key => !ATTUNEMENT_KEYS.includes(key));
+  if ( unknown.length ) return fail(`has no ${unknown.join(", ")}.`);
+  if ( (typeof data.label !== "string") || !data.label.trim() || (data.label.length > 80) ) return fail("requires a label of 1 to 80 characters.");
+  if ( !listed(data.classes) || !listed(data.species) ) return fail("classes and species are lists of names.");
+  if ( (data.spellcaster !== undefined) && (data.spellcaster !== true) ) return fail("spellcaster is true or absent.");
+  if ( ((data.ability === undefined) !== (data.score === undefined))
+    || ((data.ability !== undefined) && !(Object.hasOwn(WILDPATH.ABILITIES, data.ability) && Number.isInteger(data.score) && (data.score > 0))) ) {
+    return fail("ability and score go together: an ability's id and a whole number.");
+  }
+  if ( (data.requires !== undefined) && (!isPlainObject(data.requires) || (evaluatePredicate(data.requires, {}).code === PREDICATE_CODES.INVALID)) ) {
+    return fail("requires is a predicate.");
+  }
+  if ( ruleElement.predicate ) return fail("has no predicate: put it in requires.");
   return success(emptyContributions());
 }
 

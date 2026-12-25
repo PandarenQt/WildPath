@@ -393,6 +393,8 @@ test("the check knows the damage, test, area and economy building blocks, and te
     configuration: [{id: "kind", type: "damage-type", label: "Kind", required: true, allowedDamageTypes: ["cold", "acid"], effects: [{type: "replaceDamageType", componentIds, damageTypeChoiceId: "kind"}]}]}, ruleElements: [answer]}]});
   const glow = (...values) => use({effects: [{type: "effect", name: "Glow", slug: "@{item}-glow", ruleElements: [{type: "GrantLight", data: {bright: "{{feet}}", dim: 5}}]}],
     configuration: [{id: "feet", type: "select-one", label: "Feet", required: true, options: values.map(value => ({id: value, label: value, value})), effects: [{type: "bindChoice"}]}]});
+  const spark = {type: "effect", name: "Spark", slug: "@{item}-spark", statuses: ["sparked"], ruleElements: [], metadata: {tags: ["spark"]}, duration: {value: 60, units: "seconds"}};
+  const marked = ends => both(use({effects: [spark, {type: "effect", name: "Spent", slug: "@{item}-spent", ruleElements: [], duration: {value: 3600, units: "seconds"}}]}), {add: [{name: "Stop", definition: {...self, ends}}]});
   const situational = (type, data) => rule(type, {domains: ["check"], onlyWhen: "winding a clock", ...data});
   for ( const [wrong, pattern, right] of [
     [react("attack.hit", least("event.data.dice.same", 2)), /does not tell this fact/, react("damage.applied", least("event.data.dice.same", 2))],
@@ -419,7 +421,11 @@ test("the check knows the damage, test, area and economy building blocks, and te
     [use(paid, [answer]), /replaces no attack/, use(paid)],
     [react("attack.hit", null, {action: {...self, rider: {push: {distance: 5, self: true}}}}), /push\.self/, use({targeting: hits, range: {type: "touch"}, save: {ability: "wits", dc: {value: 12}}, push: {distance: 5, self: true}})],
     [brand(["bramd"]), /does not have, so nothing/, brand(["brand"])],
-    [glow("20", "far"), /ValueExpression/, glow("20", "40")]
+    [glow("20", "far"), /ValueExpression/, glow("20", "40")],
+    [marked({statuses: ["sparked"]}), /ends "humming-lamp-spent" too/, marked({tags: ["spark"]})],
+    [rule("AttunementRequirement", {label: "a bard", alignment: "good"}), /alignment/, rule("AttunementRequirement", {label: "a bard", classes: ["bard"]})],
+    [rule("Modifier", {domains: ["check"], value: 1}, {timeOfDay: "noon"}), /timeOfDay/, rule("Modifier", {domains: ["check"], value: 1}, {timeOfDay: "night"})],
+    [rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: []}}), /itemCount/, rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: ["a", "b"], atLeast: 2}})]
   ] ) {
     assert.match(told(wrong), pattern);
     assert.equal(told(right), "", String(pattern));

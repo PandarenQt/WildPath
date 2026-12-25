@@ -127,7 +127,7 @@ export const LINTS = [
     return listed(configuration).flatMap(choice => [choice, ...listed(choice?.options)]).some(own => listed(own?.effects).some(effect => /^keep-?effect$/i.test(effect?.type ?? "") && listed(effect.effectIds).some(id => ids.has(id)))); }},
   {says: "a choice is only written into effects, a lasting area, uses and the rider: here its {{...}} stays", definition: ({configuration, damage, healing, save, costs, push, attack, ends, check, restores}) => listed(configuration)
     .some(choice => choice?.id && JSON.stringify([damage, healing, save, costs, push, attack, ends, check, restores]).includes(`{{${choice.id}}}`))},
-  {says: "it spends a chosen amount and is offered with none left: requires {poolLeft: \"<pool>\"}", definition: (definition, by) => chosenPools(definition).some(pool => !some([definition.requires, ...(by ? asked(by) : [])], entry => listed(entry.poolLeft).includes(pool)))},
+  {says: "it spends a chosen amount and is offered with none left: requires {poolLeft: \"<pool>\"}", definition: (definition, by) => chosenPools(definition).some(pool => !some([definition.requires, ...(by ? asked(by) : [])], entry => listed(entry.poolLeft?.pool ?? entry.poolLeft).includes(pool)))},
   {says: "an automatic Trigger does not read its Action's requires: put it in the Trigger's predicate", definition: (definition, by) => by && ((by.kind ?? "automation") === "automation") && definition.requires},
   {says: "requires does not know this: damaged is read by targeting.eligible and an automatic Trigger, round and the subtypes by a reaction", definition: ({requires}) => readsPath(requires, path => /^(?:damaged|round|(?:target|source)Subtype)$/.test(path))},
   {says: "a rider changes the Action a reaction answers: here there is none", definition: (definition, by) => definition.rider && by && ((by.kind ?? "automation") === "automation")},
@@ -199,7 +199,25 @@ export function lintsOf(items) {
     if ( item.system?.definition ) visitDefinition(item.system.definition, null, (item.system.ruleElements ?? []).filter(rule => (rule.type === "Trigger") && !rule.data?.action).map(rule => rule.data ?? {}));
     for ( const rule of item.system?.ruleElements ?? [] ) visitRule(rule, item.name);
   }
-  return [...found, ...unseenStatuses(items), ...unheardTags(items)];
+  return [...found, ...unseenStatuses(items), ...unheardTags(items), ...lostMarks(items)];
+}
+
+/**
+ * `ends.statuses` ends an effect with every other its use gave that creature (effectGroupKey), so a mark given beside it (a
+ * cooldown: an effect with no rules and a length of its own) goes too.
+ */
+function lostMarks(items) {
+  const ended = new Set(), found = [];
+  const known = row => [row.slug, row.conditionId, ...listed(row.statuses)].filter(Boolean);
+  some(items, entry => { for ( const status of listed(entry.ends?.statuses) ) ended.add(status); return false; });
+  if ( ended.size ) some(items, entry => {
+    const rows = listed(entry.effects).filter(isObject), hit = rows.find(row => known(row).some(status => ended.has(status)));
+    const mark = hit && rows.find(row => (row !== hit) && (row.type === "effect") && !listed(row.ruleElements).length && !listed(row.grantedActions).length
+      && (row.duration || row.restsLeft) && ((row.appliesTo ?? "") === (hit.appliesTo ?? "")) && !known(row).some(status => ended.has(status)));
+    if ( mark ) found.push(`${entry.label ?? entry.id ?? "an Action"}: ends.statuses ends "${mark.slug ?? mark.name}" too, given by the same use: to keep it, tag the other effect (metadata.tags) and end that by ends.tags`);
+    return false;
+  });
+  return new Set(found);
 }
 
 /**

@@ -50,6 +50,8 @@ export function evaluateValueExpression(expression, context={}) {
     case "class-level":
     case "classLevel":
       return evaluateClassLevel(expression, context);
+    case "item-count":
+      return evaluateItemCount(expression, context);
     case "spellcasting-modifier":
     case "spellcastingModifier":
       return evaluateSpellcastingModifier(expression, context);
@@ -445,6 +447,32 @@ function resolveCharacterLevel(context) {
     context.actorSystem?.level
   ]);
   return stored ?? (classTotal > 0 ? classTotal : null);
+}
+
+/**
+ * The source identifiers of its creature's Items that count: active (gear: equipped) and attuned when they need it, and one an
+ * Item brought (`grantedBy`) only while that Item does. `attuned`: instead those it is attuned to, equipped or not.
+ */
+export function activeIdentifiers(context, {attuned=false}={}) {
+  const items = [...(context.actor?.items ?? [])];
+  const counts = item => attuned ? (item?.system?.attunement === "attuned")
+    : ((item?.system?.active !== false) && (item?.system?.attunement !== "required"));
+  const granter = item => (item?.flags?.wildpath?.grantedBy ? items.find(other => other?.id === item.flags.wildpath.grantedBy) : null);
+  return new Set(items.filter(item => counts(item) && (attuned || !granter(item) || counts(granter(item))))
+    .map(item => item?.flags?.wildpath?.source?.identifier).filter(Boolean));
+}
+
+/**
+ * `{type: "item-count", items: ["ember-ring", "ember-cloak"], attuned?: true}`: how many of the listed Items (by source
+ * identifier) its creature has active, or is attuned to (activeIdentifiers). Two copies of one Item count once.
+ */
+function evaluateItemCount({type: _type, items, attuned, ...other}, context) {
+  if ( !Array.isArray(items) || !items.length || !items.every(item => (typeof item === "string") && item)
+    || ((attuned !== undefined) && (attuned !== true)) || Object.keys(other).length ) {
+    return fail(VALUE_EXPRESSION_CODES.INVALID_EXPRESSION, "An item-count is {items: a list of identifiers, attuned?: true}.");
+  }
+  const held = activeIdentifiers(context, {attuned: attuned === true});
+  return ok([...new Set(items)].filter(item => held.has(item)).length);
 }
 
 function resolveClassLevel(classKey, context) {

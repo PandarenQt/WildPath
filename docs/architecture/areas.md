@@ -992,6 +992,13 @@ went with it, and the Dagger was back to 75%.
   the area from Dispel Magic: aimed at the summoned Token, Dispel Magic still dismisses it, and its area with it.
   A summon's own `summon.dispellable: false` (companions.md) sets it on the area it carries too (`carry`).
   Uses: Antimagic Field, Earthquake's fissures, Wall of Force once lasting, a homebrew ward.
+- **One at a time, and too far away (2026-12-25).** `persistence.replacesEarlier: true` ends the areas an earlier use of the
+  same Action by the same creature left, on any Scene, once the new use's stands (`create`, by the `id:<action id>` tag, as
+  `ends.ownAreas` finds them); all the areas of one use (`count`) stay, as do its other Actions' and another creature's.
+  A use that places nothing ends nothing. `persistence.endsBeyond: <feet>` ends an area once the Token that made it stands
+  farther than that from its nearest field, measured where movement was written to, when any movement ends and when the
+  area itself is moved (`endBeyond`, the active GM only). A caster gone from the Scene ends nothing. It is refused on an
+  emanation its user carries, and both are on a `CarriedArea`; on a summon's area it dismisses the summon.
 - **Ended by what reaches it (2026-11-29, gap-analysis framework 7, first slice).** `persistence.endsWhenReached: [{actions,
   fields?, leaves?}]` (copied into the flag) names the Actions whose area ends it. `actions` is a Predicate judged on the
   reaching Action's facts (`actionFacts` at its cast level: its tags, plus `damage:<type>` for each damage part it deals,

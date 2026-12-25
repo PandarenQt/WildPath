@@ -492,8 +492,8 @@ export function actionDefinitionFromItem(item, options={}) {
   const actor = item?.actor ?? null;
   const stored = withCarrier(system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null, item);
   const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor), actor);
-  const raw = withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
-    withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item), item);
+  const raw = withItemCounts(withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
+    withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item), item), actor);
   const migrated = !hasAuthoredDefinition(raw);
   const source = sourceFromItem(item);
   const legacyActivationCost = options.legacyActivationCost
@@ -761,6 +761,25 @@ function withAreaSize(raw, actor) {
   const size = evaluateValueExpression(written, {actor, actorSystem: actor.system});
   if ( !size.ok || !Number.isFinite(Number(size.value)) ) return raw;
   return {...raw, area: {...raw.area, size: {...raw.area.size, value: Math.max(0, Number(size.value))}}};
+}
+
+/**
+ * Each `item-count` value of the Action as the number its creature has now, worked out whenever the Action is read: the
+ * pipeline reads a snapshot of its creature's data, which holds no Items. Rules it gives (`ruleElements`) and a related
+ * creature's values keep theirs, counted on the creature that has them.
+ */
+function withItemCounts(raw, actor) {
+  if ( !actor || !raw || !JSON.stringify(raw).includes('"item-count"') ) return raw;
+  const counted = value => {
+    if ( Array.isArray(value) ) return value.map(counted);
+    if ( !isPlainObject(value) || (value.type === "related") ) return value;
+    if ( value.type === "item-count" ) {
+      const count = evaluateValueExpression(value, {actor});
+      return count.ok ? {type: "constant", value: count.value} : value;
+    }
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, (key === "ruleElements") ? entry : counted(entry)]));
+  };
+  return counted(raw);
 }
 
 function withSummonLevels(raw, actor) {
@@ -1632,9 +1651,9 @@ export function validateCarriedArea(rule) {
   if ( rule?.predicate != null ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "predicate", "A CarriedArea has no predicate: put it on an effect to gate it."));
   }
-  validateCarriedEmanation(rule?.data?.area, errors, "data.area", ["duration", "onObject", "budget", "endsWhen"],
+  validateCarriedEmanation(rule?.data?.area, errors, "data.area", ["duration", "onObject", "budget", "endsWhen", "endsBeyond"],
     ["A CarriedArea's area is an emanation.",
-      "A CarriedArea lasts as its owner counts: no concentration, duration, onObject, budget or endsWhen of its own."]);
+      "A CarriedArea lasts as its owner counts: no concentration, duration, onObject, budget, endsWhen or endsBeyond of its own."]);
   return {ok: !errors.length, errors};
 }
 
@@ -2104,7 +2123,7 @@ export const AREA_WALL_SENSES =Object.freeze(["move", "sight", "light", "sound"]
  * (the areas adapter's deriveArea), with no concentration, height, ending or walls of its own, and nothing that ends it in
  * turn when reached, which would chain within the one reach that made it.
  */
-const standaloneKeys = persistence => ["concentration", "elevation", "endsWhen", "dispellable", "budget", "blocks", "walls",
+const standaloneKeys = persistence => ["concentration", "elevation", "endsWhen", "endsBeyond", "replacesEarlier", "dispellable", "budget", "blocks", "walls",
   "sections", "onObject", "endsWhenReached"].filter(key => persistence[key] != null);
 
 const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
@@ -2117,7 +2136,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies" | "sourceIncapacitated",
- * blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
+ * endsBeyond?: feet, replacesEarlier?: true, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
  * endsWhenReached?: [{actions: Predicate, fields?: "reached", leaves?: <lasting area>}]}`.
@@ -2222,6 +2241,18 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     // Its concentration ending would end it a second time, racing endWithSource for the same Region.
     fail(".endsWhen", "A concentration area already ends when its caster is Incapacitated.");
   }
+  // `true`: placed again by the same Action, the areas its caster's earlier use left end (the areas adapter's create).
+  if ( (persistence.replacesEarlier != null) && (persistence.replacesEarlier !== true) ) {
+    fail(".replacesEarlier", "A lasting area's replacesEarlier is true or absent.");
+  } else if ( persistence.replacesEarlier && (path !== "area.persistence") ) {
+    fail(".replacesEarlier", "Only an Action's own placed area ends the earlier one.");
+  }
+  // Farther than this many feet from its caster it ends (the areas adapter's endBeyond): not one that goes with its caster.
+  if ( (persistence.endsBeyond != null) && !(Number.isFinite(persistence.endsBeyond) && (persistence.endsBeyond > 0)) ) {
+    fail(".endsBeyond", "A lasting area's endsBeyond is a number of feet above 0.");
+  } else if ( (persistence.endsBeyond != null) && (shape === "emanation") && (path === "area.persistence") ) {
+    fail(".endsBeyond", "An emanation goes with its user, so it is never too far from it.");
+  }
   // Walls stay where they are raised, so only a placed area has them: not an emanation, nor one cast on an object.
   const blocks = persistence.blocks;
   if ( (blocks != null) && !(Array.isArray(blocks) && blocks.length && blocks.every(sense => AREA_WALL_SENSES.includes(sense))) ) {
@@ -2271,7 +2302,7 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     // What an opened section leaves in its space (Frigid Air): a lasting area of its own that lasts and stands as the wall.
     if ( isPlainObject(sections) && (sections.leaves != null) ) {
       validateAreaPersistence(sections.leaves, errors, `${path}.sections.leaves`, "wall", bound);
-      const own = ["duration", "concentration", "elevation", "endsWhen", "dispellable", "budget", "blocks", "walls", "sections", "onObject"]
+      const own = ["duration", "concentration", "elevation", "endsWhen", "endsBeyond", "replacesEarlier", "dispellable", "budget", "blocks", "walls", "sections", "onObject"]
         .filter(key => isPlainObject(sections.leaves) && (sections.leaves[key] != null));
       // Its clock may tick, but its end would end the wall (the areas adapter's end climbs to its parent), and it stands where
       // its section did.
@@ -2979,6 +3010,10 @@ function validateExpressionShape(expression) {
     case "class-level":
     case "classLevel":
       return {ok: true};
+    case "item-count": {
+      const {ok, reason} = evaluateValueExpression(expression, {});
+      return ok ? {ok} : {ok, reason};
+    }
     case "resource-current":
     case "resourceCurrent":
     case "resource-max":

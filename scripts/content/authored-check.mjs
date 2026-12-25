@@ -62,7 +62,8 @@ const ALSO_READ_AT = {
     + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
   "Action:rider": "healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all",
   "Action:effects": "toggle maxSize amount.temporaryHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
-  "Action:area.persistence": "includesSpace budget.damage budget.springs budget.leaves",
+  AttunementRequirement: "label classes species spellcaster ability score requires",
+  "Action:area.persistence": "replacesEarlier endsBeyond includesSpace budget.damage budget.springs budget.leaves",
   "Action:configuration.effects": `per ${CHOICE_EFFECT_KEYS}`,
   "Action:configuration.options.effects": `key value value.value ${CHOICE_EFFECT_KEYS}`,
   ...Object.fromEntries(DAMAGE_ROWS.map(rows => [`Action:${rows}`, "ignoreResistance ignoreImmunity"]))
@@ -149,15 +150,15 @@ export function wordsOf(items) {
     if ( !isObject(value) ) return;
     say("tag", value.tagsAny ?? [], value.tagsAll ?? [], value.notTagsAny ?? []);
     say("asked", value.hasCondition ?? [], value.missingCondition ?? []);
-    say("spent", value.poolEmpty ?? [], value.poolLeft ?? [], value.poolBelowMax ?? []);
+    say("spent", value.poolEmpty ?? [], value.poolLeft?.pool ?? value.poolLeft ?? [], value.poolBelowMax ?? []);
     for ( const key of ["equals", "oneOf", "atMost", "atLeast"] ) if ( value[key] ) fact(value[key].path, value[key].valuesPath);
     for ( const key of ["all", "any", "not"] ) predicate(value[key]);
     predicate(value.related?.predicate);
   };
   // A rider's `{all: true}` is all of the damage.
   const isPredicate = value => isObject(value) && (value.all !== true) && ["all", "any", "not", "tagsAny", "tagsAll", "notTagsAny", "hasCondition", "missingCondition", "equals", "oneOf", "atMost", "atLeast", "poolEmpty", "poolBelowMax",
-    "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "related"].some(key => key in value);
-  const expressions = new Set(["constant", "context", "ability-score", "ability-modifier", "proficiency-bonus", "controller-proficiency-bonus", "character-level", "class-level", "spellcasting-modifier",
+    "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "itemCount", "timeOfDay", "related"].some(key => key in value);
+  const expressions = new Set(["constant", "context", "ability-score", "ability-modifier", "proficiency-bonus", "controller-proficiency-bonus", "character-level", "class-level", "item-count", "spellcasting-modifier",
     "resource-current", "resource-max", "add", "subtract", "multiply", "divide", "min", "max", "floor", "ceil", "dice", "table", "related"]);
   const expression = value => {
     if ( Array.isArray(value) ) return value.forEach(expression);

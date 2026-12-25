@@ -2803,6 +2803,51 @@ function lastingAreaFixture(t, {shape="radial", range=60, rounds=10, concentrati
   return {...fixture, gm, player, areas, automation};
 }
 
+test("a lasting area placed again ends the one its Action left before, once the new one stands (replacesEarlier)", async t => {
+  const {scene, sourceActor, player, areas, intent} = lastingAreaFixture(t, {persistence: {replacesEarlier: true}});
+  const place = async x => {
+    sourceActor.system.resources.action.value = 1;
+    return player.declareActionIntent({...intent, area: {points: [{x, y: 25}]}});
+  };
+  assert.equal((await place(125)).ok, true);
+  const [first] = scene.regions;
+  const copy = (id, changes) => {
+    const region = {id, parent: scene, flags: {wildpath: {area: {...structuredClone(first.flags.wildpath.area), ...changes}}},
+      async delete() { scene.regions.splice(scene.regions.indexOf(this), 1); }};
+    scene.regions.push(region);
+  };
+  // A second area of that same use (`count`), another Action's, and another creature's by the same Action.
+  copy("same", {});
+  copy("other-action", {actionDefinitionId: "action:elsewhere"});
+  copy("other-creature", {sourceActorRef: "Actor.somebody"});
+  assert.equal(await areas.create({options: {}, state: null}), null);
+  assert.equal(scene.regions.length, 4, "a use that placed nothing ends nothing");
+  assert.equal((await place(225)).ok, true);
+  assert.deepEqual([scene.regions.some(region => region === first), scene.regions.some(region => region.id === "same")], [false, false]);
+  assert.deepEqual(scene.regions.slice(0, 2).map(region => region.id), ["other-action", "other-creature"]);
+  assert.equal(scene.regions.length, 3, "and the new one stands");
+});
+
+test("a lasting area ends once its user stands farther from it than endsBeyond, on the active GM alone", async t => {
+  const {scene, player, areas, game, intent, sourceToken} = lastingAreaFixture(t, {persistence: {endsBeyond: 10}});
+  assert.equal((await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}})).ok, true);
+  assert.equal(scene.regions.length, 1);
+  // Its fields run from column 1 to 3. The animated x stays where it was: only the written position counts.
+  sourceToken.getOccupiedGridSpaceOffsets = ({x}={}) => [{i: (x ?? 0) / 50, j: 0}];
+  const at = async column => { sourceToken._source = {x: column * 50, y: 0, elevation: 0}; return areas.endBeyond(scene); };
+  assert.deepEqual(await at(0), []);
+  assert.deepEqual(await at(5), [], "10 feet off is not farther than 10");
+  game.users.activeGM = {id: "someone-else"};
+  assert.deepEqual(await at(6), [], "another client ends nothing");
+  game.users.activeGM = game.user;
+  // Two moves ending together (a rider's and its mount's) end it once.
+  const [region] = scene.regions, remove = region.delete.bind(region);
+  let deletes = 0;
+  region.delete = async () => { deletes++; await new Promise(resolve => setImmediate(resolve)); return remove(); };
+  assert.deepEqual((await Promise.all([at(6), at(6)])).map(ended => ended.length), [1, 0]);
+  assert.deepEqual([deletes, scene.regions.length], [1, 0]);
+});
+
 test("a lasting area becomes a Region and burns a creature that starts its turn in it, once per turn", async t => {
   const {scene, targetActor, targetToken, far, farToken, game, player, areas, intent} = lastingAreaFixture(t);
   const declared = await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});

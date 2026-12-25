@@ -7,7 +7,7 @@ import {actorProficiencyBonus, resolveActorCheckStatistic, resolveActorDefense, 
 import {levelUp} from "./level-up.mjs";
 import {restTags} from "../documents/actor.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
-import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unattunedOnArrival} from "../helpers/effect-sources.mjs";
+import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unattunedOnArrival, unmetAttunement} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {LANGUAGES} from "../helpers/level-up.mjs";
@@ -534,6 +534,16 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     const max = ATTUNEMENT_SLOTS + (Math.trunc(Number(this.actor.getStatistic?.("attunement.max")?.totalModifier)) || 0);
     if ( attuning && (attunedCount(this.actor.items) >= max) ) {
       return void ui.notifications.warn(game.i18n.format("WILDPATH.SHEET.AttuneLimit", {max}));
+    }
+    // Who may attune (its `AttunementRequirement` rules): refused by name; the GM may do it anyway.
+    const unmet = attuning ? unmetAttunement(item, this.actor, binding) : [];
+    if ( unmet.length ) {
+      const text = game.i18n.format("WILDPATH.SHEET.AttuneUnmet", {name: item.name, who: unmet.join("; ")});
+      if ( !game.user.isGM ) return void ui.notifications.warn(text);
+      const {DialogV2} = foundry.applications.api;
+      const anyway = await DialogV2.confirm({classes: ["wildpath", "themed", "theme-light"], window: {title: "WILDPATH.SHEET.AttunementHeading"},
+        content: `<p>${foundry.utils.escapeHTML(text)}</p><p>${game.i18n.localize("WILDPATH.SHEET.AttuneAnyway")}</p>`});
+      if ( !anyway ) return;
     }
     const value = attuning ? "attuned" : "required";
     await (binding ? binding.update({"flags.wildpath.enchantment.attunement": value}) : item.update({"system.attunement": value}));

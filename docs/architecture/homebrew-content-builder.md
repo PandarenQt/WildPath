@@ -660,6 +660,14 @@ changing none of them. Not yet seen in a running Foundry.
   as the charges spent (shown once the Action has a pool of charges). Any other `rider` part is still Advanced's. The
   shorter Trigger row does not show it.
 
+### Items, areas and the world (2026-12-25)
+
+- Rule row "Who can attune to it": an `AttunementRequirement` (its `requires` is Advanced's). A magic item's sheet shows the
+  attunement it needs, and armor whether it is metal (GM only).
+- "Only while": by day, by night, the target wearing metal armor. `itemCount`, `poolLeft` with an amount and `{from, to}`
+  hours are Advanced's.
+- Action Builder, a lasting area: "Placed again, ends the earlier one" (`replacesEarlier`) and "Ends when farther from its user than" (`endsBeyond`).
+
 ### The rest of the rule types, and tables (2026-12-24)
 
 Lane "economy" (2026-12-25) added a checkbox beside the costs ("replaces one attack", `replacesAttack`), the ending "The

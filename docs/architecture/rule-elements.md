@@ -42,6 +42,8 @@ The default registry currently supports these contribution types:
 - `SummonRules` (what its creature's summons gain while they stay; contributes `summonRules`, read by each summon's
   `summonOwners`: "What a summoner's features give its summons" under Related creatures)
 - `TestOffer` (spending something to change a d20 test once it is seen; contributes `testOffers`: the `TestOffer` section)
+- `AttunementRequirement` (who may attune to its Item; contributes nothing; attuning reads it: the
+  `AttunementRequirement` section)
 
 Handlers return contribution bundles only:
 
@@ -245,10 +247,30 @@ reads it, and no dispatcher runs it.
 **Pools (2026-10-19).** `{poolEmpty: "<id>"}` and `{poolBelowMax: "<id>"}` read a pool of the creature by id (from
 `actorSystem` or `actor.system`). A pool it lacks is neither. Persistent Rage's Trigger uses them. `{poolLeft: "<id>"}`
 (2026-11-21) holds while the pool is stored with some left, so a pool not yet stored (a rolled start not yet rolled) has
-none, where `{not: {poolEmpty}}` would pass: a Helm of Brilliance's powers that last "as long as it has at least one" gem.
+none, where `{not: {poolEmpty}}` would pass: a Helm of Brilliance's powers that last "as long as it has at least one" gem. `{poolLeft: {pool: "<id>",
+atLeast?, atMost?}}` (2026-12-25) is an amount left, at least 1 when unsaid. A cost paid by one pool or another needs no
+predicate: `costs.anyOf` lists the ways, each a list of `{capability, amount}` (action-definitions.md).
+
+**Time of day (2026-12-25).** `{timeOfDay: "day" | "night" | "dawn" | "dusk" | {from, to}}` reads the hour of Foundry's
+calendar (`game.time.components.hour`, or a context's `worldHour`): day is 6 to 18, night 18 to 6, dawn 6 to 7, dusk 18 to
+19, and `{from, to}` whole hours from 0 to 24, `to` left out, wrapping past midnight when `from` is later. An unknown time
+fails; a bad shape is invalid. It works in `requires`, a rule's predicate and a Trigger's. When the hour changes, each client
+prepares the creatures whose rules or Actions read it again, with their Tokens' light and vision (`refreshTimeOfDay`), so an AC at night is right without a write. Nothing
+is raised at dawn or dusk: a pool "regained at dusk" is `recovery: "longRest"`, as one regained at dawn is. shortcut: a
+24-hour day.
+
+**A set's pieces (2026-12-25).** `{itemCount: {items: ["<identifier>", ...], attuned?: true, atLeast?, atMost?}}` counts how
+many different Items of the list (by source identifier, as `hasFeature`) its creature has active, or with `attuned` is
+attuned to, equipped or not; at least 1 when unsaid. The value `{type: "item-count", items, attuned?}` is the number itself
+(+1 for each piece); in an Action it is worked out as the Action is read (`withItemCounts`), and in the rules an Action
+gives it counts their bearer's. Pieces share one pool when each carries the same `GrantResource`, with the same rule `id` and
+`resourceId`: it is granted once while any of them counts. Another rule id on the same pool adds to its maximum.
 
 **Wearing (2026-10-31).** `{wearing: {armor?, shield?, light?, medium?, heavy?}}`, each true or false, reads its creature's equipped
-gear (`actor.items`): `armor` is any Light, Medium or Heavy armor; `light`, `medium` and `heavy` (2026-12-06) that category only. A monk's (and a dancing
+gear (`actor.items`): `armor` is any Light, Medium or Heavy armor; `light`, `medium` and `heavy` (2026-12-06) that category only; `metal` (2026-12-25) armor or a Shield of metal: as its sheet
+says (`flags.wildpath.metal`, "yes" or "no"), else Heavy armor, and Medium armor whose source identifier has no "hide".
+On the creature attacked it is `{related: {creature: "target", predicate: {wearing: {metal: true}}}}`; a body made of metal
+is a status of its own the GM gives (`hasCondition` beside it in an `any`). A monk's (and a dancing
 bard's) Unarmored Defense, Martial Arts' Monk weapon rules and strikes, and Unarmored Movement need no armor and no
 Shield; a barbarian's Unarmored Defense, Mage Armor and Draconic Resilience no armor; Fast Movement no Heavy armor. With
 no creature's Items in its context it holds. `requires` sees the creature (`requiresContext`'s `actor`).
@@ -2672,6 +2694,17 @@ Since 2026-12-25 also `weapon.<simple|martial>` and `weapon.<weapon>`, which att
 or by such a rule, so a bonus, a grant or `targeting.eligible` can ask for one.
 No roll in the engine uses a tool, so a `tool.<name>` only shows among the creature's tools on its sheet. An aura grants
 none.
+
+## AttunementRequirement (2026-12-25)
+
+`{type: "AttunementRequirement", data: {label, classes?, species?, spellcaster?: true, ability?, score?, requires?}}` on an
+Item (or an effect on it with its own attunement) says who may attune. `label` (1 to 80 characters) is what the sheet and the
+refusal say ("a druid"). Every part given must hold, `classes` and `species` being any one of their list; species "elf" is any
+elf but not a half-elf. `spellcaster` is a class with spellcasting or a spell of the creature's own, not one a magic item brought. `requires` is
+any predicate. A label alone (an alignment, which no sheet stores) is never met: only the GM can tell. Several rules must
+all be met. `unmetAttunement` (effect-sources.mjs) lists what is lacking when the actor sheet's attune control is used: a
+player is refused by name, the GM is asked whether to attune anyway. Attunement already made is not looked at again. It has
+no `predicate` of its own; an unknown key is refused. The item sheet shows it, and its rule row edits all but `requires`.
 
 ## TestOffer (2026-12-24)
 

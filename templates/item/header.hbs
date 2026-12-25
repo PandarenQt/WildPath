@@ -56,7 +56,12 @@
   <label>{{localize "WILDPATH.ITEMSHEET.Price"}} <input type="number" name="system.price" value="{{system.price}}" min="0" step="0.01"></label>
   <label>{{localize "WILDPATH.ITEMSHEET.Slot"}} <input type="text" name="system.slot" value="{{system.slot}}" placeholder="{{localize "WILDPATH.ITEMSHEET.SlotPlaceholder"}}"></label>
   <label>{{localize "WILDPATH.ITEMSHEET.Armor"}} <select name="system.armor">{{selectOptions armorKinds selected=system.armor localize=true}}</select></label>
+  {{#if system.armor}}
+  <label>{{localize "WILDPATH.ITEMSHEET.Metal"}} <select name="flags.wildpath.metal">{{selectOptions metalKinds selected=item.flags.wildpath.metal localize=true}}</select></label>
+  {{/if}}
+  {{#if attunedBy}}<span class="hint">{{localize "WILDPATH.ITEMSHEET.AttunedBy" who=attunedBy}}</span>{{/if}}
   {{#if isGM}}
+  <label>{{localize "WILDPATH.ITEMSHEET.Attunement"}} <select name="system.attunement">{{selectOptions attunementKinds selected=system.attunement localize=true}}</select></label>
   <label>{{localize "WILDPATH.ITEMSHEET.Rarity"}} <select name="system.rarity">{{selectOptions rarities selected=system.rarity localize=true}}</select></label>
   <label>{{localize "WILDPATH.ITEMSHEET.Identified"}} <input type="checkbox" name="system.identified" {{checked system.identified}}></label>
   <label>{{localize "WILDPATH.ITEMSHEET.UnidentifiedName"}} <input type="text" name="system.unidentified.name" value="{{system.unidentified.name}}"></label>

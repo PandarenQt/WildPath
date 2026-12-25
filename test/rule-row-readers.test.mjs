@@ -95,7 +95,9 @@ test("every domain an aura's row offers reaches the creature in the aura", () =>
 
 test("each \"while\" a row offers on attacks is seen by every reader of an attack", () => {
   const facts = {"@magical": {tags: ["magical"]}, "@allyNearTarget": {attack: {allyNearTarget: true}}, "@inSunlight": {inSunlight: true}, "@inBrightLight": {inBrightLight: true},
-    "@targetFlying": {attack: {targetFlying: true}}, "@enemiesNear": {enemiesWithin: {5: 2}}};
+    "@targetFlying": {attack: {targetFlying: true}}, "@enemiesNear": {enemiesWithin: {5: 2}},
+    "@day": {worldHour: 12}, "@night": {worldHour: 23},
+    "@targetMetal": {related: {target: {items: [{type: "gear", system: {active: true, armor: "heavy"}}]}}}};
   for ( const {kind, domain, rule} of offered.filter(entry => /^(attack|attacked|damage)(\.|$)/.test(entry.domain)) ) {
     for ( const key of readableWhiles(kind.split(" ")[0], domain) ) {
       if ( key === "@unarmored" ) continue;
@@ -137,7 +139,7 @@ test("a rule whose \"while\" its readers never see, or whose dice are never roll
   assert.equal(aura({type: "Modifier", data: {domains: ["resources.movement.max"], value: 10}}), "WILDPATH.RULES.Unread.Aura");
   assert.equal(aura({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: melee}), "WILDPATH.RULES.Unread.While");
   for ( const kind of AURA_KINDS ) assert.equal(aura(defaultRule(kind, "n")), null, kind);
-  assert.deepEqual(rulesToRows([defaultRule("resistance", "r")])[0].whiles, ["@inSunlight", "@inBrightLight", "@unarmored"]);
+  assert.deepEqual(rulesToRows([defaultRule("resistance", "r")])[0].whiles, ["@inSunlight", "@inBrightLight", "@unarmored", "@day", "@night"]);
 });
 
 test("an aura passes on resistance, immunity, vulnerability and extra damage, its dice its bearer's", async () => {

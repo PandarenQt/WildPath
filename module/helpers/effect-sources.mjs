@@ -1,5 +1,5 @@
 import {collectionContents} from "./collections.mjs";
-import {RULE_ELEMENT_TYPES, collectRuleElementContributions, normalizeRuleElementType} from "./rule-elements.mjs";
+import {RULE_ELEMENT_TYPES, collectRuleElementContributions, evaluateRuleElement, normalizeRuleElementType} from "./rule-elements.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
 import {effectGiverActor, sourceRefDocument} from "./related-creatures.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
@@ -368,6 +368,47 @@ export const ATTUNEMENT_SLOTS = 3;
 export function attunedCount(items) {
   return [...(items ?? [])].reduce((count, item) => count + ((item.system?.attunement === "attuned") ? 1 : 0)
     + [...(item.effects ?? [])].filter(effect => effect.flags?.wildpath?.enchantment?.attunement === "attuned").length, 0);
+}
+
+/**
+ * What a creature lacks to attune to `item` (or to `binding`, an effect on it with its own attunement), in the words of
+ * each `AttunementRequirement` it does not meet: rule-elements.mjs says what one holds. One with nothing the system can
+ * check (an alignment) is never met here: the GM attunes the creature. An invalid one is not met either.
+ */
+export function unmetAttunement(item, actor, binding=null) {
+  return attunementRequirements(item, binding).filter(rule => !meetsAttunement(rule, actor)).map(rule => String(rule.data?.label ?? "?"));
+}
+
+/** The `AttunementRequirement` rules of an Item, or of a binding on it. */
+export function attunementRequirements(item, binding=null) {
+  return ((binding ?? item)?.system?.ruleElements ?? []).filter(rule => (rule?.enabled !== false)
+    && (normalizeRuleElementType(rule?.type) === RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT));
+}
+
+function meetsAttunement(rule, actor) {
+  const {classes, species, spellcaster, ability, score, requires} = rule.data ?? {};
+  if ( rule.predicate || !evaluateRuleElement(rule, {}).ok ) return false;
+  const system = actor?.system ?? {}, items = [...(actor?.items ?? [])];
+  const context = {actor, actorSystem: system, conditions: [...(actor?.statuses ?? [])]};
+  const named = text => String(text ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
+  // "elf" is any elf: a species' own identifier or name ("elf-high", "High Elf"), or the sheet's text; a half-elf is its own.
+  const kinds = [system.details?.ancestry, ...items.filter(item => item.type === "species").flatMap(item => [item.system?.identifier,
+    item.flags?.wildpath?.source?.identifier, item.name])].map(kind => `-${named(kind)}-`);
+  const tests = [
+    classes && classes.some(name => evaluatePredicate({any: [{classLevel: {class: name}}, {classLevel: {class: named(name)}}]}, context).ok),
+    species && species.some(name => kinds.some(kind => new RegExp(`(?<!-half)-${named(name)}-`).test(kind))),
+    spellcaster && castsSpells(system, items),
+    ability && (Number(system.abilities?.[ability]?.value) >= score),
+    requires && evaluatePredicate(requires, context).ok
+  ].filter(test => test !== undefined);
+  return (tests.length > 0) && tests.every(Boolean);
+}
+
+/** A spellcaster (2024 attunement): it casts a spell by its own classes or features, not by a magic item's. */
+function castsSpells(system, items) {
+  const byGear = item => items.find(other => other.id && (other.id === item.flags?.wildpath?.grantedBy))?.type === "gear";
+  return (system.classes ?? []).some(entry => (entry.spellcasting?.progression ?? "none") !== "none")
+    || items.some(item => (item.type === "action") && (item.system?.definition?.tags ?? []).includes("spell") && !byGear(item));
 }
 
 /**

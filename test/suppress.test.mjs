@@ -236,3 +236,12 @@ test("an enchantment binding stores its Action's and its granting gear's tags, s
   assert.deepEqual(await bind(["class:artificer"], {type: "action", flags: {}}), ["class:artificer"]);
   assert.deepEqual(await bind([], {type: "action", flags: {wildpath: {grantedBy: "wand"}}}), ["magical"], "an untagged Action a magic item grants");
 });
+
+test("the pieces of a set share one pool: the same GrantResource, id and pool, on each is granted once, with either worn", () => {
+  const charges = {schemaVersion: 1, id: "ember-set", type: "GrantResource", data: {resourceId: "embers", label: "Embers", maximum: 3, recovery: "longRest"}};
+  const ring = gear("ember-ring", {ruleElements: [charges]}), cloak = gear("ember-cloak", {ruleElements: [charges]});
+  const maxima = (...items) => creature({items}).getGrantedResources().map(grant => [grant.id, grant.maximum]);
+  assert.deepEqual([maxima(ring), maxima(ring, cloak)], [[["embers", 3]], [["embers", 3]]]);
+  const own = gear("ember-mask", {ruleElements: [{...charges, id: "ember-mask", data: {...charges.data, maximum: 1}}]});
+  assert.deepEqual(maxima(ring, own), [["embers", 3], ["embers", 1]], "another rule id adds to it");
+});

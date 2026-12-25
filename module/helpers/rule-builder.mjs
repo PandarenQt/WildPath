@@ -15,7 +15,8 @@ const TYPE_OF_KIND = { bonus: "Modifier", rollMode: "RollMode", resistance: "Gra
     immunity: "GrantImmunity", vulnerability: "GrantVulnerability", conditionImmunity: "ConditionImmunity", reveal: "Reveal",
     speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
     forbid: "Forbid", light: "GrantLight", cap: "ResourceCap", armorClass: "ArmorClass", rollOutcome: "RollOutcome",
-    proficiency: "Proficiency", unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer" };
+    proficiency: "Proficiency", unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer",
+    attunement: "AttunementRequirement" };
 const KIND_OF_TYPE = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
 export const RULE_KINDS = Object.freeze(Object.keys(TYPE_OF_KIND));
 /** The kinds an aura passes on to the creatures in it: only these are read from the auras around a creature (auraOwners). */
@@ -115,6 +116,7 @@ export const CREATURE_TYPE_IDS = Object.freeze(["aberration", "beast", "celestia
  */
 export const TARGET_PREDICATES = Object.freeze({
     "@targetFlying": { equals: { path: "attack.targetFlying", value: true } },
+    "@targetMetal": { related: { creature: "target", predicate: { wearing: { metal: true } } } },
     "@enemiesNear": { atLeast: { path: "enemiesWithin.5", value: 2 } },
     ...Object.fromEntries(["object", ...CREATURE_TYPE_IDS].map(type => [`@target:${type}`, { equals: { path: "attack.targetType", value: type } }]))
 });
@@ -128,16 +130,18 @@ export const WHILE_PREDICATES = Object.freeze({
     "@inSunlight": { equals: { path: "inSunlight", value: true } },
     "@inBrightLight": { equals: { path: "inBrightLight", value: true } },
     "@unarmored": { wearing: { armor: false } },
+    "@day": { timeOfDay: "day" },
+    "@night": { timeOfDay: "night" },
     ...TARGET_PREDICATES
 });
 const LIGHT_WHILES = ["@inSunlight", "@inBrightLight"];
 const ATTACK_WHILES = ["@magical", "@melee", "@ranged", "@allyNearTarget", ...LIGHT_WHILES];
 /**
  * The WHILE_PREDICATES a rule of `kind` can ever see hold on `domain` (a `testOffer`'s test): what its readers put in the
- * context. Its creature's conditions and gear (`@unarmored`) are always seen. A domain no row offers is not judged.
+ * context. Its creature's conditions and gear (`@unarmored`) and the time of day are always seen. A domain no row offers is not judged.
  */
 export function readableWhiles(kind, domain = "") {
-    const own = ["@unarmored"];
+    const own = ["@unarmored", "@day", "@night"];
     const family = domain.split(".")[0];
     if (["resistance", "immunity", "vulnerability"].includes(kind))
         return [...LIGHT_WHILES, ...own];
@@ -303,6 +307,8 @@ function ruleToRow(rule, abilities) {
         scoreMaximum: number(data.maximum) ?? "",
         affects: data.affects ?? "allies",
         rules: kind === "aura" ? (Array.isArray(data.ruleElements) ? data.ruleElements : []).map((nested) => ruleToRow(nested, abilities)) : [],
+        ...(kind === "attunement" ? { attuneLabel: String(data.label ?? ""), attuneClasses: listText(data.classes), attuneSpecies: listText(data.species),
+            attuneSpellcaster: data.spellcaster === true, attuneAbility: String(data.ability ?? ""), attuneScore: number(data.score) ?? "", attuneRequires: Boolean(data.requires) } : {}),
         while: onlyCondition ? predicate.hasCondition : (named ?? ""),
         whileReadOnly: Boolean(predicate) && !onlyCondition && !named,
         whiles: whilesOf(kind, data),
@@ -339,7 +345,8 @@ const ROW_DATA = {
     allow: ["actions", "lifts"],
     aura: ["radius", "affects", "ruleElements"],
     testOffer: ["tests", "faces", "number", "add", "addAbility", "reroll", "setNatural", "succeed", "pool", "amount", "spend", "reaction", "range",
-        "side", "anyResult"]
+        "side", "anyResult"],
+    attunement: ["label", "classes", "species", "spellcaster", "ability", "score"]
 };
 /**
  * What of a list of RuleElements the rule rows cannot show or edit, as `<Type>` (a type with no row) or
@@ -425,6 +432,7 @@ export function defaultRule(kind, id) {
         case "allow": return rule({ lifts: "transformed", actions: { tagsAny: ["spell"] } });
         case "trigger": return rule(defaultTriggerData(id));
         case "testOffer": return rule({ tests: ["save"], pool: "points", add: 1 });
+        case "attunement": return rule({ label: "a spellcaster", spellcaster: true });
         case "aura": return rule({ radius: 10, affects: "allies", ruleElements: [defaultRule("bonus", `${id}-1`)] });
         default: return { schemaVersion: 1, id, type: "Modifier", data: { domains: ["defense.ac"], value: 1, modifierType: "untyped" } };
     }
@@ -453,7 +461,7 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
         if (fresh.type === "Trigger")
             return { ...fresh, data: defaultTriggerData(id, { label: options.label ?? null,
                     condition: model?.whileReadOnly ? "" : String(model?.while ?? "") }) };
-        if (stored?.predicate)
+        if (stored?.predicate && (row.kind !== "attunement"))
             fresh.predicate = clone(stored.predicate);
         return fresh;
     }
@@ -822,6 +830,24 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 set("spend", undefined);
             break;
         }
+        case "attunement": {
+            // Its words can't be empty: a cleared field keeps them.
+            if (changed("attuneLabel") && String(row.attuneLabel).trim())
+                set("label", String(row.attuneLabel).trim().slice(0, 80));
+            for (const [key, name] of [["attuneClasses", "classes"], ["attuneSpecies", "species"]]) {
+                if (changed(key))
+                    set(name, listOf(row[key]).length ? listOf(row[key]) : undefined);
+            }
+            if (changed("attuneSpellcaster"))
+                set("spellcaster", row.attuneSpellcaster ? true : undefined);
+            if (changed("attuneAbility") || changed("attuneScore")) {
+                const ability = String(row.attuneAbility ?? model.attuneAbility), score = Math.trunc(number(row.attuneScore ?? model.attuneScore) ?? 0);
+                set("ability", ability || undefined);
+                // An ability with no score yet starts at 13, so the pair is never half written.
+                set("score", ability ? (score > 0 ? score : 13) : undefined);
+            }
+            break;
+        }
         case "aura":
             if (changed("radius"))
                 set("radius", Math.max(5, number(row.radius) ?? 10));
@@ -911,7 +937,7 @@ export function removeRule(rules, index, path = []) {
 }
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
-    "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer"]);
+    "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement"]);
 /** The events that tell the damage (`event.data.damage`, `event.data.damageByType`). */
 const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "creature.dropped"]);
 /**
@@ -948,6 +974,8 @@ export function ruleIssues(ruleElements) {
         if (!CONTEXT_FREE.has(type))
             return [];
         const { predicate: _predicate, ...unconditional } = rule;
+        if ((type === "AttunementRequirement") && _predicate)
+            return [{ index, text: "An AttunementRequirement has no predicate: put it in requires." }];
         const result = evaluateRuleElement({ ...unconditional, type: normalizeRuleElementType(rule.type) }, {}, { index });
         if (!result.ok)
             return [{ index, text: result.reason ?? result.failure?.reason ?? "Invalid" }];

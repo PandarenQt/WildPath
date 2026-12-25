@@ -287,6 +287,10 @@
       <select name="wildpath.builder.area.obscures">{{selectOptions b.choices.obscures selected=b.values.area.obscures localize=true}}</select></label>
     <label class="checkbox"><input type="checkbox" name="wildpath.builder.area.difficult" {{checked b.values.area.difficult}}>
       {{localize "WILDPATH.BUILDER.Area.Difficult"}}</label>
+    <label class="checkbox"><input type="checkbox" name="wildpath.builder.area.replaces" {{checked b.values.area.replaces}}>
+      {{localize "WILDPATH.BUILDER.Area.Replaces"}}</label>
+    <label>{{localize "WILDPATH.BUILDER.Area.Beyond"}}
+      <input type="number" name="wildpath.builder.area.beyond" value="{{b.values.area.beyond}}" min="5" step="5"></label>
     <label class="multi">{{localize "WILDPATH.BUILDER.Area.Blocks"}}
       <multi-select name="wildpath.builder.area.blocks">{{selectOptions b.choices.areaBlocks selected=b.values.area.blocks localize=true}}</multi-select></label>
     {{#if b.values.endedByReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
