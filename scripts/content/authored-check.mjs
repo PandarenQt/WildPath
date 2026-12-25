@@ -9,7 +9,7 @@ import {ruleGaps} from "../../module/helpers/rule-builder.mjs";
 import {normalizeRuleElementType} from "../../module/helpers/rule-elements.mjs";
 import {applyEntry, entriesOf, unnamed} from "./authored.mjs";
 import {lintsOf, some} from "./authored-lints.mjs";
-import {DAMAGE_TYPES} from "./dnd5e-to-wildpath.mjs";
+import {DAMAGE_TYPES, slugify} from "./dnd5e-to-wildpath.mjs";
 import {readPack} from "./packs.mjs";
 
 /**
@@ -48,7 +48,7 @@ const ALSO_READ_AT = {
   GrantResistance: "from notFrom tags",
   GrantImmunity: "from notFrom",
   GrantVulnerability: "from notFrom",
-  GrantSense: "add",
+  GrantSense: "add extend",
   GrantLight: "sunlight",
   GrantLanguage: "writtenOnly spokenOnly understood",
   Proficiency: "domains level",
@@ -56,8 +56,8 @@ const ALSO_READ_AT = {
   SummonRules: "rules",
   AvoidOpportunityAttacks: "feet",
   Trigger: "actionId ownTurn actsFor once whileFeature whileStatus asOpportunity around.anchor around.includeAnchor around.includeSelf",
-  Action: "longUse longUse.value longUse.units replacesAttack sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression "
-    + "uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression ends.ownAreas ends.summonedBy ends.control "
+  Action: "longUse longUse.value longUse.units replacesAttack configuration.maxValue sourceDamage sourceDamage.id sourceDamage.expression sourceDamage.damageType damage.missOutcomePolicy healing.appliesTo.range check.dc.valueExpression "
+    + "uses.when uses.with.effects uses.with.damage retarget.eligible targeting.maxSizeAboveSource transform.formRef save.abilities push.from push.half push.self push.random push.impact push.impact.expression push.impact.damageType push.impact.per push.impact.struck push.impact.struck.save push.impact.struck.save.ability push.impact.struck.save.abilities push.impact.struck.save.dc push.impact.struck.save.dc.value push.impact.struck.save.dc.valueExpression ends.ownAreas ends.summonedBy ends.control "
     + "deathSaves deathSaves.on deathSaves.failures deathSaves.failures.add deathSaves.failures.set deathSaves.successes deathSaves.successes.add deathSaves.successes.set "
     + "summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet "
     + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
@@ -96,7 +96,7 @@ const ALSO_TAGS = anyOf([
   "(spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):*",
   // A check's own ability and skill, and a rest's kind.
   either(Object.keys(WILDPATH.SKILLS)), "rest:<word>",
-  "cast", "slot", "heals", "countered", "metamagic", "death-save", "healing:temporary", ABILITY,
+  "cast", "slot", "heals", "countered", "metamagic", "death-save", "healing:temporary", "impact", ABILITY,
   "hit", "critical", "melee", "ranged", "weapon", "unarmed", "thrown", "opportunity"
 ]);
 const ALSO_FACTS = anyOf([
@@ -105,15 +105,15 @@ const ALSO_FACTS = anyOf([
   "actor(System|.system).details.(level|type|subtype|threat)", `actor(System|.system).abilities.${ABILITY}.(value|saveProficient)`, "actor(System|.system).resources.health.(value|max|temp)",
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.
-  "attack.(ownTurn|targetHostile|targetFriendly|targetImmune.<id>|targetPlace.(light|inSunlight|inBrightLight|environment.*))", "immune.<id>", "place.(light|inSunlight|inBrightLight|environment.*)",
+  "attack.(ownTurn|targetHostile|targetFriendly|targetImmune.<id>|targetPlace.(light|inSunlight|inBrightLight|environment.<path>))", "immune.<id>", "place.(light|inSunlight|inBrightLight|environment.<path>)",
   "attack.(firstTurn|movedToward|helpedByAlly|attackerSubtype)", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
   "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|sourceType|sourceSubtype)", "save.fromSource.<id>",
   "check.(initiative|skill|ability|proficient)",
   // A reaction's two creatures.
   "(target|source)Subtype", "targetHealth.(value|max|temp)", "targetEffects.<id>", "targetFrom.{self}.*",
-  "to(Source|Target).{self}.(self|sees|visible|undeceived|controlledBy|hostile|friendly|distance|size|largerBy|movedToward)",
+  "to(Source|Target).{self}.(self|sees|visible|undeceived|controlledBy|hostile|distance|size|largerBy|movedToward)",
   // The event: any, the Action's, a d20 test's, damage's, and an ending's.
-  "event.targets.length", "event.data.(targetCount|castLevel|area|harmsTarget|attacks|attackRollMode)", "event.data.action.activationCost.allOf.<digit>.capability",
+  "event.targets.length", "event.data.(targetCount|castLevel|area|harmsTarget|attacks|attackRollMode)", "event.data.action.(id|activationCost.allOf.<digit>.capability)",
   "event.data.attackResolution.(hits|misses).length", "event.data.attackResults.0.(margin|outcome)", "event.data.attackResults.0.roll.(mode|total|die)",
   "event.data.(test|ability|skill|success|natural|total|margin|concentration|successes|failures|stable|died)",
   "event.data.(|relations.{self}.)damage", "event.data.(|relations.{self}.)health.(from|to|max)", "event.data.(|relations.{self}.)damageByType.<type>",
@@ -125,7 +125,8 @@ const ALSO_FACTS = anyOf([
 /**
  * Everything a list of documents says, by kind: `shape` (each key where it stands: `Aura:radius`, `Action:save.dc.value`),
  * `fact` (paths predicates and expressions read), `tag`, `domain:<rule type>`, `event`, `kind`, `status` (what effects are
- * known by), `asked` (statuses predicates ask for), `pool` (granted), `spent`, `damage`, `ability`.
+ * known by), `asked` (statuses predicates ask for), `pool` (granted), `spent`, `damage`, `ability`,
+ * `identifier` (its documents' own) and `named` (those its rules count or ask for), `either` (paid in one of several costs).
  */
 export function wordsOf(items) {
   const words = {};
@@ -137,7 +138,7 @@ export function wordsOf(items) {
     say("spent", [data.domains ?? data.domain ?? []].flat().map(domain => /^pools\.(.+)\.max$/.exec(domain)?.[1]));
     // A pool's grant is not a use of it.
     if ( type === "GrantResource" ) { say("pool", data.resourceId); delete data.resourceId; }
-    if ( type === "Trigger" ) { say("event", data.event); say("kind", data.kind); say("spent", data.zeroHp?.pool ?? data.zeroHp?.dc?.usesPool); }
+    if ( type === "Trigger" ) { say("event", data.event); say("kind", data.kind); say("named", data.whileFeature); say("spent", data.zeroHp?.pool ?? data.zeroHp?.dc?.usesPool); }
     if ( type === "ResourceCap" ) say("spent", data.resources ?? []);
     if ( ["TestOffer", "DamageAbsorption", "Modifier"].includes(type) ) say("spent", data.pool);
     if ( data.ability ) say("ability", data.ability);
@@ -154,13 +155,14 @@ export function wordsOf(items) {
     say("tag", value.tagsAny ?? [], value.tagsAll ?? [], value.notTagsAny ?? []);
     say("asked", value.hasCondition ?? [], value.missingCondition ?? []);
     say("spent", value.poolEmpty ?? [], value.poolLeft?.pool ?? value.poolLeft ?? [], value.poolBelowMax ?? []);
+    say("named", value.hasFeature, value.itemCount?.items ?? []);
     for ( const key of ["equals", "oneOf", "atMost", "atLeast"] ) if ( value[key] ) fact(value[key].path, value[key].valuesPath);
     for ( const key of ["all", "any", "not"] ) predicate(value[key]);
     predicate(value.related?.predicate);
   };
   // A rider's `{all: true}` is all of the damage.
   const isPredicate = value => isObject(value) && (value.all !== true) && ["all", "any", "not", "tagsAny", "tagsAll", "notTagsAny", "hasCondition", "missingCondition", "equals", "oneOf", "atMost", "atLeast", "poolEmpty", "poolBelowMax",
-    "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "itemCount", "timeOfDay", "related"].some(key => key in value);
+    "poolLeft", "bloodied", "wearing", "hasFeature", "classLevel", "proficientTool", "itemCount", "timeOfDay", "related"].some(key => key in value);
   const expressions = new Set(["constant", "context", "ability-score", "ability-modifier", "proficiency-bonus", "controller-proficiency-bonus", "character-level", "class-level", "item-count", "spellcasting-modifier",
     "resource-current", "resource-max", "add", "subtract", "multiply", "divide", "min", "max", "floor", "ceil", "dice", "table", "related"]);
   const expression = value => {
@@ -169,6 +171,7 @@ export function wordsOf(items) {
     if ( value.type === "context" ) fact(value.path);
     if ( /^ability-/.test(value.type) ) say("ability", value.ability);
     if ( /^resource-/.test(value.type) ) say("spent", value.resource);
+    if ( value.type === "item-count" ) say("named", value.items ?? []);
     Object.values(value).forEach(expression);
   };
   function walk(value, root, path = "") {
@@ -187,6 +190,7 @@ export function wordsOf(items) {
       if ( ["slug", "statuses"].includes(key) && /effects$/.test(path) ) say("status", entry);
       if ( (key === "ability") && !/^options/.test(at) ) say("ability", entry);
       if ( (key === "capability") || (key === "resourceId") ) say("spent", entry);
+      if ( (key === "capability") && (path === "costs.anyOf") ) say("either", entry);
       if ( (key === "status") && (path === "transform") ) say("status", entry);
       if ( OPEN.has(key) && (key !== "options") ) continue;
       const choice = /^configuration(?:\.options)?\.effects$/.test(path);
@@ -202,6 +206,7 @@ export function wordsOf(items) {
     }
   }
   for ( const item of items ) {
+    say("identifier", item.flags?.wildpath?.source?.identifier);
     if ( item.system?.definition ) walk(item.system.definition, "Action");
     (item.system?.ruleElements ?? []).forEach(rule);
   }
@@ -259,8 +264,16 @@ function automationOf(items) {
 const twice = list => new Set(list.filter((entry, index) => list.slice(0, index).some(other => (other.text === entry.text) && (other.owner !== entry.owner)
   && !(other.when && entry.when && (other.when !== entry.when)))).map(({text}) => text));
 
-/** What an entry does to one item: `{errors, checks, sheet, hand, items}`. */
-export function checkEntry(document, source, entry, known) {
+/** Whether two words differ in one place by a letter or two: likely one misspelt. */
+function alike(one, other) {
+  let start = 0, end = 0;
+  while ( (start < one.length) && (one[start] === other[start]) ) start++;
+  while ( (end < Math.min(one.length, other.length) - start) && (one.at(-1 - end) === other.at(-1 - end)) ) end++;
+  return Math.max(one.length, other.length) - start - end <= 2;
+}
+
+/** What an entry does to one item: `{errors, checks, sheet, hand, items}`; `others`: the words (wordsOf) of every item of its items file. */
+export function checkEntry(document, source, entry, known, others={}) {
   const applied = applyEntry(document, source, entry);
   if ( !applied.ok ) return {errors: applied.problems, checks: [], sheet: [], hand: [], items: []};
   const {items} = applied.result, checks = [];
@@ -287,13 +300,18 @@ export function checkEntry(document, source, entry, known) {
   // `@{item}-{{mode}}` is any of its choice's (bindChoice).
   const bound = [...statuses].filter(status => status.includes("{{")).map(status => new RegExp(`^${status.split(/\{\{[^{}]*\}\}/).join(".+")}$`));
   for ( const word of fresh("condition") ) if ( !Object.hasOwn(WILDPATH.CONDITIONS, word) && !["suffocating", "drowning"].includes(word) ) checks.push(`"${word}" is no condition (${Object.keys(WILDPATH.CONDITIONS).join(", ")})`);
-  for ( const word of fresh("asked") ) if ( !statuses.has(word) && !bound.some(status => status.test(word)) ) checks.push(`nothing gives the status "${word}"`);
+  // A custom status may be given by hand or by another item: only one of this item's own name, or nearly another's, is likely a mistake.
+  const own = slugify(document.name);
+  for ( const word of fresh("asked") ) if ( !statuses.has(word) && !bound.some(status => status.test(word)) && (word.startsWith(`${own}-`) || [...statuses].some(status => alike(status, word))) ) checks.push(`nothing gives the status "${word}"`);
+  const identifiers = new Set([known, others, said].flatMap(words => [...(words.identifier ?? [])]));
+  for ( const word of fresh("named") ) if ( !identifiers.has(word) ) checks.push(`no item of this items file or the SRD has the source identifier "${word}": right only if another module's has`);
   for ( const word of fresh("damage") ) if ( !DAMAGE_TYPES.includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no damage type`);
   for ( const word of fresh("ability") ) if ( ![...ABILITIES, "spellcasting"].includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no ability (${ABILITIES.join(", ")})`);
   const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth", "deathSaves"]);
-  for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !/^(?:spell-slot|hit-dice|hit-die\.d\d+)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
+  for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !(said.either?.has(word) && (others.pool?.has(word) || others.identifier?.has(word))) && !/^(?:spell-slot|hit-dice|hit-die\.d\d+)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
   // `withPool` destroys the other Actions of a pool, which it knows by its grant.
   if ( !JSON.stringify(items).includes('"withPool":true') ) for ( const word of said.pool ?? [] ) if ( was.spent?.has(word) && !said.spent?.has(word) ) checks.push(`nothing spends its converted pool "${word}" any more: take it away ({"id", "remove": true})`);
+  if ( (document.system?.attunement === "required") && items.some(item => item.type === "feature") && !items.some(item => item.type === "gear") ) checks.push("it needs attunement and converted to a feature, which nobody attunes to: its rules count without it, and an AttunementRequirement asks nobody: say it in byHand");
   const doubled = twice(automationOf(source.items));
   for ( const text of twice(automationOf(items)) ) if ( !doubled.has(text) ) checks.push(`it has this twice: ${text.slice(0, 200)}`);
 
@@ -310,6 +328,11 @@ export function checkEntry(document, source, entry, known) {
 /** The whole report on a file's entries, `dump` authored-work.mjs's; `errors` counts what would be refused. */
 export function checkEntries(entries, dump, {known, only=null, explain=false, lang={}}={}) {
   const documents = new Map(dump.map(({document, items, notes}) => [document._id, [document, {ok: true, items, notes}]]));
+  const others = wordsOf(dump.flatMap(({items}) => items));
+  // A weapon whose every Action is a spell's is known by its own name once an entry makes its gear (authored.mjs, applyEntry).
+  // The dump does not say that name, so both spellings of an apostrophe count: "bell-s" and "bells".
+  for ( const {document, items} of dump ) if ( (document.type === "weapon") && items.every(item => item.flags?.wildpath?.source?.castBy) )
+    for ( const name of [document.name, document.name.replace(/['\u2019]/g, "")] ) (others.identifier ??= new Set()).add(slugify(name));
   const lines = [], ids = new Set();
   let errors = 0;
   for ( const entry of entries ) {
@@ -324,7 +347,7 @@ export function checkEntries(entries, dump, {known, only=null, explain=false, la
       const [document, source] = documents.get(id) ?? [];
       if ( !document ) { found.errors.push(`no item ${id} in the dump`); continue; }
       if ( entry.textHash !== document.textHash ) found.errors.push(`textHash is not this text's (${document.textHash})`);
-      const result = checkEntry(document, source, entry, known);
+      const result = checkEntry(document, source, entry, known, others);
       for ( const key of Object.keys(found) ) found[key].push(...result[key].map(text => unnamed(text, document.name)));
       shown ??= result.items.length ? result.items : null;
     }
