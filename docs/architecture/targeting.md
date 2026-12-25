@@ -144,6 +144,8 @@ above:
   (`maxSize`, `sourceCondition`, `notHostile`, `eligible`, `notSelf`) nor the other-plane refusal (one on another
   plane, `planeOf`, on another Level or dead is not on the landing at all), and its count is all
   of them (the authority's `refinementPolicy`), with nothing to refine.
+- `eligible` also reads (2026-12-25) `largerBy`, how many sizes larger than its user the creature is (`{atLeast: {path:
+  "largerBy", value: 1}}`: at least one size larger), and `actor.system.abilities.<ability>.value`.
 - `eligible: <predicate>` (2026-11-20, Q75, Q74): each target must pass this predicate (helpers/predicates.mjs) over
   what the Scene says of it: `seesSource` (it sees the Action's source), `seesLitSource` (the same, the source counted
   in its own light: one that lights itself as it acts) and `seenBySource` (the source sees it), all `tokenSees`
@@ -290,6 +292,7 @@ already written changes.
 |---|---|---|
 | `self` (default) | the acting creature | every part, as before (a Trigger's `around.anchor` takes it written too) |
 | `trigger-target` | the first creature the Trigger's event names (an `action.completed` Action's first target, hit or miss) | a Trigger's `around.anchor` |
+| `previous-target` | another of the Action's own targets, linked so to one in its range (a chain) | `targeting.within` |
 | `first-target` | one of the Action's own targets, in its range, that every other target lies near | `targeting.within` |
 
 - **`around.anchor: "trigger-target"`** on an automatic Trigger (rule-elements.md): its Emanation of `around.radius` is

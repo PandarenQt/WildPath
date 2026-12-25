@@ -994,7 +994,14 @@ A formula in what a Trigger does writes it `damage` (`floor(damage / 2)`), store
 several damaged. A path the event does not have stays unreadable, so the Action is refused. On any other event the sheet refuses `damage` (`ruleIssues`). A Trigger nested in
 that Action (on an effect it gives) keeps its own for its own event.
 
-Beside `damage`, on the same three events and per creature in `relations.<token id>` on `damage.applied` (`damageFacts`):
+An `action.completed` Trigger reads them too, after defenses and totalled over its targets (`damage` 0 when it dealt none),
+2026-12-25: a splash, "each creature within 5 feet of the target takes the fire damage the hit dealt", is one Trigger on the
+Item: `event: "action.completed"`, `match: {tagsAny: ["id:<its Action>"]}`, `predicate: {atLeast: {path:
+"event.data.damageByType.fire", value: 1}}`, `around: {radius: 5, anchor: "trigger-target", includeAnchor: false}`, its
+Action's damage `{type: "context", path: "event.data.damageByType.fire"}` (or a `divide` of it; what one part rolled is
+`event.data.dice.parts.<id>.total`).
+
+Beside `damage`, on the same events and per creature in `relations.<token id>` on `damage.applied` (`damageFacts`):
 - `event.data.damageByType.<type>`: the damage of each type, before or after defenses as `damage` is. In an amount a type
   not dealt is 0; in a predicate it is absent, so `atLeast` is false.
 - `event.data.dice`: the natural faces of its damage dice, `{count, total, first, highest, lowest, maximum, same, shows}`:
@@ -1846,6 +1853,15 @@ added 3d6 Sneak Attack. The third was refused.
 active features, gear and effects: its movement in those modes provokes no common Opportunity Attack (Flyby). With no
 modes it provokes none at all, like Disengage (`WildPathActor#getOpportunityAttackAvoidance`). A creature's own
 movement reactions keep their own predicates.
+
+**Free movement (2026-12-25).** "Move up to N feet at once, as part of this Action or reaction" is an effect on the mover
+(`appliesTo: "source"`, or a self-targeted Action) with a Modifier on `movement.free`: the first N feet of one move spend no
+Speed (`movementBudgetForActor`, `movementPaymentFromEvaluation`), beside what is left of it; none at Speed 0. Its
+`endsWhen: "moves"` makes it one move, a shorter one losing the rest, and its player drags the Token, off its turn too (`duration: {value: 1, units: "rounds",
+expiry: "turnStart"}`). N may be a `valueExpression`: half its Speed is a `divide` of `actorSystem.resources.movement.max` by 2. "Without provoking Opportunity Attacks"
+adds `AvoidOpportunityAttacks {feet: N}`: the first N feet of each of its moves provoke nothing (whole steps; `feet` is
+refused beside `movementModes`). Without a `movement.free` beside it, that is a Disengage of N feet; with `endsWhen: {when:
+"moves", feet: N}` for a turn's first N feet. shortcut: a move in several drags is several moves, and the drag label still names those it passes.
 
 Live (two browsers, 14.369): an SRD Owl flew out of the Bandit Captain's reach with no prompt; walking out, the GM was
 offered the Captain's Opportunity Attack.

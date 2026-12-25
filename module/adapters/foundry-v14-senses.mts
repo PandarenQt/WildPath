@@ -16,7 +16,7 @@ import {tokensHostile} from "./foundry-v14-hostility.mjs";
 import {COVER_ORDER, coverBetween, foundrySightCollision, heldCover} from "./foundry-v14-cover.mjs";
 import type {CoverDegree} from "./foundry-v14-cover.mjs";
 import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
-import {footprintDistance} from "../helpers/grid-footprints.mjs";
+import {CREATURE_SIZE_ORDER, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {movementSpeeds} from "../helpers/movement-modes.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
@@ -274,7 +274,8 @@ export function targetFacts(attackerToken: unknown, targetToken: unknown, {attac
  * (`conditions`), its creature data (`actor.system.details`: type, subtype), its stat block's name (`actor.name`: Pipes
  * of the Sewers' "a Swarm of Rats"), who controls it (`actor.system.companion.controllers`: "that isn't under another
  * creature's control" is none, `atMost` its `length` 0), its size (`size`: its Token's, as a push judges
- * it; a redirect's "a Small or Medium ally"), the level a dispellable summon was cast at (`summon.castLevel`, its Token's
+ * it; a redirect's "a Small or Medium ally") and how many sizes larger than its source that is (`largerBy`), its ability
+ * scores (`actor.system.abilities`), the level a dispellable summon was cast at (`summon.castLevel`, its Token's
  * summon flag; null for any other creature: Antimagic Field's "creatures summoned by ongoing spells" is `atLeast` 0),
  * its Speeds (`speeds.fly`, `speeds.swim`: the feet its rules grant each mode, before anything slows it, so a restrained
  * bird still has its Fly Speed; `speeds.walk` its walking Speed as it is now; a mode it has none of is absent),
@@ -291,7 +292,7 @@ export function ineligibleTarget(predicate: unknown, token: EligibleToken | null
   const facts = {conditions: [...(token?.actor?.statuses ?? [])], actor: {name: token?.actor?.name ?? "",
     // Its tools, so `{proficientTool: ...}` reads.
     getProficiencies: (domains: string[]) => (token?.actor as {getProficiencies?(domains: string[]): unknown[]} | null | undefined)?.getProficiencies?.(domains) ?? [],
-    system: {details: token?.actor?.system?.details ?? {}, training: (token?.actor?.system as {training?: unknown} | undefined)?.training ?? {}, companion: {controllers: [...(token?.actor?.system?.companion?.controllers ?? [])]},
+    system: {details: token?.actor?.system?.details ?? {}, abilities: (token?.actor?.system as {abilities?: unknown} | undefined)?.abilities ?? {}, training: (token?.actor?.system as {training?: unknown} | undefined)?.training ?? {}, companion: {controllers: [...(token?.actor?.system?.companion?.controllers ?? [])]},
       // Its Hit Points, so `{bloodied: true}` reads (Preserve Life's Bloodied creatures).
       resources: {health: token?.actor?.system?.resources?.health ?? {}}}},
     // Missing any Hit Points ("a creature that is hurt").
@@ -302,6 +303,11 @@ export function ineligibleTarget(predicate: unknown, token: EligibleToken | null
     get immune() { return conditionImmunityFacts(token?.actor, sourceToken?.actor ?? null); },
     get place() { return placeFacts(token as PlaceToken | null | undefined); },
     summon: {castLevel: token?.flags?.wildpath?.summon?.castLevel ?? null},
+    // How many sizes larger than its source it is.
+    get largerBy() {
+      const rank = (of: unknown) => (CREATURE_SIZE_ORDER as readonly string[]).indexOf((foundryTokenCreatureSize as (token: unknown) => string)(of));
+      return rank(token) - rank(sourceToken);
+    },
     get size() { return (foundryTokenCreatureSize as (token: unknown) => string)(token); },
     get speeds() { return movementSpeeds(Number(token?.actor?.system?.resources?.movement?.max) || 0, token?.actor?.getGrantedMovement?.() ?? []); },
     get seesSource() { return tokenSees(scene, token, sourceToken); },

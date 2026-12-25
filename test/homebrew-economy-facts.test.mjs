@@ -5,6 +5,7 @@ import {actionDefinitionActivationCost, actionDefinitionFromItem, validateAction
 import {resolveActionConfiguration, withReplacedCosts} from "../module/helpers/action-configuration.mjs";
 import {resolveActorResourcePayment, withResourceRestores} from "../module/resolvers/resource-resolver.mjs";
 import {EFFECT_ENDINGS, builderToDefinition, definitionToBuilder} from "../module/helpers/action-builder.mjs";
+import {ruleIssues} from "../module/helpers/rule-builder.mjs";
 import {bindOwn, evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {requiresContext} from "../module/helpers/combat.mjs";
 import {movedToward} from "../module/adapters/foundry-v14-forced-movement.mjs";
@@ -18,6 +19,30 @@ import {endEffectsWithItem} from "../module/resolvers/foundry-multiplayer-runtim
 import {problemsOf} from "../scripts/content/authored.mjs";
 
 const ACTION = {allOf: [{capability: "action", amount: 1}]};
+
+test("a splash: an action.completed Trigger deals what the completed Action's fire damage was", () => {
+  const rule = {schemaVersion: 1, id: "splash", type: "Trigger", data: {event: "action.completed", match: {tagsAny: ["id:action:flask"]},
+    predicate: {atLeast: {path: "event.data.damageByType.fire", value: 1}}, around: {radius: 5, anchor: "trigger-target", includeAnchor: false},
+    action: {schemaVersion: 1, id: "action:splash", label: "Splash", costs: {allOf: []}, damage: [{id: "fire", damageType: "fire",
+      expression: {type: "context", path: "event.data.damageByType.fire"}}]}}};
+  assert.deepEqual(ruleIssues([rule]), []);
+  const flask = {id: "flask", type: "gear", name: "Flask", system: {active: true, ruleElements: [rule]}};
+  const actor = {id: "a", uuid: "Actor.a", items: [flask], effects: [], system: {}};
+  const splash = damageByType => automationTriggers(actor, {type: "action.completed", phase: "information", tags: ["id:action:flask"], targets: [],
+    source: {actorId: "a"}, data: {damage: 9, damageByType}}, {});
+  assert.deepEqual(splash({fire: 6, slashing: 3}).map(entry => entry.definition.damage[0].expression.value), [6], "the fire of it, not the rest");
+  assert.deepEqual(splash({slashing: 3}), [], "no fire dealt (or a miss): no splash");
+});
+
+test("targeting.eligible reads how much larger than its user a creature is, and its ability scores", () => {
+  const token = (size, wits) => ({actor: {statuses: new Set(), system: {traits: {size}, abilities: {wits: {value: wits}}}}, width: 1, height: 1});
+  const user = token("medium", 10);
+  const refused = (predicate, target) => ineligibleTarget(predicate, target, user);
+  const larger = {atLeast: {path: "largerBy", value: 1}};
+  assert.deepEqual(["small", "medium", "large", "huge"].map(size => refused(larger, token(size, 10))), [true, true, false, false]);
+  const dull = {atMost: {path: "actor.system.abilities.wits.value", value: 4}};
+  assert.deepEqual([refused(dull, token("medium", 3)), refused(dull, token("medium", 5))], [false, true]);
+});
 
 /* An Action taken in place of one attack (`replacesAttack`) */
 

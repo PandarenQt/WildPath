@@ -16,10 +16,19 @@ type Data = Record<string, unknown>;
  * `seen`: a landing its source sees. `out` (no `distance`): the creature steps out of the Action's area to the nearest
  * free space beside it (stepOut). `from: "area"`: the way is measured from the centre of the Action's area (or of the
  * lasting area whose trigger runs it), not from its source. `half`: a creature that succeeds on its save moves too, half
- * as far.
+ * as far. `from: "nearest"`: from the part of that area nearest the creature (a wall, a line). `random`: a direction rolled
+ * for each creature, a d8 on squares and a d6 on hexes. `impact`: what stops it short hurts it (PushImpact).
  */
 export interface PushSpec {distance?: number; toward?: boolean; maxSize?: string; on?: string; choose?: "space" | "line"; inRange?: boolean;
-  thrown?: boolean; seen?: boolean; out?: boolean; from?: "area"; half?: boolean; self?: boolean}
+  thrown?: boolean; seen?: boolean; out?: boolean; from?: "area" | "nearest"; half?: boolean; self?: boolean;
+  random?: boolean; impact?: PushImpact}
+
+/**
+ * What a pushed creature takes when a wall or another creature stops it: `expression` of `damageType` for each `per` feet
+ * of the push left (once, without `per`). `struck`: the creature in the way takes it too; with `struck.save`, unless it
+ * succeeds on that save.
+ */
+export interface PushImpact {expression: unknown; damageType: string; per?: number; struck?: true | {save: {ability: string; dc: unknown}}}
 
 /**
  * Whether a creature of `size` (its TokenGridFootprint's size name) is small enough for `maxSize` ("a Large or smaller
@@ -66,9 +75,9 @@ export function rolledTargets(state: Data, definition: {save?: unknown; attack?:
   return completedTargetRefs(state) as Data[];
 }
 
-/** Who an Action pushes (rolledTargets with `push.on`; with `half`, those that saved too); a throw, its one target whatever it rolled (Q42). */
+/** Who an Action pushes (rolledTargets with `push.on`; with `half`, those that saved too); a throw without `on`, its one target whatever it rolled (Q42). */
 export function pushedTargets(state: Data, definition: {save?: unknown; attack?: unknown; push?: PushSpec}) {
-  if ( definition.push?.thrown ) return (completedTargetRefs(state) as Data[]).slice(0, 1);
+  if ( definition.push?.thrown && !definition.push.on ) return (completedTargetRefs(state) as Data[]).slice(0, 1);
   const pushed = rolledTargets(state, definition, definition.push?.on);
   return (definition.push?.half && definition.save) ? [...pushed, ...outcomeTargets(state, definition, "success")] : pushed;
 }

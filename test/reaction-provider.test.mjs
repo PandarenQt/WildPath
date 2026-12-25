@@ -144,6 +144,22 @@ test("Flyby: a creature that avoids Opportunity Attacks while flying provokes no
   assert.equal(createFoundryReactionProvider({resolve: () => null})({scene, token: mover}).reactions, undefined, "like Disengage");
 });
 
+test("AvoidOpportunityAttacks feet: only the first feet of a move provoke nothing", async () => {
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const {evaluateRuleElement, opportunityAttackAvoidanceFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const rule = data => ({schemaVersion: 1, id: "slip", type: "AvoidOpportunityAttacks", data});
+  const avoidance = opportunityAttackAvoidanceFromRuleElements([{ruleElements: [rule({feet: 10})]}]);
+  assert.deepEqual(avoidance, {always: false, movementModes: [], feet: 10});
+  for ( const bad of [{feet: 0}, {feet: "10"}, {feet: 10, movementModes: ["fly"]}] ) assert.equal(evaluateRuleElement(rule(bad)).ok, false);
+  const mover = {...token("mover", 1), actor: {id: "actor-mover", uuid: "Actor.mover", items: [], statuses: new Set(),
+    getOpportunityAttackAvoidance: () => avoidance}};
+  const [trigger] = createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [mover, token("ogre", -1, [])]},
+    token: mover}).reactions.triggers;
+  const leaving = transitionIndex => evaluatePredicate(trigger.predicate, {event: {data: {movementMode: "walk", transitionIndex,
+    relations: {ogre: {leavesReach: true, context: {hostile: true}}}}}}).ok;
+  assert.deepEqual([0, 1, 2].map(leaving), [false, false, true], "the third 5-foot step provokes");
+});
+
 test("2024: being pushed or teleported out of reach provokes no Opportunity Attack", async () => {
   const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
   const mover = {...token("mover", 1), actor: {id: "actor-mover", uuid: "Actor.mover", items: [], statuses: new Set()}};

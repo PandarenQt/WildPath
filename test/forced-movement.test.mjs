@@ -509,3 +509,114 @@ test("push.self moves its user away from, or toward, the nearest creature it wou
   assert.deepEqual([paths({distance: 10, self: true}), paths({distance: 10, self: "yes"}), paths({distance: 10, self: true, half: true}),
     paths({distance: 10, self: true, maxSize: "large"})], [[], ["push.self"], ["push.half"], ["push.maxSize"]]);
 });
+
+/** Runs `push` on `targets` (hit) of a scene, its authority Actions recorded and its dice given (`faces`). */
+async function pushing(world, push, targets, {faces=[], options={}, state={}, apart=false}={}) {
+  for ( const token of world.tokens ) token.actor ??= {uuid: `Actor.${token.id}`, statuses: new Set()};
+  world.id = "scene";
+  const ran = [];
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, wildpath: {requestRoll: async () => (faces.length
+    ? {total: faces.shift(), raw: {foundryRoll: {}}} : null)}};
+  const coordinator = {resolveAuthorityAction: async ({resolved, onComplete}) => {
+    ran.push(resolved);
+    onComplete({state: {status: "completed"}});
+    return {ok: true};
+  }};
+  const previous = globalThis.foundry;
+  globalThis.foundry = {...previous, utils: {...previous?.utils, randomID: () => "roll"}, dice: {...previous?.dice, Roll: {fromData: data => data}}};
+  try {
+    const moved = await createFoundryForcedMovement({game, coordinator, fromUuid: () => world.tokens.get("caster"),
+      resolveAction: async ({intent, ...rest}) => ({ok: true, intent, ...rest})}).afterResolution({options, apart, state: {id: "r", source: {tokenRef: "caster"},
+      actionDefinition: {attack: {type: "melee"}, push}, results: {attackResolution: {hits: targets.map(tokenId => ({target: {tokenId}}))}}, ...state}});
+    return {moved: moved.map(token => token.id), ran};
+  } finally { globalThis.foundry = previous; }
+}
+const slam = {expression: {type: "dice", number: 1, faces: 6}, damageType: "bludgeoning", per: 5};
+const actionOf = resolved => resolved.action.system.definition;
+
+test("push.impact: damage for each 5 feet left as a wall stops it, none when nothing does or at the Scene's edge", async () => {
+  const world = scene([["caster", 1000, 1000], ["orc", 1100, 1000], ["free", 1000, 1100]], {wallX: 1290});
+  const hit = await pushing(world, {distance: 20, impact: slam}, ["orc", "free"]);
+  assert.equal(world.tokens.get("orc").x, 1200);
+  assert.equal(hit.ran.length, 1, "only the one stopped");
+  assert.deepEqual(actionOf(hit.ran[0]).damage.map(row => row.expression), [{type: "dice", number: 3, faces: 6}], "15 of its 20 feet left");
+  const against = scene([["caster", 1100, 1000], ["orc", 1200, 1000]], {wallX: 1290});
+  const still = await pushing(against, {distance: 10, impact: {...slam, expression: {type: "constant", value: 4}}}, ["orc"]);
+  assert.deepEqual([still.moved, actionOf(still.ran[0]).damage[0].expression],
+    [[], {type: "multiply", terms: [{type: "constant", value: 2}, {type: "constant", value: 4}]}], "against the wall already");
+  const edge = scene([["caster", 100, 1000], ["orc", 0, 1000]]);
+  assert.deepEqual((await pushing(edge, {distance: 10, impact: slam}, ["orc"])).ran, []);
+  const {per: _per, ...once} = slam;
+  const flat = scene([["caster", 1000, 1000], ["orc", 1100, 1000]], {wallX: 1290});
+  assert.equal(actionOf((await pushing(flat, {distance: 20, impact: once}, ["orc"])).ran[0]).damage[0].expression.number, 1, "once without per");
+});
+
+test("push.impact.struck: the creature in the way is hurt too, on a failed save when it may save", async () => {
+  const world = () => scene([["caster", 1000, 1000], ["orc", 1100, 1000], ["goblin", 1300, 1000]]);
+  const both = await pushing(world(), {distance: 15, impact: {...slam, struck: true}}, ["orc"]);
+  assert.equal(both.ran.length, 1);
+  assert.deepEqual([actionOf(both.ran[0]).targeting.count, actionOf(both.ran[0]).damage[0].expression.number], [2, 2]);
+  const save = {ability: "agility", dc: {value: 13}};
+  const saved = await pushing(world(), {distance: 15, impact: {...slam, struck: {save}}}, ["orc"]);
+  assert.deepEqual(saved.ran.map(entry => actionOf(entry).save?.ability ?? null), [null, "agility"]);
+  assert.equal((await pushing(world(), {distance: 15, impact: slam}, ["orc"])).ran.length, 1, "the pushed one only");
+});
+
+test("push.impact: a die's bonus counts for each 5 feet too, and its Action carries the Triggers that led to it", async () => {
+  const world = scene([["caster", 1000, 1000], ["orc", 1100, 1000]], {wallX: 1290});
+  const bonus = {type: "context", path: "castLevel"};
+  const plus = {...slam, expression: {...slam.expression, bonus: 2}};
+  const {ran} = await pushing(world, {distance: 20, impact: plus}, ["orc"], {state: {triggerIdentities: ["shove:event:1"]}});
+  assert.deepEqual([actionOf(ran[0]).damage[0].expression.number, actionOf(ran[0]).damage[0].expression.bonus], [3, 6]);
+  // A "when you deal damage" Trigger that pushes never answers the impact its push brings (it would push again, for ever).
+  assert.deepEqual(ran[0].options.triggerIdentities, ["shove:event:1"]);
+  const against = scene([["caster", 1100, 1000], ["orc", 1200, 1000]], {wallX: 1290});
+  const worked = await pushing(against, {distance: 10, impact: {...slam, expression: {...slam.expression, bonus}}}, ["orc"]);
+  assert.deepEqual(actionOf(worked.ran[0]).damage[0].expression.bonus, {type: "multiply", terms: [{type: "constant", value: 2}, bonus]});
+});
+
+test("push.random: each creature its own rolled direction; an unrolled one stays", async () => {
+  const world = scene([["caster", 1000, 1000], ["orc", 1100, 1000], ["goblin", 1500, 1500], ["imp", 2000, 2000]]);
+  const {moved} = await pushing(world, {distance: 10, random: true}, ["orc", "goblin", "imp"], {faces: [1, 6]});
+  // The farthest goes first.
+  assert.deepEqual([moved, ["imp", "goblin", "orc"].map(id => [world.tokens.get(id).x, world.tokens.get(id).y])],
+    [["imp", "goblin"], [[2000, 1800], [1300, 1700], [1100, 1000]]], "up, then down and left");
+});
+
+test("push from nearest: straight away from the closest part of a wall, not from its middle", async () => {
+  const fields = Array.from({length: 11}, (_, x) => ({x: 10, y: x + 5}));
+  const options = {parentArea: {fields}};
+  const world = scene([["caster", 0, 0], ["orc", 600, 1100]]);
+  await pushing(world, {distance: 10, from: "nearest"}, ["orc"], {options});
+  assert.deepEqual([world.tokens.get("orc").x, world.tokens.get("orc").y], [600, 1300]);
+  const wide = scene([["caster", 0, 0], ["ogre", 600, 800, 2]]);
+  await pushing(wide, {distance: 5, from: "nearest"}, ["ogre"], {options});
+  assert.deepEqual([wide.tokens.get("ogre").x, wide.tokens.get("ogre").y], [600, 700], "a Large one faces two fields of it: between them");
+});
+
+test("a throw with on: only who failed is set down, on a free space near its user", async () => {
+  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+  const push = {distance: 10, choose: "space", thrown: true, on: "failure"};
+  const world = scene([["caster", 1000, 1000], ["orc", 1800, 1000], ["ally", 1000, 1100]]);
+  const definition = {save: {ability: "might"}, push};
+  const run = success => pushing(world, push, [], {options: {pushTo: {tokenId: "orc", x: 1100, y: 1000}}, state: {actionDefinition: definition,
+    results: {saveResolution: {results: [{ok: true, success, target: {tokenId: "orc"}}]}}}});
+  assert.deepEqual((await run(true)).moved, []);
+  assert.deepEqual([(await run(false)).moved, world.tokens.get("orc").x], [["orc"], 1100]);
+  const land = point => pushLanding({token: world.tokens.get("orc"), sourceToken: world.tokens.get("caster"), point, push, definition: {}});
+  assert.equal(land({x: 1050, y: 1150}).ok, false, "an occupied space is refused, not shared");
+  assert.equal(land({x: 1150, y: 1150}).ok, true);
+  const valid = extra => validateActionDefinition({schemaVersion: 1, id: "action:x", label: "X", costs: {allOf: []},
+    targeting: {type: "single", count: 1}, save: {ability: "might", dc: {value: 12}}, ...extra});
+  assert.equal(valid({push}).ok, true);
+  const paths = bad => valid({push: bad}).errors?.map(entry => entry.path);
+  assert.deepEqual(paths({distance: 5, random: true, toward: true}), ["push.toward"]);
+  assert.deepEqual(paths({distance: 5, from: "edge"}), ["push.from"]);
+  assert.deepEqual(paths({distance: 5, toward: true, impact: slam}), ["push.impact"]);
+  assert.deepEqual(paths({distance: 5, impact: {damageType: "cold", per: 0, struck: {save: {}}}}),
+    ["push.impact.expression", "push.impact.per", "push.impact.struck"]);
+  assert.equal(valid({push: {distance: 5, impact: {...slam, struck: true}}}).ok, true);
+  const struckBy = dc => paths({distance: 5, impact: {...slam, struck: {save: {ability: "agility", dc}}}}) ?? [];
+  assert.deepEqual([struckBy({value: 13}), struckBy(13), struckBy({})], [[], [], ["push.impact.struck"]]);
+  assert.deepEqual(struckBy({valueExpression: {type: "nope"}}), ["push.impact.struck.save.dc.valueExpression"]);
+});

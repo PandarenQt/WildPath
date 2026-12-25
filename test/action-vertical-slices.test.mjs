@@ -476,6 +476,11 @@ test("targeting.within measures the targets after the first from that first targ
   assert.deepEqual([tooFar.ok, tooFar.code], [false, ACTION_PIPELINE_CODES.TARGET_OUT_OF_RANGE], "15 ft from the first");
   const firstOutOfRange = plan([{i: 7, j: 0}, {i: 8, j: 0}]);
   assert.deepEqual([firstOutOfRange.ok, firstOutOfRange.code], [false, ACTION_PIPELINE_CODES.TARGET_OUT_OF_RANGE], "none in range");
+  // "previous-target": each from one reached before it, so the third may be 20 ft from the first.
+  const linked = {...chain, targeting: {...chain.targeting, within: {anchor: "previous-target", feet: 10}}};
+  assert.equal(plan([{i: 6, j: 0}, {i: 10, j: 0}, {i: 8, j: 0}], linked).ok, true);
+  assert.equal(plan([{i: 6, j: 0}, {i: 10, j: 0}, {i: 8, j: 0}]).ok, false);
+  assert.equal(plan([{i: 6, j: 0}, {i: 11, j: 0}, {i: 8, j: 0}], linked).code, ACTION_PIPELINE_CODES.TARGET_OUT_OF_RANGE, "a link of 15 ft");
   const {within: _within, ...targeting} = chain.targeting;
   assert.equal(plan([{i: 6, j: 0}, {i: 7, j: 0}], {...chain, targeting}).ok, false, "without it, each is measured from its user");
 });

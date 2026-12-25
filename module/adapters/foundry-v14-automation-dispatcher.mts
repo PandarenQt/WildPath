@@ -192,7 +192,7 @@ export function playerOf(game: {users?: {values?(): Iterable<{id: string; active
  */
 export async function runAuthorityAction({coordinator, resolveAction, senderUserId, resolutionId, definition, label,
   actorRef, source, target=null, targets=null, configuration=null, sourceEvent=null, initiatorUserId=null, noCover=false,
-  holdsActor=false, item=null, ownUse=false, limits=false, parentArea=null, coverFrom=null, logger=globalThis.console}: {
+  holdsActor=false, item=null, ownUse=false, limits=false, parentArea=null, coverFrom=null, triggerIdentities=null, logger=globalThis.console}: {
   coordinator: Coordinator; resolveAction: ResolveAction; senderUserId: string; resolutionId: string;
   definition: Data; label: string; actorRef: string; source: Data; target?: Data | null; targets?: Data[] | null;
   configuration?: Data | null; sourceEvent?: Data | null; initiatorUserId?: string | null; logger?: Logger;
@@ -202,6 +202,8 @@ export async function runAuthorityAction({coordinator, resolveAction, senderUser
   coverFrom?: string | null;
   /** The lasting area whose trigger runs it (`{sceneId, regionId}`): what its `push.out`, `fall` and `opens` read. */
   parentArea?: {sceneId: string; regionId: string} | null;
+  /** The Triggers that brought about the Action it follows (its state's), so a `damage.applied` one never answers its damage. */
+  triggerIdentities?: string[] | null;
   /** Part of its creature's own Action (a drawn ray): that creature's next Action waits for it (Q27). */
   holdsActor?: boolean;
   /** The Item it runs for (a used Action Item, a Trigger's owner). When `definition` is that Item's own, the Action is that
@@ -264,7 +266,8 @@ export async function runAuthorityAction({coordinator, resolveAction, senderUser
   }
   // The event it answers (`sourceEvent`): a pick of its target (the pipeline's chosenTarget), a cost or restore worked out
   // from it (costsAtEvent, withResourceRestores).
-  const resolved = sourceEvent ? {...intended, options: {...((intended.options as Data | undefined) ?? intended), sourceEvent}} : intended;
+  const resolved = (sourceEvent || triggerIdentities?.length) ? {...intended, options: {...((intended.options as Data | undefined) ?? intended),
+    ...(sourceEvent ? {sourceEvent} : {}), ...(triggerIdentities?.length ? {triggerIdentities} : {})}} : intended;
   let finish: (state: unknown) => void = () => {};
   const finished = new Promise(resolve => { finish = resolve; });
   // On behalf of the user whose Action it follows (`initiatorUserId`), who answers its choices; else the authority's own.

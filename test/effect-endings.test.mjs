@@ -419,21 +419,24 @@ test("moves: a finished move of at least feet ends its creature's effect, a will
     const game = {...gmGame([rogue]), user: {id: user}, scenes: {get: id => ((id === "s") ? scene : null)}};
     const data = {movementId, movementKind: kind, tokenRef: "token:s.rogue"};
     const at = ([x, y]) => ({anchor: {x, y}, footprint: {topology: "square"}});
+    const ended = [];
     for ( let index = 1; index < route.length; index++ ) {
-      await endEffectsWhenMoved({type: "movement.transition", data: {...data, from: at(route[index - 1]), to: at(route[index])}}, {game});
+      ended.push(...await endEffectsWhenMoved({type: "movement.transition", data: {...data, from: at(route[index - 1]), to: at(route[index])}}, {game}));
+      rogue.effects = rogue.effects.filter(effect => !rogue.deleted.includes(effect.id));
     }
-    const ended = await endEffectsWhenMoved({type, data}, {game});
+    ended.push(...await endEffectsWhenMoved({type, data}, {game}));
     return {ended, deletions: rogue.deletions};
   };
   assert.deepEqual(await run([[0, 0], [1, 0], [2, 0]]), {ended: ["blade", "footwork"],
-    deletions: [{ids: ["blade", "footwork"], options: endedBy("moves")}]}, "a willing 10-foot move, its cause passed on");
+    deletions: [{ids: ["blade"], options: endedBy("moves")}, {ids: ["footwork"], options: endedBy("moves")}]},
+  "a willing 10-foot move, its cause passed on: the one with feet at that step, the other as the move stops");
   assert.deepEqual((await run([[0, 0], [1, 1]])).ended, ["blade", "footwork"], "one diagonal step is 5 feet");
-  assert.deepEqual((await run([[0, 0], [1, 0], [2, 0], [3, 1]], {type: "movement.interrupted"})).ended, ["blade", "footwork", "far"],
+  assert.deepEqual((await run([[0, 0], [1, 0], [2, 0], [3, 1]], {type: "movement.interrupted"})).ended, ["blade", "far", "footwork"],
     "an interrupted move counts what it walked");
   assert.deepEqual((await run([[0, 0], [1, 0], [2, 0]], {kind: "forced"})).ended, ["footwork"], "a push is no willing move");
   assert.deepEqual((await run([[0, 0], [1, 0], [2, 0]], {kind: "teleport"})).ended, ["footwork"], "nor a teleport");
   for ( const [route, options, why] of [[[[0, 0], [1, 0]], {user: "player"}, "only the active GM"],
-    [[[0, 0], [1, 0]], {type: "movement.started"}, "a move only begun"], [[[0, 0]], {}, "no step walked"]] ) {
+    [[[0, 0]], {type: "movement.started"}, "a move only begun"], [[[0, 0]], {}, "no step walked"]] ) {
     assert.deepEqual(await run(route, options), {ended: [], deletions: []}, why);
   }
 
@@ -451,6 +454,35 @@ test("moves: a finished move of at least feet ends its creature's effect, a will
     from: {anchor: {x: 4, y: 0}, footprint: {topology: "square"}}, to: {anchor: {x: 5, y: 0}}}}, {game});
   assert.deepEqual(await endEffectsWhenMoved({type: "movement.completed", data: {...data, movementId: "next"}}, {game}), ["stop"],
     "its next move of 5 feet ends the any-step effect, not the 10-foot snare");
+});
+
+test("moves with feet: summed over the turn, ended inside a long move, once; a new turn starts again", async () => {
+  const {endEffectsWhenMoved} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const make = () => recorded("runner", [{id: "slick", endsWhen: {when: "moves", feet: 10, willing: true}}]);
+  let runner = make();
+  const scene = {grid: {distance: 5}, tokens: {get: () => ({actor: runner})}};
+  const game = {...gmGame([runner]), scenes: {get: () => scene}, combat: {id: "c", started: true, round: 1, turn: 0}};
+  let moves = 0;
+  const move = async (steps, {kind="voluntary"}={}) => {
+    const data = {movementId: `turn-${moves++}`, movementKind: kind, tokenRef: "token:s.runner"};
+    const ended = [];
+    for ( let x = 0; x < steps; x++ ) ended.push(await endEffectsWhenMoved({type: "movement.transition", data: {...data,
+      from: {anchor: {x, y: 0}, footprint: {topology: "square"}}, to: {anchor: {x: x + 1, y: 0}}}}, {game}));
+    return [...ended.map(ids => ids.length), (await endEffectsWhenMoved({type: "movement.completed", data}, {game})).length];
+  };
+  assert.deepEqual(await move(1), [0, 0]);
+  assert.deepEqual(await move(2, {kind: "forced"}), [0, 0, 0], "a push is not its own movement");
+  assert.deepEqual(await move(1), [1, 0], "two 5-foot moves are 10 feet");
+  runner = make();
+  assert.deepEqual((await move(4)).slice(0, 2), [0, 1], "a long move: at its second step");
+  runner = make();
+  await move(1);
+  game.combat.turn = 1;
+  assert.deepEqual(await move(1), [0, 0], "last turn's feet are gone");
+  runner = make();
+  game.combat.started = false;
+  await move(1);
+  assert.deepEqual(await move(1), [0, 0], "outside combat each move is its own");
 });
 
 test("every ending passes its cause to its deletion, one deletion per ending (endedBy)", async () => {

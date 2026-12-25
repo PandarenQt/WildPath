@@ -44,7 +44,7 @@ const RECORDED_EVENTS = ["attack.roll", "save.roll", "save.success", "save.failu
 const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "creature.dropped", "summon.ended", "creature.died", "pool.changed", "test.resolved", "deathSave.resolved", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
 
 /** What only some events tell (`event.data.<fact>`, a creature's own in its `relations`); any other tells nothing there, and its predicate is false. */
-const DAMAGE_EVENTS = ["damage.applied", "damage.taken", "creature.dropped"];
+const DAMAGE_EVENTS = ["damage.applied", "damage.taken", "creature.dropped", "action.completed"];
 const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], round: ["turn.started", "turn.ended"], endedBy: ["effect.ended"],
   total: ["test.resolved", "deathSave.resolved", "check.succeeded"], ...Object.fromEntries(["test", "ability", "skill", "concentration"].map(fact => [fact, ["test.resolved"]])),
   ...Object.fromEntries(["success", "natural", "margin"].map(fact => [fact, ["test.resolved", "deathSave.resolved"]])), ...Object.fromEntries(["successes", "failures", "stable"].map(fact => [fact, ["deathSave.resolved"]])), died: ["deathSave.resolved", "form.dropped"]};

@@ -9551,7 +9551,11 @@ test("actionCompletedEvent: cast, slot and its options' tags; a follow-up of a s
   assert.deepEqual(event.tags, ["spell", "school:enchantment", "metamagic", "metamagic:transmuted", "spell:leveled", "id:action:sleep",
     "cast", "slot"]);
   assert.deepEqual([event.targets, event.data], [[{actorId: "a", tokenId: "t"}], {actionDefinitionId: "action:sleep", castLevel: 2,
-    resolutionId: "resolution:x"}]);
+    resolutionId: "resolution:x", damage: 0, damageByType: {}}]);
+  // What it dealt, after defenses, for a burst that deals a share of it.
+  const dealt = byDamageType => ({type: "durabilityDamage", plan: {ok: true, metadata: {damageResult: {byDamageType, components: []}}}});
+  const hit = actionCompletedEvent({state: {...state(spell), mutationPlans: [dealt({fire: 7, slashing: 4}), {type: "resourcePayment", plan: {}}]}}).data;
+  assert.deepEqual([hit.damage, hit.damageByType], [11, {fire: 7, slashing: 4}]);
   assert.deepEqual(actionCompletedEvent({state: state(spell, {choices: {metamagic: "quickened"}, paid: ["spell-slot.pact"]})}).tags.slice(-3),
     ["id:action:sleep", "cast", "slot"], "a choice's id or value is no tag");
   const flameBladeAttack = {...spell, configuration: [{id: "spell-level", fromCast: true, options: []}]};
@@ -10869,8 +10873,7 @@ test("a throw (push.thrown, Fling, Q42): the creatures on its landing are target
     push: {distance: 60, choose: "space", thrown: true, seen: true}};
   assert.equal(validateActionDefinition(definition).ok, true);
   assert.deepEqual(validateActionDefinition({...definition, push: {distance: 60, thrown: true}}).errors.map(error => error.path), ["push.thrown"]);
-  assert.deepEqual(validateActionDefinition({...definition, push: {...definition.push, on: "failure"}}).errors.map(error => error.path), ["push.on"],
-    "a throw only on a failed save is refused, not ignored");
+  assert.deepEqual(validateActionDefinition({...definition, push: {...definition.push, on: "hit"}}).errors.map(error => error.path), ["push.on"]);
   assert.deepEqual(validateActionDefinition({...definition, targetChoice: {from: "creatures", range: 30}}).errors.map(error => error.path),
     ["push.choose"], "an aimed push on a creature picked after its offer");
   const fixture = syntheticRuntimeFixture(t, definition);

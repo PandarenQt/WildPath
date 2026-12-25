@@ -280,7 +280,7 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       // A walking grant is walking Speed, so it takes the movement maximum's factor too.
       const own = Number(grant.distance) || 0;
       const speed = (own + bonus) * ((mode === "walk") ? this.#maxFactor("movement") : 1);
-      return {...grant, distance: Math.min(Math.max(Math.floor(this.#finalSpeed(mode, speed, own)), 0),
+      return {...grant, distance: Math.min(this.#withDashFeet(Math.max(Math.floor(this.#finalSpeed(mode, speed, own)), 0)),
         this.resourceCaps.movement ?? Infinity)};
     });
     this.speeds = movementSpeeds(this.resources.movement.max, grants);
@@ -389,8 +389,8 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       const max = ((id === "health") && Number.isFinite(formMax)) ? Math.max(formMax, 0)
         : Math.max((computeResourceMax(resource, resource.modifierBonus - later) * scale) + later, 0);
       // Walking Speed (the movement maximum) times its Speed's factors (Haste, Slow), after its bonuses.
-      const final = (id === "movement") ? this.#finalSpeed("walk", max, computeResourceMax(resource, 0)) : max;
-      resource.max = Math.min(Math.floor(final), this.resourceCaps[id] ?? Infinity);
+      const final = (id === "movement") ? this.#withDashFeet(Math.floor(this.#finalSpeed("walk", max, computeResourceMax(resource, 0)))) : Math.floor(max);
+      resource.max = Math.min(final, this.resourceCaps[id] ?? Infinity);
       resource.value = COUNTED_RESOURCES.includes(id) ? remainingFromSpent(resource.max, resource.spent)
         : clampResourceValue(resource.value, resource.max);
     }
@@ -412,6 +412,13 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
     const dashes = this.#namedModifiers(["speed.dash"]).reduce((sum, modifier) => sum + modifierNumber(modifier, 0), 0);
     const floors = this.#namedModifiers(["speed.minimum", `speed.${mode}.minimum`]).map(modifier => modifierNumber(modifier, 0));
     return flooredSpeed(speed * factor, own, floors) * (1 + Math.max(dashes, 0));
+  }
+
+  /** A Speed after its factors, with the feet each Dash this turn adds as they are (`speed.dash.feet`); a Speed of 0 stays. */
+  #withDashFeet(speed) {
+    const total = domain => this.#namedModifiers([domain]).reduce((sum, modifier) => sum + modifierNumber(modifier, 0), 0);
+    const feet = (speed > 0) ? total("speed.dash.feet") : 0;
+    return feet ? Math.max(Math.floor(speed + (feet * Math.max(total("speed.dash"), 0))), 0) : speed;
   }
 
   /** A resource maximum's factor: the product of its `resources.<id>.max.multiplier` Modifiers, 1 with none. */

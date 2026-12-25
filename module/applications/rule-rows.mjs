@@ -12,7 +12,8 @@ export const RULE_ROWS_TEMPLATE = "systems/wildpath/templates/item/rule-rows.hbs
 const DOMAIN_KEYS = {
   attack: "attack", "attack.melee": "attackMelee", "attack.ranged": "attackRanged", "attack.weapon": "attackWeapon",
   "attack.spell": "attackSpell", save: "save", check: "check", initiative: "initiative", "defense.ac": "ac",
-  "resources.health.max": "hp", "resources.movement.max": "speed", reach: "reach", damage: "damage", "damage.melee": "damageMelee",
+  "resources.health.max": "hp", "resources.movement.max": "speed", "movement.free": "freeMovement",
+  "speed.dash.feet": "dashFeet", reach: "reach", damage: "damage", "damage.melee": "damageMelee",
   "damage.ranged": "damageRanged", "damage.weapon": "damageWeapon", "damage.spell": "damageSpell", attacked: "attacked",
   perceived: "perceived", "check.proficient": "checkProficient", "save.death": "saveDeath", "healing.received": "healingReceived",
   "healing.hitDie": "healingHitDie", tool: "tool"

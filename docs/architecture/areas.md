@@ -1512,7 +1512,7 @@ Action and a 2nd-level slot were spent, movement was untouched, and the Captain 
 
 ## Forced Movement (2026-10-15)
 
-An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, choose?, inRange?, thrown?, seen?}` (or `{out: true, maxSize?, on?}`) moves creatures when it completes
+An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, random?, impact?, choose?, inRange?, thrown?, seen?}` (or `{out: true, maxSize?, on?}`) moves creatures when it completes
 (`module/adapters/foundry-v14-forced-movement.mts`). Thunderwave is `{distance: 10}`, and the Merrow's Harpoon is
 `{distance: 15, toward: true, maxSize: "large"}`.
 
@@ -1533,6 +1533,20 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ch
   placements, the one nearest the creature), else of the lasting area whose trigger runs it (`parentArea`), not from its
   source; with `toward` it draws the creature in. A creature right on the centre stays. With no area at all nobody moves and
   the GM is told (`WILDPATH.NOTICE.PushNoArea`). Refused beside `choose` and `out`.
+- **From the nearest part of an area (2026-12-25).** `from: "nearest"` measures from the part of that area nearest the
+  creature (the middle of several as near), so a wall or a line pushes straight off its face. A creature standing in the
+  area itself stays: `out: true` brings those out. Refused as `"area"` is.
+- **A random direction (2026-12-25).** `random: true` rolls a direction for each creature on the GM's client, by the dice
+  policy (`rollAmount`, so typed dice count): a d8 on squares, 1 up and then clockwise, else a d6. Closed unrolled, the
+  creature stays. Refused beside `toward`, `from`, `choose` and `out`.
+- **Stopped short (2026-12-25).** `impact: {expression, damageType, per?, struck?}` hurts a creature that a wall or another
+  creature stops: `expression` once for each `per` feet of its push left (`per: 5`), or once in all without `per`. The
+  Scene's edge and a lasting area's bars are nothing to run into. `struck: true` deals it to the creature in the way too, on
+  the same roll; `struck: {save: {ability, dc}}` only on its failed save, an Action of its own. They are authority Actions
+  (`runAuthorityAction`) of the pushing creature, tagged `impact`, run once everyone it pushed has moved; a `damage.applied`
+  Trigger whose push brought one never answers it. They know no cast level or choice of the Action that pushed. Refused beside
+  `toward`, `choose` and `out`. A homebrew hammer is `{distance: 20, impact: {expression: {type: "dice", number: 1, faces:
+  6}, damageType: "bludgeoning", per: 5, struck: true}}`.
 - **Its own user (2026-12-25).** `self: true` moves the Action's user instead of the creatures it would push: straight away
   from the nearest of them, or toward it with `toward`, stopping as any push does (toward: beside it). It moves only once
   one would be pushed (a hit, a failed save, or `on: "success"`), as forced movement: no Speed spent, no Opportunity
@@ -1577,14 +1591,16 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ch
   "grappled"` and `targeting.maxSize: "large"`.
   - `pushLanding` measures `distance` from its source's space (footprint distance, as an Action's range:
     `foundryPointInRange`), not from the creature, and nothing on the way refuses it; off the Scene, out of range or on
-    its source is refused. `push.on` is refused beside it (it moves whatever its roll). `seen: true` also needs no sight-blocking
+    its source is refused. With `push.on` (2026-12-25) only a creature whose save had that outcome is set down ("on a failed
+    save it appears in a space you choose within 10 feet of you": `{distance: 10, choose: "space", thrown: true, on:
+    "failure"}`); the landing, picked before the save, must then be free, as who is there is no target. `seen: true` also needs no sight-blocking
     wall between the source's centre and the landing's (`WILDPATH.PUSH.NotSeen`). shortcut: walls only, not darkness,
     invisibility or each field the creature covers; upgrade with `tokenSees`.
   - A landing with living creatures on the ground of its Level and plane (`occupants`; one in the air above, on another
     Level, dead or on the other plane is not there, Q106 (d) default) puts the thrown creature in the nearest free space
     beside it (`spaceBeside`, Q106 (a) default) that the throw also reaches (within `distance`, seen with `seen`, no wall
     from the landing), refused when none is; those creatures become its targets too ([targeting.md](targeting.md)).
-  - It moves whatever its roll (`pushedTargets`: its one target), as forced movement in one Blink waypoint (no walk,
+  - Without `on` it moves whatever its roll (`pushedTargets`: its one target), as forced movement in one Blink waypoint (no walk,
     no Opportunity Attack) onto its Level's floor ("not in the air"), so only an area at its landing sees it arrive
     (Q106 (c) default). No before-push window opens for it (Dwarven Plate works along the ground).
   - shortcut: the thrower's Grappled and the Restrained "until the grapple ends" stay on the thrown creature (Q106 (b)'s
