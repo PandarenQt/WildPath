@@ -1,6 +1,6 @@
 # WildPath — Current Project State
 
-## Current state (verified 2026-12-23)
+## Current state (verified 2026-12-25)
 
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
@@ -51,6 +51,21 @@
 - A weapon's lasting benefit was lost for every source, the SRD too; it is now gear (`content-packs.md`). This machine has
   dnd5e 5.3.0: do **not** regenerate the SRD packs here, they come from 6.0.2.
 - Tests (2026-12-24, last run): 3,448 tests, 3,446 passed, 2 skipped, 0 failed; `npm run typecheck` clean.
+- Item effects as homebrew building blocks (2026-12-24 and -25, the owner's request: abstract, never code for one named
+  item). Everything a book item needs is data a GM can also write in the item sheet (`homebrew-content-builder.md`):
+  - Rounds one and two: Triggers, bonuses, test offers, damage rerolls, long uses and `creature.dropped` can be made with
+    the forms, and `scripts/content/item-text.mjs` reads the regular wordings of item texts into them. Checked live: a
+    Trigger built with the form fired in combat, `creature.dropped` fired once per kill, a light toggles, and all 6,496
+    documents of the four books load with none invalid. Test offers, damage rerolls and long uses have only unit tests.
+  - Reading text by pattern stopped paying off (1,454 to 1,406 Actions by hand), so what is left is **authored**: agents
+    write each item's rules as data in `<Data>/wildpath-authored/<source module id>/`, outside the repo, and the converter
+    lays them over the item (`content-packs.md`, "Authored rules"; `authored-work.mjs`, `authored-check.mjs`).
+  - The pilot (180 texts) showed shapes the engine took and ignored. It now reads them or says that they can't count, and
+    knows damage dealt, causes of damage, proficiency from items, and pushes from an area's centre (`rule-elements.md`).
+  - The full run over the other 1,631 texts started 2026-12-25. Until it is installed the four books have only the
+    results of round two.
+- Tests (2026-12-25): 3,632 tests, 3,630 passed, 2 skipped, 0 failed; `npm run typecheck` clean. Totals noted on
+  2026-12-24 and in that day's commits may be higher: that split of the suite could run 262 tests twice.
 - Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
   merge and release are the owner's to start.
 
