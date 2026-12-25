@@ -255,14 +255,14 @@ predicate: `costs.anyOf` lists the ways, each a list of `{capability, amount}` (
 calendar (`game.time.components.hour`, or a context's `worldHour`): day is 6 to 18, night 18 to 6, dawn 6 to 7, dusk 18 to
 19, and `{from, to}` whole hours from 0 to 24, `to` left out, wrapping past midnight when `from` is later. An unknown time
 fails; a bad shape is invalid. It works in `requires`, a rule's predicate and a Trigger's. When the hour changes, each client
-prepares the creatures whose rules or Actions read it again, with their Tokens' light and vision (`refreshTimeOfDay`), so an AC at night is right without a write. Nothing
+prepares the creatures whose rules or Actions read it again, then the summons of those (their `SummonRules`), with their Tokens' light and vision (`refreshTimeOfDay`), so an AC at night is right without a write. Nothing
 is raised at dawn or dusk: a pool "regained at dusk" is `recovery: "longRest"`, as one regained at dawn is. shortcut: a
 24-hour day.
 
 **A set's pieces (2026-12-25).** `{itemCount: {items: ["<identifier>", ...], attuned?: true, atLeast?, atMost?}}` counts how
 many different Items of the list (by source identifier, as `hasFeature`) its creature has active, or with `attuned` is
 attuned to, equipped or not; at least 1 when unsaid. The value `{type: "item-count", items, attuned?}` is the number itself
-(+1 for each piece); in an Action it is worked out as the Action is read (`withItemCounts`), and in the rules an Action
+(+1 for each piece); in an Action it is worked out as the Action is read (`withItemCounts`; a Trigger's own Action counts the creature that runs it), and in the rules an Action
 gives it counts their bearer's. Pieces share one pool when each carries the same `GrantResource`, with the same rule `id` and
 `resourceId`: it is granted once while any of them counts. Another rule id on the same pool adds to its maximum.
 
@@ -867,7 +867,8 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
 - `deathSave.resolved` (2026-12-25) is raised on a dying creature once the death save its turn start rolls
   has counted. `event.data` is `{success, natural, total, margin, successes, failures, stable, died}`, the last four
   as the save left them, so a natural 20 reads 0 and 0. The dying adapter raises it once, with a digital or a physical die
-  alike. It cannot change the save. The Trigger row offers a failed and a made one. Example, "when you fail a death save,
+  alike. A save a test offer made succeed is a success; one a rule decided without a roll counts as one success or failure,
+  its `natural`, `total` and `margin` null. It cannot change the save. The Trigger row offers a failed and a made one. Example, "when you fail a death save,
   clear your failures": `{event: "deathSave.resolved", predicate: {equals: {path: "event.data.success", value: false}},
   action: {targeting: {type: "self"}, range: {type: "self"}, deathSaves: {failures: {set: 0}}}}`. Not raised for a failure
   that damage or an Action's `deathSaves` gives. Only the creature's own Triggers hear it (`around.on: "others"` reads turns only); such a Trigger may act on those `around` it.

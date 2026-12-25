@@ -287,7 +287,7 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
             if (answers && (!carrying?.ok || !usable(named)))
                 return [];
             return actionItems.flatMap(actionItem => {
-                const definition = actionItem ? definitionFor(actionItem) : null;
+                const definition = actionItem ? definitionFor(actionItem, { actor }) : null;
                 if (!definition?.ok || !definition.definition)
                     return [];
                 // A target count its creature's level decides is read as it is now (Eldritch Blast: one beam below 5th level).

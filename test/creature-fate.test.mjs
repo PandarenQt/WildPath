@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {validateActionDefinition, actionDefinitionFromItem, normalizeActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {EFFECT_ENDINGS, builderGaps, definitionToBuilder} from "../module/helpers/action-builder.mjs";
 import {commonAction} from "../module/helpers/common-actions.mjs";
@@ -111,6 +112,39 @@ test("deathSaves adds, sets and clears on each dying target, by save and check",
   assert.deepEqual(errorsOf(action({deathSaves: {failures: {set: 0}, successes: {add: 1}}})), []);
   for ( const bad of [{}, true, {failures: 1}, {failures: {add: 0}}, {failures: {set: 4}}, {failures: {add: 1, set: 1}}, {fails: {add: 1}}] ) assert.deepEqual(errorsOf(action({deathSaves: bad})), ["deathSaves"], JSON.stringify(bad));
   assert.deepEqual(errorsOf(action({deathSaves: {failures: {add: 1}, on: "failure"}})), ["deathSaves.on"], "no save to fail");
+});
+
+test("a reaction's deathSaves count on its state alone, by the active GM only", async () => {
+  const [ally, before] = [hero({id: "ally", saves: {successes: 1, failures: 2}}), globalThis.fromUuid];
+  const state = {actionDefinition: {deathSaves: {failures: {set: 0}}}, targets: [{actorRef: "Actor.ally", tokenId: "ally"}], mutationPlans: [], results: {}};
+  globalThis.fromUuid = async uuid => (uuid === "Actor.ally") ? ally : null;
+  try {
+    assert.deepEqual(await dyingFor({}, "player").dying.changeDeathSaves({state}), []);
+    assert.equal(ally.system.deathSaves.failures, 2);
+    assert.deepEqual(await dyingFor({}).dying.changeDeathSaves({state}), []);
+    assert.deepEqual(ally.system.deathSaves, {successes: 1, failures: 0});
+    state.actionDefinition.deathSaves = {failures: {add: 3}};
+    assert.deepEqual(await dyingFor({}).dying.changeDeathSaves({state}), ["Actor.ally"]);
+  } finally { globalThis.fromUuid = before; }
+  // afterChildCompleted has no harness of its own; what it calls is read from its source.
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")),
+    /settleDeaths\(await dying\.changeDeathSaves\(\{state\}\)\)/u);
+});
+
+test("a death save made to succeed, or decided without its roll, counts as decided", async () => {
+  const run = async result => {
+    const actor = hero({saves: {successes: 0, failures: 1}});
+    const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []}, rollHours: async () => 1,
+      coordinator: {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed", results: {saveResolution: {results: [result]}}}}); return {ok: true}; }},
+      resolveAction: async () => ({ok: true, options: {}})});
+    const [[, , data] = []] = (await listening(() => dying.onTurnStart({combatant: {actor}}))).filter(([type]) => type === "deathSave.resolved");
+    return [Object.values(actor.system.deathSaves).join(), data?.success, data?.natural, data?.total, data?.margin];
+  };
+  assert.deepEqual(await run({ok: true, success: true, succeededInstead: true, roll: {die: 1, total: 1}}), ["1,1", true, 1, 1, -9]);
+  assert.deepEqual(await run({ok: true, success: true, automatic: true, roll: null}), ["1,1", true, null, null, null]);
+  assert.deepEqual(await run({ok: true, success: false, automatic: true, roll: null}), ["0,2", false, null, null, null]);
+  assert.deepEqual(await run({ok: false, success: false, roll: null}), ["0,1", undefined, undefined, undefined, undefined], "no roll at all");
 });
 
 test("deathSaves counts after its Action's own damage, once a creature however often it was hit, and never on the dead", async () => {

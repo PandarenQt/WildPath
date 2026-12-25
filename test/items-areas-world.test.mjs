@@ -8,6 +8,7 @@ import {actionDefinitionFromAction, validateActionDefinition} from "../module/he
 import {ruleGaps, rowsToRules, rulesToRows} from "../module/helpers/rule-builder.mjs";
 import {builderGaps, builderToDefinition, definitionToBuilder} from "../module/helpers/action-builder.mjs";
 import {endEffectsOnTargets, refreshTimeOfDay} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {createActionResolutionState} from "../module/resolvers/action-pipeline-resolver.mjs";
 
 const need = data => ({schemaVersion: 1, id: "need", type: "AttunementRequirement", data});
 const item = (...rules) => ({type: "gear", system: {attunement: "required", ruleElements: rules}});
@@ -87,6 +88,26 @@ test("a new hour prepares again only creatures whose rules read the time, and an
     .map(entry => entry.id), ["ape"]);
   assert.deepEqual(told, ["a"]);
   assert.deepEqual(reset, ["owl", "owl"], "a whole day on, the same hour: worked out again to be sure");
+});
+
+test("a summons whose summoner's SummonRules read the time of day is prepared again after its summoner", () => {
+  const order = [], creature = (id, ruleElements=[]) => ({id, uuid: `Actor.${id}`, documentName: "Actor", items: [{system: {ruleElements}}], effects: [], reset: () => order.push(id), render() {}});
+  const [witch, bat, rat] = [creature("witch", [{type: "SummonRules", data: {rules: [{predicate: {timeOfDay: "night"}}]}}]), creature("bat"), creature("rat")];
+  const token = (actor, casterUuid) => ({actor, flags: {wildpath: casterUuid ? {summon: {casterUuid}} : {}}, _onRelatedUpdate: () => order.push(`token:${actor.id}`)});
+  const before = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = uuid => (uuid === witch.uuid) ? witch : null;
+  try {
+    refreshTimeOfDay({dt: 86400, game: {actors: [], scenes: [{tokens: [token(bat, witch.uuid), token(rat), token(witch)]}], time: {}}});
+  } finally { globalThis.fromUuidSync = before; }
+  assert.deepEqual(order, ["witch", "bat", "token:bat", "token:witch"]);
+});
+
+test("a Trigger's own Action, no Item's, counts the pieces of the creature that runs it", () => {
+  const definition = {schemaVersion: 1, id: "action:flare", label: "Flare", costs: {allOf: []}, targeting: {type: "self"},
+    healing: [{id: "h", expression: {type: "item-count", items: ["ember-ring"]}}]};
+  const actor = {id: "a", uuid: "Actor.a", system: {}, items: [piece("ember-ring")]};
+  const state = createActionResolutionState({actor, actorSystem: {}, action: {id: "action:flare", type: "action", name: "Flare", system: {definition}}});
+  assert.deepEqual(state.actionDefinition.healing[0].expression, {type: "constant", value: 1});
 });
 
 test("a set counts its different pieces, worn or only attuned", () => {

@@ -62,7 +62,7 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   "success"`: that made it), those its attack hit, else all its targets; a failed check withholds it. A third failure
   kills and a third success makes stable, as a rolled one does; `{successes: {set: 3}}` stabilizes. A creature above 0 is left
   alone. `changeDeathSaves` applies it when the Action completes, after its damage (so a hit that drops a creature may add a
-  failure too), once a creature however often it was hit. `ResourceCap` 0 on `deathSaves` skips the save at the
+  failure too), once a creature however often it was hit; a reaction's as the reaction completes (`afterChildCompleted`). `ResourceCap` 0 on `deathSaves` skips the save at the
   start of a turn, while damage at 0 still gives failures. A Trigger answers a save by `deathSave.resolved`
   (rule-elements.md). Before this date the Item's data model had no field for `killsAtZero`, `stableAtZero` and
   `grantItems`, so Foundry pruned them from stored Items; it has now, and no stored value changes.

@@ -290,6 +290,8 @@ export function ineligibleTarget(predicate: unknown, token: EligibleToken | null
   if ( !predicate ) return false;
   const scene = token?.parent ?? sourceToken?.parent;
   const facts = {conditions: [...(token?.actor?.statuses ?? [])], actor: {name: token?.actor?.name ?? "",
+    // Its Items, so `wearing`, `itemCount` and `hasFeature` read; none without an Actor.
+    items: token?.actor?.items ?? [],
     // Its tools, so `{proficientTool: ...}` reads.
     getProficiencies: (domains: string[]) => (token?.actor as {getProficiencies?(domains: string[]): unknown[]} | null | undefined)?.getProficiencies?.(domains) ?? [],
     system: {details: token?.actor?.system?.details ?? {}, abilities: (token?.actor?.system as {abilities?: unknown} | undefined)?.abilities ?? {}, training: (token?.actor?.system as {training?: unknown} | undefined)?.training ?? {}, companion: {controllers: [...(token?.actor?.system?.companion?.controllers ?? [])]},
@@ -315,7 +317,7 @@ export function ineligibleTarget(predicate: unknown, token: EligibleToken | null
     get seenBySource() { return tokenSees(scene, sourceToken, token); }};
   return !(evaluatePredicate as (predicate: unknown, context: unknown) => {ok: boolean})(predicate, facts).ok;
 }
-interface EligibleToken {id: string; parent?: unknown; flags?: {wildpath?: {summon?: {castLevel?: number}}}; actor?: {name?: string; statuses?: Iterable<string>; getGrantedMovement?(): {mode?: string; distance?: number}[]; system?: {details?: unknown;
+interface EligibleToken {id: string; parent?: unknown; flags?: {wildpath?: {summon?: {castLevel?: number}}}; actor?: {name?: string; items?: Iterable<unknown>; statuses?: Iterable<string>; getGrantedMovement?(): {mode?: string; distance?: number}[]; system?: {details?: unknown;
   companion?: {controllers?: readonly string[]}; resources?: {health?: unknown; movement?: {max?: number}}}} | null}
 
 /** A key that changes when its creature's senses do (its Token's vision is then prepared again). */

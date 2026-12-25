@@ -493,7 +493,7 @@ export function actionDefinitionFromItem(item, options={}) {
   const stored = withCarrier(system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null, item);
   const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor), actor);
   const raw = withItemCounts(withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
-    withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item), item), actor);
+    withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item), item), actor ?? options.actor ?? null);
   const migrated = !hasAuthoredDefinition(raw);
   const source = sourceFromItem(item);
   const legacyActivationCost = options.legacyActivationCost
@@ -766,7 +766,8 @@ function withAreaSize(raw, actor) {
 /**
  * Each `item-count` value of the Action as the number its creature has now, worked out whenever the Action is read: the
  * pipeline reads a snapshot of its creature's data, which holds no Items. Rules it gives (`ruleElements`) and a related
- * creature's values keep theirs, counted on the creature that has them.
+ * creature's values keep theirs, counted on the creature that has them. An Action that is no Item's (a Trigger's own) has
+ * its caller's `options.actor`, the creature that runs it.
  */
 function withItemCounts(raw, actor) {
   if ( !actor || !raw || !JSON.stringify(raw).includes('"item-count"') ) return raw;

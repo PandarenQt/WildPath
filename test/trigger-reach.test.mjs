@@ -128,6 +128,16 @@ test("a reaction's cost read from its own pool is offered while that pool pays i
   assert.deepEqual([offered(3), offered(0)], [1, 0]);
 });
 
+test("a reaction's own Action on a Trigger counts the pieces its creature wears", () => {
+  const parry = {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}"}, action: {id: "action:parry", label: "Parry", costs: {allOf: []},
+    targeting: {type: "self"}, healing: [{id: "h", expression: {type: "item-count", items: ["ember-ring"]}}]}};
+  const ring = {id: "ring", type: "gear", name: "Ring", system: {active: true}, flags: {wildpath: {source: {identifier: "ember-ring"}}}};
+  const place = scene([["attacker", 1], ["keeper", 2, {items: [ring, charm({schemaVersion: 1, id: "rule", type: "Trigger", data: parry})]}]]);
+  const {reactions} = createFoundryReactionProvider({resolve: () => null})({scene: place, token: place.tokens.get("attacker")});
+  const [found] = reactions.triggers.filter(entry => entry.reaction.actionId === "action:parry");
+  assert.deepEqual((found.action ?? found.reaction.action).healing[0].expression, {type: "constant", value: 1});
+});
+
 test("every number of an event is written into an amount: Hit Points, a list's length, the answering creature's own; a missing one is not", () => {
   const amount = path => ({id: "a", healing: [{expression: {type: "context", path}}]});
   const event = {source: {tokenId: "foe"}, data: {health: {from: 20, to: 8, max: 30}, attackResults: [{margin: 4}], relations: {

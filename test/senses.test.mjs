@@ -122,6 +122,15 @@ test("targeting.eligible reads a creature's Speeds as its rules grant them, a re
   assert.equal(ineligibleTarget(has("fly"), {id: "o"}, null), true, "a Token without an Actor has none");
 });
 
+test("targeting.eligible reads what a creature wears and carries", async () => {
+  const {ineligibleTarget} = await import("../module/adapters/foundry-v14-senses.mjs");
+  const carrying = (...items) => ({id: "t", actor: {statuses: new Set(), items, system: {}}});
+  const ring = {type: "gear", system: {active: true}, flags: {wildpath: {source: {identifier: "ember-ring"}}}};
+  const worn = {itemCount: {items: ["ember-ring"], atLeast: 1}};
+  assert.deepEqual([ineligibleTarget(worn, carrying(ring), null), ineligibleTarget(worn, carrying(), null)], [false, true]);
+  assert.deepEqual([ineligibleTarget({wearing: {metal: true}}, carrying(), null), ineligibleTarget({wearing: {metal: true}}, {id: "o"}, null)], [true, true]);
+});
+
 test("GrantSense extend gives a sense, or lengthens the one its creature has; two both count; beside `add` it is refused", async () => {
   const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
   const extend = {sense: "darkvision", range: 60, extend: true};

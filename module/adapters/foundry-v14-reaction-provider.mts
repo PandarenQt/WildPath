@@ -97,7 +97,7 @@ const OPPORTUNITY_PREDICATE = {all: [
   {equals: {path: "event.data.relations.{self}.context.hostile", value: true}},
   {not: {oneOf: {path: "event.data.movementKind", values: ["forced", "teleport"]}}}
 ]};
-const definitionFor = actionDefinitionFromAction as (item: ItemLike) => {ok: boolean; definition?: Data | null};
+const definitionFor = actionDefinitionFromAction as (item: ItemLike, options?: {actor: ActorLike}) => {ok: boolean; definition?: Data | null};
 
 /**
  * Production reaction services, derived from the world: every other Token on the acting Token's Scene whose
@@ -339,7 +339,7 @@ function tokenReactions(token: TokenLike, {avoided = {}, scene}: {avoided?: Avoi
       // Not while the answering Action's own Item could not be used (inactive, its gear unequipped).
       if ( answers && (!carrying?.ok || !usable(named!)) ) return [];
       return actionItems.flatMap(actionItem => {
-        const definition = actionItem ? definitionFor(actionItem) : null;
+        const definition = actionItem ? definitionFor(actionItem, {actor}) : null;
         if ( !definition?.ok || !definition.definition ) return [];
         // A target count its creature's level decides is read as it is now (Eldritch Blast: one beam below 5th level).
         const targeting = definition.definition.targeting as Data | undefined;

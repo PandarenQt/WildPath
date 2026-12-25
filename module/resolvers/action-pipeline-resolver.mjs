@@ -201,7 +201,7 @@ export function createActionResolutionState({
   metadata={}
 }={}) {
   const sourceActorSystem = actorSystem ?? actor?.system ?? null;
-  const definitionResult = action ? actionDefinitionFromAction(action, {actorSystem: sourceActorSystem}) : null;
+  const definitionResult = action ? actionDefinitionFromAction(action, {actor, actorSystem: sourceActorSystem}) : null;
   const actionDefinition = definitionResult?.definition ?? null;
   const actionForState = actionFromDefinition(actionDefinition, action);
   const actionSource = source ?? actorSource(actor);

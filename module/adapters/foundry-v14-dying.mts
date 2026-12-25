@@ -619,17 +619,18 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   /**
    * An Action's `deathSaves` (`{failures?, successes?, on?}`) on each creature at 0 Hit Points that makes death saves: with
    * a save, those that failed it (`on: "success"`: that made it), with an attack those it hit, however often, else its targets; a
-   * failed check withholds it. The uuids of those it killed.
+   * failed check withholds it. The uuids of those it killed. A reaction's comes with its state alone (afterChildCompleted).
    */
   async function changeDeathSaves({options, state}: {options?: {targetActors?: unknown} | undefined; state?: Data | undefined}) {
     const definition = state?.actionDefinition as {deathSaves?: Parameters<typeof changedDeathSaves>[0] & {on?: string}} | undefined;
     const results = state?.results as {checkResolution?: {success?: boolean}} | undefined;
-    if ( !state || !definition?.deathSaves || (results?.checkResolution?.success === false) ) return [];
+    if ( !isActiveGM() || !state || !definition?.deathSaves || (results?.checkResolution?.success === false) ) return [];
     const killed: string[] = [];
     const reached = new Set<string>();
     for ( const target of (rolledTargets as (...args: unknown[]) => unknown[])(state, definition, definition.deathSaves.on) as Data[] ) {
-      const actor = lookupActor(options?.targetActors, mutationTargetIdentity(target), target,
-        {selectValue: value => (value as {actor?: DyingActor} | null)?.actor ?? value}) as DyingActor | null;
+      const ref = mutationTargetIdentity(target) as Data;
+      const actor = (lookupActor(options?.targetActors, ref, target, {selectValue: value => (value as {actor?: DyingActor} | null)?.actor ?? value})
+        ?? (ref.actorRef ? await fromUuid(String(ref.actorRef)) : null)) as DyingActor | null;
       if ( !actor || reached.has(actor.uuid) || !savesForDeath(actor) || ((Number(actor.system.resources?.health?.value) || 0) > 0) ) continue;
       reached.add(actor.uuid);
       if ( await apply(actor, changedDeathSaves(definition.deathSaves, deathSavesOf(actor))) ) killed.push(actor.uuid);
@@ -692,17 +693,23 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       source: token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {}, target: self,
       definition: {schemaVersion: 1, id: "action:death-saving-throw", label, costs: {allOf: []}, tags: ["death-save"],
         save: {ability: "death", dc: {value: DEATH_SAVE_DC}}}}) as Data | null;
-    const roll = (((state?.results as Data | undefined)?.saveResolution as {results?: Array<{roll?: {die?: number; natural?: number;
-      total?: number; naturalMinimum?: number}}>} | undefined)?.results?.[0]?.roll) ?? null;
-    if ( !roll || !Number.isFinite(Number(roll.total)) ) return null;
+    const result = ((state?.results as Data | undefined)?.saveResolution as {results?: Array<{success?: boolean; automatic?: boolean;
+      succeededInstead?: boolean; roll?: {die?: number; natural?: number; total?: number; naturalMinimum?: number} | null}>} | undefined)?.results?.[0];
+    const roll = Number.isFinite(Number(result?.roll?.total ?? NaN)) ? result!.roll! : null;
+    // Made to succeed (a test offer) or decided without a roll (a rule's automatic outcome): one plain success or failure.
+    const decided = Boolean(result?.succeededInstead || result?.automatic);
+    if ( !roll && !decided ) return null;
     // Its d20 as it counts (Trance of Order: a floored natural 1 is no double failure).
-    const natural = Math.max(Number(roll.die ?? roll.natural), Number(roll.naturalMinimum) || 0);
-    const consequence = deathSaveResult({natural, total: Number(roll.total), deathSaves: deathSavesOf(actor)});
+    const natural = roll ? Math.max(Number(roll.die ?? roll.natural), Number(roll.naturalMinimum) || 0) : null;
+    const total = roll ? Number(roll.total) : null;
+    const success = decided ? result!.success === true : (natural === 20) || ((natural !== 1) && (total! >= DEATH_SAVE_DC));
+    const consequence = deathSaveResult({...(decided ? {natural: 0, total: success ? DEATH_SAVE_DC : 0} : {natural: natural!, total: total!}),
+      deathSaves: deathSavesOf(actor)});
     await apply(actor, consequence);
     // Its own Triggers on the save, once its outcome counts: what it rolled, and where that leaves it.
     const {successes, failures} = deathSavesOf(actor);
-    await raise("deathSave.resolved", actor, {success: (natural === 20) || ((natural !== 1) && (Number(roll.total) >= DEATH_SAVE_DC)),
-      natural: Number(roll.die ?? roll.natural), total: Number(roll.total), margin: Number(roll.total) - DEATH_SAVE_DC,
+    await raise("deathSave.resolved", actor, {success,
+      natural: roll ? Number(roll.die ?? roll.natural) : null, total, margin: (total === null) ? null : total - DEATH_SAVE_DC,
       successes, failures, stable: successes >= 3, died: consequence.die === true}, "Wild Path | A death save trigger failed");
     return consequence;
   }
@@ -749,5 +756,5 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     if ( await apply(actor, {die: true}) ) await settle(actor);
   }
 
-  return {afterResolution, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime};
+  return {afterResolution, changeDeathSaves, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime};
 }

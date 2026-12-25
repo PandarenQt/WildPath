@@ -546,7 +546,7 @@ test("the runtime passes an effect write's options and user to the dying rules o
   assert.match(runtime, /"updateActiveEffect", \(effect, _changed, options, userId\) => void dying\.onEffectChanged\(effect, options, userId\)/u);
   // A reaction's Exhaustion 6 settles as it completes: a parent it stops (Counterspell) never reaches afterCompleted.
   const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
-  assert.match(child, /await dying\.settleDeaths\(\[\]\);/u);
+  assert.match(child, /await dying\.settleDeaths\(await dying\.changeDeathSaves\(\{state\}\)\);/u);
 });
 
 test("the runtime wires a death's areas to the areas adapter and settles an Action's killed after its concentration ends", () => {

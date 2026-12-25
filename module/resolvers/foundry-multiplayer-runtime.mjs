@@ -216,8 +216,9 @@ export function registerFoundryV14MultiplayerResolution({
     afterChildCompleted: async ({resolutionId, state, actor, initiatorUserId}) => {
       // What its push drives into something is hurt apart, as its parent waits for it here.
       await pushes.afterResolution({state, apart: true});
-      // The Exhaustion 6 it gave dies as it completes, not when its parent does: a parent it stops never completes.
-      await dying.settleDeaths([]);
+      // What its `deathSaves` or its Exhaustion 6 killed dies as it completes, not when its parent does: a parent it stops
+      // never completes.
+      await dying.settleDeaths(await dying.changeDeathSaves({state}));
       // What its `ends` ends on its own targets, which its parent never reads.
       await endEffectsOnTargets({options: {actor}, state}, endings);
       // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
@@ -1044,7 +1045,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   catch (error) {
     return {ok: false, code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED, reason: error.message};
   }
-  const definitionResult = actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null});
+  const definitionResult = actionDefinitionFromAction(action, {actor, actorSystem: actor?.system ?? null});
   const definition = definitionResult.ok ? definitionResult.definition : null;
   // A follow-up of a spell already cast is at the level it was cast at, from its caster's record (never the sender's).
   // A Trigger's own Action (Ice Knife's burst) is no spell's, so the spell it follows is its Trigger's Item's.
@@ -4070,8 +4071,16 @@ export function refreshTimeOfDay({dt=0, game=globalThis.game}={}) {
   if ( calendar?.timeToComponents && (Math.abs(dt) < 3600)
     && (calendar.timeToComponents(worldTime - dt).hour === components?.hour) ) return [];
   const reads = document => JSON.stringify([document?.system?.ruleElements, document?.system?.definition]).includes('"timeOfDay"');
-  const changed = [...worldCreatures(game)].filter(actor => collectionContents(actor.items)
+  const reading = [...worldCreatures(game)].filter(actor => collectionContents(actor.items)
     .some(item => reads(item) || collectionContents(item.effects).some(reads)) || collectionContents(actor.effects).some(reads));
+  // Its summons read its `SummonRules`, so they are prepared after it.
+  const [prepared, summoners] = [new Set(reading), new Set(reading.map(actor => actor.uuid))];
+  if ( summoners.size ) for ( const scene of game.scenes ?? [] ) for ( const token of scene.tokens ?? [] ) {
+    if ( !token.actor || !summoners.has(summonerFromToken(token)?.uuid) ) continue;
+    prepared.delete(token.actor);
+    prepared.add(token.actor);
+  }
+  const changed = [...prepared];
   for ( const actor of changed ) {
     actor.reset?.();
     actor.render?.(false);

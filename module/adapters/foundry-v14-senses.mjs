@@ -270,6 +270,8 @@ export function ineligibleTarget(predicate, token, sourceToken) {
         return false;
     const scene = token?.parent ?? sourceToken?.parent;
     const facts = { conditions: [...(token?.actor?.statuses ?? [])], actor: { name: token?.actor?.name ?? "",
+            // Its Items, so `wearing`, `itemCount` and `hasFeature` read; none without an Actor.
+            items: token?.actor?.items ?? [],
             // Its tools, so `{proficientTool: ...}` reads.
             getProficiencies: (domains) => token?.actor?.getProficiencies?.(domains) ?? [],
             system: { details: token?.actor?.system?.details ?? {}, abilities: token?.actor?.system?.abilities ?? {}, training: token?.actor?.system?.training ?? {}, companion: { controllers: [...(token?.actor?.system?.companion?.controllers ?? [])] },
