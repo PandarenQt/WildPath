@@ -1200,8 +1200,8 @@ Restrained, a required choice (`hold`) asks which, the higher DC preselected, th
     field only the held creature may act (Web, Entangle, a Grapple). Shortcut: 5 ft, not a longer helper's reach.
     A creature Charmed by the held one may still free it: the runtime's Charmed refusal counts a row that only takes
     a condition off its target (`levels` below 0) as not harmful.
-  - **2026-12-25.** `escapeSkills` also takes ability ids, each a plain ability check with no proficiency (`["str"]`, or
-    `["str", "athletics"]` for the better). `escapeDC: "none"` takes the Action and no check. `escapeByOthers: "only"` lets another
+  - **2026-12-25.** `escapeSkills` also takes ability ids, each a plain ability check with no proficiency (`["might"]`, or
+    `["might", "athletics"]` for the better). `escapeDC: "none"` takes the Action and no check. `escapeByOthers: "only"` lets another
     creature within 5 feet end it (Free) but not its own creature (Escape), so a sleeper a neighbour shakes awake is
     `{escapeDC: "none", escapeByOthers: "only"}`. Any other value of the three is refused.
   - The Action Builder shows none of the four fields yet (a builder gap), and shows no escape DC field for `"save"`
