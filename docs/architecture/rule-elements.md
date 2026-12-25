@@ -1282,6 +1282,9 @@ Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft
   creature) doesn't impose Disadvantage". Every creature has 2024 Ranged Attacks in Close Combat as a rule of its own
   (`close-combat`, documents/actor.mjs): a Disadvantage on `attack.ranged` while `attack.enemyNear` holds and
   `attack.enemyNearIgnored` does not.
+- `attack.longRange` (2026-12-25): the target is beyond the Action's normal range, within its long one (`longRangeContext`,
+  an Action's own and a reaction's attack). Every creature has a Disadvantage on `attack` while it holds (`long-range`,
+  documents/actor.mjs), which 2024 Sharpshooter's `no-disadvantage` lifts by that id.
 - `attack.attackerAllies` (2026-11-21): the Token ids of the attacker's allies on its Scene, by disposition, never the
   attacker itself (`alliesOf`). A rule an aura grants sees its bearer's Token as `source.bearerTokenId`, so `{oneOf:
   {path: "source.bearerTokenId", valuesPath: "attack.attackerAllies"}}` on `attacked`, in an aura on enemies, grants
@@ -1604,8 +1607,8 @@ provider reads them.
   once per Disadvantage and may name that one by the id of the `RollMode` rule giving it (`disadvantage.id`): `{equals:
   {path: "disadvantage.id", value: "prone.own-attacks"}}` lifts only its own being Prone. Built-in ids are in config.mjs
   (`prone.own-attacks`, `poisoned.own-rolls`, `restrained.own-attacks`, `frightened.own-rolls`) and documents/actor.mjs
-  (`close-combat`, `unseen.target`, `untrained-armor`). Limits: neither outcome reaches a mode a reaction adds later
-  (`rider.addRollMode`), nor checks and saves; an attack at long range has no Disadvantage to lift, as none is applied.
+  (`close-combat`, `long-range`, `unseen.target`, `untrained-armor`). Limits: neither outcome reaches a mode a reaction
+  adds later (`rider.addRollMode`), nor checks and saves.
 
 **A total floor (2026-10-31).** `minimum-score` on `check.<ability>` or `save.<ability>`: the check's or save's total counts
 as at least that ability's score (Indomitable Might: `check.might` and `save.might`). The save and check statistics carry

@@ -7401,10 +7401,13 @@ const TRAITS = Object.freeze({
     data: {domains: ["check.might", "save.might"], outcome: "minimum-score"}}], notes: []}),
   // A feat's weapon or spell attacks ignore Half and Three-Quarters Cover (`cover.ignored` 2): Sharpshooter's ranged weapon
   // attacks; Spell Sniper's spell attacks, which also reach 60 feet farther (`range.spell`). The 2024 feats' "within 5 feet
-  // of an enemy doesn't impose Disadvantage" lifts close combat's for the same attacks (closeCombatLift). Their long range
-  // part lifts a penalty WildPath doesn't impose.
+  // of an enemy doesn't impose Disadvantage" lifts close combat's for the same attacks (closeCombatLift). Sharpshooter's
+  // "Attacking at long range doesn't impose Disadvantage" lifts that Disadvantage by its id (`long-range`).
   sharpshooter: document => ({rules: [{schemaVersion: 1, id: "sharpshooter-cover", type: "Modifier", predicate: {tagsAll: ["weapon", "ranged"]},
-    data: {domains: ["cover.ignored"], modifierType: "untyped", value: 2}}, ...closeCombatLift(document, "sharpshooter", ["weapon", "ranged"])],
+    data: {domains: ["cover.ignored"], modifierType: "untyped", value: 2}}, ...closeCombatLift(document, "sharpshooter", ["weapon", "ranged"]),
+  ...(/long range doesn[’']t impose Disadvantage/iu.test(plainText(document)) ? [{schemaVersion: 1, id: "sharpshooter-long-range", type: "RollOutcome",
+    predicate: {all: [{tagsAll: ["weapon", "ranged"]}, {equals: {path: "disadvantage.id", value: "long-range"}}]},
+    data: {domains: ["attack"], outcome: "no-disadvantage"}}] : [])],
   notes: []}),
   "spell-sniper": document => ({rules: [...["cover.ignored", "range.spell"].map(domain => ({schemaVersion: 1, id: `spell-sniper-${domain.split(".")[0]}`,
     type: "Modifier", predicate: {tagsAll: ["spell", "attack"]}, data: {domains: [domain], modifierType: "untyped",

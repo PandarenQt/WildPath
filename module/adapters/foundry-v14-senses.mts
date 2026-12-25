@@ -227,6 +227,13 @@ export function closeCombatContext(token: NearToken | null | undefined, {item = 
   return {enemyNear: enemyNear(token, near), enemyNearIgnored: Number(token?.actor?.getStatistic?.("enemyNear.ignored", {item, tags})?.totalModifier) > 0};
 }
 
+/** `attack.longRange`: whether an attack `distance` feet away is beyond its Action's normal range (up to its long one). */
+export function longRangeContext(definition: {range?: {type?: string | null; normal?: unknown; long?: unknown} | null} | null | undefined, distance: number | null): {longRange?: true} {
+  const feet = (range: unknown) => Number((range as {value?: unknown} | null | undefined)?.value) || 0;
+  const {type, normal, long} = definition?.range ?? {};
+  return ((type === "ranged") && (distance !== null) && (feet(long) > feet(normal)) && (distance > feet(normal))) ? {longRange: true} : {};
+}
+
 /**
  * What an Action's `requires` reads of where its Token stands: its light (sunlightContext: `inSunlight`, `inBrightLight`),
  * its place's tags (environmentContext: `environment.<tag>`), its enemies near (enemiesWithin), how obscured it is (`obscured`: obscurityAt) and the least

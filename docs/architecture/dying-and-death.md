@@ -104,6 +104,10 @@ Foundry's Defeated status (`CONFIG.specialStatusEffects.DEFEATED`, shown as the 
 creature cannot act or move. Every Combatant of that creature is marked defeated. The dead are past the
 dying rules: further damage or failures change nothing.
 
+When its last Dead condition ends (a revival's Action, or the GM removing it), `onDeadEnded` starts its death saves over
+and its Combatants are defeated no longer. Three failures count as death only at 0 health, so a creature healed by the
+Action that ends its Dead wakes and can drop again.
+
 ## What ends with a death (2026-11-21, wave D, S2)
 
 `settleDeaths(actorUuids)` on the dying adapter (active GM only) settles each dead creature once the steps that run on

@@ -63,7 +63,7 @@ import {
 
 // The real Actor class, for what the authority asks of its Actor (its rules' Forbids). Only the globals importing it
 // needs, restored once it is loaded so the rest of this file runs without them.
-const {default: WildPathActor, CLOSE_COMBAT} = await (async () => {
+const {default: WildPathActor, CLOSE_COMBAT, LONG_RANGE} = await (async () => {
   const saved = {Actor: globalThis.Actor, foundry: globalThis.foundry};
   globalThis.Actor = class {};
   globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => !Object.keys(value).length}};
@@ -563,6 +563,17 @@ test("2024 Ranged Attacks in Close Combat: a ranged attack beside a hostile crea
     prepareSource: actor => { const own = actor.getStatistic; actor.getStatistic = (domain, options={}) => ((domain === "enemyNear.ignored")
       ? {totalModifier: (options.tags ?? []).includes("ranged") ? 1 : 0} : own?.call(actor, domain, options)); }});
   assert.equal(sharpshooter.state.rollRequests[0].rollMode, "normal", "lifted for this attack");
+});
+
+test("2024 Range: an attack beyond its normal range has Disadvantage, which a rule lifts by its id", async () => {
+  const shot = {...meleeStrikeDefinition(), id: "action:runtime-shot", attack: {type: "ranged", statistic: "weapon", defenseKey: "ac"},
+    range: {type: "ranged", normal: {value: 20, unit: "ft"}, long: {value: 60, unit: "ft"}}, tags: ["weapon"]};
+  const at = async (i, own={}) => (await plannedWithConditions(shot, {attacker: [[LONG_RANGE]], offset: {i, j: 0}, ...own})).state.rollRequests[0].rollMode;
+  assert.equal(await at(4), "normal", "20 ft");
+  assert.equal(await at(5), "disadvantage", "25 ft");
+  const lift = {prepareSource: actor => { actor.getRollOutcomes = (_domains, {context={}}={}) => ((context.disadvantage?.id === "long-range")
+    ? [{outcome: "no-disadvantage"}] : []); }};
+  assert.equal(await at(5, lift), "normal");
 });
 
 test("rays (repeatable attacks): each creature's roll-mode sources by its Token, one an attack uses up marked so one ray has it", async () => {

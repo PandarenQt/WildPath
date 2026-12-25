@@ -43,7 +43,7 @@ import {createFoundryTokenSize} from "../adapters/foundry-v14-token-size.mjs";
 import {createFoundryRemoved, removedFromScene} from "../adapters/foundry-v14-removed.mjs";
 import {createFoundryHolders} from "../adapters/foundry-v14-holders.mjs";
 import {createFoundryTurnDamage} from "../adapters/foundry-v14-turn-damage.mjs";
-import {attackSight, closeCombatContext, conditionImmunityFacts, ineligibleTarget, placeContext, targetFacts} from "../adapters/foundry-v14-senses.mjs";
+import {attackSight, closeCombatContext, conditionImmunityFacts, ineligibleTarget, longRangeContext, placeContext, targetFacts} from "../adapters/foundry-v14-senses.mjs";
 import {compelledAttackBarred, fearContext} from "../adapters/foundry-v14-fear.mjs";
 import {COVER_BONUS, COVER_ORDER, coverBetween, foundrySightCollision, heldCover} from "../adapters/foundry-v14-cover.mjs";
 
@@ -2832,7 +2832,8 @@ function foundryAttackRollModeSources({actor, action, definition, targetEntries,
   const context = {...attackContext(type, spatial, target, game, sourceToken, actor), tags: attackTags(actor, definition, {item: action, ability}).tags};
   // A ranged attack beside an enemy (close combat), unless its rules lift it for this attack; `counts` leaves out the foes
   // the odds' user may not be told of, while the roll itself counts a GM-hidden one.
-  Object.assign(context.attack, closeCombatContext(sourceToken, {item: action, definition, counts}));
+  Object.assign(context.attack, closeCombatContext(sourceToken, {item: action, definition, counts}),
+    longRangeContext(definition, context.attack.distance ?? null));
   return attackRollModeSources(actor, target?.actor, {type, statistic: definition.attack.statistic ?? null, item: action, ability, context});
 }
 

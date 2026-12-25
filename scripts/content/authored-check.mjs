@@ -106,7 +106,7 @@ const ALSO_FACTS = anyOf([
   "actor(System|.system).skills.<id>.proficiency", "actor(System|.system).spellcasting.ability",
   // The roll.
   "attack.(ownTurn|targetHostile|targetFriendly|targetImmune.<id>|targetPlace.(light|inSunlight|inBrightLight|environment.*))", "immune.<id>", "place.(light|inSunlight|inBrightLight|environment.*)",
-  "attack.(firstTurn|movedToward|helpedByAlly|attackerSubtype)", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
+  "attack.(firstTurn|longRange|movedToward|helpedByAlly|attackerSubtype)", "attack.target(Type|Subtype|Flying)", "attack.adjacent*", "attack.from(Attacker|Target).*",
   "save.(distance|immune.<id>|ability|concentration|fighting|allied|fromSource|saverType|saverSubtype|sourceType|sourceSubtype)", "save.fromSource.<id>",
   "check.(initiative|skill|ability|proficient)",
   // A reaction's two creatures.

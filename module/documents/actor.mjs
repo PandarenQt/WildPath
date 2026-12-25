@@ -1706,7 +1706,8 @@ function grantOwners(actor) {
     ...(actor.system?.ownRules?.length ? [{ruleElements: actor.system.ownRules, source: {type: "rule", uuid: null, id: "own", name: actor.name}}] : []),
     ...(actor.summonOwners?.() ?? []),
     {ruleElements: UNSEEN, source: {type: "rule", uuid: null, id: "unseen", name: "Unseen"}},
-    {ruleElements: [CLOSE_COMBAT], source: {type: "rule", uuid: null, id: "close-combat", name: "Close Combat"}}];
+    {ruleElements: [CLOSE_COMBAT], source: {type: "rule", uuid: null, id: "close-combat", name: "Close Combat"}},
+    {ruleElements: [LONG_RANGE], source: {type: "rule", uuid: null, id: "long-range", name: "Long Range"}}];
 }
 
 /**
@@ -1717,6 +1718,13 @@ function grantOwners(actor) {
 export const CLOSE_COMBAT = Object.freeze({schemaVersion: 1, id: "close-combat", type: "RollMode", data: {mode: "disadvantage",
   domains: ["attack.ranged"]}, predicate: {all: [{equals: {path: "attack.enemyNear", value: true}},
   {not: {equals: {path: "attack.enemyNearIgnored", value: true}}}]}});
+
+/**
+ * 2024 Range: Disadvantage on an attack roll beyond the attack's normal range (`attack.longRange`:
+ * adapters/foundry-v14-senses.mts). A rule lifts it as any Disadvantage, by its id (`no-disadvantage`, `disadvantage.id`).
+ */
+export const LONG_RANGE = Object.freeze({schemaVersion: 1, id: "long-range", type: "RollMode", data: {mode: "disadvantage", domains: ["attack"]},
+  predicate: {equals: {path: "attack.longRange", value: true}}});
 
 /**
  * 2024 Unseen Attackers and Targets, where light hides a creature (darkness, magical Darkness: `attack.targetHidden`,

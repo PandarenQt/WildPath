@@ -5975,6 +5975,9 @@ test("the books' silent features, second batch: third-person saves, Fey Ancestry
   const lift = rule => rule.data.domains[0] === "enemyNear.ignored";
   assert.deepEqual(rules(feat("sharpshooter", "Sharpshooter", melee)).filter(lift).map(rule => [rule.id, rule.data.value, rule.predicate.tagsAll]),
     [["sharpshooter-close-combat", 1, ["weapon", "ranged"]]]);
+  assert.deepEqual(rules(feat("sharpshooter", "Sharpshooter", "<p>Shooting at long range doesn't impose Disadvantage.</p>"))
+    .filter(rule => rule.type === "RollOutcome").map(rule => [rule.id, rule.data.outcome, rule.predicate.all[1].equals.value]),
+  [["sharpshooter-long-range", "no-disadvantage", "long-range"]]);
   assert.deepEqual(rules(feat("spell-sniper", "Spell Sniper", melee)).filter(lift).map(rule => rule.predicate.tagsAll), [["spell", "attack"]]);
   // Crossbow Expert (synthetic wording): 2014's lifts it for every ranged attack roll; 2024's, for crossbows only, is by hand.
   const crossbows = text => convertItem(feat("crossbow-expert", "Crossbow Expert", text)).items[0];
