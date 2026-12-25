@@ -273,7 +273,7 @@ debuff with its own rules.
   Action Item only: a Trigger's inline Action gives the effect again. shortcut: a lasting area, summon or transformation
   the same Action made stays.
 - **One copy per giver (2026-11-21).** A custom effect with `replacesEarlier: true` replaces its giver's earlier copies.
-  When an Action that gives it completes and gave a new copy to at least one creature, the runtime's afterCompleted
+  When an Action that gives it (a reaction's too: afterChildCompleted) completes and gave a new copy to at least one creature, the runtime's afterCompleted
   (`endReplacedEffects`) ends every other enabled copy that the Action's user gave, on any creature in the world: its
   Actors and each Scene's Token Actors. A copy is the same status: the effect's `slug`, or else its Action's and effect's
   ids. So effects with one slug on several Actions are one thing to replace (the talisman). The new copy is known by its

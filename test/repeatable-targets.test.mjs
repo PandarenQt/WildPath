@@ -260,6 +260,7 @@ test("an attack's hit or miss and both its damage events carry the same attack f
     assert.deepEqual(shown(event, facts), facts, `${event.type} ${event.phase}: every fact`);
   }
   assert.ok(critical.coming.tags.includes("damage:fire"), "the damage coming keeps its types");
+  assert.deepEqual([critical.hit, critical.coming, critical.taken].map(event => event.targets.length), [1, 1, 1], "one creature, however many rays hit it");
   // Two hits on the orc: its first plan's from, its last plan's to.
   const plans = damagePlans(critical.state);
   assert.equal(plans.length, 2);

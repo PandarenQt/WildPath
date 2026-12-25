@@ -3,7 +3,7 @@ import { createReactionTrigger, reactionPolicyOf } from "../helpers/automation-e
 import { commonAction } from "../helpers/common-actions.mjs";
 import { movementTracked, requiresContext } from "../helpers/combat.mjs";
 import { areaBarsReach, sceneAreas, turnKey } from "./foundry-v14-persistent-areas.mjs";
-import { reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
+import { pickEligible, reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
 import { evaluateValueExpression } from "../helpers/value-expressions.mjs";
 import { CREATURE_SIZE_ORDER, footprintDistance } from "../helpers/grid-footprints.mjs";
 import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
@@ -126,6 +126,21 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                 const gate = { not: { equals: { path: `reachBarred.${key}`, value: true } } };
                 triggers[index] = { ...trigger, predicate: trigger.predicate ? { all: [trigger.predicate, gate] } : gate };
             });
+        // Its Action's `targeting.eligible`, judged on the creature the event fixes as its target, as a declared target is: not
+        // offered while that creature fails it (`eligible.<key>`, worked out when read). A picked one is judged by its pick.
+        const eligibleGates = [];
+        triggers.forEach((trigger, index) => {
+            const definition = trigger.reaction?.action;
+            const predicate = definition?.targeting?.eligible;
+            const owner = predicate ? [...scene.tokens].find(token => token.id === trigger.owner?.tokenId) : null;
+            if (!definition || !owner || (definition.targeting.type === "area")
+                || ["creatures", "around"].includes(String(definition.targetChoice?.from)))
+                return;
+            const key = String(trigger.id).replace(/\./g, "_");
+            eligibleGates.push({ key, token: owner, definition, predicate });
+            const gate = { equals: { path: `eligible.${key}`, value: true } };
+            triggers[index] = { ...trigger, predicate: trigger.predicate ? { all: [trigger.predicate, gate] } : gate };
+        });
         // Each reactor's relation to the event's source (`toSource`), and to the first creature it damages or targets
         // (`toTarget`, that creature itself as `self`: Interception, Cloud Rune), and to the area its Action placed (`toArea`:
         // relationsToArea); and that creature's effects by name
@@ -159,6 +174,13 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                         let memo = null;
                         Object.defineProperty(reachBarred, key, { enumerable: true, get: () => (memo ??= reachBarredFor(scene, token, definition, event)) });
                     }
+                    const eligible = {};
+                    for (const { key, token, definition, predicate } of eligibleGates) {
+                        Object.defineProperty(eligible, key, { enumerable: true, get: () => {
+                                const id = reactionTargetTokenId(definition, token.id, event);
+                                return !ineligibleTarget(predicate, [...scene.tokens].find(entry => entry.id === id), token);
+                            } });
+                    }
                     const subtypeOf = (token) => token?.actor?.system?.details?.subtype || null;
                     const sourceToken = [...scene.tokens].find(token => token.id === sourceId) ?? null;
                     const combat = combatOf(sourceToken);
@@ -173,7 +195,7 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                         round: combat?.started ? (combat.round ?? null) : null,
                         toSource: relationsToSource(scene, event, { turns }), toTarget: relationsToSource(scene, { source: { tokenId: targetId } }, { includeSource: true, turns }),
                         toArea: relationsToArea(scene, event),
-                        targetFrom, redirectable, reachBarred,
+                        targetFrom, redirectable, reachBarred, eligible,
                         targetEffects: Object.fromEntries([...(target?.actor?.effects ?? [])].filter(effect => !effect.disabled && !effect.isSuppressed)
                             .map(effect => [slug(effect.name), true])),
                         targetType: target?.actor?.system?.details?.type || null,
@@ -616,7 +638,7 @@ const pickAround = (definition) => {
     if (retarget)
         return { range: retarget.range, eligible: retarget.eligible, aroundTarget: true };
     const choice = definition.targetChoice;
-    return ((choice?.from === "creatures") && !choice.includeSelf) ? { range: choice.range, eligible: choice.eligible, exclude: [],
+    return ((choice?.from === "creatures") && !choice.includeSelf) ? { range: choice.range, eligible: pickEligible(definition), exclude: [],
         notAllied: choice.notAllied === true } : null;
 };
 /** Replace `{self}` in predicate `path`s with this reactor's observer id. */

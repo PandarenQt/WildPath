@@ -1171,8 +1171,20 @@ export function actionTags(definition) {
     ...(leveled ? ["spell:leveled"] : []),
     ...((definition?.healing ?? []).some(entry => entry?.healingType !== "temporary") ? ["heals"] : []),
     ...(definition?.id ? [`id:${definition.id}`] : []),
-    ...(definition?.costs?.allOf ?? []).flatMap(cost => (cost?.capability ? [`cost:${cost.capability}`] : [])),
+    ...alwaysCosts(definition).map(capability => `cost:${capability}`),
     ...[...families].map(family => `restore:${family}`)];
+}
+
+/**
+ * The capabilities every way to pay an Action takes. A way paid from a pool the Action itself refills (Extra Attack's next
+ * attacks) is part of what filled it, so it is no way of its own: a weapon attack still costs its Action.
+ */
+function alwaysCosts(definition) {
+  const {allOf, anyOf} = definition?.costs ?? {};
+  if ( !Array.isArray(anyOf) ) return (allOf ?? []).map(cost => cost?.capability).filter(Boolean);
+  const refills = new Set((definition.restores ?? []).map(restore => restore?.resourceId));
+  const ways = anyOf.map(way => way.map(cost => cost?.capability).filter(Boolean)).filter(way => !way.some(capability => refills.has(capability)));
+  return [...new Set(ways[0] ?? [])].filter(capability => ways.every(way => way.includes(capability)));
 }
 
 /**

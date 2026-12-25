@@ -119,6 +119,7 @@ import {
   REACTION_WINDOW_TIMINGS,
   automaticReaction,
   completeReactionChildResolution,
+  pickEligible,
   planReactionWindow,
   createReactionWindowStage
 } from "./reaction-resolver.mjs";
@@ -849,7 +850,7 @@ export function dealtDamageResults(state) {
 }
 
 function damageTakenReactionEvent(state) {
-  const damaged = hitOnlyWhenHit(state, damagedTargetsOf(state));
+  const damaged = hitOnlyWhenHit(state, eachCreatureOnce(damagedTargetsOf(state)));
   if ( !damaged.length ) return null;
   const input = preparedResolverInput(state);
   // Each creature's Hit Points join its relation (`relations.{self}.health`), the first's also at the top, as targetSize.
@@ -5925,7 +5926,7 @@ function chosenTarget(state, services) {
   const prepared = state.actionDefinition?.save ? state.input?.save?.rollModesByTarget ?? null : null;
   const where = (spec.from === "around")
     ? {tokenIds: normalizeArray(state.input?.targets).map(target => target?.tokenId).filter(Boolean)}
-    : {range: spec.range, includeSelf: spec.includeSelf === true, exclude: [], eligible: spec.eligible, notAllied: spec.notAllied};
+    : {range: spec.range, includeSelf: spec.includeSelf === true, exclude: [], eligible: pickEligible(state.actionDefinition), notAllied: spec.notAllied};
   const choice = redirectChoice(state, services, {...where, ...(prepared ? {only: Object.keys(prepared)} : {})},
     ACTION_PIPELINE_STAGE_IDS.TARGETING, TARGET_CHOICE_PROMPT);
   if ( choice?.wait ) return {stop: choice.wait};

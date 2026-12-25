@@ -335,7 +335,8 @@ summoner's `getSummonRules(tags)`, `summonRulesFromRuleElements`). The summons a
 (`actionTags`: `spell:<identifier>`, `id:<action id>`) on the summon link (`flags.wildpath.summon.tags`; a summon placed
 before it has none and reads nothing), and the predicate is judged with the summoner as `actor` and those tags, so it
 names the summons it changes; without one it changes all of them. It is read live, so a feature or level the summoner
-gains meanwhile counts at once (Bestial Fury on a beast summoned at 3rd level). Its numbers are the summoner's, worked out
+gains meanwhile counts at once (Bestial Fury on a beast summoned at 3rd level). What a summon works out as it is prepared
+(its Speeds) follows its summoner's effects and Items too: a change of one prepares the summons again (`refreshSummonsOf`). Its numbers are the summoner's, worked out
 with the summoner as an Aura's are: a Modifier's `valueExpression` becomes its `value`, and the tables of an
 ExtraDamage's `expression` (a class scale by the summoner's level) their row. Empty `rules`, or a rule of an unknown
 type, is refused.
@@ -1750,7 +1751,8 @@ Action's roll modes. Allies fighting it while the caster is out of the combat, o
 rules for its saver (optional, absent on most Actions), on `save` or `save.<ability>`. One helper, `saveRollOutcomesFor`,
 gives them with the saver's own forced outcomes to all three readers (the target loop, the choice of save
 `bestSaveAbility` and the odds), so they agree; `automatic-success`, `automatic-failure` and `evasion` act as the
-saver's own do. Their predicates see the save's context, which now also carries the saver's creature type:
+saver's own do. Their predicates (`save.rollModes`' too) see the saver itself, its Items (`wearing`, `itemCount`) and
+conditions, as its own rules do, and the save's context, which now also carries the saver's creature type:
 `save.saverType` and `save.saverSubtype` (`system.details.type` and `subtype`), beside `save.sourceType`. The 2024
 Vrock's Stunning Screech "(demons succeed automatically)" is `{type: "RollOutcome", data: {domains: ["save"], outcome:
 "automatic-success"}, predicate: {equals: {path: "save.saverSubtype", value: "demon"}}}`; a homebrew "constructs fail
@@ -2390,7 +2392,9 @@ the Item restores the scores.
 
 `{type: "Forbid", data: {actions: <predicate>, reason?: <localization key>}}`: while it applies, its creature can't use
 an Action that matches. The predicate sees the Action's tags (`actionTags`): its own, plus `attack` when it makes an
-attack roll, its id (`id:common:dash`) and what it always costs (`cost:action`, `cost:bonus-action`). One model replaces
+attack roll, its id (`id:common:dash`) and what it always costs (`cost:action`, `cost:bonus-action`: what every way to pay
+it takes, leaving out a way paid from a pool the Action itself refills, so a weapon attack of a creature with Extra Attack
+is still `cost:action`). One model replaces
 the authority's separate refusals:
 
 | What | Its rule | Where it comes from |

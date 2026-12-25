@@ -7,7 +7,7 @@ import {unmetAttunement} from "../module/helpers/effect-sources.mjs";
 import {actionDefinitionFromAction, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {ruleGaps, rowsToRules, rulesToRows} from "../module/helpers/rule-builder.mjs";
 import {builderGaps, builderToDefinition, definitionToBuilder} from "../module/helpers/action-builder.mjs";
-import {endEffectsOnTargets, refreshTimeOfDay} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {endEffectsOnTargets, refreshSummonsOf, refreshTimeOfDay} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {createActionResolutionState} from "../module/resolvers/action-pipeline-resolver.mjs";
 
 const need = data => ({schemaVersion: 1, id: "need", type: "AttunementRequirement", data});
@@ -100,6 +100,25 @@ test("a summons whose summoner's SummonRules read the time of day is prepared ag
     refreshTimeOfDay({dt: 86400, game: {actors: [], scenes: [{tokens: [token(bat, witch.uuid), token(rat), token(witch)]}], time: {}}});
   } finally { globalThis.fromUuidSync = before; }
   assert.deepEqual(order, ["witch", "bat", "token:bat", "token:witch"]);
+});
+
+test("a creature's effect prepares its summons again, when it gives them SummonRules", () => {
+  const order = [], creature = (id, ruleElements=[]) => ({id, uuid: `Actor.${id}`, documentName: "Actor", items: [{system: {ruleElements}}], effects: [], reset: () => order.push(id), render() {}});
+  const rule = {type: "SummonRules", predicate: {hasCondition: "blessed"}, data: {rules: []}};
+  const [witch, bat, rat] = [creature("witch", [rule]), creature("bat"), creature("rat")];
+  const token = (actor, casterUuid) => ({actor, flags: {wildpath: casterUuid ? {summon: {casterUuid}} : {}}});
+  const game = {scenes: [{tokens: [token(bat, witch.uuid), token(rat), token(witch)]}]};
+  const before = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = uuid => (uuid === witch.uuid) ? witch : null;
+  try {
+    refreshSummonsOf({parent: rat, system: {}}, {game});
+    refreshSummonsOf({parent: witch, system: {}}, {game});
+    witch.items = [];
+    refreshSummonsOf({parent: witch, system: {}}, {game});
+    assert.deepEqual(order, ["bat"], "not for another creature's effect, nor without SummonRules");
+    refreshSummonsOf({parent: {documentName: "Item", parent: witch}, system: {ruleElements: [rule]}}, {game});
+  } finally { globalThis.fromUuidSync = before; }
+  assert.deepEqual(order, ["bat", "bat"], "the effect that gave them is gone");
 });
 
 test("a Trigger's own Action, no Item's, counts the pieces of the creature that runs it", () => {

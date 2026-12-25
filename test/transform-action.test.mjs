@@ -155,6 +155,11 @@ test("save.allied: an Action's save outcome can fail a willing creature (its use
     outcome: "automatic-failure"}, predicate: {equals: {path: "save.allied", value: true}}}]}};
   assert.equal(validateActionDefinition(definition).ok, true);
   const caster = {id: "caster", disposition: 1};
+  const worn = {...definition, save: {...definition.save, rollOutcomes: [{schemaVersion: 1, id: "worn", type: "RollOutcome",
+    predicate: {wearing: {metal: true}}, data: {domains: ["save"], outcome: "automatic-failure"}}]}};
+  const wearing = armor => saveRollOutcomesFor({targetActor: {items: armor ? [{type: "gear", system: {active: true, armor}}] : []},
+    definition: worn, ability: "wits", token: caster, sourceToken: caster, game: {}}).length;
+  assert.deepEqual([wearing(null), wearing("light"), wearing("heavy")], [0, 0, 1], "its saver's own Items");
   const outcomes = token => saveRollOutcomesFor({targetActor: {}, definition, ability: "wits", token, sourceToken: caster, game: {}})
     .map(entry => entry.outcome);
   assert.deepEqual(outcomes({id: "ally", disposition: 1}), ["automatic-failure"]);

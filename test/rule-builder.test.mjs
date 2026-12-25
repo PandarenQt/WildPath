@@ -353,3 +353,10 @@ test("a sense added to, a light that is sunlight and a reach bonus are row field
   assert.deepEqual([submit(extended, {0: {senseAdd: true}}).ruleElements[0].data.extend, ruleGaps(extended, {abilities})], [undefined, []]);
   assert.deepEqual(submit(set, {0: {senseAdd: false}, 1: {sunlight: false}}).ruleElements.map(rule => rule.data), rules.map(rule => rule.data));
 });
+
+test("a bonus to healing received may count on magical healing only; its maximum and a rest's Hit Point Dice never know it", () => {
+  const magical = (type, data) => ruleIssues([{schemaVersion: 1, id: "h", type, predicate: {tagsAny: ["magical"]}, data}]).length;
+  assert.deepEqual(["healing.received", "healing.received.multiplier", "healing.received.hitDie"]
+    .map(domain => magical("Modifier", {domains: [domain], value: 2, modifierType: "untyped"})), [0, 0, 1]);
+  assert.equal(magical("RollOutcome", {domains: ["healing.received"], outcome: "maximum"}), 1);
+});

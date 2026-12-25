@@ -214,6 +214,8 @@ export function registerFoundryV14MultiplayerResolution({
     publishResult: createFoundryV14ChatCardAdapter({game}),
     // A reaction's own push (Gathered Swarm's aimed move): only its state, so its landing is its own (`input.pushTo`).
     afterChildCompleted: async ({resolutionId, state, actor, initiatorUserId}) => {
+      // The earlier copies an effect it gave replaces (`replacesEarlier`), as a declared Action's.
+      await endReplacedEffects({options: {actor}, state}, {game});
       // What its push drives into something is hurt apart, as its parent waits for it here.
       await pushes.afterResolution({state, apart: true});
       // What its `deathSaves` or its Exhaustion 6 killed dies as it completes, not when its parent does: a parent it stops
@@ -384,6 +386,9 @@ export function registerFoundryV14MultiplayerResolution({
   }
   for ( const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect"] ) {
     globalThis.Hooks?.on?.(hook, effect => ownAreasOf(creatureTokens((effect.parent?.documentName === "Item") ? effect.parent.parent : effect.parent)));
+  }
+  for ( const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "createItem", "updateItem", "deleteItem"] ) {
+    globalThis.Hooks?.on?.(hook, document => refreshSummonsOf(document, {game}));
   }
   // An effect whose duration runs out is deleted by V14 itself (CONFIG.ActiveEffect.expiryAction "delete", wildpath.mjs).
   globalThis.Hooks?.on?.("deleteRegion", region => areas.onRegionDeleted(region));
@@ -3608,7 +3613,7 @@ export function saveContext(definition, ability, token=null, {saver=null, source
   const fighting = Boolean(tokensHostile(sourceToken, token, game) && combatOf(token?.document ?? token, game)?.started);
   // `save.sourceType` and `save.sourceSubtype`: what the Action's user is (Scarab of Protection: "a harmful effect originating from an Undead");
   // `save.saverType` and `save.saverSubtype`: what the saver is, for its Action's `save.rollOutcomes` ("demons succeed
-  // automatically"), whose predicates see no saver Actor.
+  // automatically").
   const allied = Boolean(token && sourceToken && ((token.id === sourceToken.id) || alliedTokens(sourceToken, token)));
   // `save.distance`: feet from the saver to the Action's user (absent when not measured); `save.immune`: the conditions the
   // saver can't be given by that user (`save.immune.charmed`).
@@ -3631,7 +3636,7 @@ export function saveRollModesFor({targetActor, actor=null, definition, ability, 
   const domains = ["save", `save.${ability}`];
   return [...(targetActor?.getRollModes?.(domains, context) ?? []),
     ...(actor?.getRollModes?.(["imposed.save", `imposed.save.${ability}`], context) ?? []),
-    ...rollModesFromRuleElements([{ruleElements: definition?.save?.rollModes ?? []}], {domains, context: context.context})];
+    ...rollModesFromRuleElements([{ruleElements: definition?.save?.rollModes ?? []}], {domains, context: saverContext(targetActor, context.context)})];
 }
 
 /**
@@ -3643,7 +3648,12 @@ export function saveRollOutcomesFor({targetActor, actor=null, definition, abilit
   const context = saveContext(definition, ability, token, {saver: targetActor, source: actor, sourceToken, situations, game});
   const domains = ["save", `save.${ability}`];
   return [...(targetActor?.getRollOutcomes?.(domains, context) ?? []),
-    ...rollOutcomesFromRuleElements([{ruleElements: definition?.save?.rollOutcomes ?? []}], {domains, context: context.context})];
+    ...rollOutcomesFromRuleElements([{ruleElements: definition?.save?.rollOutcomes ?? []}], {domains, context: saverContext(targetActor, context.context)})];
+}
+
+/** An Action's own save rules read its saver as the saver's rules do: its Items (`wearing`, `itemCount`), data and conditions. */
+function saverContext(saver, context) {
+  return saver ? {actor: saver, actorSystem: saver.system, conditions: [...(saver.statuses ?? [])], ...context} : context;
 }
 
 /** Whether `user` may be told of `token`: a player not of one the GM hid or its canvas no longer shows, which stays targeted. */
@@ -4112,7 +4122,28 @@ export function refreshTimeOfDay({dt=0, game=globalThis.game}={}) {
     prepared.delete(token.actor);
     prepared.add(token.actor);
   }
-  const changed = [...prepared];
+  return prepareAgain([...prepared], game);
+}
+
+/**
+ * A creature gained, changed or lost an effect or Item (`document`): the creatures it summoned are prepared again on this
+ * client when it gives them `SummonRules`, which may ask about it (a summon's Speed while its summoner has a condition).
+ * Returns those summons.
+ * shortcut: a change of its own data (a level) waits for the summon's next preparation; hook updateActor when that shows.
+ */
+export function refreshSummonsOf(document, {game=globalThis.game}={}) {
+  const summoner = (document?.parent?.documentName === "Item") ? document.parent.parent : document?.parent;
+  if ( !summoner?.uuid ) return [];
+  const gives = owner => (owner?.system?.ruleElements ?? []).some(rule => rule?.type === "SummonRules");
+  if ( ![document, ...collectionContents(summoner.effects)].some(gives) && !collectionContents(summoner.items)
+    .some(item => gives(item) || collectionContents(item.effects).some(gives)) ) return [];
+  const summons = collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens))
+    .filter(token => summonerFromToken(token)?.uuid === summoner.uuid).map(token => token.actor).filter(Boolean);
+  return prepareAgain([...new Set(summons)], game);
+}
+
+/** Prepares `changed` again on this client, their sheets and their Tokens' vision and light with them; nothing is written. */
+function prepareAgain(changed, game) {
   for ( const actor of changed ) {
     actor.reset?.();
     actor.render?.(false);

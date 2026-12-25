@@ -9,6 +9,8 @@ import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reac
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {collectReactionWindows, createAutomationEvent} from "../module/helpers/automation-events.mjs";
 import {summonRulesFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {pickEligible} from "../module/resolvers/reaction-resolver.mjs";
 import {withEventNumbers} from "../module/helpers/value-expressions.mjs";
 
 /** A square 100-px, 5-ft grid Scene of 1x1 creature Tokens, `[id, column, {disposition, size, ...actor}]`, in one row. */
@@ -189,6 +191,26 @@ test("the runtime carries out a completed reaction's ends once, before its item 
   const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
   assert.equal(child.match(/await endEffectsOnTargets\(\{options: \{actor\}, state\}, endings\)/gu)?.length, 1);
   assert.ok(child.indexOf("endEffectsOnTargets(") < child.indexOf("applyItemOutcomes("));
+  // The earlier copies of an effect it gave (`replacesEarlier`) end too, as a declared Action's do.
+  assert.match(child, /await endReplacedEffects\(\{options: \{actor\}, state\}, \{game\}\)/u);
+});
+
+test("a reaction's targeting.eligible is judged on the creature its event fixes, and on those it may pick", () => {
+  const humanoid = {equals: {path: "actor.system.details.type", value: "humanoid"}};
+  const offered = (type, targetChoice) => {
+    const parry = {schemaVersion: 1, id: "parry", type: "Trigger", data: {kind: "reaction", event: "attack.hit", match: {targetTokenId: "{self}"},
+      action: {schemaVersion: 1, id: "action:parry", label: "Parry", costs: {allOf: []}, ...(targetChoice ? {targetChoice} : {}),
+        targeting: {type: "single", required: true, count: 1, eligible: humanoid}}}};
+    const place = scene([["guard", 5, {items: [charm(parry)]}], ["foe", 6, {disposition: -1}]]);
+    place.tokens.get("foe").actor.system.details.type = type;
+    const {reactions} = createFoundryReactionProvider({resolve: () => null})({scene: place, token: place.tokens.get("foe")});
+    const event = {type: "attack.hit", source: {tokenId: "foe"}, targets: [{tokenId: "guard"}]};
+    return evaluatePredicate(reactions.triggers.find(entry => entry.reaction.actionId === "action:parry").predicate, {event, ...reactions.context({event})}).ok;
+  };
+  assert.deepEqual([offered("humanoid"), offered("ooze")], [true, false]);
+  const pick = {from: "creatures", range: 10};
+  assert.deepEqual([offered("humanoid", pick), offered("ooze", pick)], [true, false]);
+  assert.deepEqual(pickEligible({targeting: {eligible: humanoid}, targetChoice: {...pick, eligible: {bloodied: true}}}), {all: [{bloodied: true}, humanoid]});
 });
 
 test("a rest's Triggers know their creature's Token, on the GM's client and from a Player's report", async () => {

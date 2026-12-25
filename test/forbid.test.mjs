@@ -36,6 +36,12 @@ test("a Forbid needs a valid actions predicate, and an Action's tags include att
   assert.deepEqual(actionTags(spell("verbal")), ["spell", "component:verbal", "id:action:spell"]);
   assert.deepEqual(actionTags({id: "common:dash", tags: [], costs: {allOf: [{capability: "action", amount: 1}]}}),
     ["id:common:dash", "cost:action"], "its id, and what it always costs");
+  // A weapon attack of a creature with Extra Attack: its next attacks are paid from the pool its Action filled.
+  const pay = capability => ({capability, amount: 1});
+  const costs = (anyOf, restores) => actionTags({costs: {anyOf}, ...(restores ? {restores} : {})}).filter(tag => tag.startsWith("cost:"));
+  assert.deepEqual(costs([[pay("extra-attack"), pay("charge")], [pay("action"), pay("charge")]], [{resourceId: "extra-attack", amount: 1}]),
+    ["cost:action", "cost:charge"]);
+  assert.deepEqual(costs([[pay("action")], [pay("bonus-action")]]), [], "a way of its own: neither is always paid");
 });
 
 test("Spell Taxed: an effect's Forbid bars its creature's spells, named after the effect; its other Actions go on", () => {

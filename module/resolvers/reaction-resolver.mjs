@@ -1022,6 +1022,12 @@ export function reactionTargetTokenId(definition, reactorTokenId, event) {
   return (reactorTokenId && (reactorTokenId === event?.source?.tokenId)) ? target : (event?.source?.tokenId ?? null);
 }
 
+/** What a creature a reaction picks (`targetChoice.from: "creatures"`) must be: the pick's own `eligible` and its Action's `targeting.eligible`. */
+export function pickEligible(definition) {
+  const all = [definition?.targetChoice?.eligible, definition?.targeting?.eligible].filter(Boolean);
+  return (all.length > 1) ? {all} : (all[0] ?? null);
+}
+
 function requestSafeCandidate(candidate, event=null) {
   const push = candidate.action?.push;
   // A reaction whose push its chooser aims picks the landing as it accepts the offer (Q56, its declaration: Q39).

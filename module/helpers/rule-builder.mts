@@ -167,6 +167,8 @@ export function readableWhiles(kind: string, domain = ""): readonly string[] {
   if ( ["check", "initiative"].includes(family) ) return (kind === "rollMode") ? [...LIGHT_WHILES, ...own] : own;
   // An Action's reach is read with its own tags alone.
   if ( ["reach", "range"].includes(family) ) return ["@magical", ...own];
+  // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.
+  if ( (kind === "bonus") && ["healing.received", "healing.received.multiplier"].includes(domain) ) return ["@magical", ...own];
   return ["defense", "resources", "movement", "speed", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
