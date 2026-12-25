@@ -82,13 +82,17 @@ export function allyDistance(token, other) {
         return null;
     return tokenDistance(token, other);
 }
-/** How far `other` stands from `token` on its Scene, in feet, between their footprints; null when either has none. */
-export function tokenDistance(token, other) {
+/**
+ * How far `other` stands from `token` on its Scene, in feet, between their footprints; null when either has none. With
+ * `committed`, from where each was written to (`_source`), not where its movement animation has it.
+ */
+export function tokenDistance(token, other, { committed = false } = {}) {
     const scene = token.parent;
     if (!scene)
         return null;
     const adapter = createFoundryV14TacticalGridAdapter({ scene });
-    const footprintOf = (each) => adapter.tokenToFootprint(each).footprint ?? null;
+    const at = (each) => (committed ? each._source : undefined);
+    const footprintOf = (each) => adapter.tokenToFootprint(each, at(each) ? { position: { x: at(each).x, y: at(each).y, elevation: at(each).elevation } } : {}).footprint ?? null;
     const [from, to] = [footprintOf(token), footprintOf(other)];
     return (from && to) ? footprintDistance(from, to) * scene.grid.distance : null;
 }

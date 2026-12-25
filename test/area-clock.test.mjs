@@ -102,3 +102,18 @@ test("a lasting area's Region keeps its clock and its triggers' ticks; its age i
   assert.equal(areaTicks({...flag, persistence: {...flag.persistence, clock: {}}, clock: {seconds: 18, last: null}}), 3, "a round clock");
   assert.equal(areaTicks({...region({}), clock: {seconds: 18, last: null}}), 0, "no clock, no age");
 });
+
+test("a duration to its user's next turn becomes a clock, one tick longer when its end is of the turn it was made on", () => {
+  const sourceToken = {id: "caster", actor: {uuid: "Actor.caster"}, parent: {grid: {size: 100, distance: 5}}};
+  const persistence = (duration, tokenId) => persistentAreaRegionData({sourceToken, combat: tokenId ? {id: "c", round: 1, turn: 0, combatant: {tokenId}} : null,
+    placement: {footprint: {topology: "square", fields: []}, definition: definition({duration})}}).flags.wildpath.area.persistence;
+  const lasting = (...args) => { const {duration, clock} = persistence(...args); return [duration, clock]; };
+  assert.deepEqual(lasting({unit: "turnEnd"}, "caster"), [null, {at: "turn.ended", ends: 2}], "its own turn's end passes first");
+  assert.deepEqual(lasting({unit: "turnEnd"}, "other"), [null, {at: "turn.ended", ends: 1}]);
+  assert.deepEqual(lasting({unit: "turnStart"}, "caster"), [null, {at: "turn.started", ends: 1}]);
+  assert.deepEqual(lasting({unit: "turnStart", value: 3}), [null, {at: "turn.started", ends: 3}]);
+  assert.deepEqual(lasting({unit: "round", value: 10}, "caster"), [{unit: "round", value: 10}, undefined], "rounds as before");
+  assert.deepEqual([reasons({duration: {unit: "turnEnd"}}), reasons({duration: {unit: "turnStart", value: 2}})], [[], []]);
+  for ( const wrong of [{duration: {unit: "turnEnd", value: 0}}, {duration: {unit: "turnEnd", value: 1.5}}, {duration: {unit: "turnEnd"}, clock: {}},
+    {duration: {unit: "turnMiddle"}}] ) assert.deepEqual(reasons(wrong), ["area.persistence.duration"], JSON.stringify(wrong));
+});

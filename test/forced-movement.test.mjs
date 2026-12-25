@@ -490,3 +490,22 @@ test("push.from and push.half are validated", async () => {
   assert.deepEqual([ok({distance: 10, from: "area", half: true}), ok({distance: 10, from: "sky"}), ok({distance: 10, half: true, on: "failure"}),
     ok({distance: 10, half: "yes"}), ok({out: true, half: true})], [true, false, false, false, false]);
 });
+
+test("push.self moves its user away from, or toward, the nearest creature it would have pushed; nobody else moves", async () => {
+  const run = async (push, hits, definition={attack: {type: "melee"}}) => {
+    const world = scene([["caster", 1000, 1000], ["east", 1200, 1000], ["far", 1000, 1900]]);
+    const pushes = createFoundryForcedMovement({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, fromUuid: () => world.tokens.get("caster")});
+    await pushes.afterResolution({state: {source: {tokenRef: "caster"}, actionDefinition: {...definition, push},
+      results: {attackResolution: {hits: hits.map(tokenId => ({target: {tokenId}}))}}}});
+    return world.tokens.map(token => token.updates.map(entry => entry.data));
+  };
+  assert.deepEqual(await run({distance: 10, self: true}, ["east", "far"]), [[{x: 800, y: 1000}], [], []], "from the nearer one");
+  assert.deepEqual(await run({distance: 30, self: true, toward: true}, ["far"]), [[{x: 1000, y: 1600}], [], []]);
+  assert.deepEqual(await run({distance: 30, self: true, toward: true}, ["east"]), [[{x: 1100, y: 1000}], [], []], "stopping beside it");
+  assert.deepEqual(await run({distance: 10, self: true}, []), [[], [], []], "a miss moves nobody");
+  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+  const paths = push => validateActionDefinition({schemaVersion: 1, id: "action:recoil", label: "Recoil", attack: {type: "melee", statistic: "weapon"},
+    targeting: {type: "single", required: true, count: 1}, push}).errors.map(error => error.path);
+  assert.deepEqual([paths({distance: 10, self: true}), paths({distance: 10, self: "yes"}), paths({distance: 10, self: true, half: true}),
+    paths({distance: 10, self: true, maxSize: "large"})], [[], ["push.self"], ["push.half"], ["push.maxSize"]]);
+});

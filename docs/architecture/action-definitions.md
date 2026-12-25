@@ -1076,6 +1076,13 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   "temporaryHealthGone", amount: {temporaryHealth: true}, temporaryHealthVanishes: true}` beside its healing; Vitality
   of the Tree's ally's pool adds the `statusEnds` above. Another use: a homebrew ward whose rules read its pool as
   `{type: "context", path: "amount"}` (a +1 AC per 5 given). Not converted yet: no SRD document says it (content-packs.md, wave E C8).
+- **Ending by distance (2026-12-25).** `{when: "sourceFar", feet: N}` (`feet` required, above 0): the effect ends once
+  its creature and its giver are more than N feet apart, judged as either ends a move of any kind (a walk, a push, a
+  teleport), height counted, on the active GM (the runtime's `endEffectsBeyondGiver`, after carry has brought along whom
+  the mover carries and a teleport has set down whom it takes along). Both need a Token on the mover's Scene, else nothing is judged; with several Tokens the nearest two count. An
+  effect landing on a creature already farther away lasts until one of them moves; on a gridless Scene nothing ends.
+  `effect.ended` reads `endedBy: "sourceFar"`. The Builder keeps it as written (Advanced tab), since it needs its feet. A
+  homebrew leash of light is `endsWhen: ["sourceDies", {when: "sourceFar", feet: 60}]`.
 - **Ending on a move, and an ending's cause (2026-11-28, wave E B20).**
   - **`{when: "moves", feet?, willing?}`**: its creature finished a move (`movement.completed`, or
     `movement.interrupted` for what it walked), on the active GM (the runtime's `endEffectsWhenMoved`, on the
@@ -1684,6 +1691,17 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
     `summons: true`, or as anything but a list of tags.
   - shortcut: the target picker does not limit itself to its user's summons; `fromSource` leaves any other creature
     unchanged. Upgrade when a targeting filter by summoner exists.
+- `ownAreas: true` (2026-12-25) ends every lasting area its user left with an Action, on any Scene, whatever the Action
+  targets; `ownAreas: ["id:<action id>", "<tag>", ...]` only those of the Actions with one of these tags (the area keeps
+  its Action's `actionTags` when that Action has tags; its `id:` always matches, areas placed earlier,
+  its openings and what its spent area leaves too). With `on`,
+  only once some target's save had that outcome. A `CarriedArea`, a pending opening and what an opened section left
+  are passed by; a summon carrying its cast's area goes with it, as when it is dispelled. Named in the "ends" line. A reaction's own Action ends
+  nothing, as with every `ends`: answer its `action.completed` with a Trigger whose Action has them.
+  Validation refuses an empty list, anything else, or an Action that places a lasting area itself or whose
+  summon carries one (`summon.area`): it would end the new one too (areas.md, the areas
+  adapter's `endOwn`). A homebrew "snuff every lantern you hung" is `{"targeting": {"type": "self"}, "ends": {"ownAreas":
+  ["id:action:hang-lantern"]}}`.
 
 For a spell above the level it was cast at, its caster makes an ability check with its spellcasting ability against DC
 10 + that spell's level (2026-10-21), rolled as a sheet check (its bonuses and the table's dice policy); the spell ends

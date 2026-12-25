@@ -57,6 +57,8 @@
           {{selectOptions ../ctx.senses selected=row.sense localize=true}}</select>
         <label>{{localize "WILDPATH.RULES.Range"}}
           <input type="number" name="{{row.name}}.range" value="{{row.range}}" min="0" step="5"></label>
+        <label class="checkbox"><input type="checkbox" name="{{row.name}}.senseAdd" {{checked row.senseAdd}}>
+          {{localize "WILDPATH.RULES.SenseAdd"}}</label>
       {{/if}}
       {{#if row.isLanguage}}
         <select name="{{row.name}}.language" aria-label="{{localize "WILDPATH.RULES.LanguageLabel"}}">
@@ -122,6 +124,8 @@
           <input type="number" name="{{row.name}}.dim" value="{{row.dim}}" min="0" step="5" data-tooltip="{{localize "WILDPATH.RULES.DimHint"}}"></label>
         <label>{{localize "WILDPATH.RULES.Angle"}}
           <input type="number" name="{{row.name}}.angle" value="{{row.angle}}" min="0" max="360" step="1" placeholder="360"></label>
+        <label class="checkbox"><input type="checkbox" name="{{row.name}}.sunlight" {{checked row.sunlight}}>
+          {{localize "WILDPATH.RULES.Sunlight"}}</label>
         {{/if}}
       {{/if}}
       {{#if row.isCap}}

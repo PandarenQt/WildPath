@@ -3198,6 +3198,25 @@ test("a clock's resize ends an area at a size of 0 or a top at its bottom; its e
   assert.deepEqual(fused, [0, null, null], "a fuse of two ticks");
 });
 
+test("a lasting area to the end of its user's next turn: placed on its own turn it outlives that turn's end, on another's not", async t => {
+  const standing = async (duration, own) => {
+    const {scene, sourceToken, targetToken, player, areas, intent, game} = lastingAreaFixture(t, {triggers: [], persistence: {duration}});
+    game.combat.combatant = {id: "c", tokenId: own ? sourceToken.id : targetToken.id};
+    await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+    const seen = [scene.regions.length];
+    for ( const round of [1, 2] ) {
+      game.combat.round = round;
+      if ( round > 1 ) await startCasterTurn(areas, game, sourceToken, round), seen.push(scene.regions.length);
+      await endTurn(areas, game, sourceToken, 0);
+      seen.push(scene.regions.length);
+    }
+    return seen;
+  };
+  assert.deepEqual(await standing({unit: "turnEnd"}, true), [1, 1, 1, 0], "its next turn's end");
+  assert.deepEqual(await standing({unit: "turnEnd"}, false), [1, 0, 0, 0], "its first turn's end after another's turn");
+  assert.deepEqual(await standing({unit: "turnStart"}, true), [1, 1, 0, 0]);
+});
+
 test("a minute clock ticks on world time outside its caster's combat, 24 ticks a change at most; a round clock never does", async t => {
   const aged = async (clock, changes, {fighting=false, gm=true}={}) => {
     const {scene, sourceToken, player, areas, intent, game} = lastingAreaFixture(t, {triggers: [], persistence: {clock}});
@@ -3301,8 +3320,10 @@ test("what a glyph leaves works out a duration that is a ValueExpression as it a
   await player.declareActionIntent({...intent, area: {points: [{x: 225, y: 25}]}});
   const [region] = scene.regions;
   const flag = region.flags.wildpath.area;
+  flag.actionTags = ["rune"];
   await areas.apply(region, flag, farToken, "area.entered");
   assert.notEqual(scene.regions[0], region);
+  assert.deepEqual(scene.regions[0].flags.wildpath.area.actionTags, ["rune"], "ends.ownAreas picks it by its Action's tags still");
   assert.deepEqual(scene.regions[0].flags.wildpath.area.persistence.duration, {unit: "round", value: 6},
     "a number areaExpired reads");
 });
@@ -5655,10 +5676,41 @@ test("a Trigger's around.anchor centres its burst on its event's first target, t
   assert.deepEqual(await completed(targetToken.id), [sourceToken.id, targetToken.id], "on the target and its caster beside it");
   assert.deepEqual(health(), [caster - 4, target - 4, bystander - 4]);
   assert.deepEqual(await completed("gone-token"), [], "no anchor on the scene: nothing");
+  // Without the creature it is centred on (`includeAnchor: false`), or without its own creature (`notSelf`).
+  const before = health();
+  const shard = (around, targeting) => {
+    const feature = triggerFeature("shard", {event: "action.completed", around: {radius: 5, anchor: "trigger-target", ...around}});
+    if ( targeting ) feature.system.ruleElements[0].data.action.targeting = targeting;
+    sourceActor.items = [feature];
+  };
+  shard({includeAnchor: false});
+  assert.deepEqual([await completed(targetToken.id), await completed(farToken.id)], [[sourceToken.id], []]);
+  shard({}, {type: "multiple", count: 99, notSelf: true});
+  assert.deepEqual(await completed(targetToken.id), [targetToken.id], "other than its own creature");
+  assert.deepEqual(health(), [before[0] - 4, before[1] - 4, before[2]]);
+  [sourceActor, targetActor].forEach((actor, index) => { actor.system.resources.health.value = before[index]; });
+  shard({});
   // Behind walls everywhere: the target is its centre, so no wall stands between it and the burst; its caster is behind one.
   walled(t, scene);
   assert.deepEqual(await completed(targetToken.id), [targetToken.id], "cover from the burst's centre, not from its caster");
   assert.deepEqual(health(), [caster - 4, target - 8, bystander - 4]);
+});
+
+test("a reaction with a cost, a tag and a targetChoice alone completes, naming its centre for its creature's action.completed burst", async t => {
+  // The first half of a burst answering a hit (rule-elements.md): the second is the around.anchor Trigger above.
+  const resumed = [];
+  const spray = {id: "spray", type: "action", name: "Spray", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:spray", label: "Spray", tags: ["spray-burst"],
+      costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1}, targetChoice: {from: "trigger-source"}},
+    ruleElements: [{schemaVersion: 1, id: "spray", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", targetTokenId: "{self}"}}}]}};
+  const fixture = counterattackFixture(t, {holderItems: [spray], afterResumed: event => { resumed.push(event); }});
+  const declared = await fixture.player.declareActionIntent(fixture.intent);
+  assert.equal(fixture.gm.getRecord(declared.resolutionId).state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+  assert.equal(resumed.length, 1);
+  const event = actionCompletedEvent({state: resumed[0].state});
+  assert.deepEqual([event.tags.includes("spray-burst"), event.targets.map(target => target.tokenId)], [true, ["source-token"]]);
 });
 
 test("a Trigger's around.includeSelf reaches its own creature beside those around it (Inspiring Smite's \"which can include you\")", async t => {

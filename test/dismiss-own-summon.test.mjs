@@ -196,3 +196,48 @@ test("no Bonus Action dismissal as an action, without a summon, or beside a util
     assert.equal(dismissOf(convertItem(document, urnCreatures)), undefined, why);
   }
 });
+
+test("ends.ownAreas is true or a list of tags, and not beside a lasting area of its own", () => {
+  const paths = (ends, extra={}) => validateActionDefinition({schemaVersion: 1, id: "action:snuff", label: "Snuff", targeting: {type: "self"}, ends, ...extra})
+    .errors.map(error => error.path);
+  assert.deepEqual([paths({ownAreas: true}), paths({ownAreas: ["id:action:hang"]})], [[], []]);
+  for ( const ownAreas of [false, [], [""], "lantern"] ) assert.deepEqual(paths({ownAreas}), ["ends.ownAreas"], JSON.stringify(ownAreas));
+  assert.deepEqual(paths({ownAreas: true}, {targeting: {type: "area"}, area: {shape: "radial", size: {value: 5}, persistence: {}}}), ["ends.ownAreas"]);
+  // Its summon's carried area exists before the endings run, so ending it would dismiss the new summon.
+  assert.deepEqual(paths({ownAreas: true}, {summon: {actorRef: "Actor.wisp", area: {shape: "emanation", size: {value: 5}, persistence: {triggers: []}}}}), ["ends.ownAreas"]);
+});
+
+test("ends.ownAreas ends its user's own areas on any Scene, by tag or all; another's, a carried and a section's stay", async () => {
+  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const {createFoundryPersistentAreas} = await import("../module/adapters/foundry-v14-persistent-areas.mjs");
+  const deleted = [];
+  const fixture = () => {
+    deleted.length = 0;
+    const scenes = [];
+    const scene = (id, areas) => {
+      const parent = {id, regions: [], tokens: {get: () => null}};
+      parent.regions = areas.map(([name, area]) => ({id: name, uuid: `Scene.${id}.Region.${name}`, parent, flags: {wildpath: {area: {label: name,
+        sourceActorRef: "Actor.witch", actionDefinitionId: `action:${name}`, persistence: {triggers: []}, ...area}}},
+        delete: async () => { deleted.push(name); parent.regions = parent.regions.filter(region => region.id !== name); }}));
+      scenes.push(parent);
+    };
+    scene("s", [["lantern", {actionTags: ["light", "id:action:lantern"]}], ["fog", {}], ["theirs", {sourceActorRef: "Actor.druid"}],
+      ["aura", {carriedBy: {owner: "x", rule: "y"}}], ["frost", {parentRegionId: "wall"}]]);
+    scene("t", [["candle", {actionTags: ["light"]}], ["burst", {actionDefinitionId: "action:rune:leaves"}], ["pit", {actionDefinitionId: "action:rune:opens"}]]);
+    return {scenes: Object.assign(scenes, {get: id => scenes.find(entry => entry.id === id)}), user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+  };
+  const run = async (ends, extra={}) => {
+    const game = fixture();
+    const areas = createFoundryPersistentAreas({game, coordinator: {}, resolveAction: async () => null, fromUuid: async () => null, logger: console});
+    await endEffectsOnTargets({state: {actionDefinition: {ends, ...extra.definition}, source: {tokenRef: "x"}, targets: [], results: extra.results ?? {}}},
+      {fromUuid: async () => ({id: "witch", parent: game.scenes[0], actor: {uuid: "Actor.witch"}}), game, endOwnAreas: (actor, tags) => areas.endOwn(actor, tags)});
+    return [...deleted];
+  };
+  assert.deepEqual(await run({ownAreas: true}), ["lantern", "fog", "candle", "burst", "pit"]);
+  assert.deepEqual(await run({ownAreas: ["id:action:rune"]}), ["burst", "pit"], "what its spent area left, and its openings");
+  assert.deepEqual(await run({ownAreas: ["light"]}), ["lantern", "candle"]);
+  assert.deepEqual(await run({ownAreas: ["id:action:fog"]}), ["fog"], "an area placed before tags were kept");
+  assert.deepEqual(await run({ownAreas: true, on: "failure"}, {definition: {save: {ability: "wits"}},
+    results: {saveResolution: {results: [{ok: true, success: true, target: {tokenId: "t"}}]}}}), [], "nobody failed the save");
+  assert.deepEqual(await run({summons: true}), [], "an Action without it ends none");
+});

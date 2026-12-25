@@ -315,7 +315,7 @@ test("push or pull, a cylinder's height and \"up to N targets\" are Builder fiel
     push: {distance: 25, toward: true, maxSize: "huge"}};
   assert.deepEqual(builderGaps(harpoon), []);
   const view = definitionToBuilder(harpoon);
-  assert.deepEqual([view.targets.atLeast, view.area.height, view.push], [1, 40, {distance: 25, toward: true, maxSize: "huge", onSuccess: false, fromArea: false, half: false}]);
+  assert.deepEqual([view.targets.atLeast, view.area.height, view.push], [1, 40, {distance: 25, toward: true, maxSize: "huge", onSuccess: false, fromArea: false, half: false, self: false}]);
   assert.equal(submit(harpoon, {}).changed, false);
   const changed = submit(harpoon, {push: {toward: false, maxSize: "", onSuccess: true}, area: {height: ""}, targets: {atLeast: ""}});
   assert.deepEqual(changed.definition.push, {distance: 25, on: "success"});
@@ -697,4 +697,23 @@ test("a push from the middle of the area, half as far on a success, growing with
   assert.deepEqual(made.configuration[0].effects.at(-1), {type: "scalePush", levelChoiceId: made.configuration[0].id, baseLevel: 1, perLevel: 5});
   assert.deepEqual([validateActionDefinition(made).ok, builderGaps(made)], [true, []]);
   assert.deepEqual(built(made, {push: {onSuccess: true}}).push, {distance: 10, from: "area", on: "success"}, "on a success instead: not half");
+});
+
+test("own areas ended, an area counted in turns and a push of the user are Builder fields, kept unchanged", () => {
+  const base = {schemaVersion: 1, id: "action:t", label: "T", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1}};
+  const built = (changes, definition=base) => builderToDefinition(changes, definition);
+  const keep = {...base, ends: {ownAreas: ["light"]}, push: {distance: 10, self: true}};
+  assert.deepEqual(definitionToBuilder(keep).ends.ownAreaTags, "light");
+  const result = changes => { const out = built(changes, keep); return out.definition ?? out; };
+  assert.deepEqual(result({ends: {ownAreas: true, ownAreaTags: ""}}).ends, {ownAreas: true});
+  assert.equal(result({ends: {ownAreas: false}}).ends ?? null, null);
+  assert.deepEqual(result({push: {self: false, distance: 10}}).push, {distance: 10});
+  const area = {...base, targeting: {type: "area"}, area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence: {duration: {unit: "turnEnd"}, triggers: []}}};
+  assert.equal(definitionToBuilder(area).area.until, "turnEnd");
+  const written = changes => { const out = built(changes, area); return (out.definition ?? out).area.persistence.duration; };
+  assert.deepEqual(written({area: {concentration: true}}), {unit: "turnEnd", value: 1}, "still its user's next turn");
+  assert.deepEqual(written({area: {until: "", rounds: 10}}), {unit: "round", value: 10});
+  // Rounds worked out as it is placed are no count of turns.
+  area.area.persistence.duration = {unit: "round", value: {type: "multiply", terms: [2, 3]}};
+  assert.deepEqual(written({area: {until: "turnEnd"}}), {unit: "turnEnd", value: 1});
 });

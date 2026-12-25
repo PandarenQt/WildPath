@@ -40,11 +40,12 @@ interface Logger {warn(...args: unknown[]): void}
  * `threshold`) its regurgitating save after a swallowed creature's turn that cost it that many Hit Points; or (`condition`,
  * `from`) on each creature holding a condition from it (`from: "it"`: one it grapples), each it holds that condition from
  * (`"them"`: one grappling it), or both (`"either"`). `notSummoner` spares the creature that summoned it (`tokensAround`).
- * `anchor: "trigger-target"` centres its Emanation on its event's first target instead, that creature in it too.
+ * `anchor: "trigger-target"` centres its Emanation on its event's first target instead, that creature in it too unless
+ * `includeAnchor` is false.
  * `includeSelf` puts its own creature among those it reaches (Inspiring Smite: "within 30 feet of yourself, which can
  * include you"). */
 interface Around {radius?: number; affects?: string; on?: string; notSummoner?: boolean; swallowed?: boolean; threshold?: number;
-  condition?: string; from?: string; anchor?: string; includeSelf?: boolean}
+  condition?: string; from?: string; anchor?: string; includeAnchor?: boolean; includeSelf?: boolean}
 interface Placed {id: string; parent?: {id: string; tokens?: Iterable<Placed>} | null; actor?: (AutomationActor & {statuses?: Iterable<string>}) | null}
 
 /**
@@ -594,7 +595,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       const eventTarget = String((targets[0] as {tokenId?: string} | undefined)?.tokenId ?? "");
       // Its Emanation's centre (`around.anchor`, docs/architecture/targeting.md "Anchors"): its own creature, or the
       // event's first target ("trigger-target": Ice Knife's shard bursting on the creature it was flung at, hit or miss),
-      // that creature then in it too. One whose anchor is gone from the scene runs nothing.
+      // that creature then in it too (not with `includeAnchor: false`). One whose anchor is gone from the scene runs nothing.
       const anchoring = (around?.anchor ?? "self") !== "self";
       const anchored = anchoring ? anchorToken(String(around?.anchor), at as Placed & {hidden?: boolean} | null, sceneTokens, eventTarget) : null;
       if ( anchoring && !anchored ) continue;
@@ -602,9 +603,11 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       // Never a dead creature, an object now (a creature that died swallowed).
       const acted = around ? placed((around.swallowed ? swallowedBy(runner, at)
         : around.condition ? heldBy(runner, at, around)
-          : anchored ? [anchored, ...tokensAround(anchored as never, around as never) as Placed[]]
+          : anchored ? [...((around.includeAnchor === false) ? [] : [anchored]), ...tokensAround(anchored as never, around as never) as Placed[]]
             : [...((around.includeSelf && at) ? [at] : []), ...tokensAround(at as never, around as never) as Placed[]])
-        .filter(other => actsOn(definition, at)(other) && (!picksAround || pickable(other))))
+        .filter(other => actsOn(definition, at)(other)
+          // "Other than you", standing beside the creature it is centred on.
+          && !(anchored && (other.id === at?.id) && ((definition.targeting as Data | undefined)?.notSelf === true)) && (!picksAround || pickable(other))))
         : choosing ? [...(choice?.includeSelf ? [own] : []), ...placed(creaturesInRange(at, definition))]
           : (choice?.from === "trigger-target") ? placed([anchorToken("trigger-target", null, sceneTokens, eventTarget)]
             .filter((other): other is Placed => Boolean(other?.actor)))

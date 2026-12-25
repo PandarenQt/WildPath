@@ -162,6 +162,14 @@ its tags, whenever it is read (`withRangeBonus`, action-definitions.mjs, before 
 normal and long range. Eldritch Spear: `range.spell` +30 x warlock level on a cantrip tagged with a damage type, an
 `item` Modifier so a second copy doesn't stack.
 
+**Reach (2026-12-25).** An Action whose range is `reach` (5 ft unless it says more; never `touch`) reads Modifiers on
+`reach` the same way, and adds their total, when above 0, to its distance: `Modifier {domains: ["reach"], value: 5}`.
+They see the Action's tags as a Forbid does (`actionTags`), so `{tagsAny: ["attack:weapon"]}` leaves out Grapple, Shove,
+Help and spells. The range check, targeting, reactions, the Opportunity Attack and the token ruler all read that
+distance. The range is marked `metadata.reachAdded`, so a weapon's Action the common Opportunity Attack takes over is
+lengthened once, with the weapon's own tags (`opportunity` is not among them). Not lengthened: an Action written inside a
+Trigger or an effect, which no Item of its creature carries.
+
 **Dropping to 0 Hit Points (2026-10-20).** A `Trigger` with `kind: "zero-hp"` marks what happens then; the runtime
 reads it, and no dispatcher runs it.
 - **`event: "health.zero"`** (its own creature): `zeroHp: {mode: "set"|"save", hitPoints, pool?, ability?, dc?, whileStatus?,
@@ -1009,7 +1017,18 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
 - `around.anchor: "trigger-target"` (2026-11-29, gap-analysis framework 5) centres its Emanation on its event's first
   target instead, that creature in it too, cover judged from there (Ice Knife's Shard Explosion on `action.completed`:
   targeting.md "Anchors"). `self` is the default, written or not; validation refuses any other anchor and one
-  without a `radius`.
+  without a `radius`. `includeAnchor: false` (2026-12-25) leaves that creature out ("each other creature within 5 feet of
+  the target"); a boolean, refused without the anchor. The Trigger's own creature, when it stands in the burst, is in it like anyone
+  else unless its Action says `targeting.notSelf: true` ("other than you").
+- **A burst answering a hit, a miss or any other reaction event (2026-12-25).** A reaction acts on one creature, so its
+  burst is two rules on one Item. The reaction (`kind: "reaction"`) decides when, asks, and pays; its Action does what
+  it does to its one creature, has a tag of its own, and its `targetChoice.from` names the centre: `trigger-target` (the
+  creature hit), `trigger-source` (the attacker) or `creatures` (one picked). Once it completes, an automatic Trigger on
+  its creature's `action.completed` with `match: {tagsAny: [<that tag>]}` and `around: {radius, anchor:
+  "trigger-target"}` runs the area's Action: one damage roll and one set of saves for everyone in it, no click, no cost,
+  run once by the active GM. A declined reaction completes nothing, so no burst follows. A plain Action's burst ("the
+  target and each creature near it") needs the second rule alone, matching that Action's tag or `id:<action id>`.
+  `around` written on the reaction itself is not read.
 - `around.includeSelf: true` (2026-12-06) puts its own creature among those it reaches ("creatures of your choice within
   30 feet of yourself, which can include you": Inspiring Smite's divided Temporary Hit Points).
 - The converter's readings (2026-11-07) also take the books' curly apostrophe ("the spirit’s turns"), a size given as
@@ -1357,7 +1376,9 @@ language, Telepathy with its range, or an understanding of every language (`any`
 `truesight`, `devilsSight`, `seeInvisibility`) out to `range` feet; a creature keeps the best range of each
 (senses-and-cover.md). `blindBeyond` (2026-12-06) is a limit written the same way: the creature sees nothing beyond
 `range` feet in any light ("blind beyond this radius"), perceiving past it only by Blindsight or Tremorsense; of two
-limits the tighter applies.
+limits the tighter applies. `add: true` (2026-12-25) adds its feet to a sense its creature has from another grant
+instead, and gives nothing to a creature without it (`{sense: "darkvision", range: 60, add: true}`); several add up. Not
+with `blindBeyond`.
 
 **Offered as it hits, by its text (2026-10-21).** Beside the named on-hit features (`OWN_HIT`), the converter offers a
 passive damage or save activity on its creature's own hits when its text says "when you hit a creature with an attack
@@ -1417,11 +1438,13 @@ walking Speed; the Flyer hovers) and the Broom of Flying's "Riding Broom (Low We
 Fly Speed of 50 or 30 feet; dnd5e's "flying" status on it is that Speed, so it gets no note). Prayer of Healing's "Healed by
 Prayer" lasts until its creature's next Long Rest (`restsLeft: 1`); refusing the spell on it is by hand.
 
-**Light (2026-10-21).** `GrantLight {bright, dim, angle?}` sheds light from its creature: Bright Light out to `bright`
+**Light (2026-10-21).** `GrantLight {bright, dim, angle?, sunlight?}` sheds light from its creature: Bright Light out to `bright`
 feet and Dim Light out to `dim` (counted from the creature: a Torch is 20 and 40), in a cone of `angle` degrees when
 given (a Bullseye Lantern's 60). The creature keeps the brightest (`system.light`, by its dim radius), and its Token's
 light is that one unless the Token's own is brighter; it is prepared, never stored
-(`applyLightToToken`, `adapters/foundry-v14-senses.mts`).
+(`applyLightToToken`, `adapters/foundry-v14-senses.mts`). `sunlight: true` (2026-12-25) makes it sunlight, for the
+creature itself too, while it is the light its Token sheds; one hidden by a wider light, the Token's own or another
+grant's, does not count.
 - The converter's light sources (`LIGHT_SOURCES`, 2024 PHB: Torch, Candle, Lamp, Hooded and Bullseye Lanterns) light
   with an Action that puts a lit effect on their user for their hours. A Torch, which dnd5e gives only its attack,
   gets a "Torch (Light)" Action; a Torch or Candle is lit with a Bonus Action (a Tinderbox, 2024), a Lamp or Lantern

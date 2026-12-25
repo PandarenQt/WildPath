@@ -89,7 +89,7 @@ export function ruleDomains(kind: string, abilities: readonly string[] = [], out
   if ( kind === "rollMode" ) return [...d20, "attacked", "perceived"];
   // `attacked`: on attacks against its bearer (a mark's extra damage).
   if ( kind === "extraDamage" ) return [...DAMAGE_DOMAINS, "attacked"];
-  return [...d20, "defense.ac", "resources.health.max", "resources.movement.max", ...DAMAGE_DOMAINS];
+  return [...d20, "defense.ac", "resources.health.max", "resources.movement.max", "reach", ...DAMAGE_DOMAINS];
 }
 
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
@@ -257,6 +257,7 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     sense: typeof data.sense === "string" ? data.sense : "darkvision",
     language: typeof data.language === "string" ? data.language : "common",
     range: number(data.range ?? data.value),
+    senseAdd: data.add === true,
     resourceId: data.resourceId ?? data.resource ?? "",
     resourceLabel: data.label ?? "",
     maximum: maximum ?? "",
@@ -281,6 +282,7 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     bright: number(data.bright ?? 0),
     dim: number(data.dim ?? data.bright ?? 0),
     angle: number(data.angle) ?? "",
+    sunlight: data.sunlight === true,
     lightReadOnly: (kind === "light") && [data.bright, data.dim].some(radius => (radius != null) && (number(radius) === null)),
     caps: Object.fromEntries(CAP_RESOURCES.map(id => [id, capped.includes(id)])),
     capOther: capped.filter(id => !CAP_RESOURCES.includes(id)).join(", "),
@@ -317,30 +319,22 @@ export function rulesToRows(ruleElements: unknown, {abilities=[]}: RuleOptions={
 
 /** The rule data each row kind shows (aliases included); `label` and `details` change nothing a row could. */
 const ROW_DATA: Record<string, readonly string[]> = {
-<<<<<<< HEAD
-  bonus: ["domains", "domain", "selector", "value", "valueExpression", "expression", "modifierType", "type"],
-  rollMode: ["domains", "domain", "selector", "mode"],
+  bonus: ["domains", "domain", "selector", "value", "valueExpression", "expression", "modifierType", "type", "onlyWhen"],
+  rollMode: ["domains", "domain", "selector", "mode", "onlyWhen"],
   resistance: ["damageTypes", "types", "damageType", "from", "notFrom"],
   immunity: ["damageTypes", "types", "damageType", "from", "notFrom"],
   vulnerability: ["damageTypes", "types", "damageType", "from", "notFrom"],
-=======
-  bonus: ["domains", "domain", "selector", "value", "valueExpression", "expression", "modifierType", "type", "onlyWhen"],
-  rollMode: ["domains", "domain", "selector", "mode", "onlyWhen"],
-  resistance: ["damageTypes", "types", "damageType", "from"],
-  immunity: ["damageTypes", "types", "damageType", "from"],
-  vulnerability: ["damageTypes", "types", "damageType", "from"],
->>>>>>> worktree-wf_9b19bf02-599-2
   proficiency: ["domains", "domain", "level"],
   conditionImmunity: ["conditions"],
   reveal: ["details"],
   speed: ["mode", "movementMode", "distance", "value", "hover"],
-  sense: ["sense", "range", "value"],
+  sense: ["sense", "range", "value", "add"],
   language: ["language", "range"],
   resource: ["resourceId", "resource", "label", "maximum", "max", "recovery", "current", "emptiesAtTurnStart", "recharge", "regain"],
   extraDamage: ["domains", "domain", "selector", "expression", "valueExpression", "damageType", "once", "subtract", "minimum", "natural"],
   abilityScore: ["ability", "mode", "value", "maximum"],
   forbid: ["actions", "reason"],
-  light: ["bright", "dim", "angle"],
+  light: ["bright", "dim", "angle", "sunlight"],
   cap: ["resources", "resource", "maximum", "max"],
   armorClass: ["value", "valueExpression", "armor", "minimum"],
   rollOutcome: ["domains", "domain", "outcome", "threshold", "widen", "dice", "damageTypes", "force", "onlyWhen"],
@@ -526,6 +520,7 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
       break;
     case "sense":
       if ( changed("sense") ) set("sense", row.sense || "darkvision");
+      if ( changed("senseAdd") ) set("add", row.senseAdd ? true : undefined);
       if ( changed("range") ) { set("value", undefined); set("range", Math.max(0, number(row.range) ?? 0)); }
       break;
     case "speed":
@@ -595,6 +590,7 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
         // Dim Light is counted from the creature, so it reaches at least as far.
         set("dim", Math.max(bright, number(row.dim ?? model.dim) ?? 0));
       }
+      if ( changed("sunlight") ) set("sunlight", row.sunlight ? true : undefined);
       if ( changed("angle") ) set("angle", ((number(row.angle) ?? 0) > 0) && (number(row.angle)! < 360) ? number(row.angle) : undefined);
       break;
     case "cap": {

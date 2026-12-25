@@ -943,3 +943,32 @@ test("damage added to an attack with no type of its own goes with a forced type"
   assert.deepEqual(withForcedDamageType(chosen.configuration?.effectiveDefinition?.damage ?? [], ["fire"]).map(part => [part.id, part.damageType]),
     [["blade", "fire"], ["held", "fire"]], JSON.stringify(chosen.errors));
 });
+
+test("a reach Modifier lengthens a reach range once, by the Action's tags; a touch range stays", async () => {
+  const {actionDefinitionFromItem, validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+  const {commonAction} = await import("../module/helpers/common-actions.mjs");
+  const rule = (value, predicate) => ({schemaVersion: 1, id: "long-arms", type: "Modifier", ...(predicate ? {predicate} : {}),
+    data: {domains: ["reach"], modifierType: "untyped", value}});
+  const creature = (rules, extra=[]) => {
+    const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "ogre", uuid: "Actor.ogre", effects: [], statuses: new Set(),
+      flags: {}, system: {}, allApplicableEffects: () => []});
+    actor.items = [{id: "f", uuid: "Actor.ogre.Item.f", type: "feature", system: {active: true, modifiers: [], ruleElements: rules}},
+      ...extra.map(item => ({...item, actor}))];
+    return actor;
+  };
+  const weapon = (range, extra={}) => ({id: "w", type: "action", name: "Test Pole", system: {active: true, modifiers: [], ruleElements: [],
+    definition: {schemaVersion: 1, id: "action:pole", costs: {allOf: [{capability: "action", amount: 1}]}, range,
+      attack: {type: "melee", statistic: "weapon"}, targeting: {type: "single", required: true, count: 1}, ...extra}}});
+  const reach = (rules, range, extra) => actionDefinitionFromItem(creature(rules, [weapon(range, extra)]).items[1]).definition.range.distance?.value;
+  const ten = {type: "reach", distance: {value: 10, unit: "ft"}};
+  assert.deepEqual([reach([rule(5)], ten), reach([rule(5)], {type: "reach"}), reach([], ten), reach([rule(-5)], ten)], [15, 10, 10, 10]);
+  assert.equal(reach([rule(5)], {type: "touch", distance: {value: 5, unit: "ft"}}), 5, "a touch is no reach");
+  const weapons = rule(5, {tagsAny: ["attack:weapon"]});
+  assert.deepEqual([reach([weapons], ten), reach([weapons], ten, {attack: {type: "melee", statistic: "spell"}})], [15, 10]);
+  // The common Opportunity Attack takes the weapon's Action, already lengthened, and is read again as an Action of its own.
+  const ogre = creature([rule(5)], [weapon(ten)]);
+  const opportunity = actionDefinitionFromItem(commonAction(ogre, "opportunity"));
+  assert.deepEqual([opportunity.definition.range.distance.value, validateActionDefinition(opportunity.definition).ok], [15, true], "once, not twice");
+  assert.equal(actionDefinitionFromItem(commonAction(creature([weapons]), "grapple")).definition.range.distance.value, 5, "a Grapple is no weapon attack");
+  assert.equal(actionDefinitionFromItem(commonAction(creature([rule(5)]), "grapple")).definition.range.distance.value, 10);
+});

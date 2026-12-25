@@ -543,6 +543,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
         targetSizes: sizes([targets.maxSize, ...values.effects.map(row => row.maxSize)]),
         areaAffects: choices(["", "enemies", "allies"], "WILDPATH.BUILDER.Area.Whom."),
         obscures: choices(["", "lightly", "heavily"], "WILDPATH.BUILDER.Area.Obscured."),
+        areaUntil: choices(["", "turnStart", "turnEnd"], "WILDPATH.BUILDER.Area.UntilTurn."),
         areaBlocks: choices(AREA_WALL_SENSES, "WILDPATH.BUILDER.Area.Block."),
         areaEvents: Object.fromEntries(AREA_PERSISTENCE_EVENTS.map(event => [event, `WILDPATH.BUILDER.Area.On.${event.replace(".", "_")}`])),
         areaOnce: choices(["", "turn", "area"], "WILDPATH.BUILDER.Area.Once."),

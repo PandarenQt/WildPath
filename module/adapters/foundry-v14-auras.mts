@@ -102,12 +102,17 @@ export function allyDistance(token: AuraToken | null, other: AuraToken | null): 
   return tokenDistance(token, other);
 }
 
-/** How far `other` stands from `token` on its Scene, in feet, between their footprints; null when either has none. */
-export function tokenDistance(token: AuraToken, other: AuraToken): number | null {
+/**
+ * How far `other` stands from `token` on its Scene, in feet, between their footprints; null when either has none. With
+ * `committed`, from where each was written to (`_source`), not where its movement animation has it.
+ */
+export function tokenDistance(token: AuraToken, other: AuraToken, {committed=false}: {committed?: boolean} = {}): number | null {
   const scene = token.parent;
   if ( !scene ) return null;
   const adapter = createFoundryV14TacticalGridAdapter({scene});
-  const footprintOf = (each: AuraToken) => (adapter.tokenToFootprint(each) as {footprint?: Data}).footprint ?? null;
+  const at = (each: AuraToken) => (committed ? (each as {_source?: {x?: number; y?: number; elevation?: number}})._source : undefined);
+  const footprintOf = (each: AuraToken) => (adapter.tokenToFootprint(each, at(each) ? {position: {x: at(each)!.x, y: at(each)!.y, elevation: at(each)!.elevation}} : {}) as
+    {footprint?: Data}).footprint ?? null;
   const [from, to] = [footprintOf(token), footprintOf(other)];
   return (from && to) ? (footprintDistance as (a: Data, b: Data) => number)(from, to) * scene.grid.distance : null;
 }

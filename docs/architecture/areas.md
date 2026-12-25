@@ -561,6 +561,12 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     another plane than the caster (`planeOf`: a Trapped prisoner's turn start asks nothing, live round 10),
     the dead, `affects` (a self-targeted caster-turn trigger excepted), its clock's `ticks` gate, a budget's springs
     (below) and the once records, which it writes with the springs count in one update before anything resolves.
+- **Until its user's next turn (2026-12-25).** `persistence.duration: {unit: "turnStart"}` lasts until the start of its
+  caster's next turn, `{unit: "turnEnd"}` until the end of it; `value` (a whole number, 1 without one) counts further
+  turns. It becomes a `clock` with `ends` as the area is placed (`persistentAreaRegionData`), so one placed on another
+  creature's turn is right too, and one placed on its caster's own turn outlives that turn's end. Refused beside a
+  `clock`. As with rounds, nothing ends it outside its caster's combat. The Builder: "Counted in". A homebrew ring of
+  sparks lasting "until the end of your next turn" is `{"duration": {"unit": "turnEnd"}, "triggers": [...]}`.
 - **An area's clock (2026-11-22, wave E A7).** `persistence.clock: {at?, every?}` gives an area an age that its
   triggers can read and be gated on, so one area changes over its life without a definition per stage.
   ```js
@@ -1499,7 +1505,7 @@ Action and a 2nd-level slot were spent, movement was untouched, and the Captain 
 
 ## Forced Movement (2026-10-15)
 
-An Action with `push: {distance, toward?, maxSize?, on?, half?, from?, choose?, inRange?, thrown?, seen?}` (or `{out: true, maxSize?, on?}`) moves creatures when it completes
+An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, choose?, inRange?, thrown?, seen?}` (or `{out: true, maxSize?, on?}`) moves creatures when it completes
 (`module/adapters/foundry-v14-forced-movement.mts`). Thunderwave is `{distance: 10}`, and the Merrow's Harpoon is
 `{distance: 15, toward: true, maxSize: "large"}`.
 
@@ -1520,6 +1526,11 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, from?, choose?, 
   placements, the one nearest the creature), else of the lasting area whose trigger runs it (`parentArea`), not from its
   source; with `toward` it draws the creature in. A creature right on the centre stays. With no area at all nobody moves and
   the GM is told (`WILDPATH.NOTICE.PushNoArea`). Refused beside `choose` and `out`.
+- **Its own user (2026-12-25).** `self: true` moves the Action's user instead of the creatures it would push: straight away
+  from the nearest of them, or toward it with `toward`, stopping as any push does (toward: beside it). It moves only once
+  one would be pushed (a hit, a failed save, or `on: "success"`), as forced movement: no Speed spent, no Opportunity
+  Attack, and no before-push window. Refused beside `maxSize`, `half`, `from`, `choose`, `out`, `thrown`, `seen` and
+  `inRange`. A homebrew recoiling cannon is `{distance: 10, self: true}`.
 - **Half as far on a success (2026-12-25).** `half: true` also moves the creatures that succeed on its save, half the
   distance down to a whole field (15 feet: 5). The before-push window asks them too. Refused beside `on`, `choose` and `out`.
 - **A distance bought (2026-12-25).** A choice's effect `{type: "scalePush", levelChoiceId, baseLevel, perLevel}` adds

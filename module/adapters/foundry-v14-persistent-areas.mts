@@ -3,7 +3,7 @@ import {createFoundryV14TacticalGridAdapter, foundryOffsetToGridField, gridField
 import {createReachFootprint, fieldDistance, fieldKey, footprintDistance, offsetGridField} from "../helpers/grid-footprints.mjs";
 import {AREA_SHAPES, createRadialFootprint, suggestLanes, wallSections} from "../helpers/tactical-areas.mjs";
 import {rollAmount} from "./foundry-digital-roll-provider.mjs";
-import {AREA_ENDS_WHEN, customEffectId, damageExpressionOf, validateCarriedArea} from "../helpers/action-definitions.mjs";
+import {AREA_ENDS_WHEN, AREA_TURN_UNITS, customEffectId, damageExpressionOf, validateCarriedArea} from "../helpers/action-definitions.mjs";
 import {MAX_INTERVAL_RUNS, playerOf, runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
 import {difficultTerrainBehavior} from "./foundry-v14-terrain.mjs";
 import {combatOf, combatStart, deadCreature, planeOf, roundsPassed} from "./foundry-v14-creature-tokens.mjs";
@@ -73,7 +73,7 @@ interface AreaWall {id: string; c?: number[]; door?: number; levels?: Iterable<s
 interface RamActor {getStatistic?(domains: string[]): {totalModifier?: number} | null;
   system?: {resources?: {movement?: {spent?: number; max?: number}}}; update?(data: Data): Promise<unknown>}
 interface Combat {id: string; round: number; turn: number | null; scene?: AreaScene | null; started?: boolean;
-  combatant?: {id?: string} | null; turns?: Array<{id?: string}> | null;
+  combatant?: {id?: string; tokenId?: string | null} | null; turns?: Array<{id?: string}> | null;
   combatants?: Iterable<{tokenId?: string | null; sceneId?: string | null}>}
 /**
  * `once: "turn"`: once a combat turn on a record of its own, whatever the area's `oncePerTurn` (areas.md "Once per turn");
@@ -135,6 +135,8 @@ export interface AreaFlag {
     endsWhenReached?: AreaEnding[] | null};
   /** Its clock so far: the seconds counted (6 a caster turn) and the turn key it last ticked on (tickClock). */
   clock?: {seconds: number; last: string | null} | null;
+  /** The tags of its Action (actionTags), when it has any of its own: `ends.ownAreas` picks an area by them (endOwn). */
+  actionTags?: string[];
   /** With `bars`: the tags an `Unaffected` rule tests its Action by (actionTags), so one leaving a creature untouched lets it by. */
   tags?: string[] | null;
   /** The damage its triggers have dealt so far, for a `budget`. */
@@ -374,7 +376,7 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
     width?: {value?: number}; height?: {value?: number}; persistence?: Data}};
   const area = definition.area ?? {};
   const persistence = (area.persistence ?? {}) as {oncePerTurn?: boolean; concentration?: boolean;
-    duration?: {unit: string; value: number}; elevation?: {bottom?: number | null; top?: number | null}; triggers?: Trigger[];
+    duration?: {unit: string; value?: number}; elevation?: {bottom?: number | null; top?: number | null}; triggers?: Trigger[];
     light?: AreaLight; affects?: string; difficultTerrain?: {types?: string[]}; obscures?: string;
     budget?: {damage?: number; springs?: number; leaves?: NonNullable<AreaFlag["persistence"]["budget"]>["leaves"]};
     endsWhen?: string; blocks?: string[]; sections?: Sections; walls?: string; includesAnchor?: boolean; includesSpace?: boolean; depth?: number;
@@ -390,6 +392,12 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
   const elevation = persistence.elevation
     ?? ((!attached && Number.isFinite(height)) ? {bottom: Math.min(0, height), top: Math.max(0, height)} : undefined);
   const band = {bottom: bound(elevation?.bottom), top: bound(elevation?.top)};
+  // To its caster's next turn (`turnStart`, `turnEnd`): a clock of that many ticks, which counts its caster's turns alone.
+  // One made on its caster's turn sees that turn's end first. shortcut: outside combat it stays until ended by hand, as rounds do.
+  const lasting = persistence.duration;
+  const turnBound = AREA_TURN_UNITS.includes(String(lasting?.unit));
+  const clock: AreaClock | undefined = !turnBound ? persistence.clock : {at: (lasting!.unit === "turnEnd") ? AREA_EVENTS.TURN_ENDED : AREA_EVENTS.TURN_STARTED,
+    ends: (Number(lasting!.value) || 1) + (((lasting!.unit === "turnEnd") && (combat?.combatant?.tokenId === sourceToken.id)) ? 1 : 0)};
   const offsets = placement.footprint.fields.map(field => toOffset(field, {grid: scene.grid}).offset).filter(Boolean);
   const flag: AreaFlag = {
     schemaVersion: 1,
@@ -399,7 +407,7 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
     size: Number(area.size?.value) || 0, attached, band,
     ...((Number(area.width?.value) > 0) ? {width: Number(area.width?.value)} : {}),
     persistence: {oncePerTurn: persistence.oncePerTurn !== false, concentration: persistence.concentration === true,
-      duration: persistence.duration ?? null, triggers: persistence.triggers ?? [], light: persistence.light ?? null,
+      duration: turnBound ? null : (lasting as {unit: string; value: number} | undefined) ?? null, triggers: persistence.triggers ?? [], light: persistence.light ?? null,
       ...((persistence.affects === "enemies") || (persistence.affects === "allies") ? {affects: persistence.affects} : {}),
       ...(OBSCURITIES.includes(persistence.obscures as Obscurity) ? {obscures: persistence.obscures as Obscurity} : {}),
       ...(persistence.budget ? {budget: {damage: Number(persistence.budget.damage) || 0,
@@ -413,10 +421,11 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
       ...(persistence.includesAnchor === true ? {includesAnchor: true} : {}),
       ...(persistence.includesSpace === true ? {includesSpace: true} : {}),
       ...(persistence.bars ? {bars: structuredClone(persistence.bars)} : {}),
-      ...(persistence.clock ? {clock: structuredClone(persistence.clock)} : {}),
+      ...(clock ? {clock: structuredClone(clock)} : {}),
       ...(persistence.sourceRules?.length ? {sourceRules: structuredClone(persistence.sourceRules)} : {}),
       ...(persistence.endsWhenReached?.length ? {endsWhenReached: structuredClone(persistence.endsWhenReached)} : {})},
     ...(persistence.bars ? {tags: actionTags(definition)} : {}),
+    ...((definition as {tags?: string[]}).tags?.length ? {actionTags: actionTags(definition)} : {}),
     createdAt: combatStart(combat),
     applied: {},
     // How deep it is (a pit's floor), for a `fall` with no feet that its trigger runs; an opening's rolled depth replaces it.
@@ -1364,6 +1373,25 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
   }
 
   /**
+   * `ends.ownAreas`: each lasting area `actor` left with an Action ends (`end`), on any Scene, or with `tags` only those
+   * whose Action has one of them (`id:<action id>` for any, what its spent area leaves and its openings too). Not one it carries (its `carriedBy` rule keeps it), a pending
+   * opening, nor what an opened section left, which goes with its wall. The names of those ended.
+   */
+  async function endOwn(actor: {uuid?: string | null} | null | undefined, tags: readonly string[] | null = null) {
+    const own = [...(game.scenes ?? [])].flatMap(scene => sceneAreas(scene)).filter(({flag}) => Boolean(actor?.uuid)
+      && (flag.sourceActorRef === actor!.uuid) && !flag.carriedBy && !flag.pending && !flag.parentRegionId
+      && (!tags || tags.some(tag => (tag === `id:${String(flag.actionDefinitionId).replace(/(:(leaves|opens))+$/, "")}`) || (flag.actionTags ?? []).includes(tag))));
+    const names: string[] = [];
+    for ( const {region, flag} of own ) {
+      // Gone meanwhile: another area's end took it along (a summon's whole cast).
+      if ( ![...(region.parent?.regions ?? [])].some(entry => entry.id === region.id) ) continue;
+      await end(region);
+      names.push(flag.label);
+    }
+    return names;
+  }
+
+  /**
    * A concentration area is sustained like any concentration effect: a marker on the caster names the caster
    * as its concentration source, so a failed concentration check ends it, and with it the Region. The marker also holds
    * the rules its caster has while the area lasts (`persistence.sourceRules`, their cast level written in by workDuration),
@@ -1532,7 +1560,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const definition = {id: `${flag.actionDefinitionId}:leaves`, label: (triggers?.[0]?.action?.label as string | undefined) ?? flag.label, area};
     const data = persistentAreaRegionData({placement: {footprint: {topology: flag.topology, fields}, sceneId: caster.parent.id,
       sourceTokenId: caster.id, definition}, sourceToken: caster, combat, color: DERIVED_AREA_COLORS.derived});
-    Object.assign(data.flags.wildpath.area, {band: flag.band, castLevel: flag.castLevel ?? null, ...(parentRegionId ? {parentRegionId} : {})});
+    Object.assign(data.flags.wildpath.area, {band: flag.band, castLevel: flag.castLevel ?? null,
+      ...(flag.actionTags ? {actionTags: flag.actionTags} : {}), ...(parentRegionId ? {parentRegionId} : {})});
     await workDuration(data.flags.wildpath.area, caster, flag.castLevel ?? null);
     Object.assign(data, {elevation: {...flag.band}, ...(other.levels ? {levels: [...other.levels]} : {})});
     return createRegion(caster, data, definition, created);
@@ -2161,7 +2190,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     return fields.length ? relocate(region, fields, {drawn: true}) : [];
   }
 
-  return {create, carry, end, endWithSource, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
+  return {create, carry, end, endOwn, endWithSource, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
     hasCrossingAreas, afterResolution, onEffectDeleted,
     onRegionDeleted, onTokenDeleted, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, ownAreas};
 }

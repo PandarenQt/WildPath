@@ -19,7 +19,7 @@ type Data = Record<string, unknown>;
  * as far.
  */
 export interface PushSpec {distance?: number; toward?: boolean; maxSize?: string; on?: string; choose?: "space" | "line"; inRange?: boolean;
-  thrown?: boolean; seen?: boolean; out?: boolean; from?: "area"; half?: boolean}
+  thrown?: boolean; seen?: boolean; out?: boolean; from?: "area"; half?: boolean; self?: boolean}
 
 /**
  * Whether a creature of `size` (its TokenGridFootprint's size name) is small enough for `maxSize` ("a Large or smaller
