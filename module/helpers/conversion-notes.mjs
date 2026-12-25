@@ -19,6 +19,8 @@ const RULES = [
   [/cantrip damage growing/, () => "cantrip scaling by level"],
   [/more healing at higher levels/, () => "healing upcast"],
   [/^text: /, () => "text: what else its text says (by hand)"],
+  // Its author read its text and found nothing in it to automate (scripts/content/authored.mjs).
+  [/^narrative: /, () => "narrative use (its cost is all there is)"],
   [/^bookkeeping: /, () => "bookkeeping use (nothing to automate)"],
   [/versatile/, () => "versatile damage"],
   [/Recharge/, () => "recharge"],

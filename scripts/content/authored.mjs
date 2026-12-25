@@ -1,0 +1,345 @@
+import {createHash} from "node:crypto";
+import {existsSync, readdirSync, readFileSync} from "node:fs";
+import {join} from "node:path";
+import {validateActionDefinition, validateCarriedArea} from "../../module/helpers/action-definitions.mjs";
+import {realGapNotes} from "../../module/helpers/conversion-notes.mjs";
+import {ruleIssues} from "../../module/helpers/rule-builder.mjs";
+import {evaluateRuleElement, normalizeRuleElementType, RULE_ELEMENT_CODES} from "../../module/helpers/rule-elements.mjs";
+import {VALUE_EXPRESSION_CODES} from "../../module/helpers/value-expressions.mjs";
+import {gearOf, slugify, stableId} from "./dnd5e-to-wildpath.mjs";
+import {plain} from "./item-text/parse.mjs";
+import {insideRepository} from "./local-module.mjs";
+
+/**
+ * Authored rules (docs/development/content-packs.md "Authored rules"): what someone read in an item's text and wrote as data,
+ * where the converter and the item-text readers could not. It is licensed text's rules, so its files stay outside this
+ * repository. Each file is `{entries: [entry, ...]}`; an entry is
+ * - `ids`: the dnd5e ids of every item of this text (a weapon's kinds), and `textHash` (textHash below) of the text read;
+ * - `ruleElements`: rules its holder has (on its gear, or its feature); `attackRules`: rules on each of its weapon attacks;
+ * - `pools`: `[{id?, label?, maximum, recovery?, regain?, ...}]`, a GrantResource's data; its id is `@{item}` when not given;
+ * - `actions`: `{"<Action's name or id>": {name?, definition?, ruleElements?, narrative?}}`, `definition` replacing whole
+ *   top-level keys (null removes one);
+ * - `add`: `[{name, definition, ruleElements?, narrative?}]`, new Actions;
+ * - `byHand`: `["what stays by hand", ...]`.
+ * `@{name}` and `@{item}` in any text stand for the item's name and its slug, which its ids are made of. A weapon attack's
+ * hits are told apart by the tag `hit:@{item}`: an entry naming it has it put on each of them.
+ * Ids, labels, images and schema versions left out are filled in here, the same on every run.
+ */
+
+const BY_HAND = /^not automated/;
+/** What the item-text readers noted of a text's words they left. */
+const LEFT = /^text: (?:also by hand: |.*\(by hand\)$)/s;
+const notesOf = item => item.flags?.wildpath?.conversion?.notes ?? [];
+const isObject = value => Boolean(value) && (typeof value === "object") && !Array.isArray(value);
+const ENTRY_KEYS = new Set(["ids", "name", "names", "textHash", "ruleElements", "attackRules", "pools", "actions", "add", "byHand"]);
+const PATCH_KEYS = new Set(["name", "definition", "ruleElements", "narrative"]);
+
+/** A link or an inline roll as its reader sees it: `@UUID[...]{Prone}` is "Prone", `[[/r 2d6]]` "2d6". */
+const unlinked = text => text.replace(/[@&]\w+\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/&(?:amp;)?Reference\[([^\]=]*?)(?:\s+\w+=[^\]]*)?\]/g, "$1").replace(/\[\[\/?(?:r|roll|gmr|br)?\s*([^\]]*)\]\](?:\{([^}]*)\})?/g, (_all, roll, label) => label ?? roll);
+
+/** An item's text as its author reads it: a line for each paragraph, its flavour left out. */
+export function textOf(document) {
+  const html = String(document.system?.description?.value ?? document.system?.description ?? "").split(/<(?:strong|b|em|i|h\d)>\s*(?:<\w+>\s*)*flavou?r\b/i)[0];
+  return html.replace(/<\/t[dh]>/gi, " | ").replace(/<\/?(?:p|div|section|ul|ol|li|tr|br|hr|h\d|article|blockquote)\b[^>]*>/gi, "\n").split("\n").map(line => unlinked(plain(line))).filter(Boolean).join("\n");
+}
+/** What tells whether a text is still the one an entry was written from. */
+export const textHash = document => createHash("sha256").update(textOf(document).toLowerCase().replace(/[^a-z0-9]+/g, " ")).digest("hex").slice(0, 12);
+
+/** `value` with the item's name written in where an entry leaves it open. */
+export const named = (value, name) => JSON.parse(JSON.stringify(value).replaceAll("@{item}", slugify(name)).replaceAll("@{name}", JSON.stringify(name).slice(1, -1)));
+/** ... and taken out, which makes the Actions of a weapon's kinds alike. */
+export const unnamed = (value, name) => JSON.parse(JSON.stringify(value).replaceAll(JSON.stringify(name).slice(1, -1), "@{name}")
+  .replace(new RegExp(`(?<![a-z0-9])${slugify(name) || "(?!)"}(?![a-z0-9])`, "g"), "@{item}"));
+
+/* -------------------------------------------- */
+
+/** Expression shapes have no validator of their own, so one is checked as a damage part. */
+const expressionIssue = expression => validateActionDefinition({id: "value", damage: [{expression, damageType: "fire"}]}).errors?.[0]?.reason ?? null;
+
+/** What is wrong with one rule, deeper than the rule rows' own check: its handler, its amounts, the Action a Trigger runs. */
+function ruleProblems(rule) {
+  const issues = ruleIssues([rule]).map(issue => issue.text);
+  if ( issues.length ) return issues;
+  const type = normalizeRuleElementType(rule.type), data = rule.data ?? {};
+  const {predicate: _predicate, ...unconditional} = rule;
+  const result = evaluateRuleElement(unconditional, {});
+  // A number that needs its creature is no mistake here; an expression nobody could work out is.
+  const unknown = (result.code === RULE_ELEMENT_CODES.INVALID_VALUE) && (result.result?.valueResult?.code !== VALUE_EXPRESSION_CODES.INVALID_EXPRESSION);
+  if ( !result.ok && !unknown ) issues.push(result.reason ?? result.code);
+  for ( const value of [...Object.values(data), ...Object.values(isObject(data.regain) ? data.regain : {})] ) {
+    if ( isObject(value) && (typeof value.type === "string") ) { const issue = expressionIssue(value); if ( issue ) issues.push(issue); }
+  }
+  if ( type === "CarriedArea" ) issues.push(...validateCarriedArea(rule).errors.map(entry => `${entry.path}: ${entry.reason}`));
+  if ( type === "Trigger" ) {
+    if ( rule.predicate ) issues.push("a Trigger's predicate goes in its data: one at its root is only read while its creature's rules are collected, not on the event.");
+    if ( data.action && !data.event ) issues.push("a Trigger needs data.event.");
+  }
+  return issues;
+}
+
+/** Every problem in converted Items, `<Item>: <where>: <reason>`: each definition, and each rule wherever it is nested. */
+export function problemsOf(items) {
+  const problems = [];
+  const definition = (value, at, areaTrigger=false) => {
+    // A cast-time token is bound before it is used; a granted Action's is only checked once it is.
+    const result = validateActionDefinition(value, {areaTrigger});
+    for ( const {path, reason} of result.errors ?? [] ) problems.push(`${at}.${path}: ${reason}`);
+    // The engine takes a save with no DC, and nobody can fail or make it.
+    const dc = value?.save?.dc;
+    if ( value?.save && ![dc?.value, dc?.valueExpression, dc?.fromSource].some(Boolean) ) problems.push(`${at}.save.dc: a save needs its DC`);
+    if ( result.ok || result.definition ) nested(value, at);
+  };
+  const rules = (list, at) => list.forEach((rule, index) => {
+    const own = `${at}[${rule?.id ?? index}]`;
+    for ( const reason of ruleProblems(rule) ) problems.push(`${own}: ${reason}`);
+    if ( isObject(rule?.data?.action) ) definition(rule.data.action, `${own}.action`);
+    nested({...rule?.data, action: null}, own);
+  });
+  const nested = (value, at) => {
+    if ( Array.isArray(value) ) return value.forEach((entry, index) => nested(entry, `${at}.${index}`));
+    if ( !isObject(value) ) return;
+    for ( const [key, entry] of Object.entries(value) ) {
+      if ( ["ruleElements", "sourceRules"].includes(key) || ((key === "rules") && Array.isArray(entry)) ) rules(Array.isArray(entry) ? entry : [], `${at}.${key}`);
+      else nested(entry, `${at}.${key}`);
+    }
+  };
+  for ( const item of items ) {
+    if ( item.system?.definition ) definition(item.system.definition, `${item.name}: definition`);
+    rules(item.system?.ruleElements ?? [], `${item.name}: ruleElements`);
+  }
+  return [...new Set(problems)];
+}
+
+/* -------------------------------------------- */
+
+const ATTUNED = {not: {equals: {path: "owner.system.attunement", value: "required"}}};
+/** Neither dispatcher waits for attunement on a gear Item's own Trigger, as the actor's other rules do: say it in the rule. */
+function whenAttuned(rule, gear) {
+  if ( (rule.type !== "Trigger") || (gear.system.attunement !== "required") ) return rule;
+  const {data} = rule, identifier = gear.flags.wildpath.source?.identifier;
+  if ( data.kind === "reaction" ) return (identifier && !data.whileFeature) ? {...rule, data: {...data, whileFeature: identifier}} : rule;
+  if ( ((data.kind ?? "automation") !== "automation") || JSON.stringify(data).includes(ATTUNED.not.equals.path) ) return rule;
+  const key = ["triggerPredicate", "eventPredicate", "predicate"].find(name => data[name] != null) ?? "predicate";
+  return {...rule, data: {...data, [key]: data[key] ? {all: [data[key], ATTUNED]} : ATTUNED}};
+}
+
+/** Fill in what an author may leave out of a list of rules: ids, versions, and what the Actions in them need. */
+function completeRules(list, prefix, look, taken=new Set()) {
+  return list.map(rule => {
+    const base = `${prefix}-${slugify(rule.id ?? rule.type)}`;
+    let id = base;
+    for ( let more = 2; taken.has(id); more++ ) id = `${base}-${more}`;
+    taken.add(id);
+    const {data={}} = rule, made = {schemaVersion: 1, ...rule, id, data: {...data}};
+    for ( const key of ["ruleElements", "rules"] ) if ( Array.isArray(data[key]) ) made.data[key] = completeRules(data[key], id, look);
+    if ( isObject(data.action) ) made.data.action = completeDefinition(data.action, `action:${id}`, id, look);
+    return made;
+  });
+}
+
+/** The same for a definition, wherever it is: an Action's, a Trigger's or a lasting area's. */
+function completeDefinition(definition, id, prefix, look) {
+  const made = {schemaVersion: 1, id, label: look.name, costs: {allOf: []}, ...definition};
+  const numbered = (list, kind) => list.map((entry, index) => ({id: `${kind}-${index + 1}`, ...entry}));
+  const effects = (list, at) => numbered(list, "effect").map(effect => ((effect.type !== "effect") ? effect : {img: look.img, ...effect,
+    ...(Array.isArray(effect.ruleElements) ? {ruleElements: completeRules(effect.ruleElements, `${at}-${effect.id}`, look)} : {}),
+    ...(Array.isArray(effect.grantedActions) ? {grantedActions: effect.grantedActions.map((entry, index) => ({type: "action", img: look.img, ...entry, system: {...entry.system,
+      definition: completeDefinition(entry.system?.definition ?? {}, `${id}-granted-${index + 1}`, `${at}-granted-${index + 1}`, {...look, name: entry.name})}}))} : {})}));
+  for ( const [key, kind] of [["damage", "damage"], ["healing", "healing"]] ) if ( Array.isArray(made[key]) ) made[key] = numbered(made[key], kind);
+  if ( Array.isArray(made.effects) ) made.effects = effects(made.effects, prefix);
+  if ( Array.isArray(made.enchant?.effects) ) made.enchant = {...made.enchant, effects: made.enchant.effects.map((effect, index) => (Array.isArray(effect?.ruleElements)
+    ? {...effect, ruleElements: completeRules(effect.ruleElements, `${prefix}-enchant-${index + 1}`, look)} : effect))};
+  if ( Array.isArray(made.summon?.rules) ) made.summon = {...made.summon, rules: completeRules(made.summon.rules, `${prefix}-summon`, look)};
+  const persistence = (value, at) => ({...value, ...(Array.isArray(value.sourceRules) ? {sourceRules: completeRules(value.sourceRules, `${at}-source`, look)} : {}),
+    ...(Array.isArray(value.triggers) ? {triggers: value.triggers.map((trigger, index) => (isObject(trigger?.action)
+      ? {...trigger, action: completeDefinition(trigger.action, `${id}-area-${index + 1}`, `${at}-${index + 1}`, look)} : trigger))} : {})});
+  if ( isObject(made.area?.persistence) ) made.area = {...made.area, persistence: persistence(made.area.persistence, `${prefix}-area`)};
+  if ( isObject(made.summon?.area?.persistence) ) made.summon = {...made.summon, area: {...made.summon.area, persistence: persistence(made.summon.area.persistence, `${prefix}-carried`)}};
+  return made;
+}
+
+/** What is wrong with an entry's own shape, before anything is made of it: a misspelt key would otherwise do nothing. */
+function shapeProblems(entry) {
+  const problems = Object.keys(entry).filter(key => !ENTRY_KEYS.has(key)).map(key => `unknown entry key "${key}"`);
+  for ( const key of ["ruleElements", "attackRules", "pools", "add", "byHand"] ) if ( (entry[key] != null) && !Array.isArray(entry[key]) ) problems.push(`${key} is a list`);
+  if ( (entry.actions != null) && !isObject(entry.actions) ) problems.push("actions is an object by Action name");
+  if ( problems.length ) return problems;
+  const patch = (value, at, adds) => {
+    if ( !isObject(value) ) return problems.push(`${at} is an object`);
+    for ( const key of Object.keys(value) ) if ( !PATCH_KEYS.has(key) ) problems.push(`${at}: unknown key "${key}"`);
+    if ( (value.ruleElements != null) && !Array.isArray(value.ruleElements) ) problems.push(`${at}.ruleElements is a list`);
+    if ( ((value.definition != null) || adds) && !isObject(value.definition) ) problems.push(`${at}.definition is an object`);
+    if ( adds && !(typeof value.name === "string" && value.name.trim()) ) problems.push(`${at}.name is a name`);
+    if ( (value.narrative != null) && (value.narrative !== true) ) problems.push(`${at}.narrative is true`);
+  };
+  for ( const [key, value] of Object.entries(entry.actions ?? {}) ) patch(value, `actions["${key}"]`, false);
+  (entry.add ?? []).forEach((value, index) => patch(value, `add[${index}]`, true));
+  const rules = [...(entry.ruleElements ?? []), ...(entry.attackRules ?? []), ...Object.values(entry.actions ?? {}).flatMap(value => value?.ruleElements ?? []), ...(entry.add ?? []).flatMap(value => value?.ruleElements ?? [])];
+  for ( const rule of rules ) if ( !isObject(rule) || (typeof rule.type !== "string") || !isObject(rule.data) ) problems.push(`a rule is {type, data, predicate?}: ${JSON.stringify(rule).slice(0, 80)}`);
+  for ( const pool of entry.pools ?? [] ) if ( !isObject(pool) || (pool.maximum == null) ) problems.push("a pool has a maximum");
+  if ( (entry.byHand ?? []).some(text => (typeof text !== "string") || !text.trim()) ) problems.push("byHand holds short texts");
+  return problems;
+}
+
+/**
+ * One entry applied to one converted item: `{ok, result, problems, dropped}`, `result` a new conversion result (`source` is never
+ * changed, so a refused entry leaves nothing behind) and `dropped` the notes that went. `document`: its dnd5e source.
+ */
+export function applyEntry(document, source, rawEntry) {
+  const shape = shapeProblems(rawEntry);
+  if ( shape.length ) return {ok: false, problems: shape};
+  const entry = named(rawEntry, document.name), base = slugify(document.name), problems = [];
+  const {clauses, ...plainResult} = source;
+  const result = structuredClone(plainResult), {items} = result;
+  if ( clauses ) result.clauses = clauses;
+  const before = new Set(problemsOf(source.items));
+  const actions = items.filter(item => item.type === "action"), attacks = actions.filter(item => item.system.definition?.attack?.statistic === "weapon");
+  let gear = items.find(item => item.type === "gear") ?? items.find(item => item.type === "feature");
+  const first = gear ?? actions[0];
+  if ( !first ) return {ok: false, problems: ["it converted to no Item"]};
+  const wildpath = first.flags.wildpath, description = first.system.description, look = {img: first.img, name: document.name};
+  const taken = new Set(items.flatMap(item => (item.system.ruleElements ?? []).map(rule => rule.id)));
+  const ownPools = () => new Map(items.flatMap(item => item.system.ruleElements ?? []).filter(rule => rule.type === "GrantResource").map(rule => [rule.data.resourceId, rule]));
+
+  /** What gives its holder rules and brings its Actions; a weapon that had none gets one, as the item-text readers make it. */
+  const holder = why => {
+    if ( gear ) return gear;
+    if ( document.type !== "weapon" ) { problems.push(`${why}: a ${document.type} without gear gives nothing by being carried; put it in an Action's effect`); return null; }
+    if ( actions.some(item => item.system.definition?.enchant) ) { problems.push(`${why}: this weapon is a template; put it in its enchantment's effects (definition.enchant)`); return null; }
+    gear = gearOf(document, {id: stableId(`${document._id}:gear`), img: first.img, description, source: wildpath.source, notes: result.notes ?? [], grants: items.map(item => item._id)});
+    items.unshift(gear);
+    return gear;
+  };
+
+  const touched = new Set(), handled = new Set();
+  const settle = (item, patch) => {
+    if ( patch.ruleElements ) item.system.ruleElements = [...(item.system.ruleElements ?? []), ...completeRules(patch.ruleElements, `${base}-${slugify(item.name.replace(document.name, "")) || "use"}`, {...look, name: item.name}, taken)];
+    if ( !patch.definition && !patch.ruleElements && !patch.narrative ) return;
+    touched.add(item);
+    // Its author read all of its text: what is not automated is named in byHand.
+    const kept = notesOf(item).filter(note => !realGapNotes([note]).length && !BY_HAND.test(note));
+    item.flags.wildpath.conversion = {...item.flags.wildpath.conversion, notes: [...new Set([...kept, ...(patch.narrative ? ["narrative: its text needs no automation"] : [])])]};
+  };
+  for ( const [key, patch] of Object.entries(entry.actions ?? {}) ) {
+    const item = actions.find(own => own._id === key) ?? actions.find(own => own.name === key);
+    if ( !item ) { problems.push(`no Action "${key}" (it has ${actions.map(own => `"${own.name}"`).join(", ") || "none"})`); continue; }
+    if ( handled.has(item) ) { problems.push(`"${key}" is patched twice`); continue; }
+    handled.add(item);
+    if ( patch.name ) { item.name = patch.name; item.system.definition.label = patch.name; }
+    if ( patch.definition ) {
+      const merged = {...item.system.definition, ...patch.definition};
+      for ( const [part, value] of Object.entries(patch.definition) ) if ( value === null ) delete merged[part];
+      item.system.definition = completeDefinition(merged, item.system.definition.id, item.system.definition.id.replace(/^action:(?:srd-)?/, ""), {...look, img: item.img, name: item.name});
+    }
+    settle(item, patch);
+  }
+  for ( const added of entry.add ?? [] ) {
+    // Known by its name as written, so a renamed item keeps its Actions' ids.
+    const slug = slugify(added.name.replace(document.name, "")) || "use", id = stableId(`${document._id}:authored:${slug}`);
+    if ( actions.some(own => (own._id === id) || (own.name === added.name)) ) { problems.push(`it has an Action "${added.name}" already`); continue; }
+    const brings = (document.type === "weapon") ? holder(`the new Action "${added.name}"`) : gear;
+    const item = {_id: id, _key: `!items!${id}`, name: added.name, type: "action", img: first.img, system: {active: true, description,
+      definition: completeDefinition({tags: ["magical"], ...added.definition, label: added.name}, `action:srd-${base}-${slug}`, `${base}-${slug}`, {...look, name: added.name}), ruleElements: []},
+      flags: {wildpath: {...Object.fromEntries(["source", "price", "rarity"].filter(key => key in wildpath).map(key => [key, structuredClone(wildpath[key])])), conversion: {notes: []}}}};
+    settle(item, {...added, definition: true});
+    items.push(item);
+    actions.push(item);
+    if ( brings?.type === "gear" ) brings.flags.wildpath.grants = [...(brings.flags.wildpath.grants ?? []), id];
+  }
+  if ( entry.ruleElements?.length ) {
+    const own = holder("ruleElements");
+    if ( own ) own.system.ruleElements = [...(own.system.ruleElements ?? []), ...completeRules(entry.ruleElements, base, look, taken).map(rule => whenAttuned(rule, own))];
+  }
+  if ( entry.attackRules?.length ) {
+    if ( !attacks.length ) problems.push("attackRules: it has no weapon attack");
+    const rules = completeRules(entry.attackRules, `${base}-attack`, look, taken);
+    for ( const attack of attacks ) attack.system.ruleElements = [...(attack.system.ruleElements ?? []), ...structuredClone(rules)];
+  }
+
+  const tag = `hit:${base}`;
+  if ( JSON.stringify(entry).includes(JSON.stringify(tag)) ) {
+    if ( !attacks.length ) problems.push(`"${tag}": it has no weapon attack to know by that tag`);
+    for ( const attack of attacks ) attack.system.definition.tags = [...new Set([...(attack.system.definition.tags ?? []), tag])];
+  }
+
+  const pools = ownPools();
+  for ( const {id=base, ...data} of entry.pools ?? [] ) {
+    if ( pools.has(id) ) problems.push(`it has a pool "${id}" already: spend that one`);
+    else pools.set(id, completeRules([{id: `${id}-uses`, type: "GrantResource", data: {resourceId: id, label: document.name, recovery: "none", ...data}}], base, look, taken)[0]);
+  }
+  // Each Action that spends a pool of the item brings its grant (one grant however many copies: Actor#getGrantedResources).
+  for ( const [id, rule] of pools ) {
+    const has = item => (item.system.ruleElements ?? []).some(own => (own.type === "GrantResource") && (own.data.resourceId === id));
+    const names = item => JSON.stringify([item.system.definition ?? null, item.system.ruleElements ?? []]).includes(JSON.stringify(id));
+    if ( gear && has(gear) ) continue;
+    const spenders = items.filter(item => !has(item) && names(item));
+    if ( !items.some(has) && !spenders.length ) spenders.push(gear ?? first);
+    for ( const item of spenders ) item.system.ruleElements = [...(item.system.ruleElements ?? []), structuredClone(rule)];
+  }
+
+  if ( problems.length ) return {ok: false, problems};
+  problems.push(...problemsOf(items).filter(problem => !before.has(problem)));
+  if ( problems.length ) return {ok: false, problems};
+
+  // The item's own notes: what an Action the entry leaves alone still says, and what its author left by hand, which is told in
+  // place of what the readers left.
+  for ( const item of actions ) item.flags.wildpath.conversion = {...item.flags.wildpath.conversion, notes: notesOf(item).filter(note => !LEFT.test(note))};
+  const left = new Set(actions.filter(item => !touched.has(item)).flatMap(notesOf));
+  const byHand = (entry.byHand ?? []).map(text => `text: ${text.trim().slice(0, 160)} (by hand)`);
+  const informational = note => !realGapNotes([note]).length;
+  const dropped = [...new Set([...(result.notes ?? []), ...source.items.flatMap(notesOf)])].filter(note => !left.has(note) && !informational(note));
+  const renoted = notes => [...new Set([...notes.filter(note => !dropped.includes(note)), ...byHand])];
+  result.notes = renoted([...(result.notes ?? []), ...actions.flatMap(notesOf)]);
+  const teller = gear ?? first;
+  teller.flags.wildpath.conversion = {...teller.flags.wildpath.conversion, notes: renoted(notesOf(teller))};
+  return {ok: true, problems, result, dropped};
+}
+
+/* -------------------------------------------- */
+
+/** An authored file's entries; a file that is none throws. */
+export function entriesOf(path) {
+  const file = JSON.parse(readFileSync(path, "utf8")), entries = Array.isArray(file) ? file : file?.entries;
+  if ( !Array.isArray(entries) ) throw new Error(`${path}: an authored file is {"entries": [...]}.`);
+  return entries;
+}
+
+/**
+ * A folder's authored entries by dnd5e id, with what became of each (`log`), or null when there is no such folder.
+ * They hold rules made from licensed text, so a folder inside this repository is refused.
+ */
+export function readAuthored(folder) {
+  if ( insideRepository(folder) ) throw new Error(`Refusing authored rules in ${folder}: it is inside this repository.`);
+  if ( !existsSync(folder) ) return null;
+  const entries = new Map(), log = {applied: [], skipped: [], refused: []};
+  for ( const file of readdirSync(folder).filter(name => name.endsWith(".json")).sort() ) {
+    for ( const entry of entriesOf(join(folder, file)) ) {
+      if ( !Array.isArray(entry?.ids) || !entry.ids.length ) { log.refused.push(`${file}: an entry without ids`); continue; }
+      for ( const id of entry.ids ) {
+        if ( entries.has(id) ) log.refused.push(`${file}: ${id} has an entry in ${entries.get(id).file} already`);
+        else entries.set(id, {file, entry});
+      }
+    }
+  }
+  return {entries, log};
+}
+
+/** A converted item with its authored entry applied, else as it was; what happened is added to `authored.log`. */
+export function applyAuthored(document, result, authored) {
+  const {file, entry} = authored?.entries.get(document._id) ?? {};
+  if ( !entry ) return result;
+  const at = `${file}: ${document.name} [${document._id}]`;
+  if ( entry.textHash !== textHash(document) ) { authored.log.skipped.push(`${at}: its text is not the one it was written from`); return result; }
+  const applied = applyEntry(document, result, entry);
+  if ( !applied.ok ) { authored.log.refused.push(`${at}: ${applied.problems.join("; ")}`); return result; }
+  authored.log.applied.push(at);
+  return applied.result;
+}
+
+/** The log as text: each entry skipped or refused, and any whose item the module does not have. */
+export function authoredReport({entries, log}) {
+  const seen = new Set([...log.applied, ...log.skipped, ...log.refused].map(line => / \[(\w+)\]/.exec(line)?.[1]));
+  const missing = [...entries].filter(([id]) => !seen.has(id)).map(([id, {file}]) => `${file}: no item ${id}`);
+  return [`Authored rules: ${log.applied.length} items, ${log.skipped.length} skipped, ${log.refused.length} refused, ${missing.length} without their item.`,
+    ...log.skipped.map(line => `  skipped ${line}`), ...log.refused.map(line => `  refused ${line}`), ...missing.map(line => `  ${line}`)].join("\n");
+}

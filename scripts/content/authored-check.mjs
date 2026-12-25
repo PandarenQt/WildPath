@@ -1,0 +1,238 @@
+import {readFileSync} from "node:fs";
+import {fileURLToPath, pathToFileURL} from "node:url";
+import {join} from "node:path";
+import {WILDPATH} from "../../module/config.mjs";
+import {builderGaps} from "../../module/helpers/action-builder.mjs";
+import {ECONOMY_CAPABILITIES} from "../../module/helpers/action-economy.mjs";
+import {summarizeActionDefinition} from "../../module/helpers/action-definition-summary.mjs";
+import {ruleGaps} from "../../module/helpers/rule-builder.mjs";
+import {normalizeRuleElementType} from "../../module/helpers/rule-elements.mjs";
+import {applyEntry, entriesOf, unnamed} from "./authored.mjs";
+import {DAMAGE_TYPES} from "./dnd5e-to-wildpath.mjs";
+import {readPack} from "./packs.mjs";
+
+/**
+ * What is wrong with a file of authored rules (authored.mjs), for whoever writes it; nothing is written:
+ *
+ *   node scripts/content/authored-check.mjs <authored file> --items <converted-items dump> [--only <text of a name>] [--explain]
+ *
+ * The dump is authored-work.mjs's (`<book>-items.json`). For each entry, on every item it is for:
+ * - `error`: it would be refused whole: its shape, the engine's validators, an Action it does not have, a changed text;
+ * - `check`: the engine takes it, and it is probably not what was meant: a word no SRD rule has there (most misspelt keys,
+ *   facts and tags do nothing without a sound), a condition, damage type, ability or pool nobody has, automation twice;
+ * - `sheet`: what the item sheet can only show as JSON. No mistake, but a shape without it is easier to homebrew from;
+ * - `by hand`: Actions still by hand that the entry says nothing of, and notes that go: say in byHand what is still true.
+ */
+
+const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const ABILITIES = Object.keys(WILDPATH.ABILITIES);
+const isObject = value => Boolean(value) && (typeof value === "object") && !Array.isArray(value);
+/** Objects whose keys are ids or numbers, not words of a shape. */
+const OPEN = new Set(["rows", "metadata", "options", "source", "system", "keep"]);
+/** Shapes the engine reads (each from its reader or validator) that no SRD document happens to use. */
+const ALSO_READ = new Set([...["tests", "pool", "amount", "faces", "number", "bonus", "add", "addAbility", "reroll", "rollMode", "setNatural", "succeed", "forceHit", "uncritical", "spend", "spend.max", "spend.per", "side", "range",
+  "reaction", "anyResult"].map(key => `TestOffer:${key}`), ...["amount", "damageTypes", "tags", "attackOnly"].flatMap(key => [`DamageReduction:${key}`, `DamageAbsorption:${key}`]), "DamageAbsorption:pool",
+  "ExtraDamage:natural", "ExtraDamage:minimum", "ExtraDamage:subtract", "ExtraDamage:damageTypes", "RollOutcome:force", "RollOutcome:damageTypes", "RollOutcome:threshold", "RollOutcome:widen", "RollOutcome:count", "RollOutcome:dice", "RollOutcome:once",
+  "Forbid:reason", "Trigger:ownTurn", "Trigger:actsFor", "Trigger:once", "Trigger:whileFeature", "Trigger:whileStatus", "Trigger:around.anchor", "Action:rider.healing.expression", "Action:rider.addRollMode", "Action:rider.rerollDamage",
+  "Action:rider.rerollDamage.count", "Action:rider.rerollDamage.damageTypes", "Action:longUse", "Action:longUse.value", "Action:longUse.units", "Action:effects.toggle", "Action:effects.maxSize", "Action:configuration.effects.per",
+  "Action:transform.formRef", "Action:save.abilities"]);
+/** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
+const ALSO_EVENTS = new Set(["creature.dropped", "action.cast", "effect.applied"]);
+const ALSO_TAGS = /^(?:spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):|^(?:cast|slot|heals|countered|critical|hit|melee|ranged|weapon|unarmed|metamagic)$/;
+const ALSO_FACTS = /^event\.data\.(?:damageTaken\.(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)|killed|targetType|size|challenge|endedBy|from|health\.from)$|^(?:attack\.(?:adjacent|fromAttacker\.|fromTarget\.)|environment\.|startedThisTurn\.|targetHealth\.(?:value|max|temp)$)|^bloodied$/;
+
+/**
+ * Everything a list of documents says, by kind: `shape` (each key where it stands: `Aura:radius`, `Action:save.dc.value`),
+ * `fact` (paths predicates and expressions read), `tag`, `domain:<rule type>`, `event`, `kind`, `status` (what effects are
+ * known by), `asked` (statuses predicates ask for), `pool` (granted), `spent`, `damage`, `ability`.
+ */
+export function wordsOf(items) {
+  const words = {};
+  const say = (kind, ...list) => { words[kind] ??= new Set(); for ( const word of list.flat() ) if ( (typeof word === "string") && word ) words[kind].add(word); };
+  const rule = value => {
+    const type = normalizeRuleElementType(value?.type);
+    const data = {...value?.data};
+    say(`domain:${type}`, data.domains ?? data.domain ?? []);
+    if ( type === "GrantResource" ) say("pool", data.resourceId);
+    if ( type === "Trigger" ) { say("event", data.event); say("kind", data.kind); }
+    if ( type === "ResourceCap" ) say("spent", data.resources ?? []);
+    if ( ["TestOffer", "DamageAbsorption", "Modifier"].includes(type) ) say("spent", data.pool);
+    if ( data.ability ) say("ability", data.ability);
+    if ( data.addAbility ) say("ability", data.addAbility);
+    say("condition", (type === "ConditionImmunity") ? (data.conditions ?? []) : []);
+    walk(data, type);
+    walk({predicate: value?.predicate}, type);
+  };
+  const predicate = value => {
+    if ( Array.isArray(value) ) return value.forEach(predicate);
+    if ( !isObject(value) ) return;
+    say("tag", value.tagsAny ?? [], value.tagsAll ?? [], value.notTagsAny ?? []);
+    say("asked", value.hasCondition ?? [], value.missingCondition ?? []);
+    say("spent", value.poolEmpty ?? [], value.poolLeft ?? [], value.poolBelowMax ?? []);
+    for ( const key of ["equals", "oneOf", "atMost", "atLeast"] ) if ( value[key] ) say("fact", value[key].path, value[key].valuesPath);
+    for ( const key of ["all", "any", "not"] ) predicate(value[key]);
+    predicate(value.related?.predicate);
+  };
+  const isPredicate = value => isObject(value) && ["all", "any", "not", "tagsAny", "tagsAll", "notTagsAny", "hasCondition", "missingCondition", "equals", "oneOf", "atMost", "atLeast", "poolEmpty", "poolBelowMax",
+    "poolLeft", "bloodied", "wearing", "hasFeature", "related"].some(key => key in value);
+  const expressions = new Set(["constant", "context", "ability-score", "ability-modifier", "proficiency-bonus", "controller-proficiency-bonus", "character-level", "class-level", "spellcasting-modifier",
+    "resource-current", "resource-max", "add", "subtract", "multiply", "divide", "min", "max", "floor", "ceil", "dice", "table", "related"]);
+  const expression = value => {
+    if ( Array.isArray(value) ) return value.forEach(expression);
+    if ( !isObject(value) ) return;
+    if ( value.type === "context" ) say("fact", value.path);
+    if ( /^ability-/.test(value.type) ) say("ability", value.ability);
+    if ( /^resource-/.test(value.type) ) say("spent", value.resource);
+    Object.values(value).forEach(expression);
+  };
+  function walk(value, root, path = "") {
+    if ( Array.isArray(value) ) return value.forEach(entry => walk(entry, root, path));
+    if ( !isObject(value) ) return;
+    if ( isPredicate(value) ) return predicate(value);
+    if ( expressions.has(value.type) && !(path === "") ) return expression(value);
+    for ( const [key, entry] of Object.entries(value) ) {
+      if ( (entry === null) || (entry === undefined) ) continue;
+      const at = path ? `${path}.${key}` : key;
+      say("shape", `${root}:${at}`);
+      if ( (key === "tags") && Array.isArray(entry) ) say("given", entry);
+      if ( (key === "tagsAll") || (key === "tagsAny") ) say("tag", entry);
+      if ( ["damageType"].includes(key) ) say("damage", entry);
+      if ( key === "damageTypes" ) say("damage", entry);
+      if ( key === "conditionId" ) say("condition", entry);
+      if ( ["slug", "statuses"].includes(key) && /effects$/.test(path) ) say("status", entry);
+      if ( (key === "ability") && !/^options/.test(at) ) say("ability", entry);
+      if ( (key === "capability") || (key === "resourceId") ) say("spent", entry);
+      if ( OPEN.has(key) && (key !== "options") ) continue;
+      if ( (key === "ruleElements") || (key === "sourceRules") || (key === "rollOutcomes") || ((key === "rules") && Array.isArray(entry)) ) (Array.isArray(entry) ? entry : []).forEach(rule);
+      else if ( (key === "action") && isObject(entry) ) walk(entry, "Action");
+      else if ( (key === "definition") && isObject(entry) ) walk(entry, "Action");
+      else walk(entry, root, at);
+    }
+  }
+  for ( const item of items ) {
+    if ( item.system?.definition ) walk(item.system.definition, "Action");
+    (item.system?.ruleElements ?? []).forEach(rule);
+  }
+  return words;
+}
+
+/** The SRD packs' words: what the engine is known to read, and the conditions, statuses and tags there are. */
+export function knownWords() {
+  const documents = ["srd-items", "srd-creatures", "srd-classes", "actions"].flatMap(pack => readPack(join(ROOT, "packs", "_source"), pack));
+  return wordsOf(documents.flatMap(document => document.items ?? [document]));
+}
+
+/** Each definition an item's Actions and Triggers run, and each rule it gives, as text, to tell what it has twice. */
+function automationOf(items) {
+  const found = [];
+  const add = (kind, value) => found.push(`${kind} ${JSON.stringify(value)}`);
+  const visit = value => {
+    if ( Array.isArray(value) ) return value.forEach(visit);
+    if ( !isObject(value) ) return;
+    if ( value.save?.ability ) add("a save", [value.save.ability, value.save.dc?.value ?? value.save.dc?.valueExpression, (value.damage ?? []).map(part => [part.expression, part.damageType])]);
+    else if ( value.damage?.length && !value.attack ) add("damage", value.damage.map(part => [part.expression, part.damageType]));
+    Object.values(value).forEach(visit);
+  };
+  const seen = new Set();
+  for ( const item of items ) {
+    visit(item.system?.definition);
+    for ( const rule of item.system?.ruleElements ?? [] ) {
+      if ( seen.has(rule.id) || (rule.type === "GrantResource") ) continue;
+      seen.add(rule.id);
+      const data = (rule.type === "Trigger") ? {...rule.data, action: {...rule.data?.action, id: null, label: null}} : {...rule.data, label: null};
+      if ( rule.type !== "Trigger" ) add(`a ${rule.type}`, [data, rule.predicate ?? null]);
+      visit(rule.data?.action);
+    }
+  }
+  return found;
+}
+const twice = list => new Set(list.filter((entry, index) => list.indexOf(entry) !== index));
+
+/** What an entry does to one item: `{errors, checks, sheet, hand, items}`. */
+export function checkEntry(document, source, entry, known) {
+  const applied = applyEntry(document, source, entry);
+  if ( !applied.ok ) return {errors: applied.problems, checks: [], sheet: [], hand: [], items: []};
+  const {items} = applied.result, checks = [];
+  const was = wordsOf(source.items), said = wordsOf(items);
+  const fresh = kind => [...(said[kind] ?? [])].filter(word => !was[kind]?.has(word));
+  const have = kind => new Set([...(known[kind] ?? []), ...(was[kind] ?? [])]);
+  const shapes = have("shape");
+  for ( const word of fresh("shape") ) if ( !shapes.has(word) && !ALSO_READ.has(word) ) checks.push(`no SRD rule has "${word.replace(":", " ")}": is it read there?`);
+  for ( const word of fresh("fact") ) if ( !have("fact").has(word) && !ALSO_FACTS.test(word) ) checks.push(`no SRD rule reads the fact "${word}"`);
+  const tags = new Set([...have("tag"), ...have("given"), ...(said.given ?? [])]);
+  for ( const word of fresh("tag") ) if ( !tags.has(word) && !ALSO_TAGS.test(word) ) checks.push(`nothing is tagged "${word}"`);
+  for ( const kind of Object.keys(said).filter(key => key.startsWith("domain:")) ) for ( const word of fresh(kind) ) {
+    const [group, own] = word.split("."), like = have(kind);
+    const each = (["save", "check"].includes(group) && (ABILITIES.includes(own) || Object.hasOwn(WILDPATH.SKILLS, own))) || (group === "damage");
+    if ( !like.has(word) && !each ) checks.push(`no SRD ${kind.slice(7)} applies to "${word}"`);
+  }
+  for ( const word of fresh("event") ) if ( !have("event").has(word) && !ALSO_EVENTS.has(word) ) checks.push(`no SRD Trigger answers "${word}"`);
+  for ( const word of fresh("kind") ) if ( !have("kind").has(word) ) checks.push(`no SRD Trigger is of the kind "${word}"`);
+  const statuses = new Set([...Object.keys(WILDPATH.CONDITIONS), ...(known.status ?? []), ...(known.asked ?? []), ...(said.status ?? [])]);
+  for ( const word of fresh("condition") ) if ( !Object.hasOwn(WILDPATH.CONDITIONS, word) ) checks.push(`"${word}" is no condition (${Object.keys(WILDPATH.CONDITIONS).join(", ")})`);
+  for ( const word of fresh("asked") ) if ( !statuses.has(word) ) checks.push(`nothing gives the status "${word}"`);
+  for ( const word of fresh("damage") ) if ( !DAMAGE_TYPES.includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no damage type`);
+  for ( const word of fresh("ability") ) if ( ![...ABILITIES, "spellcasting"].includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no ability (${ABILITIES.join(", ")})`);
+  const pools = new Set([...(said.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth"]);
+  for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !/^(?:spell-slot|hit-dice)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
+  const doubled = twice(automationOf(source.items));
+  for ( const text of twice(automationOf(items)) ) if ( !doubled.has(text) ) checks.push(`it has this twice: ${text.slice(0, 200)}`);
+
+  const gapsOf = list => new Set(list.flatMap(item => [...(item.system?.definition ? builderGaps(item.system.definition, {abilities: ABILITIES}) : []), ...ruleGaps(item.system?.ruleElements ?? [], {abilities: ABILITIES})].map(gap => `${item.name}: ${gap}`)));
+  // Read as on an item without attunement: what the layer adds for it (authored.mjs, whenAttuned) is not its author's.
+  const free = structuredClone({ok: true, notes: source.notes, items: source.items});
+  for ( const item of free.items ) if ( item.type === "gear" ) item.system.attunement = "";
+  const plainItems = applyEntry({...document, system: {...document.system, attunement: ""}}, free, entry).result?.items ?? items;
+  const before = gapsOf(source.items);
+  const hand = items.filter(item => (item.type === "action") && item.flags.wildpath.conversion.notes.some(note => note.startsWith("not automated"))).map(item => `"${item.name}" is still by hand`);
+  return {errors: [], checks: [...new Set(checks)], sheet: [...gapsOf(plainItems)].filter(gap => !before.has(gap)), hand: [...hand, ...applied.dropped.map(note => `note gone: ${note}`)], items};
+}
+
+/** The whole report on a file's entries, `dump` authored-work.mjs's; `errors` counts what would be refused. */
+export function checkEntries(entries, dump, {known, only=null, explain=false, lang={}}={}) {
+  const documents = new Map(dump.map(({document, items, notes}) => [document._id, [document, {ok: true, items, notes}]]));
+  const lines = [], ids = new Set();
+  let errors = 0;
+  for ( const entry of entries ) {
+    const own = Array.isArray(entry?.ids) ? entry.ids : [];
+    const names = own.map(id => documents.get(id)?.[0].name ?? id);
+    if ( only && !names.some(name => name.toLowerCase().includes(only.toLowerCase())) ) continue;
+    const found = {errors: own.length ? [] : ["no ids"], checks: [], sheet: [], hand: []};
+    let shown = null;
+    for ( const id of own ) {
+      if ( ids.has(id) ) found.errors.push(`${id} has two entries`);
+      ids.add(id);
+      const [document, source] = documents.get(id) ?? [];
+      if ( !document ) { found.errors.push(`no item ${id} in the dump`); continue; }
+      if ( entry.textHash !== document.textHash ) found.errors.push(`textHash is not this text's (${document.textHash})`);
+      const result = checkEntry(document, source, entry, known);
+      for ( const key of Object.keys(found) ) found[key].push(...result[key].map(text => unnamed(text, document.name)));
+      shown ??= result.items.length ? result.items : null;
+    }
+    const kinds = Object.entries({error: found.errors, check: found.checks, sheet: found.sheet, "by hand": found.hand});
+    errors += found.errors.length ? 1 : 0;
+    lines.push(`${found.errors.length ? "REFUSED" : found.checks.length ? "CHECK" : "OK"}  ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}`);
+    for ( const [kind, texts] of kinds ) for ( const text of new Set(texts) ) lines.push(`  ${kind}: ${text}`);
+    if ( explain ) for ( const item of shown ?? [] ) {
+      const rules = (item.system.ruleElements ?? []).map(rule => `${rule.type}${rule.data?.event ? ` on ${rule.data.event}` : ""}`);
+      lines.push(`  ${item.type} "${item.name}"${rules.length ? ` [${rules.join(", ")}]` : ""}`);
+      const summaries = [["", item.system.definition], ...(item.system.ruleElements ?? []).filter(rule => rule.data?.action).map(rule => [`${rule.data.event}: `, rule.data.action])];
+      for ( const [at, definition] of summaries ) if ( definition ) lines.push(`    ${at}${summarizeActionDefinition(definition, key => lang[key] ?? key).map(([label, text]) => `${label}: ${text}`).join("; ")}`);
+    }
+  }
+  return {lines, errors};
+}
+
+const flatten = (value, prefix="") => Object.entries(value).flatMap(([key, entry]) => (isObject(entry) ? flatten(entry, `${prefix}${key}.`) : [[`${prefix}${key}`, entry]]));
+
+if ( process.argv[1] && (import.meta.url === pathToFileURL(process.argv[1]).href) ) {
+  const [file, ...rest] = process.argv.slice(2);
+  const option = name => (rest.includes(name) ? rest[rest.indexOf(name) + 1] : null);
+  if ( !file || !option("--items") ) throw new Error("Usage: authored-check.mjs <authored file> --items <converted-items dump> [--only <text of a name>] [--explain]");
+  const {items: dump} = JSON.parse(readFileSync(option("--items"), "utf8"));
+  const entries = entriesOf(file);
+  const {lines, errors} = checkEntries(entries, dump, {known: knownWords(), only: option("--only"), explain: rest.includes("--explain"),
+    lang: Object.fromEntries(flatten(JSON.parse(readFileSync(join(ROOT, "lang", "en.json"), "utf8"))))});
+  console.log([...lines, `${entries.length} entries, ${errors} refused`].join("\n"));
+  process.exitCode = errors ? 1 : 0;
+}

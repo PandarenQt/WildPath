@@ -386,6 +386,31 @@ what follows a creature in its sentence ("wielding a sword"), and a place or tim
 Words that only concern the item or objects (its last charge, what it burns, a use limit) go to `rest`. Not read yet: extra
 damage of the item's own weapon for a while, the choice of a damage type, sunlight, areas that move with their user.
 
+### Authored rules (2026-12-24)
+
+What the readers leave by hand, because each item says it in its own words, someone may read and write as data
+(`scripts/content/authored.mjs`, `applyAuthored`: the last step of an item's conversion, after `readItemText`).
+
+- **Files.** `<Data>/wildpath-authored/<source module id>/*.json`, or `--authored <folder>`; without the folder nothing
+  happens. They hold rules made from licensed text, so a folder inside this repository is refused.
+- **An entry** (`{"entries": [...]}`; the header of `authored.mjs` lists its keys) names the source ids of every item of one
+  text and that text's hash: when the text has changed since, the entry is skipped and reported. It adds rules to the
+  item's gear (a weapon without one gets it) or its weapon attacks, patches an Action's definition by whole top-level keys,
+  adds Actions and pools, and lists what stays by hand. `@{name}` and `@{item}` stand for the item's name and slug, so that
+  one entry serves a weapon's kinds. Ids and labels left out are filled in, the same on every run. A Trigger on gear that
+  needs attunement gets that condition, as neither dispatcher reads it by itself.
+- **Notes.** A patched Action loses its "not automated" note, `narrative` gives the informational "narrative: ..." one, and
+  `byHand` replaces what the readers noted of the text.
+- **Refused whole.** Everything an entry makes goes through the engine's validators (`problemsOf`, which also reads the
+  Actions in Triggers, effects and lasting areas); one problem and the item stays as it was, reported by the run.
+- **Tools.** `authored-work.mjs` writes the work list (one entry for each distinct text with something by hand, in
+  batches, and the converted items); `authored-check.mjs <file> --items <dump> [--explain]` tells an author in seconds what
+  would be refused, what no SRD rule uses there (a misspelt key, fact, tag or domain does nothing without a sound), what
+  the item has twice, pools nobody grants, and what the item sheet shows only as JSON.
+
+shortcut: an entry cannot take a converted rule away, and features and creatures' items are not in the work list.
+`convert-dnd5e-module.mjs` and the work list share `module-conversion.mjs`. Tests: `test/authored.test.mjs`.
+
 ### Common monster traits (G5)
 
 A feature is matched by its dnd5e identifier (or its name) and gets the rules of that trait:
