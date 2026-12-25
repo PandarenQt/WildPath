@@ -255,14 +255,15 @@ predicate: `costs.anyOf` lists the ways, each a list of `{capability, amount}` (
 calendar (`game.time.components.hour`, or a context's `worldHour`): day is 6 to 18, night 18 to 6, dawn 6 to 7, dusk 18 to
 19, and `{from, to}` whole hours from 0 to 24, `to` left out, wrapping past midnight when `from` is later. An unknown time
 fails; a bad shape is invalid. It works in `requires`, a rule's predicate and a Trigger's. When the hour changes, each client
-prepares the creatures whose rules read it again (`refreshTimeOfDay`), so an AC at night is right without a write. Nothing
+prepares the creatures whose rules or Actions read it again, with their Tokens' light and vision (`refreshTimeOfDay`), so an AC at night is right without a write. Nothing
 is raised at dawn or dusk: a pool "regained at dusk" is `recovery: "longRest"`, as one regained at dawn is. shortcut: a
 24-hour day.
 
 **A set's pieces (2026-12-25).** `{itemCount: {items: ["<identifier>", ...], attuned?: true, atLeast?, atMost?}}` counts how
 many different Items of the list (by source identifier, as `hasFeature`) its creature has active, or with `attuned` is
 attuned to, equipped or not; at least 1 when unsaid. The value `{type: "item-count", items, attuned?}` is the number itself
-(+1 for each piece). Pieces share one pool when each carries the same `GrantResource`, with the same rule `id` and
+(+1 for each piece); in an Action it is worked out as the Action is read (`withItemCounts`), and in the rules an Action
+gives it counts their bearer's. Pieces share one pool when each carries the same `GrantResource`, with the same rule `id` and
 `resourceId`: it is granted once while any of them counts. Another rule id on the same pool adds to its maximum.
 
 **Wearing (2026-10-31).** `{wearing: {armor?, shield?, light?, medium?, heavy?}}`, each true or false, reads its creature's equipped
@@ -2634,7 +2635,7 @@ none.
 `{type: "AttunementRequirement", data: {label, classes?, species?, spellcaster?: true, ability?, score?, requires?}}` on an
 Item (or an effect on it with its own attunement) says who may attune. `label` (1 to 80 characters) is what the sheet and the
 refusal say ("a druid"). Every part given must hold, `classes` and `species` being any one of their list; species "elf" is any
-elf. `spellcaster` is a class with spellcasting or a spell of the creature's own, not one a magic item brought. `requires` is
+elf but not a half-elf. `spellcaster` is a class with spellcasting or a spell of the creature's own, not one a magic item brought. `requires` is
 any predicate. A label alone (an alignment, which no sheet stores) is never met: only the GM can tell. Several rules must
 all be met. `unmetAttunement` (effect-sources.mjs) lists what is lacking when the actor sheet's attune control is used: a
 player is refused by name, the GM is asked whether to attune anyway. Attunement already made is not looked at again. It has

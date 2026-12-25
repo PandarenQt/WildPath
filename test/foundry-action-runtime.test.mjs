@@ -2812,8 +2812,12 @@ test("a lasting area ends once its user stands farther from it than endsBeyond, 
   game.users.activeGM = {id: "someone-else"};
   assert.deepEqual(await at(6), [], "another client ends nothing");
   game.users.activeGM = game.user;
-  assert.equal((await at(6)).length, 1);
-  assert.equal(scene.regions.length, 0);
+  // Two moves ending together (a rider's and its mount's) end it once.
+  const [region] = scene.regions, remove = region.delete.bind(region);
+  let deletes = 0;
+  region.delete = async () => { deletes++; await new Promise(resolve => setImmediate(resolve)); return remove(); };
+  assert.deepEqual((await Promise.all([at(6), at(6)])).map(ended => ended.length), [1, 0]);
+  assert.deepEqual([deletes, scene.regions.length], [1, 0]);
 });
 
 test("a lasting area becomes a Region and burns a creature that starts its turn in it, once per turn", async t => {

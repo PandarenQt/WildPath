@@ -263,6 +263,8 @@ export function registerActionBar() {
   });
   // Sunlight (Sunlight Sensitivity) changes with the Scene's and the lights' tags.
   for ( const hook of ["updateScene", "createAmbientLight", "updateAmbientLight", "deleteAmbientLight"] ) globals.Hooks.on(hook, () => refreshActionBar());
+  // The hour changes what `requires` reads of the time of day (`timeOfDay`).
+  globals.Hooks.on("updateWorldTime", () => { if ( bar?.shownActor ) refreshActionBar(); });
   // The running turn moving on, or the combat starting or ending, changes what `requires` reads of it (`ownTurn`), though
   // neither creature's Actor need change.
   const turnKeys = ["turn", "round", "started"];

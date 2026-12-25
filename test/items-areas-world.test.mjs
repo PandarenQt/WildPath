@@ -4,7 +4,7 @@ import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {evaluateValueExpression} from "../module/helpers/value-expressions.mjs";
 import {evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
 import {unmetAttunement} from "../module/helpers/effect-sources.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {actionDefinitionFromAction, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {ruleGaps, rowsToRules, rulesToRows} from "../module/helpers/rule-builder.mjs";
 import {builderGaps, builderToDefinition, definitionToBuilder} from "../module/helpers/action-builder.mjs";
 import {endEffectsOnTargets, refreshTimeOfDay} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
@@ -26,6 +26,8 @@ test("attuning names each requirement a creature does not meet; every part of on
   }
   assert.equal(met({species: ["human"]}, guard), true, "the sheet's own text");
   assert.equal(met({species: ["elf"]}, {...guard, items: [{type: "species", name: "Selfling", system: {identifier: "selfling"}}]}), false);
+  const half = {...guard, items: [{type: "species", name: "Half-Elf", system: {identifier: "half-elf"}}]};
+  assert.deepEqual([met({species: ["elf"]}, half), met({species: ["Half-Elf"]}, half)], [false, true], "a half-elf is its own species");
   assert.equal(met({}, druid), false, "words alone: only the GM can tell");
   assert.equal(met({requires: {atLeast: {path: "actorSystem.abilities.might.value", value: 13}}}, druid), true);
   assert.deepEqual(unmetAttunement(item(need({label: "a bard", classes: ["bard"]}), need({label: "a kind heart"})), druid), ["a bard", "a kind heart"]);
@@ -78,6 +80,12 @@ test("a new hour prepares again only creatures whose rules read the time, and an
   assert.deepEqual(refreshTimeOfDay({dt: 60, game}), []);
   assert.deepEqual(reset, ["owl"]);
   refreshTimeOfDay({dt: 86400, game});
+  // An Action offered only by day is drawn again too, and so are the vision and light of the creature's Tokens.
+  const told = [], ape = {id: "ape", uuid: "Actor.ape", items: [{system: {definition: {requires: {timeOfDay: "day"}}}}], effects: [], reset() {}, render() {}};
+  const token = (id, actor) => ({actor, _onRelatedUpdate: () => told.push(id)});
+  assert.deepEqual(refreshTimeOfDay({dt: 86400, game: {...game, actors: [], scenes: [{tokens: [token("a", ape), token("b", {uuid: "Actor.other"})]}]}})
+    .map(entry => entry.id), ["ape"]);
+  assert.deepEqual(told, ["a"]);
   assert.deepEqual(reset, ["owl", "owl"], "a whole day on, the same hour: worked out again to be sure");
 });
 
@@ -94,6 +102,21 @@ test("a set counts its different pieces, worn or only attuned", () => {
     assert.equal(invalid({itemCount: bad}, {actor}), true, JSON.stringify(bad));
   }
   assert.equal(evaluateValueExpression({type: "item-count", items: "ember-ring"}, {actor}).ok, false);
+});
+
+test("an Action's own numbers count its creature's pieces, and the rules it gives count their bearer's", () => {
+  const count = {type: "item-count", items: ["ember-ring", "ember-cloak"]};
+  const rule = {schemaVersion: 1, id: "warm", type: "Modifier", data: {domains: ["defense.ac"], valueExpression: count}};
+  const definition = {schemaVersion: 1, id: "action:flare", label: "Flare", costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+    damage: [{id: "d", expression: {type: "add", terms: [{type: "dice", number: count, faces: 6}, count]}, damageType: "fire"}],
+    effects: [{type: "effect", name: "Warm", ruleElements: [rule]}]};
+  const read = actor => actionDefinitionFromAction({id: "flare", type: "action", name: "Flare", actor, system: {definition}});
+  const {ok, definition: worked} = read({system: {}, items: [piece("ember-ring"), piece("ember-cloak")]});
+  assert.equal(ok, true);
+  const [dice, flat] = worked.damage[0].expression.terms;
+  assert.deepEqual([dice.number, flat], [{type: "constant", value: 2}, {type: "constant", value: 2}]);
+  assert.deepEqual(worked.effects[0].ruleElements[0].data.valueExpression, count);
+  assert.deepEqual(definition.damage[0].expression.terms[1], count, "the stored Action is untouched");
 });
 
 test("an amount left in a pool is a predicate; the old form still means any", () => {

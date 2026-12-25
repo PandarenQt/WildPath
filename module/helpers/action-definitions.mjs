@@ -482,8 +482,8 @@ export function actionDefinitionFromItem(item, options={}) {
   const actor = item?.actor ?? null;
   const stored = withCarrier(system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null, item);
   const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor), actor);
-  const raw = withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
-    withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item), item);
+  const raw = withItemCounts(withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
+    withGrantedCastingAbility(ranged, item), actor), item), item), actor), item), item), item), actor);
   const migrated = !hasAuthoredDefinition(raw);
   const source = sourceFromItem(item);
   const legacyActivationCost = options.legacyActivationCost
@@ -751,6 +751,25 @@ function withAreaSize(raw, actor) {
   const size = evaluateValueExpression(written, {actor, actorSystem: actor.system});
   if ( !size.ok || !Number.isFinite(Number(size.value)) ) return raw;
   return {...raw, area: {...raw.area, size: {...raw.area.size, value: Math.max(0, Number(size.value))}}};
+}
+
+/**
+ * Each `item-count` value of the Action as the number its creature has now, worked out whenever the Action is read: the
+ * pipeline reads a snapshot of its creature's data, which holds no Items. Rules it gives (`ruleElements`) and a related
+ * creature's values keep theirs, counted on the creature that has them.
+ */
+function withItemCounts(raw, actor) {
+  if ( !actor || !raw || !JSON.stringify(raw).includes('"item-count"') ) return raw;
+  const counted = value => {
+    if ( Array.isArray(value) ) return value.map(counted);
+    if ( !isPlainObject(value) || (value.type === "related") ) return value;
+    if ( value.type === "item-count" ) {
+      const count = evaluateValueExpression(value, {actor});
+      return count.ok ? {type: "constant", value: count.value} : value;
+    }
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, (key === "ruleElements") ? entry : counted(entry)]));
+  };
+  return counted(raw);
 }
 
 function withSummonLevels(raw, actor) {

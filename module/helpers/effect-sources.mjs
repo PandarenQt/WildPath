@@ -375,12 +375,12 @@ function meetsAttunement(rule, actor) {
   const system = actor?.system ?? {}, items = [...(actor?.items ?? [])];
   const context = {actor, actorSystem: system, conditions: [...(actor?.statuses ?? [])]};
   const named = text => String(text ?? "").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-");
-  // "elf" is any elf: a species' own identifier or name ("elf-high", "High Elf"), or the sheet's text.
+  // "elf" is any elf: a species' own identifier or name ("elf-high", "High Elf"), or the sheet's text; a half-elf is its own.
   const kinds = [system.details?.ancestry, ...items.filter(item => item.type === "species").flatMap(item => [item.system?.identifier,
     item.flags?.wildpath?.source?.identifier, item.name])].map(kind => `-${named(kind)}-`);
   const tests = [
     classes && classes.some(name => evaluatePredicate({any: [{classLevel: {class: name}}, {classLevel: {class: named(name)}}]}, context).ok),
-    species && species.some(name => kinds.some(kind => kind.includes(`-${named(name)}-`))),
+    species && species.some(name => kinds.some(kind => new RegExp(`(?<!-half)-${named(name)}-`).test(kind))),
     spellcaster && castsSpells(system, items),
     ability && (Number(system.abilities?.[ability]?.value) >= score),
     requires && evaluatePredicate(requires, context).ok

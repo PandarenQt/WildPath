@@ -1210,6 +1210,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         }
         return names;
     }
+    /** The Regions endBeyond is ending now. */
+    const endingBeyond = new Set();
     /**
      * `persistence.endsBeyond`: each lasting area on `scene` farther than that many feet from its caster ends, measured from
      * its nearest field as either has moved (a move's end, relocate). One whose caster has no Token there is not judged.
@@ -1217,11 +1219,21 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     async function endBeyond(scene) {
         if (!scene || !isActiveGM())
             return [];
-        return endAreas(sceneAreas(scene).filter(({ flag }) => {
-            const caster = flag.persistence.endsBeyond && !flag.pending ? scene.tokens.get(flag.sourceTokenId ?? "") : null;
+        const far = sceneAreas(scene).filter(({ region, flag }) => {
+            const caster = flag.persistence.endsBeyond && !flag.pending && !endingBeyond.has(region.id) ? scene.tokens.get(flag.sourceTokenId ?? "") : null;
             const feet = caster ? feetToArea(caster, flag, { committed: true }) : null;
             return (feet !== null) && (feet > flag.persistence.endsBeyond);
-        }));
+        });
+        // Two moves ending together (a rider's and its mount's) must not delete one Region twice.
+        for (const { region } of far)
+            endingBeyond.add(region.id);
+        try {
+            return await endAreas(far);
+        }
+        finally {
+            for (const { region } of far)
+                endingBeyond.delete(region.id);
+        }
     }
     /**
      * A concentration area is sustained like any concentration effect: a marker on the caster names the caster

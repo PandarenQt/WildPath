@@ -3968,19 +3968,25 @@ export async function endEffectsWhenMoved(event, {game=globalThis.game}={}) {
 }
 
 /**
- * World time moved on by `dt` seconds into another hour: every creature with a rule that reads the time of day (`timeOfDay`)
- * is prepared again on this client, and its open sheets drawn. Nothing is written. Returns those creatures.
+ * World time moved on by `dt` seconds into another hour: every creature with a rule or Action that reads the time of day
+ * (`timeOfDay`) is prepared again on this client, its Tokens' vision and light with it, and its open sheets drawn. Nothing
+ * is written. Returns those creatures.
  */
 export function refreshTimeOfDay({dt=0, game=globalThis.game}={}) {
   const {calendar, components, worldTime} = game?.time ?? {};
   if ( calendar?.timeToComponents && (Math.abs(dt) < 3600)
     && (calendar.timeToComponents(worldTime - dt).hour === components?.hour) ) return [];
-  const reads = document => JSON.stringify(document?.system?.ruleElements ?? []).includes('"timeOfDay"');
+  const reads = document => JSON.stringify([document?.system?.ruleElements, document?.system?.definition]).includes('"timeOfDay"');
   const changed = [...worldCreatures(game)].filter(actor => collectionContents(actor.items)
     .some(item => reads(item) || collectionContents(item.effects).some(reads)) || collectionContents(actor.effects).some(reads));
   for ( const actor of changed ) {
     actor.reset?.();
     actor.render?.(false);
+  }
+  // Foundry tells a Token of its Actor's updates, not of a preparation alone (GrantSense and GrantLight: documents/token.mjs).
+  const uuids = new Set(changed.map(actor => actor.uuid));
+  for ( const scene of game.scenes ?? [] ) for ( const token of scene.tokens ?? [] ) {
+    if ( uuids.has(token.actor?.uuid) ) token._onRelatedUpdate?.();
   }
   return changed;
 }
