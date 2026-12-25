@@ -10248,6 +10248,41 @@ test("an own attack test offer's `predicate` reads the attack's context (its tar
   assert.deepEqual(await offered("beast"), [], "not against a Beast");
 });
 
+test("a test offer's `natural` holds for every change it makes: a set d20, a forced hit, a reroll", async () => {
+  const lucky = spec => ({prepareSource: actor => {
+    actor.system.pools = [{id: "luck", value: 1, max: 1}];
+    actor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([["luck", {id: "luck", name: "Bent Coin",
+      system: {active: true}, flags: {wildpath: {testOffer: {tests: ["attack"], natural: 2, pool: "luck", ...spec}}}}]]);
+  }});
+  const offered = async (spec, natural) => (await plannedWithConditions(meleeStrikeDefinition(), {attackRoll: {total: natural + 3, natural, die: natural}, ...lucky(spec)}))
+    .state.pendingRequests[0]?.payload?.options?.map(option => option.value) ?? [];
+  for ( const spec of [{setNatural: 20}, {forceHit: true}, {reroll: true}] ) {
+    assert.deepEqual([(await offered(spec, 2)).length, (await offered(spec, 3)).length], [2, 0], JSON.stringify(spec));
+  }
+});
+
+test("the runtime forces a check's outcome and tells a save its distance, and an attack its target's own bar on critical hits", async t => {
+  const pick = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:runtime-pick", label: "Pick", costs: {allOf: []}, targeting: {type: "self"},
+    check: {ability: "agility", dc: {value: 15}}});
+  pick.sourceActor.getRollOutcomes = domains => (domains.includes("check.agility") ? [{outcome: "automatic-failure"}] : []);
+  const own = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: pick.game, intent: {...pick.intent, targetRefs: []}});
+  assert.equal(own.options.check.outcome, "automatic-failure");
+
+  const frost = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:runtime-frost", label: "Frost", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    range: {type: "reach", distance: {value: 5, unit: "ft"}}, save: {ability: "wits", dc: {value: 13}}});
+  const seen = [];
+  Object.assign(frost.targetActor, {getRollModes: (_domains, {context={}}={}) => { if ( context.save ) seen.push(context.save); return []; },
+    getConditionImmunities: () => ["charmed"]});
+  assert.equal((await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: frost.game, intent: frost.intent})).ok, true);
+  assert.deepEqual([seen[0].distance, seen[0].immune], [5, {charmed: true}]);
+
+  const strike = syntheticRuntimeFixture(t, meleeStrikeDefinition());
+  strike.targetActor.getRollOutcomes = (domains, {context={}}={}) => ((domains.includes("attacked") && (context.attack?.targetHostile !== undefined))
+    ? [{outcome: "critical-on-hit"}, {outcome: "no-critical"}] : []);
+  const struck = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: strike.game, intent: strike.intent});
+  assert.deepEqual(struck.options.attack.outcomesByTarget, {"target-token": "no-critical"});
+});
+
 test("an own test offer's `predicate` reads its Action's Item (`identifier`) and its check (`check.proficient`)", async () => {
   const offerOn = (spec, value=1) => ({prepareSource: actor => {
     actor.system.pools = [{id: "psi", value, max: 4}];

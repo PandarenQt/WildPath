@@ -59,6 +59,8 @@
           <input type="number" name="{{row.name}}.range" value="{{row.range}}" min="0" step="5"></label>
         <label class="checkbox"><input type="checkbox" name="{{row.name}}.senseAdd" {{checked row.senseAdd}}>
           {{localize "WILDPATH.RULES.SenseAdd"}}</label>
+        <label class="checkbox"><input type="checkbox" name="{{row.name}}.senseExtend" {{checked row.senseExtend}}>
+          {{localize "WILDPATH.RULES.SenseExtend"}}</label>
       {{/if}}
       {{#if row.isLanguage}}
         <select name="{{row.name}}.language" aria-label="{{localize "WILDPATH.RULES.LanguageLabel"}}">

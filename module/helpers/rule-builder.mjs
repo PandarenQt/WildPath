@@ -29,21 +29,24 @@ export const ARMOR_CLASS_KINDS = Object.freeze(["unarmored", "armor", "minimum"]
 const ATTACK_DOMAINS = ["attack", "attack.melee", "attack.ranged", "attack.weapon", "attack.spell"];
 /**
  * The forced outcomes a `RollOutcome` row offers: the domains each is read on (`saves`: `save` and each ability's;
- * `d20`: those, checks and attacks), its number (`number`: the data key, from `min` to `max`, `initial` when new), and its
+ * `tests`: those and checks; `d20`: attacks too), its number (`number`: the data key, from `min` to `max`, `initial` when new), and its
  * damage types (`types`). "critical-widen" is `critical-range`'s `widen`.
  */
 export const ROLL_OUTCOMES = Object.freeze({
     "critical-range": { on: ATTACK_DOMAINS, number: "threshold", min: 2, max: 20, initial: 19 },
     "critical-widen": { on: ATTACK_DOMAINS, number: "widen", min: 1, max: 18, initial: 1 },
     "critical-dice": { on: DAMAGE_DOMAINS, number: "dice", min: 1, max: 10, initial: 1, types: true },
+    "critical-undoubled": { on: DAMAGE_DOMAINS },
+    "critical-on-doubles": { on: ATTACK_DOMAINS },
+    "no-critical": { on: ["attacked", ...ATTACK_DOMAINS] },
     "minimum-natural": { on: "d20", number: "threshold", min: 1, max: 20, initial: 10 },
     "damage-types": { on: DAMAGE_DOMAINS, types: true },
     "ignore-resistance": { on: DAMAGE_DOMAINS, types: true },
     "ignore-immunity": { on: DAMAGE_DOMAINS, types: true },
     maximum: { on: [...DAMAGE_DOMAINS, "healing.received", "healing.hitDie"] },
     double: { on: [...DAMAGE_DOMAINS, "healing.hitDie"] },
-    "automatic-success": { on: "saves" },
-    "automatic-failure": { on: "saves" },
+    "automatic-success": { on: "tests" },
+    "automatic-failure": { on: "tests" },
     evasion: { on: "saves" },
     "none-on-success": { on: "saves" },
     "critical-on-hit": { on: ["attacked", ...ATTACK_DOMAINS] },
@@ -64,8 +67,8 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
         if (typeof on !== "string")
             return [...on];
         const saves = ["save", ...abilities.map(ability => `save.${ability}`), "save.death"];
-        return on === "saves" ? saves : [...ATTACK_DOMAINS, ...saves, "check.proficient",
-            ...ruleDomains("rollMode", abilities).filter(domain => domain.split(".")[0] === "check")];
+        const checks = ["check.proficient", ...ruleDomains("rollMode", abilities).filter(domain => domain.split(".")[0] === "check")];
+        return on === "saves" ? saves : [...((on === "d20") ? ATTACK_DOMAINS : []), ...saves, ...checks];
     }
     // `tool`: a tool typed by name beside it (`tool.<name>`).
     if (kind === "proficiency")
@@ -253,7 +256,7 @@ function ruleToRow(rule, abilities) {
         sense: typeof data.sense === "string" ? data.sense : "darkvision",
         language: typeof data.language === "string" ? data.language : "common",
         range: number(data.range ?? data.value),
-        senseAdd: data.add === true,
+        senseAdd: data.add === true, senseExtend: data.extend === true,
         resourceId: data.resourceId ?? data.resource ?? "",
         resourceLabel: data.label ?? "",
         maximum: maximum ?? "",
@@ -322,7 +325,7 @@ const ROW_DATA = {
     conditionImmunity: ["conditions"],
     reveal: ["details"],
     speed: ["mode", "movementMode", "distance", "value", "hover"],
-    sense: ["sense", "range", "value", "add"],
+    sense: ["sense", "range", "value", "add", "extend"],
     language: ["language", "range"],
     resource: ["resourceId", "resource", "label", "maximum", "max", "recovery", "current", "emptiesAtTurnStart", "recharge", "regain"],
     extraDamage: ["domains", "domain", "selector", "expression", "valueExpression", "damageType", "once", "subtract", "minimum", "natural"],
@@ -550,6 +553,13 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 set("sense", row.sense || "darkvision");
             if (changed("senseAdd"))
                 set("add", row.senseAdd ? true : undefined);
+            if (changed("senseExtend"))
+                set("extend", row.senseExtend ? true : undefined);
+            // The two exclude each other: the one just ticked stays.
+            if (changed("senseExtend") && row.senseExtend)
+                set("add", undefined);
+            else if (changed("senseAdd") && row.senseAdd)
+                set("extend", undefined);
             if (changed("range")) {
                 set("value", undefined);
                 set("range", Math.max(0, number(row.range) ?? 0));

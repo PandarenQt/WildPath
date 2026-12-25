@@ -3,7 +3,7 @@ import {defenseField, resourceField, poolsField} from "../fields.mjs";
 import {computeResourceMax, clampResourceValue, remainingFromSpent, spentFromRemaining} from "../../helpers/resources.mjs";
 import {PACT_SLOT_POOL, SPELLCASTING_PROGRESSIONS, deriveClassData, spellSlotPoolId} from "../../helpers/spellcasting.mjs";
 import {formOverrides} from "../../helpers/transformations.mjs";
-import {movementSpeeds} from "../../helpers/movement-modes.mjs";
+import {movementSpeeds, flooredSpeed} from "../../helpers/movement-modes.mjs";
 import {abilityScoreAfter} from "../../helpers/rule-elements.mjs";
 import {movementTracked} from "../../helpers/combat.mjs";
 import {mergeTraining} from "../../helpers/level-up.mjs";
@@ -278,8 +278,9 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       const mode = grant.mode ?? "walk";
       const bonus = this.parent?.getStatistic?.(["speed", `speed.${mode}`])?.totalModifier ?? 0;
       // A walking grant is walking Speed, so it takes the movement maximum's factor too.
-      const factor = this.#speedFactor(mode) * ((mode === "walk") ? this.#maxFactor("movement") : 1);
-      return {...grant, distance: Math.min(Math.max(Math.floor(((Number(grant.distance) || 0) + bonus) * factor), 0),
+      const own = Number(grant.distance) || 0;
+      const speed = (own + bonus) * ((mode === "walk") ? this.#maxFactor("movement") : 1);
+      return {...grant, distance: Math.min(Math.max(Math.floor(this.#finalSpeed(mode, speed, own)), 0),
         this.resourceCaps.movement ?? Infinity)};
     });
     this.speeds = movementSpeeds(this.resources.movement.max, grants);
@@ -388,7 +389,8 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       const max = ((id === "health") && Number.isFinite(formMax)) ? Math.max(formMax, 0)
         : Math.max((computeResourceMax(resource, resource.modifierBonus - later) * scale) + later, 0);
       // Walking Speed (the movement maximum) times its Speed's factors (Haste, Slow), after its bonuses.
-      resource.max = Math.min(Math.floor(max * ((id === "movement") ? this.#speedFactor("walk") : 1)), this.resourceCaps[id] ?? Infinity);
+      const final = (id === "movement") ? this.#finalSpeed("walk", max, computeResourceMax(resource, 0)) : max;
+      resource.max = Math.min(Math.floor(final), this.resourceCaps[id] ?? Infinity);
       resource.value = COUNTED_RESOURCES.includes(id) ? remainingFromSpent(resource.max, resource.spent)
         : clampResourceValue(resource.value, resource.max);
     }
@@ -400,14 +402,16 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
   }
 
   /**
-   * A Speed's factor: the product of the Modifiers on `speed.multiplier` (every Speed) and `speed.<mode>.multiplier`
-   * (Haste 2, Slow 0.5; two halvings quarter it), 1 with none.
+   * A Speed times its factors: the product of the Modifiers on `speed.multiplier` (every Speed) and `speed.<mode>.multiplier`
+   * (Haste 2, Slow 0.5; two halvings quarter it), held to its floors (`speed.minimum`, `speed.<mode>.minimum`; flooredSpeed)
+   * against its `own` Speed, before its Dashes. A movement cap (Speed 0) still holds it after.
    */
-  #speedFactor(mode) {
+  #finalSpeed(mode, speed, own) {
     const factor = this.#productOf(this.#namedModifiers(["speed.multiplier", `speed.${mode}.multiplier`]));
     // Each Dash this turn adds its Speed after its other factors once more (`speed.dash`, common-actions.mts).
     const dashes = this.#namedModifiers(["speed.dash"]).reduce((sum, modifier) => sum + modifierNumber(modifier, 0), 0);
-    return factor * (1 + Math.max(dashes, 0));
+    const floors = this.#namedModifiers(["speed.minimum", `speed.${mode}.minimum`]).map(modifier => modifierNumber(modifier, 0));
+    return flooredSpeed(speed * factor, own, floors) * (1 + Math.max(dashes, 0));
   }
 
   /** A resource maximum's factor: the product of its `resources.<id>.max.multiplier` Modifiers, 1 with none. */

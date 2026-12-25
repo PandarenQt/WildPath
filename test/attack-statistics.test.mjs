@@ -725,7 +725,7 @@ test("Piercer and Genie's Wrath (converted, synthetic): a crit's extra die and a
   const piercer = creature(converted("piercer", "Piercer")[0].system.ruleElements);
   const rapier = actionCombatStatistics(piercer, weapon("piercing"), {turn: "c:1:0"}).damage;
   assert.deepEqual(rapier.criticalDice, [{dice: 1, damageTypes: ["piercing"]}]);
-  assert.deepEqual(rapier.rerollDice, [{count: 1, once: {key: "f-piercer-puncture", turn: "c:1:0"}}]);
+  assert.deepEqual(rapier.rerollDice, [{count: 1, damageTypes: ["piercing"], once: {key: "f-piercer-puncture", turn: "c:1:0"}}], "piercing dice only");
   const sword = actionCombatStatistics(piercer, weapon("slashing"), {turn: "c:1:0"}).damage;
   assert.deepEqual([sword?.criticalDice, sword?.rerollDice], [undefined, undefined], "slashing: neither");
   piercer.flags.wildpath.onceUsed["f-piercer-puncture"] = "c:1:0";

@@ -16,14 +16,19 @@ export type Senses = Record<Sense, number>;
  * Each sense's best range among `grants` (`{sense, range}`), the tightest `blindBeyond` limit; 0 where none grants it.
  * Then each `add` grant's feet on top, for a sense another grant gave.
  */
-export function bestSenses(grants: ReadonlyArray<{sense?: string; range?: number; add?: boolean}> = []): Senses {
+export function bestSenses(grants: ReadonlyArray<{sense?: string; range?: number; add?: boolean; extend?: boolean}> = []): Senses {
   const senses = Object.fromEntries(SENSES.map(sense => [sense, 0])) as Senses;
   for ( const grant of grants ) {
     const sense = String(grant?.sense ?? "") as Sense;
-    if ( !SENSES.includes(sense) || grant.add ) continue;
+    if ( !SENSES.includes(sense) || grant.add || grant.extend ) continue;
     const range = Number(grant.range) || 0;
     if ( sense !== "blindBeyond" ) senses[sense] = Math.max(senses[sense], range);
     else if ( range > 0 ) senses[sense] = senses[sense] ? Math.min(senses[sense], range) : range;
+  }
+  // One that gives its range or lengthens the sense by it (`extend`) adds either way.
+  for ( const grant of grants ) {
+    const sense = String(grant?.sense ?? "") as Sense;
+    if ( grant?.extend && SENSES.includes(sense) ) senses[sense] = Math.max(senses[sense] + (Number(grant.range) || 0), 0);
   }
   const had = {...senses};
   for ( const grant of grants ) {

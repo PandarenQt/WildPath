@@ -17,3 +17,11 @@ test("a journey's distance by pace, its pace effect, and a forced march past 8 h
   assert.deepEqual([result.miles, result.exhausted, toggled, advanced], [20, ["Ana"], ["exhaustion"], [36000]], "12 vs DC 11 passes; 5 vs 12 fails");
   assert.equal(created[0].system.ruleElements[0].data.mode, "advantage");
 });
+
+test("a forced march asks a creature's situational rules on its first save, and keeps the answer for the rest", async () => {
+  const asked = [];
+  const actor = name => ({name, effects: [], toggleCondition: async () => {},
+    rollTest: async options => { asked.push([name, options.asks, options.situations]); return {total: 20, ...((name === "Ana") ? {situations: ["against a forced march"]} : {})}; }});
+  await travel({pace: "normal", hours: 10, actors: [actor("Ana"), actor("Bo")], time: {advance: async () => {}}});
+  assert.deepEqual(asked, [["Ana", true, null], ["Ana", true, ["against a forced march"]], ["Bo", true, null], ["Bo", true, null]]);
+});

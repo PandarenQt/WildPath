@@ -956,15 +956,20 @@ const REVEAL_DETAILS = ["defenses", "damage"];
 
 /**
  * A sense (Darkvision, Blindsight, Tremorsense, Truesight) out to `range` feet: `{sense, range}`. With `add`, those feet
- * are added to that sense where its creature has it from elsewhere, and give nothing where it has not.
+ * are added to that sense where its creature has it from elsewhere, and give nothing where it has not; with `extend` they
+ * are added there, and give the sense out to `range` where it has not.
  */
 function grantSenseRuleElement(ruleElement, context) {
   const data = ruleElement.data;
   if ( (data.add !== undefined) && (typeof data.add !== "boolean") ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantSense add must be a boolean.");
+  if ( (data.extend !== undefined) && ((typeof data.extend !== "boolean") || (data.extend && data.add)) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantSense extend must be a boolean, and not beside add.");
+  }
+  if ( data.extend && (data.sense === "blindBeyond") ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantSense extend does not apply to blindBeyond, a limit.");
   if ( data.add && (data.sense === "blindBeyond") ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantSense add does not apply to blindBeyond, a limit.");
   const range = evaluateNumeric(data.range ?? data.value ?? 0, context);
   if ( !range.ok ) return range;
-  return success({senses: [{sense: String(data.sense ?? ""), range: range.value, ...(data.add ? {add: true} : {}), source: ruleElementSource(ruleElement)}]});
+  return success({senses: [{sense: String(data.sense ?? ""), range: range.value, ...(data.add ? {add: true} : {}), ...(data.extend ? {extend: true} : {}), source: ruleElementSource(ruleElement)}]});
 }
 
 /**
@@ -1054,15 +1059,15 @@ export const PROFICIENCY_LEVELS = Object.freeze({half: 0.5, proficient: 1, exper
 
 /**
  * Its creature is proficient in what its `domains` name: a skill (`check.stealth`), a save (`save.agility`, `save` for
- * every one) or a tool (`tool.<name>`), at `level` `proficient` (the default), `half` or `expertise`. It is a level, not a
+ * every one), a tool (`tool.<name>`) or a weapon (`weapon.<simple|martial or a weapon>`, whole or none), at `level` `proficient` (the default), `half` or `expertise`. It is a level, not a
  * bonus: the highest of its creature's own and its rules' counts, once (proficiencyLevel in combat-statistics).
  */
 function proficiencyRuleElement(ruleElement) {
   const data = ruleElement.data;
   const domains = normalizeStrings(data.domains ?? data.domain);
   const level = data.level ?? "proficient";
-  if ( !domains.length || domains.some(domain => (domain !== "save") && !/^(check|save|tool)\../.test(domain)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Proficiency RuleElement requires domains: check.<skill>, save, save.<ability> or tool.<name>.");
+  if ( !domains.length || domains.some(domain => (domain !== "save") && !/^(check|save|tool|weapon)\../.test(domain)) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Proficiency RuleElement requires domains: check.<skill>, save, save.<ability>, tool.<name> or weapon.<category or weapon>.");
   }
   if ( !Object.hasOwn(PROFICIENCY_LEVELS, level) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Proficiency RuleElement level must be half, proficient or expertise.");
@@ -1292,6 +1297,13 @@ function abilityScoreRuleElement(ruleElement, context) {
   });
 }
 
+/** The domains each of these outcomes is read on (a RollOutcome on another is refused, never silently ignored). */
+const OUTCOME_DOMAINS = Object.freeze({
+  "automatic-success": /^(save|check|concentration)(\.|$)/, "automatic-failure": /^(save|check)(\.|$)/,
+  evasion: /^save(\.|$)/, "none-on-success": /^save(\.|$)/,
+  "no-critical": /^(attack|attacked)(\.|$)/, "critical-on-doubles": /^attack(\.|$)/, "critical-undoubled": /^damage(\.|$)/
+});
+
 /**
  * A forced roll outcome: `automatic-failure` on the creature's saves in its domains (`save.might`),
  * `critical-on-hit` on attacks against it (`attacked`), or `evasion` on its saves (damage a success halves: none on a
@@ -1323,6 +1335,11 @@ function rollOutcomeRuleElement(ruleElement) {
   // `attacked`, each hit against it. `double` on `damage.*`: the damage its creature's Actions deal counts twice, before the
   // damaged creature's Immunity and Resistance (a siege weapon against an object). Both are judged for each target, their
   // predicate seeing it (`attack.targetType`).
+  // `no-critical`: on `attack` or `attacked`, its hits, or hits on it, are never Critical Hits (a natural 20 still hits), and
+  // it wins over `critical-on-hit`. `critical-on-doubles`: on `attack`, its hit is a Critical Hit when both d20s of its
+  // Advantage or Disadvantage show the same number. `critical-undoubled`: on `damage.*`, a Critical Hit does not double the
+  // weapon's own dice (`critical-dice` still adds its own; extra damage is doubled as ever).
+  // `automatic-failure` and `automatic-success` on `check` too: an Action's check then fails or succeeds unrolled.
   // `maximum` and `double`: on `healing.hitDie`, each Hit Point Die it spends heals its largest face unrolled, or twice
   // its healing (Potion of Vitality, Periapt of Wound Closure; hitDieOutcomes in spellcasting). `maximum` on `damage.*`:
   // its attack's own damage dice (not extra damage) are at their highest, unrolled (Sword of Sharpness against an object,
@@ -1335,11 +1352,14 @@ function rollOutcomeRuleElement(ruleElement) {
   // the dice term's own `reroll` (Healer's Healing Rerolls: 1, on its spells).
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
     "no-advantage", "no-disadvantage", "minimum-score", "half-on-success", "ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "maximum", "double",
-    "damage-types", "reroll"].includes(data.outcome) ) {
+    "damage-types", "reroll", "no-critical", "critical-on-doubles", "critical-undoubled"].includes(data.outcome) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
       + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, no-disadvantage, minimum-score, half-on-success, ignore-resistance, ignore-immunity, "
-      + "reroll-damage-die, critical-dice, maximum, double, damage-types or reroll.");
+      + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, no-critical, critical-on-doubles or critical-undoubled.");
   }
+  const read = OUTCOME_DOMAINS[data.outcome];
+  const unread = domains.find(domain => /^initiative(\.|$)/.test(domain) || (read && !read.test(domain)));
+  if ( unread ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A ${data.outcome} RollOutcome is not read on ${unread}.`);
   const count = (data.count == null) ? 1 : Number(data.count);
   if ( (data.outcome === "reroll-damage-die") && !(Number.isInteger(count) && (count >= 1) && (count <= 10)) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A reroll-damage-die RollOutcome needs a count from 1 to 10.");

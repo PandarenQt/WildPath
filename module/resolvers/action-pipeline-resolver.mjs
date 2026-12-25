@@ -14,7 +14,8 @@ import {
   castLevelOf,
   costsAtEvent,
   isKeepEffect,
-  startsConcentration
+  startsConcentration,
+  withRuleCriticalDice
 } from "../helpers/action-definitions.mjs";
 import {
   ACTION_CONFIGURATION_CODES,
@@ -1577,7 +1578,7 @@ function withDrawnParts(input, drawResolution, choice) {
     }));
     return ray ? own.map(part => tagged(part, ray)) : own;
   });
-  const components = kept ? [...kept, ...copies] : null;
+  const components = kept ? withRuleCriticalDice([...kept, ...copies], input.damage.criticalDice) : null;
   // Nothing left of a kind is none of it, as a check that removes all of it leaves none (preparedResolverInput).
   // Item rows the same way: effects are none only when neither conditions nor item rows are left.
   const conditions = Array.isArray(input.effects?.conditions) ? drawnFor(input.effects.conditions) : null;
@@ -1631,6 +1632,8 @@ function createCheckRollStage() {
         asked: [{key: "check", situations: input.check.situations, name: state.source?.name ?? input.source?.name, targets: []}]});
       if ( situated.wait ) return situated.wait;
       if ( situated.changes ) input = {...input, check: withCheckChange(input.check, situated.changes.check)};
+      // Its rules force the outcome (`automatic-failure`, `automatic-success`): nothing is rolled.
+      if ( input.check.outcome ) return continueResolutionStage({state: updateResolutionState(state, {input})});
       const before = rollModeCancel(state, input, {offer: input.check.rollModeOffer, mode: input.check.rollMode,
         sources: input.check.rollModeSources, key: "check", stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL});
       if ( before.wait ) return before.wait;
@@ -1664,6 +1667,13 @@ function createCheckOutcomeStage() {
     run(state) {
       const input = preparedResolverInput(state);
       if ( !input.check || state.results?.checkResolution ) return continueResolutionStage({state: updateResolutionState(state, {input})});
+      if ( input.check.outcome ) {
+        // As a save its rules force: no roll, so nothing that changes one is offered.
+        const [checkResolution] = resolveSaveTargets({targetContexts: [{target: {}, overrides: [{type: input.check.outcome}]}],
+          dc: input.check.dc}).results;
+        return continueResolutionStage({state: updateResolutionState(state, {input, results: {...state.results, checkResolution}}),
+          data: {success: checkResolution.success}});
+      }
       const resolveCheck = roll => resolveSaveAgainstDC({roll, dc: input.check.dc, policy: input.check.policy ?? {}});
       let checkResolution = resolveCheck(input.check.roll);
       if ( !checkResolution.ok ) return failResolutionStage({state, code: checkResolution.code, reason: checkResolution.reason,
@@ -2344,7 +2354,8 @@ function withCheckChange(check, change) {
   const key = CHECK_MODIFIER_KEYS.find(entry => finiteNumber(check[entry]) != null) ?? "modifier";
   const sources = [...(check.rollModeSources ?? [check.rollMode].filter(Boolean)), ...change.rollModeSources];
   return {...check, situations: null, [key]: (finiteNumber(check[key]) ?? 0) + change.modifier, dice: [...(check.dice ?? []), ...change.dice],
-    rollModeSources: sources, rollMode: combineRollModes(sources), naturalMinimum: change.naturalMinimum, totalMinimum: change.totalMinimum};
+    rollModeSources: sources, rollMode: combineRollModes(sources), naturalMinimum: change.naturalMinimum, totalMinimum: change.totalMinimum,
+    ...(change.outcome ? {outcome: change.outcome} : {})};
 }
 
 /** A save's input with what each saver's situations change (`changes`, by Token), as withCheckChange. */
@@ -3686,7 +3697,8 @@ function createHealingStage() {
         healing: divided.healing,
         durability: input.durability,
         healingResolution: targetHealing,
-        actionContext
+        actionContext,
+        metadata: healingMetadata(state)
       }) : null;
       // Its own user's healing (ownHealing) beside its targets', on the card's rows and planned on its own: a creature that
       // also took this Action's damage is healed from what the damage leaves, as the commit rebases each plan in order.
@@ -4045,7 +4057,7 @@ function ownHealing(state, input) {
       targets: [recipient], context: {source: input.source ?? null}}).results;
     const system = sameCreature(recipient, input.source) ? input.actorSystem
       : resolveTargetLookupValue(input.durability?.targetSystems ?? {}, recipient);
-    const plan = system ? createActorHealingMutationPlan(system, {healingResult: result, target: recipient}) : null;
+    const plan = system ? createActorHealingMutationPlan(system, {healingResult: result, target: recipient, metadata: healingMetadata(state)}) : null;
     if ( !plan?.ok ) continue;
     results.push(result);
     plans.push({type: "durabilityHealing", resolver: "DurabilityResolver", targetRef: targetLookupRefs(recipient)[0] ?? null,
@@ -4961,9 +4973,11 @@ function componentRollRequestForState(state, input, {kind, rollType, requestId, 
       || (input.damage?.critical === true));
   // ... and a rule's extra dice on top (Piercer: `metadata.criticalDice`).
   const more = critical ? (Number(component.metadata?.criticalDice) || 0) : 0;
+  // Its weapon's own dice may stay undoubled (`critical-undoubled`), the rule's extra dice still added.
+  const undoubled = component.metadata?.criticalUndoubled === true;
   const rolled = !critical ? component : {...component,
-    ...(component.dice ? {dice: {...component.dice, number: ((Number(component.dice.number) || 1) * 2) + more}} : {}),
-    ...(component.expression ? {expression: withMoreDice(withDoubledDice(component.expression), more)} : {})};
+    ...(component.dice ? {dice: {...component.dice, number: ((Number(component.dice.number) || 1) * (undoubled ? 1 : 2)) + more}} : {}),
+    ...(component.expression ? {expression: withMoreDice(undoubled ? component.expression : withDoubledDice(component.expression), more)} : {})};
   const modifier = (Number(component.bonus) || 0)
     + (((index === modifierComponentIndex(values)) && Number.isFinite(values.modifierTotal)
       && !values.modifierApplied) ? values.modifierTotal : 0);
@@ -5060,12 +5074,15 @@ function withCriticalDice(state, input, damage) {
     const dice = isCompoundRoll(component.expression) ? rolledTermsOf(component.expression) : diceTermsOf(component.expression);
     if ( !refs.length || (!component.dice && !dice.length) ) return [];
     const more = Number(component.metadata?.criticalDice) || 0;
+    const undoubled = component.metadata?.criticalUndoubled === true;
+    if ( undoubled && !more ) return [];
     const {expression: _expression, bonus: _bonus, ...rest} = component;
     // A part one creature gets keeps its critical dice for the creature picked for it (`oneTargetOf`: oneTargetParts).
     const {oneTarget, ...metadata} = component.metadata ?? {};
     return [{...rest, id: `${component.id ?? "damage"}:critical`,
-      ...(component.dice ? {dice: {...component.dice, number: (Number(component.dice.number) || 1) + more}}
-        : {expression: withMoreDice({type: "add", terms: dice}, more)}),
+      ...(component.dice ? {dice: {...component.dice, number: (undoubled ? 0 : (Number(component.dice.number) || 1)) + more}}
+        : {expression: undoubled ? {type: "dice", number: more, faces: diceTermsOf(component.expression)[0].faces}
+          : withMoreDice({type: "add", terms: dice}, more)}),
       metadata: {...metadata, ...(oneTarget ? {oneTargetOf: component.id} : {}), targetRefs: refs}}];
   });
   return {...damage, components: [...normalizeArray(damage?.components), ...extras],
@@ -5560,6 +5577,8 @@ function rolledRestores(state, input, restores, planned) {
 /** Its ability check lowered by `penalty` (Cutting Words) and judged again against its DC. */
 function recheckAfterPenalty(state, penalty, {window, childState}) {
   const check = state.input.check;
+  // One its rules forced has no roll to lower.
+  if ( check.outcome ) return null;
   const roll = {...check.roll, total: (Number(check.roll.total) || 0) - penalty,
     modifiers: [...(check.roll.modifiers ?? []), {id: "check-penalty", value: -penalty}]};
   const before = state.results?.checkResolution ?? null;
@@ -5569,6 +5588,13 @@ function recheckAfterPenalty(state, penalty, {window, childState}) {
   if ( !after.ok ) return {ok: false, type: "check-outcome", code: after.code, before, after};
   return {ok: true, type: "check-outcome", reactionWindowId: window?.id ?? null, childResolutionId: childState?.id ?? null,
     before, after, inputPatch: {check: {...check, roll}}, results: {checkResolution: after}};
+}
+
+/** What the Action's healing comes from, on its plans, for its creature's `healing.received` rules: its tags, any spell `magical` too.
+ * shortcut: a healer's own reward and a Life Bond's (healerReward, withLifeBonds) carry none; name them when a rule needs it. */
+function healingMetadata(state) {
+  const tags = state.actionDefinition?.tags ?? [];
+  return {healingTags: uniqueStrings([...tags, ...(tags.includes("spell") ? ["magical"] : [])])};
 }
 
 /** Damage components with `penalty` taken off their rolled amounts in order, none below 0 (Cutting Words). */
@@ -6258,13 +6284,10 @@ function attackRollRequestForState(state, input, {suffix="attack-roll", bonus: r
     chooser: attack.chooser ?? ROLL_AUTHORITY.SOURCE_CONTROLLER,
     authority: attack.authority ?? {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER},
     modifiers: (attack.modifiers && !rerollBonus) ? attack.modifiers : (modifier.known ? [{id: "attack-modifier", value: modifier.value}] : []),
-    expected: {
-      validateTotalFromNatural: modifier.known,
-      modifierTotal: modifier.known ? modifier.value : null
-    },
     ...bonus,
-    ...(floor.definition ? {definition: floor.definition,
-      expected: {...(bonus.expected ?? {validateTotalFromNatural: modifier.known, modifierTotal: modifier.known ? modifier.value : null}), ...floor.expected}} : {}),
+    ...(floor.definition ? {definition: floor.definition} : {}),
+    expected: {...(bonus.expected ?? {validateTotalFromNatural: modifier.known, modifierTotal: modifier.known ? modifier.value : null}), ...(floor.expected ?? {}),
+      ...((attack.policy?.criticalOnDoubles) ? {asksDoubles: true} : {})},
     metadata: {
       actionDefinitionId: state.actionDefinition?.id ?? null,
       rollKind: "attack",

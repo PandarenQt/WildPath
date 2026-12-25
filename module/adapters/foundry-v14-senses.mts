@@ -20,8 +20,8 @@ import {footprintDistance} from "../helpers/grid-footprints.mjs";
 import {movementSpeeds} from "../helpers/movement-modes.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
-import {enemiesWithin} from "./foundry-v14-auras.mjs";
-import {deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {alliedTokens, enemiesWithin} from "./foundry-v14-auras.mjs";
+import {deadCreature, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {WILDPATH} from "../config.mjs";
 
 type Data = Record<string, unknown>;
@@ -239,6 +239,36 @@ export function placeContext(token: (PlaceToken & FoeToken) | null | undefined):
 }
 
 /**
+ * The conditions a creature can't be given, as facts (`{charmed: true}`): its `ConditionImmunity` rules, those that hold only
+ * against some givers when `giver` is one.
+ */
+export function conditionImmunityFacts(actor: unknown, giver: unknown = null): Record<string, true> {
+  const immunities = (actor as {getConditionImmunities?(giver: unknown, options: Data): string[]} | null)?.getConditionImmunities?.(giver, {giving: true}) ?? [];
+  return Object.fromEntries(immunities.map(condition => [condition, true as const]));
+}
+
+/** The place a Token stands in as a fact of it: `inSunlight`, `inBrightLight`, `environment.<tag>`, and its `light`: bright, dim, dark or magicalDarkness. */
+function placeFacts(token: PlaceToken | null | undefined): Data {
+  if ( !token ) return {};
+  const lit = sunlightContext(token);
+  const at = lit.inBrightLight ? "bright" : lightAt(token);
+  return {...lit, light: (at === "light") ? "dim" : at, ...environmentContext(token)};
+}
+
+/**
+ * What an attack's rules see of its two creatures beside its own numbers, for a declared attack and a reaction's alike:
+ * `ownTurn` (it is the attacker's turn), `targetHostile` and `targetFriendly` (sides, a neutral creature neither until it
+ * turns hostile), `targetImmune.<condition>` (what the attacker can't give it) and `targetPlace` (placeFacts).
+ */
+export function targetFacts(attackerToken: unknown, targetToken: unknown, {attacker = null, target = null, game}: {attacker?: unknown;
+  target?: unknown; game?: unknown} = {}): Data {
+  return {ownTurn: Boolean(ownTurnCombat(attackerToken as never, game as never)),
+    targetHostile: tokensHostile(attackerToken as never, targetToken as never, game as never),
+    targetFriendly: alliedTokens(attackerToken as never, targetToken as never),
+    targetImmune: conditionImmunityFacts(target, attacker), targetPlace: placeFacts(targetToken as PlaceToken | null)};
+}
+
+/**
  * Whether a creature's Token fails a `targeting.eligible` predicate (Dreadful Glare: "If the target can see the mummy"; a
  * Vrock's screech: "that can hear it and that isn't a demon"), judged on what the Scene says of it: its statuses
  * (`conditions`), its creature data (`actor.system.details`: type, subtype), its stat block's name (`actor.name`: Pipes
@@ -252,13 +282,16 @@ export function placeContext(token: (PlaceToken & FoeToken) | null | undefined):
  * by it (`seesSource`, `seenBySource`: tokenSees; `seesLitSource`: seeing a source that sheds its own light as it acts,
  * the Robe of Scintillating Colors), each sight worked out only when read. Read by the Foundry runtime (declared targets,
  * an area's creatures), lasting areas, automatic triggers and a redirect's candidates (redirectTokens); not by the pipeline,
- * whose candidates carry none of these. `damaged`: it is missing any Hit Points.
+ * whose candidates carry none of these. `damaged`: it is missing any Hit Points. `immune.<condition>`: a condition the
+ * source can't give it. `place`: where it stands (placeFacts: `place.light`, `place.environment.water`).
  */
 export function ineligibleTarget(predicate: unknown, token: EligibleToken | null | undefined, sourceToken: EligibleToken | null | undefined) {
   if ( !predicate ) return false;
   const scene = token?.parent ?? sourceToken?.parent;
   const facts = {conditions: [...(token?.actor?.statuses ?? [])], actor: {name: token?.actor?.name ?? "",
-    system: {details: token?.actor?.system?.details ?? {}, companion: {controllers: [...(token?.actor?.system?.companion?.controllers ?? [])]},
+    // Its tools, so `{proficientTool: ...}` reads.
+    getProficiencies: (domains: string[]) => (token?.actor as {getProficiencies?(domains: string[]): unknown[]} | null | undefined)?.getProficiencies?.(domains) ?? [],
+    system: {details: token?.actor?.system?.details ?? {}, training: (token?.actor?.system as {training?: unknown} | undefined)?.training ?? {}, companion: {controllers: [...(token?.actor?.system?.companion?.controllers ?? [])]},
       // Its Hit Points, so `{bloodied: true}` reads (Preserve Life's Bloodied creatures).
       resources: {health: token?.actor?.system?.resources?.health ?? {}}}},
     // Missing any Hit Points ("a creature that is hurt").
@@ -266,6 +299,8 @@ export function ineligibleTarget(predicate: unknown, token: EligibleToken | null
       const health = token?.actor?.system?.resources?.health as {value?: number; max?: number} | undefined;
       return Number.isFinite(Number(health?.value)) && (Number(health!.value) < Number(health!.max));
     },
+    get immune() { return conditionImmunityFacts(token?.actor, sourceToken?.actor ?? null); },
+    get place() { return placeFacts(token as PlaceToken | null | undefined); },
     summon: {castLevel: token?.flags?.wildpath?.summon?.castLevel ?? null},
     get size() { return (foundryTokenCreatureSize as (token: unknown) => string)(token); },
     get speeds() { return movementSpeeds(Number(token?.actor?.system?.resources?.movement?.max) || 0, token?.actor?.getGrantedMovement?.() ?? []); },

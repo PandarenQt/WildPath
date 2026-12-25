@@ -348,5 +348,8 @@ test("a sense added to, a light that is sunlight and a reach bonus are row field
   const set = submit(rules, {0: {senseAdd: true}, 1: {sunlight: true}}).ruleElements;
   assert.deepEqual([set[0].data, set[1].data], [{sense: "darkvision", range: 60, add: true}, {bright: 20, dim: 40, sunlight: true}]);
   assert.deepEqual([ruleGaps(set, {abilities}), ruleIssues(set)], [[], []]);
+  const extended = submit(set, {0: {senseExtend: true}}).ruleElements;
+  assert.deepEqual(extended[0].data, {sense: "darkvision", range: 60, extend: true}, "one or the other: the box just ticked");
+  assert.deepEqual([submit(extended, {0: {senseAdd: true}}).ruleElements[0].data.extend, ruleGaps(extended, {abilities})], [undefined, []]);
   assert.deepEqual(submit(set, {0: {senseAdd: false}, 1: {sunlight: false}}).ruleElements.map(rule => rule.data), rules.map(rule => rule.data));
 });

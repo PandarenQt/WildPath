@@ -1211,6 +1211,11 @@ Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft
 (`{atMost: {path: "attack.distance", value: 15}}`). It also sees:
 - `attack.allyNearTarget`: one of the attacker's allies (its disposition, not Incapacitated, on the target's plane)
   stands within 5 ft of the target. Pack Tactics is `{equals: {path: "attack.allyNearTarget", value: true}}` on `attack`.
+- (2026-12-25, a declared attack's and a reaction's alike: `targetFacts`) `attack.ownTurn`: it is the attacker's turn;
+  `attack.targetHostile` and `attack.targetFriendly`: the target's side (a neutral creature is neither);
+  `attack.targetImmune.<condition>`: the attacker can't give it that condition (`{equals: {path:
+  "attack.targetImmune.charmed", value: true}}`); `attack.targetPlace`: where the target stands, `light` ("bright", "dim",
+  "dark", "magicalDarkness"), `inSunlight`, `inBrightLight` and `environment.<tag>` (`environment.water`).
 - `attack.enemyNear` (2026-12-06, on a ranged attack): a creature hostile to the attacker, on its plane, not
   Incapacitated nor dead, stands within 5 ft of it and sees it (`enemyNear`, adapters/foundry-v14-senses.mts); a GM-hidden
   one counts for the roll, while the odds a player sees leave out a foe that player may not be told of, and a movement
@@ -1274,6 +1279,13 @@ Points"). shortcut: a dice Modifier's prompt holds the write until answered; the
 floating text what was regained; a rolled-back heal keeps its pool spent; a Hit Point edit on the sheet counts as
 healing, as the cap above already does; Hit Point Dice an Action spends (spend-amount) do not read
 `healing.received.hitDie`.
+
+**Healing received, halved or raised (2026-12-25).** Modifiers on `healing.received.multiplier` multiply what its creature
+regains, `healing.received` bonuses included, rounded down: `{type: "Modifier", data: {domains:
+["healing.received.multiplier"], value: 0.5}}`; several multiply together, and 0 is no healing. Its predicate and
+`healing.received`'s see the healing Action's tags, and `magical` for any spell, so `predicate: {tagsAny: ["magical"]}` is
+magical healing only. The whole amount rolled is scaled, not only what its creature lacked. shortcut: the healing card
+shows the amount before it; a rest, a death save, a healer's own reward and an edit on the sheet have no tags.
 
 **Regaining the most any healing gives (2026-12-06, leftover healing-received-max-dice).** A `RollOutcome` `maximum` on
 `healing.received`, with no other fields, belongs to the healed creature (`WildPathActor#healingMaximized`): Beacon of
@@ -1400,13 +1412,18 @@ Initiative and Athletics got Advantage.
 language, Telepathy with its range, or an understanding of every language (`any`; written text only with `writtenOnly`,
 2026-11-29); classes-and-spellcasting.md.
 
+**A Speed floor (2026-12-25).** Modifiers on `speed.minimum` (every Speed) and `speed.<mode>.minimum` stop a reduction:
+`{type: "Modifier", data: {domains: ["speed.minimum"], value: 10}}` is "never below 10 feet". The highest counts, after
+bonuses and factors and before Dashes (`flooredSpeed`). It never raises a Speed above the creature's own, and a movement
+cap (Speed 0: Grappled) still holds.
 **Senses (2026-10-20).** `GrantSense {sense, range}` gives a sense (`darkvision`, `blindsight`, `tremorsense`,
 `truesight`, `devilsSight`, `seeInvisibility`) out to `range` feet; a creature keeps the best range of each
 (senses-and-cover.md). `blindBeyond` (2026-12-06) is a limit written the same way: the creature sees nothing beyond
 `range` feet in any light ("blind beyond this radius"), perceiving past it only by Blindsight or Tremorsense; of two
 limits the tighter applies. `add: true` (2026-12-25) adds its feet to a sense its creature has from another grant
 instead, and gives nothing to a creature without it (`{sense: "darkvision", range: 60, add: true}`); several add up. Not
-with `blindBeyond`.
+with `blindBeyond`. `extend: true` (2026-12-25) does both: it gives the sense at `range`, and adds `range` where the creature
+has it already ("60 feet, or 60 feet longer"). Not beside `add`.
 
 **Offered as it hits, by its text (2026-10-21).** Beside the named on-hit features (`OWN_HIT`), the converter offers a
 passive damage or save activity on its creature's own hits when its text says "when you hit a creature with an attack
@@ -1581,6 +1598,10 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   the first component of one of `damageTypes` (any type when none is named), on top of its doubled dice
   (`metadata.criticalDice`, `componentRollRequestForState`). Piercer: `{dice: 1, damageTypes: ["piercing"]}`; 2014 Brutal
   Critical and Savage Attacks fit the same shape. shortcut: with several components of that type, only the first gains it.
+  A rule naming several types adds its dice once; on an Action with a draw, to the first of them drawn (`withRuleCriticalDice`).
+- `critical-undoubled` (2026-12-25) on the same domains: a Critical Hit does not double the weapon's own dice (its
+  `weapon-base` part); extra damage is doubled still, and `critical-dice` still adds, so the two together are "roll N more
+  dice instead of doubling": `{outcome: "critical-undoubled", domains: ["damage.weapon"]}`.
 - Both are read only when the Action's damage has one of `damageTypes` (`actionCombatStatistics`: `criticalDice`,
   `rerollDice`).
 - `reroll` (2026-12-06, leftover healing-received-max-dice) on `healing.spell` or `healing` (the healer's), `{threshold:
@@ -1654,6 +1675,8 @@ loop, the choice of save (`bestSaveAbility`) and the odds read it through one he
 target's own `save` modes, so a reroll still cancels source for source. A save's predicates also see `save.fromSource`:
 the statuses of the effects the saver bears from the Action's user (Eldritch Strike's mark: `{equals: {path:
 "save.fromSource.eldritch-struck", value: true}}`), as `attack.fromAttacker` does for attacks.
+Since 2026-12-25 they see `save.distance`, the feet between the saver and the Action's user (absent without both Tokens), and
+`save.immune.<condition>`, what the user can't give the saver.
 
 **An Action's own save modes (2026-11-07).** `save.rollModes` on an Action's definition holds ordinary `RollMode` rules for
 its saver, read by `saveRollModesFor` with the rest (optional, absent on most Actions). Their predicates see
@@ -1734,6 +1757,17 @@ its creature's attacks in those domains score a Critical Hit on a d20 of the thr
   so it stacks with similar features). Improved and Superior Critical are `widen: 1` each: 18-20 together.
 - `actionCombatStatistics` takes the lowest threshold (20 without one), less every widening, never below 2, into the
   attack's `policy.criticalHitThreshold`.
+
+**Critical on doubles, or never (2026-12-25).** `critical-on-doubles` on `attack` domains: a hit whose two d20s of Advantage or
+Disadvantage show one number is a Critical Hit (`policy.criticalOnDoubles`); it must hit, and a d20 later set to another
+number is no double. A physical roller enters one d20, so the roll dialog asks with a checkbox (`expected.asksDoubles`).
+`no-critical` on `attacked` (its creature is never critically hit) or on `attack` domains (its own attacks never are): a
+natural 20 still hits, and it wins over `critical-on-hit`.
+
+**A roll that always succeeds or fails.** `automatic-success` and `automatic-failure` are read on saves and, since
+2026-12-25, on an Action's `check` domains: nothing is rolled and no test offer is made. shortcut: a check rolled from the
+sheet has no DC, so it is rolled as usual. An outcome on a domain nothing reads it on (Initiative, `evasion` on a check) is
+refused by name.
 
 **Identical grants count once (2026-10-19).** Grants of one pool add up, except identical ones: the same rule id for
 the same pool. A feature converted into several Actions puts its pool's grant on each (Monk's Focus on Flurry of Blows,
@@ -2605,6 +2639,9 @@ Damage with no known cause meets every `notFrom`. A `notFrom` that is not a list
 It is a level, not a bonus: the highest of the creature's own training and its rules' counts, once (`skillProficiency`,
 `saveProficiency` in combat-statistics.mjs), so an item never adds to a proficiency its bearer already has. A `Modifier` of
 `prof` would. `proficient` and above also make `check.proficient` rules apply; any level turns off `check.unproficient`.
+Since 2026-12-25 also `weapon.<simple|martial>` and `weapon.<weapon>`, which attacks count (`attackProficient`). The predicate
+`{proficientTool: "<name>"}` (any case; half counts as none) holds for a creature proficient with that tool, by its training
+or by such a rule, so a bonus, a grant or `targeting.eligible` can ask for one.
 No roll in the engine uses a tool, so a `tool.<name>` only shows among the creature's tools on its sheet. An aura grants
 none.
 

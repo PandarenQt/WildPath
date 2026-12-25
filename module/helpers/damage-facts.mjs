@@ -1,7 +1,7 @@
 /**
  * What an event tells of damage (`event.data`, and each creature's own in `event.data.relations.<Token id>`), from the
  * damage results it is about: `damage` (every type together), `damageByType` (each type dealt) and `dice` (the faces its
- * damage dice show, absent when that is not known: a typed total several faces could make, unrolled or fixed damage).
+ * damage dice show; a typed total several faces could make tells their number and sum alone; absent for unrolled or fixed damage).
  * @param {object[]} results  damage results, `{byDamageType, components}`
  */
 export function damageFacts(results) {
@@ -26,7 +26,9 @@ function diceFacts(components) {
     // A penalty's dice (`subtract`) are not damage dice.
     if ( !roll || component.metadata.subtract || seen.has(roll) ) continue;
     seen.add(roll);
-    const shown = shownDice(component.metadata);
+    const known = shownDice(component.metadata);
+    // Faces nobody told: one entry with the dice's number and sum.
+    const shown = known.length ? known : typedSum(component.metadata);
     if ( !shown.length ) continue;
     all.push(...shown);
     if ( component.provenance === "weapon-base" ) weapon.push(...shown);
@@ -51,22 +53,40 @@ function shownDice({rollResult, rerolledFaces}) {
 
 /** The dice of a typed total when only one answer is possible: a single die, or every die at its lowest or highest. */
 function typedDice(rollResult, rerolledFaces) {
-  const [, count, die, sign, flat] = /^(\d+)d(\d+)(?: ([+-]) (\d+))?$/.exec(rollResult?.formula ?? "") ?? [];
-  const number = Number(count), faces = Number(die);
-  const total = Number(rollResult?.total) - (Number(flat ?? 0) * ((sign === "-") ? -1 : 1));
+  const {number, faces, total} = typedFormula(rollResult) ?? {};
+  if ( !number && !rerolledFaces ) return [];
   const shown = rerolledFaces ?? ((number === 1) ? [total] : [1, faces].filter(face => total === (face * number)).flatMap(face => Array(number).fill(face)));
   return shown.length ? [{faces, results: shown.map(result => ({result}))}] : [];
+}
+
+/** A typed total whose faces are not known, as one entry `{count, sum}`, or none: rerolled or compound dice tell nothing. */
+function typedSum({rollResult, rerolledFaces}) {
+  const typed = (rerolledFaces || (rerolledFaces === null) || rollResult?.dice?.length) ? null : typedFormula(rollResult);
+  return typed ? [{count: typed.number, sum: typed.total}] : [];
+}
+
+/** The number of dice, their faces and their sum in a typed total of one kind of die (`2d6 + 3`), or null. */
+function typedFormula(rollResult) {
+  const [, count, die, sign, flat] = /^(\d+)d(\d+)(?: ([+-]) (\d+))?$/.exec(rollResult?.formula ?? "") ?? [];
+  const total = Number(rollResult?.total) - (Number(flat ?? 0) * ((sign === "-") ? -1 : 1));
+  return (count && (rollResult?.total != null) && Number.isFinite(total)) ? {number: Number(count), faces: Number(die), total} : null;
 }
 
 /**
  * `{count, total, first, highest, lowest, maximum, same, shows}`: how many dice, their sum, the first one's face, the
  * highest and lowest, how many show their own maximum, the most showing one same number (2: doubles) and how many show each
- * number (`shows.4`).
+ * number (`shows.4`). `count` and `total` count dice whose faces are not known (typedSum) too; the rest reads the known ones,
+ * and is absent with none.
  */
-function facesFacts(dice) {
+function facesFacts(entries) {
+  const unknown = entries.filter(entry => entry.sum != null);
+  const dice = entries.filter(entry => entry.sum == null);
   const faces = dice.map(die => die.face);
+  const [count, total] = unknown.reduce(([number, sum], entry) => [number + entry.count, sum + entry.sum],
+    [faces.length, faces.reduce((sum, face) => sum + face, 0)]);
+  if ( !faces.length ) return {count, total};
   const shows = {};
   for ( const face of faces ) shows[face] = (shows[face] ?? 0) + 1;
-  return {count: faces.length, total: faces.reduce((sum, face) => sum + face, 0), first: faces[0], highest: Math.max(...faces),
+  return {count, total, first: faces[0], highest: Math.max(...faces),
     lowest: Math.min(...faces), maximum: dice.filter(die => die.face === die.faces).length, same: Math.max(...Object.values(shows)), shows};
 }

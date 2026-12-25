@@ -298,7 +298,7 @@ function localizeViewModel(viewModel) {
     title: rollFlavor(viewModel.rollLabel, i18n) ?? localize(viewModel.title, viewModel.titleData),
     controls: viewModel.controls.map(control => ({...text(control), options: (control.options ?? []).map(option(control)),
       // A bonus die's second field (Bane's total with every die).
-      ...(control.total ? {total: text(control.total)} : {})}))
+      ...(control.total ? {total: text(control.total)} : {}), ...(control.doubles ? {doubles: text(control.doubles)} : {})}))
   };
 }
 
@@ -420,11 +420,13 @@ function renderRollControl(control) {
       <label for="wildpath-roll-total">${escapeHtml(control.total.label)}</label>
       <input id="wildpath-roll-total" name="total" type="number" step="1"${control.total.min == null ? "" : ` min="${escapeHtml(control.total.min)}"`}${control.total.max == null ? "" : ` max="${escapeHtml(control.total.max)}"`} required>
     </div>` : "";
+  const doubles = control.doubles ? `
+    <label class="checkbox"><input name="doubles" type="checkbox"> ${escapeHtml(control.doubles.label)}</label>` : "";
   return `
     <div class="form-group">
       <label for="wildpath-roll">${escapeHtml(control.label)}</label>
       <input id="wildpath-roll" name="${name}" type="number" step="1"${min}${max} required autofocus>
-    </div>${total}
+    </div>${total}${doubles}
   `;
 }
 
@@ -538,7 +540,8 @@ function rollValueFromForm(viewModel, response) {
     type: viewModel.rollRequest?.type ?? null,
     inputMode: control.inputMode ?? null,
     ...(natural != null ? {natural: Number(natural)} : {}),
-    ...(total != null ? {total: Number(total)} : {})
+    ...(total != null ? {total: Number(total)} : {}),
+    ...((control.doubles && [true, "on", "true"].includes(formValue(response, "doubles"))) ? {doubles: true} : {})
   };
 }
 

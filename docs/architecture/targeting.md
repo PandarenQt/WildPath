@@ -184,6 +184,9 @@ above:
   its own item), and a turn aura's "that can hear it" (Whispering Aura), which its Trigger's Action could carry but the
   converter does not write yet.
   The Action Builder keeps it on edit but does not show it.
+  Since 2026-12-25 it also sees `immune.<condition>` (what the user can't give it: `{not: {equals: {path: "immune.charmed",
+  value: true}}}` is "a creature that can be charmed"), `place` (`light`, `inSunlight`, `inBrightLight`, `environment.<tag>`:
+  where it stands) and `{proficientTool: "<name>"}`.
 
 A definition's `targeting.count` may be a `table` ValueExpression (Eldritch Blast's beams by character level): the
 ActionDefinition adapter turns it into the creature's row before refinement, so `maxSelections` and a repeatable

@@ -44,6 +44,38 @@ test("a creature that can't regain Hit Points or gain Temporary Hit Points (a sw
   assert.equal(shielded.system.resources.health.temp, 5);
 });
 
+test("healing.received.multiplier scales the healing a creature gets, by what it comes from, and halves the whole of a large one", async () => {
+  const cursed = (value, tagsAny=null, factor=0.5) => Object.assign(creature({}), {system: {resources: {health: {value, max: 24, temp: 0}}, resourceCaps: {}},
+    toObject: () => ({system: {pools: []}}),
+    getStatistic: (domain, {tags=[]}={}) => ({applied: ((domain === "healing.received.multiplier") && (!tagsAny || tagsAny.some(tag => tags.includes(tag))))
+      ? [{domains: [domain], value: factor}] : []})});
+  const after = async (actor, value, healing) => {
+    const changes = {system: {resources: {health: {value}}}};
+    await actor._preUpdate(changes, healing ? {wildpath: {healing}} : {}, {});
+    return changes.system.resources.health.value;
+  };
+  assert.equal(await after(cursed(4), 13), 8, "9 becomes 4, rounded down");
+  assert.equal(await after(cursed(4), 24, {tags: [], amount: 60}), 24, "half of 60 still fills it");
+  assert.equal(await after(cursed(4), 24, {tags: [], amount: 22}), 15, "not half of the 20 it lacked");
+  assert.equal(await after(cursed(4, ["magical"]), 12, {tags: ["spell", "magical"], amount: 8}), 8);
+  assert.equal(await after(cursed(4, ["magical"]), 12, {tags: ["medicine"], amount: 8}), 12, "limited to magic: other healing is whole");
+  assert.equal(await after(cursed(4, null, 2), 9), 14, "raised");
+  assert.equal(await after(cursed(4, null, 2), 20), 24, "never past its maximum");
+  assert.equal(await after(cursed(4, null, 0), 9), 4, "none");
+  assert.equal(await after(cursed(10), 3), 3, "damage is no healing");
+});
+
+test("an Action's healing tells the creature it heals its tags and whole amount, rebased on its Hit Points then", async () => {
+  const {commitActorDurabilityMutationPlan, createActorHealingMutationPlan, rebaseActorDurabilityMutationPlan} = await import("../module/resolvers/durability-resolver.mjs");
+  const hurt = value => ({resources: {health: {value, max: 24, temp: 0}}});
+  const plan = createActorHealingMutationPlan(hurt(20), {healingResult: {total: 12, byHealingType: {healing: 12}}, metadata: {healingTags: ["spell", "magical"]}});
+  const written = [];
+  const persistencePort = {updateActor: async write => { written.push(write.operation?.wildpath?.healing); return {ok: true}; }};
+  await commitActorDurabilityMutationPlan({id: "a"}, plan, {persistencePort});
+  await commitActorDurabilityMutationPlan({id: "a"}, rebaseActorDurabilityMutationPlan(hurt(10), plan), {persistencePort});
+  assert.deepEqual(written, [{tags: ["spell", "magical"], amount: 12}, {tags: ["spell", "magical"], amount: 12}]);
+});
+
 /** A creature whose update runs the real guard, then writes what it kept. */
 function updatable(caps, health) {
   const actor = creature(caps);
