@@ -62,10 +62,34 @@
     lays them over the item (`content-packs.md`, "Authored rules"; `authored-work.mjs`, `authored-check.mjs`).
   - The pilot (180 texts) showed shapes the engine took and ignored. It now reads them or says that they can't count, and
     knows damage dealt, causes of damage, proficiency from items, and pushes from an area's centre (`rule-elements.md`).
-  - The full run over the other 1,631 texts started 2026-12-25. Until it is installed the four books have only the
-    results of round two.
-- Tests (2026-12-25): 3,632 tests, 3,630 passed, 2 skipped, 0 failed; `npm run typecheck` clean. Totals noted on
-  2026-12-24 and in that day's commits may be higher: that split of the suite could run 262 tests twice.
+  - The full run over the other 1,631 texts, then two more passes over all of them as the engine learned new shapes
+    (2026-12-25): 1,976 entries, 0 refused; 266 need nothing by hand, the rest name what is left (4,693 lines, from 5,659
+    after the first run). Each batch was corrected by a second agent. The files are installed in
+    `<Data>/wildpath-authored/` on this machine and exist nowhere else: back that folder up. Actions still "manual":
+    21 / 15 / 0 / 3 (Books One to Four), from 1,406 together.
+  - What the engine learned (each documented where it belongs in `docs/architecture/`): situational "only when" rules,
+    d20 test events, dice faces, damage by type, bursts on a creature hit, reach, one attack replaced, attunement
+    requirements, time of day, item sets, metal, breathing, death saves, plain ability escapes, endings by place,
+    distance or lost item, summons that leave or turn hostile, free movement, pushes with impact, healing received, speed
+    floors, critical hits undoubled or barred, areas replacing themselves, Triggers given to summons.
+  - Rules that changed for everyone: attacks beyond normal range have Disadvantage (it was missing; `long-range` can be
+    lifted by a rule); a revived creature's death saves and defeated mark are cleared; `targeting.eligible` is judged for
+    reactions; rolled amounts are rounded down and never below 0; an enchanted weapon counts as magical; closing an "only
+    when" question inside an Action ends that Action; a Trigger with `endsEffect` ends its effect even when it reaches
+    nobody.
+  - Live (14.369, one GM, 2026-12-25): all 8,239 documents of the four books load, none invalid; every one of the 8,176
+    items was put, equipped and attuned, on a character without an error. Tried in play: ally heals sparing enemies,
+    halved magical healing, an ending by place, a push into a wall, a night-only bonus, free movement, long range, the
+    revival reset, "Attune anyway?", the Metal choice, `summon.ended`, bursts, test events and offers, long uses. Not
+    tried live: players' own clients, a second GM, a summon turning hostile, `replacesAttack`, chained targets, random
+    pushes, death-save Triggers, typed dice for the new questions.
+  - Known faults left: the SRD revival spells don't end Dead (the GM removes it); the converter makes thrown melee weapons
+    ranged only, ends ability-score curses after 1 round and gives reaction spells an extra action-cost Action (authored
+    entries patch these, so change the converter and the entries together); in the SRD packs, Chill Touch and Guiding Bolt
+    end a turn wrong, Contagion's and Bestow Curse's choices are incomplete, and the Oathbow lacks its long-range lift
+    until the packs are regenerated from dnd5e 6.0.2.
+- Tests (2026-12-25, last run): 3,826 tests, 3,824 passed, 2 skipped, 0 failed; `npm run typecheck` clean. Totals noted
+  on 2026-12-24 and in that day's commits may be higher: that split of the suite could run 262 tests twice.
 - Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
   merge and release are the owner's to start.
 

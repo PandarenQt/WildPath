@@ -435,6 +435,17 @@ What the readers leave by hand, because each item says it in its own words, some
   the SRD packs, where four Actions show one: two radial areas with range self (Bag of Beans, Whelm) and two that spend a
   chosen amount and are offered with an empty pool.
 
+**The four books with their authored rules (2026-12-25).** These replace the by-hand counts in the tables above:
+
+| Package | Items: automated / manual / features / gear |
+| --- | --- |
+| Book One | 1510 / 21 / 37 / 527 |
+| Book Two | 1784 / 15 / 41 / 570 |
+| Book Three | 1462 / 0 / 2 / 497 |
+| Book Four | 1232 / 3 / 2 / 473 |
+
+"Automated" does not mean complete: what an item's text says beyond it is in its `text: ... (by hand)` notes.
+
 shortcut: features and creatures' items are not in the work list.
 `convert-dnd5e-module.mjs` and the work list share `module-conversion.mjs`. Tests: `test/authored.test.mjs`.
 
