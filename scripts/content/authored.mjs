@@ -275,7 +275,11 @@ export function applyEntry(document, source, rawEntry) {
   let gear = items.find(item => item.type === "gear") ?? items.find(item => item.type === "feature");
   const first = gear ?? actions[0];
   if ( !first ) return {ok: false, problems: ["it converted to no Item"]};
-  const wildpath = first.flags.wildpath, description = first.system.description, look = {img: first.img, name: document.name};
+  // A spell it casts has that spell's source (`castBy`): what is made here is the item's own.
+  const sources = items.map(item => item.flags.wildpath.source).filter(Boolean), {castBy: _castBy, ...spell} = sources[0] ?? {};
+  const wildpath = {...first.flags.wildpath, source: sources.find(own => !own.castBy) ?? {...spell, id: document._id, type: document.type, license: document.system.source?.license || null,
+    rules: document.system.source?.rules || spell.rules, identifier: document.system.identifier || slugify(document.name), subtype: document.system.type?.subtype || null}};
+  const description = first.system.description, look = {img: first.img, name: document.name};
   const taken = new Set(items.flatMap(item => (item.system.ruleElements ?? []).map(rule => rule.id)));
   // Read before any Action goes: a pool only that Action spent is still the item's, for a new Action to spend.
   const converted = new Map(items.flatMap(item => item.system.ruleElements ?? []).filter(rule => rule.type === "GrantResource").map(rule => [rule.data.resourceId, rule]));
@@ -362,7 +366,10 @@ export function applyEntry(document, source, rawEntry) {
     actions.push(item);
     if ( brings?.type === "gear" ) brings.flags.wildpath.grants = [...(brings.flags.wildpath.grants ?? []), id];
   }
-  if ( entry.ruleElements?.length ) {
+  // The sheet attunes to gear alone (GearData's attunement), so on anything else nobody would be asked.
+  const attuning = !gear && (document.type !== "weapon") && (entry.ruleElements ?? []).some(rule => normalizeRuleElementType(rule.type) === "AttunementRequirement");
+  if ( attuning ) problems.push(`AttunementRequirement: a ${document.type} without gear is an Action, and only gear can be attuned to: leave the rule out and say who may attune in byHand`);
+  if ( entry.ruleElements?.some(rule => !attuning || (normalizeRuleElementType(rule.type) !== "AttunementRequirement")) ) {
     const own = holder("ruleElements");
     if ( own ) own.system.ruleElements = [...(own.system.ruleElements ?? []), ...completeRules(entry.ruleElements, base, look, taken).map(rule => whenAttuned(rule, own))];
   }

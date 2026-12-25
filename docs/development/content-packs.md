@@ -403,7 +403,9 @@ What the readers leave by hand, because each item says it in its own words, some
   healing and effects staying on its user; refused where
   both have a different attack, save or check). Of Actions sharing a name, "<name> #2" is the second, as the work list
   writes it. `@{name}` and `@{item}` stand for the item's name and slug, so that one entry serves a weapon's kinds. Ids and labels left out are filled in, the same on every run. A Trigger on gear that
-  needs attunement gets that condition, as neither dispatcher reads it by itself.
+  needs attunement gets that condition, as neither dispatcher reads it by itself. Gear and Actions made here have the item's
+  own source identifier, also where all it converted to is a spell it casts. `AttunementRequirement` is refused on an item without
+  gear (a potion), as the sheet attunes to gear alone.
 - **Notes.** A patched Action loses its "not automated" note, `narrative` gives the informational "narrative: ..." one, and
   `byHand` replaces what the readers noted of the text.
 - **Refused whole.** Everything an entry makes goes through the engine's validators (`problemsOf`, which also reads the
@@ -411,7 +413,10 @@ What the readers leave by hand, because each item says it in its own words, some
 - **Tools.** `authored-work.mjs` writes the work list (one entry for each distinct text with something by hand, in
   batches, and the converted items); `authored-check.mjs <file> --items <dump> [--explain]` tells an author in seconds what
   would be refused, what no SRD rule uses there (a misspelt key, fact, tag or domain does nothing without a sound), what
-  the item has twice, pools nobody grants, and what the item sheet shows only as JSON. A word the engine reads that no SRD
+  the item has twice, pools nobody grants (a branch of `costs.anyOf`, or of a choice's `cost.anyOf`, may pay from another item of the dump), names in
+  `hasFeature`, `whileFeature`, `itemCount` and `item-count` that are no source identifier of the dump or the SRD, an item that
+  needs attunement but converted to a feature, which nothing gates, and what the item sheet shows only as JSON. A custom
+  status that only a predicate names is taken as given by hand or by another item, unless it is this item's own or nearly another word. A word the engine reads that no SRD
   rule has goes in its `ALSO_...` lists, from the code that reads it. Parts are read where they end up: what a choice's
   option adds as its Action's own rows, a carried or summoned area as an Action's, a granted Action as an Action. A save or
   damage is there twice only in two Actions or rules, not in the options or the area of one, nor in options of both, nor where each answers another event or asks something
@@ -423,7 +428,9 @@ What the readers leave by hand, because each item says it in its own words, some
   stand (a reaction's `data.predicate`, a Trigger on an event nothing answers, a RollMode domain nobody reads, dice as an area's
   duration, a Modifier asking for a fact of the roll, a damage row's `predicate`, a `match` key no event is matched by,
   `around.affects` "allies", an area in a reaction, a fact its event does not tell, a component no part of the Action is named by,
-  keys the normalizer drops) or that
+  keys the normalizer drops, a Modifier on `speed` without `resources.movement.max`, which leaves walking Speed as it is, `lostOnHit`
+  on a choice that lists weapons and no ammunition, `id:`, `attack:`, `cost:` and `range:` tags on a reaction's event, a pool only
+  gear grants asked for as that gear is put away) or that
   refuse more than their text says (`multiple` targets without `minSelections`, `notSelf` on an area). When a reader learns to read one, its row goes. The test holds the table against
   the SRD packs, where four Actions show one: two radial areas with range self (Bag of Beans, Whelm) and two that spend a
   chosen amount and are offered with an empty pool.

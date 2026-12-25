@@ -252,6 +252,10 @@ test("the check tells what does nothing, what is there twice and what is still b
   assert.match(checks({add: [{name: "Pay", definition: {costs: {allOf: [{capability: "no-pool", amount: 1}]}}}]}), /nobody grants the pool "no-pool"/);
   const sense = {type: "GrantSense", data: {sense: "darkvision", range: 60}};
   assert.match(checks({ruleElements: [sense, sense]}), /twice/);
+  const druid = {type: "class-level", class: "druid"};
+  const pool = maximum => ({ruleElements: [{type: "GrantResource", data: {resourceId: "@{item}", label: "Oil", maximum}}]});
+  assert.match(checks(pool({type: "add", terms: [{type: "constant", value: 3}, druid]})), /creature without that class/);
+  assert.doesNotMatch(checks(pool({type: "table", key: druid, rows: {1: druid}, default: 0})), /creature without that class/);
   const better = {type: "Modifier", data: {domains: ["attack"], value: 1}}, strike = name => ({name, ruleElements: [better], definition: {range: {type: "self"}, targeting: {type: "self"}, healing: [{expression: dice(name.length, 4)}]}});
   assert.equal(checks({add: ["One", "Three"].map(strike)}).includes("twice"), false, "each has it once");
   assert.match(checks({ruleElements: [better], add: [strike("One")]}), /twice/);
@@ -344,7 +348,7 @@ test("the check tells what does nothing, what is there twice and what is still b
     [rule("Modifier", {domains: ["terrain.ignored.ice"], value: 1}), /applies to "terrain\.ignored\.ice"/, rule("Modifier", {domains: ["terrain.ignore.ice"], value: 1})],
     [rule("Modifier", {domains: ["pools.no-pool.max"], value: 1}), /nobody grants the pool "no-pool"/, {pools: [{maximum: 1}], ...rule("Modifier", {domains: ["pools.humming-lamp.max"], value: 1}), ...use({costs: {allOf: [{capability: "@{item}", amount: 1}]}, range: {type: "self"}, targeting: {type: "self"}})}],
     [{...granting("puffed"), add: [granted]}, /nothing is tagged "puffed"/, {...granting("puffing"), add: [granted]}],
-    [rule("Modifier", {domains: ["save"], value: 1}, {hasCondition: "lamp-lit"}), /status "lamp-lit"/, rule("Modifier", {domains: ["save"], value: 1}, {hasCondition: "wild-shape"})],
+    [rule("Modifier", {domains: ["save"], value: 1}, {hasCondition: "wild-shap"}), /status "wild-shap"/, rule("Modifier", {domains: ["save"], value: 1}, {hasCondition: "wild-shape"})],
     [rule("RollMode", {domains: ["attack"], mode: "advantage"}, {tagsAny: ["weapon"]}), /no attack has these tags/, rule("RollMode", {domains: ["attack"], mode: "advantage"}, {tagsAny: ["unarmed"]})]
   ] ) {
     assert.match(checks(wrong), pattern);
@@ -449,7 +453,7 @@ test("the check knows the damage, test, area and economy building blocks, and te
     [marked({statuses: ["sparked"]}), /ends "humming-lamp-spent" too/, marked({tags: ["spark"]})],
     [rule("AttunementRequirement", {label: "a bard", alignment: "good"}), /alignment/, rule("AttunementRequirement", {label: "a bard", classes: ["bard"]})],
     [rule("Modifier", {domains: ["check"], value: 1}, {timeOfDay: "noon"}), /timeOfDay/, rule("Modifier", {domains: ["check"], value: 1}, {timeOfDay: "night"})],
-    [rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: []}}), /itemCount/, rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: ["a", "b"], atLeast: 2}})]
+    [rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: []}}), /itemCount/, rule("Modifier", {domains: ["check"], value: 1}, {itemCount: {items: ["humming-lamp", "longsword"], atLeast: 2}})]
   ] ) {
     assert.match(told(wrong), pattern);
     assert.equal(told(right), "", String(pattern));
@@ -498,4 +502,106 @@ test("the SRD packs have next to none of the shapes that do nothing", () => {
   // Two areas centred on their user, and two pools whose use is offered while empty.
   assert.deepEqual(items.flatMap(item => lintsOf([item]).map(() => item.name)).sort(),
     ["Bag of Beans (Dump Beans)", "Pipes of the Sewers (Call Swarm of Rats)", "Staff of Striking (Charge Damage)", "Whelm (Save)"]);
+});
+
+test("the check names the traps that do nothing, and is silent on what the engine reads", () => {
+  const known = knownWords(), self = {range: {type: "self"}, targeting: {type: "self"}}, heal = {...self, healing: [{expression: dice(1, 4)}]};
+  const lines = (entry, [document, result]=lamp()) => { const {errors, checks} = checkEntry(document, result, entry, known); return [...errors, ...checks].join("\n"); };
+  const is = (path, value) => ({equals: {path, value}});
+  const rule = (type, data, predicate) => ({ruleElements: [{type, data, ...(predicate ? {predicate} : {})}]});
+  const saves = predicate => rule("Modifier", {domains: ["save"], value: 1}, predicate);
+  const speeds = (...rules) => ({ruleElements: rules.flatMap(domains => rule("Modifier", {domains: [domains].flat(), value: 10}).ruleElements)});
+  const react = (event, data) => rule("Trigger", {kind: "reaction", event, action: heal, ...data});
+  const bind = kinds => ({add: [{name: "Bind", definition: {...self, configuration: [{id: "piece", type: "select-one", label: "Piece", required: true, optionsFrom: {type: "gear", kinds}}],
+    enchant: {choiceId: "piece", key: "@{item}", effects: [{name: "Bound", lostOnHit: true, ruleElements: []}]}}}]});
+  const counted = item => rule("Modifier", {domains: ["save"], valueExpression: {type: "item-count", items: [item]}});
+  const lit = path => rule("RollMode", {domains: ["attack"], mode: "advantage"}, is(path, true));
+  const slam = save => ({add: [{name: "Slam", definition: {targeting: {type: "single", count: 1}, range: {type: "touch"}, save: {ability: "might", dc: {value: 12}},
+    push: {distance: 10, impact: {expression: dice(1, 6), damageType: "bludgeoning", struck: {save: {ability: "agility", dc: {value: 12}, ...save}}}}}}]});
+  const most = key => ({add: [{name: "Pick", definition: {...heal, configuration: [{id: "how", type: "option", label: "How", required: true, [key]: {type: "constant", value: 1}, options: [{id: "1", label: "One", value: 1}]}]}}]});
+  for ( const [wrong, pattern, right] of [
+    [speeds("speed"), /walking Speed/, speeds(["resources.movement.max", "speed"])],
+    [speeds("speed.walk"), /walking Speed/, speeds("speed.fly")],
+    [speeds("speed", "speed.multiplier"), /walking Speed/, speeds("speed", "resources.movement.max")],
+    [speeds(["speed", "speed.fly"]), /walking Speed/, speeds("speed.multiplier", "speed.walk.multiplier", "speed.minimum", "speed.walk.minimum", "speed.dash", "speed.dash.feet")],
+    [bind(["weapon"]), /ammunition/, bind([])],
+    [bind(["weapon", "armor"]), /ammunition/, bind(["other"])],
+    ...["id:action:srd-use", "attack:melee", "cost:action", "range:reach"].map(tag => [react("attack.hit", {match: {tagsAll: [tag]}}), /never carries/, react("attack.hit", {match: {tagsAll: ["melee"]}})]),
+    [react("action.declared", {match: {tagsAll: ["attack:melee"]}}), /never carries/, react("action.declared", {predicate: is("event.data.attacks", true)})],
+    [react("damage.applied", {match: {tagsAll: ["id:x"]}}), /never carries/, rule("Trigger", {event: "action.completed", match: {tagsAll: ["id:x"]}, action: heal})],
+    [counted("humming-lantern"), /"humming-lantern"/, counted("humming-lamp")],
+    [saves({hasFeature: "wizzard"}), /"wizzard"/, saves({hasFeature: "wizard"})],
+    [saves({itemCount: {items: ["humming-lantern"]}}), /"humming-lantern"/, saves({itemCount: {items: ["humming-lamp"]}})],
+    [react("attack.hit", {whileFeature: "wizzard"}), /"wizzard"/, react("attack.hit", {whileFeature: "wizard"})],
+    [rule("GrantSense", {sense: "darkvision", range: 60, extended: true}), /GrantSense extended/, rule("GrantSense", {sense: "darkvision", range: 60, extend: true})],
+    [rule("Proficiency", {domains: ["weapon.club"], level: "proficient"}, {hasFeature: "wizzard"}), /"wizzard"/, rule("Proficiency", {domains: ["weapon.club"], level: "proficient"}, {proficientTool: "flute"})],
+    [lit("attack.targetPlaces.environment.water"), /reads the fact/, lit("attack.targetPlace.environment.water")],
+    [react("attack.hit", {predicate: is("event.data.action.ids", "x")}), /reads the fact/, react("attack.hit", {predicate: is("event.data.action.id", "x")})],
+    [rule("Trigger", {event: "action.completed", action: heal, predicate: is("event.data.action.id", "x")}), /does not tell this fact/, react("push.applied", {predicate: is("event.data.action.id", "x")})],
+    [react("damage.applied", {match: {tagsAny: ["impacts"]}}), /nothing is tagged/, react("damage.applied", {match: {tagsAny: ["impact"]}})],
+    [react("attack.hit", {predicate: is("toSource.{self}.friendly", true)}), /reads the fact "toSource\.\{self\}\.friendly"/, react("attack.hit", {predicate: is("toSource.{self}.hostile", false)})],
+    [saves({hasCondition: "@{item}-lit"}), /status "humming-lamp-lit"/, saves({hasCondition: "brass-body"})],
+    [saves({hasCondition: "@{item}"}), /status "humming-lamp"/, saves({hasCondition: "brass-body"})],
+    [rule("modifier", {domains: ["speed"], value: 10}), /walking Speed/, rule("modifier", {domains: ["speed.fly"], value: 10})],
+    [saves({hasFeature: "wizzard"}), /"wizzard"/, saves({hasFeature: "{{class}}"})],
+    [slam({abilitys: ["agility"]}), /struck\.save\.abilitys/, slam({abilities: ["agility", "might"]})],
+    [most("maxValues"), /configuration\.maxValues/, most("maxValue")]
+  ] ) {
+    assert.match(lines(wrong), pattern, JSON.stringify(wrong));
+    assert.equal(lines(right), "", JSON.stringify(right));
+  }
+
+  // A pool of the gear's own has nothing left once the gear is put away; an Action that spends it brings it too, and keeps it.
+  const held = endedBy => ({add: [{name: "Hold", definition: {...self, effects: [{type: "effect", name: "Held", slug: "@{item}-held", endsWhen: ["itemGone"],
+    ruleElements: [{type: "Trigger", data: {event: "effect.ended", predicate: endedBy, action: {...heal, costs: {allOf: [{capability: "@{item}", amount: 1}]}}}}]}]}}]});
+  const stored = place => { const [document, result] = lamp(); result.items[place].system.ruleElements = [{schemaVersion: 1, id: "uses", type: "GrantResource", data: {resourceId: "humming-lamp", maximum: 3}}]; return [document, result]; };
+  const gone = is("event.data.endedBy", "itemGone");
+  assert.match(lines(held(gone), stored(0)), /only gear grants its pool "humming-lamp"/);
+  assert.equal(lines(held({not: gone}), stored(0)), "", "another end");
+  assert.equal(lines(held(is("event.data.endedBy", "damaged")), stored(0)), "", "its wound");
+  assert.equal(lines(held(gone), stored(1)), "", "an Action brings it");
+});
+
+test("another item's name and pool are known by the items file", () => {
+  const known = knownWords(), [document, result] = lamp(), [other, theirs] = lamp("Dented Bell", "bell");
+  const pay = pools => ({ids: ["lamp"], textHash: textHash(document), pools: [{maximum: 2}], add: [{name: "Ring", definition: {range: {type: "self"}, targeting: {type: "self"}, healing: [{expression: dice(1, 4)}],
+    costs: {anyOf: ["@{item}", ...pools].map(capability => [{capability, amount: 1}])}}}], ruleElements: [{type: "Modifier", data: {domains: ["save"], value: 1}, predicate: {hasFeature: "dented-bell"}}]});
+  const dump = [[document, result], [other, theirs]].map(([own, {items, notes}]) => ({document: {...own, textHash: textHash(own)}, items, notes}));
+  const lines = (entry, list=dump) => checkEntries([entry], list, {known}).lines.filter(line => line.startsWith("  check:")).join("\n");
+  assert.equal(lines(pay(["dented-bell"])), "");
+  assert.match(lines(pay(["dented-bells"])), /nobody grants the pool "dented-bells"/);
+  assert.match(lines(pay([]), dump.slice(0, 1)), /"dented-bell"/);
+  // A choice's cost is paid in one of several too, and the other's pool is known by its name (`@{item}`), whatever its identifier.
+  const choose = pool => { const entry = pay([]), [{definition}] = entry.add; delete definition.costs;
+    definition.configuration = [{id: "from", type: "select-one", label: "From", required: true, options: [{id: "a", label: "A"}], cost: {anyOf: ["@{item}", pool].map(capability => [{capability, amount: 1}])}}];
+    return {...entry, ruleElements: []}; };
+  const renamed = structuredClone(dump);
+  for ( const item of renamed[1].items ) item.flags.wildpath.source = {...item.flags.wildpath.source, identifier: "dentedbell"};
+  assert.equal(lines(choose("dented-bell"), renamed), "");
+  assert.match(lines(choose("dented-bells"), renamed), /nobody grants the pool "dented-bells"/);
+  // A weapon that converted to nothing but its spell is its own once an entry makes its gear (authored.mjs).
+  const spell = (type, castBy) => [dump[0], {document: {...other, type}, items: [{...theirs.items[1], flags: {wildpath: {source: {identifier: "gleam", castBy}, conversion: {notes: []}}}}], notes: []}];
+  assert.equal(lines(pay([]), spell("weapon", "Dented Bell")), "");
+  assert.match(lines(pay([]), spell("consumable", "Dented Bell")), /"dented-bell"/);
+});
+
+test("a weapon's gear and new Actions are its own, not those of the spell it casts, and only gear asks who may attune", () => {
+  const [document, result] = blade(), light = {type: "GrantLight", data: {bright: 10, dim: 20}}, who = {type: "AttunementRequirement", data: {label: "a bard", classes: ["bard"]}};
+  const cast = {...action("cast", "Test Blade: Gleam", "Gleam", [], {}), flags: {wildpath: {source: {id: "spell", type: "spell", identifier: "gleam", castBy: "Test Blade"}, conversion: {notes: []}}}};
+  const sources = items => applyEntry(document, {...result, items}, {ruleElements: [light], add: [{name: "Hum", narrative: true, definition: {range: {type: "self"}}}]}).result.items
+    .filter(item => (item.type === "gear") || (item.name === "Hum")).map(({flags: {wildpath: {source: own}}}) => [own.identifier, own.castBy]);
+  const own = [["test-blade", undefined], ["test-blade", undefined]];
+  assert.deepEqual(sources([cast, ...result.items]), own);
+  assert.deepEqual(sources([cast]), own, "with nothing but its spell");
+
+  const known = knownWords(), [potion, brewed] = lamp();
+  potion.type = "consumable";
+  brewed.items.shift();
+  const refused = applyEntry(potion, brewed, {ruleElements: [who]}).problems.join("\n");
+  assert.match(refused, /only gear can be attuned to/);
+  assert.doesNotMatch(refused, /being carried/);
+  assert.equal(applyEntry(document, result, {ruleElements: [who]}).ok, true);
+  const feature = {...action("feat", "Test Blade", "Test Blade", [], {}), type: "feature", system: {active: true, ruleElements: []}};
+  assert.match(checkEntry(document, {...result, items: [feature, ...result.items]}, {ruleElements: [light]}, known).checks.join("\n"), /converted to a feature/);
+  assert.doesNotMatch(checkEntry(document, result, {ruleElements: [light]}, known).checks.join("\n"), /converted to a feature/);
 });

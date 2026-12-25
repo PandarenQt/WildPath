@@ -47,7 +47,9 @@ const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "r
 const DAMAGE_EVENTS = ["damage.applied", "damage.taken", "creature.dropped", "action.completed"];
 const EVENT_FACTS = {dice: DAMAGE_EVENTS, damageByType: DAMAGE_EVENTS, hostile: ["creature.dropped"], targetSubtype: ["creature.dropped", "summon.ended"], reason: ["summon.ended"], round: ["turn.started", "turn.ended"], endedBy: ["effect.ended"],
   total: ["test.resolved", "deathSave.resolved", "check.succeeded"], ...Object.fromEntries(["test", "ability", "skill", "concentration"].map(fact => [fact, ["test.resolved"]])),
-  ...Object.fromEntries(["success", "natural", "margin"].map(fact => [fact, ["test.resolved", "deathSave.resolved"]])), ...Object.fromEntries(["successes", "failures", "stable"].map(fact => [fact, ["deathSave.resolved"]])), died: ["deathSave.resolved", "form.dropped"]};
+  ...Object.fromEntries(["success", "natural", "margin"].map(fact => [fact, ["test.resolved", "deathSave.resolved"]])), ...Object.fromEntries(["successes", "failures", "stable"].map(fact => [fact, ["deathSave.resolved"]])), died: ["deathSave.resolved", "form.dropped"], action: REACTION_EVENTS};
+/** Tags an Action has where rules select it (actionTags), which a reaction's event does not carry: it has the definition's own, and what its attack shows. */
+const NOT_EVENT_TAGS = /^(?:id|attack|cost|range):/;
 const eventFact = path => (/^event\.data\.(?:relations\.\{self\}\.)?(\w+)/.exec(path)?.[1]);
 /** Facts of one of a few words: compared with another, they never hold. */
 const FACT_WORDS = [[/^event\.data\.test$/, ["check", "save", "attack"]], [/^event\.data\.ability$/, Object.keys(WILDPATH.ABILITIES)], [/^event\.data\.skill$/, Object.keys(WILDPATH.SKILLS)], [/^event\.data\.reason$/, ["dropped", "left"]],
@@ -91,6 +93,8 @@ export const LINTS = [
     && !((value.data.event === "damage.reduced") || ((value.data.event === "damage.applied") && (value.data.match?.phase === "before")) || (value.data.event === "action.declared"))},
   {says: "damage.applied has no d20 (event.data.attackResults): ask on attack.hit", rule: value => reaction(value) && (value.data.event === "damage.applied") && reads(asked(value.data), "event.data.attackResults")},
   {says: "an attack.hit or attack.miss has no damage yet (event.data.damageTypes): ask on damage.applied", rule: value => reaction(value) && ["attack.hit", "attack.miss"].includes(value.data.event) && reads(asked(value.data), "event.data.damageTypes")},
+  {says: "a reaction's event never carries id:, attack:, cost: or range: tags: ask melee, ranged, weapon or spell on attack.hit, attack.miss and damage, event.data.attacks on action.declared, or the Action itself by event.data.action.id", rule: value => reaction(value)
+    && tagsOf(asked(value.data)).some(tag => NOT_EVENT_TAGS.test(tag))},
   {says: "it is read without its creature's conditions, so hasCondition never holds and missingCondition always does: put the rule in the effect itself", rule: ({type, predicate, data}) => (type === "Suppress") && asksConditions([predicate, data.predicate])},
   {says: "no attack has these tags here (they are on a reaction's event): use the domain (attack.weapon, damage.spell), or the fact attack.opportunity", rule: ({type, data, predicate}) => ["RollMode", "Modifier", "ExtraDamage", "RollOutcome"].includes(type)
     && domainsOf(data).some(domain => /^(?:attack|damage)/.test(domain)) && tagsOf([predicate, data.predicate]).some(tag => NOT_ATTACK_TAGS.test(tag))},
@@ -132,6 +136,8 @@ export const LINTS = [
   {says: "rider.reduceDamage comes before the damage is dealt: match.phase \"before\" on damage.applied", definition: ({rider}, by) => rider?.reduceDamage && by && !((by.event === "damage.applied") && (by.match?.phase === "before"))},
   {says: "rider.reduceDamage takes from the whole hit: give it types, or add match.notTagsAny with every other damage:<type>, and name mixed hits in byHand", definition: ({rider}, by) => rider?.reduceDamage && !rider.reduceDamage.types && by
     && [by.match, by.triggerPredicate].some(value => some(value, entry => [...listed(entry.tagsAny), ...listed(entry.tagsAll)].some(tag => /^damage:/.test(tag)))) && !some(asked(by), entry => listed(entry.notTagsAny).some(tag => /^damage:/.test(tag)))},
+  {says: "lostOnHit ends only a binding on the ammunition fired, and a weapon is never that: list stacks of ammunition too (optionsFrom {type: \"gear\", kinds: []}, or kinds [\"other\"])", definition: ({enchant, configuration}) => listed(enchant?.effects).some(effect => effect?.lostOnHit)
+    && listed(configuration).some(({id, optionsFrom} = {}) => (id === enchant.choiceId) && ((optionsFrom?.type === "weapons") || ((optionsFrom?.type === "gear") && listed(optionsFrom.kinds).length && !listed(optionsFrom.kinds).includes("other"))))},
   {says: "a radial area with range self can be placed anywhere: use an emanation (it moves with its user), or range ranged with normal 0 (placed on its user, and stays)", definition: ({area, range}) => (area?.shape === "radial") && (range?.type === "self") && !Number.isFinite(Number(range.distance?.value ?? undefined))},
   {says: "a damage or healing row's predicate is never read: use an ExtraDamage, a choice that keeps the row, or a second Trigger", definition: definition => ["damage", "healing", "sourceDamage"].some(key => rowsOf(definition, key).some(row => row.predicate))},
   {says: "targeting multiple that is required takes exactly count targets: add refinementPolicy {minSelections: 1} for \"up to\"; if it must be exactly that many, say minSelections so", definition: ({targeting}, by) => !runs(by) && (targeting?.type === "multiple") && (targeting.required !== false) && (targeting.count != null) && (targeting.count !== 1) && !targeting.repeatable && (targeting.refinementPolicy?.minSelections == null)},
@@ -197,7 +203,41 @@ export function lintsOf(items) {
     if ( item.system?.definition ) visitDefinition(item.system.definition, null, (item.system.ruleElements ?? []).filter(rule => (rule.type === "Trigger") && !rule.data?.action).map(rule => rule.data ?? {}));
     for ( const rule of item.system?.ruleElements ?? [] ) visitRule(rule, item.name);
   }
-  return [...found, ...unseenStatuses(items), ...unheardTags(items), ...lostMarks(items)];
+  return [...found, ...unseenStatuses(items), ...unheardTags(items), ...lostMarks(items), ...unchangedWalks(items), ...emptiedPools(items)];
+}
+
+/**
+ * Walking Speed is the movement maximum: a Modifier on `speed` (or `speed.walk`) alone reaches only granted Speeds, while
+ * `speed.multiplier`, `speed.minimum` and `speed.dash` (and their walking kinds) reach it too (data/actor/base.mjs).
+ */
+function unchangedWalks(items) {
+  const found = new Set();
+  const visit = (value, name) => {
+    if ( Array.isArray(value) ) {
+      const domains = value.filter(rule => normalizeRuleElementType(rule?.type) === "Modifier").flatMap(rule => domainsOf(rule.data ?? {}));
+      // One rule for each of the two, side by side, is as good as one for both.
+      if ( domains.some(domain => ["speed", "speed.walk"].includes(domain)) && !domains.includes("resources.movement.max") ) found.add(`${name}: Modifier: on "speed" alone it does not change walking Speed, which is resources.movement.max: name both domains`);
+    }
+    if ( value && (typeof value === "object") ) for ( const entry of Object.values(value) ) visit(entry, name);
+  };
+  for ( const item of items ) visit(item.system, item.name);
+  return found;
+}
+
+/** Triggers on the end of the gear (put away, unattuned) that ask or spend a pool only gear grants: it has no maximum by then. An Action's own grant stays. */
+function emptiedPools(items) {
+  const grantedBy = test => new Set(items.filter(test).flatMap(item => item.system?.ruleElements ?? []).filter(rule => rule.type === "GrantResource").map(rule => rule.data.resourceId));
+  const kept = grantedBy(item => item.type !== "gear"), lost = [...grantedBy(item => item.type === "gear")].filter(pool => !kept.has(pool)), found = new Set();
+  // What it asks to hold: `not` asks for another end.
+  const held = value => (Array.isArray(value) ? value.map(held) : isObject(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== "not").map(([key, entry]) => [key, held(entry)])) : value);
+  for ( const item of lost.length ? items : [] ) some(item.system, ({type, data}) => {
+    if ( (type !== "Trigger") || (data?.event !== "effect.ended") ) return false;
+    const asks = held(asked(data)), text = JSON.stringify([asks, withoutRules(data.action)]);
+    if ( some(asks, ({equals, oneOf}) => [equals, oneOf].some(ask => (ask?.path === "event.data.endedBy") && [ask.value, ...listed(ask.values)].some(value => ["itemGone", "itemLost"].includes(value)))) )
+      for ( const pool of lost ) if ( text.includes(JSON.stringify(pool)) ) found.add(`${item.name}: Trigger on effect.ended: only gear grants its pool "${pool}", which is empty once that gear is put away or unattuned: let an Action spend it too, which brings the grant`);
+    return false;
+  });
+  return found;
 }
 
 /**
