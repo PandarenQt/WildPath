@@ -30,11 +30,13 @@ import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMa
  * creature are on different planes (`sourceAway`: "until the aboleth ... is on a different plane"), or more than `feet`
  * apart once either has moved (`sourceFar`: "ends if you are more than 60 feet apart"); its creature finished a
  * move of at least `feet` along its route, a willing one only with `willing: true` (`moves`: Booming Blade's "willingly
- * moves 5 feet or more"); or the gear it came from is unequipped, unattuned or no longer carried (`itemGone`).
+ * moves 5 feet or more"); the gear it came from is unequipped, unattuned or no longer carried (`itemGone`), or only
+ * unattuned or no longer carried (`itemLost`); or its creature's move ended where `where` holds (`place`: `inSunlight`,
+ * `inBrightLight`, `environment.<tag>`).
  */
 export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
   "hits", "saves", "savedBySource", "checks", "damaged", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
-  "temporaryHealthGone", "statusEnds", "sourceAway", "moves", "sourceFar", "itemGone"]);
+  "temporaryHealthGone", "statusEnds", "sourceAway", "moves", "sourceFar", "itemGone", "itemLost", "place"]);
 
 /**
  * The endings an Action brings about, which an ending object may narrow to some Actions (`actions`: a predicate on that
@@ -233,6 +235,9 @@ export function normalizeActionDefinition(rawDefinition={}, {
     // Its bonus to its spell save DCs, fixed in place of its creature's `dc.spell` (a spell cast with its storer's numbers).
     ...(raw.spellDcBonus != null ? {spellDcBonus: raw.spellDcBonus} : {}),
     ...(raw.stabilize === true ? {stabilize: true} : {}),
+    // Failures or successes it adds to or sets on its dying targets (`{failures?, successes?: {add} | {set}, on?}`); the
+    // dying adapter reads it.
+    ...(raw.deathSaves != null ? {deathSaves: normalizePlainComponent(raw.deathSaves)} : {}),
     // Its damage kills a creature it leaves at 0 Hit Points outright, no death saves (`true`: Disintegrate), or only one of
     // these creature types (`{types}`: a Shadow Dragon's breath and a Humanoid); the dying adapter reads it.
     ...(raw.killsAtZero != null ? {killsAtZero: normalizePlainComponent(raw.killsAtZero)} : {}),
@@ -373,9 +378,13 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.summons", "summons is true or false."));
   }
   // `ends.summonedBy`: of those, only the creatures an Action with one of these tags summoned.
-  if ( (definition.ends?.summonedBy != null) && !((definition.ends.summons === true) && Array.isArray(definition.ends.summonedBy)
+  if ( (definition.ends?.summonedBy != null) && !(((definition.ends.summons === true) || definition.ends.control) && Array.isArray(definition.ends.summonedBy)
     && definition.ends.summonedBy.length && definition.ends.summonedBy.every(tag => (typeof tag === "string") && tag)) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.summonedBy", "summonedBy is a list of the summoning Action's tags, beside summons: true."));
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.summonedBy", "summonedBy is a list of the summoning Action's tags, beside summons: true or control."));
+  }
+  // `ends.control`: a summoned creature it targets is no one's any more and turns on its summoner, instead of leaving.
+  if ( (definition.ends?.control != null) && ((definition.ends.control !== "hostile") || definition.ends.summons) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.control", "control is \"hostile\", without summons (which dismisses them)."));
   }
   // `ends.ownAreas`: its user's own lasting areas end, all or those of the Actions with one of these tags.
   const ownAreas = definition.ends?.ownAreas;
@@ -396,6 +405,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( (definition.stableAtZero != null) && (definition.stableAtZero !== true) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "stableAtZero", "stableAtZero is true."));
   }
+  validateDeathSaves(definition, errors);
   validateDraw(definition, errors);
   validateUseAction(definition, errors);
   (definition.configuration ?? []).forEach((choice, index) => {
@@ -1503,6 +1513,23 @@ function validateEnchant(enchant, errors) {
   });
 }
 
+/** `deathSaves: {failures?, successes?, on?}`: at least one number, each `{add: n}` (-3 to 3, not 0) or `{set: n}` (0 to 3); `on` beside a save. */
+function validateDeathSaves({deathSaves, save}, errors) {
+  if ( deathSaves == null ) return;
+  const change = value => isPlainObject(value) && (Object.keys(value).length === 1)
+    && ((Number.isInteger(value.add) && value.add && (Math.abs(value.add) <= 3)) || (Number.isInteger(value.set) && (value.set >= 0) && (value.set <= 3)));
+  const parts = isPlainObject(deathSaves) ? Object.keys(deathSaves).filter(key => key !== "on") : [];
+  if ( !parts.length || !parts.every(key => ["failures", "successes"].includes(key) && change(deathSaves[key])) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "deathSaves",
+      "deathSaves is {failures?, successes?}, each {add: -3 to 3} or {set: 0 to 3}."));
+  } else if ( (deathSaves.on != null) && (!["failure", "success"].includes(deathSaves.on) || !save) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "deathSaves.on", "on is \"failure\" or \"success\", on an Action with a save."));
+  }
+}
+
+/** The endings a summon may have (`summon.endsWhen`), of an effect's: its gear gone, or its summoner too far. */
+const SUMMON_ENDS_WHEN = Object.freeze(["itemGone", "itemLost", "sourceFar"]);
+
 function validateSummon(summon, errors) {
   if ( !summon ) return;
   const named = [typeof summon.actorRef === "string" && summon.actorRef, typeof summon.choiceId === "string" && summon.choiceId,
@@ -1541,6 +1568,13 @@ function validateSummon(summon, errors) {
     if ( (summon[key] != null) && (typeof summon[key] !== "boolean") ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `summon.${key}`, `A summon's ${key} is true or false.`));
     }
+  }
+  // What sends it away early, as an effect's endsWhen, its summoner being its giver.
+  if ( summon.endsWhen != null ) {
+    const endings = [summon.endsWhen].flat();
+    if ( endings.length && endings.every(ending => SUMMON_ENDS_WHEN.includes(isPlainObject(ending) ? ending.when : ending)) ) {
+      validateEndsWhen(summon.endsWhen, "summon.endsWhen", errors);
+    } else errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.endsWhen", `A summon ends when: ${SUMMON_ENDS_WHEN.join(", ")}.`));
   }
   // The lasting area each summoned creature carries (Flaming Sphere's flames): an emanation around it that lasts as it
   // does, so it has no concentration, duration or object of its own.
@@ -2651,6 +2685,9 @@ function validateItemRow(effect, path, errors) {
 
 /**
  * A hold's own keys in an effect row's metadata (action-definitions.md "Escape"), each optional:
+ * - `escapeDC`: a number, "save" (its Action's own DC), or "none", an escape that takes the Action and no check;
+ * - `escapeSkills`: the skills an escape may roll, or abilities, each a plain ability check;
+ * - `escapeByOthers`: true, another creature may free it too, or "only", its own creature may not;
  * - `escapeAdds: {escape?, free?, slip?}`, what an attempt at it adds, each `{effects?: [effect rows], sourceDamage?: [damage]}`,
  *   validated as an Action's own rows and damage, as the built Escape, Free or Slip carries them;
  * - `escapeMove: {feet, sourceDead?}`, the hold left by spending that much movement (Slip), with `sourceDead: true` only
@@ -2663,6 +2700,17 @@ function validateItemRow(effect, path, errors) {
  */
 function validateHoldMetadata(metadata, path, errors, options) {
   const fail = (key, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.${key}`, message));
+  const dc = metadata?.escapeDC;
+  if ( (typeof dc === "string") && !["save", "none"].includes(dc) && !dc.includes("{{") ) {
+    fail("escapeDC", "An escape DC is a number, \"save\" (its Action's DC) or \"none\" (no check).");
+  }
+  const skills = metadata?.escapeSkills;
+  if ( (skills != null) && !(Array.isArray(skills) && skills.every(id => Object.hasOwn(WILDPATH.SKILLS, id) || Object.hasOwn(WILDPATH.ABILITIES, id))) ) {
+    fail("escapeSkills", "escapeSkills is a list of skill ids, or ability ids for a plain ability check.");
+  }
+  if ( (metadata?.escapeByOthers != null) && ![true, false, "only"].includes(metadata.escapeByOthers) ) {
+    fail("escapeByOthers", "escapeByOthers is true, false or \"only\".");
+  }
   const adds = metadata?.escapeAdds;
   if ( adds != null ) {
     if ( !isPlainObject(adds) || Object.keys(adds).some(key => !["escape", "free", "slip"].includes(key)) ) {
@@ -2784,7 +2832,7 @@ function validateGrantedActions(grantedActions, path, errors) {
  * An effect's endings (a custom effect's `endsWhen`, any row's `metadata.endsWhen`): a string on EFFECT_ENDS_WHEN, a
  * `{when, actions?}` object, or a list of them; `actions` (a predicate on the acting Action's tags) only on an
  * ACTION_ENDINGS value; `status` (required) and `of` only on `statusEnds`; `feet` (0 or more) and `willing` (a boolean)
- * only on `moves`; `feet` (above 0, required) on `sourceFar`. An object's other keys are refused until an ending reads them.
+ * only on `moves`; `feet` (above 0, required) on `sourceFar`; `where` (a predicate, required) on `place`. An object's other keys are refused until an ending reads them.
  */
 function validateEndsWhen(endsWhen, path, errors) {
   if ( endsWhen == null ) return;
@@ -2797,11 +2845,12 @@ function validateEndsWhen(endsWhen, path, errors) {
     const watched = when === "statusEnds";
     const moves = when === "moves";
     const far = when === "sourceFar";
+    const place = when === "place";
     if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered)
       || (["status", "of"].includes(key) && watched) || (["feet", "willing"].includes(key) && moves)
-      || ((key === "feet") && far))) ) {
+      || ((key === "feet") && far) || ((key === "where") && place))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of only on statusEnds; feet and willing only on moves; feet on sourceFar).`));
+        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of only on statusEnds; feet and willing only on moves; feet on sourceFar; where on place).`));
       return;
     }
     if ( moves && !(((ending?.feet === undefined) || (Number.isFinite(ending.feet) && (ending.feet >= 0)))
@@ -2811,6 +2860,11 @@ function validateEndsWhen(endsWhen, path, errors) {
     }
     if ( far && !(Number.isFinite(ending.feet) && (ending.feet > 0)) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "sourceFar is {when: \"sourceFar\", feet: a number above 0}."));
+      return;
+    }
+    if ( place ) {
+      if ( isPlainObject(ending.where) ) validatePredicate(ending.where, `${at}.where`, errors);
+      else errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "place is {when: \"place\", where: a predicate on inSunlight, inBrightLight or environment.<tag>}."));
       return;
     }
     const statuses = [ending?.status ?? []].flat();

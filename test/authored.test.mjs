@@ -427,6 +427,14 @@ test("the check knows the damage, test, area and economy building blocks, and te
   const ward = use({effects: [{type: "effect", name: "Ward", slug: "@{item}-ward", ruleElements: [], endsWhen: ["itemGone"]}]});
   assert.equal(told(ward), "");
   assert.match(told(ward, document => ({...document, type: "consumable"})), /used up/);
+  // What happens to a creature: death saves, places, distances and sides.
+  assert.equal(told(auto("deathSave.resolved", {all: [is("event.data.success", false), least("event.data.failures", 2)]}, {action: {...self, deathSaves: {failures: {set: 0}, successes: {add: 1}}}})), "");
+  assert.match(told(auto("test.resolved", least("event.data.failures", 2))), /does not tell this fact/);
+  assert.equal(told(rule("ConditionImmunity", {conditions: ["suffocating", "drowning"]})), "");
+  assert.equal(told(rule("ResourceCap", {resources: ["deathSaves"], maximum: 0})), "");
+  assert.equal(told(use({effects: [{type: "effect", name: "Gloom", slug: "@{item}-gloom", ruleElements: [], endsWhen: ["itemLost", {when: "place", where: is("environment.water", false)}]}]})), "");
+  assert.equal(told(use({range: {type: "special"}, targeting: {type: "single"}, ends: {control: "hostile"}})), "");
+  assert.match(told(use({range: {type: "special"}, targeting: {type: "none"}, ends: {control: "hostile"}})), /act on the summoned creature/);
 });
 
 test("the choice effects the check knows are the ones the engine applies, and its reaction events the ones the item sheet offers", () => {

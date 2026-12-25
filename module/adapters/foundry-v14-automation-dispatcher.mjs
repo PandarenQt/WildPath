@@ -428,13 +428,25 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
 /**
  * 2024 Suffocating: a creature holds its breath for 1 + its Constitution modifier minutes (30 seconds at least), counted
  * in its turns (`flags.wildpath.breathLeft` on its `suffocating` effect); out of breath, it gains a level of Exhaustion at
- * the end of each of its turns (`exhaustionGained`).
+ * the end of each of its turns (`exhaustionGained`). One that needs no air (`ConditionImmunity` to `suffocating`) does
+ * neither, nor one that breathes water (to `drowning`) while its Token stands in water or the effect is a drowning one (a
+ * `drowning` status); what suffocating cost it before then is given back.
  */
-export async function suffocate(actor) {
+export async function suffocate(actor, token = null) {
     const effect = [...(actor.effects ?? [])].find(entry => !entry.disabled
         && entry.statuses?.has?.("suffocating"));
     if (!effect?.setFlag)
         return false;
+    const immune = actor.getConditionImmunities?.(() => effectGiverActor(effect)) ?? [];
+    if (immune.includes("suffocating") || (immune.includes("drowning")
+        && (effect.statuses?.has?.("drowning") || (environmentContext(token).environment?.water === true)))) {
+        await breatheAgain(effect);
+        if (effect.flags?.wildpath?.exhaustionGained)
+            await effect.setFlag("wildpath", "exhaustionGained", 0);
+        if (effect.flags?.wildpath?.breathLeft != null)
+            await effect.setFlag("wildpath", "breathLeft", null);
+        return false;
+    }
     const fortitude = Math.floor(((Number(actor.system?.abilities?.fortitude?.value) || 10) - 10) / 2);
     const breath = effect.flags?.wildpath?.breathLeft ?? Math.max(10 * (1 + fortitude), 3);
     if (breath > 0) {
@@ -619,7 +631,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             await drawTurnTables(actor, token);
         // Suffocating, out of breath: a level of Exhaustion as its turn ends.
         if (type === "turn.ended")
-            await suffocate(actor);
+            await suffocate(actor, token);
         // Repeated saves: the creature rolls each again as its own Action; a success ends what that save let in.
         for (const group of repeatSaveGroups((actor.effects ?? []), type)) {
             const definition = repeatSaveDefinition(group);

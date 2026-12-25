@@ -369,6 +369,16 @@ Gear grants it with its other Actions; a consumable has no gear, so each of its 
 activity of its own gets none (it dismisses through that, as the broom does). shortcut: `fromSource` lets it dismiss any
 summon of its user's, not only the one this item called; upgrade when a summon flag records the Action that made it.
 
+## Leaving early and turning (2026-12-25)
+
+`summon.endsWhen` sends a summon away early, read as an effect's `endsWhen` with its summoner as giver: `"itemGone"`,
+`"itemLost"`, `{when: "sourceFar", feet: 120}`, or a list of them. It is kept on the summon's flag, as is the gear that made it. The
+distance is judged as either ends a move, to the nearest of the summoner's Tokens on that Scene; with none there it is not
+judged. `ends: {control: "hostile"}` turns a summon on its summoner: its controllers are cleared and its Token's
+disposition set against the summoner's side (`turnHostile`, active GM), while its rounds, concentration and `endsWhen`
+still end it. A Trigger on its summoner runs such an Action on every summon of theirs (or those of `summonedBy`), and a
+drawn result does so by using an Action that has it (`uses`). Limit: a lost concentration still dismisses a summon.
+
 ## A stat block's kind (2026-12-06, gap cluster p-variant)
 
 One stat block printed for several kinds of creature (the SRD Giant Insect's centipede, spider or wasp; a stat block whose

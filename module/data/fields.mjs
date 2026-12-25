@@ -1,4 +1,4 @@
-const {SchemaField, NumberField, StringField, ArrayField, SetField, BooleanField, ObjectField} = foundry.data.fields;
+const {SchemaField, NumberField, StringField, ArrayField, SetField, BooleanField, ObjectField, AnyField} = foundry.data.fields;
 
 /**
  * Build the schema for a single resource pool (health, action, bonus action, reaction, etc).
@@ -206,6 +206,14 @@ export function actionDefinitionField() {
     spellDcBonus: new NumberField({nullable: true, integer: true, initial: null}),
     // Makes each dying target stable when the Action completes (dying-and-death.md); a check gates it like an effect.
     stabilize: new BooleanField({required: true, initial: false}),
+    // Failures or successes it adds to or sets on its dying targets (dying-and-death.md): {failures?, successes?, on?}.
+    deathSaves: new ObjectField({nullable: true, initial: null}),
+    // What its damage does at 0 Hit Points: kills outright (true, or {types}), or leaves Stable. A key without a field here
+    // is pruned from a stored Item.
+    killsAtZero: new AnyField({required: false, nullable: true, initial: null, serializable: true}),
+    stableAtZero: new BooleanField({required: false, nullable: true, initial: null}),
+    // Items its creature has while it lasts, by the option its choice picked (classes-and-spellcasting.md).
+    grantItems: new ObjectField({nullable: true, initial: null}),
     // Its creature and its one target swap places once it completes (Bait and Switch; adapters/foundry-v14-teleport).
     swap: new BooleanField({required: true, initial: false}),
     // A reaction that cancels the Action that triggered it: on its target's failed save (Counterspell), or once paid for

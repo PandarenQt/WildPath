@@ -38,7 +38,7 @@ globalThis.foundry = {
       ArrayField: FakeField,
       SetField: FakeField,
       BooleanField: FakeField,
-      ObjectField: FakeField
+      ObjectField: FakeField, AnyField: FakeField
     }
   },
   utils: {

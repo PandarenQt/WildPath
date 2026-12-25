@@ -107,7 +107,7 @@ import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags} from "./action-pipeline-resolver.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, revealedTo, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
+import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, itemEndings, revealedTo, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp, isUnprepared} from "../helpers/spellcasting.mjs";
@@ -272,7 +272,8 @@ export function registerFoundryV14MultiplayerResolution({
       await endEffectsWhenAttacked(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await spendDecoys(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsOnTargets(event, {fromUuid: globalThis.fromUuid ?? (() => null), endArea: region => areas.end(region),
-        endOwnAreas: (actor, tags) => areas.endOwn(actor, tags), endSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds), dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds)});
+        endOwnAreas: (actor, tags) => areas.endOwn(actor, tags), endSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds), dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds),
+        turnSummons: (scene, tokenIds) => summons.turnHostile(scene, tokenIds)});
       await endEffectsWhenSaved(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsWhenDamaged(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsWhenHealed(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
@@ -499,11 +500,12 @@ export function registerFoundryV14MultiplayerResolution({
   // Gear put away, unattuned or gone ends the effects that last only with it (`itemGone`), on the active GM.
   const carrierFailed = error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error);
   globalThis.Hooks?.on?.("updateItem", (item, changed) => {
-    if ( ["active", "attunement"].some(key => key in (changed?.system ?? {})) ) void endEffectsWithItem(item, {game}).catch(carrierFailed);
+    if ( ["active", "attunement"].some(key => key in (changed?.system ?? {})) ) void Promise.all([endEffectsWithItem(item, {game}), summons.onItemEnded(item)]).catch(carrierFailed);
   });
-  globalThis.Hooks?.on?.("deleteItem", item => void endEffectsWithItem(item, {gone: true, game}).catch(carrierFailed));
+  globalThis.Hooks?.on?.("deleteItem", item => void Promise.all([endEffectsWithItem(item, {gone: true, game}), summons.onItemEnded(item, {gone: true})])
+    .catch(carrierFailed));
   // A finished move ends its creature's `moves` effects (Booming Blade), on the active GM.
-  globalThis.Hooks?.on?.("wildpath.automationEvent", event => void endEffectsWhenMoved(event, {game})
+  globalThis.Hooks?.on?.("wildpath.automationEvent", event => void Promise.all([endEffectsWhenMoved(event, {game}), endEffectsByPlace(event, {game})])
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
   // Shared control of companions and summons: ownership follows their controllers (only a GM may change it).
   const companions = createFoundryCompanions({game, fromUuid: globalThis.fromUuid ?? (() => null)});
@@ -534,6 +536,7 @@ export function registerFoundryV14MultiplayerResolution({
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Carry") ?? "Carry"}, error))
     // Once those carried stand beside it again: effects ending when their creature and giver are too far apart (`sourceFar`).
     .then(() => endEffectsBeyondGiver(event, {game, settled: () => teleporting}))
+    .then(() => summons.onMoved(event))
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
   // A ram (`occupancy.ram`: a Flaming Sphere rolled into a creature): what its creature carries answers `area.rammed`.
   globalThis.Hooks?.on?.("wildpath.automationEvent", (event, context) => void areas.rammed(event, context)
@@ -1707,12 +1710,13 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
  * spell summoned (its summon flag's `castLevel`), targeted itself, through `endSummon` (its whole cast dismissed, Q99 (f)).
  * `summons: true` dismisses any summoned creature it targets, that Token alone, through `dismissSummon` (a broom rendered
  * inanimate; with `fromSource`, only its own user's); on itself (`targeting.type: "self"`), every creature its user summoned.
+ * `control: "hostile"` leaves those same creatures where they stand, no one's and turned on their summoner (`turnSummons`).
  * `ownAreas` ends its user's own lasting areas, whatever it targets (all with true, else those of the Actions with one of
  * its tags), through `endOwnAreas`; with `on`, only when some target's save had that outcome.
  * `summonedBy` keeps either to the creatures an Action with one of those tags summoned (the summon flag's `tags`: `id:<action id>`).
  */
 export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalThis.fromUuid, game=globalThis.game,
-  endArea=region => region.delete(), endOwnAreas=null, endSummon=null, dismissSummon=null}={}) {
+  endArea=region => region.delete(), endOwnAreas=null, endSummon=null, dismissSummon=null, turnSummons=null}={}) {
   const ends = state?.actionDefinition?.ends;
   if ( !ends ) return {};
   const tags = new Set(ends.tags ?? []);
@@ -1750,6 +1754,13 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     const summoned = Number(token?.flags?.wildpath?.summon?.castLevel ?? NaN);
     // `fromSource`: only a creature its own user summoned.
     const ownSummon = calledBy(token) && (!ends.fromSource || (Boolean(source?.actor?.uuid) && (summonerUuid(token) === source.actor.uuid)));
+    if ( (ends.control === "hostile") && turnSummons ) {
+      const own = other => (summonerUuid(other) === source?.actor?.uuid) && calledBy(other);
+      const turned = (ownSummon && summonerUuid(token)) ? [token]
+        // A Trigger's Action on its own creature is resolved as a single target's (runAuthorityAction).
+        : (["self", "single"].includes(state.actionDefinition.targeting?.type) && token && (token.id === source?.id)) ? [...scene.tokens].filter(own) : [];
+      if ( turned.length ) await turnSummons(scene, turned.map(other => other.id));
+    }
     if ( (ends.summons === true) && dismissSummon && ownSummon && summonerUuid(token) ) {
       await dismissSummon(scene, [token.id]);
       ended[token.uuid] = [token.id];
@@ -3714,20 +3725,22 @@ export async function endEffectsWhenChecked(actor, check) {
  * named (`check.endsEffects`, common-actions.mts) that the held creature still has (the Action's target: itself for
  * Escape, another for Free). A hold with `escapeItem` (`check.escapeItem`: Iron Bands) then destroys the Item it came from
  * (destroyOriginItem). The authority-built Slip (uuid `common:slip`) has no check: once completed, it ends the hold it
- * paid movement for and its group (`metadata.endsEffects`).
+ * paid movement for and its group (`metadata.endsEffects`); so does an Escape or Free from a hold that asks no check.
  */
 export async function endEffectsWhenEscaped(event={}, {fromUuid=globalThis.fromUuid ?? (() => null), game=globalThis.game}={}) {
   const {options, state} = event;
   const check = state?.actionDefinition?.check;
-  const slipped = commonActionId(options?.action?.uuid) === "slip";
+  // One without a check: Slip, or an Escape or Free that takes none (`escapeDC: "none"`).
+  const slipped = !check && ["slip", "escape", "free"].includes(commonActionId(options?.action?.uuid));
   if ( !slipped && (state?.results?.checkResolution?.success !== true) ) return [];
   const ids = new Set((slipped ? state?.actionDefinition?.metadata?.endsEffects : check?.endsEffects) ?? []);
   const actor = options?.targetActors?.[options?.targets?.[0]?.actorRef] ?? options?.actor;
   const ended = [...(actor?.effects ?? [])].filter(effect => ids.has(effect.id)).map(effect => effect.id);
   if ( ended.length ) await actor.deleteEmbeddedDocuments("ActiveEffect", ended);
+  const escapeItem = check?.escapeItem ?? state?.actionDefinition?.metadata?.escapeItem;
   // Only the authority-built Escape or Free (uuid `common:<id>`) is trusted to name an Item: an authored Action's check could
   // name any Item in the world. shortcut: a Trigger-run Escape (uuid null) destroys nothing; key it on the run if one needs it.
-  if ( commonActionId(options?.action?.uuid) && (check?.escapeItem?.outcome === "destroy") ) await destroyOriginItem(check.escapeItem.origin, event, {fromUuid, game});
+  if ( commonActionId(options?.action?.uuid) && (escapeItem?.outcome === "destroy") ) await destroyOriginItem(escapeItem.origin, event, {fromUuid, game});
   return ended;
 }
 
@@ -3876,20 +3889,23 @@ export async function endEffectsOnStatusChange(effect, options={}, {created=fals
 /**
  * Effects that end with the gear they came from (`itemGone`; `metadata.fromItem`, withCarrier), on whichever creature they
  * landed, on the active GM: once `item` is `gone` (deleted, handed over) or, still carried, is unequipped or needs an
- * attunement it no longer has. A stack one smaller still counts.
+ * attunement it no longer has. `itemLost` is the narrower one: not for being unequipped (itemEndings). A stack one smaller
+ * still counts.
  */
 export async function endEffectsWithItem(item, {gone=false, game=globalThis.game}={}) {
   if ( (game?.users?.activeGM?.id !== game?.user?.id) || !item?.actor
-    || (!gone && (item.system?.active !== false) && (item.system?.attunement !== "required")) ) return [];
+) return [];
+  const endings = itemEndings(item, gone);
+  const endingOf = effect => endings.find(when => endsOn(effect, when)) ?? null;
   const ended = [];
   for ( const holder of new Set([item.actor, ...worldCreatures(game)]) ) {
     const key = effect => `${holder.uuid}.${effect.id}`;
-    const ending = [...(holder.effects ?? [])].filter(effect => endsOn(effect, "itemGone") && !statusEndingsPending.has(key(effect))
+    const ending = [...(holder.effects ?? [])].filter(effect => endingOf(effect) && !statusEndingsPending.has(key(effect))
       && (effect.flags?.wildpath?.conditionEffect?.metadata?.fromItem === item.uuid));
     if ( !ending.length ) continue;
     for ( const effect of ending ) statusEndingsPending.add(key(effect));
     try {
-      ended.push(...await endEffects(holder, ending.map(effect => ({effect, when: "itemGone"}))));
+      ended.push(...await endEffects(holder, ending.map(effect => ({effect, when: endingOf(effect)}))));
     } finally {
       for ( const effect of ending ) statusEndingsPending.delete(key(effect));
     }
@@ -3957,6 +3973,23 @@ export async function endEffectsWhenMoved(event, {game=globalThis.game}={}) {
   const moved = effect => walked.has(effect.id) && effectEndings(effect).some(ending => (ending.when === "moves")
     && (walked.get(effect.id) >= (ending.feet ?? 0)) && (willing || !ending.willing));
   return endEffects(actor, moving.filter(moved).map(effect => ({effect, when: "moves"})));
+}
+
+/**
+ * Effects that end once their creature's own move ends in a place (`{when: "place", where}`), on the active GM: `where` is
+ * judged on what its Token stands in (sunlightContext, environmentContext): sunlight, Bright Light, out of water.
+ * shortcut: only its creature's move is judged, not a light carried up to it or lit around it; upgrade with a light watcher.
+ */
+export async function endEffectsByPlace(event, {game=globalThis.game}={}) {
+  if ( ![AUTOMATION_EVENT_TYPES.MOVEMENT_COMPLETED, AUTOMATION_EVENT_TYPES.MOVEMENT_INTERRUPTED].includes(event?.type)
+    || (game?.users?.activeGM?.id !== game?.user?.id) ) return [];
+  const ref = parseEntityRef(event.data?.tokenRef);
+  const token = ref.ok ? game.scenes?.get?.(String(ref.scope))?.tokens?.get?.(String(ref.id)) : null;
+  const watching = collectionContents(token?.actor?.effects).filter(effect => endsOn(effect, "place"));
+  if ( !watching.length ) return [];
+  const place = {...sunlightContext(token), ...environmentContext(token)};
+  const ending = watching.filter(effect => effectEndings(effect).some(({when, where}) => (when === "place") && evaluatePredicate(where, place).ok));
+  return ending.length ? endEffects(token.actor, ending.map(effect => ({effect, when: "place"}))) : [];
 }
 
 /**

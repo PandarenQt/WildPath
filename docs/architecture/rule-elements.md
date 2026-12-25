@@ -835,6 +835,13 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   does). Not raised: for a roll from the sheet or tracker (its card has no DC and stays open to rerolls), a death save, an
   Action that was cancelled or refused, a save to stay above 0 Hit Points, or a test of the Action such a Trigger itself
   ran or of one that Action used (so two never answer each other for ever).
+- `deathSave.resolved` (2026-12-25) is raised on a dying creature once its death save (a turn's start, or rolled from its
+  sheet) has counted. `event.data` is `{success, natural, total, margin, successes, failures, stable, died}`, the last four
+  as the save left them, so a natural 20 reads 0 and 0. The dying adapter raises it once, with a digital or a physical die
+  alike. It cannot change the save. The Trigger row offers a failed and a made one. Example, "when you fail a death save,
+  clear your failures": `{event: "deathSave.resolved", predicate: {equals: {path: "event.data.success", value: false}},
+  action: {targeting: {type: "self"}, range: {type: "self"}, deathSaves: {failures: {set: 0}}}}`. Not raised for a failure
+  that damage or an Action's `deathSaves` gives, and not on other creatures.
 - `creature.dropped` (2026-12-24) is raised on the creature whose Action's damage reduced another creature to 0 Hit
   Points, once per creature. The Action may be a user's, a Trigger's, its lasting area's or a reaction. `event.data` is
   `{killed, targetType, targetSubtype, hostile, size, challenge}`: whether it died rather than fell Unconscious, its
@@ -1337,6 +1344,8 @@ Modifiers").
 - `{resources: ["movement"], maximum: 0}` is Speed 0, and it caps every granted Speed too.
 - `{resources: ["healing"], maximum: 0}` (2026-10-22) is "can't regain Hit Points" (Chill Touch): `WildPathActor#_preUpdate`
   keeps its Hit Points where they are on any raise, and says so. Losing them is unchanged.
+- `{resources: ["deathSaves"], maximum: 0}` (2026-12-25): it rolls no death save at the start of its turns while that
+  lasts (dying-and-death.md). Only 0 does anything.
 
 **Forced outcomes.** A `RollOutcome` RuleElement forces a roll's outcome:
 - `automatic-failure` on the creature's saves in its domains (`save.might`). No roll is requested, and the
@@ -1882,6 +1891,11 @@ save made Exhaustion 2. Sight Rot blinded its creature at once, and ending Blind
   (`flags.wildpath.breathLeft`); then each turn's end gives it a level of Exhaustion, and when the effect ends those
   levels go (`suffocate`, `breatheAgain`). Live (14.369): QA Fighter held one turn, reached Exhaustion 2, and was back to
   0 once it could breathe. shortcut: its breath is counted in its turns, not in time out of combat.
+
+  **What stops it (2026-12-25).** `ConditionImmunity {conditions: ["suffocating"]}` is a creature that needs no air;
+  `{conditions: ["drowning"]}` one that breathes water: it does not suffocate while its Token stands in `environment.water`
+  or under an effect that also has the status `drowning`, and still does in smoke. Either way it gets back the breath and
+  the Exhaustion that suffocating cost it. Limit: water alone starts nothing, only an effect with slug `suffocating` does.
 
 Another damage type is one more entry. Poisoned is now the 2024 condition only: disadvantage on attack
 rolls and ability checks, and no damage.

@@ -57,6 +57,14 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   `whenDropped` rows do not count it. Its effects that come with the drop are rows with
   `whenDropped` (action-definitions.md). A Phase Spider's Bite and a Vampire Familiar's Umbral Dagger have it.
   The converter reads "... the target becomes Stable" (`droppedStable`).
+- **Death saves changed by an Action (2026-12-25).** `deathSaves: {failures?, successes?, on?}`, each `{add: -3..3}` or
+  `{set: 0..3}`, on each target at 0 Hit Points that makes death saves: those that failed the Action's save (`on:
+  "success"`: that made it), those its attack hit, else all its targets; a failed check withholds it. A third failure
+  kills and a third success makes stable, as a rolled one does; `{successes: {set: 3}}` stabilizes. A creature above 0 is left
+  alone. `changeDeathSaves` applies it when the Action completes. `ResourceCap` 0 on `deathSaves` skips the save at the
+  start of a turn, while damage at 0 still gives failures. A Trigger answers a save by `deathSave.resolved`
+  (rule-elements.md). Before this date the Item's data model had no field for `killsAtZero`, `stableAtZero` and
+  `grantItems`, so Foundry pruned them from stored Items; it has now, and no stored value changes.
 - **Healing at 0** wakes the creature, and its death saves reset.
 - **Exhaustion 6** is death.
 - **A borrowed body at 0 (2026-11-22, wave D B15).** A creature whose Hit Points are its form's (`transform.hitPoints:

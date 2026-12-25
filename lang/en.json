@@ -486,6 +486,7 @@
       "Slip": "Slip Free",
       "EscapeHold": "Which hold",
       "EscapeHoldOption": "{condition} (DC {dc})",
+      "EscapeHoldFree": "{condition} (no check)",
       "Assist": "Help (a check)",
       "AssistSkill": "Which of your skills",
       "TooLarge": "That creature is more than one size larger: it can't be grappled or shoved.",
@@ -1013,7 +1014,8 @@
         "bonus": "Bonus Actions",
         "reaction": "Reactions",
         "healing": "Regaining Hit Points (0 only)",
-        "temporaryHealth": "Temporary Hit Points (0 only)"
+        "temporaryHealth": "Temporary Hit Points (0 only)",
+        "deathSaves": "Death saves (0: it makes none)"
       },
       "ArmorKindLabel": "What it is",
       "ArmorKind": {
@@ -1150,6 +1152,8 @@
           "checkMade": "you succeed on an ability check",
           "natural1": "you roll a 1 on the d20",
           "natural20": "you roll a 20 on the d20",
+          "deathSaveFailed": "you fail a death save",
+          "deathSaveMade": "you succeed on a death save",
           "ended": "this effect ends",
           "every": "time passes: every"
         },
@@ -1737,6 +1741,10 @@
         "sourceAway": "The giver is on another plane",
         "moves": "It moves",
         "itemGone": "The item is unequipped, unattuned or gone",
+        "itemLost": "The item is unattuned or gone, not when unequipped",
+        "brightLight": "It moves into Bright Light",
+        "sunlight": "It moves into sunlight",
+        "leavesWater": "It ends a move out of water",
         "casts": "It casts a spell",
         "castsAloud": "It casts a spell with a Verbal component"
       }

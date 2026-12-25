@@ -7,6 +7,9 @@ import {controllerPaid, withGrantedCastingAbility} from "../helpers/action-defin
 import {completedTargetRefs} from "../helpers/target-actor-refs.mjs";
 import {summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
+import {effectEndings, endsOn, itemEndings} from "../helpers/effect-sources.mjs";
+import {parseEntityRef} from "../helpers/entity-refs.mjs";
+import {tokenDistance} from "./foundry-v14-auras.mjs";
 import {combatantOf, combatOf, combatStart, creatureToken, deadCreature, liesOnCreature, planeOf, roundsPassed} from "./foundry-v14-creature-tokens.mjs";
 import type {CombatStart} from "./foundry-v14-creature-tokens.mjs";
 
@@ -49,6 +52,8 @@ interface SummonFlag {casterUuid: string; kind: string; rounds: number | null; c
   actionId?: string | null; at?: number; endsWithSummoner?: boolean;
   /** That Action's tags (actionTags), by which its summoner's `SummonRules` name the summons they change (Actor#summonOwners). */
   tags?: string[];
+  /** What sends it away early (`summon.endsWhen`, read as an effect's), and the gear it came from (withCarrier). */
+  endsWhen?: unknown; metadata?: {fromItem?: string};
   /** The compendium creature it was imported from, so a Token brought back (undo) with its import gone imports it again. */
   sourceUuid?: string;
   /** A dispellable summon (a lasting spell's, or `summon.dispellable`): the level it was cast at, so Dispel Magic can end it (Q99 (f)). */
@@ -182,7 +187,7 @@ function withSaveDC(node: unknown, dc: number): unknown {
   return Object.fromEntries(Object.entries(node as Data).map(([name, value]) => [name,
     ((name === "save") && value && (typeof value === "object") && ("dc" in (value as Data)))
       ? withSaveDC({...(value as Data), dc: {value: dc}}, dc)
-      : (name === "escapeDC") ? dc : withSaveDC(value, dc)]));
+      : ((name === "escapeDC") && (value !== "none")) ? dc : withSaveDC(value, dc)]));
 }
 
 /** A spell's own save DC, as the converter writes it: 8 + Proficiency Bonus + spellcasting modifier. */
@@ -561,7 +566,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     state?: Data; killed?: readonly string[]}, used: {actorId?: string} = {}) {
     const definition = state?.actionDefinition as {label?: string; tags?: string[]; summon?: {actorRef?: string; choiceId?: string; variantChoiceId?: string; count?: number;
       counts?: Array<{actorRef?: string; count?: unknown}>; rounds?: number; concentration?: boolean; bonuses?: Data; spellLevel?: number; dispellable?: boolean;
-      limit?: number | Data; endsWithSummoner?: boolean; uncontrolled?: boolean; initiative?: string; controllerCosts?: Data; match?: {attacks?: boolean | number; saves?: boolean | number; modifier?: number}; fromKilled?: {types?: string[]; inArea?: boolean}} & CopySpec;
+      limit?: number | Data; endsWhen?: unknown; metadata?: {fromItem?: string}; endsWithSummoner?: boolean; uncontrolled?: boolean; initiative?: string; controllerCosts?: Data; match?: {attacks?: boolean | number; saves?: boolean | number; modifier?: number}; fromKilled?: {types?: string[]; inArea?: boolean}} & CopySpec;
       metadata?: {spellLevel?: number | null}; range?: {normal?: {value?: number}; distance?: {value?: number}} | null} | undefined;
     const spec = definition?.summon;
     const caster = options?.actor;
@@ -668,6 +673,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     const dispellable = (spellLevel !== undefined) && (spec.dispellable ?? Boolean(spec.rounds || spec.concentration));
     const summon: SummonFlag = {casterUuid: caster.uuid, kind: "summon", rounds: Number(spec.rounds) || null,
       createdAt: combatStart(combat), actionId, tags: actionTags(definition) as string[], at: Date.now(), ...(dispellable ? {castLevel: Number((state?.configuration as {castingLevel?: number | null} | undefined)?.castingLevel ?? spellLevel)} : {}),
+      ...(spec.endsWhen ? {endsWhen: spec.endsWhen, ...(spec.metadata?.fromItem ? {metadata: {fromItem: spec.metadata.fromItem}} : {})} : {}),
       ...(spec.endsWithSummoner ? {endsWithSummoner: true} : {}), ...(source?.pack ? {sourceUuid: source.uuid} : {})};
     // At most `limit` of its caster's from this Action (a Steel Defender, two Eldritch Cannons): the oldest go first.
     const limit = (spec.limit && (typeof spec.limit === "object")) ? Number(evaluate(spec.limit, {actor: caster, actorSystem: caster.system}).value)
@@ -823,6 +829,55 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     }
   }
 
+  /** Its gear put away, unattuned or `gone` (deleted, handed over): the summons that last only with it leave (`itemGone`, `itemLost`). */
+  async function onItemEnded(item: {uuid?: string; actor?: unknown}, {gone=false}: {gone?: boolean} = {}) {
+    const endings = (isActiveGM() && item?.actor) ? itemEndings(item, gone) : [];
+    if ( !endings.length ) return;
+    for ( const scene of game.scenes ?? [] ) {
+      const left = [...scene.tokens].filter(token => {
+        const flag = token.flags?.wildpath?.summon;
+        return (flag?.metadata?.fromItem === item.uuid) && endings.some(when => endsOn(flag, when));
+      }).map(token => token.id);
+      if ( left.length ) await dismiss(scene, left);
+    }
+  }
+
+  /**
+   * A finished move that leaves a summon and its summoner more than its `sourceFar` ending's feet apart, whoever moved,
+   * sends it away. Measured to the nearest of its summoner's Tokens on its Scene; with none there it is not judged.
+   */
+  async function onMoved(event: {type?: string; data?: {tokenRef?: string}} | null | undefined) {
+    if ( !["movement.completed", "movement.interrupted"].includes(String(event?.type)) || !isActiveGM() ) return;
+    const ref = parseEntityRef(event?.data?.tokenRef) as {ok: boolean; scope?: string; id?: string};
+    const scene = ref.ok ? [...(game.scenes ?? [])].find(entry => entry.id === String(ref.scope)) : null;
+    const mover = scene?.tokens.get(String(ref.id));
+    if ( !scene || !mover?.actor ) return;
+    const far = [...scene.tokens].filter(token => {
+      const flag = token.flags?.wildpath?.summon;
+      if ( !flag?.endsWhen || ((token.id !== mover.id) && (flag.casterUuid !== mover.actor!.uuid)) ) return false;
+      const feet = Math.min(...(effectEndings(flag) as Array<{when: string; feet?: number}>).filter(ending => ending.when === "sourceFar").map(ending => Number(ending.feet)));
+      const apart = [...scene.tokens].filter(other => other.actor?.uuid === flag.casterUuid)
+        .map(other => tokenDistance(token as never, other as never, {committed: true})).filter((distance): distance is number => distance !== null);
+      return Number.isFinite(feet) && (apart.length > 0) && (Math.min(...apart) > feet);
+    }).map(token => token.id);
+    if ( far.length ) await dismiss(scene, far);
+  }
+
+  /**
+   * Summons that turn on their summoner (`ends.control: "hostile"`) and stay: no controller, and a disposition against the
+   * one they had. Their link is kept, so what ends them (rounds, concentration, a limit) still does.
+   */
+  async function turnHostile(scene: SummonScene, tokenIds: string[]) {
+    if ( !isActiveGM() ) return;
+    for ( const token of tokenIds.map(id => scene.tokens.get(id)) ) {
+      if ( !token?.actor ) continue;
+      const summoner = await fromUuid(String(summonerUuid(token))) as Parameters<typeof creatureToken>[0] | null;
+      const side = (summoner ? (creatureToken(summoner, game as never) as {disposition?: number} | null)?.disposition : null) ?? 1;
+      await companions.setControllers(token.actor, {controllers: [], kind: "summon"});
+      await token.update?.({disposition: (side < 0) ? 1 : -1});
+    }
+  }
+
   /** A concentration summon's marker ending (concentration broken, or removed by hand) dismisses its summons. */
   async function onEffectDeleted(effect: {flags?: {wildpath?: {summonTokens?: {sceneId: string; tokenIds: string[]}}}}) {
     const link = effect.flags?.wildpath?.summonTokens;
@@ -866,5 +921,5 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     } finally { placing -= 1; }
   }
 
-  return {afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenCreated, dismiss, dismissCast};
+  return {afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenCreated, onItemEnded, onMoved, turnHostile, dismiss, dismissCast};
 }
