@@ -973,7 +973,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   same key as `"damaged"` and `"leavesArea"`, ends the effect, on whoever holds it, once the creature that gave it
   dies (dying-and-death.md, "What ends with a death"). The dying adapter reads only this value.
 - **One list of endings (2026-11-22, wave E B4, S4).** A custom effect's own `endsWhen` and any row's
-  `metadata.endsWhen` are one key in two places, with one list of values, `EFFECT_ENDS_WHEN` (action-definitions.mjs:
+  `metadata.endsWhen` (a condition row's root `endsWhen` is moved there as it is normalized, 2026-12-25) are one key in two places, with one list of values, `EFFECT_ENDS_WHEN` (action-definitions.mjs:
   the attack, save and check endings above, `damaged`, `leavesArea`, `sourceDies`). Each place takes a string as
   before, a `{when}` object, or a list of them, so one effect can end several ways: a condition that ends when its
   creature takes damage or its giver dies (`metadata.endsWhen: ["damaged", "sourceDies"]`, a homebrew sleep curse), a
@@ -1672,6 +1672,7 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   utility beside a summon whose text renders "it inanimate" or makes it "revert to" its object form (`dismissesOwnSummon`),
   and a Bonus Action of its own beside a summon whose text dismisses it "as a Bonus Action" (`dismissedAsBonusAction`;
   companions.md "Dismissing one's own summon").
+  - On its user itself (`targeting: {type: "self"}`, 2026-12-25) it dismisses every creature that user summoned on the Scene.
   - shortcut: the target picker does not limit itself to its user's summons; `fromSource` leaves any other creature
     unchanged. Upgrade when a targeting filter by summoner exists.
 

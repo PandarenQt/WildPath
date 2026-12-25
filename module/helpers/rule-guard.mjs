@@ -2,7 +2,8 @@ import {ruleIssues} from "./rule-builder.mjs";
 import {spellChoiceProblem} from "./spellcasting.mjs";
 
 /** One problem in words: "Rule 2: …" (a list that is no list has no rule number). */
-function describe({index, text}, i18n) {
+function describe({index, text: english, key}, i18n) {
+  const text = (key && i18n?.localize?.(key)) || english;
   return (index < 0) ? text : (i18n?.format?.("WILDPATH.RULES.Issue", {n: index + 1, text}) ?? `${index + 1}: ${text}`);
 }
 

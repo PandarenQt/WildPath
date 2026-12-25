@@ -1139,7 +1139,11 @@ function resolverRequestFromHealingDefinition(definition, runtimeHealing, evalua
   const rerolled = node => (Array.isArray(node) ? node.map(rerolled) : ((node && (typeof node === "object"))
     ? (((node.type === "dice") && (Number(node.faces) > reroll)) ? {...node, reroll: Math.max(Number(node.reroll) || 0, reroll)}
       : Object.fromEntries(Object.entries(node).map(([key, value]) => [key, rerolled(value)]))) : node));
-  const components = healing.map((component, index) => healingComponentForResolver({
+  // The dice its creature's healing Modifiers add (`dice`: +1d4), rolled with its first component as their numbers are added to it.
+  const withDice = (component, index) => ((index === 0) ? {...component, expression: normalizeArray(runtimeHealing?.dice)
+    .reduce((left, {number, faces, sign}) => ({type: (sign < 0) ? "subtract" : "add", terms: [left, {type: "dice", number, faces}]}),
+      component.expression)} : component);
+  const components = healing.map(withDice).map((component, index) => healingComponentForResolver({
     // Temporary Hit Points restore none, so their dice keep theirs.
     component: (reroll && (component.healingType !== "temporary")) ? {...component, expression: rerolled(component.expression)} : component,
     index,
@@ -3071,7 +3075,7 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
       ruleElements: normalizeArray(effect.ruleElements).map(clonePlain),
       // Statuses its creature also has while it lasts, beside its own (an option chosen as Rage starts: `rage-eagle`).
       ...(normalizeArray(effect.statuses).length ? {statuses: normalizeArray(effect.statuses).map(String)} : {}),
-      // It ends after the next attack against its creature (Help, Guiding Bolt), else with its duration.
+      // It ends after the next attack against its creature (Help, Guiding Bolt), else with its duration (a condition's: below).
       ...(effect.endsWhen ? {endsWhen: clonePlain(effect.endsWhen)} : {}),
       ...((effect.stack === "separate") ? {stack: "separate"} : {}),
       // Given again, the copies its giver gave before end, on any creature (Blessing of the Trickster: endReplacedEffects).
@@ -3113,7 +3117,9 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
     predicate: clonePlain(effect.predicate ?? null),
     source: clonePlain(effect.source ?? null),
     origin: clonePlain(effect.origin ?? null),
-    metadata: clonePlain(effect.metadata ?? {}) ?? {}
+    // Another row's own `endsWhen` is kept with its metadata, where every reader of a condition's endings finds it (effectEndings).
+    metadata: {...(clonePlain(effect.metadata ?? {}) ?? {}), ...((effect.endsWhen && (type !== "effect"))
+      ? {endsWhen: [effect.metadata?.endsWhen ?? [], effect.endsWhen].flat().map(clonePlain)} : {})}
   };
 }
 

@@ -3,7 +3,7 @@ import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-a
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
 import {createActionResolutionState, createActionReactionChildState} from "../resolvers/action-pipeline-resolver.mjs";
 import {reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
-import {actionCombatStatistics, attackAbility, attackForcesCritical, attackRollMode, ignoredResistances, resolveActorDefense, slotRecallFor} from "../helpers/combat-statistics.mjs";
+import {actionCombatStatistics, attackAbility, attackForcesCritical, attackRollMode, attackTags, ignoredResistances, resolveActorDefense, slotRecallFor} from "../helpers/combat-statistics.mjs";
 import {conditionsFrom} from "../helpers/effect-sources.mjs";
 import {combatTurnContext} from "./foundry-v14-creature-tokens.mjs";
 import {hitDieContext} from "../helpers/spellcasting.mjs";
@@ -113,7 +113,12 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
   const type = definition.attack?.type ?? null;
   const fields = footprintDistance(sourceFootprint as never, (targetFootprint as {footprint: never}).footprint);
   const distance = Number.isFinite(fields) ? fields * sceneContext.grid.distance : null;
-  const context = {attack: {type, ...(Number.isFinite(fields) ? {adjacent: distance! <= 5, distance} : {}),
+  const attackDefinitionTags = [...((definition as {tags?: readonly string[]}).tags ?? [])];
+  const ability = definition.attack ? (attackAbility as unknown as (a: unknown, d: unknown, o: Data) => string | null)(reactor.actor, definition.attack,
+    {tags: attackDefinitionTags}) : null;
+  // Its tags, as an Action's own attacks see them (its weapon, the weapon's kind, melee or ranged).
+  const {tags} = (attackTags as unknown as (a: unknown, d: unknown, o: Data) => {tags: string[]})(reactor.actor, definition, {item: reactionItem, ability});
+  const context = {tags, attack: {type, ...(Number.isFinite(fields) ? {adjacent: distance! <= 5, distance} : {}),
     ...attackSight({attacker: reactor.actor as never, target: actor as never, attackerToken: reactor as never, targetToken: target as never, distance}),
     // A ranged one beside an enemy, as the runtime's own attacks see it, its target where it stands (a mover at its step).
     ...closeCombatContext(reactor as never, {item: reactionItem, definition,
@@ -129,19 +134,22 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
     // An attack answering a creature's move is an Opportunity Attack (2024 Escape the Horde gives it Disadvantage).
     // ... or one a feature makes as one (Sentinel's, tagged "opportunity").
     opportunity: (((args.baseChildState.sourceEvent ?? args.candidate.event) as {type?: string} | null)?.type === PROPOSED_EVENT)
-      || ((definition as {tags?: readonly string[]}).tags ?? []).includes("opportunity")},
+      || attackDefinitionTags.includes("opportunity")},
     // Its target as a related creature, as an Action's own attacks see it (Terror Frenzy's Frightened creature).
     related: {target: actor},
     ...sunlightContext(reactor as never), ...environmentContext(reactor as never), ...fearContext(reactor as never)};
   const rollMode = definition.attack ? (attackRollMode as unknown as (a: unknown, t: unknown, o: Data) => string)(reactor.actor, actor,
-    {type, item: reactionItem, ability: (attackAbility as unknown as (a: unknown, d: unknown) => string | null)(reactor.actor, definition.attack),
-      context}) : null;
+    {type, statistic: definition.attack.statistic ?? null, item: reactionItem, ability, context}) : null;
   const critical = !!definition.attack && (attackForcesCritical as unknown as (t: unknown, o: Data) => boolean)(actor, {type, context});
+  // Its target's own Modifiers on attacks against it (`attacked`), as a declared attack's (foundryAttackBonuses).
+  const attackedBonus = definition.attack ? Number((actor as unknown as {getStatistic?(domain: string, options: Data): {totalModifier?: number}})
+    .getStatistic?.("attacked", {tags: [...tags, ...Object.keys(context.attack.fromAttacker).map(id => `from:${id}`)]})?.totalModifier) || 0 : 0;
   // The same attack and damage statistics as any Action: an opportunity attack adds the ability modifier and bonuses,
   // and extra damage sees this attack (Sneak Attack on an Opportunity Attack).
   const combat = (globalThis as {game?: {combat?: {id: string; round: number; turn: number | null; started?: boolean} | null}}).game?.combat;
   const statistics = actionCombatStatistics(reactor.actor, definition, {item: reactionItem,
-    turn: combat?.started ? turnKey(combat) : null, context: {attack: {...context.attack, rollMode}, related: context.related}, target: actor});
+    turn: combat?.started ? turnKey(combat) : null, context: {...context, attack: {...context.attack, rollMode}}, target: actor});
+  const ignored = ignoredResistances(reactor.actor, {tags: attackDefinitionTags, attack: definition.attack, context});
   const targetSystem = foundryActorSystemSnapshot(actor);
   const profile = (actor as {getDamageProfile?(options?: {token?: unknown}): Data | null}).getDamageProfile?.({token: target}) ?? null;
   const targetKeys = [actor.id, actor.uuid, `actor:${actor.id}`];
@@ -178,18 +186,21 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
     attack: (statistics.attack || rollMode) ? {
       ...(statistics.attack ? {statistic: statistics.attack.statistic, modifierTotal: statistics.attack.modifierTotal,
         ...(statistics.attack.dice ? {dice: statistics.attack.dice} : {}),
-        // Its d20's floor (Trance of Order), as on a declared attack.
+        // Its critical range (Improved Critical) and its d20's floor (Trance of Order), as on a declared attack.
+        ...(statistics.attack.policy ? {policy: statistics.attack.policy} : {}),
         ...(statistics.attack.naturalMinimum ? {naturalMinimum: statistics.attack.naturalMinimum} : {}),
         // Its weapon and its working bindings, which its attack events carry (`weapon:<id>`, `enchanted:<key>`): an
         // Opportunity Attack's too.
         ...(statistics.attack.weaponId ? {weaponId: statistics.attack.weaponId} : {}),
         ...(statistics.attack.ammunitionId ? {ammunitionId: statistics.attack.ammunitionId} : {}),
         ...(statistics.attack.enchantments ? {enchantments: statistics.attack.enchantments} : {})} : {}),
+      ...(attackedBonus ? {bonusByTarget: {[target.id]: attackedBonus}} : {}),
       ...(rollMode ? {rollMode} : {}), ...(critical ? {outcomesByTarget: {[target.id]: "critical-on-hit"}} : {})} : null,
     save,
     // Damage added to its own critical hit (2014 Divine Smite) has its dice doubled too.
     damage: ((definition.damage?.length ?? 0) && ownCriticalHit(base.sourceEvent, reactor, target))
       ? {...(statistics.damage ?? {}), critical: true} : statistics.damage,
+    ...(statistics.healing ? {healing: statistics.healing} : {}),
     selectedPaymentOptionId: args.candidate.selectedPaymentOption?.id ?? null,
     // A spell cast as a Reaction rolls Boon of Spell Recall's d4 like any other (Shield, Divine Smite).
     slotRecall: slotRecallFor(reactor.actor),

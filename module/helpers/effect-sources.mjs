@@ -172,7 +172,8 @@ export function effectAddedDice(effect, roller, {test=null, context={}}={}) {
   const die = effect?.flags?.wildpath?.conditionEffect?.metadata?.addDie;
   if ( effect?.disabled || !die || sourceSuppressed(effect, roller) ) return null;
   if ( Array.isArray(die.tests) && !die.tests.includes(test) ) return null;
-  if ( !evaluatePredicate(die.predicate ?? null, context).ok ) return null;
+  // Its creature's conditions too, as a test offer's predicate sees them.
+  if ( !evaluatePredicate(die.predicate ?? null, {conditions: [...(roller?.statuses ?? [])], ...context}).ok ) return null;
   const dice = heldDice(effect, die, roller);
   if ( !dice ) return null;
   const kept = (die.refundOnFail === true) || (Boolean(die.refundOnFail) && (typeof die.refundOnFail === "object")

@@ -372,6 +372,9 @@ offered Parry first and declined; then Player1 was offered Divine Smite, chose a
   `flags.wildpath.source.identifier` (`actionRef`, kept on the staged state's action, and on an attack made as a
   reaction from its Action Item's flags), so a hit Trigger can answer one Item's hits:
   `triggerPredicate: {oneOf: {path: "event.data.action.identifier", values: [...]}}` (Rend Mind).
+- **Its condition (2026-12-25):** `data.triggerPredicate`, else `eventPredicate`, else `predicate` (the key an automation Trigger
+  uses). It is judged on the event; a part only its creature can answer (`hasCondition`, `missingCondition`, `wearing`,
+  `hasFeature`, `bloodied`, a pool) is judged on that creature as the reaction is gathered (`bindOwn`).
 - **Who is asked at all (wave F):** a reaction's Action is offered only while its own `requires` holds (the provider
   reads it for every reaction, as the action bar does; an Item answering with another Action, `reaction.actionId`,
   needs its own too). The common Opportunity Attack and a `commonAction: "opportunity"` Trigger (Retaliation) take the

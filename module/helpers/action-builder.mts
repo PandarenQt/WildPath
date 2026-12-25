@@ -1078,7 +1078,10 @@ const WRITERS = {
         const endsWhen = endings.length > 1 ? endings : (endings[0] ?? null);
         // Only a custom effect has endings of its own; a condition's are in its metadata.
         const own = (effect.type === "effect") && (effect.metadata?.endsWhen == null);
-        if ( !own ) setMetadata("endsWhen", endsWhen);
+        if ( !own ) {
+          delete effect.endsWhen;
+          setMetadata("endsWhen", endsWhen);
+        }
         else if ( endsWhen ) effect.endsWhen = endsWhen;
         else delete effect.endsWhen;
       }

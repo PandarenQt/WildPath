@@ -230,7 +230,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   (workDuration: `create`, and `deriveArea` for what an opened section or a spent budget leaves), with its caster (`actorSystem`) and the level it was cast at (`{type: "context", path: "castLevel"}`: its
   slot's, else the spell's own), and writes the number into the Region's flag, so `areaExpired` and everything after it
   read a number. One that can't be read or is not above 0 is told to the GM (`AreaDurationUnread`) and the area lasts
-  until ended. Dice are not rolled here (an effect's are). The Homebrew Builder shows no number for it and keeps it
+  until ended. Its dice (`1d4` rounds) are rolled once then by the dice policy (2026-12-25); a roll closed unrolled counts as unread. The Homebrew Builder shows no number for it and keeps it
   while its rounds field is left empty.
 - **Storage.** A lasting area is a Foundry Region, V14's successor to templates. The rules live in
   `flags.wildpath.area` (schema 1): the covered fields, the caster, the vertical band, the triggers and

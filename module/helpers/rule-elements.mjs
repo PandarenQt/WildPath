@@ -486,6 +486,7 @@ export function summonRulesFromRuleElements(owners=[], context={}) {
  * Modifiers add up to the largest size (the bigger bonus of an ally aura, the bigger penalty of an enemy one); on a tie,
  * the lowest bearer Token id, so every client keeps the same one. Copies whose rules read `source.bearerTokenId` are
  * each bearer's own.
+ * shortcut: copies differing only in their ExtraDamage dice count as a tie; weigh those too when content needs it.
  */
 export function bestAuraCopies(owners=[]) {
   const total = owner => Math.abs((owner.ruleElements ?? []).reduce((sum, rule) => sum
@@ -1125,7 +1126,7 @@ function auraRuleElement(ruleElement, context={}) {
   if ( invalid ) return invalid;
   // Its bonuses are its bearer's (Aura of Protection: the paladin's Charisma modifier), worked out here, not by whoever
   // stands in it.
-  const granted = ruleElements.map(nested => modifierWorkedOut(nested, context));
+  const granted = ruleElements.map(nested => nestedWorkedOut(nested, context));
   return success({
     // `bearerOnly`: its rules are its bearer's alone, while another creature it `affects` stands within its radius (Steadfast).
     auras: [{id: data.id ?? ruleElement.id, radius, affects, ruleElements: granted, ...(data.bearerOnly === true ? {bearerOnly: true} : {}),
@@ -1359,6 +1360,12 @@ function modifierWorkedOut(nested, context) {
   return {...clonePlain(nested), data: {...rest, value: value.value}};
 }
 
+/** A nested rule with its giver's numbers: a Modifier's value, and the tables of an ExtraDamage's `expression`. */
+function nestedWorkedOut(nested, context) {
+  const rule = modifierWorkedOut(nested, context);
+  return rule.data?.expression ? {...rule, data: {...rule.data, expression: selectTableRows(rule.data.expression, context)}} : rule;
+}
+
 /**
  * What its creature's summons gain (`{rules: [RuleElement, ...]}`): each creature an Action of its creature summons reads
  * `rules` as its own while it stays (Actor#summonOwners). Its predicate is judged with the summoner as `actor` and the
@@ -1371,10 +1378,7 @@ function summonRulesRuleElement(ruleElement, context={}) {
   if ( !Array.isArray(rules) || !rules.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A SummonRules RuleElement requires rules.");
   const invalid = nestedRulesInvalid(rules, "SummonRules");
   if ( invalid ) return invalid;
-  const granted = rules.map(nested => {
-    const rule = modifierWorkedOut(nested, context);
-    return rule.data?.expression ? {...rule, data: {...rule.data, expression: selectTableRows(rule.data.expression, context)}} : rule;
-  });
+  const granted = rules.map(nested => nestedWorkedOut(nested, context));
   return success({summonRules: [{id: ruleElement.id, rules: granted, source: ruleElementSource(ruleElement)}]});
 }
 

@@ -1,0 +1,197 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+
+// Every domain and "while" a rule row offers must reach the engine: one it never reads is a rule that silently does nothing.
+globalThis.Actor = class {};
+globalThis.foundry = {
+  data: {fields: {}, ActiveEffectTypeDataModel: class {}},
+  documents: {Combatant: class { _getInitiativeFormula() { return "1d20"; } }},
+  utils: {isEmpty: value => Object.keys(value).length === 0, randomID: () => "id"}
+};
+Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+const {WILDPATH} = await import("../module/config.mjs");
+globalThis.CONFIG = {WILDPATH};
+globalThis.game = {i18n: {localize: key => key, format: key => key}};
+const {default: WildPathActor} = await import("../module/documents/actor.mjs");
+const {default: WildPathCombatant} = await import("../module/documents/combatant.mjs");
+const {actionCombatStatistics, attackAbility, attackForcesCritical, attackRollModeSources, attackTags, checkRollModeDomains, ignoredResistances,
+  resolveActorCheckStatistic, resolveActorDefense} = await import("../module/helpers/combat-statistics.mjs");
+const {prepareTargetSave} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+const {AURA_KINDS, ROLL_OUTCOMES, WHILE_PREDICATES, defaultRule, readableWhiles, ruleDomains, ruleIssues, rulesToRows} =
+  await import("../module/helpers/rule-builder.mjs");
+
+const ABILITIES = Object.keys(WILDPATH.ABILITIES);
+const SKILLS = Object.keys(WILDPATH.SKILLS);
+
+const creature = (ruleElements=[], {id="wanderer", statuses=[], auras=[]}={}) => {
+  const actor = Object.assign(Object.create(WildPathActor.prototype), {id, uuid: `Actor.${id}`, name: id, effects: [], flags: {},
+    items: [{id: "charm", uuid: `Actor.${id}.Item.charm`, name: "Charm", type: "feature", system: {active: true, modifiers: [], ruleElements}}],
+    statuses: new Set(statuses), system: {details: {level: 1}, abilities: Object.fromEntries(ABILITIES.map(key => [key, {value: 10}])),
+      skills: Object.fromEntries(SKILLS.map(key => [key, {proficiency: 1}])), defenses: {ac: {value: 12}}, pools: [], resources: {}}});
+  actor.allApplicableEffects = () => [];
+  actor.auraOwners = () => auras.map(ruleElement => ({ruleElements: [ruleElement], source: null}));
+  return actor;
+};
+const attackWith = (type, statistic, tags=[]) => ({tags, attack: {type, statistic},
+  damage: [{id: "hit", expression: {type: "dice", number: 1, faces: 8}, damageType: "fire", provenance: "weapon-base"}]});
+const ATTACKS = [attackWith("melee", "weapon"), attackWith("ranged", "weapon"), attackWith("ranged", "spell", ["spell"]), attackWith("melee", "spell", ["spell"])];
+
+/** Everything the engine works out of `actor`'s rolls: as attacker, target, saver, checker, and by what it receives. */
+function everyRoll(actor, {context={attack: {}}}={}) {
+  // The other creature has Advantage on its attacks, so a rule taking it away shows.
+  const other = creature([{schemaVersion: 1, id: "eager", type: "RollMode", data: {domains: ["attack"], mode: "advantage"}}], {id: "other"});
+  const attacks = (attacker, target) => ATTACKS.map(definition => {
+    const ability = attackAbility(attacker, definition.attack);
+    const seen = {...context, tags: attackTags(attacker, definition, {ability}).tags};
+    return [attackRollModeSources(attacker, target, {...definition.attack, ability, context: seen}).map(entry => entry.mode),
+      actionCombatStatistics(attacker, definition, {context, target}), attackForcesCritical(target, {type: definition.attack.type, context: seen}),
+      ignoredResistances(attacker, {tags: definition.tags, attack: definition.attack, context})];
+  });
+  const saves = [...ABILITIES, "death"].map(ability => {
+    const save = {};
+    prepareTargetSave(save, "token", {definition: {tags: ["spell"], save: {ability}}, targetActor: actor, targetSystem: actor.system,
+      actor: other, game: {}});
+    return save;
+  });
+  const checks = [...ABILITIES.map(ability => ({ability})), ...SKILLS.map(skill => ({skill}))].map(check =>
+    [actor.getRollModes(checkRollModeDomains(actor, check), {context: {check}}).map(entry => entry.mode), resolveActorCheckStatistic(actor, check)]);
+  const combatant = Object.assign(Object.create(WildPathCombatant.prototype), {actor, token: null});
+  return JSON.stringify([attacks(actor, other), attacks(other, actor), saves, checks, combatant._getInitiativeFormula(),
+    resolveActorDefense(actor, "ac"), actor.healingMaximized(), actor.hitDieOutcomes()]);
+}
+
+/** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs). */
+const ELSEWHERE = {"resources.health.max": 1, "resources.movement.max": 1, perceived: 1};
+
+const offered = [
+  ...["bonus", "rollMode", "extraDamage"].flatMap(kind => ruleDomains(kind, ABILITIES).map(domain => ({kind, domain, rule: defaultRule(kind, "r")}))),
+  ...Object.keys(ROLL_OUTCOMES).flatMap(outcome => ruleDomains("rollOutcome", ABILITIES, outcome).map(domain => {
+    const {number, initial, types} = ROLL_OUTCOMES[outcome];
+    return {kind: `rollOutcome ${outcome}`, domain, rule: {...defaultRule("rollOutcome", "r"), data: {
+      outcome: outcome === "critical-widen" ? "critical-range" : outcome, ...(number ? {[number]: initial} : {}), ...(types ? {damageTypes: [(outcome === "damage-types") ? "cold" : "fire"]} : {})}}};
+  }))
+];
+
+test("every domain a rule row offers changes a roll the engine makes", () => {
+  const bare = everyRoll(creature());
+  const unread = offered.filter(({domain}) => !ELSEWHERE[domain]).filter(({rule, domain}) => {
+    const own = {...rule, data: {...rule.data, domains: [domain]}};
+    assert.deepEqual(ruleIssues([own]), [], domain);
+    return everyRoll(creature([own])) === bare;
+  });
+  assert.deepEqual(unread.map(({kind, domain}) => `${kind}: ${domain}`), []);
+});
+
+test("every domain an aura's row offers reaches the creature in the aura", () => {
+  const bare = everyRoll(creature());
+  for ( const kind of ["bonus", "rollMode", "extraDamage"] ) for ( const domain of ruleDomains(kind, ABILITIES, "", {inAura: true}) ) {
+    if ( ELSEWHERE[domain] ) { assert.equal(domain, "perceived"); continue; }
+    const rule = defaultRule(kind, "r");
+    assert.ok(everyRoll(creature([], {auras: [{...rule, data: {...rule.data, domains: [domain]}}]})) !== bare, `${kind}: ${domain}`);
+  }
+});
+
+test("each \"while\" a row offers on attacks is seen by every reader of an attack", () => {
+  const facts = {"@magical": {tags: ["magical"]}, "@allyNearTarget": {attack: {allyNearTarget: true}}, "@inSunlight": {inSunlight: true}, "@inBrightLight": {inBrightLight: true}};
+  for ( const {kind, domain, rule} of offered.filter(entry => /^(attack|attacked|damage)(\.|$)/.test(entry.domain)) ) {
+    for ( const key of readableWhiles(kind.split(" ")[0], domain) ) {
+      if ( key === "@unarmored" ) continue;
+      const own = {...rule, data: {...rule.data, domains: [domain]}, predicate: WHILE_PREDICATES[key]};
+      const {tags=[], ...seen} = facts[key] ?? {};
+      const held = {attack: {}, ...seen};
+      const roll = actor => {
+        for ( const attack of ATTACKS ) attack.tags = [...attack.tags.filter(tag => tag !== "magical"), ...tags];
+        return everyRoll(actor, {context: held});
+      };
+      assert.ok(roll(creature([own])) !== roll(creature()), `${kind} on ${domain} while ${key}`);
+    }
+  }
+  for ( const attack of ATTACKS ) attack.tags = attack.tags.filter(tag => tag !== "magical");
+});
+
+test("a rule whose \"while\" its readers never see, or whose dice are never rolled, is refused with a reason", () => {
+  const issue = rule => ruleIssues([{schemaVersion: 1, id: "r", ...rule}])[0]?.key ?? null;
+  const dice = {type: "dice", number: 1, faces: 4};
+  const melee = WHILE_PREDICATES["@melee"];
+  assert.equal(issue({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: melee}), "WILDPATH.RULES.Unread.While");
+  assert.equal(issue({type: "GrantResistance", data: {damageTypes: ["fire"]}, predicate: WHILE_PREDICATES["@magical"]}), "WILDPATH.RULES.Unread.While");
+  assert.equal(issue({type: "GrantResistance", data: {damageTypes: ["fire"]}, predicate: WHILE_PREDICATES["@inSunlight"]}), null);
+  assert.equal(issue({type: "Modifier", data: {domains: ["save"], value: 1}, predicate: WHILE_PREDICATES["@magical"]}), null);
+  assert.equal(issue({type: "Modifier", data: {domains: ["attack"], value: 1}, predicate: melee}), null);
+  assert.equal(issue({type: "TestOffer", data: {tests: ["check"], add: 1, pool: "p"}, predicate: melee}), "WILDPATH.RULES.Unread.While");
+  assert.equal(issue({type: "Modifier", data: {domains: ["damage"], valueExpression: dice}}), "WILDPATH.RULES.Unread.DamageDice");
+  assert.equal(issue({type: "Modifier", data: {domains: ["defense.ac"], valueExpression: dice}}), "WILDPATH.RULES.Unread.Dice");
+  for ( const domain of ["attack", "save", "check", "initiative", "healing"] ) assert.equal(issue({type: "Modifier", data: {domains: [domain], valueExpression: dice}}), null, domain);
+  assert.equal(issue({type: "Trigger", data: {event: "turn.started"}, predicate: {hasCondition: "prone"}}), "WILDPATH.RULES.Unread.TriggerPredicate");
+  const aura = nested => issue({type: "Aura", data: {radius: 10, affects: "allies", ruleElements: [{schemaVersion: 1, id: "n", ...nested}]}});
+  assert.equal(aura({type: "GrantSense", data: {sense: "darkvision", range: 60}}), "WILDPATH.RULES.Unread.Aura");
+  assert.equal(aura({type: "Modifier", data: {domains: ["resources.movement.max"], value: 10}}), "WILDPATH.RULES.Unread.Aura");
+  assert.equal(aura({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: melee}), "WILDPATH.RULES.Unread.While");
+  for ( const kind of AURA_KINDS ) assert.equal(aura(defaultRule(kind, "n")), null, kind);
+  assert.deepEqual(rulesToRows([defaultRule("resistance", "r")])[0].whiles, ["@inSunlight", "@inBrightLight", "@unarmored"]);
+});
+
+test("an aura passes on resistance, immunity, vulnerability and extra damage, its dice its bearer's", async () => {
+  const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
+  const level = {type: "table", key: {type: "character-level"}, rows: {1: {type: "dice", number: 1, faces: 4}, 5: {type: "dice", number: 2, faces: 4}}};
+  const aura = {schemaVersion: 1, id: "glow", type: "Aura", data: {radius: 10, affects: "allies", ruleElements: [
+    {schemaVersion: 1, id: "a", type: "GrantResistance", data: {damageTypes: ["cold"]}},
+    {schemaVersion: 1, id: "b", type: "GrantImmunity", data: {damageTypes: ["poison"]}},
+    {schemaVersion: 1, id: "c", type: "ExtraDamage", data: {domains: ["damage.melee"], expression: level, damageType: "fire"}}]}};
+  const result = evaluateRuleElement(aura, {actorSystem: {details: {level: 5}}});
+  const nested = result.contributions.auras[0].ruleElements;
+  const friend = creature([], {id: "friend", auras: nested});
+  const profile = friend.getDamageProfile();
+  assert.deepEqual([profile.resistances[0].damageTypes, profile.immunities[0].damageTypes], [["cold"], ["poison"]]);
+  const extra = actionCombatStatistics(friend, ATTACKS[0]).damage.extraComponents;
+  assert.deepEqual(extra.map(entry => [entry.expression.number, entry.damageType]), [[2, "fire"]], "the bearer is level 5, the friend 1");
+  assert.equal(creature().getDamageProfile(), null);
+});
+
+test("a condition is seen by ability scores, light, languages and pools", () => {
+  const predicate = {hasCondition: "invigorated"};
+  const rules = [{type: "AbilityScore", data: {ability: "might", mode: "upgrade", value: 19}}, {type: "GrantLight", data: {bright: 10, dim: 20}},
+    {type: "GrantLanguage", data: {language: "common"}}, {type: "GrantResource", data: {resourceId: "embers", label: "Embers", maximum: 2}}]
+    .map((rule, index) => ({schemaVersion: 1, id: `r${index}`, ...rule, predicate}));
+  const read = actor => [actor.getAbilityScoreChanges(), actor.getGrantedLights(), actor.getGrantedLanguages(), actor.getGrantedResources()].map(list => list.length);
+  assert.deepEqual(read(creature(rules)), [0, 0, 0, 0]);
+  assert.deepEqual(read(creature(rules, {statuses: ["invigorated"]})), [1, 1, 1, 1]);
+});
+
+test("a roll mode sees its attack's weapon and kind, and a dice bonus to healing is rolled", async () => {
+  const {actionDefinitionToResolverInput, normalizeActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+  const mode = (domain, predicate) => creature([{schemaVersion: 1, id: "m", type: "RollMode", data: {domains: [domain], mode: "advantage"}, predicate}]);
+  const definition = {tags: [], attack: {type: "melee", statistic: "weapon", properties: ["light"], weapon: {category: "simple", melee: true}}};
+  const item = {id: "club", type: "action", system: {}};
+  const modes = (actor, own=definition) => attackRollModeSources(actor, null, {...own.attack, context: {tags: attackTags(actor, own, {item}).tags}}).length;
+  assert.equal(modes(mode("attack.weapon")), 1);
+  assert.equal(modes(mode("attack.spell")), 0);
+  assert.equal(modes(mode("attack.spell"), ATTACKS[2]), 1);
+  for ( const tag of ["melee", "melee-weapon", "category:simple", "light", "weapon:club"] ) assert.equal(modes(mode("attack", {tagsAny: [tag]})), 1, tag);
+
+  const heal = normalizeActionDefinition({id: "mend", label: "Mend", healing: [{id: "h", expression: {type: "dice", number: 1, faces: 8}}]});
+  const healer = creature([{schemaVersion: 1, id: "h", type: "Modifier", data: {domains: ["healing"], valueExpression: {type: "dice", number: 1, faces: 4}}}]);
+  const {healing} = actionCombatStatistics(healer, heal);
+  assert.deepEqual(healing.dice.map(({number, faces, sign}) => [number, faces, sign]), [[1, 4, 1]]);
+  const [component] = actionDefinitionToResolverInput(heal, {healing}).healing.components;
+  assert.match(JSON.stringify(component), /"faces":8.*"faces":4/);
+});
+
+test("a condition row's own endsWhen is kept where a condition's endings are read", async () => {
+  const {normalizeActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+  const {effectEndings} = await import("../module/helpers/effect-sources.mjs");
+  const [row] = normalizeActionDefinition({id: "a", label: "A", effects: [{type: "condition", conditionId: "prone", endsWhen: "attacked", metadata: {endsWhen: "damaged"}}]}).effects;
+  assert.deepEqual(effectEndings({metadata: row.metadata}).map(({when}) => when), ["damaged", "attacked"]);
+});
+
+test("a reaction's predicate judges its own creature's part now and leaves the event's", async () => {
+  const {bindOwn, evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const event = {equals: {path: "event.data.loud", value: true}};
+  const holds = (predicate, conditions) => evaluatePredicate(bindOwn(predicate, {conditions}), {event: {data: {loud: true}}}).ok;
+  assert.equal(holds({hasCondition: "prone"}, ["prone"]), true);
+  assert.equal(holds({hasCondition: "prone"}, []), false);
+  assert.equal(holds({all: [{hasCondition: "prone"}, event]}, ["prone"]), true);
+  assert.equal(holds({hasCondition: "prone", ...event}, ["prone"]), true);
+  assert.equal(holds({not: {hasCondition: "prone"}}, ["prone"]), false);
+  assert.equal(holds({missingCondition: "prone", ...event}, ["prone"]), false);
+});

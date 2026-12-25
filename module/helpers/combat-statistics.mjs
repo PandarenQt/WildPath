@@ -90,9 +90,10 @@ export function attackProficient(actor, attack) {
  * @param {object} [options]
  * @param {object|null} [options.item]  The Action Item making the attack (its own modifiers apply).
  * @param {string[]} [options.tags]     The Action's tags; the attack type is added.
+ * @param {object} [options.context]    What a Modifier's predicate sees of this attack (`attack.allyNearTarget`, `inSunlight`).
  * @returns {{key: string, domain: string, modifier: number, totalModifier: number, source: object}|null}
  */
-export function resolveActorAttackStatistic(actor, attack={}, {item=null, tags=[]}={}) {
+export function resolveActorAttackStatistic(actor, attack={}, {item=null, tags=[], context={}}={}) {
   if ( !actor || !attack ) return null;
   // A bonus of its own, not its creature's (a Spell Scroll's: +5 to +11 by the spell's level).
   const fixed = Number(attack.fixedBonus);
@@ -111,7 +112,7 @@ export function resolveActorAttackStatistic(actor, attack={}, {item=null, tags=[
   ]);
   // Its ability is among its tags too (Pact of the Blade: Presence in place of Might or Agility).
   const ability = attackAbility(actor, attack, {tags});
-  const statistic = resolveActorStatisticModifier(actor, domains, {item, tags: uniqueStrings([attack.type, ...tags, ability])});
+  const statistic = resolveActorStatisticModifier(actor, domains, {item, context, tags: uniqueStrings([attack.type, ...tags, ability])});
   const abilityModifier = actorAbilityModifier(actor, ability);
   if ( abilityModifier == null ) warnUnknownAbility(ability, actor?.system?.abilities);
   if ( !statistic.known && (abilityModifier == null) ) return null;
@@ -145,8 +146,8 @@ export function resolveActorAttackStatistic(actor, attack={}, {item=null, tags=[
  * `damage` (all stack, as attack domains do). Its predicates see the attack type, the Action's tags and the attack's
  * ability (`{tagsAny: ["might"]}` is "attacks using Might").
  */
-export function resolveActorDamageStatistic(actor, attack=null, {item=null, tags=[]}={}) {
-  const statistic = resolveActorStatisticModifier(actor, damageDomains(attack, tags), {item, tags: uniqueStrings([attack?.type, ...tags])});
+export function resolveActorDamageStatistic(actor, attack=null, {item=null, tags=[], context={}}={}) {
+  const statistic = resolveActorStatisticModifier(actor, damageDomains(attack, tags), {item, context, tags: uniqueStrings([attack?.type, ...tags])});
   return statistic.known ? {domain: statistic.domain, totalModifier: statistic.value, trace: statistic.trace} : null;
 }
 
@@ -178,19 +179,19 @@ function onceKey(entry) {
 }
 
 /**
- * 2024 advantage and disadvantage on an attack roll: the attacker's own (`attack`, `attack.<type>`, `attack.<ability>`
- * for the ability it uses, the Action's `item` included) and the target's on attacks against it (`attacked`,
+ * 2024 advantage and disadvantage on an attack roll: the attacker's own (`attack`, `attack.<weapon|spell>`,
+ * `attack.<type>`, `attack.<ability>` for the ability it uses, the Action's `item` included) and the target's on attacks against it (`attacked`,
  * `attacked.<type>`), combined so any of each cancel. `context` is what their predicates see:
- * `{attack: {type, adjacent, fromTarget}}`.
+ * `{attack: {type, adjacent, fromTarget}, tags}`, the tags its damage rules see (attackTags).
  */
 export function attackRollMode(attacker, target, options={}) {
   return combineRollModes(attackRollModeSources(attacker, target, options));
 }
 
 /** Each source of an attack's Advantage or Disadvantage, the attacker's and the target's, before they combine. */
-export function attackRollModeSources(attacker, target, {type=null, item=null, ability=null, context={}}={}) {
+export function attackRollModeSources(attacker, target, {type=null, statistic=null, item=null, ability=null, context={}}={}) {
   const sources = [
-    ...(attacker?.getRollModes?.(["attack", `attack.${type}`, ...(ability ? [`attack.${ability}`] : [])], {item, context}) ?? []),
+    ...(attacker?.getRollModes?.([...attackDomains({statistic, type}), ...(ability ? [`attack.${ability}`] : [])], {item, context}) ?? []),
     ...(target?.getRollModes?.(["attacked", `attacked.${type}`], {context}) ?? [])
   ];
   // 2024 Elusive: no attack roll against it has Advantage (`no-advantage`); its Disadvantages stay.
@@ -199,14 +200,14 @@ export function attackRollModeSources(attacker, target, {type=null, item=null, a
   return elusive ? sources.filter(source => (source?.mode ?? source) !== "advantage") : sources;
 }
 
-/** The domains an attack's d20 outcomes are read on: `attack`, `attack.<weapon|spell>` and `attack.<melee|ranged>`. */
+/** The domains an attack's d20 outcomes and roll modes are read on: `attack`, `attack.<weapon|spell>` and `attack.<melee|ranged>`. */
 function attackDomains(attack) {
   return ["attack", `attack.${attack?.statistic ?? "weapon"}`, ...(attack?.type ? [`attack.${attack.type}`] : [])];
 }
 
 /** `{policy: {criticalHitThreshold}}` when a rule widens the attacker's critical range for this attack, else nothing. */
-function criticalRange(actor, attackDefinition, tags) {
-  const ranges = (actor?.getRollOutcomes?.(attackDomains(attackDefinition), {context: {tags}}) ?? [])
+function criticalRange(actor, attackDefinition, context) {
+  const ranges = (actor?.getRollOutcomes?.(attackDomains(attackDefinition), {context}) ?? [])
     .filter(outcome => outcome.outcome === "critical-range");
   if ( !ranges.length ) return {};
   // The lowest set threshold (20 without one), less every widening (Improved and Superior Critical: 1 each, 18-20).
@@ -222,6 +223,33 @@ export function attackForcesCritical(target, {type=null, context={}}={}) {
 }
 
 /**
+ * What an attack answers to in its rules' predicates (`tags`, `@melee`, `weapon:<id>`): its Action's tags, its type and
+ * ability, and its weapon, kind, properties, bindings and ammunition. Its roll mode, damage and outcome rules all see these.
+ */
+export function attackTags(actor, definition, {item=null, ability=null}={}) {
+  const attack = definition?.attack ?? null;
+  // A weapon's attack names its weapon (`weapon:<id>`, the gear granting it), so a rule can reach that weapon alone
+  // (Magic Weapon's chosen weapon).
+  const weaponId = (attack?.weapon && item) ? (item.flags?.wildpath?.grantedBy ?? item.id) : null;
+  // ... and its kind (`category:simple`, `melee-weapon` even when thrown) and properties (`light`), so a rule can reach a
+  // Monk weapon.
+  const weaponKind = attack?.weapon?.category ? [`category:${attack.weapon.category}`,
+    ...(attack.weapon.melee ? ["melee-weapon"] : []), ...(attack.properties ?? [])] : [];
+  // ... and each working binding on that weapon (`enchanted:<key>`), so a rule outside the binding can answer "with a
+  // weapon bound by key X", whichever weapon carries it. A binding's own rules use `weapon:{{host}}` instead: every
+  // binding sharing a key answers `enchanted:<key>`, so two would both count on either weapon.
+  // ... and the piece of ammunition it fires (firedAmmunition), as a weapon of its own with its own bindings, so a magic
+  // piece's rules (`weapon:{{host}}`: Ammunition +1) and hit riders count on the shot that spends it.
+  const ammunitionId = firedAmmunition(actor, definition)?.id ?? null;
+  const enchantments = [...new Set([weaponId, ammunitionId].filter(Boolean)
+    .flatMap(id => workingEnchantmentKeys([...(actor?.items ?? [])].find(entry => entry?.id === id))))];
+  const own = [...(definition?.tags ?? []), ...[weaponId, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
+    ...enchantments.map(key => `enchanted:${key}`)];
+  return {weaponId, ammunitionId, enchantments, own,
+    tags: [...new Set([attack?.type, ...own, ability, ...(attack?.properties ?? [])].filter(Boolean))]};
+}
+
+/**
  * An Action's attack and damage statistics for its creature: the attack bonus, and the flat modifier its damage
  * adds. Weapon damage (a weapon-base component, not a spell attack) adds the attack's ability modifier (2024), and
  * any damage adds the creature's damage bonuses. The runtime and reaction Actions share this.
@@ -233,29 +261,13 @@ export function attackForcesCritical(target, {type=null, context={}}={}) {
  */
 export function actionCombatStatistics(actor, definition, {item=null, turn=null, context={}, target=null, targets=null}={}) {
   const attackDefinition = definition?.attack ?? null;
-  // A weapon's attack names its weapon (`weapon:<id>`, the gear granting it), so a rule can reach that weapon alone
-  // (Magic Weapon's chosen weapon).
-  const weaponId = (attackDefinition?.weapon && item) ? (item.flags?.wildpath?.grantedBy ?? item.id) : null;
-  // ... and its kind (`category:simple`, `melee-weapon` even when thrown) and properties (`light`), so a rule can reach a
-  // Monk weapon.
-  const weaponKind = attackDefinition?.weapon?.category ? [`category:${attackDefinition.weapon.category}`,
-    ...(attackDefinition.weapon.melee ? ["melee-weapon"] : []), ...(attackDefinition.properties ?? [])] : [];
-  // ... and each working binding on that weapon (`enchanted:<key>`), so a rule outside the binding can answer "with a
-  // weapon bound by key X", whichever weapon carries it. A binding's own rules use `weapon:{{host}}` instead: every
-  // binding sharing a key answers `enchanted:<key>`, so two would both count on either weapon.
-  // ... and the piece of ammunition it fires (firedAmmunition), as a weapon of its own with its own bindings, so a magic
-  // piece's rules (`weapon:{{host}}`: Ammunition +1) and hit riders count on the shot that spends it.
-  const ammunitionId = firedAmmunition(actor, definition)?.id ?? null;
-  const enchantments = [...new Set([weaponId, ammunitionId].filter(Boolean)
-    .flatMap(id => workingEnchantmentKeys([...(actor?.items ?? [])].find(entry => entry?.id === id))))];
-  const tags = [...(definition?.tags ?? []), ...[weaponId, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
-    ...enchantments.map(key => `enchanted:${key}`)];
-  const statistic = attackDefinition ? resolveActorAttackStatistic(actor, attackDefinition, {item, tags}) : null;
+  const {weaponId, ammunitionId, enchantments, own: tags} = attackTags(actor, definition, {item});
+  const statistic = attackDefinition ? resolveActorAttackStatistic(actor, attackDefinition, {item, tags, context}) : null;
   let components = definition?.damage ?? [];
   const weapon = !statistic?.spell && Number.isFinite(statistic?.abilityModifier)
     && components.some(component => component.provenance === "weapon-base");
   const damageStatistic = components.length
-    ? resolveActorDamageStatistic(actor, attackDefinition, {item, tags: [...tags, statistic?.ability].filter(Boolean)}) : null;
+    ? resolveActorDamageStatistic(actor, attackDefinition, {item, context, tags: [...tags, statistic?.ability].filter(Boolean)}) : null;
   const bonus = damageStatistic?.totalModifier ?? 0;
   const modifierTotal = (weapon ? statistic.abilityModifier : 0) + bonus;
   // Its part only one damage roll of the Action gets (a Modifier's `metadata.oneRoll`: Empowered Evocation), not each of
@@ -264,7 +276,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
     .reduce((sum, entry) => sum + (Number(entry.value) || 0), 0);
   // Extra damage rules ("+1d6 fire on a melee hit"), less any once-per-turn rule already used this turn.
   // Its tags include the weapon's properties (`finesse`), so a predicate can ask for them.
-  const extraTags = [attackDefinition?.type, ...tags, statistic?.ability, ...(attackDefinition?.properties ?? [])].filter(Boolean);
+  const extraTags = attackTags(actor, definition, {item, ability: statistic?.ability ?? null}).tags;
   const damageOutcomes = (attackDefinition && components.length) ? (actor?.getRollOutcomes?.(damageDomains(attackDefinition, tags),
     {item, context: {...context, tags: extraTags}}) ?? []) : [];
   const typesOf = force => [...new Set(damageOutcomes.filter(outcome => (outcome.outcome === "damage-types") && ((outcome.force === true) === force))
@@ -362,8 +374,10 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   // Hit Points restored can leave it out.
   const temporary = (definition?.healing ?? []).some(entry => entry?.healingType === "temporary") ? ["healing:temporary"] : [];
   const healingDomains = [tags.includes("spell") ? "healing.spell" : null, "healing"].filter(Boolean);
-  const healing = (definition?.healing ?? []).length ? (resolveActorStatisticModifier(actor, healingDomains,
-    {item, tags: [...tags, ...temporary], context}).value ?? 0) : 0;
+  const healingBonus = (definition?.healing ?? []).length ? resolveActorStatisticModifier(actor, healingDomains,
+    {item, tags: [...tags, ...temporary], context}) : null;
+  const healing = healingBonus?.value ?? 0;
+  const healingDice = healingBonus?.dice ?? [];
   // Its healing dice showing that or lower rolled once more (`reroll`: Healer's Healing Rerolls), the highest that applies.
   const healingReroll = (definition?.healing ?? []).length ? Math.max(0, ...(actor?.getRollOutcomes?.(healingDomains, {item, context: {...context, tags}})
     ?? []).filter(outcome => outcome.outcome === "reroll").map(outcome => outcome.threshold)) : 0;
@@ -376,14 +390,14 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
         ...(dieMinimums.length ? {dieMinimums} : {}), ...((bestOfTwo && !maximumDice) ? {bestOfTwo} : {}), ...(criticalDice.length ? {criticalDice} : {}),
         ...(rerollDice.length ? {rerollDice} : {}), ...(maximumDice ? {maximumDice} : {}),
         ...(damageTypeOptions.length ? {damageTypeOptions} : {}), ...(forcedDamageTypes.length ? {forcedDamageTypes} : {})} : null,
-    ...((healing || healingReroll) ? {healing: {modifierTotal: healing, ...(healingReroll ? {reroll: healingReroll} : {})}} : {}),
+    ...((healing || healingReroll || healingDice.length) ? {healing: {modifierTotal: healing, ...(healingDice.length ? {dice: healingDice} : {}), ...(healingReroll ? {reroll: healingReroll} : {})}} : {}),
     attack: statistic ? {
       statistic,
       modifierTotal: statistic.totalModifier,
       // Its own critical range (Improved Critical: 19-20), the lowest that applies.
-      ...criticalRange(actor, attackDefinition, extraTags),
+      ...criticalRange(actor, attackDefinition, {...context, tags: extraTags}),
       // Its d20's floor (Trance of Order: a 9 or lower counts as 10), on the domains its critical range reads.
-      ...naturalMinimum(actor, attackDomains(attackDefinition), {context: {tags: extraTags}}),
+      ...naturalMinimum(actor, attackDomains(attackDefinition), {context: {...context, tags: extraTags}}),
       ...(statistic.dice?.length ? {dice: statistic.dice} : {}),
       // Its weapon and that weapon's working binding keys, which its attack events carry as `weapon:<id>` and
       // `enchanted:<key>` (attackEventTags), so a binding's hit rider answers `weapon:{{host}}` for its own weapon.
@@ -458,15 +472,16 @@ export function actorProficiencyBonus(actor) {
 /**
  * A creature's save bonus: its ability modifier, every Modifier on `save.<ability>` and `save`, and its proficiency
  * bonus when it is proficient in that save (`abilities.<ability>.saveProficient`). `domains`: further domains that save
- * reads too (a Concentration save's `concentration`: Bladesong's bonus, Synaptic Static's 1d4 penalty).
+ * reads too (a Concentration save's `concentration`: Bladesong's bonus, Synaptic Static's 1d4 penalty). `context`: what
+ * its rules' predicates see of the save, as its roll modes do (saveContext: `tags`, `inSunlight`).
  */
-export function resolveActorSaveStatistic(actor, ability=null, domains=[]) {
+export function resolveActorSaveStatistic(actor, ability=null, domains=[], context={}) {
   const save = withAbilityModifier(resolveActorStatisticModifier(actor, [ability ? `save.${ability}` : null, "save", ...domains].filter(Boolean),
-    {tags: ability ? [ability] : []}), actor, ability);
+    {context, tags: [...(ability ? [ability] : []), ...(context.tags ?? [])]}), actor, ability);
   if ( !save ) return save;
   const own = [ability ? `save.${ability}` : null, "save"];
   // A floor on the further domains counts too (Starry Form's Dragon: `concentration`).
-  const minimum = {...naturalMinimum(actor, [...own, ...domains]), ...scoreMinimum(actor, own, ability)};
+  const minimum = {...naturalMinimum(actor, [...own, ...domains], {context}), ...scoreMinimum(actor, own, ability)};
   if ( actor?.system?.abilities?.[ability]?.saveProficient !== true ) return {...save, ...minimum};
   const proficiency = actorProficiencyBonus(actor);
   return {...save, totalModifier: save.totalModifier + proficiency, proficiency, ...minimum};
@@ -495,16 +510,17 @@ function scoreMinimum(actor, domains, ability) {
  * domains of an Action with these `tags` (Elemental Adept's chosen type, on `damage.spell`), whose predicates see the
  * tags, and its active features' `flags.wildpath.ignoresResistance` (Boon of Irresistible Offense's Bludgeoning,
  * Piercing and Slashing). Immunity still holds. `attack`: the Action's attack, whose statistic (`weapon`, `spell`) joins
- * the tags, since a weapon Action carries no "weapon" tag of its own, and whose type gives `damage.<melee|ranged>`.
+ * the tags, since a weapon Action carries no "weapon" tag of its own, and whose type gives `damage.<melee|ranged>` and is
+ * a tag too. `context`: what else its predicates see of the attack.
  * @param {object} actor
- * @param {{tags?: string[], attack?: {statistic?: string, type?: string}|null}} [options]
+ * @param {{tags?: string[], attack?: {statistic?: string, type?: string}|null, context?: object}} [options]
  * @returns {string[]}
  */
-export function ignoredResistances(actor, {tags=[], attack=null}={}) {
-  tags = [...new Set([...tags, attack?.statistic].filter(Boolean))];
+export function ignoredResistances(actor, {tags=[], attack=null, context={}}={}) {
+  tags = [...new Set([...tags, attack?.statistic, attack?.type].filter(Boolean))];
   const domains = [tags.includes("spell") ? "damage.spell" : null, tags.includes("weapon") ? "damage.weapon" : null,
     attack?.type ? `damage.${attack.type}` : null, "damage"].filter(Boolean);
-  const ruled = (actor?.getRollOutcomes?.(domains, {context: {tags}}) ?? []).filter(outcome => outcome.outcome === "ignore-resistance")
+  const ruled = (actor?.getRollOutcomes?.(domains, {context: {...context, tags}}) ?? []).filter(outcome => outcome.outcome === "ignore-resistance")
     .flatMap(outcome => outcome.damageTypes ?? []);
   return [...new Set([...[...(actor?.items ?? [])].filter(item => itemCounts(item, actor))
     .flatMap(item => item?.flags?.wildpath?.ignoresResistance ?? []), ...ruled])];
