@@ -835,13 +835,13 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   does). Not raised: for a roll from the sheet or tracker (its card has no DC and stays open to rerolls), a death save, an
   Action that was cancelled or refused, a save to stay above 0 Hit Points, or a test of the Action such a Trigger itself
   ran or of one that Action used (so two never answer each other for ever).
-- `deathSave.resolved` (2026-12-25) is raised on a dying creature once its death save (a turn's start, or rolled from its
-  sheet) has counted. `event.data` is `{success, natural, total, margin, successes, failures, stable, died}`, the last four
+- `deathSave.resolved` (2026-12-25) is raised on a dying creature once the death save its turn start rolls
+  has counted. `event.data` is `{success, natural, total, margin, successes, failures, stable, died}`, the last four
   as the save left them, so a natural 20 reads 0 and 0. The dying adapter raises it once, with a digital or a physical die
   alike. It cannot change the save. The Trigger row offers a failed and a made one. Example, "when you fail a death save,
   clear your failures": `{event: "deathSave.resolved", predicate: {equals: {path: "event.data.success", value: false}},
   action: {targeting: {type: "self"}, range: {type: "self"}, deathSaves: {failures: {set: 0}}}}`. Not raised for a failure
-  that damage or an Action's `deathSaves` gives, and not on other creatures.
+  that damage or an Action's `deathSaves` gives. Only the creature's own Triggers hear it (`around.on: "others"` reads turns only); such a Trigger may act on those `around` it.
 - `creature.dropped` (2026-12-24) is raised on the creature whose Action's damage reduced another creature to 0 Hit
   Points, once per creature. The Action may be a user's, a Trigger's, its lasting area's or a reaction. `event.data` is
   `{killed, targetType, targetSubtype, hostile, size, challenge}`: whether it died rather than fell Unconscious, its
