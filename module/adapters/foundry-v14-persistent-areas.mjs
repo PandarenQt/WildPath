@@ -1643,20 +1643,22 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     /**
      * Its caster's turn at its clock's `at` (`turn.started` by default): the area counts 6 seconds more, once per turn key
      * (a repeated hook never ticks twice); its flag as it stands after, or null once that tick ended it. Its clock never
-     * ticks on another creature's turn, and a pending opening, not yet in effect, does not age.
+     * ticks on another creature's turn, and a pending opening, not yet in effect, does not age. A last tick at the turn's end
+     * leaves the area to `closing`, which its caller ends once that turn's end has been answered (onTurn).
      */
-    async function tickClock(region, flag, event, key) {
+    async function tickClock(region, flag, event, key, closing) {
         const clock = flag.persistence.clock;
         if (!clock || flag.pending || ((clock.at ?? AREA_EVENTS.TURN_STARTED) !== event) || (key && (flag.clock?.last === key)))
             return flag;
-        return advanceClock(region, flag, 6, key);
+        return advanceClock(region, flag, 6, key, (event === AREA_EVENTS.TURN_ENDED) ? closing : null);
     }
     /**
      * An area's clock counts `seconds` more (`last`: the turn key it ticked on), in an update no GM drag is read from
      * (`areaMove`, onRegionUpdated). Once it has ticked `ends` times it ends (end); else each tick it gained resizes it
-     * (resizeArea), then moves it (driftArea). Its flag as it stands after, or null once it has ended.
+     * (resizeArea), then moves it (driftArea). Its flag as it stands after, or null once it has ended; with `closing`, one due
+     * to end is put there instead, as it stands.
      */
-    async function advanceClock(region, flag, seconds, last) {
+    async function advanceClock(region, flag, seconds, last, closing = null) {
         const before = areaTicks(flag);
         await region.update({ "flags.wildpath.area.clock": { seconds: (Number(flag.clock?.seconds) || 0) + seconds, last } }, { wildpath: { areaMove: true } });
         const live = region.flags?.wildpath?.area ?? flag;
@@ -1665,6 +1667,10 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             return live;
         const ends = Number(live.persistence.clock?.ends) || 0;
         if (ends && (ticks >= ends)) {
+            if (closing) {
+                closing.push(region);
+                return live;
+            }
             await end(region);
             return null;
         }
@@ -1809,6 +1815,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const key = (combat && (context?.round != null)) ? turnKey({ id: combat.id, round: context.round, turn: context.turn })
             : turnKey(game.combat);
         const applied = [];
+        const closing = [];
         for (const { region, flag: read } of sceneAreas(token.parent)) {
             // An area whose rounds have run out is gone before anyone starts a turn in it.
             // The turn's own combat, not the one the GM's tracker shows.
@@ -1817,11 +1824,15 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 continue;
             }
             // Its caster's turn moves its clock on first, so this turn's triggers see the new age (and size); a tick may end it.
-            const flag = (read.sourceTokenId === token.id) ? await tickClock(region, read, event, key) : read;
+            const flag = (read.sourceTokenId === token.id) ? await tickClock(region, read, event, key, closing) : read;
             if (flag && areaCovers(flag, token))
                 applied.push(...await apply(region, flag, token, event, { key }));
         }
         applied.push(...await runSourceTriggers(event, token, key));
+        // One lasting to the end of this turn, unless what it did has ended it already (its budget, its concentration).
+        for (const region of closing)
+            if ([...(token.parent.regions ?? [])].includes(region))
+                await end(region);
         return applied;
     }
     /**

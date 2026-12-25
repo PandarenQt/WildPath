@@ -297,8 +297,9 @@ export function collectReactionWindows({
     }
 
     const resources = resourcesByActor[actorId] ?? [];
-    // A cost worked out from this event (an Ioun Stone of Absorption's levels: costsAtEvent) is checked at that amount.
-    const cost = costsAtEvent(dispatch.reaction?.cost ?? defaultReactionCost(), event);
+    // A cost worked out from this event (an Ioun Stone of Absorption's levels: costsAtEvent) is checked at that amount, as is
+    // one read from its payer's own pools (`context.systemOf`: the reaction provider's, by Token id).
+    const cost = costsAtEvent(dispatch.reaction?.cost ?? defaultReactionCost(), event, () => context.systemOf?.(dispatch.reaction?.tokenId) ?? null);
     const payment = cost ? resolvePaymentOptions({
       cost,
       resources,

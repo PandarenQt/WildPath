@@ -13,7 +13,8 @@ import {combatOf, deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs
 import {movedToward} from "./foundry-v14-forced-movement.mjs";
 import {alliedTokens} from "./foundry-v14-auras.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
-import {conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, withCarrier} from "../helpers/effect-sources.mjs";
+import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
+import {conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, summonedOwners, withCarrier} from "../helpers/effect-sources.mjs";
 import {bindOwn, bindRelated, evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {withReplacedCosts} from "../helpers/action-configuration.mjs";
@@ -210,7 +211,13 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
         (token?.actor?.system as {details?: {subtype?: string}} | undefined)?.details?.subtype || null;
       const sourceToken = [...scene.tokens!].find(token => token.id === sourceId) ?? null;
       const combat = combatOf(sourceToken) as {started?: boolean; round?: number} | null;
-      return {targetSubtype: subtypeOf(target), sourceSubtype: subtypeOf(sourceToken),
+      return {
+        // A reactor's system data, for a cost worked out from its own pools (collectReactionWindows).
+        systemOf: (tokenId: string) => {
+          const reactor = [...scene.tokens!].find(token => token.id === tokenId)?.actor;
+          return reactor ? foundryActorSystemSnapshot(reactor as never) : null;
+        },
+        targetSubtype: subtypeOf(target), sourceSubtype: subtypeOf(sourceToken),
         // The round of the source's started combat, null outside one: with `ownTurn`, round 1 is the reactor's first turn.
         round: combat?.started ? (combat.round ?? null) : null,
         toSource: relationsToSource(scene, event, {turns}), toTarget: relationsToSource(scene, {source: {tokenId: targetId}}, {includeSource: true, turns}),
@@ -293,7 +300,8 @@ function requiresChecker(token: TokenLike) {
 
 function tokenReactions(token: TokenLike, {avoidedModes = [], scene}: {avoidedModes?: readonly string[]; scene?: SceneLike} = {}) {
   const actor = token.actor!;
-  const items = [...(actor.items ?? []), ...effectReactionItems(actor)];
+  // Its summoner's rules last (summonedOwners), each an owner of its Triggers like an Item.
+  const items = [...(actor.items ?? []), ...effectReactionItems(actor), ...(summonedOwners as (actor: unknown) => ItemLike[])(actor)];
   // A magic item's reaction needs its item equipped and, when it needs attunement, attuned (2024), as using it does; a
   // spell its creature has not prepared is not cast as a reaction either (Item#use refuses it by hand).
   const usable = (item: ItemLike) => {

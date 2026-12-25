@@ -413,7 +413,6 @@ test("the check knows the damage, test, area and economy building blocks, and te
     [both(reach(5, "sizzling"), sizzled), /none of those is lengthened/, both(reach(5, "sizzling"), sizzle)],
     [reach(-5), /only ever made longer/, reach(5)],
     [reach(5, "opportunity"), /cannot select a reach/, reach(5, "attack:weapon")],
-    [use({ends: {ownAreas: true}}, [answer]), /on a reaction's own Action/, use({ends: {ownAreas: true}})],
     [use(paid, [answer]), /replaces no attack/, use(paid)],
     [react("attack.hit", null, {action: {...self, rider: {push: {distance: 5, self: true}}}}), /push\.self/, use({targeting: hits, range: {type: "touch"}, save: {ability: "wits", dc: {value: 12}}, push: {distance: 5, self: true}})],
     [brand(["bramd"]), /does not have, so nothing/, brand(["brand"])],

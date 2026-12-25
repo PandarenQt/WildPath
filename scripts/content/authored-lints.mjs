@@ -141,7 +141,6 @@ export const LINTS = [
   {says: "a rider's dice are one dice term, a table of them, or an amount without dice; dice in a sum or a share give nothing: put the rest in bonus", definition: ({rider}) => RIDER_AMOUNTS.some(key => { const amount = rider?.[key]?.dice;
     return ((amount?.type === "table") ? Object.values(amount.rows ?? {}) : [amount]).some(own => isObject(own) && (own.type !== "dice") && some(own, entry => entry.type === "dice")); })},
   {says: "it reads what the damage dice show, which is not always known, and then the Action does not resolve: ask event.data.dice in its Trigger's predicate too", definition: (definition, by, answers) => readsDice(withoutRules(definition)) && answers.some(own => !readsDice(asked(own)))},
-  {says: "ends.ownAreas does nothing on a reaction's own Action: put it on an action.completed Trigger that answers it", definition: ({ends}, by, answers) => ends?.ownAreas && answers.some(own => own.kind === "reaction")},
   {says: "replacesAttack replaces no attack when a Trigger runs the Action", definition: ({replacesAttack}, by, answers) => replacesAttack && answers.length > 0},
   {says: "a rider's push moves the creature the reaction answers for: write push.self on an Action", definition: ({rider}) => rider?.push?.self},
   {says: "a choice names a component (componentIds) that this Action does not have, so nothing of it changes", definition: definition => { const names = namedComponents(definition);

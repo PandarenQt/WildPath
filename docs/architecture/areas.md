@@ -586,7 +586,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     of its caster's turns make a minute in combat, world time outside (Q150 (e) default). A round clock (the default)
     never ticks on world time, as no duration runs out there (`areaExpired`), so a storm cast before a fight waits for it.
   - **`ends: N`** (a positive whole number): at its Nth tick the area ends (`end`, so its `area.ended` triggers answer),
-    before that tick's triggers. Uses: Eversmoking Bottle's smoke dispersing 10 minutes after it is closed, a homebrew
+    before that tick's triggers; a `turn.ended` clock's last tick ends it once that turn's end has been answered. Uses: Eversmoking Bottle's smoke dispersing 10 minutes after it is closed, a homebrew
     fuse of 3 turn ends (`at: "turn.ended", ends: 3`) with an `area.ended` blast.
   - **`resize: {size?, top?, min?, max?}`** (feet a tick, at least one of `size` and `top`, neither 0): each tick
     changes an attached area's size (an emanation, an `onObject` area or a summon's carried area) by `size`, kept

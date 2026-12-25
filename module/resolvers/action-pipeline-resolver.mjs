@@ -3815,13 +3815,15 @@ function withSourceTags(effects, tags) {
  * that applied it (`metadata.resolutionIds`: this one and its ancestors), so the Action that brought it does not end it:
  * the damage of the very hit that brought Knock Out's Unconscious (`damaged`, endEffectsWhenDamaged), or the very attack
  * Stunning Strike's success answers (`attacked`, endEffectsWhenAttacked).
+ * So does one whose save repeats on damage, which that same hit's damage does not repeat (repeatSaveGroups).
  * So does one sustained by concentration: casting it again refreshes it in place, and the caster's earlier concentration,
  * ending once this Action completes, must not end it (endEarlierConcentration).
  */
 function withResolutionIds(effects, state) {
   const remembers = entry => {
     const definition = entry?.definition ?? entry?.conditionDefinitions?.[entry?.conditionId];
-    return Boolean(entry?.concentration) || Boolean(definition?.replacesEarlier) || (effectEndings({definition, metadata: entry?.metadata}).length > 0);
+    return Boolean(entry?.concentration) || Boolean(definition?.replacesEarlier)
+      || (entry?.metadata?.repeatSave?.onDamage === true) || (effectEndings({definition, metadata: entry?.metadata}).length > 0);
   };
   if ( !effects?.conditions?.some(remembers) ) return effects;
   const ids = [state.id, ...normalizeArray(state.ancestry).map(entry => entry?.id)].filter(Boolean);

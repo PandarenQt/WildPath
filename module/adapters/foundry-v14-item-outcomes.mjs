@@ -127,6 +127,40 @@ export function owningItem(actor, start) {
     }
     return null;
 }
+/**
+ * The Item of `actor` or effect on it a use ran for: the run's own (`options.item`), its Action Item, or, for a reaction
+ * (its Trigger's id, `reaction:<Token id>:<carrier id>:...`: the reaction provider's), the Item its Trigger is on, else
+ * the effect it is on (`<effect id>-<rule id>`); one on another Item naming an Action of its creature is that Action's.
+ */
+function useCarrier(actor, options, state) {
+    if (options?.item || options?.action)
+        return options.item ?? options.action ?? null;
+    const id = /^reaction:[^:]*:([^:]+):/.exec(String(state?.metadata?.triggerId ?? ""))?.[1];
+    if (!id)
+        return null;
+    const actionId = state?.actionDefinition?.id;
+    const runs = (item) => (item?.type === "action") && (item.system?.definition?.id === actionId);
+    const item = actor?.items?.get?.(id) ?? null;
+    const named = runs(item) ? item : [...(actor?.items ?? [])].find(runs);
+    return named ?? item ?? [...(actor?.effects ?? [])].find(effect => id.startsWith(`${effect.id}-`)) ?? null;
+}
+/**
+ * The granting Item of a use (owningItem) and, for one an effect carries, the Item that effect came from: its origin (the
+ * Action Item that applied it), else the gear a row ending with it names (`metadata.fromItem`), its giver's as it may be.
+ */
+async function grantingItem(actor, carrier, fromUuid) {
+    const own = owningItem(actor, carrier);
+    const flag = carrier?.flags?.wildpath?.conditionEffect;
+    if (own || !flag)
+        return own;
+    for (const ref of [flag.originRef ?? carrier?.origin, flag.metadata?.fromItem]) {
+        const start = (ref ? await fromUuid(String(ref).replace(/^uuid:/, "")) : null);
+        const item = owningItem(start?.actor, start);
+        if (item)
+            return item;
+    }
+    return null;
+}
 /** The AC an armor's table lists: the constants of its ArmorClass value (Leather's 11 of 11 + Agility); null when none. */
 export function armorBaseAC(item) {
     const rule = (item.system?.ruleElements ?? []).find(entry => (normalizeRuleElementType(entry?.type) === "ArmorClass") && entry.data?.armor);
@@ -222,7 +256,7 @@ export async function applyItemOutcomes({ options, state, initiatorUserId = null
     const done = new Set();
     for (const entry of outcomes) {
         if (entry.item === "granting") {
-            const item = owningItem(actor, options?.item ?? options?.action);
+            const item = await grantingItem(actor, useCarrier(actor, options, state), fromUuid);
             if (!item || (item.isOwner === false)) {
                 gmNotice("WILDPATH.NOTICE.ItemOutcomeFailed", { action, item: item?.name ?? action });
                 continue;

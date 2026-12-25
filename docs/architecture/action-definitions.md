@@ -586,7 +586,7 @@ the reaction window's offer (`collectReactionWindows`) and the automatic Trigger
 the same way, so a stone with 2 levels left is not offered against a level-3 spell. The payment stage and the automatic
 Trigger's pre-check also give it the payer's `actorSystem` (2026-12-06), so it may read the payer's own pools as they
 stand before the payment (`resource-current`: a Hydra's turn end spends its whole `heads-lost` pool, an amount of 0
-spending nothing); the reaction window does not, so a reaction's cost reading a pool is never offered. The action bar keeps showing the static
+spending nothing), as does the reaction window (2026-12-25). The action bar keeps showing the static
 `amount`. Limit: the payment a configuration picks is matched by amounts, so an Action whose configuration chooses its
 payment can't use one.
 
@@ -1386,8 +1386,9 @@ An effect row may act on an Item instead of a creature:
   follow-up Triggers, and posts one line per Item destroyed or dropped, seen as the Action's card is. An outcome this
   client cannot apply (no Item, no rights while no GM is connected) is told to the GM (`ItemOutcomeFailed`).
 - **The granting Item** (`owningItem`): from the run's `item` (runAuthorityAction's: a Trigger's owner, a used Action
-  Item), else the Action Item, up its `flags.wildpath.grantedBy` to the first gear (a wand's Fireball: the wand). A
-  top-level Action is its own; a chain ending at a class, species or feature is none. A row with `withPool: true` (only
+  Item), else the Action Item, else the Item a reaction's Trigger is on (2026-12-25), up its `flags.wildpath.grantedBy` to the first gear (a wand's Fireball: the wand). A
+  top-level Action is its own; a chain ending at a class, species or feature is none. A Trigger or
+  reaction on an effect finds the Item the effect came from (its origin, or the gear it ends with), its giver's too. A row with `withPool: true` (only
   on `granting` and `destroy`) also takes the destroyed top-level Action's **kin**: its creature's other top-level Actions
   with the same GrantResource (rule id and pool id, the key `getGrantedResources` counts once), a weapon-staff's attack,
   spells and Retributive Strike. It is stated, never inferred, as a stat block's "1/day each" spells share a pool and
@@ -1707,8 +1708,8 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   its Action's `actionTags` when that Action has tags; its `id:` always matches, areas placed earlier,
   its openings and what its spent area leaves too). With `on`,
   only once some target's save had that outcome. A `CarriedArea`, a pending opening and what an opened section left
-  are passed by; a summon carrying its cast's area goes with it, as when it is dispelled. Named in the "ends" line. A reaction's own Action ends
-  nothing, as with every `ends`: answer its `action.completed` with a Trigger whose Action has them.
+  are passed by; a summon carrying its cast's area goes with it, as when it is dispelled. Named in the "ends" line. A reaction's own Action
+  ends what its `ends` says as it completes, on its own targets (2026-12-25).
   Validation refuses an empty list, anything else, or an Action that places a lasting area itself or whose
   summon carries one (`summon.area`): it would end the new one too (areas.md, the areas
   adapter's `endOwn`). A homebrew "snuff every lantern you hung" is `{"targeting": {"type": "self"}, "ends": {"ownAreas":

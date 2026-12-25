@@ -317,6 +317,10 @@ gains meanwhile counts at once (Bestial Fury on a beast summoned at 3rd level). 
 with the summoner as an Aura's are: a Modifier's `valueExpression` becomes its `value`, and the tables of an
 ExtraDamage's `expression` (a class scale by the summoner's level) their row. Empty `rules`, or a rule of an unknown
 type, is refused.
+- A Trigger among `rules` (automatic or a reaction, 2026-12-25) runs as the summon, with the summon's own numbers and its
+  controller's prompts (`summonedOwners`). Refused, as a summon has no document of the rule to end or to count on: the
+  events `effect.ended` and `time.elapsed`, `endsEffect`, `stoppedBy`, `deferDeath` and any other `kind`; put those on an
+  effect or an Item of the summon's own. A `granting` item row of such a Trigger finds no Item.
 - An attack's predicates see `attack.fromSummoner`, the statuses its target has from effects the attacker's summoner
   gave it (by the attacker's Token's summon link, `summonerUuid`), beside `attack.fromAttacker`; empty for a creature
   nobody summoned.
@@ -607,7 +611,8 @@ browsers): Player1's QA Caster held the Bandit Captain (Paralyzed, DC 14); at th
 saved again, 17, and Paralyzed ended.
 
 An effect row may also say `repeatOnDamage: true` (with or without `repeatSave`): "Whenever the target takes damage, it
-repeats the save" (Dominate Person). Its stored save carries `onDamage: true`; the dying adapter dispatches
+repeats the save" (Dominate Person). The damage of the Action that gave it, or of the hit a reaction giving it answered,
+repeats nothing (`metadata.resolutionIds`), as it ends no `endsWhen: "damaged"` effect. Its stored save carries `onDamage: true`; the dying adapter dispatches
 `damage.taken` to a creature bearing such an effect, and the dispatcher repeats that save then, tagged `repeat:damaged`,
 so a RollMode predicate (`tagsAll: ["repeat:damaged", "spell:hideous-laughter"]`, the second tag one its Action's save
 keeps) can give Advantage on it alone, not on another effect's damage-repeated save (Hideous Laughter's marker effect). The converter also reads the 2014 "can repeat the saving throw at the end of each of its turns" and "the
@@ -703,7 +708,8 @@ happens to that creature:
 - `initiative.rolled` comes from any client's roll, through the Combatant update the GM sees
   (`event.data.initiative`): only an initiative set where it had none (`Combatant#_preUpdate` marks it), so a GM's
   later edit, a re-sort or Portent's replacement refills nothing. A tracker Reroll of a set initiative is no new roll.
-- `rest.completed` comes from `Actor#rest` (`event.data.restType`, `shortRest` or `longRest`).
+- `rest.completed` comes from `Actor#rest` (`event.data.restType`, `shortRest` or `longRest`). It knows
+  its creature's Token when it has one on a scene, so `around` and place facts work.
 - `form.dropped` (2026-11-22, wave D B15) comes from the dying rules (active GM) when damage drops a creature in a
   `transform.hitPoints: "form"` form to 0, after it has reverted to its own Hit Points and its form has taken the
   drop: `event.data.formRef` (the form's uuid) and `event.data.died` (whether the form is dead, also when its own Token
@@ -952,8 +958,10 @@ amounts of the Action it runs:
 - `creature.dropped`: all the damage the Action dealt the creature, more than it had left included.
 
 A formula in what a Trigger does writes it `damage` (`floor(damage / 2)`), stored as `{type: "context", path:
-"event.data.damage"}`. The number is filled in when the Trigger fires (`withEventNumbers`), as is any other finite number
-at the top of `event.data`. On any other event the sheet refuses it (`ruleIssues`). A Trigger nested in
+"event.data.damage"}`. The number is filled in when the Trigger fires (`withEventNumbers`), as is any other number of
+`event.data` at its path (2026-12-25): `event.data.health.to`, `event.data.attackResults.0.margin`, a list's `length`, and
+`event.data.relations.{self}.<name>` for the answering creature's own. `health` is that creature's when it is one of
+several damaged. A path the event does not have stays unreadable, so the Action is refused. On any other event the sheet refuses `damage` (`ruleIssues`). A Trigger nested in
 that Action (on an effect it gives) keeps its own for its own event.
 
 Beside `damage`, on the same three events and per creature in `relations.<token id>` on `damage.applied` (`damageFacts`):
@@ -1057,6 +1065,11 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   run once by the active GM. A declined reaction completes nothing, so no burst follows. A plain Action's burst ("the
   target and each creature near it") needs the second rule alone, matching that Action's tag or `id:<action id>`.
   `around` written on the reaction itself is not read.
+- **Its Action's targeting limits count (2026-12-25)**, judged from its own creature as a click's would be: `notHostile`
+  ("each ally"), `maxSize`, `maxSizeAboveSource`, `sourceCondition` and `eligible`; the first four also for a
+  `targetChoice` from `creatures`, `around` or `trigger-target`. With nobody left, nothing runs.
+- `on: "others"` reads `condition` and `from` too: with a `radius` both must hold, without one the bond alone. It is
+  passed by, unasked, while its bearer cannot pay its Action's cost.
 - `around.includeSelf: true` (2026-12-06) puts its own creature among those it reaches ("creatures of your choice within
   30 feet of yourself, which can include you": Inspiring Smite's divided Temporary Hit Points).
 - The converter's readings (2026-11-07) also take the books' curly apostrophe ("the spirit’s turns"), a size given as

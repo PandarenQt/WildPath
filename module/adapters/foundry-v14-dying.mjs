@@ -7,7 +7,7 @@ import { commitActorResourceMutationPlan } from "../resolvers/resource-resolver.
 import { creatureToken, creatureTokens } from "./foundry-v14-creature-tokens.mjs";
 import { summonTokenOf } from "../helpers/related-creatures.mjs";
 import { summonEnded } from "./foundry-v14-summons.mjs";
-import { effectsFrom, endsOn, itemCounts } from "../helpers/effect-sources.mjs";
+import { effectsFrom, endsOn, itemCounts, summonedOwners } from "../helpers/effect-sources.mjs";
 import { combatTurnKey } from "../helpers/combat.mjs";
 import { damageFacts } from "../helpers/damage-facts.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
@@ -284,12 +284,13 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * `event.data.damageThisTurn` is all it took this combat turn, this hit included, and `damageBeforeThisTurn` what it took
      * before this hit, so a Trigger can answer the hit that brings a turn's damage to a threshold (Jagged Sliver of Tarrasque
      * Tooth: "If you take 20 or more damage in one turn": `atLeast` the one and not the other). Outside combat each hit is
-     * its own turn.
+     * its own turn. `event.data.resolutionId` is the Action that dealt it, none outside one: an effect it gave does not
+     * repeat its save at once (repeatSaveGroups).
      */
-    async function dispatchDamageTaken(actor, entry) {
+    async function dispatchDamageTaken(actor, entry, resolutionId = null) {
         const carriesTrigger = (owner) => (owner.system?.ruleElements ?? [])
             .some(rule => (rule.type === "Trigger") && (rule.data?.event === "damage.taken"));
-        const listens = [...(actor.items ?? [])]
+        const listens = summonedOwners(actor).some(carriesTrigger) || [...(actor.items ?? [])]
             .some(item => (item.system?.active !== false) && carriesTrigger(item))
             // An effect whose save its creature repeats as it takes damage (Dominate Person), or whose own Trigger answers it
             // (Oil's burning): the automation dispatcher runs both.
@@ -309,7 +310,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (turn)
             turnDamage.set(actor.uuid, { turn, amount: before + amount });
         await raise("damage.taken", actor, { damageTaken: Object.fromEntries(types.map(type => [type, true])),
-            ...facts, damageThisTurn: before + amount, damageBeforeThisTurn: before }, "Wild Path | A damage trigger failed");
+            ...facts, damageThisTurn: before + amount, damageBeforeThisTurn: before, ...(resolutionId ? { resolutionId } : {}) }, "Wild Path | A damage trigger failed");
     }
     /**
      * The health changes `plans` committed on `actor` (a condition's damage at turn start). With `rescue`, damage outside
@@ -318,7 +319,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * A creature in a `hitPoints: "form"` form that drops to 0 drops its form instead (dropForm): `killed` collects a form
      * that died (an Action's), and `dropped` (shared across one Action's plans) skips its later plans.
      */
-    async function afterPlans(actor, plans = [], { critical = false, rescue = false, killed = null, dropped = new Set(), kills = false, stable = false, definition = null } = {}) {
+    async function afterPlans(actor, plans = [], { critical = false, rescue = false, killed = null, dropped = new Set(), kills = false, stable = false, definition = null, resolutionId = null } = {}) {
         if (!actor || !isActiveGM())
             return false;
         let died = false;
@@ -335,7 +336,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             if (DAMAGE.has(type))
                 await recordStoppingDamage(actor, entry);
             if (DAMAGE.has(type))
-                await dispatchDamageTaken(actor, entry);
+                await dispatchDamageTaken(actor, entry, resolutionId);
             if (rescued)
                 continue;
             fell ||= DAMAGE.has(type) && ((Number(change.from) || 0) > 0) && ((Number(change.to) || 0) === 0);
@@ -491,7 +492,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             }
             if (await afterPlans(actor, [entry], { critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
                 rescue: entry.plan?.zeroHpUnchecked === true, killed, dropped,
-                definition: state?.actionDefinition ?? null,
+                definition: state?.actionDefinition ?? null, resolutionId: state?.id ?? null,
                 kills: !!actor && killsAtZeroFor(state?.actionDefinition, actor),
                 // A drop only the commit's rebase made (zeroHpUnchecked) is not one its whenDropped rows count, so not this either.
                 stable: (state?.actionDefinition?.stableAtZero === true)

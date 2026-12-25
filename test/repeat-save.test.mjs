@@ -858,6 +858,22 @@ test("an effect that ends when its creature is attacked remembers the resolution
   assert.match(JSON.stringify(plan), /"resolutionIds":\["resolution:child"/u);
 });
 
+test("an effect whose save repeats on damage remembers the resolution that applied it and the one it answered", () => {
+  const strike = {schemaVersion: 1, id: "action:stun", label: "Dazing Jab", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    save: {ability: "fortitude", dc: {value: 12}}, effects: [{id: "effect-1", type: "effect", name: "Off Balance", saveOutcomePolicy: "failure",
+      repeatOnDamage: true, ruleElements: [{schemaVersion: 1, id: "off-balance", type: "RollMode", data: {domains: ["attacked"], mode: "advantage"}}]}]};
+  assert.equal(validateActionDefinition(strike).ok, true);
+  let state = planStagedActionResolution({id: "resolution:child", ancestry: [{id: "resolution:attack"}], actorSystem: {resources: {}, pools: []},
+    action: {id: strike.id, type: "action", name: strike.label, system: {definition: strike}}, source: {actorId: "actor-source"},
+    targets: [{id: "fighter", actorId: "actor-fighter", tokenId: "token-fighter", disposition: "enemy"}]}).state;
+  const request = state.pendingRequests[0];
+  state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+    value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural: 2, total: 2}}}).state;
+  const plan = state.mutationPlans.find(entry => JSON.stringify(entry).includes("off-balance"));
+  assert.ok(plan, JSON.stringify(state.mutationPlans).slice(0, 400));
+  assert.match(JSON.stringify(plan), /"resolutionIds":\["resolution:child","resolution:attack"\]/u);
+});
+
 test("Boon of Combat Prowess (SRD): a missed attack, even a natural 1, hits instead, not as a critical hit, for its use", async () => {
   const fs = await import("node:fs");
   const {withTestOffers} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");

@@ -174,23 +174,26 @@ export function fillContextPaths(expression, numbers, parent=null) {
  * the top of `event.data` as `event.data.<name>` (`damage`: half the damage dealt). When the creature answering
  * (`tokenId`) is one the event is about, `event.data.damage` is what that creature takes (`relations.<Token id>.damage`),
  * not every target's together; its dealer, caught in its own blast, still reads all it dealt. So with the damage of each
- * type (`event.data.damageByType.<type>`, 0 for one not dealt) and what the damage dice show (`event.data.dice.*`), which
- * stays unfilled when no face is known.
+ * type (`event.data.damageByType.<type>`, 0 for one not dealt), its Hit Points across it (`event.data.health.to`) and what
+ * the damage dice show (`event.data.dice.*`), which stays unfilled when no face is known; and with any other number of the
+ * event at its path (`attackResults.0.margin`, `attackResolution.hits.length`), `relations.{self}.*` being `tokenId`'s.
  */
 export function withEventNumbers(definition, event, tokenId=null) {
+  if ( !definition || !JSON.stringify(definition).includes("\"event.data.") ) return definition;
   const data = event?.data ?? {};
   const own = (event?.source?.tokenId === tokenId) ? null : data.relations?.[tokenId];
-  const told = Number.isFinite(own?.damage) ? {...data, damage: own.damage, damageByType: own.damageByType, dice: own.dice} : data;
+  const told = Number.isFinite(own?.damage) ? {...data, damage: own.damage, damageByType: own.damageByType, dice: own.dice, health: own.health ?? data.health} : data;
   return fillContextPaths(definition, Object.fromEntries([
-    ...Object.entries(told).filter(([, value]) => Number.isFinite(value)).map(([name, value]) => [`event.data.${name}`, value]),
-    ...(told.damageByType ? [["event.data.damageByType.*", 0]] : []),
-    ...numbersUnder("event.data.damageByType", told.damageByType), ...numbersUnder("event.data.dice", told.dice)]));
+    ...numbersUnder("event.data", told), ...numbersUnder("event.data.relations.{self}", data.relations?.[tokenId]),
+    ...(told.damageByType ? [["event.data.damageByType.*", 0]] : [])]));
 }
 
-/** Each number in nested plain data, as `[path, number]`. */
+/** Each number in nested plain data, as `[path, number]`, a list's `length` too. */
 function numbersUnder(path, value) {
   if ( Number.isFinite(value) ) return [[path, value]];
-  return (value && (typeof value === "object")) ? Object.entries(value).flatMap(([name, entry]) => numbersUnder(`${path}.${name}`, entry)) : [];
+  if ( !value || (typeof value !== "object") ) return [];
+  return [...(Array.isArray(value) ? [[`${path}.length`, value.length]] : []),
+    ...Object.entries(value).flatMap(([name, entry]) => numbersUnder(`${path}.${name}`, entry))];
 }
 
 export function evaluateValueExpressionNumber(expression, context={}, fallback=0) {

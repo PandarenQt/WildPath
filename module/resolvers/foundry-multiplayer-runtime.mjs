@@ -107,7 +107,7 @@ import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags} from "./action-pipeline-resolver.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, revealedTo, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
+import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, revealedTo, sourceSuppressed, summonedOwners, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp, isUnprepared} from "../helpers/spellcasting.mjs";
@@ -179,6 +179,10 @@ export function registerFoundryV14MultiplayerResolution({
   const promptPorts = [createFoundryV14PromptAdapter({placeAim: placeReactionAim})];
   const rollProviders = [createFoundryDigitalRollProvider(), createPhysicalDiceProvider()];
   const rollContext = dicePolicyRollContext(game);
+  // How an Action's `ends` ends what is no effect, through the adapters below.
+  const endings = {fromUuid: uuid => globalThis.fromUuid?.(uuid) ?? null, endArea: region => areas.end(region),
+    endOwnAreas: (actor, tags) => areas.endOwn(actor, tags), endSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds),
+    dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds)};
   const coordinator = createMultiplayerActionCoordinator({
     userId: game.user?.id ?? game.userId ?? null,
     users: () => foundryUserDirectory(game),
@@ -210,6 +214,8 @@ export function registerFoundryV14MultiplayerResolution({
       await pushes.afterResolution({state});
       // The Exhaustion 6 it gave dies as it completes, not when its parent does: a parent it stops never completes.
       await dying.settleDeaths([]);
+      // What its `ends` ends on its own targets, which its parent never reads.
+      await endEffectsOnTargets({options: {actor}, state}, endings);
       // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
       const recharged = [];
       await applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid: globalThis.fromUuid ?? (() => null), game, recharged});
@@ -271,8 +277,7 @@ export function registerFoundryV14MultiplayerResolution({
       await masteries.afterResolution(event);
       await endEffectsWhenAttacked(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await spendDecoys(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
-      await endEffectsOnTargets(event, {fromUuid: globalThis.fromUuid ?? (() => null), endArea: region => areas.end(region),
-        endOwnAreas: (actor, tags) => areas.endOwn(actor, tags), endSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds), dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds)});
+      await endEffectsOnTargets(event, endings);
       await endEffectsWhenSaved(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsWhenDamaged(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsWhenHealed(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
@@ -2244,7 +2249,7 @@ export async function reportDropped({resolutionId, options, state, initiatorUser
 const TEST_KEY = /:test:(check|save|attack):\d+(:|$)/;
 
 /** Whether a creature has a Trigger on `test.resolved`, so a creature without one costs no event. */
-const answersTests = actor => [...(actor?.items ?? []), ...(actor?.effects ?? [])].some(owner => normalizeArray(owner.system?.ruleElements)
+const answersTests = actor => [...(actor?.items ?? []), ...(actor?.effects ?? []), ...summonedOwners(actor)].some(owner => normalizeArray(owner.system?.ruleElements)
   .some(rule => (rule?.type === "Trigger") && ((rule.data?.event ?? rule.data?.eventType ?? rule.data?.match?.type) === AUTOMATION_EVENT_TYPES.TEST_RESOLVED)));
 
 /**

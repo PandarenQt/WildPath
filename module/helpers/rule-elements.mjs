@@ -1494,13 +1494,21 @@ function numbersWritten(expression, context) {
  * `rules` as its own while it stays (Actor#summonOwners). Its predicate is judged with the summoner as `actor` and the
  * summoning Action's tags (actionTags: `spell:summon-aberration`, `id:<action id>`), so it names the summons it changes.
  * Its numbers are its summoner's, worked out here with the summoner as an Aura's are: a Modifier's `valueExpression`, and
- * the tables of an ExtraDamage's `expression` (Bestial Fury's Hunter's Mark die by its ranger's level).
+ * the tables of an ExtraDamage's `expression` (Bestial Fury's Hunter's Mark die by its ranger's level). A Trigger among them is
+ * the summon's own: its Action runs as the summon and reads the summon's numbers.
  */
 function summonRulesRuleElement(ruleElement, context={}) {
   const rules = ruleElement.data.rules;
   if ( !Array.isArray(rules) || !rules.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A SummonRules RuleElement requires rules.");
   const invalid = nestedRulesInvalid(rules, "SummonRules");
   if ( invalid ) return invalid;
+  // A summon reads its Triggers as its Items' (summonedOwners), but has no document of them to end, to count an interval
+  // on, or that the dying rules look through.
+  const unrun = rules.findIndex(({type, data={}}) => (normalizeRuleElementType(type) === RULE_ELEMENT_TYPES.TRIGGER)
+    && (!["automation", "reaction"].includes(data.kind ?? data.triggerKind ?? "automation") || (data.endsEffect === true) || data.stoppedBy || data.deferDeath
+      || [AUTOMATION_EVENT_TYPES.EFFECT_ENDED, AUTOMATION_EVENT_TYPES.TIME_ELAPSED].includes(data.event ?? data.eventType ?? data.match?.type)));
+  if ( unrun >= 0 ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, `SummonRules rule ${unrun}: a summon's Trigger is automatic or a reaction, not `
+    + "effect.ended or time.elapsed, without endsEffect, stoppedBy or deferDeath; give the summon an effect or an Item of its own for those.");
   const granted = rules.map(nested => nestedWorkedOut(nested, context));
   return success({summonRules: [{id: ruleElement.id, rules: granted, source: ruleElementSource(ruleElement)}]});
 }

@@ -39,10 +39,9 @@ export const TRIGGER_MOMENTS: Readonly<Record<string, Moment>> = Object.freeze({
   turnStart: {event: "turn.started", kind: "automation", who: AROUND},
   turnEnd: {event: "turn.ended", kind: "automation", who: AROUND},
   initiative: {event: "initiative.rolled", kind: "automation", who: AROUND},
-  // A rest is reported without a Token, so nobody around can be measured.
-  shortRest: {event: "rest.completed", kind: "automation", rest: "shortRest", who: ["owner"]},
-  longRest: {event: "rest.completed", kind: "automation", rest: "longRest", who: ["owner"]},
-  anyRest: {event: "rest.completed", kind: "automation", who: ["owner"]},
+  shortRest: {event: "rest.completed", kind: "automation", rest: "shortRest", who: AROUND},
+  longRest: {event: "rest.completed", kind: "automation", rest: "longRest", who: AROUND},
+  anyRest: {event: "rest.completed", kind: "automation", who: AROUND},
   dies: {event: "creature.died", kind: "automation", who: ["others", "enemies"]},
   // Its Action's tags narrow it: "spell" is any spell here, not only a spell attack.
   drops: {event: "creature.dropped", kind: "automation", match: {}, attack: true, damage: DAMAGE, who: AROUND},

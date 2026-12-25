@@ -308,6 +308,15 @@ export function itemCounts(item, actor=ownerOf(item)) {
 }
 
 /**
+ * What a creature's summoner's `SummonRules` give it (Actor#summonOwners) as rule owners like its Items, whose Triggers the
+ * automation and reaction adapters read: `summon-<id of the summoner's Item or effect>`, no document of its creature's.
+ */
+export function summonedOwners(actor) {
+  return (actor?.summonOwners?.() ?? []).map(({ruleElements=[], source}, index) => ({id: `summon-${source?.id ?? index}`, type: "summon-rules",
+    name: source?.name ?? "", system: {ruleElements}}));
+}
+
+/**
  * `definition` as `owner` (the Item it is on, or an effect on an Item) runs it, with the gear it comes from (an Action's
  * `grantedBy`, else the Item itself) named in every effect row ending with it (`endsWhen: "itemGone"`), however deep, as
  * `metadata.fromItem`: endEffectsWithItem finds them by it wherever they landed. Itself when it has none.
