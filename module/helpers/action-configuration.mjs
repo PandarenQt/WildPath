@@ -1026,6 +1026,8 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
       return applySetDurationEffect({definition, effect, selection});
     case "scale-area":
       return applyScaleAreaEffect({definition, effect, selection, selectionsById});
+    case "scale-push":
+      return applyScalePushEffect({definition, effect, selection, selectionsById});
     case "replace-damage-type":
       return applyReplaceDamageTypeEffect({definition, effect, selection, selectionsById});
     case "keepEffect":
@@ -1095,6 +1097,9 @@ function normalizeEffectType(type) {
     case "scaleArea":
     case "scale-area":
       return "scale-area";
+    case "scalePush":
+    case "scale-push":
+      return "scale-push";
     case "spendAmount":
     case "spend-amount":
       return "spend-amount";
@@ -1123,6 +1128,15 @@ function applyScaleAreaEffect({definition, effect, selection, selectionsById}) {
   if ( !(added > 0) || !definition.area?.size ) return {ok: true, trace: [appliedTrace(selection, "area-scaling-noop", {level})], errors: []};
   definition.area = {...definition.area, size: {...definition.area.size, value: (finiteNumber(definition.area.size.value) ?? 0) + added}};
   return {ok: true, trace: [appliedTrace(selection, "scaled-area", {added})], errors: []};
+}
+
+/** A push or pull that grows with the level or the charges chosen: `{type: "scalePush", levelChoiceId, baseLevel, perLevel}` adds `perLevel` feet each. */
+function applyScalePushEffect({definition, effect, selection, selectionsById}) {
+  const level = scalingLevel(effect, selection, selectionsById);
+  const added = Math.max((level ?? 0) - (finiteNumber(effect.baseLevel) ?? 0), 0) * (finiteNumber(effect.perLevel) ?? 0);
+  if ( !(added > 0) || !definition.push?.distance ) return {ok: true, trace: [appliedTrace(selection, "push-scaling-noop", {level})], errors: []};
+  definition.push = {...definition.push, distance: Number(definition.push.distance) + added};
+  return {ok: true, trace: [appliedTrace(selection, "scaled-push", {added})], errors: []};
 }
 
 /**

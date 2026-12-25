@@ -3,7 +3,7 @@ import {ENLARGE_COST, bastionGroups, pooledSquares, sharedGrid, specialSlots} fr
 import {enlargeFacility, shareBastion} from "./bastions.mjs";
 import {WildPathBastionMap} from "./bastion-map.mjs";
 import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.mjs";
-import {actorProficiencyBonus, resolveActorCheckStatistic, resolveActorDefense} from "../helpers/combat-statistics.mjs";
+import {actorProficiencyBonus, resolveActorCheckStatistic, resolveActorDefense, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
 import {levelUp} from "./level-up.mjs";
 import {restTags} from "../documents/actor.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
@@ -155,7 +155,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     const own = this.actor._source?.system ?? {};
     for ( const ability of context.abilities ?? [] ) {
       const mine = own.abilities?.[ability.key]?.saveProficient === true;
-      ability.saveGranted = ability.saveProficient && !mine;
+      ability.saveGranted = !mine && (saveProficiency(this.actor, ability.key) > 0);
       ability.saveProficient = mine;
     }
     // Each skill with its check bonus (ability, proficiency or expertise, Modifiers), and its proficiency to set.
@@ -163,14 +163,19 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     context.skills = Object.entries(CONFIG.WILDPATH.SKILLS ?? {}).map(([key, skill]) => ({key, label: skill.label,
       abilityLabel: CONFIG.WILDPATH.ABILITIES[skill.ability]?.label ?? skill.ability,
       proficiency: own.skills?.[key]?.proficiency ?? 0,
-      granted: ((this.actor.system.skills?.[key]?.proficiency ?? 0) > (own.skills?.[key]?.proficiency ?? 0))
-        ? `WILDPATH.SHEET.SkillProficiency.${["None", "Proficient", "Expertise"][this.actor.system.skills[key].proficiency] ?? "Proficient"}` : null,
+      granted: (skillProficiency(this.actor, key) > (own.skills?.[key]?.proficiency ?? 0))
+        ? `WILDPATH.SHEET.SkillProficiency.${{0.5: "Half", 2: "Expertise"}[skillProficiency(this.actor, key)] ?? "Proficient"}` : null,
       modifierText: signed(resolveActorCheckStatistic(this.actor, {skill: key})?.totalModifier ?? 0)}));
     context.proficiencyLevels = {0: "WILDPATH.SHEET.SkillProficiency.None", 1: "WILDPATH.SHEET.SkillProficiency.Proficient",
       2: "WILDPATH.SHEET.SkillProficiency.Expertise"};
     // Languages by their names; what its rules give beside them ("Telepathy 120 ft.", "Any language (spoken)").
     const named = (key, names) => ((key === "languages") ? names.map(languageLabel) : names);
-    const grants = (key) => ((key === "languages") ? (this.actor.getGrantedLanguages?.() ?? []).map(grantedLanguageLabel) : []);
+    // Its rules' tools by name (`tool.<name>`), with how proficient when not simply so.
+    const tools = () => (this.actor.getProficiencies?.() ?? []).flatMap(({domains, level}) => domains.filter(domain => domain.startsWith("tool."))
+      .map(domain => domain.slice("tool.".length) + ((level === "proficient") ? ""
+        : ` (${game.i18n.localize(`WILDPATH.SHEET.SkillProficiency.${level.capitalize()}`)})`)));
+    const grants = (key) => ((key === "languages") ? (this.actor.getGrantedLanguages?.() ?? []).map(grantedLanguageLabel)
+      : (key === "tools") ? tools() : []);
     context.training = TRAINING.map(key => ({key, label: `WILDPATH.SHEET.Training.${key}`, hint: `WILDPATH.SHEET.Training.Hint.${key}`,
       value: named(key, own.training?.[key] ?? []).join(", "),
       granted: [...named(key, (this.actor.system.training?.[key] ?? []).filter(name => !(own.training?.[key] ?? []).includes(name))),

@@ -83,6 +83,10 @@
     <label>{{localize "WILDPATH.BUILDER.Scale.area"}}
       <input type="number" name="wildpath.builder.slot.area" value="{{b.values.slot.area}}" min="0" step="5"></label>
     {{/if}}
+    {{#if b.values.push.distance}}
+    <label>{{localize "WILDPATH.BUILDER.Scale.push"}}
+      <input type="number" name="wildpath.builder.slot.push" value="{{b.values.slot.push}}" min="0" step="5"></label>
+    {{/if}}
     {{/if}}
   </fieldset>
   {{/if}}
@@ -148,6 +152,10 @@
     {{#if b.showArea}}
     <label>{{localize "WILDPATH.BUILDER.Scale.area"}}
       <input type="number" name="wildpath.builder.charges.area" value="{{b.values.charges.area}}" min="0" step="5"></label>
+    {{/if}}
+    {{#if b.values.push.distance}}
+    <label>{{localize "WILDPATH.BUILDER.Scale.push"}}
+      <input type="number" name="wildpath.builder.charges.push" value="{{b.values.charges.push}}" min="0" step="5"></label>
     {{/if}}
     {{/if}}
   </fieldset>
@@ -583,6 +591,11 @@
       <select name="wildpath.builder.push.maxSize">{{selectOptions b.choices.sizes selected=b.values.push.maxSize localize=true}}</select></label>
     {{#if b.rollIsSave}}<label class="checkbox"><input type="checkbox" name="wildpath.builder.push.onSuccess" {{checked b.values.push.onSuccess}}>
       {{localize "WILDPATH.BUILDER.Push.OnSuccess"}}</label>{{/if}}
+    {{#if b.rollIsSave}}{{#unless b.values.push.onSuccess}}<label class="checkbox"><input type="checkbox" name="wildpath.builder.push.half" {{checked b.values.push.half}}>
+      {{localize "WILDPATH.BUILDER.Push.Half"}}</label>{{/unless}}{{/if}}
+    <label class="checkbox"><input type="checkbox" name="wildpath.builder.push.fromArea" {{checked b.values.push.fromArea}}
+             data-tooltip="{{localize "WILDPATH.BUILDER.Push.FromAreaHint"}}">
+      {{localize "WILDPATH.BUILDER.Push.FromArea"}}</label>
     {{/if}}
   </fieldset>
 

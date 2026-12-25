@@ -1,4 +1,5 @@
-import {ARMOR_CLASS_KINDS, CAP_RESOURCES, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, ROLL_OUTCOMES, RULE_KINDS, WHILE_PREDICATES, ruleDomains,
+import {ARMOR_CLASS_KINDS, CAP_RESOURCES, MOVEMENT_MODES, OFFER_CHANGES, OFFER_SIDES, PROFICIENCY_ROW_LEVELS, ROLL_OUTCOMES, RULE_KINDS,
+  TARGET_KINDS, TARGET_PREDICATES, WHILE_PREDICATES, ruleDomains,
   rulesToRows} from "../helpers/rule-builder.mjs";
 import {ATTACK_KINDS, EVERY_UNITS, TRIGGER_MOMENTS, TRIGGER_PLACES} from "../helpers/trigger-builder.mjs";
 import {CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS} from "../helpers/action-definitions.mjs";
@@ -14,7 +15,7 @@ const DOMAIN_KEYS = {
   "resources.health.max": "hp", "resources.movement.max": "speed", damage: "damage", "damage.melee": "damageMelee",
   "damage.ranged": "damageRanged", "damage.weapon": "damageWeapon", "damage.spell": "damageSpell", attacked: "attacked",
   perceived: "perceived", "check.proficient": "checkProficient", "save.death": "saveDeath", "healing.received": "healingReceived",
-  "healing.hitDie": "healingHitDie"
+  "healing.hitDie": "healingHitDie", tool: "tool"
 };
 
 /** A statistic domain in plain words: "Melee attack rolls", "Agility saves". */
@@ -26,6 +27,12 @@ function domainLabel(domain) {
   if ( skill && (kind === "check") ) return game.i18n.format("WILDPATH.RULES.Domain.checkOf", {ability: game.i18n.localize(skill.label)});
   const name = game.i18n.localize(CONFIG.WILDPATH.ABILITIES[ability]?.label ?? ability);
   return game.i18n.format(kind === "save" ? "WILDPATH.RULES.Domain.saveOf" : "WILDPATH.RULES.Domain.checkOf", {ability: name});
+}
+
+/** "the target is an Undead", for a creature type or "object". */
+function targetLabel(type) {
+  return game.i18n.format("WILDPATH.RULES.While.target", {type: game.i18n.localize((type === "object") ? "WILDPATH.RULES.While.object"
+    : `WILDPATH.CREATURE_TYPES.${type[0].toUpperCase()}${type.slice(1)}`)});
 }
 
 /** Fold a draft's submitted rows (by index, nested under `rules`) over the rows shown. */
@@ -66,7 +73,10 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
     .map(domain => [domain, domainLabel(domain)]))]));
   const conditionNames = Object.fromEntries(Object.entries(CONFIG.WILDPATH.CONDITIONS).map(([key, condition]) => [key, condition.name ?? key]));
   const conditions = {"": "WILDPATH.RULES.While.Always",
-    ...Object.fromEntries(Object.keys(WHILE_PREDICATES).map(key => [key, `WILDPATH.RULES.While.${key.slice(1)}`])), ...conditionNames};
+    ...Object.fromEntries(Object.keys(WHILE_PREDICATES).map(key => [key, key.startsWith("@target:") ? targetLabel(key.slice("@target:".length))
+      : `WILDPATH.RULES.While.${key.slice(1)}`])), ...conditionNames};
+  // What the target is: only a rule judged on an attack or its damage sees one.
+  const untargeted = Object.fromEntries(Object.entries(conditions).filter(([key]) => !(key in TARGET_PREDICATES)));
   /** What a trigger row shows beside its fields: the choices its moment has, and its Action's rows. */
   const triggerView = (row, name, key, at) => {
     const moment = TRIGGER_MOMENTS[row.when];
@@ -79,7 +89,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
     return {
       name: action,
       moments: options(moments, "WILDPATH.RULES.Trigger.When."), momentLabel: `WILDPATH.RULES.Trigger.When.${row.when}`,
-      isAttack: moment.attack === true, takesTypes: moment.types === true, isInterval: moment.every === true, isPool: moment.pool === true,
+      isAttack: moment.attack === true, takesTypes: moment.types === true, takesDamage: Boolean(moment.damage), isInterval: moment.every === true, isPool: moment.pool === true,
       canUseOwn: (moment.kind === "reaction") && (row.own || (ownAction && (at.length === 1))), isReaction: moment.kind === "reaction",
       while: keep({"": "WILDPATH.RULES.While.Always",
         ...(moment.kind === "reaction" ? {} : Object.fromEntries(Object.keys(TRIGGER_PLACES).map(place => [place, conditions[place]]))), ...conditionNames}, row.while),
@@ -101,7 +111,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
   const kinds = options(RULE_KINDS, "WILDPATH.RULES.Kind.");
   // An aura grants none of these (each is read from a creature's own owners), so its rules can't be one.
   const {aura: _aura, forbid: _forbid, trigger: _trigger, light: _light, cap: _cap, armorClass: _armorClass, rollOutcome: _rollOutcome,
-    unaffected: _unaffected, allow: _allow, testOffer: _offer, ...nestedKinds} = kinds;
+    unaffected: _unaffected, allow: _allow, testOffer: _offer, proficiency: _proficiency, ...nestedKinds} = kinds;
   const view = (list, namePrefix, fieldPrefix, path, inAura=false) => list.map((row, index) => {
     const name = `${namePrefix}.${index}`;
     const key = `${fieldPrefix}.${index}`;
@@ -112,6 +122,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       kinds: (inAura && !(row.kind in nestedKinds)) ? {...nestedKinds, [row.kind]: kinds[row.kind]} : (inAura ? nestedKinds : kinds),
       isOther: row.kind === "other", isBonus: row.kind === "bonus", isRollMode: row.kind === "rollMode",
       isDamageTypes: ["resistance", "immunity", "vulnerability"].includes(row.kind),
+      isProficiency: row.kind === "proficiency", isTool: row.appliesTo === "tool",
       isConditions: row.kind === "conditionImmunity", isSpeed: row.kind === "speed", isSense: row.kind === "sense", isLanguage: row.kind === "language", isResource: row.kind === "resource",
       isExtraDamage: row.kind === "extraDamage", isForbid: row.kind === "forbid", isAura: row.kind === "aura", isAbilityScore: row.kind === "abilityScore",
       isTrigger: row.kind === "trigger", t: row.kind === "trigger" ? triggerView(row, name, key, at) : null,
@@ -124,11 +135,11 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       isTagged: ["unaffected", "allow"].includes(row.kind), isAllow: row.kind === "allow",
       capChoices: row.kind === "cap" ? CAP_RESOURCES.map(id => ({id, label: `WILDPATH.RULES.Cap.${id}`, on: row.caps[id]})) : [],
       o: ROLL_OUTCOMES[row.outcome] ?? {}, canForce: row.outcome === "damage-types",
-      hasAppliesTo: ["bonus", "rollMode", "extraDamage"].includes(row.kind) || ((row.kind === "rollOutcome") && !row.outcomeReadOnly),
+      hasAppliesTo: ["bonus", "rollMode", "extraDamage", "proficiency"].includes(row.kind) || ((row.kind === "rollOutcome") && !row.outcomeReadOnly),
       appliesToChoices: row.kind === "rollOutcome" ? Object.fromEntries(ruleDomains(row.kind, abilities, row.outcome)
         .map(domain => [domain, domainLabel(domain)])) : (domains[row.kind] ?? {}),
       // An effect's own status (a feature's "raging") is no condition listed.
-      whileChoices: keep(conditions, row.while),
+      whileChoices: keep((TARGET_KINDS.includes(row.kind) || (row.while in TARGET_PREDICATES)) ? conditions : untargeted, row.while),
       errors: {amount: errorText[`${key}.amount`], maximum: errorText[`${key}.maximum`], formula: errorText[`${key}.formula`],
         offerAmount: errorText[`${key}.offerAmount`], offerNatural: errorText[`${key}.offerNatural`],
         outcomeNumber: errorText[`${key}.outcomeNumber`],
@@ -141,6 +152,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
     ctx: {
       list, editable, kinds, nestedKinds,
       modifierTypes: Object.fromEntries(Object.entries(CONFIG.WILDPATH.MODIFIER_TYPES).map(([key, type]) => [key, type.label])),
+      proficiencyLevels: options(PROFICIENCY_ROW_LEVELS, "WILDPATH.RULES.Proficiency."),
       modes: options(["advantage", "disadvantage"], "WILDPATH.RULES.Mode."),
       movementModes: options(MOVEMENT_MODES, "WILDPATH.RULES.Movement."),
       senses: options(SENSES, "WILDPATH.SENSES."),

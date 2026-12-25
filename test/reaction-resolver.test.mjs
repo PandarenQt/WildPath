@@ -899,3 +899,19 @@ test("a reaction set to Always is used without a prompt, also when the reactor b
   assert.deepEqual(declined.state.pendingRequests, []);
   assert.equal(declined.state.results.reactions[0].candidate.reactor.actorId, "beta");
 });
+
+test("event.data.damage on several creatures is all of it, each one's own in its relation", async () => {
+  const target = id => ({id});
+  const system = value => ({resources: {health: {value, max: 50, temp: 0}}});
+  const state = createActionResolutionState({id: "blast", actorSystem: system(50), source: {actorId: "mage", tokenId: "t-mage"},
+    action: {id: "blast", type: "action", name: "Blast", system: {definition: {schemaVersion: 1, id: "action:blast", label: "Blast", costs: {allOf: []},
+      targeting: {type: "multiple", required: true, count: 2}, damage: [{id: "b", expression: {type: "constant", value: 10}, damageType: "fire"}]}}},
+    targets: [target("a"), target("b")], targeting: {candidates: [target("a"), target("b")]},
+    durability: {targetSystems: {a: system(50), b: system(50)}, adjustmentProfiles: {b: {resistances: ["fire"]}}}});
+  const events = [];
+  // Its commit has no Actors here; the window comes before it.
+  const done = await executeStagedActionResolution({state, services: {reactions: {discover: ({event}) => { events.push(event); return null; }}}});
+  const taken = events.find(event => event?.id.endsWith(":damage-taken"));
+  assert.ok(taken, JSON.stringify([done.state?.status, done.state?.errors]).slice(0, 900));
+  assert.deepEqual([taken.data.relations.a.damage, taken.data.relations.b.damage, taken.data.damage], [10, 5, 15]);
+});

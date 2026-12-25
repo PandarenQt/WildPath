@@ -1,11 +1,11 @@
 import { sceneCollision } from "./foundry-v14-walls.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
-import { pushable, pushedTargets } from "../helpers/forced-movement.mjs";
+import { outcomeTargets, pushable, pushedTargets } from "../helpers/forced-movement.mjs";
 import { foundryTokenCreatureSize, gridFieldToFoundryOffset } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { blink, spaceBeside, teleportDestination } from "./foundry-v14-teleport.mjs";
 import { foundryPointInRange } from "./foundry-v14-area-placement.mjs";
 import { deadCreature, liesOnCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
-import { areaBarsLanding } from "./foundry-v14-persistent-areas.mjs";
+import { areaBarsLanding, areaFieldsCenter } from "./foundry-v14-persistent-areas.mjs";
 const key = (offset) => `${offset.i}.${offset.j}`;
 /**
  * How many fields a straight line `dx`, `dy` pixels long crosses: on a square grid its longer axis's, so a diagonal one
@@ -183,7 +183,18 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid }
         }
         const gridDistance = Number(scene.grid.distance) || 5;
         const reduction = state.input?.pushReduction ?? {};
-        const from = source.getCenterPoint();
+        const own = source.getCenterPoint();
+        // The centres of its area's placements, else of the lasting area whose trigger ran it: each creature moves from (or
+        // toward) the one nearest it, and stays when it stands right on it.
+        const centres = (spec.from === "area") ? (options?.areaFootprints?.footprints ?? [options?.parentArea ?? {}])
+            .flatMap(({ fields }) => areaFieldsCenter((fields ?? []), scene) ?? []) : [own];
+        if (!centres.length) {
+            gmNotice("WILDPATH.NOTICE.PushNoArea", {}, undefined, { logger });
+            return [];
+        }
+        const away = (token, point) => Math.hypot(token.getCenterPoint().x - point.x, token.getCenterPoint().y - point.y);
+        const fromOf = (token) => centres.reduce((best, point) => ((away(token, point) < away(token, best)) ? point : best));
+        const saved = new Set(spec.half ? outcomeTargets(state, definition ?? {}, "success").map(target => String(target?.tokenId ?? "")) : []);
         // An aimed push moves only the creature its user aimed, to where they aimed it; none when nothing was aimed. A
         // reaction's landing (`input.pushTo`) came from its chooser's client, so it is checked as the authority checks an
         // Item's; a refused one moves nobody.
@@ -193,7 +204,7 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid }
         if (checked && !checked.ok)
             gmNotice("WILDPATH.NOTICE.PushLanding", { name: scene.tokens.get(String(offered.tokenId))?.name ?? "" }, undefined, { logger });
         const aimed = spec.choose ? (options?.pushTo ?? (checked?.ok ? { tokenId: String(offered.tokenId), ...checked.position } : null)) : null;
-        const distanceOf = (token) => Math.hypot(token.getCenterPoint().x - from.x, token.getCenterPoint().y - from.y);
+        const distanceOf = (token) => away(token, fromOf(token));
         const tokens = pushedTargets(state, definition ?? {}).map(target => scene.tokens.get(String(target?.tokenId ?? "")))
             // An aimed push may move its user itself (a self-targeted Action), and a step out of an area its user too (a caster in
             // its own fissure); any other never moves its source.
@@ -222,11 +233,11 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid }
                 moved.push(token);
                 continue;
             }
-            const fields = Math.floor(Math.max((Number(spec.distance) || 0) - (Number(reduction[token.id]) || 0), 0) / gridDistance);
+            const fields = Math.floor(Math.max(((Number(spec.distance) || 0) / (saved.has(token.id) ? 2 : 1)) - (Number(reduction[token.id]) || 0), 0) / gridDistance);
             if (!fields)
                 continue;
             const blocked = forcedStepBlocker(scene, token, { collides });
-            const destination = aimed ? forcedDestination(token, token.getCenterPoint({ x: aimed.x, y: aimed.y }), fields, { toward: true, blocked, until: { x: aimed.x, y: aimed.y } }) : forcedDestination(token, from, fields, { toward: spec.toward === true, blocked });
+            const destination = aimed ? forcedDestination(token, token.getCenterPoint({ x: aimed.x, y: aimed.y }), fields, { toward: true, blocked, until: { x: aimed.x, y: aimed.y } }) : forcedDestination(token, fromOf(token), fields, { toward: spec.toward === true, blocked });
             if (!destination)
                 continue;
             await token.update({ ...destination }, { wildpath: { movementKind: "forced" } });

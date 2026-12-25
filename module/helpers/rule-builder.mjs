@@ -6,6 +6,7 @@
  * stored list. Rows match stored rules by position; an aura's nested rules are rows of their own.
  */
 import { formatFormula, parseFormula } from "./formula.mjs";
+import { withEventNumbers } from "./value-expressions.mjs";
 import { WILDPATH } from "../config.mjs";
 import { DEFAULT_RULE_ELEMENT_REGISTRY, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition } from "./rule-elements.mjs";
 import { defaultTriggerData, triggerGaps, triggerToRow, writeTrigger } from "./trigger-builder.mjs";
@@ -13,7 +14,7 @@ const TYPE_OF_KIND = { bonus: "Modifier", rollMode: "RollMode", resistance: "Gra
     immunity: "GrantImmunity", vulnerability: "GrantVulnerability", conditionImmunity: "ConditionImmunity", reveal: "Reveal",
     speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
     forbid: "Forbid", light: "GrantLight", cap: "ResourceCap", armorClass: "ArmorClass", rollOutcome: "RollOutcome",
-    unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer" };
+    proficiency: "Proficiency", unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer" };
 const KIND_OF_TYPE = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
 /** The kinds a row can be; an aura's own rules can be any but another aura, a trigger or a change to a roll. */
 export const RULE_KINDS = Object.freeze(Object.keys(TYPE_OF_KIND));
@@ -37,11 +38,12 @@ export const ROLL_OUTCOMES = Object.freeze({
     "damage-types": { on: DAMAGE_DOMAINS, types: true },
     "ignore-resistance": { on: DAMAGE_DOMAINS, types: true },
     maximum: { on: [...DAMAGE_DOMAINS, "healing.received", "healing.hitDie"] },
+    double: { on: [...DAMAGE_DOMAINS, "healing.hitDie"] },
     "automatic-success": { on: "saves" },
     "automatic-failure": { on: "saves" },
     evasion: { on: "saves" },
     "none-on-success": { on: "saves" },
-    "critical-on-hit": { on: ["attacked"] },
+    "critical-on-hit": { on: ["attacked", ...ATTACK_DOMAINS] },
     "no-advantage": { on: ["attacked"] }
 });
 /** What a row of `kind` can apply to, as the engine's statistic domains; a `rollOutcome` row's follow its `outcome`. */
@@ -54,6 +56,10 @@ export function ruleDomains(kind, abilities = [], outcome = "") {
         return on === "saves" ? saves : [...ATTACK_DOMAINS, ...saves, "check.proficient",
             ...ruleDomains("rollMode", abilities).filter(domain => domain.split(".")[0] === "check")];
     }
+    // `tool`: a tool typed by name beside it (`tool.<name>`).
+    if (kind === "proficiency")
+        return [...Object.keys(WILDPATH.SKILLS ?? {}).map(skill => `check.${skill}`),
+            "save", ...abilities.map(ability => `save.${ability}`), "tool"];
     // Skills are CONFIG.WILDPATH's (the same object), so a skill a world adds is offered too.
     const skills = Object.keys(WILDPATH.SKILLS ?? {});
     const d20 = ["attack", "attack.melee", "attack.ranged", "attack.weapon", "attack.spell", "save", ...abilities.map(ability => `save.${ability}`),
@@ -84,6 +90,21 @@ function offerFields(data) {
         offerReaction: Boolean(data.reaction), offerRange: number(data.range) ?? "", offerSide: data.side ?? "", offerAnyResult: data.anyResult === true
     };
 }
+/** How far a `Proficiency` row makes its creature proficient. */
+export const PROFICIENCY_ROW_LEVELS = Object.freeze(["proficient", "half", "expertise"]);
+/** The creature types, as `system.details.type` has them. */
+export const CREATURE_TYPE_IDS = Object.freeze(["aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend", "giant",
+    "humanoid", "monstrosity", "ooze", "plant", "undead"]);
+/**
+ * Conditions on an attack's or a damage roll's target, by key (`@target:undead`; "object" beside the creature types), and
+ * on the enemies near its creature: only the kinds whose predicates see them offer these (TARGET_KINDS).
+ */
+export const TARGET_PREDICATES = Object.freeze({
+    "@targetFlying": { equals: { path: "attack.targetFlying", value: true } },
+    "@enemiesNear": { atLeast: { path: "enemiesWithin.5", value: 2 } },
+    ...Object.fromEntries(["object", ...CREATURE_TYPE_IDS].map(type => [`@target:${type}`, { equals: { path: "attack.targetType", value: type } }]))
+});
+export const TARGET_KINDS = Object.freeze(["rollMode", "extraDamage", "rollOutcome"]);
 /** Conditions a row's "while" offers besides a condition on its creature, by key ("@magical": against magic). */
 export const WHILE_PREDICATES = Object.freeze({
     "@magical": { tagsAny: ["magical"] },
@@ -92,7 +113,8 @@ export const WHILE_PREDICATES = Object.freeze({
     "@allyNearTarget": { equals: { path: "attack.allyNearTarget", value: true } },
     "@inSunlight": { equals: { path: "inSunlight", value: true } },
     "@inBrightLight": { equals: { path: "inBrightLight", value: true } },
-    "@unarmored": { wearing: { armor: false } }
+    "@unarmored": { wearing: { armor: false } },
+    ...TARGET_PREDICATES
 });
 const whileOf = (predicate) => (predicate ? (Object.entries(WHILE_PREDICATES)
     .find(([, known]) => JSON.stringify(known) === JSON.stringify(predicate))?.[0] ?? null) : null);
@@ -154,7 +176,8 @@ function ruleToRow(rule, abilities) {
     const kind = ((normalized.type === "Trigger") && !trigger) ? "other" : KIND_OF_TYPE[normalized.type] ?? "other";
     const domains = [].concat(data.domains ?? data.domain ?? data.selector ?? []);
     const outcome = ((data.outcome === "critical-range") && (data.threshold == null)) ? "critical-widen" : String(data.outcome ?? "");
-    const known = (domains.length === 1) && ruleDomains(kind, abilities, outcome).includes(domains[0]);
+    const tool = ((kind === "proficiency") && (domains.length === 1) && domains[0].startsWith("tool.")) ? domains[0].slice("tool.".length) : null;
+    const known = (tool !== null) || ((domains.length === 1) && ruleDomains(kind, abilities, outcome).includes(domains[0]));
     const tags = ["unaffected", "allow"].includes(kind) ? tagFields(data.actions) : null;
     const capped = [].concat(data.resources ?? data.resource ?? []);
     const predicate = rule.predicate ?? null;
@@ -168,13 +191,15 @@ function ruleToRow(rule, abilities) {
     return {
         kind,
         type: normalized.type ?? String(rule.type ?? ""),
-        appliesTo: known ? domains[0] : "",
+        appliesTo: (tool !== null) ? "tool" : known ? domains[0] : "",
         appliesToText: known ? "" : domains.join(", "),
         amount: amount ?? "",
         amountReadOnly: amount === null,
         modifierType: data.modifierType ?? "untyped",
         mode: data.mode ?? (kind === "speed" ? "walk" : "advantage"),
         damageTypes: listText(data.damageTypes ?? data.types ?? data.damageType),
+        from: listText(data.from),
+        level: data.level ?? "proficient", tool: tool ?? "",
         conditions: listText(data.conditions),
         distance: number(data.distance ?? data.value),
         hover: data.hover === true,
@@ -238,9 +263,10 @@ export function rulesToRows(ruleElements, { abilities = [] } = {}) {
 const ROW_DATA = {
     bonus: ["domains", "domain", "selector", "value", "valueExpression", "expression", "modifierType", "type"],
     rollMode: ["domains", "domain", "selector", "mode"],
-    resistance: ["damageTypes", "types", "damageType"],
-    immunity: ["damageTypes", "types", "damageType"],
-    vulnerability: ["damageTypes", "types", "damageType"],
+    resistance: ["damageTypes", "types", "damageType", "from"],
+    immunity: ["damageTypes", "types", "damageType", "from"],
+    vulnerability: ["damageTypes", "types", "damageType", "from"],
+    proficiency: ["domains", "domain", "level"],
     conditionImmunity: ["conditions"],
     reveal: ["details"],
     speed: ["mode", "movementMode", "distance", "value", "hover"],
@@ -326,6 +352,7 @@ export function defaultRule(kind, id) {
         case "resistance": return rule({ damageTypes: ["fire"] });
         case "immunity": return rule({ damageTypes: ["poison"] });
         case "vulnerability": return rule({ damageTypes: ["bludgeoning"] });
+        case "proficiency": return rule({ domains: ["check.stealth"], level: "proficient" });
         case "conditionImmunity": return rule({ conditions: ["charmed"] });
         case "reveal": return rule({ details: ["defenses"] });
         case "speed": return rule({ mode: "fly", distance: 30 });
@@ -448,6 +475,15 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
                 set("damageType", undefined);
                 set("damageTypes", listOf(row.damageTypes));
             }
+            if (changed("from"))
+                set("from", listOf(row.from).length ? listOf(row.from) : undefined);
+            break;
+        case "proficiency":
+            if (changed("tool") || (changed("appliesTo") && (row.appliesTo === "tool"))) {
+                set("domains", [`tool.${String(row.tool ?? model.tool).trim().toLowerCase() || "tool"}`]);
+            }
+            if (changed("level"))
+                set("level", PROFICIENCY_ROW_LEVELS.includes(row.level) ? row.level : "proficient");
             break;
         case "language":
             if (changed("language"))
@@ -796,7 +832,9 @@ export function removeRule(rules, index, path = []) {
 }
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
-    "Reveal", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer"]);
+    "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer"]);
+/** The events that tell the damage (`event.data.damage`). */
+const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "creature.dropped"]);
 /**
  * What is wrong with a list of RuleElements, one message per rule: its shape, an unknown type, or what the rule's
  * own handler refuses (a Modifier without domains), tried without its predicate.
@@ -818,6 +856,12 @@ export function ruleIssues(ruleElements) {
                 && ((number(amountText(maximum ?? max ?? 0)) ?? 0) > 0)) {
                 return [{ index, text: "Regaining Hit Points and Temporary Hit Points can only be limited to 0 (none at all)." }];
             }
+        }
+        if (type === "Trigger") {
+            // Its Action's own "damage" (not one a rule it gives answers): an event telling none would leave the Action unresolved.
+            const { action, event, eventType } = validation.ruleElement.data;
+            return (action && !DAMAGE_EVENTS.has(event ?? eventType) && (withEventNumbers(action, { data: { damage: 0 } }) !== action))
+                ? [{ index, text: "\"damage\" is known only when damage is dealt or taken, or a creature drops to 0 Hit Points." }] : [];
         }
         if (!CONTEXT_FREE.has(type))
             return [];

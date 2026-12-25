@@ -8,7 +8,10 @@
  *   unary  := "-" NUMBER | factor
  *   factor := NUMBER | [INT] "d" INT ["r" ["<="] INT] | "(" expr ")" | prof | level | level(class) | mod(ability) | spellmod
  *           | score(ability) | resource(id) | resourcemax(id) | floor(expr) | ceil(expr) | min(expr, ...) | max(expr, ...)
- *           | table(expr, NUMBER ":" expr, ..., ["else" ":" expr]) | variable
+ *           | table(expr, NUMBER ":" expr, ..., ["else" ":" expr]) | damage | variable
+ *
+ * "damage" is the damage of the event a Trigger answers (`event.data.damage`, written in by withEventNumbers): "damage / 2" is half
+ * the damage dealt. An Action no such event runs has none, and fails to resolve with it.
  */
 
 export type Expression = Record<string, unknown>;
@@ -17,6 +20,8 @@ export type FormulaResult = {ok: true; expression: Expression} | FormulaError;
 
 interface Token {kind: "number" | "dice" | "word" | "op" | "open" | "close" | "comma" | "colon"; text: string; at: number; value?: number;
   number?: number; faces?: number; reroll?: number}
+
+const EVENT_DAMAGE = "event.data.damage";
 
 class FormulaFailure extends Error {
   constructor(readonly key: string, readonly data: Record<string, string>, readonly at: number) { super(key); }
@@ -154,6 +159,7 @@ export function parseFormula(text: string, {dice=true, abilities=null, variables
         default:
           // A named value the caller supplies (a converter's class scale table, for one).
           if ( Object.hasOwn(variables, token.text) ) return structuredClone(variables[token.text]!);
+          if ( token.text === "damage" ) return {type: "context", path: EVENT_DAMAGE};
           throw new FormulaFailure("UnknownWord", {word: token.text}, token.at);
       }
     };
@@ -230,6 +236,7 @@ function format(expression: unknown, parent: number): string {
     case "proficiency-bonus": return "prof";
     case "spellcasting-modifier": if ( e.class || e.ability ) throw new Error("not a formula"); return "spellmod";
     case "character-level": return "level";
+    case "context": if ( e.path !== EVENT_DAMAGE ) throw new Error("not a formula"); return "damage";
     case "class-level": return `level(${e.class})`;
     case "ability-modifier": return `mod(${e.ability})`;
     case "ability-score": return `score(${e.ability})`;

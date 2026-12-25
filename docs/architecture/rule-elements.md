@@ -27,6 +27,7 @@ The default registry currently supports these contribution types:
 - `GrantImmunity`, `GrantVulnerability`
 - `DamageReduction`, `DamageAbsorption` (damage wards: the `DamageReduction and DamageAbsorption` section)
 - `ConditionImmunity`
+- `Proficiency` (its section)
 - `Reveal`
 - `GrantMovement`
 - `RollMode`, `ResourceCap`, `RollOutcome`
@@ -883,6 +884,22 @@ is a `turn.started` trigger whose inline Action heals its creature. Its predicat
 
 A Regeneration that names none of these (the Tarrasque's kind) heals every turn.
 
+**The damage just dealt (2026-12-25).** `event.data.damage` is a number on three events, for a `predicate` or
+`triggerPredicate` ("a hit that deals 10 or more damage": `{atLeast: {path: "event.data.damage", value: 10}}`) and for the
+amounts of the Action it runs:
+- `damage.applied`: in the `interrupt` phase what was dealt after defenses, in the `before` phase what was rolled. On an
+  Action with several targets it is the total; `event.data.relations.<token id>.damage` is each creature's own (`{self}`
+  stands for the reactor's Token), and the Action a creature hit runs reads its own (its dealer's still reads the total).
+  A Trigger on `damage.applied` never answers damage its own Action deals, nor damage that Action brings back, so "when you
+  deal damage, 1 Fire damage" deals it once and two creatures' thorns answer each other once.
+- `damage.taken`: what the creature took, after defenses.
+- `creature.dropped`: all the damage the Action dealt the creature, more than it had left included.
+
+A formula in what a Trigger does writes it `damage` (`floor(damage / 2)`), stored as `{type: "context", path:
+"event.data.damage"}`. The number is filled in when the Trigger fires (`withEventNumbers`), as is any other finite number
+at the top of `event.data`. On any other event the sheet refuses it (`ruleIssues`). A Trigger nested in
+that Action (on an effect it gives) keeps its own for its own event.
+
 **Damage in one turn (2026-12-06, gap cluster `p-damage-threshold`).** The dying adapter's `damage.taken` event (sent
 only to a creature with a `damage.taken` Trigger or a save its damage repeats) carries, beside `damageTaken.<type>`,
 `damageThisTurn` (all it took this combat turn, this hit included: the hit's damage by type, after its adjustments) and
@@ -1127,6 +1144,16 @@ Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft
   {path: "source.bearerTokenId", valuesPath: "attack.attackerAllies"}}` on `attacked`, in an aura on enemies, grants
   only the bearer's allies' attacks: Rage of the Wilds' Wolf (Q62), never the barbarian's own (Q120 (a)'s default).
   `oneOf` takes `valuesPath`, a list elsewhere in the context, in place of `values`.
+- `attack.targetType` and `attack.targetFlying` (2026-12-25): the target's creature type, and whether it is above its
+  Level's floor. shortcut: raised ground drawn without a Level counts as the air. `RollMode`, `RollOutcome` and
+  `ExtraDamage` rules on `attack.*` and `damage.*` see both; a `Modifier` sees neither, and with no attack roll only `double` does.
+- `enemiesWithin.<feet>` (2026-12-25, for 5 to 60 in steps of 5; not only on attacks): how many living enemies of the
+  creature, by disposition, on its plane and not GM-hidden, stand that near. `{atLeast: {path: "enemiesWithin.10", value:
+  2}}` is "two or more enemies within 10 feet". An Action's `requires`, a Trigger's `predicate` and the creature's attack
+  and damage rules see it; its other rules (Speed, Armor Class) do not, as no event refreshes them when a Token moves.
+- What a creature's armor is made of is not recorded on any Item, so no predicate can ask for metal armor.
+- How far a save fell short is not a predicate fact: an effect row's `saveOutcomePolicy: {failedBy: N}` applies it only to
+  a save failed by N or more. An attack's margin is `event.data.attackResults.0.margin` on `attack.hit` and `attack.miss`.
 - on a save, the Action's `tags`, where every spell is also `magical`. Magic Resistance is `{tagsAny: ["magical"]}` on
   `save`: it covers spells and any Action tagged `magical` (the converter tags a magic item's Actions).
 - on a save, `against:<condition>` (2026-10-31): each condition a failure gives, and each one a repeated save ends
@@ -1233,6 +1260,14 @@ Modifiers").
   target context carries the `automatic-failure` override.
 - `critical-on-hit` on attacks against it (`attacked`): a hit becomes a critical hit. Its predicate sees
   `attack.adjacent`, measured per target.
+  - On its attacker's own `attack.*` domains (2026-12-25), the attacker's hits are critical, judged against each target:
+    `{domains: ["attack.weapon"], outcome: "critical-on-hit"}` with `predicate: {equals: {path: "attack.targetType",
+    value: "undead"}}`.
+- `double` on `damage.*` (2026-12-25), the damage its creature's Actions deal counts twice, judged against each target by
+  the same facts (`damageMultiplier`, combat-statistics.mjs). It is doubled before the target's own Immunity, reductions
+  and Resistance, and several do not add up (never ×4). Objects with a stat block have the type `object`.
+  shortcut: only the creature's own Items and effects are asked, not a rule an aura lends it.
+  `double` on `healing.hitDie` (its Hit Point Dice) is older and unchanged.
 - `evasion` on its saves (2026-10-14, G5): damage a success halves becomes none on a success and half on a failure.
   The runtime passes it per target (`save.evasionByTarget`), and the damage step reads it from the save result.
   Evasion is `{domains: ["save.agility"], outcome: "evasion"}`, unless the creature is Incapacitated.
@@ -2434,6 +2469,32 @@ Two damage wards on a creature's active features, gear and enabled effects, read
 - Not built yet: a ward taking another creature's damage as a Reaction (Projected Ward: the pool is its owner's, the
   damage another's), dice of a ward spent by choice against a hit (Bastion of Law), and Arcane Ward's own conversion
   (book documents; its pool, absorption and refill on an Abjuration cast compose from these parts).
+
+**Only from some causes (2026-12-25).** `GrantResistance`, `GrantImmunity`, `GrantVulnerability` and `DamageReduction` take
+`from`: a list of causes, any one of which makes the rule hold, with or without `damageTypes`:
+
+```js
+{schemaVersion: 1, id: "shell", type: "GrantResistance", data: {damageTypes: ["fire"], from: ["spell", "area"]}}
+```
+
+The causes are the Action's tags and `spell` and `magical` (a spell is both), `attack`, its type (`melee`, `ranged`) and
+statistic (`weapon`, `spell`), `save`, `area` (a lasting area's triggers too), and `fall` for a fall's damage (`damageCauses`, action-definitions.mjs). Damage
+with no known cause meets no `from`. The older `tags` (a damage part's tags) stays, and both must hold when both are there.
+
+## Proficiency (2026-12-25)
+
+```js
+{schemaVersion: 1, id: "deft", type: "Proficiency", data: {domains: ["check.stealth"], level: "expertise"}}
+```
+
+- `domains`: `check.<skill>`, `save.<ability>`, `save` (every save) or `tool.<name>`. Anything else is refused.
+- `level`: `proficient` (the default), `half` (rounded down) or `expertise` (twice).
+
+It is a level, not a bonus: the highest of the creature's own training and its rules' counts, once (`skillProficiency`,
+`saveProficiency` in combat-statistics.mjs), so an item never adds to a proficiency its bearer already has. A `Modifier` of
+`prof` would. `proficient` and above also make `check.proficient` rules apply; any level turns off `check.unproficient`.
+No roll in the engine uses a tool, so a `tool.<name>` only shows among the creature's tools on its sheet. An aura grants
+none.
 
 ## TestOffer (2026-12-24)
 

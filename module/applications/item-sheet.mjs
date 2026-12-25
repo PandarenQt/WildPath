@@ -7,7 +7,7 @@ import {summarizeActionDefinition} from "../helpers/action-definition-summary.mj
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow} from "../helpers/action-builder.mjs";
 import {WEAPONS} from "../helpers/level-up.mjs";
-import {addRule, removeRule, rowsToRules} from "../helpers/rule-builder.mjs";
+import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules} from "../helpers/rule-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
 import {previewAction} from "../helpers/action-preview.mjs";
@@ -23,10 +23,6 @@ const DAMAGE_TYPES = ["acid", "bludgeoning", "cold", "fire", "force", "lightning
 
 /** The kinds of ammunition a weapon fires (foundry-v14-ammunition.mjs), offered as suggestions. */
 const AMMUNITION_KINDS = ["arrow", "crossbowBolt", "slingBullet", "blowgunNeedle", "firearmBullet"];
-
-/** The creature types, as `system.details.type` has them. */
-const CREATURE_TYPE_IDS = ["aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend", "giant", "humanoid",
-  "monstrosity", "ooze", "plant", "undead"];
 
 const choices = (values, prefix) => Object.fromEntries(values.map(value => [value, `${prefix}${value || "NotSet"}`]));
 

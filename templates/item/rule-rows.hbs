@@ -26,7 +26,16 @@
       {{/if}}
       {{#if row.isDamageTypes}}
         <input type="text" name="{{row.name}}.damageTypes" value="{{row.damageTypes}}" placeholder="fire, cold"
-               aria-label="{{localize "WILDPATH.RULES.DamageTypes"}}">
+               aria-label="{{localize "WILDPATH.RULES.DamageTypes"}}" data-tooltip="{{localize "WILDPATH.RULES.DamageTypesHint"}}">
+        <label>{{localize "WILDPATH.RULES.From"}}
+          <input type="text" name="{{row.name}}.from" value="{{row.from}}" placeholder="{{localize "WILDPATH.RULES.FromAny"}}"
+                 data-tooltip="{{localize "WILDPATH.RULES.FromHint"}}"></label>
+      {{/if}}
+      {{#if row.isProficiency}}
+        {{#if row.isTool}}<input type="text" name="{{row.name}}.tool" value="{{row.tool}}" aria-label="{{localize "WILDPATH.RULES.ToolName"}}"
+               data-tooltip="{{localize "WILDPATH.RULES.ToolHint"}}">{{/if}}
+        <select name="{{row.name}}.level" aria-label="{{localize "WILDPATH.RULES.ProficiencyLabel"}}">
+          {{selectOptions ../ctx.proficiencyLevels selected=row.level localize=true}}</select>
       {{/if}}
       {{#if row.isConditions}}
         <input type="text" name="{{row.name}}.conditions" value="{{row.conditions}}" placeholder="charmed, frightened"
@@ -212,6 +221,8 @@
           {{selectOptions ../ctx.attackKinds selected=row.attack localize=true}}</select>{{/if}}
         {{#if row.t.takesTypes}}<label>{{localize "WILDPATH.RULES.DamageTypes"}}
           <input type="text" name="{{row.name}}.damageTypes" value="{{row.damageTypes}}" placeholder="{{localize "WILDPATH.RULES.Trigger.AnyType"}}"></label>{{/if}}
+        {{#if row.t.takesDamage}}<label>{{localize "WILDPATH.RULES.Trigger.DamageAtLeast"}}
+          <input type="number" name="{{row.name}}.damageAtLeast" value="{{row.damageAtLeast}}" min="1" step="1" placeholder="1"></label>{{/if}}
         {{#if row.t.isPool}}<input type="text" name="{{row.name}}.pool" value="{{row.pool}}" placeholder="spirit-points"
                aria-label="{{localize "WILDPATH.RULES.ResourceId"}}">{{/if}}
         {{#if row.t.isInterval}}<input type="number" name="{{row.name}}.every" value="{{row.every}}" min="1" step="1" aria-label="{{localize "WILDPATH.RULES.Trigger.EveryLabel"}}">

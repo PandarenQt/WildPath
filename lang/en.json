@@ -963,6 +963,18 @@
       "ModifierType": "Bonus type",
       "ModeLabel": "Advantage or disadvantage",
       "DamageTypes": "Damage types",
+      "DamageTypesHint": "Leave it empty for every type.",
+      "From": "Only from",
+      "FromAny": "any cause",
+      "FromHint": "Comma-separated causes: spell, magical, attack, weapon, melee, ranged, save, area, fall, or a tag of the Action.",
+      "ProficiencyLabel": "How proficient",
+      "Proficiency": {
+        "proficient": "proficient",
+        "half": "half proficient",
+        "expertise": "with Expertise"
+      },
+      "ToolName": "Name of the tool",
+      "ToolHint": "Shown among its tools. No roll uses a tool on its own.",
       "Conditions": "Conditions",
       "MovementLabel": "Movement",
       "SenseLabel": "Sense",
@@ -1007,6 +1019,7 @@
         "damage-types": "Weapon or spell damage can be",
         "ignore-resistance": "Damage ignores Resistance",
         "maximum": "Dice are at their highest",
+        "double": "Counts twice",
         "automatic-success": "Succeeds automatically",
         "automatic-failure": "Fails automatically",
         "evasion": "Half damage becomes none, or half on a failure",
@@ -1079,6 +1092,7 @@
         "resistance": "Resistance",
         "immunity": "Immunity",
         "vulnerability": "Vulnerability",
+        "proficiency": "Proficiency in a skill, save or tool",
         "conditionImmunity": "Immunity to conditions",
         "reveal": "Reveals its AC and saves to whoever applied it",
         "speed": "A Speed",
@@ -1104,6 +1118,7 @@
           "hit": "you hit with an attack",
           "critical": "you score a Critical Hit",
           "struck": "an attack hits you",
+          "dealt": "you deal damage",
           "damagedBy": "another creature damages you",
           "damaged": "you take damage",
           "turnStart": "your turn starts",
@@ -1127,6 +1142,7 @@
           "spell": "a spell attack"
         },
         "AnyType": "any",
+        "DamageAtLeast": "Damage of at least",
         "EveryLabel": "How often",
         "If": "If",
         "AskFirst": "Ask first",
@@ -1182,6 +1198,10 @@
         "inSunlight": "in sunlight",
         "inBrightLight": "in Bright Light",
         "unarmored": "wearing no armor",
+        "targetFlying": "the target is in the air",
+        "enemiesNear": "two or more enemies are within 5 feet",
+        "target": "the target is: {type}",
+        "object": "Object",
         "Custom": "Has a condition set on the Advanced tab."
       },
       "Domain": {
@@ -1208,7 +1228,8 @@
         "checkProficient": "Checks you are proficient in",
         "saveDeath": "Death saving throws",
         "healingReceived": "Healing it receives",
-        "healingHitDie": "Hit Point Dice it spends"
+        "healingHitDie": "Hit Point Dice it spends",
+        "tool": "A tool"
       },
       "Issue": "Rule {n}: {text}",
       "Refused": "{name} was not changed. {problems}",
@@ -1266,6 +1287,7 @@
         "configuration_upcast": "how it grows with a higher slot",
         "configuration_scaleTargets": "more targets with a higher slot",
         "configuration_scaleHealing": "more healing with a higher slot",
+        "configuration_scalePush": "a longer push with a higher slot",
         "transform": "transformation",
         "summon": "summon",
         "push": "push",
@@ -1299,7 +1321,7 @@
         "Unexpected": "Unexpected \"{token}\".",
         "Unbalanced": "Unbalanced parentheses.",
         "DiceNotAllowed": "No dice here ({token}).",
-        "UnknownWord": "Unknown word \"{word}\". Use prof, level, level(class), mod(ability), score(ability), spellmod, resource(id), floor(), ceil() or table(level, 1: 1, 5: 2).",
+        "UnknownWord": "Unknown word \"{word}\". Use prof, level, level(class), mod(ability), score(ability), spellmod, resource(id), floor(), ceil() or table(level, 1: 1, 5: 2). In what a \"when\" rule does, damage is the damage just dealt.",
         "UnknownAbility": "Unknown ability \"{ability}\". Use one of: {abilities}.",
         "DiceOnly": "Only dice here, such as 1d6.",
         "D20Range": "Enter a whole number from 1 to 20, or leave it blank.",
@@ -1372,7 +1394,10 @@
         "Toward": "Pulls toward the user instead",
         "MaxSize": "Up to size",
         "AnySize": "Any size",
-        "OnSuccess": "On a successful save instead"
+        "OnSuccess": "On a successful save instead",
+        "Half": "Half as far on a successful save",
+        "FromArea": "From the center of the area",
+        "FromAreaHint": "Away from or toward the middle of the area, for an area or what a lasting area does. Otherwise from the user."
       },
       "Reroll": {
         "Legend": "Does it roll damage dice again?",
@@ -1609,7 +1634,8 @@
         "upcast": "Each level or charge above adds damage",
         "healing": "Each level or charge above adds healing",
         "targets": "Targets added by each above",
-        "area": "Feet of area added by each above"
+        "area": "Feet of area added by each above",
+        "push": "Feet of push or pull added by each above"
       },
       "Charges": {
         "Legend": "Does the user choose how much to spend?",
@@ -1697,6 +1723,7 @@
       "SkillProficiency": {
         "Label": "Proficiency",
         "None": "—",
+        "Half": "Half proficient",
         "Proficient": "Proficient",
         "Expertise": "Expertise"
       },
@@ -1987,6 +2014,7 @@
       "ReleaseFailed": "WildPath: {name} could not release {action} (the stored spell is gone, it covers an area, or the creature holding it is not on this scene). Cast it by hand.",
       "SummonNone": "{name} summons no creature at this level.",
       "PushNoToken": "WildPath: a push needs its source's Token on a Scene.",
+      "PushNoArea": "WildPath: a push from an area's center needs an area, so nobody moved.",
       "FallNoToken": "WildPath: a fall needs its source's Token on a Scene, so nobody fell.",
       "GmPromptNoToken": "WildPath: a GM decision card needs its source's Token on a Scene, so none was posted.",
       "AuthorityNoTargets": "WildPath: {name} reached none of its creatures (gone, behind Total Cover, on another plane or Unaffected), so it did not run.",

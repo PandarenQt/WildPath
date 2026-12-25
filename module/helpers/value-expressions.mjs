@@ -134,6 +134,7 @@ export function selectTableRows(expression, context={}) {
  * when nothing is written in. For numbers known only where the expression runs: a lasting area's age (the areas adapter),
  * a summoned spirit's level and its summoner's modifier (withSummonNumbers), a summon's cast level.
  * A lasting area nested inside (`opens`, an area's or a section's `leaves`) has its own age: its triggers keep `area.*`.
+ * A Trigger nested inside (an effect's) and a lasting area's triggers answer their own event: they keep `event.*`.
  */
 export function fillContextPaths(expression, numbers, parent=null) {
   if ( !expression || (typeof expression !== "object") ) return expression;
@@ -145,10 +146,11 @@ export function fillContextPaths(expression, numbers, parent=null) {
     return {type: "constant", value: numbers[expression.path]};
   }
   let changed = false;
+  const without = (...roots) => Object.fromEntries(Object.entries(numbers).filter(([path]) => !roots.some(root => path.startsWith(root))));
+  if ( expression.type === "Trigger" ) numbers = without("event.");
   const next = Object.fromEntries(Object.entries(expression).map(([name, value]) => {
     const nested = (name === "triggers") && ["persistence", "leaves"].includes(parent);
-    const filled = fillContextPaths(value, nested
-      ? Object.fromEntries(Object.entries(numbers).filter(([path]) => !path.startsWith("area."))) : numbers, name);
+    const filled = fillContextPaths(value, nested ? without("area.", "event.") : numbers, name);
     changed ||= (filled !== value);
     return [name, filled];
   }));
@@ -158,6 +160,19 @@ export function fillContextPaths(expression, numbers, parent=null) {
     if ( count.ok ) next.number = Math.max(0, Math.trunc(count.value));
   }
   return next;
+}
+
+/**
+ * What a Trigger runs (a whole ActionDefinition) with the numbers of the event it answers written in: each finite number at
+ * the top of `event.data` as `event.data.<name>` (`damage`: half the damage dealt). When the creature answering
+ * (`tokenId`) is one the event is about, `event.data.damage` is what that creature takes (`relations.<Token id>.damage`),
+ * not every target's together; its dealer, caught in its own blast, still reads all it dealt.
+ */
+export function withEventNumbers(definition, event, tokenId=null) {
+  const data = event?.data ?? {};
+  const own = (event?.source?.tokenId === tokenId) ? null : data.relations?.[tokenId]?.damage;
+  return fillContextPaths(definition, Object.fromEntries(Object.entries({...data, ...(Number.isFinite(own) ? {damage: own} : {})})
+    .filter(([, value]) => Number.isFinite(value)).map(([name, value]) => [`event.data.${name}`, value])));
 }
 
 export function evaluateValueExpressionNumber(expression, context={}, fallback=0) {

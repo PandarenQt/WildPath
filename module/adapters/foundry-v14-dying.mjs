@@ -12,6 +12,9 @@ export const DEATH_SAVE_DC = 10;
 const RESET = Object.freeze({ successes: 0, failures: 0 });
 const STABLE = Object.freeze({ successes: 3, failures: 0 });
 const DAMAGE = new Set(["damage", "durabilityDamage"]);
+/** The damage a plan dealt its creature after its defenses, every type together, more than its Hit Points included. */
+const damageOf = (entry) => Object.values(entry.plan
+    ?.metadata?.damageResult?.byDamageType ?? {}).reduce((sum, amount) => sum + Math.max(Number(amount) || 0, 0), 0);
 // The untyped lookup helpers; these are the only places their shapes are asserted.
 const lookupActor = resolveTargetLookupValue;
 const refsOf = targetLookupRefs;
@@ -263,6 +266,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * What a creature took, by type, for its own `damage.taken` automation triggers (a Flesh Golem's Aversion to Fire):
      * `event.data.damageTaken.<type>` is true for each type it took more than 0 of. Only a creature that has such a trigger
      * (on an Item or an effect), or an effect whose save its damage repeats, is dispatched for, so every other hit costs nothing.
+     * `event.data.damage` is what this hit dealt it, every type together (damageOf).
      * `event.data.damageThisTurn` is all it took this combat turn, this hit included, and `damageBeforeThisTurn` what it took
      * before this hit, so a Trigger can answer the hit that brings a turn's damage to a threshold (Jagged Sliver of Tarrasque
      * Tooth: "If you take 20 or more damage in one turn": `atLeast` the one and not the other). Outside combat each hit is
@@ -285,14 +289,14 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const types = Object.entries(taken).filter(([, amount]) => Number(amount) > 0).map(([type]) => type);
         if (!types.length)
             return;
-        const amount = types.reduce((sum, type) => sum + Number(taken[type]), 0);
+        const amount = damageOf(entry);
         const turn = combatTurnKey(game);
         const recorded = turnDamage.get(actor.uuid);
         const before = (turn && (recorded?.turn === turn)) ? recorded.amount : 0;
         if (turn)
             turnDamage.set(actor.uuid, { turn, amount: before + amount });
         await raise("damage.taken", actor, { damageTaken: Object.fromEntries(types.map(type => [type, true])),
-            damageThisTurn: before + amount, damageBeforeThisTurn: before }, "Wild Path | A damage trigger failed");
+            damage: amount, damageThisTurn: before + amount, damageBeforeThisTurn: before }, "Wild Path | A damage trigger failed");
     }
     /**
      * The health changes `plans` committed on `actor` (a condition's damage at turn start). With `rescue`, damage outside
@@ -488,13 +492,21 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      */
     async function droppedBy({ options, state }) {
         const dropped = new Map();
+        const dealt = new Map();
         if (!isActiveGM())
             return [];
         for (const entry of state?.mutationPlans ?? []) {
             const change = (entry.plan ?? entry);
-            if (!DAMAGE.has(String(entry.type)) || !((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0))
+            if (!DAMAGE.has(String(entry.type)) || (entry.plan?.ok === false))
                 continue;
             const target = mutationTargetIdentity((entry.target ?? entry.plan?.target ?? {}));
+            // What the whole Action dealt it, more than its Hit Points included: its other hits count, not only the one that dropped it.
+            const key = String(target.tokenId ?? target.actorRef ?? "");
+            const data = dealt.get(key) ?? { damage: 0 };
+            data.damage += damageOf(entry);
+            dealt.set(key, data);
+            if (!((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0))
+                continue;
             // A reaction's own damage comes without the Actors it was planned on.
             const actor = (lookupActor(options?.targetActors, target, entry, { selectValue: value => value?.actor ?? value })
                 ?? (target.actorRef ? await fromUuid(String(target.actorRef)) : null));
@@ -505,8 +517,9 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                 continue;
             const token = creatureToken(actor, game);
             dropped.set(actor.uuid, { actorRef: actor.uuid, actorId: actor.id, tokenId: target.tokenId ?? token?.id ?? null,
-                data: { killed: isDead(actor), targetType: details?.type || null, size: token ? foundryTokenCreatureSize(token) : null,
-                    challenge: details?.threat ?? null } });
+                // The same object its later hits add to.
+                data: Object.assign(data, { killed: isDead(actor), targetType: details?.type || null, size: token ? foundryTokenCreatureSize(token) : null,
+                    challenge: details?.threat ?? null }) });
         }
         return [...dropped.values()];
     }

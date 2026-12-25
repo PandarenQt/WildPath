@@ -219,3 +219,23 @@ test("a part whose type its attacker picks takes the option dealing this creatur
   assert.deepEqual(picked({vulnerabilities: ["lightning"]}), ["lightning", 20, 28, false]);
   assert.deepEqual(picked({resistances: ["acid", "cold", "fire", "lightning"]}), ["acid", 5, 13, false], "all halved: the first");
 });
+
+test("a Resistance only from some causes (`from`) halves damage dealt that way; any other cause, or none known, is dealt whole", async () => {
+  const {damageCauses} = await import("../module/helpers/action-definitions.mjs");
+  const rule = {id: "r", type: "GrantResistance", data: {damageTypes: ["fire"], from: ["spell", "fall"]}};
+  const profile = damageProfileFromRuleElements([{ruleElements: [rule]}]);
+  const taken = causes => adjustDamageResult({ok: true, target: {id: "t"}, components: [{id: "f", amount: 9, damageType: "fire"},
+    {id: "c", amount: 6, damageType: "cold"}], total: 15, ...(causes ? {context: {causes}} : {})}, profile).damageResult.total;
+  assert.deepEqual([taken(["spell", "save"]), taken(["fall"]), taken(["weapon"]), taken(null)], [10, 10, 15, 15]);
+  assert.deepEqual(damageCauses({tags: ["ember"], attack: {type: "melee", statistic: "weapon"}}).sort(), ["attack", "ember", "melee", "weapon"]);
+  assert.equal(damageCauses({tags: ["spell"], save: {ability: "agility"}, targeting: {type: "area"}}).filter(cause =>
+    ["spell", "magical", "save", "area"].includes(cause)).length, 4);
+});
+
+test("damage dealt doubled (`damageMultiplier`) is doubled before the creature's own Resistance and Immunity", () => {
+  const base = () => ({ok: true, target: {id: "t"}, components: [{id: "f", amount: 7, damageType: "fire"}, {id: "c", amount: 3, damageType: "cold"}], total: 10});
+  assert.equal(adjustDamageResult(base(), {damageMultiplier: 2}).damageResult.total, 20);
+  const both = adjustDamageResult(base(), {damageMultiplier: 2, resistances: ["fire"], immunities: ["cold"]});
+  assert.equal(both.damageResult.total, 7);
+  assert.ok(both.applications.some(application => application.kind === "multiplier"));
+});

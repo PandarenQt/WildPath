@@ -246,8 +246,8 @@ export function spellSlotChoice(configuration: unknown) {
   return {index, entry, levels: fixed === null ? slotLevels(entry.levelByResourceId) : [fixed], fixed, scale: scaleOf(entry, "upcast")};
 }
 
-/** What each level (or charge) above the first adds, by field: dice to the first damage or healing row, targets, or feet of area. */
-const SCALES = {upcast: "scaleDamage", healing: "scaleHealing", targets: "scaleTargets", area: "scaleArea"} as const;
+/** What each level (or charge) above the first adds, by field: dice to the first damage or healing row, targets, or feet of area or push. */
+const SCALES = {upcast: "scaleDamage", healing: "scaleHealing", targets: "scaleTargets", area: "scaleArea", push: "scalePush"} as const;
 const ROWS_OF_SCALE = {upcast: "damage", healing: "healing"} as const;
 type ScaleKey = keyof typeof SCALES;
 const SCALE_KEYS = Object.keys(SCALES) as ScaleKey[];
@@ -267,7 +267,7 @@ function scaleFields(entry: Data | null | undefined) {
     const scale = scaleOf(entry, key);
     return scale ? (scale.perLevel ?? 1) : null;
   };
-  return {upcast: dice("upcast"), healing: dice("healing"), targets: each("targets"), area: each("area")};
+  return {upcast: dice("upcast"), healing: dice("healing"), targets: each("targets"), area: each("area"), push: each("push")};
 }
 
 /** `entry`'s effects with its scaling written from the submitted fields, each counting from `base`. */
@@ -443,7 +443,7 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       summons: d.ends?.summons === true, areas: d.ends?.areas === true, fromSource: d.ends?.fromSource === true, on: d.ends?.on ?? ""},
     // Forced movement on a hit or a failed save (or, `onSuccess`, on a successful one); `toward` pulls.
     push: {distance: d.push?.distance ?? null, toward: d.push?.toward === true, maxSize: d.push?.maxSize ?? "",
-      onSuccess: d.push?.on === "success"},
+      onSuccess: d.push?.on === "success", fromArea: d.push?.from === "area", half: d.push?.half === true},
     // A reaction's damage dice rolled again: how many, or (`spent`) as many as the charges its user spends.
     reroll: {count: rerollCount ?? "", countReadOnly: rerollCount === null, spent: rerollSpent, damageTypes: textOf(d.rider?.rerollDamage?.damageTypes)},
     // Its own level (the slot it needs, or what a fixed level grows from), and the level it is cast at with no slot (`fixed`).
@@ -662,6 +662,11 @@ const WRITERS = {
     else delete push.maxSize;
     if ( value("onSuccess") ) push.on = "success";
     else delete push.on;
+    if ( value("fromArea") ) push.from = "area";
+    else delete push.from;
+    // Half as far on a success only when a failure is what pushes.
+    if ( value("half") && !push.on ) push.half = true;
+    else delete push.half;
     next.push = push;
   },
 
@@ -1301,7 +1306,7 @@ const GAP_SPEC: GapSpec = {
   targeting: {type: true, required: true, count: (count: unknown) => gapIf(typeof count !== "number"), refinementPolicy: {minSelections: true, requiresSelection: true},
     notHostile: true, notSelf: true, selfIfNone: true, repeatable: true, maxSize: true, sourceCondition: true,
     eligible: (predicate: Data) => gapIf(eligibility(predicate) === null)},
-  push: {distance: true, toward: true, maxSize: true, on: (on: unknown) => gapIf(!["failure", "success"].includes(String(on)))},
+  push: {distance: true, toward: true, maxSize: true, from: true, half: true, on: (on: unknown) => gapIf(!["failure", "success"].includes(String(on)))},
   teleport: {distance: true, withTargets: true},
   rider: (rider: Data) => gapIf(Object.keys(rider).some(key => key !== "rerollDamage")),
   // `spellLevel` is the cast level its bonuses read when no slot is chosen.

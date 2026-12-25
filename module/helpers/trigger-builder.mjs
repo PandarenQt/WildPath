@@ -14,13 +14,18 @@ import { builderGaps, builderToDefinition, definitionToBuilder, nextRowId } from
 const AROUND = ["owner", "others", "enemies"];
 const MINE = { phase: "interrupt", sourceTokenId: "{self}" };
 const AT_ME = { phase: "interrupt", targetTokenId: "{self}" };
+const DAMAGE = "event.data.damage";
 /** The moments a Trigger row offers, in order. `who`: who its Action can act on then, the first its default. */
 export const TRIGGER_MOMENTS = Object.freeze({
     hit: { event: "attack.hit", kind: "reaction", match: MINE, attack: true, who: ["target", "owner"] },
     critical: { event: "attack.hit", kind: "reaction", match: MINE, attack: true, critical: true, who: ["target", "owner"] },
     struck: { event: "attack.hit", kind: "reaction", match: AT_ME, attack: true, who: ["attacker", "owner"] },
-    damagedBy: { event: "damage.applied", kind: "reaction", match: { ...AT_ME, notSourceTokenId: "{self}" }, who: ["attacker", "owner"] },
-    damaged: { event: "damage.taken", kind: "automation", types: true, who: AROUND },
+    // Any damage of its own, an attack's or a save's: its Action's tags narrow it, as for `drops`.
+    dealt: { event: "damage.applied", kind: "reaction", match: { ...MINE }, attack: true, damage: DAMAGE, who: ["target", "owner"] },
+    // One of several creatures the damage reaches: its own share, not the first one's.
+    damagedBy: { event: "damage.applied", kind: "reaction", match: { ...AT_ME, notSourceTokenId: "{self}" }, damage: "event.data.relations.{self}.damage",
+        who: ["attacker", "owner"] },
+    damaged: { event: "damage.taken", kind: "automation", types: true, damage: DAMAGE, who: AROUND },
     turnStart: { event: "turn.started", kind: "automation", who: AROUND },
     turnEnd: { event: "turn.ended", kind: "automation", who: AROUND },
     initiative: { event: "initiative.rolled", kind: "automation", who: AROUND },
@@ -30,7 +35,7 @@ export const TRIGGER_MOMENTS = Object.freeze({
     anyRest: { event: "rest.completed", kind: "automation", who: ["owner"] },
     dies: { event: "creature.died", kind: "automation", who: ["others", "enemies"] },
     // Its Action's tags narrow it: "spell" is any spell here, not only a spell attack.
-    drops: { event: "creature.dropped", kind: "automation", match: {}, attack: true, who: AROUND },
+    drops: { event: "creature.dropped", kind: "automation", match: {}, attack: true, damage: DAMAGE, who: AROUND },
     poolEmpty: { event: "pool.changed", kind: "automation", pool: true, who: AROUND },
     // Only an effect's own ending: offered on an effect's rules alone.
     ended: { event: "effect.ended", kind: "automation", who: AROUND },
@@ -44,7 +49,7 @@ export const TRIGGER_PLACES = Object.freeze({
     "@inSunlight": { equals: { path: "inSunlight", value: true } },
     "@inBrightLight": { equals: { path: "inBrightLight", value: true } }
 });
-const HEAD_FIELDS = ["when", "own", "attack", "damageTypes", "pool", "every", "everyUnits", "while", "ask", "oncePerTurn", "who", "radius"];
+const HEAD_FIELDS = ["when", "own", "attack", "damageTypes", "damageAtLeast", "pool", "every", "everyUnits", "while", "ask", "oncePerTurn", "who", "radius"];
 const ROW_SECTIONS = ["costs", "damage", "healing", "effects"];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const clone = (value) => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
@@ -116,6 +121,7 @@ function readHead(rule) {
             .exec(String(entry?.equals?.path ?? ""))?.[1] ?? "");
         return (each.length && each.every(Boolean) && same(part, tookTypes(each))) ? each : null;
     }) : null;
+    const least = moment.damage ? take(part => (same(part, damageIs(moment.damage, part?.atLeast?.value)) ? part.atLeast.value : null)) : null;
     // "Emptied": its pool, now at 0.
     const pool = moment.pool ? take(part => ((part?.equals?.path === "event.data.resourceId") && same(part, poolIs(part.equals.value))) ? part.equals.value : null) : null;
     if (moment.pool && (!pool || !take(part => same(part, EMPTIED) || null)))
@@ -155,12 +161,13 @@ function readHead(rule) {
     for (const name of Object.keys(rest))
         if (rest[name] != null)
             gaps.add(name);
-    return { gaps: [...gaps], fields: { when, own, attack, pool: pool ?? "", damageTypes: (types ?? []).join(", "),
+    return { gaps: [...gaps], fields: { when, own, attack, pool: pool ?? "", damageTypes: (types ?? []).join(", "), damageAtLeast: least ?? "",
             every: moment.every ? Number(data.every?.value) || "" : "", everyUnits: units || "minutes", while: condition,
             ask: kind === "reaction" ? (data.policy !== "always") : listOf(action?.configuration).some(isAsk),
             oncePerTurn: (kind === "reaction") && (data.once === "turn"), who, radius: Number(around?.radius) || 10 } };
 }
 const restIs = (rest) => ({ equals: { path: "event.data.restType", value: rest } });
+const damageIs = (path, value) => ({ atLeast: { path, value: Number(value) } });
 const poolIs = (id) => ({ equals: { path: "event.data.resourceId", value: id } });
 const EMPTIED = Object.freeze({ equals: { path: "event.data.to", value: 0 } });
 function tookTypes(types) {
@@ -237,6 +244,7 @@ function writeHead(fields, action, was) {
         data.match = { ...moment.match, ...(tags.length ? { tagsAll: tags } : {}) };
     }
     const place = TRIGGER_PLACES[fields.while];
+    const least = (moment.damage && (Number(fields.damageAtLeast) > 0)) ? [damageIs(moment.damage, Math.trunc(Number(fields.damageAtLeast)))] : [];
     if (reaction) {
         if (!fields.own)
             data.policy = fields.ask ? "ask" : "always";
@@ -244,10 +252,12 @@ function writeHead(fields, action, was) {
             data.once = "turn";
         if (fields.while && !String(fields.while).startsWith("@"))
             data.whileStatus = String(fields.while);
+        if (least.length)
+            data.triggerPredicate = least[0];
     }
     else {
         const types = moment.types ? typesOf(fields.damageTypes) : [];
-        const parts = [...(moment.rest ? [restIs(moment.rest)] : []), ...(types.length ? [tookTypes(types)] : []),
+        const parts = [...(moment.rest ? [restIs(moment.rest)] : []), ...(types.length ? [tookTypes(types)] : []), ...least,
             ...(moment.pool ? [poolIs(text(fields.pool) || "points"), EMPTIED] : []),
             ...(place ? [clone(place)] : fields.while ? [{ hasCondition: String(fields.while) }] : [])];
         if (parts.length)

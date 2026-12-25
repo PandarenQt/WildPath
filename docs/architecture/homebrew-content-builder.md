@@ -111,13 +111,21 @@ RuleElements are rows a non-programmer fills in (`module/helpers/rule-builder.mt
   at most N ("Speed 0", "no Reactions"). The two Hit Point choices can only be 0: another number is an issue;
 - a way to work out Armor Class (`ArmorClass`): without armor, worn armor, or never lower than;
 - how a roll counts (`RollOutcome`): the outcomes in `ROLL_OUTCOMES`, each with its number, damage types and the rolls it
-  is read on. `minimum-score`, `half-on-success`, `double`, `reroll` and `reroll-damage-die` stay read-only;
+  is read on. `minimum-score`, `half-on-success`, `reroll` and `reroll-damage-die` stay read-only;
 - Actions that do nothing to it (`Unaffected`) and an exception to a "Can't use" rule (`Allow`), by tags: any of, all of,
   not. `reflect` and other predicates stay Advanced.
+
+- a proficiency (`Proficiency`, 2026-12-25): a skill, a save, every save or a tool by name; proficient, half or Expertise.
 
 None of these can be an aura's rule: each is read only from its creature's own Items and effects. One
 an aura already holds keeps its kind. A row's "while" also
 offers "wearing no armor".
+
+**By cause and by target (2026-12-25):**
+- resistance, immunity and vulnerability have "Only from": comma-separated causes (`from`, rule-elements.md);
+- "Counts twice" (`double`) on damage, and "Every hit is a Critical Hit" on the creature's own attacks;
+- the "while" of an attack's or its damage's row also offers "the target is: <creature type or Object>", "the target is in
+  the air" and "two or more enemies are within 5 feet". Other counts and distances are Advanced.
 
 **What a row applies to** is chosen in plain words, each one an engine statistic domain:
 - attack rolls: all, melee, ranged, weapon or spell;
@@ -151,12 +159,14 @@ offers "wearing no armor".
 A `Trigger` RuleElement is a rule row (`module/helpers/trigger-builder.mts`), in the same three places as the others.
 A new one starts as "when you hit, 1d6 fire damage to the target".
 
-- **When:** you hit, you score a Critical Hit, you are hit, a creature damages you, you take damage (of chosen types),
+- **When:** you hit, you deal damage, you score a Critical Hit, you are hit, a creature damages you, you take damage (of chosen types),
   your turn starts or ends, you roll Initiative, you finish a rest, you die, you reduce a
   creature to 0 Hit Points (with any attack or one kind; "spell" is any spell there), a pool of yours is emptied, every N rounds,
   minutes, hours or days; and, on an effect, it ends. Each is an event the engine raises to the Trigger's own creature.
 - **Only if:** the "while" select. A reaction can test only a status of its own (`whileStatus`).
 - **Ask first**, or always. **Once a turn** is offered on the attack and damage reactions, the only ones that read it.
+- **At least N damage** (2026-12-25), when you deal damage, a creature damages you, you take damage or you drop a creature.
+  In what the row then does, a formula's `damage` is that damage: `floor(damage / 2)`.
 - **Costs:** a pool's id and an amount. **Who:** the other creature, you, or others or enemies within a radius.
 - **Then:** a save (ability, DC, half or none), damage, healing or temporary Hit Points, and conditions or named effects
   with a duration. This is the inline `data.action`, read and written by the Action Builder's own functions.
@@ -271,7 +281,8 @@ Then (the second round):
 - **What it refills when used** (`restores`): pool and amount rows (Multiattack refills its attacks' pools).
 - **Push or pull:**
   - a distance, "pulls toward the user instead", and "up to size";
-  - on a save Action, "on a successful save instead".
+  - on a save Action, "on a successful save instead", or "half as far on a successful save";
+  - "from the center of the area", and feet added by each charge or slot level above (2026-12-25).
 - **An area's height** (a cylinder's or a wall's; negative reaches down).
 - **At least N targets** of a multiple-target Action ("up to three creatures").
 - **Can hover**, on a speed row.

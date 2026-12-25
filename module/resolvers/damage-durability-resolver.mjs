@@ -38,6 +38,7 @@ export function planDamageDurabilityMutations({
   adjustments=null,
   adjustmentProfiles={},
   reductionsByTarget={},
+  multipliersByTarget={},
   concentration=null,
   resourceId="health",
   source=null,
@@ -85,6 +86,7 @@ export function planDamageDurabilityMutations({
       adjustments,
       adjustmentProfiles,
       reductionsByTarget,
+      multipliersByTarget,
       spentReductions,
       planningSystem
     });
@@ -235,15 +237,18 @@ function withPoolsHeld(profile, planningSystem) {
     ? {...entry, amount: held(entry.metadata.fromPool)} : entry))};
 }
 
-function adjustDamageForTarget({damageResult, target, adjustments, adjustmentProfiles, reductionsByTarget={}, spentReductions=new Set(),
-  planningSystem=null}) {
+function adjustDamageForTarget({damageResult, target, adjustments, adjustmentProfiles, reductionsByTarget={}, multipliersByTarget={},
+  spentReductions=new Set(),  planningSystem=null}) {
   const targetProfile = resolveTargetLookupValue(adjustmentProfiles, target, damageResult) ?? null;
   // What a reaction took off this creature's own damage (Stone's Endurance), by its Token: one Reaction, one hit, so
   // only its first damage result (Magic Missile's other darts on it keep their damage).
   const found = resolveTargetLookupValue(reductionsByTarget, target, damageResult) ?? null;
   const reductions = (found && !spentReductions.has(found) && ((Number(damageResult.total) || 0) > 0)) ? found : null;
   if ( reductions ) spentReductions.add(reductions);
-  const profile = withPoolsHeld(mergeDamageAdjustmentProfiles(adjustments, targetProfile, ...(reductions ? [{reductions}] : [])),
+  // Doubled on this creature by its dealer's rules (damageMultiplier).
+  const multiplier = resolveTargetLookupValue(multipliersByTarget, target, damageResult) ?? null;
+  const profile = withPoolsHeld(mergeDamageAdjustmentProfiles(adjustments, targetProfile, ...(reductions ? [{reductions}] : []),
+    ...(multiplier ? [{damageMultiplier: multiplier}] : [])),
     planningSystem);
   // A type its attacker picks is picked for this creature before anything reads the result, so its damage events and
   // their tags (originalDamageResult) name the type it took, not the first option.

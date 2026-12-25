@@ -188,7 +188,8 @@ export function normalizeActionDefinition(rawDefinition={}, {
     // ("space", "line"), within the Action's range too with `inRange` (its user's own, on a self-targeted Action);
     // `thrown` flies it there from its source whatever it rolls, the creatures on the landing targets too, and `seen`
     // needs a landing its source sees. With no save or attack it moves its targets. `out` steps each out of the Action's
-    // area to the nearest free space beside it.
+    // area to the nearest free space beside it. `from: "area"` measures the way from the area's centre; `half` moves those
+    // that succeed on its save too, half as far.
     push: normalizePlainComponent(raw.push),
     // Drops the creatures it acts on (with a save, those that fail it) `feet` below where they stand, into an opening (an
     // Earthquake's fissure, a pit), and they take the fall (areas.md).
@@ -1067,6 +1068,20 @@ function resolverRequestFromSaveDefinition(saveDefinition, runtimeSave, evaluati
   }, runtimeSave);
 }
 
+/**
+ * What an Action's damage is caused by, as a Resistance, Immunity, Vulnerability or reduction limited by cause reads it
+ * (`from`): its own tags (`spell`, `magical`, `fall`, a homebrew one), `magical` for every spell, and how it is dealt:
+ * `attack` with its attack's kind (`melee`, `ranged`) and statistic (`weapon`, `spell`), `save`, `area` (a lasting area's
+ * triggers too: `metadata.fromArea`, runAuthorityAction).
+ */
+export function damageCauses(definition) {
+  const tags = definition?.tags ?? [];
+  const attack = definition?.attack;
+  return [...new Set([...tags, tags.includes("spell") ? "magical" : null, attack ? "attack" : null, attack?.type, attack?.statistic,
+    definition?.save ? "save" : null, ((definition?.targeting?.type === "area") || definition?.metadata?.fromArea) ? "area" : null]
+    .filter(cause => (typeof cause === "string") && cause))];
+}
+
 function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluationContext) {
   if ( !definition.damage.length ) return runtimeDamage ?? null;
   const runtimeComponents = normalizeArray(runtimeDamage?.components);
@@ -1122,7 +1137,7 @@ function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluati
     components,
     saveOutcomePolicy: firstDefined(definition.damage.map(component => component.outcomePolicy?.saveOutcomePolicy ?? component.saveOutcomePolicy)),
     weaponSize: firstDefined(definition.damage.map(component => component.weaponSize)),
-    context: {damageDefinitions: definition.damage}
+    context: {damageDefinitions: definition.damage, causes: damageCauses(definition)}
   }, runtimeDamage && !runtimeDamage.components ? runtimeDamage : {...(runtimeDamage ?? {}), components});
 }
 
@@ -1756,7 +1771,7 @@ function validatePush(push, errors, targeting, targetChoice) {
   if ( !push ) return;
   // `out` steps its creature out of the area to the nearest free space beside it: no distance, direction or landing.
   if ( push.out ) {
-    for ( const key of ["distance", "toward", "choose", "thrown"] ) if ( (push[key] != null) && (push[key] !== false) ) {
+    for ( const key of ["distance", "toward", "choose", "thrown", "from", "half"] ) if ( (push[key] != null) && (push[key] !== false) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push out of an area has no ${key}.`));
     }
   } else if ( !(Number(push.distance) > 0) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.distance",
@@ -1770,12 +1785,19 @@ function validatePush(push, errors, targeting, targetChoice) {
   if ( (push.choose != null) && !["space", "line"].includes(push.choose) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.choose", "An aimed push lands on a chosen space or on its line."));
   }
+  // An area it neither targets nor is run by (a lasting area's trigger targets one creature) moves nobody, with a notice.
+  if ( (push.from != null) && ((push.from !== "area") || push.choose) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.from", "A push is from its area's centre, unless its landing is aimed."));
+  }
+  if ( push.half && ((push.on != null) || push.choose) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.half", "A push half as far on a success has no on and no choose."));
+  }
   // Its user aims one creature's landing: its one target's, or its own (a self-targeted Action: Gathered Swarm's move).
   if ( (push.choose != null) && !((targeting?.type === "self")
     || ((targeting?.type === "single") && ([1, null, undefined].includes(targeting.count)))) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.choose", "An aimed push moves one target."));
   }
-  for ( const key of ["inRange", "thrown", "seen", "out"] ) if ( (push[key] != null) && (typeof push[key] !== "boolean") ) {
+  for ( const key of ["inRange", "thrown", "seen", "out", "half"] ) if ( (push[key] != null) && (typeof push[key] !== "boolean") ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `${key} is true or false.`));
   }
   // A throw, and a landing its user must see, are where an aimed push lands on any space.

@@ -305,3 +305,27 @@ test("a limit on regaining Hit Points or Temporary Hit Points can only be 0: ano
   assert.deepEqual([cap(["healing"], 5), cap(["reaction", "temporaryHealth"], 1), cap(["healing"], {type: "constant", value: 5})], [1, 1, 1]);
   assert.deepEqual([cap(["healing", "temporaryHealth"], 0), cap(["movement"], 5)], [0, 0]);
 });
+
+test("a proficiency row, a resistance by cause, and a condition on the target", () => {
+  const start = [defaultRule("proficiency", "deft"), defaultRule("resistance", "shell"), defaultRule("rollOutcome", "bane")];
+  assert.deepEqual([ruleGaps(start, {abilities}), ruleIssues(start), submit(start, {}).changed], [[], [], false]);
+  const rules = submit(start, {0: {appliesTo: "tool", tool: "Glass Harp", level: "expertise"}, 1: {from: "Spell, area"},
+    2: {outcome: "double", appliesTo: "damage.weapon", while: "@target:object"}}).ruleElements;
+  assert.deepEqual(rules[0].data, {domains: ["tool.glass harp"], level: "expertise"});
+  assert.deepEqual(rules[1].data.from, ["spell", "area"]);
+  assert.deepEqual([rules[2].data.outcome, rules[2].predicate], ["double", {equals: {path: "attack.targetType", value: "object"}}]);
+  assert.deepEqual([ruleGaps(rules, {abilities}), ruleIssues(rules), submit(rules, {}).changed], [[], [], false]);
+  const [tool, resisted, bane] = rulesToRows(rules, {abilities});
+  assert.deepEqual([tool.appliesTo, tool.tool, resisted.from, bane.while], ["tool", "glass harp", "spell, area", "@target:object"]);
+  const skill = submit(rules, {0: {appliesTo: "check.stealth"}, 1: {from: ""}}).ruleElements;
+  assert.deepEqual([skill[0].data.domains, "from" in skill[1].data], [["check.stealth"], false]);
+});
+
+test("\"damage\" in what a Trigger does is an issue on an event that tells none, not on a damage event or in a rule it gives", () => {
+  const half = {type: "divide", numerator: {type: "context", path: "event.data.damage"}, denominator: {type: "constant", value: 2}, round: "floor"};
+  const trigger = (event, action) => ({schemaVersion: 1, id: "t", type: "Trigger", data: {kind: "reaction", event, action: {schemaVersion: 1, id: "a", label: "A", ...action}}});
+  const heal = {healing: [{id: "h", expression: half}]};
+  assert.deepEqual(["attack.hit", "turn.started", "damage.applied", "damage.taken", "creature.dropped"]
+    .map(event => ruleIssues([trigger(event, heal)]).length), [1, 1, 0, 0, 0]);
+  assert.equal(ruleIssues([trigger("attack.hit", {effects: [{id: "e", type: "effect", ruleElements: [trigger("damage.taken", heal)]}]})]).length, 0);
+});

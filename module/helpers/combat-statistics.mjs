@@ -1,6 +1,7 @@
 import {combineRollModes, ROLL_MODES} from "./rolls.mjs";
 import {WILDPATH} from "../config.mjs";
 import {selectTableRows, warnUnknownAbility} from "./value-expressions.mjs";
+import {PROFICIENCY_LEVELS} from "./rule-elements.mjs";
 import {itemCounts, workingEnchantmentKeys} from "./effect-sources.mjs";
 import {firedAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
 
@@ -205,8 +206,8 @@ function attackDomains(attack) {
 }
 
 /** `{policy: {criticalHitThreshold}}` when a rule widens the attacker's critical range for this attack, else nothing. */
-function criticalRange(actor, attackDefinition, tags) {
-  const ranges = (actor?.getRollOutcomes?.(attackDomains(attackDefinition), {context: {tags}}) ?? [])
+function criticalRange(actor, attackDefinition, tags, context={}) {
+  const ranges = (actor?.getRollOutcomes?.(attackDomains(attackDefinition), {context: {...context, tags}}) ?? [])
     .filter(outcome => outcome.outcome === "critical-range");
   if ( !ranges.length ) return {};
   // The lowest set threshold (20 without one), less every widening (Improved and Superior Critical: 1 each, 18-20).
@@ -215,23 +216,39 @@ function criticalRange(actor, attackDefinition, tags) {
   return {policy: {criticalHitThreshold: Math.max(2, Math.min(20, ...thresholds) - widened)}};
 }
 
-/** Whether every hit on `target` is a critical hit (`critical-on-hit`: Paralyzed or Unconscious, within 5 ft). */
-export function attackForcesCritical(target, {type=null, context={}}={}) {
-  return (target?.getRollOutcomes?.(["attacked", `attacked.${type}`], {context}) ?? [])
-    .some(outcome => outcome.outcome === "critical-on-hit");
+/**
+ * Whether every hit on `target` is a critical hit (`critical-on-hit`): the target's own (Paralyzed or Unconscious, within
+ * 5 ft), or its `attacker`'s with this Action's attack (`definition`, its `item`), whose predicate sees the target too.
+ */
+export function attackForcesCritical(target, {type=null, context={}, attacker=null, definition=null, item=null}={}) {
+  const forced = outcomes => (outcomes ?? []).some(outcome => outcome.outcome === "critical-on-hit");
+  return forced(target?.getRollOutcomes?.(["attacked", `attacked.${type}`], {context}))
+    || (Boolean(definition?.attack) && forced(attacker?.getRollOutcomes?.(attackDomains(definition.attack),
+      {item, context: {...context, tags: dealingTags(attacker, definition, item)}})));
 }
 
 /**
- * An Action's attack and damage statistics for its creature: the attack bonus, and the flat modifier its damage
- * adds. Weapon damage (a weapon-base component, not a spell attack) adds the attack's ability modifier (2024), and
- * any damage adds the creature's damage bonuses. The runtime and reaction Actions share this.
- * @param {object|null} actor
- * @param {object|null} definition
- * @param {{item?: object|null, turn?: string|null, context?: object, target?: object|null}} [options] `turn` identifies the current combat turn, for
- *   once-per-turn rules; `context` is what extra damage predicates see of the attack (`attack.rollMode`, `attack.allyNearTarget`).
- *   `target`, an attack's one target: its own extra damage on attacks against it counts too (Hunter's Mark).
+ * How many times over an Action's damage counts on one creature (`double`: 2, else 1; several do not add up). Its predicate
+ * sees that creature in `contextOf()`, worked out only when the Action's creature has such a rule.
  */
-export function actionCombatStatistics(actor, definition, {item=null, turn=null, context={}, target=null, targets=null}={}) {
+export function damageMultiplier(actor, definition, {item=null, contextOf=() => ({})}={}) {
+  // shortcut: one an aura or its summoner lends it is not looked for; ask the outcomes first when content has one.
+  const doubles = owner => (owner?.system?.ruleElements ?? []).some(rule => (rule?.data?.outcome ?? rule?.outcome) === "double");
+  // Its Items' own effects too (gear's, a binding's).
+  if ( !definition?.damage?.length || ![...(actor?.items ?? []), ...(actor?.allApplicableEffects?.() ?? actor?.effects ?? []), item].some(doubles) ) return 1;
+  const tags = dealingTags(actor, definition, item);
+  return (actor.getRollOutcomes?.(damageDomains(definition.attack, tags), {item, context: {...contextOf(), tags}}) ?? [])
+    .some(outcome => outcome.outcome === "double") ? 2 : 1;
+}
+
+/** The tags those rules see: the Action's (actionTagsOf), its attack's type and statistic, and its weapon's properties. */
+function dealingTags(actor, definition, item) {
+  const attack = definition?.attack;
+  return uniqueStrings([...actionTagsOf(actor, definition, item).tags, attack?.type, attack?.statistic, ...(attack?.properties ?? [])]);
+}
+
+/** An Action's tags as its creature's rules see them, with the weapon, ammunition and bindings its attack uses. */
+function actionTagsOf(actor, definition, item) {
   const attackDefinition = definition?.attack ?? null;
   // A weapon's attack names its weapon (`weapon:<id>`, the gear granting it), so a rule can reach that weapon alone
   // (Magic Weapon's chosen weapon).
@@ -250,6 +267,22 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
     .flatMap(id => workingEnchantmentKeys([...(actor?.items ?? [])].find(entry => entry?.id === id))))];
   const tags = [...(definition?.tags ?? []), ...[weaponId, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
     ...enchantments.map(key => `enchanted:${key}`)];
+  return {weaponId, ammunitionId, enchantments, tags};
+}
+
+/**
+ * An Action's attack and damage statistics for its creature: the attack bonus, and the flat modifier its damage
+ * adds. Weapon damage (a weapon-base component, not a spell attack) adds the attack's ability modifier (2024), and
+ * any damage adds the creature's damage bonuses. The runtime and reaction Actions share this.
+ * @param {object|null} actor
+ * @param {object|null} definition
+ * @param {{item?: object|null, turn?: string|null, context?: object, target?: object|null}} [options] `turn` identifies the current combat turn, for
+ *   once-per-turn rules; `context` is what extra damage predicates see of the attack (`attack.rollMode`, `attack.allyNearTarget`).
+ *   `target`, an attack's one target: its own extra damage on attacks against it counts too (Hunter's Mark).
+ */
+export function actionCombatStatistics(actor, definition, {item=null, turn=null, context={}, target=null, targets=null}={}) {
+  const attackDefinition = definition?.attack ?? null;
+  const {weaponId, ammunitionId, enchantments, tags} = actionTagsOf(actor, definition, item);
   const statistic = attackDefinition ? resolveActorAttackStatistic(actor, attackDefinition, {item, tags}) : null;
   let components = definition?.damage ?? [];
   const weapon = !statistic?.spell && Number.isFinite(statistic?.abilityModifier)
@@ -381,7 +414,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
       statistic,
       modifierTotal: statistic.totalModifier,
       // Its own critical range (Improved Critical: 19-20), the lowest that applies.
-      ...criticalRange(actor, attackDefinition, extraTags),
+      ...criticalRange(actor, attackDefinition, extraTags, context),
       // Its d20's floor (Trance of Order: a 9 or lower counts as 10), on the domains its critical range reads.
       ...naturalMinimum(actor, attackDomains(attackDefinition), {context: {tags: extraTags}}),
       ...(statistic.dice?.length ? {dice: statistic.dice} : {}),
@@ -456,8 +489,26 @@ export function actorProficiencyBonus(actor) {
 }
 
 /**
+ * How much of its Proficiency Bonus a creature adds in any of `domains`: 0, 0.5, 1 or 2, the highest of `own` and what its
+ * rules give (`Proficiency`), so a proficiency it already has never adds up with one an item gives.
+ */
+function proficiencyLevel(actor, domains, own) {
+  return Math.max(Math.min(own, 2), ...(actor?.getProficiencies?.(domains) ?? []).map(entry => PROFICIENCY_LEVELS[entry.level] ?? 0));
+}
+
+/** Its proficiency in a skill: its training's (`skills.<skill>.proficiency`: 1, or 2 for expertise) or its rules'. */
+export function skillProficiency(actor, skill) {
+  return skill ? proficiencyLevel(actor, [`check.${skill}`], Number(actor?.system?.skills?.[skill]?.proficiency) || 0) : 0;
+}
+
+/** Its proficiency in an ability's saves: its training's (`abilities.<ability>.saveProficient`) or its rules'. */
+export function saveProficiency(actor, ability) {
+  return ability ? proficiencyLevel(actor, [`save.${ability}`, "save"], (actor?.system?.abilities?.[ability]?.saveProficient === true) ? 1 : 0) : 0;
+}
+
+/**
  * A creature's save bonus: its ability modifier, every Modifier on `save.<ability>` and `save`, and its proficiency
- * bonus when it is proficient in that save (`abilities.<ability>.saveProficient`). `domains`: further domains that save
+ * bonus as far as it is proficient in that save (saveProficiency). `domains`: further domains that save
  * reads too (a Concentration save's `concentration`: Bladesong's bonus, Synaptic Static's 1d4 penalty).
  */
 export function resolveActorSaveStatistic(actor, ability=null, domains=[]) {
@@ -467,8 +518,9 @@ export function resolveActorSaveStatistic(actor, ability=null, domains=[]) {
   const own = [ability ? `save.${ability}` : null, "save"];
   // A floor on the further domains counts too (Starry Form's Dragon: `concentration`).
   const minimum = {...naturalMinimum(actor, [...own, ...domains]), ...scoreMinimum(actor, own, ability)};
-  if ( actor?.system?.abilities?.[ability]?.saveProficient !== true ) return {...save, ...minimum};
-  const proficiency = actorProficiencyBonus(actor);
+  const level = saveProficiency(actor, ability);
+  if ( !level ) return {...save, ...minimum};
+  const proficiency = Math.floor(actorProficiencyBonus(actor) * level);
   return {...save, totalModifier: save.totalModifier + proficiency, proficiency, ...minimum};
 }
 
@@ -529,20 +581,20 @@ export function slotRecallFor(actor) {
  */
 export function checkRollModeDomains(actor, {ability=null, skill=null}={}) {
   const used = ability ?? WILDPATH.SKILLS?.[skill]?.ability ?? null;
-  const proficient = Boolean(skill) && (Number(actor?.system?.skills?.[skill]?.proficiency) > 0);
+  const proficient = skillProficiency(actor, skill) >= 1;
   return ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null, proficient ? "check.proficient" : null].filter(Boolean);
 }
 
 /**
  * A creature's check bonus: its ability modifier (the skill's own ability when the check names none), every Modifier
  * on `check.<skill>`, `check.<ability>` and `check`, and its proficiency bonus once for a proficient skill or twice
- * for expertise (`skills.<skill>.proficiency`).
+ * for expertise (skillProficiency); half of it, rounded down, for half proficiency.
  */
 export function resolveActorCheckStatistic(actor, {ability=null, skill=null}={}) {
   const used = ability ?? WILDPATH.SKILLS?.[skill]?.ability ?? null;
   // A save's ability may be no score at all (a death save's "death"); a check's always names one.
   warnUnknownAbility(used, actor?.system?.abilities);
-  const level = Math.min(Number(actor?.system?.skills?.[skill]?.proficiency) || 0, 2);
+  const level = skillProficiency(actor, skill);
   // A skill check without its proficiency also reads `check.unproficient` (Jack of All Trades: half the Proficiency Bonus).
   const check = withAbilityModifier(resolveActorStatisticModifier(actor, [skill ? `check.${skill}` : null,
     used ? `check.${used}` : null, (skill && !level) ? "check.unproficient" : null, "check"].filter(Boolean),
@@ -551,10 +603,10 @@ export function resolveActorCheckStatistic(actor, {ability=null, skill=null}={})
   // Its d20's minimums: on every check (Trance of Order), its ability or skill (Glibness: a Charisma check's d20 of 14 or
   // lower counts as 15), and with its proficiency on `check.proficient` (Reliable Talent: a d20 of 9 or lower counts as 10).
   const minimum = {...naturalMinimum(actor, ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null,
-    level ? "check.proficient" : null]),
+    (level >= 1) ? "check.proficient" : null]),
     ...scoreMinimum(actor, ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null], used)};
   if ( !level ) return {...check, ...minimum};
-  const proficiency = actorProficiencyBonus(actor) * level;
+  const proficiency = Math.floor(actorProficiencyBonus(actor) * level);
   return {...check, totalModifier: check.totalModifier + proficiency, proficiency, ...minimum};
 }
 

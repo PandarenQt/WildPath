@@ -28,7 +28,7 @@ import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy
 import {combatTurnKey, requiresContext, tooLongForCombat} from "../helpers/combat.mjs";
 import {NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
 import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
-import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, helpedByAlly} from "../adapters/foundry-v14-auras.mjs";
+import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
 import {AUTOMATION_QUERY, RELEASE_QUERY, breatheAgain, createFoundryAutomationDispatcher, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
@@ -119,10 +119,12 @@ import {
   attackForcesCritical,
   attackRollModeSources,
   checkRollModeDomains,
+  damageMultiplier,
   ignoredResistances,
   resolveActorCheckStatistic,
   resolveActorSaveStatistic,
   resolveActorDefense,
+  skillProficiency,
   slotRecallFor
 } from "../helpers/combat-statistics.mjs";
 import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
@@ -1358,7 +1360,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     ? Object.fromEntries(targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
       foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken})
         .map(source => ({mode: source?.mode ?? source, ...attackSpentSource(source, actor, entry.actor, spentTags)}))])) : null;
-  const attackOutcomes = definition?.attack ? foundryAttackOutcomes({definition, targets, targetEntries, spatial, game, sourceToken}) : null;
+  const attackOutcomes = definition?.attack ? foundryAttackOutcomes({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) : null;
   const attackBonuses = definition?.attack ? foundryAttackBonuses({targets, targetEntries, game, sourceToken}) : {};
   // Extra damage that depends on this attack (Sneak Attack: Advantage, or an ally beside the target) sees it. A target's
   // own (Hunter's Mark, Hex) counts on it alone; with several targets, each one's on that one (its refs).
@@ -1367,7 +1369,12 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // allyNearTarget) and counts on every target, so a ray at a far creature gets an own-Emanation hit's dice when the first is
   // near; upgrade by reading the attacker's own entries per target (as markedOn is) when content needs it.
   const firstAttack = definition?.attack ? attackContext(definition.attack.type ?? null, spatial, targetEntries[0], game, sourceToken, actor) : null;
-  const ownAttackContext = firstAttack ? {attack: {...firstAttack.attack, rollMode: attackRollMode}, related: firstAttack.related} : {};
+  const ownAttackContext = firstAttack ? {attack: {...firstAttack.attack, rollMode: attackRollMode}, related: firstAttack.related,
+    enemiesWithin: firstAttack.enemiesWithin} : {};
+  // The creatures its damage counts twice on (`double`), each judged by its own facts, an attack's or not.
+  const multipliers = definition ? targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
+    damageMultiplier(actor, statisticsDefinition, {item: action,
+      contextOf: () => attackContext(definition.attack?.type ?? null, spatial, entry, game, sourceToken, actor)})]).filter(([, times]) => times > 1) : [];
   const statistics = definition?.attack ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
     turn: game.combat?.started ? turnKey(game.combat) : null, context: ownAttackContext,
     target: targetEntries.length === 1 ? targetEntries[0].actor : null,
@@ -1531,7 +1538,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         .map(point => ({x: Number(point?.x), y: Number(point?.y)}))
         .filter(point => Number.isFinite(point.x) && Number.isFinite(point.y))} : {}),
       // Rules consume plain effective snapshots; commit retains the exact live (possibly synthetic) Actors.
-      durability: {targetSystems, ...(Object.keys(targetProfiles).length ? {adjustmentProfiles: targetProfiles} : {}),
+      durability: {targetSystems, ...(multipliers.length ? {multipliersByTarget: Object.fromEntries(multipliers)} : {}), ...(Object.keys(targetProfiles).length ? {adjustmentProfiles: targetProfiles} : {}),
         ...(ignoredResistances(actor, {tags: definition?.tags ?? [], attack: definition?.attack}).length
           ? {adjustments: {ignoresResistance: ignoredResistances(actor, {tags: definition?.tags ?? [], attack: definition?.attack})}} : {}),
         ...(Object.keys(zeroHpByTarget).length ? {zeroHpByTarget} : {}),
@@ -2647,12 +2654,13 @@ function foundryAttackBonuses({targets, targetEntries, game, sourceToken}) {
     ...(Object.keys(defenses).length ? {defenseBonusByTarget: defenses} : {})};
 }
 
-/** Outcomes forced on hits against each target (`critical-on-hit`), keyed by Token like the targets. */
-function foundryAttackOutcomes({definition, targets, targetEntries, spatial, game, sourceToken}) {
+/** Outcomes forced on hits against each target (`critical-on-hit`: its own, or its attacker's), keyed by Token like the targets. */
+function foundryAttackOutcomes({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) {
   const type = definition.attack.type ?? null;
   const outcomes = {};
   targetEntries.forEach((entry, index) => {
-    if ( attackForcesCritical(entry.actor, {type, context: attackContext(type, spatial, entry, game, sourceToken)}) ) {
+    if ( attackForcesCritical(entry.actor, {type, attacker: actor, definition, item: action,
+      context: attackContext(type, spatial, entry, game, sourceToken, actor)}) ) {
       outcomes[targets[index].tokenId ?? targets[index].id] = "critical-on-hit";
     }
   });
@@ -2701,12 +2709,16 @@ function attackContext(type, spatial, entry, game, sourceToken, attacker=null) {
     attackerAllies: alliesOf(sourceToken),
     // What it is (2024: a Mace of Disruption's Fiend or Undead).
     targetType: entry?.actor?.system?.details?.type || null,
+    // ... whether it is in the air
+    targetFlying: inTheAir(token),
     // ... and what attacks it (Protection from Evil and Good).
     attackerType: attacker?.system?.details?.type || null,
     // The combat's round and whether the target has taken a turn in it (Assassinate's first round).
     ...combatTurnContext(sourceToken, token, game)},
     // The target as a related creature (`{related: {creature: "target", predicate}}`: Terror Frenzy's Frightened creature).
     related: {target: entry?.actor ?? null},
+    // How many enemies stand near the attacker (`enemiesWithin.10`).
+    enemiesWithin: enemiesWithin(sourceToken),
     ...sunlightContext(sourceToken), ...environmentContext(sourceToken), ...fearContext(sourceToken)};
 }
 
@@ -3318,7 +3330,7 @@ export function bestSaveAbility({definition, targetActor, saverToken, cover="non
  */
 export function checkContext(actor, {ability=null, skill=null}={}) {
   return {ability: ability ?? globalThis.CONFIG?.WILDPATH?.SKILLS?.[skill]?.ability ?? null, skill,
-    proficient: Number(actor?.system?.skills?.[skill]?.proficiency) > 0};
+    proficient: skillProficiency(actor, skill) >= 1};
 }
 
 /**
