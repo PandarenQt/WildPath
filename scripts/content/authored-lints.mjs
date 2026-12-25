@@ -33,12 +33,14 @@ const UNTAGGED = /^(?:check|initiative|concentration|defense|speed|resources)(?:
 const OWN_TAGS = new Set([...Object.keys(WILDPATH.ABILITIES), ...Object.keys(WILDPATH.SKILLS)]);
 /** Tags no attack has where its rules are read (attackTags): some are on a reaction's event only. */
 const NOT_ATTACK_TAGS = /^(?:weapon|spell-attack|unarmed|str|dex|con|int|wis|cha|opportunity|attack|attack:.*)$/;
-/** Events with a reaction window, which automatic Triggers never see. */
-const REACTION_EVENTS = ["action.declared", "attack.roll", "attack.hit", "attack.miss", "check.succeeded", "save.roll", "save.success", "save.failure", "damage.applied", "damage.reduced", "push.applied"];
-const AUTOMATION_EVENTS = ["turn.started", "turn.ended", "rest.completed", "damage.taken", "creature.dropped", "creature.died", "pool.changed", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
+/** Events an Action opens a reaction window on (REACTION_STAGE_BY_TIMING), which automatic Triggers never see. */
+export const REACTION_EVENTS = ["action.declared", "attack.hit", "attack.miss", "check.succeeded", "damage.applied", "damage.reduced", "push.applied"];
+/** Events an Action's result only records: no window opens on them, and no automatic Trigger runs. */
+const RECORDED_EVENTS = ["attack.roll", "save.roll", "save.success", "save.failure"];
+const AUTOMATION_EVENTS = ["initiative.rolled", "turn.started", "turn.ended", "rest.completed", "damage.taken", "creature.dropped", "creature.died", "pool.changed", "action.completed", "action.cast", "effect.applied", "effect.ended", "time.elapsed"];
 
 /** What a choice's or an option's `effects` can do (action-configuration.mjs, applyConfigurationEffect); another type is ignored. */
-const CHOICE_EFFECTS = ["addCost", "add-cost", "cost", "scaleDamage", "scale-damage", "scaleHealing", "scale-healing", "scaleTargets", "scale-targets", "scaleArea", "scale-area", "spendAmount", "spend-amount", "restore", "replace-cost",
+export const CHOICE_EFFECTS = ["addCost", "add-cost", "cost", "scaleDamage", "scale-damage", "scaleHealing", "scale-healing", "scaleTargets", "scale-targets", "scaleArea", "scale-area", "scalePush", "scale-push", "spendAmount", "spend-amount", "restore", "replace-cost",
   "add-effects", "add-to-effect", "weapon-mastery", "set-range", "set-check", "set-save", "add-tags", "scale-duration", "set-duration", "replaceDamageType", "setDamageType", "replace-damage-type", "set-damage-type", "keepEffect", "keep-effect",
   "bindChoice", "bind-choice", "decline", "remove-components", "empower-damage", "maximize-damage", "add-source-damage", "add-damage", "add-healing", "require-level"];
 
@@ -48,6 +50,7 @@ export const LINTS = [
     && (["triggerPredicate", "eventPredicate", "predicate"].filter(key => value.data[key] != null).length > 1)},
   {says: "a reaction never sees this event: make it kind \"automation\"", rule: value => reaction(value) && AUTOMATION_EVENTS.includes(value.data.event)},
   {says: "an automatic Trigger never sees this event: make it kind \"reaction\"", rule: value => automation(value) && REACTION_EVENTS.includes(value.data.event)},
+  {says: `no Trigger sees this event, reaction or automatic: a reaction answers ${REACTION_EVENTS.join(", ")} or a movement`, rule: ({type, data}) => (type === "Trigger") && RECORDED_EVENTS.includes(data.event)},
   {says: "data.policy is only read beside an inline data.action", rule: value => reaction(value) && value.data.policy && !value.data.action},
   {says: "an automatic Trigger does not read once, onceKey, ownTurn, whileStatus, whileFeature or policy: say it in its predicate, or spend a pool", rule: value => automation(value)
     && ["once", "onceKey", "ownTurn", "whileStatus", "whileFeature", "policy"].some(key => value.data[key] != null)},
@@ -93,10 +96,10 @@ function chosenPools(definition) {
     .map(effect => effect.resourceId).filter(pool => !paid.includes(JSON.stringify(pool)));
 }
 
-/** Keys the engine's normalizer leaves out of a definition: `effects.0.endsWhen` on a condition's row. */
+/** Keys the engine's normalizer leaves out of a definition (a condition row's `endsWhen` it keeps, in the row's metadata). */
 function droppedKeys(definition) {
   const made = normalizeActionDefinition(definition), dropped = [];
-  const compare = (raw, kept, at) => { if ( isObject(raw) && isObject(kept) ) dropped.push(...Object.keys(raw).filter(key => (raw[key] != null) && !(key in kept)).map(key => `${at}${key}`)); };
+  const compare = (raw, kept, at) => { if ( isObject(raw) && isObject(kept) ) dropped.push(...Object.keys(raw).filter(key => (raw[key] != null) && !(key in kept) && !((key === "endsWhen") && kept.metadata?.endsWhen)).map(key => `${at}${key}`)); };
   compare(definition, made, "");
   for ( const key of ["targeting", "range", "area"] ) compare(definition[key], made[key], `${key}.`);
   for ( const key of ["damage", "healing", "effects"] ) listed(definition[key]).forEach((entry, index) => compare(entry, made[key]?.[index], `${key}.${index}.`));
@@ -118,7 +121,7 @@ export function lintsOf(items) {
   };
   const visitDefinition = (definition, by) => {
     for ( const lint of LINTS ) if ( lint.definition?.(definition, by) ) found.add(`${at}: ${lint.says}`);
-    for ( const key of droppedKeys(definition) ) found.add(`${at}: ${key} is not read there${/^effects\..*endsWhen$/.test(key) ? ": a condition's is metadata.endsWhen" : ""}`);
+    for ( const key of droppedKeys(definition) ) found.add(`${at}: ${key} is not read there`);
     visit(definition);
   };
   const visit = value => {

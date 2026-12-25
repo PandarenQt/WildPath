@@ -1672,6 +1672,7 @@
         "Tags": "Effects tagged",
         "Concentration": "Their concentration",
         "Summons": "Summoned creatures",
+        "SummonedBy": "Only those summoned by Actions tagged",
         "Areas": "Lasting areas",
         "FromSource": "Only effects from the user",
         "On": "When",

@@ -68,6 +68,17 @@ test("an amount rolled with dice (a rest's regained uses) keeps its die's reroll
   assert.deepEqual(asked, ["1d6r1", "2d6"]);
 });
 
+test("an amount's worked-out number of dice is asked for as a number; no dice at all ask for no roll", async () => {
+  const asked = [];
+  const game = {wildpath: {requestRoll: async request => { asked.push(request.formula); return null; }}};
+  const amount = number => ({type: "dice", number, faces: 6, bonus: {type: "character-level"}});
+  const context = {actorSystem: {details: {level: 4}}};
+  await rollAmount(amount({type: "divide", numerator: {type: "character-level"}, denominator: {type: "constant", value: 2}, round: "floor"}), context, null, {game});
+  assert.deepEqual(asked, ["2d6"]);
+  assert.deepEqual(await rollAmount(amount({type: "constant", value: 0}), context, null, {game}), {total: 4, rolls: []});
+  assert.equal(asked.length, 1);
+});
+
 const BOOK = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const activity = (_id, type, data={}) => ({_id, type, name: "", sort: 0, activation: {type: "", override: false, condition: ""},
   range: {units: "self", override: false}, target: {override: false, prompt: true, template: {}, affects: {}}, effects: [],

@@ -10,7 +10,7 @@ import {
   rollFormulaForRequest,
   validateRollRequest
 } from "../helpers/rolls.mjs";
-import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
+import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 
 export function createFoundryDigitalRollProvider({
   id="foundry-digital",
@@ -151,7 +151,8 @@ export async function rollAmount(expression, context, title, {game=globalThis.ga
   const roll = async node => {
     if ( !node || (typeof node !== "object") ) return node;
     if ( node.type === "dice" ) {
-      const shown = closed ? null : await requestShownDice(`${node.number ?? 1}d${node.faces}${diceRerollModifiers(node).join("")}`, {title, game});
+      if ( !(Number(node.number ?? node.count ?? 1) > 0) ) return {...node, total: Number(node.bonus) || 0};
+      const shown = closed ? null : await requestShownDice(`${node.number ?? node.count ?? 1}d${node.faces ?? node.sides}${diceRerollModifiers(node).join("")}`, {title, game});
       if ( !shown ) closed = true;
       else rolls.push(shown.roll);
       return {...node, total: (shown?.result.total ?? 0) + (Number(node.bonus) || 0)};
@@ -165,7 +166,7 @@ export async function rollAmount(expression, context, title, {game=globalThis.ga
     for ( const key of ["value", "left", "right", "numerator", "denominator"] ) if ( next[key] ) next[key] = await roll(next[key]);
     return next;
   };
-  const rolled = await roll(expression);
+  const rolled = await roll(selectTableRows(expression, context));
   if ( closed ) return null;
   const result = evaluateValueExpression(rolled, context);
   return {total: result.ok ? Math.floor(result.value) : 0, rolls};

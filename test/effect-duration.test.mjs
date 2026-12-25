@@ -50,6 +50,18 @@ test("a rolled duration (1d4 hours) is its user's RollRequest, rolled once for t
   assert.equal(rolled.pendingRequests.length, 0);
 });
 
+test("a rolled duration with a worked-out number of dice asks for that many; none, or one it can't work out, fails the Action", () => {
+  const lasting = number => action([marker({value: {type: "dice", number, faces: 4}, units: "hours"})]);
+  const half = {type: "divide", numerator: {type: "class-level", class: "monk"}, denominator: {type: "constant", value: 2}, round: "floor"};
+  const monk = level => ({classes: [{id: "monk", level}]});
+  assert.equal(plan(lasting(half), monk(6)).pendingRequests[0].payload.rollRequest.formula, "3d4");
+  for ( const classes of [monk(1), {classes: []}] ) {
+    const state = plan(lasting(half), classes);
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.FAILED);
+    assert.match(JSON.stringify(state.errors), /EFFECT_DURATION_UNREADABLE/);
+  }
+});
+
 test("a duration its user can't give (a Monk level on a creature with none) fails the Action instead of lasting forever", () => {
   const state = plan(action([marker({value: {type: "class-level", class: "monk"}, units: "days"})]), {classes: []});
   assert.equal(state.status, RESOLUTION_STATE_STATUS.FAILED);

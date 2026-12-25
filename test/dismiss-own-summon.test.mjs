@@ -55,6 +55,9 @@ test("ends.summons is validated as a boolean", () => {
   const base = {schemaVersion: 1, id: "action:still", label: "Still", targeting: {type: "single", count: 1}};
   assert.equal(validateActionDefinition({...base, ends: {summons: true}}).ok, true);
   assert.equal(validateActionDefinition({...base, ends: {summons: "yes"}}).ok, false);
+  assert.equal(validateActionDefinition({...base, ends: {summons: true, summonedBy: ["id:action:call"]}}).ok, true);
+  for ( const ends of [{summons: true, summonedBy: "id:action:call"}, {summons: true, summonedBy: []}, {summonedBy: ["id:action:call"]}] )
+    assert.equal(validateActionDefinition({...base, ends}).ok, false);
 });
 
 test("ends.summons dismisses the targeted summon alone; with fromSource only its user's; other creatures untouched", async () => {
@@ -107,6 +110,26 @@ test("ends.summons used on its user itself dismisses every creature it summoned,
   };
   assert.deepEqual(await run("self"), ["lantern", "bell"]);
   assert.deepEqual(await run("area"), [], "caught in its own area it is no more than a creature nobody summoned");
+  delete globalThis.ChatMessage;
+});
+
+test("ends.summonedBy keeps it to what an Action with one of those tags summoned, on its user and targeted", async () => {
+  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const summon = (id, tags) => ({id, uuid: `Scene.s.Token.${id}`, name: id, actor: {uuid: `Actor.${id}`, effects: []},
+    flags: {wildpath: {summon: {casterUuid: "Actor.keeper", ...(tags ? {tags} : {})}}}});
+  const keeper = {id: "keeper", uuid: "Scene.s.Token.keeper", name: "Keeper", actor: {uuid: "Actor.keeper", effects: []}, flags: {}};
+  const tokens = [keeper, summon("lantern", ["id:action:lantern"]), summon("bell", ["id:action:bell"]), summon("untagged")];
+  keeper.parent = {tokens: Object.assign(tokens, {get: id => tokens.find(token => token.id === id) ?? null})};
+  globalThis.ChatMessage = {create: async () => null};
+  const run = async (type, tokenId) => {
+    const dismissed = [];
+    await endEffectsOnTargets({state: {actionDefinition: {ends: {summons: true, summonedBy: ["id:action:lantern"]}, targeting: {type}},
+      source: {tokenRef: keeper.uuid}, targets: [{tokenId}]}}, {fromUuid: async () => keeper, game: {scenes: []},
+      dismissSummon: async (_scene, ids) => dismissed.push(...ids)});
+    return dismissed;
+  };
+  assert.deepEqual(await run("self", "keeper"), ["lantern"]);
+  assert.deepEqual([await run("single", "lantern"), await run("single", "bell")], [["lantern"], []]);
   delete globalThis.ChatMessage;
 });
 

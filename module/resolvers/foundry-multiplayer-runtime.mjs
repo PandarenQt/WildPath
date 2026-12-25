@@ -1644,6 +1644,7 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
  * spell summoned (its summon flag's `castLevel`), targeted itself, through `endSummon` (its whole cast dismissed, Q99 (f)).
  * `summons: true` dismisses any summoned creature it targets, that Token alone, through `dismissSummon` (a broom rendered
  * inanimate; with `fromSource`, only its own user's); on itself (`targeting.type: "self"`), every creature its user summoned.
+ * `summonedBy` keeps either to the creatures an Action with one of those tags summoned (the summon flag's `tags`: `id:<action id>`).
  */
 export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalThis.fromUuid, game=globalThis.game,
   endArea=region => region.delete(), endSummon=null, dismissSummon=null}={}) {
@@ -1651,6 +1652,7 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
   if ( !ends ) return {};
   const tags = new Set(ends.tags ?? []);
   const statuses = new Set(ends.statuses ?? []);
+  const calledBy = token => !ends.summonedBy || (token?.flags?.wildpath?.summon?.tags ?? []).some(tag => ends.summonedBy.includes(tag));
   const limit = ends.spells === "slot" ? Number(state.configuration?.castingLevel ?? state.actionDefinition?.metadata?.spellLevel)
     : Number(ends.spells);
   const source = await fromUuid?.(String(state.source?.tokenRef ?? ""));
@@ -1682,7 +1684,7 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     // A creature a lasting spell summoned is that spell: ending it dismisses the creatures it brought.
     const summoned = Number(token?.flags?.wildpath?.summon?.castLevel ?? NaN);
     // `fromSource`: only a creature its own user summoned.
-    const ownSummon = !ends.fromSource || (Boolean(source?.actor?.uuid) && (summonerUuid(token) === source.actor.uuid));
+    const ownSummon = calledBy(token) && (!ends.fromSource || (Boolean(source?.actor?.uuid) && (summonerUuid(token) === source.actor.uuid)));
     if ( (ends.summons === true) && dismissSummon && ownSummon && summonerUuid(token) ) {
       await dismissSummon(scene, [token.id]);
       ended[token.uuid] = [token.id];
@@ -1692,7 +1694,7 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
     // Used on its user itself ("dismiss your summons"): every creature it summoned here.
     if ( (ends.summons === true) && dismissSummon && source?.actor?.uuid && (token?.id === source.id)
       && (state.actionDefinition.targeting?.type === "self") ) {
-      const summons = [...scene.tokens].filter(other => summonerUuid(other) === source.actor.uuid);
+      const summons = [...scene.tokens].filter(other => (summonerUuid(other) === source.actor.uuid) && calledBy(other));
       if ( summons.length ) await dismissSummon(scene, summons.map(other => other.id));
       for ( const other of summons ) {
         ended[other.uuid] = [other.id];

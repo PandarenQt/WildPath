@@ -364,6 +364,11 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( (definition.ends?.summons != null) && (typeof definition.ends.summons !== "boolean") ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.summons", "summons is true or false."));
   }
+  // `ends.summonedBy`: of those, only the creatures an Action with one of these tags summoned.
+  if ( (definition.ends?.summonedBy != null) && !((definition.ends.summons === true) && Array.isArray(definition.ends.summonedBy)
+    && definition.ends.summonedBy.length && definition.ends.summonedBy.every(tag => (typeof tag === "string") && tag)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.summonedBy", "summonedBy is a list of the summoning Action's tags, beside summons: true."));
+  }
   if ( (definition.ends?.enchantments != null) && !(Array.isArray(definition.ends.enchantments)
     && definition.ends.enchantments.every(key => (typeof key === "string") && key)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ends.enchantments", "enchantments is a list of enchantment keys."));
