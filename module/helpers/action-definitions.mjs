@@ -1814,7 +1814,7 @@ function validatePush(push, errors, targeting, targetChoice) {
   if ( !push ) return;
   // `out` steps its creature out of the area to the nearest free space beside it: no distance, direction or landing.
   if ( push.out ) {
-    for ( const key of ["distance", "toward", "choose", "thrown", "from", "half"] ) if ( (push[key] != null) && (push[key] !== false) ) {
+    for ( const key of ["distance", "toward", "choose", "thrown", "from", "half", "random", "impact"] ) if ( (push[key] != null) && (push[key] !== false) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push out of an area has no ${key}.`));
     }
   } else if ( !(Number(push.distance) > 0) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.distance",
@@ -1833,9 +1833,13 @@ function validatePush(push, errors, targeting, targetChoice) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.choose", "An aimed push lands on a chosen space or on its line."));
   }
   // An area it neither targets nor is run by (a lasting area's trigger targets one creature) moves nobody, with a notice.
-  if ( (push.from != null) && ((push.from !== "area") || push.choose) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.from", "A push is from its area's centre, unless its landing is aimed."));
+  if ( (push.from != null) && (!["area", "nearest"].includes(push.from) || push.choose) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.from", "A push is from its area's centre (\"area\") or nearest part (\"nearest\"), unless its landing is aimed."));
   }
+  if ( push.random ) for ( const key of ["toward", "from", "choose"] ) if ( push[key] ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push in a random direction has no ${key}.`));
+  }
+  validatePushImpact(push, errors);
   if ( push.half && ((push.on != null) || push.choose) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.half", "A push half as far on a success has no on and no choose."));
   }
@@ -1844,20 +1848,32 @@ function validatePush(push, errors, targeting, targetChoice) {
     || ((targeting?.type === "single") && ([1, null, undefined].includes(targeting.count)))) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.choose", "An aimed push moves one target."));
   }
-  for ( const key of ["self", "inRange", "thrown", "seen", "out", "half"] ) if ( (push[key] != null) && (typeof push[key] !== "boolean") ) {
+  for ( const key of ["self", "inRange", "thrown", "seen", "out", "half", "random"] ) if ( (push[key] != null) && (typeof push[key] !== "boolean") ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `${key} is true or false.`));
   }
   // A throw, and a landing its user must see, are where an aimed push lands on any space.
   for ( const key of ["thrown", "seen"] ) if ( push[key] && (push.choose !== "space") ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `${key} needs choose "space".`));
   }
-  // A throw moves its creature whatever it rolled: the creatures on its landing are its targets before any save, so a
-  // throw only on a failure (or success) is not built and is refused rather than ignored.
-  if ( push.thrown && (push.on != null) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.on",
-    "A thrown creature is thrown whatever its save."));
   // Its offer aims the creature it acts on before it is used; one it picks later from creatures nearby cannot be aimed.
   if ( push.choose && (["creatures", "around"].includes(targetChoice?.from)) ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION,
     "push.choose", "An aimed push moves a creature known when it is offered."));
+}
+
+// What a push's `impact` deals: `{expression, damageType, per?, struck?}`, only where the push goes straight on (away, or
+// a random way), so nothing it was drawn or aimed to is run into.
+function validatePushImpact({impact, toward, choose}, errors) {
+  if ( impact == null ) return;
+  const fail = (key, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.impact${key}`, reason));
+  if ( !isPlainObject(impact) || toward || choose ) return fail("", "An impact is {expression, damageType, per?, struck?}, on a push away or in a random direction.");
+  if ( impact.expression == null ) fail(".expression", "An impact needs a ValueExpression.");
+  validateValueExpressionShape(impact.expression, "push.impact.expression", errors);
+  if ( !isValidDamageType(impact.damageType) ) fail(".damageType", "Damage type must be a stable slug.");
+  if ( (impact.per != null) && !(Number(impact.per) > 0) ) fail(".per", "An impact is per a positive number of feet left.");
+  const {struck} = impact;
+  if ( (struck != null) && (typeof struck !== "boolean") && !(struck?.save?.ability && (struck.save.dc != null)) ) {
+    fail(".struck", "struck is true, or {save: {ability, dc}}.");
+  }
 }
 
 function validateTargetChoice(choice, errors) {
@@ -1963,10 +1979,10 @@ function validateTargeting(definition, errors) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "targeting.maxSize", `Unknown creature size: ${targeting.maxSize}`));
   }
   // Only an Action with several targets has targets after its first to measure from it.
-  if ( (targeting.within != null) && ((targeting.within?.anchor !== "first-target") || !(Number(targeting.within.feet) > 0)
+  if ( (targeting.within != null) && (!["first-target", "previous-target"].includes(targeting.within?.anchor) || !(Number(targeting.within.feet) > 0)
     || (targeting.type !== ACTION_TARGETING_TYPES.MULTIPLE)) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "targeting.within",
-      "targeting.within is {anchor: \"first-target\", feet}, a positive number, on an Action with several targets."));
+      "targeting.within is {anchor: \"first-target\" or \"previous-target\", feet}, a positive number, on an Action with several targets."));
   }
   validateValueExpressionShape(targeting.count, "targeting.count", errors);
   validateValueExpressionShape(targeting.refinementPolicy?.minSelections, "targeting.refinementPolicy.minSelections", errors);
@@ -3087,7 +3103,8 @@ function normalizeTargetingDefinition(targeting) {
     // with its own attack roll when it has an attack ("Make a separate attack roll for each beam").
     ...(targeting.repeatable === true ? {repeatable: true} : {}),
     // Its targets after the first are measured from that first target, not from its user ({anchor: "first-target", feet}:
-    // Chain Lightning's bolts "within 30 feet of the first target"; the range stage, targeting.md "Anchors").
+    // Chain Lightning's bolts "within 30 feet of the first target"; the range stage, targeting.md "Anchors"), or, with
+    // "previous-target", each from another target nearer that first one (a chain).
     ...(targeting.within != null ? {within: clonePlain(targeting.within)} : {}),
     metadata: clonePlain(targeting.metadata ?? {}) ?? {}
   };

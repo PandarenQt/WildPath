@@ -1,8 +1,10 @@
 import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
-import {outcomeTargets, pushable, pushedTargets, type PushSpec} from "../helpers/forced-movement.mjs";
+import {outcomeTargets, pushable, pushedTargets, type PushImpact, type PushSpec} from "../helpers/forced-movement.mjs";
 import {foundryTokenCreatureSize, gridFieldToFoundryOffset} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {blink, spaceBeside, teleportDestination, type TeleportToken} from "./foundry-v14-teleport.mjs";
+import {rollAmount} from "./foundry-digital-roll-provider.mjs";
+import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
 import {foundryPointInRange} from "./foundry-v14-area-placement.mjs";
 import {deadCreature, liesOnCreature, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {areaBarsLanding, areaFieldsCenter} from "./foundry-v14-persistent-areas.mjs";
@@ -18,7 +20,9 @@ import {areaBarsLanding, areaFieldsCenter} from "./foundry-v14-persistent-areas.
  * A thrown one (`push.thrown`) sets its creature down on the landing, on the floor, without walking. One out of its area
  * (`push.out`: a fissure's edge, a wall appearing in a creature's space) steps each creature in it out (stepOut). One
  * `from: "area"` is measured from its area's centre; `half` moves those that saved half as far, down to a whole field.
- * `self` moves its source instead, away from (or toward) the nearest creature it would have pushed.
+ * `self` moves its source instead, away from (or toward) the nearest creature it would have pushed. One `from: "nearest"`
+ * is measured from the nearest part of its area; a `random` one goes a rolled way. One a wall or a creature stops short may
+ * be hurt by it (`impact`), and what it struck, as Actions the authority runs for its source.
  */
 
 type Data = Record<string, unknown>;
@@ -35,7 +39,7 @@ export interface PushToken {
   object?: {checkCollision?(destination: Point, options: {origin: Point; type: string; mode: string}): boolean} | null;
 }
 export interface PushScene {
-  grid: {isSquare?: boolean; sizeX?: number; sizeY?: number; size?: number; distance?: number};
+  grid: {isSquare?: boolean; columns?: boolean; sizeX?: number; sizeY?: number; size?: number; distance?: number};
   dimensions?: {sceneRect?: {contains(x: number, y: number): boolean}};
   levels?: {get(id: string): {elevation?: {bottom?: number | null}} | undefined};
   tokens: Iterable<PushToken> & {get(id: string): PushToken | undefined};
@@ -102,6 +106,13 @@ export function forcedDestination(token: PushToken, from: Point, fields: number,
   return ((position.x === token.x) && (position.y === token.y)) ? null : position;
 }
 
+/** The Tokens whose spaces stop a forced step of `token`: those on its plane, without `except`. */
+function inTheWay(scene: PushScene, token: PushToken, except: readonly PushToken[] = []) {
+  const plane = (other: PushToken) => planeOf(other.actor as {statuses?: Iterable<string> | null} | null | undefined);
+  // A hold's body lying on its creature (foundry-v14-holders, `holds`) holds no space.
+  return [...scene.tokens].filter(other => (other !== token) && !except.includes(other) && (plane(other) === plane(token)) && !liesOnCreature(other));
+}
+
 /**
  * Whether a forced step of `token` to `position` (its top left; `origin` to `destination` its centre's path) is stopped:
  * by the Scene's edge, a wall (on any Scene, viewed or not: foundry-v14-walls.mts), or another creature's space (one on
@@ -112,11 +123,7 @@ export function forcedDestination(token: PushToken, from: Point, fields: number,
  */
 export function forcedStepBlocker(scene: PushScene, token: PushToken, {collides=sceneCollision(scene as never), except=[]}:
   {collides?: ReturnType<typeof sceneCollision>; except?: readonly PushToken[]} = {}) {
-  const plane = (other: PushToken) => planeOf(other.actor as {statuses?: Iterable<string> | null} | null | undefined);
-  // A hold's body lying on its creature (foundry-v14-holders, `holds`) holds no space.
-  const others = new Set([...scene.tokens].filter(other => (other !== token) && !except.includes(other) && (plane(other) === plane(token))
-    && !liesOnCreature(other))
-    .flatMap(other => (other.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
+  const others = new Set(inTheWay(scene, token, except).flatMap(other => (other.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
   return (origin: Point, destination: Point, position: Point, from?: Point) =>
     !(scene.dimensions?.sceneRect?.contains(destination.x, destination.y) ?? true)
     || Boolean(collides(origin, destination, {type: "move"}))
@@ -139,7 +146,7 @@ export function pushLanding({token, sourceToken, point, push, definition}: {toke
   sourceToken: PushToken | null; point: Point; push: PushSpec; definition: Parameters<typeof foundryPointInRange>[0]["definition"]}):
   {ok: true; position: Point; occupants?: PushToken[]} | {ok: false; key: string} {
   const landing = teleportDestination({token, point, distance: push.thrown ? Infinity : (Number(push.distance) || 0),
-    occupied: Boolean(push.thrown)});
+    occupied: Boolean(push.thrown && !push.on)});
   if ( !landing.ok ) return {ok: false, key: {NoToken: "WILDPATH.PUSH.NoTarget", OutOfRange: "WILDPATH.PUSH.OutOfRange",
     Occupied: "WILDPATH.TELEPORT.Occupied", OffScene: "WILDPATH.TELEPORT.OffScene"}[landing.code]};
   if ( !sourceToken ) return {ok: false, key: "WILDPATH.PUSH.NoTarget"};
@@ -171,6 +178,7 @@ export function pushLanding({token, sourceToken, point, push, definition}: {toke
     // Those in the air above it are not where it lands.
     const occupants = there.filter(other => (Number(other.elevation) || 0) <= floor(other));
     if ( !occupants.length ) return {...landing, occupants};
+    if ( push.on ) return {ok: false, key: "WILDPATH.TELEPORT.Occupied"};
     // The space beside is one the throw reaches too: within its distance, seen with `seen`, and no wall from the landing.
     const beside = spaceBeside(token!, {getOccupiedGridSpaceOffsets: () => token!.getOccupiedGridSpaceOffsets?.(landing.position) ?? []},
       position => !refusal(token!.getCenterPoint(position)) && !barred(position) && !collides(at, token!.getCenterPoint(position), {type: "move"}));
@@ -226,11 +234,52 @@ export async function stepOut(token: TeleportToken & {name?: string}, fields: re
   return landing;
 }
 
-export function createFoundryForcedMovement({game, logger=console, fromUuid}: {game: {users?: {activeGM?: {id?: string} | null};
-  user?: {id?: string}}; logger?: Pick<Console, "warn">; fromUuid: (uuid: string) => Promise<unknown> | unknown}) {
-  const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
+/** The ways a `random` push may go, by the die's face: a square's 8 (up, then clockwise), else 6 evenly apart. */
+function randomDirections(grid: PushScene["grid"]): Point[] {
+  if ( grid.isSquare ) return [[0, -1], [1, -1], [1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1]].map(([x, y]) => ({x: x!, y: y!}));
+  // Hexes in rows have neighbours to each side, those in columns above and below.
+  const turn = grid.columns ? 0 : Math.PI / 6;
+  return Array.from({length: 6}, (_, face) => ({x: Math.sin(turn + (face * Math.PI / 3)), y: -Math.cos(turn + (face * Math.PI / 3))}));
+}
 
-  async function afterResolution({state, options}: {state?: Data; options?: {pushTo?: {tokenId: string; x: number; y: number};
+export function createFoundryForcedMovement({game, logger=console, fromUuid, coordinator=null, resolveAction=null}: {
+  game: {users?: {activeGM?: {id?: string} | null}; user?: {id?: string}; i18n?: {localize?(key: string): string}};
+  logger?: Pick<Console, "warn">; fromUuid: (uuid: string) => Promise<unknown> | unknown; coordinator?: unknown; resolveAction?: unknown}) {
+  const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
+  let sequence = 0;
+
+  /**
+   * What stops `token`, pushed by `source` and `left` feet short, hurts it (`impact`), and those it `struck`: authority
+   * Actions of `source`'s creature. One damage roll for all, but creatures that may save apart, in an Action of their own.
+   */
+  async function collide(impact: PushImpact, {source, token, struck, left, resolutionId}: {source: PushToken; token: PushToken;
+    struck: PushToken[]; left: number; resolutionId: string}) {
+    const times = impact.per ? Math.floor(left / impact.per) : 1;
+    const actorRef = (source.actor as {uuid?: string} | null | undefined)?.uuid;
+    if ( !(times > 0) || !actorRef || !coordinator || !resolveAction ) return;
+    const dice = impact.expression as {type?: string; number?: unknown} | number;
+    const expression = (times === 1) ? dice : ((typeof dice === "object") && (dice.type === "dice") && (typeof dice.number === "number"))
+      ? {...dice, number: dice.number * times} : {type: "multiply", terms: [{type: "constant", value: times}, dice]};
+    const label = game.i18n?.localize?.("WILDPATH.PUSH.Impact") ?? "Impact";
+    const save = (typeof impact.struck === "object") ? impact.struck.save : null;
+    const hit = impact.struck ? struck : [];
+    const refOf = (other: PushToken) => ({actorRef: (other.actor as {uuid?: string}).uuid, tokenId: other.id, sceneId: (other.parent as {id?: string} | null)?.id});
+    for ( const [targets, saving] of [[save ? [token] : [token, ...hit], null], [save ? hit : [], save]] as const ) {
+      const refs = targets.filter(other => (other.actor as {uuid?: string} | null | undefined)?.uuid).map(refOf);
+      if ( !refs.length ) continue;
+      await runAuthorityAction({coordinator: coordinator as never, resolveAction: resolveAction as never, logger: logger as never,
+        senderUserId: String(game.user?.id), resolutionId: `impact:${resolutionId}:${token.id}:${++sequence}`, label, actorRef, noCover: true,
+        source: {tokenId: source.id, sceneId: (source.parent as {id?: string} | null)?.id}, targets: refs,
+        definition: {schemaVersion: 1, id: "action:impact", label, costs: {allOf: []}, tags: ["impact"], range: {type: "special"},
+          targeting: {type: (refs.length > 1) ? "multiple" : "single", required: true, count: refs.length},
+          ...(saving ? {save: saving} : {}),
+          damage: [{id: "impact", expression, damageType: impact.damageType,
+            ...(saving ? {saveOutcomePolicy: {failure: "full", success: "none"}} : {})}]}});
+    }
+  }
+
+  /** `apart`: the Actions its `impact` runs are not waited for (a reaction's push, which its parent waits for). */
+  async function afterResolution({state, options, apart=false}: {state?: Data; apart?: boolean; options?: {pushTo?: {tokenId: string; x: number; y: number};
     persistentArea?: {footprint?: {fields?: unknown[]}; more?: {fields?: unknown[]}[]} | null; parentArea?: {fields?: unknown[]} | null;
     areaFootprints?: {footprints: {fields?: unknown[]}[]} | null}}) {
     const definition = state?.actionDefinition as {push?: PushSpec; save?: unknown; attack?: unknown} | undefined;
@@ -251,14 +300,21 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid}: {g
     if ( spec.self && !others.length ) return [];
     // The centres of its area's placements, else of the lasting area whose trigger ran it: each creature moves from (or
     // toward) the one nearest it, and stays when it stands right on it.
-    const centres = (spec.from === "area") ? (options?.areaFootprints?.footprints ?? [options?.parentArea ?? {}])
-      .flatMap(({fields}) => areaFieldsCenter((fields ?? []) as never, scene as never) ?? []) : spec.self ? others.map(token => token.getCenterPoint()) : [own];
+    const centres = spec.from ? (options?.areaFootprints?.footprints ?? [options?.parentArea ?? {}])
+      .flatMap(({fields}) => ((spec.from === "nearest") ? (fields ?? []).map(field => [field]) : [fields ?? []]))
+      .flatMap(fields => areaFieldsCenter(fields as never, scene as never) ?? []) : spec.self ? others.map(token => token.getCenterPoint()) : [own];
     if ( !centres.length ) {
       gmNotice("WILDPATH.NOTICE.PushNoArea", {}, undefined, {logger});
       return [];
     }
     const away = (token: PushToken, point: Point) => Math.hypot(token.getCenterPoint().x - point.x, token.getCenterPoint().y - point.y);
-    const fromOf = (token: PushToken) => centres.reduce((best, point) => ((away(token, point) < away(token, best)) ? point : best));
+    // Of an area's fields as near as each other (a wall two fields face), the middle.
+    const fromOf = (token: PushToken) => {
+      const nearest = Math.min(...centres.map(point => away(token, point)));
+      const near = centres.filter(point => (spec.from === "nearest") ? (away(token, point) <= nearest + 0.5) : (away(token, point) === nearest));
+      if ( spec.from !== "nearest" ) return near[0]!;
+      return {x: near.reduce((sum, point) => sum + point.x, 0) / near.length, y: near.reduce((sum, point) => sum + point.y, 0) / near.length};
+    };
     const saved = new Set(spec.half ? outcomeTargets(state, definition ?? {}, "success").map(target => String(target?.tokenId ?? "")) : []);
     // An aimed push moves only the creature its user aimed, to where they aimed it; none when nothing was aimed. A
     // reaction's landing (`input.pushTo`) came from its chooser's client, so it is checked as the authority checks an
@@ -279,6 +335,7 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid}: {g
       // The farthest moves first when pushed, the nearest when pulled, so none blocks another needlessly.
       .sort((a, b) => (spec.toward ? 1 : -1) * (distanceOf(a) - distanceOf(b)));
     const moved = [];
+    const impacts: Array<[PushImpact, Parameters<typeof collide>[1]]> = [];
     const collides = sceneCollision(scene as never);
     // Out of the Action's own lasting area (each of several it placed: persistence.count), else out of the area whose
     // trigger ran it (`parentArea`: a fissure's edge).
@@ -299,13 +356,46 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid}: {g
       }
       const fields = Math.floor(Math.max(((Number(spec.distance) || 0) / (saved.has(token.id) ? 2 : 1)) - (Number(reduction[token.id]) || 0), 0) / gridDistance);
       if ( !fields ) continue;
-      const blocked = forcedStepBlocker(scene, token, {collides});
+      const stops = forcedStepBlocker(scene, token, {collides});
+      // The step something stopped, for its `impact`.
+      let stopped: {origin: Point; destination: Point; position: Point} | null = null;
+      const blocked: typeof stops = (origin, end, position, from) => {
+        const stop = stops(origin, end, position, from);
+        if ( stop ) stopped = {origin, destination: end, position};
+        return stop;
+      };
+      let origin = fromOf(token);
+      if ( spec.random ) {
+        const ways = randomDirections(scene.grid);
+        const rolled = await rollAmount({type: "dice", number: 1, faces: ways.length}, {}, game.i18n?.localize?.("WILDPATH.PUSH.Direction") ?? null,
+          {game: game as never}) as {total: number} | null;
+        // Closed unrolled: it stays.
+        if ( !rolled ) continue;
+        const way = ways[Math.max(1, Math.min(rolled.total, ways.length)) - 1]!;
+        const centre = token.getCenterPoint();
+        const size = scene.grid.sizeX ?? scene.grid.size ?? 100;
+        origin = {x: centre.x - (way.x * size), y: centre.y - (way.y * size)};
+      }
       const destination = aimed ? forcedDestination(token, token.getCenterPoint({x: aimed.x, y: aimed.y}), fields,
-        {toward: true, blocked, until: {x: aimed.x, y: aimed.y}}) : forcedDestination(token, fromOf(token), fields, {toward: spec.toward === true, blocked});
-      if ( !destination ) continue;
-      await token.update({...destination}, {wildpath: {movementKind: "forced"}});
-      moved.push(token);
+        {toward: true, blocked, until: {x: aimed.x, y: aimed.y}}) : forcedDestination(token, origin, fields, {toward: spec.toward === true, blocked});
+      const start = {x: token.x, y: token.y};
+      if ( destination ) {
+        await token.update({...destination}, {wildpath: {movementKind: "forced"}});
+        moved.push(token);
+      }
+      const stop = stopped as {origin: Point; destination: Point; position: Point} | null;
+      if ( !spec.impact || !stop ) continue;
+      const spaces = new Set((token.getOccupiedGridSpaceOffsets?.(stop.position) ?? []).map(key));
+      const struck = inTheWay(scene, token).filter(other => (other.getOccupiedGridSpaceOffsets?.() ?? []).some(offset => spaces.has(key(offset))));
+      // The Scene's edge, or a lasting area's, is nothing to run into.
+      if ( !struck.length && !collides(stop.origin, stop.destination, {type: "move"}) ) continue;
+      const walked = destination ? Math.round(lineFields(scene.grid, destination.x - start.x, destination.y - start.y)) : 0;
+      impacts.push([spec.impact, {source, token, struck, left: (fields - walked) * gridDistance, resolutionId: String(state.id ?? "push")}]);
     }
+    // Once everyone stands where the push left them.
+    const hurt = (async () => { for ( const [impact, struck] of impacts ) await collide(impact, struck); })();
+    if ( apart ) hurt.catch(error => logger.warn("Wild Path | A push's impact failed", error));
+    else await hurt;
     return moved;
   }
 

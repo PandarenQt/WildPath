@@ -713,7 +713,9 @@
       "OutOfReach": "That space is out of range.",
       "OffLine": "That space isn't straight toward or away from you.",
       "Blocked": "Something is in the way to that space.",
-      "NotSeen": "You can't see that space."
+      "NotSeen": "You can't see that space.",
+      "Impact": "Impact",
+      "Direction": "Random direction (1 is up, then clockwise)"
     },
     "DISPEL": {
       "Choose": "{name}: which magical effect?",
@@ -1238,6 +1240,8 @@
         "ac": "Armor Class",
         "hp": "Hit Point maximum",
         "speed": "Speed",
+        "freeMovement": "Free feet of each move",
+        "dashFeet": "Extra feet for each Dash",
         "reach": "Melee reach (ft)",
         "damage": "Damage",
         "damageMelee": "Melee damage",

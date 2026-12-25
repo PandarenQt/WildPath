@@ -442,12 +442,14 @@ export function conditionImmunitiesFromRuleElements(owners=[], context={}, {byGi
 
 /**
  * Whether a creature's movement provokes Opportunity Attacks (`AvoidOpportunityAttacks`): `always` when one of its rules
- * names no movement mode, else the modes in which it does not (`["fly"]`: Flyby).
+ * names no movement mode, else the modes in which it does not (`["fly"]`: Flyby); `feet` when only a move's first feet don't.
  */
 export function opportunityAttackAvoidanceFromRuleElements(owners=[], context={}) {
   const entries = owners.flatMap(({ruleElements=[], source=null}) =>
     collectRuleElementContributions({ruleElements, context, source}).contributions.opportunityAttackAvoidance);
-  return {always: entries.some(entry => !entry.movementModes.length), movementModes: [...new Set(entries.flatMap(entry => entry.movementModes))]};
+  const feet = Math.max(0, ...entries.map(entry => entry.feet ?? 0));
+  return {always: entries.some(entry => !entry.movementModes.length && !entry.feet),
+    movementModes: [...new Set(entries.flatMap(entry => entry.movementModes))], ...(feet ? {feet} : {})};
 }
 
 /** The pools a creature's further attacks of an Attack action are paid from (`ExtraAttack`), as resource ids. */
@@ -889,8 +891,17 @@ function armorClassRuleElement(ruleElement, context) {
     source: ruleElementSource(ruleElement)}]});
 }
 
-/** The creature provokes no Opportunity Attacks: when it moves in one of `movementModes`, or always when none is named. */
+/**
+ * The creature provokes no Opportunity Attacks: when it moves in one of `movementModes`, or always when none is named; with
+ * `feet`, only over the first `feet` of each of its moves.
+ */
 function avoidOpportunityAttacksRuleElement(ruleElement) {
+  const {feet, movementModes} = ruleElement.data;
+  if ( feet != null ) {
+    if ( !(Number.isFinite(feet) && (feet > 0)) || normalizeStrings(movementModes).length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID,
+      "AvoidOpportunityAttacks feet is a number above 0, without movementModes.");
+    return success({opportunityAttackAvoidance: [{movementModes: [], feet}]});
+  }
   return success({opportunityAttackAvoidance: [{movementModes: normalizeStrings(ruleElement.data.movementModes)}]});
 }
 

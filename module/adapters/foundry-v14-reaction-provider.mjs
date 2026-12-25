@@ -62,7 +62,9 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
         const observers = [];
         const gates = [];
         // 2024 Disengage: the mover's movement provokes no Opportunity Attacks this turn; Flyby: none while it flies.
-        const avoidance = mover.actor?.getOpportunityAttackAvoidance?.() ?? { always: false, movementModes: [] };
+        const avoided = mover.actor?.getOpportunityAttackAvoidance?.() ?? { always: false, movementModes: [] };
+        // Its first `feet` of each move, as whole steps of the grid.
+        const avoidance = { ...avoided, steps: Math.floor((avoided.feet ?? 0) / (Number(scene.grid?.distance) || 5)) };
         const disengaged = (mover.actor?.statuses?.has("disengaged") === true) || avoidance.always;
         // Outside a started encounter movement is not tracked, and provokes nothing (no Opportunity Attacks).
         const tracked = movementTracked(mover.actor);
@@ -84,11 +86,11 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
             // A creature that can't make Opportunity Attacks (Staggering Blow) reacts to no movement.
             const staggered = token.actor.statuses?.has("no-opportunity-attacks") === true;
             // One made as an Opportunity Attack (`asOpportunity`: War Caster's spell) is gated as the common one, Disengage too.
-            const reactions = tokenReactions(token, { avoidedModes: avoidance.movementModes, scene }).filter(entry => !((staggered || !tracked) && (entry.event === MOVEMENT_EVENT)) && !(disengaged && (entry.data.asOpportunity === true)));
+            const reactions = tokenReactions(token, { avoided: avoidance, scene }).filter(entry => !((staggered || !tracked) && (entry.event === MOVEMENT_EVENT)) && !(disengaged && (entry.data.asOpportunity === true)));
             // Every creature makes Opportunity Attacks (Baldur's Gate 3), unless an Item of its own reacts to movement,
             // even one switched off or set to Never.
             if (tracked && !disengaged && !staggered && !ownsMovementReaction(token))
-                reactions.push(...opportunityAttack(token, avoidance.movementModes));
+                reactions.push(...opportunityAttack(token, avoidance));
             triggers.push(...reactions.map(entry => entry.trigger));
             gates.push(...reactions.flatMap(entry => entry.gate ?? []));
             const watching = reactions.filter(entry => entry.event === MOVEMENT_EVENT);
@@ -233,7 +235,7 @@ function requiresChecker(token) {
     return (definition) => !definition.requires || evaluatePredicate(definition.requires, { ...requiresContext(actor), ...(place ??= placeContext(token)),
         actorSystem: actor.system ?? null, tags: definition.tags ?? [] }).ok;
 }
-function tokenReactions(token, { avoidedModes = [], scene } = {}) {
+function tokenReactions(token, { avoided = {}, scene } = {}) {
     const actor = token.actor;
     const items = [...(actor.items ?? []), ...effectReactionItems(actor)];
     // A magic item's reaction needs its item equipped and, when it needs attunement, attuned (2024), as using it does; a
@@ -355,8 +357,8 @@ function tokenReactions(token, { avoidedModes = [], scene } = {}) {
                 // out of its reach, not under Disengage nor in a mode the mover avoids them in), its own predicate beside that; and
                 // only while the mover, where it starts the step, is within its own Action's range (a touch spell from a glaive's reach).
                 const limit = ((data.asOpportunity === true) && scene) ? rangeFields(definition.definition, scene) : null;
-                const opportunity = (data.asOpportunity === true) ? (limit === null ? opportunityPredicate(avoidedModes)
-                    : { all: [opportunityPredicate(avoidedModes), { atMost: { path: "event.data.relations.{self}.before", value: limit } }] }) : null;
+                const opportunity = (data.asOpportunity === true) ? (limit === null ? opportunityPredicate(avoided)
+                    : { all: [opportunityPredicate(avoided), { atMost: { path: "event.data.relations.{self}.before", value: limit } }] }) : null;
                 // A reaction picking a creature around it is offered only while one qualifies (Q47: `redirectable.<key>`, worked out
                 // when read by redirectTokens, with the exclusions its pick uses).
                 const spec = pickAround(definition.definition);
@@ -440,10 +442,11 @@ function ownsMovementReaction(token) {
         && (element.data?.kind === "reaction") && (element.data?.event === MOVEMENT_EVENT)
         && (element.data?.asOpportunity !== true) && (element.data?.besideOpportunity !== true)));
 }
-/** An Opportunity Attack's trigger, never against movement in `avoidedModes` (Flyby's flight). */
-function opportunityPredicate(avoidedModes) {
-    return avoidedModes.length ? { all: [...OPPORTUNITY_PREDICATE.all,
-            { not: { oneOf: { path: "event.data.movementMode", values: [...avoidedModes] } } }] } : OPPORTUNITY_PREDICATE;
+/** An Opportunity Attack's trigger, never against `avoided` movement. */
+function opportunityPredicate({ movementModes = [], steps = 0 }) {
+    return { all: [...OPPORTUNITY_PREDICATE.all,
+            ...(movementModes.length ? [{ not: { oneOf: { path: "event.data.movementMode", values: [...movementModes] } } }] : []),
+            ...(steps ? [{ not: { atMost: { path: "event.data.transitionIndex", value: steps - 1 } } }] : [])] };
 }
 /** The common Opportunity Attack Action of `token`'s creature and that Action, or null. */
 function opportunityDefinition(token) {
@@ -452,8 +455,8 @@ function opportunityDefinition(token) {
     const definition = action ? definitionFor(action) : null;
     return action && definition?.ok && definition.definition ? { action, definition: definition.definition } : null;
 }
-/** The common Opportunity Attack of `token`'s creature, unless it is set to Never; never against movement in `avoidedModes`. */
-function opportunityAttack(token, avoidedModes = []) {
+/** The common Opportunity Attack of `token`'s creature, unless it is set to Never; never against `avoided` movement. */
+function opportunityAttack(token, avoided = {}) {
     const found = opportunityDefinition(token);
     const policy = found ? policyOf(found.action) : "never";
     if (!found || (policy === "never"))
@@ -467,7 +470,7 @@ function opportunityAttack(token, avoidedModes = []) {
         tokenId: token.id,
         action: definition,
         actionId: definition.id ?? null,
-        predicate: bindSelf(opportunityPredicate(avoidedModes), token.id),
+        predicate: bindSelf(opportunityPredicate(avoided), token.id),
         ...(policy === "always" ? { metadata: { reactionPolicy: policy } } : {})
     });
     return [{ trigger, event: MOVEMENT_EVENT, definition, data: {} }];

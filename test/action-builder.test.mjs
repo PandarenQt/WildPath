@@ -322,6 +322,9 @@ test("push or pull, a cylinder's height and \"up to N targets\" are Builder fiel
   assert.equal(changed.definition.area.height, undefined);
   assert.equal(changed.definition.targeting.refinementPolicy, undefined);
   assert.equal(submit(harpoon, {push: {distance: ""}}).definition.push, null, "no distance: no push");
+  // What the form has no field for stays as written.
+  const slam = {distance: 20, from: "nearest", impact: {expression: {type: "dice", number: 1, faces: 6}, damageType: "bludgeoning", per: 5}};
+  assert.deepEqual(submit({...harpoon, push: slam}, {push: {distance: 15}}).definition.push, {...slam, distance: 15});
   const edge = {...harpoon, save: {ability: "agility", dc: {value: 15}}, push: {out: true}};
   assert.deepEqual(builderGaps(edge), ["push.out"]);
   assert.deepEqual(submit(edge, {push: {onSuccess: true, maxSize: "large"}}).definition.push, {out: true, maxSize: "large", on: "success"},

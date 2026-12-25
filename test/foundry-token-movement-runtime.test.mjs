@@ -3637,6 +3637,31 @@ test("flying needs a fly Speed, and swimming without a swim Speed costs double",
     "another 10 ft would spend 20 of the 10 left");
 });
 
+test("movement.free: the first feet of one move spend no Speed, beside what is left of it; none with Speed 0", async () => {
+  const fixture = modeFixture({walk: 30});
+  fixture.actor.system.resources.movement.spent = 25;
+  let free = 10;
+  fixture.actor.getStatistic = domain => ({totalModifier: (domain === "movement.free") ? free : 0});
+  assert.equal(await moveInMode(fixture, {id: "far", action: "walk", offsets: [{i: 1, j: 0}, {i: 2, j: 0}, {i: 3, j: 0}, {i: 4, j: 0}]}), false,
+    "20 ft is more than 10 free and 5 left");
+  assert.equal(await moveInMode(fixture, {id: "free", action: "walk", offsets: [{i: 1, j: 0}, {i: 2, j: 0}]}), true);
+  assert.equal(fixture.actor.system.resources.movement.spent, 25, "10 ft free");
+  assert.equal(await moveInMode(fixture, {id: "part", action: "walk", offsets: [{i: 3, j: 0}, {i: 4, j: 0}, {i: 5, j: 0}]}), true);
+  assert.equal(fixture.actor.system.resources.movement.spent, 30, "15 ft, 5 of them paid");
+  free = 0;
+  assert.equal(await moveInMode(fixture, {id: "none", action: "walk", offsets: [{i: 6, j: 0}]}), false);
+  free = 10;
+  fixture.actor.system.speeds = {walk: 0};
+  assert.equal(await moveInMode(fixture, {id: "held", action: "walk", offsets: [{i: 6, j: 0}]}), false, "it can't move at all");
+});
+
+test("a free move paid step by step is charged as one: its free feet first", async () => {
+  const {movementPaymentFromEvaluation} = await import("../module/adapters/foundry-v14-movement-adapter.mjs");
+  const pay = (amount, paid) => movementPaymentFromEvaluation({cost: {amount, consumesBudget: true}, grid: {distance: 5},
+    trace: {measurementMode: "fields"}, budget: {metadata: {costMultiplier: 1, freeFeet: 10}}}, {paid}).actorResourceAmount;
+  assert.deepEqual([pay(1, 0), pay(2, 1), pay(1, 3), pay(4, 0)], [0, 5, 5, 10]);
+});
+
 test("socket claims cannot pay an unverified route or suppress later local GM observation", async () => {
   const fixture = createMovementRuntimeFixture();
   const movement = movementOperation(fixture.token);

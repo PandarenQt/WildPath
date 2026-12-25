@@ -842,6 +842,11 @@ export function damageTaken(state) {
   return damagePlans(state).reduce((sum, entry) => sum + planTaken(entry.plan), 0);
 }
 
+/** The damage results an Action dealt, after defenses, one for each creature's share (what damageFacts reads). */
+export function dealtDamageResults(state) {
+  return damagePlans(state).map(entry => entry.plan?.metadata?.damageResult).filter(Boolean);
+}
+
 function damageTakenReactionEvent(state) {
   const damaged = hitOnlyWhenHit(state, damagedTargetsOf(state));
   if ( !damaged.length ) return null;
@@ -1337,7 +1342,7 @@ function createRangeStage() {
       }
       const within = (state.configuration?.effectiveDefinition ?? state.actionDefinition)?.targeting?.within;
       if ( within && (checks.length > 1) && !failures.some(failure => failure.code === ACTION_PIPELINE_CODES.RANGE_UNAVAILABLE) ) {
-        failures = anchoredRangeFailures({checks, footprints, feet: Number(within.feet), gridDistance});
+        failures = anchoredRangeFailures({checks, footprints, feet: Number(within.feet), gridDistance, chain: within.anchor === "previous-target"});
       }
 
       if ( failures.length ) {
@@ -4879,14 +4884,24 @@ function gridDistanceFromInput(input) {
  * (the order Foundry keeps targets in is its user's clicks, which need not be the bolt's order), its range check its own,
  * the others' checks marked as measured from it. None: the range checks' own failures, else the first target farther
  * than `feet` from the first one. Mutates the others' checks; returns the failures.
+ * `chain` (`anchor: "previous-target"`): each other target within `feet` of one reached before it, whatever the order (a
+ * branching path counts).
  */
-function anchoredRangeFailures({checks, footprints, feet, gridDistance}) {
+function anchoredRangeFailures({checks, footprints, feet, gridDistance, chain=false}) {
   const apart = (a, b) => footprintDistance(footprints.get(a), footprints.get(b)) * gridDistance;
-  const first = checks.find(check => check.ok && checks.every(other => (other === check) || (apart(check, other) <= feet)));
+  const reached = start => {
+    const links = [start];
+    // The list grows as it is walked.
+    for ( const link of links ) links.push(...checks.filter(other => !links.includes(other) && (apart(link, other) <= feet)));
+    return links;
+  };
+  const first = checks.find(check => check.ok && (chain ? (reached(check).length === checks.length)
+    : checks.every(other => (other === check) || (apart(check, other) <= feet))));
   if ( !first ) {
     const sourceFailures = checks.filter(check => !check.ok);
     if ( sourceFailures.length ) return sourceFailures;
-    const far = checks.find(check => apart(checks[0], check) > feet);
+    const links = chain ? reached(checks[0]) : null;
+    const far = checks.find(check => links ? !links.includes(check) : (apart(checks[0], check) > feet));
     return [{...far, ok: false, code: ACTION_PIPELINE_CODES.TARGET_OUT_OF_RANGE, distance: apart(checks[0], far), band: null,
       anchor: "first-target"}];
   }

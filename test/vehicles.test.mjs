@@ -113,6 +113,16 @@ test("each maximum's factors are read alone, so typed factors on two maxima both
   assert.equal(preparedWith([["speed.multiplier"], 2], [["resources.movement.max.multiplier"], 0.5]).movement, 30, "and the two multiply");
 });
 
+test("speed.dash.feet adds its feet for each Dash, after the Speed's factors, and nothing without one or at Speed 0", () => {
+  const feet = [["speed.dash.feet"], 10], dash = [["speed.dash"], 1], twice = [["speed.multiplier"], 2];
+  assert.equal(preparedWith(feet).movement, 30, "no Dash");
+  assert.equal(preparedWith(feet, dash).movement, 70);
+  assert.equal(preparedWith(feet, dash, dash).movement, 110, "two Dashes");
+  assert.equal(preparedWith(feet, dash, twice).movement, 130, "the feet are not doubled");
+  assert.equal(preparedWith(feet, dash, [["speed.multiplier"], 0]).movement, 0);
+  assert.equal(preparedWith(feet, dash, {type: "GrantMovement", data: {mode: "fly", distance: 40}}).speeds.fly, 90, "every Speed");
+});
+
 test("a maximum's factor scales what its data and Items give it; its effects' Modifiers then count in full", () => {
   const HALF = [["resources.health.max.multiplier"], 0.5];
   assert.equal(preparedWith(HALF, [["resources.health.max"], 5]).health.max, 35, "Aid on a halved creature: 30.5 + 5, not 33");

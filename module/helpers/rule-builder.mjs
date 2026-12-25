@@ -50,8 +50,8 @@ export const ROLL_OUTCOMES = Object.freeze({
     "no-advantage": { on: ["attacked"] },
     "no-disadvantage": { on: ATTACK_DOMAINS }
 });
-/** Statistics worked out while a creature is prepared, before the auras around it are read. */
-const prepared = (domain) => /^(resources|speed|reach|range)(\.|$)/.test(domain);
+/** Statistics worked out while a creature is prepared, before the auras around it are read, or read without them. */
+const prepared = (domain) => /^(resources|movement|speed|reach|range)(\.|$)/.test(domain);
 /**
  * What a row of `kind` can apply to, as the engine's statistic domains; a `rollOutcome` row's follow its `outcome`, and one
  * inside an aura (`inAura`) has only those an aura reaches.
@@ -81,7 +81,7 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
     // `attacked`: on attacks against its bearer (a mark's extra damage).
     if (kind === "extraDamage")
         return [...DAMAGE_DOMAINS, "attacked"];
-    return [...d20, "defense.ac", "resources.health.max", "resources.movement.max", "reach", ...DAMAGE_DOMAINS];
+    return [...d20, "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", ...DAMAGE_DOMAINS];
 }
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
 export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed"]);
@@ -153,7 +153,7 @@ export function readableWhiles(kind, domain = "") {
     // An Action's reach is read with its own tags alone.
     if (["reach", "range"].includes(family))
         return ["@magical", ...own];
-    return ["defense", "resources", "speed", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
+    return ["defense", "resources", "movement", "speed", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
 function whilesOf(kind, data) {
@@ -903,7 +903,7 @@ export function removeRule(rules, index, path = []) {
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
     "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer"]);
 /** The events that tell the damage (`event.data.damage`, `event.data.damageByType`). */
-const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "creature.dropped"]);
+const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "creature.dropped", "action.completed"]);
 /**
  * What is wrong with a list of RuleElements, one message per rule: its shape, an unknown type, or what the rule's
  * own handler refuses (a Modifier without domains), tried without its predicate.
@@ -933,7 +933,7 @@ export function ruleIssues(ruleElements) {
             // Its Action's own "damage" (not one a rule it gives answers): an event telling none would leave the Action unresolved.
             const { action, event, eventType } = validation.ruleElement.data;
             if (action && !DAMAGE_EVENTS.has(event ?? eventType) && (withEventNumbers(action, { data: { damage: 0, damageByType: {} } }) !== action))
-                return [{ index, text: "\"damage\" is known only when damage is dealt or taken, or a creature drops to 0 Hit Points." }];
+                return [{ index, text: "\"damage\" is known only when damage is dealt or taken, an Action is completed, or a creature drops to 0 Hit Points." }];
         }
         if (!CONTEXT_FREE.has(type))
             return [];

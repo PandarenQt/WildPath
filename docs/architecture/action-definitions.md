@@ -598,6 +598,7 @@ otherwise. dnd5e's "up to three creatures" (Bless) converts as `{type: "multiple
 
 ## Targets measured from the first (2026-11-29)
 
+(`anchor: "previous-target"`, 2026-12-25: a chain, each target within `feet` of another nearer the first.)
 `targeting.within: {anchor: "first-target", feet}` on an Action with several targets (`targeting.type: "multiple"`)
 measures its targets after the first from that first target, not from its user: one target is in the Action's range and
 every other within `feet` of it (Chain Lightning's bolts "within 30 feet of the first target"). The range stage takes as
@@ -959,6 +960,11 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   likelier to pass against the DC (`bestSaveAbility`: its bonus, cover, roll modes, automatic failures) as
   `save.abilityByTarget`. `targeting.maxSizeAboveSource: 1` refuses a target more than one size larger.
 - **Dash:** a ×2 factor on every Speed, so Exhaustion, Slow and Haste count.
+  A flat number of extra feet for each Dash is a Modifier on `speed.dash.feet` (2026-12-25), added to every Speed above 0
+  after its factors; a share of the Speed is `speed.dash` itself (0.5: half its Speed more until the effect ends).
+- **Standing up:** nothing charges it, so it is the player's to pay. An Item that makes it cost something else is an Action
+  with `costs: {allOf: [{capability: "movement", amount: 5}]}`, targets self, and the effect row `{type: "condition",
+  conditionId: "prone", levels: -1}`.
 - **Help:** its Distracted gives Advantage only to an ally of the helper (`attack.helpedByAlly`), and ends with that
   ally's attack (`endsWhen: "attackedByAllyOfSource"`).
 - **Assist:** its Advantage ends when the ally makes a check with that skill, from an Action or the sheet
@@ -1095,12 +1101,14 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   `effect.ended` reads `endedBy: "sourceFar"`. The Builder keeps it as written (Advanced tab), since it needs its feet. A
   homebrew leash of light is `endsWhen: ["sourceDies", {when: "sourceFar", feet: 60}]`.
 - **Ending on a move, and an ending's cause (2026-11-28, wave E B20).**
-  - **`{when: "moves", feet?, willing?}`**: its creature finished a move (`movement.completed`, or
+  - **`{when: "moves", feet?, willing?}`**: its creature moved. With `feet` above 0 (2026-12-25), it ends at the step that
+    brings the feet its creature walked with it this turn to that many, inside a long move too, so two 5-foot moves end a
+    10-foot effect; each turn (of anyone) counts from 0, and outside combat each move does. Without `feet`, its creature
+    finished a move (`movement.completed`, or
     `movement.interrupted` for what it walked), on the active GM (the runtime's `endEffectsWhenMoved`, on the
     `wildpath.automationEvent` hook beside carry's). Each step (`movement.transition`) is counted on WildPath's grid
     (`fieldDistance`, so a diagonal step is 5 feet and Difficult Terrain does not count double) for the effects its
-    creature has as it lands, before the reactions and areas it sets off; an effect must have seen at least one step, and
-    at least `feet` (0 or more). So an effect applied mid-move (an area entered that stops the move, an opportunity
+    creature has as it lands, before the reactions and areas it sets off; an effect must have seen at least one step. So an effect applied mid-move (an area entered that stops the move, an opportunity
     attack's Booming Blade) counts only what was walked after it. `willing: true` counts only its own move (`movementKind:
     "voluntary"`), not a push, pull or teleport. Validation refuses `feet` and `willing` on any other ending. Uses:
     Booming Blade's "willingly moves 5 feet or more" (`{when: "moves", feet: 5, willing: true}`), Evasive Footwork's
@@ -1114,7 +1122,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     with `triggerPredicate: {equals: {path: "event.data.endedBy", value: "moves"}}`, so its duration running out or a
     hand deletion sets nothing off; a homebrew curse that bursts only when it is healed away reads `"healed"` the same
     way. An expiry, a concentration ending or a hand deletion has no `endedBy`.
-  - shortcut: each move is measured alone, so short drags never add up to `feet`; a move without tactical anchors
+  - shortcut: the feet walked this turn are kept in the GM's client, so a reload forgets them; a move without tactical anchors
     (gridless) ends nothing; a GM changing mid-move counts only the steps the new GM saw. The areas adapter's
     `leavesArea` (lane A) passes none yet. Not converted yet: no SRD document says it (content-packs.md, wave E C8).
 - Live (two browsers, 14.369):

@@ -104,7 +104,8 @@ import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {completedTargetRefs, resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {fieldDistance, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
-import {attackEventTags} from "./action-pipeline-resolver.mjs";
+import {attackEventTags, dealtDamageResults} from "./action-pipeline-resolver.mjs";
+import {damageFacts} from "../helpers/damage-facts.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, revealedTo, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
@@ -207,7 +208,8 @@ export function registerFoundryV14MultiplayerResolution({
     publishResult: createFoundryV14ChatCardAdapter({game}),
     // A reaction's own push (Gathered Swarm's aimed move): only its state, so its landing is its own (`input.pushTo`).
     afterChildCompleted: async ({resolutionId, state, actor, initiatorUserId}) => {
-      await pushes.afterResolution({state});
+      // What its push drives into something is hurt apart, as its parent waits for it here.
+      await pushes.afterResolution({state, apart: true});
       // The Exhaustion 6 it gave dies as it completes, not when its parent does: a parent it stops never completes.
       await dying.settleDeaths([]);
       // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
@@ -524,7 +526,8 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("createActiveEffect", effect => void summons.onCasterDead(effect)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.DismissSummons") ?? "DismissSummons"}, error)));
   // Pushes and pulls: the GM moves each creature an Action forces, as forced movement.
-  const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null)});
+  const pushes = createFoundryForcedMovement({game, logger, fromUuid: globalThis.fromUuid ?? (() => null), coordinator,
+    resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
   const teleports = createFoundryTeleports({game});
   // The last Action's teleport, until everyone it moves has landed (endEffectsBeyondGiver).
   let teleporting = null;
@@ -1166,6 +1169,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const thrownToken = (definition?.push?.thrown && !authorityAction && intent.push?.point && chosenTargets.length)
     ? [...(sourceToken?.parent?.tokens ?? [])].find(token => token.id === chosenTargets[0]?.tokenId) ?? null : null;
   const thrownLanding = thrownToken ? pushLanding({token: thrownToken, sourceToken, point: intent.push.point, push: definition.push, definition}) : null;
+  // (With `on`, a throw lands on a free space only: whether it lands is not known yet.)
   const landingRefs = (thrownLanding?.ok ? thrownLanding.occupants ?? [] : []).map(token => ({actorRef: token.actor?.uuid ?? null,
     actorId: token.actor?.id ?? null, tokenId: token.id, sceneId: token.parent?.id ?? null}));
   const landingIds = new Set(landingRefs.map(ref => ref.tokenId));
@@ -2049,7 +2053,8 @@ const paidSpellSlot = state => spendsSpellSlot(state?.results?.paymentResolution
  * `metadata.followUp`, Dispel Evil and Good's Dismissal, or with a `fromCast` choice, Flame Blade's attack), `slot` when
  * a spell slot paid for it (the tags its chosen options add are its definition's: a Metamagic option's `metamagic` and
  * `metamagic:<option>`; actionTags' `heals` when it restores Hit Points other than Temporary Hit Points: Starry Form's
- * Chalice); its targets; and its definition id, cast level and resolution id.
+ * Chalice); its targets; its definition id, cast level and resolution id; and what it dealt after defenses (damageFacts:
+ * `damage`, 0 when it dealt none, `damageByType` and `dice`), so a burst around its target may deal a share of it.
  */
 export function actionCompletedEvent({state}={}) {
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
@@ -2058,7 +2063,7 @@ export function actionCompletedEvent({state}={}) {
   return {tags: [...tags, ...(cast ? ["cast"] : []), ...(paidSpellSlot(state) ? ["slot"] : [])],
   targets: (state?.targets ?? []).map(target => ({actorId: target?.actorId ?? null, tokenId: target?.tokenId ?? null})),
   data: {actionDefinitionId: definition?.id ?? null, castLevel: castLevelOf(state),
-    resolutionId: state?.id ?? null}};
+    resolutionId: state?.id ?? null, ...damageFacts(dealtDamageResults(state))}};
 }
 
 /**
@@ -3918,19 +3923,23 @@ export async function endEffects(holder, ended) {
 
 // The feet each `moves` effect has seen its creature walk, by move (movementId), counted as each step lands.
 const walkedSince = new Map();
+// The same summed over a turn, for an ending with `feet`, by creature and effect: `{during, all, willing}`, `during` the
+// turn (combatTurnKey), or the move itself outside combat.
+const walkedDuring = new Map();
 
 /**
- * Effects that end once their creature finishes a move (`{when: "moves", feet?, willing?}`), on the active GM, on
- * `movement.completed` and `movement.interrupted` (fired once, on the authority that committed the move): when the
- * steps it walked while the effect existed (each `movement.transition`, counted on WildPath's grid, so Difficult Terrain
- * does not count double) are at least one and at least `feet` long and, with `willing: true`, the move was its own
+ * Effects that end once their creature moves (`{when: "moves", feet?, willing?}`), on the active GM. With `feet` above 0:
+ * at the step that brings what it walked this turn while the effect existed to that many (all of one move outside combat).
+ * Without: as the move finishes (`movement.completed` and `movement.interrupted`, fired once, on the authority that
+ * committed it), when it walked at least a step of it while the effect existed. Steps (`movement.transition`) are counted
+ * on WildPath's grid, so Difficult Terrain does not count double; with `willing: true` only its own movement counts
  * (`movementKind: "voluntary"`, not a push, pull or teleport). A step's event fires before any reaction or area its
  * landing sets off, so an effect applied mid-move (a snare's area entered, an opportunity attack's Booming Blade) counts
  * only the steps after it. Booming Blade's "willingly moves 5 feet or more" is `{when: "moves", feet: 5, willing: true}`,
  * its thunder an `effect.ended` Trigger requiring `event.data.endedBy` to be "moves"; "until you stop moving" is
  * `{when: "moves"}`.
- * shortcut: each move is measured alone, so short drags never add up to `feet`, and a move without tactical anchors
- * (gridless) ends nothing; upgrade by keeping a per-turn total if a rule needs it.
+ * shortcut: a move without tactical anchors (gridless) ends nothing, and a reload forgets what was walked this turn;
+ * upgrade by keeping the total on the effect if a rule needs it.
  */
 export async function endEffectsWhenMoved(event, {game=globalThis.game}={}) {
   const data = event?.data;
@@ -3947,16 +3956,42 @@ export async function endEffectsWhenMoved(event, {game=globalThis.game}={}) {
     const step = fieldDistance(data.from.anchor, data.to.anchor, data.from.footprint?.topology) * (Number(scene.grid?.distance) || 5);
     const walked = walkedSince.get(data.movementId) ?? new Map();
     walkedSince.set(data.movementId, walked);
-    for ( const effect of moving ) walked.set(effect.id, (walked.get(effect.id) ?? 0) + step);
-    return [];
+    const turn = combatTurnKey(game);
+    const during = turn ?? data.movementId;
+    for ( const [key, total] of walkedDuring ) if ( total.turn && (total.turn !== turn) ) walkedDuring.delete(key);
+    const reached = [];
+    for ( const effect of moving ) {
+      walked.set(effect.id, (walked.get(effect.id) ?? 0) + step);
+      const key = `${actor.uuid}.${effect.id}`;
+      const before = walkedDuring.get(key);
+      const total = (before?.during === during) ? before : {turn, during, all: 0, willing: 0};
+      total.all += step;
+      if ( data.movementKind === "voluntary" ) total.willing += step;
+      walkedDuring.set(key, total);
+      if ( !statusEndingsPending.has(key) && effectEndings(effect).some(ending => (ending.when === "moves") && (ending.feet > 0)
+        && ((ending.willing ? total.willing : total.all) >= ending.feet)) ) reached.push(effect);
+    }
+    return endMoved(actor, reached);
   }
   const walked = walkedSince.get(data?.movementId);
   walkedSince.delete(data?.movementId);
   if ( !walked ) return [];
   const willing = data.movementKind === "voluntary";
-  const moved = effect => walked.has(effect.id) && effectEndings(effect).some(ending => (ending.when === "moves")
-    && (walked.get(effect.id) >= (ending.feet ?? 0)) && (willing || !ending.willing));
-  return endEffects(actor, moving.filter(moved).map(effect => ({effect, when: "moves"})));
+  for ( const [key, total] of walkedDuring ) if ( total.during === data.movementId ) walkedDuring.delete(key);
+  return endMoved(actor, moving.filter(effect => walked.has(effect.id) && !statusEndingsPending.has(`${actor.uuid}.${effect.id}`)
+    && effectEndings(effect).some(ending => (ending.when === "moves") && !(ending.feet > 0) && (willing || !ending.willing))));
+}
+
+/** Ends `effects` of `actor` its movement ends, each once: the next step must not delete one again. */
+async function endMoved(actor, effects) {
+  if ( !effects.length ) return [];
+  const keys = effects.map(effect => `${actor.uuid}.${effect.id}`);
+  for ( const key of keys ) { statusEndingsPending.add(key); walkedDuring.delete(key); }
+  try {
+    return await endEffects(actor, effects.map(effect => ({effect, when: "moves"})));
+  } finally {
+    for ( const key of keys ) statusEndingsPending.delete(key);
+  }
 }
 
 /**

@@ -936,7 +936,7 @@ export function createMultiplayerMovementAuthority({
     const payment = record.progress ? movementPaymentFromEvaluation({
       ...record.approval.evaluation,
       cost: {...record.approval.evaluation.cost, amount: delta.amount}
-    }) : record.approval.payment;
+    }, {paid: record.paidMovementCost}) : record.approval.payment;
     const paymentPlan = createMovementPaymentPlan({movementId: record.movementId, payment});
     paymentPlan.id += `:prefix:${record.progress?.completedTransitionCount ?? 0}`;
     let mutationPlan = null;
