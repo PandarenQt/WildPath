@@ -754,7 +754,9 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   a dot in the id is written `-`), written before any run, so a failed or repeated run never runs twice. One time
   change runs it at most 24 times (that many chat cards); the rest of a larger jump is dropped, so an 8-hour jump
   heals a 10-minute interval for 4 hours only. Time counts only while its owner counts (gear equipped) and its
-  predicate holds, checked again before each run once any Action of that time change has run on the creature.
+  predicate holds, checked again before each run once any Action of that time change has run on the creature. While it
+  fails the count stands still and is kept, not begun anew: an hour's cooldown asked as `missingCondition` of an hour's
+  marker therefore comes after two hours. Put such an interval on the marker effect itself.
   With `around` it acts on the creatures around its creature's Token. V14 moves no world time in combat by default and WildPath's rests count their
   hours apart, so only the GM advancing time runs it. Ring of Regeneration: `{type: "Trigger", data: {event:
   "time.elapsed", every: {value: 10, units: "minutes"}, predicate: {all: [{equals: {path: "damaged", value: true}},
@@ -1052,7 +1054,9 @@ would follow the heads pool's current count, which a grant does not yet read rel
 carrying a `damage.taken` Trigger is dispatched for too, as an Item carrying one is. `data.endsEffect: true` on an
 automatic Trigger an effect carries deletes that effect as the Trigger fires, before its Action runs (an ordinary
 ending: its `effect.ended` Triggers run), so damage that Action deals cannot fire it again; an event that listed it
-before then (its deletion pending or done) finds it ending or gone and runs nothing. On an Item it does nothing; absent or false, the effect stays (every
+before then (its deletion pending or done) finds it ending or gone and runs nothing. It ends as its event comes, also when
+the Action reaches nobody or cannot be paid (2026-12-25; the effect's next such Trigger on that event then still answers); a creature that answered Never keeps it, and a `time.elapsed` one
+ends once its interval is over. On an Item it does nothing; absent or false, the effect stays (every
 other Trigger). The zero-HP rescue's `zeroHp.endsEffect` is its own key, defaulting the other way. Oil: a failed save gives
 a 1-minute effect whose Trigger answers `damageTaken.fire`, ends the effect and deals 5 Fire to its creature. The
 converter's `damageTakenRider` writes it for a save whose text says "If the target takes <type> damage before ... (after N

@@ -116,3 +116,24 @@ test("a number choice's bound written as an expression is not printed as an attr
   await promptActionConfiguration({definition: capped, actorSystem, DialogV2});
   assert.match(shown.content, /max="3"/u);
 });
+
+test("a choice another answer opens is asked in a dialog of its own, and an answer to one it closes is dropped", async () => {
+  const option = (id, extra={}) => ({id, type: "option", label: id, required: true, options: ["fire", "ward"].map(value => ({id: value, value, label: value})), ...extra});
+  const nested = {schemaVersion: 1, id: "action:nested", label: "Nested", costs: {allOf: []}, targeting: {type: "self"},
+    configuration: [option("mode"), option("shape", {dependsOn: [{choiceId: "mode", equals: "fire"}]})]};
+  const ask = async mode => {
+    const shown = [];
+    const DialogV2 = {input: async ({content}) => { shown.push(["mode", "shape"].filter(id => content.includes(`choice:${id}`)));
+      return shown.length === 1 ? {"choice:mode": mode} : {"choice:shape": "ward"}; }};
+    return [await promptActionConfiguration({definition: nested, actorSystem, DialogV2}), shown];
+  };
+  assert.deepEqual(await ask("fire"), [{mode: {optionId: "fire"}, shape: {optionId: "ward"}}, [["mode"], ["shape"]]]);
+  assert.deepEqual(await ask("ward"), [{mode: {optionId: "ward"}}, [["mode"]]], "nothing more to ask");
+  let count = 0;
+  const cancel = {input: async () => (count++ ? null : {"choice:mode": "fire"})};
+  assert.equal(await promptActionConfiguration({definition: nested, actorSystem, DialogV2: cancel}), null, "cancelling the second cancels the use");
+
+  const shut = {...nested, configuration: [option("mode"), option("shape", {dependsOn: [{choiceId: "mode", selected: false}]})]};
+  const both = {input: async () => ({"choice:mode": "fire", "choice:shape": "ward"})};
+  assert.deepEqual(await promptActionConfiguration({definition: shut, actorSystem, DialogV2: both}), {mode: {optionId: "fire"}});
+});

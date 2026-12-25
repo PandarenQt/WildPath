@@ -31,11 +31,14 @@ function grantedBy(item) {
 /**
  * Its pools regain `amount`, each up to its maximum: those its own rules grant (a weapon-staff's) and those of the Actions
  * it brought (gear's). Written through WildPathActor#updatePools, as a turn's refills are. Returns what that did as a
- * resource mutation plan (poolChanges reads it for `pool.changed`), null without a pool.
+ * resource mutation plan (poolChanges reads it for `pool.changed`), null without a pool. The pools that paid for this very
+ * use (`paid`: a once-a-day pool spent to refill the charges) regain nothing while it has another.
  */
-export async function rechargeOwn(item, amount) {
+export async function rechargeOwn(item, amount, paid = []) {
     const actor = item.actor;
-    const ids = new Set([item, ...grantedBy(item)].flatMap(entry => grants(entry).map(({ pool }) => pool)));
+    const own = [...new Set([item, ...grantedBy(item)].flatMap(entry => grants(entry).map(({ pool }) => pool)))];
+    const unpaid = own.filter(pool => !paid.includes(pool));
+    const ids = new Set(unpaid.length ? unpaid : own);
     const regained = Math.max(Math.trunc(amount) || 0, 0);
     const payments = (actor?.system?.pools ?? []).flatMap((pool, index) => {
         const from = Number(pool.value) || 0;
@@ -268,7 +271,9 @@ export async function applyItemOutcomes({ options, state, initiatorUserId = null
             if (entry.outcome === "destroy")
                 await destroyOne(item, { withPool: entry.withPool === true });
             else if (entry.outcome === "recharge") {
-                const plan = await rechargeOwn(item, Number(entry.amount) || 0);
+                const paid = (state?.mutationPlans ?? []).filter(plan => (plan.type === "resourcePayment") && !plan.payerRef)
+                    .flatMap(plan => plan.plan?.payments ?? []).filter(payment => Number(payment.amount) > 0).map(payment => payment.resourceId);
+                const plan = await rechargeOwn(item, Number(entry.amount) || 0, paid);
                 if (plan)
                     recharged.push(plan);
             }

@@ -76,7 +76,8 @@ for each target once targets are known (action-definitions.md, "Drawn choices").
 
 `keepEffect` (`{effectIds, keep: {option value: [ids]}}`) keeps, of the parts it lists, those its chosen option names
 (its own value when the keep map has no entry). Its ids may name damage components as well as effects (2026-11-13), so
-one option can be "this damage" and another "this condition"; a part it does not list is untouched. Its ids also reach
+one option can be "this damage" and another "this condition"; since 2026-12-25 also healing components and the save, by
+its own `id` (`save.id`), as a draw's already did. A part it does not list is untouched. Its ids also reach
 the lasting areas configuration reaches (wave E S2; `configuredAreaPersistences`: the Action's own area, what an opened
 section leaves, what its spent budget leaves and a summon's carried area): a trigger by its optional `id` (dropped whole
 when listed and not kept), and the effect rows and damage components of those triggers' Actions. So a held zone keeps
@@ -85,6 +86,16 @@ the chosen trigger (a homebrew aura of fire or of cold, each with its own events
 Every part bearing a listed id is kept or dropped together, so one row id repeated on a zone's entering and turn triggers
 (as Grease and Web repeat `effect-1`) is one part. A rolled draw's keep (applied by the draw stage, not as a selection)
 reaches only the Action's own effects and damage, so validation refuses one listing an id only a lasting area's part has.
+
+## Choices Opened by an Answer (2026-12-25)
+
+`promptActionConfiguration` asks what is open as its dialog opens; a choice that only an answer opens (its predicate names
+another choice) is asked in a further dialog, and the answer to a choice a later one closes is dropped. Cancelling any of
+them cancels the use.
+
+An option's `set-save` reaches the save's prepared part too: with a save changed by the answers, the configuration stage asks
+the runtime's `configuredSave` service to prepare it again for the same creatures (its `rollModes`, its ability's modifiers),
+and nothing prepared for the save as written stays (its first ability's Evasion, dice or situations asked).
 
 ## Domain-Contributed Choices
 

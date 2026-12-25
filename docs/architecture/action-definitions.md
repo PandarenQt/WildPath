@@ -343,7 +343,8 @@ debuff with its own rules.
   repeats every so often while it has the condition). shortcut: `hasCondition`
   reads any copy of a condition, so a creature Poisoned by something else is drained on its first failed Bite too.
 - **On its user (2026-10-31).** `appliesTo: "source"` puts the effect on the creature using the Action, whatever it
-  targets and whatever their rolls (`conditionEffectTargetsForRequest`). Resurrection's Taxing Cast gives its caster
+  targets and whatever their rolls, unless the row has a `saveOutcomePolicy` (2026-12-25): then it lands once some
+  creature's save matches it, and never without a save (`conditionEffectTargetsForRequest`). Resurrection's Taxing Cast gives its caster
   "Spell Taxed": `restsLeft: 1`, Disadvantage on D20 Tests, and a `Forbid` on spells (rule-elements.md). With no
   source it fails rather than pick someone.
 - **Only on a creature its damage drops (2026-12-06, leftover effect-row-gates).**
@@ -388,7 +389,8 @@ debuff with its own rules.
   successes end it; 1 when unsaid), `failures: N` (that many failures end it too) and `failed: [<effect row>, ...]`
   (only beside `failures`: what its creature gets as the last failure ends it, Prismatic Spray's Indigo Petrified).
   The successes and failures needn't be consecutive (rule-elements.md, Repeated saves). Validation wants whole numbers
-  of at least 1 and validates `failed` as effect rows.
+  of at least 1 and validates `failed` as effect rows. A row that gives one of its own effects again (its `slug`) keeps
+  that effect, its tally and save over unless a `failed` row repeats a save (2026-12-25).
 - **Validation.** A custom effect needs a name, rules the engine knows, a slug that isn't a built-in condition,
   and V14 duration units. **Effects by reference (`type: "ref"`) are refused**: they used to validate and then be
   dropped when the Action ran.
@@ -1383,7 +1385,8 @@ An effect row may act on an Item instead of a creature:
   gives the Item's pools (those its own GrantResource rules grant, and those of the Actions it brought) back the
   amount, each up to its maximum (`rechargeOwn`, through `WildPathActor#updatePools`). The formula is dice and whole
   numbers, rolled by the effects stage as an effect's `amount` is (`amount:<row>:<creature>` in `input.drawn`, a
-  RollRequest its dice policy answers); `amount` is on a `recharge` row and only there.
+  RollRequest its dice policy answers); `amount` is on a `recharge` row and only there. A pool this very use paid from
+  is left out, unless it is the Item's only one (2026-12-25).
   `{id: "nonmagical", type: "item", item: "granting", outcome: "nonmagical", appliesTo: "source", keepAttack?: true}`
   keeps the Item as a nonmagical object (`makeNonmagical`): the Actions it brought and its pool's kin (as `withPool`
   finds them) are deleted, except gear and the family's weapon modes (with their `weaponKin`), whichever carrier's
@@ -1510,7 +1513,7 @@ Healing components preserve:
     no expression the amount is the healing. Only beside `appliesTo`, and `damage` its only key (no `cap`: a capped
     share caps in its expression); validation rejects either.
   - `saveOutcomePolicy`: `"failure"` or `"success"`, only beside `appliesTo`: who earns it is those whose save matches.
-  Unlike an effect's `appliesTo: "source"` (which ignores outcomes), this healing is always earned by what the Action
+  Unlike an effect's `appliesTo: "source"` (which only a `saveOutcomePolicy` holds to an outcome), this healing is always earned by what the Action
   did: by a matching save, else on an attack by a hit, else by each target. Nothing earned, nothing is picked or rolled.
   Homebrew: "a leeching blade: on a hit you regain half the damage" is `{appliesTo: "source", amount: {damage: "all"},
   expression: floor(amount / 2)}`. Tested in an Action used by its creature and in its reaction (the Rod of Lordly Might's Drain Life); not yet in an

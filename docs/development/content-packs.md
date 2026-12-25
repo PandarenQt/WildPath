@@ -414,7 +414,7 @@ What the readers leave by hand, because each item says it in its own words, some
   the item has twice, pools nobody grants, and what the item sheet shows only as JSON. A word the engine reads that no SRD
   rule has goes in its `ALSO_...` lists, from the code that reads it. Parts are read where they end up: what a choice's
   option adds as its Action's own rows, a carried or summoned area as an Action's, a granted Action as an Action. A save or
-  damage is there twice only in two Actions or rules, not in the options or the area of one, nor where each asks something
+  damage is there twice only in two Actions or rules, not in the options or the area of one, nor in options of both, nor where each answers another event or asks something
   else first (`requires`, a Trigger's condition).
 - **Chosen values.** A rule that holds a choice's `{{token}}` (`bindChoice`) is judged with a value that choice can give, as
   it is when it lands, so a chosen number may stand in an effect's rule; a token no choice writes there is refused, as is one

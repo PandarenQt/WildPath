@@ -1271,14 +1271,19 @@ function normalizeActionConditionEffectRequests({effects, actionContext}) {
 }
 
 export function conditionEffectTargetsForRequest({request, targetResolution, attackResolution, saveResolution, actionContext}) {
-  // An effect on the Action's own user (`appliesTo: "source"`), whatever its targets rolled.
+  const savePolicy = normalizeConditionSaveOutcomePolicy(request.saveOutcomePolicy);
+  // An effect on the Action's own user (`appliesTo: "source"`), whatever its targets rolled; one with a save outcome
+  // policy only once a creature's save matches it, as its user's own healing does.
   if ( request.appliesTo === "source" ) {
     const target = actionContext.source ? normalizeEntityRef(actionContext.source) : null;
+    if ( target && savePolicy && !(saveResolution?.results ?? []).some(result => result.ok && (result.code !== SAVE_RESOLVER_CODES.TARGET_SKIPPED)
+      && conditionSavePolicyMatches(result, savePolicy)) ) {
+      return {ok: true, code: ACTION_RESOLVER_CODES.OK, entries: [], skipped: [{reason: "save outcome policy did not match", target}]};
+    }
     return target ? {ok: true, code: ACTION_RESOLVER_CODES.OK, entries: [{target, targetContext: {target, selected: true}, saveResult: null}],
       skipped: []} : {ok: false, code: "MISSING_SOURCE", reason: "An effect on its Action's user requires the Action's source.",
       entries: [], skipped: []};
   }
-  const savePolicy = normalizeConditionSaveOutcomePolicy(request.saveOutcomePolicy);
   if ( savePolicy && !saveResolution ) {
     return {
       ok: false,

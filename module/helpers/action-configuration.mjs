@@ -1250,12 +1250,17 @@ export function applyKeepEffectEffect({definition, effect, selection}) {
   definition.effects = normalizeArray(definition.effects).filter(stays);
   // Its ids may name damage components too (a drawn ray's 12d6 fire).
   definition.damage = normalizeArray(definition.damage).filter(stays);
+  // ...its healing, and its save by the save's own `id`, as a draw's parts are (withDrawnParts).
+  definition.healing = normalizeArray(definition.healing).filter(stays);
+  if ( definition.save && !stays(definition.save) ) definition.save = null;
   // ...and a lasting area's triggers by their own `id`, and their Actions' effects and damage (a held zone's chosen effect).
   for ( const persistence of configuredAreaPersistences(definition) ) {
     persistence.triggers = persistence.triggers.filter(stays);
     for ( const action of persistence.triggers.map(trigger => trigger?.action).filter(Boolean) ) {
       if ( action.effects ) action.effects = normalizeArray(action.effects).filter(stays);
       if ( action.damage ) action.damage = normalizeArray(action.damage).filter(stays);
+      if ( action.healing ) action.healing = normalizeArray(action.healing).filter(stays);
+      if ( action.save && !stays(action.save) ) action.save = null;
     }
   }
   return {ok: true, trace: [appliedTrace(selection, "keep-effect", {kept: [...kept]})], errors: []};

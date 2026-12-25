@@ -1154,6 +1154,26 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const saveInput = {};
   // Each d20 whose creature's rules ask about its situation (`onlyWhen`), prepared again with those said to hold.
   const situational = {};
+  // Each saver as it was prepared, by its Token: prepared again once the Action's options have changed its save.
+  const savers = new Map();
+  // Prepares one saver, with the situations its rules ask about. Returns its save's context (`saving`) and whether its
+  // cover changed its bonus.
+  const prepareSaver = (prepared, key, saver) => {
+    const {ability, covered} = prepareTargetSave(prepared, key, saver);
+    const saving = saveContext(saver.definition, ability, saver.saverToken, {saver: saver.targetActor, source: actor, sourceToken, game});
+    const asked = saver.targetActor.getSituations?.((ability === "death") ? ["save.death"] : ["save", `save.${ability}`], saving) ?? [];
+    if ( asked.length ) {
+      (prepared.situationsByTarget ??= {})[key] = asked;
+      situational[key] = situations => {
+        const save = {};
+        prepareTargetSave(save, key, {...saver, situations});
+        return {modifier: save.modifiersByTarget[key], dice: save.diceByTarget?.[key], rollModeSources: save.rollModeSourcesByTarget?.[key],
+          naturalMinimum: save.naturalMinimumByTarget?.[key], totalMinimum: save.totalMinimumByTarget?.[key],
+          outcome: save.outcomesByTarget[key], evasion: save.evasionByTarget?.[key]};
+      };
+    }
+    return {covered, saving};
+  };
   // Each target's cover where it changed a roll (shown on the card): an attack's AC, a Dexterity save's bonus.
   const coverByTarget = [];
   // Each target its rules leave untouched by this Action (`Unaffected`), shown on the card.
@@ -1258,20 +1278,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       const key = target.tokenId ?? target.id;
       const saverToken = targetTokenFor(targetActor, hint, game);
       const saver = {definition, targetActor, targetSystem: systemSnapshots.get(targetActor), saverToken, cover, actor, actorSystem, sourceToken, game};
-      const {ability, covered} = prepareTargetSave(saveInput, key, saver);
+      savers.set(key, saver);
+      const {covered, saving} = prepareSaver(saveInput, key, saver);
       if ( covered ) coverCounted = true;
-      const saving = saveContext(definition, ability, saverToken, {saver: targetActor, source: actor, sourceToken, game});
-      const asked = targetActor.getSituations?.((ability === "death") ? ["save.death"] : ["save", `save.${ability}`], saving) ?? [];
-      if ( asked.length ) {
-        (saveInput.situationsByTarget ??= {})[key] = asked;
-        situational[key] = situations => {
-          const save = {};
-          prepareTargetSave(save, key, {...saver, situations});
-          return {modifier: save.modifiersByTarget[key], dice: save.diceByTarget?.[key], rollModeSources: save.rollModeSourcesByTarget?.[key],
-            naturalMinimum: save.naturalMinimumByTarget?.[key], totalMinimum: save.totalMinimumByTarget?.[key],
-            outcome: save.outcomesByTarget[key], evasion: save.evasionByTarget?.[key]};
-        };
-      }
       const inspiration = saveOffers(targetActor, systemSnapshots.get(targetActor), saverToken, game, {payers, target,
         context: saving.context, definition, spentTags: chosenTags ?? [], register: payer => { allyPayers.push(payer); }});
       if ( inspiration ) inspirationByTarget[key] = inspiration;
@@ -1670,6 +1679,21 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         const entry = targetEntries.find(candidate => candidate.actor === actor);
         return clonePlainData(actor.getDamageProfile?.({token: entry ? targetTokenFor(actor, entry.hint, game) : null}) ?? null,
           "target.damageProfile");
+      },
+      // Its save (a reaction's own, by its reaction services) prepared again as its options made it (`set-save`: its own modes
+      // and outcomes), over what was prepared from the Action as written.
+      configuredSave: ({state, definition: configuredDefinition}) => {
+        if ( state.parentId ) {
+          const own = reactions?.services?.reactions?.configuredSave?.({state, definition: configuredDefinition});
+          return own ? {...UNPREPARED_SAVE, ...own} : null;
+        }
+        if ( !savers.size ) return null;
+        const save = {...UNPREPARED_SAVE};
+        for ( const [key, saver] of savers ) {
+          saver.definition = configuredDefinition;
+          prepareSaver(save, key, saver);
+        }
+        return save;
       },
       redirectCandidates: options => redirectCandidates(scene, game, targetActors, {...options, turns}),
       situationChange: (key, situations) => situationChange((key === "check")
@@ -2223,8 +2247,9 @@ export function useDrawnActions({resolutionId, options, state, used=true, initia
     const {tags, targets} = actionCompletedEvent({state});
     // Held, and checked as its creature's own use (Forbid, its gear), only for a user's own Action: a Trigger's or an
     // area's (cast already) neither holds its creature nor is checked again.
+    // A reaction's follow what it answers (`ancestry`): the attack's damage, still to come, is not theirs to be ended by.
     return await automation.useActions?.({actor, token, uses, key, initiatorUserId, holdsActor: used, ownUse: used,
-      event: {tags, targets}}) ?? [];
+      event: {tags, targets}, ...(state.ancestry?.length ? {ancestry: state.ancestry} : {})}) ?? [];
   })();
 }
 
@@ -2248,7 +2273,7 @@ export async function reportActionCompleted({resolutionId, options, state, used=
   if ( !used ) return ran;
   const token = await fromUuid?.(String(state?.source?.tokenRef ?? "")) ?? null;
   const {tags, targets, data} = actionCompletedEvent({state});
-  const event = {actor, token, tags, targets, data, key, initiatorUserId};
+  const event = {actor, token, tags, targets, data, key, initiatorUserId, ...(state.ancestry?.length ? {ancestry: state.ancestry} : {})};
   // A completed cast is a cast too: its "when you cast" Triggers (`action.cast`) before its "after you cast" ones.
   const cast = tags.includes("cast") ? await automation.dispatch("action.cast", event) : [];
   return [...ran, ...cast, ...await automation.dispatch("action.completed", event)];
@@ -3444,6 +3469,10 @@ export function monsterRerollPayers(game, scene) {
   const tokens = typeof scene.tokens.values === "function" ? [...scene.tokens.values()] : [...scene.tokens];
   return [...new Set(partyMembers(tokens.map(token => token.actor)))];
 }
+
+/** What a save's preparation (prepareTargetSave) leaves out when it has none: a second one, laid over the first, clears it. */
+const UNPREPARED_SAVE = Object.freeze({abilityByTarget: null, rollModeSourcesByTarget: null, diceByTarget: null, naturalMinimumByTarget: null,
+  totalMinimumByTarget: null, evasionByTarget: null, legendaryByTarget: null, situationsByTarget: null});
 
 /**
  * Adds `targetActor`'s own save against `definition` to `save`, an Action's save input, under its Token `key` (unlinked
