@@ -424,7 +424,7 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
         teleport: { distance: d.teleport?.distance ?? null, withTargets: d.teleport?.withTargets === true },
         // What it ends on its targets, beside a condition an effect row ends.
         ends: { spells: d.ends?.spells ?? "", tags: textOf(d.ends?.tags), statuses: textOf(d.ends?.statuses), concentration: d.ends?.concentration === true,
-            summons: d.ends?.summons === true, areas: d.ends?.areas === true, fromSource: d.ends?.fromSource === true, on: d.ends?.on ?? "" },
+            summons: d.ends?.summons === true, areas: d.ends?.areas === true, fromSource: d.ends?.fromSource === true, summonedBy: textOf(d.ends?.summonedBy), on: d.ends?.on ?? "" },
         // Forced movement on a hit or a failed save (or, `onSuccess`, on a successful one); `toward` pulls.
         push: { distance: d.push?.distance ?? null, toward: d.push?.toward === true, maxSize: d.push?.maxSize ?? "",
             onSuccess: d.push?.on === "success", fromArea: d.push?.from === "area", half: d.push?.half === true },
@@ -575,13 +575,13 @@ const WRITERS = {
                 delete ends[field];
         };
         set("spells", level => (level === "slot" ? level : number(level)));
-        for (const field of ["tags", "statuses"])
+        for (const field of ["tags", "statuses", "summonedBy"])
             set(field, listOf);
         for (const field of ["concentration", "summons", "areas", "fromSource"])
             set(field, Boolean);
         set("on", String);
-        // Whose save and whose effects say nothing alone.
-        next.ends = Object.keys(ends).some(key => !["on", "fromSource"].includes(key)) ? ends : null;
+        // Whose save, whose effects and which summons say nothing alone.
+        next.ends = Object.keys(ends).some(key => !["on", "fromSource", "summonedBy"].includes(key)) ? ends : null;
     },
     longUse({ next, submitted, model }) {
         const { value } = fields(submitted, model);
@@ -1393,7 +1393,7 @@ const GAP_SPEC = {
     tags: (tags) => ((Array.isArray(tags) ? tags : []).filter(isSchool).length > 1 ? [".school"] : []),
     concentration: { duration: { value: (value) => gapIf(typeof value !== "number"), units: true } },
     requires: (predicate) => gapIf(requirement(predicate) === null),
-    ends: { spells: true, tags: true, statuses: true, concentration: true, summons: true, areas: true, fromSource: true, on: true },
+    ends: { spells: true, tags: true, statuses: true, concentration: true, summons: true, areas: true, fromSource: true, summonedBy: true, on: true },
     // Shown with an attack, below.
     ammunition: true,
     costs: { allOf: [{ capability: true, amount: true, unit: true }], anyOf: [[{ capability: true, amount: true, unit: true }]] },

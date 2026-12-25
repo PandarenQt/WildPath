@@ -1673,6 +1673,11 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
   and a Bonus Action of its own beside a summon whose text dismisses it "as a Bonus Action" (`dismissedAsBonusAction`;
   companions.md "Dismissing one's own summon").
   - On its user itself (`targeting: {type: "self"}`, 2026-12-25) it dismisses every creature that user summoned on the Scene.
+  - `summonedBy: ["id:<action id>", ...]` beside it keeps it, targeted or on its user, to the creatures an Action with one of
+    those tags summoned (the summon flag's `tags`: that Action's `actionTags` as it summoned, so `spell:<name>` or a tag of
+    its own works too): `{"targeting": {"type": "self"}, "ends": {"summons": true, "summonedBy": ["id:action:call-lantern"]}}`
+    leaves its user's other summons. The item sheet: "Only those summoned by Actions tagged". Validation refuses it without
+    `summons: true`, or as anything but a list of tags.
   - shortcut: the target picker does not limit itself to its user's summons; `fromSource` leaves any other creature
     unchanged. Upgrade when a targeting filter by summoner exists.
 

@@ -224,6 +224,13 @@ test("the Proficient checkbox adds or removes the attack's proficiency; attack t
   assert.equal(submit(off, {roll: {proficient: true}}).definition.attack.proficient, true);
 });
 
+test("which Actions' summons it dismisses is a field, kept by an unchanged form", () => {
+  const still = {schemaVersion: 1, id: "action:still", label: "Still", targeting: {type: "self"}, range: {type: "self"}, ends: {summons: true, summonedBy: ["id:action:lantern"]}};
+  assert.deepEqual(builderGaps(still), []);
+  assert.deepEqual(submit(still, {}).definition.ends, still.ends);
+  assert.deepEqual(submit(still, {ends: {summonedBy: "id:action:bell, spell:gong"}}).definition.ends, {summons: true, summonedBy: ["id:action:bell", "spell:gong"]});
+});
+
 test("an unchanged form gives back every converted SRD Action exactly", () => {
   const srd = new URL("../packs/_source/srd-items/", import.meta.url);
   const definitions = readdirSync(srd).filter(name => name.endsWith(".json")).map(file => [file, JSON.parse(readFileSync(new URL(file, srd), "utf8"))])

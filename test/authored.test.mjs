@@ -1,12 +1,14 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {realGapNotes} from "../module/helpers/conversion-notes.mjs";
 import {applyAuthored, applyEntry, authoredReport, named, problemsOf, readAuthored, textHash, textOf, unnamed} from "../scripts/content/authored.mjs";
 import {checkEntries, checkEntry, knownWords} from "../scripts/content/authored-check.mjs";
-import {lintsOf} from "../scripts/content/authored-lints.mjs";
+import {CHOICE_EFFECTS, REACTION_EVENTS, lintsOf} from "../scripts/content/authored-lints.mjs";
+import {TRIGGER_MOMENTS} from "../module/helpers/trigger-builder.mjs";
 import {readPack} from "../scripts/content/packs.mjs";
 import {slugify} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {convertedState, unmatched, workOf, workText} from "../scripts/content/authored-work.mjs";
@@ -244,7 +246,15 @@ test("the check tells what does nothing, what is there twice and what is still b
   const bound = definition => use({...ward, ...definition, configuration: [{id: "charges", type: "number", label: "Charges", min: 1, max: 3, effects: [{type: "bindChoice"}]}]});
   const chosen = type => use({...ward, damage: [{id: "orb", expression: dice(3, 8), damageType: "acid"}], configuration: [{id: "element", type: "damage-type", label: "Element", required: true,
     options: [{id: "acid", label: "Acid", value: "acid"}, {id: "cold", label: "Cold", value: "cold"}], effects: [{type, componentIds: ["orb"], damageTypeChoiceId: "element"}]}]});
+  const pushes = type => use({...ward, push: {distance: 5}, configuration: [{id: "charges", type: "number", label: "Charges", min: 1, max: 3, effects: [{type}]}]});
+  // A condition row's own endsWhen is kept in its metadata, in an Action and in a Trigger's alike.
+  const dazed = {...ward, effects: [{type: "condition", conditionId: "prone", endsWhen: "damaged"}]};
+  assert.equal(checks(use(dazed)), "");
+  for ( const kind of ["reaction", "automation"] ) assert.equal(checks(rule("Trigger", {kind, event: (kind === "reaction") ? "attack.hit" : "turn.started", action: dazed})), "", kind);
   for ( const [wrong, pattern, right] of [
+    [pushes("scale-shove"), /another type is ignored/, pushes("scalePush")],
+    [reaction("save.failure", {}), /no Trigger sees this event/, reaction("check.succeeded", {})],
+    [reaction("attack.roll", {}), /no Trigger sees this event/, reaction("attack.miss", {})],
     [reaction("attack.hit", {predicate: near, triggerPredicate: near}), /only the first/, reaction("attack.hit", {predicate: near})],
     [rule("Suppress", {actions: {tagsAny: ["spell"]}}, poisoned), /without its creature's conditions/, rule("GrantLight", {bright: 10, dim: 20}, poisoned)],
     [rule("RollMode", {domains: ["attack"], mode: "advantage"}, {tagsAny: ["weapon"]}), /no attack has these tags/, rule("RollMode", {domains: ["attack.weapon"], mode: "advantage"}, {tagsAny: ["ranged"]})],
@@ -270,6 +280,14 @@ test("the check tells what does nothing, what is there twice and what is still b
   const report = checkEntries([{ids: ["lamp"], textHash: textHashOf, ruleElements: [sense]}, {ids: ["nobody"], textHash: "x"}], dump, {known, explain: true});
   assert.equal(report.errors, 1);
   assert.match(report.lines.join("\n"), /still by hand[\s\S]*gear "Humming Lamp" \[GrantSense\][\s\S]*REFUSED/);
+});
+
+test("the choice effects the check knows are the ones the engine applies, and its reaction events the ones the item sheet offers", () => {
+  const engine = readFileSync("module/helpers/action-configuration.mjs", "utf8");
+  const body = name => engine.slice(engine.indexOf(`function ${name}(`)).split("\n}")[0];
+  const handled = ["applyConfigurationEffect", "normalizeEffectType"].flatMap(name => [...body(name).matchAll(/case "([^"]+)"/g)].map(([, type]) => type));
+  assert.deepEqual([...new Set(handled)].sort(), [...CHOICE_EFFECTS].sort());
+  for ( const {event, kind} of Object.values(TRIGGER_MOMENTS) ) assert.equal(REACTION_EVENTS.includes(event), kind === "reaction", event);
 });
 
 test("the work list has one entry for each text, alike for a weapon's kinds, that applies to all of them", () => {

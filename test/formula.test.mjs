@@ -39,6 +39,20 @@ test("formatting gives back text that parses to the same expression", () => {
   assert.equal(formatFormula({type: "dice", number: 1, faces: 8, bonus: 2}), "1d8 + 2");
 });
 
+test("a worked-out number of dice reads and writes; other parts that are no number never print as an object", () => {
+  const half = {type: "divide", numerator: {type: "character-level"}, denominator: constant(2), round: "floor"};
+  for ( const [text, expression] of [["(level / 2)d6", {type: "dice", number: half, faces: 6}],
+    ["(prof)d8r1 + 2", {type: "add", terms: [{type: "dice", number: {type: "proficiency-bonus"}, faces: 8, reroll: 1}, constant(2)]}]] ) {
+    assert.deepEqual(parse(text), expression);
+    assert.equal(formatFormula(expression), text);
+  }
+  assert.equal(parseFormula("(level)d6", {dice: false}).key, "DiceNotAllowed");
+  assert.equal(parseFormula("(level)2d6").ok, false);
+  assert.equal(formatFormula({type: "dice", number: {type: "context", path: "castLevel"}, faces: 6}), null, "a count outside the grammar");
+  assert.equal(formatFormula({type: "dice", number: 1, faces: {type: "character-level"}}), null);
+  assert.equal(formatFormula({type: "dice", number: 1, faces: 6, bonus: {type: "proficiency-bonus"}}), "1d6 + prof");
+});
+
 test("every pack damage and healing expression formats and parses back unchanged", () => {
   const folder = new URL("../packs/_source/actions/", import.meta.url);
   for ( const file of readdirSync(folder).filter(name => name.endsWith(".json")) ) {

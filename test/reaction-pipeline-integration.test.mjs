@@ -1453,3 +1453,22 @@ test("a reaction healing the damaged creature commits first; the Action's damage
   assert.equal(persistencePort.operations.filter(operation => (operation.actorRef === defender.uuid)
     && (operation.updates?.["system.resources.reaction.value"] === 0)).length, 1, "its Reaction is spent once");
 });
+
+test("the events an Action offers reactions on: none of its attack roll, its save's roll or outcome", () => {
+  const asked = input => {
+    const seen = [];
+    const fixture = attackFixture({attackTotal: input.total ?? 18});
+    const planned = planStagedActionResolution({id: "resolution:asked", actor: fixture.attacker, source: {actorId: fixture.attacker.id, actorRef: fixture.attacker.uuid},
+      targets: [fixture.target], targetActors: fixture.targetActors, durability: true, ...input.use(fixture),
+      services: {targetActors: fixture.targetActors, reactions: {discover: ({event}) => { seen.push(event.type); return {triggers: []}; }}}});
+    assert.equal(planned.ok, true, resultDiagnostic(planned));
+    return [...new Set(seen)];
+  };
+  const strike = fixture => ({action: fixture.actionItem, attack: fixture.attack, damageRolls: {}});
+  const ward = {schemaVersion: 1, id: "action:test-ward", label: "Ward", costs: actionCost(), targeting: {type: "single", required: true, count: 1},
+    save: {ability: "agility", dc: {value: 13}}, damage: [{id: "d", expression: {type: "constant", value: 4}, damageType: "fire", saveOutcomePolicy: "half"}]};
+  const saved = total => ({use: () => ({action: actionItem(ward), save: {ability: "agility", dc: 13, roll: {total, die: 10}}})});
+  assert.deepEqual(asked({use: strike}).filter(type => /^attack/.test(type)), ["attack.hit"]);
+  assert.deepEqual(asked({use: strike, total: 3}).filter(type => /^attack/.test(type)), ["attack.miss"]);
+  for ( const total of [18, 3] ) assert.deepEqual(asked(saved(total)), ["action.declared", "damage.applied"], `save ${total}`);
+});

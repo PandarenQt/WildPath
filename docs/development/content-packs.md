@@ -413,7 +413,7 @@ What the readers leave by hand, because each item says it in its own words, some
   would be refused, what no SRD rule uses there (a misspelt key, fact, tag or domain does nothing without a sound), what
   the item has twice, pools nobody grants, and what the item sheet shows only as JSON.
 - **Shapes that do nothing.** `authored-lints.mjs` is the check's table of shapes the engine takes and ignores where they
-  stand (a reaction's `data.predicate`, a condition row's `endsWhen`, a RollMode domain nobody reads, dice as an area's
+  stand (a reaction's `data.predicate`, a Trigger on an event nothing answers, a RollMode domain nobody reads, dice as an area's
   duration, a Modifier asking for a fact of the roll, keys the normalizer drops). When a reader learns to read one, its row goes. The test holds the table against
   the SRD packs, where four Actions show one: two radial areas with range self (Bag of Beans, Whelm) and two that spend a
   chosen amount and are offered with an empty pool.

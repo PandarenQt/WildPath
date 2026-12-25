@@ -25,6 +25,12 @@ Events are facts, not UI commands. The engine should not emit events such as
 `PromptDefenderForReaction`; it should emit facts like an interrupt-phase attack hit and then let
 Triggers and Predicates decide whether a reaction is eligible.
 
+**The events an Action opens a window on** are `action.declared`, `attack.hit` or `attack.miss`, `check.succeeded`,
+`damage.applied` (its `before` and `interrupt` phases), `damage.reduced` and `push.applied`
+(`REACTION_STAGE_BY_TIMING`); movement opens its own (`movement.transition-proposed`). `attack.roll`, `save.roll`,
+`save.success` and `save.failure` are only recorded in the Action's result: a Trigger on one, of either kind, never runs
+(authored-lints.mjs says so; the item sheet's Trigger row does not offer them).
+
 ## Discovery
 
 `discoverReactionCandidates()` wraps the existing trigger/reaction-window helper and returns ordered
