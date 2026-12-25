@@ -964,6 +964,7 @@ export function resolveDamageDurability({damage, durability, damageResolution, a
     adjustments: options.adjustments ?? options.damageAdjustments ?? null,
     adjustmentProfiles: options.adjustmentProfiles ?? options.targetAdjustments ?? {},
     reductionsByTarget: options.reductionsByTarget ?? {},
+    multipliersByTarget: options.multipliersByTarget ?? {},
     concentration: options.concentration ?? damage?.concentration ?? null,
     resourceId: options.resourceId ?? "health",
     source: actionContext.source,

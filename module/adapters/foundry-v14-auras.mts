@@ -7,6 +7,7 @@ import {areaCovers} from "./foundry-v14-persistent-areas.mjs";
 import {bestAuraCopies} from "../helpers/rule-elements.mjs";
 import {creatureTokens, deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
+import {onGround} from "../helpers/senses.mjs";
 
 /**
  * Auras (2024: "you and allies within 10 ft gain +1 AC"): an `Aura` RuleElement on a creature's features, gear or
@@ -154,6 +155,37 @@ export function tokensAround(bearer: AuraToken | null | undefined, {radius, affe
   const summoner = notSummoner ? summonerUuid(bearer) : null;
   return [...scene.tokens].filter(token => (token.id !== bearer.id) && token.actor && !deadCreature(token.actor) && (!summoner || (token.actor.uuid !== summoner))
     && ((affects !== "enemies") || affectsToken("enemies", bearer, token)) && within(adapter, topology, scene, bearer, token, Number(radius)));
+}
+
+const NEAR_FEET = Object.freeze(Array.from({length: 12}, (_, index) => (index + 1) * 5));
+
+/**
+ * How many enemies stand near `token` (by disposition, on its plane, living and not GM-hidden), by distance in feet: a rule
+ * asks `{atLeast: {path: "enemiesWithin.10", value: 2}}`, for 5 to 60 in steps of 5. The Scene is measured only when a
+ * rule reads one.
+ */
+export function enemiesWithin(token: AuraToken | null | undefined): Record<number, number> {
+  let distances: number[] | null = null;
+  const measure = () => {
+    const scene = token?.parent;
+    if ( !token || !scene ) return [];
+    const adapter = createFoundryV14TacticalGridAdapter({scene});
+    const footprintOf = (each: AuraToken) => (adapter.tokenToFootprint(each) as {footprint?: Data}).footprint ?? null;
+    const at = footprintOf(token);
+    return !at ? [] : [...scene.tokens].filter(other => other.actor && !other.hidden && affectsToken("enemies", token, other)
+      && samePlane(token, other) && !deadCreature(other.actor)).map(footprintOf)
+      .map(there => (there ? (footprintDistance as (a: Data, b: Data) => number)(at, there) * scene.grid.distance : Infinity));
+  };
+  return Object.defineProperties({}, Object.fromEntries(NEAR_FEET.map(feet => [feet, {enumerable: true,
+    get: () => (distances ??= measure()).filter(distance => distance <= feet).length}])));
+}
+
+/**
+ * Whether a creature is in the air (`attack.targetFlying`): above its Level's floor.
+ * shortcut: one standing on something raised that is no Level counts too; upgrade with its movement action if a table needs it.
+ */
+export function inTheAir(token: Parameters<typeof onGround>[0] | null | undefined) {
+  return !!token && !onGround(token);
 }
 
 export function createFoundryAuras() {

@@ -16,19 +16,25 @@ import type {RuleError, RuleOptions} from "./rule-builder.mjs";
 type Data = Record<string, any>;
 interface Moment {event: string; kind: "reaction" | "automation"; who: readonly string[]; match?: Data;
   /** An attack's moment: its attack kind can be chosen. */ attack?: boolean; critical?: boolean;
-  types?: boolean; rest?: string; every?: boolean; pool?: boolean}
+  types?: boolean; rest?: string; every?: boolean; pool?: boolean;
+  /** Its event tells the damage: the path of the number a "damage of at least" compares (withEventNumbers' too). */ damage?: string}
 
 const AROUND = ["owner", "others", "enemies"] as const;
 const MINE = {phase: "interrupt", sourceTokenId: "{self}"};
 const AT_ME = {phase: "interrupt", targetTokenId: "{self}"};
+const DAMAGE = "event.data.damage";
 
 /** The moments a Trigger row offers, in order. `who`: who its Action can act on then, the first its default. */
 export const TRIGGER_MOMENTS: Readonly<Record<string, Moment>> = Object.freeze({
   hit: {event: "attack.hit", kind: "reaction", match: MINE, attack: true, who: ["target", "owner"]},
   critical: {event: "attack.hit", kind: "reaction", match: MINE, attack: true, critical: true, who: ["target", "owner"]},
   struck: {event: "attack.hit", kind: "reaction", match: AT_ME, attack: true, who: ["attacker", "owner"]},
-  damagedBy: {event: "damage.applied", kind: "reaction", match: {...AT_ME, notSourceTokenId: "{self}"}, who: ["attacker", "owner"]},
-  damaged: {event: "damage.taken", kind: "automation", types: true, who: AROUND},
+  // Any damage of its own, an attack's or a save's: its Action's tags narrow it, as for `drops`.
+  dealt: {event: "damage.applied", kind: "reaction", match: {...MINE}, attack: true, damage: DAMAGE, who: ["target", "owner"]},
+  // One of several creatures the damage reaches: its own share, not the first one's.
+  damagedBy: {event: "damage.applied", kind: "reaction", match: {...AT_ME, notSourceTokenId: "{self}"}, damage: "event.data.relations.{self}.damage",
+    who: ["attacker", "owner"]},
+  damaged: {event: "damage.taken", kind: "automation", types: true, damage: DAMAGE, who: AROUND},
   turnStart: {event: "turn.started", kind: "automation", who: AROUND},
   turnEnd: {event: "turn.ended", kind: "automation", who: AROUND},
   initiative: {event: "initiative.rolled", kind: "automation", who: AROUND},
@@ -38,7 +44,7 @@ export const TRIGGER_MOMENTS: Readonly<Record<string, Moment>> = Object.freeze({
   anyRest: {event: "rest.completed", kind: "automation", who: ["owner"]},
   dies: {event: "creature.died", kind: "automation", who: ["others", "enemies"]},
   // Its Action's tags narrow it: "spell" is any spell here, not only a spell attack.
-  drops: {event: "creature.dropped", kind: "automation", match: {}, attack: true, who: AROUND},
+  drops: {event: "creature.dropped", kind: "automation", match: {}, attack: true, damage: DAMAGE, who: AROUND},
   poolEmpty: {event: "pool.changed", kind: "automation", pool: true, who: AROUND},
   // Only an effect's own ending: offered on an effect's rules alone.
   ended: {event: "effect.ended", kind: "automation", who: AROUND},
@@ -53,7 +59,7 @@ export const TRIGGER_PLACES: Readonly<Record<string, Data>> = Object.freeze({
   "@inBrightLight": {equals: {path: "inBrightLight", value: true}}
 });
 
-const HEAD_FIELDS = ["when", "own", "attack", "damageTypes", "pool", "every", "everyUnits", "while", "ask", "oncePerTurn", "who", "radius"] as const;
+const HEAD_FIELDS = ["when", "own", "attack", "damageTypes", "damageAtLeast", "pool", "every", "everyUnits", "while", "ask", "oncePerTurn", "who", "radius"] as const;
 const ROW_SECTIONS = ["costs", "damage", "healing", "effects"] as const;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const clone = <T,>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
@@ -118,6 +124,7 @@ function readHead(rule: Data) {
       .exec(String(entry?.equals?.path ?? ""))?.[1] ?? "");
     return (each.length && each.every(Boolean) && same(part, tookTypes(each))) ? each as string[] : null;
   }) : null;
+  const least = moment.damage ? take(part => (same(part, damageIs(moment.damage!, part?.atLeast?.value)) ? part.atLeast.value : null)) : null;
   // "Emptied": its pool, now at 0.
   const pool = moment.pool ? take(part => ((part?.equals?.path === "event.data.resourceId") && same(part, poolIs(part.equals.value))) ? part.equals.value : null) : null;
   if ( moment.pool && (!pool || !take(part => same(part, EMPTIED) || null)) ) return null;
@@ -146,13 +153,14 @@ function readHead(rule: Data) {
   delete rest.around;
   for ( const name of Object.keys(rest) ) if ( rest[name] != null ) gaps.add(name);
 
-  return {gaps: [...gaps], fields: {when, own, attack, pool: pool ?? "", damageTypes: (types ?? []).join(", "),
+  return {gaps: [...gaps], fields: {when, own, attack, pool: pool ?? "", damageTypes: (types ?? []).join(", "), damageAtLeast: least ?? "",
     every: moment.every ? Number(data.every?.value) || "" : "", everyUnits: units || "minutes", while: condition,
     ask: kind === "reaction" ? (data.policy !== "always") : listOf(action?.configuration).some(isAsk),
     oncePerTurn: (kind === "reaction") && (data.once === "turn"), who, radius: Number(around?.radius) || 10}};
 }
 
 const restIs = (rest: string) => ({equals: {path: "event.data.restType", value: rest}});
+const damageIs = (path: string, value: unknown) => ({atLeast: {path, value: Number(value)}});
 const poolIs = (id: unknown) => ({equals: {path: "event.data.resourceId", value: id}});
 const EMPTIED = Object.freeze({equals: {path: "event.data.to", value: 0}});
 function tookTypes(types: string[]): Data {
@@ -222,13 +230,15 @@ function writeHead(fields: Data, action: Data, was: Data | null): Data {
     data.match = {...moment.match, ...(tags.length ? {tagsAll: tags} : {})};
   }
   const place = TRIGGER_PLACES[fields.while];
+  const least = (moment.damage && (Number(fields.damageAtLeast) > 0)) ? [damageIs(moment.damage, Math.trunc(Number(fields.damageAtLeast)))] : [];
   if ( reaction ) {
     if ( !fields.own ) data.policy = fields.ask ? "ask" : "always";
     if ( fields.oncePerTurn ) data.once = "turn";
     if ( fields.while && !String(fields.while).startsWith("@") ) data.whileStatus = String(fields.while);
+    if ( least.length ) data.triggerPredicate = least[0];
   } else {
     const types = moment.types ? typesOf(fields.damageTypes) : [];
-    const parts = [...(moment.rest ? [restIs(moment.rest)] : []), ...(types.length ? [tookTypes(types)] : []),
+    const parts = [...(moment.rest ? [restIs(moment.rest)] : []), ...(types.length ? [tookTypes(types)] : []), ...least,
       ...(moment.pool ? [poolIs(text(fields.pool) || "points"), EMPTIED] : []),
       ...(place ? [clone(place)] : fields.while ? [{hasCondition: String(fields.while)}] : [])];
     if ( parts.length ) data.predicate = parts.length === 1 ? parts[0] : {all: parts};

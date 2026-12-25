@@ -19,6 +19,7 @@ import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "./f
 import {footprintDistance} from "../helpers/grid-footprints.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
+import {enemiesWithin} from "./foundry-v14-auras.mjs";
 import {deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
 import {WILDPATH} from "../config.mjs";
 
@@ -227,13 +228,13 @@ export function closeCombatContext(token: NearToken | null | undefined, {item = 
 
 /**
  * What an Action's `requires` reads of where its Token stands: its light (sunlightContext: `inSunlight`, `inBrightLight`),
- * its place's tags (environmentContext: `environment.<tag>`), how obscured it is (`obscured`: obscurityAt) and the least
+ * its place's tags (environmentContext: `environment.<tag>`), its enemies near (enemiesWithin), how obscured it is (`obscured`: obscurityAt) and the least
  * cover it has from its foes (`coverFromFoes`); none of them without a Token. The authority and the action bar both read it.
  */
 export function placeContext(token: (PlaceToken & FoeToken) | null | undefined): Data {
   const obscured = obscurityAt(token);
   const cover = coverFromFoes(token as never);
-  return {...sunlightContext(token), ...environmentContext(token), ...(obscured ? {obscured} : {}), ...(cover ? {coverFromFoes: cover} : {})};
+  return {...sunlightContext(token), ...environmentContext(token), ...(token ? {enemiesWithin: enemiesWithin(token as never)} : {}), ...(obscured ? {obscured} : {}), ...(cover ? {coverFromFoes: cover} : {})};
 }
 
 /**

@@ -50,9 +50,10 @@ export function rolledTargets(state, definition, on) {
         return (results.attackResolution?.hits ?? []).map(entry => entry.target);
     return completedTargetRefs(state);
 }
-/** Who an Action pushes (rolledTargets with `push.on`); a throw, its one target whatever it rolled (Q42). */
+/** Who an Action pushes (rolledTargets with `push.on`; with `half`, those that saved too); a throw, its one target whatever it rolled (Q42). */
 export function pushedTargets(state, definition) {
     if (definition.push?.thrown)
         return completedTargetRefs(state).slice(0, 1);
-    return rolledTargets(state, definition, definition.push?.on);
+    const pushed = rolledTargets(state, definition, definition.push?.on);
+    return (definition.push?.half && definition.save) ? [...pushed, ...outcomeTargets(state, definition, "success")] : pushed;
 }

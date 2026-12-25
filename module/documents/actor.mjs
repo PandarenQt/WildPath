@@ -15,7 +15,7 @@ import {actorCreateFix, pruneActorPools} from "../helpers/migrations.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
 import {carriesSuppress, conditionsFrom, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {
-  damageProfileFromRuleElements, dieMinimumsFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
+  damageProfileFromRuleElements, dieMinimumsFromRuleElements, proficienciesFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
   resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, normalizeRuleElementType,
@@ -353,6 +353,12 @@ export default class WildPathActor extends Actor {
       const giver = effectId ? effectGiverActor([...(this.effects ?? [])].find(effect => effect.id === effectId)) : null;
       return giver ? {...entry, expression: selectTableRows(entry.expression, {actor: giver, actorSystem: giver.system})} : entry;
     });
+  }
+
+  /** The proficiencies its features, gear and effects give in any of `domains` (`Proficiency`): `{domains, level}`; all without. */
+  getProficiencies(domains) {
+    return proficienciesFromRuleElements(grantOwners(this), {domains, context: {actor: this, actorSystem: this.system,
+      conditions: [...(this.statuses ?? [])]}});
   }
 
   /** The least its damage dice count as in `domains` (`DamageDieMinimum`: Great Weapon Fighting), read as getExtraDamage. */

@@ -5,7 +5,7 @@
  * and no creature carries copies.
  */
 import { actionDefinitionActivationCost, actionDefinitionFromAction } from "./action-definitions.mjs";
-import { actorAbilityModifier, actorProficiencyBonus, resolveActorCheckStatistic } from "./combat-statistics.mjs";
+import { actorAbilityModifier, actorProficiencyBonus, resolveActorCheckStatistic, skillProficiency } from "./combat-statistics.mjs";
 import { sourceRefDocument } from "./effect-sources.mjs";
 import { WILDPATH } from "../config.mjs";
 const definitionOf = actionDefinitionFromAction;
@@ -244,7 +244,7 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
         return null;
     // Assist: one of its skill proficiencies, chosen when used; none, no Assist.
     const skills = (id === "assist") ? Object.entries(creature.system?.skills ?? {})
-        .filter(([, skill]) => (Number(skill?.proficiency) || 0) > 0).map(([key]) => key) : [];
+        .filter(([key]) => skillProficiency(creature, key) >= 1).map(([key]) => key) : [];
     if ((id === "assist") && !skills.length)
         return null;
     const name = localize(entry.name);

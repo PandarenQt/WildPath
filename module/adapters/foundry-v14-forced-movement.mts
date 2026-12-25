@@ -1,11 +1,11 @@
 import {sceneCollision} from "./foundry-v14-walls.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
-import {pushable, pushedTargets, type PushSpec} from "../helpers/forced-movement.mjs";
+import {outcomeTargets, pushable, pushedTargets, type PushSpec} from "../helpers/forced-movement.mjs";
 import {foundryTokenCreatureSize, gridFieldToFoundryOffset} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {blink, spaceBeside, teleportDestination, type TeleportToken} from "./foundry-v14-teleport.mjs";
 import {foundryPointInRange} from "./foundry-v14-area-placement.mjs";
 import {deadCreature, liesOnCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
-import {areaBarsLanding} from "./foundry-v14-persistent-areas.mjs";
+import {areaBarsLanding, areaFieldsCenter} from "./foundry-v14-persistent-areas.mjs";
 /**
  * Forced movement (G6, areas.md): when an Action with `push` completes, the active GM moves each creature it pushed
  * (a hit, or a failed save) straight away from its source, or toward it (`toward`: a pull), a field at a time. The
@@ -16,7 +16,8 @@ import {areaBarsLanding} from "./foundry-v14-persistent-areas.mjs";
  * (`options.pushTo`, checked by `pushLanding`), stopping there; it may be its user itself (a self-targeted Action). A
  * reaction's aimed push carries the landing its chooser clicked on accepting the offer (`input.pushTo`), checked here.
  * A thrown one (`push.thrown`) sets its creature down on the landing, on the floor, without walking. One out of its area
- * (`push.out`: a fissure's edge, a wall appearing in a creature's space) steps each creature in it out (stepOut).
+ * (`push.out`: a fissure's edge, a wall appearing in a creature's space) steps each creature in it out (stepOut). One
+ * `from: "area"` is measured from its area's centre; `half` moves those that saved half as far, down to a whole field.
  */
 
 type Data = Record<string, unknown>;
@@ -202,7 +203,8 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid}: {g
   const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
 
   async function afterResolution({state, options}: {state?: Data; options?: {pushTo?: {tokenId: string; x: number; y: number};
-    persistentArea?: {footprint?: {fields?: unknown[]}; more?: {fields?: unknown[]}[]} | null; parentArea?: {fields?: unknown[]} | null}}) {
+    persistentArea?: {footprint?: {fields?: unknown[]}; more?: {fields?: unknown[]}[]} | null; parentArea?: {fields?: unknown[]} | null;
+    areaFootprints?: {footprints: {fields?: unknown[]}[]} | null}}) {
     const definition = state?.actionDefinition as {push?: PushSpec; save?: unknown; attack?: unknown} | undefined;
     // Its own push, or a reaction's rider's on it (Forceful Blow: the creature its attack hit).
     const spec = definition?.push ?? ((state?.input as {riderPush?: PushSpec} | undefined)?.riderPush);
@@ -215,7 +217,18 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid}: {g
     }
     const gridDistance = Number(scene.grid.distance) || 5;
     const reduction = (state.input as {pushReduction?: Record<string, number>} | undefined)?.pushReduction ?? {};
-    const from = source.getCenterPoint();
+    const own = source.getCenterPoint();
+    // The centres of its area's placements, else of the lasting area whose trigger ran it: each creature moves from (or
+    // toward) the one nearest it, and stays when it stands right on it.
+    const centres = (spec.from === "area") ? (options?.areaFootprints?.footprints ?? [options?.parentArea ?? {}])
+      .flatMap(({fields}) => areaFieldsCenter((fields ?? []) as never, scene as never) ?? []) : [own];
+    if ( !centres.length ) {
+      gmNotice("WILDPATH.NOTICE.PushNoArea", {}, undefined, {logger});
+      return [];
+    }
+    const away = (token: PushToken, point: Point) => Math.hypot(token.getCenterPoint().x - point.x, token.getCenterPoint().y - point.y);
+    const fromOf = (token: PushToken) => centres.reduce((best, point) => ((away(token, point) < away(token, best)) ? point : best));
+    const saved = new Set(spec.half ? outcomeTargets(state, definition ?? {}, "success").map(target => String(target?.tokenId ?? "")) : []);
     // An aimed push moves only the creature its user aimed, to where they aimed it; none when nothing was aimed. A
     // reaction's landing (`input.pushTo`) came from its chooser's client, so it is checked as the authority checks an
     // Item's; a refused one moves nobody.
@@ -225,7 +238,7 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid}: {g
     if ( checked && !checked.ok ) gmNotice("WILDPATH.NOTICE.PushLanding", {name: scene.tokens.get(String(offered!.tokenId))?.name ?? ""},
       undefined, {logger});
     const aimed = spec.choose ? (options?.pushTo ?? (checked?.ok ? {tokenId: String(offered!.tokenId), ...checked.position} : null)) : null;
-    const distanceOf = (token: PushToken) => Math.hypot(token.getCenterPoint().x - from.x, token.getCenterPoint().y - from.y);
+    const distanceOf = (token: PushToken) => away(token, fromOf(token));
     const tokens = pushedTargets(state, definition ?? {}).map(target => scene.tokens.get(String(target?.tokenId ?? "")))
       // An aimed push may move its user itself (a self-targeted Action), and a step out of an area its user too (a caster in
       // its own fissure); any other never moves its source.
@@ -253,11 +266,11 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid}: {g
         moved.push(token);
         continue;
       }
-      const fields = Math.floor(Math.max((Number(spec.distance) || 0) - (Number(reduction[token.id]) || 0), 0) / gridDistance);
+      const fields = Math.floor(Math.max(((Number(spec.distance) || 0) / (saved.has(token.id) ? 2 : 1)) - (Number(reduction[token.id]) || 0), 0) / gridDistance);
       if ( !fields ) continue;
       const blocked = forcedStepBlocker(scene, token, {collides});
       const destination = aimed ? forcedDestination(token, token.getCenterPoint({x: aimed.x, y: aimed.y}), fields,
-        {toward: true, blocked, until: {x: aimed.x, y: aimed.y}}) : forcedDestination(token, from, fields, {toward: spec.toward === true, blocked});
+        {toward: true, blocked, until: {x: aimed.x, y: aimed.y}}) : forcedDestination(token, fromOf(token), fields, {toward: spec.toward === true, blocked});
       if ( !destination ) continue;
       await token.update({...destination}, {wildpath: {movementKind: "forced"}});
       moved.push(token);

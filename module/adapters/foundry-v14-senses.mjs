@@ -16,6 +16,7 @@ import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize } from ".
 import { footprintDistance } from "../helpers/grid-footprints.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
+import { enemiesWithin } from "./foundry-v14-auras.mjs";
 import { deadCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
 import { WILDPATH } from "../config.mjs";
 /** Its creature's senses applied to a Token's prepared sight and detection modes (before Foundry fills the rest). */
@@ -210,13 +211,13 @@ export function closeCombatContext(token, { item = null, definition, ...near }) 
 }
 /**
  * What an Action's `requires` reads of where its Token stands: its light (sunlightContext: `inSunlight`, `inBrightLight`),
- * its place's tags (environmentContext: `environment.<tag>`), how obscured it is (`obscured`: obscurityAt) and the least
+ * its place's tags (environmentContext: `environment.<tag>`), its enemies near (enemiesWithin), how obscured it is (`obscured`: obscurityAt) and the least
  * cover it has from its foes (`coverFromFoes`); none of them without a Token. The authority and the action bar both read it.
  */
 export function placeContext(token) {
     const obscured = obscurityAt(token);
     const cover = coverFromFoes(token);
-    return { ...sunlightContext(token), ...environmentContext(token), ...(obscured ? { obscured } : {}), ...(cover ? { coverFromFoes: cover } : {}) };
+    return { ...sunlightContext(token), ...environmentContext(token), ...(token ? { enemiesWithin: enemiesWithin(token) } : {}), ...(obscured ? { obscured } : {}), ...(cover ? { coverFromFoes: cover } : {}) };
 }
 /**
  * Whether a creature's Token fails a `targeting.eligible` predicate (Dreadful Glare: "If the target can see the mummy"; a

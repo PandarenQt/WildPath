@@ -20,7 +20,7 @@ const TYPE_OF_KIND: Record<string, string> = {bonus: "Modifier", rollMode: "Roll
   immunity: "GrantImmunity", vulnerability: "GrantVulnerability", conditionImmunity: "ConditionImmunity", reveal: "Reveal",
   speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
   forbid: "Forbid", light: "GrantLight", cap: "ResourceCap", armorClass: "ArmorClass", rollOutcome: "RollOutcome",
-  unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer"};
+  proficiency: "Proficiency", unaffected: "Unaffected", allow: "Allow", aura: "Aura", trigger: "Trigger", testOffer: "TestOffer"};
 const KIND_OF_TYPE: Record<string, string> = Object.fromEntries(Object.entries(TYPE_OF_KIND).map(([kind, type]) => [type, kind]));
 
 /** The kinds a row can be; an aura's own rules can be any but another aura, a trigger or a change to a roll. */
@@ -48,11 +48,12 @@ export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "d20" | reado
   "damage-types": {on: DAMAGE_DOMAINS, types: true},
   "ignore-resistance": {on: DAMAGE_DOMAINS, types: true},
   maximum: {on: [...DAMAGE_DOMAINS, "healing.received", "healing.hitDie"]},
+  double: {on: [...DAMAGE_DOMAINS, "healing.hitDie"]},
   "automatic-success": {on: "saves"},
   "automatic-failure": {on: "saves"},
   evasion: {on: "saves"},
   "none-on-success": {on: "saves"},
-  "critical-on-hit": {on: ["attacked"]},
+  "critical-on-hit": {on: ["attacked", ...ATTACK_DOMAINS]},
   "no-advantage": {on: ["attacked"]}
 });
 
@@ -65,6 +66,9 @@ export function ruleDomains(kind: string, abilities: readonly string[] = [], out
     return on === "saves" ? saves : [...ATTACK_DOMAINS, ...saves, "check.proficient",
       ...ruleDomains("rollMode", abilities).filter(domain => domain.split(".")[0] === "check")];
   }
+  // `tool`: a tool typed by name beside it (`tool.<name>`).
+  if ( kind === "proficiency" ) return [...Object.keys((WILDPATH as {SKILLS?: Record<string, unknown>}).SKILLS ?? {}).map(skill => `check.${skill}`),
+    "save", ...abilities.map(ability => `save.${ability}`), "tool"];
   // Skills are CONFIG.WILDPATH's (the same object), so a skill a world adds is offered too.
   const skills = Object.keys((WILDPATH as {SKILLS?: Record<string, unknown>}).SKILLS ?? {});
   const d20 = ["attack", "attack.melee", "attack.ranged", "attack.weapon", "attack.spell", "save", ...abilities.map(ability => `save.${ability}`),
@@ -96,6 +100,22 @@ function offerFields(data: Data): Data {
   };
 }
 
+/** How far a `Proficiency` row makes its creature proficient. */
+export const PROFICIENCY_ROW_LEVELS = Object.freeze(["proficient", "half", "expertise"]);
+/** The creature types, as `system.details.type` has them. */
+export const CREATURE_TYPE_IDS = Object.freeze(["aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend", "giant",
+  "humanoid", "monstrosity", "ooze", "plant", "undead"]);
+/**
+ * Conditions on an attack's or a damage roll's target, by key (`@target:undead`; "object" beside the creature types), and
+ * on the enemies near its creature: only the kinds whose predicates see them offer these (TARGET_KINDS).
+ */
+export const TARGET_PREDICATES: Readonly<Record<string, Data>> = Object.freeze({
+  "@targetFlying": {equals: {path: "attack.targetFlying", value: true}},
+  "@enemiesNear": {atLeast: {path: "enemiesWithin.5", value: 2}},
+  ...Object.fromEntries(["object", ...CREATURE_TYPE_IDS].map(type => [`@target:${type}`, {equals: {path: "attack.targetType", value: type}}]))
+});
+export const TARGET_KINDS = Object.freeze(["rollMode", "extraDamage", "rollOutcome"]);
+
 /** Conditions a row's "while" offers besides a condition on its creature, by key ("@magical": against magic). */
 export const WHILE_PREDICATES: Readonly<Record<string, Data>> = Object.freeze({
   "@magical": {tagsAny: ["magical"]},
@@ -104,7 +124,8 @@ export const WHILE_PREDICATES: Readonly<Record<string, Data>> = Object.freeze({
   "@allyNearTarget": {equals: {path: "attack.allyNearTarget", value: true}},
   "@inSunlight": {equals: {path: "inSunlight", value: true}},
   "@inBrightLight": {equals: {path: "inBrightLight", value: true}},
-  "@unarmored": {wearing: {armor: false}}
+  "@unarmored": {wearing: {armor: false}},
+  ...TARGET_PREDICATES
 });
 const whileOf = (predicate: Data | null) => (predicate ? (Object.entries(WHILE_PREDICATES)
   .find(([, known]) => JSON.stringify(known) === JSON.stringify(predicate))?.[0] ?? null) : null);
@@ -164,7 +185,8 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
   const kind = ((normalized.type === "Trigger") && !trigger) ? "other" : KIND_OF_TYPE[normalized.type] ?? "other";
   const domains: string[] = [].concat(data.domains ?? data.domain ?? data.selector ?? []);
   const outcome = ((data.outcome === "critical-range") && (data.threshold == null)) ? "critical-widen" : String(data.outcome ?? "");
-  const known = (domains.length === 1) && ruleDomains(kind, abilities, outcome).includes(domains[0]!);
+  const tool = ((kind === "proficiency") && (domains.length === 1) && domains[0]!.startsWith("tool.")) ? domains[0]!.slice("tool.".length) : null;
+  const known = (tool !== null) || ((domains.length === 1) && ruleDomains(kind, abilities, outcome).includes(domains[0]!));
   const tags = ["unaffected", "allow"].includes(kind) ? tagFields(data.actions) : null;
   const capped: string[] = [].concat(data.resources ?? data.resource ?? []);
   const predicate = rule.predicate ?? null;
@@ -178,13 +200,15 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
   return {
     kind,
     type: normalized.type ?? String(rule.type ?? ""),
-    appliesTo: known ? domains[0] : "",
+    appliesTo: (tool !== null) ? "tool" : known ? domains[0] : "",
     appliesToText: known ? "" : domains.join(", "),
     amount: amount ?? "",
     amountReadOnly: amount === null,
     modifierType: data.modifierType ?? "untyped",
     mode: data.mode ?? (kind === "speed" ? "walk" : "advantage"),
     damageTypes: listText(data.damageTypes ?? data.types ?? data.damageType),
+    from: listText(data.from),
+    level: data.level ?? "proficient", tool: tool ?? "",
     conditions: listText(data.conditions),
     distance: number(data.distance ?? data.value),
     hover: data.hover === true,
@@ -250,9 +274,10 @@ export function rulesToRows(ruleElements: unknown, {abilities=[]}: RuleOptions={
 const ROW_DATA: Record<string, readonly string[]> = {
   bonus: ["domains", "domain", "selector", "value", "valueExpression", "expression", "modifierType", "type"],
   rollMode: ["domains", "domain", "selector", "mode"],
-  resistance: ["damageTypes", "types", "damageType"],
-  immunity: ["damageTypes", "types", "damageType"],
-  vulnerability: ["damageTypes", "types", "damageType"],
+  resistance: ["damageTypes", "types", "damageType", "from"],
+  immunity: ["damageTypes", "types", "damageType", "from"],
+  vulnerability: ["damageTypes", "types", "damageType", "from"],
+  proficiency: ["domains", "domain", "level"],
   conditionImmunity: ["conditions"],
   reveal: ["details"],
   speed: ["mode", "movementMode", "distance", "value", "hover"],
@@ -324,6 +349,7 @@ export function defaultRule(kind: string, id: string): Data {
     case "resistance": return rule({damageTypes: ["fire"]});
     case "immunity": return rule({damageTypes: ["poison"]});
     case "vulnerability": return rule({damageTypes: ["bludgeoning"]});
+    case "proficiency": return rule({domains: ["check.stealth"], level: "proficient"});
     case "conditionImmunity": return rule({conditions: ["charmed"]});
     case "reveal": return rule({details: ["defenses"]});
     case "speed": return rule({mode: "fly", distance: 30});
@@ -432,6 +458,13 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
         set("damageType", undefined);
         set("damageTypes", listOf(row.damageTypes));
       }
+      if ( changed("from") ) set("from", listOf(row.from).length ? listOf(row.from) : undefined);
+      break;
+    case "proficiency":
+      if ( changed("tool") || (changed("appliesTo") && (row.appliesTo === "tool")) ) {
+        set("domains", [`tool.${String(row.tool ?? model.tool).trim().toLowerCase() || "tool"}`]);
+      }
+      if ( changed("level") ) set("level", PROFICIENCY_ROW_LEVELS.includes(row.level) ? row.level : "proficient");
       break;
     case "language":
       if ( changed("language") ) set("language", row.language || "common");
@@ -694,7 +727,7 @@ export function removeRule(rules: unknown, index: number, path: readonly number[
 
 /** Handlers that read nothing but their own data, so they can be tried while editing. */
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
-  "Reveal", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer"]);
+  "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer"]);
 
 /**
  * What is wrong with a list of RuleElements, one message per rule: its shape, an unknown type, or what the rule's

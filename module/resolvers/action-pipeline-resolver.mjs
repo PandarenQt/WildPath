@@ -666,6 +666,10 @@ function damageComingReactionEvent(state) {
   // What a reaction may ask of it: an attack roll's hit (`hit`: Deflect Attacks, Interception), and its damage types
   // (`damage:<type>`: Deflect Attacks' bludgeoning, piercing or slashing).
   const damageTypes = dealtTypes(dealt);
+  // As rolled: no Resistance or reduction has changed it yet.
+  const related = withDamage(targetRelations(input, damaged), damaged, target => dealt
+    .filter(result => sameTargetRefs(targetLookupRefs(result.target), targetLookupRefs(target)))
+    .reduce((sum, result) => sum + Number(result.total), 0));
   return createAutomationEvent({
     id: `event:${state.id}:damage-coming`,
     type: AUTOMATION_EVENT_TYPES.DAMAGE_APPLIED,
@@ -677,7 +681,7 @@ function damageComingReactionEvent(state) {
       ...damageTypes.map(type => `damage:${type}`)]),
     data: {
       action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
-      ...targetRelations(input, damaged),
+      ...related,
       damageTypes,
       timing: REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE
     }
@@ -738,6 +742,18 @@ export function attackEventTags(state, input) {
 function dealtTypes(results) {
   return uniqueStrings(results.flatMap(result => Object.entries(result?.byDamageType ?? {})
     .filter(([, amount]) => Number(amount) > 0).map(([type]) => type)));
+}
+
+/**
+ * A damage event's relations with what each creature takes of it: `relations.<Token id>.damage` (`amountOf`), and the first
+ * one's at the top (`event.data.damage`), as its size and Hit Points are.
+ */
+function withDamage(related, targets, amountOf) {
+  for ( const target of targets ) {
+    const entry = related.relations?.[target?.tokenId ?? target?.id];
+    if ( entry ) entry.damage = amountOf(target);
+  }
+  return {...related, damage: amountOf(targets[0])};
 }
 
 /** Each creature once, however many of the Action's hits are on it (Magic Missile's darts, Scorching Ray's rays). */
@@ -827,7 +843,7 @@ function damageTakenReactionEvent(state) {
   if ( !damaged.length ) return null;
   const input = preparedResolverInput(state);
   // Each creature's Hit Points join its relation (`relations.{self}.health`), the first's also at the top, as targetSize.
-  const related = targetRelations(input, damaged);
+  const related = withDamage(targetRelations(input, damaged), damaged, target => damageDealt(state, [target], "all"));
   for ( const target of damaged ) {
     const entry = related.relations?.[target?.tokenId ?? target?.id];
     const health = damagedHealth(state, target);

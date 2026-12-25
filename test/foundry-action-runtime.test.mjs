@@ -6976,6 +6976,27 @@ test("an aura grants its rules to allies within its radius and to its bearer, bu
   assert.deepEqual(granted(ghost), ["ward"], "it reaches an Ethereal ally");
 });
 
+test("enemies near a creature, by distance: hostile, living, seen by all and on its plane; and a target in the air", async () => {
+  const {enemiesWithin, inTheAir} = await import("../module/adapters/foundry-v14-auras.mjs");
+  const scene = fakeScene(new FakeSquareGrid(), {id: "near-scene"});
+  const place = (id, offset, disposition, more={}) => {
+    const token = Object.assign(fakeTokenDocument({id, actor: {id, statuses: new Set(more.statuses ?? [])}, scene, offset, disposition}), more);
+    scene.tokens.push(token);
+    return token;
+  };
+  const own = place("own", {i: 5, j: 5}, 1);
+  place("beside", {i: 6, j: 5}, -1);
+  place("two-off", {i: 7, j: 5}, -1);
+  place("friend", {i: 4, j: 5}, 1);
+  place("dead", {i: 5, j: 6}, -1, {statuses: ["dead"]});
+  place("ethereal", {i: 5, j: 4}, -1, {statuses: ["ethereal"]});
+  place("hidden", {i: 6, j: 6}, -1, {hidden: true});
+  const near = enemiesWithin(own);
+  assert.deepEqual([near[5], near[10], near[60]], [1, 2, 2]);
+  assert.deepEqual({...enemiesWithin(null)}[5], 0);
+  assert.deepEqual([inTheAir({elevation: 0}), inTheAir({elevation: 20}), inTheAir(null)], [false, true, false]);
+});
+
 test("Rage of the Wilds' Wolf: an ally's attack on an enemy within 5 ft of the barbarian has Advantage, not the barbarian's own (Q120 (a))", async () => {
   const {createFoundryAuras, alliesOf} = await import("../module/adapters/foundry-v14-auras.mjs");
   const {evaluateRuleElement, rollModesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
@@ -7619,6 +7640,26 @@ for ( const [amount, boundTo, offered] of [[10, "action:reduce", true], [4, "act
     {"target-token": {target: "target-token", to: 0, actionId: "action:reduce"}}]);
   assert.ok(["melee", "weapon", "hit", "damage:slashing"].every(tag => event.tags.includes(tag)), event.tags.join());
   assert.deepEqual(event.data.damageTypes, ["slashing"]);
+});
+
+test("the damage a hit dealt: half of it heals its dealer, all of it at least N opens the row, and the creature hit reads its own", async t => {
+  const event = (id, match, action, more={}) => ({id, type: "feature", name: id, system: {active: true, ruleElements: [{schemaVersion: 1, id, type: "Trigger",
+    data: {kind: "reaction", event: "damage.applied", policy: "always", match: {phase: "interrupt", ...match}, ...more,
+      action: {schemaVersion: 1, id: `action:${id}`, label: id, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"}, ...action}}}]}});
+  const half = {type: "divide", numerator: {type: "context", path: "event.data.damage"}, denominator: {type: "constant", value: 2}, round: "floor"};
+  const heal = id => ({healing: [{id, expression: half, healingType: "healing"}]});
+  const atLeast = value => ({triggerPredicate: {atLeast: {path: "event.data.damage", value}}});
+  const {sourceActor, targetActor, gm, player, intent} = counterattackFixture(t, {reactor: "source", items: [
+    event("drain", {sourceTokenId: "{self}"}, heal("drain")), event("over", {sourceTokenId: "{self}"}, heal("over"), atLeast(100))]});
+  sourceActor.system.resources.health.value = 1;
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  const {data} = record.state.metadata.reactionWindows.find(window => window.timing === "after-damage").event;
+  const dealt = 30 - targetActor.system.resources.health.value;
+  assert.ok(dealt > 1);
+  assert.equal(data.damage, dealt);
+  assert.deepEqual(Object.values(data.relations).map(relation => relation.damage), [dealt], "and per creature");
+  assert.equal(sourceActor.system.resources.health.value, 1 + Math.floor(dealt / 2), "once: the 100 was not reached");
 });
 
 test("damageTypeFrom: \"event\" on damage.applied's interrupt phase (an Elemental Rebuke) strikes back with the type it was dealt", async t => {
@@ -11173,4 +11214,20 @@ test("a reroll for some damage types leaves the others' dice", async t => {
   assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
   assert.deepEqual(playerRollRequests.at(-1).definition.dice.map(die => [die.number, die.faces]), [[2, 6]], "the two fire dice only");
   assert.equal(targetActor.system.resources.health.value, 30 - 13);
+});
+
+test("damage doubled and a hit made critical against one creature type: its attacker's own rules, judged on the creature hit", async t => {
+  const rule = (id, data) => ({schemaVersion: 1, id, type: "RollOutcome", data, predicate: {equals: {path: "attack.targetType", value: "construct"}}});
+  const bane = {id: "bane", type: "feature", name: "Bane", system: {active: true, ruleElements: [
+    rule("twice", {domains: ["damage.weapon"], outcome: "double"}), rule("sure", {domains: ["attack.weapon"], outcome: "critical-on-hit"})]}};
+  for ( const [type, expected] of [["construct", true], ["beast", false]] ) {
+    const {sourceActor, targetActor, gm, player, intent} = counterattackFixture(t, {reactor: "source", items: [bane]});
+    sourceActor.getRollOutcomes = (domains, options) => rollOutcomesFromRuleElements([{ruleElements: bane.system.ruleElements}], {domains, ...options});
+    targetActor.system.details = {...targetActor.system.details, type};
+    const {state} = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors).slice(0, 1500));
+    assert.equal(state.results.attackResolution.hits[0].critical, expected, `critical against a ${type}`);
+    const rolled = state.results.damageResolution.results[0].total;
+    assert.equal(30 - targetActor.system.resources.health.value, rolled * (expected ? 2 : 1), `damage to a ${type}`);
+  }
 });

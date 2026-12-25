@@ -462,3 +462,31 @@ test("a throw landing on a netted creature lands beside it with the creature, no
   assert.deepEqual(land({x: 1650, y: 1650}), {ok: true, position: {x: 1600, y: 1600}, occupants: []},
     "a body its creature was moved away from holds no space");
 });
+
+test("a push from its area's centre, half as far on a success; a pull toward it; the lasting area's own when that ran it", async () => {
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
+  // An area over the 4 fields around (1000, 1000); its caster is far off.
+  const fields = [[9, 9], [9, 10], [10, 9], [10, 10]].map(([x, y]) => ({x, y, topology: "square"}));
+  const push = async (spec, options, reduction={}) => {
+    const world = scene([["caster", 100, 1000], ["failed", 1000, 1000], ["saved", 900, 900]]);
+    await createFoundryForcedMovement({game, fromUuid: () => world.tokens.get("caster")}).afterResolution({options, state: {source: {tokenRef: "caster"},
+      actionDefinition: {save: {ability: "might"}, push: spec}, input: {pushReduction: reduction}, results: {saveResolution: {results: [
+        {ok: true, success: false, target: {tokenId: "failed"}}, {ok: true, success: true, target: {tokenId: "saved"}}]}}}});
+    return ["failed", "saved"].map(id => [world.tokens.get(id).x, world.tokens.get(id).y]);
+  };
+  const area = {areaFootprints: {footprints: [{fields}]}};
+  assert.deepEqual(await push({distance: 10, from: "area", half: true}, area), [[1200, 1200], [800, 800]], "10 feet, and 5 on a success");
+  assert.deepEqual(await push({distance: 15, from: "area", half: true}, area), [[1300, 1300], [800, 800]], "half of 15 is one whole field");
+  assert.deepEqual(await push({distance: 10, from: "area"}, {parentArea: {fields}}), [[1200, 1200], [900, 900]]);
+  assert.deepEqual(await push({distance: 5, from: "area"}, {}), [[1000, 1000], [900, 900]], "no area: nobody moves");
+  const wide = {areaFootprints: {footprints: [{fields: [{x: 14, y: 10, topology: "square"}]}]}};
+  assert.deepEqual((await push({distance: 10, from: "area", toward: true}, wide))[0], [1000, 1200], "a pull");
+});
+
+test("push.from and push.half are validated", async () => {
+  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+  const ok = push => validateActionDefinition({schemaVersion: 1, id: "gust", label: "Gust", targeting: {type: "area"},
+    area: {shape: "radial", size: {value: 10, unit: "ft"}}, save: {ability: "might", dc: {value: 12}}, push}).ok;
+  assert.deepEqual([ok({distance: 10, from: "area", half: true}), ok({distance: 10, from: "sky"}), ok({distance: 10, half: true, on: "failure"}),
+    ok({distance: 10, half: "yes"}), ok({out: true, half: true})], [true, false, false, false, false]);
+});

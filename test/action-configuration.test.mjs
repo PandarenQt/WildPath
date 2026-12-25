@@ -1267,3 +1267,11 @@ test("withDuration gives what a definition sustains another length, and only wha
     [{unit: "round", value: 10}, 10, {value: 1, units: "minutes"}], "a rolled length reaches no rounds nor its caster's marker");
   assert.equal("effects" in withDuration({id: "bare"}, {value: 60, units: "seconds"}), false, "no effects are added");
 });
+
+test("a push grows with the charges chosen (scalePush)", () => {
+  const definition = {schemaVersion: 1, id: "shove", label: "Shove", targeting: {type: "single", count: 1}, save: {ability: "might", dc: {value: 12}},
+    push: {distance: 10}, configuration: [{id: "charges", type: "option", required: true, options: [1, 2, 3].map(value => ({id: `c${value}`, label: `${value}`, value})),
+      effects: [{type: "scalePush", levelChoiceId: "charges", baseLevel: 1, perLevel: 5}]}]};
+  const feet = charges => resolveActionConfiguration({definition, choices: {charges}}).configuration.effectiveDefinition.push.distance;
+  assert.deepEqual([feet("c1"), feet("c3")], [10, 20]);
+});

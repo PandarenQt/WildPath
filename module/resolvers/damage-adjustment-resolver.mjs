@@ -35,7 +35,7 @@ export function adjustDamageResult(damageResult, profile={}) {
     };
   }
 
-  const normalizedProfile = normalizeDamageAdjustmentProfile(profile);
+  const normalizedProfile = causedProfile(normalizeDamageAdjustmentProfile(profile), damageResult.context?.causes);
   const failures = [
     ...normalizedProfile.reductions
       .filter(reduction => !isValidReduction(reduction))
@@ -67,7 +67,12 @@ export function adjustDamageResult(damageResult, profile={}) {
   const originalComponents = damageResult.components.map(component => normalizeDamageComponentForAdjustment(component));
   // 2024: "Resistance and then Vulnerability are applied after all other modifiers", so reductions (Heavy Armor Master,
   // Deflect Attacks) come before them (Q94 (a) default). Absorption, like Temporary Hit Points, takes what is left.
-  const immune = applyImmunities(originalComponents, normalizedProfile);
+  // Doubled by its dealer (a siege weapon against an object) before anything of its creature's.
+  const times = normalizedProfile.damageMultiplier ?? 1;
+  const dealt = (times === 1) ? originalComponents : originalComponents.map(component => adjustedComponent(component, component.amount * times,
+    [{kind: "multiplier", ids: [], damageType: component.damageType, multiplier: times, originalAmount: component.amount,
+      adjustedAmount: component.amount * times}]));
+  const immune = applyImmunities(dealt, normalizedProfile);
   // An `attackOnly` reduction (Heavy Armor Master's "hit by an attack") only on damage an attack's hit dealt.
   const reduced = applyReductions(immune.components, {...normalizedProfile,
     reductions: normalizedProfile.reductions.filter(reduction => !reduction.attackOnly || (damageResult.context?.attackHit === true))});
@@ -83,7 +88,7 @@ export function adjustDamageResult(damageResult, profile={}) {
   })).map(({adjustments, ...component}) => component);
   const originalTotal = originalComponents.reduce((sum, component) => sum + component.amount, 0);
   const adjustedTotal = adjustedComponents.reduce((sum, component) => sum + component.amount, 0);
-  const applications = [...immune.applications, ...reduced.applications, ...typed.applications, ...absorbed.applications,
+  const applications = [...((times === 1) ? [] : dealt.flatMap(component => component.adjustments)), ...immune.applications, ...reduced.applications, ...typed.applications, ...absorbed.applications,
     ...held.applications];
 
   return {
@@ -137,6 +142,16 @@ export function withChosenDamageTypes(damageResult, profile) {
   return {...damageResult, components, byDamageType: groupByDamageType(components)};
 }
 
+/**
+ * `profile` for damage with these `causes` (damageCauses: its Action's tags and how it is dealt): an adjustment limited by
+ * cause (`from: ["spell"]`: "Resistance to damage from spells") counts only for damage with one of its causes.
+ */
+function causedProfile(profile, causes) {
+  const applies = ({from}) => !from?.length || from.some(cause => (causes ?? []).includes(cause));
+  return {...profile, ...Object.fromEntries(["immunities", "resistances", "vulnerabilities", "reductions"]
+    .map(kind => [kind, profile[kind].filter(applies)]))};
+}
+
 /* -------------------------------------------- */
 
 export function normalizeDamageAdjustmentProfile(profile={}) {
@@ -161,6 +176,8 @@ export function normalizeDamageAdjustmentProfile(profile={}) {
     ignoresResistance: [...new Set((profile.ignoresResistance ?? []).map(String))],
     // A vehicle's or object's Damage Threshold (DMG 2024): less damage than this from one source is superficial.
     damageThreshold: Math.max(0, finiteNumber(profile.damageThreshold) ?? 0),
+    // Its dealer's damage counts this many times over, before its creature's own adjustments (`double`: damageMultiplier).
+    ...((finiteNumber(profile.damageMultiplier) > 1) ? {damageMultiplier: Number(profile.damageMultiplier)} : {}),
     metadata: clonePlain(profile.metadata ?? {}) ?? {}
   };
 }
@@ -178,6 +195,8 @@ export function mergeDamageAdjustmentProfiles(...profiles) {
     reductions: normalized.flatMap(profile => profile.reductions),
     ignoresResistance: [...new Set(normalized.flatMap(profile => profile.ignoresResistance))],
     damageThreshold: Math.max(...normalized.map(profile => profile.damageThreshold)),
+    ...(normalized.some(profile => profile.damageMultiplier)
+      ? {damageMultiplier: Math.max(...normalized.map(profile => profile.damageMultiplier ?? 1))} : {}),
     metadata: Object.assign({}, ...normalized.map(profile => profile.metadata ?? {}))
   };
 }
@@ -451,6 +470,12 @@ function matchesComponent(component, adjustment) {
   return damageTypes.includes(component.damageType) || tags.some(tag => (component.tags ?? []).includes(tag));
 }
 
+/** `{from}`: the causes an adjustment is limited to, when it names any (causedProfile). */
+function causesOf(data) {
+  const from = uniqueStrings(data.from);
+  return from.length ? {from} : {};
+}
+
 function normalizeTypedAdjustments(value, defaults) {
   return normalizeAdjustmentEntries(value).map((entry, index) => {
     const data = typeof entry === "string" ? {damageTypes: [entry]} : entry;
@@ -462,6 +487,7 @@ function normalizeTypedAdjustments(value, defaults) {
       multiplier: finiteNumber(data.multiplier ?? data.amountMultiplier) ?? defaults.multiplier,
       // Over the hit's total across types rather than each type's (Uncanny Dodge's halving of the attack: Q94 (b)).
       wholeHit: data.wholeHit === true,
+      ...causesOf(data),
       metadata: clonePlain(data.metadata ?? {}) ?? {}
     };
   });
@@ -492,6 +518,7 @@ function normalizeReductions(value) {
       tags: uniqueStrings(entry.tags ?? []),
       rounding: entry.rounding ?? null,
       ...(entry.attackOnly === true ? {attackOnly: true} : {}),
+      ...causesOf(entry),
       metadata: clonePlain(entry.metadata ?? {}) ?? {}
     };
   });

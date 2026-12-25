@@ -7,7 +7,7 @@ import {AUTOMATION_EVENT_TYPES, createAutomationEvent, createTriggerDefinition, 
   from "../helpers/automation-events.mjs";
 import {sunlightContext} from "./foundry-v14-sunlight.mjs";
 import {environmentContext} from "./foundry-v14-environment.mjs";
-import {alliedTokens, tokenDistance, tokensAround} from "./foundry-v14-auras.mjs";
+import {alliedTokens, enemiesWithin, tokenDistance, tokensAround} from "./foundry-v14-auras.mjs";
 import {foundryAreaFootprint, foundryAreaTargetTokens} from "./foundry-v14-area-placement.mjs";
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
 import {conditionsFrom, effectGiverActor, effectsFrom, itemCounts, sourceSuppressed} from "../helpers/effect-sources.mjs";
@@ -17,6 +17,7 @@ import {gmNotice} from "../helpers/gm-notice.mjs";
 import {atCastLevel} from "../helpers/spellcasting.mjs";
 import {configurationDeclined} from "../helpers/action-configuration.mjs";
 import {enchantmentsOf} from "./foundry-v14-enchantments.mjs";
+import {withEventNumbers} from "../helpers/value-expressions.mjs";
 import {relatedCreature} from "../helpers/related-creatures.mjs";
 
 type Data = Record<string, unknown>;
@@ -475,7 +476,8 @@ export function automationTriggers(actor: AutomationActor, event: Data, context:
     // it acts on each creature in its creature's Emanation instead of on its creature.
     // `every` (`{value, units}`): a `time.elapsed` Trigger's interval, in seconds, its carry kept under `carryKey` (no
     // dots: a flag path would nest at them).
-    return definition ? [{id: String(trigger.id), definition, label: owner.name ?? String(definition.label ?? ""),
+    // The event's own numbers (the damage a hit dealt) are written into its Action (withEventNumbers).
+    return definition ? [{id: String(trigger.id), definition: withEventNumbers(definition, event) as Data, label: owner.name ?? String(definition.label ?? ""),
       policy, around: (data.around as Around | undefined) ?? null,
       // `runsFor`: the Item its Action runs for (runAuthorityAction's `item`), the Action Item it names or else its owner.
       owner, runsFor: actionItem ?? owner, carryKey: elementId.replaceAll(".", "-"), every: durationSeconds(data.every as Data | undefined),
@@ -557,7 +559,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     // Predicates see its conditions too ("unless the azer has the Incapacitated condition"), and how far a possession's
     // Token stands from its body's (`form.distance`: WildPathActor#formDistance).
     const contextOf = () => ({...sunlightContext(token as never), ...environmentContext(token as never), conditions: [...((actor as {statuses?: Iterable<string>}).statuses ?? [])],
-      form: {distance: (actor as {formDistance?: number | null}).formDistance ?? null}});
+      enemiesWithin: enemiesWithin(token as never), form: {distance: (actor as {formDistance?: number | null}).formDistance ?? null}});
     // Whether a trigger's predicate still holds on the creature as the Actions run so far left it.
     const stillHolds = (id: string) => automationTriggers(actor, event, contextOf(), owners, token as Placed | null).some(entry => entry.id === id);
     const eventSequence = key ?? sequence;

@@ -2,13 +2,13 @@ import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
 import { createActionResolutionState, createActionReactionChildState } from "../resolvers/action-pipeline-resolver.mjs";
 import { reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
-import { actionCombatStatistics, attackAbility, attackForcesCritical, attackRollMode, ignoredResistances, resolveActorDefense, slotRecallFor } from "../helpers/combat-statistics.mjs";
+import { actionCombatStatistics, attackAbility, attackForcesCritical, attackRollMode, damageMultiplier, ignoredResistances, resolveActorDefense, slotRecallFor } from "../helpers/combat-statistics.mjs";
 import { conditionsFrom } from "../helpers/effect-sources.mjs";
 import { combatTurnContext } from "./foundry-v14-creature-tokens.mjs";
 import { hitDieContext } from "../helpers/spellcasting.mjs";
 import { footprintDistance } from "../helpers/grid-footprints.mjs";
 import { turnKey } from "./foundry-v14-persistent-areas.mjs";
-import { alliesOf, allyNearTarget, helpedByAlly } from "./foundry-v14-auras.mjs";
+import { alliesOf, allyNearTarget, enemiesWithin, helpedByAlly, inTheAir } from "./foundry-v14-auras.mjs";
 import { sunlightContext } from "./foundry-v14-sunlight.mjs";
 import { environmentContext } from "./foundry-v14-environment.mjs";
 import { attackSight, closeCombatContext } from "./foundry-v14-senses.mjs";
@@ -93,6 +93,8 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
             helpedByAlly: helpedByAlly(reactor, actor), attackerAllies: alliesOf(reactor),
             // Its target's health, as an Action's own attacks see it (Colossus Slayer, Blood Frenzy; Warrior's Wrath).
             ...healthContext(actor),
+            // What it is and whether it is in the air, and what attacks it.
+            targetType: actor.system?.details?.type || null, attackerType: reactor.actor.system?.details?.type || null, targetFlying: inTheAir(target),
             // ... the combat's round and whether it has taken a turn (Assassinate).
             ...combatTurnContext(reactor, target, game),
             // An attack answering a creature's move is an Opportunity Attack (2024 Escape the Horde gives it Disadvantage).
@@ -100,16 +102,18 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
             opportunity: ((args.baseChildState.sourceEvent ?? args.candidate.event)?.type === PROPOSED_EVENT)
                 || (definition.tags ?? []).includes("opportunity") },
         // Its target as a related creature, as an Action's own attacks see it (Terror Frenzy's Frightened creature).
-        related: { target: actor },
+        related: { target: actor }, enemiesWithin: enemiesWithin(reactor),
         ...sunlightContext(reactor), ...environmentContext(reactor), ...fearContext(reactor) };
     const rollMode = definition.attack ? attackRollMode(reactor.actor, actor, { type, item: reactionItem, ability: attackAbility(reactor.actor, definition.attack),
         context }) : null;
-    const critical = !!definition.attack && attackForcesCritical(actor, { type, context });
+    const critical = !!definition.attack && attackForcesCritical(actor, { type, context, attacker: reactor.actor, definition, item: reactionItem });
+    // Its damage doubled on this creature (`double`).
+    const multiplier = damageMultiplier(reactor.actor, definition, { item: reactionItem, contextOf: () => context });
     // The same attack and damage statistics as any Action: an opportunity attack adds the ability modifier and bonuses,
     // and extra damage sees this attack (Sneak Attack on an Opportunity Attack).
     const combat = globalThis.game?.combat;
     const statistics = actionCombatStatistics(reactor.actor, definition, { item: reactionItem,
-        turn: combat?.started ? turnKey(combat) : null, context: { attack: { ...context.attack, rollMode }, related: context.related }, target: actor });
+        turn: combat?.started ? turnKey(combat) : null, context: { attack: { ...context.attack, rollMode }, related: context.related, enemiesWithin: context.enemiesWithin }, target: actor });
     const targetSystem = foundryActorSystemSnapshot(actor);
     const profile = actor.getDamageProfile?.({ token: target }) ?? null;
     const targetKeys = [actor.id, actor.uuid, `actor:${actor.id}`];
@@ -165,6 +169,7 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
         slotRecall: slotRecallFor(reactor.actor),
         ...(concentration ? { concentration: concentration.input } : {}),
         durability: { targetSystems: Object.fromEntries(targetKeys.map(key => [key, targetSystem])),
+            ...((multiplier > 1) ? { multipliersByTarget: Object.fromEntries(targetKeys.map(key => [key, multiplier])) } : {}),
             ...(profile ? { adjustmentProfiles: Object.fromEntries(targetKeys.map(key => [key, structuredClone(profile)])) } : {}),
             // Its own damage's ignored Resistances (an Opportunity Attack with Boon of Irresistible Offense).
             ...(ignoredResistances(reactor.actor, { tags: [...(definition.tags ?? [])], attack: definition.attack }).length

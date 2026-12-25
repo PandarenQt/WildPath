@@ -196,13 +196,13 @@ test("a spell slot level and its upcast dice scale the first damage row through 
 
   // Foundry stores `{"spell-slot.3": 3}` nested; the builder reads both, and an unchanged form writes nothing.
   const nested = {...result.definition, configuration: [{...choice, levelByResourceId: {"spell-slot": {3: 3, 4: 4, 5: 5, 6: 6, 7: 7, 8: 8, 9: 9}}}]};
-  assert.deepEqual(definitionToBuilder(nested).slot, {level: 3, fixed: null, upcast: "1d6", healing: "", targets: null, area: null});
+  assert.deepEqual(definitionToBuilder(nested).slot, {level: 3, fixed: null, upcast: "1d6", healing: "", targets: null, area: null, push: null});
   assert.equal(builderToDefinition(asForm(definitionToBuilder(nested)), nested).changed, false);
 
   assert.deepEqual(submit(result.definition, {slot: {upcast: "1d6 + 1"}}).errors.map(error => error.key), ["DiceOnly"]);
   assert.deepEqual(submit(result.definition, {slot: {level: ""}}).definition.configuration, [], "no slot removes the choice");
   const scaling = packDefinitions.find(([file]) => file === "scaling-bolt.json")[1];
-  assert.deepEqual(definitionToBuilder(scaling).slot, {level: 1, fixed: null, upcast: "1d6", healing: "", targets: null, area: null});
+  assert.deepEqual(definitionToBuilder(scaling).slot, {level: 1, fixed: null, upcast: "1d6", healing: "", targets: null, area: null, push: null});
 });
 
 test("an upcast that adds a flat amount per level has no field: read-only, a gap, and kept on submit", () => {
@@ -308,7 +308,7 @@ test("push or pull, a cylinder's height and \"up to N targets\" are Builder fiel
     push: {distance: 25, toward: true, maxSize: "huge"}};
   assert.deepEqual(builderGaps(harpoon), []);
   const view = definitionToBuilder(harpoon);
-  assert.deepEqual([view.targets.atLeast, view.area.height, view.push], [1, 40, {distance: 25, toward: true, maxSize: "huge", onSuccess: false}]);
+  assert.deepEqual([view.targets.atLeast, view.area.height, view.push], [1, 40, {distance: 25, toward: true, maxSize: "huge", onSuccess: false, fromArea: false, half: false}]);
   assert.equal(submit(harpoon, {}).changed, false);
   const changed = submit(harpoon, {push: {toward: false, maxSize: "", onSuccess: true}, area: {height: ""}, targets: {atLeast: ""}});
   assert.deepEqual(changed.definition.push, {distance: 25, on: "success"});
@@ -671,4 +671,13 @@ test("damage dice rolled again: a number, a formula, or as many as the charges s
   assert.equal(built(spent, {reroll: {spent: false, count: ""}}).rider, null);
   const other = {...charm, rider: {tags: ["odd"]}};
   assert.deepEqual([builderGaps(other), submit(other, {reroll: {count: "1"}}).definition.rider], [["rider"], {tags: ["odd"], rerollDamage: {count: 1}}]);
+});
+
+test("a push from the middle of the area, half as far on a success, growing with the charges spent", () => {
+  const start = invented({targeting: {type: "area"}, area: {shape: "radial", size: {value: 10, unit: "ft"}}, save: {ability: "might", dc: {value: 12}}});
+  const made = built(start, {push: {distance: 10, fromArea: true, half: true}, charges: {pool: "embers", min: 1, max: 3, push: 5}});
+  assert.deepEqual(made.push, {distance: 10, from: "area", half: true});
+  assert.deepEqual(made.configuration[0].effects.at(-1), {type: "scalePush", levelChoiceId: made.configuration[0].id, baseLevel: 1, perLevel: 5});
+  assert.deepEqual([validateActionDefinition(made).ok, builderGaps(made)], [true, []]);
+  assert.deepEqual(built(made, {push: {onSuccess: true}}).push, {distance: 10, from: "area", on: "success"}, "on a success instead: not half");
 });

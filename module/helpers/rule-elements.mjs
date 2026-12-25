@@ -30,6 +30,7 @@ export const RULE_ELEMENT_TYPES = Object.freeze({
   ROLL_OUTCOME: "RollOutcome",
   EXTRA_DAMAGE: "ExtraDamage",
   DAMAGE_DIE_MINIMUM: "DamageDieMinimum",
+  PROFICIENCY: "Proficiency",
   FORBID: "Forbid",
   ALLOW: "Allow",
   UNAFFECTED: "Unaffected",
@@ -95,6 +96,7 @@ const TYPE_ALIASES = Object.freeze({
   rolloutcome: RULE_ELEMENT_TYPES.ROLL_OUTCOME,
   extradamage: RULE_ELEMENT_TYPES.EXTRA_DAMAGE,
   damagedieminimum: RULE_ELEMENT_TYPES.DAMAGE_DIE_MINIMUM,
+  proficiency: RULE_ELEMENT_TYPES.PROFICIENCY,
   forbid: RULE_ELEMENT_TYPES.FORBID,
   allow: RULE_ELEMENT_TYPES.ALLOW,
   unaffected: RULE_ELEMENT_TYPES.UNAFFECTED,
@@ -146,6 +148,7 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.ROLL_OUTCOME, rollOutcomeRuleElement],
     [RULE_ELEMENT_TYPES.EXTRA_DAMAGE, extraDamageRuleElement],
     [RULE_ELEMENT_TYPES.DAMAGE_DIE_MINIMUM, damageDieMinimumRuleElement],
+    [RULE_ELEMENT_TYPES.PROFICIENCY, proficiencyRuleElement],
     [RULE_ELEMENT_TYPES.FORBID, actionsRuleElement("Forbid", "forbids")],
     [RULE_ELEMENT_TYPES.ALLOW, actionsRuleElement("Allow", "allows", {lifts: true})],
     [RULE_ELEMENT_TYPES.UNAFFECTED, actionsRuleElement("Unaffected", "unaffected", {reflects: true})],
@@ -524,6 +527,11 @@ export function dieMinimumsFromRuleElements(owners=[], {domains=[], context={}}=
   return contributionsInDomains(owners, RULE_ELEMENT_TYPES.DAMAGE_DIE_MINIMUM, "dieMinimums", domains, context);
 }
 
+/** The proficiencies (`Proficiency`) a creature's owners give in any of `domains`: `{domains, level}`. */
+export function proficienciesFromRuleElements(owners=[], {domains=[], context={}}={}) {
+  return contributionsInDomains(owners, RULE_ELEMENT_TYPES.PROFICIENCY, "proficiencies", domains, context);
+}
+
 /** The lowest ceiling each resource has from a creature's owners (`ResourceCap`), as `{resourceId: maximum}`. */
 export function resourceCapsFromRuleElements(owners=[], context={}) {
   const caps = {};
@@ -670,6 +678,15 @@ function grantResourceRuleElement(ruleElement, context) {
   });
 }
 
+/**
+ * `from: ["spell"]`: a damage grant only against damage with one of these causes (damageCauses), beside its `damageTypes`
+ * (`tags`, older, widens it instead: a type or a tag).
+ */
+function causesOf(data) {
+  const from = normalizeStrings(data.from);
+  return from.length ? {from} : {};
+}
+
 function grantResistanceRuleElement(ruleElement) {
   const data = ruleElement.data;
   return success({
@@ -678,6 +695,7 @@ function grantResistanceRuleElement(ruleElement) {
         id: data.adjustmentId ?? data.id ?? ruleElement.id,
         damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
         tags: normalizeStrings(data.tags),
+        ...causesOf(data),
         multiplier: finiteNumber(data.multiplier ?? data.amountMultiplier) ?? 0.5,
         ...(data.wholeHit === true ? {wholeHit: true} : {}),
         metadata: contributionMetadata(ruleElement, data.metadata)
@@ -694,6 +712,7 @@ function grantImmunityRuleElement(ruleElement) {
         id: data.adjustmentId ?? data.id ?? ruleElement.id,
         damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
         tags: normalizeStrings(data.tags),
+        ...causesOf(data),
         metadata: contributionMetadata(ruleElement, data.metadata)
       }]
     }
@@ -708,6 +727,7 @@ function grantVulnerabilityRuleElement(ruleElement) {
         id: data.adjustmentId ?? data.id ?? ruleElement.id,
         damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
         tags: normalizeStrings(data.tags),
+        ...causesOf(data),
         metadata: contributionMetadata(ruleElement, data.metadata)
       }]
     }
@@ -732,6 +752,7 @@ function damageReductionRuleElement(ruleElement, context) {
         amount: Math.max(amount.value, 0),
         damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
         tags: normalizeStrings(data.tags),
+        ...causesOf(data),
         ...(data.attackOnly === true ? {attackOnly: true} : {}),
         metadata: contributionMetadata(ruleElement, data.metadata)
       }]
@@ -962,6 +983,28 @@ function extraDamageRuleElement(ruleElement) {
       source: ruleElementSource(ruleElement),
       metadata: contributionMetadata(ruleElement, data.metadata)}]
   });
+}
+
+/** How much of the Proficiency Bonus each level of a `Proficiency` adds. */
+export const PROFICIENCY_LEVELS = Object.freeze({half: 0.5, proficient: 1, expertise: 2});
+
+/**
+ * Its creature is proficient in what its `domains` name: a skill (`check.stealth`), a save (`save.agility`, `save` for
+ * every one) or a tool (`tool.<name>`), at `level` `proficient` (the default), `half` or `expertise`. It is a level, not a
+ * bonus: the highest of its creature's own and its rules' counts, once (proficiencyLevel in combat-statistics).
+ */
+function proficiencyRuleElement(ruleElement) {
+  const data = ruleElement.data;
+  const domains = normalizeStrings(data.domains ?? data.domain);
+  const level = data.level ?? "proficient";
+  if ( !domains.length || domains.some(domain => (domain !== "save") && !/^(check|save|tool)\../.test(domain)) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Proficiency RuleElement requires domains: check.<skill>, save, save.<ability> or tool.<name>.");
+  }
+  if ( !Object.hasOwn(PROFICIENCY_LEVELS, level) ) {
+    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Proficiency RuleElement level must be half, proficient or expertise.");
+  }
+  return success({proficiencies: [{id: data.id ?? ruleElement.id, domains, level, source: ruleElementSource(ruleElement),
+    metadata: contributionMetadata(ruleElement, data.metadata)}]});
 }
 
 /**
@@ -1210,6 +1253,10 @@ function rollOutcomeRuleElement(ruleElement) {
   // `reroll-damage-die`: on `damage.*`, `count` of its damage dice (default 1) below their average are rolled again, the
   // lowest first, `once` a turn if set (Piercer's Puncture). `critical-dice`: on `damage.*`, a Critical Hit rolls `dice`
   // more of its first component's die (Piercer). Both only when the damage has one of `damageTypes`, if any are named.
+  // `critical-on-hit` on `attack` (`attack.<melee|ranged|weapon|spell>`): each of its creature's hits is a Critical Hit; on
+  // `attacked`, each hit against it. `double` on `damage.*`: the damage its creature's Actions deal counts twice, before the
+  // damaged creature's Immunity and Resistance (a siege weapon against an object). Both are judged for each target, their
+  // predicate seeing it (`attack.targetType`).
   // `maximum` and `double`: on `healing.hitDie`, each Hit Point Die it spends heals its largest face unrolled, or twice
   // its healing (Potion of Vitality, Periapt of Wound Closure; hitDieOutcomes in spellcasting). `maximum` on `damage.*`:
   // its attack's own damage dice (not extra damage) are at their highest, unrolled (Sword of Sharpness against an object,
@@ -1542,6 +1589,7 @@ function emptyContributions() {
     rollOutcomes: [],
     extraDamage: [],
     dieMinimums: [],
+    proficiencies: [],
     forbids: [],
     allows: [],
     unaffected: [],
@@ -1580,6 +1628,7 @@ function mergeContributions(target, source={}) {
   target.rollOutcomes.push(...(source.rollOutcomes ?? []));
   target.extraDamage.push(...(source.extraDamage ?? []));
   target.dieMinimums.push(...(source.dieMinimums ?? []));
+  target.proficiencies.push(...(source.proficiencies ?? []));
   target.forbids.push(...(source.forbids ?? []));
   target.allows.push(...(source.allows ?? []));
   target.unaffected.push(...(source.unaffected ?? []));

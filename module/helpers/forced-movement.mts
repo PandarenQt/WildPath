@@ -14,10 +14,12 @@ type Data = Record<string, unknown>;
  * `thrown` (with "space"): the creature flies there, `distance` measured from its source, onto any field (one already
  * occupied puts it in the nearest free space beside, and the creatures there are targets too), whatever its roll;
  * `seen`: a landing its source sees. `out` (no `distance`): the creature steps out of the Action's area to the nearest
- * free space beside it (stepOut).
+ * free space beside it (stepOut). `from: "area"`: the way is measured from the centre of the Action's area (or of the
+ * lasting area whose trigger runs it), not from its source. `half`: a creature that succeeds on its save moves too, half
+ * as far.
  */
 export interface PushSpec {distance?: number; toward?: boolean; maxSize?: string; on?: string; choose?: "space" | "line"; inRange?: boolean;
-  thrown?: boolean; seen?: boolean; out?: boolean}
+  thrown?: boolean; seen?: boolean; out?: boolean; from?: "area"; half?: boolean}
 
 /**
  * Whether a creature of `size` (its TokenGridFootprint's size name) is small enough for `maxSize` ("a Large or smaller
@@ -64,8 +66,9 @@ export function rolledTargets(state: Data, definition: {save?: unknown; attack?:
   return completedTargetRefs(state) as Data[];
 }
 
-/** Who an Action pushes (rolledTargets with `push.on`); a throw, its one target whatever it rolled (Q42). */
+/** Who an Action pushes (rolledTargets with `push.on`; with `half`, those that saved too); a throw, its one target whatever it rolled (Q42). */
 export function pushedTargets(state: Data, definition: {save?: unknown; attack?: unknown; push?: PushSpec}) {
   if ( definition.push?.thrown ) return (completedTargetRefs(state) as Data[]).slice(0, 1);
-  return rolledTargets(state, definition, definition.push?.on);
+  const pushed = rolledTargets(state, definition, definition.push?.on);
+  return (definition.push?.half && definition.save) ? [...pushed, ...outcomeTargets(state, definition, "success")] : pushed;
 }

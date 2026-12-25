@@ -35,11 +35,12 @@ const ALSO_READ = new Set([...["tests", "pool", "amount", "faces", "number", "bo
   "ExtraDamage:natural", "ExtraDamage:minimum", "ExtraDamage:subtract", "ExtraDamage:damageTypes", "RollOutcome:force", "RollOutcome:damageTypes", "RollOutcome:threshold", "RollOutcome:widen", "RollOutcome:count", "RollOutcome:dice", "RollOutcome:once",
   "Forbid:reason", "Trigger:ownTurn", "Trigger:actsFor", "Trigger:once", "Trigger:whileFeature", "Trigger:whileStatus", "Trigger:around.anchor", "Action:rider.healing.expression", "Action:rider.addRollMode", "Action:rider.rerollDamage",
   "Action:rider.rerollDamage.count", "Action:rider.rerollDamage.damageTypes", "Action:longUse", "Action:longUse.value", "Action:longUse.units", "Action:effects.toggle", "Action:effects.maxSize", "Action:configuration.effects.per",
+  ...["GrantResistance", "GrantImmunity", "GrantVulnerability", "DamageReduction"].map(type => `${type}:from`), "Proficiency:domains", "Proficiency:level", "Action:push.from", "Action:push.half",
   "Action:transform.formRef", "Action:save.abilities"]);
 /** The same for events, tags and the paths of facts (rule-elements.md "Automatic triggers", automation-events.mjs). */
 const ALSO_EVENTS = new Set(["creature.dropped", "action.cast", "effect.applied"]);
 const ALSO_TAGS = /^(?:spell|id|cost|restore|hit|school|weapon|component|against|status|damage|metamagic|category|attack|extra):|^(?:cast|slot|heals|countered|critical|hit|melee|ranged|weapon|unarmed|metamagic)$/;
-const ALSO_FACTS = /^event\.data\.(?:damageTaken\.(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)|killed|targetType|size|challenge|endedBy|from|health\.from)$|^(?:attack\.(?:adjacent|fromAttacker\.|fromTarget\.)|environment\.|startedThisTurn\.|targetHealth\.(?:value|max|temp)$)|^bloodied$/;
+const ALSO_FACTS = /^enemiesWithin\.(?:[5-9]|[1-5][05]|60)$|^attack\.target(?:Flying|Type)$|^event\.data\.relations\.\{self\}\.damage$|^event\.data\.(?:damage$|damageTaken\.(?:acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder)|killed|targetType|size|challenge|endedBy|from|health\.from)$|^(?:attack\.(?:adjacent|fromAttacker\.|fromTarget\.)|environment\.|startedThisTurn\.|targetHealth\.(?:value|max|temp)$)|^bloodied$/;
 
 /**
  * Everything a list of documents says, by kind: `shape` (each key where it stands: `Aura:radius`, `Action:save.dc.value`),
@@ -163,7 +164,7 @@ export function checkEntry(document, source, entry, known) {
   for ( const word of fresh("tag") ) if ( !tags.has(word) && !ALSO_TAGS.test(word) ) checks.push(`nothing is tagged "${word}"`);
   for ( const kind of Object.keys(said).filter(key => key.startsWith("domain:")) ) for ( const word of fresh(kind) ) {
     const [group, own] = word.split("."), like = have(kind);
-    const each = (["save", "check"].includes(group) && (ABILITIES.includes(own) || Object.hasOwn(WILDPATH.SKILLS, own))) || (group === "damage");
+    const each = (["save", "check"].includes(group) && (ABILITIES.includes(own) || Object.hasOwn(WILDPATH.SKILLS, own))) || (group === "damage") || (kind === "domain:Proficiency" && ["save", "tool"].includes(group));
     if ( !like.has(word) && !each ) checks.push(`no SRD ${kind.slice(7)} applies to "${word}"`);
   }
   for ( const word of fresh("event") ) if ( !have("event").has(word) && !ALSO_EVENTS.has(word) ) checks.push(`no SRD Trigger answers "${word}"`);

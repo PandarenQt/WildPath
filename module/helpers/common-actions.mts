@@ -5,7 +5,7 @@
  * and no creature carries copies.
  */
 import {actionDefinitionActivationCost, actionDefinitionFromAction} from "./action-definitions.mjs";
-import {actorAbilityModifier, actorProficiencyBonus, resolveActorCheckStatistic} from "./combat-statistics.mjs";
+import {actorAbilityModifier, actorProficiencyBonus, resolveActorCheckStatistic, skillProficiency} from "./combat-statistics.mjs";
 import {sourceRefDocument} from "./effect-sources.mjs";
 import {WILDPATH} from "../config.mjs";
 
@@ -261,7 +261,7 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   if ( (id === "slip") && !slipped ) return null;
   // Assist: one of its skill proficiencies, chosen when used; none, no Assist.
   const skills = (id === "assist") ? Object.entries((creature as {system?: {skills?: Record<string, {proficiency?: number}>}}).system?.skills ?? {})
-    .filter(([, skill]) => (Number(skill?.proficiency) || 0) > 0).map(([key]) => key) : [];
+    .filter(([key]) => (skillProficiency as (actor: unknown, skill: string) => number)(creature, key) >= 1).map(([key]) => key) : [];
   if ( (id === "assist") && !skills.length ) return null;
   const name = localize(entry.name);
   const definition: Data = {schemaVersion: 1, id: `common:${id}`, label: name, ...structuredClone(entry.definition),

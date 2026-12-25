@@ -1499,7 +1499,7 @@ Action and a 2nd-level slot were spent, movement was untouched, and the Captain 
 
 ## Forced Movement (2026-10-15)
 
-An Action with `push: {distance, toward?, maxSize?, on?, choose?, inRange?, thrown?, seen?}` (or `{out: true, maxSize?, on?}`) moves creatures when it completes
+An Action with `push: {distance, toward?, maxSize?, on?, half?, from?, choose?, inRange?, thrown?, seen?}` (or `{out: true, maxSize?, on?}`) moves creatures when it completes
 (`module/adapters/foundry-v14-forced-movement.mts`). Thunderwave is `{distance: 10}`, and the Merrow's Harpoon is
 `{distance: 15, toward: true, maxSize: "large"}`.
 
@@ -1516,6 +1516,14 @@ An Action with `push: {distance, toward?, maxSize?, on?, choose?, inRange?, thro
   so a diagonal push crosses diagonals.
   - The creature stops before a wall, another creature's field, or the Scene's edge.
   - When several are pushed, the farthest moves first; when pulled, the nearest.
+- **From an area's centre (2026-12-25).** `from: "area"` measures the way from the centre of the Action's area (of several
+  placements, the one nearest the creature), else of the lasting area whose trigger runs it (`parentArea`), not from its
+  source; with `toward` it draws the creature in. A creature right on the centre stays. With no area at all nobody moves and
+  the GM is told (`WILDPATH.NOTICE.PushNoArea`). Refused beside `choose` and `out`.
+- **Half as far on a success (2026-12-25).** `half: true` also moves the creatures that succeed on its save, half the
+  distance down to a whole field (15 feet: 5). The before-push window asks them too. Refused beside `on`, `choose` and `out`.
+- **A distance bought (2026-12-25).** A choice's effect `{type: "scalePush", levelChoiceId, baseLevel, perLevel}` adds
+  `perLevel` feet for each charge (or slot level) chosen above `baseLevel`.
 - **As forced movement.** The Token update carries `movementKind: "forced"`. It spends no Speed and provokes no
   Opportunity Attack (2024). A lasting area the creature is pushed into still sees it enter.
 - **Shortened by a reaction.** A `push.applied` `before` window lets each creature pushed shorten its own push

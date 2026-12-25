@@ -8,6 +8,7 @@ import {createAutomationEvent, evaluateTrigger} from "../module/helpers/automati
 import {reactionTargetTokenId} from "../module/resolvers/reaction-resolver.mjs";
 import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reaction-provider.mjs";
 import {automationTriggers, createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {withEventNumbers} from "../module/helpers/value-expressions.mjs";
 import {readPack} from "../scripts/content/packs.mjs";
 
 const abilities = Object.keys(WILDPATH.ABILITIES);
@@ -138,6 +139,31 @@ test("the other moments run through the automation dispatcher, only on their own
   assert.deepEqual([asked.policy, asked.definition.configuration.map(choice => choice.id)], ["ask", ["use"]]);
   const plain = edit(when("turnStart", {ask: true}), {ask: false});
   assert.equal("configuration" in plain[0].data.action, false);
+});
+
+test("damage of at least N, and \"damage\" in what it does: half the damage of the event it answers", async () => {
+  const half = {damage: {0: {id: "damage-1", formula: "damage / 2"}}};
+  const taken = when("damaged", {damageAtLeast: "10", action: half});
+  assert.deepEqual(taken[0].data.predicate, {atLeast: {path: "event.data.damage", value: 10}});
+  assert.equal((await dispatched(taken, "damage.taken", {damageTaken: {fire: true}, damage: 9})).length, 0);
+  const [run] = await dispatched(taken, "damage.taken", {damageTaken: {fire: true}, damage: 11});
+  assert.deepEqual(run.action.system.definition.damage[0].expression.numerator, {type: "constant", value: 11});
+  assert.equal(rulesToRows(taken, {abilities})[0].action.damage[0].formula, "damage / 2");
+  for ( const [moment, path] of [["dealt", "event.data.damage"], ["damagedBy", "event.data.relations.{self}.damage"]] ) {
+    const rules = when(moment, {damageAtLeast: "10", while: "prone", action: half});
+    assert.deepEqual(rules[0].data.triggerPredicate, {atLeast: {path, value: 10}});
+    const [row] = rulesToRows(rules, {abilities});
+    assert.deepEqual([row.when, row.damageAtLeast, row.headReadOnly], [moment, 10, false]);
+    assert.equal("triggerPredicate" in edit(rules, {damageAtLeast: ""})[0].data, false);
+  }
+  // One of two creatures a blast reaches: its own share, whichever the event names first.
+  const definition = withEventNumbers(taken[0].data.action, {data: {damage: 30, relations: {hero: {damage: 4}}}}, "hero");
+  assert.equal(definition.damage[0].expression.numerator.value, 4);
+  // A rule it puts on a creature answers events of its own.
+  const inner = {effects: [{ruleElements: [{type: "Trigger", data: {action: taken[0].data.action}}, {type: "Modifier", data: {value: {type: "context", path: "event.data.damage"}}}]}]};
+  const [trigger, modifier] = withEventNumbers(inner, {data: {damage: 7}}).effects[0].ruleElements;
+  assert.equal(trigger, inner.effects[0].ruleElements[0]);
+  assert.deepEqual(modifier.data.value, {type: "constant", value: 7});
 });
 
 test("an Action Item's own reaction: the row edits when it is offered, and the Action stays the Item's", () => {

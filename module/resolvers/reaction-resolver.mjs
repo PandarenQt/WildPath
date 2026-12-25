@@ -3,6 +3,7 @@ import {
   AUTOMATION_CODES,
   collectReactionWindows
 } from "../helpers/automation-events.mjs";
+import {withEventNumbers} from "../helpers/value-expressions.mjs";
 import {
   RESOLUTION_PIPELINE_CODES,
   RESOLUTION_REQUEST_TYPES,
@@ -829,7 +830,9 @@ export function completeReactionChildResolution({
 
 /* -------------------------------------------- */
 
-function createReactionCandidate({window, timing, actionDefinition, controllerUserIdsByActor}) {
+function createReactionCandidate({window, timing, actionDefinition: written, controllerUserIdsByActor}) {
+  // The event's own numbers (the damage a hit dealt) are known only here, so its Action carries them from now on.
+  const actionDefinition = withEventNumbers(written ?? window.action ?? null, window.event, window.tokenId);
   const actionRef = stringOrNull(window.actionRef ?? actionDefinition?.id ?? window.actionId);
   const actionId = stringOrNull(window.actionId ?? actionDefinition?.id ?? actionRef);
   const actorId = stringOrNull(window.actorId);
