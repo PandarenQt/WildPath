@@ -214,7 +214,7 @@ function unchangedWalks(items) {
   const found = new Set();
   const visit = (value, name) => {
     if ( Array.isArray(value) ) {
-      const domains = value.filter(rule => rule?.type === "Modifier").flatMap(rule => domainsOf(rule.data ?? {}));
+      const domains = value.filter(rule => normalizeRuleElementType(rule?.type) === "Modifier").flatMap(rule => domainsOf(rule.data ?? {}));
       // One rule for each of the two, side by side, is as good as one for both.
       if ( domains.some(domain => ["speed", "speed.walk"].includes(domain)) && !domains.includes("resources.movement.max") ) found.add(`${name}: Modifier: on "speed" alone it does not change walking Speed, which is resources.movement.max: name both domains`);
     }

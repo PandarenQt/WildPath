@@ -190,7 +190,7 @@ export function wordsOf(items) {
       if ( ["slug", "statuses"].includes(key) && /effects$/.test(path) ) say("status", entry);
       if ( (key === "ability") && !/^options/.test(at) ) say("ability", entry);
       if ( (key === "capability") || (key === "resourceId") ) say("spent", entry);
-      if ( (key === "capability") && (path === "costs.anyOf") ) say("either", entry);
+      if ( (key === "capability") && /(?:^|\.)costs?\.anyOf$/.test(path) ) say("either", entry);
       if ( (key === "status") && (path === "transform") ) say("status", entry);
       if ( OPEN.has(key) && (key !== "options") ) continue;
       const choice = /^configuration(?:\.options)?\.effects$/.test(path);
@@ -302,13 +302,13 @@ export function checkEntry(document, source, entry, known, others={}) {
   for ( const word of fresh("condition") ) if ( !Object.hasOwn(WILDPATH.CONDITIONS, word) && !["suffocating", "drowning"].includes(word) ) checks.push(`"${word}" is no condition (${Object.keys(WILDPATH.CONDITIONS).join(", ")})`);
   // A custom status may be given by hand or by another item: only one of this item's own name, or nearly another's, is likely a mistake.
   const own = slugify(document.name);
-  for ( const word of fresh("asked") ) if ( !statuses.has(word) && !bound.some(status => status.test(word)) && (word.startsWith(`${own}-`) || [...statuses].some(status => alike(status, word))) ) checks.push(`nothing gives the status "${word}"`);
+  for ( const word of fresh("asked") ) if ( !statuses.has(word) && !bound.some(status => status.test(word)) && (`${word}-`.startsWith(`${own}-`) || [...statuses].some(status => alike(status, word))) ) checks.push(`nothing gives the status "${word}"`);
   const identifiers = new Set([known, others, said].flatMap(words => [...(words.identifier ?? [])]));
-  for ( const word of fresh("named") ) if ( !identifiers.has(word) ) checks.push(`no item of this items file or the SRD has the source identifier "${word}": right only if another module's has`);
+  for ( const word of fresh("named") ) if ( !identifiers.has(word) && !word.includes("{{") ) checks.push(`no item of this items file or the SRD has the source identifier "${word}": right only if another module's has`);
   for ( const word of fresh("damage") ) if ( !DAMAGE_TYPES.includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no damage type`);
   for ( const word of fresh("ability") ) if ( ![...ABILITIES, "spellcasting"].includes(word) && !/^\{\{/.test(word) ) checks.push(`"${word}" is no ability (${ABILITIES.join(", ")})`);
   const pools = new Set([...(said.pool ?? []), ...(known.pool ?? []), ...Object.values(ECONOMY_CAPABILITIES), ...Object.keys(WILDPATH.RESOURCES), "healing", "temporaryHealth", "deathSaves"]);
-  for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !(said.either?.has(word) && (others.pool?.has(word) || others.identifier?.has(word))) && !/^(?:spell-slot|hit-dice|hit-die\.d\d+)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
+  for ( const word of said.spent ?? [] ) if ( !pools.has(word) && !(said.either?.has(word) && others.pool?.has(word)) && !/^(?:spell-slot|hit-dice|hit-die\.d\d+)\b|^\{\{/.test(word) && !(was.spent?.has(word) && !(word.startsWith("@"))) ) checks.push(`nobody grants the pool "${word}" it spends or reads`);
   // `withPool` destroys the other Actions of a pool, which it knows by its grant.
   if ( !JSON.stringify(items).includes('"withPool":true') ) for ( const word of said.pool ?? [] ) if ( was.spent?.has(word) && !said.spent?.has(word) ) checks.push(`nothing spends its converted pool "${word}" any more: take it away ({"id", "remove": true})`);
   if ( (document.system?.attunement === "required") && items.some(item => item.type === "feature") && !items.some(item => item.type === "gear") ) checks.push("it needs attunement and converted to a feature, which nobody attunes to: its rules count without it, and an AttunementRequirement asks nobody: say it in byHand");
@@ -329,6 +329,8 @@ export function checkEntry(document, source, entry, known, others={}) {
 export function checkEntries(entries, dump, {known, only=null, explain=false, lang={}}={}) {
   const documents = new Map(dump.map(({document, items, notes}) => [document._id, [document, {ok: true, items, notes}]]));
   const others = wordsOf(dump.flatMap(({items}) => items));
+  // A pool another item's entry gives it is known by that item's name (authored.mjs, `@{item}`).
+  for ( const {document} of dump ) (others.pool ??= new Set()).add(slugify(document.name));
   // A weapon whose every Action is a spell's is known by its own name once an entry makes its gear (authored.mjs, applyEntry).
   // The dump does not say that name, so both spellings of an apostrophe count: "bell-s" and "bells".
   for ( const {document, items} of dump ) if ( (document.type === "weapon") && items.every(item => item.flags?.wildpath?.source?.castBy) )

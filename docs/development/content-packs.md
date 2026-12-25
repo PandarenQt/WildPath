@@ -413,7 +413,7 @@ What the readers leave by hand, because each item says it in its own words, some
 - **Tools.** `authored-work.mjs` writes the work list (one entry for each distinct text with something by hand, in
   batches, and the converted items); `authored-check.mjs <file> --items <dump> [--explain]` tells an author in seconds what
   would be refused, what no SRD rule uses there (a misspelt key, fact, tag or domain does nothing without a sound), what
-  the item has twice, pools nobody grants (a branch of `costs.anyOf` may pay from another item of the dump), names in
+  the item has twice, pools nobody grants (a branch of `costs.anyOf`, or of a choice's `cost.anyOf`, may pay from another item of the dump), names in
   `hasFeature`, `whileFeature`, `itemCount` and `item-count` that are no source identifier of the dump or the SRD, an item that
   needs attunement but converted to a feature, which nothing gates, and what the item sheet shows only as JSON. A custom
   status that only a predicate names is taken as given by hand or by another item, unless it is this item's own or nearly another word. A word the engine reads that no SRD

@@ -537,6 +537,9 @@ test("the check names the traps that do nothing, and is silent on what the engin
     [react("damage.applied", {match: {tagsAny: ["impacts"]}}), /nothing is tagged/, react("damage.applied", {match: {tagsAny: ["impact"]}})],
     [react("attack.hit", {predicate: is("toSource.{self}.friendly", true)}), /reads the fact "toSource\.\{self\}\.friendly"/, react("attack.hit", {predicate: is("toSource.{self}.hostile", false)})],
     [saves({hasCondition: "@{item}-lit"}), /status "humming-lamp-lit"/, saves({hasCondition: "brass-body"})],
+    [saves({hasCondition: "@{item}"}), /status "humming-lamp"/, saves({hasCondition: "brass-body"})],
+    [rule("modifier", {domains: ["speed"], value: 10}), /walking Speed/, rule("modifier", {domains: ["speed.fly"], value: 10})],
+    [saves({hasFeature: "wizzard"}), /"wizzard"/, saves({hasFeature: "{{class}}"})],
     [slam({abilitys: ["agility"]}), /struck\.save\.abilitys/, slam({abilities: ["agility", "might"]})],
     [most("maxValues"), /configuration\.maxValues/, most("maxValue")]
   ] ) {
@@ -564,6 +567,14 @@ test("another item's name and pool are known by the items file", () => {
   assert.equal(lines(pay(["dented-bell"])), "");
   assert.match(lines(pay(["dented-bells"])), /nobody grants the pool "dented-bells"/);
   assert.match(lines(pay([]), dump.slice(0, 1)), /"dented-bell"/);
+  // A choice's cost is paid in one of several too, and the other's pool is known by its name (`@{item}`), whatever its identifier.
+  const choose = pool => { const entry = pay([]), [{definition}] = entry.add; delete definition.costs;
+    definition.configuration = [{id: "from", type: "select-one", label: "From", required: true, options: [{id: "a", label: "A"}], cost: {anyOf: ["@{item}", pool].map(capability => [{capability, amount: 1}])}}];
+    return {...entry, ruleElements: []}; };
+  const renamed = structuredClone(dump);
+  for ( const item of renamed[1].items ) item.flags.wildpath.source = {...item.flags.wildpath.source, identifier: "dentedbell"};
+  assert.equal(lines(choose("dented-bell"), renamed), "");
+  assert.match(lines(choose("dented-bells"), renamed), /nobody grants the pool "dented-bells"/);
   // A weapon that converted to nothing but its spell is its own once an entry makes its gear (authored.mjs).
   const spell = (type, castBy) => [dump[0], {document: {...other, type}, items: [{...theirs.items[1], flags: {wildpath: {source: {identifier: "gleam", castBy}, conversion: {notes: []}}}}], notes: []}];
   assert.equal(lines(pay([]), spell("weapon", "Dented Bell")), "");
