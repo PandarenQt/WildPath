@@ -8,7 +8,14 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
 - **Conditions**: shown with their stacks. Hover one for its rules and the time it has left.
 - **Groups**: Actions, Bonus Actions, Reactions, Common, Items, then your spells by level.
 
-To use an Action, target the creatures you mean with Foundry's targeting, then click its button.
+To use an Action, target the creatures you mean with Foundry's targeting, then click its button. For an Action used on one creature you can click the button first: with nothing targeted, the next creature you click is its target.
+
+**Click an enemy to attack.** On your turn in combat, with one Token selected, click a hostile creature. Your first usable weapon attack that reaches it is made, melee before ranged, or else an Unarmed Strike.
+
+- Hover the enemy first to see which attack that is, and whether the enemy is out of range.
+- A click never casts a spell, spends a limited use or moves you.
+- Dragging, holding the button down or holding a key does not attack.
+- It is for players: a GM's click still selects the Token. Turn it off with **Click an enemy to attack** in the settings.
 
 - **Choices.** An Action with choices asks them first. The dialog offers only what you can pay, and previews what it spends, the dice and the save. A spell also has small slot buttons that cast it at that level directly.
 - **Areas.**

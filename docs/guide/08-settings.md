@@ -8,6 +8,7 @@ World settings, under Game Settings → Configure Settings → WildPath. The GM 
 | Dice | How rolls are made: digitally, or with physical dice whose totals the roller types in. |
 | Movement Measurement | Whether a turn's movement is counted as distance on the Scene or as grid spaces crossed. |
 | Several saves at once | When many creatures save at once: one window for all of them, or every save rolled for you. |
+| Click an enemy to attack | Each player's own setting, on by default: on your turn, a click on an enemy makes a weapon attack. |
 | Players see the odds | House rule: players see their chance to hit and a target's chance to fail its save before acting. |
 | GM may reroll monster rolls with players' inspiration | The GM may spend a player character's Heroic Inspiration to reroll a monster's d20. |
 | Roll hit points on level up | Roll each new level's Hit Die, or take its average (the 2024 default). |

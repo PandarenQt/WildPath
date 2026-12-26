@@ -5,7 +5,8 @@ import { COMMON_ACTION_IDS, commonAction } from "../helpers/common-actions.mjs";
 import { REACTION_POLICIES, reactionPolicyOf } from "../helpers/automation-events.mjs";
 import { placeContext } from "../adapters/foundry-v14-senses.mjs";
 import { eligibleTargetInRange } from "../adapters/foundry-v14-auras.mjs";
-import { controllerPaid } from "../helpers/action-definitions.mjs";
+import { actionDefinitionFromAction, controllerPaid } from "../helpers/action-definitions.mjs";
+import { pickFoundryTarget } from "./area-placement.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
 /** The creatures controlling it (a summon's caster, a companion's): those who pay its `controllerCosts` (companions.md). */
@@ -142,6 +143,23 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             condition: id => i18n.localize(conditions[id]?.name ?? id) });
         return lines.length ? lines.join("<br>") : null;
     }
+    /**
+     * Aim an Action used on one creature while its user targets none: the next Token clicked becomes the target. False when
+     * cancelled, so nothing is used. An Action with other targeting, or one that can end an area instead, is used as it is.
+     */
+    async #aim(actor, action) {
+        const result = actionDefinitionFromAction(action, { actorSystem: actor.system });
+        const definition = result.ok ? result.definition : null;
+        const { canvas, game } = globals;
+        const sourceToken = this.#sourceToken(actor);
+        if ((definition?.targeting?.type !== "single") || definition.ends?.areas || (definition.range?.type === "self")
+            || [...(game.user?.targets ?? [])].length || !sourceToken || (sourceToken.parent !== canvas?.scene))
+            return true;
+        const target = await pickFoundryTarget({ definition, sourceToken,
+            tokens: () => (canvas?.tokens?.placeables ?? []) });
+        target?.setTarget(true, { releaseOthers: true });
+        return !!target;
+    }
     static async #onUse(event, target) {
         const id = target.closest("[data-item-id]")?.dataset.itemId;
         const actor = this.shownActor;
@@ -155,6 +173,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         // A vehicle's or a controlled creature's Action: it acts, this creature pays as its crew or controller.
         const hostUuid = target.closest("[data-actor-uuid]")?.dataset.actorUuid;
         const host = hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : null;
+        if (!(await this.#aim(host ?? actor, common ?? (host ?? actor).items.get(id))))
+            return;
         if (host)
             await host.items.get(id)?.use({ controllerRef: actor.uuid });
         else if (common)
@@ -167,7 +187,10 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const { itemId, choiceId, optionId } = target.dataset;
         if (!itemId || !choiceId || !optionId)
             return;
-        await this.shownActor?.items.get(itemId)?.use({ configuration: { choices: { [choiceId]: { paymentOptionId: optionId } } } });
+        const actor = this.shownActor;
+        if (!actor || !(await this.#aim(actor, actor.items.get(itemId))))
+            return;
+        await actor.items.get(itemId)?.use({ configuration: { choices: { [choiceId]: { paymentOptionId: optionId } } } });
     }
     /** Cycle a reaction between Ask, Always and Never (Baldur's Gate 3's reaction settings). */
     static async #onReactionPolicy(event, target) {

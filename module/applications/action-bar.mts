@@ -6,7 +6,8 @@ import {COMMON_ACTION_IDS, commonAction} from "../helpers/common-actions.mjs";
 import {REACTION_POLICIES, reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
-import {controllerPaid} from "../helpers/action-definitions.mjs";
+import {actionDefinitionFromAction, controllerPaid} from "../helpers/action-definitions.mjs";
+import {pickFoundryTarget, type AimedToken} from "./area-placement.mjs";
 
 type Data = Record<string, unknown>;
 interface BarActor {
@@ -18,7 +19,8 @@ interface BarActor {
 }
 interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(): Promise<unknown>}
 type AppClass = new (options?: Data) => AppInstance;
-interface BarToken {document: {id: string; actor?: unknown}; actor?: BarActor | null}
+interface BarToken {document: {id: string; actor?: unknown; parent?: unknown}; actor?: BarActor | null;
+  setTarget(targeted: boolean, options: {releaseOthers: boolean}): void}
 interface OddsLine {key: string; mode: string | null; ability: string | null; data: Record<string, unknown>}
 interface Globals {
   foundry: {applications: {api: {ApplicationV2: AppClass; HandlebarsApplicationMixin(base: AppClass): AppClass}};
@@ -171,6 +173,24 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     return lines.length ? lines.join("<br>") : null;
   }
 
+  /**
+   * Aim an Action used on one creature while its user targets none: the next Token clicked becomes the target. False when
+   * cancelled, so nothing is used. An Action with other targeting, or one that can end an area instead, is used as it is.
+   */
+  async #aim(actor: BarActor, action: unknown): Promise<boolean> {
+    const result = (actionDefinitionFromAction as (action: unknown, options: Data) => {ok: boolean;
+      definition?: {targeting?: {type?: string}; ends?: {areas?: unknown}; range?: {type?: string}}})(action, {actorSystem: actor.system});
+    const definition = result.ok ? result.definition! : null;
+    const {canvas, game} = globals;
+    const sourceToken = this.#sourceToken(actor);
+    if ( (definition?.targeting?.type !== "single") || definition.ends?.areas || (definition.range?.type === "self")
+      || [...(game.user?.targets ?? [])].length || !sourceToken || (sourceToken.parent !== canvas?.scene) ) return true;
+    const target = await pickFoundryTarget({definition, sourceToken,
+      tokens: () => (canvas?.tokens?.placeables ?? []) as unknown as Array<BarToken & AimedToken>});
+    target?.setTarget(true, {releaseOthers: true});
+    return !!target;
+  }
+
   static async #onUse(this: WildPathActionBar, event: Event, target: HTMLElement) {
     const id = target.closest<HTMLElement>("[data-item-id]")?.dataset.itemId;
     const actor = this.shownActor;
@@ -182,6 +202,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     // A vehicle's or a controlled creature's Action: it acts, this creature pays as its crew or controller.
     const hostUuid = target.closest<HTMLElement>("[data-actor-uuid]")?.dataset.actorUuid;
     const host = hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : null;
+    if ( !(await this.#aim(host ?? actor, common ?? (host ?? actor).items.get(id))) ) return;
     if ( host ) await host.items.get(id)?.use({controllerRef: actor.uuid});
     else if ( common ) await globals.CONFIG.Item.documentClass.prototype.use.call(common);
     else await actor.items.get(id)?.use();
@@ -191,7 +212,9 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
   static async #onUseSlot(this: WildPathActionBar, event: Event, target: HTMLElement) {
     const {itemId, choiceId, optionId} = target.dataset;
     if ( !itemId || !choiceId || !optionId ) return;
-    await this.shownActor?.items.get(itemId)?.use({configuration: {choices: {[choiceId]: {paymentOptionId: optionId}}}});
+    const actor = this.shownActor;
+    if ( !actor || !(await this.#aim(actor, actor.items.get(itemId))) ) return;
+    await actor.items.get(itemId)?.use({configuration: {choices: {[choiceId]: {paymentOptionId: optionId}}}});
   }
 
   /** Cycle a reaction between Ask, Always and Never (Baldur's Gate 3's reaction settings). */

@@ -5013,7 +5013,8 @@ function anchoredRangeFailures({checks, footprints, feet, gridDistance, chain=fa
   return [];
 }
 
-function rangeBandForDistance(range, distance) {
+/** Whether `distance` feet is in an Action's `range`, and its band ("normal", "long", "reach"...): the one range rule. */
+export function rangeBandForDistance(range, distance) {
   const type = range?.type ?? "special";
   if ( type === "self" ) {
     return distance <= 0

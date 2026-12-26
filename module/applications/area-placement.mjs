@@ -3,6 +3,8 @@ import { createFoundryV14TacticalGridAdapter } from "../adapters/foundry-v14-tac
 import { teleportDestination } from "../adapters/foundry-v14-teleport.mjs";
 import { pushLanding } from "../adapters/foundry-v14-forced-movement.mjs";
 import { areaBarsLanding } from "../adapters/foundry-v14-persistent-areas.mjs";
+import { rangeBandForDistance } from "../resolvers/action-pipeline-resolver.mjs";
+import { tokenDistance } from "../adapters/foundry-v14-auras.mjs";
 /** Creatures an area would hit: allies (the caster's own disposition) in amber, the others in red. */
 const ALLY = 0xffaa00;
 const OTHER = 0xff3333;
@@ -56,6 +58,31 @@ export function placeFoundryArea({ definition, sourceToken, marked = [] }) {
             return (result.ok || ((points.length === 0) && (needed === 2) && (result.needs === "direction"))) ? null : CODE_KEYS[result.code];
         }
     });
+}
+/**
+ * Choose the one creature an Action is used on (the action bar, with nothing targeted): a click on a Token in its range.
+ * The authority checks the target again.
+ * @returns the Token, or null when cancelled.
+ */
+export async function pickFoundryTarget({ definition, sourceToken, tokens }) {
+    const { canvas } = globalThis;
+    // The last drawn lies on top.
+    const under = (point) => [...tokens()].filter(token => token.actor && token.visible && token.bounds.contains(point.x, point.y)).at(-1) ?? null;
+    const picked = await pickPoints({
+        needed: 1,
+        hint: "WILDPATH.AIM.Choose",
+        highlight: (_points, cursor) => (under(cursor)?.document.getOccupiedGridSpaceOffsets() ?? []).map(offset => ({ ...canvas.grid.getTopLeftPoint(offset), color: OTHER })),
+        accept: (_points, point) => {
+            const token = under(point);
+            // Nobody aims an attack at itself: a click on its own Token is a slip.
+            if (!token || (definition.attack && (token.document === sourceToken)))
+                return "WILDPATH.AIM.NoCreature";
+            const distance = (token.document === sourceToken) ? 0 : tokenDistance(sourceToken, token.document);
+            return ((distance === null) || rangeBandForDistance(definition.range, distance).ok)
+                ? null : "WILDPATH.REFUSAL.OutOfRange";
+        }
+    });
+    return picked ? under(picked.points[0]) : null;
 }
 /**
  * Choose where a summon's creatures appear (2024: spaces the caster can see within range): one click per creature,
@@ -134,11 +161,16 @@ function placeLanding({ token, hint, landingAt }) {
  * with `highlight` showing the fields (top-left points) the next click would give. Clicks go to the placement
  * only, never to Foundry's Token selection. Escape or right-click cancels.
  */
+let cancelPick = null;
+/** Whether the user is choosing a place or a creature on the canvas now: clicks are that choice's. */
+export const isPicking = () => cancelPick !== null;
 function pickPoints({ needed, hint, highlight, accept }) {
     const { canvas, game, ui } = globalThis;
     const board = canvas.app.view;
     const grid = canvas.interface.grid;
     const points = [];
+    // One at a time: another button clicked while aiming is a change of mind.
+    cancelPick?.();
     grid.addHighlightLayer(LAYER);
     ui.notifications.info(game.i18n.localize(hint));
     return new Promise(resolve => {
@@ -152,14 +184,18 @@ function pickPoints({ needed, hint, highlight, accept }) {
         };
         const finish = (value) => {
             board.removeEventListener("pointermove", onMove, true);
-            board.removeEventListener("pointerdown", onDown, true);
+            globalThis.removeEventListener("pointerdown", onDown, true);
             board.removeEventListener("contextmenu", onContextMenu, true);
             globalThis.removeEventListener("keydown", onKey, true);
             grid.destroyHighlightLayer(LAYER);
+            cancelPick = null;
             resolve(value);
         };
+        cancelPick = () => finish(null);
         const onMove = (event) => draw(toCanvas(event));
         const onDown = (event) => {
+            if (event.target !== board)
+                return;
             event.stopImmediatePropagation();
             event.preventDefault();
             if (event.button === 2)
@@ -185,7 +221,8 @@ function pickPoints({ needed, hint, highlight, accept }) {
             finish(null);
         };
         board.addEventListener("pointermove", onMove, true);
-        board.addEventListener("pointerdown", onDown, true);
+        // On the window: PIXI listens on the board itself, and first, so there the press would select the Token under it too.
+        globalThis.addEventListener("pointerdown", onDown, true);
         board.addEventListener("contextmenu", onContextMenu, true);
         globalThis.addEventListener("keydown", onKey, true);
     });

@@ -1,0 +1,42 @@
+/**
+ * Which attack a click on an enemy makes (applications/click-attack.mts). Pure: the caller measures each attack's range
+ * band and asks whether it can be used now, so the hover card and the click read one answer.
+ */
+
+/** An attack the creature has: its range band at the target's distance (the resolver's own), null out of range. */
+export interface ClickAttackCandidate<Action> {readonly action: Action; readonly type: string; readonly band: string | null}
+export interface ClickAttack<Action> {readonly action: Action; readonly state: "ready" | "unavailable" | "outOfRange"}
+
+interface AttackDefinition {
+  attack?: {type?: string; statistic?: string} | null; damage?: readonly unknown[] | null; targeting?: {type?: string} | null;
+  costs?: {allOf?: readonly {capability?: string; amount?: unknown}[] | null; anyOf?: readonly unknown[] | null} | null;
+}
+
+/**
+ * Whether a definition is a plain weapon attack: one target, a weapon's attack roll (never a spell's), damage, and no
+ * cost beyond the Action, so a click never spends a limited use.
+ */
+export function isPlainWeaponAttack(definition: AttackDefinition | null | undefined): boolean {
+  const {attack, costs} = definition ?? {};
+  const all = costs?.allOf ?? [];
+  return !!attack && ((attack.statistic ?? "weapon") === "weapon") && (definition?.targeting?.type === "single")
+    && !!definition.damage?.length && !costs?.anyOf?.length && (all.length === 1) && (all[0]?.capability === "action")
+    && (Number(all[0].amount ?? 1) === 1);
+}
+
+const rank = ({type, band}: {type: string; band: string | null}) => (type === "melee" ? 0 : (band === "long" ? 2 : 1));
+
+/**
+ * The attack a click makes: of those in range, the first usable one, melee before ranged and long range last, in the
+ * creature's own order. None usable: the first in range, `unavailable` (its use says why). None in range: `outOfRange`.
+ * `fallback` (the Unarmed Strike) comes after every other. Null when the creature has no attack.
+ */
+export function chooseClickAttack<Action>({attacks, fallback=null, usable}: {attacks: readonly ClickAttackCandidate<Action>[];
+  fallback?: ClickAttackCandidate<Action> | null; usable: (action: Action) => boolean}): ClickAttack<Action> | null {
+  const all = [...attacks].sort((a, b) => rank(a) - rank(b)).concat(fallback ?? []);
+  if ( !all.length ) return null;
+  const reaching = all.filter(candidate => candidate.band !== null);
+  if ( !reaching.length ) return {action: all[0]!.action, state: "outOfRange"};
+  const ready = reaching.find(candidate => usable(candidate.action));
+  return {action: (ready ?? reaching[0]!).action, state: ready ? "ready" : "unavailable"};
+}

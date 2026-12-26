@@ -3,7 +3,9 @@
  * dialogs, chat cards), and an ink-dark HUD (action bar, carousel), the same under Foundry's light and dark themes. Every
  * colour a surface shows is set here, never inherited from the core theme, so text stays readable in both.
  */
-.wildpath, .application.wildpath, #wildpath-action-bar, #wildpath-combat-carousel,
+/* The HUD's own signals, on the root: Foundry's waypoint label, no WildPath surface, reads them too. */
+:root { --wp-hud-danger: #ff6666; --wp-hud-warning: #ffb347; }
+.wildpath, .application.wildpath, #wildpath-action-bar, #wildpath-combat-carousel, #wildpath-click-attack,
 .chat-message :is(.wildpath-inspiration-reroll, .wildpath-portent, .wildpath-test-offer, .wildpath-gm-prompt) {
   --wp-bg: #f3ead7;
   --wp-surface: #faf5e9;
@@ -643,13 +645,24 @@
 #wildpath-action-bar .bar-action img { border: none; }
 #wildpath-action-bar .bar-action:is(:disabled, [aria-disabled="true"]) { opacity: 0.45; cursor: not-allowed; }
 .waypoint-label .wildpath-movement-left { opacity: 0.85; }
-.waypoint-label .wildpath-movement-left.over { color: #ff6666; font-weight: bold; }
-.waypoint-label .wildpath-threat { color: #ffb347; font-weight: bold; }
+.waypoint-label .wildpath-movement-left.over { color: var(--wp-hud-danger); font-weight: bold; }
+.waypoint-label .wildpath-threat { color: var(--wp-hud-warning); font-weight: bold; }
 #wildpath-action-bar .bar-odds { font-size: var(--font-size-11, 11px); font-weight: bold; padding: 0 4px; border-radius: 3px;
   background: rgba(0, 0, 0, 0.45); }
 #wildpath-action-bar .bar-policy { width: auto; min-width: 0; padding: 2px 4px; line-height: 1; }
 #wildpath-action-bar .bar-policy.policy-always { color: var(--wp-hud-accent); }
 #wildpath-action-bar .bar-policy.policy-never { opacity: 0.6; }
+
+/* What a click on the hovered enemy does (applications/click-attack.mts): over its Token, never in the pointer's way. */
+#wildpath-click-attack { position: fixed; z-index: 70; max-width: 240px; padding: 4px 10px; border-radius: 6px; pointer-events: none;
+  background: var(--wp-hud-bg); color: var(--wp-hud-text); font-size: 0.85rem; line-height: 1.35; text-align: center; }
+#wildpath-click-attack[hidden] { display: none; }
+#wildpath-click-attack .attack-chance { font-size: 1.25rem; font-weight: bold; }
+#wildpath-click-attack .attack-detail { color: var(--wp-hud-muted); }
+#wildpath-click-attack .attack-refused { color: var(--wp-hud-warning); font-weight: bold; }
+/* Foundry sets the canvas cursor inline. */
+body[data-wildpath-cursor="attack"] #board { cursor: crosshair !important; }
+body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 
 /* The Rules Inspector (M6, GM only). */
 .wildpath.rules-inspector .wildpath-inspector { display: grid; grid-template-columns: 220px 1fr; gap: 8px; height: 100%; }

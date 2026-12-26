@@ -69,6 +69,10 @@
         "Name": "Roll hit points on level up",
         "Hint": "On: each level after the first rolls its Hit Die for hit points (at least 1, with the Fortitude modifier). Off: the Hit Die's average rounded up, as the 2024 rules suggest."
       },
+      "ClickToAttack": {
+        "Name": "Click an enemy to attack",
+        "Hint": "For players. On your turn in combat, a click on an enemy targets it and makes your first usable weapon attack that reaches it, melee before ranged, or an Unarmed Strike. It never casts a spell or spends a limited use. Hovering the enemy shows the attack first."
+      },
       "PlayersSeeOdds": {
         "Name": "Players see the odds",
         "Hint": "House rule. On: before acting, players see the chance to hit and the chance a target fails its save, which reveals targets' AC and save bonuses. Off: only the GM sees them, except against a creature whose defenses an effect has revealed to the player's creature."
@@ -836,6 +840,15 @@
         "advantage": ", advantage",
         "disadvantage": ", disadvantage"
       }
+    },
+    "CLICKATTACK": {
+      "OutOfRange": "Out of range",
+      "Chance": "{chance} to hit",
+      "Versus": "{modifier} vs AC {defense}{mode}"
+    },
+    "AIM": {
+      "Choose": "Click the target. Press Esc to cancel.",
+      "NoCreature": "Click a creature."
     },
     "KNOWN": {
       "Line": "{name}: {list}",

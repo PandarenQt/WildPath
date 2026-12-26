@@ -122,6 +122,10 @@
 - Fixed (2026-12-26): with several Tokens linked to one Actor on the canvas, an Action acts from the selected one (attacks,
   areas, teleports, pushes, summons). With none selected, every Action is refused with "Select the one that acts" before it
   asks for a choice or a place, instead of "a choice is missing" or a start from the first Token.
+- Click to attack (2026-12-26, owner-approved plan): on its own turn a player's plain click on a hostile Token targets it and uses
+  the first usable plain weapon attack in range (`helpers/click-attack.mts` chooses, `applications/click-attack.mts` is the
+  Token class, the hover card and the client setting `clickToAttack`), through `Item#use`. A single-target Action clicked on
+  the bar with nothing targeted is aimed by the next click (`pickFoundryTarget`).
 - Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
   merge and release are the owner's to start.
 

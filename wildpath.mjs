@@ -6,6 +6,7 @@ import {registerFoundryV14ConditionStatuses} from "./module/adapters/foundry-v14
 import {registerBlindsight, registerDarknessSight} from "./module/adapters/foundry-v14-senses.mjs";
 import {registerLanguages} from "./module/applications/languages.mjs";
 import {registerTokenRuler} from "./module/applications/token-ruler.mjs";
+import {registerClickAttack} from "./module/applications/click-attack.mjs";
 import {registerSunlightConfig} from "./module/applications/sunlight-config.mjs";
 import {registerEnvironmentConfig} from "./module/applications/environment-config.mjs";
 import {registerPartyRest} from "./module/applications/party-rest.mjs";
@@ -85,6 +86,7 @@ Hooks.once("init", () => {
   CONFIG.specialStatusEffects.BLIND = "blinded";
   registerBlindsight(CONFIG, foundry);
   registerDarknessSight(CONFIG);
+  registerClickAttack(CONFIG);
   // Language text: tagged passages read plainly or in their script, by reader (applications/languages.mts).
   registerLanguages();
 
@@ -305,6 +307,16 @@ Hooks.once("init", () => {
     config: true,
     type: Boolean,
     default: false
+  });
+
+  // Each player's own choice: whether a click on an enemy attacks it on their turn (applications/click-attack.mts).
+  game.settings.register("wildpath", "clickToAttack", {
+    name: "WILDPATH.SETTINGS.ClickToAttack.Name",
+    hint: "WILDPATH.SETTINGS.ClickToAttack.Hint",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: true
   });
 
   // Sheet registration
