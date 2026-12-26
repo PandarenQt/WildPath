@@ -128,7 +128,25 @@
             "spell-slot.8": 8,
             "spell-slot.9": 9
           },
-          "effects": []
+          "effects": [
+            {
+              "type": "set-duration",
+              "levelChoiceId": "spell-slot",
+              "rows": [
+                {
+                  "level": 7,
+                  "duration": {
+                    "value": 365,
+                    "units": "days"
+                  }
+                },
+                {
+                  "level": 9,
+                  "endless": true
+                }
+              ]
+            }
+          ]
         }
       ],
       "metadata": {

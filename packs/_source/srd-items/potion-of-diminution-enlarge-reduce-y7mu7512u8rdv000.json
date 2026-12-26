@@ -144,7 +144,8 @@
       "metadata": {
         "spellLevel": 2
       },
-      "label": "Potion of Diminution: Enlarge/Reduce"
+      "label": "Potion of Diminution: Enlarge/Reduce",
+      "healing": []
     },
     "ruleElements": [
       {

@@ -74,9 +74,9 @@ test("what it causes, and what happens when its user does it, are one sentence",
 
 test("a slowed speed and lost reactions are effects for as long as said", () => {
   const rules = text => read(text).outcome.effects.map(({duration, ruleElements: [{data}]}) => [duration.expiry, data.value ?? data.resources[0]]);
-  assert.deepEqual(rules("When you hit a creature with this weapon, its speed is reduced by 10 feet until the end of its next turn."), [["turnEnd", -10]]);
+  assert.deepEqual(rules("When you hit a creature with this weapon, its speed is reduced by 10 feet until the end of its next turn."), [["targetTurnEnd", -10]]);
   assert.deepEqual(rules("When you hit a creature with this weapon, the target's speed is halved until the start of your next turn."), [["sourceTurnStart", 0.5]]);
-  assert.deepEqual(rules("When you score a critical hit with this weapon, the target can't take reactions until the start of its next turn."), [["turnStart", "reaction"]]);
+  assert.deepEqual(rules("When you score a critical hit with this weapon, the target can't take reactions until the start of its next turn."), [["targetTurnStart", "reaction"]]);
 });
 
 test("being hit, a near creature's damage and moments of its own", () => {

@@ -957,6 +957,44 @@
               }
             }
           ],
+          "configuration": [
+            {
+              "id": "spell-slot",
+              "type": "option",
+              "label": "WILDPATH.PROMPT.CastLevel",
+              "required": true,
+              "fromCast": true,
+              "options": [
+                {
+                  "id": "level-6",
+                  "label": "6",
+                  "value": 6,
+                  "metadata": {
+                    "castingLevel": 6
+                  }
+                }
+              ],
+              "effects": [
+                {
+                  "type": "set-duration",
+                  "levelChoiceId": "spell-slot",
+                  "rows": [
+                    {
+                      "level": 7,
+                      "duration": {
+                        "value": 365,
+                        "units": "days"
+                      }
+                    },
+                    {
+                      "level": 9,
+                      "endless": true
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
           "metadata": {
             "spellLevel": 5
           },

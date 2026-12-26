@@ -84,17 +84,48 @@
             "value": 604800,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "successes": 3,
+              "failures": 3
+            }
           }
         },
         {
           "id": "effect-2",
-          "type": "condition",
-          "conditionId": "poisoned",
-          "saveOutcomePolicy": "failure",
+          "type": "effect",
+          "name": "Infected (Strength)",
+          "img": "systems/dnd5e/icons/svg/abilities/strength.svg",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "infected",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "save.might"
+                ],
+                "mode": "disadvantage"
+              },
+              "predicate": {
+                "hasCondition": "poisoned"
+              }
+            }
+          ],
           "duration": {
             "value": 604800,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "saveOutcomePolicy": "failure",
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "successes": 3,
+              "failures": 3
+            }
           }
         },
         {
@@ -106,17 +137,48 @@
             "value": 604800,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "successes": 3,
+              "failures": 3
+            }
           }
         },
         {
           "id": "effect-4",
-          "type": "condition",
-          "conditionId": "poisoned",
-          "saveOutcomePolicy": "failure",
+          "type": "effect",
+          "name": "Infected (Dexterity)",
+          "img": "systems/dnd5e/icons/svg/abilities/dexterity.svg",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "infected",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "save.agility"
+                ],
+                "mode": "disadvantage"
+              },
+              "predicate": {
+                "hasCondition": "poisoned"
+              }
+            }
+          ],
           "duration": {
             "value": 604800,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "saveOutcomePolicy": "failure",
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "successes": 3,
+              "failures": 3
+            }
           }
         },
         {
@@ -128,10 +190,52 @@
             "value": 604800,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "successes": 3,
+              "failures": 3
+            }
           }
         },
         {
           "id": "effect-6",
+          "type": "effect",
+          "name": "Infected (Constitution)",
+          "img": "systems/dnd5e/icons/svg/abilities/constitution.svg",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "infected",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "save.fortitude"
+                ],
+                "mode": "disadvantage"
+              },
+              "predicate": {
+                "hasCondition": "poisoned"
+              }
+            }
+          ],
+          "duration": {
+            "value": 604800,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "saveOutcomePolicy": "failure",
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "successes": 3,
+              "failures": 3
+            }
+          }
+        },
+        {
+          "id": "effect-7",
           "type": "condition",
           "conditionId": "poisoned",
           "saveOutcomePolicy": "failure",
@@ -139,6 +243,154 @@
             "value": 604800,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "successes": 3,
+              "failures": 3
+            }
+          }
+        },
+        {
+          "id": "effect-8",
+          "type": "effect",
+          "name": "Infected (Intelligence)",
+          "img": "systems/dnd5e/icons/svg/abilities/intelligence.svg",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "infected",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "save.intellect"
+                ],
+                "mode": "disadvantage"
+              },
+              "predicate": {
+                "hasCondition": "poisoned"
+              }
+            }
+          ],
+          "duration": {
+            "value": 604800,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "saveOutcomePolicy": "failure",
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "successes": 3,
+              "failures": 3
+            }
+          }
+        },
+        {
+          "id": "effect-9",
+          "type": "condition",
+          "conditionId": "poisoned",
+          "saveOutcomePolicy": "failure",
+          "duration": {
+            "value": 604800,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "successes": 3,
+              "failures": 3
+            }
+          }
+        },
+        {
+          "id": "effect-10",
+          "type": "effect",
+          "name": "Infected (Wisdom)",
+          "img": "systems/dnd5e/icons/svg/abilities/wisdom.svg",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "infected",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "save.wits"
+                ],
+                "mode": "disadvantage"
+              },
+              "predicate": {
+                "hasCondition": "poisoned"
+              }
+            }
+          ],
+          "duration": {
+            "value": 604800,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "saveOutcomePolicy": "failure",
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "successes": 3,
+              "failures": 3
+            }
+          }
+        },
+        {
+          "id": "effect-11",
+          "type": "condition",
+          "conditionId": "poisoned",
+          "saveOutcomePolicy": "failure",
+          "duration": {
+            "value": 604800,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "successes": 3,
+              "failures": 3
+            }
+          }
+        },
+        {
+          "id": "effect-12",
+          "type": "effect",
+          "name": "Infected (Charisma)",
+          "img": "systems/dnd5e/icons/svg/abilities/charisma.svg",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "infected",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "save.presence"
+                ],
+                "mode": "disadvantage"
+              },
+              "predicate": {
+                "hasCondition": "poisoned"
+              }
+            }
+          ],
+          "duration": {
+            "value": 604800,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "saveOutcomePolicy": "failure",
+          "repeatSave": "turnEnd",
+          "metadata": {
+            "repeatSave": {
+              "successes": 3,
+              "failures": 3
+            }
           }
         }
       ],
@@ -237,26 +489,38 @@
                 "effect-3",
                 "effect-4",
                 "effect-5",
-                "effect-6"
+                "effect-6",
+                "effect-7",
+                "effect-8",
+                "effect-9",
+                "effect-10",
+                "effect-11",
+                "effect-12"
               ],
               "keep": {
                 "effect-option-1": [
-                  "effect-1"
-                ],
-                "effect-option-2": [
+                  "effect-1",
                   "effect-2"
                 ],
-                "effect-option-3": [
-                  "effect-3"
-                ],
-                "effect-option-4": [
+                "effect-option-2": [
+                  "effect-3",
                   "effect-4"
                 ],
+                "effect-option-3": [
+                  "effect-5",
+                  "effect-6"
+                ],
+                "effect-option-4": [
+                  "effect-7",
+                  "effect-8"
+                ],
                 "effect-option-5": [
-                  "effect-5"
+                  "effect-9",
+                  "effect-10"
                 ],
                 "effect-option-6": [
-                  "effect-6"
+                  "effect-11",
+                  "effect-12"
                 ]
               }
             }

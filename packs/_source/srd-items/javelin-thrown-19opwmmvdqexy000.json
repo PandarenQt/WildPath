@@ -1,0 +1,87 @@
+{
+  "_id": "19opwmmvdqexy000",
+  "_key": "!items!19opwmmvdqexy000",
+  "name": "Javelin (Thrown)",
+  "type": "action",
+  "img": "icons/weapons/polearms/javelin-flared.webp",
+  "system": {
+    "active": true,
+    "description": "<p>Melee or Ranged Attack Roll: reach 5 ft or range 30/120 ft. Hit: 1d6 Piercing damage.</p>",
+    "definition": {
+      "schemaVersion": 1,
+      "id": "action:srd-javelin-thrown",
+      "costs": {
+        "allOf": [
+          {
+            "capability": "action",
+            "amount": 1
+          }
+        ]
+      },
+      "attack": {
+        "type": "ranged",
+        "statistic": "weapon",
+        "defenseKey": "ac",
+        "proficient": true,
+        "properties": [
+          "thrown"
+        ],
+        "weapon": {
+          "category": "simple",
+          "base": "javelin",
+          "mastery": "slow",
+          "melee": true
+        }
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 30,
+          "unit": "ft"
+        },
+        "long": {
+          "value": 120,
+          "unit": "ft"
+        }
+      },
+      "targeting": {
+        "type": "single",
+        "required": true,
+        "count": 1
+      },
+      "damage": [
+        {
+          "id": "base",
+          "expression": {
+            "type": "dice",
+            "number": 1,
+            "faces": 6
+          },
+          "damageType": "piercing",
+          "provenance": "weapon-base"
+        }
+      ],
+      "label": "Javelin (Thrown)"
+    },
+    "ruleElements": []
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "equipment24",
+        "id": "phbwepJavelin000",
+        "type": "weapon",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "javelin",
+        "subtype": null
+      },
+      "conversion": {
+        "notes": []
+      },
+      "price": 0.5
+    }
+  }
+}

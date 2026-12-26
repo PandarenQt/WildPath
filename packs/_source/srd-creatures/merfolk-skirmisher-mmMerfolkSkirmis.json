@@ -182,7 +182,7 @@
               "duration": {
                 "value": 1,
                 "units": "rounds",
-                "expiry": "turnEnd"
+                "expiry": "targetTurnEnd"
               }
             }
           ],

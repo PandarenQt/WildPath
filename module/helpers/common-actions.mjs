@@ -21,7 +21,7 @@ const GRAB = { ...TOUCH, targeting: { ...TOUCH.targeting, maxSizeAboveSource: 1 
 const UNTIL_TURN_END = { value: 0, units: "turns", expiry: "turnEnd" };
 /** Where 2024 Hide may be taken: Heavily Obscured, or no foe with a line to it at less than Three-Quarters Cover. */
 const HIDDEN_PLACE = { any: [{ equals: { path: "obscured", value: "heavily" } }, { not: { oneOf: { path: "coverFromFoes", values: ["none", "half"] } } }] };
-const UNTIL_NEXT_TURN = { value: 1, units: "rounds", expiry: "turnStart" };
+const UNTIL_NEXT_TURN = { value: 1, units: "rounds", expiry: "sourceTurnStart" };
 /** An Unarmed Strike's save DC: 8 + Might modifier + Proficiency Bonus. */
 const STRIKE_DC = { valueExpression: { type: "add", terms: [{ type: "constant", value: 8 }, { type: "ability-modifier", ability: "might" },
             { type: "proficiency-bonus" }] } };

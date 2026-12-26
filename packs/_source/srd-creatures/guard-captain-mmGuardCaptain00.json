@@ -97,6 +97,89 @@
             ]
           },
           "attack": {
+            "type": "melee",
+            "statistic": "weapon",
+            "defenseKey": "ac",
+            "proficient": true,
+            "properties": [
+              "thrown"
+            ],
+            "weapon": {
+              "category": "simple",
+              "base": "javelin",
+              "mastery": "slow",
+              "melee": true
+            }
+          },
+          "range": {
+            "type": "reach",
+            "distance": {
+              "value": 5,
+              "unit": "ft"
+            }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "damage": [
+            {
+              "id": "base",
+              "expression": {
+                "type": "dice",
+                "number": 3,
+                "faces": 6
+              },
+              "damageType": "piercing",
+              "provenance": "weapon-base"
+            }
+          ],
+          "label": "Javelin"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "qJUgq4viT1HD2ftt",
+            "type": "weapon",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "javelin",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          },
+          "price": 0.5
+        }
+      }
+    },
+    {
+      "_id": "1pyglk71utpcrv00",
+      "_key": "!actors.items!mmGuardCaptain00.1pyglk71utpcrv00",
+      "name": "Javelin (Thrown)",
+      "type": "action",
+      "img": "icons/weapons/polearms/javelin-flared.webp",
+      "system": {
+        "active": true,
+        "description": "<p>Melee or Ranged Attack Roll: +6, reach 5 ft or range 30/120 ft. Hit: 14 (3d6 + 4) Piercing damage.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-javelin-thrown",
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              }
+            ]
+          },
+          "attack": {
             "type": "ranged",
             "statistic": "weapon",
             "defenseKey": "ac",
@@ -139,7 +222,7 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Javelin"
+          "label": "Javelin (Thrown)"
         },
         "ruleElements": []
       },

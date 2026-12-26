@@ -136,7 +136,8 @@
       "metadata": {
         "spellLevel": 2
       },
-      "label": "Potion of Growth: Enlarge/Reduce"
+      "label": "Potion of Growth: Enlarge/Reduce",
+      "healing": []
     },
     "ruleElements": [
       {

@@ -90,6 +90,90 @@
             ]
           },
           "attack": {
+            "type": "melee",
+            "statistic": "weapon",
+            "defenseKey": "ac",
+            "proficient": true,
+            "properties": [
+              "light",
+              "thrown"
+            ],
+            "weapon": {
+              "category": "simple",
+              "base": "light-hammer",
+              "mastery": "nick",
+              "melee": true
+            }
+          },
+          "range": {
+            "type": "reach",
+            "distance": {
+              "value": 10,
+              "unit": "ft"
+            }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "damage": [
+            {
+              "id": "base",
+              "expression": {
+                "type": "dice",
+                "number": 3,
+                "faces": 4
+              },
+              "damageType": "bludgeoning",
+              "provenance": "weapon-base"
+            }
+          ],
+          "label": "Light Hammer"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "ST0XpSUdRn52jAF0",
+            "type": "weapon",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "light-hammer",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          },
+          "price": 2
+        }
+      }
+    },
+    {
+      "_id": "17kuld2t1r0pa000",
+      "_key": "!actors.items!mmBugbearWarrior.17kuld2t1r0pa000",
+      "name": "Light Hammer (Thrown)",
+      "type": "action",
+      "img": "icons/weapons/hammers/shorthammer-double-stone-engraved.webp",
+      "system": {
+        "active": true,
+        "description": "<p><em>Melee or Ranged Attack Roll:</em> Melee or Ranged Attack Roll: +4, reach 10 ft or range 20/60 ft (with Advantage if the target is Grappled by the bugbear), reach 10 ft. or range 20/60 ft. Hit: 9 (3d4 + 2) Bludgeoning damage</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-light-hammer-thrown",
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              }
+            ]
+          },
+          "attack": {
             "type": "ranged",
             "statistic": "weapon",
             "defenseKey": "ac",
@@ -133,7 +217,7 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Light Hammer"
+          "label": "Light Hammer (Thrown)"
         },
         "ruleElements": []
       },

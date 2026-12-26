@@ -95,6 +95,90 @@
             ]
           },
           "attack": {
+            "type": "melee",
+            "statistic": "weapon",
+            "defenseKey": "ac",
+            "proficient": true,
+            "properties": [
+              "light",
+              "thrown"
+            ],
+            "weapon": {
+              "category": "simple",
+              "base": "handaxe",
+              "mastery": "vex",
+              "melee": true
+            }
+          },
+          "range": {
+            "type": "reach",
+            "distance": {
+              "value": 5,
+              "unit": "ft"
+            }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "damage": [
+            {
+              "id": "base",
+              "expression": {
+                "type": "dice",
+                "number": 3,
+                "faces": 6
+              },
+              "damageType": "slashing",
+              "provenance": "weapon-base"
+            }
+          ],
+          "label": "Handaxe (Humanoid or Hybrid Form Only)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "JIRP6xpVCOyZotXc",
+            "type": "weapon",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "handaxe",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          },
+          "price": 5
+        }
+      }
+    },
+    {
+      "_id": "1hyjutn13bbcqj00",
+      "_key": "!actors.items!mmWerebear000000.1hyjutn13bbcqj00",
+      "name": "Handaxe (Humanoid or Hybrid Form Only) (Thrown)",
+      "type": "action",
+      "img": "icons/weapons/axes/axe-broad-black.webp",
+      "system": {
+        "active": true,
+        "description": "<p>Melee or Ranged Attack Roll: +7, reach 5 ft or range 20/60 ft. Hit: 14 (3d6 + 4) Slashing damage.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-handaxe-humanoid-or-hybrid-form-only-thrown",
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              }
+            ]
+          },
+          "attack": {
             "type": "ranged",
             "statistic": "weapon",
             "defenseKey": "ac",
@@ -138,7 +222,7 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Handaxe (Humanoid or Hybrid Form Only)"
+          "label": "Handaxe (Humanoid or Hybrid Form Only) (Thrown)"
         },
         "ruleElements": []
       },

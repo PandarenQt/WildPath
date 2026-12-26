@@ -90,6 +90,84 @@
           "concentration": true
         }
       ],
+      "configuration": [
+        {
+          "id": "cast-level",
+          "type": "option",
+          "label": "WILDPATH.PROMPT.CastLevel",
+          "required": true,
+          "fromCast": true,
+          "options": [
+            {
+              "id": "level-1",
+              "label": "1",
+              "value": 1
+            },
+            {
+              "id": "level-2",
+              "label": "2",
+              "value": 2
+            },
+            {
+              "id": "level-3",
+              "label": "3",
+              "value": 3
+            },
+            {
+              "id": "level-4",
+              "label": "4",
+              "value": 4
+            },
+            {
+              "id": "level-5",
+              "label": "5",
+              "value": 5
+            },
+            {
+              "id": "level-6",
+              "label": "6",
+              "value": 6
+            },
+            {
+              "id": "level-7",
+              "label": "7",
+              "value": 7
+            },
+            {
+              "id": "level-8",
+              "label": "8",
+              "value": 8
+            },
+            {
+              "id": "level-9",
+              "label": "9",
+              "value": 9
+            }
+          ],
+          "effects": [
+            {
+              "type": "set-duration",
+              "levelChoiceId": "cast-level",
+              "rows": [
+                {
+                  "level": 3,
+                  "duration": {
+                    "value": 8,
+                    "units": "hours"
+                  }
+                },
+                {
+                  "level": 5,
+                  "duration": {
+                    "value": 24,
+                    "units": "hours"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
       "metadata": {
         "followUp": true,
         "spellLevel": 1

@@ -669,7 +669,9 @@ A repeat may count its outcomes (gap-analysis F5a, 2026-11-29): `metadata.repeat
 it and the counts from the first effect that has them. After each resolved repeat the dispatcher works out
 `tallyRepeatSave(group, saved)`: below its count it writes the new tally; at a count it ends the group's effects, a last
 failure first running `repeatFailedDefinition(group)` (an untagged cost-free Action on the creature itself applying
-`failed`). Each failure still deals `repeatDamage` first. One the dispatcher never resolved counts nothing. The
+`failed`). A last failure of a count without `failed` keeps the effects and clears their repeat save and tally: they
+last on with no more saves (Contagion, 2026-12-26). `persists: true` is a repeat no outcome ends: a success does nothing
+and each failure applies `failed` (Bestow Curse's lost turns). Each failure still deals `repeatDamage` first. One the dispatcher never resolved counts nothing. The
 converter's `countedRepeat` reads "repeat the save at the start of each of its turns" or "makes a <ability> saving
 throw at the end of each of its turns" (its ability the repeat's own), "After three successful saves, the <x> ends" or
 "If it successfully saves three times, the <x> ends", "If it fails three times, it has the <Condition> condition" and
@@ -1145,7 +1147,8 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   Coin, the Warrior Commander's Sap), only alone on an effect nothing else of converts, so it never ends another rule on
   that attack; beside any other rule (converted or read from the words) its sentence is left by hand. A sentence's own
   time is its duration: "until (or before) the start/end of its (the target's, that creature's, the creature's) next
-  turn" `{value: 1, units: "rounds", expiry: "turnStart"|"turnEnd"}`, "of your (the attacking creature's, `[[lookup
+  turn" `{value: 1, units: "rounds", expiry: "targetTurnStart"|"targetTurnEnd"}` (2026-12-26; a plain `turnStart` or
+  `turnEnd` counts from whoever's turn is running, so it ended wrong when used off-turn), "of your (the attacking creature's, `[[lookup
   @name]]`'s) next turn" `sourceTurnStart`/`sourceTurnEnd`, "this turn" or "the current turn" `{value: 0, units: "turns",
   expiry: "turnEnd"}`; an "until" turn of anyone else reads nothing. One effect has one duration: the others' sentence's
   "until", else the effect's own beside another rule read (Speed, Reactions), else the first list's; lists of one mode

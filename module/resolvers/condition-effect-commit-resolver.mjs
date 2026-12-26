@@ -165,7 +165,7 @@ async function applyBinaryConditionDelta(actor, plan, existingEffect, levels, pe
   }
   const effect = existingEffect ?? await createConditionEffect(actor, plan, null, persistence);
   if ( existingEffect && effect && shouldPersistLifecycleMetadata(plan) ) {
-    await updateConditionEffect(effect, lifecycleUpdates(plan, null), persistence);
+    await updateConditionEffect(effect, lifecycleUpdates(plan, null, actor), persistence);
   }
   return effect;
 }
@@ -180,7 +180,7 @@ async function applyStackingConditionDelta(actor, plan, existingEffect, levels, 
     }
 
     const level = clampLevel(rawLevel, plan.maxLevel);
-    await updateConditionEffect(existingEffect, conditionEffectUpdates(plan, level), persistence);
+    await updateConditionEffect(existingEffect, conditionEffectUpdates(plan, level, actor), persistence);
     return existingEffect;
   }
 
@@ -193,7 +193,7 @@ async function createConditionEffect(actor, plan, level, persistence) {
   // Another source's instance already there (Q19): V14's toggleStatusEffect creates nothing while one exists, so this one
   // is created directly, with that instance's status data (its rules: Burning's Trigger).
   const sibling = plan.definition?.custom ? null : conditionInstances(actor, plan.conditionId)[0];
-  const data = plan.definition?.custom ? customEffectDocumentData(plan, level, actor) : conditionEffectDocumentData(plan, level, sibling);
+  const data = plan.definition?.custom ? customEffectDocumentData(plan, level, actor) : conditionEffectDocumentData(plan, level, sibling, actor);
   if ( !plan.definition?.custom && !sibling && (typeof actor.toggleStatusEffect === "function") ) {
     const toggle = await persistence.toggleStatusEffect({
       actor,
@@ -211,7 +211,7 @@ async function createConditionEffect(actor, plan, level, persistence) {
     // V14 answers `true` for a single-status effect of that status already there (not a condition instance): created below.
     const effect = (toggle?.ok && (typeof toggle.result === "object")) ? toggle.result : null;
     if ( effect ) {
-      await updateConditionEffect(effect, conditionEffectUpdates(plan, level), persistence);
+      await updateConditionEffect(effect, conditionEffectUpdates(plan, level, actor), persistence);
       return effect;
     }
   }
@@ -234,6 +234,9 @@ async function createConditionEffect(actor, plan, level, persistence) {
 
 async function updateConditionEffect(effect, updates, persistence) {
   if ( !effect || !Object.keys(updates ?? {}).length ) return effect;
+  // An effect given again lasts from now: V14 sets a start only as it creates one.
+  const combat = globalThis.game?.combat;
+  if ( updates.duration && !updates.start ) updates = {...updates, start: startOn(combat?.started ? combat.combatant : null, combat?.started ? combat.round : null)};
   const updated = await persistence.updateDocument({
     document: effect,
     documentRef: effect.uuid ?? effect.id ?? null,
@@ -284,7 +287,7 @@ async function restoreConditionEffectSnapshot(actor, snapshot, persistence) {
   return created !== false && created?.ok !== false;
 }
 
-function conditionEffectDocumentData(plan, level, sibling=null) {
+function conditionEffectDocumentData(plan, level, sibling=null, actor=null) {
   const own = sibling ? (sibling.toObject?.() ?? sibling) : null;
   const data = {
     type: "condition",
@@ -297,18 +300,17 @@ function conditionEffectDocumentData(plan, level, sibling=null) {
       level: plan.stacking ? level : null
     }
   };
-  const updates = conditionEffectUpdates(plan, level);
+  const updates = conditionEffectUpdates(plan, level, actor);
   applyUpdatesToData(data, updates);
   return pruneUndefined(data);
 }
 
 /**
  * A custom effect (an Action's buff or debuff): an ordinary effect carrying its rules, known by its status id. V14
- * runs its duration, started on the source's combatant, so "until the start of your next turn" is the caster's turn.
+ * runs its duration, started on the source's combatant (effectStart).
  */
 function customEffectDocumentData(plan, level, actor=null) {
   const definition = plan.definition ?? {};
-  const combatant = sourceCombatant(plan.source);
   // A separate effect's rules count beside every rule already on the creature (a second Dash, a drain from another
   // Action reusing a rule id), since Modifiers sharing an id count once: each taken id gets the next free ":N".
   const taken = new Set(definition.separate ? collectionContents(actor?.effects ?? [])
@@ -326,33 +328,60 @@ function customEffectDocumentData(plan, level, actor=null) {
     // Its own status, and any it also gives while it lasts (an option chosen as Rage starts: `rage-eagle`).
     statuses: [...new Set([plan.conditionId, ...(definition.statuses ?? [])])],
     // One that counts down keeps its count (Mirror Image's three duplicates).
-    system: {ruleElements, ...((plan.stacking && (level > 0)) ? {level} : {})},
-    ...(definition.duration ? {duration: clonePlain(definition.duration)} : {}),
-    ...(combatant ? {start: sourceStart(combatant)} : {})
+    system: {ruleElements, ...((plan.stacking && (level > 0)) ? {level} : {})}
   };
-  applyUpdatesToData(data, lifecycleUpdates(plan, level));
+  const start = effectStart(plan, actor);
+  if ( start ) data.start = start;
+  applyUpdatesToData(data, lifecycleUpdates(plan, level, actor));
   data.flags.wildpath.conditionEffect.definition = clonePlain(definition);
   return pruneUndefined(data);
 }
 
+/** How long a plan's effect lasts: its own, or its custom definition's (a custom effect's plan carries it only there). */
+const durationOf = plan => plan.duration ?? (plan.definition?.custom ? plan.definition.duration : null) ?? null;
+
+/** An expiry naming whose next turn it is: its source's or its bearer's. */
+const NAMED_EXPIRY = /^(source|target)Turn(Start|End)$/;
+
 /**
- * A V14 effect start on the source's Combatant: the whole record, as `ActiveEffect.getEffectStart` gives it but with
- * the source's Combatant. V14 validates `start.time` when the effect is built (before `_preCreate` fills it), and honours
- * `start.combatant` only while `start.combat` names the running combat (else it uses the bearer's).
+ * The V14 effect start of a plan's effect on `actor`, or null for V14's own (the running turn's Combatant). It is on the
+ * Combatant whose turn ends it: a named expiry's source or bearer; the running turn's own for "this turn" (0 turns: a
+ * reaction's, on another's turn); else, for a custom effect, its source's.
+ * V14 counts whole rounds from `start.round`, so a creature named while its turn is still to come this round starts the
+ * round before: its next turn is this round's, not the next round's.
  */
-function sourceStart(combatant) {
+function effectStart(plan, actor) {
   const combat = globalThis.game?.combat;
-  return {time: globalThis.game?.time?.worldTime ?? 0, combat: combat?.id ?? null, combatant: combatant.id,
-    initiative: combatant.initiative ?? null, round: combat?.round ?? null, turn: combat?.turn ?? null};
+  const duration = durationOf(plan);
+  const named = NAMED_EXPIRY.exec(String(duration?.expiry ?? ""));
+  if ( !named && !plan.definition?.custom ) return null;
+  const thisTurn = !named && (duration?.units === "turns") && (Number(duration.value) === 0);
+  const combatant = (named?.[1] === "target")
+    ? combatantOf({tokenId: actor?.token?.id, actorId: actor?.token ? null : actor?.id, uuid: actor?.uuid})
+    : ((thisTurn && combat?.started) ? combat.combatant : null) ?? combatantOf(plan.source);
+  if ( !combatant ) return null;
+  const pending = named && ((combat.turns ?? []).findIndex(entry => entry.id === combatant.id) > (combat.turn ?? 0));
+  return startOn(combatant, pending ? Math.max((combat.round ?? 0) - 1, 0) : (combat.round ?? null));
 }
 
 /**
- * The source creature's Combatant in the running combat, if any (by Token, then by Actor). A creature with none of its
+ * A V14 effect start on this Combatant: the whole record, as `ActiveEffect.getEffectStart` gives it. V14 validates
+ * `start.time` when the effect is built (before `_preCreate` fills it), and honours `start.combatant` only while
+ * `start.combat` names the running combat (else it uses the bearer's).
+ */
+function startOn(combatant, round) {
+  const combat = combatant ? globalThis.game?.combat : null;
+  return {time: globalThis.game?.time?.worldTime ?? 0, combat: combat?.id ?? null, combatant: combatant?.id ?? null,
+    initiative: combatant?.initiative ?? null, round: round ?? null, turn: combat?.turn ?? null};
+}
+
+/**
+ * A creature's Combatant in the running combat, if any (by Token, then by Actor). A creature with none of its
  * own that a combatant controls (`companion.controllers`: an Arcane Eye, a spectral pack, Q32's scope) takes its turns
  * on its controller's (documents/combat.mjs gives its movement back then), so its controller's: what it gives itself
  * "until the end of the turn" (an Arcane Eye's Move) ends as that turn does, not never.
  */
-function sourceCombatant(source) {
+function combatantOf(source) {
   const combat = globalThis.game?.combat;
   if ( !combat?.started || !source ) return null;
   const combatants = collectionContents(combat.combatants);
@@ -363,19 +392,19 @@ function sourceCombatant(source) {
   return controllers.length ? (combatants.find(entry => controllers.includes(entry.actor?.uuid)) ?? null) : null;
 }
 
-function conditionEffectUpdates(plan, level) {
+function conditionEffectUpdates(plan, level, actor) {
   return {
     ...(plan.stacking ? {
       "system.level": level,
       name: conditionDisplayName(plan, level)
     } : {}),
-    ...lifecycleUpdates(plan, level)
+    ...lifecycleUpdates(plan, level, actor)
   };
 }
 
-function lifecycleUpdates(plan, level) {
+function lifecycleUpdates(plan, level, actor) {
   return {
-    ...(plan.duration ? nativeDuration(plan) : {}),
+    ...(durationOf(plan) ? nativeDuration(plan, actor) : {}),
     ...(plan.originRef ? {origin: plan.originRef} : {}),
     ...(shouldPersistLifecycleMetadata(plan) ? {
       "flags.wildpath.conditionEffect": {
@@ -396,12 +425,11 @@ function lifecycleUpdates(plan, level) {
  * whose turn ("sourceTurnStart": until the start of the source's next turn, Stunning Strike); V14 knows only
  * `turnStart`/`turnEnd`, started on that creature's Combatant.
  */
-function nativeDuration(plan) {
-  const duration = clonePlain(plan.duration);
-  const named = /^(source|target)Turn(Start|End)$/.exec(String(duration.expiry ?? ""));
-  if ( !named ) return {duration};
-  const combatant = (named[1] === "source") ? sourceCombatant(plan.source) : null;
-  return {duration: {...duration, expiry: `turn${named[2]}`}, ...(combatant ? {start: sourceStart(combatant)} : {})};
+function nativeDuration(plan, actor) {
+  const duration = clonePlain(durationOf(plan));
+  const named = NAMED_EXPIRY.exec(String(duration.expiry ?? ""));
+  const start = effectStart(plan, actor);
+  return {duration: named ? {...duration, expiry: `turn${named[2]}`} : duration, ...(start ? {start} : {})};
 }
 
 function shouldPersistLifecycleMetadata(plan) {

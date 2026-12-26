@@ -60,20 +60,89 @@
       "effects": [
         {
           "id": "effect-1",
-          "type": "condition",
-          "conditionId": "cursed",
-          "saveOutcomePolicy": "failure",
+          "type": "effect",
+          "name": "Cursed Actions",
+          "slug": "cursed-actions",
+          "img": "icons/magic/control/debuff-chains-shackles-movement-blue.webp",
+          "ruleElements": [],
           "duration": {
             "value": 60,
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "concentration": true,
+          "saveOutcomePolicy": "failure",
           "metadata": {
+            "repeatSave": {
+              "timing": "turnStart",
+              "persists": true,
+              "failed": [
+                {
+                  "id": "failed-1",
+                  "type": "effect",
+                  "name": "Forced to Dodge",
+                  "img": "icons/svg/shield.svg",
+                  "duration": {
+                    "value": 0,
+                    "units": "turns",
+                    "expiry": "turnEnd"
+                  },
+                  "ruleElements": [
+                    {
+                      "schemaVersion": 1,
+                      "id": "forced-dodge",
+                      "type": "ResourceCap",
+                      "data": {
+                        "resources": [
+                          "action"
+                        ],
+                        "maximum": 0
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "failed-2",
+                  "type": "effect",
+                  "name": "Dodging",
+                  "slug": "dodging",
+                  "img": "icons/svg/shield.svg",
+                  "duration": {
+                    "value": 1,
+                    "units": "rounds",
+                    "expiry": "sourceTurnStart"
+                  },
+                  "ruleElements": [
+                    {
+                      "schemaVersion": 1,
+                      "id": "dodge-attacked",
+                      "type": "RollMode",
+                      "data": {
+                        "domains": [
+                          "attacked"
+                        ],
+                        "mode": "disadvantage"
+                      }
+                    },
+                    {
+                      "schemaVersion": 1,
+                      "id": "dodge-agility",
+                      "type": "RollMode",
+                      "data": {
+                        "domains": [
+                          "save.agility"
+                        ],
+                        "mode": "advantage"
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
             "tags": [
               "curse"
             ]
-          }
+          },
+          "concentration": true
         }
       ],
       "configuration": [
@@ -137,7 +206,42 @@
             "spell-slot.8": 8,
             "spell-slot.9": 9
           },
-          "effects": []
+          "effects": [
+            {
+              "type": "set-duration",
+              "levelChoiceId": "spell-slot",
+              "rows": [
+                {
+                  "level": 4,
+                  "duration": {
+                    "value": 10,
+                    "units": "minutes"
+                  }
+                },
+                {
+                  "level": 5,
+                  "duration": {
+                    "value": 8,
+                    "units": "hours"
+                  },
+                  "concentration": false
+                },
+                {
+                  "level": 7,
+                  "duration": {
+                    "value": 24,
+                    "units": "hours"
+                  },
+                  "concentration": false
+                },
+                {
+                  "level": 9,
+                  "endless": true,
+                  "concentration": false
+                }
+              ]
+            }
+          ]
         }
       ],
       "metadata": {

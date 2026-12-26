@@ -133,7 +133,7 @@
                       "duration": {
                         "value": 1,
                         "units": "rounds",
-                        "expiry": "turnEnd"
+                        "expiry": "targetTurnEnd"
                       }
                     },
                     {
@@ -157,7 +157,7 @@
                       "duration": {
                         "value": 1,
                         "units": "rounds",
-                        "expiry": "turnEnd"
+                        "expiry": "targetTurnEnd"
                       }
                     }
                   ]

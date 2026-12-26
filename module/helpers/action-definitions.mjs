@@ -70,9 +70,10 @@ export const LONG_USE_UNITS = Object.freeze(["minutes", "hours", "days"]);
 
 /** V14's ActiveEffect duration units and expiry events (CONST), for a custom effect's native duration. */
 export const CUSTOM_EFFECT_DURATION_UNITS = Object.freeze(["years", "months", "days", "hours", "minutes", "seconds", "rounds", "turns"]);
-// `sourceTurnStart`/`sourceTurnEnd`: the start or end of its source's next turn (Assist: "before the start of your next turn").
+// `sourceTurnStart`/`sourceTurnEnd`: the start or end of its source's next turn (Assist: "before the start of your next turn");
+// `targetTurnStart`/`targetTurnEnd`: of its bearer's ("until the end of its next turn").
 export const CUSTOM_EFFECT_EXPIRY_EVENTS = Object.freeze(["combatStart", "roundStart", "turnStart", "combatEnd", "roundEnd", "turnEnd",
-  "sourceTurnStart", "sourceTurnEnd"]);
+  "sourceTurnStart", "sourceTurnEnd", "targetTurnStart", "targetTurnEnd"]);
 
 /** The status id a custom effect is known by: its `slug` ("raging"), else one unique to this Action and effect. */
 export function customEffectId(definitionId, effect) {
@@ -2679,7 +2680,8 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
     }
     if ( isPlainObject(ownDC) ) validateValueExpressionShape(ownDC.valueExpression, `${path}.metadata.repeatSave.dc.valueExpression`, errors);
     // Its repeated save's tally (the dispatcher's tallyRepeatSave): `successes` end it (1 when unsaid), `failures` end it
-    // too, giving `failed` (effect rows its creature gets: Prismatic Spray's Indigo Petrified).
+    // too, giving `failed` (effect rows its creature gets: Prismatic Spray's Indigo Petrified) or, without it, leaving its
+    // effects with no more saves (Contagion). `persists: true`: no save ends it, and each failure gives `failed`.
     const counted = effect.metadata?.repeatSave;
     for ( const key of ["successes", "failures"] ) {
       if ( (counted?.[key] != null) && !(Number.isInteger(counted[key]) && (counted[key] >= 1)) ) {
@@ -2688,9 +2690,9 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
       }
     }
     if ( counted?.failed != null ) {
-      if ( !Array.isArray(counted.failed) || !counted.failures ) {
+      if ( !Array.isArray(counted.failed) || !(counted.failures || (counted.persists === true)) ) {
         errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, `${path}.metadata.repeatSave.failed`,
-          "A repeated save's failed is a list of effects, beside its failures."));
+          "A repeated save's failed is a list of effects, beside its failures or persists."));
       } else validateEffects(counted.failed, errors, {conditionDefinitions, effectDefinitions, prefix: `${path}.metadata.repeatSave.failed`});
     }
     // The domains whose Long Rest countdowns (restsLeft) it holds while it lasts (a Mummy's curse: Actor#rest).

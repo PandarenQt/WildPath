@@ -472,7 +472,9 @@ cast offers levels 1 to 3. An option without a numeric value is always offered.
   it starts none (Dragon Companion's cast option, classes-and-spellcasting.md "Cast options"). Its body is the exported
   `withDuration(definition, duration, {concentration})`, which keeps an effect's other duration keys (`expiry`) and gives
   a rolled (ValueExpression) length to effects and forms only. The converter uses it for an item's or a stat block's cast
-  lasting another length than the spell's (2026-12-06): the length its text gives ("duplicating the effect of the ...
+  lasting another length than the spell's. For a longer time from a higher slot (2026-12-26) it takes `rows: [{level,
+  duration?, concentration?, endless?}]` with `levelChoiceId` instead: the highest row at or below the chosen level applies
+  (Hex, Bestow Curse, Dominate Person). The item's or stat block's own length (2026-12-06): the length its text gives ("duplicating the effect of the ...
   spell there for 8 hours", a rolled "for 1d4 hours") or else its cast activity's duration override (a 24-hour Charm
   Person); a spell with nothing that lasts keeps the by-hand note.
 - **`{type: "remove-components", components?}`** drops the Action's plain component tags (Subtle Spell); with

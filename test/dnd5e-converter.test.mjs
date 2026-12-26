@@ -78,7 +78,7 @@ test("a melee weapon thrown keeps Might (SRD 5.2 Thrown, weapon.melee); a ranged
   const {attackAbility, resolveActorAttackStatistic, actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
   const thrown = (type, properties, range={value: 30, long: 120, units: "ft"}, parts=[]) => convertItem({...weapon, system: {...weapon.system,
     type: {value: type}, properties, range, activities: {a: activity("attack", {range: {override: false},
-      attack: {ability: "", bonus: "", type: {value: "", classification: "weapon"}}, damage: {includeBase: true, parts}})}}}).items[0].system.definition;
+      attack: {ability: "", bonus: "", type: {value: "", classification: "weapon"}}, damage: {includeBase: true, parts}})}}}).items.at(-1).system.definition;
   const javelin = thrown("simpleM", ["thr"]).attack;
   assert.deepEqual([javelin.type, javelin.ability, javelin.weapon.melee], ["ranged", undefined, true]);
   const dart = thrown("simpleR", ["fin", "thr"], {value: 20, long: 60, units: "ft"}).attack;
@@ -88,6 +88,14 @@ test("a melee weapon thrown keeps Might (SRD 5.2 Thrown, weapon.melee); a ranged
   // A melee weapon's own melee attack gets a (Thrown) Action beside it, a melee weapon too.
   const handaxe = convertItem({...weapon, system: {...weapon.system, type: {value: "simpleM"}, properties: ["lgt", "thr"],
     range: {value: 20, long: 60, units: "ft"}}}).items;
+  // One dnd5e leaves untyped is melee within its reach, thrown beside it; not beside a ranged attack of its own.
+  const untyped = (...attacks) => convertItem({...weapon, system: {...weapon.system, type: {value: "simpleM"}, properties: ["thr", "ver"],
+    range: {value: 30, long: 120, units: "ft"}, activities: Object.fromEntries(attacks.map(([name, type], sort) => [name, activity("attack",
+      {_id: `act${name}`.padEnd(16, "0"), name, sort, range: {override: false}, attack: {ability: "", bonus: "", type: {value: type, classification: "weapon"}},
+        damage: {includeBase: true, parts: []}})]))}}).items.map(item => [item.name, item.system.definition.attack.type, item.system.definition.range.type]);
+  assert.deepEqual(untyped(["", ""]), [["Test Sword", "melee", "reach"], ["Test Sword (Thrown)", "ranged", "ranged"], ["Test Sword (Two-Handed)", "melee", "reach"]]);
+  assert.deepEqual(untyped(["Attack", ""], ["Hurl", "ranged"]), [["Test Sword (Attack)", "melee", "reach"],
+    ["Test Sword (Attack) (Two-Handed)", "melee", "reach"], ["Test Sword (Hurl)", "ranged", "ranged"]]);
   assert.deepEqual([handaxe.at(-1).name, handaxe.at(-1).system.definition.attack.type, handaxe.at(-1).system.definition.attack.weapon.melee],
     ["Test Sword (Thrown)", "ranged", true]);
   // A damage part's `@mod` is its attack's ability: Might for a melee weapon thrown.
@@ -2806,7 +2814,7 @@ test("what a creature does around itself at a turn boundary is an automatic Eman
   assert.deepEqual([aura.data.event, aura.data.around, aura.data.predicate], ["turn.started",
     {radius: 20, affects: "enemies", on: "others"}, {missingCondition: "incapacitated"}]);
   const [frightened, immune] = aura.data.action.effects;
-  assert.deepEqual([frightened.conditionId, frightened.duration], ["frightened", {value: 1, units: "turns", expiry: "turnStart"}],
+  assert.deepEqual([frightened.conditionId, frightened.duration], ["frightened", {value: 1, units: "turns", expiry: "targetTurnStart"}],
     "until the start of its next turn");
   assert.deepEqual([immune.saveOutcomePolicy, immune.duration, immune.metadata, immune.ruleElements[0].type, immune.ruleElements[0].data.actions],
     ["success", {value: 24, units: "hours"}, undefined, "Unaffected", {tagsAll: [`id:${aura.data.action.id}`], notTagsAny: ["attack"]}],
@@ -3085,7 +3093,7 @@ test("a summoned spirit's poisoning turn aura sparing its summoner is read whole
     if ( item.flags.wildpath.conversion.notes.length || !rule?.data.around?.notSummoner ) return null;
     return [rule.data.event, rule.data.around.radius, rule.data.action.effects.map(({conditionId, duration}) => [conditionId, duration])];
   };
-  const poisoned = radius => ["turn.started", radius, [["poisoned", {value: 1, units: "rounds", expiry: "turnStart"}]]];
+  const poisoned = radius => ["turn.started", radius, [["poisoned", {value: 1, units: "rounds", expiry: "targetTurnStart"}]]];
   assertReads(read, {
     reads: [
       {name: "2014 commas", expected: poisoned(10), text: {name: "Festering Aura", text: "Any creature, other than you, that starts its "
@@ -3213,7 +3221,7 @@ test("an effect's words: legacy durations and saves, linked rules, a condition's
     description: "<p>The impacted creature can’t take a reaction until the end of its next turn. Moreover, it must choose whether it gets "
       + "a move, an action, or a bonus action.</p>"}]}, own).items[0];
   const [whipped] = whip.system.definition.effects;
-  assert.deepEqual([whipped.ruleElements.map(rule => rule.id), whipped.duration], [["no-reaction"], {value: 1, units: "rounds", expiry: "turnEnd"}]);
+  assert.deepEqual([whipped.ruleElements.map(rule => rule.id), whipped.duration], [["no-reaction"], {value: 1, units: "rounds", expiry: "targetTurnEnd"}]);
   assert.ok(whip.flags.wildpath.conversion.notes.includes('effect: "Mind Whipped" takes no-reaction from its words; anything else they say is by hand'));
   assert.deepEqual(whip.system.definition.damage[0].saveOutcomePolicy, {success: "half", failure: "full"});
   // A legacy save whose text never says "half": nothing on a success.
@@ -3347,7 +3355,7 @@ test("an effect's words: Advantage or Disadvantage on named rolls, the next atta
   // Until the end of its own next turn, read whole: nothing of it is by hand.
   const swarm = told("<p>The target has Disadvantage on attack rolls and ability checks until the end of its next turn.</p>");
   assert.deepEqual([swarm.rolls, swarm.effect.duration, swarm.effect.endsWhen, swarm.notes],
-    [[["disadvantage", ["attack", "check"], "disadvantage"]], {value: 1, units: "rounds", expiry: "turnEnd"}, undefined, []]);
+    [[["disadvantage", ["attack", "check"], "disadvantage"]], {value: 1, units: "rounds", expiry: "targetTurnEnd"}, undefined, []]);
   // The next attack roll, to its source's next turn, ends on that attack.
   for ( const owner of ["the attacking creaturer’s", "the [[lookup @name lowercase]]'s'"] ) {
     const sap = told(`<p>The target has Disadvantage on its next attack roll before the start of ${owner} next turn.</p>`);
@@ -3362,7 +3370,7 @@ test("an effect's words: Advantage or Disadvantage on named rolls, the next atta
     + "damage.</p>"});
   const nextWords = 'effect: "Test Words" takes next-attack from its words; anything else they say is by hand';
   assert.deepEqual([coin.rolls, coin.effect.duration, coin.effect.endsWhen, coin.notes], [[["next-attack", ["attack"], "disadvantage"]],
-    {value: 1, units: "rounds", expiry: "turnEnd"}, "attacks", [nextWords]]);
+    {value: 1, units: "rounds", expiry: "targetTurnEnd"}, "attacks", [nextWords]]);
   // What else the failure itself says is still noted by hand.
   assert.deepEqual(told("", {text: "<p>On a failed save, the target has Disadvantage on the next attack roll it makes before the end of its "
     + "next turn. It glows faintly.</p>"}).notes, [nextWords]);
@@ -3375,14 +3383,14 @@ test("an effect's words: Advantage or Disadvantage on named rolls, the next atta
     + "roll.</p>"}).rolls, []);
   // "the creature's next turn" is its own.
   assert.deepEqual(told("<p>The creature has Disadvantage on attack rolls until the end of the creature's next turn.</p>").effect.duration,
-    {value: 1, units: "rounds", expiry: "turnEnd"});
+    {value: 1, units: "rounds", expiry: "targetTurnEnd"});
   // Sentences of one mode and time are one rule; one timed otherwise than the first is left by hand, never cut or stretched.
   const both = told("<p>The target has Disadvantage on attack rolls. The target has Disadvantage on Wisdom saving throws.</p>");
   assert.deepEqual([both.rolls, both.notes], [[["disadvantage", ["attack", "save.wits"], "disadvantage"]], []]);
   const timed = told("<p>The target has Disadvantage on attack rolls until the end of its next turn. It has Advantage on Dexterity saving "
     + "throws.</p>");
   assert.deepEqual([timed.rolls, timed.effect.duration, timed.notes], [[["disadvantage", ["attack"], "disadvantage"]],
-    {value: 1, units: "rounds", expiry: "turnEnd"}, ['effect: "Test Words" takes disadvantage from its words; anything else they say is by hand']]);
+    {value: 1, units: "rounds", expiry: "targetTurnEnd"}, ['effect: "Test Words" takes disadvantage from its words; anything else they say is by hand']]);
   // Beside another rule its words give, a list keeps the effect's own time or is left by hand.
   const reacts = told("<p>The target can't take Reactions. It has Disadvantage on attack rolls until the end of its next turn.</p>");
   assert.deepEqual([reacts.rolls.map(([rule]) => rule), reacts.effect.duration?.expiry, reacts.notes],
@@ -3646,7 +3654,7 @@ test("an affected creature's effect has a Fiend or Undead hitting it save at its
   assert.deepEqual(triggerPredicate, {oneOf: {path: "sourceType", values: ["fiend", "undead"]}});
   assert.deepEqual([action.save.ability, action.save.dc.fromSource], ["fortitude", true], "its caster's spell save DC");
   assert.deepEqual(action.effects, [{id: "effect-1", type: "condition", conditionId: "blinded", saveOutcomePolicy: "failure",
-    duration: {value: 1, units: "rounds", expiry: "turnEnd"}}], "Blinded to the end of its next turn, on no one's concentration");
+    duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"}}], "Blinded to the end of its next turn, on no one's concentration");
   assert.equal(aura.flags.wildpath.conversion.notes.some(note => /passive or triggered/.test(note)), false);
 });
 
@@ -3892,9 +3900,9 @@ test("a 2014 save's failure in its own words: against a DC, of its source, until
     + "it must succeed on a DC 11 Wisdom saving throw against this magic or become frightened until the end of the mummy's next turn.")
     .system.definition.targeting.eligible, {all: [{equals: {path: "seesSource", value: true}}, {equals: {path: "seenBySource", value: true}}]});
   assert.deepEqual(effectsOf(convert("Dust", "The target must succeed on a Constitution saving throw or be &amp;Reference[blinded]{blinded} "
-    + "until the end of the creature's next turn.")), [["blinded", "failure", {value: 1, units: "rounds", expiry: "turnEnd"}]]);
+    + "until the end of the creature's next turn.")), [["blinded", "failure", {value: 1, units: "rounds", expiry: "targetTurnEnd"}]]);
   assert.deepEqual(effectsOf(convert("Spit", "The target must succeed on a Constitution saving throw or be poisoned until the start of its "
-    + "next turn.")), [["poisoned", "failure", {value: 1, units: "rounds", expiry: "turnStart"}]]);
+    + "next turn.")), [["poisoned", "failure", {value: 1, units: "rounds", expiry: "targetTurnStart"}]]);
 
   // "is Charmed or Frightened (your choice)": both, of which its user keeps one as it is used. Its other rule is by hand.
   const twist = convert("Beguiling Twist", "The target must make a Wisdom save against your spell save DC. On a failed save, the target "
@@ -3947,7 +3955,7 @@ test("a 2014 save's failure in its own words: against a DC, of its source, until
 
   // Its time read from its condition on: a lead-in's "At the start of each of the hag's turns" is not it.
   assert.deepEqual(effectsOf(convert("Hag Stun", "At the start of each of the hag's turns, the target must succeed on a DC 13 Constitution "
-    + "saving throw or be stunned until the end of its next turn.")), [["stunned", "failure", {value: 1, units: "rounds", expiry: "turnEnd"}]]);
+    + "saving throw or be stunned until the end of its next turn.")), [["stunned", "failure", {value: 1, units: "rounds", expiry: "targetTurnEnd"}]]);
 
   // The 2014 margin beside a dnd5e status effect: its condition lasts as the failure's (never endlessly).
   const frightened = {_id: "legacyFright0001", name: "Frightened", statuses: ["frightened"], changes: [], transfer: false, duration: {rounds: 1}};
@@ -4235,6 +4243,29 @@ test("Command's five commands and Bestow Curse's curses: chosen when used, appli
     "Disadvantage on its attacks against its caster, on a failed save (dnd5e's onSave defaults to false)");
   assert.deepEqual(resilience.ruleElements[0].data.expression, {type: "dice", number: 1, faces: 8});
   assert.deepEqual([attacks.metadata.tags, resilience.metadata.tags], [["curse"], ["curse"]], "curses, for Remove Curse");
+
+  // Curse Actions: a save at the start of each of its turns that never ends it, each failure costing its action for a Dodge.
+  // Curse Ability: checks and saves of the ability, though dnd5e's Wisdom gives saves twice.
+  const mode = key => ({key: `system.abilities.wis.${key}.roll.mode`, value: -1, type: "add"});
+  const [forced, wisdom] = convertItem(spell("testBestowCurse2", "bestow-curse", "Bestow Curse", {
+    a: save({_id: "actactions", name: "Curse Actions", effects: [{_id: "Cursed Actions"}]}),
+    b: save({_id: "actability", name: "Curse Ability", effects: [{_id: "Cursed Wisdom"}]})},
+  [cursed("Cursed Actions"), {...cursed("Cursed Wisdom"), system: {changes: [mode("save"), mode("save")]}}], {level: 3})).items.map(item => item.system.definition);
+  const repeat = forced.effects[0].metadata.repeatSave;
+  assert.deepEqual([forced.effects[0].slug, repeat.timing, repeat.persists, repeat.failed.map(row => row.name), repeat.failed[0].ruleElements[0].data],
+    ["cursed-actions", "turnStart", true, ["Forced to Dodge", "Dodging"], {resources: ["action"], maximum: 0}]);
+  assert.equal(validateActionDefinition(forced).ok, true, JSON.stringify(validateActionDefinition(forced).errors));
+  assert.deepEqual(wisdom.effects[0].ruleElements.flatMap(rule => rule.data.domains), ["check.wits", "save.wits"]);
+
+  // Contagion: the ability chosen has Disadvantage on its saves while Poisoned; three successes end it, three failures only the saves.
+  const infected = name => ({_id: name, name, transfer: false, statuses: ["poisoned"], system: {changes: []}, duration: {value: 604800, units: "seconds"}});
+  const contagion = convertItem(spell("testContagion001", "contagion", "Contagion", {a: save({save: {ability: ["con"], dc: {calculation: "spellcasting", formula: ""}},
+    effects: [{_id: "Infected (Strength)"}, {_id: "Infected (Wisdom)"}]})}, [infected("Infected (Strength)"), infected("Infected (Wisdom)")], {level: 5,
+    description: {value: "<p>The target must repeat the saving throw at the end of each of its turns until it gets three successes or failures. If the target"
+      + " succeeds on three of these saves, the spell ends on the target. If the target fails three of the saves, the spell lasts for 7 days on it.</p>"}})).items[0].system.definition;
+  assert.deepEqual(contagion.effects.map(effect => [effect.conditionId ?? effect.ruleElements[0].data.domains, effect.repeatSave, effect.metadata.repeatSave]),
+    ["poisoned", ["save.might"], "poisoned", ["save.wits"]].map(given => [given, "turnEnd", {successes: 3, failures: 3}]));
+  assert.deepEqual(Object.values(contagion.configuration.find(choice => choice.id === "effect-choice").effects[0].keep), [["effect-1", "effect-2"], ["effect-3", "effect-4"]]);
 
   const remove = spell("testRemoveCurse1", "remove-curse", "Remove Curse", {a: activity("utility")}, [], {level: 3, range: {units: "touch"}});
   const dispel = spell("testDispelMagic1", "dispel-magic", "Dispel Magic", {a: activity("utility")}, [], {level: 3, range: {value: "120", units: "ft"}});
@@ -4761,7 +4792,7 @@ test("dnd5e's marked status: attack rolls against its creature have Advantage; o
   const next = convertItem(bolt("<p>The next attack roll made against it before the end of your next turn has Advantage.</p>")).items[0];
   const [effect] = next.system.definition.effects;
   assert.deepEqual(effect.ruleElements.at(-1).data, {domains: ["attacked"], mode: "advantage"});
-  assert.deepEqual([effect.endsWhen, effect.duration], ["attacked", {value: 1, units: "rounds", expiry: "turnEnd"}]);
+  assert.deepEqual([effect.endsWhen, effect.duration], ["attacked", {value: 1, units: "rounds", expiry: "sourceTurnEnd"}]);
   assert.ok(!next.flags.wildpath.conversion.notes.some(note => note.includes("marked")));
   const lasting = convertItem(bolt("<p>Attack rolls against it have Advantage.</p>")).items[0].system.definition.effects[0];
   assert.equal(lasting.endsWhen, undefined, "every attack against it, for as long as it lasts");
@@ -5715,9 +5746,9 @@ test("a creature's own teleport written as a utility use is a teleport (a Blink 
 test("a one-turn effect ends where its 2024 text says, whatever dnd5e's data says", () => {
   const oneTurn = {value: 1, units: "turns", expiry: "turnStart"};
   const ghoul = "Constitution Saving Throw: DC 10. Failure: The target has the Paralyzed condition until the end of its next turn.";
-  assert.deepEqual(textBoundExpiry(oneTurn, ghoul), {value: 1, units: "turns", expiry: "turnEnd"});
+  assert.deepEqual(textBoundExpiry(oneTurn, ghoul), {value: 1, units: "turns", expiry: "targetTurnEnd"});
   assert.deepEqual(textBoundExpiry({value: 1, units: "rounds", expiry: "turnEnd"}, "it can't take Reactions until the start of its next turn"),
-    {value: 1, units: "rounds", expiry: "turnStart"});
+    {value: 1, units: "rounds", expiry: "targetTurnStart"});
   assert.deepEqual(textBoundExpiry(oneTurn, "until the end of your next turn"), {value: 1, units: "turns", expiry: "sourceTurnEnd"},
     "the caster's turn is not the target's: its source's");
   assert.equal(textBoundExpiry(oneTurn, "until the start of its next turn, then until the end of its next turn"), oneTurn,
@@ -6478,7 +6509,7 @@ test("an extra action for listed actions, and an effect that follows when its ef
       "id:common:dash", "id:common:disengage", "id:common:hide", "id:common:utilize"], notTagsAny: ["spell", "cost:bonus-action"]}});
   const ended = hasted.ruleElements.find(rule => rule.type === "Trigger").data;
   assert.deepEqual([ended.kind, ended.event, ended.action.costs], ["automation", "effect.ended", {allOf: []}]);
-  const turn = {value: 1, units: "rounds", expiry: "turnEnd"};
+  const turn = {value: 1, units: "rounds", expiry: "targetTurnEnd"};
   assert.deepEqual(ended.action.effects.map(effect => [effect.conditionId ?? effect.ruleElements[0].data, effect.duration,
     "concentration" in effect]), [["incapacitated", turn, false], [{resources: ["movement"], maximum: 0}, turn, false]],
   "Incapacitated and Speed 0 until the end of its next turn, held by no concentration");

@@ -101,7 +101,7 @@ export function nextTurnDuration(text) {
   const bound = /\b(start|end) of (.+) next turn\b/iu.exec(text);
   if ( !bound ) return null;
   const own = /^(?:its|(?:the|that|each) (?:affected )?(?:target|creature))\b/iu.test(bound[2]);
-  return {value: 1, units: "rounds", expiry: `${own ? "turn" : "sourceTurn"}${(bound[1].toLowerCase() === "end") ? "End" : "Start"}`};
+  return {value: 1, units: "rounds", expiry: `${own ? "targetTurn" : "sourceTurn"}${(bound[1].toLowerCase() === "end") ? "End" : "Start"}`};
 }
 
 /**
@@ -623,11 +623,10 @@ const REACTIONS = Object.freeze({
     triggerPredicate: ATTACK_DECLARED, addRollMode: "disadvantage", byHand: "the teleport after it"},
   // 2024 Cyclops's Limited Foresight: an attack roll against it by a creature it sees has Disadvantage, and it has
   // Advantage on its attack rolls against that creature until the end of its next turn (Studied Attacks' mark, kept on).
-  // shortcut: the mark lasts a round from when it is placed (Studied Attacks' expiry), not to the end of its next turn.
   "limited-foresight": {event: "action.declared", match: {phase: "interrupt", targetTokenId: "{self}", notSourceTokenId: "{self}"},
     triggerPredicate: {all: [ATTACK_DECLARED, {equals: {path: "toSource.{self}.sees", value: true}}]}, addRollMode: "disadvantage",
     effects: [{id: "effect-1", type: "effect", name: "Foreseen", slug: "foreseen", img: "icons/svg/eye.svg",
-      duration: {value: 1, units: "rounds", expiry: "turnEnd"},
+      duration: {value: 1, units: "rounds", expiry: "sourceTurnEnd"},
       ruleElements: [{schemaVersion: 1, id: "foreseen", type: "RollMode", predicate: {equals: {path: "attack.fromAttacker.foreseen", value: true}},
         data: {domains: ["attacked"], mode: "advantage"}}]}]},
   // Tasha's Steel Defender's Deflect Attack: a creature it sees within 5 feet attacks another creature: Disadvantage.
@@ -994,14 +993,18 @@ export function countedRepeat(text) {
   const timing = /\brepeats? the sav(?:e|ing throw) at the (start|end) of each of its turns\b/iu.exec(read)
     ?? /\bmakes an? (\w+) saving throw at the (end|start) of each of its turns\b/iu.exec(read);
   const successes = /\bAfter (\w+) successful saves, the \w+ ends\b/iu.exec(read)
+    ?? /\bIf the target succeeds on (\w+) of these saves, the \w+ ends on the target\b/iu.exec(read)
     ?? /\bIf it successfully saves (\w+) times, the \w+ ends\b/iu.exec(read);
   const failures = /\bIf it fails (\w+) times, it has the (\w+) condition\b/iu.exec(read);
+  // Its failures only stop the saves (Contagion: "If the target fails three of the saves, the spell lasts for 7 days on it").
+  const settles = /\bIf the target fails (\w+) of the saves, the \w+ lasts for \d+ days on it\b/iu.exec(read);
   const hurt = /\bOn each (?:successive )?failed save, the \w+ takes \d+ \((\d+)d(\d+)\) (\w+) damage\b/iu.exec(read);
   const ability = (timing?.length === 3) ? (ABILITY_MAP[timing[1].toLowerCase()] ?? ABILITY_NAMES[timing[1].toLowerCase()]) : null;
   const type = hurt?.[3].toLowerCase();
   const counted = {...(successes && count(successes[1]) ? {successes: count(successes[1])} : {}),
     ...(failures && count(failures[1]) ? {failures: count(failures[1]),
       failed: [{id: "failed-1", type: "condition", conditionId: failures[2].toLowerCase()}]} : {}),
+    ...(settles && count(settles[1]) ? {failures: count(settles[1])} : {}),
     ...(DAMAGE_TYPES.includes(type) ? {damage: [{id: "repeat-damage-1", expression: dice(Number(hurt[1]), Number(hurt[2])), damageType: type}]} : {})};
   if ( !timing || !Object.keys(counted).length || ((timing.length === 3) && !ability) ) return null;
   return {repeatSave: timing.at(-1).toLowerCase() === "end" ? "turnEnd" : "turnStart", ...(ability ? {ability} : {}), ...counted};
@@ -1888,7 +1891,7 @@ const DAZED = Object.freeze([
   {schemaVersion: 1, id: "dazed-acted", type: "ResourceCap", predicate: spentAny("action"), data: {resources: ["movement", "bonus"], maximum: 0}},
   {schemaVersion: 1, id: "dazed-bonus", type: "ResourceCap", predicate: spentAny("bonus"), data: {resources: ["movement", "action"], maximum: 0}}
 ]);
-const deviousStrike = (timing={duration: {value: 1, units: "rounds", expiry: "turnEnd"}}) => definition => ({...definition,
+const deviousStrike = (timing={duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"}}) => definition => ({...definition,
   effects: (definition.effects ?? []).map(({repeatSave: _repeat, duration: _duration, ...effect}) => ({...effect, ...structuredClone(timing)}))});
 const cunning = (extra={}) => ({once: "turn", onceKey: "cunning-strike", uses: CUNNING_USES, tagsAll: ["extra:sneak-attack"],
   rider: {forgoDice: {ruleId: "sneak-attack", dice: 1}}, definition: definition => definition, ...extra});
@@ -3042,7 +3045,7 @@ function improvedBrutalStrikeActions(document, img, source) {
   const hit = {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["brutal-strike"]},
     once: "turn", onceKey: "brutal-blow", uses: BLOW_USES};
   const onTarget = {range: {type: "special"}, targeting: {type: "single", required: true, count: 1}};
-  const untilNextTurn = {value: 1, units: "rounds", expiry: "turnStart"};
+  const untilNextTurn = {value: 1, units: "rounds", expiry: "sourceTurnStart"};
   const named = {...document, name: "Brutal Strike"};
   return [
     brutalAction(named, img, source, "Staggering Blow", {...onTarget, effects: [
@@ -3164,7 +3167,8 @@ const SLOT_MODES = new Set(["prepared", "always", "spell", "pact", "ritual"]);
 /** An effect's changes (dnd5e keeps them on the effect, or under `system` in newer data). */
 export function effectChanges(effect) {
   // A blank row (no key; Boots and Cloak of Elvenkind) changes nothing: the effect is as good as empty.
-  return (effect?.changes ?? effect?.system?.changes ?? []).filter(change => change?.key);
+  const changes = (effect?.changes ?? effect?.system?.changes ?? []).filter(change => change?.key);
+  return CHANGE_ERRATA[effect?.name]?.(changes) ?? changes;
 }
 
 /**
@@ -6185,7 +6189,7 @@ const FEATURE_ACTIONS = Object.freeze({
   "studied-attacks": {free: true, policy: "always", range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
     trigger: {kind: "reaction", event: "attack.miss", match: {phase: "interrupt", sourceTokenId: "{self}"}},
     effects: [{id: "effect-1", type: "effect", name: "Studied", slug: "studied", img: "icons/svg/target.svg",
-      duration: {value: 1, units: "rounds", expiry: "turnEnd"}, endsWhen: "attackedBySource",
+      duration: {value: 1, units: "rounds", expiry: "sourceTurnEnd"}, endsWhen: "attackedBySource",
       ruleElements: [{schemaVersion: 1, id: "studied", type: "RollMode", predicate: {equals: {path: "attack.fromAttacker.studied", value: true}},
         data: {domains: ["attacked"], mode: "advantage"}}]}]},
   // Eldritch Strike: a creature its weapon attack hits is marked (`eldritch-struck`, from this knight) until the end of the
@@ -6194,7 +6198,7 @@ const FEATURE_ACTIONS = Object.freeze({
   "eldritch-strike": {free: true, policy: "always", range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
     trigger: {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["weapon"]}},
     effects: [{id: "effect-1", type: "effect", name: "Eldritch Strike", slug: "eldritch-struck", img: "icons/svg/daze.svg",
-      duration: {value: 1, units: "rounds", expiry: "turnEnd"}, endsWhen: {when: "savedBySource", actions: {tagsAny: ["spell"]}},
+      duration: {value: 1, units: "rounds", expiry: "sourceTurnEnd"}, endsWhen: {when: "savedBySource", actions: {tagsAny: ["spell"]}},
       ruleElements: [{schemaVersion: 1, id: "eldritch-struck", type: "RollMode", predicate: {all: [{tagsAny: ["spell"]},
         {equals: {path: "save.fromSource.eldritch-struck", value: true}}]}, data: {domains: ["save"], mode: "disadvantage"}}]}]},
   // Fanatical Focus: its once-per-Rage reroll (TEST_OFFERS) is refilled whenever its barbarian enters a Rage with the Rage
@@ -6227,7 +6231,7 @@ const FEATURE_ACTIONS = Object.freeze({
   // next turn" (free, always).
   freeze: {free: true, policy: "always", trigger: {kind: "reaction", event: "damage.applied", match: {phase: "before", targetTokenId: "{self}",
     tagsAll: ["damage:cold"]}},
-  effects: [{id: "effect-1", type: "effect", name: "Frozen", img: "icons/svg/frozen.svg", duration: {value: 1, units: "rounds", expiry: "turnEnd"},
+  effects: [{id: "effect-1", type: "effect", name: "Frozen", img: "icons/svg/frozen.svg", duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"},
     ruleElements: [{schemaVersion: 1, id: "freeze", type: "Modifier", data: {domains: ["resources.movement.max", "speed"], modifierType: "untyped",
       value: -20}}]}]},
   // 2024 Nightmare: "can grant Resistance to Fire damage to a rider while it is on the nightmare". shortcut: there are no
@@ -6456,7 +6460,7 @@ const LARGER_DIE = Object.freeze({4: 6, 6: 8, 8: 10, 10: 12});
 
 /** A Versatile weapon's two-handed attack: its definition with the larger die, or null. */
 function versatileDefinition({document, system, definition}) {
-  if ( (document.type !== "weapon") || !(system.properties ?? []).includes("ver") ) return null;
+  if ( (document.type !== "weapon") || !(system.properties ?? []).includes("ver") || (definition.attack?.type === "ranged") ) return null;
   const base = system.damage?.base ?? {};
   const component = definition.damage?.find(entry => entry.provenance === "weapon-base");
   const faces = number(system.damage?.versatile?.denomination) || LARGER_DIE[number(base.denomination)];
@@ -6472,11 +6476,13 @@ function versatileDefinition({document, system, definition}) {
 
 /**
  * 2024 Thrown: a melee weapon with the property (a Dagger, a Handaxe) may be thrown at its range: a ranged attack of its
- * own, the same damage (Thrown Weapon Fighting's +2 reads it). Null for anything else.
+ * own, the same damage (Thrown Weapon Fighting's +2 reads it). Null for anything else, or a weapon with a ranged attack
+ * of its own (a Dwarven Thrower's Throw).
  */
 function thrownDefinition({document, system, definition}) {
   const normal = number(system.range?.value);
-  if ( (document.type !== "weapon") || !(system.properties ?? []).includes("thr") || (definition.attack?.type !== "melee") || !(normal > 0) ) return null;
+  if ( (document.type !== "weapon") || !(system.properties ?? []).includes("thr") || (definition.attack?.type !== "melee") || !(normal > 0)
+    || Object.values(document.system?.activities ?? {}).some(entry => entry?.attack?.type?.value === "ranged") ) return null;
   const long = number(system.range?.long);
   return {...definition, id: `${definition.id}-thrown`, attack: {...definition.attack, type: "ranged"},
     range: {type: "ranged", normal: {value: normal, unit: "ft"}, ...(long ? {long: {value: long, unit: "ft"}} : {})}};
@@ -7904,7 +7910,7 @@ const TRAITS = Object.freeze({
     predicate: {equals: {path: "event.data.damageTaken.fire", value: true}},
     action: {schemaVersion: 1, id: "action:srd-aversion-to-fire", label: document.name, costs: {allOf: []}, range: {type: "self"},
       targeting: {type: "self"}, effects: [{id: "effect-1", type: "effect", name: document.name, img: "icons/svg/fire.svg",
-        duration: {value: 1, units: "rounds", expiry: "turnEnd"},
+        duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"},
         ruleElements: [{schemaVersion: 1, id: "aversion-to-fire", type: "RollMode", data: {domains: ["attack", "check"], mode: "disadvantage"}}]}]}}}],
     notes: []}),
   // 2024 Cloaker: "While in Bright Light, the cloaker has Disadvantage on attack rolls" (inBrightLight, beside inSunlight).
@@ -10095,8 +10101,7 @@ const EFFECTS_BY_HAND = Object.freeze({
   // "Any creature has Disadvantage on attack rolls against you."
   "blur": {ruleElements: [{schemaVersion: 1, id: "blur", type: "RollMode", data: {domains: ["attacked"], mode: "disadvantage"}}]},
   // "It has Disadvantage on the next attack roll it makes before the end of its next turn."
-  // shortcut: it lasts until the end of the caster's next turn, not the target's; its next attack ends it either way.
-  "vicious-mockery": {endsWhen: "attacks", duration: {value: 1, units: "rounds", expiry: "turnEnd"},
+  "vicious-mockery": {endsWhen: "attacks", duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"},
     ruleElements: [{schemaVersion: 1, id: "vicious-mockery", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"}}]},
   // "You deal an extra 1d6 Force damage to the target whenever you hit it with an attack roll." The mark is its own
   // effect (slug), so only its caster's attacks see it. Its die: HUNTERS_MARK_DIE.
@@ -10115,6 +10120,11 @@ const EFFECTS_BY_HAND = Object.freeze({
     data: {domains: ["attack"], mode: "disadvantage"}, predicate: {equals: {path: "attack.fromTarget.cursed-attacks", value: true}}}]},
   // ... and "an extra 1d8 Necrotic damage" when its caster hits it. shortcut: its caster's spells add none; upgrade when
   // spell damage reads `attacked`-style rules.
+  // "at the start of each of its turns", a failed save has it "take the Dodge action on that turn".
+  "bestow-curse/Curse Actions": {slug: "cursed-actions", ruleElements: [], metadata: {repeatSave: {timing: "turnStart", persists: true, failed: [
+    {id: "failed-1", type: "effect", name: "Forced to Dodge", img: "icons/svg/shield.svg", duration: {value: 0, units: "turns", expiry: "turnEnd"},
+      ruleElements: [{schemaVersion: 1, id: "forced-dodge", type: "ResourceCap", data: {resources: ["action"], maximum: 0}}]},
+    {...structuredClone(commonAction(null, "dodge").system.definition.effects[0]), id: "failed-2", name: "Dodging"}]}}},
   "bestow-curse/Curse Resilience": {slug: "cursed-resilience", ruleElements: [markDamage("cursed-resilience", "necrotic", 8)]}
 });
 
@@ -10123,6 +10133,10 @@ const EFFECTS_BY_HAND = Object.freeze({
  * effect, which would give its target Disadvantage on attacks against its caster.
  */
 const EFFECT_ERRATA = Object.freeze({"bestow-curse/Curse Actions": "Cursed Actions"});
+
+/** And in an effect's changes, by its name: Bestow Curse's Cursed Wisdom gives saves twice, where its text gives checks too. */
+const CHANGE_ERRATA = Object.freeze({"Cursed Wisdom": changes => changes.map((change, index) => ((index === 0)
+  && changes.slice(1).some(other => other.key === change.key) ? {...change, key: change.key.replace(".save.", ".check.")} : change))});
 
 /** What an activity's own row in EFFECTS_BY_HAND is (Bestow Curse's Curse Attacks), else its document's. */
 const effectsByHand = (document, activity) => EFFECTS_BY_HAND[`${identifierOf(document)}/${activity?.name}`]
@@ -10133,7 +10147,7 @@ const effectsByHand = (document, activity) => EFFECTS_BY_HAND[`${identifierOf(do
  * enforces: caps on its turn's resources, and the movement and Actions its status allows.
  */
 const commanded = (name, rules=[], slug=null) => ({type: "effect", name: `Commanded: ${name}`, ...(slug ? {slug} : {}),
-  ruleElements: rules, duration: {value: 1, units: "rounds", expiry: "turnEnd"}});
+  ruleElements: rules, duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"}});
 const turnCap = (id, resources) => ({schemaVersion: 1, id, type: "ResourceCap", data: {resources, maximum: 0}});
 // Its movement from its commander (`Compel`, foundry-v14-fear.mts).
 const compelMove = move => ({schemaVersion: 1, id: `commanded-${move}`, type: "Compel", data: {move}});
@@ -12697,6 +12711,10 @@ const NEXT_ATTACK_DISADVANTAGE = {endsWhen: "attacks", ruleElements: [rollModeRu
  * - See Invisibility: it sees the Invisible as far as it sees (a mile).
  */
 const EFFECTS_BY_NAME = Object.freeze({
+  // 2024 Contagion: "While Poisoned, the target has Disadvantage on saving throws made with the chosen ability".
+  ...Object.fromEntries([["Strength", "might"], ["Dexterity", "agility"], ["Constitution", "fortitude"], ["Intelligence", "intellect"],
+    ["Wisdom", "wits"], ["Charisma", "presence"]].map(([name, ability]) => [`Infected (${name})`,
+    {ruleElements: [rollModeRule("infected", [`save.${ability}`], "disadvantage", {hasCondition: "poisoned"})]}])),
   "Next Attack: Disadv.": NEXT_ATTACK_DISADVANTAGE,
   "Disadv.: Attacks": NEXT_ATTACK_DISADVANTAGE,
   "Brief Enfeeblement": NEXT_ATTACK_DISADVANTAGE,
@@ -12765,7 +12783,7 @@ const EFFECTS_BY_NAME = Object.freeze({
   "Protection from Death": {ruleElements: [{schemaVersion: 1, id: "death-ward", type: "Trigger",
     data: {kind: "zero-hp", event: "health.zero", zeroHp: {mode: "set", hitPoints: 1}}}]},
   // Chill Touch, a Death Cultist's scythe: "can't regain Hit Points" (WildPathActor#_preUpdate keeps them where they are).
-  "Blocked Healing": {duration: {value: 1, units: "rounds", expiry: "turnEnd"},
+  "Blocked Healing": {duration: {value: 1, units: "rounds", expiry: "sourceTurnEnd"},
     ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", data: {resources: ["healing"], maximum: 0}}]},
   "Healing Restriction": {ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", data: {resources: ["healing"], maximum: 0}}]},
   // Sword of Wounding: "be unable to regain Hit Points for 1 hour".
@@ -12829,7 +12847,7 @@ const EFFECTS_BY_NAME = Object.freeze({
   "Anchor": {ruleElements: [{schemaVersion: 1, id: "anchored", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}]},
   // Irresistible Dance, on a successful save: "dances comically until the end of its next turn, during which it must spend
   // all its movement to dance in place".
-  "Short Dance": {saveOutcomePolicy: "success", duration: {value: 1, units: "rounds", expiry: "turnEnd"},
+  "Short Dance": {saveOutcomePolicy: "success", duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"},
     ruleElements: [{schemaVersion: 1, id: "short-dance", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}]},
   // On a failure, beside its Charmed condition: all its movement spent dancing, "Disadvantage on Dexterity saving throws and
   // attack rolls, and other creatures have Advantage on attack rolls against it".
@@ -12999,7 +13017,7 @@ function summonBonus(formula, level=0, spell=true) {
 function manualDefinition({document, activity, system, spell, level, notes, pool, names={}, scales={}}) {
   const definition = baseDefinition({document, activity, system, spell, notes, pool, names, scales});
   if ( spell && level && SLOT_MODES.has(system.preparation?.mode ?? "prepared") && (activity.consumption?.spellSlot !== false) ) {
-    definition.configuration = slotConfiguration(level, []);
+    definition.configuration = slotConfiguration(level, [], (activity.type === "summon") ? {durations: slotDurations(plainText(document), level)} : {});
   }
   if ( spell && level && (activity.consumption?.spellSlot === false) ) definition.metadata = {...(definition.metadata ?? {}), followUp: true};
   return definition;
@@ -14505,31 +14523,65 @@ function baseDefinition({document, activity, system, spell, notes, pool, names={
  * A spell of `level` spends a slot of that level or higher. Per level above, damage and healing with scaling dice grow,
  * and `perLevel` more creatures can be targeted.
  */
-function slotConfiguration(level, damage, {healing=[], perLevel=0, perLevelWith=null, areaPerLevel=0}={}) {
+function slotConfiguration(level, damage, {healing=[], perLevel=0, perLevelWith=null, areaPerLevel=0, durations=[]}={}) {
   const levels = Array.from({length: 10 - level}, (_, offset) => level + offset);
   return [{id: "spell-slot", type: "resource", label: "Spell slot", required: true,
     cost: {anyOf: levels.map(each => [{capability: `spell-slot.${each}`, amount: 1}])},
     levelByResourceId: Object.fromEntries(levels.map(each => [`spell-slot.${each}`, each])),
-    effects: levelScaling("spell-slot", level, damage, {healing, perLevel, perLevelWith, areaPerLevel})}];
+    effects: levelScaling("spell-slot", level, damage, {healing, perLevel, perLevelWith, areaPerLevel, durations})}];
 }
 
 /** What a higher level adds to a spell's dice and targets, read from the level its choice `choiceId` names. */
-function levelScaling(choiceId, level, damage, {healing=[], perLevel=0, perLevelWith=null, areaPerLevel=0}={}) {
+function levelScaling(choiceId, level, damage, {healing=[], perLevel=0, perLevelWith=null, areaPerLevel=0, durations=[]}={}) {
   const scale = (type, components) => components.filter(component => component.scaleDice || component.scaleBonus).map(component => ({type,
     levelChoiceId: choiceId, baseLevel: level, componentIds: [component.id], ...(component.scaleDice ? {dice: component.scaleDice} : {}),
     ...(component.scaleBonus ? {bonus: component.scaleBonus} : {})}));
   return [...scale("scaleDamage", damage), ...scale("scaleHealing", healing),
     ...(perLevel ? [{type: "scaleTargets", levelChoiceId: choiceId, baseLevel: level, perLevel,
       ...(perLevelWith ?? {})}] : []),
-    ...(areaPerLevel ? [{type: "scaleArea", levelChoiceId: choiceId, baseLevel: level, perLevel: areaPerLevel}] : [])];
+    ...(areaPerLevel ? [{type: "scaleArea", levelChoiceId: choiceId, baseLevel: level, perLevel: areaPerLevel}] : []),
+    ...(durations.length ? [{type: "set-duration", levelChoiceId: choiceId, rows: durations}] : [])];
 }
+
+/**
+ * How long a spell lasts with a higher slot, from its 2024 text: `set-duration` rows (`[{level, duration?, concentration?,
+ * endless?}]`), each from its level up to the next row's. "a spell slot of level 2 (up to 4 hours), 3-4 (up to 8 hours),
+ * or 5+ (24 hours)" (Hex); "8 hours (level 5-6 slot)", "level 5+ spell slot, the spell doesn't require Concentration"
+ * (Bestow Curse); "level 7 or 8 spell slot, the duration is 365 days" (Geas); "increases by 48 hours for each spell slot
+ * level above 2" (Animal Messenger), on its own duration (`base`). Empty when its text says none of these.
+ */
+export function slotDurations(text, level, base=null) {
+  const said = /\bHigher-Level Spell Slot\.\s*(.*)$/isu.exec(String(text ?? ""))?.[1] ?? "";
+  const rows = new Map();
+  const row = (at, data) => rows.set(Number(at), {level: Number(at), ...rows.get(Number(at)), ...data});
+  const lasting = (value, unit) => ({duration: {value: Number(value), units: `${unit.toLowerCase()}s`}});
+  if ( /\b(?:Concentration can last|duration (?:is|increases)) /iu.test(said) ) {
+    for ( const [, at, value, unit] of said.matchAll(/\b(\d)(?:[-–]\d|\+)?(?: spell slot)? \((?:up to )?(\d+) (minute|hour|day)s?\)/giu) ) row(at, lasting(value, unit));
+  }
+  for ( const [, at, value, unit] of said.matchAll(/\blevel (\d) spell slot, you can maintain Concentration on it for up to (\d+) (minute|hour|day)s?\b/giu) ) row(at, lasting(value, unit));
+  for ( const [, value, unit, at] of said.matchAll(/\b(\d+) (minute|hour|day)s? \(level (\d)(?:[-–]\d|\+)? slot\)/giu) ) row(at, lasting(value, unit));
+  for ( const [, at, value, unit] of said.matchAll(/\blevel (\d) or \d spell slot, the duration is (\d+) (minute|hour|day)s?\b/giu) ) row(at, lasting(value, unit));
+  const each = /\bduration increases by (\d+) (minute|hour|day)s? for each spell slot level above (\d)\b/iu.exec(said);
+  const [own, added] = each ? [base ? durationMinutes(base) : null, durationMinutes(lasting(each[1], each[2]).duration)] : [];
+  if ( own ) for ( let at = Number(each[3]) + 1; at <= 9; at++ ) row(at, lasting(own + (added * (at - Number(each[3]))), "minute"));
+  const endless = /\blevel (\d) spell slot, the spell lasts until (?:dispelled|it is ended)\b/iu.exec(said)?.[1]
+    ?? /\blasts until dispelled, without requiring Concentration, if cast with a level (\d)\+ spell slot\b/iu.exec(said)?.[1];
+  if ( endless ) row(endless, {endless: true});
+  const free = /\blevel (\d)\+ spell slot, the spell doesn[’']t require Concentration\b/iu.exec(said)?.[1]
+    ?? /\bwithout requiring Concentration, if cast with a level (\d)\+ spell slot\b/iu.exec(said)?.[1];
+  return [...rows.values()].filter(entry => entry.level > level).sort((a, b) => a.level - b.level)
+    .map(entry => ((free && (entry.level >= Number(free))) ? {...entry, concentration: false} : entry));
+}
+
+/** A lasting duration in minutes. */
+const durationMinutes = ({value, units}) => value * ({seconds: 1 / 60, minutes: 1, hours: 60, days: 1440}[units] ?? 0.1);
 
 /**
  * A follow-up of a spell already cast (Flame Blade's attack, Hunter's Mark's Move Mark) is at the level the spell was
  * cast: its `cast-level` choice is `fromCast`, answered by the authority from its caster's record, never asked.
  */
-function castLevelConfiguration(level, damage, {healing=[], perLevel=0, perLevelWith=null, areaPerLevel=0}={}) {
-  const scaling = levelScaling("cast-level", level, damage, {healing, perLevel, perLevelWith, areaPerLevel});
+function castLevelConfiguration(level, damage, {healing=[], perLevel=0, perLevelWith=null, areaPerLevel=0, durations=[]}={}) {
+  const scaling = levelScaling("cast-level", level, damage, {healing, perLevel, perLevelWith, areaPerLevel, durations});
   if ( !scaling.length ) return [];
   const levels = Array.from({length: 10 - level}, (_, offset) => level + offset);
   return [{id: "cast-level", type: "option", label: "WILDPATH.PROMPT.CastLevel", required: true, fromCast: true,
@@ -14680,7 +14732,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const ownText = numbered ? {system: {description: {value: activityText(document, activity)}}} : document;
 
   const attackData = activity.type === "attack" ? activity.attack ?? {} : null;
-  const attack = attackData ? {type: attackData.type?.value || (document.system?.range?.long ? "ranged" : "melee"),
+  // An attack dnd5e leaves untyped is its weapon's: melee for a Melee weapon, whatever range it is thrown at (a Javelin).
+  const attack = attackData ? {type: attackData.type?.value || ((document.system?.range?.long && !weaponOf(document)?.melee) ? "ranged" : "melee"),
     statistic: (spell || attackData.type?.classification === "spell") ? "spell" : "weapon", defenseKey: "ac",
     // Spells and stat-block attacks are proficient; a character not proficient with a weapon unticks it.
     proficient: true} : null;
@@ -15040,9 +15093,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
         && rule.data.domains.every(domain => covered.has(domain.split(".")[0])))), ...floors);
     }
     if ( rules.length || named?.slug || named?.restsLeft || byHand?.slug ) {
-      // "before the end of your next turn": a round, from its caster's turn (V14 starts it on the source's Combatant).
+      // "before the end of your next turn": its caster's.
       const untilNextTurnEnd = nextAttack && /before the end of your next turn/i.test(plainText(document))
-        ? {value: 1, units: "rounds", expiry: "turnEnd"} : null;
+        ? {value: 1, units: "rounds", expiry: "sourceTurnEnd"} : null;
       // One a rest ends by name (Spell Taxed: "until you finish a Long Rest") has no time limit besides.
       const duration = named?.restsLeft ? null : ((hand ?? named)?.duration ?? textBoundExpiry(effectDuration(effect.duration), plainText(document)) ?? untilNextTurnEnd);
       const onUser = (hand ?? named)?.appliesTo === "source";
@@ -15056,7 +15109,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
           ? {endsWhen: (hand ?? named)?.endsWhen ?? "attacked"} : {}),
         // One its text gives on a successful save only (Irresistible Dance's Short Dance), where dnd5e applies it on either.
         ...(onUser ? {appliesTo: "source"} : ((definition.save && named?.saveOutcomePolicy) ? {saveOutcomePolicy: named.saveOutcomePolicy} : onFailure)),
-        ...(concentration ? {concentration: true} : {})});
+        ...(byHand?.metadata ? {metadata: structuredClone(byHand.metadata)} : {}), ...(concentration ? {concentration: true} : {})});
       const landed = effects.at(-1);
       // Its words' "you and the chosen creatures" (Watcher's Will): the same on its user, who spends no target on itself (Q66).
       if ( !onUser && !hand && !converted.length && !EFFECTS_BY_NAME[effect?.name] && told.alsoUser ) {
@@ -15218,12 +15271,16 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( effects.length ) definition.effects = effects;
 
   // A spell of level 1 or higher spends a slot of its level or higher; damage dice that scale grow per level above.
+  // What it sustains lasts longer with a higher slot (slotDurations).
+  const lasts = (definition.effects ?? []).some(effect => effect.duration || effect.concentration) || Boolean(definition.summon?.rounds);
+  const durations = (spell && level && lasts) ? slotDurations(plainText(document), level,
+    lastingDuration(system.duration) ?? definition.effects?.find(effect => effect.duration)?.duration) : [];
   // A follow-up activity that spends none (Hunter's Mark's Move Mark, Flame Blade's attack) has no slot choice: it is at
   // the level its spell was cast (castLevelConfiguration).
   if ( spell && level && SLOT_MODES.has(system.preparation?.mode ?? "prepared") && (activity.consumption?.spellSlot !== false) ) {
-    definition.configuration = slotConfiguration(level, damage, {healing, perLevel, perLevelWith, areaPerLevel});
+    definition.configuration = slotConfiguration(level, damage, {healing, perLevel, perLevelWith, areaPerLevel, durations});
   } else if ( spell && level && (activity.consumption?.spellSlot === false) ) {
-    const followUp = castLevelConfiguration(level, damage, {healing, perLevel, perLevelWith, areaPerLevel});
+    const followUp = castLevelConfiguration(level, damage, {healing, perLevel, perLevelWith, areaPerLevel, durations});
     if ( followUp.length ) definition.configuration = [...(definition.configuration ?? []), ...followUp];
   }
   // Such a follow-up continues its spell's concentration rather than starting one (startsConcentration).
@@ -16607,7 +16664,8 @@ export function wearOf(text) {
  * A one-turn duration takes the boundary its 2024 text names, "until the end of its next turn" or "... the start of ...":
  * dnd5e's data often says the start where the text says the end (a Ghoul's Paralyzed). Longer durations keep their
  * data, whose text names a next turn only in passing (Haste's lethargy). A turn named as another's ("the start of the
- * pirate admiral's next turn", "your next turn") is its source's (nextTurnDuration): `sourceTurnStart`, `sourceTurnEnd`.
+ * pirate admiral's next turn", "your next turn") is its source's (nextTurnDuration): `sourceTurnStart`, `sourceTurnEnd`;
+ * "its next turn" its bearer's: `targetTurnStart`, `targetTurnEnd`.
  */
 export function textBoundExpiry(duration, text) {
   if ( !duration || (Number(duration.value) !== 1) || !["turns", "rounds"].includes(duration.units) ) return duration;

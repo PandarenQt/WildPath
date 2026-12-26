@@ -198,6 +198,125 @@
             ]
           },
           "attack": {
+            "type": "melee",
+            "statistic": "weapon",
+            "defenseKey": "ac",
+            "proficient": true,
+            "properties": [
+              "finesse",
+              "light",
+              "thrown"
+            ],
+            "weapon": {
+              "category": "simple",
+              "base": "dagger",
+              "mastery": "nick",
+              "melee": true
+            }
+          },
+          "range": {
+            "type": "reach",
+            "distance": {
+              "value": 5,
+              "unit": "ft"
+            }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "damage": [
+            {
+              "id": "base",
+              "expression": {
+                "type": "dice",
+                "number": 1,
+                "faces": 4
+              },
+              "damageType": "untyped",
+              "provenance": "weapon-base"
+            },
+            {
+              "id": "damage-1",
+              "expression": {
+                "type": "dice",
+                "number": 3,
+                "faces": 4
+              },
+              "damageType": "necrotic",
+              "provenance": "additional"
+            }
+          ],
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "condition",
+              "conditionId": "paralyzed",
+              "duration": {
+                "value": 3600,
+                "units": "seconds",
+                "expiry": "turnStart"
+              },
+              "whenDropped": true
+            },
+            {
+              "id": "effect-2",
+              "type": "condition",
+              "conditionId": "poisoned",
+              "duration": {
+                "value": 3600,
+                "units": "seconds",
+                "expiry": "turnStart"
+              },
+              "whenDropped": true
+            }
+          ],
+          "stableAtZero": true,
+          "label": "Umbral Dagger"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "mmUmbralDagger00",
+            "type": "weapon",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "umbral-dagger",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          }
+        }
+      }
+    },
+    {
+      "_id": "hgyssa1sefo9u000",
+      "_key": "!actors.items!mmVampireFamilia.hgyssa1sefo9u000",
+      "name": "Umbral Dagger (Thrown)",
+      "type": "action",
+      "img": "icons/weapons/daggers/dagger-magical-glowing-blue.webp",
+      "system": {
+        "active": true,
+        "description": "<p class=\"feature\">Melee or Ranged Attack Roll: +5, reach 5 ft or range 20/60 ft. Hit: 5 (1d4 + 3) plus 7 (3d4) Necrotic damage. If the target is reduced to 0 Hit Points by this attack, the target becomes Stable but has the Poisoned condition for 1 hour. While it has the Poisoned condition, the target has the Paralyzed condition.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-umbral-dagger-thrown",
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              }
+            ]
+          },
+          "attack": {
             "type": "ranged",
             "statistic": "weapon",
             "defenseKey": "ac",
@@ -277,7 +396,7 @@
             }
           ],
           "stableAtZero": true,
-          "label": "Umbral Dagger"
+          "label": "Umbral Dagger (Thrown)"
         },
         "ruleElements": []
       },

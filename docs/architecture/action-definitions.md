@@ -390,7 +390,8 @@ debuff with its own rules.
   (only beside `failures`: what its creature gets as the last failure ends it, Prismatic Spray's Indigo Petrified).
   The successes and failures needn't be consecutive (rule-elements.md, Repeated saves). Validation wants whole numbers
   of at least 1 and validates `failed` as effect rows. A row that gives one of its own effects again (its `slug`) keeps
-  that effect, its tally and save over unless a `failed` row repeats a save (2026-12-25).
+  that effect, its tally and save over unless a `failed` row repeats a save (2026-12-25). `failures` without `failed` keeps
+  the effects and ends only the saves; `persists: true` beside `failed` is a save no outcome ends (2026-12-26).
 - **Validation.** A custom effect needs a name, rules the engine knows, a slug that isn't a built-in condition,
   and V14 duration units. **Effects by reference (`type: "ref"`) are refused**: they used to validate and then be
   dropped when the Action ran.

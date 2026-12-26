@@ -107,6 +107,38 @@
                     }
                   ]
                 }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "oathbow-long-range",
+                "type": "RollOutcome",
+                "data": {
+                  "domains": [
+                    "attack"
+                  ],
+                  "outcome": "no-disadvantage"
+                },
+                "predicate": {
+                  "all": [
+                    {
+                      "tagsAny": [
+                        "weapon:{{host}}"
+                      ]
+                    },
+                    {
+                      "equals": {
+                        "path": "attack.fromAttacker.sworn-enemy",
+                        "value": true
+                      }
+                    },
+                    {
+                      "equals": {
+                        "path": "disadvantage.id",
+                        "value": "long-range"
+                      }
+                    }
+                  ]
+                }
               }
             ]
           }

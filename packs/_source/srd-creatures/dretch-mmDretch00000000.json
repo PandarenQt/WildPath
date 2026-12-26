@@ -186,7 +186,7 @@
               "duration": {
                 "value": 1,
                 "units": "turns",
-                "expiry": "turnEnd"
+                "expiry": "targetTurnEnd"
               }
             },
             {
@@ -213,7 +213,7 @@
               "duration": {
                 "value": 1,
                 "units": "turns",
-                "expiry": "turnEnd"
+                "expiry": "targetTurnEnd"
               },
               "saveOutcomePolicy": "failure"
             }

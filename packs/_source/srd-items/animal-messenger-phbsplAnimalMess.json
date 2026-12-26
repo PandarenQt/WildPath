@@ -142,7 +142,63 @@
             "spell-slot.8": 8,
             "spell-slot.9": 9
           },
-          "effects": []
+          "effects": [
+            {
+              "type": "set-duration",
+              "levelChoiceId": "spell-slot",
+              "rows": [
+                {
+                  "level": 3,
+                  "duration": {
+                    "value": 4320,
+                    "units": "minutes"
+                  }
+                },
+                {
+                  "level": 4,
+                  "duration": {
+                    "value": 7200,
+                    "units": "minutes"
+                  }
+                },
+                {
+                  "level": 5,
+                  "duration": {
+                    "value": 10080,
+                    "units": "minutes"
+                  }
+                },
+                {
+                  "level": 6,
+                  "duration": {
+                    "value": 12960,
+                    "units": "minutes"
+                  }
+                },
+                {
+                  "level": 7,
+                  "duration": {
+                    "value": 15840,
+                    "units": "minutes"
+                  }
+                },
+                {
+                  "level": 8,
+                  "duration": {
+                    "value": 18720,
+                    "units": "minutes"
+                  }
+                },
+                {
+                  "level": 9,
+                  "duration": {
+                    "value": 21600,
+                    "units": "minutes"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "metadata": {

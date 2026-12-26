@@ -109,7 +109,7 @@
                     "duration": {
                       "value": 1,
                       "units": "turns",
-                      "expiry": "turnStart"
+                      "expiry": "targetTurnStart"
                     }
                   },
                   {
@@ -361,7 +361,7 @@
               "duration": {
                 "value": 1,
                 "units": "turns",
-                "expiry": "turnEnd"
+                "expiry": "targetTurnEnd"
               }
             }
           ],

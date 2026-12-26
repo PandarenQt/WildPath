@@ -101,7 +101,7 @@
             ]
           },
           "attack": {
-            "type": "ranged",
+            "type": "melee",
             "statistic": "weapon",
             "defenseKey": "ac",
             "proficient": true,
@@ -116,13 +116,9 @@
             }
           },
           "range": {
-            "type": "ranged",
-            "normal": {
-              "value": 20,
-              "unit": "ft"
-            },
-            "long": {
-              "value": 60,
+            "type": "reach",
+            "distance": {
+              "value": 5,
               "unit": "ft"
             }
           },
@@ -168,6 +164,93 @@
       }
     },
     {
+      "_id": "10xletj74zprn000",
+      "_key": "!actors.items!mmGladiator00000.10xletj74zprn000",
+      "name": "Spear (Thrown)",
+      "type": "action",
+      "img": "icons/weapons/polearms/spear-flared-green.webp",
+      "system": {
+        "active": true,
+        "description": "<p>Melee or Ranged Attack Roll: +7, reach 5 ft or range 20/60 ft. Hit: 11 (2d6 + 4) Piercing damage.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-spear-thrown",
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              }
+            ]
+          },
+          "attack": {
+            "type": "ranged",
+            "statistic": "weapon",
+            "defenseKey": "ac",
+            "proficient": true,
+            "properties": [
+              "thrown"
+            ],
+            "weapon": {
+              "category": "simple",
+              "base": "spear",
+              "mastery": "sap",
+              "melee": true
+            }
+          },
+          "range": {
+            "type": "ranged",
+            "normal": {
+              "value": 20,
+              "unit": "ft"
+            },
+            "long": {
+              "value": 60,
+              "unit": "ft"
+            }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "damage": [
+            {
+              "id": "base",
+              "expression": {
+                "type": "dice",
+                "number": 2,
+                "faces": 6
+              },
+              "damageType": "piercing",
+              "provenance": "weapon-base"
+            }
+          ],
+          "label": "Spear (Thrown)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "vTZW4dSRGXTDWvRd",
+            "type": "weapon",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "spear",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          },
+          "price": 1
+        }
+      }
+    },
+    {
       "_id": "7fg6g77zuh400000",
       "_key": "!actors.items!mmGladiator00000.7fg6g77zuh400000",
       "name": "Spear (Two-Handed)",
@@ -188,7 +271,7 @@
             ]
           },
           "attack": {
-            "type": "ranged",
+            "type": "melee",
             "statistic": "weapon",
             "defenseKey": "ac",
             "proficient": true,
@@ -204,13 +287,9 @@
             }
           },
           "range": {
-            "type": "ranged",
-            "normal": {
-              "value": 20,
-              "unit": "ft"
-            },
-            "long": {
-              "value": 60,
+            "type": "reach",
+            "distance": {
+              "value": 5,
               "unit": "ft"
             }
           },

@@ -158,7 +158,42 @@
             "spell-slot.8": 8,
             "spell-slot.9": 9
           },
-          "effects": []
+          "effects": [
+            {
+              "type": "set-duration",
+              "levelChoiceId": "spell-slot",
+              "rows": [
+                {
+                  "level": 4,
+                  "duration": {
+                    "value": 10,
+                    "units": "minutes"
+                  }
+                },
+                {
+                  "level": 5,
+                  "duration": {
+                    "value": 8,
+                    "units": "hours"
+                  },
+                  "concentration": false
+                },
+                {
+                  "level": 7,
+                  "duration": {
+                    "value": 24,
+                    "units": "hours"
+                  },
+                  "concentration": false
+                },
+                {
+                  "level": 9,
+                  "endless": true,
+                  "concentration": false
+                }
+              ]
+            }
+          ]
         }
       ],
       "metadata": {

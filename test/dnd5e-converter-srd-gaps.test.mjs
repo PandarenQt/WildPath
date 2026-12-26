@@ -2091,7 +2091,7 @@ test("an untimed condition a save's failure times in words lasts that long (a Se
     activities: {a: activity("save", {save: {ability: "wis", dc: {formula: "11"}}, effects: [{_id: "frightened", onSave: false}]})}},
   [{_id: "frightened", name: "Frightened", statuses: ["frightened"]}])))[0].system.definition.effects.find(effect => effect.conditionId === "frightened");
   assert.deepEqual(frightened("Wisdom Saving Throw: DC 11. Failure: The target has the Frightened condition until the start of its next turn.").duration,
-    {value: 1, units: "rounds", expiry: "turnStart"});
+    {value: 1, units: "rounds", expiry: "targetTurnStart"});
   assert.equal(frightened("Wisdom Saving Throw: DC 11. Failure: The target has the Frightened condition.").duration, undefined);
 });
 

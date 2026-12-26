@@ -4,7 +4,7 @@
 
 - Branch `port/live-proof-donor`, started from `origin/milestone/action-runtime-live-proof` at `1ee4c316`
   (Checkpoint 11, 2026-12-07) and tracking `origin/port/live-proof-donor`. The live-proof remote branch is the source
-  of truth. `main` is still `61d6268b`.
+  of truth. Merged to `main` on 2026-12-26 (fast-forward).
 - **A parallel line exists; it is used only as a source of pieces to port.** `milestone/action-runtime-representative-gates`
   (406 bot commits, local only, decisions 1-241 in its `nextPromptForCodex.md`) forked from `main` and shares no history
   with live-proof. The local branch named `milestone/action-runtime-live-proof` (`ca75741f`, 5 bot commits) is part of
@@ -48,8 +48,8 @@
   PDFs of their magic items (`content-packs.md`). All four are local modules on this machine. Checked live (14.369, one
   GM): all 6,477 documents load, none invalid, and five items were tried on a character. An on-hit extra damage offer has
   only unit tests. Still by hand: 291 / 400 / 418 / 345 Actions (Books One to Four), the two vehicles, damage over time.
-- A weapon's lasting benefit was lost for every source, the SRD too; it is now gear (`content-packs.md`). This machine has
-  dnd5e 5.3.0: do **not** regenerate the SRD packs here, they come from 6.0.2.
+- A weapon's lasting benefit was lost for every source, the SRD too; it is now gear (`content-packs.md`). The SRD
+  packs come from dnd5e 6.0.2: never regenerate them from the installed dnd5e (`content-packs.md`).
 - Item effects as homebrew building blocks (2026-12-24 and -25, the owner's request: abstract, never code for one named
   item). Everything a book item needs is data a GM can also write in the item sheet (`homebrew-content-builder.md`):
   - Rounds one and two: Triggers, bonuses, test offers, damage rerolls, long uses and `creature.dropped` can be made with
@@ -93,16 +93,9 @@
     - Live (one GM): the four spells on a dead character and a dead NPC, and the Solar's Resurrection on a character: Dead,
       the death saves and the defeated mark clear, Hit Points return. Not tried live: paying the spell slot, a player's
       client, the Rod, the Deva, the Planetar, the books' items.
-    - The SRD pack files were edited by hand to what the converter writes, so `contentStamp` differs once at the next
-      regeneration from dnd5e 6.0.2. `npm run check:srd` was not run: it needs 6.0.2.
     - Copies already on a character keep the old rules until the GM runs "Refresh items from compendiums".
     - By hand: Reincarnate, how long ago and how the creature died, the 1-hour casting times, and half the maximum Hit
       Points for Book Two's quick Raise Dead (it gives 1).
-  - Known faults left: the converter makes thrown melee weapons
-    ranged only, ends ability-score curses after 1 round and gives reaction spells an extra action-cost Action (authored
-    entries patch these, so change the converter and the entries together); in the SRD packs, Chill Touch and Guiding Bolt
-    end a turn wrong, Contagion's and Bestow Curse's choices are incomplete, and the Oathbow lacks its long-range lift
-    until the packs are regenerated from dnd5e 6.0.2.
 - Tests (2026-12-25, last run, at `09dc1d52`): 3,828 tests, 3,826 passed, 2 skipped, 0 failed; `npm run typecheck` clean.
   If `mts-sync` fails after a merge or checkout, run `npm run build` (line endings only). Totals noted
   on 2026-12-24 and in that day's commits may be higher: that split of the suite could run 262 tests twice.
@@ -129,8 +122,20 @@
 - Landing page (2026-12-26, owner's request): a Scene with `flags.wildpath.landing` (`enabled`, `title`, `party`, `links`: UUIDs;
   all optional) shows one HTML element over its canvas (`helpers/landing-page.mts` is the view, `applications/landing-page.mts`
   the element, the drop target and the Scene sheet's fields). It places nothing on the canvas and stores no copy of a character.
-- Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
-  merge and release are the owner's to start.
+- Wrong rules fixed (2026-12-26, SRD packs regenerated from dnd5e 6.0.2):
+  - Thrown melee weapons have a melee and a thrown attack, on creatures too. Contagion and Bestow Curse are complete but for
+    the two parts below. A longer duration from a higher slot is read (Hex, Hunter's Mark, Dominate, Geas and others). The
+    Oathbow has its long-range lift.
+  - "Until the end of your/its next turn" ends right on anyone's turn (`sourceTurn...`, `targetTurn...`). Custom effects with
+    such a time never ended at all, and an effect applied again kept its first start: both fixed in
+    `condition-effect-commit-resolver.mjs`. An effect stuck in a world before this must be removed by hand.
+  - Two older notes were not found in any source here: ability-score curses ending after 1 round, and an extra action cost
+    on reaction spells.
+  - Live (14.369, one GM, `wildpath-live-qa`): Javelin both ways, Chill Touch, Contagion up to its third failure, Bestow
+    Curse's lost turns. Not live: Contagion's three successes, Hex at a higher slot, `targetTurn...`, Quench.
+  - By hand: Contagion's save when something would end Poisoned, Bestow Curse's extra damage from the caster's spells.
+  - Tests: 3,874, 3,872 passed, 2 skipped, 0 failed; typecheck clean.
+- Next: release 0.10.0 (`questions-for-owner.md`, Q17), the owner's to start.
 
 ## State as of 2026-10-31 (history)
 

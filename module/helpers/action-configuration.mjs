@@ -1067,7 +1067,7 @@ function applyConfigurationEffect({definition, effect, selection, selectionsById
     case "scale-duration":
       return applyScaleDurationEffect({definition, effect, selection});
     case "set-duration":
-      return applySetDurationEffect({definition, effect, selection});
+      return applySetDurationEffect({definition, effect, selection, selectionsById});
     case "scale-area":
       return applyScaleAreaEffect({definition, effect, selection, selectionsById});
     case "scale-push":
@@ -1461,11 +1461,21 @@ function applyScaleDurationEffect({definition, effect, selection}) {
  * "you can modify it so that it doesn't require Concentration. If you do so, the spell's duration becomes 1 minute"):
  * `{type: "set-duration", duration: {value, units}, concentration?: false}`, on its effects that last, its summon
  * (`rounds`), its lasting area (whole rounds), its form and its own concentration.
+ * With `rows` (`[{level, duration?, concentration?, endless?}]`), by the level `levelChoiceId` names: the row of the highest
+ * level it reaches, or none (2024 Hex: "a spell slot of level 2 (up to 4 hours), 3-4 (up to 8 hours), or 5+ (24 hours)").
+ * `endless`: it lasts until it is ended (Bestow Curse at level 9).
  */
-function applySetDurationEffect({definition, effect, selection}) {
-  const duration = isPlainObject(effect.duration) ? clonePlain(effect.duration) : null;
-  withDuration(definition, duration, {concentration: effect.concentration});
-  return {ok: true, trace: [appliedTrace(selection, "set-duration", {duration, concentration: effect.concentration !== false})], errors: []};
+function applySetDurationEffect({definition, effect, selection, selectionsById}) {
+  const level = effect.rows ? (scalingLevel(effect, selection, selectionsById) ?? 0) : null;
+  const row = effect.rows ? normalizeArray(effect.rows).filter(entry => entry.level <= level).sort((a, b) => b.level - a.level)[0] : effect;
+  if ( !row ) return {ok: true, trace: [appliedTrace(selection, "set-duration-noop", {level})], errors: []};
+  const duration = isPlainObject(row.duration) ? clonePlain(row.duration) : null;
+  withDuration(definition, duration, {concentration: row.concentration});
+  if ( row.endless ) {
+    definition.effects = normalizeArray(definition.effects).map(({duration: _duration, ...entry}) => entry);
+    if ( definition.summon ) delete definition.summon.rounds;
+  }
+  return {ok: true, trace: [appliedTrace(selection, "set-duration", {duration, concentration: row.concentration !== false})], errors: []};
 }
 
 /**

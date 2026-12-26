@@ -131,11 +131,11 @@ test("2014 terrain around its creature with a save for each creature starting it
     {text: "The floor in a 10-foot radius around the blob is sticky difficult terrain. Each creature that starts its turn in that area "
       + "must succeed on a DC 10 Strength saving throw or have its speed reduced to 0 until the start of its next turn.",
     expected: {size: 10, terrain: {types: []}, on: ["turn.started"], save: {ability: "might", dc: {value: 10}},
-      effects: [[zero, {value: 1, units: "rounds", expiry: "turnStart"}, "failure"]], notes: []}},
+      effects: [[zero, {value: 1, units: "rounds", expiry: "targetTurnStart"}, "failure"]], notes: []}},
     {name: "at its turn's end", text: "The floor around the blob is difficult terrain. Any creature that ends its turn in it must succeed "
       + "on a DC 10 Strength saving throw or have its speed reduced to 0 until the end of its next turn.",
     expected: {size: 10, terrain: {types: []}, on: ["turn.ended"], save: {ability: "might", dc: {value: 10}},
-      effects: [[zero, {value: 1, units: "rounds", expiry: "turnEnd"}, "failure"]], notes: []}}],
+      effects: [[zero, {value: 1, units: "rounds", expiry: "targetTurnEnd"}, "failure"]], notes: []}}],
   misses: [{name: "no terrain", text: "Each creature that starts its turn in that area must succeed on a DC 10 Strength saving throw or "
     + "have its speed reduced to 0 until the start of its next turn."},
   {name: "not difficult terrain", text: "The floor around the blob is not difficult terrain. Each creature that starts its turn in that "
@@ -189,7 +189,7 @@ test("gear its user sets (\"As a Utilize action, you can set\") is a trap Action
   assert.deepEqual([trigger.on, trigger.once, trigger.action.save], [["area.entered"], "area", {ability: "agility", dc: {value: 13}}]);
   assert.deepEqual(trigger.action.effects.map(effect => [effect.type, effect.name, effect.conditionId, effect.ruleElements, effect.duration]),
     [["effect", "Trapped", undefined, [{schemaVersion: 1, id: "speed-zero", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}],
-      {value: 1, units: "rounds", expiry: "turnStart"}]], "its own custom effect, never the trapped status");
+      {value: 1, units: "rounds", expiry: "targetTurnStart"}]], "its own custom effect, never the trapped status");
   assert.equal(validateActionDefinition(definition).ok, true);
   assert.deepEqual(converted.notes, ["trap: what its text says after a failure's first sentence (a chain's tether), and taking the set trap up "
     + "again (giving back its use), are by hand"]);

@@ -31,7 +31,7 @@
           "duration": {
             "value": 1,
             "units": "rounds",
-            "expiry": "turnStart"
+            "expiry": "sourceTurnStart"
           },
           "endsWhen": "saves",
           "ruleElements": [
@@ -57,7 +57,7 @@
           "duration": {
             "value": 1,
             "units": "rounds",
-            "expiry": "turnStart"
+            "expiry": "sourceTurnStart"
           },
           "ruleElements": []
         }

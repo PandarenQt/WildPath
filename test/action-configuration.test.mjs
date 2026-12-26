@@ -1312,3 +1312,24 @@ test("keepEffect drops the healing and the save it lists by id that its option d
   };
   assert.deepEqual([parts("bad"), parts("good")], [["resist", ["blast"], []], [null, [], ["mend"]]]);
 });
+
+test("a higher slot can set how long a spell lasts, and free it of Concentration", () => {
+  const levels = [3, 4, 5, 9];
+  const definition = {schemaVersion: 1, id: "action:curse", tags: ["spell"], costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    effects: [{id: "effect-1", type: "effect", name: "Cursed", ruleElements: [], duration: {value: 60, units: "seconds", expiry: "turnStart"}, concentration: true}],
+    configuration: [{id: "spell-slot", type: ACTION_CHOICE_TYPES.RESOURCE, required: true, cost: {anyOf: levels.map(each => [{capability: `spell-slot.${each}`, amount: 1}])},
+      levelByResourceId: Object.fromEntries(levels.map(each => [`spell-slot.${each}`, each])),
+      effects: [{type: "set-duration", levelChoiceId: "spell-slot", rows: [{level: 4, duration: {value: 10, units: "minutes"}},
+        {level: 5, duration: {value: 8, units: "hours"}, concentration: false}, {level: 9, endless: true, concentration: false}]}]}]};
+  const at = level => {
+    const system = {resources: {}, pools: levels.map(each => ({id: `spell-slot.${each}`, value: 1, max: 1}))};
+    const result = resolveActionConfiguration({definition, actorSystem: {...actorSystem(), ...system}, choices: {"spell-slot": {resourceId: `spell-slot.${level}`}}});
+    assert.equal(result.ok, true, JSON.stringify(result.errors));
+    const {duration, concentration} = result.configuration.effectiveDefinition.effects[0];
+    return [duration, concentration];
+  };
+  assert.deepEqual(at(3), [{value: 60, units: "seconds", expiry: "turnStart"}, true]);
+  assert.deepEqual(at(4), [{value: 10, units: "minutes", expiry: "turnStart"}, true]);
+  assert.deepEqual(at(5), [{value: 8, units: "hours", expiry: "turnStart"}, false]);
+  assert.deepEqual(at(9), [null, false], "until it is ended");
+});

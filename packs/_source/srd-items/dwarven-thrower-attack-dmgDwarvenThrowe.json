@@ -22,7 +22,7 @@
         ]
       },
       "attack": {
-        "type": "ranged",
+        "type": "melee",
         "statistic": "weapon",
         "defenseKey": "ac",
         "proficient": true,
@@ -37,13 +37,9 @@
         }
       },
       "range": {
-        "type": "ranged",
-        "normal": {
+        "type": "reach",
+        "distance": {
           "value": 5,
-          "unit": "ft"
-        },
-        "long": {
-          "value": 60,
           "unit": "ft"
         }
       },

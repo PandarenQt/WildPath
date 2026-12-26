@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1150 automated, 165 manual, 230 features. Creatures: 383.
+Items: 1154 automated, 165 manual, 230 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -231,8 +231,8 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Brown Bear | actors24 | Brown Bear (4 items) | — |
 | Brutal Strike | classes24 | Brutal Strike (feature), Brutal Strike (automated), Brutal Strike (Forceful Blow) (automated), Brutal Strike (Hamstring Blow) (automated) | — |
 | Bucket | equipment24 | Bucket (gear) | — |
-| Bugbear Stalker | actors24 | Bugbear Stalker (6 items) | — |
-| Bugbear Warrior | actors24 | Bugbear Warrior (4 items) | — |
+| Bugbear Stalker | actors24 | Bugbear Stalker (7 items) | — |
+| Bugbear Warrior | actors24 | Bugbear Warrior (5 items) | — |
 | Bulette | actors24 | Bulette (5 items) | Leap: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Bullets, Firearm | equipment24 | Bullets, Firearm (gear) | — |
 | Bullets, Sling | equipment24 | Bullets, Sling (gear) | — |
@@ -370,7 +370,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Cure Wounds | spells24 | Cure Wounds (automated) | — |
 | Cutting Words | classes24 | Cutting Words (automated), Cutting Words (Damage) (automated) | — |
 | Dagger | equipment24 | Dagger (automated), Dagger (Thrown) (automated) | — |
-| Dagger of Venom | equipment24 | Dagger of Venom (attack) (automated), Dagger of Venom (Coat Blade with Poison) (automated) | — |
+| Dagger of Venom | equipment24 | Dagger of Venom (attack) (automated), Dagger of Venom (attack) (Thrown) (automated), Dagger of Venom (Coat Blade with Poison) (automated) | — |
 | Dancing Light (Medium) | actors24 | Dancing Light (Medium) (0 items) | — |
 | Dancing Light (Tiny) | actors24 | Dancing Light (Tiny) (0 items) | — |
 | Dancing Lights | spells24 | Dancing Lights (Create Lights) (automated), Dancing Lights (Move Lights) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
@@ -470,7 +470,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Dwarf | origins24 | Dwarf (species) | — |
 | Dwarven Plate | equipment24 | Dwarven Plate (gear), Dwarven Plate (Reduce Unwilling Movement) (automated) | — |
 | Dwarven Resilience | origins24 | Dwarven Resilience (feature) | — |
-| Dwarven Thrower | equipment24 | Dwarven Thrower (Attack) (automated), Dwarven Thrower (Attack) (Two-Handed) (automated), Dwarven Thrower (Throw) (automated), Dwarven Thrower (Throw) (Two-Handed) (automated) | — |
+| Dwarven Thrower | equipment24 | Dwarven Thrower (Attack) (automated), Dwarven Thrower (Attack) (Two-Handed) (automated), Dwarven Thrower (Throw) (automated) | — |
 | Dwarven Toughness | origins24 | Dwarven Toughness (feature) | — |
 | Eagle | actors24 | Eagle (2 items) | — |
 | Earth Elemental | actors24 | Earth Elemental (6 items) | — |
@@ -691,7 +691,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Gift of the Depths | classes24 | Gift of the Depths (automated) | effect: "Water Breathing" marks its creature (narrative) |
 | Gift of the Protectors | classes24 | Gift of the Protectors (Write Name) (automated), Gift of the Protectors (Erase Name) (automated) | Write Name: the creature writing its name takes the action, not its warlock (by hand) |
 | Glabrezu | actors24 | Glabrezu (12 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative) |
-| Gladiator | actors24 | Gladiator (6 items) | — |
+| Gladiator | actors24 | Gladiator (7 items) | — |
 | Glaive | equipment24 | Glaive (automated) | — |
 | Glamoured Studded Leather | equipment24 | Glamoured Studded Leather (gear) | — |
 | Glassblower's Tools | equipment24 | Glassblower's Tools (gear), Glassblower's Tools (automated) | — |
@@ -710,7 +710,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Goat | actors24 | Goat (3 items) | — |
 | Goat of Traveling | actors24 | Goat of Traveling (1 items) | — |
 | Goblin Boss | actors24 | Goblin Boss (9 items) | — |
-| Goblin Minion | actors24 | Goblin Minion (4 items) | — |
+| Goblin Minion | actors24 | Goblin Minion (5 items) | — |
 | Goblin Warrior | actors24 | Goblin Warrior (7 items) | — |
 | Goggles of Night | equipment24 | Goggles of Night (gear) | — |
 | Gold Dragon Wyrmling | actors24 | Gold Dragon Wyrmling (6 items) | — |
@@ -735,8 +735,8 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Grick | actors24 | Grick (4 items) | — |
 | Griffon | actors24 | Griffon (3 items) | — |
 | Grimlock | actors24 | Grimlock (2 items) | — |
-| Guard | actors24 | Guard (2 items) | — |
-| Guard Captain | actors24 | Guard Captain (4 items) | — |
+| Guard | actors24 | Guard (3 items) | — |
+| Guard Captain | actors24 | Guard Captain (5 items) | — |
 | Guardian Naga | actors24 | Guardian Naga (11 items) | Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: activation: 1 minute is not an action-economy cost |
 | Guardian of Faith | spells24 | Guardian of Faith (automated) | — |
 | Guardian of Faith | actors24 | Guardian of Faith (1 items) | — |
@@ -880,8 +880,8 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Ivory Goats | equipment24 | Ivory Goats (gear), Ivory Goats (Goat of Terror) (automated), Ivory Goats (Goat of Traveling) (automated), Ivory Goats (Revert or Recall Goat of Traveling) (automated), Ivory Goats (Goat of Travail) (automated) | save: the save it describes, and the immunity its success gives, are by hand |
 | Jack of All Trades | classes24 | Jack of All Trades (feature) | — |
 | Jackal | actors24 | Jackal (2 items) | — |
-| Javelin | equipment24 | Javelin (automated) | — |
-| Javelin of Lightning | equipment24 | Javelin of Lightning (attack) (automated), Javelin of Lightning (Lightning Bolt) (automated) | — |
+| Javelin | equipment24 | Javelin (automated), Javelin (Thrown) (automated) | — |
+| Javelin of Lightning | equipment24 | Javelin of Lightning (attack) (automated), Javelin of Lightning (attack) (Thrown) (automated), Javelin of Lightning (Lightning Bolt) (automated) | — |
 | Jester | equipment24 | Jester (gear), Jester (Advantage) (automated) | — |
 | Jeweler's Tools | equipment24 | Jeweler's Tools (gear), Jeweler's Tools (automated) | — |
 | Jug | equipment24 | Jug (gear) | — |
@@ -893,7 +893,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Knight | equipment24 | Knight (gear) | "Card Effect" is passive or triggered (narrative): not automated |
 | Knight | actors24 | Knight (4 items) | — |
 | Knock | spells24 | Knock (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Kobold Warrior | actors24 | Kobold Warrior (4 items) | — |
+| Kobold Warrior | actors24 | Kobold Warrior (5 items) | — |
 | Kraken | actors24 | Kraken (11 items) | — |
 | Ladder | equipment24 | Ladder (gear) | — |
 | Lamia | actors24 | Lamia (18 items) | Spellcasting: effect: "Disguised" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated; Leap: not automated (utility, narrative): using it spends its cost; its description says the rest |
@@ -1050,7 +1050,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Obsidian Steed | equipment24 | Obsidian Steed (gear), Obsidian Steed (automated) | — |
 | Ochre Jelly | actors24 | Ochre Jelly (5 items) | Split: summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand |
 | Octopus | actors24 | Octopus (5 items) | Ink Cloud: not automated (utility): its area obscures; the rest of its description is by hand |
-| Ogre | actors24 | Ogre (3 items) | — |
+| Ogre | actors24 | Ogre (4 items) | — |
 | Ogre Zombie | actors24 | Ogre Zombie (3 items) | — |
 | Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
 | Oil | equipment24 | Oil (Throw) (automated), Oil (Douse Space) (automated) | damage: rolled as it is poured; it burns only once lit (entering it or ending a turn there, once per turn), by hand |
@@ -1115,7 +1115,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Pipes of Haunting | equipment24 | Pipes of Haunting (gear), Pipes of Haunting (automated) | — |
 | Pipes of the Sewers | equipment24 | Pipes of the Sewers (gear), Pipes of the Sewers (Call Swarm of Rats) (automated), Pipes of the Sewers (Sway Rats) (automated), Pipes of the Sewers (Play the Pipes) (automated) | — |
 | Piranha | actors24 | Piranha (3 items) | — |
-| Pirate | actors24 | Pirate (4 items) | — |
+| Pirate | actors24 | Pirate (5 items) | — |
 | Pirate Captain | actors24 | Pirate Captain (6 items) | — |
 | Pistol | equipment24 | Pistol (automated) | — |
 | Pit Fiend | actors24 | Pit Fiend (14 items) | — |
@@ -1203,7 +1203,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Purple Worm Poison | equipment24 | Purple Worm Poison (automated) | — |
 | Puzzle | equipment24 | Puzzle (gear) | "Card Effect" is passive or triggered (narrative): not automated |
 | Quarterstaff | equipment24 | Quarterstaff (automated), Quarterstaff (Two-Handed) (automated) | — |
-| Quarterstaff of the Acrobat | equipment24 | Quarterstaff of the Acrobat (attack) (automated), Quarterstaff of the Acrobat (attack) (Two-Handed) (automated), Quarterstaff of the Acrobat (Attack Deflection) (automated) | — |
+| Quarterstaff of the Acrobat | equipment24 | Quarterstaff of the Acrobat (attack) (automated), Quarterstaff of the Acrobat (attack) (Thrown) (automated), Quarterstaff of the Acrobat (attack) (Two-Handed) (automated), Quarterstaff of the Acrobat (Attack Deflection) (automated) | — |
 | Quasit | actors24 | Quasit (6 items) | — |
 | Quickened Spell | classes24 | Quickened Spell (feature) | — |
 | Quiver | equipment24 | Quiver (gear) | — |
@@ -1446,15 +1446,15 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Spyglass | equipment24 | Spyglass (gear) | — |
 | Staff | equipment24 | Staff (automated), Staff (Two-Handed) (automated) | — |
 | Staff of Charming | equipment24 | Staff of Charming (attack) (automated), Staff of Charming (attack) (Two-Handed) (automated), Staff of Charming (Reflect Enchantment) (manual), Staff of Charming (Resist Enchantment) (manual), Staff of Charming: Charm Person (automated), Staff of Charming: Command (automated), Staff of Charming: Comprehend Languages (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Staff of Fire | equipment24 | Staff of Fire (attack) (automated), Staff of Fire (attack) (Two-Handed) (automated), Staff of Fire: Burning Hands (automated), Staff of Fire: Fireball (automated), Staff of Fire: Wall of Fire (automated), Staff of Fire: Wall of Fire (Create Ring) (automated) | — |
-| Staff of Frost | equipment24 | Staff of Frost (attack) (automated), Staff of Frost (attack) (Two-Handed) (automated), Staff of Frost: Cone of Cold (automated), Staff of Frost: Ice Storm (automated), Staff of Frost: Fog Cloud (automated), Staff of Frost: Wall of Ice (automated), Staff of Frost: Wall of Ice (Create Panels) (automated) | concentration: its caster concentrates; what it sustains is by hand |
+| Staff of Fire | equipment24 | Staff of Fire (gear), Staff of Fire (attack) (automated), Staff of Fire (attack) (Two-Handed) (automated), Staff of Fire: Burning Hands (automated), Staff of Fire: Fireball (automated), Staff of Fire: Wall of Fire (automated), Staff of Fire: Wall of Fire (Create Ring) (automated) | — |
+| Staff of Frost | equipment24 | Staff of Frost (gear), Staff of Frost (attack) (automated), Staff of Frost (attack) (Two-Handed) (automated), Staff of Frost: Cone of Cold (automated), Staff of Frost: Ice Storm (automated), Staff of Frost: Fog Cloud (automated), Staff of Frost: Wall of Ice (automated), Staff of Frost: Wall of Ice (Create Panels) (automated) | concentration: its caster concentrates; what it sustains is by hand |
 | Staff of Healing | equipment24 | Staff of Healing (attack) (automated), Staff of Healing (attack) (Two-Handed) (automated), Staff of Healing: Cure Wounds (automated), Staff of Healing: Lesser Restoration (automated), Staff of Healing: Mass Cure Wounds (automated) | — |
-| Staff of Power | equipment24 | Staff of Power (attack) (automated), Staff of Power (attack) (Two-Handed) (automated), Staff of Power (Retributive Strike) (automated), Staff of Power: Cone of Cold (automated), Staff of Power: Fireball (automated), Staff of Power: Globe of Invulnerability (automated), Staff of Power: Hold Monster (automated), Staff of Power: Levitate (automated), Staff of Power: Lightning Bolt (automated), Staff of Power: Magic Missile (automated), Staff of Power: Ray of Enfeeblement (automated), Staff of Power: Wall of Force (manual), Staff of Power: Wall of Force (Panels) (manual) | "Retributive Strike": what it does to its user is by hand; area: what else its description says is by hand; effect: "Levitating" marks its creature (narrative); not automated (utility): using it spends its cost; its description says the rest; concentration: its caster concentrates; what it sustains is by hand |
+| Staff of Power | equipment24 | Staff of Power (gear), Staff of Power (attack) (automated), Staff of Power (attack) (Two-Handed) (automated), Staff of Power (Retributive Strike) (automated), Staff of Power: Cone of Cold (automated), Staff of Power: Fireball (automated), Staff of Power: Globe of Invulnerability (automated), Staff of Power: Hold Monster (automated), Staff of Power: Levitate (automated), Staff of Power: Lightning Bolt (automated), Staff of Power: Magic Missile (automated), Staff of Power: Ray of Enfeeblement (automated), Staff of Power: Wall of Force (manual), Staff of Power: Wall of Force (Panels) (manual) | "Retributive Strike": what it does to its user is by hand; area: what else its description says is by hand; effect: "Levitating" marks its creature (narrative); not automated (utility): using it spends its cost; its description says the rest; concentration: its caster concentrates; what it sustains is by hand |
 | Staff of Striking | equipment24 | Staff of Striking (attack) (automated), Staff of Striking (attack) (Two-Handed) (automated), Staff of Striking (Charge Damage) (automated) | — |
 | Staff of Swarming Insects | equipment24 | Staff of Swarming Insects (attack) (automated), Staff of Swarming Insects (attack) (Two-Handed) (automated), Staff of Swarming Insects (Insect Cloud) (manual), Staff of Swarming Insects: Giant Insect (automated), Staff of Swarming Insects: Insect Plague (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Staff of the Magi | equipment24 | Staff of the Magi (attack) (automated), Staff of the Magi (attack) (Two-Handed) (automated), Staff of the Magi (Spell Absorption) (automated), Staff of the Magi (Retributive Strike) (automated), Staff of the Magi: Arcane Lock (manual), Staff of the Magi: Conjure Elemental (automated), Staff of the Magi: Detect Magic (automated), Staff of the Magi: Dispel Magic (automated), Staff of the Magi: Enlarge/Reduce (automated), Staff of the Magi: Fireball (automated), Staff of the Magi: Flaming Sphere (automated), Staff of the Magi: Ice Storm (automated), Staff of the Magi: Invisibility (automated), Staff of the Magi: Knock (manual), Staff of the Magi: Light (automated), Staff of the Magi: Lightning Bolt (automated), Staff of the Magi: Mage Hand (automated), Staff of the Magi: Passwall (manual), Staff of the Magi: Plane Shift (manual), Staff of the Magi: Protection from Evil and Good (automated), Staff of the Magi: Telekinesis (automated), Staff of the Magi: Telekinesis (Again) (automated), Staff of the Magi: Wall of Fire (automated), Staff of the Magi: Wall of Fire (Create Ring) (automated), Staff of the Magi: Web (automated) | "Retributive Strike": what it does to its user is by hand; not automated (utility, narrative): using it spends its cost; its description says the rest; effect: "Detect Magic" marks its creature (narrative); not automated (teleport, narrative): using it spends its cost; its description says the rest; push: objects, lifting it into the air, switching targets by hand; its creature's move is automated; save: a failure gives restrained (its text); the rest is by hand; reaction: what its explosion does to its user is by hand |
+| Staff of the Magi | equipment24 | Staff of the Magi (gear), Staff of the Magi (attack) (automated), Staff of the Magi (attack) (Two-Handed) (automated), Staff of the Magi (Spell Absorption) (automated), Staff of the Magi (Retributive Strike) (automated), Staff of the Magi: Arcane Lock (manual), Staff of the Magi: Conjure Elemental (automated), Staff of the Magi: Detect Magic (automated), Staff of the Magi: Dispel Magic (automated), Staff of the Magi: Enlarge/Reduce (automated), Staff of the Magi: Fireball (automated), Staff of the Magi: Flaming Sphere (automated), Staff of the Magi: Ice Storm (automated), Staff of the Magi: Invisibility (automated), Staff of the Magi: Knock (manual), Staff of the Magi: Light (automated), Staff of the Magi: Lightning Bolt (automated), Staff of the Magi: Mage Hand (automated), Staff of the Magi: Passwall (manual), Staff of the Magi: Plane Shift (manual), Staff of the Magi: Protection from Evil and Good (automated), Staff of the Magi: Telekinesis (automated), Staff of the Magi: Telekinesis (Again) (automated), Staff of the Magi: Wall of Fire (automated), Staff of the Magi: Wall of Fire (Create Ring) (automated), Staff of the Magi: Web (automated) | "Retributive Strike": what it does to its user is by hand; not automated (utility, narrative): using it spends its cost; its description says the rest; effect: "Detect Magic" marks its creature (narrative); not automated (teleport, narrative): using it spends its cost; its description says the rest; push: objects, lifting it into the air, switching targets by hand; its creature's move is automated; save: a failure gives restrained (its text); the rest is by hand; reaction: what its explosion does to its user is by hand |
 | Staff of the Python | equipment24 | Staff of the Python (attack) (automated), Staff of the Python (Transform into Snake) (automated) | — |
-| Staff of the Woodlands | equipment24 | Staff of the Woodlands (attack) (automated), Staff of the Woodlands (attack) (Two-Handed) (automated), Staff of the Woodlands: Animal Friendship (automated), Staff of the Woodlands: Awaken (manual), Staff of the Woodlands: Barkskin (automated), Staff of the Woodlands: Locate Animals or Plants (manual), Staff of the Woodlands: Pass without Trace (automated), Staff of the Woodlands: Speak with Animals (automated), Staff of the Woodlands: Speak with Plants (automated), Staff of the Woodlands: Wall of Thorns (automated), Staff of the Woodlands: Wall of Thorns (Create Circle) (automated), Staff of the Woodlands (Tree Form) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 8 hour is not an action-economy cost; effect: "Speaking with Plants" marks its creature (narrative) |
+| Staff of the Woodlands | equipment24 | Staff of the Woodlands (gear), Staff of the Woodlands (attack) (automated), Staff of the Woodlands (attack) (Two-Handed) (automated), Staff of the Woodlands: Animal Friendship (automated), Staff of the Woodlands: Awaken (manual), Staff of the Woodlands: Barkskin (automated), Staff of the Woodlands: Locate Animals or Plants (manual), Staff of the Woodlands: Pass without Trace (automated), Staff of the Woodlands: Speak with Animals (automated), Staff of the Woodlands: Speak with Plants (automated), Staff of the Woodlands: Wall of Thorns (automated), Staff of the Woodlands: Wall of Thorns (Create Circle) (automated), Staff of the Woodlands (Tree Form) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 8 hour is not an action-economy cost; effect: "Speaking with Plants" marks its creature (narrative) |
 | Staff of Thunder and Lightning | equipment24 | Staff of Thunder and Lightning (attack) (automated), Staff of Thunder and Lightning (attack) (Two-Handed) (automated), Staff of Thunder and Lightning (Lightning) (automated), Staff of Thunder and Lightning (Thunder) (automated), Staff of Thunder and Lightning (Thunder & Lightning) (automated), Staff of Thunder and Lightning (Lightning Strike) (automated), Staff of Thunder and Lightning (Thunderclap) (automated) | — |
 | Staff of Withering | equipment24 | Staff of Withering (attack) (automated), Staff of Withering (attack) (Two-Handed) (automated), Staff of Withering (Damage & Save) (automated) | — |
 | Star | equipment24 | Star (gear) | "Card Effect" is passive or triggered (narrative): not automated |
@@ -1529,7 +1529,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Three Extra Attacks | classes24 | Three Extra Attacks (feature) | — |
 | Three-dragon ante | equipment24 | Three-dragon ante (gear), Three-dragon ante (Catch Cheating) (automated), Three-dragon ante (Play to Win) (automated) | — |
 | Throne | equipment24 | Throne (gear) | "Card Effect" is passive or triggered (narrative): not automated |
-| Thunderous Greatclub | equipment24 | Thunderous Greatclub (attack) (automated), Thunderous Greatclub (Clap of Thunder) (automated), Thunderous Greatclub (Earthquake: Save) (automated) | "Earthquake: Fissure" is passive or triggered: not automated; "Earthquake: Concentration Save" is passive or triggered: not automated; "Earthquake: Object Damage" is passive or triggered: not automated |
+| Thunderous Greatclub | equipment24 | Thunderous Greatclub (gear), Thunderous Greatclub (attack) (automated), Thunderous Greatclub (Clap of Thunder) (automated), Thunderous Greatclub (Earthquake: Save) (automated) | "Earthquake: Fissure" is passive or triggered: not automated; "Earthquake: Concentration Save" is passive or triggered: not automated; "Earthquake: Object Damage" is passive or triggered: not automated |
 | Thunderwave | spells24 | Thunderwave (automated) | — |
 | Tiefling, Abyssal | origins24 | Tiefling, Abyssal (species) | — |
 | Tiefling, Chthonic | origins24 | Tiefling, Chthonic (species) | — |
@@ -1565,7 +1565,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Tree Stride | spells24 | Tree Stride (automated) | concentration: its caster concentrates; what it sustains is by hand |
 | Triceratops | actors24 | Triceratops (3 items) | — |
 | Trident | equipment24 | Trident (automated), Trident (Thrown) (automated), Trident (Two-Handed) (automated) | — |
-| Trident of Fish Command | equipment24 | Trident of Fish Command (attack) (automated), Trident of Fish Command (attack) (Two-Handed) (automated), Trident of Fish Command: Dominate Beast (automated) | — |
+| Trident of Fish Command | equipment24 | Trident of Fish Command (attack) (automated), Trident of Fish Command (attack) (Thrown) (automated), Trident of Fish Command (attack) (Two-Handed) (automated), Trident of Fish Command: Dominate Beast (automated) | — |
 | Troll | actors24 | Troll (6 items) | Charge: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Troll Limb | actors24 | Troll Limb (4 items) | Troll Spawn: "Troll" is passive or triggered (narrative): not automated |
 | True Polymorph | spells24 | True Polymorph (automated) | transform: a creature the caster chooses; an object form, lasting until dispelled after a full hour's Concentration, and what the creature may do in its form are by hand |
@@ -1591,7 +1591,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Unseen Servant | actors24 | Unseen Servant (0 items) | — |
 | Use Magic Device | classes24 | Use Magic Device (feature) | — |
 | Vampire | actors24 | Vampire (13 items) | Misty Escape: "Paralyzed" is passive or triggered (narrative): not automated; Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Vampire Familiar | actors24 | Vampire Familiar (6 items) | — |
+| Vampire Familiar | actors24 | Vampire Familiar (7 items) | — |
 | Vampire Spawn | actors24 | Vampire Spawn (8 items) | — |
 | Vampiric Touch | spells24 | Vampiric Touch (automated) | concentration: its caster concentrates; what it sustains is by hand |
 | Venomous Snake | actors24 | Venomous Snake (2 items) | — |
@@ -1632,7 +1632,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Warhorse | actors24 | Warhorse (2 items) | — |
 | Warhorse Skeleton | actors24 | Warhorse Skeleton (3 items) | — |
 | Warlock | classes24 | Warlock (class) | — |
-| Warrior Infantry | actors24 | Warrior Infantry (3 items) | — |
+| Warrior Infantry | actors24 | Warrior Infantry (4 items) | — |
 | Warrior of the Open Hand | classes24 | Warrior of the Open Hand (subclass) | — |
 | Warrior Veteran | actors24 | Warrior Veteran (5 items) | — |
 | Warship | actors24 | Warship (0 items) | — |
@@ -1665,8 +1665,8 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Web | spells24 | Web (automated) | save: a failure gives restrained (its text); the rest is by hand |
 | Weird | spells24 | Weird (save) (automated) | — |
 | Well of Many Worlds | equipment24 | Well of Many Worlds (gear), Well of Many Worlds (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Werebear | actors24 | Werebear (8 items) | — |
-| Wereboar | actors24 | Wereboar (9 items) | — |
+| Werebear | actors24 | Werebear (9 items) | — |
+| Wereboar | actors24 | Wereboar (10 items) | — |
 | Wererat | actors24 | Wererat (8 items) | Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Weretiger | actors24 | Weretiger (9 items) | Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Werewolf | actors24 | Werewolf (9 items) | — |

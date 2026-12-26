@@ -83,6 +83,91 @@
             ]
           },
           "attack": {
+            "type": "melee",
+            "statistic": "weapon",
+            "defenseKey": "ac",
+            "proficient": true,
+            "properties": [
+              "finesse",
+              "light",
+              "thrown"
+            ],
+            "weapon": {
+              "category": "simple",
+              "base": "dagger",
+              "mastery": "nick",
+              "melee": true
+            }
+          },
+          "range": {
+            "type": "reach",
+            "distance": {
+              "value": 5,
+              "unit": "ft"
+            }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "damage": [
+            {
+              "id": "base",
+              "expression": {
+                "type": "dice",
+                "number": 1,
+                "faces": 4
+              },
+              "damageType": "piercing",
+              "provenance": "weapon-base"
+            }
+          ],
+          "label": "Dagger"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "MP8oT6Mu90LAeoKQ",
+            "type": "weapon",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "dagger",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          },
+          "price": 2
+        }
+      }
+    },
+    {
+      "_id": "uh57ih12cyz61000",
+      "_key": "!actors.items!mmKoboldWarrior0.uh57ih12cyz61000",
+      "name": "Dagger (Thrown)",
+      "type": "action",
+      "img": "icons/weapons/daggers/dagger-straight-blue.webp",
+      "system": {
+        "active": true,
+        "description": "<p>Melee or Ranged Attack Roll: +4, reach 5 ft or range 20/60 ft. Hit: 4 (1d4 + 2) Piercing damage.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-dagger-thrown",
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              }
+            ]
+          },
+          "attack": {
             "type": "ranged",
             "statistic": "weapon",
             "defenseKey": "ac",
@@ -127,7 +212,7 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Dagger"
+          "label": "Dagger (Thrown)"
         },
         "ruleElements": []
       },

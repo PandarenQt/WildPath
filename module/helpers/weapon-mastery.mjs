@@ -6,8 +6,8 @@
  */
 /** The masteries that follow the attack as their own Actions. */
 export const FOLLOW_UP_MASTERIES = Object.freeze(["topple", "graze"]);
-const UNTIL_NEXT_TURN = { value: 1, units: "rounds", expiry: "turnStart" };
-const UNTIL_NEXT_TURN_END = { value: 1, units: "rounds", expiry: "turnEnd" };
+const UNTIL_NEXT_TURN = { value: 1, units: "rounds", expiry: "sourceTurnStart" };
+const UNTIL_NEXT_TURN_END = { value: 1, units: "rounds", expiry: "sourceTurnEnd" };
 const rule = (id, type, data, predicate = null) => ({ schemaVersion: 1, id, type, data, ...(predicate ? { predicate } : {}) });
 /** What each mastery adds to an attack by `actor`, or null when it does nothing to the attack itself. */
 const RIDERS = {

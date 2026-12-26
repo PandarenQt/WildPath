@@ -90,7 +90,7 @@
           "duration": {
             "value": 1,
             "units": "rounds",
-            "expiry": "turnEnd"
+            "expiry": "targetTurnEnd"
           },
           "id": "effect-1",
           "saveOutcomePolicy": "failure"
@@ -117,7 +117,7 @@
           "duration": {
             "value": 1,
             "units": "rounds",
-            "expiry": "turnEnd"
+            "expiry": "targetTurnEnd"
           },
           "id": "effect-2",
           "saveOutcomePolicy": "failure"
@@ -139,7 +139,7 @@
           "duration": {
             "value": 1,
             "units": "rounds",
-            "expiry": "turnEnd"
+            "expiry": "targetTurnEnd"
           },
           "id": "effect-3",
           "saveOutcomePolicy": "failure"
@@ -171,7 +171,7 @@
           "duration": {
             "value": 1,
             "units": "rounds",
-            "expiry": "turnEnd"
+            "expiry": "targetTurnEnd"
           },
           "id": "effect-5",
           "saveOutcomePolicy": "failure"
@@ -197,7 +197,7 @@
           "duration": {
             "value": 1,
             "units": "rounds",
-            "expiry": "turnEnd"
+            "expiry": "targetTurnEnd"
           },
           "id": "effect-6",
           "saveOutcomePolicy": "failure"

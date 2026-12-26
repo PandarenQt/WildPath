@@ -602,7 +602,7 @@
               "duration": {
                 "value": 1,
                 "units": "rounds",
-                "expiry": "turnEnd"
+                "expiry": "sourceTurnEnd"
               },
               "endsWhen": "attacked"
             }
@@ -1844,7 +1844,7 @@
               "duration": {
                 "value": 1,
                 "units": "rounds",
-                "expiry": "turnEnd"
+                "expiry": "sourceTurnEnd"
               },
               "endsWhen": "attacked"
             }

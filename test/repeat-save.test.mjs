@@ -1012,3 +1012,43 @@ test("a counted repeat's counts and its failed effects are validated, and kept o
   const repeat = done.state.mutationPlans.find(entry => entry.metadata?.repeatSave)?.metadata.repeatSave;
   assert.deepEqual([repeat.timing, repeat.ability, repeat.dc, repeat.successes, repeat.damage.length], ["turnStart", "fortitude", 13, 3, 1]);
 });
+
+test("a repeated save whose last failure gives nothing leaves its effects with no more saves (Contagion); one that persists gives its failures each time (Bestow Curse)", async () => {
+  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  const run = async (repeatSave, outcomes) => {
+    const ran = [];
+    const coordinator = {resolveAuthorityAction: async ({resolved, onComplete}) => {
+      const id = resolved.action.system.definition.id;
+      ran.push(id.split(":")[1]);
+      const saved = id.startsWith("action:repeat-save") ? outcomes.shift() : null;
+      const state = {status: "completed", results: (saved == null) ? {} : {saveResolution: saved ? {successes: [{}], failures: []} : {successes: [], failures: [{}]}}};
+      onComplete({state});
+      return {ok: true, state};
+    }};
+    const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, coordinator,
+      resolveAction: async ({action}) => ({ok: true, action})});
+    const held = {...effect("held", "action:hex", "s", repeatSave), statuses: new Set(["poisoned"]), disabled: false};
+    const effects = [held];
+    effects.get = id => effects.find(entry => entry.id === id);
+    const actor = {id: "a", uuid: "Actor.a", items: [], statuses: new Set(["poisoned"]), effects,
+      async updateEmbeddedDocuments(type, updates) {
+        for ( const {_id, ...flat} of updates ) {
+          effects.get(_id).flags.wildpath.repeatTally = flat["flags.wildpath.repeatTally"];
+          if ( "flags.wildpath.conditionEffect.metadata.repeatSave" in flat ) effects.get(_id).flags.wildpath.conditionEffect.metadata.repeatSave = null;
+        }
+      },
+      async deleteEmbeddedDocuments(type, ids) { effects.splice(0, effects.length, ...effects.filter(entry => !ids.includes(entry.id))); }};
+    for ( let turn = outcomes.length + 1; turn; turn-- ) await automation.dispatch(`turn.${(repeatSave.timing === "turnEnd") ? "ended" : "started"}`, {actor});
+    return [ran, effects.length];
+  };
+  const counted = {timing: "turnEnd", ability: "fortitude", dc: 15, successes: 3, failures: 3};
+  assert.deepEqual(await run(counted, [false, false, false]), [["repeat-save", "repeat-save", "repeat-save"], 1], "three failures: it stays, never saved against again");
+  assert.deepEqual((await run(counted, [true, true, true]))[1], 0, "three successes end it");
+  const forced = [{id: "failed-1", type: "condition", conditionId: "prone"}];
+  assert.deepEqual(await run({timing: "turnStart", ability: "wits", dc: 15, persists: true, failed: forced}, [true, false, false]).then(([ran, left]) => [ran.slice(0, 5), left]),
+    [["repeat-save", "repeat-save", "repeat-failed", "repeat-save", "repeat-failed"], 1], "a success never ends it");
+  const definition = failed => ({schemaVersion: 1, id: "action:x", label: "X", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    effects: [{id: "effect-1", type: "effect", name: "X", ruleElements: [], metadata: {repeatSave: failed}}]});
+  assert.equal(validateActionDefinition(definition({timing: "turnStart", persists: true, failed: forced})).ok, true);
+  assert.equal(validateActionDefinition(definition({timing: "turnStart", failed: forced})).ok, false, "failed needs failures or persists");
+});

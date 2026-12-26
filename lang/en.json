@@ -1729,7 +1729,9 @@
         "roundEnd": "the end of a round",
         "turnEnd": "the end of a turn",
         "sourceTurnStart": "the start of its source's turn",
-        "sourceTurnEnd": "the end of its source's turn"
+        "sourceTurnEnd": "the end of its source's turn",
+        "targetTurnStart": "the start of its bearer's turn",
+        "targetTurnEnd": "the end of its bearer's turn"
       },
       "EffectChoice": "Effect",
       "SpellSlot": "Spell slot",

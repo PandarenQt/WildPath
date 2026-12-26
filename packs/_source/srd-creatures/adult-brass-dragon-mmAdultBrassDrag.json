@@ -461,7 +461,7 @@
               "duration": {
                 "value": 1,
                 "units": "turns",
-                "expiry": "turnEnd"
+                "expiry": "targetTurnEnd"
               }
             }
           ],

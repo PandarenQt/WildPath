@@ -305,12 +305,12 @@ export function repeatSaveGroups(effects: Iterable<RepeatSaveEffect>, eventType:
   const timing = REPEAT_SAVE_EVENTS[eventType];
   const damaged = eventType === "damage.taken";
   const groups = new Map<string, {key: string; name: string; ability: string; dc: number; effectIds: string[]; against: string[];
-    tags: string[]; damage?: Data[]; successes?: number | undefined; failures?: number | undefined; failed?: Data[]; tally?: RepeatTally | undefined}>();
+    tags: string[]; damage?: Data[]; successes?: number | undefined; failures?: number | undefined; failed?: Data[]; persists?: boolean; tally?: RepeatTally | undefined}>();
   if ( !timing && !damaged ) return [];
   for ( const effect of effects ) {
     const flag = effect.flags?.wildpath?.conditionEffect;
     const repeat = flag?.metadata?.repeatSave as {timing?: string; onDamage?: boolean; ability?: string; dc?: number; tags?: string[];
-      damage?: Data[]; successes?: number; failures?: number; failed?: Data[]} | undefined;
+      damage?: Data[]; successes?: number; failures?: number; failed?: Data[]; persists?: boolean} | undefined;
     // A suppressed effect (sourceSuppressed: a spell inside an Antimagic Field) is not saved against while it is.
     if ( damaged && resolutionId && ((flag?.metadata?.resolutionIds ?? []) as unknown[]).includes(resolutionId) ) continue;
     if ( effect.disabled || !repeat || (damaged ? (repeat.onDamage !== true) : (repeat.timing !== timing)) || !repeat.ability
@@ -330,6 +330,7 @@ export function repeatSaveGroups(effects: Iterable<RepeatSaveEffect>, eventType:
     if ( Number.isInteger(repeat.successes) ) group.successes ??= repeat.successes;
     if ( Number.isInteger(repeat.failures) ) group.failures ??= repeat.failures;
     if ( Array.isArray(repeat.failed) && repeat.failed.length ) group.failed ??= repeat.failed;
+    if ( repeat.persists === true ) group.persists = true;
     group.tally ??= effect.flags?.wildpath?.repeatTally;
     // The conditions it ends, which the save is against (Antitoxin: Advantage on saves to end Poisoned).
     for ( const status of effect.statuses ?? [] ) if ( !group.against.includes(status) ) group.against.push(status);
@@ -768,7 +769,8 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       const saved = Boolean(state?.results?.saveResolution?.successes?.length);
       const lost = !saved && (state?.status === "completed") && Boolean(state.results?.saveResolution?.failures?.length);
       if ( !saved && !lost ) continue;
-      const {tally, ends} = tallyRepeatSave(group, saved);
+      // One its save never ends (`persists`: Bestow Curse's "at the start of each of its turns"): each failure gives its `failed`.
+      const {tally, ends} = group.persists ? {tally: null, ends: lost} : tallyRepeatSave(group, saved);
       const held = actor as {effects?: {get?(id: string): unknown}; deleteEmbeddedDocuments?(type: string, ids: string[]): Promise<unknown>;
         updateEmbeddedDocuments?(type: string, updates: Data[]): Promise<unknown>};
       const stored = (effectId: string) => JSON.stringify((held.effects?.get?.(effectId) as RepeatSaveEffect | undefined)?.flags?.wildpath?.conditionEffect ?? null);
@@ -782,7 +784,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
         if ( given ) states.push(given);
         // What its last failure gives did not land (refused, failed): the effects and their tally stay, so its next save
         // tries again rather than the creature going free.
-        if ( (given as {status?: string} | null)?.status !== "completed" ) continue;
+        if ( ((given as {status?: string} | null)?.status !== "completed") || group.persists ) continue;
         // One of its own effects given again in place (the same slug) is what the failure gives now: it stays, its tally
         // over, and its save too (a refresh merges its flags) unless a row it gives repeats one.
         const again = present.filter(effectId => ![before.get(effectId), "null"].includes(stored(effectId)));
@@ -791,7 +793,13 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
         if ( again.length ) await held.updateEmbeddedDocuments?.("ActiveEffect", again.map(_id => ({_id, "flags.wildpath.repeatTally": null,
           ...(repeats ? {} : {"flags.wildpath.conditionEffect.metadata.repeatSave": null})})));
       }
-      if ( ends ) {
+      if ( group.persists ) continue;
+      if ( ends && lost && !failed ) {
+        // Its last failure gives nothing new: its effects stay for the rest of their duration, saved against no more
+        // (2024 Contagion: "If the target fails three of the saves, the spell lasts for 7 days on it").
+        if ( present.length ) await held.updateEmbeddedDocuments?.("ActiveEffect", present.map(_id => ({_id, "flags.wildpath.repeatTally": null,
+          "flags.wildpath.conditionEffect.metadata.repeatSave": null})));
+      } else if ( ends ) {
         if ( present.length ) await held.deleteEmbeddedDocuments?.("ActiveEffect", present);
       } else if ( present.length && ((group.successes ?? 1) > 1 || (group.failures != null)) ) {
         await held.updateEmbeddedDocuments?.("ActiveEffect", present.map(_id => ({_id, "flags.wildpath.repeatTally": tally})));

@@ -494,3 +494,72 @@ test("a removal naming its instance (an Escape's hold) ends that one, and none o
   await commitConditionEffectMutationPlan(actor, escape);
   assert.deepEqual(actor.effects.map(effect => effect.id), ["net"], "the web's hold already gone: the Net's is not ended in its place");
 });
+
+// Where V14 ends an effect: at its start Combatant's boundary, once `round - start.round` reaches its rounds
+// (ActiveEffect#_prepareCombatBasedDuration, #isExpiryEvent); any expiry it does not know never ends one. A custom effect's
+// plan has its duration only in its definition, as EffectResolver makes it. Three creatures, in turn order caster, foe, late.
+async function endsAt({expiry, by, on, round=2, turn, custom=true}) {
+  const order = ["caster", "foe", "late"];
+  const combatants = order.map((id, index) => ({id: `c-${id}`, tokenId: `t-${id}`, actorId: `a-${id}`, initiative: 20 - index}));
+  const previous = globalThis.game;
+  globalThis.game = {time: {worldTime: 600}, combat: {id: "combat-1", started: true, round, turn, turns: combatants, combatants, combatant: combatants[turn]}};
+  try {
+    const actor = Object.assign(actorWithEffects(), {id: `a-${on}`});
+    const created = [];
+    const create = actor.createEmbeddedDocuments;
+    actor.createEmbeddedDocuments = async (name, documents) => { created.push(...structuredClone(documents)); return create(name, documents); };
+    const duration = {value: 1, units: "rounds", expiry};
+    assert.equal((await commitConditionEffectMutationPlan(actor, {type: "conditionEffect", conditionId: custom ? "marked" : "poisoned", levels: 1,
+      action: "create", definition: {name: "Marked", ...(custom ? {custom: true, duration} : {})}, duration: custom ? null : duration, source: {actorId: `a-${by}`, tokenId: `t-${by}`},
+      concentration: null, sourceRef: `token:${by}`, originRef: null, metadata: {}})).ok, true);
+    const {start, duration: stored} = created[0];
+    return [start.round + stored.value, start.combatant.slice(2), stored.expiry];
+  } finally {
+    globalThis.game = previous;
+  }
+}
+
+test("an effect until a creature's next turn ends on that creature's next turn, whoever's turn it was given on", async () => {
+  assert.deepEqual(await endsAt({expiry: "sourceTurnEnd", by: "caster", on: "foe", turn: 0}), [3, "caster", "turnEnd"], "on its caster's own turn: the next round's");
+  assert.deepEqual(await endsAt({expiry: "sourceTurnEnd", by: "late", on: "foe", turn: 0}), [2, "late", "turnEnd"], "a reaction before its turn this round");
+  assert.deepEqual(await endsAt({expiry: "sourceTurnStart", by: "caster", on: "foe", turn: 2}), [3, "caster", "turnStart"], "a reaction after its turn this round");
+  assert.deepEqual(await endsAt({expiry: "targetTurnEnd", by: "caster", on: "late", turn: 0}), [2, "late", "turnEnd"], "the target's own, still to come");
+  assert.deepEqual(await endsAt({expiry: "targetTurnEnd", by: "late", on: "caster", turn: 2}), [3, "caster", "turnEnd"], "the target's own, next round");
+  assert.deepEqual(await endsAt({expiry: "targetTurnEnd", by: "caster", on: "late", turn: 0, custom: false}), [2, "late", "turnEnd"], "a condition too");
+});
+
+test("an effect for this turn, given by a reaction on another's turn, ends with that turn", async () => {
+  const previous = globalThis.game;
+  const combatants = ["mover", "guard"].map(id => ({id: `c-${id}`, tokenId: `t-${id}`, actorId: `a-${id}`}));
+  globalThis.game = {time: {worldTime: 0}, combat: {id: "combat-1", started: true, round: 1, turn: 0, turns: combatants, combatants, combatant: combatants[0]}};
+  try {
+    const actor = Object.assign(actorWithEffects(), {id: "a-guard"});
+    const created = [];
+    const create = actor.createEmbeddedDocuments;
+    actor.createEmbeddedDocuments = async (name, documents) => { created.push(...structuredClone(documents)); return create(name, documents); };
+    const duration = {value: 0, units: "turns", expiry: "turnEnd"};
+    await commitConditionEffectMutationPlan(actor, {type: "conditionEffect", conditionId: "withdrawn", levels: 1, action: "create",
+      definition: {name: "Withdrawn", custom: true, duration}, duration: null, source: {actorId: "a-guard", tokenId: "t-guard"}, metadata: {}});
+    assert.equal(created[0].start.combatant, "c-mover");
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
+test("a timed effect applied again lasts from then, not from when it was first given", async () => {
+  const actor = actorWithEffects([{id: "blessed", type: "effect", name: "Blessed", start: {time: 100, combat: null},
+    flags: {wildpath: {conditionEffect: {conditionId: "blessed", definition: {custom: true, name: "Blessed", ruleElements: []}}}}}]);
+  const updates = [];
+  const update = actor.effects[0].update;
+  actor.effects[0].update = async data => { updates.push(structuredClone(data)); return update(data); };
+  const previous = globalThis.game;
+  globalThis.game = {time: {worldTime: 5000}};
+  try {
+    const duration = {value: 60, units: "seconds"};
+    assert.equal((await commitConditionEffectMutationPlan(actor, {type: "conditionEffect", conditionId: "blessed", existingEffectId: "blessed", levels: 1,
+      action: "update", definition: {custom: true, name: "Blessed", ruleElements: [], duration}, duration: null, metadata: {}})).ok, true);
+    assert.deepEqual([updates.length, updates[0].start.time, updates[0].start.combat], [1, 5000, null]);
+  } finally {
+    globalThis.game = previous;
+  }
+});

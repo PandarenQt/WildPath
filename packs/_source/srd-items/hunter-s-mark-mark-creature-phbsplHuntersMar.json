@@ -169,7 +169,28 @@
             "spell-slot.8": 8,
             "spell-slot.9": 9
           },
-          "effects": []
+          "effects": [
+            {
+              "type": "set-duration",
+              "levelChoiceId": "spell-slot",
+              "rows": [
+                {
+                  "level": 3,
+                  "duration": {
+                    "value": 8,
+                    "units": "hours"
+                  }
+                },
+                {
+                  "level": 5,
+                  "duration": {
+                    "value": 24,
+                    "units": "hours"
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
       "metadata": {

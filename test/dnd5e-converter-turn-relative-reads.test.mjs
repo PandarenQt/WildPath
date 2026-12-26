@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, textBoundExpiry} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, slotDurations, textBoundExpiry} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Gap-analysis G2 read-turnrel: short effects worded to the start or end of its own, or its source's, next turn.
@@ -32,12 +32,12 @@ test("a one-turn duration named as its source's turn ends at its source's turn",
       {name: "a named creature's start", text: "The target is Poisoned until the start of the river troll's next turn.", expected: "sourceTurnStart"},
       {name: "the user's end", text: "It is Stunned until the end of your next turn.", expected: "sourceTurnEnd"},
       {name: "a name with no possessive", text: "Its Speed drops until the end of the swamp lurker next turn.", expected: "sourceTurnEnd"},
-      {name: "its own end", text: "It is Blinded until the end of its next turn.", expected: "turnEnd"},
-      {name: "the target's own start", text: "It is Charmed until the start of the target's next turn.", expected: "turnStart"},
-      {name: "an affected creature's own end", text: "It is Deafened until the end of the affected creature's next turn.", expected: "turnEnd"},
-      {name: "each target's own end", text: "Each is Slowed until the end of each target's next turn.", expected: "turnEnd"},
+      {name: "its own end", text: "It is Blinded until the end of its next turn.", expected: "targetTurnEnd"},
+      {name: "the target's own start", text: "It is Charmed until the start of the target's next turn.", expected: "targetTurnStart"},
+      {name: "an affected creature's own end", text: "It is Deafened until the end of the affected creature's next turn.", expected: "targetTurnEnd"},
+      {name: "each target's own end", text: "Each is Slowed until the end of each target's next turn.", expected: "targetTurnEnd"},
       {name: "this turn, then a next turn", text: "It is Restrained until the end of this turn and Prone until the start of its next turn.",
-        expected: "turnStart"}
+        expected: "targetTurnStart"}
     ],
     misses: [
       {name: "no next turn", text: "The target is Poisoned for 1 minute."},
@@ -103,7 +103,7 @@ test("a failed save's damage before the next attack's Disadvantage is its Action
   };
   assertReads(next, {
     reads: [{name: "damage first", text: "the target takes 1d6 Psychic damage and has Disadvantage on the next attack roll it makes before the end"
-      + " of its next turn.", expected: [["next-attack"], "turnEnd", "attacks"]}],
+      + " of its next turn.", expected: [["next-attack"], "targetTurnEnd", "attacks"]}],
     misses: [{name: "damage after", text: "the target has Disadvantage on the next attack roll it makes before the end of its next turn and takes"
       + " 1d6 Psychic damage."}]
   });
@@ -129,15 +129,41 @@ test("a use whose target gains an AC bonus until a next turn is that Modifier on
         + " feet of it. The target gains a +2 bonus to AC until the end of the guardian's next turn.",
       expected: ["single", "seenBySource", 60, ac(2), "sourceTurnEnd", false]},
       {name: "its own start", text: "The target gains a +3 bonus to Armor Class until the start of its next turn.",
-        expected: ["single", null, 60, ac(3), "turnStart", false]},
+        expected: ["single", null, 60, ac(3), "targetTurnStart", false]},
       {name: "another sentence by hand", text: "The target gains a +1 bonus to AC until the end of your next turn. It also glows brightly.",
         expected: ["single", null, 60, ac(1), "sourceTurnEnd", true]},
       {name: "a rule naming a distance by hand", text: "The target gains a +2 bonus to AC until the end of its next turn. Each enemy within 10"
-        + " feet of the target has Disadvantage on attack rolls.", expected: ["single", null, 60, ac(2), "turnEnd", true]}
+        + " feet of the target has Disadvantage on attack rolls.", expected: ["single", null, 60, ac(2), "targetTurnEnd", true]}
     ],
     misses: [
       {name: "while it stays near", text: "The target gains a +2 bonus to AC while it stays within 30 feet of the guardian."},
       {name: "AC and more", text: "The target gains a +2 bonus to AC and saving throws until the end of the guardian's next turn."}
     ]
   });
+});
+
+test("a higher slot's longer duration is read from its text, each row from its level up", () => {
+  const upcast = words => `A charm. Using a Higher-Level Spell Slot. ${words}`;
+  const lasts = (level, value, units, more={}) => ({level, duration: {value, units}, ...more});
+  assertReads(text => slotDurations(text, 1, {value: 1, units: "hours"}), {none: [],
+    reads: [
+      {name: "a list", text: upcast("Your Concentration can last longer with a spell slot of level 2 (up to 4 hours), 3–4 (up to 8 hours), or 5+ (24 hours)."),
+        expected: [lasts(2, 4, "hours"), lasts(3, 8, "hours"), lasts(5, 24, "hours")]},
+      {name: "one level", text: upcast("Your Concentration can last longer with a level 9 spell slot (up to 8 hours)."), expected: [lasts(9, 8, "hours")]},
+      {name: "days", text: upcast("The duration is longer with a spell slot of level 7 (10 days), 8 (30 days), or 9 (366 days)."),
+        expected: [lasts(7, 10, "days"), lasts(8, 30, "days"), lasts(9, 366, "days")]},
+      {name: "freed of Concentration", text: upcast("If you cast this spell using a level 4 spell slot, you can maintain Concentration on it for up to 10 minutes."
+        + " If you use a level 5+ spell slot, the spell doesn't require Concentration, and the duration becomes 8 hours (level 5–6 slot) or 24 hours"
+        + " (level 7–8 slot). If you use a level 9 spell slot, the spell lasts until dispelled."),
+      expected: [lasts(4, 10, "minutes"), lasts(5, 8, "hours", {concentration: false}), lasts(7, 24, "hours", {concentration: false}),
+        {level: 9, endless: true, concentration: false}]},
+      {name: "until dispelled", text: upcast("The spell lasts until dispelled, without requiring Concentration, if cast with a level 4+ spell slot."),
+        expected: [{level: 4, endless: true, concentration: false}]},
+      {name: "each level above", text: upcast("The duration increases by 1 hour for each spell slot level above 7."),
+        expected: [lasts(8, 120, "minutes"), lasts(9, 180, "minutes")]}
+    ],
+    misses: [
+      {name: "more dice", text: upcast("The damage increases by 1d8 for each spell slot level above 1.")},
+      {name: "a list outside its higher slots", text: "Its duration is longer with a spell slot of level 7 (10 days)."}
+    ]});
 });

@@ -11,8 +11,8 @@ interface MasteryActor {id?: string | null; system?: {training?: {masteries?: st
 /** The masteries that follow the attack as their own Actions. */
 export const FOLLOW_UP_MASTERIES = Object.freeze(["topple", "graze"]);
 
-const UNTIL_NEXT_TURN = {value: 1, units: "rounds", expiry: "turnStart"};
-const UNTIL_NEXT_TURN_END = {value: 1, units: "rounds", expiry: "turnEnd"};
+const UNTIL_NEXT_TURN = {value: 1, units: "rounds", expiry: "sourceTurnStart"};
+const UNTIL_NEXT_TURN_END = {value: 1, units: "rounds", expiry: "sourceTurnEnd"};
 const rule = (id: string, type: string, data: Data, predicate: Data | null = null) =>
   ({schemaVersion: 1, id, type, data, ...(predicate ? {predicate} : {})});
 
