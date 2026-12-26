@@ -6,6 +6,18 @@ These are for the GM. Most sit among the Token controls on the left of the canva
 
 Paint a Region and give it the **Modify Movement Cost** behavior: a difficulty of 2 is Difficult Terrain, where each foot of movement costs 2. Spells that make Difficult Terrain (Web, Spike Growth, Grease) do the same with their area. Freedom of Movement and the like ignore it.
 
+## Landing page
+
+A Scene the players see between fights: its art, the party, and buttons to what they need.
+
+1. Make a Scene with the background you want. In its configuration, on the **Basics** tab, tick **Landing page**. This also turns token vision off, so players without a Token see the art.
+2. Activate the Scene. Drag Scenes, journals, journal pages, actors, items, tables or macros from the sidebar onto the dark strip: each becomes a button. Drop one again to move it last; the cross removes it.
+3. Link several landing pages to each other to make sub-pages. For a clickable map, untick **Show the party** and use Foundry's own map pins.
+
+- The party is every player character, in the order of your Actors sidebar. Clicking one opens its sheet for those who may see it. Hit Points show only to the owner and to you.
+- Players get buttons only for what they have permission to open. A dashed button is one that some players don't see.
+- The page steps aside while a Token is selected or a combat runs.
+
 ## Party Rest
 
 Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest** (8 hours). Each character rests by its own rules: a Long Rest at 0 Hit Points gives no benefit, and a contagion may hold its Exhaustion. The world's time then moves on by those hours, so lit torches and other timed effects run out. Players spend their Hit Dice from their own sheets. If a rest is interrupted, decide whether to rest again.

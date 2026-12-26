@@ -126,6 +126,9 @@
   the first usable plain weapon attack in range (`helpers/click-attack.mts` chooses, `applications/click-attack.mts` is the
   Token class, the hover card and the client setting `clickToAttack`), through `Item#use`. A single-target Action clicked on
   the bar with nothing targeted is aimed by the next click (`pickFoundryTarget`).
+- Landing page (2026-12-26, owner's request): a Scene with `flags.wildpath.landing` (`enabled`, `title`, `party`, `links`: UUIDs;
+  all optional) shows one HTML element over its canvas (`helpers/landing-page.mts` is the view, `applications/landing-page.mts`
+  the element, the drop target and the Scene sheet's fields). It places nothing on the canvas and stores no copy of a character.
 - Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
   merge and release are the owner's to start.
 

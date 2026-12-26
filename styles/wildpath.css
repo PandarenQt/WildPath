@@ -5,7 +5,7 @@
  */
 /* The HUD's own signals, on the root: Foundry's waypoint label, no WildPath surface, reads them too. */
 :root { --wp-hud-danger: #ff6666; --wp-hud-warning: #ffb347; }
-.wildpath, .application.wildpath, #wildpath-action-bar, #wildpath-combat-carousel, #wildpath-click-attack,
+.wildpath, .application.wildpath, #wildpath-action-bar, #wildpath-combat-carousel, #wildpath-click-attack, #wildpath-landing,
 .chat-message :is(.wildpath-inspiration-reroll, .wildpath-portent, .wildpath-test-offer, .wildpath-gm-prompt) {
   --wp-bg: #f3ead7;
   --wp-surface: #faf5e9;
@@ -629,7 +629,7 @@
   position: absolute; right: -2px; bottom: -2px; min-width: 0.9rem; padding: 0 2px; border-radius: 0.5rem;
   background: var(--wp-text); color: var(--wp-hud-text); font-size: 0.65rem; text-align: center;
 }
-#wildpath-action-bar button:focus-visible, #wildpath-combat-carousel button:focus-visible {
+#wildpath-action-bar button:focus-visible, #wildpath-combat-carousel button:focus-visible, #wildpath-landing button:focus-visible {
   outline: 2px solid var(--wp-hud-accent); outline-offset: 1px;
 }
 #wildpath-action-bar .bar-resources { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -741,6 +741,42 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 #wildpath-combat-carousel .turn-conditions { display: flex; flex-wrap: wrap; gap: 1px; }
 #wildpath-combat-carousel .carousel-round { white-space: nowrap; font-weight: bold; }
 #wildpath-combat-carousel .carousel-next { white-space: nowrap; width: auto; }
+
+/* The landing page: the party standing on a ledge that holds the title and the GM's links, over the Scene's own art. */
+#wildpath-landing { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 70; width: min(60vw, 1100px); pointer-events: none;
+  color: var(--wp-hud-text); font-size: 0.85rem; }
+/* A player's own character keeps the action bar open; here nothing acts. */
+body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
+#wildpath-landing :is(ul, h1) { margin: 0; padding: 0; border: none; list-style: none; }
+#wildpath-landing .landing-party { display: flex; justify-content: safe center; gap: 4px; height: clamp(180px, 42vh, 420px); overflow-x: auto;
+  scrollbar-color: var(--wp-hud-muted) transparent; }
+/* The one under the pointer or focus widens, so its portrait and lines show whole. */
+#wildpath-landing .landing-party > li { flex: 1 1 0; min-width: 72px; max-width: 240px; pointer-events: auto; transition: flex-grow 240ms cubic-bezier(0.16, 1, 0.3, 1), min-width 240ms cubic-bezier(0.16, 1, 0.3, 1); }
+#wildpath-landing .landing-party > li:is(:hover, :focus-within) { flex-grow: 2.4; min-width: 180px; }
+#wildpath-landing .landing-member { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 2px; width: 100%; height: 100%;
+  position: relative; padding: 0; overflow: hidden; text-align: left; font: inherit; color: inherit; background: var(--wp-hud-bg);
+  border: 1px solid transparent; border-radius: 6px 6px 0 0; opacity: 1; }
+#wildpath-landing .landing-member:not(:disabled):is(:hover, :focus-visible) { border-color: var(--wp-hud-accent); }
+#wildpath-landing .member-portrait { flex: 1 1 0; min-height: 0; width: 100%; object-fit: cover; object-position: top; border: none; }
+/* One height, whoever's Hit Points show, so the names stand on one line. */
+#wildpath-landing .member-caption { display: flex; flex-direction: column; gap: 2px; min-height: 5.4rem; padding: 6px 8px 8px; }
+#wildpath-landing .member-caption > span { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.35; }
+#wildpath-landing .member-name { font-size: 1rem; font-weight: 700; }
+#wildpath-landing :is(.member-classes, .member-health) { color: var(--wp-hud-muted); font-variant-numeric: tabular-nums; }
+#wildpath-landing .member-health-bar { height: 4px; border-radius: 2px; background: var(--wp-hud-health-track); }
+#wildpath-landing .member-health-bar > span { display: block; height: 100%; background: var(--wp-hud-health); }
+#wildpath-landing .member-conditions { position: absolute; top: 6px; left: 6px; display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 4px; background: var(--wp-hud-bg); }
+#wildpath-landing .member-conditions img { border: none; }
+#wildpath-landing .landing-ledge { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 12px 16px;
+  border-radius: 6px; background: var(--wp-hud-bg); pointer-events: auto; }
+#wildpath-landing h1 { font-family: var(--font-body, sans-serif); font-size: 1.9rem; font-weight: 700; line-height: 1.15; color: inherit; text-wrap: balance; overflow-wrap: anywhere; }
+#wildpath-landing .landing-links { display: flex; flex-wrap: wrap; gap: 6px; }
+#wildpath-landing .landing-links > li { display: flex; }
+#wildpath-landing .landing-links button { width: auto; min-height: 32px; }
+#wildpath-landing .landing-link.closed { border-style: dashed; }
+#wildpath-landing :is(.landing-empty, .landing-missing) { padding: 5px 10px; border: 1px dashed var(--wp-hud-muted); border-radius: 6px; color: var(--wp-hud-muted); }
+@media (pointer: coarse) { #wildpath-landing .landing-links button { min-height: 44px; min-width: 44px; } }
+@media (prefers-reduced-motion: reduce) { #wildpath-landing .landing-party > li { transition: none; } }
 
 /* Rules Inspector: what a running resolution waits on, and the GM's Answer button. */
 .wildpath-inspector .inspector-waiting { display: flex; align-items: center; gap: 8px; margin: 4px 0; padding: 4px 6px;

@@ -846,6 +846,21 @@
       "Chance": "{chance} to hit",
       "Versus": "{modifier} vs AC {defense}{mode}"
     },
+    "LANDING": {
+      "Label": "Landing page",
+      "Hint": "Players see this Scene as a landing page: its title, the party, and buttons to the documents you drop on it. It steps aside while a Token is selected or a combat runs. Turning this on turns token vision off, so players without a Token see the art.",
+      "TitleLabel": "Landing page title",
+      "TitleHint": "Empty: the Scene's navigation name, or its name.",
+      "Party": "Show the party",
+      "PartyHint": "Every player character, in the order of the Actors sidebar.",
+      "PartyLabel": "Party",
+      "Health": "{value} / {max} HP",
+      "Empty": "Drop a Scene, journal, actor, item, table or macro here to add a button.",
+      "CannotLink": "That can't be a landing page button.",
+      "Closed": "Some players can't open this, so they don't see the button.",
+      "Missing": "Deleted document",
+      "Remove": "Remove button"
+    },
     "AIM": {
       "Choose": "Click the target. Press Esc to cancel.",
       "NoCreature": "Click a creature."

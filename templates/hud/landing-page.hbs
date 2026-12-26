@@ -1,0 +1,51 @@
+<div class="landing-body">
+  {{#if party.length}}
+    <ul class="landing-party" aria-label="{{localize "WILDPATH.LANDING.PartyLabel"}}">
+      {{#each party as |member|}}
+        <li>
+          <button type="button" class="landing-member" data-action="sheet" data-uuid="{{member.uuid}}" {{#unless member.opens}}disabled{{/unless}}>
+            {{#if member.img}}<img class="member-portrait" src="{{member.img}}" alt="">{{/if}}
+            <span class="member-caption">
+              <span class="member-name">{{member.name}}</span>
+              {{#if member.classes}}<span class="member-classes">{{member.classes}}</span>{{/if}}
+              {{#if member.health}}
+                <span class="member-health">{{localize "WILDPATH.LANDING.Health" value=member.health.value max=member.health.max}}</span>
+                <span class="member-health-bar"><span style="width: {{member.health.percent}}%"></span></span>
+              {{/if}}
+            </span>
+            {{#if member.conditions.length}}
+              <span class="member-conditions">
+                {{#each member.conditions as |condition|}}
+                  <img src="{{condition.img}}" alt="{{localize condition.name}}" width="18" height="18" data-tooltip="{{localize condition.name}}">
+                {{/each}}
+              </span>
+            {{/if}}
+          </button>
+        </li>
+      {{/each}}
+    </ul>
+  {{/if}}
+  <div class="landing-ledge">
+    <h1>{{title}}</h1>
+    <ul class="landing-links">
+      {{#each links as |link|}}
+        <li data-uuid="{{link.uuid}}">
+          {{#if link.missing}}
+            <span class="landing-missing">{{localize "WILDPATH.LANDING.Missing"}}</span>
+          {{else}}
+            <button type="button" class="landing-link {{#if link.closed}}closed{{/if}}" data-action="open"
+                    {{#if link.closed}}data-tooltip="{{localize "WILDPATH.LANDING.Closed"}}"{{/if}}>
+              <i class="{{link.icon}}" inert></i> {{link.name}}
+            </button>
+          {{/if}}
+          {{#if @root.isGM}}
+            <button type="button" class="landing-remove" data-action="remove" data-tooltip="{{localize "WILDPATH.LANDING.Remove"}}"
+                    aria-label="{{localize "WILDPATH.LANDING.Remove"}}"><i class="fa-solid fa-xmark" inert></i></button>
+          {{/if}}
+        </li>
+      {{else}}
+        {{#if isGM}}<li class="landing-empty">{{localize "WILDPATH.LANDING.Empty"}}</li>{{/if}}
+      {{/each}}
+    </ul>
+  </div>
+</div>
