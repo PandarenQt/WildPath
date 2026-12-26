@@ -229,3 +229,21 @@ Notes: a real mouse click on the board landed on an overlay section, so canvas c
 to the board instead. Several setup resets were made by hand on the GM client: Actions spent outside combat, a level 7
 slot for Forcecage and a level 5 slot for Antilife Shell. The test Tokens BanditDM and BanditAS were made for this run
 and then deleted.
+
+### Rerun after the donor merge
+
+2026-12-26, code SHA cd8e11abc (branch port/live-proof-donor), agent-automated two-browser run (GM and Player1, Foundry
+14.369, a fresh copy of `pathing-wild`, scene "qa1"), dice fixed through `CONFIG.Dice.randomUniform`. **18/18 PASS**, and
+neither client logged a console error. What differs from the first run, or adds to it:
+
+- 2: Escape failed on a 2 and succeeded on a 19 (the Net Token went); the Net ignored a Club and fell to a Longsword.
+- 4: the notice that the spell ended now shows on both clients.
+- 6: the wand must be equipped. On a d20 of 1 the wand and its Action both go. Items created by script without the
+  drop's `grants` link lose only the Action.
+- 8: 5 damage was reduced to 0, Redirect asked which creature, and Focus went from 5 to 4.
+- 10: ended by incapacitating the caster. The caster itself carries no "Concentrating" effect to delete.
+- 11: both read rows (1-4 and 5-6) applied. The aura cost 10 feet a square and moved with the Mouther.
+- 16: the Player rotated and moved the fresh defender. Rend took its Action and the Artificer's Bonus Action, and a second
+  Rend was refused.
+- 17: Lucky's offer needed no hand edit this time.
+- Not repeated: the Hit Dice order in 9, and what the Net does to cover and steps in 2.

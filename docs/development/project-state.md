@@ -112,6 +112,13 @@
   Forceful Hand (modifier +4) pushed 25 ft, and 5 ft when a creature stood in the way. Node: 3,851 tests, 3,849 passed,
   2 skipped. Not tried live: pool-paid cast options, Projected Ward, Battle Master maneuvers and Favored Foe (premium
   books, not reconverted).
+- Second live pass (2026-12-26, same code, GM and Player1): vehicles **8/8** (coming aboard by drop, the bar following role
+  and leaving, a crew Action paid by the crew member, refusals, riding along, Damage Threshold, immunities, destroyed at
+  0), shared Bastions **8/8** (found, join, own squares only, a window left open, limits, the turn, covered losses and shutdown,
+  leaving) and Wave E **18/18** (`wave-e-live-qa.md`). The creature-space cases of 2026-12-24 were not repeated.
+- Fault found, not fixed: "Refresh items from compendiums" never empties its list. It listed 84 Items, wrote them, and listed
+  the same 84. `same` in `module/helpers/pack-refresh.mjs` compares JSON text, so 82 differ only in the order of their
+  `definition` keys, one in a rule's key order, and one in its description's `<br>` against `<br />`.
 - Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
   merge and release are the owner's to start.
 
