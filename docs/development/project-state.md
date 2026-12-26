@@ -106,6 +106,12 @@
 - Tests (2026-12-25, last run, at `09dc1d52`): 3,828 tests, 3,826 passed, 2 skipped, 0 failed; `npm run typecheck` clean.
   If `mts-sync` fails after a merge or checkout, run `npm run build` (line endings only). Totals noted
   on 2026-12-24 and in that day's commits may be higher: that split of the suite could run 262 tests twice.
+- Live after the five lane commits (2026-12-26, at `cd8e11abc`, Foundry 14.369, a copy of `pathing-wild`): every document
+  of the system's and the five installed book modules' packs loads (7,906, none invalid); full Quench run **113/113**
+  (one GM). As Player1 with fixed dice: Sorcerous Burst at level 5 with Charisma +4 dealt 2d8 plus four extra dice (48);
+  Forceful Hand (modifier +4) pushed 25 ft, and 5 ft when a creature stood in the way. Node: 3,851 tests, 3,849 passed,
+  2 skipped. Not tried live: pool-paid cast options, Projected Ward, Battle Master maneuvers and Favored Foe (premium
+  books, not reconverted).
 - Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
   merge and release are the owner's to start.
 
