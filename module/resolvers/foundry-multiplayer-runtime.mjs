@@ -860,7 +860,9 @@ export function buildFoundryActionUseIntent({actor=null, action=null, game=globa
   };
   // A linked Actor's Token on this client's canvas, the Scene its user acts on: the authority may view another.
   const onCanvas = actor.token ? [] : activeFoundryTokensForActor(actor, {linked: true});
-  const sourceToken = actor.token ?? ((onCanvas.length === 1) ? onCanvas[0] : null);
+  // Of several, the one its user selected; none is guessed.
+  const candidates = (onCanvas.length > 1) ? onCanvas.filter(token => token.object?.controlled) : onCanvas;
+  const sourceToken = actor.token ?? ((candidates.length === 1) ? candidates[0] : null);
   return {
     ok: true,
     intent: {

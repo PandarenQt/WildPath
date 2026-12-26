@@ -2037,6 +2037,7 @@
       "NotWilling": "That creature isn't willing.",
       "OutOfRange": "That target is out of range.",
       "ChoiceMissing": "A choice this Action needs is missing.",
+      "SeveralTokens": "This creature has several tokens on the scene. Select the one that acts.",
       "MovementGeneric": "That move can't be made. The GM can see why.",
       "NoMovement": "Not enough movement left for that.",
       "MovementMode": "This creature can't move that way.",

@@ -16,6 +16,7 @@ const ACTION_PATTERNS = Object.freeze([
   [/too many target choices/i, "WILDPATH.REFUSAL.TooManyTargets"],
   [/target is not willing/i, "WILDPATH.REFUSAL.NotWilling"],
   [/out of range|beyond (?:its )?range/i, "WILDPATH.REFUSAL.OutOfRange"],
+  [/more than one canvas Token/i, "WILDPATH.REFUSAL.SeveralTokens"],
   [/^Dependency .* was not satisfied|is required\.?$/i, "WILDPATH.REFUSAL.ChoiceMissing"]
 ]);
 

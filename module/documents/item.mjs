@@ -258,7 +258,6 @@ export default class WildPathItem extends Item {
     // Moving its lasting area (Moonbeam's Magic action): the new spot is placed with the area's own shape and size.
     const moving = definition.ok ? definition.definition?.moveArea : null;
     if ( moving ) {
-      const sourceToken = this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null;
       const own = sourceToken?.parent ? areasLeftBy(sourceToken.parent, {of: moving.of, actorRef: this.actor.uuid}) : [];
       if ( !own.length || !globalThis.canvas?.ready ) {
         globalThis.ui?.notifications?.warn?.(globalThis.game.i18n.localize("WILDPATH.AREA.NothingToMove"));
@@ -277,7 +276,6 @@ export default class WildPathItem extends Item {
     }
     // An area is placed on the canvas first; the authority derives its fields and targets from these clicks.
     if ( definition.ok && (definition.definition?.targeting?.type === "area") ) {
-      const sourceToken = this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null;
       if ( !sourceToken || !globalThis.canvas?.ready ) {
         globalThis.ui?.notifications?.warn?.(globalThis.game.i18n.localize("WILDPATH.AREA.NoToken"));
         return false;
@@ -299,7 +297,6 @@ export default class WildPathItem extends Item {
     }
     // Dispel Magic with no creature targeted ends a lasting spell area or a spell on an object instead, chosen in range.
     if ( definition.ok && definition.definition?.ends?.areas && !(globalThis.game?.user?.targets?.size) ) {
-      const sourceToken = this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null;
       const range = definition.definition.range;
       const chosen = await chooseDispelTarget(sourceToken, Number(range?.normal?.value ?? range?.distance?.value) || 0, this.name);
       if ( !chosen ) return false;
@@ -309,7 +306,6 @@ export default class WildPathItem extends Item {
     // A teleport lands where its creature's player clicks (Misty Step).
     const teleport = definition.ok ? definition.definition?.teleport : null;
     if ( teleport ) {
-      const sourceToken = this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null;
       if ( !sourceToken || !globalThis.canvas?.ready || (sourceToken.parent !== globalThis.canvas.scene) ) {
         globalThis.ui?.notifications?.warn?.(globalThis.game.i18n.localize("WILDPATH.TELEPORT.NoToken"));
         return false;
@@ -322,7 +318,6 @@ export default class WildPathItem extends Item {
     // An aimed push lands its one targeted creature where its user clicks (Telekinesis), or its user on a self-targeted one.
     const aimed = definition.ok ? definition.definition?.push : null;
     if ( aimed?.choose ) {
-      const sourceToken = this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null;
       const targets = [...(globalThis.game?.user?.targets ?? [])].map(target => target.document ?? target);
       const targetToken = (definition.definition.targeting?.type === "self") ? sourceToken : ((targets.length === 1) ? targets[0] : null);
       if ( !sourceToken || !targetToken || !globalThis.canvas?.ready || (targetToken.parent !== globalThis.canvas.scene) ) {
@@ -337,7 +332,7 @@ export default class WildPathItem extends Item {
     // A summon's creatures appear where the caster clicks; without a Token on the canvas the authority places them.
     // One risen from the killed (`fromKilled`) appears where each corpse lies: nothing to click.
     const summon = (definition.ok && !definition.definition?.summon?.fromKilled) ? definition.definition?.summon : null;
-    const summoner = summon ? (this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null) : null;
+    const summoner = summon ? sourceToken : null;
     if ( summoner && globalThis.canvas?.ready && (summoner.parent === globalThis.canvas.scene) ) {
       const placed = await placeFoundrySummons({definition: definition.definition, sourceToken: summoner,
         count: Math.max(1, Math.min(Number(summon.count) || 1, 20))});
@@ -354,7 +349,7 @@ export default class WildPathItem extends Item {
       // A skill its test finds with (Search's Perception) also finds the hidden whose DC it meets: the GM searches from
       // the card this Action's check rolled, spoken by its Token.
       const search = (test.finds ?? []).includes(skill);
-      const token = search ? (this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null) : null;
+      const token = search ? sourceToken : null;
       const result = await this.actor.rollTest?.({skill, ...(token ? {search: true, token} : {})});
       if ( result?.messageId && token ) await searchHidden(result.messageId);
     }

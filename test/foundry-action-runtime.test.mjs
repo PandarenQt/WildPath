@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readdirSync, readFileSync} from "node:fs";
 import {fileURLToPath} from "node:url";
+import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {ECONOMY_CAPABILITIES} from "../module/helpers/action-economy.mjs";
 import {CREATURE_SIZES} from "../module/helpers/grid-footprints.mjs";
 import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS, validateResolutionStateSerializable} from "../module/helpers/resolution-state.mjs";
@@ -354,6 +355,16 @@ test("a linked Actor's Action names its Token on its user's canvas, so the autho
   assert.equal(resolved.options.context.spatial?.sourceFootprint?.fields.length, 1, "measured from the hero's own Token");
   // Several of its Tokens on the user's canvas: none is guessed, and the authority asks for one as before.
   sourceActor.tokens = [sourceToken, fakeTokenDocument({id: "hero-2", actor: sourceActor, scene, offset: {i: 3, j: 0}})];
+  const ambiguous = buildFoundryActionUseIntent({actor: sourceActor, action, game: {}});
+  assert.equal(ambiguous.intent.source.tokenId, null);
+  const refused = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: ambiguous.intent,
+    game: fakeGame({actors: [sourceActor, targetActor], scenes: [scene]}), persistencePort: createTestDocumentPersistenceAdapter()});
+  assert.equal(refused.ok, false);
+  assert.equal(refusalMessage(refused, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.SeveralTokens");
+  // The one its user selected acts; two selected are as ambiguous as none.
+  sourceActor.tokens[1].object = {controlled: true};
+  assert.equal(buildFoundryActionUseIntent({actor: sourceActor, action, game: {}}).intent.source.tokenId, "hero-2");
+  sourceActor.tokens[0].object = {controlled: true};
   assert.equal(buildFoundryActionUseIntent({actor: sourceActor, action, game: {}}).intent.source.tokenId, null);
   // An unlinked Token of the same base Actor is a separate creature, never its source.
   sourceActor.tokens = [Object.assign(fakeTokenDocument({id: "copy", actor: sourceActor, scene, offset: {i: 3, j: 0}}), {actorLink: false})];
