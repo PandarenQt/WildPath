@@ -132,10 +132,13 @@
   - Two older notes were not found in any source here: ability-score curses ending after 1 round, and an extra action cost
     on reaction spells.
   - Live (14.369, one GM, `wildpath-live-qa`): Javelin both ways, Chill Touch, Contagion up to its third failure, Bestow
-    Curse's lost turns. Not live: Contagion's three successes, Hex at a higher slot, `targetTurn...`, Quench.
+    Curse's lost turns; on 2026-12-27 also Contagion's three successes, Hex at level 3 and `targetTurnEnd` (Daze).
   - By hand: Contagion's save when something would end Poisoned, Bestow Curse's extra damage from the caster's spells.
   - Tests: 3,874, 3,872 passed, 2 skipped, 0 failed; typecheck clean.
-- Next: release 0.10.0 (`questions-for-owner.md`, Q17), the owner's to start.
+- Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
+  tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
+  (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.
+- Next: the display upgrades and targeting follow-ups (reaction buttons first), as 0.11.0.
 
 ## State as of 2026-10-31 (history)
 

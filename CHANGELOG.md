@@ -1,0 +1,49 @@
+# Changelog
+
+## 0.10.0 (2026-12-27)
+
+The first release you can install from a link. It needs Foundry Virtual Tabletop 14.
+
+### If you already have a WildPath world
+
+1. Back up the world.
+2. After updating, run **Refresh items from compendiums**: Items already on characters keep their old rules until you do.
+3. Delete by hand any effect that should have ended "at the end of your next turn" and did not. New ones end by themselves.
+
+### Combat
+
+- An Action resolves itself: targets, attack or save, damage, conditions, cost and one chat card with every outcome.
+- Click an enemy on your turn to attack it. Hover it first to see the attack and whether it is in range.
+- Reactions are offered when they can be used, each set to Ask, Always or Never. Opportunity Attacks are built in.
+- Cones, lines, spheres and lasting areas are placed on the grid and show whom they reach before you confirm.
+- Digital dice, or physical dice whose results you type in.
+- Optional: players see their odds, high ground, Shove as a Bonus Action.
+
+### Characters
+
+- A level-up dialog for features, skills, Weapon Mastery, feats, subclasses and species.
+- Short and Long Rests, Hit Dice, Heroic Inspiration, experience or milestones.
+- Languages shown in their own script to those who don't know them.
+- Carrying capacity, coins, light, ammunition, poisons, Spell Scrolls and unidentified items.
+
+### Content
+
+- The SRD 5.2: spells, equipment, features, classes, species, backgrounds, creatures and magic item tables. What is still done by hand is listed in `docs/content/srd-conversion.md`.
+- Tools to convert dnd5e book modules you own, for your own table.
+- A builder for homebrew Actions, item rules and Triggers, with a Test tab.
+
+### For the GM
+
+- Vehicles, Bastions with maps and sharing, companions, summons and transformations.
+- Party rests, journeys, chases, crafting, traps, contagions, encounter difficulty and experience awards.
+- A landing page Scene with the party and buttons to your documents.
+- The Rules Inspector shows how each Action resolved.
+- The 2014 versions of the conditions, surprise and Long Rests, by a setting.
+
+### Fixed since the last development version
+
+- Thrown melee weapons have both a melee and a thrown attack, on creatures too.
+- Effects that last until someone's next turn end on the right turn. Custom effects of that kind never ended before.
+- An effect applied again lasts from that moment.
+- Longer durations from higher spell slots apply (Hex, Hunter's Mark, Dominate and others).
+- Contagion, Bestow Curse and the Oathbow follow their full rules, but for two parts done by hand: Contagion's save when something would end Poisoned, and Bestow Curse's extra damage from the caster's spells.

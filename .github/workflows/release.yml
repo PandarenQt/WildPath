@@ -1,0 +1,39 @@
+# Tests and packages the system on every push to main; a v* tag also publishes it as a GitHub release.
+name: Release
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run build:packs
+      - run: node scripts/build-release.mjs ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+      - run: cd dist/wildpath && zip -qr ../system.zip . && cp system.json ..
+      - uses: actions/upload-artifact@v4
+        with: {name: system, path: "dist/system.*", if-no-files-found: error}
+  publish:
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: system, path: dist}
+      - run: |
+          awk -v v="## ${TAG#v} " 'index($0, "## ") == 1 {on = index($0, v) == 1; next} on' CHANGELOG.md > notes.md
+          gh release create "$TAG" dist/system.json dist/system.zip --title "WildPath ${TAG#v}" --notes-file notes.md --verify-tag
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}

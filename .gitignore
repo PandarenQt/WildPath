@@ -9,3 +9,6 @@ docs/development/nextPromptForCodex.md
 # Compiled compendium packs: built from packs/_source by `npm run build:packs`
 packs/*
 !packs/_source/
+
+# The release folder: scripts/build-release.mjs
+dist/

@@ -3,6 +3,15 @@
 An automated Foundry VTT system focused on BG3-style tactical flow, extensible action economy,
 and configurable automation foundations.
 
+## Install
+
+In Foundry 14, choose **Install System** and paste this manifest URL:
+
+`https://github.com/PandarenQt/WildPath/releases/latest/download/system.json`
+
+What each version changes is in `CHANGELOG.md`. To make a release: update the changelog and the version and download link in
+`system.json`, then push a tag `v<version>`; GitHub Actions tests, packages and publishes it.
+
 ## Guide
 
 The player and GM guide is in `docs/guide/` and, in Foundry, the **WildPath Guide** compendium (`npm run build:guide`
