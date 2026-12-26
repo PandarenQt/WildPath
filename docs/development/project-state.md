@@ -120,8 +120,8 @@
   text: field order, or `<br>` against `<br />`. `module/helpers/pack-refresh.mjs` now ignores both; live, the list empties.
   It also leaves summoned creatures alone now: it wiped their summoner's numbers (Steel Defender's Rend, +6 to +4).
 - Fixed (2026-12-26): with several Tokens linked to one Actor on the canvas, an Action acts from the selected one (attacks,
-  areas, teleports, pushes, summons). With none selected, an Action not placed on the canvas is refused with "Select the one
-  that acts" instead of a missing choice; a placed one still starts from the first Token.
+  areas, teleports, pushes, summons). With none selected, every Action is refused with "Select the one that acts" before it
+  asks for a choice or a place, instead of "a choice is missing" or a start from the first Token.
 - Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
   merge and release are the owner's to start.
 

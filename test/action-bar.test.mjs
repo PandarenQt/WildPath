@@ -343,6 +343,40 @@ test("Item#use refuses an Action it can't pay for or is forbidden before any cho
   assert.deepEqual(declared, [], "nothing is declared to the authority");
 });
 
+test("Item#use asks for a selected Token when its Actor has several, before any choice or area is asked", async t => {
+  const keys = ["Item", "game", "ui", "canvas"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const declared = [];
+  const warnings = [];
+  globalThis.game = {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }},
+    i18n: {localize: key => key, format: key => key}};
+  globalThis.ui = {notifications: {warn: message => warnings.push(message)}};
+  const use = async ({definition, selected=[], count=2}) => {
+    const actor = creature();
+    const tokens = Array.from({length: count}, (_, i) => ({id: `t${i}`, actor, actorLink: true, object: {controlled: selected.includes(i)}}));
+    actor.getActiveTokens = () => tokens;
+    globalThis.canvas = {tokens: {controlled: tokens.filter(token => token.object.controlled).map(document => ({actor, document}))}};
+    const item = new WildPathItem({...action("Burst", "action"), uuid: "Actor.a.Item.Burst", actor});
+    item.system.definition = definition;
+    actor.items = [item];
+    return {result: await item.use(), warned: warnings.splice(0), sources: declared.splice(0).map(intent => intent.source.tokenId)};
+  };
+  const area = {schemaVersion: 1, id: "action:burst", label: "Burst", costs: {allOf: []}, targeting: {type: "area"},
+    area: {shape: "radial", size: {value: 5, unit: "ft"}}};
+  const asked = {result: false, warned: ["WILDPATH.REFUSAL.SeveralTokens"], sources: []};
+  assert.deepEqual(await use({definition: area}), asked);
+  assert.deepEqual(await use({definition: area, selected: [0, 1]}), asked, "two selected are as ambiguous as none");
+  assert.deepEqual(await use({definition: {configuration: [{id: "slot", options: [{id: "x"}]}]}}), asked, "before its choice");
+  // This canvas is not ready, so an area that is let through stops at its own message.
+  assert.deepEqual((await use({definition: area, selected: [1]})).warned, ["WILDPATH.AREA.NoToken"]);
+  assert.deepEqual((await use({definition: area, count: 1})).warned, ["WILDPATH.AREA.NoToken"], "an only Token needs no selecting");
+  assert.deepEqual(await use({definition: {}, selected: [1]}), {result: true, warned: [], sources: ["t1"]});
+  assert.deepEqual(await use({definition: {}, count: 0}), {result: true, warned: [], sources: [null]}, "no Token at all: a potion can still be drunk");
+});
+
 test("Item#use asks its Token's Scene for an eligible creature in range, as the bar does (Sway Rats, Q18.6)", async t => {
   const keys = ["Item", "game", "ui"];
   const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));

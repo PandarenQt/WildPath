@@ -230,6 +230,11 @@ export default class WildPathItem extends Item {
       globalThis.ui?.notifications?.warn?.(built.reason ?? globalThis.game?.i18n?.format?.("WILDPATH.ITEM.CannotUse", {name: this.name}));
       return false;
     }
+    // Several Tokens and not one selected: which acts is asked before any choice or area (the authority refuses it too).
+    if ( !built.intent.source.tokenId && (this.actor.getActiveTokens?.(false, true)?.length > 1) ) {
+      globalThis.ui?.notifications?.warn?.(i18n?.localize?.("WILDPATH.REFUSAL.SeveralTokens"));
+      return false;
+    }
     const definition = actionDefinitionFromAction(this, {actorSystem: this.actor.system});
     // A Spell Scroll (helpers/spell-scrolls.mjs): a creature that casts no spells can't read it; above its highest level
     // it rolls its spellcasting ability, DC 10 + the spell's level, and a failure loses the spell (the scroll crumbles).
