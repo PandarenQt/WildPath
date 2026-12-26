@@ -117,6 +117,24 @@ test("a stat block's Items, which carry no link of their own, refresh from the I
   assert.deepEqual(updates, [["bandit", ["scimitar"]], ["token", ["scimitar"]]]);
 });
 
+test("a summoned creature keeps the numbers its summoner wrote into its Items; the import it came from still refreshes", async () => {
+  const summonSource = "Compendium.wildpath.srd-creatures.Actor.defender";
+  const flags = {wildpath: {source: {id: "s1"}}};
+  const rend = parent => ({id: "rend", name: "Rend", parent, flags, toObject: () => ({type: "action", system: oldSystem, flags})});
+  const creature = (name, own={}, token=null) => {
+    const actor = {name, isToken: Boolean(token), flags: {wildpath: {summonSource, ...own}}};
+    actor.items = [rend(actor)];
+    if ( token ) actor.token = {actorLink: false, actor, delta: {items: {manages: () => true}}, ...token};
+    return actor;
+  };
+  const summoned = creature("Summoned", {}, {flags: {wildpath: {summon: {casterUuid: "Actor.a"}}}});
+  const placed = creature("Placed by the GM", {}, {flags: {}});
+  const {stale, removed} = await staleItems({actors: [creature("Import"), creature("Copy of a summon", {summonLevel: 4})],
+    scenes: [{tokens: [summoned.token, placed.token]}]}, async () => ({items: [{flags, toObject: () => ({...packed, flags})}]}));
+  assert.deepEqual(stale.map(entry => entry.item.parent.name), ["Import", "Placed by the GM"]);
+  assert.deepEqual(removed, []);
+});
+
 test("an Item whose compendium entry a rebuild changed to another type is reported as removed, not silently skipped", async () => {
   const retyped = async () => ({toObject: () => ({...packed, type: "feature"})});
   const {stale, removed} = await staleItems({packs: new Map([["wildpath.srd-items", {}]]), items: [fromPack("book", oldSystem)]}, retyped);

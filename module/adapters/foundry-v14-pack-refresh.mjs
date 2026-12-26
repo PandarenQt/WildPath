@@ -6,12 +6,18 @@
 import { refreshChanges } from "../helpers/pack-refresh.mjs";
 import { everyActor } from "../helpers/migrations.mjs";
 /**
- * Every Item a refresh reaches, an Actor's with its Actor's compendium copy (a summon's `summonSource`, else its own
+ * A summoned creature (its Token's `summon` flag), or a copy of one (it keeps `summonLevel`): summoning wrote its
+ * summoner's attack bonus, save DC, costs and level into its Items, which the compendium's copy would undo.
+ * shortcut: a converter fix reaches it when it is summoned again; write those numbers in anew here if that proves too late.
+ */
+const isSummoned = (actor) => Boolean(actor.token?.flags?.wildpath?.summon || actor.flags?.wildpath?.summonLevel);
+/**
+ * Every Item a refresh reaches (none of a summoned creature's), an Actor's with its Actor's compendium copy (a summon's `summonSource`, else its own
  * `_stats.compendiumSource`). An unlinked Token's synthetic Actor counts only the Items its ActorDelta manages (its
  * own or changed copies); the rest it inherits from its world Actor and is refreshed there.
  */
 function worldItems(game) {
-    const owned = [...everyActor(game)].flatMap((actor) => {
+    const owned = [...everyActor(game)].filter(actor => !isSummoned(actor)).flatMap((actor) => {
         const actorSource = actor.flags?.wildpath?.summonSource ?? actor._stats?.compendiumSource;
         return [...(actor.items ?? [])].filter((item) => !actor.isToken || actor.token?.delta?.items?.manages?.(item.id))
             .map((item) => ({ item, actorSource }));

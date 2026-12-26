@@ -118,8 +118,7 @@
   leaving) and Wave E **18/18** (`wave-e-live-qa.md`). The creature-space cases of 2026-12-24 were not repeated.
 - Fixed (2026-12-26): "Refresh items from compendiums" listed 84 Items again right after writing them, as it compared JSON
   text: field order, or `<br>` against `<br />`. `module/helpers/pack-refresh.mjs` now ignores both; live, the list empties.
-  To look at: a summoned creature's Action (Steel Defender's Rend) is listed as outdated, probably for its summoner's numbers
-  written into it, which a refresh would then undo.
+  It also leaves summoned creatures alone now: it wiped their summoner's numbers (Steel Defender's Rend, +6 to +4).
 - Next: the owner's condition for merging to `main` and releasing 0.10.0 (`questions-for-owner.md`, Q17) is met; the
   merge and release are the owner's to start.
 

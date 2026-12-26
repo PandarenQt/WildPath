@@ -11,12 +11,19 @@ type Data = Record<string, any>;
 export interface StaleItem {item: Data; changes: {system: Data; flags: Data}}
 
 /**
- * Every Item a refresh reaches, an Actor's with its Actor's compendium copy (a summon's `summonSource`, else its own
+ * A summoned creature (its Token's `summon` flag), or a copy of one (it keeps `summonLevel`): summoning wrote its
+ * summoner's attack bonus, save DC, costs and level into its Items, which the compendium's copy would undo.
+ * shortcut: a converter fix reaches it when it is summoned again; write those numbers in anew here if that proves too late.
+ */
+const isSummoned = (actor: Data) => Boolean(actor.token?.flags?.wildpath?.summon || actor.flags?.wildpath?.summonLevel);
+
+/**
+ * Every Item a refresh reaches (none of a summoned creature's), an Actor's with its Actor's compendium copy (a summon's `summonSource`, else its own
  * `_stats.compendiumSource`). An unlinked Token's synthetic Actor counts only the Items its ActorDelta manages (its
  * own or changed copies); the rest it inherits from its world Actor and is refreshed there.
  */
 function worldItems(game: Data): {item: Data; actorSource?: unknown}[] {
-  const owned = [...everyActor(game)].flatMap((actor: Data) => {
+  const owned = [...everyActor(game)].filter(actor => !isSummoned(actor)).flatMap((actor: Data) => {
     const actorSource = actor.flags?.wildpath?.summonSource ?? actor._stats?.compendiumSource;
     return [...(actor.items ?? [])].filter((item: Data) => !actor.isToken || actor.token?.delta?.items?.manages?.(item.id))
       .map((item: Data) => ({item, actorSource}));
