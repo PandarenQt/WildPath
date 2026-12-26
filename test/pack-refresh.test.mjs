@@ -17,6 +17,17 @@ test("a refresh takes what the converter writes and keeps what play changed", ()
   assert.deepEqual(refreshChanges({...world, system: packed.system, flags: {}}, packed).flags, {source: {id: "f"}}, "a converter flag");
 });
 
+test("the same data stored in another field order, or with HTML line breaks written another way, does not differ", () => {
+  const data = (system, flags) => ({type: "action", system, flags: {wildpath: flags}});
+  const world = data({definition: {damage: [{type: "fire", faces: 6}], id: "f"}, description: "<p>a<br>b</p>"}, {source: {type: "spell", id: "f"}});
+  const pack = data({definition: {id: "f", damage: [{faces: 6, type: "fire"}]}, description: "<p>a<br />b</p>"}, {source: {id: "f", type: "spell"}});
+  assert.equal(refreshChanges(world, pack), null, "nothing to refresh, so the GM's list empties");
+  const list = order => data({ruleElements: order}, {});
+  assert.deepEqual(refreshChanges(list(["a", "b"]), list(["b", "a"])).system, {ruleElements: ["b", "a"]}, "a list's order still counts");
+  assert.deepEqual(refreshChanges(world, data({definition: {id: "f", damage: [{faces: 8, type: "fire"}]}}, {})).system,
+    {definition: {id: "f", damage: [{faces: 8, type: "fire"}]}}, "a changed value still counts");
+});
+
 test("the world's stale Items are found through their compendium source and refreshed, a batch per parent", async () => {
   const doc = (id, system, parent=null) => ({id, name: id, parent, _stats: {compendiumSource: "Compendium.wildpath.srd-items.Item.f"},
     toObject: () => ({type: "action", system, flags: {wildpath: {source: {id: "f"}}}})});

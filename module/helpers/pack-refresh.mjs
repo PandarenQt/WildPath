@@ -15,7 +15,14 @@ export const REFRESHED_SYSTEM_FIELDS = Object.freeze(["definition", "ruleElement
  */
 export const KEPT_FLAGS = Object.freeze(["reactionPolicy", "training", "arcanum", "mastered", "signature", "replaced", "grantedBy", "buildCost"]);
 
-const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+/**
+ * As text, with an object's keys sorted and `<br />` as `<br>`: Foundry may store the same data in another key order and
+ * rewrites an Item's HTML, so otherwise a refreshed Item would be listed again forever.
+ */
+const text = value => JSON.stringify(value ?? null, (_key, entry) => (typeof entry === "string") ? entry.replace(/\s*\/>/g, ">")
+  : (entry && (typeof entry === "object") && !Array.isArray(entry)) ? Object.fromEntries(Object.entries(entry).sort(([a], [b]) => (a < b ? -1 : 1)))
+  : entry);
+const same = (a, b) => text(a) === text(b);
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
 /**
