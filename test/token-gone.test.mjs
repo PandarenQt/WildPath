@@ -97,6 +97,7 @@ function world(t, {gm="gm"}={}) {
         assert.equal(type, "Region");
         return data.map(entry => {
           const region = {...structuredClone(entry), id: `region-${made += 1}`, parent: place,
+            toObject: () => structuredClone({_id: region.id, ...entry, flags: region.flags}),
             async update(changes) { apply(region, changes); },
             async delete() { return place.deleteEmbeddedDocuments("Region", [region.id]); }};
           region.uuid = `Scene.${id}.Region.${region.id}`;
@@ -132,7 +133,7 @@ function world(t, {gm="gm"}={}) {
   }
   /** `placed` taken to `place` as a portal or a cut and paste does: made there, deleted here naming its replacement. */
   async function travel(placed, place, id=placed.id) {
-    const there = token(place, id, {actor: placed.actorLink ? placed.actor : null, light: structuredClone(placed.light), flags: structuredClone(placed.flags)});
+    const there = token(place, id, {actor: placed.actorLink ? placed.actor : null, x: placed.x, y: placed.y, light: structuredClone(placed.light), flags: structuredClone(placed.flags)});
     if ( !placed.actorLink ) {
       for ( const effect of placed.actor.effects ) await there.actor.createEmbeddedDocuments("ActiveEffect", [{_id: effect.id, name: effect.name, flags: effect.flags, system: effect.system}]);
     }
@@ -245,4 +246,82 @@ test("a creature taken to another Scene ends nothing it gave", async t => {
   token(cave, "rogue-token", {actor: rogue});
   await travel(token(cave, "ogre"), hall);
   assert.deepEqual(ids(rogue.effects), ["grappled", "held"]);
+});
+
+/** An aura's trigger that slows whoever is in it. */
+const SLOWS = {on: ["area.entered"], action: {schemaVersion: 1, id: "action:aura", label: "Aura", costs: {allOf: []},
+  effects: [{id: "slow", type: "effect", name: "Slow", ruleElements: [], endsWhen: "leavesArea"}]}};
+const slowed = regionId => ({_id: "slow", name: "Slow", statuses: ["action:aura:slow"], flags: {wildpath: {conditionEffect: {metadata: {regionId}}}}});
+
+/** `caster` with an aura (`flag`) on its Scene, concentrating on it, or without `concentrating` just around it. */
+async function withAura(caster, {id="aura", concentrating=true, anchor=caster, ...flag}={}) {
+  const place = caster.parent;
+  if ( concentrating ) await caster.actor.createEmbeddedDocuments("ActiveEffect", [marker(id, caster.id, {})]);
+  const [region] = await place.createEmbeddedDocuments("Region", [{...area(caster, {attached: true,
+    concentrationEffect: concentrating ? caster.actor.effects.get(id).uuid : null, ...flag}), attachment: {token: anchor.id}}]);
+  if ( concentrating ) await caster.actor.effects.get(id).update({"flags.wildpath.areaRegion": {sceneId: place.id, regionId: region.id}});
+  return region;
+}
+
+test("an aura goes with its caster to another Scene: its concentration, light and records go on, and nothing ends", async t => {
+  const {scene, hero, token, travel, failures} = world(t);
+  const [cave, hall] = [scene("cave"), scene("hall")];
+  const cleric = hero("cleric");
+  const [left, along] = [hero("left"), hero("along")];
+  const before = token(cave, "cleric-token", {actor: cleric, x: 500, y: 500, light: {bright: 30, dim: 60}});
+  token(cave, "left-token", {actor: left, x: 600, y: 500});
+  const ally = token(cave, "along-token", {actor: along, x: 400, y: 500});
+  const region = await withAura(before, {persistence: {triggers: [SLOWS]}, applied: {"entered:x": "turn-3"},
+    lightToken: {id: before.id, previous: {light: {bright: 0, dim: 0}, sunlight: false}}});
+  for ( const actor of [left, along] ) await actor.createEmbeddedDocuments("ActiveEffect", [slowed(region.id)]);
+  // The hall has a Token of that id already: V14 gives the cleric's new one another.
+  token(hall, "cleric-token", {actor: hero("stranger"), x: 2000});
+  await travel(ally, hall);
+  const now = await travel(before, hall, "cleric-new");
+  assert.deepEqual([ids(cave.regions), hall.regions.length, ids(cleric.effects)], [[], 1, ["aura"]]);
+  const [made] = hall.regions;
+  const {concentrationEffect, sourceTokenId, sourceActorRef, applied, lightToken, fields} = made.flags.wildpath.area;
+  assert.deepEqual([made.attachment.token, sourceTokenId, sourceActorRef, concentrationEffect, applied, lightToken.id, fields.length],
+    ["cleric-new", "cleric-new", "Actor.cleric", cleric.effects[0].uuid, {"entered:x": "turn-3"}, "cleric-new", 8]);
+  assert.deepEqual(cleric.effects[0].flags.wildpath, {areaRegion: {sceneId: "hall", regionId: made.id},
+    conditionEffect: {concentration: {sourceRef: "token:cleric-new"}}});
+  assert.deepEqual(now.light, {bright: 30, dim: 60}, "its light goes with the Token, once");
+  assert.deepEqual(ids(left.effects), [], "who is left on the old Scene is let go");
+  assert.equal(along.effects[0]?.flags.wildpath.conditionEffect.metadata.regionId, made.id, "who came along is held by the new Region");
+  // Slowing who is in it as it appears there is the one Action asked for; none runs in this fixture.
+  assert.equal(failures.length, 1, String(failures));
+
+  await cleric.effects.get("aura").delete();
+  await settled();
+  assert.deepEqual([ids(hall.regions), ids(along.effects)], [[], []], "ending the concentration still ends it there");
+});
+
+test("an unlinked caster's marker, and a summon's area, follow too; a carried area is left to its rule, and without a grid it ends", async t => {
+  const {scene, hero, token, travel, failures} = world(t);
+  const [cave, hall, plain] = [scene("cave"), scene("hall"), scene("plain")];
+  plain.grid = {type: FOUNDRY_GRID_TYPES.GRIDLESS, isGridless: true, distance: 5, units: "ft", size: 100};
+  const priest = token(cave, "priest");
+  await withAura(priest);
+  const wizard = hero("wizard");
+  const sphere = token(cave, "sphere", {x: 900});
+  const body = token(cave, "wizard-token", {actor: wizard, x: 1500});
+  await withAura(body, {id: "sphere-mark", anchor: sphere, anchorTokenId: "sphere"});
+  await withAura(sphere, {concentrating: false, carriedBy: {owner: "Item.cloak", rule: "aura"}});
+
+  const there = await travel(priest, hall);
+  const [aura] = hall.regions;
+  assert.equal(aura.flags.wildpath.area.concentrationEffect, there.actor.effects.get("aura").uuid);
+  assert.equal(aura.flags.wildpath.area.sourceActorRef, there.actor.uuid);
+  assert.equal(there.actor.effects.get("aura").flags.wildpath.areaRegion.regionId, aura.id);
+
+  await travel(sphere, hall);
+  assert.deepEqual([ids(cave.regions), hall.regions.length], [[], 2], "the sphere's own area moved; the one a rule carries did not");
+  const held = hall.regions[1];
+  assert.deepEqual([held.flags.wildpath.area.anchorTokenId, held.flags.wildpath.area.sourceTokenId, wizard.effects[0].flags.wildpath.areaRegion,
+    wizard.effects[0].flags.wildpath.conditionEffect.concentration.sourceRef],
+  ["sphere", "wizard-token", {sceneId: "hall", regionId: held.id}, "token:wizard-token"], "its caster stayed behind and still concentrates");
+
+  const last = await travel(there, plain);
+  assert.deepEqual([plain.regions.length, ids(hall.regions), ids(last.actor.effects)], [0, [held.id], []], "nor does it concentrate on nothing");
+  assert.deepEqual(failures, []);
 });

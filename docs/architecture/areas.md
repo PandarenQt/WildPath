@@ -765,6 +765,15 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   the caster's Token, so Foundry carries the drawn cells along. Who is inside is recomputed around the
   caster's current footprint. When the caster's step carries the aura over a creature, the aura has
   entered that creature. The caster's own move is never held by its own aura.
+  - To another Scene (2026-12-27). A portal or a cut and paste makes the Token there and deletes the old one, naming it in
+    `replacements`; V14 deletes the old Token's attached Regions all the same. `onTokenMoved`, from the active GM's
+    `deleteToken` hook, notes those Regions and makes each again around the new Token (`remake`): the same flag, so its
+    rounds, budget and records go on, with the new Token's and caster's ids, that Scene's grid and Level floor. The caster's marker
+    names the new Region and Token. The noted Region's own deletion (`onRegionDeleted`) only lets go whom it held on the
+    old Scene: the marker stays. Who came along is held by the new Region, and who stands around it there gets what it holds
+    (`holdCovered`), as when an area appears. A summon's area follows its summon the same way, its caster staying behind or not. A
+    creature's own carried area is left to `ownAreas`. On a Scene without a grid no area can stand, so it ends. Read in V14's
+    source and run on a stand-in for it, not yet checked live.
   - Its own Token inside (wave D A13, Q138 (a) default). `persistence.includesAnchor: true` (a boolean, default false;
     validated only on an emanation or an area cast on an object) puts the Token an attached area surrounds, its caster
     or object, inside it wherever it stands (`areaCovers`), copied into the Region flag. So the area gives its held

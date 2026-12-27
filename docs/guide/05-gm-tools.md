@@ -33,7 +33,7 @@ A new character's Token is friendly and can see. For a character made before thi
 
 ## Deleting a Token
 
-When you delete a monster's Token, its Grapple, the spells it concentrates on, their areas and its summons end too. A player character keeps its spells, except an aura around the deleted Token; its Grapple on that Scene ends. Undo brings the Token back, not what ended. Taking a Token to another Scene, through a portal or by cut and paste, is no deletion.
+When you delete a monster's Token, its Grapple, the spells it concentrates on, their areas and its summons end too. A player character keeps its spells, except an aura around the deleted Token; its Grapple on that Scene ends. Undo brings the Token back, not what ended. Taking a Token to another Scene, through a portal or by cut and paste, is no deletion: nothing ends, and an aura goes along unless the new Scene has no grid.
 
 ## Landing page
 

@@ -30,7 +30,7 @@ type Data = Record<string, unknown>;
 interface Field {[key: string]: unknown}
 interface Grid {distance: number}
 interface Level {elevation?: {bottom?: number | null}}
-interface Effect {uuid: string; flags?: {wildpath?: {areaRegion?: {sceneId: string; regionId: string}}}; delete(): Promise<unknown>}
+interface Effect {uuid: string; flags?: {wildpath?: {areaRegion?: {sceneId: string; regionId: string}}}; update(data: Data): Promise<unknown>; delete(): Promise<unknown>}
 interface Actor {uuid: string; id: string; statuses?: Iterable<string>; createEmbeddedDocuments?(type: string, data: Data[]): Promise<unknown[]>;
   unaffectingRule?(definition: Data, options?: {except?: string[]}): unknown;
   effects?: Iterable<{id: string; system?: {type?: string}; statuses?: Iterable<string>;
@@ -47,6 +47,7 @@ export interface AreaToken {
 export interface AreaRegion {
   id: string; flags?: {wildpath?: {area?: AreaFlag}}; parent?: AreaScene | null; levels?: Iterable<string> | null; visibility?: number;
   shapes?: Array<{type?: string; offsets?: Data[]}>;
+  toObject?(): Data;
   update(data: Data, operation?: Data): Promise<unknown>;
   delete(): Promise<unknown>;
 }
@@ -916,11 +917,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( flag.persistence.blocks ) await raiseWalls(region, token, flag, definition);
     if ( flag.persistence.walls === "open" ) await syncOpenedWalls(region);
     // What it holds while in it whatever the save is on each creature it appears around (heldOnly: Spirit Guardians' Half Speed).
-    if ( flag.persistence.triggers.some(trigger => trigger.on.includes(AREA_EVENTS.ENTERED) && heldOnly(trigger.action)) ) {
-      for ( const covered of [...token.parent.tokens].filter(entry => areaCovers(flag, entry)) ) {
-        await apply(region, region.flags?.wildpath?.area ?? flag, covered, AREA_EVENTS.ENTERED, {key: null, appearing: true});
-      }
-    }
+    await holdCovered(region, token.parent, flag);
     created.push(...(await answerOnce(region, AREA_EVENTS.CREATED)).filter(Boolean));
     // A caster with no combat turn to wait for (outside combat, or no Combatant): what its area does once on that turn
     // (`once: "area"`) it does now; a repeating caster-turn trigger waits for combat, as other turn triggers do.
@@ -928,6 +925,14 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       for ( const event of TURN_EVENTS ) await runSourceTriggers(event, token, null, {region, creating: true});
     }
     return region;
+  }
+
+  /** Each creature an area appears around gets what the area holds on whoever is in it (heldOnly). */
+  async function holdCovered(region: AreaRegion, scene: AreaScene, flag: AreaFlag) {
+    if ( !flag.persistence.triggers.some(trigger => trigger.on.includes(AREA_EVENTS.ENTERED) && heldOnly(trigger.action)) ) return;
+    for ( const covered of [...scene.tokens].filter(entry => areaCovers(flag, entry)) ) {
+      await apply(region, region.flags?.wildpath?.area ?? flag, covered, AREA_EVENTS.ENTERED, {key: null, appearing: true});
+    }
   }
 
   /**
@@ -1513,6 +1518,81 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( region && !goesWithToken(region) ) await region.delete();
   }
 
+  /** The Regions whose Token went to another Scene, made again there (onTokenMoved): their deletion is no ending. */
+  const followed = new Set<string>();
+
+  /**
+   * A Token taken to another Scene (a portal, cut and paste; `replacements`: the new uuid of each Token taken along, by its
+   * old id). V14 deletes the areas attached to it, so each is made again around its new Token (remake). Not one its own Items
+   * or effects carry (`carriedBy`: ownAreas makes it there), and none on a Scene without a grid, where it ends.
+   */
+  async function onTokenMoved(token: AreaToken, replacements: Record<string, string>) {
+    if ( !isActiveGM() ) return;
+    const there = (id: string | null) => {
+      const [, sceneId="", , tokenId=""] = (replacements[id ?? ""] ?? "").split(".");
+      return game.scenes?.get(sceneId)?.tokens.get(tokenId) ?? null;
+    };
+    const anchor = there(token.id);
+    const footprint = anchor ? createFoundryV14TacticalGridAdapter({scene: anchor.parent}).tokenToFootprint(anchor) as {ok: boolean; footprint?: {topology: string}} : null;
+    if ( !anchor ) return;
+    const own = sceneAreas(token.parent).filter(({flag}) => flag.attached && !flag.carriedBy && !flag.pending && (anchorOf(flag) === token.id));
+    const topology = footprint?.ok ? footprint.footprint?.topology : null;
+    if ( !topology ) {
+      // onRegionDeleted ends the marker it finds; an unlinked caster's went with its Token, leaving its copy.
+      for ( const {flag} of own ) if ( flag.concentrationEffect && !await fromUuid?.(flag.concentrationEffect) ) await copiedMarker(flag, anchor)?.delete();
+      return;
+    }
+    // Before any await: V14 deletes them as soon as this hook returns.
+    for ( const {region} of own ) followed.add(region.id);
+    const made = await Promise.allSettled(own.map(({region, flag}) => remake(region, {...structuredClone(flag), topology}, token, anchor,
+      there(flag.sourceTokenId) ?? [...anchor.parent.tokens].find(entry => entry.actor?.uuid === flag.sourceActorRef) ?? null)));
+    const failed = made.find(result => result.status === "rejected");
+    if ( failed ) throw (failed as PromiseRejectedResult).reason;
+  }
+
+  /** The copy an unlinked `caster`'s new Token carries of its area's marker: the same id on a new Actor. */
+  const copiedMarker = (flag: AreaFlag, caster: AreaToken | null) => ([...(caster?.actor?.effects ?? [])]
+    .find(effect => flag.concentrationEffect?.endsWith(`.${effect.id}`)) ?? null) as Effect | null;
+
+  /**
+   * The area of `region` (its `flag`, on the new Scene's grid), whose Token `from` went to another Scene, made again around
+   * its new Token `anchor`: the same area, its rounds, budget and records going on, so nothing is created or ended. Its
+   * marker names the new Region, and what it held on a creature that came along is this one's.
+   * shortcut: a summon that goes ahead of its `caster` (null) keeps the old caster's Token id, so its area acts again once
+   * the caster follows under that id, as V14 keeps it unless the Scene has it already.
+   */
+  async function remake(region: AreaRegion, flag: AreaFlag, from: AreaToken, anchor: AreaToken, caster: AreaToken | null) {
+    const scene = anchor.parent;
+    const uuid = flag.concentrationEffect;
+    const marker = uuid ? (await fromUuid?.(uuid) ?? copiedMarker(flag, caster)) as Effect | null : null;
+    // Its concentration ended meanwhile.
+    if ( uuid && !marker ) return;
+    const floor = (token: AreaToken) => Number(token.parent.levels?.get(String(token.level))?.elevation?.bottom) || 0;
+    const rise = (height: number | null) => (height === null) ? null : height + floor(anchor) - floor(from);
+    Object.assign(flag, {band: {bottom: rise(flag.band.bottom), top: rise(flag.band.top)},
+      ...(caster ? {sourceTokenId: caster.id, sourceActorRef: caster.actor?.uuid ?? flag.sourceActorRef} : {}),
+      ...(flag.anchorTokenId ? {anchorTokenId: anchor.id} : {}),
+      // Its light went with the Token.
+      ...(flag.lightToken ? {lightToken: {...flag.lightToken, id: anchor.id}} : {}),
+      ...(marker ? {concentrationEffect: marker.uuid} : {})});
+    flag.fields = areaFields(flag, scene);
+    const {_id, ...data} = region.toObject?.() ?? {};
+    let made: AreaRegion | undefined;
+    try {
+      [made] = await scene.createEmbeddedDocuments("Region", [{...data, attachment: {token: anchor.id}, elevation: {...flag.band},
+        shapes: [{type: "grid", offsets: flag.fields.map(field => toOffset(field, {grid: scene.grid}).offset).filter(Boolean)}],
+        levels: anchor.level ? [anchor.level] : [], flags: {...(data.flags as Data | undefined), wildpath: {area: flag}}}]) as AreaRegion[];
+      await marker?.update({"flags.wildpath.areaRegion": {sceneId: scene.id, regionId: made?.id},
+        ...((flag.persistence.concentration && caster) ? {"flags.wildpath.conditionEffect.concentration.sourceRef": `token:${caster.id}`} : {})});
+    } catch (error) {
+      await (made ?? marker)?.delete();
+      throw error;
+    }
+    if ( !made ) return;
+    for ( const token of scene.tokens ) await release(region, token);
+    await holdCovered(made, scene, flag);
+  }
+
   async function onRegionDeleted(region: AreaRegion) {
     if ( !isActiveGM() ) return;
     // The walls it raised go with it (raiseWalls); a wall drawn by hand or another area's stays.
@@ -1544,6 +1624,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( region.flags?.wildpath?.area && releases(region.flags.wildpath.area) ) {
       for ( const token of region.parent?.tokens ?? [] ) await release(region, token);
     }
+    // It goes on around its Token on another Scene.
+    if ( followed.delete(region.id) ) return;
     const uuid = region.flags?.wildpath?.area?.concentrationEffect;
     const effect = uuid ? await fromUuid?.(uuid) as Effect | null : null;
     await effect?.delete();
@@ -2280,5 +2362,5 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
 
   return {create, carry, end, endOwn, endWithSource, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
     hasCrossingAreas, onEffectDeleted,
-    onRegionDeleted, onTokenDeleted, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, ownAreas, endBeyond};
+    onRegionDeleted, onTokenDeleted, onTokenMoved, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, ownAreas, endBeyond};
 }

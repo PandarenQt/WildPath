@@ -476,9 +476,12 @@ export function registerFoundryV14MultiplayerResolution({
     else void summons.onTokenDeleted(token)
       .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EndConcentration") ?? "EndConcentration"}, error));
   });
-  // A creature whose Token is deleted lets go of what it holds and sustains (active GM).
+  // A creature whose Token is deleted lets go of what it holds and sustains; one taken to another Scene keeps the areas
+  // around it (active GM).
   globalThis.Hooks?.on?.("deleteToken", (token, options) => {
-    if ( !changedScene(token, options) ) void endWithDeletedToken(token, {areas, summons, game})
+    if ( changedScene(token, options) ) void areas.onTokenMoved(token, options.replacements)
+      .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.AreaMove") ?? "AreaMove"}, error));
+    else void endWithDeletedToken(token, {areas, summons, game})
       .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error));
   });
   globalThis.Hooks?.on?.("createToken", token => void summons.onTokenCreated(token)
