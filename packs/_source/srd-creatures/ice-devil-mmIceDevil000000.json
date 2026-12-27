@@ -822,6 +822,67 @@
                 "units": "rounds",
                 "expiry": "targetTurnEnd"
               }
+            },
+            {
+              "id": "effect-2",
+              "type": "effect",
+              "name": "Ice Spear",
+              "img": "icons/magic/water/projectile-arrow-water-ice-blue.webp",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "no-bonus-or-reaction",
+                  "type": "ResourceCap",
+                  "data": {
+                    "resources": [
+                      "bonus",
+                      "reaction"
+                    ],
+                    "maximum": 0
+                  }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "dazed-moved",
+                  "type": "ResourceCap",
+                  "predicate": {
+                    "atLeast": {
+                      "path": "actorSystem.resources.movement.spent",
+                      "value": 1
+                    }
+                  },
+                  "data": {
+                    "resources": [
+                      "action",
+                      "bonus"
+                    ],
+                    "maximum": 0
+                  }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "dazed-acted",
+                  "type": "ResourceCap",
+                  "predicate": {
+                    "atLeast": {
+                      "path": "actorSystem.resources.action.spent",
+                      "value": 1
+                    }
+                  },
+                  "data": {
+                    "resources": [
+                      "movement",
+                      "bonus"
+                    ],
+                    "maximum": 0
+                  }
+                }
+              ],
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "targetTurnEnd"
+              }
             }
           ],
           "label": "Ice Spear"
@@ -932,6 +993,67 @@
                     ],
                     "modifierType": "untyped",
                     "value": -10
+                  }
+                }
+              ],
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "targetTurnEnd"
+              }
+            },
+            {
+              "id": "effect-2",
+              "type": "effect",
+              "name": "Ice Spear",
+              "img": "icons/magic/water/projectile-arrow-water-ice-blue.webp",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "no-bonus-or-reaction",
+                  "type": "ResourceCap",
+                  "data": {
+                    "resources": [
+                      "bonus",
+                      "reaction"
+                    ],
+                    "maximum": 0
+                  }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "dazed-moved",
+                  "type": "ResourceCap",
+                  "predicate": {
+                    "atLeast": {
+                      "path": "actorSystem.resources.movement.spent",
+                      "value": 1
+                    }
+                  },
+                  "data": {
+                    "resources": [
+                      "action",
+                      "bonus"
+                    ],
+                    "maximum": 0
+                  }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "dazed-acted",
+                  "type": "ResourceCap",
+                  "predicate": {
+                    "atLeast": {
+                      "path": "actorSystem.resources.action.spent",
+                      "value": 1
+                    }
+                  },
+                  "data": {
+                    "resources": [
+                      "movement",
+                      "bonus"
+                    ],
+                    "maximum": 0
                   }
                 }
               ],

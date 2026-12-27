@@ -7778,8 +7778,9 @@ const OTHERS_THAN_SOURCE = /\bdisadvantage on attack rolls against (?:targets|cr
 // effect's duration, which textBoundExpiry takes from the same words).
 const NO_REACTION = /\bcan(?:not|[’']t) (?:use|take) (?:a )?reactions?\b/iu;
 const NO_REACTION_ONLY = sayingOnly(NO_REACTION, String.raw`(?: until the (?:start|end) of its next turn)?`);
-// "can't take Bonus Actions or Reactions" (effectTextRules: Confusion).
-const NO_BONUS_OR_REACTION = /\bcan(?:not|[’']t) take (?:a )?Bonus Actions? or Reactions?\b/iu;
+// "can't take Bonus Actions or Reactions" (effectTextRules: Confusion; outcomesOf: Ice Spear). A link to the rule leaves its
+// first word: "Bonus".
+const NO_BONUS_OR_REACTION = /\bcan(?:not|[’']t) take (?:a )?Bonus(?: Actions?)? or Reactions?\b/iu;
 // "can't cast spells or take the Magic action" (effectTextRules: the River Styx's failure), Befuddled's Forbid.
 const NO_SPELLS_OR_MAGIC = /\bcan(?:not|[’']t) cast spells or take the Magic action\b/iu;
 // The Actions those words forbid, one filter for both (a magic item's Actions are tagged `magical`).
@@ -17189,7 +17190,8 @@ const withArea = (item, template) => ({...item, system: {...item.system,
  * smaller creature, it has the Prone condition", "it starts burning", "the next attack roll made against the target before
  * the start of the worg's next turn has Advantage" (`attacked`), "the pirate captain has Advantage on the next attack roll
  * it makes before the end of this turn" (`attacks`), "the target's Speed is halved until ..." (`halved`), "the target rolls 1d8
- * whenever it makes an ability check or attack roll and subtracts the number rolled" (`subtracts`). Each
+ * whenever it makes an ability check or attack roll and subtracts the number rolled" (`subtracts`), "until the end of its next
+ * turn, the target can't take a Bonus Action or Reaction" (`barred`, with `moveOrAct`: Ice Spear). Each
  * with its `duration`, `maxSize` and the condition it ends with (`endsWith`). A sentence with any other "if", "while" or
  * "when" is none, nor is a staged failure's.
  */
@@ -17217,6 +17219,9 @@ export function outcomesOf(text) {
     if ( next ) row({attacked: next[2].toLowerCase()}, next[1]);
     const less = /\b(until the end of its next turn), the target rolls (?:\[\[\/r )?(\d+)d(\d+)(?:\]\])? whenever it makes an ability check or attack roll and subtracts the number rolled from the D20 Test\b/iu.exec(sentence);
     if ( less ) row({subtracts: {type: "dice", number: Number(less[2]), faces: Number(less[3])}}, less[1]);
+    // An Ice Spear's: "... and it can move or take one action on its turn, not both" is Daze's caps besides.
+    const barred = NO_BONUS_OR_REACTION.test(sentence) && /\b(until the end of its next turn), the target can/iu.exec(sentence);
+    if ( barred ) row({barred: ["bonus", "reaction"], ...(/\bit can move or take one action on its turn, not both\b/iu.test(sentence) ? {moveOrAct: true} : {})}, barred[1]);
     const own = (on === "hit") && /\b(?:it|the [^.,]*?) has (Advantage|Disadvantage) on the next attack roll it makes before the end of this turn\b/iu.exec(sentence);
     if ( own ) read.push({on, attacks: own[1].toLowerCase(), duration: {value: 0, units: "turns", expiry: "turnEnd"}});
   }
@@ -17279,6 +17284,17 @@ function giveOutcomes(document, items) {
     if ( !definition ) continue;
     if ( read.attacks ) {
       nextOwnAttack(document, items.find(item => item.system?.definition === definition), read);
+      continue;
+    }
+    if ( read.barred ) {
+      // On each form of the attack (a thrown Ice Spear and its melee one).
+      const rules = [{schemaVersion: 1, id: "no-bonus-or-reaction", type: "ResourceCap", data: {resources: read.barred, maximum: 0}},
+        ...(read.moveOrAct ? structuredClone(DAZED).filter(({id}) => id !== "dazed-bonus") : [])];
+      for ( const entry of definitions.filter(entry => (read.on === "hit") ? entry.attack : (entry.save && !entry.attack)) ) {
+        entry.effects = [...(entry.effects ?? []), {id: `effect-${(entry.effects?.length ?? 0) + 1}`, type: "effect", name: document.name,
+          ...(document.img ? {img: document.img} : {}), ruleElements: structuredClone(rules), duration: {...read.duration},
+          ...((read.on === "failure") ? {saveOutcomePolicy: "failure"} : {}), ...(read.maxSize ? {maxSize: read.maxSize} : {})}];
+      }
       continue;
     }
     const rule = (effect, test) => (effect.ruleElements ?? []).some(({data}) => (data?.domains ?? []).some(test));

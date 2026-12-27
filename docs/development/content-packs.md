@@ -1460,6 +1460,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
   text says (Lion, Merrow, Oni, Quasit). Sentences with any other "if", "while" or "when" are not read, nor are spells.
   "The target rolls 1d8 whenever it makes an ability check or attack roll and subtracts the number rolled" is a die off both
   (the Copper Dragons' Giggling Magic, whose effect dnd5e attaches to nothing; the die is the text's).
+  "Until the end of its next turn, the target can't take a Bonus Action or Reaction ... and it can move or take one action on its
+  turn, not both" (2026-12-27, `barred` and `moveOrAct`: Ice Spear, thrown and in melee) is an effect capping both at 0, with
+  Daze's caps for the rest.
 - **What a failed save does beyond its condition (2026-12-27).**
   - "Disadvantage on Strength-based D20 Tests and subtracts 3 (1d6) from its damage rolls" (`abilityTestRules`: Weakening
     Breath, Ray of Enfeeblement) is Disadvantage on that ability's attacks, checks and saves, and the die off damage. dnd5e's own
