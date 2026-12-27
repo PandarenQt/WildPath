@@ -118,7 +118,7 @@ test("EffectLifecycleCommitResolver commits rest-duration condition removals", a
   assert.deepEqual(result.mutationPlans[0].metadata.lifecycle.reasons, ["durationExpired"]);
 });
 
-test("EffectLifecycleCommitResolver removes linked effects when a concentration save fails", async () => {
+test("EffectLifecycleCommitResolver removes linked effects when concentration is broken", async () => {
   const {actor, effect} = actorWithCondition({
     concentration: {
       required: true,
@@ -130,66 +130,17 @@ test("EffectLifecycleCommitResolver removes linked effects when a concentration 
   const result = await executeEffectLifecycleCommit({
     actors: [actor],
     events: [{
-      type: CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED,
-      data: {actorId: "caster", success: false, dc: 10, total: 7}
+      type: CONCENTRATION_EVENT_TYPES.BROKEN,
+      sourceRef: "actor:caster"
     }],
     authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
   });
 
   assert.equal(result.ok, true);
   assert.equal(result.code, EFFECT_LIFECYCLE_COMMIT_CODES.OK);
-  assert.equal(result.concentration.breakEvents.length, 1);
   assert.equal(effect.deleted, true);
   assert.equal(actor.effects.length, 0);
   assert.deepEqual(result.mutationPlans[0].metadata.lifecycle.reasons, ["concentrationBroken"]);
-});
-
-test("EffectLifecycleCommitResolver keeps linked effects when concentration is maintained", async () => {
-  const {actor, effect} = actorWithCondition({
-    concentration: {
-      required: true,
-      sourceRef: "actor:caster",
-      breakRemovesEffect: true
-    }
-  });
-  const result = await executeEffectLifecycleCommit({
-    actors: [actor],
-    events: [{
-      type: CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED,
-      data: {sourceRef: "actor:caster", success: true}
-    }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
-  });
-
-  assert.equal(result.ok, true);
-  assert.equal(result.code, EFFECT_LIFECYCLE_COMMIT_CODES.NO_MUTATION_PLANS);
-  assert.equal(result.concentration.maintained.length, 1);
-  assert.equal(effect.deleted, undefined);
-  assert.equal(actor.effects.length, 1);
-});
-
-test("EffectLifecycleCommitResolver accepts concentration save events", async () => {
-  const {actor, effect} = actorWithCondition({
-    concentration: {
-      required: true,
-      sourceRef: "actor:caster",
-      breakRemovesEffect: true
-    }
-  });
-  const result = await executeEffectLifecycleCommit({
-    actors: [actor],
-    events: [{
-      type: CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED,
-      data: {
-        sourceRef: "actor:caster",
-        outcome: "failed"
-      }
-    }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
-  });
-
-  assert.equal(result.ok, true);
-  assert.equal(effect.deleted, true);
 });
 
 test("EffectLifecycleCommitResolver rejects lifecycle commits without authority", async () => {

@@ -131,14 +131,6 @@ export function createFoundryV14DocumentPersistenceAdapter({documentResolver=nul
   };
 }
 
-export function createFoundryV14ActorPersistenceAdapter(options={}) {
-  return createFoundryV14DocumentPersistenceAdapter(options);
-}
-
-export function createFoundryV14EffectPersistenceAdapter(options={}) {
-  return createFoundryV14DocumentPersistenceAdapter(options);
-}
-
 /* -------------------------------------------- */
 
 async function resolveDocument(ref, resolver) {

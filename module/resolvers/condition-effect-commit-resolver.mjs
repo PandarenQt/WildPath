@@ -1,6 +1,6 @@
 import {
   FOUNDRY_PERSISTENCE_CODES,
-  createFoundryV14EffectPersistenceAdapter
+  createFoundryV14DocumentPersistenceAdapter
 } from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {clampLevel, conditionEffectSourceKey, conditionSourceKey, normalizeExistingLevel} from "./effect-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
@@ -52,7 +52,7 @@ export async function commitConditionEffectMutationPlan(actor, plan, {persistenc
       before: null, after: null, effectId: null};
   }
 
-  const persistence = withOperation(persistencePort ?? createFoundryV14EffectPersistenceAdapter(), operation);
+  const persistence = withOperation(persistencePort ?? createFoundryV14DocumentPersistenceAdapter(), operation);
   // What an every-instance removal deleted before a later delete failed: a failed commit gets no rollback, so it is
   // brought back here.
   const removed = [];
@@ -113,7 +113,7 @@ export function endEffectsAfterCommit(commitResult) {
 export async function rollbackConditionEffectMutationPlan(actor, plan, _mutationPlan=null, commitResult=null, {persistencePort=null}={}) {
   if ( !commitResult || commitResult.ok === false ) return false;
 
-  const persistence = persistencePort ?? createFoundryV14EffectPersistenceAdapter();
+  const persistence = persistencePort ?? createFoundryV14DocumentPersistenceAdapter();
   try {
     for ( const snapshot of commitResult.alsoRemoved ?? [] ) await restoreConditionEffectSnapshot(actor, snapshot, persistence);
     if ( commitResult.before ) {

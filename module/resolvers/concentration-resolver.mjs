@@ -1,11 +1,9 @@
 import {actorRef, normalizeEntityRef} from "../helpers/entity-refs.mjs";
 import {preferredTargetRef, resolveTargetLookupValue} from "../helpers/target-actor-refs.mjs";
 import {resolveSaveAgainstDC} from "./save-resolver.mjs";
-import {collectionContents} from "../helpers/collections.mjs";
 import {clonePlain, finiteNumber} from "../helpers/values.mjs";
 
 export const CONCENTRATION_EVENT_TYPES = Object.freeze({
-  SAVE_RESOLVED: "concentration.saveResolved",
   BROKEN: "concentration.broken"
 });
 
@@ -41,7 +39,6 @@ export function planConcentrationChecks({damageResolution=null, durabilityResolu
       actorId,
       actorRef: actorReference,
       sourceRef: normalizeRef(state.sourceRef) ?? actorReference,
-      originRef: normalizeRef(state.originRef),
       target: clonePlain(target),
       targetRef,
       damageTaken,
@@ -94,14 +91,6 @@ export function resolveConcentrationCheckResults({checkRequests=[], results=[]}=
 }
 
 /* -------------------------------------------- */
-
-/** Concentration saves decided elsewhere (`concentration.saveResolved` events), as what they break and what they keep. */
-export function resolveConcentrationDecisions({events=[]}={}) {
-  const saves = collectionContents(events).filter(event => event?.type === CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED)
-    .map(event => ({...event, ...event.data}));
-  const failed = save => (save.success === false) || ["broken", "failed"].includes(save.outcome);
-  return {breakEvents: saves.filter(failed).map(breakEvent), maintained: saves.filter(save => !failed(save))};
-}
 
 /** What ends all that hangs on a lost concentration (planEffectLifecycle), by its creature's own refs. */
 function breakEvent({sourceRef=null, actorRef: ref=null, actorId=null}) {

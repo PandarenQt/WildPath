@@ -9,7 +9,6 @@ resources such as health.
 Actor system resource snapshot
 -> adjusted damage or resolved healing amount
 -> optional post-damage absorption resource gain
--> optional concentration check requests from adjusted damage
 -> clamped resource update plan
 -> optional explicit-authority transaction operation
 -> DocumentPersistencePort
@@ -32,8 +31,7 @@ damage adjustment profiles through opaque string refs such as `actor:abc123` or 
 ids, then delegates each adjusted target amount to `DurabilityResolver`. Absorption plans are
 planned after the remaining damage against a cloned Actor-system snapshot, so damage and absorption
 against the same resource produce ordered updates without mutating caller data.
-When supplied concentration states are present, it also asks `ConcentrationResolver` to plan
-concentration check requests from the adjusted damage totals.
+The action pipeline's concentration stage plans its checks from the adjusted damage totals (`ConcentrationResolver`).
 
 `module/resolvers/healing-durability-resolver.mjs` mirrors that bridge for resolved per-target
 healing.

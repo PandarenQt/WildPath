@@ -1,4 +1,4 @@
-import {createFoundryV14ActorPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
+import {createFoundryV14DocumentPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {clonePlain} from "../helpers/values.mjs";
 
 export const DURABILITY_RESOLUTION_CODES = Object.freeze({
@@ -248,7 +248,7 @@ export function revertActorDurabilityMutationPlan(liveSystem, committed, landedS
 export async function commitActorDurabilityMutationPlan(actor, mutationPlan, {persistencePort=null, deferEndings=false}={}) {
   if ( !mutationPlan?.ok ) return false;
   if ( !Object.keys(mutationPlan.updates ?? {}).length ) return true;
-  const persistence = persistencePort ?? createFoundryV14ActorPersistenceAdapter();
+  const persistence = persistencePort ?? createFoundryV14DocumentPersistenceAdapter();
   // Its damage types, most first, for the floating text over the creature (floating-text.mts).
   const byType = mutationPlan.metadata?.damageResult?.byDamageType ?? {};
   const damageTypes = Object.keys(byType).filter(type => Number(byType[type]) > 0).sort((a, b) => byType[b] - byType[a]);
