@@ -143,6 +143,9 @@
     "grant: phbfstThrownWeap is not in the source (left out)",
     "grant: phbfstUnarmedFig is not in the source (left out)"
   ],
+  "Channel Divinity [phbclcChannelDiv]": [
+    "effect: ending it when its user is Incapacitated is by hand"
+  ],
   "Channel Divinity [phbpdnChannelDiv]": [
     "effect: \"Divine Sense\" marks its creature (narrative)"
   ],
@@ -886,6 +889,9 @@
     "activation: 10 minute is not an action-economy cost",
     "save: a failure marks its creature (narrative)",
     "\"Create Sensor\" is passive or triggered (narrative): not automated"
+  ],
+  "Sear Undead [phbclcSearUndead]": [
+    "effect: ending it when its user is Incapacitated is by hand"
   ],
   "Secret Chest [phbsplLeomundsSe]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

@@ -586,13 +586,14 @@
             }
           },
           "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "radial",
-            "size": {
-              "value": 60,
-              "unit": "ft"
+            "type": "single",
+            "required": true,
+            "count": 1,
+            "eligible": {
+              "equals": {
+                "path": "seenBySource",
+                "value": true
+              }
             }
           },
           "save": {

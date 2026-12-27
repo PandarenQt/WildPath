@@ -57,6 +57,8 @@
 - More monster attacks do what their text says: a Wyvern's sting poisons, a Water Elemental and a Giant Ape knock creatures Prone, a Gibbering Mouther blinds, a Magmin sets its target burning, and a Worg's bite gives the next attack Advantage.
 - Mirror Image no longer asks which duplicate to make. Before, two of the three answers spent the spell for nothing.
 - A successful save takes no damage where the text gives none, as against Black Tentacles, Contagion, Dream, Holy Water and a Pseudodragon's sting. Before, it took half. Ensnaring Strike's vines no longer deal their damage at the hit as well.
+- Turn Undead turns every Undead you choose within 30 feet, not one creature, and Sear Undead no longer hits your allies. A turned creature that takes damage is no longer turned.
+- An Aboleth's Dominate Mind, a Chuul's Paralyzing Tentacles and a Bugbear Stalker's Quick Grapple are used on one creature, not on everyone in an area.
 
 ## 0.10.0 (2026-12-27)
 

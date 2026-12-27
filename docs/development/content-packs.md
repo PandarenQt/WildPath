@@ -1392,6 +1392,11 @@ equipped. Equipping it (`system.active`) turns its rules on.
   damage to a failure alone ("must succeed on ... or take", "On a failed save, it takes", "Failure: 5 (2d4) Poison
   damage"). Any halving word, `[[lookup @damage.onSave]]` or a table in the text keeps dnd5e's half (Prismatic Spray). A
   save's damage its text deals only at the start of each turn is left to that turn (Ensnaring Strike).
+- **The creatures an ability names (2026-12-27).** A stat block's save "one creature" makes is that creature, not dnd5e's
+  template (`oneCreatureSave`: Aboleth, Chuul, Bugbear Stalker), with its size limit, the condition it must have from its
+  user, and its range (the template's size when none is said). A feature that turns creatures reaches those of its type its
+  user chooses in its Emanation (`turnedCreatures`: Turn Undead, Sear Undead) and ends on damage or its user's death; its
+  user's own Incapacitated condition ending it is by hand.
 - **What a lasting area gives only while in it (2026-11-14, `areaEffects`).** A lasting area's trigger effect gets
   `metadata.endsWhen: "leavesArea"` when its text holds it only while in the area ("while in the radius", "while within
   the Emanation", "halved in the area"): a custom effect by its own dnd5e description, else the spell's text; a

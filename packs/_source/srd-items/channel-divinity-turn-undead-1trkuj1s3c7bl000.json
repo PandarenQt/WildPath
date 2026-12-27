@@ -23,16 +23,19 @@
         ]
       },
       "range": {
-        "type": "ranged",
-        "normal": {
-          "value": 30,
-          "unit": "ft"
-        }
+        "type": "self"
       },
       "targeting": {
-        "type": "single",
-        "required": true,
-        "count": 1
+        "type": "area",
+        "refinementPolicy": {
+          "requiresSelection": true
+        },
+        "eligible": {
+          "equals": {
+            "path": "actor.system.details.type",
+            "value": "undead"
+          }
+        }
       },
       "save": {
         "ability": "wits",
@@ -57,6 +60,13 @@
       "tags": [
         "turn"
       ],
+      "area": {
+        "shape": "emanation",
+        "size": {
+          "value": 30,
+          "unit": "ft"
+        }
+      },
       "effects": [
         {
           "id": "effect-1",
@@ -67,6 +77,12 @@
             "value": 60,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              "damaged",
+              "sourceDies"
+            ]
           }
         },
         {
@@ -78,6 +94,12 @@
             "value": 60,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              "damaged",
+              "sourceDies"
+            ]
           }
         }
       ],
@@ -125,7 +147,9 @@
         "subtype": "channelDivinity"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "effect: ending it when its user is Incapacitated is by hand"
+        ]
       }
     }
   }

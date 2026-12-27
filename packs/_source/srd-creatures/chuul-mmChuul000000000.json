@@ -237,17 +237,17 @@
             ]
           },
           "range": {
-            "type": "self"
-          },
-          "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
+            "type": "ranged",
+            "normal": {
               "value": 10,
               "unit": "ft"
             }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1,
+            "sourceCondition": "grappled"
           },
           "save": {
             "ability": "fortitude",

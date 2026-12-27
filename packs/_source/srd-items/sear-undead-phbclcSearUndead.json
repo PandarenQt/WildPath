@@ -26,7 +26,16 @@
         "type": "self"
       },
       "targeting": {
-        "type": "area"
+        "type": "area",
+        "refinementPolicy": {
+          "requiresSelection": true
+        },
+        "eligible": {
+          "equals": {
+            "path": "actor.system.details.type",
+            "value": "undead"
+          }
+        }
       },
       "area": {
         "shape": "emanation",
@@ -87,6 +96,12 @@
             "value": 60,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              "damaged",
+              "sourceDies"
+            ]
           }
         },
         {
@@ -98,6 +113,12 @@
             "value": 60,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              "damaged",
+              "sourceDies"
+            ]
           }
         }
       ],
@@ -119,7 +140,9 @@
         "subtype": "channelDivinity"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "effect: ending it when its user is Incapacitated is by hand"
+        ]
       }
     }
   }

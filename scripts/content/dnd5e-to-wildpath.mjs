@@ -3507,6 +3507,32 @@ export function firstTargetWithin(text) {
   return (feet > 0) ? {anchor: "first-target", feet} : null;
 }
 
+/**
+ * A 2024 stat block's save its one creature makes ("Saving Throw: DC 12, one Medium or smaller creature the bugbear stalker can
+ * see within 10 ft.", "one creature Grappled by the chuul"), its lookups resolved (describe): the largest it takes
+ * (`maxSize`), the condition it must have from its user (`sourceCondition`) and how near it is (`feet`), each when said.
+ * Null for any other save, "each creature in" an area among them. A DC worked out from its creature may still be missing.
+ */
+export function oneCreatureSave(text) {
+  const read = /\bSaving Throw\s*:\s*DC\b[^,.]*, one (?:(Tiny|Small|Medium|Large|Huge) or smaller )?creature(?: (Grappled|Restrained) by the [\w' -]+?| the [\w' -]+? can see)?(?: within (\d+) (?:feet|ft))?\s*\./u
+    .exec(String(text ?? "").replace(/’/gu, "'"));
+  return read ? {...(read[1] ? {maxSize: read[1].toLowerCase()} : {}), ...(read[2] ? {sourceCondition: read[2].toLowerCase()} : {}),
+    ...(read[3] ? {feet: Number(read[3])} : {})} : null;
+}
+
+/**
+ * Who a feature that turns creatures turns, and what ends it on one of them: "Each Undead of your choice within 30 feet of
+ * you must make a Wisdom saving throw. ... This effect ends early on the creature if it takes any damage, if you have the
+ * Incapacitated condition, or if you die." (Turn Undead); or "Each Undead that fails its saving throw against that use of
+ * Turn Undead takes Radiant damage" (Sear Undead), the same turning with damage. `{type, feet}` (`feet` when said), or null.
+ */
+export function turnedCreatures(text) {
+  const read = /\bEach (\w+) of your choice within (\d+) feet of you must (?:make|succeed on) an? \w+ saving throw\b/u.exec(text ?? "")
+    ?? /\bEach (\w+) that fails its saving throw against that use of Turn \w+/u.exec(text ?? "");
+  const type = read ? creatureTypeOf(read[1]) : null;
+  return type ? {type, ...(read[2] ? {feet: Number(read[2])} : {})} : null;
+}
+
 /** Targeting and area; an unsupported shape leaves the targets to the user and is noted. */
 export function targetingOf({activity, system, notes, level=0, scales={}}) {
   const target = pick(activity, system, "target");
@@ -15059,7 +15085,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // one ("[[@item.level + 1]]{Total Rays}"), as its target count holds none (Scorching Ray) or one (Eldritch Blast).
   const repeats = REPEATED_HITS.test(plainText(document));
   const total = repeats ? INLINE_TOTAL.exec(String(document.system?.description?.value ?? ""))?.[1] : null;
-  const aimed = total ? {...melee, target: {...pick(melee, system, "target"), affects: {...(pick(melee, system, "target").affects ?? {}),
+  // dnd5e places a template on a save its one creature makes (an Aboleth's Dominate Mind: how far its control reaches): that
+  // creature, not everyone in an area.
+  const aimedAt = pick(activity, system, "target");
+  const one = ((activity.type === "save") && aimedAt.template?.type && (number(aimedAt.affects?.count) === 1))
+    ? oneCreatureSave(describe(document).replace(/<[^>]+>/g, " ")) : null;
+  const aimed = one ? {...activity, target: {...aimedAt, template: {}, override: true}} : total ? {...melee, target: {...pick(melee, system, "target"), affects: {...(pick(melee, system, "target").affects ?? {}),
     count: total}, override: true}} : melee;
   const {perLevel=0, perLevelWith=null, areaPerLevel=0, areaScaling=null, ...targets} = targetingOf({activity: aimed, system, notes, level, scales});
   Object.assign(definition, targets);
@@ -15082,6 +15113,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( (definition.targeting?.type === "self") && (CREATURE_TARGETS.has(affected) || afterHit) && !["utility", "summon", "transform"].includes(activity.type)
     && ((activity.type !== "heal") || spell) )
     Object.assign(definition, {range: {type: "special"}, targeting: {type: "single", required: true, count: 1}});
+  if ( one ) Object.assign(definition, {range: {type: "ranged", normal: {value: one.feet ?? number(aimedAt.template.size), unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1, ...(one.maxSize ? {maxSize: one.maxSize} : {}),
+      ...(one.sourceCondition ? {sourceCondition: one.sourceCondition} : {})}});
   // A reaction for another creature hit near it that dnd5e leaves at "self" (a Shield Guardian's Protection: "An attack
   // roll hits the wearer of the guardian's amulet while the wearer is within 5 feet of the guardian"): that creature,
   // within those feet. Its Trigger (protectedHitAnswer) offers it on that hit and acts on that creature; the attack is
@@ -15120,6 +15154,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( definition.save && POSSESSES.test(activityText(document, activity)) ) definition.tags = [...new Set([...(definition.tags ?? []), "possession"])];
   // A feature that turns creatures (Turn Undead), which a trait may be immune or resistant to (creatureTraitRules).
   if ( definition.save && TURNS.test(`${document.name ?? ""} ${activity.name ?? ""}`) ) definition.tags = [...new Set([...(definition.tags ?? []), "turn"])];
+  const turned = definition.tags?.includes("turn") ? turnedCreatures(activityText(document, activity)) : null;
+  if ( turned && (turned.feet || definition.area) ) Object.assign(definition, {range: {type: "self"},
+    targeting: {type: "area", refinementPolicy: {requiresSelection: true}, eligible: {equals: {path: "actor.system.details.type", value: turned.type}}},
+    ...(turned.feet ? {area: {shape: "emanation", size: {value: turned.feet, unit: "ft"}}} : {})});
 
   // An ability check its user makes against a DC (picking a lock, slipping manacles): the creature's own check.
   if ( activity.type === "check" ) {
@@ -15650,6 +15688,11 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // "the target has the Charmed condition for 1 hour or until it takes damage" (a gazer's Lull Ray): that row ends on damage.
   const damageEnds = definition.save ? endsOnDamageOf(plainText(ownText)) : [];
   for ( const effect of effects ) if ( (effect.type === "condition") && damageEnds.includes(effect.conditionId) ) withEndings(effect, ["damaged"]);
+  // A turned creature's conditions end as it takes damage (not that of the use that turned it) or the one who turned it dies.
+  if ( turned ) {
+    for ( const effect of effects ) withEndings(effect, ["damaged", "sourceDies"]);
+    notes.push("effect: ending it when its user is Incapacitated is by hand");
+  }
   // A numbered result's "for 1 hour" or "After 1 minute, it succeeds automatically" (PLAIN_RESULT reads both) its dnd5e
   // effect leaves untimed: its condition rows last that long; its activity's duration where the text looks it up.
   if ( numbered && definition.save ) {

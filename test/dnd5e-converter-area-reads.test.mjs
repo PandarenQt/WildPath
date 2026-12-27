@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {readFileSync} from "node:fs";
+import {convertItem, oneCreatureSave, turnedCreatures} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
@@ -265,4 +266,56 @@ test("a panel wall pushing aside what it appears in blocks, its panels sections 
   // Without its push sentence a utility wall stays by hand.
   const plain = spell("Plain Wall", "<p>Each panel has AC 15 and 30 Hit Points per inch of thickness.</p>", {a: wall("actSquare", "Square Panels", "1/2", "10")});
   assert.equal(plain.items[0].system.definition.area, undefined);
+});
+
+test("a stat block's save its one creature makes is that creature, with its size, hold and range, not dnd5e's template", () => {
+  assertReads(oneCreatureSave, {reads: [
+    {name: "seen in range", text: "Wisdom Saving Throw: DC 16, one creature the test eel can see within 30 feet. Failure: It is held.", expected: {feet: 30}},
+    {name: "a size, its DC missing", text: "Dexterity Saving Throw:  DC , one Medium or smaller creature the monster can see within 10 ft. Failure: Held.",
+      expected: {maxSize: "medium", feet: 10}},
+    {name: "held", text: "Constitution Saving Throw: DC 13, one creature Grappled by the test crab.", expected: {sourceCondition: "grappled"}}
+  ], misses: [
+    {name: "each creature", text: "Dexterity Saving Throw: DC 13, each creature in a 10-foot Emanation originating from the crab."},
+    {name: "one of several clauses", text: "Constitution Saving Throw: DC 13, one creature within 5 feet that is willing or that is held."},
+    {name: "no save", text: "The crab holds one creature within 10 feet."}
+  ]});
+  const save = (count, text) => feat("Test Grasp", `<p><em>Wisdom Saving Throw:</em> DC 12, ${text}</p><p><em>Failure:</em> The target has the Prone condition.</p>`,
+    {a: activity("save", {activation: {type: "action", override: false}, save: {ability: ["wis"], dc: {calculation: "", formula: "12"}},
+      target: {override: false, template: {type: "radius", size: "10", units: "ft"}, affects: {type: "creature", count}}})}).items[0].system.definition;
+  const held = save("1", "one creature Grappled by the crab.");
+  assert.deepEqual([held.range, held.targeting, held.area], [{type: "ranged", normal: {value: 10, unit: "ft"}},
+    {type: "single", required: true, count: 1, sourceCondition: "grappled"}, undefined], "its template's size, when no range is said");
+  assert.equal(validateActionDefinition(held).ok, true);
+  const each = save("", "each creature in a 10-foot Emanation originating from the crab.");
+  assert.deepEqual([each.targeting.type, each.area.shape], ["area", "emanation"], "an area save stays one");
+});
+
+const committed = name => JSON.parse(readFileSync(new URL(`../packs/_source/${name}.json`, import.meta.url), "utf8"));
+
+test("turning reaches each creature of its type its user chooses around it, and ends on damage or its user's death", () => {
+  assertReads(turnedCreatures, {reads: [
+    {name: "of your choice", text: "Each Undead of your choice within 30 feet of you must make a Wisdom saving throw.", expected: {type: "undead", feet: 30}},
+    {name: "another feature's turning", text: "Each Undead that fails its saving throw against that use of Turn Undead takes Radiant damage.", expected: {type: "undead"}}
+  ], misses: [
+    {name: "any creature", text: "Each creature of your choice within 30 feet of you must make a Wisdom saving throw."},
+    {name: "no choice", text: "Each Undead within 30 feet of you takes damage."}
+  ]});
+  for ( const name of ["channel-divinity-turn-undead-1trkuj1s3c7bl000", "sear-undead-phbclcSearUndead"] ) {
+    const {definition} = committed(`srd-items/${name}`).system;
+    assert.deepEqual([definition.range, definition.targeting, definition.area], [{type: "self"}, {type: "area", refinementPolicy: {requiresSelection: true},
+      eligible: {equals: {path: "actor.system.details.type", value: "undead"}}}, {shape: "emanation", size: {value: 30, unit: "ft"}}], name);
+    assert.deepEqual(definition.effects.map(effect => [effect.conditionId, effect.metadata.endsWhen]),
+      [["frightened", ["damaged", "sourceDies"]], ["incapacitated", ["damaged", "sourceDies"]]], name);
+    assert.equal(validateActionDefinition(definition).ok, true, name);
+  }
+  assert.equal(committed("srd-items/channel-divinity-divine-spark-save-1sxm1g41rx00ra00").system.definition.targeting.type, "single", "its other uses as before");
+});
+
+test("the committed Aboleth, Chuul and Bugbear Stalker each aim at the one creature they name", () => {
+  const targetingOf = (file, item) => committed(`srd-creatures/${file}`).items.find(entry => entry.name.startsWith(item)).system.definition.targeting;
+  const one = {type: "single", required: true, count: 1};
+  const seen = {eligible: {equals: {path: "seenBySource", value: true}}};
+  assert.deepEqual(targetingOf("aboleth-mmAboleth0000000", "Dominate Mind"), {...one, ...seen});
+  assert.deepEqual(targetingOf("chuul-mmChuul000000000", "Paralyzing Tentacles"), {...one, sourceCondition: "grappled"});
+  assert.deepEqual(targetingOf("bugbear-stalker-mmBugbearStalker", "Quick Grapple"), {...one, maxSize: "medium", ...seen});
 });
