@@ -10,6 +10,7 @@
     "definition": {
       "schemaVersion": 1,
       "id": "action:srd-poison-basic",
+      "label": "Poison, Basic",
       "costs": {
         "allOf": [
           {
@@ -28,19 +29,65 @@
       "targeting": {
         "type": "self"
       },
-      "damage": [
+      "effects": [
         {
-          "id": "damage-1",
-          "expression": {
-            "type": "dice",
-            "number": 1,
-            "faces": 4
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Poison, Basic",
+          "img": "icons/consumables/potions/potion-bottle-skull-label-poison-teal.webp",
+          "duration": {
+            "value": 1,
+            "units": "minutes"
           },
-          "damageType": "poison",
-          "provenance": "additional"
+          "endsWhen": "hits",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "coat",
+              "type": "Trigger",
+              "data": {
+                "kind": "reaction",
+                "event": "attack.hit",
+                "match": {
+                  "phase": "interrupt",
+                  "sourceTokenId": "{self}",
+                  "tagsAll": [
+                    "weapon"
+                  ]
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:srd-poison-basic:coat",
+                  "damage": [
+                    {
+                      "id": "damage-1",
+                      "expression": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 4
+                      },
+                      "damageType": "poison",
+                      "provenance": "additional"
+                    }
+                  ],
+                  "label": "Poison, Basic",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "special"
+                  },
+                  "targeting": {
+                    "type": "single",
+                    "required": true,
+                    "count": 1
+                  }
+                }
+              }
+            }
+          ]
         }
-      ],
-      "label": "Poison, Basic"
+      ]
     },
     "ruleElements": [
       {

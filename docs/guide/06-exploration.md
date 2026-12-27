@@ -34,6 +34,7 @@ A weapon with the Ammunition property needs ammunition of its kind in your gear:
 
 - **Contact, ingested and inhaled poisons**: using one is the Utilize action on a creature within 5 feet, which saves against it.
 - **Injury poisons**: using one coats your weapon for 1 minute. Your next weapon hit offers the poison's save to the creature you hit, and that uses up the coat.
+- **Basic Poison**: coats your weapon in the same way, but there is no save: your next weapon hit offers 1d4 extra Poison damage.
 
 ## Spell Scrolls
 

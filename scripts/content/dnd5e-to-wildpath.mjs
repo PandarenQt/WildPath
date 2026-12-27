@@ -260,6 +260,9 @@ const ABILITY_WORDS = Object.freeze({str: /\bStr?ength\b/i, dex: /\bDexterity\b/
 /** Poison put on a weapon: "coat the blade with poison" (a Dagger of Venom), "apply a poison dose to a weapon" (a poisoner's dose). */
 const COATS_WITH_POISON = /\b(?:coat (?:the|its) blade with poison|apply (?:a |one |the )?(?:dose of )?poison(?: dose)? to (?:a|one|your|the) weapon)\b/iu;
 
+/** A poison whose use coats a weapon, its damage dealt by the hit with no save (2024 Basic Poison). */
+const POISON_COATS_WEAPON = /\bpoison to coat one weapon\b/iu;
+
 /**
  * The saves a poison-coating enchantment applies on its next hit: those its options' riders add (a Dagger of Venom's
  * Poison Save; one per option, as a feat's save by Dexterity or by Intelligence), else its first save. [] for any other
@@ -5262,7 +5265,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         : {})}, light, document, img);
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));
     }
-    if ( definition && (system.type?.value === "poison") && (system.type?.subtype === "injury") && (activity.name === "Use Poison") ) {
+    if ( definition && (((system.type?.value === "poison") && (system.type?.subtype === "injury") && (activity.name === "Use Poison"))
+      || (definition.damage?.length && POISON_COATS_WEAPON.test(plainText(document)))) ) {
       definition = coatDefinition(definition, document, img);
     }
     // "You can take a Bonus Action to magically coat the blade with poison" (a Dagger of Venom): its enchantment is the
@@ -12370,7 +12374,8 @@ function activationByHand(document, activity) {
 
 /**
  * An injury poison (2024): using it coats its user's weapon. The coat is an effect on its user for 1 minute whose
- * reaction, on its next weapon hit, makes the creature hit take the poison's save; the hit ends it (`endsWhen: "hits"`).
+ * reaction, on its next weapon hit, makes the creature hit take the poison's save, or its damage when it has none (Basic
+ * Poison); the hit ends it (`endsWhen: "hits"`).
  * shortcut: any weapon hit delivers it, not only a Piercing or Slashing one; upgrade when a hit's damage types reach
  * its trigger. `choices` (`[{poison, label}]`, two or more): one coat per poison, its effect kept by a required choice as
  * it is used (a feat's save DC by Dexterity or by Intelligence).

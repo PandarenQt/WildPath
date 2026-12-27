@@ -1921,6 +1921,22 @@ test("a save or attack that wears down its target's gear gets a wear item row, o
   assert.equal(actions(plain)[0].system.definition.effects, undefined, "no wording, no row");
 });
 
+test("a poison that coats one weapon (Basic Poison) deals its damage on the next hit, not to its user", () => {
+  const vial = text => convertItem(doc("consumable", "Test Venom", "test-venom", {type: {value: "potion"}, uses: {max: "1", recovery: []},
+    description: {value: text}, activities: {a: activity("damage", {activation: {type: "bonus"}, range: {units: "self"},
+      consumption: {targets: [{type: "itemUses", value: "1"}]}, damage: {parts: [{number: 1, denomination: 4, types: ["poison"]}]}})}}));
+  const [use] = actions(vial("<p>You can use a vial of this poison to coat one weapon.</p>"));
+  valid(use);
+  const {costs, damage, save, effects: [coat]} = use.system.definition;
+  assert.deepEqual([costs.allOf, damage, save, coat.endsWhen, coat.duration], [[{capability: "bonus-action", amount: 1}, {capability: "test-venom", amount: 1}],
+    undefined, undefined, "hits", {value: 1, units: "minutes"}]);
+  const {event, action} = coat.ruleElements[0].data;
+  assert.deepEqual([event, action.costs, action.targeting.type, action.save, action.damage[0].damageType, action.damage[0].expression],
+    ["attack.hit", {allOf: []}, "single", undefined, "poison", {type: "dice", number: 1, faces: 4}]);
+  const [oil] = actions(vial("<p>One vial of this oil can coat one weapon.</p>"));
+  assert.deepEqual([oil.system.definition.effects, oil.system.definition.damage.length], [undefined, 1], "no poison, no coat");
+});
+
 test("a poison's counted repeat (Burnt Othur Fumes): a marker its failure gives repeats the save, its passive damage folded in", () => {
   const passive = {type: "", override: false, condition: ""};
   const text = "<p>A creature subjected to Burnt Othur Fumes must succeed on a DC 13 Constitution saving throw or take 10 (3d6) Poison damage,"
