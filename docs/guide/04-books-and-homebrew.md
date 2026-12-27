@@ -83,6 +83,14 @@ To have the level-up dialog offer a spell you made:
 
 A spell made before **Spell lists** was on the Builder needs one change there, to its lists or its slot level, before it is offered.
 
+## Your own magic items
+
+Make the item, such as a wand, as gear, and what it does as an Action. Then open the item's sheet and drop the Action on it. It is listed under **Actions it gives**, where the button beside it removes it again.
+
+- Whoever has the item gets the Action. It can be used only while the item is equipped, and attuned if **Attunement** says it needs that. When the item is handed over, the Action goes along.
+- For charges, add a **resource pool** on the item's **Rules** tab, with an **Id** such as `wand-of-sparks`, and give the Action a cost of that Id.
+- The item keeps a copy of the Action. To change it later, remove it, change your own Action, and drop that one again.
+
 ## Your own monsters
 
 A creature's sheet has these beside its Threat (its Challenge Rating):

@@ -1,0 +1,97 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+
+/* The Actions a GM drops on gear's sheet: kept with the gear, on the creature that has it, and handed over with it. */
+const warned = [];
+globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
+  _onDropDocument(_event, document) { return ["core", document.documentName]; }
+}}}, utils: {parseUuid: () => null, deepClone: structuredClone, mergeObject: (data, changes) => {
+  data.flags = {...data.flags, wildpath: {...data.flags?.wildpath, grantedBy: changes["flags.wildpath.grantedBy"]}};
+  return data;
+}}};
+globalThis.game = {user: {id: "gm", isGM: true}, i18n: {format: key => key, localize: key => key}};
+globalThis.ui = {notifications: {warn: text => warned.push(text)}};
+globalThis.Item = class { constructor(data) { Object.assign(this, data); } _onCreate() {} _onDelete() {} };
+const {default: WildPathItem} = await import("../module/documents/item.mjs");
+const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
+
+let made = 0;
+function creature() {
+  const items = [];
+  const actor = {items, createEmbeddedDocuments: async (_type, list) => { for ( const data of list ) add(actor, data); },
+    deleteEmbeddedDocuments: async (_type, ids) => { for ( const id of ids ) items.splice(items.findIndex(item => item.id === id), 1); }};
+  return actor;
+}
+function add(actor, data) {
+  const item = new WildPathItem({...structuredClone(data), id: `made-${made++}`, documentName: "Item", actor});
+  item.toObject = () => { const {actor: _actor, toObject, update, delete: _delete, ...rest} = item; return structuredClone(rest); };
+  item.update = async changes => { item.flags = {wildpath: {...item.flags?.wildpath, grantedActions: changes["flags.wildpath.grantedActions"]}}; };
+  item.delete = async () => actor.items.splice(actor.items.indexOf(item), 1);
+  actor?.items.push(item);
+  if ( actor ) item._onCreate({}, {}, "gm");
+  return item;
+}
+const settled = () => new Promise(resolve => setImmediate(resolve));
+const sheetOf = (item, isEditable=true) => Object.assign(new WildPathItemSheet(), {item, isEditable});
+const remove = (item, index) => WildPathItemSheet.DEFAULT_OPTIONS.actions.grantedRemove.call(sheetOf(item), null, {dataset: {index: String(index)}});
+const action = (name, definition={id: `action:${name}`}, wildpath={}) => ({documentName: "Item", type: "action", name, id: `${name}-loose`,
+  toObject: () => ({_id: `${name}-loose`, folder: "f", sort: 5, ownership: {default: 3}, _stats: {compendiumSource: null}, type: "action", name, img: "i.webp",
+    flags: {wildpath}, system: {definition: structuredClone(definition), ruleElements: []}})});
+const scroll = {name: "Fireball (Scroll)", type: "action", system: {definition: {id: "action:fireball:scroll", scroll: true}, ruleElements: []}};
+const carried = item => (item.flags.wildpath.grantedActions ?? []).map(({name}) => name);
+const brought = (actor, gear) => actor.items.filter(item => item.flags?.wildpath?.grantedBy === gear.id).map(({name}) => name);
+
+test("an Action dropped on held gear is its creature's at once, once, and goes with the gear", async () => {
+  const [wizard, cleric] = [creature(), creature()];
+  const wand = add(wizard, {type: "gear", name: "Wand of Sparks", flags: {wildpath: {grantedActions: [scroll]}}});
+  await settled();
+  await sheetOf(wand)._onDropDocument({}, action("Sparks", undefined, {grantedBy: "old-gear", grantedByEffect: "old", source: {id: "s"}}));
+  assert.deepEqual([carried(wand), brought(wizard, wand)], [["Fireball (Scroll)", "Sparks"], ["Fireball (Scroll)", "Sparks"]], "what it had stays, and is not made again");
+  const entry = wand.flags.wildpath.grantedActions[1];
+  assert.deepEqual(Object.keys(entry).sort(), ["flags", "img", "name", "system", "type"]);
+  assert.deepEqual(entry.flags.wildpath, {source: {id: "s"}}, "not the gear or effect it came from");
+  const given = add(cleric, wand.toObject());
+  await settled();
+  assert.deepEqual(brought(cleric, given), ["Fireball (Scroll)", "Sparks"]);
+  await remove(given, 1);
+  assert.deepEqual([carried(given), brought(cleric, given)], [["Fireball (Scroll)"], ["Fireball (Scroll)"]]);
+});
+
+test("removing one of two copies of an Action removes that one, renamed on its creature or not", async () => {
+  const actor = creature();
+  const staff = add(actor, {type: "gear", name: "Staff", flags: {}});
+  const loose = add(actor, action("Zap", {id: "action:zap"}).toObject());
+  // Two copies share their definition's id; one never saved from the Builder has none.
+  for ( const [name, id] of [["Zap", "action:zap"], ["Big Zap", "action:zap"], ["New", ""]] ) await sheetOf(staff)._onDropDocument({}, action(name, {id}));
+  assert.equal(staff.flags.wildpath.grantedActions[2].system.definition.id, "action:New-loose");
+  actor.items.find(item => item.name === "Big Zap").name = "Huge Zap";
+  await remove(staff, 1);
+  assert.deepEqual([carried(staff), brought(actor, staff)], [["Zap", "New"], ["Zap", "New"]]);
+  await remove(staff, 0);
+  assert.deepEqual([carried(staff), brought(actor, staff)], [["New"], ["New"]]);
+  assert.ok(actor.items.includes(loose), "the loose one stays");
+});
+
+test("gear in no creature's hands only keeps it; anything but an Action, a player's drop and other sheets give nothing", async () => {
+  const ring = add(null, {type: "gear", name: "Ring", flags: {}});
+  await sheetOf(ring)._onDropDocument({}, action("Wish"));
+  assert.deepEqual(carried(ring), ["Wish"]);
+  assert.equal(await sheetOf(ring)._onDropDocument({}, {documentName: "Item", type: "gear", name: "Rope"}), null);
+  assert.deepEqual(warned, ["WILDPATH.ITEMSHEET.GrantedNotAction"]);
+  assert.deepEqual(await sheetOf(ring)._onDropDocument({}, {documentName: "ActiveEffect"}), ["core", "ActiveEffect"], "an effect as before");
+  assert.deepEqual(await sheetOf(add(null, {type: "feature", flags: {}}))._onDropDocument({}, action("Wish")), ["core", "Item"]);
+  await sheetOf(ring, false)._onDropDocument({}, action("Second"));
+  game.user.isGM = false;
+  await sheetOf(ring)._onDropDocument({}, action("Second"));
+  game.user.isGM = true;
+  assert.deepEqual(carried(ring), ["Wish"]);
+  await remove(ring, 0);
+  assert.deepEqual(carried(ring), []);
+});
+
+test("the gear sheet lists them for the GM alone, each with its remove button", () => {
+  const header = readFileSync(new URL("../templates/item/header.hbs", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const [list] = header.match(/\{\{#if canDisguise\}\}\n<div class="granted-actions">[\s\S]*?<\/div>\n\{\{\/if\}\}/) ?? [];
+  assert.ok(list?.includes("{{#each grantedActions as |action|}}") && list.includes('data-action="grantedRemove" data-index="{{@index}}"'));
+});

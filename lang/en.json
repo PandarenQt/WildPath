@@ -1193,6 +1193,10 @@
       "Identified": "Identified",
       "UnidentifiedName": "Unidentified name",
       "UnidentifiedDescription": "Unidentified description",
+      "Granted": "Actions it gives",
+      "GrantedHint": "Drop an Action on this sheet. Whoever has the item gets it, and can use it while the item is equipped, and attuned if it needs that.",
+      "GrantedMore": "The Actions it brings from its compendium are not listed.",
+      "GrantedNotAction": "{name} is not an Action, so an item can't give it.",
       "UnidentifiedDescriptionHint": "Players see this instead of the description until the item is identified.",
       "Rarity": "Rarity",
       "RarityKind": {

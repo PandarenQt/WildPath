@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Your own magic items can bring Actions. The GM drops an Action on a gear item's sheet, and whoever has the item gets it: usable while the item is equipped, and attuned if it needs that. It is handed over with the item. Before, such an Action stayed loose on the character. The guide has the steps, charges included.
 - A homebrew spell is offered at level-up. Its Builder has a new field, Spell lists, for the classes that can learn it, and its level comes from Cantrip or the spell slot you choose. Before, such a spell never appeared, even when you followed the guide. Put it in a compendium. A spell you made earlier needs one change to its lists or slot level first.
 - The Action Builder no longer leaves an Action broken in silence. Changing a save to an attack, a check or no roll also clears "only on a failed save" on its effects, which made the Action fail every time. It warns when the creature to summon is not a UUID, and when a cost or refill names a pool the creature doesn't have. It suggests the creature's own pools, and a new Action no longer opens with an error. For an Action you already changed from a save, set its roll to a save and back.
 - The guide says how to build a monster's Multiattack, Recharge 5-6 and Legendary Actions from the forms.

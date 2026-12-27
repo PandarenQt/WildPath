@@ -226,6 +226,15 @@ before, as is what comes from a compendium or the Items directory (a weapon with
   already has that pool keeps its own count. Upgrade when Items carry their pools.
 - shortcut: a player can't give to a creature they don't own; the GM drags it. Upgrade: a Give button through the GM.
 
+## Actions dropped on gear (2026-12-27)
+
+A GM who drops an Action on a gear's sheet adds a copy of its data to the gear's `flags.wildpath.grantedActions`, the list a
+Spell Scroll's and a held spell's entries are in (`WildPathItemSheet#_onDropDocument`), without its `_stats` and without
+the `grantedBy`/`grantedByEffect` it had. `WildPathItem#_onCreate` makes the listed Actions on each new holder; on gear a
+creature already has, the sheet creates or deletes that one Action only, as running the whole grant again would double the
+others. A removal finds it by its definition id and name. An Action edited on its creature does not change the gear's copy.
+The Actions of a compendium gear's `grants` are not in this list, and the sheet says so.
+
 ## Spell Scrolls (2026-10-21)
 
 A GM makes a Spell Scroll from any spell's Action (its item sheet's "Make Spell Scroll"): gear named "Spell Scroll

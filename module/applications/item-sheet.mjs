@@ -50,7 +50,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       ruleRemove: WildPathItemSheet.#onRuleRemove,
       makeScroll: WildPathItemSheet.#onMakeScroll,
       craft: WildPathItemSheet.#onCraft,
-      buy: WildPathItemSheet.#onBuy
+      buy: WildPathItemSheet.#onBuy,
+      grantedRemove: WildPathItemSheet.#onGrantedRemove
     }
   };
 
@@ -418,6 +419,40 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     if ( made ) ui.notifications.info(game.i18n.format("WILDPATH.SCROLL.Made", {name: made.name}));
   }
 
+  /**
+   * An Action the GM drops on gear comes with it from then on: a copy in the gear's `grantedActions` (as a Spell Scroll's),
+   * made on whoever gets the gear (WildPathItem#addGrantedActions), and now on the creature that has it.
+   * @override
+   */
+  async _onDropDocument(event, document) {
+    if ( (this.item.type !== "gear") || !this.#mechanicsEditable || (document?.documentName !== "Item") ) return super._onDropDocument(event, document);
+    if ( document.type !== "action" ) {
+      ui.notifications.warn(game.i18n.format("WILDPATH.ITEMSHEET.GrantedNotAction", {name: document.name}));
+      return null;
+    }
+    const {_id, folder, sort, ownership, _stats, ...action} = document.toObject();
+    const {grantedBy, grantedByEffect, ...flags} = action.flags?.wildpath ?? {};
+    // Its id is how a removal finds it again on the creature; one never saved from the Builder has none yet.
+    const definition = {...action.system.definition, id: action.system.definition?.id || `action:${document.id}`};
+    const entry = {...action, system: {...action.system, definition}, flags: {...action.flags, wildpath: flags}};
+    await this.item.update({"flags.wildpath.grantedActions": [...(this.item.flags?.wildpath?.grantedActions ?? []), entry]});
+    await this.item.actor?.createEmbeddedDocuments("Item", [{...entry, flags: {...entry.flags, wildpath: {...flags, grantedBy: this.item.id}}}]);
+    return document;
+  }
+
+  /** Take an Action out of what this gear brings, and off the creature that has the gear. */
+  static async #onGrantedRemove(event, target) {
+    const carried = this.item.flags?.wildpath?.grantedActions ?? [];
+    const removed = carried[Number(target.dataset.index)];
+    if ( !removed ) return;
+    const kept = carried.filter(entry => entry !== removed);
+    const brought = [...(this.item.actor?.items ?? [])].filter(({flags, system}) => (flags?.wildpath?.grantedBy === this.item.id)
+      && !flags.wildpath.grantedByEffect && (system.definition?.id === removed.system?.definition?.id));
+    await this.item.update({"flags.wildpath.grantedActions": kept});
+    // Copies of one Action share its id: the one of its name, else (renamed there) one no other entry names.
+    await (brought.find(({name}) => name === removed.name) ?? brought.find(({name}) => !kept.some(entry => entry.name === name)))?.delete();
+  }
+
   static async #onRuleRemove(event, target) {
     await this.#editRules(target, (rules, path) => removeRule(rules, path.at(-1), path.slice(0, -1)));
   }
@@ -463,6 +498,9 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     // What players see of gear not yet identified is the GM's to write.
     context.canDisguise = context.isGM && context.isGear;
     if ( context.canDisguise ) context.enrichedUnidentified = await enrich(this.item.system.unidentified?.description);
+    // The Actions this gear brings to whoever has it (GM); those of its compendium's `grants` come by themselves.
+    context.grantedActions = context.canDisguise ? (this.item.flags?.wildpath?.grantedActions ?? []).map(({name, img}) => ({name, img})) : null;
+    context.grantsMore = context.canDisguise && Boolean(this.item.flags?.wildpath?.grants?.length);
     // A player's sheet then shows that name and text: sent back with its form, they would replace the real ones.
     context.lookOnly = !context.isGM && (unidentifiedName(this.item) !== null);
     // What its conversion left to the GM (real gaps, not informational notes): a "partly by hand" marker, GM only.
