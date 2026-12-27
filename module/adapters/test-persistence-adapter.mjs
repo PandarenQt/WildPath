@@ -1,3 +1,5 @@
+import {clonePlain} from "../helpers/values.mjs";
+
 export const TEST_PERSISTENCE_CODES = Object.freeze({
   OK: "OK",
   NO_UPDATES: "NO_UPDATES",
@@ -264,10 +266,4 @@ function collectionContents(value) {
   if ( value instanceof Map ) return [...value.values()];
   if ( typeof value.values === "function" ) return [...value.values()];
   return [value];
-}
-
-function clonePlain(value) {
-  if ( value === undefined ) return undefined;
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

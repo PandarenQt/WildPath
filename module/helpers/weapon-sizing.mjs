@@ -1,4 +1,5 @@
 import {CREATURE_SIZES} from "./grid-footprints.mjs";
+import {clonePlain} from "./values.mjs";
 
 export const WEAPON_SIZE_CODES = Object.freeze({
   OK: "OK"
@@ -241,9 +242,4 @@ function scaleComponentDice(component, multiplier) {
     }
   };
   return scaled;
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

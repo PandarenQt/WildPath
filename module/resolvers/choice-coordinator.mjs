@@ -12,6 +12,7 @@ import {
   normalizeRollResponseValue
 } from "../helpers/rolls.mjs";
 import {clonePromptData, createPromptViewModel} from "../helpers/prompt-view-models.mjs";
+import {normalizeArray, stringOrNull, uniqueStrings} from "../helpers/values.mjs";
 
 export const PROMPT_PORT_OUTCOMES = Object.freeze({
   RESPONSE: "response",
@@ -681,19 +682,4 @@ function normalizeProvenanceType(value) {
   if ( token === "manual-roll" ) return ROLL_PROVENANCE_TYPES.MANUAL;
   if ( token === "physical-dice" ) return ROLL_PROVENANCE_TYPES.PHYSICAL;
   return ROLL_PROVENANCE_TYPES.MANUAL;
-}
-
-function normalizeArray(value) {
-  if ( value == null ) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
-function uniqueStrings(values) {
-  return [...new Set(normalizeArray(values).filter(value => value != null && value !== "").map(String))];
-}
-
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
 }

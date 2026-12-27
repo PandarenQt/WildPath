@@ -1,3 +1,5 @@
+import {clonePlain} from "./values.mjs";
+
 export const GRID_TOPOLOGIES = Object.freeze({
   SQUARE: "square",
   HEX: "hex"
@@ -518,8 +520,4 @@ function normalizeSize(size) {
   const normalized = String(size ?? CREATURE_SIZES.MEDIUM).toLowerCase();
   if ( !CREATURE_SIZE_ORDER.includes(normalized) ) throw new Error(`Unknown creature size: ${size}`);
   return normalized;
-}
-
-function clonePlain(value) {
-  return JSON.parse(JSON.stringify(value));
 }

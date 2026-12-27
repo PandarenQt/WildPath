@@ -44,6 +44,7 @@ import {resolveFoundryMovementDocuments,
   sanitizeMovementCompletion,
   sanitizeMovementIntent
 } from "../adapters/foundry-v14-movement-adapter.mjs";
+import {stringOrNull} from "../helpers/values.mjs";
 
 const DEFAULT_APPROVAL_TIMEOUT_MS = 15000;
 // A step held while its reactions resolve (prompts included) waits at most this long. A Player who disconnects
@@ -1563,10 +1564,4 @@ function failure(code, reason=null, data={}) {
     reason,
     ...clonePlainData(data, "movementFailure")
   };
-}
-
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
 }

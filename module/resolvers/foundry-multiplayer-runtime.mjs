@@ -143,6 +143,7 @@ import {createMultiplayerMovementAuthority} from "./multiplayer-movement-authori
 import {createFoundryV14ReactionPauseAdapter} from "../adapters/foundry-v14-reaction-pause-adapter.mjs";
 import {foundryMovementIntentToStagedOptions} from "../adapters/foundry-v14-staged-movement-adapter.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
+import {normalizeArray, stringOrNull, uniqueStrings} from "../helpers/values.mjs";
 
 export function registerFoundryV14MultiplayerResolution({
   game=globalThis.game,
@@ -5065,20 +5066,4 @@ function userById(users, userId) {
 function targetActorRefFromIntent(value) {
   if ( typeof value === "string" ) return value;
   return value?.actorRef ?? value?.uuid ?? value?.actorUuid ?? value?.actorId ?? value?.id ?? null;
-}
-
-
-function normalizeArray(value) {
-  if ( value == null ) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
-function uniqueStrings(values) {
-  return [...new Set(normalizeArray(values).filter(value => value != null && value !== "").map(String))];
-}
-
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
 }

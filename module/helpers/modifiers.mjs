@@ -1,6 +1,7 @@
 import {WILDPATH} from "../config.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
+import {clonePlain} from "./values.mjs";
 
 export const MODIFIER_TRACE_STATUS = Object.freeze({
   APPLIED: "applied",
@@ -330,9 +331,4 @@ function slugify(value) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     ) || "modifier";
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

@@ -2,6 +2,7 @@ import {ACTION_CHOICE_TYPES} from "./action-configuration.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "./resolution-state.mjs";
 import {ROLL_INPUT_MODES, rollBounds, rollFormulaForRequest, simpleFormulaBounds} from "./rolls.mjs";
 import {attackedName, rollLabel} from "./multiplayer-authority.mjs";
+import {normalizeArray, stringOrNull} from "./values.mjs";
 
 export const PROMPT_VIEW_SCHEMA_VERSION = 1;
 
@@ -365,17 +366,6 @@ function firstNonSerializable(value, path, seen) {
   }
   seen.delete(value);
   return null;
-}
-
-function normalizeArray(value) {
-  if ( value == null ) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
 }
 
 function stringOrDefault(value, fallback) {

@@ -44,6 +44,7 @@ import {
 import {CHOICE_COORDINATOR_CODES, createChoiceCoordinator} from "./choice-coordinator.mjs";
 import {createTriggeredEventHost} from "./triggered-event-host.mjs";
 import {executeRollRequest} from "./roll-provider-resolver.mjs";
+import {normalizeArray, stringOrNull} from "../helpers/values.mjs";
 
 export function createMultiplayerActionCoordinator({
   userId=null,
@@ -1947,11 +1948,6 @@ function uniqueStrings(values=[]) {
   return [...new Set(normalizeArray(values).map(stringOrNull).filter(Boolean))];
 }
 
-function normalizeArray(value) {
-  if ( value == null ) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
 function isTerminalState(state) {
   return [
     RESOLUTION_STATE_STATUS.COMPLETED,
@@ -1981,10 +1977,4 @@ async function evaluateLocalCommitPermission(canCommitLocally, context) {
 
 function createResolutionId(prefix) {
   return `${prefix}:${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
 }

@@ -14,6 +14,7 @@ import {
   normalizeGridField,
   sortGridFields
 } from "../helpers/grid-footprints.mjs";
+import {clonePlain, finiteNumber} from "../helpers/values.mjs";
 
 export const FOUNDRY_GRID_TYPES = Object.freeze({
   GRIDLESS: 0,
@@ -1418,18 +1419,6 @@ function finiteInteger(value) {
   return Number.isFinite(number) ? Math.floor(number) : null;
 }
 
-function finiteNumber(value) {
-  if ( value == null || value === "" ) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
 function failure(code, reason) {
   return {ok: false, code, reason};
-}
-
-function clonePlain(value) {
-  if ( value === undefined ) return undefined;
-  if ( value === null ) return null;
-  return JSON.parse(JSON.stringify(value));
 }

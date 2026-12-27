@@ -1,3 +1,5 @@
+import {finiteNumber, stringOrNull} from "./values.mjs";
+
 export const RESOLUTION_STATE_SCHEMA_VERSION = 1;
 
 export const RESOLUTION_STATE_STATUS = Object.freeze({
@@ -1111,20 +1113,8 @@ function appendUnique(values, value) {
   return uniqueStrings([...values, value]);
 }
 
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
-}
-
 function stringOrDefault(value, fallback) {
   return stringOrNull(value) ?? fallback;
-}
-
-function finiteNumber(value) {
-  if ( value == null || value === "" ) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
 }
 
 function isPlainObject(value) {

@@ -22,6 +22,7 @@ import {
   validateResolutionStateSerializable,
   waitResolutionStage
 } from "../helpers/resolution-state.mjs";
+import {clonePlain, normalizeArray, stringOrNull, uniqueStrings} from "../helpers/values.mjs";
 
 export const REACTION_WINDOW_SCHEMA_VERSION = 1;
 
@@ -1352,24 +1353,4 @@ function lookupByActor(mapLike, actorId) {
   if ( typeof mapLike === "function" ) return mapLike(actorId) ?? [];
   if ( mapLike instanceof Map ) return mapLike.get(actorId) ?? mapLike.get(`actor:${actorId}`) ?? [];
   return mapLike?.[actorId] ?? mapLike?.[`actor:${actorId}`] ?? [];
-}
-
-function uniqueStrings(values) {
-  return [...new Set(normalizeArray(values).filter(value => value != null && value !== "").map(String))];
-}
-
-function normalizeArray(value) {
-  if ( value == null ) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

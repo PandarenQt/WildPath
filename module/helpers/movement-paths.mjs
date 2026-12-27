@@ -26,6 +26,7 @@ import {
   fieldKey,
   normalizeGridField
 } from "./grid-footprints.mjs";
+import {clonePlain} from "./values.mjs";
 
 export const MOVEMENT_PATH_ANCHOR_CONVENTIONS = Object.freeze({
   ANCHORS_INCLUDE_ORIGIN: "anchors-include-origin"
@@ -700,9 +701,4 @@ function createFailure({code, reason=null, ...details}) {
     reason,
     ...clonePlain(details)
   };
-}
-
-function clonePlain(value) {
-  if ( value === undefined ) return undefined;
-  return JSON.parse(JSON.stringify(value));
 }

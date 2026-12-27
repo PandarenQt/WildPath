@@ -124,6 +124,7 @@ import {
   planReactionWindow,
   createReactionWindowStage
 } from "./reaction-resolver.mjs";
+import {clonePlain, finiteNumber} from "../helpers/values.mjs";
 
 export const ACTION_PIPELINE_STAGE_IDS = Object.freeze({
   CONFIGURATION: "action.configuration",
@@ -6785,12 +6786,6 @@ function positiveLimit(value) {
   return number == null ? true : number > 0;
 }
 
-function finiteNumber(value) {
-  if ( value == null || value === "" ) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
 function normalizeArray(value) {
   if ( value == null ) return [];
   if ( Array.isArray(value) ) return value;
@@ -6800,9 +6795,4 @@ function normalizeArray(value) {
 
 function appendUnique(values, value) {
   return [...new Set([...values, value].filter(entry => entry != null).map(String))];
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

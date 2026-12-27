@@ -7,6 +7,7 @@ import {collectionContents} from "../helpers/collections.mjs";
 import {startedCombats} from "../helpers/combat.mjs";
 import {effectGiverActor} from "../helpers/effect-sources.mjs";
 import {CUSTOM_EFFECT_CONTENT_KEYS} from "../helpers/action-definitions.mjs";
+import {clonePlain} from "../helpers/values.mjs";
 
 /**
  * A deletion that is no ending of the effect (the rollback of the Action that made it, its replacement by another choice
@@ -554,10 +555,4 @@ function commitFailure(code, reason, plan) {
     after: null,
     effectId: null
   };
-}
-
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

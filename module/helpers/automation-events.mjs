@@ -7,6 +7,7 @@ import {
 import {evaluatePredicate} from "./predicates.mjs";
 import {discoverActionConfigurationChoices} from "./action-configuration.mjs";
 import {costsAtEvent} from "./action-definitions.mjs";
+import {clonePlain} from "./values.mjs";
 
 export const AUTOMATION_EVENT_PHASES = Object.freeze({
   BEFORE: "before",
@@ -487,9 +488,4 @@ function fail(code, reason=null) {
 
 function uniqueStrings(values) {
   return [...new Set(values.filter(value => value != null).map(String))];
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

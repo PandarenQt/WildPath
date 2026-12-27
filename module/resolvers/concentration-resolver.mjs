@@ -10,6 +10,7 @@ import {
 import {rollResultToResolverRoll} from "../helpers/rolls.mjs";
 import {resolveSaveAgainstDC} from "./save-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
+import {clonePlain} from "../helpers/values.mjs";
 
 export const CONCENTRATION_EVENT_TYPES = Object.freeze({
   SAVE_RESOLVED: "concentration.saveResolved",
@@ -908,9 +909,4 @@ function finiteNumber(value) {
 
 function uniqueStrings(values) {
   return [...new Set(values.filter(value => value != null && value !== "").map(String))];
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

@@ -1,4 +1,5 @@
 import {createFoundryV14ActorPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
+import {clonePlain} from "../helpers/values.mjs";
 
 export const DURABILITY_RESOLUTION_CODES = Object.freeze({
   OK: "OK",
@@ -323,9 +324,4 @@ function normalizeAmount(amount) {
   const number = Number(amount);
   if ( !Number.isFinite(number) || number < 0 ) return null;
   return number;
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

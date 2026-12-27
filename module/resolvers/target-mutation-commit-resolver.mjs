@@ -11,6 +11,7 @@ import {
   endEffectsAfterCommit,
   rollbackConditionEffectMutationPlan
 } from "./condition-effect-commit-resolver.mjs";
+import {clonePlain} from "../helpers/values.mjs";
 
 export const TARGET_MUTATION_COMMIT_CODES = Object.freeze({
   OK: "OK",
@@ -232,9 +233,4 @@ function defaultRollbackPlanFor(mutationPlan, {persistencePort=null}={}) {
       rollbackConditionEffectMutationPlan(actor, innerPlan, outerMutationPlan, commitResult, {persistencePort});
   }
   return null;
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

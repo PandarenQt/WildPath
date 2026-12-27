@@ -16,6 +16,7 @@ import {
   createActorHealingMutationPlan
 } from "./durability-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
+import {clonePlain, uniqueStrings} from "../helpers/values.mjs";
 
 export const CONDITION_TRIGGER_CODES = Object.freeze({
   OK: "OK",
@@ -396,15 +397,4 @@ function conditionTriggerFailure(code, reason, data={}) {
     reason,
     ...data
   };
-}
-
-
-function uniqueStrings(values) {
-  const array = Array.isArray(values) ? values : values == null ? [] : [values];
-  return [...new Set(array.filter(value => value != null && value !== "").map(String))];
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

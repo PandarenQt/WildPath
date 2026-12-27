@@ -3,6 +3,7 @@ import {EXTRA_GROUPS, actionBarContext, actionGroupLabel, actionGroupOf} from ".
 import {deathSavesView} from "./death-saves.mjs";
 import {remainingOf} from "./effect-views.mjs";
 import {actorRef, itemRef, normalizeEntityRef, uuidRef} from "./entity-refs.mjs";
+import {clonePlain} from "./values.mjs";
 
 export const CHARACTER_SHEET_SECTIONS = Object.freeze([
   {id: "overview", label: "WILDPATH.SHEET.Section.Overview"},
@@ -290,8 +291,3 @@ function collectionContents(collection) {
 
 const AVAILABILITY_KEYS = Object.freeze({INSUFFICIENT_RESOURCE: "WILDPATH.SHEET.Availability.Spent",
   PAYMENT_UNAVAILABLE: "WILDPATH.SHEET.Availability.Spent", RESOURCE_NOT_FOUND: "WILDPATH.SHEET.Availability.NoResource"});
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
-}

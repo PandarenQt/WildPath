@@ -18,6 +18,7 @@ import {movementTurn} from "./combat.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
 import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
+import {clonePlain, finiteNumber, stringOrNull} from "./values.mjs";
 
 /**
  * When an effect ends early (a custom effect's `endsWhen`, any row's `metadata.endsWhen`; effectEndings reads both): its
@@ -3622,20 +3623,8 @@ function normalizeStrings(value) {
   return [...new Set(normalizeArray(value).filter(entry => entry != null && entry !== "").map(String))];
 }
 
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
-}
-
 function stringOrDefault(value, fallback) {
   return stringOrNull(value) ?? fallback;
-}
-
-function finiteNumber(value) {
-  if ( value == null || value === "" ) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
 }
 
 function firstDefined(values) {
@@ -3670,11 +3659,6 @@ function findNonSerializable(value, path="value", seen=new Set()) {
   }
   seen.delete(value);
   return null;
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }
 
 function isPlainObject(value) {

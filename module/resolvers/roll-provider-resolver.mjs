@@ -9,6 +9,7 @@ import {
   validateRollRequest,
   validateRollResult
 } from "../helpers/rolls.mjs";
+import {clonePlain, normalizeArray, stringOrNull} from "../helpers/values.mjs";
 
 export const ROLL_PROVIDER_SELECTION_CODES = Object.freeze({
   OK: "OK",
@@ -347,20 +348,4 @@ function selectionFailure(code, reason, data={}) {
     reason,
     ...clonePlain(data)
   };
-}
-
-function normalizeArray(value) {
-  if ( value == null ) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

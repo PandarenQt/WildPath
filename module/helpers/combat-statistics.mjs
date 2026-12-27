@@ -5,6 +5,7 @@ import {PROFICIENCY_LEVELS} from "./rule-elements.mjs";
 import {itemCounts, workingEnchantmentKeys} from "./effect-sources.mjs";
 import {toolProficiencyLevels} from "./predicates.mjs";
 import {firedAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
+import {clonePlain, finiteNumber, normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
 
 /**
  * Snapshot actor combat statistics into plain data for staged action resolution.
@@ -735,32 +736,6 @@ function firstFiniteNumber(values) {
   return null;
 }
 
-function finiteNumber(value) {
-  if ( value == null || value === "" ) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
-function uniqueStrings(values) {
-  return [...new Set(normalizeArray(values).filter(value => value != null && value !== "").map(String))];
-}
-
-function normalizeArray(value) {
-  if ( value == null ) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
-}
-
 function stringOrDefault(value, fallback) {
   return stringOrNull(value) ?? fallback;
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

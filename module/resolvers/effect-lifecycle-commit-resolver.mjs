@@ -8,6 +8,7 @@ import {planEffectLifecycle} from "./effect-lifecycle-resolver.mjs";
 import {executeResolutionTransaction} from "./resolution-transaction-resolver.mjs";
 import {prepareTargetMutationCommitOperations} from "./target-mutation-commit-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
+import {clonePlain} from "../helpers/values.mjs";
 
 export const EFFECT_LIFECYCLE_COMMIT_CODES = Object.freeze({
   OK: "OK",
@@ -197,9 +198,4 @@ function uniqueActors(actors) {
 
 function uniqueStrings(values) {
   return [...new Set(values.filter(value => value != null && value !== "").map(String))];
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

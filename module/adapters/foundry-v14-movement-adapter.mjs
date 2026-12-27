@@ -34,6 +34,7 @@ import {
   isPlainSerializableData
 } from "../helpers/multiplayer-authority.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
+import {clonePlain, normalizeArray, stringOrNull, uniqueStrings} from "../helpers/values.mjs";
 
 export const FOUNDRY_MOVEMENT_CODES = Object.freeze({
   OK: "OK",
@@ -1773,16 +1774,6 @@ function failure(code, reason=null, data={}) {
   };
 }
 
-
-function normalizeArray(value) {
-  if ( value == null ) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
-function uniqueStrings(values) {
-  return [...new Set(normalizeArray(values).filter(value => value != null && value !== "").map(String))];
-}
-
 function finiteNumber(value) {
   if ( value == null || value === "" ) return null;
   if ( typeof value === "object" || typeof value === "function" || typeof value === "boolean" ) return null;
@@ -1795,12 +1786,6 @@ function finiteInteger(value) {
   return number == null ? null : Math.floor(number);
 }
 
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
-}
-
 function stableStringify(value) {
   return JSON.stringify(sortPlain(value));
 }
@@ -1811,10 +1796,4 @@ function sortPlain(value) {
   return Object.fromEntries(
     Object.keys(value).sort().map(key => [key, sortPlain(value[key])])
   );
-}
-
-function clonePlain(value) {
-  if ( value === undefined ) return undefined;
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

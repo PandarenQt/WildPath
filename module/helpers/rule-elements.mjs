@@ -6,6 +6,7 @@ import {VALUE_EXPRESSION_CODES, evaluateValueExpression, selectTableRows} from "
 import {collectionContents} from "./collections.mjs";
 import {ACTING_CREATURES} from "./related-creatures.mjs";
 import {WILDPATH} from "../config.mjs";
+import {clonePlain, finiteNumber} from "./values.mjs";
 
 export const RULE_ELEMENT_TYPES = Object.freeze({
   MODIFIER: "Modifier",
@@ -1946,12 +1947,6 @@ function isPlainObject(value) {
   return prototype === Object.prototype || prototype === null;
 }
 
-function finiteNumber(value) {
-  if ( value == null || value === "" ) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
 function normalizeSchemaVersion(value) {
   if ( value == null || value === "" ) return null;
   const number = Number(value);
@@ -2016,9 +2011,4 @@ function findNonSerializable(value, path, seen=new Set()) {
   }
   seen.delete(value);
   return null;
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

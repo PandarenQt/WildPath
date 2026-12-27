@@ -11,6 +11,7 @@ import {
   classifyEnvelopeDisclosure
 } from "../helpers/multiplayer-disclosure.mjs";
 import {createDisclosureRoutedTransport} from "./disclosure-routed-transport.mjs";
+import {normalizeArray} from "../helpers/values.mjs";
 
 /**
  * Deterministic multi-client transport for Node tests, mirroring the production topology:
@@ -198,9 +199,4 @@ async function dispatch(handlers, envelope, context) {
     results.push(await handler(envelope, context));
   }
   return results.length === 1 ? results[0] : {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, results};
-}
-
-function normalizeArray(value) {
-  if ( value == null ) return [];
-  return Array.isArray(value) ? value : [value];
 }

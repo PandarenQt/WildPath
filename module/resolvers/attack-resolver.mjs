@@ -1,3 +1,5 @@
+import {clonePlain, finiteNumber} from "../helpers/values.mjs";
+
 export const ATTACK_RESOLVER_CODES = Object.freeze({
   OK: "OK",
   NO_TARGETS: "NO_TARGETS",
@@ -311,15 +313,4 @@ export function isNaturalCriticalHit(die, policy) {
 function isNaturalCriticalMiss(die, policy) {
   if ( die == null || !policy.naturalCriticalMisses ) return false;
   return die <= policy.criticalMissThreshold;
-}
-
-function finiteNumber(value) {
-  if ( value == null || value === "" ) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

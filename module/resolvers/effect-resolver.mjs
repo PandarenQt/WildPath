@@ -4,6 +4,7 @@ import {
   normalizeEntityRef
 } from "../helpers/entity-refs.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
+import {clonePlain} from "../helpers/values.mjs";
 
 export const EFFECT_RESOLVER_CODES = Object.freeze({
   OK: "OK",
@@ -441,10 +442,4 @@ function conditionCommitFailure(reason, conditionPlan) {
     committed: false,
     effect: null
   };
-}
-
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

@@ -1,3 +1,5 @@
+import {clonePlain, finiteNumber} from "../helpers/values.mjs";
+
 export const DAMAGE_RESOLVER_CODES = Object.freeze({
   OK: "OK",
   NO_COMPONENTS: "NO_COMPONENTS",
@@ -279,15 +281,4 @@ function normalizeTargetRef(target={}) {
 
 function uniqueStrings(values) {
   return [...new Set(values.filter(value => value != null).map(String))];
-}
-
-function finiteNumber(value) {
-  if ( value == null || value === "" ) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

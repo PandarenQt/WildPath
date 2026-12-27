@@ -6,6 +6,7 @@ import {
 } from "../helpers/target-actor-refs.mjs";
 import {createActorHealingMutationPlan} from "./durability-resolver.mjs";
 import {HEALING_RESOLVER_CODES} from "./healing-resolver.mjs";
+import {clonePlain} from "../helpers/values.mjs";
 
 export const HEALING_DURABILITY_RESOLUTION_CODES = Object.freeze({
   OK: "OK",
@@ -142,9 +143,4 @@ function targetSystemCount(targetSystems) {
   if ( targetSystems instanceof Map || Array.isArray(targetSystems) ) return targetSystems.size ?? targetSystems.length;
   if ( targetSystems && typeof targetSystems === "object" ) return Object.keys(targetSystems).length;
   return typeof targetSystems === "function" ? null : 0;
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

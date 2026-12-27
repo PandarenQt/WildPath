@@ -1,4 +1,5 @@
 import {createFoundryV14ActorPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
+import {clonePlain} from "../helpers/values.mjs";
 
 export const RESOLUTION_TRANSACTION_CODES = Object.freeze({
   OK: "OK",
@@ -318,9 +319,4 @@ function operationSummary(operation, status) {
     metadata: clonePlain(operation.metadata ?? {}) ?? {},
     status
   };
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

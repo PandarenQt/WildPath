@@ -10,6 +10,7 @@ import {paymentResourcesSignature} from "../helpers/action-configuration.mjs";
 import {createFoundryV14ActorPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {remainingMovement} from "../helpers/movement-modes.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
+import {clonePlain} from "../helpers/values.mjs";
 
 export const RESOURCE_RESOLUTION_CODES = Object.freeze({
   OK: "OK",
@@ -384,9 +385,4 @@ function resolveActorResourceRef(actorSystem, economyResourceId) {
     path: `system.pools.${index}.value`,
     current: Number(pool.value ?? 0) || 0
   };
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

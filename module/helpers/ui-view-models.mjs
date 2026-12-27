@@ -18,6 +18,7 @@ import {createCombatTimeline} from "./combat-timeline.mjs";
 import {unpaidRequiredChoice} from "./automation-events.mjs";
 import {actionDefinitionFromItem} from "./action-definitions.mjs";
 import {actionTags} from "./rule-elements.mjs";
+import {clonePlain} from "./values.mjs";
 
 export const UI_COMMAND_TYPES = Object.freeze({
   USE_ACTION: "action.use",
@@ -473,9 +474,4 @@ function labelFromId(id) {
 
 function uniqueStrings(values) {
   return [...new Set(values.filter(value => value != null).map(String))];
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

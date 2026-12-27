@@ -6,6 +6,8 @@
  * can switch between distance-counting and field-counting without rewriting Actor speed data.
  */
 
+import {clonePlain} from "./values.mjs";
+
 export const MOVEMENT_MEASUREMENT_MODES = Object.freeze({
   DISTANCE: "distance",
   FIELDS: "fields"
@@ -237,8 +239,4 @@ function sumPathFields(path, gridDistance) {
 
 function cloneBudget(budget) {
   return {...budget, metadata: clonePlain(budget.metadata ?? {})};
-}
-
-function clonePlain(value) {
-  return JSON.parse(JSON.stringify(value));
 }

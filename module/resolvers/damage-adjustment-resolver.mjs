@@ -1,3 +1,5 @@
+import {clonePlain, finiteNumber, uniqueStrings} from "../helpers/values.mjs";
+
 export const DAMAGE_ADJUSTMENT_CODES = Object.freeze({
   OK: "OK",
   INVALID_DAMAGE_RESULT: "INVALID_DAMAGE_RESULT",
@@ -638,20 +640,4 @@ function roundAmount(value, rounding) {
     case "floor":
     default: return Math.floor(value);
   }
-}
-
-function uniqueStrings(values) {
-  const array = Array.isArray(values) ? values : values == null ? [] : [values];
-  return [...new Set(array.filter(value => value != null && value !== "").map(String))];
-}
-
-function finiteNumber(value) {
-  if ( value == null || value === "" ) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

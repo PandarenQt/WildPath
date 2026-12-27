@@ -1,3 +1,5 @@
+import {clonePlain} from "./values.mjs";
+
 export const TIMELINE_EVENT_TYPES = Object.freeze({
   COMBAT_START: "combatStart",
   COMBAT_END: "combatEnd",
@@ -141,8 +143,4 @@ function expire(duration) {
 function clampTurn(turn, count) {
   if ( count <= 0 ) return 0;
   return Math.min(Math.max(Math.floor(Number(turn) || 0), 0), count - 1);
-}
-
-function clonePlain(value) {
-  return JSON.parse(JSON.stringify(value));
 }

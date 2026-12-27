@@ -1,5 +1,6 @@
 import {evaluatePredicate} from "./predicates.mjs";
 import {evaluateValueExpressionNumber} from "./value-expressions.mjs";
+import {clonePlain} from "./values.mjs";
 
 export const TARGET_CODES = Object.freeze({
   OK: "OK",
@@ -369,8 +370,4 @@ function uniqueByKey(values) {
 function fieldKey(value) {
   if ( typeof value === "string" ) return value;
   return value?.id ?? `${value?.q ?? value?.x ?? 0},${value?.r ?? value?.y ?? 0},${value?.s ?? ""}`;
-}
-
-function clonePlain(value) {
-  return JSON.parse(JSON.stringify(value));
 }

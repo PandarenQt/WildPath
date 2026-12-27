@@ -1,3 +1,5 @@
+import {clonePlain} from "../helpers/values.mjs";
+
 export const FOUNDRY_PERSISTENCE_CODES = Object.freeze({
   OK: "OK",
   NO_UPDATES: "NO_UPDATES",
@@ -271,10 +273,4 @@ function documentRefOf(document) {
 
 function looksLikeUuid(value) {
   return typeof value === "string" && /^[A-Z][A-Za-z]+[.]/.test(value);
-}
-
-function clonePlain(value) {
-  if ( value === undefined ) return undefined;
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

@@ -1,3 +1,5 @@
+import {normalizeArray, stringOrNull} from "./values.mjs";
+
 export const ROLL_SCHEMA_VERSION = 1;
 
 export const ROLL_TYPES = Object.freeze({
@@ -1183,19 +1185,8 @@ function isPlainObject(value) {
     && Object.getPrototypeOf(value) === Object.prototype;
 }
 
-function normalizeArray(value) {
-  if ( value == null ) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
 function normalizeStrings(values) {
   return [...new Set(normalizeArray(values).filter(value => value != null && value !== "").map(String))];
-}
-
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
 }
 
 function stringOrDefault(value, fallback) {

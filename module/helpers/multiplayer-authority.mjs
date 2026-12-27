@@ -11,6 +11,7 @@ import {MAX_AREA_PLACEMENTS} from "./action-definitions.mjs";
 import {mutationTargetIdentity} from "./mutation-target.mjs";
 import {chatVisibilityForMode} from "./chat-card-view-model.mjs";
 import {CONCENTRATION_OUTCOMES} from "../resolvers/concentration-resolver.mjs";
+import {normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
 
 export const MULTIPLAYER_PROTOCOL_VERSION = 1;
 
@@ -1122,22 +1123,6 @@ function firstNonPlainData(value, path, seen) {
   }
   seen.delete(value);
   return null;
-}
-
-
-function normalizeArray(value) {
-  if ( value == null ) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
-function uniqueStrings(values) {
-  return [...new Set(normalizeArray(values).filter(value => value != null && value !== "").map(String))];
-}
-
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
 }
 
 function finiteInteger(value) {

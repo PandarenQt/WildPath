@@ -11,6 +11,7 @@
 import {evaluatePredicate} from "./predicates.mjs";
 import {PACT_SLOT_POOL, pactMagic, spellSlotPoolId} from "./spellcasting.mjs";
 import {clamp} from "./resources.mjs";
+import {clonePlain} from "./values.mjs";
 
 export const ECONOMY_UNITS = Object.freeze({
   USES: "uses",
@@ -517,8 +518,4 @@ function failure(resource, requirement, code, reason=null) {
 function withoutInternalFields(candidate) {
   const {priority, trace, ...payment} = candidate;
   return payment;
-}
-
-function clonePlain(value) {
-  return JSON.parse(JSON.stringify(value));
 }

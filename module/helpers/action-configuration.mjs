@@ -16,6 +16,7 @@ import {PREDICATE_CODES, evaluatePredicate} from "./predicates.mjs";
 import {RULE_ELEMENT_CODES, actionTags, evaluateRuleElement} from "./rule-elements.mjs";
 import {VALUE_EXPRESSION_CODES, evaluateValueExpression} from "./value-expressions.mjs";
 import {masteryRider} from "./weapon-mastery.mjs";
+import {clonePlain, finiteNumber, stringOrNull} from "./values.mjs";
 
 export const ACTION_CHOICE_TYPES = Object.freeze({
   SELECT_ONE: "select-one",
@@ -2242,20 +2243,8 @@ function normalizeStrings(value) {
   return [...new Set(normalizeArray(value).filter(entry => entry != null && entry !== "").map(String))];
 }
 
-function stringOrNull(value) {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
-}
-
 function stringOrDefault(value, fallback) {
   return stringOrNull(value) ?? fallback;
-}
-
-function finiteNumber(value) {
-  if ( value == null || value === "" ) return null;
-  const number = Number(value);
-  return Number.isFinite(number) ? number : null;
 }
 
 function labelFromId(id) {
@@ -2264,11 +2253,6 @@ function labelFromId(id) {
     .filter(Boolean)
     .map(part => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
-}
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }
 
 function isPlainObject(value) {

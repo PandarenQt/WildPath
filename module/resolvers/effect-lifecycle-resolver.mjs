@@ -13,6 +13,7 @@ import {
 import {WILDPATH} from "../config.mjs";
 import {planConditionEffect} from "./effect-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
+import {clonePlain} from "../helpers/values.mjs";
 
 export const EFFECT_LIFECYCLE_CODES = Object.freeze({
   OK: "OK",
@@ -398,10 +399,4 @@ function plainEffect(effect) {
 function normalizeConditionLevel(value) {
   const number = Number(value);
   return Number.isFinite(number) && number >= 1 ? Math.floor(number) : 1;
-}
-
-
-function clonePlain(value) {
-  if ( value == null ) return value;
-  return JSON.parse(JSON.stringify(value));
 }

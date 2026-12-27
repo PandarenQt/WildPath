@@ -8,6 +8,7 @@ import {
   offsetGridField,
   sortGridFields
 } from "./grid-footprints.mjs";
+import {clonePlain} from "./values.mjs";
 
 export const AREA_SHAPES = Object.freeze({
   RADIAL: "radial",
@@ -596,8 +597,4 @@ function failedFootprint(code, reason=null) {
 
 function normalizeTopology(topology) {
   return String(topology ?? GRID_TOPOLOGIES.SQUARE).toLowerCase();
-}
-
-function clonePlain(value) {
-  return JSON.parse(JSON.stringify(value));
 }
