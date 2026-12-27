@@ -92,3 +92,28 @@ test("an effect giving control makes its creature its giver's companion while it
   await companions.onEffectDeleted(lost);
   assert.deepEqual(swarm.system.companion.controllers, [], "no one's again, so another piper may sway it");
 });
+
+test("the GM ticks who controls a creature, those it has listed too; a cancel or a player changes nothing", async t => {
+  const keys = ["foundry", "game", "fromUuidSync"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  const {askCompanion} = await import("../module/applications/companion-control.mjs");
+  const party = ["Ana", "Bo"].map(name => ({uuid: `Actor.${name}`, name, type: "character", hasPlayerOwner: true, system: {}}));
+  let answer = null, shown = null;
+  globalThis.foundry = {applications: {api: {DialogV2: {input: async options => { shown = options.content; return answer; }}}}, utils: {escapeHTML: text => text}};
+  globalThis.game = {actors: party, user: {isGM: true}, i18n: {localize: key => key, format: key => key}};
+  globalThis.fromUuidSync = uuid => ({"Scene.s.Token.lich": {name: "Lich"}, "Actor.Ana": party[0]}[uuid] ?? null);
+  const set = [];
+  const wolf = {uuid: "Actor.wolf", name: "Wolf", system: {companion: {kind: "summon", controllers: ["Scene.s.Token.lich", "Actor.gone"]}},
+    setCompanion: async options => void set.push(options)};
+  await askCompanion(wolf);
+  assert.deepEqual(set, [], "cancelled");
+  assert.match(shown, /controller\.0" checked> Lich.*controller\.1"> Ana.*controller\.2"> Bo/su);
+  assert.match(shown, /value="summon" selected/u);
+  answer = {"controller.0": false, "controller.1": true, "controller.2": true, kind: "companion"};
+  await askCompanion(wolf);
+  assert.deepEqual(set, [{kind: "companion", controllers: ["Actor.Ana", "Actor.Bo"]}]);
+  globalThis.game.user.isGM = false;
+  await askCompanion(wolf);
+  assert.equal(set.length, 1, "a player is not asked");
+});

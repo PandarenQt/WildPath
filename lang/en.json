@@ -1920,6 +1920,20 @@
         "castsAloud": "It casts a spell with a Verbal component"
       }
     },
+    "COMPANION": {
+      "Button": "Companion",
+      "Title": "Who controls {name}?",
+      "Hint": "The players of the chosen characters own this creature and can use its Actions. Choose none to free it.",
+      "Controllers": "Controlled by",
+      "ControlledBy": "Controlled by {names}",
+      "NoCharacters": "No player owns a character yet.",
+      "As": "As a",
+      "Kind": {
+        "companion": "Companion",
+        "summon": "Summon",
+        "sidekick": "Sidekick"
+      }
+    },
     "SHEET": {
       "AC": "AC",
       "ArmorClass": "Armor Class",

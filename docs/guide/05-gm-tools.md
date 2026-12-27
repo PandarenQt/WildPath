@@ -39,6 +39,11 @@ Asks for a skill check, an ability check or a saving throw.
 - Only GMs see the DC. You get a card of your own that says who succeeds, and how many.
 - Creatures no player owns are listed for GMs only.
 
+## Companions
+
+Give a creature to a player with the **Companion** button on its sheet: a Beast Master's beast, a Shield Guardian, a hired sidekick. Tick
+the characters that control it. Their players then own it and use its Actions. Untick them all to free it. A summon gets its caster by itself.
+
 ## Party Rest
 
 Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest** (8 hours). Each character rests by its own rules: a Long Rest at 0 Hit Points gives no benefit, and a contagion may hold its Exhaustion. The world's time then moves on by those hours, so lit torches and other timed effects run out. Players spend their Hit Dice from their own sheets. If a rest is interrupted, decide whether to rest again.

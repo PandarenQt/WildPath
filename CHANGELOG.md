@@ -33,6 +33,7 @@
 - An Action's tooltip on the action bar says what it does: range, area, save, damage, healing and duration. The keyboard shows it too.
 - A spell with a costly material names it in its tooltip, its choices and its chat card. Nothing is charged for it.
 - The action bar's groups fold: click a group's name, and this browser remembers it. A long bar scrolls instead of covering the Scene.
+- The GM gives a creature to a player's character with the Companion button on its sheet, which says who controls it.
 - An item whose text has a rule WildPath does not run says so to the GM on its sheet.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 

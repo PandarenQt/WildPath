@@ -6,6 +6,7 @@ import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.
 import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
 import {armorClassBreakdown, breakdownTooltip, checkBreakdown, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
 import {levelUp} from "./level-up.mjs";
+import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {restTags} from "../documents/actor.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unattunedOnArrival, unmetAttunement} from "../helpers/effect-sources.mjs";
@@ -81,6 +82,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       endEnchantment: WildPathActorSheet.#onEndEnchantment,
       levelUp: WildPathActorSheet.#onLevelUp,
       abilityScores: WildPathActorSheet.#onAbilityScores,
+      companion: function() { return askCompanion(this.actor); },
       togglePrepared: WildPathActorSheet.#onTogglePrepared,
       toggleSpellChoice: WildPathActorSheet.#onToggleSpellChoice,
       rollTest: WildPathActorSheet.#onRollTest,
@@ -198,6 +200,8 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       value: named(key, own.training?.[key] ?? []).join(", "),
       granted: [...named(key, (this.actor.system.training?.[key] ?? []).filter(name => !(own.training?.[key] ?? []).includes(name))),
         ...grants(key)].join(", ")}));
+    context.controllers = controllersOf(this.actor).map(entry => entry.name).join(", ");
+    context.canSetCompanion = game.user.isGM && (this.actor.type === "npc");
     context.typeLabel = CONFIG.Actor.typeLabels?.[this.actor.type] ?? this.actor.type;
     // Its biography as read (links, language tags), edited as written.
     context.enrichedBiography = await foundry.applications.ux.TextEditor.implementation.enrichHTML(this.actor.system.biography ?? "",

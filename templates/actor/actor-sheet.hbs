@@ -52,6 +52,7 @@
             <select name="flags.wildpath.variant" {{disabled (not variantEditable)}}>{{selectOptions variantOptions selected=variant}}</select></label>
         {{/if}}
         {{#if portent}}<span>{{localize "WILDPATH.PORTENT.Dice"}} {{portent}}</span>{{/if}}
+        {{#if controllers}}<span>{{localize "WILDPATH.COMPANION.ControlledBy" names=controllers}}</span>{{/if}}
         {{#if defenses}}<span>{{localize "WILDPATH.SHEET.Defenses" list=defenses}}</span>{{/if}}
         <span>{{localize "WILDPATH.SHEET.ActionCount" count=summary.actionCount}}</span>
         <span>{{localize "WILDPATH.SHEET.ConditionCount" count=summary.activeConditionCount}}</span>
@@ -61,6 +62,9 @@
         <button type="button" data-action="rest" data-recovery="longRest">{{localize "WILDPATH.SHEET.LongRest"}}</button>
         {{#if canChooseAbilityScores}}
           <button type="button" data-action="abilityScores">{{localize "WILDPATH.ABILITYSCORES.Button"}}</button>
+        {{/if}}
+        {{#if canSetCompanion}}
+          <button type="button" data-action="companion">{{localize "WILDPATH.COMPANION.Button"}}</button>
         {{/if}}
         {{#each levelUps as |entry|}}
           <button type="button" data-action="levelUp" data-item-id="{{entry.id}}">{{entry.label}}</button>

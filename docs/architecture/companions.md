@@ -28,7 +28,7 @@ between Players: a summoner adds a friend's character as a controller, and that 
 well.
 
 - **Setting it.** `actor.setCompanion({controllers, kind})` takes Actors or uuids. An empty list frees the
-  creature.
+  creature. The GM does it with the **Companion** button on a creature's sheet (`applications/companion-control.mts`).
 - **Who applies it.** Only a GM may change ownership in Foundry. A GM applies the change directly. A Player
   who owns the companion asks the active GM through the V14 user query `wildpath.companionControl`; Foundry's
   server names the sender, and the GM accepts only an owner of the companion.
