@@ -7,7 +7,29 @@
   "system": {
     "active": true,
     "description": "<blockquote><p>Prerequisite: Level 12+ Warlock, Thirsting Blade Invocation</p></blockquote><p>The Extra Attack of your Thirsting Blade invocation confers two extra attacks rather than one.</p>",
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "devouring-blade-pool",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "extra-attack",
+          "label": "Extra Attack",
+          "maximum": 1,
+          "current": 0,
+          "recovery": "none",
+          "emptiesAtTurnStart": true
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "extra-attack",
+        "type": "ExtraAttack",
+        "data": {
+          "resourceId": "extra-attack"
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

@@ -7,7 +7,29 @@
   "system": {
     "active": true,
     "description": "<blockquote><p>Prerequisite: Level 5+ Warlock, Pact of the Blade Invocation.</p></blockquote><p>You gain the Extra Attack feature for your pact weapon only. With that feature, you can attack twice with the weapon instead of once when you take the Attack action on your turn.</p>",
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "extra-attack-pool",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "extra-attack",
+          "label": "Extra Attack",
+          "maximum": 1,
+          "current": 0,
+          "recovery": "none",
+          "emptiesAtTurnStart": true
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "extra-attack",
+        "type": "ExtraAttack",
+        "data": {
+          "resourceId": "extra-attack"
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

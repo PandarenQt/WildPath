@@ -10,7 +10,7 @@
     "ruleElements": [
       {
         "schemaVersion": 1,
-        "id": "extra-attack-pool",
+        "id": "three-extra-attacks-pool",
         "type": "GrantResource",
         "data": {
           "resourceId": "extra-attack",

@@ -647,17 +647,18 @@ export default class WildPathActor extends Actor {
       ruleElements: (item.system?.ruleElements ?? []).filter(rule => normalizeRuleElementType(rule?.type) === "GrantResource"),
       source: documentRuleElementSource(item, "item")}));
     // One feature's grant on each of its Actions (Monk's Focus: Flurry of Blows, Patient Defense, Step of the Wind) is
-    // one pool, not three: identical grants (the same rule id for the same pool) count once.
-    const seen = new Set();
+    // one pool, not three: identical grants (the same rule id for the same pool) count once, the largest of them.
+    // shortcut: two classes' Channel Divinity is so one pool of the larger class's uses; give each its own pool when the
+    // rules are to count them apart.
+    const largest = new Map();
     // Its conditions too: a pool it has only while raging keeps its uses while it is not, with no maximum of its own then.
-    return grantedResourcesFromRuleElements([...grantOwners(this), ...actions], {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]})
-      .filter(grant => {
-        const key = grant.ruleId ? `${grant.ruleId}:${grant.id}` : null;
-        if ( !key ) return true;
-        if ( seen.has(key) ) return false;
-        seen.add(key);
-        return true;
-      });
+    const grants = grantedResourcesFromRuleElements([...grantOwners(this), ...actions], {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+    const keyOf = grant => (grant.ruleId ? `${grant.ruleId}:${grant.id}` : grant);
+    for ( const grant of grants ) {
+      const held = largest.get(keyOf(grant));
+      if ( !held || ((Number(grant.maximum) || 0) > (Number(held.maximum) || 0)) ) largest.set(keyOf(grant), grant);
+    }
+    return [...largest.values()];
   }
 
   /** What players see the pools of its unidentified Items called, by pool id; none on a GM's client. */

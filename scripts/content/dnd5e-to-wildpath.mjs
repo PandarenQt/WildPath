@@ -8411,8 +8411,12 @@ const TRAITS = Object.freeze({
       maximum: creature.legendaryResistances, recovery: "longRest"}}], notes: []} : null),
   // "You can attack twice instead of once whenever you take the Attack action on your turn"; three and four times later.
   "extra-attack": () => extraAttackTrait(),
-  "two-extra-attacks": () => extraAttackTrait(),
-  "three-extra-attacks": () => extraAttackTrait(),
+  "two-extra-attacks": () => extraAttackTrait("two-extra-attacks-pool"),
+  "three-extra-attacks": () => extraAttackTrait("three-extra-attacks-pool"),
+  // "You gain the Extra Attack feature for your pact weapon only", so it counts once beside a class's own; "The Extra
+  // Attack of your Thirsting Blade invocation confers two extra attacks". shortcut: any weapon, not only its pact weapon.
+  "thirsting-blade": () => extraAttackTrait(),
+  "devouring-blade": () => extraAttackTrait("devouring-blade-pool"),
   // "When you're subjected to an effect that allows you to make a Dexterity saving throw to take only half damage, you
   // instead take no damage if you succeed on the saving throw and only half damage if you fail", unless Incapacitated.
   evasion: () => ({rules: [{schemaVersion: 1, id: "evasion", type: "RollOutcome", predicate: NOT_INCAPACITATED,
@@ -8871,13 +8875,14 @@ const TRAITS = Object.freeze({
 
 /**
  * One more attack whenever the creature takes the Attack action: a pool of further attacks, empty until it pays an
- * attack with the Action, emptied at the start of each turn. The pools of Extra Attack and its Fighter upgrades add up.
+ * attack with the Action, emptied at the start of each turn. Two classes' Extra Attack is one grant (the same rule id);
+ * an upgrade (Two Extra Attacks, Devouring Blade) adds one more by a rule id of its own (`poolId`).
  */
 const fiendishLegacy = type => ({rules: [{schemaVersion: 1, id: "fiendish-legacy-resistance", type: "GrantResistance",
   data: {damageTypes: [type]}}], notes: []});
 
-const extraAttackTrait = () => ({rules: [
-  {schemaVersion: 1, id: "extra-attack-pool", type: "GrantResource", data: {resourceId: "extra-attack", label: "Extra Attack",
+const extraAttackTrait = (poolId="extra-attack-pool") => ({rules: [
+  {schemaVersion: 1, id: poolId, type: "GrantResource", data: {resourceId: "extra-attack", label: "Extra Attack",
     maximum: 1, current: 0, recovery: "none", emptiesAtTurnStart: true}},
   {schemaVersion: 1, id: "extra-attack", type: "ExtraAttack", data: {resourceId: "extra-attack"}}], notes: []});
 

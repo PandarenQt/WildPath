@@ -770,6 +770,10 @@ test("common monster traits (G5): Magic Resistance, Pack Tactics and Regeneratio
   assert.deepEqual(convertItem(trait("two-extra-attacks", "Two Extra Attacks")).items[0].system.ruleElements.map(rule => [rule.type, rule.data]), [
     ["GrantResource", {resourceId: "extra-attack", label: "Extra Attack", maximum: 1, current: 0, recovery: "none", emptiesAtTurnStart: true}],
     ["ExtraAttack", {resourceId: "extra-attack"}]], "each Extra Attack feature adds one attack to the same pool");
+  assert.deepEqual(["extra-attack", "thirsting-blade", "two-extra-attacks", "three-extra-attacks", "devouring-blade"]
+    .map(id => convertItem(trait(id, id)).items[0].system.ruleElements[0].id),
+  ["extra-attack-pool", "extra-attack-pool", "two-extra-attacks-pool", "three-extra-attacks-pool", "devouring-blade-pool"],
+  "an upgrade's rule id is its own, so it adds; Extra Attack from two sources is one");
   const sunlit = (id, name, text, activities={}) => convertItem(trait(id, name, activities, `<p>${text}</p>`), {creature: {name: "Test"}}).items;
   const domainsOf = items => items[0].system.ruleElements[0].data.domains;
   assert.deepEqual(domainsOf(sunlit("sunlight-sensitivity", "Sunlight Sensitivity",

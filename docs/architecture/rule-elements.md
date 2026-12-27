@@ -1884,9 +1884,10 @@ sheet has no DC, so it is rolled as usual. An outcome on no domain that reads it
 refused by name; beside one that does, the others are ignored in play and the authored check names them. A Hide that succeeds so is found against its DC.
 
 **Identical grants count once (2026-10-19).** Grants of one pool add up, except identical ones: the same rule id for
-the same pool. A feature converted into several Actions puts its pool's grant on each (Monk's Focus on Flurry of Blows,
+the same pool, of which the largest maximum counts. A feature converted into several Actions puts its pool's grant on each (Monk's Focus on Flurry of Blows,
 Patient Defense and Step of the Wind; a Mage's Protective Magic on Counterspell and Shield), and those used to triple or
-double its maximum. Live: an SRD Mage's Protective Magic went from 6 to 3.
+double its maximum. Live: an SRD Mage's Protective Magic went from 6 to 3. shortcut (2026-12-27): two classes' Channel
+Divinity is one pool too, of the larger class's number of uses, not a pool per class.
 
 **Extra Attack (2026-10-14, G5).** `ExtraAttack {resourceId: "extra-attack"}`, with a `GrantResource` of that pool
 (empty, emptied at the start of each turn), on a creature's features:
@@ -1895,7 +1896,9 @@ double its maximum. Live: an SRD Mage's Protective Magic went from 6 to 3.
 - The Item's stored definition is unchanged: `actionDefinitionFromItem` adds this for its creature, so the action bar,
   the odds and the authority all see it.
 - A payment never refills a pool it drew from, so an attack paid from the pool does not refill it.
-- Each Extra Attack feature grants one more use of the same pool, so Fighter's Two and Three Extra Attacks add up.
+- Extra Attack from two classes, or from Thirsting Blade, is one grant (rule id `extra-attack-pool`) and counts once.
+  Two Extra Attacks, Three Extra Attacks and Devouring Blade each grant one more use of the same pool by a rule id of
+  their own, so a Fighter 20 has three. shortcut: the Blade invocations count any weapon, not only the pact weapon.
 - A weapon attack is any attack with `attack.statistic: "weapon"`: manufactured and natural weapons, and the common
   Unarmed Strike. Its cost on the action bar includes the pool too.
 - **`replacesAttack: true`** on an ActionDefinition that costs one Action (`costs.allOf`, no `anyOf`; anything else is
