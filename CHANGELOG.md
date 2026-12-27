@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- After a Long Rest, a character with Weapon Mastery is asked whether to change the weapons it masters: one for a Barbarian or Fighter, any number for a Paladin, Ranger or Rogue. After a Party Rest, each connected player is asked on their own screen. A new Long Rest closes a question still open from the last one. Use Refresh items on characters you already have.
+- Magical Discoveries, Evocation Savant and Pact of the Tome ask which spells you choose as you take them. Before, you had to know to add them by hand. One you already have doesn't ask. Evocation Savant's one more spell at each new slot level, and later changes of a choice, are still by hand.
+- A Barbarian's Weapon Mastery offers only Melee weapons, as its text says. Before, it offered Longbows and Darts too. Use Refresh items on Barbarians you already have.
 - Abjure Foes works: it refused every target. The same goes for your own Actions whose number of targets comes from an ability modifier.
 - End Turn is on the action bar too, at the end of its first row, while the creature shown has its turn and you may end it. It asks about an unspent Action as the one in the turn order does. A double click ends one turn, not the next creature's too.
 - On the action bar, your Action, Bonus Action, Reaction and movement have a row of their own in bold. Spell slots are one entry below it (L1 4/4, L2 3/3), with the other pools. The bar takes at most 45% of the screen's height, also with a larger Interface Scale; its Actions scroll when they need more.
@@ -15,7 +18,7 @@
 - A button used from the keyboard in a sheet or window keeps the focus when the window redraws, so Tab goes on from there.
 - The Bastion Map can be drawn from the keyboard: Tab to its squares, move with the arrow keys, Space adds a square to the picked facility and Delete clears it.
 - The keyboard keeps its place on the buttons of the Bastion Map, the Rules Inspector and Refresh items when they redraw. Before, it went back to the Scene.
-- A name with angle brackets, such as `Flask <full>`, shows whole in the tooltips of the action bar and the turn order.
+- A name with angle brackets, such as `Flask <full>`, shows whole in the tooltips of the action bar and the turn order, also as an effect's name there and on the landing page.
 - With a screen reader, every field on the sheets has a name, and Use, Delete, Equipped and the other buttons on each row say which item or effect they act on. The action bar and turn order have names too. The value box of an item's modifiers says what it is.
 - The reason an Action can't be used is easy to read on the sheet: it shows whole, in plain sentence case and full strength. Before, it was faded, Written Like This, and cut off on a narrow sheet.
 - A switched-off effect looks switched off on the sheet, with a dashed border and a faded picture. An Equipped, Attuned or Prepared button is tinted while it is on.
@@ -38,7 +41,7 @@
 - The item sheet, the Refresh items window and an effect's long list of rules scroll, so every field and button can be reached. The Refresh button could sit below the window's edge.
 - A sheet, the Rules Inspector and the Bastion Map stay where you scrolled when they redraw, such as when the creature takes damage.
 - The Tab key moves through sheets, the Rules Inspector, the Bastion Map and Refresh items. It got stuck and selected another Token instead.
-- For homebrew and coming content: a feature can let its creature use two different Metamagic options on one spell, or one Metamagic option on each of its turns without spending Sorcery Points, while an effect lasts. The cast window then asks for a second option, or shows options marked "(free)". Sorcery Incarnate and Arcane Apotheosis do not use this yet.
+- Sorcery Incarnate and Arcane Apotheosis work while Innate Sorcery is active. With Sorcery Incarnate, the cast window asks for a second, different Metamagic option on each spell. With Arcane Apotheosis, options are also shown marked "(free)": one on each of your turns costs no Sorcery Points. Use Refresh items on Sorcerers you already have, then use Innate Sorcery again. Homebrew features can do the same.
 - Text you are typing on a character's, creature's, vehicle's or item's sheet is no longer lost when the sheet redraws, such as when damage lands while you write. A half-typed box keeps its text and the cursor, and is saved when you leave it. An open biography or description still closes, but what you wrote is saved. If someone else changed that text while you wrote, theirs is kept and yours is shown in a window to copy from.
 - Weapon Mastery at level-up offers only weapons the character is proficient with. Before, a new Rogue could pick a Greataxe or a Heavy Crossbow. Masteries you already have stay.
 - Clearing a number box on a sheet and clicking away brings the old number back. Before, it was stored as nothing and counted as 0, such as 0 Hit Points or no torches. Armor Class, experience and the squares you give a shared Bastion can still be cleared. A number stored as nothing before stays so until you type one.

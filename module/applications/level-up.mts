@@ -2,7 +2,7 @@
  * The level-up dialog (G8, BG3-style): one form for what a class level (with its subclass's), a species or a
  * background asks; what it grants is added without asking. The rules are helpers/level-up.mts.
  */
-import {choiceOptions, groupedOptions, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey,
+import {choiceOptions, groupedOptions, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey,
   stepsForLevel, unmetPrerequisites, WEAPONS} from "../helpers/level-up.mjs";
 import type {AdvancementEntry, LevelStep, PrerequisiteFacts, Prerequisites} from "../helpers/level-up.mjs";
 import {hitDiePoolId, preparedSpellCount, preparedSpellLimit} from "../helpers/spellcasting.mjs";
@@ -19,7 +19,7 @@ interface ProgressionSystem {
 }
 export interface LevelItem {id: string; name: string; type: string; system: ProgressionSystem; update(data: Data): Promise<unknown>}
 export interface LevelActor {
-  name: string; system: Data & {abilities?: Record<string, {value?: number; base?: number}>; skills?: Record<string, {proficiency?: number}>;
+  uuid: string; name: string; system: Data & {abilities?: Record<string, {value?: number; base?: number}>; skills?: Record<string, {proficiency?: number}>;
     training?: Record<string, string[]>; currency?: Record<string, number>; resources: {health: {base: number; value: number; perLevelFortitude?: number | null}}};
   items: {filter(fn: (item: LevelItem) => boolean): LevelItem[]; get?(id: string): {update(data: Data): Promise<unknown>} | undefined};
   toObject(source?: boolean): {system: {pools: Array<{id: string; value: number}>}};
@@ -34,7 +34,7 @@ interface IndexEntry {uuid: string; uuids?: string[]; name: string; type?: strin
   system?: {classIdentifier?: string; definition?: {metadata?: {spellLists?: string[]; spellLevel?: number}; tags?: string[]}}; flags?: {wildpath?: {source?: {feat?: string;
   system?: string; book?: string; rules?: string; thirdParty?: boolean; identifier?: string; subtype?: string | null; id?: string}; prerequisites?: Prerequisites}}}
 interface Globals {
-  foundry: {applications: {api: {DialogV2: {wait(config: Data): Promise<unknown>}}};
+  foundry: {applications: {api: {DialogV2: {wait(config: Data): Promise<unknown>}}; instances: Map<string, {close(): Promise<unknown>}>};
     utils: {escapeHTML(text: string): string; mergeObject(target: Data, source: Data): Data}};
   game: {i18n: {localize(key: string): string; format(key: string, data: Data): string};
     packs: Iterable<{documentName: string; metadata?: {packageName?: string}; getIndex(options: {fields: string[]}): Promise<Iterable<IndexEntry>>}>;
@@ -229,8 +229,8 @@ function stepHtml(step: LevelStep, index: number, actor: LevelActor, view: View)
 /**
  * A count is met exactly (a `data-optional` one at most), points are spent exactly (or a feat is taken), a required select is set, one
  * of a `data-one` step's options is chosen: then OK. An option
- * that needs a trait (Expertise in a skill not yet proficient) waits until this dialog grants or picks it. Until then a
- * line beside OK names the steps still open.
+ * that needs a trait (Expertise in a skill not yet proficient) waits until this dialog grants or picks it. At most
+ * `data-swaps` of a group's picks are new ones (a Long Rest's changes). Until then a line beside OK names the steps still open.
  */
 function watchForm(form: HTMLFormElement, ok: HTMLButtonElement | null) {
   const missing = form.querySelector<HTMLElement>(".level-up-missing");
@@ -252,7 +252,8 @@ function watchForm(form: HTMLFormElement, ok: HTMLButtonElement | null) {
       const replacing = group.querySelector<HTMLSelectElement>(":scope > label > select[data-replace]")?.value ? 1 : 0;
       const wanted = Math.min((Number(group.dataset.count) || 0) + replacing, boxes.filter(box => !blocked(box)).length);
       const checked = boxes.filter(box => box.checked).length;
-      for ( const box of boxes ) box.disabled = blocked(box) || (!box.checked && (checked >= wanted));
+      const full = boxes.filter(box => box.checked && !box.defaultChecked).length >= Number(group.dataset.swaps ?? Infinity);
+      for ( const box of boxes ) box.disabled = blocked(box) || (!box.checked && ((checked >= wanted) || (full && !box.defaultChecked)));
       need(group, (group.dataset.optional !== undefined) || (checked === wanted));
     }
     for ( const group of form.querySelectorAll<HTMLElement>("[data-points]") ) {
@@ -335,7 +336,7 @@ async function compendiumOptions(item: LevelItem, totalLevel: number, actor: Lev
     entries, allows};
 }
 
-type HeldItem = LevelItem & {_stats?: {compendiumSource?: string}; flags?: {wildpath?: {grantedBy?: string}};
+type HeldItem = LevelItem & {_stats?: {compendiumSource?: string}; flags?: {wildpath?: {grantedBy?: string; training?: string[]}};
   system: {active?: boolean; definition?: {tags?: string[]}}};
 
 /**
@@ -557,6 +558,48 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     else warnMissing(uuid);
   }
   return true;
+}
+
+/**
+ * After a Long Rest, ask which of its picks a creature changes (restSwapsOf: 2024 Weapon Mastery), the present ones ticked.
+ * Keeping them, or closing the window, changes nothing. No window when nothing else can be picked. A window still open from
+ * an earlier rest closes; one answered on another client first leaves this one's answer unused, with a warning.
+ */
+export async function changeRestPicks(actor: LevelActor): Promise<void> {
+  const {foundry: {applications: {api: {DialogV2}, instances}}, CONFIG: {WILDPATH}, ui} = globals();
+  const id = `wildpath-rest-picks-${actor.uuid.replaceAll(".", "-")}`;
+  await instances.get(id)?.close();
+  const swaps = restSwapsOf(actor.items.filter(() => true) as HeldItem[], {skills: Object.keys(WILDPATH.SKILLS)}).map(swap => ({...swap,
+    options: swap.options.filter(key => !hasTrait(key, actor.system) && canMaster(key, actor, []))})).filter(swap => swap.options.length);
+  if ( !swaps.length ) return;
+  const sections = swaps.map(({feature, owner, picked, options, count}, index) => `<fieldset data-count="${picked.length}" data-swaps="${count}"><legend>${
+    escape((owner === feature) ? feature.name : `${feature.name} (${owner.name})`)}</legend><p class="hint">${
+    format("WILDPATH.REST.Swap", {count: picked.length, swaps: count})}</p>${[...picked, ...options].map(key => ({key, label: traitLabel(key, {kindless: true})}))
+    .sort((a, b) => a.label.localeCompare(b.label)).map(({key, label}) => checkbox(`s${index}`, key, label, picked.includes(key))).join("")}</fieldset>`).join("");
+  const form = await DialogV2.wait({classes: ["wildpath", "themed", "theme-light"], id,
+    window: {title: format("WILDPATH.REST.LongRestTitle", {name: actor.name})}, position: {width: 520},
+    content: `<div class="wildpath level-up">${sections}</div><p class="level-up-missing" role="status"></p>`,
+    // Keep first: Enter in a checkbox presses a form's first button.
+    buttons: [{action: "keep", label: localize("WILDPATH.REST.Keep"), default: true}, {action: "ok", label: localize("WILDPATH.REST.Change"),
+      callback: (_event: Event, button: HTMLButtonElement) => (button.form ? new FormData(button.form) : null)}],
+    render: (_event: Event, dialog: {element: HTMLElement}) => {
+      const element = dialog.element.querySelector("form");
+      if ( element ) watchForm(element, element.querySelector<HTMLButtonElement>('button[data-action="ok"]'));
+    },
+    rejectClose: false
+  });
+  if ( !(form instanceof FormData) ) return;
+  for ( const [index, {owner, picked}] of swaps.entries() ) {
+    const keys = form.getAll(`s${index}`).map(String);
+    if ( keys.every(key => picked.includes(key)) ) continue;
+    // What it has now, as a level may have been gained while the window was open.
+    const now = owner.flags?.wildpath?.training ?? [];
+    if ( !picked.every(key => now.includes(key)) ) {
+      ui.notifications.warn(format("WILDPATH.REST.SwapStale", {name: actor.name}));
+      continue;
+    }
+    await owner.update({"flags.wildpath.training": [...new Set([...now.filter(key => !picked.includes(key)), ...keys])]});
+  }
 }
 
 interface GrantRule {data?: {action?: {label?: string; grantItems?: {choiceId: string};

@@ -16,7 +16,7 @@
             {{#if member.conditions.length}}
               <span class="member-conditions">
                 {{#each member.conditions as |condition|}}
-                  <img src="{{condition.img}}" alt="{{localize condition.name}}" width="18" height="18" data-tooltip="{{localize condition.name}}">
+                  <img src="{{condition.img}}" alt="{{localize condition.name}}" width="18" height="18" data-tooltip-text="{{localize condition.name}}">
                 {{/each}}
               </span>
             {{/if}}

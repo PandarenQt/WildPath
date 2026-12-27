@@ -33,6 +33,7 @@
           "id": "effect-1",
           "type": "effect",
           "name": "Innate Sorcery",
+          "slug": "innate-sorcery",
           "img": "icons/magic/control/silhouette-hold-change-blue.webp",
           "ruleElements": [
             {

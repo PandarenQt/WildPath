@@ -50,6 +50,13 @@
       },
       "conversion": {
         "notes": []
+      },
+      "castOption": {
+        "again": "metamagic",
+        "label": "WILDPATH.METAMAGIC.Second",
+        "when": {
+          "hasCondition": "innate-sorcery"
+        }
       }
     }
   }

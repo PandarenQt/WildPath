@@ -967,10 +967,13 @@ test("an item's name with angle brackets is escaped in the bar's tooltips, and p
   const {WildPathActionBar} = await import("../module/applications/action-bar.mjs?names");
   const bar = new WildPathActionBar();
   bar.actor = {...creature(), uuid: "Actor.hero", items: Object.assign(items, {get: id => items.find(item => item.id === id)})};
-  const actions = (await bar._prepareContext()).groups.flatMap(group => group.actions);
+  bar.actor.effects = [{id: "e", name: "Flask <full>", img: "flask.svg", flags: {wildpath: {conditionEffect: {conditionId: "flask"}}}}];
+  const context = await bar._prepareContext();
+  assert.deepEqual(context.conditions.map(({name, tooltipName}) => [name, tooltipName]), [["Flask <full>", "Flask &lt;full&gt;"]]);
+  const actions = context.groups.flatMap(group => group.actions);
   const [flask, sip] = ["Flask <full>", "Sip"].map(id => actions.find(entry => entry.id === id));
   assert.deepEqual([flask.label, flask.tooltipName], ["Flask <full>", "Flask &lt;full&gt;"]);
   assert.deepEqual(sip.reason, {key: "WILDPATH.ACTIONBAR.Reason.ItemNotReady", name: "Vial &lt;red&gt;", by: ""});
   const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
-  assert.doesNotMatch(template, /data-tooltip="\{\{action\.label/u);
+  assert.doesNotMatch(template, /data-tooltip="(?:\{\{action\.label|[^"]*condition\.name)/u);
 });

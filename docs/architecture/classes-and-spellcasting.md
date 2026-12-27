@@ -205,7 +205,21 @@ only what one level asks, and adds what it grants:
   Points is filled anyway.
 - **Masteries offered (2026-12-27).** A mastery choice leaves out weapons its creature is not proficient with
   (`canMaster`, by `attackProficient`), counting the weapon training the same level grants: a new Rogue's comes in the
-  same window. `masteries:melee:*` is every Melee weapon. Changing a mastery later is by hand, on the sheet's training.
+  same window. `masteries:melee:*` is every Melee weapon, which the converter gives a class whose Weapon Mastery text says
+  so (the Barbarian; `restSwapOf`).
+- **Changed after a Long Rest (2026-12-27).** A feature's `flags.wildpath.restSwap` `{pool, count?}` (additive, optional; any
+  trait keys, `{pool: ["masteries:melee:*"], count: 1}`) lets its creature change `count` of its picks (all without one)
+  after a Long Rest that gave a benefit. The picks are those of the pool's kind in the training of the feature itself or
+  else of the Item that gave it (`grantedBy`: a class; `restSwapsOf`), so the change is written there. The window
+  (`changeRestPicks`) offers what the level-up window would, the present picks ticked; Keep them is the default.
+  A creature has one such window on a client: a new Long Rest closes the earlier one. An answer whose picks were changed
+  elsewhere meanwhile (the GM's window and the player's) is not used, with a warning.
+  - Who is asked (`offerRestPicks`, party-rest.mjs): a player who took the rest; on a GM's client the creature's connected
+    player who owns it (its assigned one first), through the user query `wildpath.restPicks {actorUuid}`,
+    which answers at once and is refused from anyone but a GM. With no player connected, the GM is asked for a creature
+    rested from its own sheet, and no one in a Party Rest.
+  - A character made before this needs Refresh items for its feature's flag. Masteries typed on the sheet are not on a
+    class, so they are changed there.
 - Shortcuts: removing a class does not take back its hit points or ability increases; a subclass dropped directly gets no dialog.
 - **Cantrips and spells (2026-12-27).** A class with a spellcasting progression brings up to two more steps
   (`spellSteps`): `cantrips`, the rise of `spellcasting.cantrips` at that level, and `spells`, the rise of
@@ -316,6 +330,11 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
 - **Blessed Warrior, Druidic Warrior and Lessons of the First Ones (2026-12-27):** two Cleric cantrips cast with Presence,
   two Druid cantrips cast with Wits, and one Origin feat (`pool: {subtype: "origin"}`), whose own choices are then asked.
   One already on a sheet asks nothing afterwards. shortcut: swapping a cantrip at a later level is by hand.
+- **Magical Discoveries, Pact of the Tome and the Savants (2026-12-27):** two Cleric, Druid or Wizard spells, cantrips to
+  level 3; three cantrips and two level 1 rituals of any class; both always prepared and cast with Presence. A Savant's
+  two Wizard spells of its school, to level 2, are a `spells` step: they join the spellbook, prepared like any other, and
+  stay when the feature goes. shortcut: each is asked once, as it is taken; a later swap, the Savant's spell at each new
+  slot level and another Book of Shadows after a rest are by hand.
 - **Other free casts (FREE_CASTS, 2026-12-06):** Misty Wanderer, Telepathic and Star Map cast their spells from a pool of
   their own (`maximum` a value expression: Wisdom modifier, proficiency bonus; a row's `maximum2014` for a document not
   marked 2024, Tasha's Star Map's proficiency bonus); Shadow Arts and War God's Blessing from a
@@ -931,7 +950,7 @@ the Adult Red Dragon Common and Draconic.
   Initiative with an ally is by hand.
 - **Innate Sorcery:** its effect's +1 (`system.bonuses.spell.dc`) is a Modifier on `dc.spell`: the runtime adds its
   creature's `dc.spell` to the save DC of each spell it uses (`save.dcBonus`). Its Advantage on spell attack rolls is a
-  RollMode added by hand (`tagsAny: ["spell"]`); an attack's roll mode now sees the Action's tags. shortcuts: any spell,
+  RollMode added by hand (`tagsAny: ["spell"]`); an attack's roll mode now sees the Action's tags. Its effect's status is `innate-sorcery`, which Sorcery Incarnate and Arcane Apotheosis read ("Cast options"). shortcuts: any spell,
   not only Sorcerer spells; the odds on the action bar leave out the DC bonus. A Robe of the Archmagi's +2 uses the same.
 - **Disciplined Survivor:** proficiency in every save, as training keys on the feature (`saves:*`, derived while it is
   there), and a reroll of a failed save for 1 Focus Point (test offers above).
@@ -1456,17 +1475,19 @@ attuned when it needs it.
 - **A second pick (`again: "<choice id>"`, 2026-12-27).** No option itself: while its `when` holds, that choice is asked
   twice (`<choice id>:again`, named by its `label`), with the same options. The same option twice is refused, Transmuted
   Spell's types being one option (`metadata.once`, action-configuration.md), and the pool must pay for both. Not asked
-  when no other option could be picked. For 2024 Sorcery Incarnate: `{again: "metamagic", label:
-  "WILDPATH.METAMAGIC.Second", when: {hasCondition: "<the effect's status>"}}`. Empowered Spell, a choice of its own,
+  when no other option could be picked. 2024 Sorcery Incarnate is `{again: "metamagic", label:
+  "WILDPATH.METAMAGIC.Second", when: {hasCondition: "innate-sorcery"}}`. Empowered Spell, a choice of its own,
   comes on top.
 - **One at no cost (`free: "<tag>"`, 2026-12-27).** While its `when` holds, each option with a cost whose `add-tags` hold
   that tag is offered at no cost too (`<value>:free`, label `<label>Free`), even with too little in its pool. A use takes
   one of these at most. It carries the tag `free-option:<tag>` (`FREE_OPTION`), which the runtime records as
   `flags.wildpath.onceUsed["free-option:<tag>"]` (`recordFreeOption`), so none is offered for the rest of that combat turn.
-  Outside combat it is never used up, as for every once-a-turn rule. For 2024 Arcane Apotheosis: `{free: "metamagic",
-  when: {all: [{hasCondition: "<the effect's status>"}, {equals: {path: "ownTurn", value: true}}]}}`. shortcut: Seeking
+  Outside combat it is never used up, as for every once-a-turn rule. 2024 Arcane Apotheosis is `{free: "metamagic",
+  when: {all: [{hasCondition: "innate-sorcery"}, {equals: {path: "ownTurn", value: true}}]}}`. shortcut: Seeking
   Spell is a test offer, not a cast option, so it is never the free one; upgrade when test offers read `free`.
-  Neither feature carries its data yet: the converter writes it next.
+  The converter reads both from "While your <feature> feature is active, you can use ..." (`metamagicWhileActive`), gated on
+  the status that feature's effect gives (`featureStatus`; Innate Sorcery's is its slug `innate-sorcery`). A feature with an
+  Action of its own (Sorcery Incarnate) carries its cast option on that Action.
 - **Ritual (2024 Rules Glossary).** A spell whose dnd5e properties hold `ritual` is tagged `ritual`. Every creature has
   the slot option `RITUAL_CAST` (helpers/spellcasting.mts, the ruleset module): `{slot: true, when: {all: [{tagsAll:
   ["ritual"]}, {equals: {path: "inCombat", value: false}}]}}`. An unprepared spell can't be cast at all, so "prepared" is

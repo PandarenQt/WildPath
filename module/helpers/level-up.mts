@@ -284,6 +284,35 @@ export function groupedOptions(uuids: readonly string[], sourceOf: (uuid: string
   return [...groups.values()].map(group => group.join(","));
 }
 
+/**
+ * What a feature lets its creature change after a Long Rest (`flags.wildpath.restSwap`, 2024 Weapon Mastery): its picks among
+ * `pool`'s trait keys, `count` of them (all when left out).
+ */
+export interface RestSwap {pool: string[]; count?: number}
+interface SwapItem {id: string; name: string; system?: {active?: boolean};
+  flags?: {wildpath?: {restSwap?: RestSwap; grantedBy?: string; training?: string[]}}}
+
+/**
+ * The changes a creature's Items allow after a Long Rest: each feature's `restSwap`, the Item its picks are recorded on
+ * (`owner`: itself, or the class that gave it), those picks (`picked`: that Item's trait keys of the pool's kind, one the pool
+ * no longer has too), what it offers besides, and how many may change. Nothing for a feature with no picks recorded.
+ */
+export function restSwapsOf<T extends SwapItem>(items: Iterable<T>, {skills}: {skills: readonly string[]}) {
+  const all = [...items];
+  const kindOf = (key: string) => key.split(":")[0];
+  return all.flatMap(feature => {
+    const {restSwap, grantedBy} = feature.flags?.wildpath ?? {};
+    if ( !restSwap?.pool?.length || (feature.system?.active === false) ) return [];
+    const kinds = new Set(restSwap.pool.map(kindOf));
+    for ( const owner of [feature, all.find(item => item.id === grantedBy)] ) {
+      const picked = (owner?.flags?.wildpath?.training ?? []).filter(key => kinds.has(kindOf(key)) && !key.endsWith("*"));
+      if ( owner && picked.length ) return [{feature, owner, picked, options: poolOptions(restSwap.pool, {skills}).filter(key => !picked.includes(key)),
+        count: Math.min(restSwap.count ?? picked.length, picked.length)}];
+    }
+    return [];
+  });
+}
+
 /** What a feat or class option may ask (`flags.wildpath.prerequisites`, scripts/content: prerequisitesOf). */
 export interface Prerequisites {level?: number; items?: string[]; abilities?: Array<{ability: string; min: number}>;
   training?: {armor?: string; weapons?: string}; spellcasting?: boolean; classLevel?: {class: string; min: number}; repeatable?: boolean;

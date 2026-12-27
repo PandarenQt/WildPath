@@ -26,6 +26,10 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
             return { shown: false };
         const { i18n, user } = globals.game;
         const context = combatCarouselContext({ combat, isGM: user?.isGM === true, conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS) });
+        // Foundry reads the tooltip as HTML: an effect's own name in it is escaped.
+        for (const condition of context.turns.flatMap(turn => turn.conditions)) {
+            Object.assign(condition, { tooltipName: globals.foundry.utils.escapeHTML(i18n.localize(condition.name)) });
+        }
         const { action, bonus, movement } = context.unspent;
         const left = [action ? i18n.localize("WILDPATH.RESOURCES.Action") : "", bonus ? i18n.localize("WILDPATH.RESOURCES.BonusAction") : "",
             movement ? i18n.format("WILDPATH.CAROUSEL.MovementLeft", { feet: movement }) : ""].filter(Boolean);

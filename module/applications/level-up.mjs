@@ -2,7 +2,7 @@
  * The level-up dialog (G8, BG3-style): one form for what a class level (with its subclass's), a species or a
  * background asks; what it grants is added without asking. The rules are helpers/level-up.mts.
  */
-import { choiceOptions, groupedOptions, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey, stepsForLevel, unmetPrerequisites, WEAPONS } from "../helpers/level-up.mjs";
+import { choiceOptions, groupedOptions, restSwapsOf, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey, stepsForLevel, unmetPrerequisites, WEAPONS } from "../helpers/level-up.mjs";
 import { hitDiePoolId, preparedSpellCount, preparedSpellLimit } from "../helpers/spellcasting.mjs";
 import { actorAbilityModifier, attackProficient } from "../helpers/combat-statistics.mjs";
 import { classRecordsFromItems } from "../documents/actor.mjs";
@@ -182,8 +182,8 @@ function stepHtml(step, index, actor, view) {
 /**
  * A count is met exactly (a `data-optional` one at most), points are spent exactly (or a feat is taken), a required select is set, one
  * of a `data-one` step's options is chosen: then OK. An option
- * that needs a trait (Expertise in a skill not yet proficient) waits until this dialog grants or picks it. Until then a
- * line beside OK names the steps still open.
+ * that needs a trait (Expertise in a skill not yet proficient) waits until this dialog grants or picks it. At most
+ * `data-swaps` of a group's picks are new ones (a Long Rest's changes). Until then a line beside OK names the steps still open.
  */
 function watchForm(form, ok) {
     const missing = form.querySelector(".level-up-missing");
@@ -208,8 +208,9 @@ function watchForm(form, ok) {
             const replacing = group.querySelector(":scope > label > select[data-replace]")?.value ? 1 : 0;
             const wanted = Math.min((Number(group.dataset.count) || 0) + replacing, boxes.filter(box => !blocked(box)).length);
             const checked = boxes.filter(box => box.checked).length;
+            const full = boxes.filter(box => box.checked && !box.defaultChecked).length >= Number(group.dataset.swaps ?? Infinity);
             for (const box of boxes)
-                box.disabled = blocked(box) || (!box.checked && (checked >= wanted));
+                box.disabled = blocked(box) || (!box.checked && ((checked >= wanted) || (full && !box.defaultChecked)));
             need(group, (group.dataset.optional !== undefined) || (checked === wanted));
         }
         for (const group of form.querySelectorAll("[data-points]")) {
@@ -538,6 +539,48 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
             warnMissing(uuid);
     }
     return true;
+}
+/**
+ * After a Long Rest, ask which of its picks a creature changes (restSwapsOf: 2024 Weapon Mastery), the present ones ticked.
+ * Keeping them, or closing the window, changes nothing. No window when nothing else can be picked. A window still open from
+ * an earlier rest closes; one answered on another client first leaves this one's answer unused, with a warning.
+ */
+export async function changeRestPicks(actor) {
+    const { foundry: { applications: { api: { DialogV2 }, instances } }, CONFIG: { WILDPATH }, ui } = globals();
+    const id = `wildpath-rest-picks-${actor.uuid.replaceAll(".", "-")}`;
+    await instances.get(id)?.close();
+    const swaps = restSwapsOf(actor.items.filter(() => true), { skills: Object.keys(WILDPATH.SKILLS) }).map(swap => ({ ...swap,
+        options: swap.options.filter(key => !hasTrait(key, actor.system) && canMaster(key, actor, [])) })).filter(swap => swap.options.length);
+    if (!swaps.length)
+        return;
+    const sections = swaps.map(({ feature, owner, picked, options, count }, index) => `<fieldset data-count="${picked.length}" data-swaps="${count}"><legend>${escape((owner === feature) ? feature.name : `${feature.name} (${owner.name})`)}</legend><p class="hint">${format("WILDPATH.REST.Swap", { count: picked.length, swaps: count })}</p>${[...picked, ...options].map(key => ({ key, label: traitLabel(key, { kindless: true }) }))
+        .sort((a, b) => a.label.localeCompare(b.label)).map(({ key, label }) => checkbox(`s${index}`, key, label, picked.includes(key))).join("")}</fieldset>`).join("");
+    const form = await DialogV2.wait({ classes: ["wildpath", "themed", "theme-light"], id,
+        window: { title: format("WILDPATH.REST.LongRestTitle", { name: actor.name }) }, position: { width: 520 },
+        content: `<div class="wildpath level-up">${sections}</div><p class="level-up-missing" role="status"></p>`,
+        // Keep first: Enter in a checkbox presses a form's first button.
+        buttons: [{ action: "keep", label: localize("WILDPATH.REST.Keep"), default: true }, { action: "ok", label: localize("WILDPATH.REST.Change"),
+                callback: (_event, button) => (button.form ? new FormData(button.form) : null) }],
+        render: (_event, dialog) => {
+            const element = dialog.element.querySelector("form");
+            if (element)
+                watchForm(element, element.querySelector('button[data-action="ok"]'));
+        },
+        rejectClose: false });
+    if (!(form instanceof FormData))
+        return;
+    for (const [index, { owner, picked }] of swaps.entries()) {
+        const keys = form.getAll(`s${index}`).map(String);
+        if (keys.every(key => picked.includes(key)))
+            continue;
+        // What it has now, as a level may have been gained while the window was open.
+        const now = owner.flags?.wildpath?.training ?? [];
+        if (!picked.every(key => now.includes(key))) {
+            ui.notifications.warn(format("WILDPATH.REST.SwapStale", { name: actor.name }));
+            continue;
+        }
+        await owner.update({ "flags.wildpath.training": [...new Set([...now.filter(key => !picked.includes(key)), ...keys])] });
+    }
 }
 /**
  * A feature whose choice gives Items by class level (`grantItems`: Circle of the Land Spells, chosen again at each Long

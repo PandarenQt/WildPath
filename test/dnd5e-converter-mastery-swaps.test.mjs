@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {convertItem, masterySwapsOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, masterySwapsOf, restSwapOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Gap-analysis mastery-sub: a feature letting a weapon attack use another mastery instead of its own.
@@ -17,6 +17,18 @@ test("masterySwapsOf: the masteries named to replace a weapon's own, not one use
       + " you're using with that weapon."},
     {name: "not a mastery", text: "you can replace that property with the Finesse property"},
     {name: "Weapon Mastery", text: "you can use the mastery properties of two kinds of Simple or Martial Melee weapons of your choice."}]});
+});
+
+test("restSwapOf: the weapon kinds a Weapon Mastery names, and how many change after a Long Rest", () => {
+  const drills = "Whenever you finish a Long Rest, you can practice weapon drills and change one of those weapon choices.";
+  const any = "Whenever you finish a Long Rest, you can change the kinds of weapons you chose.";
+  const using = kinds => `Your training with weapons allows you to use the mastery properties of two kinds of ${kinds}.`;
+  assertReads(restSwapOf, {
+    reads: [{name: "Barbarian", text: `${using("Simple or Martial Melee weapons of your choice")} ${drills}`, expected: {pool: ["masteries:melee:*"], count: 1}},
+      {name: "Fighter", text: `${using("Simple or Martial weapons of your choice")} ${drills}`, expected: {pool: ["masteries:*"], count: 1}},
+      {name: "Paladin", text: `${using("weapons of your choice with which you have proficiency")} ${any}`, expected: {pool: ["masteries:*"]}}],
+    misses: [{name: "no change", text: using("weapons of your choice")}, {name: "no mastery", text: any},
+      {name: "Tactical Master", text: TACTICAL.replace(/<[^>]+>/g, "")}]});
 });
 
 const feature = (text, changes=[]) => convertItem({_id: "testTacticalMast", name: "Tactical Master", type: "feat", img: "icons/svg/item-bag.svg",

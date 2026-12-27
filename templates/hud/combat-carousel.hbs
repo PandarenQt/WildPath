@@ -17,7 +17,7 @@
             <span class="turn-conditions">
               {{#each turn.conditions as |condition|}}
                 <img src="{{condition.img}}" alt="{{localize condition.name}}" width="16" height="16"
-                     data-tooltip="<strong>{{localize condition.name}}</strong>{{#if condition.summary}}<br>{{localize condition.summary}}{{/if}}{{#if condition.remaining}}<br>{{condition.remaining}}{{/if}}">
+                     data-tooltip="<strong>{{condition.tooltipName}}</strong>{{#if condition.summary}}<br>{{localize condition.summary}}{{/if}}{{#if condition.remaining}}<br>{{condition.remaining}}{{/if}}">
               {{/each}}
             </span>
           {{/if}}

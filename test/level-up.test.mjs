@@ -358,7 +358,8 @@ async function srdCreature(name, {level, held=[], training={}}) {
   const classItem = own({...classData, system: {...classData.system, levels: level - 1}});
   for ( const wanted of held ) own(globalThis.game.items.fromCompendium(documents.get(uuidOf(wanted))));
   globalThis.ui = {notifications: {warned: [], warn(message) { this.warned.push(message); }}};
-  const actor = {name: "Hero", items: {filter: fn => items.filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
+  globalThis.foundry.applications.instances = new Map();
+  const actor = {uuid: "Actor.hero", name: "Hero", items: {filter: fn => items.filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
     system: {abilities: {}, training, resources: {health: {base: 0, value: 0}}},
     update: async changes => {
       for ( const field of ["base", "value"] ) actor.system.resources.health[field] = changes[`system.resources.health.${field}`] ?? actor.system.resources.health[field];
@@ -500,6 +501,99 @@ test("Weapon Mastery offers only weapons its creature is proficient with, counti
   assert.deepEqual(new Set(await offered("Rogue", {level: 1})), new Set([...WEAPONS.simple, "hand-crossbow", "rapier", "scimitar", "shortsword", "whip"]));
   assert.equal(new Set(await offered("Fighter", {level: 1})).size, WEAPONS.simple.length + WEAPONS.martial.length);
   assert.ok((await offered("Rogue", {level: 1, training: {weapons: ["martial"]}})).includes("greataxe"), "trained by something else");
+  for ( const level of [1, 4, 10] ) {
+    const barbarian = await offered("Barbarian", {level, training: {weapons: ["simple", "martial"]}});
+    assert.deepEqual([barbarian.includes("greataxe"), barbarian.includes("longbow"), barbarian.includes("dart")], [true, false, false], `Barbarian ${level}: Melee weapons only`);
+  }
+});
+
+/** The window after a Long Rest for `name`'s Weapon Mastery with these picks, answered with `answer`: what it shows and leaves. */
+async function restPicks(name, {picks, training={}, answer=null, active=true, own=[], watch=null, meanwhile=null}) {
+  const {actor, classItem, items} = await srdCreature(name, {level: 2, held: [], training: {masteries: [...picks, ...own].map(key => key.slice(10)), ...training}});
+  classItem.flags = {wildpath: {...classItem.flags?.wildpath, training: ["armor:light", ...picks]}};
+  const {readdirSync, readFileSync} = await import("node:fs");
+  const wanted = classItem.system.advancement.flatMap(entry => entry.items ?? []);
+  const mastery = readdirSync("packs/_source/srd-items").filter(file => file.startsWith("weapon-mastery-"))
+    .map(file => JSON.parse(readFileSync(`packs/_source/srd-items/${file}`, "utf8"))).find(item => wanted.some(uuid => uuid.endsWith(item._id)));
+  items.push({...mastery, id: "mastery", system: {...mastery.system, active}, flags: {wildpath: {...mastery.flags.wildpath, grantedBy: classItem.id}}});
+  let shown = null;
+  globalThis.foundry.applications.api.DialogV2.wait = async config => {
+    shown = config;
+    watch?.(config);
+    await meanwhile?.(classItem);
+    if ( !answer ) return "keep";
+    const form = new FormData();
+    for ( const key of answer ) form.append("s0", key);
+    return form;
+  };
+  const {changeRestPicks} = await import("../module/applications/level-up.mjs");
+  await changeRestPicks(actor);
+  return {offered: shown && [...shown.content.matchAll(/ value="masteries:([\w-]+)"/gu)].map(([, weapon]) => weapon), content: shown?.content ?? "",
+    buttons: shown?.buttons ?? [], training: classItem.flags.wildpath.training};
+}
+
+test("after a Long Rest a Weapon Mastery offers its class's weapons, the present ones ticked, and changes the picks on the class", async () => {
+  const paladin = await restPicks("Paladin", {picks: ["masteries:longsword", "masteries:javelin"], own: ["masteries:mace"],
+    training: {weapons: ["simple", "martial"]}, answer: ["masteries:javelin", "masteries:halberd"]});
+  assert.match(paladin.content, /data-count="2" data-swaps="2"/u, "a Paladin may change all");
+  assert.deepEqual([...paladin.content.matchAll(/ value="masteries:([\w-]+)" checked/gu)].map(([, weapon]) => weapon), ["javelin", "longsword"]);
+  assert.deepEqual(["halberd", "longbow", "mace"].map(weapon => paladin.offered.includes(weapon)), [true, true, false], "not one it masters otherwise");
+  assert.deepEqual(paladin.training, ["armor:light", "masteries:javelin", "masteries:halberd"]);
+  assert.deepEqual(paladin.buttons.map(({action, default: first}) => [action, !!first]), [["keep", true], ["ok", false]]);
+  const rogue = await restPicks("Rogue", {picks: ["masteries:dagger"], training: {weapons: ["simple", "rapier"]}});
+  assert.deepEqual([rogue.offered.includes("rapier"), rogue.offered.includes("greataxe")], [true, false], "proficient weapons only");
+  assert.deepEqual(rogue.training, ["armor:light", "masteries:dagger"], "kept");
+  const barbarian = await restPicks("Barbarian", {picks: ["masteries:longbow", "masteries:greataxe"], training: {weapons: ["simple", "martial"]}});
+  assert.match(barbarian.content, /data-count="2" data-swaps="1"/u, "a Barbarian changes one");
+  assert.deepEqual([barbarian.offered.includes("longbow"), barbarian.offered.includes("shortbow"), barbarian.offered.includes("maul")], [true, false, true],
+    "a Longbow picked before can go; no other Ranged weapon comes");
+  assert.equal((await restPicks("Paladin", {picks: []})).offered, null, "no window with no picks recorded");
+  assert.equal((await restPicks("Paladin", {picks: ["masteries:mace"], active: false})).offered, null, "nor with the feature switched off");
+});
+
+test("a Long Rest's answer is not used once its picks were changed in another window, so no mastery is gained", async () => {
+  const picks = ["masteries:longsword", "masteries:javelin"];
+  const {training} = await restPicks("Paladin", {picks, training: {weapons: ["simple", "martial"]}, answer: ["masteries:longsword", "masteries:maul"],
+    meanwhile: owner => owner.update({"flags.wildpath.training": ["armor:light", "masteries:halberd", "masteries:javelin"]})});
+  assert.deepEqual(training, ["armor:light", "masteries:halberd", "masteries:javelin"]);
+  assert.deepEqual(globalThis.ui.notifications.warned.length, 1);
+});
+
+test("a creature's next Long Rest closes its window still open from the one before, and no other creature's", async () => {
+  const closed = [];
+  const {actor, classItem, items} = await srdCreature("Paladin", {level: 2, training: {weapons: ["martial"]}});
+  classItem.flags = {wildpath: {training: ["masteries:longsword"]}};
+  items.push({id: "mastery", name: "Weapon Mastery", type: "feature", system: {}, flags: {wildpath: {grantedBy: classItem.id, restSwap: {pool: ["masteries:*"]}}}});
+  globalThis.foundry.applications.api.DialogV2.wait = async config => {
+    const {id} = config;
+    globalThis.foundry.applications.instances.set(id, {close: async () => closed.push(id)});
+    return null;
+  };
+  const {changeRestPicks} = await import("../module/applications/level-up.mjs");
+  await changeRestPicks(actor);
+  await changeRestPicks({...actor, uuid: "Actor.other"});
+  assert.deepEqual(closed, []);
+  await changeRestPicks(actor);
+  assert.deepEqual(closed, ["wildpath-rest-picks-Actor-hero"]);
+});
+
+test("that window lets a Fighter tick one new weapon, and no more, while a present one can always be ticked again", async () => {
+  const boxes = ["longsword", "maul", "whip", "lance", "flail"].map((value, at) => ({value, name: "s0", dataset: {}, checked: at < 3, defaultChecked: at < 3, disabled: false}));
+  let change = null;
+  let ok = null;
+  await restPicks("Fighter", {picks: ["masteries:longsword", "masteries:maul", "masteries:whip"], watch: ({content, render}) => {
+    const [, count, swaps] = /data-count="(\d)" data-swaps="(\d)"/u.exec(content);
+    const group = {dataset: {count, swaps}, querySelectorAll: () => boxes, querySelector: () => null, closest: () => group};
+    ok = {disabled: false};
+    const form = {addEventListener: (_type, check) => { change = check; }, querySelector: selector => (selector.startsWith("button") ? ok : null),
+      querySelectorAll: selector => (selector === "[data-count]") ? [group] : selector.startsWith("input[type=checkbox]:checked") ? boxes.filter(box => box.checked) : []};
+    render(null, {element: {querySelector: () => form}});
+  }});
+  const click = at => { boxes[at].checked = !boxes[at].checked; change(); return [boxes.filter(box => !box.disabled).map(box => box.value), !ok.disabled]; };
+  assert.deepEqual(click(0), [["longsword", "maul", "whip", "lance", "flail"], false], "one unticked: any may take its place");
+  assert.deepEqual(click(3), [["maul", "whip", "lance"], true], "lance instead");
+  assert.deepEqual(click(1), [["longsword", "maul", "whip", "lance"], false], "a second change is not offered: only its own weapons");
+  assert.deepEqual(click(1), [["maul", "whip", "lance"], true]);
 });
 
 test("a pool of Melee weapons' masteries, and one of spells with cantrips or by tag", async () => {
@@ -521,7 +615,7 @@ test("a pool of Melee weapons' masteries, and one of spells with cantrips or by 
   assert.ok(fields.includes("system.definition.tags"));
 });
 
-test("the SRD features that give two cantrips or an Origin feat ask for them (Blessed Warrior, Druidic Warrior, Lessons of the First Ones)", async () => {
+test("the SRD features that say to choose spells or an Origin feat ask for them (Blessed Warrior, Magical Discoveries, Pact of the Tome, Evocation Savant)", async () => {
   const fs = await import("node:fs");
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
   const {advancementProblems} = await import("../module/helpers/level-up.mjs");
@@ -543,8 +637,8 @@ test("the SRD features that give two cantrips or an Origin feat ask for them (Bl
   globalThis.fromUuidSync = id => entries.find(entry => entry.uuid === id) ?? null;
   globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {arcana: {label: "Arcana"}, stealth: {label: "Stealth"}, history: {label: "History"}}}};
   const {levelUp} = await import("../module/applications/level-up.mjs");
-  /** What taking `name` and picking `picks` (then answering `more`) asks and adds. */
-  const take = async (name, picks, more=[]) => {
+  /** What taking `name` and picking `picks` (`second` in its second step; then answering `more`) asks and adds. */
+  const take = async (name, picks, more=[], second=[]) => {
     asked.length = 0;
     const feature = {...entries.find(entry => entry.name === name), id: "feature", update: async () => {}};
     assert.deepEqual(advancementProblems(feature.system.advancement, {abilities: [], skills: []}), []);
@@ -557,7 +651,9 @@ test("the SRD features that give two cantrips or an Origin feat ask for them (Bl
         return items;
       }};
     const form = new FormData();
-    for ( const pick of picks ) form.append("s0", entries.filter(entry => entry.name === pick).map(entry => entry.uuid).join());
+    for ( const [step, names] of [["s0", picks], ["s1", second]] ) {
+      for ( const pick of names ) form.append(step, entries.filter(entry => entry.name === pick).map(entry => entry.uuid).join());
+    }
     answers.push(form, ...more);
     assert.equal(await levelUp(actor, feature, {level: 0}), true);
     return {created, feature, content: asked[0], asked: asked.length};
@@ -574,4 +670,23 @@ test("the SRD features that give two cantrips or an Origin feat ask for them (Bl
   const lessons = await take("Lessons of the First Ones", ["Skilled"], [new FormData()]);
   for ( const feat of ["Alert", "Magic Initiate", "Savage Attacker", "Skilled"] ) assert.ok(lessons.content.includes(feat), feat);
   assert.deepEqual([lessons.created.map(item => item.name), lessons.asked], [["Skilled"], 2], "then the feat's own three skills or tools");
+  const offers = (content, names) => names.filter(entry => content.includes(`"> ${entry}</label>`));
+  const given = ({created}) => created.map(item => [item.name, item.flags.wildpath.grantedBy ?? null]);
+  const lore = await take("Magical Discoveries", ["Guidance", "Fireball"]);
+  assert.match(lore.content, /data-count="2"/u);
+  assert.deepEqual(offers(lore.content, ["Guidance", "Fireball", "Bless", "Entangle", "Vicious Mockery", "Eldritch Blast", "Polymorph"]),
+    ["Guidance", "Fireball", "Bless", "Entangle"], "Cleric, Druid or Wizard, cantrips to level 3");
+  assert.deepEqual(given(lore), [["Guidance", "feature"], ["Fireball", "feature"]], "always prepared");
+  assert.equal(actionDefinitionFromItem({...lore.created[1], actor: {items: [lore.feature], system: {abilities}}}).definition.save.dc.valueExpression.terms.at(-1).ability,
+    "presence", "as Bard spells");
+  const tome = await take("Pact of the Tome", ["Guidance", "Vicious Mockery", "Fire Bolt"], [], ["Identify", "Speak with Animals"]);
+  const [cantrips, rituals] = tome.content.split("</fieldset>");
+  assert.deepEqual([cantrips.match(/data-count="(\d)"/u)[1], rituals.match(/data-count="(\d)"/u)[1]], ["3", "2"]);
+  assert.deepEqual([offers(cantrips, ["Guidance", "Vicious Mockery", "Identify"]), offers(rituals, ["Identify", "Speak with Animals", "Bless", "Augury", "Guidance"])],
+    [["Guidance", "Vicious Mockery"], ["Identify", "Speak with Animals"]], "level 1 rituals of any class");
+  assert.deepEqual(new Set(given(tome).map(([, by]) => by)), new Set(["feature"]));
+  const savant = await take("Evocation Savant", ["Magic Missile", "Shatter"]);
+  assert.match(savant.content, /data-count="2"/u);
+  assert.deepEqual(offers(savant.content, ["Magic Missile", "Shatter", "Fireball", "Fire Bolt", "Shield", "Guiding Bolt"]), ["Magic Missile", "Shatter"]);
+  assert.deepEqual(given(savant), [["Magic Missile", null], ["Shatter", null]], "in the spellbook, prepared like any other");
 });

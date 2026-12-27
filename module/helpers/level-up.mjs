@@ -244,6 +244,28 @@ export function groupedOptions(uuids, sourceOf) {
     return [...groups.values()].map(group => group.join(","));
 }
 /**
+ * The changes a creature's Items allow after a Long Rest: each feature's `restSwap`, the Item its picks are recorded on
+ * (`owner`: itself, or the class that gave it), those picks (`picked`: that Item's trait keys of the pool's kind, one the pool
+ * no longer has too), what it offers besides, and how many may change. Nothing for a feature with no picks recorded.
+ */
+export function restSwapsOf(items, { skills }) {
+    const all = [...items];
+    const kindOf = (key) => key.split(":")[0];
+    return all.flatMap(feature => {
+        const { restSwap, grantedBy } = feature.flags?.wildpath ?? {};
+        if (!restSwap?.pool?.length || (feature.system?.active === false))
+            return [];
+        const kinds = new Set(restSwap.pool.map(kindOf));
+        for (const owner of [feature, all.find(item => item.id === grantedBy)]) {
+            const picked = (owner?.flags?.wildpath?.training ?? []).filter(key => kinds.has(kindOf(key)) && !key.endsWith("*"));
+            if (owner && picked.length)
+                return [{ feature, owner, picked, options: poolOptions(restSwap.pool, { skills }).filter(key => !picked.includes(key)),
+                        count: Math.min(restSwap.count ?? picked.length, picked.length) }];
+        }
+        return [];
+    });
+}
+/**
  * The prerequisites a creature doesn't meet, by key (none: it may take it). `level` is its character level for a feat,
  * the class's for a class option (an Invocation: `level` in `facts`). Something it already has is left out unless
  * repeatable (`identifier`). Text it can't check (`text`) is not unmet.
