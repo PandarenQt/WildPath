@@ -112,20 +112,7 @@
             }
           }
         },
-        "ruleElements": [
-          {
-            "schemaVersion": 1,
-            "id": "attack-bonus",
-            "type": "Modifier",
-            "data": {
-              "domains": [
-                "attack"
-              ],
-              "modifierType": "untyped",
-              "value": 8
-            }
-          }
-        ]
+        "ruleElements": []
       },
       "flags": {
         "wildpath": {
@@ -219,20 +206,7 @@
             }
           }
         },
-        "ruleElements": [
-          {
-            "schemaVersion": 1,
-            "id": "attack-bonus",
-            "type": "Modifier",
-            "data": {
-              "domains": [
-                "attack"
-              ],
-              "modifierType": "untyped",
-              "value": 8
-            }
-          }
-        ]
+        "ruleElements": []
       },
       "flags": {
         "wildpath": {

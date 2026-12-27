@@ -292,7 +292,7 @@
           "range": {
             "type": "reach",
             "distance": {
-              "value": 5,
+              "value": 10,
               "unit": "ft"
             }
           },

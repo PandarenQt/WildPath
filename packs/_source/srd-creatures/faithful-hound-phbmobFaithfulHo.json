@@ -1,4 +1,16 @@
 {
+  "effects": [
+    {
+      "_id": "1skvkyq3yiiio000",
+      "_key": "!actors.effects!phbmobFaithfulHo.1skvkyq3yiiio000",
+      "name": "Invisible",
+      "img": "icons/svg/invisible.svg",
+      "type": "effect",
+      "statuses": [
+        "invisible"
+      ]
+    }
+  ],
   "_id": "phbmobFaithfulHo",
   "_key": "!actors!phbmobFaithfulHo",
   "name": "Faithful Hound",

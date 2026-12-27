@@ -3776,13 +3776,16 @@ const says = value => Boolean(value?.units || value?.type || value?.value || val
 const pick = (activity, system, key) => ((activity?.[key]?.override || !says(system?.[key])
   || ((key === "activation") && (system[key]?.type === "none") && activity?.[key]?.type)) ? activity?.[key] : system[key]) ?? {};
 
-function rangeOf({activity, system, document, attack}) {
+function rangeOf({activity, system, document, attack, creature=null}) {
   const range = pick(activity, system, "range");
   const units = range.units || system.range?.units || "";
   if ( units === "self" ) return {type: "self"};
   if ( units === "touch" ) return {type: "touch", distance: {value: 5, unit: "ft"}};
   if ( (document.type === "weapon") && (attack?.type === "melee") ) {
-    const reach = number(system.range?.reach) ?? ((system.properties ?? []).includes("rch") ? 10 : 5);
+    // A stat block's attack may name its own reach (a Bugbear Stalker's Morningstar: 10 feet). Not a magic item's, where
+    // that range is how far one of its forms is thrown (Rod of Lordly Might's spear).
+    const own = (creature && activity.range?.override && (activity.range.units === "ft")) ? number(activity.range.value) : null;
+    const reach = own ?? number(system.range?.reach) ?? ((system.properties ?? []).includes("rch") ? 10 : 5);
     return {type: "reach", distance: {value: reach, unit: "ft"}};
   }
   const feet = {ft: 1, mi: 5280}[units];
@@ -5355,6 +5358,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         effects: (definition.effects ?? []).filter(effect => effect.name !== "Stabilized")};
       if ( !definition.effects.length ) delete definition.effects;
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated") && !/^effect: (?:"Stabilized"|stable )/.test(note)));
+      if ( /\bThe range doubles when you reach levels\b/iu.test(plainText(document)) ) notes.push("range: its growth at levels 5, 11 and 17 is by hand");
     }
     // One that acts on what its user touches (a Feather Token's Anchor on a vessel, Manacles on a creature): that one.
     if ( TOUCHES.has(`${identifierOf(document)}/${activity.name}`) ) definition = {...definition,
@@ -7000,7 +7004,7 @@ function attackModifiers({activity, system, definition, notes, document}) {
     modifier("magic-attack", ["attack"], {type: "constant", value: magic});
     modifier("magic-damage", ["damage"], {type: "constant", value: magic});
   }
-  const bonus = activity.attack?.bonus;
+  const bonus = (definition.attack.fixedBonus == null) ? activity.attack?.bonus : null;
   const expression = bonus ? formulaExpression(String(bonus)) : null;
   if ( expression ) modifier("attack-bonus", ["attack"], expression);
   else if ( bonus ) notes.push(`attack: bonus "${bonus}" not converted`);
@@ -7033,6 +7037,8 @@ function versatileDefinition({document, system, definition}) {
   const faces = number(system.damage?.versatile?.denomination) || LARGER_DIE[number(base.denomination)];
   if ( !component || !faces ) return null;
   const count = number(system.damage?.versatile?.number) || number(base.number) || 1;
+  // A stat block's bigger weapon whose two-handed dice dnd5e left at the common weapon's (an Ettin's 2d8 Battleaxe: 1d10).
+  if ( (count * (faces + 1)) < ((number(base.number) || 1) * ((number(base.denomination) || 0) + 1)) ) return null;
   const bonus = base.bonus ? formulaExpression(String(base.bonus)) : null;
   const expression = bonus ? add([dice(count, faces), bonus]) : dice(count, faces);
   // Held with two hands (Great Weapon Fighting reads it).
@@ -10182,7 +10188,8 @@ function namesRules(document, activity) {
  */
 function forcedMovement(document, definition, {creature=null}={}) {
   if ( !definition.attack && !definition.save ) return null;
-  const text = plainText(document);
+  // Its lookups filled in: an Adult Silver Dragon's "the target is pushed up to 30 feet" is one.
+  const text = describedText(document);
   // A verb with its creature: "the sphere moves 10 feet away from you" (Cloudkill) moves no creature.
   const straight = [...text.matchAll(/\b(?:(?:push|pull)(?:s|es|ed)?(?: the target| it| the creature)?|be moved|move[sd]? (?:the target|it|the creature)) (?:up to )?(\d+) feet (?:straight |in a straight line )?(toward (?:you )?or away from (?:you|itself)\b|away from|toward (?:itself|you)\b|closer to (?:you|itself)\b)/gi)]
     .map(match => ({index: match.index, feet: match[1], way: /\bor away\b/i.test(match[2]) ? "line" : (/^away/i.test(match[2]) ? "away" : "toward")}));
@@ -15923,13 +15930,17 @@ function convertActivity({document, activity, system, spell, level, scales, note
     const properties = [["fin", "finesse"], ["lgt", "light"], ["thr", "thrown"], ["two", "two-handed"]].filter(([key]) => (system.properties ?? []).includes(key)).map(([, name]) => name);
     if ( properties.length ) attack.properties = properties;
     if ( attackData.ability && ABILITY_MAP[attackData.ability] ) attack.ability = ABILITY_MAP[attackData.ability];
+    // A flat attack's number is the whole bonus, with no ability in its damage (a Violet Fungus's +2); one flat with no
+    // number (Spiritual Weapon) is its caster's own. shortcut: Bless or Bane on its creature doesn't reach it; upgrade when
+    // a fixed bonus (resolveActorAttackStatistic) takes its creature's Modifiers.
+    if ( attackData.flat && (number(attackData.bonus) != null) ) attack.fixedBonus = number(attackData.bonus);
     const weapon = weaponOf(document);
     if ( weapon ) attack.weapon = weapon;
     definition.attack = attack;
     // The ammunition it fires (a Longbow's arrows), which its character's gear supplies.
     if ( (system.properties ?? []).includes("amm") && system.ammunition?.type ) definition.ammunition = system.ammunition.type;
   }
-  const range = rangeOf({activity, system, document, attack});
+  const range = rangeOf({activity, system, document, attack, creature});
   if ( range ) definition.range = range;
   // A melee attack hits one creature: a template on it is something else's (a Torch's 40-foot light).
   const melee = (attack?.type === "melee") ? {...activity, target: {...(activity.target ?? {}), template: {}, override: true}} : activity;
@@ -17277,11 +17288,14 @@ export function convertActor(document, options={}) {
   }
 
   // A trait that is only a condition its creature has for good ("The invisible stalker has the Invisible condition."): that
-  // condition on the creature itself, as a GM's own toggle puts it there.
+  // condition on the creature itself, as a GM's own toggle puts it there. So is an effect of the creature's own that makes it
+  // Invisible (an Arcane Eye). No other status: an Invisible Sensor's two are the senses its caster picks between.
   const effects = [];
-  for ( const source of document.items ?? [] ) {
-    const status = CONDITION_MAP[HAS_CONDITION.exec(plainText(source).trim())?.[1].toLowerCase()];
-    if ( !status ) continue;
+  const has = [...(document.items ?? []).map(source => [source, HAS_CONDITION.exec(plainText(source).trim())?.[1].toLowerCase()]),
+    ...(document.effects ?? []).filter(effect => !effect.disabled && (effect.statuses ?? []).includes("invisible")).map(effect => [effect, "invisible"])];
+  for ( const [source, condition] of has ) {
+    const status = CONDITION_MAP[condition];
+    if ( !status || effects.some(effect => effect.statuses.includes(status)) ) continue;
     const _id = stableId(`${actorId}:${status}`);
     effects.push({_id, _key: `!actors.effects!${actorId}.${_id}`, name: source.name, img: `icons/svg/${status}.svg`, type: "effect", statuses: [status]});
   }
@@ -17359,7 +17373,7 @@ export function convertActor(document, options={}) {
   const castsWith = named.includes(creature.castingAbility) ? creature.castingAbility : (named[0] ?? creature.castingAbility);
   // A creature moved only at its controller's word (commandedMove: an Arcane Eye, a Flaming Sphere, a spectral pack) has
   // no Speed of its own: it moves what that gives it, on its controller's turn (Q99 (c) default).
-  const walk = items.some(item => commandedMove(item.system?.definition)) ? 0 : (number(system.attributes?.movement?.walk) ?? 30);
+  const walk = items.some(item => commandedMove(item.system?.definition)) ? 0 : (number(speedsOf(system).walk) ?? 30);
   const health = number(system.attributes?.hp?.max) ?? number(system.attributes?.hp?.value) ?? 1;
   const size = SIZES[system.traits?.size] ?? 1;
   // The dnd5e documents its Items are (their own id, or the compendium Item they were taken from): a Monster Manual feature
@@ -17454,18 +17468,16 @@ export function convertVehicle(document, {scales={}, pack=null, names={}, licens
     }
     notes.push(...result.notes.map(note => itemNote(item.name, note)));
     giveGrappleEndings(item, result.items);
-    // Its attack bonus is the stat block's own ("+8 to hit"): a vehicle has no ability scores to add.
-    const flat = Object.values(item.system?.activities ?? {}).find(activity => (activity?.type === "attack") && activity.attack?.flat);
     for ( const converted of result.items ) {
       const definition = converted.system?.definition;
-      if ( definition?.attack && (number(flat?.attack?.bonus) != null) ) definition.attack.fixedBonus = number(flat.attack.bonus);
       if ( definition ) Object.assign(definition, {costs: {allOf: []}, controllerCosts: {allOf: [{capability: "action", amount: 1}]},
         requires: definition.requires ? {all: [definition.requires, structuredClone(CREW)]} : structuredClone(CREW)});
       items.push({...converted, _key: `!actors.items!${actorId}.${converted._id}`});
     }
   }
   const health = number(attributes.hp?.max) ?? number(attributes.hp?.value) ?? 1;
-  const walk = number(attributes.movement?.walk) ?? number(attributes.movement?.swim) ?? number(attributes.movement?.fly) ?? 0;
+  const speeds = speedsOf(system);
+  const walk = number(speeds.walk) ?? number(speeds.swim) ?? number(speeds.fly) ?? 0;
   const size = SIZES[system.traits?.size] ?? 1;
   const crew = line("Crew") ?? holds;
   return {ok: true, notes, actor: {
@@ -17614,10 +17626,12 @@ function telepathyRule(languages) {
 /**
  * The stat block's AC: its natural or flat AC (none typed when dnd5e gives no value: a DMG hazard names no AC, so it is
  * left blank and the runtime's unarmored 10 + Agility stands, noted as not the source's), an unarmored calculation (Mage
- * Armor's 13 + Agility) and a shield (a monk's only without one), else worn armor (with its Agility cap) and a shield.
+ * Armor's 13 + Agility; an effect of its own may set it: a Mage's "mage", an Archmage's "mage + 2") and a shield (a monk's only without one), else worn armor (with its Agility cap) and a shield.
  */
 function armorClass(document, modifier, notes) {
-  const ac = document.system?.attributes?.ac ?? {};
+  const [, worn, more] = (document.effects ?? []).filter(effect => !effect.disabled).flatMap(effect => effect.system?.changes ?? effect.changes ?? [])
+    .map(change => ((change.key === "system.attributes.ac.calc") ? /^(mage)(?: \+ (\d+))?$/u.exec(String(change.value).trim()) : null)).find(Boolean) ?? [];
+  const ac = {...document.system?.attributes?.ac, ...(worn ? {calc: worn} : {})};
   if ( ["flat", "natural"].includes(ac.calc) ) {
     if ( number(ac.flat) == null ) notes.push(`AC: "${ac.calc}" has no value, worked out as unarmored`);
     return number(ac.flat);
@@ -17631,7 +17645,7 @@ function armorClass(document, modifier, notes) {
   // One a Shield ends (a monk's) is worked out from worn armor while a Shield is equipped, as the effect read's is.
   if ( unarmored && !(shield && UNARMORED_NO_SHIELD.has(ac.calc)) ) {
     const keys = Object.fromEntries(Object.entries(ABILITY_MAP).map(([key, ability]) => [ability, key]));
-    return unarmored.slice(1).reduce((total, ability) => total + modifier(keys[ability]), unarmored[0]) + shieldBonus;
+    return unarmored.slice(1).reduce((total, ability) => total + modifier(keys[ability]), unarmored[0]) + shieldBonus + (Number(more) || 0);
   }
   if ( ac.calc && (ac.calc !== "default") ) notes.push(`AC: "${ac.calc}" worked out as worn armor`);
   let value = 10 + agility;
@@ -18124,6 +18138,9 @@ export function blindBeyondRange(senses) {
   return number({...(senses ?? {}), ...(senses?.ranges ?? {})}.blindsight) || null;
 }
 
+/** A creature's Speeds by mode: dnd5e keeps some under `movement.speeds` (a Celestial Steed's 60 feet, a Giant Insect's climb). */
+const speedsOf = system => ({...system.attributes?.movement, ...system.attributes?.movement?.speeds});
+
 function traitRules(system, notes) {
   const rules = [];
   const traits = system.traits ?? {};
@@ -18138,7 +18155,7 @@ function traitRules(system, notes) {
   }
   if ( ["dr", "di"].some(trait => traits[trait]?.bypasses?.length) ) notes.push("resistances that magic or silvered weapons bypass are kept whole");
   for ( const mode of SPEEDS ) {
-    const distance = number(system.attributes?.movement?.[mode]);
+    const distance = number(speedsOf(system)[mode]);
     if ( distance ) rules.push({schemaVersion: 1, id: `speed-${mode}`, type: "GrantMovement", data: {mode, distance,
       ...(((mode === "fly") && system.attributes?.movement?.hover) ? {hover: true} : {})}});
   }

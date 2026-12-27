@@ -42,8 +42,8 @@
         "value": 30
       },
       "movement": {
-        "base": 30,
-        "value": 30
+        "base": 40,
+        "value": 40
       }
     },
     "details": {
@@ -528,6 +528,15 @@
         "active": true,
         "description": "",
         "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "speed-climb",
+            "type": "GrantMovement",
+            "data": {
+              "mode": "climb",
+              "distance": 40
+            }
+          },
           {
             "schemaVersion": 1,
             "id": "sense-darkvision",

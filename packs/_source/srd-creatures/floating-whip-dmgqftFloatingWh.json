@@ -83,7 +83,8 @@
             "type": "melee",
             "statistic": "spell",
             "defenseKey": "ac",
-            "proficient": true
+            "proficient": true,
+            "fixedBonus": 9
           },
           "range": {
             "type": "reach",
@@ -120,20 +121,7 @@
           ],
           "label": "Melee Spell Attack"
         },
-        "ruleElements": [
-          {
-            "schemaVersion": 1,
-            "id": "attack-bonus",
-            "type": "Modifier",
-            "data": {
-              "domains": [
-                "attack"
-              ],
-              "modifierType": "untyped",
-              "value": 9
-            }
-          }
-        ]
+        "ruleElements": []
       },
       "flags": {
         "wildpath": {

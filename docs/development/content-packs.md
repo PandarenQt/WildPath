@@ -176,6 +176,16 @@ itself is `dnd5e-to-wildpath.mjs`.
 - **Save DCs of stat blocks (2026-12-27).** A DC written as a formula ("8 + @mod + @prof") takes `@mod` from its save's
   ability (`saveModAbility`), in the Action and in its text. A creature with spells gets `details.spellcastingAbility`: dnd5e's
   own ability, unless its text names only others (`spellcastingAbilities`: dnd5e keeps "str" on an Imp that casts with Charisma).
+- **Numbers of stat blocks (2026-12-27).**
+  - A flat attack with a number (Violet Fungus, Floating Whip) has it as `attack.fixedBonus`: no ability in its damage.
+    One flat with no number (Spiritual Weapon) uses its caster's bonus. shortcut: Bless or Bane on such a creature
+    doesn't change its attack roll.
+  - A stat block's attack that overrides its range has that reach (Bugbear Stalker's 10 feet); a magic item's doesn't.
+  - Speeds are read from `movement` and `movement.speeds` (`speedsOf`: the Steeds, Giant Insect).
+  - A creature's own effects that are on: `invisible` only (Arcane Eye), and an AC set to "mage" or "mage + N" (Mage,
+    Archmage). Its other statuses are not read: an Invisible Sensor's are the senses its caster picks between.
+  - A versatile weapon whose two-handed dice are weaker than its own has no two-handed form (Ettin).
+  - A push written as a lookup is read (Adult Silver Dragon). Spare the Dying's growing range is by hand, with a note.
 - **Proficiency.** Converted attacks are proficient (`attack.proficient`), and a creature's proficient saves carry
   over (`saveProficient`). So a stat block's to-hit matches: the Bandit Captain's Scimitar is +5.
 - **Descriptions** are the SRD's own text, copied as placeholders (maintainer decision; AGENTS §22 forbids only
