@@ -1483,6 +1483,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
     (Cacophony) is an effect beside the condition, holding only under it.
   - "While Frightened in this way, ... it can't make Opportunity Attacks" (`noOpportunityWhile`: Mace of Terror) is the
     `no-opportunity-attacks` effect, ending with Frightened. Fleeing with only the Dash action stays by hand (noted).
+  - "While Frightened in this way, a target can do only one of the following on its turns: move, take an action, or take a Bonus
+    Action" (`oneThingWhile`: Abjure Foes) is Daze's three caps on a second effect row, as a condition row carries no rules.
+    Each holds only while the creature is Frightened, so one immune to it is not limited, and the row ends as Frightened does.
   - An Adult Gold Dragon's Weakening Breath has DC 13 in dnd5e's data and text, the wyrmling's number: likely a source
     error, kept as it is.
 - **The size an ability stops at (2026-12-27).** "If the target is a Medium or smaller creature, ..." puts that `maxSize` on

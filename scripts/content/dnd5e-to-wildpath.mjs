@@ -7954,6 +7954,14 @@ export const noOpportunityWhile = text => CONDITION_MAP[/\bWhile (\w+) in this w
   .exec(String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"))?.[1].toLowerCase()] ?? null;
 
 /**
+ * The condition under which a text lets its creature do one thing a turn: "While Frightened in this way, a target can do only one of
+ * the following on its turns: move, take an action, or take a Bonus Action" (Abjure Foes).
+ */
+export const oneThingWhile = text => CONDITION_MAP[new RegExp(String.raw`\bWhile (\w+) in this way, (?:a|the) (?:target|creature) can do only one of the following on its turns: `
+  + String.raw`move, take an action, or take a Bonus Action\b`, "u").exec(String(text ?? "")
+  .replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"))?.[1].toLowerCase()] ?? null;
+
+/**
  * The rules an effect with none of its own takes from its item's text (Antitoxin's Advantage on saves against Poisoned)
  * and from its own words (`told`: effectTextRules). The rules for the next attack against its creature (`attackedNext`)
  * are its own when it has no others, ending on that attack; beside others they are `nextAttacked`, an effect of their own.
@@ -16936,6 +16944,16 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( damageEnds.shaken ) damaged[0].metadata = {...damaged[0].metadata, escapeDC: "none", escapeByOthers: "only",
       ...((damaged.length > 1) ? {escapeEndsAll: true} : {})};
     for ( const other of damageEnds.others ?? [] ) notes.push(`effect: its end if "${other.trim()}" is by hand`);
+  }
+  // "While Frightened in this way, a target can do only one of the following on its turns" (Abjure Foes): Daze's caps, on an
+  // effect beside that condition's (a condition row carries no rules), ending as it does and holding only under it.
+  const oneThing = definition.save ? oneThingWhile(plainText(document)) : null;
+  const limited = oneThing && effects.find(effect => (effect.type === "condition") && (effect.conditionId === oneThing) && (effect.saveOutcomePolicy === "failure"));
+  if ( limited ) {
+    const {conditionId, ...row} = structuredClone(limited);
+    effects.push(withEndings({...row, id: `effect-${effects.length + 1}`, type: "effect", name: document.name, ...(document.img ? {img: document.img} : {}),
+      ruleElements: structuredClone(DAZED).map(rule => ({...rule, predicate: {all: [{hasCondition: conditionId}, rule.predicate]}}))},
+    [{when: "statusEnds", status: conditionId}]));
   }
   // Elves among them succeed by their own Trance (tag `sleep`).
   const sleepless = (definition.save && !immune.length) ? /\bCreatures that don[’']t sleep\b[^.]*\bautomatically succeed\b/iu.exec(plainText(document))?.[0] : null;

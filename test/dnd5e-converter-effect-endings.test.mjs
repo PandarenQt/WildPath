@@ -1,14 +1,14 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {abilityTestRules, activityText, behaviorRows, convertItem, endsWhenIncapacitated, noOpportunityWhile, turnEndRoll} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {abilityTestRules, activityText, behaviorRows, convertItem, endsWhenIncapacitated, noOpportunityWhile, oneThingWhile, turnEndRoll} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {forbiddingRule, resourceCapsFromRuleElements, rollModesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {effectGrantedItems} from "../module/helpers/effect-sources.mjs";
 import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "../module/helpers/resolution-state.mjs";
-import {endEffectsOnStatusChange, endEffectsOnTargets} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {endEffectsOnStatusChange, endEffectsOnTargets, endEffectsWhenDamaged} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 
 // Wave E C8 (effect-end-conditions phase 5): how an effect ends early, read from wording into its `endsWhen` list.
@@ -278,7 +278,7 @@ test("the committed SRD: what damage ends, and what it does not", () => {
   const damaged = file => rows(file).filter(row => [row.metadata?.endsWhen ?? []].flat().includes("damaged")).map(row => row.conditionId ?? row.name);
   assert.deepEqual(damaged("sleep-phbsplSleep00000"), ["Sleep"]);
   assert.deepEqual(damaged("hypnotic-pattern-phbsplHypnoticPa"), ["charmed", "incapacitated", "Hypnotized"]);
-  assert.deepEqual(damaged("abjure-foes-phbpdnAbjureFoes"), ["frightened"]);
+  assert.deepEqual(damaged("abjure-foes-phbpdnAbjureFoes"), ["frightened", "Abjure Foes"]);
   const charm = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/charm-person-phbsplCharmPerso.json", import.meta.url), "utf8"));
   assert.deepEqual([charm.system.definition.effects.map(row => [row.conditionId, row.metadata?.endsWhen]), charm.flags.wildpath.conversion.notes],
     [[["charmed", ["damagedByAllyOfSource"]]], []], "only its caster's side's, and nothing by hand");
@@ -468,6 +468,34 @@ test("a Mace of Terror's Frightened creatures make no Opportunity Attacks, until
   const {effects} = srd("srd-items", "mace-of-terror-wave-of-terror-1uytjpj1jaeje100");
   assert.deepEqual(effects.map(effect => [effect.conditionId ?? effect.slug, effect.saveOutcomePolicy, effect.repeatSave, effect.metadata?.endsWhen]),
     [["frightened", "failure", "turnEnd", undefined], ["no-opportunity-attacks", "failure", "turnEnd", {when: "statusEnds", status: "frightened"}]]);
+});
+
+test("Abjure Foes: whoever fails moves, acts or takes a Bonus Action, only one of them, while Frightened; damage ends both", async () => {
+  const says = "can do only one of the following on its turns: move, take an action, or take a Bonus Action.";
+  assertReads(oneThingWhile, {reads: [
+    {text: `While &amp;Reference[Charmed] in this way, a target ${says}`, expected: "charmed"}
+  ], misses: [
+    {name: "no condition", text: `On a failed save, the target ${says}`},
+    {name: "a choice of two", text: "While Charmed in this way, a target can do only one of the following on its turns: move or take an action."}
+  ]});
+  const definition = srd("srd-items", "abjure-foes-phbpdnAbjureFoes");
+  valid(definition);
+  const [frightened, limit] = definition.effects;
+  assert.deepEqual([frightened.conditionId, limit.saveOutcomePolicy, limit.duration], ["frightened", "failure", frightened.duration], "on a failed save, for as long");
+  const caps = (spent, conditions=["frightened"]) => resourceCapsFromRuleElements([limit],
+    {conditions, actorSystem: {resources: {movement: {spent: 0}, action: {spent: 0}, bonus: {spent: 0}, ...spent}}});
+  assert.deepEqual(caps({}), {}, "its turn begins: any one of the three");
+  assert.deepEqual(caps({movement: {spent: 5}}), {action: 0, bonus: 0});
+  assert.deepEqual(caps({action: {spent: 1}}), {movement: 0, bonus: 0});
+  assert.deepEqual(caps({bonus: {spent: 1}}), {movement: 0, action: 0});
+  assert.deepEqual(caps({movement: {spent: 5}}, []), {}, "immune to Frightened: nothing");
+  const deleted = [];
+  const ogre = {uuid: "Actor.ogre", effects: [frightened, limit].map(({id, metadata}) => ({id, flags: {wildpath: {conditionEffect: {metadata}}}})),
+    async deleteEmbeddedDocuments(_type, ids) { deleted.push(...ids); }};
+  await endEffectsWhenDamaged({state: {id: "hit", actionDefinition: {id: "strike"}, mutationPlans: [{type: "durabilityDamage",
+    target: {uuid: "Scene.s.Token.ogre"}, plan: {ok: true, amount: 3}}]}}, {fromUuid: async () => ({actor: ogre})});
+  assert.deepEqual(deleted, ["effect-1", "effect-2"], "both end on damage");
+  assert.deepEqual(limit.metadata.endsWhen.at(-1), {when: "statusEnds", status: "frightened"}, "and it ends with Frightened however that ends");
 });
 
 test("a Sphinx of Valor's Roars each read their own paragraph: only the Second repeats its save", () => {
