@@ -333,17 +333,23 @@ function evaluateValidated(validation, ruleElement, context, registry) {
 /**
  * What the active rules of `ruleElements` contribute, by kind. With `types`, only of those types: a reading that only they
  * can add to doesn't evaluate a creature's every rule. Each keeps its place in the list, which names a rule without an id.
+ * With `sound`, the rules that contributed are added to it, and one in it is read again only when `again` says so.
  */
 export function collectRuleElementContributions({
   ruleElements=[],
   context={},
   source=null,
   registry=DEFAULT_RULE_ELEMENT_REGISTRY,
-  types=null
+  types=null,
+  sound=null,
+  again=() => true
 }={}) {
-  const normalized = collectionContents(ruleElements)
-    .flatMap((definition, index) => (types && !mayBeOfTypes(definition, types)) ? [] : [normalizeRuleElementDefinition(definition, {source, index})])
-    .sort(compareRuleElements);
+  const definitions = new Map();
+  for ( const [index, definition] of collectionContents(ruleElements).entries() ) {
+    if ( (types && !mayBeOfTypes(definition, types)) || (sound?.has(definition) && !again(definition)) ) continue;
+    definitions.set(normalizeRuleElementDefinition(definition, {source, index}), definition);
+  }
+  const normalized = [...definitions.keys()].sort(compareRuleElements);
 
   const contributions = emptyContributions();
   const traces = [];
@@ -357,6 +363,7 @@ export function collectRuleElementContributions({
       failures.push(result);
       continue;
     }
+    if ( result.active ) sound?.add(definitions.get(ruleElement));
     mergeContributions(contributions, result.contributions);
   }
 
@@ -601,11 +608,20 @@ export function grantedMovementFromRuleElements(owners=[], context={}) {
 
 /* -------------------------------------------- */
 
+/**
+ * Rules a reading of modifiers found sound. A creature is read once per domain, and every rule is read so a broken one is
+ * reported; one that contributed is then left out where it adds no modifier. A changed rule is a new object, so it is
+ * read again; one changed in place still gives its modifiers, only its failure goes unreported.
+ */
+const SOUND_RULES = new WeakSet();
+
 export function modifiersFromRuleElements({ruleElements=[], domain=null, context={}, source=null}={}) {
   const result = collectRuleElementContributions({
     ruleElements,
     context: {domain, ...context},
-    source
+    source,
+    sound: SOUND_RULES,
+    again: rule => mayBeOfTypes(rule, [RULE_ELEMENT_TYPES.MODIFIER]) && modifierMatchesDomain({...rule.data, ...rule}, domain)
   });
   return {
     ...result,

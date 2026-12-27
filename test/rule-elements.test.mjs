@@ -222,6 +222,24 @@ test("RuleElement definitions round-trip as persisted JSON without changing beha
   assert.equal(result.traces[0].schemaVersion, 1);
 });
 
+test("a reading of modifiers leaves out the sound rules that add none, and reports a broken one every time", () => {
+  const attack = {type: "Modifier", data: {domains: ["attack.melee"], value: 1}};
+  const all = {type: "Modifier", domains: ["all"], value: 3};
+  const other = {type: "GrantResistance", data: {damageTypes: ["fire"]}};
+  const situational = {type: "GrantResistance", predicate: {equals: {path: "raging", value: true}}, data: {damageTypes: ["cold"]}};
+  const read = (ruleElements, domain) => modifiersFromRuleElements({ruleElements, domain});
+  const rules = [attack, all, other, situational];
+  assert.equal(read(rules, "save.might").traces.length, 4, "each rule is read once");
+  assert.deepEqual(read(rules, "save.might").traces.map(trace => trace.status), ["predicate-failed", "contributed"],
+    "then only what adds to the domain, and a rule not yet seen to work");
+  assert.deepEqual(read(rules, "attack.melee").modifiers.map(modifier => [modifier.id, modifier.value]), [["Modifier:0", 1], ["Modifier:1", 3]]);
+  const broken = {type: "NoSuchRule"};
+  assert.deepEqual([read([...rules, broken], "attack.melee").ok, read([...rules, broken], "attack.melee").ok], [false, false]);
+  assert.equal(read([attack, {...other, type: "NoSuchRule"}], "attack.melee").ok, false, "a changed rule is a new object, read again");
+  attack.data.domains = ["save.might"];
+  assert.equal(read(rules, "save.might").modifiers.length, 2, "a rule changed in place still counts where it now applies");
+});
+
 test("resource RuleElements evaluate ValueExpressions without mutating Actor resources", () => {
   const result = collectRuleElementContributions({
     context: {
