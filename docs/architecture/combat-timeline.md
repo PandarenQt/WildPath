@@ -219,7 +219,8 @@ stocked the Storehouse with 500 gp and recruited 4 defenders; the next sold the 
 **Chases (2026-10-22).** The GM's "Chase" tool among the Token controls turns the running combat into a chase
 (`flags.wildpath.chase`, `applications/chases.mjs`; again, it ends it). In a chase each creature Dashes 3 + its
 Fortitude modifier times freely; each Dash beyond takes a DC 10 Fortitude check, and a failure gives it 1 Exhaustion
-level (counted on the creature, cleared when the chase or combat ends). At the end of each creature's turn a d20 is
+level (counted on the creature, cleared when the chase or combat ends). A Dash is any Action whose effect gives its user
+a whole `speed.dash`, so Cunning Action counts. At the end of each creature's turn a d20 is
 rolled, and on 10 or lower the GM is told a complication befalls it. shortcut: what a complication is, and escaping, are
 the GM's. Live (14.369): a character's fourth Dash in a chase called for its check, which failed: Exhaustion.
 

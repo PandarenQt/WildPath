@@ -84,7 +84,7 @@ On arrival each player character has the pace's effect for 1 hour, for what the 
 
 Turns the running combat into a chase; press it again to end the chase.
 
-- Each creature Dashes 3 + its Fortitude modifier times freely.
+- Each creature Dashes 3 + its Fortitude modifier times freely. A Dash by Cunning Action, Step of the Wind or Expeditious Retreat counts too.
 - Each Dash beyond that takes a DC 10 Fortitude check, and a failure gives 1 Exhaustion level.
 - At the end of each turn a d20 is rolled. On 10 or lower you are told a complication befalls that creature; you decide what it is.
 
