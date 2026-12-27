@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {convertItem, endsWhenIncapacitated} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 
@@ -262,8 +263,18 @@ test("what its user gets ends once it is Incapacitated, and a Rage bars spells a
   const committed = name => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8"));
   const rage = committed("rage-phbbrbRage000000").system.definition;
   assert.deepEqual([rage.ends, rage.effects[0].metadata.endsWhen, rage.effects[0].ruleElements.at(-1).data],
-    [{concentration: true}, ["incapacitated"], {actions: {tagsAny: ["spell"]}}]);
+    [{concentration: true}, ["incapacitated"], {actions: {tagsAny: ["spell"], notTagsAny: ["spell-effect"]}}]);
   valid(rage);
+  // A potion that gives "the effect of" a spell is drunk, not cast; one its drinker casts a spell from, and a wand, are not.
+  const raging = [{ruleElements: rage.effects[0].ruleElements}];
+  const barred = name => Boolean(forbiddingRule(raging, committed(name).system.definition, {conditions: []}));
+  for ( const name of ["potion-of-speed-haste-1epg8pfsxegr5000", "potion-of-growth-enlarge-reduce-1xz8ofwyz3jsk000",
+    "potion-of-mind-reading-detect-thoughts-probe-deeper-1vl8r8e15m6b3y00", "oil-of-slipperiness-grease-1cblc691i2xq8700"] ) {
+    assert.equal(barred(name), false, name);
+    assert.ok(committed(name).system.definition.tags.includes("spell"), "still a spell's effect");
+  }
+  assert.equal(barred("potion-of-animal-friendship-animal-friendship-14sfk11mp7cp3000"), true);
+  assert.equal(barred("wand-of-fireballs-fireball-1jmo8r3pdhyg3000"), true);
   for ( const name of ["superior-defense-phbmnkSuperiorDe", "draconic-flight-phbsptDraconicFl"] ) {
     const {definition} = committed(name).system;
     assert.deepEqual([definition.ends, definition.effects[0].metadata.endsWhen], [undefined, ["incapacitated"]], name);

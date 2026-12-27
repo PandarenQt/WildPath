@@ -11002,6 +11002,8 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   // others ("you can cast the Animal Friendship spell"), so it is drunk or given as any potion (administered).
   const effectOf = !options.creature
     && new RegExp(`\\beffect of the (?:@UUID\\[[^\\]]*\\]\\{)?${spellName}\\}? spell\\b`, "i").test(plainText(document));
+  // Not a spell its drinker casts, so what bars casting (Rage) lets it be; it stays a spell's effect to all else (dispelling).
+  const tagsOf = spellAction => [...(spellAction.system.definition.tags ?? []), ...(effectOf ? ["spell-effect"] : [])];
   const gainOf = spellAction => {
     const gained = effectOf && Boolean(spellAction.system.definition.targeting);
     // A creature that "gains the effect" (a potion's drinker, an oil's creature), not one "duplicating" it in an area (an
@@ -11064,7 +11066,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
       : (spellTime ? {...base.costs, allOf: (base.costs?.allOf ?? []).map(cost => (ECONOMY.includes(cost.capability) ? {...cost, capability: spellTime}
         : cost))} : base.costs);
     const definition = {...spellAction.system.definition, id, label,
-      tags: [...new Set([...(spellAction.system.definition.tags ?? []), "spell"])], costs};
+      tags: [...new Set([...tagsOf(spellAction), "spell"])], costs};
     // A stat block's and a magic item's casts need no Material components (2024); a feature's do.
     if ( definition.metadata?.materials && (options.creature || (document.type !== "feat")) ) {
       const {materials: _materials, ...metadata} = definition.metadata;
@@ -11200,6 +11202,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   ...followUps.map(item => {
     const followUpId = stableId(`${id}:${item._id}`);
     const clone = structuredClone(item);
+    if ( effectOf ) clone.system.definition.tags = tagsOf(item);
     // The area it moves is the one this cast leaves, under this cast's id.
     const moved = spellActions.get(clone.system.definition.moveArea?.of);
     if ( moved ) clone.system.definition.moveArea.of = castIdOf(moved);
@@ -16156,7 +16159,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     const own = effects.filter(effect => (effect.type === "effect") && !effect.saveOutcomePolicy);
     if ( endsWhenIncapacitated(plainText(document)) ) for ( const effect of own ) withEndings(effect, ["incapacitated"]);
     if ( own.length && NO_CONCENTRATION_OR_SPELLS.test(plainText(document)) ) own[0].ruleElements = [...(own[0].ruleElements ?? []),
-      {schemaVersion: 1, id: `${slugify(document.name)}-no-spells`, type: "Forbid", data: {actions: {tagsAny: ["spell"]}}}];
+      {schemaVersion: 1, id: `${slugify(document.name)}-no-spells`, type: "Forbid", data: {actions: {tagsAny: ["spell"], notTagsAny: ["spell-effect"]}}}];
   }
   // A numbered result's "for 1 hour" or "After 1 minute, it succeeds automatically" (PLAIN_RESULT reads both) its dnd5e
   // effect leaves untimed: its condition rows last that long; its activity's duration where the text looks it up.

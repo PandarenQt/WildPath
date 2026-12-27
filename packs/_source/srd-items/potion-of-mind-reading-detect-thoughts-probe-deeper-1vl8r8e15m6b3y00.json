@@ -14,6 +14,7 @@
         "spell",
         "school:divination",
         "spell:detect-thoughts",
+        "spell-effect",
         "component:none"
       ],
       "costs": {

@@ -1461,7 +1461,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   have the Incapacitated condition" end what a self Action gives its user (`endsWhenIncapacitated`, the `incapacitated`
   ending: Rage, Superior Defense, Draconic Flight, Divine Sense, Animated Shield). "You can't maintain Concentration, and you
   can't cast spells" (`NO_CONCENTRATION_OR_SPELLS`: Rage) forbids spells while it lasts and ends its user's concentration as
-  it starts (`ends.concentration`). Persistent Rage's exception (only Unconscious ends the Rage) is noted by hand, and so is
+  it starts (`ends.concentration`). A potion or oil that gives "the effect of" a spell is not cast: its Actions carry the tag
+  `spell-effect` beside `spell`, which that rule lets through. Persistent Rage's exception (only Unconscious ends the Rage) is noted by hand, and so is
   Wild Shape's end, which nothing reads.
 - **Grapples (2026-12-27).** Each Grappled row ends with its grappler Incapacitated, or beyond the Action's own reach
   (`giveGrappleEndings`; no reach for one with no range in feet: Water Elemental's Whelm, Invisible Stalker's Vortex).

@@ -16,7 +16,8 @@
         "spell:enlarge-reduce",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "spell-effect"
       ],
       "costs": {
         "allOf": [

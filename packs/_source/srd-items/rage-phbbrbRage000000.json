@@ -110,6 +110,9 @@
                 "actions": {
                   "tagsAny": [
                     "spell"
+                  ],
+                  "notTagsAny": [
+                    "spell-effect"
                   ]
                 }
               }
