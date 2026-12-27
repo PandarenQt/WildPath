@@ -1337,7 +1337,7 @@
     {
       "_id": "mmCreateWhirlwin",
       "_key": "!actors.items!mmDjinni00000000.mmCreateWhirlwin",
-      "name": "Create Whirlwind (Save)",
+      "name": "Create Whirlwind",
       "type": "action",
       "img": "icons/magic/air/wind-tornado-cyclone-white.webp",
       "system": {
@@ -1373,24 +1373,86 @@
             "height": {
               "value": 60,
               "unit": "ft"
+            },
+            "persistence": {
+              "concentration": true,
+              "triggers": [
+                {
+                  "on": [
+                    "area.created",
+                    "area.entered"
+                  ],
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-create-whirlwind-save:lasting",
+                    "label": "Create Whirlwind",
+                    "costs": {
+                      "allOf": []
+                    },
+                    "save": {
+                      "ability": "might",
+                      "dc": {
+                        "value": 17
+                      }
+                    },
+                    "effects": [
+                      {
+                        "id": "effect-1",
+                        "type": "condition",
+                        "conditionId": "restrained",
+                        "saveOutcomePolicy": "failure",
+                        "repeatSave": "turnEnd",
+                        "metadata": {
+                          "endsWhen": "leavesArea"
+                        }
+                      }
+                    ],
+                    "targeting": {
+                      "type": "single",
+                      "notSelf": true
+                    }
+                  }
+                },
+                {
+                  "on": [
+                    "turn.started"
+                  ],
+                  "once": "turn",
+                  "action": {
+                    "schemaVersion": 1,
+                    "id": "action:srd-create-whirlwind-save:held",
+                    "label": "Create Whirlwind",
+                    "costs": {
+                      "allOf": []
+                    },
+                    "damage": [
+                      {
+                        "id": "damage-1",
+                        "expression": {
+                          "type": "dice",
+                          "number": 6,
+                          "faces": 6
+                        },
+                        "damageType": "thunder",
+                        "provenance": "additional"
+                      }
+                    ],
+                    "targeting": {
+                      "type": "single",
+                      "notSelf": true,
+                      "eligible": {
+                        "equals": {
+                          "path": "fromSource.restrained",
+                          "value": true
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
             }
           },
-          "save": {
-            "ability": "might",
-            "dc": {
-              "value": 17
-            }
-          },
-          "effects": [
-            {
-              "id": "effect-1",
-              "type": "condition",
-              "conditionId": "restrained",
-              "saveOutcomePolicy": "failure",
-              "repeatSave": "turnEnd"
-            }
-          ],
-          "label": "Create Whirlwind (Save)"
+          "label": "Create Whirlwind"
         },
         "ruleElements": []
       },
@@ -1408,15 +1470,17 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "area: moving the creatures it holds along with it is by hand"
+            ]
           }
         }
       }
     },
     {
-      "_id": "p4cw0gynky5k0000",
-      "_key": "!actors.items!mmDjinni00000000.p4cw0gynky5k0000",
-      "name": "Create Whirlwind (Damage: Start of Turn)",
+      "_id": "5enwkg1xg3p28000",
+      "_key": "!actors.items!mmDjinni00000000.5enwkg1xg3p28000",
+      "name": "Create Whirlwind (Move)",
       "type": "action",
       "img": "icons/magic/air/wind-tornado-cyclone-white.webp",
       "system": {
@@ -1424,36 +1488,43 @@
         "description": "<p class=\"feature\">The djinni conjures a whirlwind at a point it can see within 120 feet. The whirlwind fills a 20-foot-radius, 60-foot-high Cylinder centered on that point. The whirlwind lasts until the djinni's Concentration on it ends. The djinni can move the whirlwind up to 20 feet at the start of each of its turns.</p><p class=\"feature\">Whenever the whirlwind enters a creature's space or a creature enters the whirlwind, that creature is subjected to the following effect.</p><p class=\"feature\"><em>Strength Saving Throw:</em> DC 17 (a creature makes this save only once per turn, and the djinni is unaffected).</p><p class=\"feature\"><em>Failure:</em> While in the whirlwind, the target has the Restrained condition and moves with the whirlwind. At the start of each of its turns, the Restrained target takes 21 (6d6) Thunder damage. At the end of each of its turns, the target repeats the save, ending the effect on itself on a success.</p>",
         "definition": {
           "schemaVersion": 1,
-          "id": "action:srd-create-whirlwind-damage-start-of-turn",
+          "id": "action:srd-create-whirlwind-save:move",
           "costs": {
             "allOf": [
               {
-                "capability": "action",
+                "capability": "create-whirlwind-move",
                 "amount": 1
               }
             ]
           },
-          "range": {
-            "type": "self"
-          },
           "targeting": {
-            "type": "self"
+            "type": "none"
           },
-          "damage": [
-            {
-              "id": "damage-1",
-              "expression": {
-                "type": "dice",
-                "number": 6,
-                "faces": 6
-              },
-              "damageType": "thunder",
-              "provenance": "additional"
+          "requires": {
+            "equals": {
+              "path": "ownTurn",
+              "value": true
             }
-          ],
-          "label": "Create Whirlwind (Damage: Start of Turn)"
+          },
+          "moveArea": {
+            "of": "action:srd-create-whirlwind-save",
+            "distance": 20
+          },
+          "label": "Create Whirlwind (Move)"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "create-whirlwind-move-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "create-whirlwind-move",
+              "label": "Create Whirlwind",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -1469,7 +1540,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "area: moving the creatures it holds along with it is by hand"
+            ]
           }
         }
       }
@@ -1725,7 +1798,8 @@
           "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest",
           "Spellcasting: activation: 1 minute is not an action-economy cost",
           "Spellcasting: effect: \"Gaseous Form\" change img (override) not converted",
-          "Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest"
+          "Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest",
+          "Create Whirlwind: area: moving the creatures it holds along with it is by hand"
         ]
       }
     }

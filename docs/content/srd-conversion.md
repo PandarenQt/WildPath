@@ -428,7 +428,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Divine Order: Thaumaturge | classes24 | Divine Order: Thaumaturge (feature) | — |
 | Divine Smite | spells24 | Divine Smite (automated), Divine Smite (Undead or Fiend) (automated) | — |
 | Divine Word | spells24 | Divine Word (automated) | save: sending a Celestial, Elemental, Fey, or Fiend that fails to its plane of origin is by hand |
-| Djinni | actors24 | Djinni (19 items) | Spellcasting: effect: "Detect Evil and Good" marks its creature (narrative); Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: effect: "Gaseous Form" change img (override) not converted; Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest |
+| Djinni | actors24 | Djinni (19 items) | Spellcasting: effect: "Detect Evil and Good" marks its creature (narrative); Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: effect: "Gaseous Form" change img (override) not converted; Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Create Whirlwind: area: moving the creatures it holds along with it is by hand |
 | Dominate Beast | spells24 | Dominate Beast (automated) | — |
 | Dominate Monster | spells24 | Dominate Monster (automated) | — |
 | Dominate Person | spells24 | Dominate Person (automated) | — |

@@ -294,6 +294,9 @@
   "Divine Word [phbsplDivineWord]": [
     "save: sending a Celestial, Elemental, Fey, or Fiend that fails to its plane of origin is by hand"
   ],
+  "Djinni [mmDjinni00000000]": [
+    "Create Whirlwind: area: moving the creatures it holds along with it is by hand"
+  ],
   "Donjon [dmgDmtDonjon0000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],

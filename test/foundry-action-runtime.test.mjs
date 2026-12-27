@@ -5533,6 +5533,55 @@ test("a hold its area gives only while in it (Web's Restrained: endsWhen leavesA
   assert.deepEqual(held().map(effect => effect.id), ["net"], "the Net still holds it");
 });
 
+test("the Djinni's Create Whirlwind stays while it concentrates: it holds whoever fails, hurts them as their turns start, and never the Djinni", async t => {
+  const whirlwind = packCreatureItem("djinni-mmDjinni00000000", "Create Whirlwind");
+  const fixture = lastingAreaFixture(t, {rollProviders: [createTestRollProvider({queue: [{natural: 2, total: 2}, {natural: 2, total: 2}, {total: 20}],
+    result: {natural: 2, total: 2}})]});
+  const {scene, game, areas, sourceActor, targetActor, targetToken, sourceToken, far, farToken, action, player, intent} = fixture;
+  action.system.definition = whirlwind.system.definition;
+  sourceActor.system.resources.health = {value: 20, max: 20};
+  for ( const actor of [targetActor, far] ) actor.deleteEmbeddedDocuments = async (_type, ids) => {
+    actor.effects = [...actor.effects].filter(effect => !ids.includes(effect.id));
+  };
+  const health = () => [sourceActor, targetActor, far].map(actor => actor.system.resources.health.value);
+  const held = () => [sourceActor, targetActor, far].map(actor => [...actor.effects].filter(effect => effect.system?.type === "restrained").length);
+  const before = health();
+  // Its 20 feet around (3,0) cover all three, the far creature at (5,0) too.
+  assert.equal((await player.declareActionIntent({...intent, area: {points: [{x: 175, y: 25}]}})).ok, true);
+  const [region] = scene.regions;
+  assert.equal(areaCovers(region.flags.wildpath.area, sourceToken), true, "the Djinni stands in it");
+  assert.deepEqual([health(), held()], [before, [0, 1, 1]], "a save as it appears: Restrained, no damage yet, the Djinni unaffected");
+  const start = token => areas.onTurn("turn.started", {combatant: {token, combat: game.combat}, context: {round: 1, turn: game.combat.turn}});
+  game.combat.turn = 1;
+  await start(targetToken);
+  await start(sourceToken);
+  assert.deepEqual(health(), [before[0], before[1] - 20, before[2]], "the 6d6 (20) as the held creature's own turn starts");
+  // One that is Restrained by something else, or by nothing, takes none.
+  far.effects = [];
+  await start(farToken);
+  assert.equal(health()[2], before[2]);
+  // Entering saves once a turn.
+  const entered = () => areas.apply(region, region.flags.wildpath.area, farToken, "area.entered");
+  assert.deepEqual([(await entered()).length, (await entered()).length, held()[2]], [1, 0, 1]);
+  // Moved off the near one, it lets go of it and keeps the far one.
+  region.shapes = [{type: "grid", offsets: [{i: 5, j: 0}, {i: 6, j: 0}]}];
+  await areas.onRegionUpdated(region, {shapes: region.shapes});
+  assert.deepEqual(held(), [0, 0, 1]);
+  // Its concentration ending ends it, and what it held.
+  const [marker] = sourceActor.effects;
+  await areas.onEffectDeleted(marker);
+  assert.equal(scene.regions.length, 0);
+  await areas.onRegionDeleted(region);
+  assert.deepEqual(held(), [0, 0, 0]);
+  // Its free move, once a turn on its own turn; the start-of-turn damage is no Action.
+  const move = packCreatureItem("djinni-mmDjinni00000000", "Create Whirlwind (Move)").system;
+  assert.deepEqual([move.definition.costs, move.definition.requires, move.definition.moveArea, move.ruleElements[0].data.recovery],
+    [{allOf: [{capability: "create-whirlwind-move", amount: 1}]}, {equals: {path: "ownTurn", value: true}},
+      {of: whirlwind.system.definition.id, distance: 20}, "turn"]);
+  assert.equal(JSON.parse(readFileSync("packs/_source/srd-creatures/djinni-mmDjinni00000000.json", "utf8")).items
+    .filter(item => item.name.startsWith("Create Whirlwind")).length, 2);
+});
+
 test("an area's leavesArea ending is read in any form: in a list, as {when}, as a custom effect's own endsWhen (wave E A16)", async t => {
   const {scene, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered"]});
   await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});

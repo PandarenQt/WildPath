@@ -4652,10 +4652,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const corpseExit = corpseEscape(lookupsRead(plainText(document))) ? activities.filter(entry => (entry.type === "utility")
     && entry.effects?.length && entry.effects.every(ref => effectStatuses((document.effects ?? []).find(each => each._id === ref._id)).join() === "prone"))
     : [];
+  const heldTurn = heldTurnDamage(document, activities);
   const merged = typeSiblingsMerged(document, (activities.length ? activities : (spell ? [{type: "manual", activation: {override: false}}] : []))
     .filter(entry => !corpseExit.includes(entry) && !(FREE_CASTS[identifierOf(document)] && FREE_CAST_USES.has(entry.type))
       && !(paysOtherwise && (entry.type === "utility")))
-    .filter(entry => (entry !== summonArea?.activity) && !weaponUsed?.folds.includes(entry) && !(commanded && (entry.type === "utility")
+    .filter(entry => (entry !== summonArea?.activity) && (entry !== heldTurn?.activity) && !weaponUsed?.folds.includes(entry) && !(commanded && (entry.type === "utility")
       && (pick(entry, system, "activation").type === "bonus"))), activities);
   // A use rolling the table it embeds (tableDraw: a Wand of Wonder): that roll is an Action of its own, last, so no result
   // takes the document's id, and each row's activity, which dnd5e leaves passive, is one at that use's cost, for numberedDraw
@@ -5546,6 +5547,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...shedding.notes);
     }
     // An area that keeps acting while it lasts (Moonbeam, Web, Cloudkill): a lasting area whose trigger repeats it.
+    const sustained = concentrationArea({document, definition, held: heldTurn, convert});
+    if ( sustained ) {
+      definition = sustained;
+      notes.push("area: moving the creatures it holds along with it is by hand");
+    }
     const lasting = shedding ? null : lastingArea({document, system, activity, repeat, repeats, stages, ended: exploding, definition: (placed?.targeting?.type === "area")
       ? {...definition, targeting: placed.targeting, area: placed.area, range: definition.range ?? rangeOf({activity, system, document, attack: null})}
       : written ? {...definition, targeting: {type: "area"}, area: written, range: definition.range ?? rangeOf({activity, system, document, attack: null})}
@@ -6116,6 +6122,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // A lasting area its caster can move ("a Magic action ... to move the Cylinder up to 60 feet"): its own Action.
     const moveArea = moveAreaDefinition(document, definition);
     if ( moveArea ) items.push(action(stableId(`${id}:move`), `${document.name}${suffix} (Move)`, moveArea));
+    // A free one's use a turn (freeAreaMove): its own pool.
+    const turnPool = moveArea?.costs.allOf.find(cost => cost.capability === areaMovePool(document));
+    if ( turnPool ) items.at(-1).system.ruleElements.push({schemaVersion: 1, id: `${turnPool.capability}-uses`, type: "GrantResource",
+      data: {resourceId: turnPool.capability, label: document.name, maximum: 1, recovery: "turn"}});
     // Wild Shape's "leave the form early as a Bonus Action" (its class level's limits): its own Action. A concentration
     // form (Shapechange) ends as its concentration does. "or it returns to its vampire form" (speedForm) too.
     if ( definition.transform?.limits?.rows || shaped ) items.push(action(stableId(`${id}:revert`), `${document.name}${suffix} (Revert)`,
@@ -9765,6 +9775,41 @@ function pickedArea({document, system, activity, definition, convert, level, sca
       concentration: (system.properties ?? []).includes("concentration"), triggers: repeatTriggers(on, action, document, sentence)}}}};
 }
 
+/** "Whenever the whirlwind enters a creature's space or a creature enters the whirlwind, that creature is subjected to the following effect". */
+const ENTERS_EITHER = /\bWhenever the (\w+) enters a creature['’]s space or a creature enters the \1, that creature is subjected to the following effect\b/iu;
+/** "lasts until the djinni's Concentration on it ends": no other limit. */
+const UNTIL_CONCENTRATION = /\blasts until [^.]*\bConcentration on it ends\b/iu;
+/** "At the start of each of its turns, the Restrained target takes 21 (6d6) Thunder damage". */
+const HELD_TURN_DAMAGE = /\bAt the start of each of its turns, the (?:&(?:amp;)?Reference\[)?(\w+)(?: apply=false\])? target takes\b/iu;
+/**
+ * A stat block's save area that lasts while its creature concentrates on it (the Djinni's Create Whirlwind): each creature
+ * in it as it appears, or entering it later, makes the save; "only once per turn" is the area's own record; "the djinni is
+ * unaffected" leaves out its creature (`notSelf`). What the failure holds "while in" it ends on leaving (areaEffects). Its
+ * other activity's damage at the start of each of a held target's turns is a trigger on whoever has that condition from
+ * its creature (`held`: heldTurnDamage), on a record of its own. Null for any other text.
+ */
+function concentrationArea({document, definition, held, convert}) {
+  const text = plainText(document);
+  if ( (definition.targeting?.type !== "area") || !definition.save || !concentrationAreaText(text) ) return null;
+  const others = /\bthe [^.(]* is unaffected\)/iu.test(text) ? {notSelf: true} : {};
+  const {save: _save, damage: _damage, effects: _effects, ends: _ends, ...cast} = definition;
+  return {...cast, area: {...definition.area, persistence: {concentration: true,
+    ...(/\bonly once per turn\b/iu.test(text) ? {} : {oncePerTurn: false}),
+    triggers: [{on: ["area.created", "area.entered"], action: {...repeatAction(definition, document, definition), targeting: {type: "single", ...others}}},
+      ...(held ? [{on: ["turn.started"], once: "turn", action: {...repeatAction(definition, document, {damage: convert(held.activity).damage}),
+        id: `${definition.id}:held`, targeting: {type: "single", ...others,
+          eligible: {equals: {path: `fromSource.${held.conditionId}`, value: true}}}}}] : [])]}}};
+}
+const concentrationAreaText = text => ENTERS_EITHER.test(text) && UNTIL_CONCENTRATION.test(text);
+
+/** The damage activity such an area deals to whoever it holds (HELD_TURN_DAMAGE), no Action of its own, with that condition; or null. */
+function heldTurnDamage(document, activities) {
+  const text = plainText(document);
+  const conditionId = concentrationAreaText(text) ? CONDITION_MAP[HELD_TURN_DAMAGE.exec(text)?.[1].toLowerCase()] : null;
+  const activity = conditionId ? activities.find(entry => (entry.type === "damage") && entry.damage?.parts?.length) : null;
+  return activity ? {activity, conditionId} : null;
+}
+
 /** "A creature that ends its turn in the Line must make the same save" (Gust of Wind): its save again, on no entering. */
 const SAME_SAVE = /\bA creature that (starts|ends) its turn in the \w+ must make the same save\b/iu;
 /** "If an ally with 0 Hit Points starts its turn in the aura, that ally regains 1 Hit Point" (Aura of Life). */
@@ -10207,6 +10252,20 @@ function difficultTerrainOf(document, activity) {
   return (at && (/^treating\b/iu.test(at[0]) || !/\bcan\b/iu.test(sentence.slice(0, at.index)))) ? {types: []} : null;
 }
 
+/** "The djinni can move the whirlwind up to 20 feet at the start of each of its turns": a move with no action cost. */
+const MOVES_EACH_TURN = /\bcan move the \w+ up to (\d+) feet at the start of each of its turns\b/iu;
+/** The pool a free move's one use a turn is paid from. */
+const areaMovePool = document => `${identifierOf(document)}-move`;
+/**
+ * That move's Action: free, once a turn, on its creature's own turn. shortcut: later in that turn works too, the turn it is
+ * made included; upgrade when an Action can require that its creature has not acted yet.
+ */
+function freeAreaMove(document, definition) {
+  const wording = MOVES_EACH_TURN.exec(plainText(document));
+  return wording ? {schemaVersion: 1, id: `${definition.id}:move`, costs: {allOf: [{capability: areaMovePool(document), amount: 1}]},
+    targeting: {type: "none"}, requires: {equals: {path: "ownTurn", value: true}}, moveArea: {of: definition.id, distance: Number(wording[1])}} : null;
+}
+
 /**
  * The Action that moves a lasting area its 2024 text lets its caster move ("you can take a Magic action on later turns
  * to move the Cylinder up to 60 feet", Moonbeam): that action's cost and `moveArea {of, distance}`. Null otherwise.
@@ -10220,7 +10279,7 @@ export function moveAreaDefinition(document, definition) {
   // "As a Bonus Action on your later turns, you can change the direction in which the Line blasts from you" (Gust of Wind).
   const turns = /\bAs a (Magic|Bonus) Action on your later turns, you can change the direction in which the \w+ blasts from you\b/iu.exec(plainText(document));
   const wording = each ?? turns ?? /\byou can take an? (Magic|Bonus) action\b[^.]*?\bto move the \w+(?: \w+)? up to (\d+) feet/iu.exec(plainText(document));
-  if ( !wording ) return null;
+  if ( !wording ) return freeAreaMove(document, definition);
   const capability = wording[1].toLowerCase() === "bonus" ? "bonus-action" : "action";
   return {schemaVersion: 1, id: `${definition.id}:move`, costs: {allOf: [{capability, amount: 1}]}, targeting: {type: "none"},
     moveArea: {of: definition.id, ...(turns ? {} : {distance: Number(wording[2])}), ...(each ? {each: true} : {})}};

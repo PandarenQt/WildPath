@@ -469,6 +469,13 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   event, and spends none of its once per turn. The converter writes `seenBySource` on a carried area's triggers whose
   sentence says "a creature you can see" (2024 Conjure Animals, beside `affects: "enemies"` for "you can force": its
   enemies are asked directly, none spared).
+- **A stat block's area held by Concentration (2026-12-27, `concentrationArea`: the Djinni's Create Whirlwind).** "Whenever
+  the whirlwind enters a creature's space or a creature enters the whirlwind", lasting "until [its] Concentration on it
+  ends": the save is the area's own trigger on `area.created` and `area.entered`, sharing the area's once per turn; "the
+  djinni is unaffected" is `targeting.notSelf`; what a failure gives "while in" it ends on leaving. "At the start of each of
+  its turns, the Restrained target takes" is a second trigger, `turn.started` with `once: "turn"`, for whoever is
+  `fromSource.restrained`; dnd5e's activity with that damage is no Action. An area with no duration of its own lasts as
+  long as the Concentration. Carrying the held creatures along is by hand.
 - **Once per turn.** By default a creature is affected by one area at most once per combat turn, even if
   it both enters and starts its turn there. `oncePerTurn: false` turns this off. Outside combat there
   is no limit. The record is one per area and creature, shared by all its triggers.
@@ -1337,6 +1344,9 @@ nothing while the area is empty and a set for each creature it runs on alone.
     and the client sends `intent.area.moves: [{regionId, points}]`. The authority refuses a Region sent twice, one not
     its creature's, none at all, or any one refused as above, so nothing moves unless all may; one not sent stays where
     it is. `options.areaMove` is then a list, moved one after another, so a piece an earlier move sprang out is passed by.
+- **A free move (2026-12-27, `freeAreaMove`).** "can move the whirlwind up to 20 feet at the start of each of its turns"
+  (the Djinni's Create Whirlwind) is a Move Action paid from its own pool, one use a turn, with `requires` `ownTurn`.
+  shortcut: later in that turn works too, the turn it is made included.
 - **By the GM.** Dragging or redrawing a lasting area's Region (its grid shape changes) rebuilds its fields from the
   new cells, on the active GM's client; a blocking area's is drawn back instead (Walls from an area, above).
 - **Either way:** each creature newly inside is entered ("when the Cylinder moves into its space"), once per turn.
