@@ -4,7 +4,7 @@ import {convertItem, hitPointBands, saveOutOf} from "../scripts/content/dnd5e-to
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {effectEntrySkip} from "../module/resolvers/action-resolver.mjs";
 import {executeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
-import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
+import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // What a text gives by its target's current Hit Points, and the repeated saves worded in other ways. Synthetic documents

@@ -15,9 +15,9 @@ import {
   createResolutionSocketEnvelope
 } from "../module/helpers/multiplayer-authority.mjs";
 import {isPlainSerializableData, projectPendingRequestPayloadForChooser, sanitizeActionIntentPayload} from "../module/helpers/multiplayer-authority.mjs";
-import {createTestResolutionTransportHub} from "../module/adapters/test-resolution-transport.mjs";
+import {createTestResolutionTransportHub} from "./fixtures/test-resolution-transport.mjs";
 import {DISCLOSURE_CLASSIFICATIONS} from "../module/helpers/multiplayer-disclosure.mjs";
-import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
+import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {WAITING_NOTICE_MS, createMultiplayerActionCoordinator} from "../module/resolvers/multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider, createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {createTestPromptAdapter} from "../module/adapters/test-prompt-adapter.mjs";

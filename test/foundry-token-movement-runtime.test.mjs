@@ -18,8 +18,8 @@ import {
   createResolutionSocketEnvelope,
   isPlainSerializableData
 } from "../module/helpers/multiplayer-authority.mjs";
-import {createTestResolutionTransportHub} from "../module/adapters/test-resolution-transport.mjs";
-import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
+import {createTestResolutionTransportHub} from "./fixtures/test-resolution-transport.mjs";
+import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
 import {createFoundryV14PromptAdapter} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../module/adapters/foundry-v14-actor-system-adapter.mjs";
 import {withFoundryActorSystem} from "./fixtures/foundry-actor-system.mjs";

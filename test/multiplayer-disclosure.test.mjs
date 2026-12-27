@@ -28,8 +28,8 @@ import {
 } from "../module/helpers/multiplayer-disclosure.mjs";
 import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
 import {createPromptViewModel} from "../module/helpers/prompt-view-models.mjs";
-import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
-import {createTestResolutionTransportHub} from "../module/adapters/test-resolution-transport.mjs";
+import {createTestDocumentPersistenceAdapter} from "./fixtures/test-persistence-adapter.mjs";
+import {createTestResolutionTransportHub} from "./fixtures/test-resolution-transport.mjs";
 import {createDisclosureRoutedTransport} from "../module/adapters/disclosure-routed-transport.mjs";
 import {createFoundryV14ResolutionSocketAdapter} from "../module/adapters/foundry-v14-resolution-socket-adapter.mjs";
 import {createFoundryV14UserQueryTransport} from "../module/adapters/foundry-v14-user-query-transport.mjs";

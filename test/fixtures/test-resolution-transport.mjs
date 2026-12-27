@@ -3,15 +3,15 @@ import {
   clonePlainData,
   recipientMatchesEnvelope,
   validateResolutionSocketEnvelope
-} from "../helpers/multiplayer-authority.mjs";
+} from "../../module/helpers/multiplayer-authority.mjs";
 import {
   DISCLOSURE_CODES,
   DISCLOSURE_TRANSPORTS,
   assertBroadcastSafe,
   classifyEnvelopeDisclosure
-} from "../helpers/multiplayer-disclosure.mjs";
-import {createDisclosureRoutedTransport} from "./disclosure-routed-transport.mjs";
-import {normalizeArray} from "../helpers/values.mjs";
+} from "../../module/helpers/multiplayer-disclosure.mjs";
+import {createDisclosureRoutedTransport} from "../../module/adapters/disclosure-routed-transport.mjs";
+import {normalizeArray} from "../../module/helpers/values.mjs";
 
 /**
  * Deterministic multi-client transport for Node tests, mirroring the production topology:

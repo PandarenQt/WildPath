@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createFoundryV14DocumentPersistenceAdapter} from "../module/adapters/foundry-v14-persistence-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../module/adapters/foundry-v14-actor-system-adapter.mjs";
-import {createTestResolutionTransportHub} from "../module/adapters/test-resolution-transport.mjs";
+import {createTestResolutionTransportHub} from "./fixtures/test-resolution-transport.mjs";
 import {createBuiltinEconomyResource} from "../module/helpers/action-economy.mjs";
 import {createAutomationEvent, createReactionTrigger} from "../module/helpers/automation-events.mjs";
 import {createResolutionSocketEnvelope, isPlainSerializableData} from "../module/helpers/multiplayer-authority.mjs";

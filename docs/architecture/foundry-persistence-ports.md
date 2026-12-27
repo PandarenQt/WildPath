@@ -41,7 +41,7 @@ by id, with any other plain paths) goes through `updatePools` itself, so a refil
 only other element paths are folded here, after `recordsSettled`. The in-memory test adapter applies element paths directly, so
 only the Foundry adapter test and the live `wildpath.representative-actions` batch cover this.
 
-`module/adapters/test-persistence-adapter.mjs` provides the deterministic in-memory equivalent for
+`test/fixtures/test-persistence-adapter.mjs` provides the deterministic in-memory equivalent for
 Node tests. It records operations, applies dot-path updates to plain Actor-shaped data, supports
 ActiveEffect-shaped embedded documents, and can fail selected operations to prove rollback behavior.
 

@@ -533,7 +533,7 @@ drag movement remains voluntary walk movement by default.
 ## Tests
 
 `test/multiplayer-authority.test.mjs` provides deterministic multi-client coverage with
-`module/adapters/test-resolution-transport.mjs`:
+`test/fixtures/test-resolution-transport.mjs`:
 
 - player-declared persisted attack routed to active GM authority
 - remote attack RollProvider response from the source controller

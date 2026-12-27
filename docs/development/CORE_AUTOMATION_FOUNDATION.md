@@ -117,7 +117,7 @@ This document records the current automation foundation. The finished game syste
 - `module/helpers/multiplayer-authority.mjs`,
   `module/resolvers/multiplayer-action-coordinator.mjs`,
   `module/adapters/foundry-v14-resolution-socket-adapter.mjs`, and
-  `module/adapters/test-resolution-transport.mjs` provide the first multiplayer authority/socket
+  `test/fixtures/test-resolution-transport.mjs` provide the first multiplayer authority/socket
   proof. The active GM owns authoritative ResolutionState by default; pending requests route to the
   expected source/target controller, GM, or specific active user; remote prompts and rolls resume
   through existing ChoiceCoordinator/PromptPort/RollProvider contracts; duplicate and stale
@@ -139,8 +139,8 @@ This document records the current automation foundation. The finished game syste
 - `module/resolvers/damage-adjustment-resolver.mjs` applies per-target immunity, resistance,
   vulnerability, damage reduction, and absorption that can convert incoming damage into healing,
   shields, or other resources before durability mutation planning.
-- `module/resolvers/damage-durability-resolver.mjs` can now expose adjusted damage results and
-  optional concentration check requests after target damage adjustment and before mutation commit.
+- `module/resolvers/damage-durability-resolver.mjs` exposes adjusted damage results after
+  target damage adjustment and before mutation commit; the concentration checks are planned from them.
 - `module/resolvers/effect-resolver.mjs` plans condition effect changes as explicit
   create/update/delete/noop mutation plans with duration/source/origin/concentration lifecycle
   metadata and is now the resolver boundary used by `WildPathActor#toggleCondition`.
@@ -173,9 +173,8 @@ This document records the current automation foundation. The finished game syste
   availability, with command payloads
   and opaque refs instead of DOM, canvas, or Foundry document coupling.
 - `tsconfig.json` and `module/types/contracts.d.ts` provide the first non-disruptive TypeScript
-  migration scaffold for shared refs, ActionDefinition, resolver results, mutation plans, action
-  context, and UI view models. JavaScript remains the runtime implementation until individual
-  modules are converted.
+  migration scaffold for shared refs, ActionDefinition, staged resolution, triggers, events and
+  prompts. JavaScript remains the runtime implementation until individual modules are converted.
 
 ## Resolution Pipeline
 
