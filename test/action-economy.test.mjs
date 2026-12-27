@@ -309,7 +309,7 @@ test("additional Reactions preserve provenance and consume independently", () =>
 });
 
 test("Legendary Action points support point costs", () => {
-  const resources = [createBuiltinEconomyResource("economy.legendary-action", {current: 3, maximum: 3})];
+  const resources = [createEconomyResource({id: ECONOMY_CAPABILITIES.LEGENDARY_ACTION, current: 3, maximum: 3, unit: ECONOMY_UNITS.POINTS})];
   const first = resolvePaymentOptions({
     resources,
     cost: actionCost(ECONOMY_CAPABILITIES.LEGENDARY_ACTION, 2, ECONOMY_UNITS.POINTS)
@@ -325,7 +325,7 @@ test("Legendary Action points support point costs", () => {
 });
 
 test("Lair Action availability remains distinct from timing eligibility", () => {
-  const resources = [createBuiltinEconomyResource("economy.lair-action", {current: 1, maximum: 1})];
+  const resources = [createEconomyResource({id: ECONOMY_CAPABILITIES.LAIR_ACTION, current: 1, maximum: 1})];
   const result = resolvePaymentOptions({
     resources,
     cost: actionCost(ECONOMY_CAPABILITIES.LAIR_ACTION),

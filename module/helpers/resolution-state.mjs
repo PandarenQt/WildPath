@@ -662,66 +662,37 @@ function applyStageResult(current, stage, result, stages, index) {
     }))
   ];
 
+  const next = (status, patch) => patchOwnState(base, {
+    status,
+    currentStageId: stage.id,
+    pendingRequests: [],
+    stageStatuses: {...base.stageStatuses, [stage.id]: stageStatusForResult(result)},
+    trace,
+    ...patch
+  });
+
   if ( result.type === RESOLUTION_STAGE_RESULT.WAIT ) {
     const requests = normalizeArray(result.requests).map((request, requestIndex) => normalizeResolutionRequest(request, {
       resolutionId: base.id,
       stageId: stage.id,
       path: `requests.${requestIndex}`
     }));
-    return patchOwnState(base, {
-      status: result.status ?? statusForRequests(requests),
-      currentStageId: stage.id,
-      pendingRequests: requests,
-      stageStatuses: {
-        ...base.stageStatuses,
-        [stage.id]: RESOLUTION_STAGE_STATUS.WAITING
-      },
-      trace
-    });
+    return next(result.status ?? statusForRequests(requests), {pendingRequests: requests});
   }
 
   if ( result.type === RESOLUTION_STAGE_RESULT.FAIL ) {
     const normalizedErrors = normalizeArray(result.errors).length
       ? normalizeArray(result.errors)
       : [{code: result.code ?? RESOLUTION_PIPELINE_CODES.FAILED, reason: result.reason, data: result.data ?? {}}];
-    return patchOwnState(base, {
-      status: RESOLUTION_STATE_STATUS.FAILED,
-      currentStageId: stage.id,
-      pendingRequests: [],
-      stageStatuses: {
-        ...base.stageStatuses,
-        [stage.id]: RESOLUTION_STAGE_STATUS.FAILED
-      },
-      errors: [...base.errors, ...normalizedErrors.map((error, errorIndex) => cloneSerializable(error, `errors.${errorIndex}`))],
-      trace
-    });
+    return next(RESOLUTION_STATE_STATUS.FAILED,
+      {errors: [...base.errors, ...normalizedErrors.map((error, errorIndex) => cloneSerializable(error, `errors.${errorIndex}`))]});
   }
 
+  const completedStageIds = appendUnique(base.completedStageIds, stage.id);
   if ( result.type === RESOLUTION_STAGE_RESULT.COMPLETE ) {
-    return patchOwnState(base, {
-      status: result.status ?? RESOLUTION_STATE_STATUS.COMPLETED,
-      currentStageId: stage.id,
-      pendingRequests: [],
-      completedStageIds: appendUnique(base.completedStageIds, stage.id),
-      stageStatuses: {
-        ...base.stageStatuses,
-        [stage.id]: RESOLUTION_STAGE_STATUS.COMPLETED
-      },
-      trace
-    });
+    return next(result.status ?? RESOLUTION_STATE_STATUS.COMPLETED, {completedStageIds});
   }
-
-  return patchOwnState(base, {
-    status: result.status ?? RESOLUTION_STATE_STATUS.RUNNING,
-    currentStageId: stages[index + 1]?.id ?? stage.id,
-    pendingRequests: [],
-    completedStageIds: appendUnique(base.completedStageIds, stage.id),
-    stageStatuses: {
-      ...base.stageStatuses,
-      [stage.id]: RESOLUTION_STAGE_STATUS.COMPLETED
-    },
-    trace
-  });
+  return next(result.status ?? RESOLUTION_STATE_STATUS.RUNNING, {completedStageIds, currentStageId: stages[index + 1]?.id ?? stage.id});
 }
 
 function createStageResult({

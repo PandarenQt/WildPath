@@ -114,6 +114,14 @@ test("2024 WeaponSizePolicy is independent from 2014 oversized scaling", () => {
   assert.deepEqual(diceOf(rules2024.scaledComponents, "base"), {number: 1, faces: 8});
 });
 
+test("a house rule may bring its own multipliers, and says so", () => {
+  const scale = policyOptions => resolveWeaponDamageScaling({ruleset: WEAPON_SIZE_POLICY_IDS.HOUSE, effectiveWeaponSize: CREATURE_SIZES.LARGE, policyOptions,
+    damageComponents: [component("base", 1, 8, "slashing", WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)]});
+  const own = scale({damageMultipliers: {large: 5}});
+  assert.deepEqual([own.multiplier, scale({}).multiplier, own.policyId, own.sourcePolicy], [5, 2, "house", "rules-2014"]);
+  assert.deepEqual([own.appliedPolicies, own.reasonCodes], [["rules-2014", "house"], ["WEAPON_SIZE_DAMAGE_SCALING", "HOUSE_RULE_OVERRIDE"]]);
+});
+
 test("WeaponSizePolicy context and damage scaling do not mutate inputs", () => {
   const weapon = {designedForSize: CREATURE_SIZES.MEDIUM, nested: {value: 1}};
   const damage = [component("base", 1, 8, "slashing", WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)];

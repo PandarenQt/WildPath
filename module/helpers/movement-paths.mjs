@@ -423,51 +423,18 @@ function createMovementCost({transitions, measurementMode, movementKind, grid, d
   return clonePlain(cost);
 }
 
+/** What the route takes of its budget, or of the one its capability gives; createEvaluationResult copies it all. */
 function resolveBudget({budget, capability, cost, movementMode, measurementMode, grid}) {
-  if ( !cost.ok ) {
-    return {
-      budget: budget ? clonePlain(budget) : null,
-      budgetDerivation: null,
-      spend: null,
-      affordable: null
-    };
+  const unspent = {budget: budget || null, budgetDerivation: null, spend: null, affordable: null};
+  if ( !cost.ok || (!budget && !capability) ) return unspent;
+  const budgetDerivation = budget ? null : deriveMovementBudget({capability, measurementMode, grid});
+  if ( budgetDerivation && !budgetDerivation.ok ) {
+    return {...unspent, budgetDerivation, affordable: false,
+      failure: createFailure({code: budgetDerivation.code, reason: budgetDerivation.reason})};
   }
-
-  let resolvedBudget = budget ? clonePlain(budget) : null;
-  let budgetDerivation = null;
-  if ( !resolvedBudget && capability ) {
-    budgetDerivation = deriveMovementBudget({capability, measurementMode, grid});
-    if ( !budgetDerivation.ok ) {
-      return {
-        budget: null,
-        budgetDerivation: clonePlain(budgetDerivation),
-        spend: null,
-        affordable: false,
-        failure: createFailure({
-          code: budgetDerivation.code,
-          reason: budgetDerivation.reason
-        })
-      };
-    }
-    resolvedBudget = budgetDerivation.budget;
-  }
-
-  if ( !resolvedBudget ) {
-    return {
-      budget: null,
-      budgetDerivation: budgetDerivation ? clonePlain(budgetDerivation) : null,
-      spend: null,
-      affordable: null
-    };
-  }
-
+  const resolvedBudget = budget || budgetDerivation.budget;
   const spend = spendMovementBudget(resolvedBudget, cost, {movementMode});
-  return {
-    budget: clonePlain(resolvedBudget),
-    budgetDerivation: budgetDerivation ? clonePlain(budgetDerivation) : null,
-    spend: clonePlain(spend),
-    affordable: spend.ok
-  };
+  return {budget: resolvedBudget, budgetDerivation, spend, affordable: spend.ok};
 }
 
 function createEvaluationResult({
