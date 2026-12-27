@@ -7,7 +7,7 @@ import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpe
 import {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
 import {showTooltipOnFocus} from "./hud-focus.mjs";
 import {levelUp} from "./level-up.mjs";
-import {announceRest} from "./party-rest.mjs";
+import {announceRest, restActor} from "./party-rest.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {restTags} from "../documents/actor.mjs";
 import {movementTracked} from "../helpers/combat.mjs";
@@ -583,7 +583,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     // A fight can begin while either window is open.
     if ( refusedInFight() ) return;
     if ( asksDice ) await this.actor.spendHitDice(dice);
-    if ( (await this.actor.rest(recovery)) !== false ) await announceRest(recovery, [this.actor]);
+    if ( await restActor(recovery, this.actor) ) await announceRest(recovery, [this.actor]);
   }
 
   /** @this {WildPathActorSheet} Hit Dice for a Short Rest already taken (the GM's Party Rest): no second rest. */

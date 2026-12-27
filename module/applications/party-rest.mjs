@@ -16,6 +16,13 @@ export function partyMembers(actors=[]) {
   return [...actors].filter(actor => (actor?.type === "character") && actor.hasPlayerOwner && (actor.system?.companion?.kind !== "summon"));
 }
 
+/** One creature's rest (`Actor#rest`); a Long Rest also ends its day of travel (journey.mjs). False when a Forbid barred it. */
+export async function restActor(kind, actor) {
+  if ( (await actor.rest(kind)) === false ) return false;
+  if ( (kind === "longRest") && actor.flags?.wildpath?.travelled ) await actor.unsetFlag("wildpath", "travelled");
+  return true;
+}
+
 /**
  * Rest each of `actors` (`shortRest` or `longRest`), then move the world's time on; returns who rested: not one a Forbid
  * barred (`Actor#rest` false).
@@ -23,7 +30,7 @@ export function partyMembers(actors=[]) {
 export async function restParty(kind, {actors=partyMembers(globalThis.game?.actors ?? []), time=globalThis.game?.time}={}) {
   if ( !HOURS[kind] ) return [];
   const rested = [];
-  for ( const actor of actors ) if ( (await actor.rest(kind)) !== false ) rested.push(actor);
+  for ( const actor of actors ) if ( await restActor(kind, actor) ) rested.push(actor);
   await time?.advance?.(HOURS[kind] * 3600);
   return rested;
 }

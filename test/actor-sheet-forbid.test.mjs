@@ -82,6 +82,10 @@ test("a Long Rest asks first and is told in the chat; a player can't rest during
     };
     const told = ["WILDPATH.REST.PartyRested:Ana"];
     assert.deepEqual(await rest("longRest"), [["rest:longRest"], [told], []]);
+    const walked = sheetOf(null);
+    Object.assign(walked.sheet.actor, {flags: {wildpath: {travelled: {hours: 8, at: 0}}}, unsetFlag: async (_scope, key) => void walked.asked.push(`unset:${key}`)});
+    for ( const recovery of ["shortRest", "longRest"] ) await actions.rest.call(walked.sheet, {}, {dataset: {recovery}});
+    assert.deepEqual(walked.asked, ["hit dice", "rest:shortRest", "rest:longRest", "unset:travelled"], "a Long Rest ends its day of travel");
     for ( const recovery of ["shortRest", "longRest"] ) {
       assert.deepEqual(await rest(recovery, {fight: true}), [[], [], ["WILDPATH.REST.InCombat:Ana"]]);
     }

@@ -78,7 +78,7 @@ The party travels some hours at a pace:
 - **Normal**, 3 miles an hour: Disadvantage on Stealth checks.
 - **Slow**, 2 miles an hour: Advantage on Perception and Survival checks.
 
-On arrival each player character has the pace's effect for 1 hour, for what the party meets there. Every hour past 8 is a forced march: each character makes a Fortitude save, DC 10 + 1 for each hour past 8, and gains 1 Exhaustion level on a failure. Time moves on, and the chat says how far the party went. Navigation, foraging and terrain are yours to judge.
+On arrival each player character has the pace's effect for 1 hour, for what the party meets there. Every hour past 8 in a day is a forced march: each character makes a Fortitude save, DC 10 + 1 for each hour past 8, and gains 1 Exhaustion level on a failure. Earlier journeys that day count. **Hours already travelled today** shows the most any character has; change it to set the same count for everyone. The count starts over after a Long Rest, or once 8 hours pass without travel. Time moves on, and the chat says how far the party went. Navigation, foraging and terrain are yours to judge.
 
 ## Share Coins
 

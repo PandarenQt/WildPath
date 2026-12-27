@@ -2499,9 +2499,10 @@
     },
     "JOURNEY": {
       "Title": "Journey",
-      "Hint": "The party travels: Fast 4, Normal 3, Slow 2 miles an hour. Past 8 hours, each hour is a forced march (a Fortitude save or 1 Exhaustion level).",
+      "Hint": "The party travels: Fast 4, Normal 3, Slow 2 miles an hour. Past 8 hours in a day, each hour is a forced march (a Fortitude save or 1 Exhaustion level).",
       "PaceLabel": "Pace",
       "Hours": "Hours",
+      "Already": "Hours already travelled today",
       "fast": "Fast",
       "normal": "Normal",
       "slow": "Slow",
