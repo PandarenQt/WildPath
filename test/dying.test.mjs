@@ -932,6 +932,27 @@ test("form.dropped says died when the body was killed earlier in the Action, and
   }
 });
 
+test("a smite that knocks out first leaves its creature knocked out by the rest of the hit", async () => {
+  for ( const rules of ["2024", "2014"] ) {
+    const bandit = creature({type: "npc", health: 0});
+    let asked = 0;
+    const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], settings: {get: () => rules}},
+      coordinator: {}, resolveAction: async () => {
+        asked += 1;
+        bandit.effects.push({system: {type: "unconscious"}, flags: {wildpath: {conditionEffect: {originRef: "item:action:knocked-out"}}}});
+        return {ok: false};
+      }, logger: {warn() {}}, rollHours: async () => 2});
+    const hit = plans => dying.afterResolution({options: {targetActors: {"token:t": bandit}}, state: {input: {context: {knockOut: true}},
+      mutationPlans: plans.map(plan => ({type: "durabilityDamage", target: {actorRef: "Actor.hero", tokenId: "t"}, plan})), results: {}}});
+    const left = (rules === "2024") ? 1 : 0;
+    assert.deepEqual(await hit([damage(5, 8), damage(0, 4)]), [], `${rules}: two parts of one Action`);
+    assert.deepEqual(await hit([damage(left, 6)]), [], `${rules}: the attack after its smite`);
+    assert.deepEqual([bandit.system.resources.health.value, bandit.effects.map(effect => effect.system.type), asked],
+      [left, ["unconscious"], left], rules);
+    assert.equal((await hit([damage(left, 30)])).length, 1, `${rules}: massive damage`);
+  }
+});
+
 test("knocking out: 1 Hit Point and Unconscious in 2024, stable at 0 in 2014; massive damage and an outright kill still kill", async () => {
   const run = async ({rules="2024", knockOut=true, amount=8, definition={}, critical=false}={}) => {
     const bandit = creature({type: "npc", health: 0});

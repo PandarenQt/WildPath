@@ -64,7 +64,9 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   A creature its damage drops from above 0 is, in 2014, left as `stableAtZero` leaves it. In 2024 `knockedOut` puts it at 1 health and
   runs an authority Action on it, giving Unconscious for 1 hour (a Short Rest) with `endsWhen: "healed"` and a DC 10 Medicine
   Free by others. As with `stableAtZero`, massive damage and `killsAtZero` still kill; an Action with its own `stableAtZero` keeps
-  that result. Reaction attacks do not offer it.
+  that result. What its own creature adds on the hit as a reaction child without an attack (Divine Smite) inherits the flag
+  (`createReactionChildResolution`), and a creature already knocked out is not hurt by the rest of that attack. Reaction
+  attacks do not offer it.
 - **Death saves changed by an Action (2026-12-25).** `deathSaves: {failures?, successes?, on?}`, each `{add: -3..3}` or
   `{set: 0..3}`, on each target at 0 Hit Points that makes death saves: those that failed the Action's save (`on:
   "success"`: that made it), those its attack hit, else all its targets; a failed check withholds it. A third failure

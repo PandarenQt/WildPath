@@ -624,7 +624,11 @@ export function createReactionChildResolution({
     candidate,
     baseChildState: child.state
   });
-  const state = createResolutionState(created?.state ?? created);
+  const made = createResolutionState(created?.state ?? created);
+  // An attack that knocks out does so with what its own creature adds on the hit (a smite) too.
+  const added = parent.input?.context?.knockOut && parent.source?.tokenId && (made.source?.tokenId === parent.source.tokenId)
+    && !made.actionDefinition?.attack;
+  const state = added ? updateResolutionState(made, {input: {...made.input, context: {...made.input?.context, knockOut: true}}}) : made;
   const validation = validateResolutionStateSerializable(state);
   if ( !validation.ok ) return {
     ok: false,

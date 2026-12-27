@@ -15,6 +15,8 @@ import { foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mj
 import { rolledTargets } from "../helpers/forced-movement.mjs";
 import { savesForDeath } from "../helpers/death-saves.mjs";
 export const DEATH_SAVE_DC = 10;
+/** The Action giving a knocked-out creature its Unconscious (2024). */
+const KNOCKED_OUT = "action:knocked-out";
 const RESET = Object.freeze({ successes: 0, failures: 0 });
 const STABLE = Object.freeze({ successes: 3, failures: 0 });
 const DAMAGE = new Set(["damage", "durabilityDamage"]);
@@ -132,6 +134,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     const isDead = (actor) => hasCondition(actor, "dead")
         || ((deathSavesOf(actor).failures >= 3) && ((Number(actor.system.resources?.health?.value) || 0) === 0));
     const worldTime = () => Number(game.time?.worldTime) || 0;
+    const legacyRules = () => game.settings?.get("wildpath", "rulesVersion") === "2014";
     /** A creature just became stable: it starts waiting 1d4 hours to regain 1 health. */
     async function markStable(actor, atZero = false) {
         if (actor.flags?.wildpath?.stableSince)
@@ -298,12 +301,16 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     async function knockedOut(actor) {
         // Kept at 1 is no healing (rescueAtZero).
         await actor.update.call(actor, { "system.resources.health.value": 1 }, { wildpath: { notHealing: true } });
+        // Already out, by a smite on the same hit.
+        if ([...actor.effects].some(effect => String(effect
+            .flags?.wildpath?.conditionEffect?.originRef ?? "").endsWith(KNOCKED_OUT)))
+            return;
         const token = creatureToken(actor, game);
         const where = token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {};
         const label = game.i18n?.localize("WILDPATH.DYING.KnockedOut") ?? "Knocked out";
         await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
             resolutionId: `knock-out:${actor.uuid}:${++sequence}`, label, actorRef: actor.uuid, source: where, target: { actorRef: actor.uuid, ...where },
-            definition: { schemaVersion: 1, id: "action:knocked-out", label, costs: { allOf: [] }, effects: [{ id: "knocked-out", type: "condition",
+            definition: { schemaVersion: 1, id: KNOCKED_OUT, label, costs: { allOf: [] }, effects: [{ id: "knocked-out", type: "condition",
                         conditionId: "unconscious", duration: { value: 1, units: "hours" },
                         metadata: { endsWhen: "healed", escapeDC: 10, escapeSkills: ["medicine"], escapeByOthers: "only" } }] } });
     }
@@ -420,11 +427,17 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     /**
      * What a health change means for `actor` under its own dying rule. Damage that `kills` at 0 (killsAtZeroFor) is any creature's
      * death there, as if it made no death saves, and no Regeneration puts it off. Damage that leaves it `stable` at 0
-     * (stableAtZero) drops any creature Unconscious and stable instead; one it `knockOut`s (2024) keeps 1; massive damage still kills.
+     * (stableAtZero) drops any creature Unconscious and stable instead, as one it `knockOut`s in 2014, which keeps 1 in 2024; massive damage still kills.
      */
     function consequenceOf(actor, change, critical, kills = false, stable = false, knockOut = false) {
-        if ((stable || knockOut) && !kills && dyingAfterChange({ change, critical })?.unconscious) {
-            return knockOut ? { knockedOut: true } : { unconscious: true, deathSaves: { ...STABLE }, atZero: true };
+        if ((stable || knockOut) && !kills) {
+            const own = dyingAfterChange({ change, critical });
+            if (own?.unconscious)
+                return (knockOut && !legacyRules()) ? { knockedOut: true } : { unconscious: true, deathSaves: { ...STABLE }, atZero: true };
+            // More of the attack that knocked it out (a smite went first): it already lies there, stable or kept at 1.
+            const out = (actor.flags?.wildpath?.stableSince?.atZero === true) || ((Number(actor.system.resources?.health?.value) || 0) > 0);
+            if (knockOut && out && own?.deathSaves)
+                return null;
         }
         const consequence = dyingAfterChange({ change, critical, character: !kills && savesForDeath(actor), deathSaves: deathSavesOf(actor) });
         // A creature whose Regeneration puts off its death lies at 0 until its turn starts.
@@ -538,7 +551,6 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const stableAtZero = state?.actionDefinition?.stableAtZero === true;
         // Its user chose to knock out whom it drops: stable at 0 in 2014, at 1 Hit Point in 2024. An Action's own stableAtZero stays as written.
         const knockOut = !stableAtZero && (state?.input?.context?.knockOut === true);
-        const legacy = knockOut && (game.settings?.get("wildpath", "rulesVersion") === "2014");
         for (const entry of state?.mutationPlans ?? []) {
             const givesDead = (entry.type === "conditionEffect") && (entry.conditionId === "dead") && ((Number(entry.levels) || 0) > 0);
             // Any condition it gave: onEffectChanged put the creature in exhaustedByAction if that took it to its death.
@@ -567,8 +579,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                 apart: !options, definition: state?.actionDefinition ?? null, resolutionId: state?.id ?? null,
                 kills: !!actor && killsAtZeroFor(state?.actionDefinition, actor),
                 // A drop only the commit's rebase made (zeroHpUnchecked) is not one its whenDropped rows count, so not this either.
-                stable: legacy || (stableAtZero && (entry.plan?.zeroHpUnchecked !== true)),
-                knockOut: knockOut && !legacy }) && actor)
+                stable: stableAtZero && (entry.plan?.zeroHpUnchecked !== true), knockOut }) && actor)
                 killed.push(actor.uuid);
         }
         // After its own damage, whose drop to 0 starts the death saves over.
