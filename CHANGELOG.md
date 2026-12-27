@@ -59,6 +59,9 @@
 - A successful save takes no damage where the text gives none, as against Black Tentacles, Contagion, Dream, Holy Water and a Pseudodragon's sting. Before, it took half. Ensnaring Strike's vines no longer deal their damage at the hit as well.
 - Turn Undead turns every Undead you choose within 30 feet, not one creature, and Sear Undead no longer hits your allies. A turned creature that takes damage is no longer turned.
 - An Aboleth's Dominate Mind, a Chuul's Paralyzing Tentacles and a Bugbear Stalker's Quick Grapple are used on one creature, not on everyone in an area.
+- A bard of level 5 or higher regains Bardic Inspiration on a Short Rest. An orc's Adrenaline Rush also Dashes.
+- A monk's Slow Fall is offered when the monk falls and takes the damage off the fall. Before, it was a heal to use at any time.
+- A dragonborn's Breath Weapon, and a thrown Acid, Alchemist's Fire, Holy Water, Net or Oil, take the place of one attack, so a character with Extra Attack still has the others.
 
 ## 0.10.0 (2026-12-27)
 

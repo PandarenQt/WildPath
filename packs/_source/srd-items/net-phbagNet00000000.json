@@ -57,6 +57,7 @@
           }
         }
       },
+      "replacesAttack": true,
       "effects": [
         {
           "id": "effect-1",

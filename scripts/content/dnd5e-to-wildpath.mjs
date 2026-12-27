@@ -606,6 +606,10 @@ const REACTIONS = Object.freeze({
   // it, not picked, and its 60 feet a round of descent is not tracked; upgrade with a pick when a table wants to leave one out.
   "feather-fall": {event: "damage.applied", match: {phase: "before", tagsAll: ["fall"]}, triggerPredicate: {all: seenTargetWithin(60)},
     reduces: {dice: {type: "constant", value: 120}}, protects: "target", otherFalls: {count: 4, range: 60}},
+  // Slow Fall: "when you fall to reduce any damage you take from the fall by an amount equal to five times your Monk level";
+  // with none taken its Prone goes too.
+  "slow-fall": {event: "damage.applied", match: {phase: "before", targetTokenId: "{self}", tagsAll: ["fall"]},
+    reduces: {dice: {type: "multiply", terms: [{type: "constant", value: 5}, {type: "class-level", class: "monk"}]}}},
   // 2024 Interception: "When a creature you can see hits another creature within 5 feet of you with an attack roll": 1d10 +
   // its Proficiency Bonus off the damage that creature takes. shortcut: its "holding a Shield or a Simple or Martial
   // weapon" isn't checked; upgrade with an equipment predicate.
@@ -12525,6 +12529,12 @@ function magicItemChoice(document, costs) {
 const HELP_CHECK = Object.freeze({range: {type: "special"}, targeting: {type: "single", required: true, count: 1, notHostile: true, notSelf: true},
   effects: [assistedEffect("check")]});
 
+/** "You can take the Dash action as a Bonus Action. When you do so, you gain a number of Temporary Hit Points" (an orc's Adrenaline Rush). */
+export const dashesForTemporary = text => /\bYou can take the Dash action as a Bonus Action\. When you do so, you gain [^.]*\bTemporary Hit Points\b/u.test(text);
+
+/** "When you take the Attack action (on your turn), you can replace one of your attacks with ..." (`replacesAttack`). */
+export const replacesAnAttack = text => /\bWhen you take the Attack action(?: on your turn)?, you can replace one of your attacks with\b/u.test(text);
+
 /** WildPath's own rules of a common action (Dash's extra Speed, Disengage's effect, Hide's check), without its cost. */
 function commonRules(id) {
   const {id: _id, label: _label, costs: _costs, ...rules} = commonAction({uuid: ""}, id).system.definition;
@@ -13309,6 +13319,10 @@ function usesPool({document, scales}) {
   // of the spell fills it.
   if ( pool && (document.type === "spell") && (number(uses.spent) > 0) && (number(uses.spent) >= number(uses.max)) ) pool.rule.data.current = 0;
   // One whose starting count is rolled starts at that roll, rolled once (GrantResource `current` with dice).
+  // Font of Inspiration (bard 5) gives every die back on a Short Rest too. Here, not on that feature: the rest reads one
+  // grant for each pool.
+  if ( pool && (identifierOf(document) === "bardic-inspiration") ) pool.rule.data.regain = {...pool.rule.data.regain,
+    shortRest: {type: "table", key: {type: "class-level", class: "bard"}, rows: {1: 0, 5: structuredClone(pool.rule.data.maximum)}}};
   const start = startingRoll(document);
   if ( pool && start ) pool.rule.data.current = start.expression;
   return pool;
@@ -15145,6 +15159,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
       return null;
     }
     definition.save = {ability, ...((choices.length > 1) ? {abilities: choices} : {}), dc: value};
+    // The use its text puts in an attack's place is its save (a Breath Weapon, a thrown Net), not another of its uses (Oil
+    // poured on the ground).
+    const [paid] = definition.costs.allOf ?? [];
+    if ( replacesAnAttack(plainText(document)) && (paid?.capability === "action") && (paid.amount === 1) ) definition.replacesAttack = true;
   }
   // "its Concentration is broken", "lose Concentration": what its targets concentrate on ends (with a save, on a failure).
   const breaks = concentrationEnds(document, activity, definition);
@@ -15297,7 +15315,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
     healing.push({...rest, id: `healing-${healing.length + 1}`, healingType});
   }
 
-  const effects = [];
+  // Its Dash beside its Temporary Hit Points (Adrenaline Rush).
+  const effects = healing.some(entry => entry.healingType === "temporary") && dashesForTemporary(plainText(document))
+    ? structuredClone(commonRules("dash").effects) : [];
   const concentration = (system.properties ?? []).includes("concentration");
   // A condition its text reads is held by its caster's concentration only when its sentence times it (failedSaveOutcome's
   // `untimed`): Earthquake's Prone stays when the spell ends, Hideous Laughter's "for the duration" does not.

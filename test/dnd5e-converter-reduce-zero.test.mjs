@@ -115,3 +115,14 @@ test("Neither read fires without its gate: the zero wording with no passive save
   assert.deepEqual([item.system.definition.healing?.length, item.system.definition.rider, trigger(item, "damage.reduced")], [1, undefined, []]);
   assert.ok(plain.notes.some(note => note.startsWith("\"Redirect\" is passive or triggered")), plain.notes.join("; "));
 });
+
+test("Slow Fall answers its own creature's fall, taking five times its monk level off the damage, and heals nothing", () => {
+  const [item] = convertItem(feature("Slow Fall", "slow-fall", "<p>You can take a Reaction when you fall to reduce any damage you take from the"
+    + " fall by an amount equal to five times your Monk level.</p>", {r: heal("When you fall", "", {healing: {types: ["healing"],
+    custom: {enabled: true, formula: "5 * @classes.monk.levels"}}})})).items;
+  const {definition} = item.system;
+  assert.deepEqual([definition.healing, definition.rider], [undefined, {reduceDamage: {dice: {type: "multiply",
+    terms: [{type: "constant", value: 5}, {type: "class-level", class: "monk"}]}}}]);
+  assert.deepEqual(trigger(item, "damage.applied").map(rule => rule.data.match), [{phase: "before", targetTokenId: "{self}", tagsAll: ["fall"]}]);
+  valid(definition);
+});

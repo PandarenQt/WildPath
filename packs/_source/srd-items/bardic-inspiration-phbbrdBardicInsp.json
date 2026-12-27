@@ -104,7 +104,32 @@
               }
             ]
           },
-          "recovery": "longRest"
+          "recovery": "longRest",
+          "regain": {
+            "shortRest": {
+              "type": "table",
+              "key": {
+                "type": "class-level",
+                "class": "bard"
+              },
+              "rows": {
+                "1": 0,
+                "5": {
+                  "type": "max",
+                  "terms": [
+                    {
+                      "type": "constant",
+                      "value": 1
+                    },
+                    {
+                      "type": "ability-modifier",
+                      "ability": "presence"
+                    }
+                  ]
+                }
+              }
+            }
+          }
         }
       }
     ]

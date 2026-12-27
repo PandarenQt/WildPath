@@ -7943,6 +7943,22 @@ test("Stone's Endurance: as an attack on it hits, 1d12 + its Fortitude modifier 
   assert.equal(holder.system.pools.find(pool => pool.id === "stone-s-endurance").value, 1);
 });
 
+for ( const [monk, tags, left, prone] of [[6, ["fall"], 30, false], [1, ["fall"], 29, true], [6, [], 24, true]] ) test(`Slow Fall at monk ${monk} ${tags.length ? "off a fall" : "is not offered on another hurt"}: ${left} of 30 left`, async t => {
+  const fs = await import("node:fs");
+  const slow = JSON.parse(fs.readFileSync("packs/_source/srd-items/slow-fall-phbmnkSlowFall00.json", "utf8"));
+  const {targetActor, targetSource, gm, player, offers, intent, action} = counterattackFixture(t, {
+    holderItems: [{id: slow._id, type: "action", name: slow.name, system: slow.system}]});
+  for ( const system of [targetSource, targetActor.system] ) system.classes = [{id: "monk", level: monk}];
+  // What a fall is to its creature: 6 damage tagged `fall`, and Prone only if it hurts (foundry-v14-falling.mts).
+  action.system.definition.tags = tags;
+  action.system.definition.effects = [{id: "fall-prone", type: "condition", conditionId: "prone", whenDamaged: true}];
+  const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(offers.length, tags.length);
+  assert.equal(targetActor.system.resources.health.value, left);
+  assert.equal(record.state.mutationPlans.some(plan => JSON.stringify(plan).includes("fall-prone")), prone);
+});
+
 /** A Reduce reaction taking `amount` off a hit on its creature, and a Redirect answering its own reduction (damage.reduced). */
 function reduceAndRedirect(amount, {boundTo="action:reduce"}={}) {
   return [{id: "reduce", type: "action", name: "Reduce", system: {active: true, definition: {schemaVersion: 1, id: "action:reduce",

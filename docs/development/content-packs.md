@@ -1397,6 +1397,12 @@ equipped. Equipping it (`system.active`) turns its rules on.
   user, and its range (the template's size when none is said). A feature that turns creatures reaches those of its type its
   user chooses in its Emanation (`turnedCreatures`: Turn Undead, Sear Undead) and ends on damage or its user's death; its
   user's own Incapacitated condition ending it is by hand.
+- **Class and species features (2026-12-27).** A save its text puts in an attack's place ("When you take the Attack action, you
+  can replace one of your attacks with ...") costing one Action gets `replacesAttack` (`replacesAnAttack`: Breath Weapon, and
+  thrown Acid, Alchemist's Fire, Holy Water, Net and Oil; not Oil poured on the ground). A Dash that gives Temporary Hit Points
+  has the common Dash's effect too (`dashesForTemporary`: Adrenaline Rush). Slow Fall is a reaction to its own fall's damage
+  (`REACTIONS`). Bardic Inspiration's own pool comes back on a Short Rest from bard 5, which is Font of Inspiration's rule: a
+  rest reads one grant for each pool, so a second grant on that feature would depend on the Items' order.
 - **What a lasting area gives only while in it (2026-11-14, `areaEffects`).** A lasting area's trigger effect gets
   `metadata.endsWhen: "leavesArea"` when its text holds it only while in the area ("while in the radius", "while within
   the Emanation", "halved in the area"): a custom effect by its own dnd5e description, else the spell's text; a

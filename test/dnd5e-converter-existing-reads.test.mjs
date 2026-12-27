@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertActor, convertItem, describe, multiattackExtras, multiattackPlans} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {readFileSync} from "node:fs";
+import {convertActor, convertItem, dashesForTemporary, describe, multiattackExtras, multiattackPlans, replacesAnAttack} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {ECONOMY_AVAILABILITY, commitPaymentPlan, createEconomyResource, resolvePaymentOptions, selectDefaultPaymentOption}
@@ -442,4 +443,34 @@ test("a shield bash on a melee weapon hit within 5 feet as part of the Attack ac
     {name: "no Shield, any weapon, any distance", text: "If you attack a target as part of the Attack action and hit with a weapon, you can "
       + "force a Strength saving throw.", expected: [["weapon"], null, null, null, null, []]}
   ], misses: [{name: "no Attack action", text: "If you attack a creature with a Melee weapon, you can force a Strength saving throw."}]});
+});
+
+const committed = name => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8")).system.definition;
+const orNull = read => text => read(text) || null;
+
+test("a Dash that also gives Temporary Hit Points does both (Adrenaline Rush), and Monk's Focus gives nothing more", () => {
+  assertReads(orNull(dashesForTemporary), {reads: [{text: "You can take the Dash action as a Bonus Action. When you do so, you gain a number of Temporary "
+    + "Hit Points equal to your bonus.", expected: true}],
+  misses: [{name: "a Dash alone", text: "You can take the Dash action as a Bonus Action. Alternatively, you gain 3 Temporary Hit Points."}]});
+  const rush = committed("adrenaline-rush-phbsptAdrenaline");
+  assert.deepEqual([rush.healing[0].healingType, rush.effects.map(effect => [effect.slug, effect.ruleElements[0].data.domains])],
+    ["temporary", [["dashing", ["speed.dash"]]]]);
+  assert.equal(validateActionDefinition(rush).ok, true);
+  assert.equal((committed("monk-s-focus-patient-defense-focus-point-1o2jrdoo4ayu4000").effects ?? []).some(effect => effect.slug === "dashing"), false);
+});
+
+test("the save a text puts in the place of one attack is paid as that attack (replacesAttack), not the Item's other uses", () => {
+  assertReads(orNull(replacesAnAttack), {reads: [
+    {name: "on your turn", text: "When you take the Attack action on your turn, you can replace one of your attacks with a breath.", expected: true},
+    {name: "any turn", text: "When you take the Attack action, you can replace one of your attacks with throwing a flask.", expected: true}
+  ], misses: [{name: "an attack added", text: "When you take the Attack action, you can make one more attack with a flask."}]});
+  for ( const name of ["breath-weapon-breath-weapon-cone-phbsptBreathWeap", "breath-weapon-breath-weapon-line-egd63k1uu9vae000", "acid-phbagAcid0000000",
+    "alchemist-s-fire-phbagAlchemistsF", "holy-water-phbagHolyWater00", "net-phbagNet00000000", "oil-throw-phbagOil00000000"] ) {
+    assert.equal(committed(name).replacesAttack, true, name);
+    assert.equal(validateActionDefinition(committed(name)).ok, true, name);
+  }
+  assert.equal(committed("oil-douse-space-14wrsq71y6fv4n00").replacesAttack, undefined, "poured on the ground, it is its own Action");
+  const bonus = convertItem(doc("consumable", "Quick Flask", "quick-flask", "When you take the Attack action, you can replace one of your attacks with a throw.",
+    {a: activity("save", {activation: {type: "bonus", override: false}, save: {ability: ["dex"], dc: {calculation: "", formula: "12"}}})}));
+  assert.equal(actionsOf(bonus)[0].system.definition.replacesAttack, undefined, "one that costs no Action replaces nothing");
 });

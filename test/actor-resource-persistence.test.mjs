@@ -291,6 +291,25 @@ test("a partial refill on a rest: one use back on a short rest, a wand's rolled 
   }
 });
 
+test("Bardic Inspiration comes back on a Short Rest from bard level 5, and not before", async () => {
+  const {readFileSync} = await import("node:fs");
+  const inspiration = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/bardic-inspiration-phbbrdBardicInsp.json", import.meta.url), "utf8"));
+  globalThis.game = {i18n: {format: key => key}};
+  try {
+    for ( const [level, value] of [[4, 0], [5, 4]] ) {
+      const {actor, source} = fixture({recovery: "none"});
+      actor.items = [{id: "inspiration", type: "action", system: {active: true, ruleElements: inspiration.system.ruleElements}}];
+      source.system.pools[0] = {...source.system.pools[0], id: "bardic-inspiration", value: 0};
+      actor.system = {...actor.system, classes: [{id: "bard", level}], abilities: {presence: {value: 18}},
+        pools: actor.system.pools.map((pool, index) => (index ? pool : {...pool, id: "bardic-inspiration", value: 0}))};
+      await actor.rest("shortRest");
+      assert.equal(source.system.pools[0].value, value, `bard ${level}`);
+    }
+  } finally {
+    delete globalThis.game;
+  }
+});
+
 test("an Action whose effect grants a pool and whose payment is on the same creature keeps both pools (Potion of Speed)", async () => {
   const {executeResolutionTransaction, createActorUpdateTransactionOperation} = await import("../module/resolvers/resolution-transaction-resolver.mjs");
   const source = {system: {pools: [{id: "potion-uses", label: "Uses", base: 1, bonus: 0, max: 1, value: 1, recovery: "none"}]}};

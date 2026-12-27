@@ -61,6 +61,7 @@
           }
         }
       },
+      "replacesAttack": true,
       "damage": [
         {
           "id": "damage-1",

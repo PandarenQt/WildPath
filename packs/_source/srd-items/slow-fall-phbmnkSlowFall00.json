@@ -24,10 +24,9 @@
       "targeting": {
         "type": "self"
       },
-      "healing": [
-        {
-          "id": "healing-1",
-          "expression": {
+      "rider": {
+        "reduceDamage": {
+          "dice": {
             "type": "multiply",
             "terms": [
               {
@@ -39,13 +38,29 @@
                 "class": "monk"
               }
             ]
-          },
-          "healingType": "healing"
+          }
         }
-      ],
+      },
       "label": "Slow Fall"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "reaction",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}",
+            "tagsAll": [
+              "fall"
+            ]
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {
