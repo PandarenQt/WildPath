@@ -16,6 +16,7 @@ const CODE_KEYS = {
     OffGrid: "WILDPATH.AREA.OffGrid",
     OutOfRange: "WILDPATH.AREA.OutOfRange",
     UnsupportedShape: "WILDPATH.AREA.UnsupportedShape",
+    NeedsSquareGrid: "WILDPATH.AREA.NeedsSquareGrid",
     NotOnEdge: "WILDPATH.AREA.NotOnEdge",
     NeedDirection: "WILDPATH.AREA.NeedDirection",
     BadDirection: "WILDPATH.AREA.BadDirection"

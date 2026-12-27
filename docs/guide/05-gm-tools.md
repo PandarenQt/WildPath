@@ -11,6 +11,12 @@ Characters, monsters and items already in your world keep the rules they were ma
 - A creature's own numbers, such as its Armor Class and speeds, are not refreshed: import it again, or summon it again.
 - Items in your world's own compendiums are not listed. Import them again from the original.
 
+## Maps and grids
+
+- **Use feet.** WildPath counts every distance in feet. For a map in metres, set the Scene's grid to 5 ft for each 1.5 m square. You get a message the first time you open a Scene whose grid is in another unit.
+- **Square or hex.** Both work, but cubes and walls (Thunderwave, Web, Wall of Fire) need a square grid.
+- **No grid.** Good for world maps and exploring: Tokens move freely. In combat only you can move them, and areas and Actions used on another creature are refused.
+
 ## Difficult Terrain
 
 Paint a Region and give it the **Modify Movement Cost** behavior: a difficulty of 2 is Difficult Terrain, where each foot of movement costs 2. Spells that make Difficult Terrain (Web, Spike Growth, Grease) do the same with their area. Freedom of Movement and the like ignore it.

@@ -79,3 +79,14 @@ test("a gridless Scene refuses every area for its missing grid, an Emanation too
     assert.equal(refusalMessage(placed, {i18n: {localize: key => key}}), "WILDPATH.AREA.NoGrid", shape);
   }
 });
+
+test("on a hex grid a Cube and a wall say they need a square grid, at the first click", () => {
+  const {scene, caster} = world();
+  Object.assign(scene.grid, {type: FOUNDRY_GRID_TYPES.HEXODDR, isSquare: false, isHexagonal: true, columns: false, even: false,
+    getCube: ({i, j}) => ({q: j - ((i - (i & 1)) / 2), r: i, s: -(j - ((i - (i & 1)) / 2)) - i})});
+  for ( const [shape, range] of [["cube", {type: "self"}], ["cube", {type: "ft", normal: {value: 100}}], ["wall", {type: "ft", normal: {value: 100}}]] ) {
+    const placed = foundryAreaFootprint({definition: {area: {shape, size: {value: 15}}, range, targeting: {type: "area"}}, sourceToken: caster,
+      points: [{x: 500, y: 500}]});
+    assert.deepEqual([placed.code, placed.needs], ["NeedsSquareGrid", undefined], `${shape} ${range.type}`);
+  }
+});

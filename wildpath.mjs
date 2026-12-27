@@ -66,6 +66,7 @@ import {
   onFoundryV14StopToken,
   registerFoundryV14MultiplayerResolution
 } from "./module/resolvers/foundry-multiplayer-runtime.mjs";
+import {warnSceneUnits} from "./module/adapters/foundry-v14-scene-units.mjs";
 import {collectionContents} from "./module/helpers/collections.mjs";
 
 /* -------------------------------------------- */
@@ -495,6 +496,7 @@ registerInspirationRerolls();
 registerPortent();
 registerSearch();
 registerTestOfferCards();
+Hooks.on("canvasReady", canvas => warnSceneUnits(canvas.scene));
 Hooks.on("moveToken", (document, movement, operation, user) => onFoundryV14MoveToken(document, movement, operation, user));
 Hooks.on("pauseToken", document => onFoundryV14PauseToken(document));
 Hooks.on("stopToken", document => onFoundryV14StopToken(document));

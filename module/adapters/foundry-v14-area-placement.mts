@@ -3,7 +3,7 @@ import {
   AREA_SHAPES, createCubeFootprint, createRadialFootprint, createWallFootprint, cubeCornersAgainst, previewSourceBoundaryArea,
   selectSourceBoundaryOrigin
 } from "../helpers/tactical-areas.mjs";
-import {createReachFootprint, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {GRID_TOPOLOGIES, createReachFootprint, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {deadCreature} from "./foundry-v14-creature-tokens.mjs";
 
 type Data = Record<string, unknown>;
@@ -17,7 +17,7 @@ interface AreaDefinition {
   range?: {type?: string; normal?: {value?: number}; distance?: {value?: number}} | null;
 }
 /** Why a placement is not (yet) valid; the placement UI shows `WILDPATH.AREA.<code>`. */
-export type AreaCode = "NoGrid" | "NoFootprint" | "NeedOrigin" | "OffGrid" | "OutOfRange" | "UnsupportedShape"
+export type AreaCode = "NoGrid" | "NoFootprint" | "NeedOrigin" | "OffGrid" | "OutOfRange" | "UnsupportedShape" | "NeedsSquareGrid"
   | "NotOnEdge" | "NeedDirection" | "BadDirection";
 type AreaResult = {ok: true; footprint: Footprint} | {ok: false; code: AreaCode; reason: string; needs?: "origin" | "direction"};
 // The JS area helpers infer narrow default types; these are the only places their shapes are asserted.
@@ -25,8 +25,8 @@ const radialFootprint = createRadialFootprint as unknown as (options: Data) => F
 const selectOrigin = selectSourceBoundaryOrigin as unknown as (options: Data) => {ok: boolean};
 const boundaryArea = previewSourceBoundaryArea as unknown as (options: Data) => {ok: boolean; resolved?: Footprint; reason?: string};
 const reachFootprint = createReachFootprint as unknown as (options: Data) => {fields: Field[]};
-const createCube = createCubeFootprint as unknown as (options: Data) => Footprint | null;
-const createWall = createWallFootprint as unknown as (options: Data) => Footprint | null;
+const createCube = createCubeFootprint as unknown as (options: Data) => Footprint;
+const createWall = createWallFootprint as unknown as (options: Data) => Footprint;
 const cornersAgainst = cubeCornersAgainst as unknown as (fields: Array<{x: number; y: number}>, side: number) => Array<{x: number; y: number}>;
 
 /** Clicks that place this area: none for an emanation, one field for a radial area or a Cube, a corner and a direction otherwise. */
@@ -89,6 +89,10 @@ export function foundryAreaFootprint({definition, sourceToken, points}: {
       includeOccupied: definition.area?.persistence?.includesSpace === true}).fields;
     return {ok: true, footprint: {topology, fields, shape}};
   }
+  // Said before any click counts: neither has a hex form (createCubeFootprint, createWallFootprint).
+  if (((shape === AREA_SHAPES.CUBE) || (shape === AREA_SHAPES.WALL)) && (topology !== GRID_TOPOLOGIES.SQUARE)) {
+    return {ok: false, code: "NeedsSquareGrid", reason: "Cubes and walls need a square grid."};
+  }
   const [first, second] = points;
   if (!first) return {ok: false, code: "NeedOrigin", reason: "Choose where the area starts.", needs: "origin"};
 
@@ -134,15 +138,14 @@ function cubeFootprint({definition, adapter, source, point, topology, size, grid
   const fieldResult = adapter.pointToField(point) as {ok: boolean; field?: {x: number; y: number}};
   if (!fieldResult.ok || !fieldResult.field) return {ok: false, code: "OffGrid", reason: "That point is not on the grid.", needs: "origin"};
   const clicked = fieldResult.field;
-  const cube = (corner: {x: number; y: number}) => createCube({topology, corner, side}) as Footprint | null;
+  const cube = (corner: {x: number; y: number}) => createCube({topology, corner, side});
   if (definition.range?.type === "self") {
     // The block touching the caster whose center is nearest the click.
     const centerOf = (corner: {x: number; y: number}) => ({x: corner.x + ((side - 1) / 2), y: corner.y + ((side - 1) / 2)});
     const corners = cornersAgainst(source.fields as Array<{x: number; y: number}>, side);
-    const best = corners.sort((a, b) => Math.hypot(centerOf(a).x - clicked.x, centerOf(a).y - clicked.y)
-      - Math.hypot(centerOf(b).x - clicked.x, centerOf(b).y - clicked.y))[0];
-    const footprint = best ? cube(best) : null;
-    return footprint ? {ok: true, footprint} : {ok: false, code: "UnsupportedShape", reason: "Cubes need a square grid.", needs: "origin"};
+    const [best] = corners.sort((a, b) => Math.hypot(centerOf(a).x - clicked.x, centerOf(a).y - clicked.y)
+      - Math.hypot(centerOf(b).x - clicked.x, centerOf(b).y - clicked.y));
+    return {ok: true, footprint: cube(best!)};
   }
   // An odd cube is centered on the clicked field; an even one has no center field, so it is centered on the grid
   // corner nearest the click (a square vertex x, y is the top-left corner of field x, y).
@@ -151,8 +154,7 @@ function cubeFootprint({definition, adapter, source, point, topology, size, grid
   const corner = cube(vertexResult?.vertex ? {x: vertexResult.vertex.x - (side / 2), y: vertexResult.vertex.y - (side / 2)}
     : {x: clicked.x - ((side - 1) / 2), y: clicked.y - ((side - 1) / 2)});
   // Its point (the clicked field) decides its height (areaHeights).
-  const footprint = corner ? {...corner, point: clicked} : null;
-  if (!footprint) return {ok: false, code: "UnsupportedShape", reason: "Cubes need a square grid.", needs: "origin"};
+  const footprint = {...corner, point: clicked};
   const range = Number(definition.range?.normal?.value ?? definition.range?.distance?.value);
   if (Number.isFinite(range) && (footprintDistance(source, footprint) * gridDistance > range)) {
     return {ok: false, code: "OutOfRange", reason: "That point is out of range.", needs: "origin"};
@@ -179,8 +181,7 @@ function wallFootprint({definition, adapter, source, points, topology, size, gri
   if (!end) return {ok: false, code: "BadDirection", reason: "That direction is not on the grid.", needs: "direction"};
   // `width` feet thick (Tsunami's 50), at least one field.
   const thickness = Math.max(1, Math.round((Number(definition.area?.width?.value) || 0) / gridDistance));
-  const footprint = createWall({topology, start, end, length: Math.max(1, Math.round(size / gridDistance)), thickness});
-  return footprint ? {ok: true, footprint} : {ok: false, code: "UnsupportedShape", reason: "Walls need a square grid.", needs: "origin"};
+  return {ok: true, footprint: createWall({topology, start, end, length: Math.max(1, Math.round(size / gridDistance)), thickness})};
 }
 
 /** Every Token on the caster's Scene and Level that any field of `footprint` touches, dead ones and the caster included. */

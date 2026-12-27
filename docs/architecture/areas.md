@@ -55,7 +55,7 @@ It is a domain helper; Foundry Scene/Grid adapters should feed it snapped fields
 - "Originating from you" (a `self` range: Thunderwave), it is the block touching the caster's Token, not covering
   it, whose center is nearest the click (`cubeCornersAgainst`).
 
-A Cube needs a square grid; elsewhere its placement is refused.
+A Cube and a wall need a square grid; on hexes the placement is refused before any click counts (`NeedsSquareGrid`).
 
 **Wall (2026-10-15, G6).** A wall on a square grid takes two clicks. It starts on the first field, which must be in
 range, and runs toward the second for its whole length (`createWallFootprint`), a field a step at any angle. A panel
