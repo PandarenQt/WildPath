@@ -30,7 +30,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+        ]
       },
       "grants": [
         "ba3i6h1w67pov000",

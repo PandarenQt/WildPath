@@ -73,7 +73,14 @@
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "concentration": true
+          "concentration": true,
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ],
+            "escapeDC": "none",
+            "escapeByOthers": "only"
+          }
         },
         {
           "id": "effect-2",

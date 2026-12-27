@@ -31,6 +31,9 @@
   "Amulet of Proof against Detection and Location [dmgAmuletOfProof]": [
     "silent: its text names a rule that is not converted (by hand)"
   ],
+  "Animal Friendship [phbsplAnimalFrie]": [
+    "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+  ],
   "Animal Messenger [phbsplAnimalMess]": [
     "effect: \"Carrying Message\" marks its creature (narrative)"
   ],
@@ -130,7 +133,8 @@
     "Leap: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Calm Emotions [phbsplCalmEmotio]": [
-    "effect: \"Indifference\" marks its creature (narrative)"
+    "effect: \"Indifference\" marks its creature (narrative)",
+    "effect: its end if \"witnesses its allies taking damage\" is by hand"
   ],
   "Champion [phbftrChampion00]": [
     "grant: phbfstBlindFight is not in the source (left out)",
@@ -145,6 +149,12 @@
   ],
   "Channel Divinity [phbpdnChannelDiv]": [
     "effect: \"Divine Sense\" marks its creature (narrative)"
+  ],
+  "Charm Monster [phbsplCharmMonst]": [
+    "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+  ],
+  "Charm Person [phbsplCharmPerso]": [
+    "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
   ],
   "Clairvoyance [phbsplClairvoyan]": [
     "activation: 10 minute is not an action-economy cost"
@@ -627,6 +637,9 @@
   "Mask of Many Faces [phbinvMaskofMany]": [
     "effect: \"Disguised\" marks its creature (narrative)"
   ],
+  "Mass Suggestion [phbsplMassSugges]": [
+    "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+  ],
   "Master of Myriad Forms [phbinvMasterofMy]": [
     "effect: \"Altered Appearance\" marks its creature (narrative)",
     "effect: \"Natural Weapon\" marks its creature (narrative)"
@@ -651,6 +664,9 @@
   "Mirror of Life Trapping [dmgMirrorOfLifeT]": [
     "capture: its Actions are its GM's, used from its own object Token (where its user must be to activate it, and the action that costs, are by hand); deactivating it (delete its area), Advantage for a creature that knows its nature, sparing its user, a thirteenth prisoner freeing one at random, and talking to a prisoner are by hand"
   ],
+  "Modify Memory [phbsplModifyMemo]": [
+    "effect: its end if \"is targeted by another spell\" is by hand"
+  ],
   "Monk [phbmnkMonk000000]": [
     "grant: phbmnkSelfrestor is not in the source (left out)"
   ],
@@ -667,6 +683,7 @@
     "\"Draw Cards\" is passive or triggered (narrative): not automated"
   ],
   "Nalfeshnee [mmNalfeshnee0000]": [
+    "Horror Nimbus: effect: its end if \"it ends its turn with the monster out of line of sight\" is by hand",
     "Pursuit: not automated (utility): using it spends its cost; its description says the rest"
   ],
   "Naturally Stealthy [phbsptNaturallyS]": [
@@ -840,6 +857,10 @@
   "Rod of Alertness [dmgRodOfAlertnes]": [
     "area: what else its description says is by hand"
   ],
+  "Rod of Rulership [dmgRodOfRulershi]": [
+    "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand",
+    "effect: its end if \"commanded to do something contrary to its nature\" is by hand"
+  ],
   "Rod of Security [dmgRodOfSecurity]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
@@ -910,6 +931,9 @@
     "activation: 12 hour is not an action-economy cost",
     "Simulacrum: its repair as its caster takes a Long Rest (100 GP of components per Hit Point restored, its rules turned off meanwhile) is by hand"
   ],
+  "Sleep [phbsplSleep00000]": [
+    "save: \"Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed\" is by hand"
+  ],
   "Slippers of Spider Climbing [dmgSlippersOfSpi]": [
     "text: it can't climb a slippery surface this way (by hand)"
   ],
@@ -974,6 +998,9 @@
   ],
   "Storm of Vengeance [phbsplStormofVen]": [
     "area: what else its description says is by hand"
+  ],
+  "Suggestion [phbsplSuggestion]": [
+    "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
   ],
   "Symbol [phbsplSymbol0000]": [
     "area: what else its description says is by hand",

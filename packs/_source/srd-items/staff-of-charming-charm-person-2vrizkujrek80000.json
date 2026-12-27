@@ -96,6 +96,11 @@
             "value": 3600,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
           }
         }
       ],
@@ -245,7 +250,9 @@
         "castBy": "Staff of Charming"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+        ]
       },
       "price": 4000,
       "rarity": "rare"

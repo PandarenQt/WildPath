@@ -1402,8 +1402,18 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Basilisk, Medusa, Cockatrice). The save after "it is subjected to the following effect" is free and asked on the hit even
   where dnd5e gives it an Action (Ghast, Death Dog, the lycanthropes), only on the creature types its text names
   (`riddenTypes`); an elf a Ghoul's text spares is by hand. A hit that lowers an ability score by dice rolls them as it lands
-  (`scoreDrain`: a Shadow, its target dying at 0 by hand). By hand still: the Brass Dragons' Sleep Breath, and whether a
-  Death Dog's second bite refreshes its Poisoned.
+  (`scoreDrain`: a Shadow, its target dying at 0 by hand). By hand still: the Brass Dragons' Sleep Breath, the
+  Silver Dragons' Paralyzing Breath, and whether a Death Dog's second bite refreshes its Poisoned.
+- **Effects that end on damage (2026-12-27, `endsOnDamageOf`).** "The spell ends on a target if it takes damage" puts
+  `endsWhen: "damaged"` on every effect its Action's failure gives, a custom one too (Hypnotic Pattern's Speed 0); "for 1
+  minute or until it takes any damage" and "wakes up if it takes damage" on that condition's row only (Abjure Foes, Eyebite's
+  Asleep); "This indifference ends if" on the effect of that name. "Someone within 5 feet of it takes an action to shake it"
+  is the common Free, with no check (`escapeDC: "none"`, `escapeByOthers: "only"`). The charm spells' "until you or your allies
+  damage it" ends on anyone's damage (a shortcut, noted by hand), and other causes in the same sentence are noted.
+- **Sleep's two stages (2026-12-27).** Its Incapacitated repeats the save once at the end of its creature's turn, and a
+  failure gives Unconscious. That second row comes from the creature itself, so a marker effect named for the spell (status
+  `sleep`) holds the duration, the caster's Concentration, the damage ending and the shake: each condition ends with the
+  marker (`statusEnds`), and the marker with the last of them. Creatures that don't sleep are by hand.
 - **No damage on a success (2026-12-27, `textOnSave`).** dnd5e's `onSave: "half"` is read as none where the text gives the
   damage to a failure alone ("must succeed on ... or take", "On a failed save, it takes", "Failure: 5 (2d4) Poison
   damage"). Any halving word, `[[lookup @damage.onSave]]` or a table in the text keeps dnd5e's half (Prismatic Spray). A

@@ -44,12 +44,22 @@
         {
           "id": "effect-1",
           "type": "condition",
-          "conditionId": "invisible"
+          "conditionId": "invisible",
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
+          }
         },
         {
           "id": "effect-2",
           "type": "condition",
-          "conditionId": "unconscious"
+          "conditionId": "unconscious",
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
+          }
         }
       ],
       "configuration": [

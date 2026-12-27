@@ -18,7 +18,7 @@ import {assistedEffect, commonAction} from "../../module/helpers/common-actions.
 import {isKeepEffect, runsUnaimed} from "../../module/helpers/action-definitions.mjs";
 import {applyKeepEffectEffect, withDuration} from "../../module/helpers/action-configuration.mjs";
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
-import {ATTUNEMENT_SLOTS} from "../../module/helpers/effect-sources.mjs";
+import {ATTUNEMENT_SLOTS, endsOn} from "../../module/helpers/effect-sources.mjs";
 import {LEGACY_METAMAGIC} from "../../module/helpers/cast-options.mjs";
 import {VARIANT_PATH} from "../../module/helpers/variants.mjs";
 
@@ -1043,26 +1043,54 @@ export function countedRepeat(text) {
  * condition and repeats the save at the end of its next turn if it is still Restrained, ending the effect on itself on a
  * success. Second Failure: The target has the Petrified condition instead of the Restrained condition." The first
  * condition (`condition`) as a counted repeat (countedRepeat's shape) its one failure ends, giving the second instead;
- * null without that wording.
+ * null without that wording. Or as a spell writes it (Sleep: "have the Incapacitated condition until the end of its next
+ * turn, at which point it must repeat the save. If the target fails the second save, the target has the Unconscious
+ * condition for the duration."), whose second lasts as long as the spell does (`lasts`).
  */
 export function stagedFailure(text) {
   const read = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
   const found = new RegExp(String.raw`\bFirst Failure: The target has the (\w+) condition and repeats the save at the end of its next turn\b`
     + String.raw`[^.]*, ending the effect on itself on a success\. Second Failure: The target has the (\w+) condition instead of the \1 condition\.`, "iu").exec(read);
-  const [condition, then] = found ? [CONDITION_MAP[found[1].toLowerCase()], CONDITION_MAP[found[2].toLowerCase()]] : [];
-  return (condition && then) ? {condition, repeatSave: "turnEnd", failures: 1, failed: [{id: "failed-1", type: "condition", conditionId: then}]} : null;
+  const lasting = found ? null : /\bha(?:s|ve) the (\w+) condition until the end of its next turn, at which point it must repeat the save\. If the target fails the second save, the target has the (\w+) condition for the duration\./iu.exec(read);
+  const [condition, then] = (found ?? lasting)?.slice(1, 3).map(name => CONDITION_MAP[name.toLowerCase()]) ?? [];
+  return (condition && then) ? {condition, repeatSave: "turnEnd", failures: 1, failed: [{id: "failed-1", type: "condition", conditionId: then}],
+    ...(lasting ? {lasts: true} : {})} : null;
 }
 
+const TAKES_DAMAGE = "takes (?:any )?damage";
 /**
- * The conditions a failure gives for a while or until its creature takes damage, and nothing else ends ("the target has
- * the Charmed condition for 1 hour or until it takes damage.", its while maybe dnd5e's lookups "[[lookup @duration.value]]
- * [[lookup @duration.units]]"): each one ends on damage (`endsWhen` `damaged`). Not a
- * list naming another ending (", until it takes damage, or until a creature ... wakes it"), which stays by hand.
+ * The wordings of an effect that ends as its creature takes damage: what ends (`condition`, or the word after "This":
+ * `what`, a spell or effect all of it), `allies` for damage only its user's side deals, `other` another cause between.
+ */
+const DAMAGE_ENDS = [
+  String.raw`\bha(?:s|ve) the (?<condition>\w+) condition (?:for|until) [^.,]+?,?(?: or)? until (?:it ${TAKES_DAMAGE}|(?<allies>you or your allies) (?:damage it|deal damage to (?:it|the target)))`,
+  String.raw`\bhas the (?<condition>\w+) condition, which ends early if the target ${TAKES_DAMAGE}`,
+  String.raw`\b(?:It|(?:A|The) creature|The target) (?<wakes>wakes up|awakens) if it ${TAKES_DAMAGE}`,
+  String.raw`\bTh(?:e|is) (?<what>\w+)(?: also)? ends (?:(?:on|for) (?:a|the|an affected) \w+ )?if (?:it|the target) ${TAKES_DAMAGE}`,
+  String.raw`\bIf it ${TAKES_DAMAGE}(?: or (?<other>[^.,]+))?, (?:the|this) (?<what>spell) ends`,
+  String.raw`\bIf (?<allies>you or one of your allies) deals damage to the target, the (?<what>spell)s? ends`,
+  String.raw`\bIf harmed by (?<allies>you or your allies)(?: or (?<other>[^.,]+))?, a target ceases to be (?<condition>\w+)`
+].map(source => new RegExp(String.raw`${source}\b(?<rest>[^.]*)`, "giu"));
+
+/**
+ * What a text ends as its creature takes damage (DAMAGE_ENDS): `all` of it ("The spell ends on a target if it takes
+ * damage"), its `conditions` ("for 1 minute or until it takes any damage", "wakes up if it takes damage"), or the effect
+ * it `names` ("This indifference ends if"); `shaken` when another creature's action ends it too ("or someone within 5 feet
+ * of it takes an action to shake it"), `allies` when only its user's side's damage does, and `others`, the causes it adds
+ * that nothing reads. Null for none.
  */
 export function endsOnDamageOf(text) {
-  const read = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
-  return [...new Set([...read.matchAll(/\bthe target has the (\w+) condition for (?:\[\[[^\]]*\]\]|[^.,[])+? or until it takes damage\./giu)]
-    .map(match => CONDITION_MAP[match[1].toLowerCase()]).filter(Boolean))];
+  const read = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1")
+    .replace(/\[\[lookup [^\]]*\]\](?:\{([^}]*)\})?/gu, (_lookup, label) => label ?? "it");
+  const found = DAMAGE_ENDS.flatMap(wording => [...read.matchAll(wording)].map(match => match.groups));
+  const conditions = found.map(({condition, wakes}) => (wakes ? "unconscious" : CONDITION_MAP[condition?.toLowerCase()])).filter(Boolean);
+  const named = found.map(({what}) => what?.toLowerCase()).filter(Boolean);
+  const all = named.some(what => ["spell", "effect"].includes(what));
+  if ( !conditions.length && !named.length ) return null;
+  const shaken = found.some(({rest}) => /\b(?:creature|someone)\b[^.]*\b(?:takes|uses) an action to (?:shake|wake)\b/iu.test(rest));
+  const others = shaken ? [] : found.map(({rest, other}) => other ?? /^,? or (?:until )?([^.,]+)/iu.exec(rest)?.[1]).filter(Boolean);
+  return {...(all ? {all} : {conditions: [...new Set(conditions)], names: named}), ...(shaken ? {shaken} : {}),
+    ...(found.some(({allies}) => allies) ? {allies: true} : {}), ...(others.length ? {others} : {})};
 }
 
 /** Whether a save is only the second of its text's two stages (stagedFailure: a Medusa's "Second Save"), which the first repeats itself. */
@@ -15675,11 +15703,23 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // Or two stages (stagedFailure: a Stone Ray's Restrained, then Petrified): the first repeated once, its failure giving the
   // second, which is no longer its own row nor an option beside the first, nor an Action of its own (secondStageSave).
   // The first lasts until that repeat settles it (dnd5e's 1-turn duration would end it at its turn's start, before the save).
-  const {condition: stagedFirst, ...staged} = (definition.save && !repeat.repeatSave && !counted) ? (stagedFailure(plainText(ownText)) ?? {}) : {};
+  const {condition: stagedFirst, lasts: stageLasts, ...staged} = (definition.save && !repeat.repeatSave && !counted) ? (stagedFailure(plainText(ownText)) ?? {}) : {};
   const firstStage = stagedFirst ? effects.find(effect => (effect.conditionId === stagedFirst) && (effect.saveOutcomePolicy === "failure")) : null;
   const secondStage = firstStage ? effects.find(effect => effect.conditionId === staged.failed[0].conditionId) : null;
+  let stages = null;
   if ( firstStage ) {
-    const {duration: _duration, ...lasting} = firstStage;
+    const {duration, ...lasting} = firstStage;
+    // One whose second stage is the spell's own (Sleep): what a failed repeat gives is its creature's, so a marker of the
+    // spell holds its duration and its caster's concentration, and either stage lasts as long as it does.
+    if ( stageLasts ) {
+      const slug = slugify(document.name);
+      staged.failed = staged.failed.map(row => withEndings(row, [{when: "statusEnds", status: slug}]));
+      withEndings(lasting, [{when: "statusEnds", status: slug}]);
+      stages = {id: `effect-${effects.length + 1}`, type: "effect", name: document.name, slug, ...(document.img ? {img: document.img} : {}),
+        ruleElements: [], saveOutcomePolicy: "failure", ...(duration ? {duration} : {}), ...(lasting.concentration ? {concentration: true} : {})};
+      withEndings(stages, [{when: "statusEnds", status: [stagedFirst, ...staged.failed.map(row => row.conditionId)]}]);
+      effects.push(stages);
+    }
     effects.splice(effects.indexOf(firstStage), 1, withCountedRepeat(lasting, staged));
   }
   if ( secondStage ) {
@@ -15785,9 +15825,21 @@ function convertActivity({document, activity, system, spell, level, scales, note
       ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", predicate: {hasCondition: conditionId},
         data: {resources: ["healing"], maximum: 0}}]});
   }
-  // "the target has the Charmed condition for 1 hour or until it takes damage" (a gazer's Lull Ray): that row ends on damage.
-  const damageEnds = definition.save ? endsOnDamageOf(plainText(ownText)) : [];
-  for ( const effect of effects ) if ( (effect.type === "condition") && damageEnds.includes(effect.conditionId) ) withEndings(effect, ["damaged"]);
+  // "the target has the Charmed condition for 1 hour or until it takes damage" (a gazer's Lull Ray): those rows end on
+  // damage (a turned creature's below), and as another creature shakes it awake (the common Free, no check).
+  const damageEnds = turned ? null : endsOnDamageOf(numbered ? plainText(ownText) : activityText(document, activity));
+  const damaged = !damageEnds ? [] : stages ? [stages] : effects.filter(effect => (effect.saveOutcomePolicy !== "success") && (effect.appliesTo !== "source")
+    && !((effect.levels ?? 1) < 0) && (damageEnds.all || damageEnds.conditions.includes(effect.conditionId) || damageEnds.names.includes(slugify(effect.name ?? ""))));
+  for ( const effect of damaged ) if ( !endsOn(effect, "damaged") ) withEndings(effect, ["damaged"]);
+  if ( damaged.length ) {
+    if ( damageEnds.shaken ) damaged[0].metadata = {...damaged[0].metadata, escapeDC: "none", escapeByOthers: "only",
+      ...((damaged.length > 1) ? {escapeEndsAll: true} : {})};
+    // shortcut: any damage ends it, upgrade when an ending can ask who dealt it.
+    if ( damageEnds.allies ) notes.push("effect: it ends on any damage; only its user's or their allies' damage ending it is by hand");
+    for ( const other of damageEnds.others ?? [] ) notes.push(`effect: its end if "${other.trim()}" is by hand`);
+  }
+  const sleepless = definition.save ? /\bCreatures that don[’']t sleep\b[^.]*\bautomatically succeed\b/iu.exec(plainText(document))?.[0] : null;
+  if ( sleepless ) notes.push(`save: "${sleepless}" is by hand`);
   // A turned creature's conditions end as it takes damage (not that of the use that turned it) or the one who turned it dies.
   if ( turned ) {
     for ( const effect of effects ) withEndings(effect, ["damaged", "sourceDies"]);

@@ -294,6 +294,13 @@
                 "value": 1,
                 "units": "turns",
                 "expiry": "targetTurnEnd"
+              },
+              "metadata": {
+                "endsWhen": [
+                  "damaged"
+                ],
+                "escapeDC": "none",
+                "escapeByOthers": "only"
               }
             }
           ],
@@ -364,6 +371,13 @@
                 "value": 60,
                 "units": "seconds",
                 "expiry": "turnStart"
+              },
+              "metadata": {
+                "endsWhen": [
+                  "damaged"
+                ],
+                "escapeDC": "none",
+                "escapeByOthers": "only"
               }
             }
           ],

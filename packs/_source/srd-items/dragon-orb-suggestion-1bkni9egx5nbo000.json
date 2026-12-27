@@ -60,7 +60,12 @@
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "concentration": true
+          "concentration": true,
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
+          }
         }
       ],
       "metadata": {
@@ -116,7 +121,9 @@
         "castBy": "Dragon Orb"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+        ]
       },
       "price": 0,
       "rarity": "artifact"

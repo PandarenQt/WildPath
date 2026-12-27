@@ -7132,11 +7132,34 @@ test("drawn-result clauses: two stages are a counted repeat, an ending on damage
   misses: [{name: "a second failure not replacing the first", text: untag(STAGED.replace(" instead of the Restrained condition", ""))},
     {name: "no repeat between them", text: "First Failure: The target has the Restrained condition. Second Failure: The target has the"
       + " Petrified condition instead of the Restrained condition."}]});
-  assertReads(endsOnDamageOf, {none: [], reads: [{name: "a while or damage", text: untag(LULLED), expected: ["charmed"]},
+  assertReads(endsOnDamageOf, {none: null, reads: [{name: "a while or damage", text: untag(LULLED), expected: {conditions: ["charmed"], names: []}},
     {name: "its while as dnd5e's lookups", text: "the target has the Charmed condition for [[lookup @duration.value activity=x]]"
-      + " [[lookup @duration.units activity=x]] or until it takes damage.", expected: ["charmed"]}],
-    misses: [{name: "another ending beside damage", text: "The target has the Unconscious condition for 1 hour, until it takes damage, or until"
-      + " a creature within 5 feet of it takes an action to wake it."}, {name: "no damage ending", text: "the target has the Charmed condition for 1 hour."}]});
+      + " [[lookup @duration.units activity=x]] or until it takes damage.", expected: {conditions: ["charmed"], names: []}},
+    {name: "or shaken awake", text: "The target has the Unconscious condition for 1 hour, until it takes damage, or until"
+      + " a creature within 5 feet of it takes an action to wake it.", expected: {conditions: ["unconscious"], names: [], shaken: true}},
+    {name: "any damage, in the plural (Abjure Foes)", text: "Each target must succeed on a Wisdom saving throw or have the Frightened condition for 1 minute"
+      + " or until it takes any damage.", expected: {conditions: ["frightened"], names: []}},
+    {name: "another way out beside damage (Horror Nimbus)", text: "the target has the Frightened condition for 1 minute, until it takes damage, or until it"
+      + " ends its turn out of line of sight.", expected: {conditions: ["frightened"], names: [], others: ["it ends its turn out of line of sight"]}},
+    {name: "waking up (Eyebite)", text: "It wakes up if it takes any damage or if another creature takes an action to shake it awake.",
+      expected: {conditions: ["unconscious"], names: [], shaken: true}},
+    {name: "a condition ending early (Essence of Ether)", text: "While Poisoned, the target also has the Unconscious condition, which ends early if the"
+      + " target takes damage or a creature within 5 feet of it takes an action to wake it.",
+    expected: {conditions: ["unconscious"], names: [], shaken: true}},
+    {name: "the whole spell (Hypnotic Pattern)", text: "The spell ends for an affected creature if it takes any damage or if someone else uses an action to"
+      + " shake the creature out of its stupor.", expected: {all: true, shaken: true}},
+    {name: "the whole spell, its other cause between (Modify Memory)", text: "If it takes any damage or is targeted by another spell, this spell ends, and no"
+      + " memories are modified.", expected: {all: true, others: ["is targeted by another spell"]}},
+    {name: "one named effect (Calm Emotions)", text: "This indifference ends if the target takes damage or witnesses its allies taking damage.",
+      expected: {conditions: [], names: ["indifference"], others: ["witnesses its allies taking damage"]}},
+    {name: "a charm its caster's side breaks (Charm Person)", text: "the target has the Charmed condition until the spell ends or until you or your allies"
+      + " damage it.", expected: {conditions: ["charmed"], names: [], allies: true}},
+    {name: "the same as a sentence (Animal Friendship)", text: "If you or one of your allies deals damage to the target, the spells ends.",
+      expected: {all: true, allies: true}}],
+    misses: [{name: "no damage ending", text: "the target has the Charmed condition for 1 hour."},
+      {name: "a steed's damage (Phantom Steed)", text: "The spell ends early if the steed takes any damage."},
+      {name: "a repeated save on damage (the Dominate spells)", text: "Whenever the target takes damage, it repeats the save, ending the spell on itself on a success."},
+      {name: "an illusion's damage (Project Image)", text: "If the illusion takes any damage, it disappears, and the spell ends."}]});
 
   const ray = (id, name, ability, extra={}) => activity("save", {_id: id, name, range: {value: "120", units: "ft", override: false},
     save: {ability: [ability], dc: {calculation: "", formula: "12"}}, damage: {onSave: "none", parts: []}, ...extra});
@@ -7202,10 +7225,10 @@ test("drawn-result clauses: two stages are a counted repeat, an ending on damage
   assert.deepEqual(unread.system.definition.effects.map(effect => effect.conditionId), ["restrained", "petrified"]);
   assert.deepEqual(unread.flags.wildpath.conversion.notes, ["save: a second failure's outcome is by hand",
     "draw: what else its result's text says is by hand"]);
-  // An ending beside damage (a creature waking it) is not read: that ray keeps the draw's note.
+  // A creature waking it is the common Free, no check; the draw's note stays, since a draw's own reader does not know the wording.
   const [woken] = rays({lulled: LULLED.replace(" for 1 hour or until it takes damage.", " for 1 hour, until it takes damage, or until a"
     + " creature takes an action to wake it.")});
-  assert.equal(woken.system.definition.effects[0].metadata?.endsWhen, undefined);
+  assert.deepEqual(woken.system.definition.effects[0].metadata, {endsWhen: ["damaged"], escapeDC: "none", escapeByOthers: "only"});
   assert.deepEqual(woken.flags.wildpath.conversion.notes, ["draw: what else its result's text says is by hand"]);
 });
 

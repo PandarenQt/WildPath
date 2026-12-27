@@ -855,7 +855,12 @@
                 "units": "seconds",
                 "expiry": "turnStart"
               },
-              "concentration": true
+              "concentration": true,
+              "metadata": {
+                "endsWhen": [
+                  "damaged"
+                ]
+              }
             },
             {
               "id": "effect-2",
@@ -867,7 +872,12 @@
                 "units": "seconds",
                 "expiry": "turnStart"
               },
-              "concentration": true
+              "concentration": true,
+              "metadata": {
+                "endsWhen": [
+                  "damaged"
+                ]
+              }
             }
           ],
           "metadata": {
@@ -907,7 +917,9 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "effect: its end if \"is targeted by another spell\" is by hand"
+            ]
           }
         }
       }
@@ -1409,6 +1421,7 @@
           "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
           "Spellcasting: effect: \"Spiked\" marks its creature (narrative)",
           "Spellcasting: activation: 1 minute is not an action-economy cost",
+          "Spellcasting: effect: its end if \"is targeted by another spell\" is by hand",
           "Mind Invasion: effect: \"Spiked\" marks its creature (narrative)"
         ]
       }

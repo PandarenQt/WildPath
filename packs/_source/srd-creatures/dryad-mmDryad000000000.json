@@ -447,6 +447,11 @@
                 "value": 86400,
                 "units": "seconds",
                 "expiry": "turnStart"
+              },
+              "metadata": {
+                "endsWhen": [
+                  "damaged"
+                ]
               }
             }
           ],
@@ -472,7 +477,9 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+            ]
           }
         }
       }
@@ -565,6 +572,11 @@
                 "value": 3600,
                 "units": "seconds",
                 "expiry": "turnStart"
+              },
+              "metadata": {
+                "endsWhen": [
+                  "damaged"
+                ]
               }
             }
           ],
@@ -590,7 +602,9 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+            ]
           }
         }
       }
@@ -982,6 +996,7 @@
       },
       "conversion": {
         "notes": [
+          "Spellcasting: effect: it ends on any damage; only its user's or their allies' damage ending it is by hand",
           "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest"
         ]
       }

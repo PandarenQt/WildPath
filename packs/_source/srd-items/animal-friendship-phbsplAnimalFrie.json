@@ -74,6 +74,11 @@
             "value": 86400,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
           }
         }
       ],
@@ -188,7 +193,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+        ]
       }
     }
   }

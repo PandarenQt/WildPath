@@ -417,6 +417,11 @@
                 "value": 60,
                 "units": "seconds",
                 "expiry": "turnStart"
+              },
+              "metadata": {
+                "endsWhen": [
+                  "damaged"
+                ]
               }
             },
             {
@@ -485,7 +490,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "effect: its end if \"it ends its turn with the monster out of line of sight\" is by hand"
+            ]
           }
         }
       }
@@ -644,6 +651,7 @@
       },
       "conversion": {
         "notes": [
+          "Horror Nimbus: effect: its end if \"it ends its turn with the monster out of line of sight\" is by hand",
           "Pursuit: not automated (utility): using it spends its cost; its description says the rest"
         ]
       }

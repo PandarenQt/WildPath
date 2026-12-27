@@ -74,7 +74,12 @@
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "concentration": true
+          "concentration": true,
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
+          }
         },
         {
           "id": "effect-2",
@@ -86,7 +91,12 @@
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "concentration": true
+          "concentration": true,
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
+          }
         }
       ],
       "configuration": [
@@ -164,7 +174,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "effect: its end if \"is targeted by another spell\" is by hand"
+        ]
       }
     }
   }

@@ -85,6 +85,11 @@
             "value": 60,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
           }
         }
       ],

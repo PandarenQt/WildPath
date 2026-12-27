@@ -162,3 +162,88 @@ test("the committed SRD: the save decides Ray of Enfeeblement's and Irresistible
     assert.deepEqual([landed(20), landed(2)], [[success], failure], name);
   }
 });
+
+const saved = {save: {ability: ["wis"], dc: {calculation: "", formula: "15"}}, damage: {onSave: "none", parts: []}};
+const sleep = () => item("spell", "Slumber", "<p>Each creature of your choice must succeed on a Wisdom saving throw or have the Incapacitated condition until"
+  + " the end of its next turn, at which point it must repeat the save. If the target fails the second save, the target has the Unconscious condition"
+  + " for the duration. The spell ends on a target if it takes damage or someone within 5 feet of it takes an action to shake it out of the spell's"
+  + " effect.</p>", {a: activity("actcast000000000", "save", {effects: [{_id: "effslumber000000"}], ...saved})},
+[effect("effslumber000000", "Drowsy", ["incapacitated"])]).items[0].system.definition;
+
+test("Sleep: Incapacitated, then Unconscious on a second failure, both ending with one marker its damage or a shake ends", async () => {
+  const definition = sleep();
+  valid(definition);
+  assert.equal(definition.configuration?.some(choice => choice.id === "effect-choice") ?? false, false, "the save decides, not its caster");
+  const [first, marker] = definition.effects;
+  assert.deepEqual([first.conditionId, first.repeatSave, first.duration, first.metadata.repeatSave.failures], ["incapacitated", "turnEnd", undefined, 1]);
+  const [second] = first.metadata.repeatSave.failed;
+  assert.equal(second.conditionId, "unconscious");
+  for ( const row of [first, second] ) assert.deepEqual(row.metadata.endsWhen, [{when: "statusEnds", status: "slumber"}]);
+  assert.deepEqual([marker.slug, marker.concentration, marker.duration.value, marker.metadata.endsWhen],
+    ["slumber", true, 3600, [{when: "statusEnds", status: ["incapacitated", "unconscious"]}, "damaged"]]);
+
+  // On a creature: which effects stay as each goes.
+  const {endEffectsOnStatusChange} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const run = async (rows, gone) => {
+    const held = rows.map((row, index) => ({id: String(index), statuses: new Set([row.slug ?? row.conditionId]),
+      flags: {wildpath: {conditionEffect: {metadata: row.metadata, definition: row}}}}));
+    const actor = {uuid: "Actor.goblin", documentName: "Actor", effects: held.filter(effect => !effect.statuses.has(gone)),
+      get statuses() { return new Set(this.effects.flatMap(effect => [...effect.statuses])); },
+      async deleteEmbeddedDocuments(_type, ids) { this.effects = this.effects.filter(effect => !ids.includes(effect.id)); return ids; }};
+    const lost = held.find(effect => effect.statuses.has(gone));
+    lost.parent = actor;
+    const user = {id: "gm"};
+    await endEffectsOnStatusChange(lost, {}, {game: {user, users: {activeGM: user}, actors: [actor], scenes: []}});
+    return [...actor.statuses];
+  };
+  assert.deepEqual(await run([first, marker], "incapacitated"), [], "a success on the second save ends the spell on it");
+  assert.deepEqual(await run([first, marker, second], "incapacitated"), ["slumber", "unconscious"], "a failure leaves it asleep");
+  assert.deepEqual(await run([marker, second], "slumber"), [], "damage, a shake or lost Concentration wakes it");
+
+  // Another creature shakes it awake, with no check.
+  const {commonAction} = await import("../module/helpers/common-actions.mjs");
+  const creature = (uuid, effects=[]) => ({uuid, items: [], effects, system: {abilities: {}, skills: {}, details: {level: 1}}});
+  const sleeper = creature("Actor.goblin", [{id: "marker", name: "Slumber", system: {type: ""}, flags: {wildpath: {conditionEffect: {metadata: marker.metadata}}}}]);
+  const free = commonAction(creature("Actor.friend"), "free", {target: sleeper})?.system.definition;
+  assert.ok(free, "a friend can");
+  assert.equal(free.check ?? null, null);
+  assert.equal(commonAction(sleeper, "escape"), null, "the sleeper can't");
+});
+
+test("a spell that ends on damage ends every effect of its failure, its Speed 0 too, and one shake ends them all", () => {
+  const still = {...effect("effstill00000000", "Stilled"), changes: [{key: "system.attributes.movement.walk", value: 0, type: "downgrade"}]};
+  const pattern = text => item("spell", "Pattern", `<p>On a failed save, the target has the Charmed condition for the duration. While Charmed, it has the`
+    + ` Incapacitated condition and a Speed of 0. ${text}</p>`, {a: activity("actcast000000000", "save",
+    {effects: [{_id: "effcharm00000000"}, {_id: "effstill00000000"}], ...saved})},
+  [effect("effcharm00000000", "Patterned", ["charmed", "incapacitated"]), still]).items[0].system.definition;
+  const ends = pattern("The spell ends for an affected creature if it takes any damage or if someone else uses an action to shake the creature out of its stupor.");
+  valid(ends);
+  assert.ok(ends.effects.some(row => row.type === "effect"), "its custom row is there");
+  assert.ok(ends.effects.length > 1);
+  for ( const row of ends.effects ) assert.deepEqual(row.metadata?.endsWhen, ["damaged"], row.name ?? row.conditionId);
+  assert.deepEqual(ends.effects.filter(row => row.metadata.escapeDC).map(row => [row.metadata.escapeDC, row.metadata.escapeByOthers, row.metadata.escapeEndsAll]),
+    [["none", "only", true]], "offered once, for all of it");
+  for ( const row of pattern("").effects ) assert.equal(row.metadata?.endsWhen, undefined);
+});
+
+test("with several activities, only the one whose own words say it ends on damage", () => {
+  const rod = item("feat", "Twin Rod", "<p>Lull. The target must succeed on a Wisdom saving throw or have the Charmed condition for 1 minute or until it takes"
+    + " any damage.</p><p>Beguile. The target must succeed on a Wisdom saving throw or have the Charmed condition for 1 minute.</p>",
+  {a: activity("actlull000000000", "save", {name: "Lull", effects: [{_id: "effcharm00000000"}], ...saved}),
+    b: activity("actbeguile000000", "save", {name: "Beguile", effects: [{_id: "effcharm00000000"}], ...saved})},
+  [effect("effcharm00000000", "Charmed", ["charmed"])]).items.map(entry => entry.system.definition);
+  assert.equal(rod.length, 2);
+  assert.deepEqual(rod.map(definition => definition.effects[0].metadata?.endsWhen), [["damaged"], undefined]);
+});
+
+test("the committed SRD: what damage ends, and what it does not", () => {
+  const rows = file => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${file}.json`, import.meta.url), "utf8")).system.definition.effects;
+  const damaged = file => rows(file).filter(row => [row.metadata?.endsWhen ?? []].flat().includes("damaged")).map(row => row.conditionId ?? row.name);
+  assert.deepEqual(damaged("sleep-phbsplSleep00000"), ["Sleep"]);
+  assert.deepEqual(damaged("hypnotic-pattern-phbsplHypnoticPa"), ["charmed", "incapacitated", "Hypnotized"]);
+  assert.deepEqual(damaged("abjure-foes-phbpdnAbjureFoes"), ["frightened"]);
+  assert.deepEqual(damaged("charm-person-phbsplCharmPerso"), ["charmed"]);
+  assert.deepEqual(damaged("eyebite-initial-cast-phbsplEyebite000"), ["unconscious"], "not Panicked nor Sickened");
+  assert.deepEqual(damaged("calm-emotions-phbsplCalmEmotio"), ["Indifference"], "not Calmed");
+  assert.deepEqual(damaged("essence-of-ether-dmgEssenceOfEthe"), ["unconscious"], "the Poisoned stays");
+});

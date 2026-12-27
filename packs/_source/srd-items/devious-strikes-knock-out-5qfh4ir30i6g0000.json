@@ -48,14 +48,14 @@
           "type": "condition",
           "conditionId": "unconscious",
           "saveOutcomePolicy": "failure",
+          "metadata": {
+            "endsWhen": "damaged"
+          },
           "duration": {
             "value": 1,
             "units": "minutes"
           },
-          "repeatSave": "turnEnd",
-          "metadata": {
-            "endsWhen": "damaged"
-          }
+          "repeatSave": "turnEnd"
         }
       ],
       "rider": {

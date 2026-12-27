@@ -352,7 +352,9 @@
                 "units": "hours"
               },
               "metadata": {
-                "endsWhen": "damaged"
+                "endsWhen": "damaged",
+                "escapeDC": "none",
+                "escapeByOthers": "only"
               }
             }
           ],

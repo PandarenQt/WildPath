@@ -59,6 +59,8 @@
 - Monster attacks that knock down, grapple or swallow only creatures up to a size leave bigger ones alone (a Wolf's bite, a Boar's charge, a Constrictor Snake), and a Glabrezu pummels only a creature it has Grappled.
 - A Medusa, a Basilisk and a Cockatrice petrify by themselves: the creature is Restrained, saves again at the end of its next turn, and turns to stone if it fails.
 - The save after a Ghast's, Death Dog's or lycanthrope's hit is asked at once and costs nothing, only of the creatures its text names. A Shadow's hit lowers Strength by 1d4 by itself.
+- Sleep puts creatures to sleep: one that fails its second save, at the end of its next turn, falls Unconscious. Damage wakes it, and so does another creature within 5 feet that uses Free on it.
+- Damage ends Hypnotic Pattern, Abjure Foes, Eyebite's sleep, Modify Memory, Calm Emotions' indifference and the charm spells (Charm Person, Charm Monster, Suggestion, Animal Friendship). For the charm spells, any damage counts, not only yours and your allies'.
 - Crawling, climbing or swimming through Difficult Terrain costs 3 feet per foot, not 4.
 - A creature that can't act has no extra Reaction (a Stunned Marilith). A pit that drops several creatures at once can be answered by one Feather Fall.
 - Shield's +5 Armor Class, Ray of Frost's slowed Speed, Ray of Sickness's Poisoned and other effects that last until a next turn now end on it. Before, they never ended.

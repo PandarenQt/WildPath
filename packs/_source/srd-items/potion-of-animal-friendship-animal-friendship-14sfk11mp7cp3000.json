@@ -64,6 +64,11 @@
             "value": 86400,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
           }
         }
       ],
@@ -131,7 +136,9 @@
         "castBy": "Potion of Animal Friendship"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+        ]
       },
       "price": 200,
       "rarity": "uncommon"

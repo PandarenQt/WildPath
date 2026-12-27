@@ -66,6 +66,7 @@
       },
       "conversion": {
         "notes": [
+          "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand",
           "not automated (utility, narrative): using it spends its cost; its description says the rest",
           "activation: 8 hour is not an action-economy cost",
           "effect: \"Speaking with Plants\" marks its creature (narrative)"

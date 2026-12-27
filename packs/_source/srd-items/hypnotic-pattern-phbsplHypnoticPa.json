@@ -73,7 +73,15 @@
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "concentration": true
+          "concentration": true,
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ],
+            "escapeDC": "none",
+            "escapeByOthers": "only",
+            "escapeEndsAll": true
+          }
         },
         {
           "id": "effect-2",
@@ -85,7 +93,12 @@
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "concentration": true
+          "concentration": true,
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
+          }
         },
         {
           "id": "effect-3",
@@ -111,7 +124,12 @@
             "expiry": "turnStart"
           },
           "saveOutcomePolicy": "failure",
-          "concentration": true
+          "concentration": true,
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
+          }
         }
       ],
       "configuration": [

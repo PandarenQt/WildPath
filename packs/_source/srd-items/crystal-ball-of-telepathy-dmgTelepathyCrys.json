@@ -33,7 +33,8 @@
         "notes": [
           "activation: 10 minute is not an action-economy cost",
           "save: a failure marks its creature (narrative)",
-          "\"Create Sensor\" is passive or triggered (narrative): not automated"
+          "\"Create Sensor\" is passive or triggered (narrative): not automated",
+          "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
         ]
       },
       "grants": [

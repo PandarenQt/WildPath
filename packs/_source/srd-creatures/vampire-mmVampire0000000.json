@@ -606,6 +606,11 @@
                 "value": 86400,
                 "units": "seconds",
                 "expiry": "turnStart"
+              },
+              "metadata": {
+                "endsWhen": [
+                  "damaged"
+                ]
               }
             }
           ],
@@ -647,7 +652,9 @@
             "castBy": "Charm"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+            ]
           }
         }
       }
@@ -1318,7 +1325,8 @@
       "conversion": {
         "notes": [
           "Misty Escape: \"Paralyzed\" is passive or triggered (narrative): not automated",
-          "Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest"
+          "Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest",
+          "Charm: effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
         ]
       }
     }

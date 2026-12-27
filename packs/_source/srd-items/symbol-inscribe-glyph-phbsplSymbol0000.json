@@ -453,6 +453,13 @@
                             "value": 600,
                             "units": "seconds",
                             "expiry": "turnStart"
+                          },
+                          "metadata": {
+                            "endsWhen": [
+                              "damaged"
+                            ],
+                            "escapeDC": "none",
+                            "escapeByOthers": "only"
                           }
                         }
                       ]

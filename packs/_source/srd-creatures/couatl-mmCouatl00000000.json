@@ -2644,12 +2644,63 @@
               "type": "condition",
               "conditionId": "incapacitated",
               "saveOutcomePolicy": "failure",
+              "concentration": true,
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "sleep"
+                  }
+                ],
+                "repeatSave": {
+                  "failures": 1,
+                  "failed": [
+                    {
+                      "id": "failed-1",
+                      "type": "condition",
+                      "conditionId": "unconscious",
+                      "metadata": {
+                        "endsWhen": [
+                          {
+                            "when": "statusEnds",
+                            "status": "sleep"
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              "repeatSave": "turnEnd"
+            },
+            {
+              "id": "effect-2",
+              "type": "effect",
+              "name": "Sleep",
+              "slug": "sleep",
+              "img": "icons/magic/control/hypnosis-mesmerism-pendulum.webp",
+              "ruleElements": [],
+              "saveOutcomePolicy": "failure",
               "duration": {
                 "value": 60,
                 "units": "seconds",
                 "expiry": "turnStart"
               },
-              "concentration": true
+              "concentration": true,
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": [
+                      "incapacitated",
+                      "unconscious"
+                    ]
+                  },
+                  "damaged"
+                ],
+                "escapeDC": "none",
+                "escapeByOthers": "only"
+              }
             }
           ],
           "metadata": {
@@ -2689,7 +2740,9 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "save: \"Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed\" is by hand"
+            ]
           }
         }
       }
@@ -2778,7 +2831,8 @@
           "Spellcasting: save: a failure marks its creature (narrative)",
           "Spellcasting: activation: 1 minute is not an action-economy cost",
           "Spellcasting: activation: 10 minute is not an action-economy cost",
-          "Spellcasting: \"Create Sensor\" is passive or triggered (narrative): not automated"
+          "Spellcasting: \"Create Sensor\" is passive or triggered (narrative): not automated",
+          "Spellcasting: save: \"Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed\" is by hand"
         ]
       }
     }

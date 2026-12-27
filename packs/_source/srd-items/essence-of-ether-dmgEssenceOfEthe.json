@@ -61,6 +61,13 @@
             "value": 28800,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ],
+            "escapeDC": "none",
+            "escapeByOthers": "only"
           }
         }
       ],

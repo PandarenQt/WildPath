@@ -101,7 +101,12 @@
             "expiry": "turnStart"
           },
           "saveOutcomePolicy": "failure",
-          "concentration": true
+          "concentration": true,
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
+          }
         }
       ],
       "configuration": [
@@ -236,7 +241,8 @@
       },
       "conversion": {
         "notes": [
-          "effect: \"Indifference\" marks its creature (narrative)"
+          "effect: \"Indifference\" marks its creature (narrative)",
+          "effect: its end if \"witnesses its allies taking damage\" is by hand"
         ]
       }
     }

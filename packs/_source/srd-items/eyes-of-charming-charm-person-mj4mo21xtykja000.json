@@ -82,6 +82,11 @@
             "value": 3600,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              "damaged"
+            ]
           }
         }
       ],
@@ -122,7 +127,9 @@
         "castBy": "Eyes of Charming"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+        ]
       },
       "price": 400,
       "rarity": "uncommon"

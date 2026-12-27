@@ -630,7 +630,12 @@
                 "expiry": "turnStart"
               },
               "saveOutcomePolicy": "failure",
-              "concentration": true
+              "concentration": true,
+              "metadata": {
+                "endsWhen": [
+                  "damaged"
+                ]
+              }
             }
           ],
           "configuration": [
@@ -708,7 +713,8 @@
           },
           "conversion": {
             "notes": [
-              "effect: \"Indifference\" marks its creature (narrative)"
+              "effect: \"Indifference\" marks its creature (narrative)",
+              "effect: its end if \"witnesses its allies taking damage\" is by hand"
             ]
           }
         }
@@ -1947,6 +1953,7 @@
           "Spellcasting: effect: \"Detect Evil and Good\" marks its creature (narrative)",
           "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest",
           "Spellcasting: effect: \"Indifference\" marks its creature (narrative)",
+          "Spellcasting: effect: its end if \"witnesses its allies taking damage\" is by hand",
           "Spellcasting: save: a failure marks its creature (narrative)",
           "Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest"
         ]
