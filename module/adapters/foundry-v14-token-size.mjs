@@ -4,8 +4,9 @@
  * their own size, kept in `flags.wildpath.ownSize`, when those end. One square is Small or Medium, so the Token says which
  * in `flags.wildpath.size` meanwhile, and a Token that already did (what an ooze split into) counts from it.
  */
+import { CREATURE_SIZE_ORDER } from "../helpers/grid-footprints.mjs";
 import { creatureTokens } from "./foundry-v14-creature-tokens.mjs";
-const SIZES = ["tiny", "small", "medium", "large", "huge", "gargantuan"];
+const SIZES = CREATURE_SIZE_ORDER;
 const SQUARES = [0.5, 1, 1, 2, 3, 4];
 /** Its size by name: `size` when it is one, else by its squares. */
 const sizeName = (squares, size) => (SIZES.includes(String(size)) ? String(size)

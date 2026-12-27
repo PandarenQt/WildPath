@@ -320,9 +320,14 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
 
   /* -------------------------------------------- */
 
+  /** What the form's own fields (`wildpath.*`) hold now. */
+  get #formValues() {
+    return foundry.utils.expandObject(new foundry.applications.ux.FormDataExtended(this.form).object).wildpath;
+  }
+
   /** Save a definition made by a Builder button, after folding in what the form holds now. */
   async #editDefinition(change) {
-    const values = foundry.utils.expandObject(new foundry.applications.ux.FormDataExtended(this.form).object).wildpath?.builder;
+    const values = this.#formValues?.builder;
     const result = builderToDefinition(values, this.item.toObject(true).system.definition, this.#builderOptions);
     if ( result.errors.length ) return ui.notifications.warn("WILDPATH.BUILDER.FixFirst", {localize: true});
     const definition = change(result.definition);
@@ -343,7 +348,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         return definition;
       });
     }
-    const values = foundry.utils.expandObject(new foundry.applications.ux.FormDataExtended(this.form).object).wildpath?.rules;
+    const values = this.#formValues?.rules;
     const result = rowsToRules(values, this.item.toObject(true).system.ruleElements, {field: "wildpath.rules",
       abilities: this.#builderOptions.abilities, label: this.item.name});
     if ( result.errors.length ) return ui.notifications.warn("WILDPATH.BUILDER.FixFirst", {localize: true});
@@ -357,7 +362,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
    * unowned Action), fixed dice, and nothing committed.
    */
   static async #onBuilderTest() {
-    const values = foundry.utils.expandObject(new foundry.applications.ux.FormDataExtended(this.form).object).wildpath?.test ?? {};
+    const values = this.#formValues?.test ?? {};
     for ( const key of ["ac", "health", "saveBonus", "d20"] ) {
       if ( Number.isFinite(Number(values[key])) && (values[key] !== null) ) this.#test[key] = Number(values[key]);
     }
@@ -551,7 +556,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
         label: `WILDPATH.ITEMSHEET.SpellTables.${key}`, text: this.#drafts[key]?.text ?? source.spellcasting[key].join(", "),
         error: this.#drafts[key]?.errors[0] ?? null, errorId: `wildpath-${this.item.id}-${key}-error`})),
       abilities: Object.fromEntries([["", "WILDPATH.SHEET.SpellcastingAbility"], ...Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label])]),
-      sizes: Object.fromEntries(["tiny", "small", "medium", "large", "huge", "gargantuan"].map(size => [size, `WILDPATH.SIZES.${size}`])),
+      sizes: Object.fromEntries(CREATURE_SIZE_ORDER.map(size => [size, `WILDPATH.SIZES.${size}`])),
       levels: Object.entries(Object.groupBy(this.item.system.advancement ?? [], entry => Number(entry.level) || 1))
         .sort(([a], [b]) => Number(a) - Number(b))
         .map(([level, entries]) => ({level, entries: entries.map(entry => entry.title ?? entry.type ?? "?")}))
