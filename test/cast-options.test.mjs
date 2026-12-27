@@ -470,7 +470,9 @@ test("Cast options: Heightened and Careful on one spell are both asked for at it
       value: {choices: {[request.payload.id]: value}}}}).state;
     return request.payload.id;
   };
-  assert.equal(answer(state.pendingRequests[0].payload.options.find(option => option.label === "foe").value), "heightened");
+  const offered = state.pendingRequests[0].payload;
+  assert.equal(offered.options.find(option => option.value === offered.defaultValue).label, "foe", "it starts on an enemy, not on the first creature");
+  assert.equal(answer(offered.options.find(option => option.label === "foe").value), "heightened");
   assert.equal(answer([state.pendingRequests[0].payload.options.find(option => option.label === "ally").value]), "careful");
   const rolls = state.pendingRequests.map(request => request.payload.rollRequest);
   assert.equal(rolls.length, 2, "the ally succeeds without rolling");

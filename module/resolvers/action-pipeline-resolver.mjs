@@ -2288,7 +2288,7 @@ function rollModeTargetKey(target) {
 }
 
 /**
- * Heightened Spell (`save.heightened`): one target, its caster's pick when there are several, has Disadvantage on the
+ * Heightened Spell (`save.heightened`): one target, its caster's pick (an enemy first) when there are several, has Disadvantage on the
  * save, one more roll-mode source. Careful Spell (`save.careful`: how many): the creatures its caster picks (its allies
  * ticked) succeed automatically (`automatic-success`) and take no damage on a success (evasion). Sculpt Spells
  * (`save.spared`: how many, a value expression over `castLevel`) is the same without a cost, so it asks only when a
@@ -2309,10 +2309,17 @@ function metamagicSaves(state, input, saveTargets) {
       expectedResponseType: "choice", chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, authority: {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER},
       payload: {id, options, ...payload}, metadata: {title: `WILDPATH.METAMAGIC.${id}`}}), reason: "Its caster chooses for its Metamagic."})};
   };
+  // Who stands with its caster, and who against it (its source's disposition, as its targets' contexts label them).
+  const side = input.source?.disposition ?? state.source?.disposition ?? "friendly";
+  const contexts = normalizeArray(state.results?.targetResolution?.targetContexts);
+  const sideOf = target => target?.disposition ?? contexts.find(context => keyOf(context?.target ?? context) === keyOf(target))?.target?.disposition
+    ?? contexts.find(context => keyOf(context?.target ?? context) === keyOf(target))?.disposition ?? null;
+  const against = {friendly: ["hostile", "enemy"], hostile: ["friendly", "ally"], enemy: ["friendly", "ally"]}[side] ?? [];
   let next = input;
   if ( save.heightened ) {
     const chosen = (saveTargets.length === 1) ? {value: keyOf(saveTargets[0])}
-      : ask("heightened", {type: "select-one", label: "WILDPATH.METAMAGIC.heightened", required: true, defaultValue: options[0].value});
+      : ask("heightened", {type: "select-one", label: "WILDPATH.METAMAGIC.heightened", required: true,
+        defaultValue: keyOf(saveTargets.find(target => against.includes(sideOf(target))) ?? saveTargets[0])});
     if ( chosen.wait ) return chosen;
     const key = String(chosen.value ?? "");
     if ( key ) {
@@ -2323,12 +2330,6 @@ function metamagicSaves(state, input, saveTargets) {
     }
   }
   if ( save.careful || save.spared ) {
-    // Its allies ticked: those standing with its caster (its source's disposition, as its targets' contexts label them).
-    const side = input.source?.disposition ?? state.source?.disposition ?? "friendly";
-    const contexts = normalizeArray(state.results?.targetResolution?.targetContexts);
-    const sideOf = target => target?.disposition ?? contexts.find(context => keyOf(context?.target ?? context) === keyOf(target))?.target?.disposition
-      ?? contexts.find(context => keyOf(context?.target ?? context) === keyOf(target))?.disposition ?? null;
-    const against = {friendly: ["hostile", "enemy"], hostile: ["friendly", "ally"], enemy: ["friendly", "ally"]}[side] ?? [];
     const own = target => Boolean(target?.actorId) && (target.actorId === (input.source?.actorId ?? state.source?.actorId));
     const spareable = save.spared ? saveTargets.filter(target => !own(target) && !against.includes(sideOf(target))) : [];
     const castLevel = castLevelOf(state) ?? 0;
