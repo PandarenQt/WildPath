@@ -22,6 +22,8 @@ effect's `system.ruleElements` the same way (`module/applications/effect-sheet.m
   costs, targets, range, area, attack, save, damage, healing, effects, choices, transform and summon
   (`module/helpers/action-definition-summary.mts`).
 - **New Actions.** A new Action made from the actor sheet starts from a valid definition costing one Action.
+- **An effect's own status.** The effect sheet adds the effect's unlisted statuses (Rage's `raging`) to Foundry's options,
+  under the effect's name, so saving the window keeps them.
 
 **Evidence (live, GM browser, 14.369).**
 - Adding single targeting and 1d6 fire damage saved, and the summary updated to match.

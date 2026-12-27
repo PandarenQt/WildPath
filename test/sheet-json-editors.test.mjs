@@ -74,7 +74,7 @@ test("the item sheet stores a valid advancement list, keeps an invalid one as a 
   globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: []}};
   globalThis.game = {user: {isGM: true}, i18n: {format: key => key, localize: key => key}};
   globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
-    _processFormData(event, form, data) { return data; }
+    _processFormData(event, form, {object}) { return object; }
     async _processSubmitData() {}
     async _prepareContext() { return {}; }
   }}, ux: {TextEditor: {implementation: {enrichHTML: async text => text}}}}, utils: {setProperty: (object, path, value) => { object[path] = value; }}};
@@ -84,7 +84,7 @@ test("the item sheet stores a valid advancement list, keeps an invalid one as a 
   sheet.item = {type: "class", name: "Blood Mage", system: {modifiers: [], advancement: stored}, toObject: () => ({system: {ruleElements: [], advancement: stored}})};
   let renders = 0;
   sheet.render = async () => { renders++; };
-  const post = advancementJson => sheet._processFormData(null, null, {wildpath: {advancementJson}});
+  const post = advancementJson => sheet._processFormData(null, null, {object: {wildpath: {advancementJson}}});
   assert.deepEqual(post(JSON.stringify(stored, null, 2)), {});
   assert.deepEqual(post("[{"), {});
   await sheet._processSubmitData();
@@ -181,7 +181,7 @@ test("a class's spell tables are typed as numbers by level: they give its limit 
   globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: []}};
   globalThis.game = {user: {isGM: true}, i18n: {format: key => key, localize: key => key}};
   globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
-    _processFormData(event, form, data) { return data; }
+    _processFormData(event, form, {object}) { return object; }
     async _processSubmitData() {}
     async _prepareContext() { return {}; }
   }}, ux: {TextEditor: {implementation: {enrichHTML: async text => text}}}},
@@ -195,7 +195,7 @@ test("a class's spell tables are typed as numbers by level: they give its limit 
     return Object.assign(new WildPathItemSheet(), {render: async () => {}, item: {type, id: "x", name: "Shaman", system, toObject: () => ({system})}});
   };
   const sheet = made("class");
-  const post = tables => sheet._processFormData(null, null, {wildpath: {tables}});
+  const post = tables => sheet._processFormData(null, null, {object: {wildpath: {tables}}});
   assert.deepEqual(post({prepared: "", cantrips: "", spellbook: ""}), {}, "nothing typed, nothing changed");
   const typed = post({prepared: "4, 5,6", cantrips: "2, 3", spellbook: ""});
   assert.deepEqual(typed, {"system.spellcasting.prepared": [4, 5, 6], "system.spellcasting.cantrips": [2, 3]});

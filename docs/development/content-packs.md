@@ -635,7 +635,7 @@ species, 4 backgrounds) and each book package's own `classes` pack.
   - `grant`: the features it gives, as the converted Items' uuids (a magic item's gear, which brings its Actions);
   - `choice`: a choice of `count` features from `items`;
   - `trait`: skills, saves, armor, weapons, tools and Weapon Mastery to grant or choose (`skills:athletics`,
-    `saves:might`, `armor:heavy`, `weapons:martial`, `masteries:martial:*`), some only for the original class
+    `saves:might`, `armor:heavy`, `weapons:martial`, `masteries:martial:*`, `masteries:melee:*`), some only for the original class
     (`classRestriction: "primary"`) or when multiclassing (`"secondary"`);
   - `improvement`: ability increases (`points`, `cap`, the `abilities` allowed, `fixed` ones, `max` when above 20), or a feat
     for a class's with points;

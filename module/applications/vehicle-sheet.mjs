@@ -1,6 +1,7 @@
 import {ABOARD_ROLES} from "../data/actor/vehicle.mjs";
 import {isObject} from "../helpers/crafting.mjs";
 import {receiveItem} from "./hand-over.mjs";
+import {keepEdited, KeepsTyping, restoreBlankNumbers} from "./sheet-form.mjs";
 
 const {HandlebarsApplicationMixin} = foundry.applications.api;
 const {ActorSheetV2} = foundry.applications.sheets;
@@ -13,7 +14,7 @@ const LISTS = ["damage", "conditions"];
  * dropped on it comes aboard as crew, an Item is loaded. Its Actions are used by a creature aboard (the authority picks one the user owns whose role
  * the Action requires), at that creature's cost.
  */
-export default class WildPathVehicleSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
+export default class WildPathVehicleSheet extends KeepsTyping(HandlebarsApplicationMixin(ActorSheetV2)) {
 
   /** @override */
   static DEFAULT_OPTIONS = {
@@ -73,8 +74,10 @@ export default class WildPathVehicleSheet extends HandlebarsApplicationMixin(Act
     }
   }
 
-  /** @override Immunities are typed as comma-separated lists. */
+  /** @override Only the edited field is saved. Immunities are typed as comma-separated lists. */
   _processFormData(event, form, formData) {
+    keepEdited(event, form, formData.object);
+    restoreBlankNumbers(form, formData.object);
     const data = super._processFormData(event, form, formData);
     for ( const key of LISTS ) {
       const value = data.system?.immunities?.[key];

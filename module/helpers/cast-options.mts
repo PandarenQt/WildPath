@@ -18,9 +18,12 @@
  * An `always: true` option is no choice either: its `set-save` effects are on every spell it applies to, for the save
  * to ask about (Sculpt Spells' `spared`,
  * action-pipeline-resolver.mjs).
+ * Two more change the other options, not the spell: `{again: "<choice id>", label?}` asks that choice a second time, the
+ * option picked in the first refused (Sorcery Incarnate), and `{free: "<tag>"}` offers each option whose chosen tags
+ * include `<tag>` at no cost too, once per combat turn (Arcane Apotheosis: recordFreeOption).
  */
 
-import {combatTurnKey} from "./combat.mjs";
+import {combatTurnKey, fightOf, runningTurnOf} from "./combat.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {damageTypeKey} from "./damage-type-label.mjs";
 import {effectSpellDice, itemCounts} from "./effect-sources.mjs";
@@ -30,10 +33,12 @@ import {isFollowUp, isUnprepared, RITUAL_CAST, spellBaseLevel} from "./spellcast
 import {evaluateValueExpression} from "./value-expressions.mjs";
 
 type Data = Record<string, any>;
-type Option = {id: string; value: string; label: string; labelData: Data; effects: Data[]};
+type Option = {id: string; value: string; label: string; labelData: Data; effects: Data[]; metadata?: Data};
 
 /** A use carrying this tag bars its creature's spells of level 1+ for the rest of the combat turn (recordQuickened). */
 export const NO_LEVELED_SPELL_AFTER = "no-leveled-spell-after";
+/** The tag, with a `free` option's own tag after it, of a use that took a cast option at no cost (recordFreeOption). */
+export const FREE_OPTION = "free-option:";
 const SIX_TYPES = Object.freeze(["acid", "cold", "fire", "lightning", "poison", "thunder"]);
 const PRESENCE_COUNT = Object.freeze({type: "max", terms: [{type: "constant", value: 1}, {type: "ability-modifier", ability: "presence"}]});
 const METAMAGIC = Object.freeze({id: "metamagic", label: "WILDPATH.METAMAGIC.Choice", none: "WILDPATH.METAMAGIC.None"});
@@ -85,15 +90,17 @@ export function castOptionOf(item: Data | null | undefined, actor?: Data | null)
 /**
  * What a cast option's `when` sees: actionFacts' `tags` and `castLevel` (its bound level, else its own: options are
  * offered before its slot is picked); `lastsSeconds`, its longest effect or concentration; `inCombat`;
- * `slotSpellThisTurn`, a spell slot spent by its creature this combat turn; and `grantedBy` (grantFacts).
+ * `slotSpellThisTurn`, a spell slot spent by its creature this combat turn; `ownTurn`, as requiresContext's; `conditions`,
+ * its statuses (`hasCondition`: an effect's own too); and `grantedBy` (grantFacts).
  * withCastOptions adds its creature (`actor`).
  */
 export function castFacts(raw: Data, actor: Data | null | undefined, item?: Data | null): Data {
   const turn = combatTurnKey(actor);
+  const fight = fightOf(actor);
   const lasting = [...(raw.effects ?? []).map((effect: Data) => effect?.duration), raw.concentration?.duration].map(durationSeconds);
   return {...(actionFacts as (definition: Data) => Data)(raw),
     lastsSeconds: Math.max(0, ...lasting), inCombat: turn !== null, slotSpellThisTurn: (turn !== null) && (actor?.flags?.wildpath?.slotSpellTurn === turn),
-    grantedBy: grantFacts(item, actor)};
+    ownTurn: !fight || runningTurnOf(actor, fight), conditions: [...(actor?.statuses ?? [])], grantedBy: grantFacts(item, actor)};
 }
 
 /**
@@ -131,15 +138,24 @@ export function withCastOptions(raw: Data | null, actor: Data | null | undefined
   if ( !raw || (!spell && ![...(actor?.items ?? [])].some(entry => entry?.flags?.wildpath?.castOption?.anyAction)) ) return raw;
   const pools = new Map<string, number>((actor?.system?.pools ?? []).map((pool: Data) => [pool.id, Number(pool.value) || 0]));
   const facts = castFacts(raw, actor, item);
+  const turn = combatTurnKey(actor);
+  const active = ({option}: {option: Data}) => evaluatePredicate(option.when ?? null, {...facts, actor}).ok;
   // Each with its Item's id, the value of one that names none. shortcut: a slot option with effects and no cost is not
   // offered, as its free branch could carry no effects of its own; upgrade when a free slot branch can.
-  const offered = [...(spell ? [{option: RITUAL_CAST as Data, id: "ritual"}] : []), ...[...(actor?.items ?? [])]
+  const known = [...(spell ? [{option: RITUAL_CAST as Data, id: "ritual"}] : []), ...[...(actor?.items ?? [])]
     .map(item => ({option: castOptionOf(item, actor) as Data, id: String(item?.id ?? item?._id ?? "cast-option")})).filter(entry => entry.option)]
     .filter(({option}) => spell || (option.anyAction && !option.slot))
     .filter(({option}) => !option.slot || option.cost || !option.effects?.length)
-    .filter(({option}) => !option.cost || ((costAmount(option, facts) ?? Infinity) <= (pools.get(option.cost.capability) ?? 0)))
     // Its creature too, so `hasFeature` can name an Item it holds (a focus option's tool).
-    .filter(({option}) => evaluatePredicate(option.when ?? null, {...facts, actor}).ok)
+    .filter(active);
+  const affordable = (option: Data) => !option.cost || ((costAmount(option, facts) ?? Infinity) <= (pools.get(option.cost.capability) ?? 0));
+  // What each costly option's tags let it cost nothing by, while not used this turn.
+  const freed = known.map(({option}) => (option.free ? `${FREE_OPTION}${option.free}` : ""))
+    .filter(tag => tag && ((turn === null) || (actor?.flags?.wildpath?.onceUsed?.[tag] !== turn)));
+  const freeBy = (option: Data) => ((option.cost && !option.slot) ? freed.find(tag => (option.effects ?? []).some((effect: Data) =>
+    (effect?.type === "add-tags") && (effect.tags ?? []).includes(tag.slice(FREE_OPTION.length)))) : undefined);
+  const again = known.filter(({option}) => option.again).map(({option}) => option);
+  const offered = known.filter(({option}) => !option.again && !option.free && (affordable(option) || freeBy(option)))
     .sort((a, b) => (Number(a.option.order) || 0) - (Number(b.option.order) || 0));
   // Named by its option's `label` (a Ritual), but not when a plain free cast is offered too, as that one is the better.
   const free = offered.filter(({option}) => option.slot && !option.cost).map(({option}) => option);
@@ -158,15 +174,21 @@ export function withCastOptions(raw: Data | null, actor: Data | null | undefined
       triggers: triggers.map((trigger: Data) => (trigger.action?.save ? {...trigger, action: saving(trigger.action)} : trigger))}}};
   }
   const groups = new Map<string, {choice: Data; options: Option[]}>();
-  const known = new Set<string>();
+  const seen = new Set<string>();
   for ( const {option, id} of offered.filter(entry => !entry.option.slot && !entry.option.always && !entry.option.unprepared) ) {
     // An option two Items give (the same value, else the same data) is offered once.
     const key = String(option.value ?? JSON.stringify(option));
-    if ( known.has(key) ) continue;
-    known.add(key);
+    if ( seen.has(key) ) continue;
+    seen.add(key);
     const choice = (typeof option.choice === "string") ? {id: option.choice} : (option.choice ?? {id: "cast-option"});
     if ( (definition.configuration ?? []).some((entry: Data) => entry?.id === choice.id) ) continue;
-    const options = castOptionChoices(option, raw, actor, String(option.value ?? id), option.cost ? costAmount(option, facts) : null, pools);
+    const value = String(option.value ?? id);
+    const free = freeBy(option);
+    // `once`: two choices may not pick options sharing one (validateChoiceConflicts), the same option or the turn's free one.
+    const options = [...(affordable(option) ? castOptionChoices(option, raw, actor, value, option.cost ? costAmount(option, facts) : null, pools)
+      .map(entry => ({...entry, metadata: {once: [value]}})) : []),
+    ...(free ? castOptionChoices({...option, cost: null, freeOf: true, effects: [...(option.effects ?? []), {type: "add-tags", tags: [free]}]},
+      raw, actor, `${value}:free`, null, pools).map(entry => ({...entry, metadata: {once: [value, free]}})) : [])];
     if ( !options.length ) continue;
     const group = groups.get(choice.id) ?? {choice, options: [] as Option[]};
     group.options.push(...options);
@@ -174,9 +196,14 @@ export function withCastOptions(raw: Data | null, actor: Data | null | undefined
   }
   const held = heldDiceChoices(raw, actor);
   if ( !groups.size && !held.length ) return definition;
-  return {...definition, configuration: [...(definition.configuration ?? []), ...[...groups.values()].map(({choice, options}) => ({id: choice.id,
-    type: "select-one", label: choice.label ?? "WILDPATH.CASTOPTION.Choice", required: true, defaultValue: "none",
-    options: [{id: "none", label: choice.none ?? "WILDPATH.CASTOPTION.None", value: "none"}, ...options]})), ...held]};
+  const asked = [...groups.values()].flatMap(({choice, options}) => {
+    // Once more only with another option to pick.
+    const second = (new Set(options.map(option => option.metadata!.once[0])).size > 1) ? again.find(option => option.again === choice.id) : null;
+    return [choice, ...(second ? [{...choice, id: `${choice.id}:again`, label: second.label ?? "WILDPATH.CASTOPTION.Again"}] : [])].map(entry => ({id: entry.id,
+      type: "select-one", label: entry.label ?? "WILDPATH.CASTOPTION.Choice", required: true, defaultValue: "none",
+      options: [{id: "none", label: entry.none ?? "WILDPATH.CASTOPTION.None", value: "none"}, ...options]}));
+  });
+  return {...definition, configuration: [...(definition.configuration ?? []), ...asked, ...held]};
 }
 
 /**
@@ -296,13 +323,14 @@ function castOptionChoices(option: Data, raw: Data, actor: Data | null | undefin
   if ( !effects ) return [];
   const count = effects.find(effect => Number.isFinite(effect.count))?.count;
   // A lang key with its data; `<key>One` when its count (else its cost) is 1, a default key by its cost only
-  // (WILDPATH.CASTOPTION.CostOne). A data value that is a key is localized too.
-  const one = ((option.label ? (count ?? cost) : cost) === 1) ? "One" : "";
+  // (WILDPATH.CASTOPTION.CostOne), and `<key>Free` for one offered at no cost (`freeOf`: WILDPATH.CASTOPTION.CostFree). A data
+  // value that is a key is localized too.
+  const one = option.freeOf ? "Free" : ((option.label ? (count ?? cost) : cost) === 1) ? "One" : "";
   const labelled = (key: string, data: Data = {}) => ({label: `${key}${one}`,
     labelData: {name: option.name ?? "", ...((cost === null) ? {} : {cost}), ...((count === undefined) ? {} : {count}), ...data}});
   const paid = (list: Data[]) => [...(option.cost ? [{type: "add-cost", cost: {allOf: [{capability: option.cost.capability, amount: cost}]}}] : []), ...list];
   const listed = effects.findIndex(effect => (effect.type === "replace-damage-type") && Array.isArray(effect.damageTypes) && !effect.damageType);
-  if ( listed < 0 ) return [{id: value, value, ...labelled(option.label ?? ((cost === null) ? "WILDPATH.CASTOPTION.Free" : "WILDPATH.CASTOPTION.Cost")),
+  if ( listed < 0 ) return [{id: value, value, ...labelled(option.label ?? (((cost === null) && !option.freeOf) ? "WILDPATH.CASTOPTION.Free" : "WILDPATH.CASTOPTION.Cost")),
     effects: paid(effects)}];
   const types: string[] = effects[listed]!.damageTypes;
   const components = (raw.damage ?? []).filter((component: Data) => types.includes(component?.damageType));

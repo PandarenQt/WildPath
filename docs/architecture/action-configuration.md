@@ -487,6 +487,8 @@ its pool so: options valued at the spell's level and up, each above the first ad
   slot option's pool branch (classes-and-spellcasting.md "Cast options").
 - **`{type: "add-tags", tags}` (2026-12-05)** puts `tags` on the use, which action.completed Triggers and turn records
   read (a Metamagic option's `metamagic`, `metamagic:<option>`; Quickened's `no-leveled-spell-after`).
+- **An option's `metadata.once` (2026-12-27)** is a list of keys. Two choices whose picked options share a key are refused
+  (`CONFLICTING_SELECTIONS`): a cast option asked for twice, or two options at no cost.
 - **`{type: "set-check", check}` (2026-11-21)** sets the Action's check to the one its choice decides: Escape and Free
   holding it by a Grappled and a Restrained set the chosen hold's skill, DC and `escapes`, beside `keep-effect` keeping
   its removal row. Any Action whose check depends on a choice can use it.

@@ -268,6 +268,16 @@ leaves the rules to the documents:
   cards now show their full names, two to a row.
 - **Editing:** abilities, current values, and each resource's and pool's base (which sets its maximum).
   Pool fields are folded into the whole stored array, because V14 drops ArrayField element paths.
+  Only the edited box is saved (`keepEdited`, `applications/sheet-form.mjs`; the vehicle sheet too): the others show
+  prepared values, such as a form's AC, and must never be stored as the creature's own. The item sheet still saves its
+  whole form, which its builder and rule rows need. On all three a cleared number box gets its stored number back
+  (`restoreBlankNumbers`), except where blank means something: AC, XP and a shared Bastion's squares.
+- **A redraw while typing** (`KeepsTyping`, `applications/sheet-form.mjs`, all three sheets): any update replaces every
+  box. A focused box takes its typed value and caret along, and announces it when it is left, since a browser announces only what
+  was typed since the focus. An open rich text editor with changes is stored on the document at once, because Foundry
+  ignores a form's change while it renders. If the stored text is no longer the one the editor started from, someone else
+  saved meanwhile: theirs stays, and the writer's own is shown in a window to copy from. Known limit: the editor itself
+  closes.
 - **Conditions:** a click toggles one; on a stacking condition (Exhaustion, Envenomed) a click adds a
   level, a right-click removes one, and the level shows on the icon.
 - **Death saves:** pips appear while the creature is at 0 health or has any marked. The "At 0 health"

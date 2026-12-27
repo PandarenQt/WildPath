@@ -2,7 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {LEGACY_METAMAGIC, NO_LEVELED_SPELL_AFTER, barredUnprepared, castsUnprepared, freeSlotBranch, withCastOptions} from "../module/helpers/cast-options.mjs";
-import {recordQuickened} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {recordFreeOption, recordQuickened} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {requiresContext} from "../module/helpers/combat.mjs";
 import {discoverActionConfigurationChoices, resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
@@ -418,4 +419,104 @@ test("the converter: a magic item's paid option is a feature it grants with its 
   const notes = book.find(item => item.type === "gear").flags.wildpath.conversion.notes;
   assert.ok(notes.includes("cast option: only a spell written in it is by hand"), JSON.stringify(notes));
   assert.equal(book.find(item => item.type === "feature").flags.wildpath.castOption.slot, true);
+});
+
+// Gap batch A6: a second Metamagic option while a feature's effect lasts, and one at no cost once a turn.
+const sorcererOf = ({known=["heightened-spell", "careful-spell", "transmuted-spell"], points=5, statuses=["innate"], extra=[], flags={}}={}) => {
+  const feature = (id, castOption) => ({id, type: "feature", name: id, system: {active: true}, flags: {wildpath: {castOption}}});
+  const actor = caster([...known.map(pack), feature("incarnate", {again: "metamagic", label: "WILDPATH.METAMAGIC.Second", when: {hasCondition: "innate"}}), ...extra],
+    [{id: "font-of-magic", value: points, max: 20}]);
+  return {...actor, statuses: new Set(statuses), flags: {wildpath: flags}};
+};
+const apotheosis = {id: "apotheosis", type: "feature", name: "Apotheosis", system: {active: true}, flags: {wildpath: {castOption: {free: "metamagic",
+  when: {all: [{hasCondition: "innate"}, {equals: {path: "ownTurn", value: true}}]}}}}};
+const castAs = (actor, choices, name="fireball") => resolveActionConfiguration({definition: withCastOptions(spell(name), actor), actorSystem: actor.system,
+  choices: {"spell-slot": {resourceId: "spell-slot.3"}, ...choices}});
+const points = resolved => resolved.configuration.selectedPaymentPlan.resources.filter(entry => entry.resourceId === "font-of-magic")
+  .reduce((total, entry) => total + entry.amount, 0);
+
+test("Cast options: a second Metamagic option only while the effect lasts, never the first again, both paid", () => {
+  const actor = sorcererOf();
+  const second = choice(withCastOptions(spell("fireball"), actor), "metamagic:again");
+  assert.equal(second.label, "WILDPATH.METAMAGIC.Second");
+  assert.deepEqual(second.options, choice(withCastOptions(spell("fireball"), actor), "metamagic").options, "the same options");
+  assert.equal(choice(withCastOptions(spell("fireball"), sorcererOf({statuses: []})), "metamagic:again"), undefined, "the effect is over");
+  assert.equal(choice(withCastOptions(spell("fireball"), sorcererOf({known: ["careful-spell"]})), "metamagic:again"), undefined, "no other option to pick");
+  const both = castAs(actor, {metamagic: "heightened", "metamagic:again": "careful"});
+  assert.equal(both.ok, true, JSON.stringify(both.errors));
+  const {save, tags} = both.configuration.effectiveDefinition;
+  assert.deepEqual([save.heightened, Boolean(save.careful), points(both)], [true, true, 3]);
+  assert.ok(tags.includes("metamagic:heightened") && tags.includes("metamagic:careful"));
+  assert.equal(castAs(actor, {metamagic: "none", "metamagic:again": "none"}).ok, true, "None twice is no conflict");
+  for ( const [first, again] of [["careful", "careful"], ["transmuted-cold", "transmuted-acid"]] ) {
+    assert.equal(castAs(actor, {metamagic: first, "metamagic:again": again}).code, "CONFLICTING_SELECTIONS", `${first} and ${again}`);
+  }
+  const poor = sorcererOf({points: 2});
+  assert.equal(castAs(poor, {metamagic: "heightened", "metamagic:again": "none"}).ok, true);
+  assert.equal(castAs(poor, {metamagic: "heightened", "metamagic:again": "careful"}).code, "RESOURCE_UNAVAILABLE", "3 points, with 2 left");
+});
+
+test("Cast options: Heightened and Careful on one spell are both asked for at its save", async () => {
+  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+  const target = (id, disposition) => ({id, actorId: `actor-${id}`, tokenId: id, name: id, disposition});
+  const definition = {schemaVersion: 1, id: "action:burst", label: "Burst", costs: {allOf: []}, targeting: {type: "multiple", required: true, count: 3},
+    save: {ability: "agility", dc: {value: 13}, heightened: true, careful: 1}};
+  let state = planStagedActionResolution({id: "resolution:both", actorSystem: {resources: {}, pools: []}, source: {actorId: "sorc", disposition: "friendly"},
+    targets: [target("ally", "friendly"), target("foe", "hostile"), target("other", "hostile")],
+    action: {id: definition.id, type: "action", name: "Burst", system: {definition}}}).state;
+  const answer = value => {
+    const request = state.pendingRequests[0];
+    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: {choices: {[request.payload.id]: value}}}}).state;
+    return request.payload.id;
+  };
+  assert.equal(answer(state.pendingRequests[0].payload.options.find(option => option.label === "foe").value), "heightened");
+  assert.equal(answer([state.pendingRequests[0].payload.options.find(option => option.label === "ally").value]), "careful");
+  const rolls = state.pendingRequests.map(request => request.payload.rollRequest);
+  assert.equal(rolls.length, 2, "the ally succeeds without rolling");
+  assert.deepEqual(rolls.map(roll => roll.rollMode), ["disadvantage", "normal"], "only the foe has Disadvantage");
+});
+
+test("Cast options: one option at no cost, once on each of its own turns, then paid", async () => {
+  const actor = {...sorcererOf({points: 0, extra: [apotheosis], known: ["heightened-spell", "careful-spell", "empowered-spell"]}), uuid: "Actor.caster"};
+  actor.setFlag = async (scope, key, value) => { actor.flags[scope][key] = {...actor.flags[scope][key], ...value}; };
+  const ids = (id="metamagic") => choice(withCastOptions(spell("fireball"), actor), id)?.options.map(option => option.id);
+  const fight = (round, uuid) => ({combat: {started: true, id: "c", round, turn: 0, combatant: {actor: {uuid}}, combatants: [{actor: {uuid}}]}});
+  const previous = globalThis.game;
+  try {
+    globalThis.game = fight(1, "Actor.caster");
+    assert.deepEqual([ids(), ids("empowered")], [["none", "heightened:free", "careful:free"], ["none", "empowered:free"]], "with no points left");
+    const labels = choice(withCastOptions(spell("fireball"), actor), "metamagic").options.map(option => option.label);
+    assert.equal(labels[1], "WILDPATH.METAMAGIC.CostFree");
+    const cast = castAs(actor, {metamagic: "heightened:free", "metamagic:again": "none", empowered: "none"});
+    assert.equal(cast.ok, true, JSON.stringify(cast.errors));
+    assert.deepEqual([points(cast), cast.configuration.effectiveDefinition.save.heightened], [0, true]);
+    assert.equal(castAs(actor, {metamagic: "heightened:free", "metamagic:again": "careful:free", empowered: "none"}).code, "CONFLICTING_SELECTIONS", "one, not two");
+    assert.equal(castAs(actor, {metamagic: "none", "metamagic:again": "careful:free", empowered: "empowered:free"}).code, "CONFLICTING_SELECTIONS");
+    actor.system.pools[0].value = 5;
+    assert.deepEqual(ids(), ["none", "heightened", "heightened:free", "careful", "careful:free"], "it may keep the free one for later");
+    assert.equal(points(castAs(actor, {metamagic: "heightened:free", "metamagic:again": "careful", empowered: "none"})), 1, "one free, the other paid");
+    await recordFreeOption({options: {actor}, state: {configuration: {effectiveDefinition: {tags: ["metamagic"]}}}});
+    assert.equal(ids().includes("careful:free"), true, "a paid option uses nothing up");
+    await recordFreeOption({options: {actor}, state: cast});
+    assert.deepEqual(ids(), ["none", "heightened", "careful"], "used this turn");
+    globalThis.game = fight(2, "Actor.caster");
+    assert.equal(ids().includes("heightened:free"), true, "its next turn");
+    globalThis.game = fight(2, "Actor.other");
+    assert.deepEqual(ids(), ["none", "heightened", "careful"], "another creature's turn");
+    globalThis.game = fight(2, "Actor.caster");
+    actor.statuses = new Set();
+    assert.deepEqual([ids(), ids("metamagic:again")], [["none", "heightened", "careful"], undefined], "without the effect");
+  } finally { globalThis.game = previous; }
+});
+
+test("Cast options: every free label, and the refusal of two choices that clash, are in lang/en.json", () => {
+  const {METAMAGIC, CASTOPTION} = JSON.parse(fs.readFileSync("lang/en.json", "utf8")).WILDPATH;
+  const labels = [...Object.values(LEGACY_METAMAGIC).flatMap(option => [option.label, option.labelFrom]).filter(Boolean).map(key => METAMAGIC[`${key.split(".").pop()}Free`]),
+    CASTOPTION.CostFree, CASTOPTION.Again, METAMAGIC.Second];
+  assert.ok(labels.every(Boolean), JSON.stringify(labels));
+  const game = {i18n: {localize: key => key}};
+  const actor = sorcererOf();
+  const {code, errors} = castAs(actor, {metamagic: "careful", "metamagic:again": "careful"});
+  assert.equal(refusalMessage({code, reason: errors[0].reason}, game), "WILDPATH.REFUSAL.ChoicesConflict");
 });
