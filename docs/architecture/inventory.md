@@ -277,7 +277,9 @@ An object that is an Action (a potion, most magic weapons) has the same two opti
 hides another: itself, or the one that granted it. Its GM's box shows on any object (`isObject`), and a change of it is
 written to the object's other Items (`otherForms`: a dagger's thrown attack, a staff's spells). The GM's client writes the
 cards from the real Item, so `actionDefinitionFromItem` gives a hidden Item's definition its unidentified name, as label
-and wherever a part of it is named after the Item (`withHiddenName`); definition and status ids stay. A player's client
+and wherever a part of it is named after the Item (`withHiddenName`); definition and status ids stay. An Action a Trigger
+carries goes through `carriedAction` for the same, its label keeping its bracketed part so two options stay apart
+("Old Sword (Cut Off a Head)"). Of two alike objects, `otherForms` pairs rows by their order on the creature. A player's client
 also shows its pools under that name (`WildPathActor#hiddenPoolNames`; the stored label stays), and its sheet of the Item
 has only the Description tab. Its image, its numbers in tooltips, and an effect that landed before it was hidden still show.
 

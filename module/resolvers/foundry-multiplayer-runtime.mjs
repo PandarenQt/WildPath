@@ -341,16 +341,21 @@ export function registerFoundryV14MultiplayerResolution({
   // A Player who disconnects mid-resolution cannot answer; the client running it routes their requests again (GM fallback).
   // Once they are back and their client listens (its CLIENT_READY, `onClientReady`), the GM's prompt for such a request
   // can pass it back to them.
+  const leads = () => game.users?.activeGM?.id === game.user?.id;
+  let led = leads();
   globalThis.Hooks?.on?.("userConnected", (user, connected) => {
+    const tookOver = !led && leads();
+    led = leads();
     // A GM who is the active one from now on: what this client still runs could no longer commit.
     if ( connected ) return void coordinator.yieldAuthority();
     setPassBackAvailable(user.id, false);
     void coordinator.releaseRequestsOf(user.id);
-    if ( user.isGM ) tellCutTurns();
+    // Only as it takes over: a turn's work of the GM who stays the active one still runs.
+    if ( tookOver ) tellCutTurns();
   });
   // A turn start or end that the last active GM's page was in the middle of went with it.
   const tellCutTurns = () => {
-    if ( game.users?.activeGM?.id !== game.user?.id ) return;
+    if ( !leads() ) return;
     for ( const combat of game.combats?.contents ?? [] ) void combat.tellCutTurns?.()?.catch(error => logger?.warn?.("Wild Path | A cut-off turn could not be told", error));
   };
   tellCutTurns();
@@ -1983,7 +1988,7 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
   const enchantment = options?.dispelObject ? await fromUuid?.(String(options.dispelObject.effectUuid)) : null;
   const objectLevel = Number(enchantment?.flags?.wildpath?.enchantment?.spellLevel);
   if ( enchantment && Number.isFinite(objectLevel) ) {
-    const entry = {effect: {name: `${enchantment.name ?? ""} (${enchantment.parent?.name ?? ""})`}, level: objectLevel};
+    const entry = {effect: {name: `${enchantment.name ?? ""} (${shownName(enchantment.parent)})`}, level: objectLevel};
     if ( await dispels(entry) ) {
       await enchantment.delete();
       ended[enchantment.uuid] = [enchantment.id];

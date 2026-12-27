@@ -415,6 +415,13 @@ test("an Action that ends effects (Dispel Magic, Remove Curse) ends them on its 
   assert.equal(enchantments.size, 1, "level 4 stays on a 13");
   await object("high", 14);
   assert.equal(enchantments.size, 0, "and ends on a 14");
+  const said = [];
+  globalThis.ChatMessage = {create: async ({content}) => { said.push(content); }};
+  enchant("hidden", 2);
+  enchantments.get("Actor.a.Item.sword.ActiveEffect.hidden").parent = {type: "action", name: "Dagger of Venom",
+    _source: {system: {identified: false, unidentified: {name: "Plain Dagger"}}}};
+  await object("hidden", 1);
+  assert.match(said.join(), /Magic Weapon \(Plain Dagger\)/u, "an unidentified object's real name is not told");
   delete globalThis.ChatMessage;
 });
 

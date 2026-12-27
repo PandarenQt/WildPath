@@ -340,6 +340,10 @@ export function summonedOwners(actor) {
     name: source?.name ?? "", system: {ruleElements}}));
 }
 
+/** The Item a rule owner is or, for an effect on an Item, is on; null for an effect on a creature. */
+export const itemOfOwner = owner => (owner?.documentName !== "ActiveEffect") ? owner
+  : ((owner.parent?.documentName === "Item") ? owner.parent : null);
+
 /**
  * `definition` as `owner` (the Item it is on, or an effect on an Item) runs it, with the gear it comes from (an Action's
  * `grantedBy`, else the Item itself) named in every effect row or summon ending with it (`endsWhen`: `itemGone`, `itemLost`), however deep, as
@@ -347,7 +351,7 @@ export function summonedOwners(actor) {
  */
 export function withCarrier(definition, owner) {
   if ( !definition || !/"item(?:Gone|Lost)"/.test(JSON.stringify(definition)) ) return definition;
-  const item = (owner?.documentName === "ActiveEffect") ? ((owner.parent?.documentName === "Item") ? owner.parent : null) : owner;
+  const item = itemOfOwner(owner);
   const gear = item?.actor?.items?.get?.(item.flags?.wildpath?.grantedBy) ?? item;
   if ( !gear?.uuid ) return definition;
   const named = value => {
@@ -377,16 +381,20 @@ export const shownName = item => unidentifiedName(item) ?? item?.name ?? "";
 /**
  * `definition` as players may read of it while `item`, whose it is, is unidentified: its label, and its Item's real name
  * wherever a part of it (an effect, a choice, a Trigger's Action) is named after it. Itself when it is not hidden.
+ * `option`: its label keeps what stands in brackets, which tells two Actions of one Item apart ("Cut Off a Head").
  */
-export function withHiddenName(definition, item) {
+export function withHiddenName(definition, item, {option=false}={}) {
   const shown = unidentifiedName(item);
   if ( !definition || (shown === null) ) return definition;
   // "Dagger of Venom (attack) (Thrown)" and "Staff of Fire: Fireball" are named after the object before it.
   const real = String(item._source?.name ?? item.name ?? "").replace(/\s*[(:].*$/u, "");
   const copy = JSON.parse(JSON.stringify(definition, (key, value) => (real && ["name", "label"].includes(key) && (typeof value === "string"))
     ? value.replaceAll(real, () => shown) : value));
-  return {...copy, label: shown};
+  return {...copy, label: shown + ((option && copy.label?.match(/\s\(.*\)$/u)?.[0]) || "")};
 }
+
+/** The Action a Trigger of `owner` carries (`data.action`), as it runs or is offered: withCarrier, under the name players may read. */
+export const carriedAction = (action, owner) => withHiddenName(withCarrier(action, owner), itemOfOwner(owner), {option: true});
 
 /**
  * The keys of an Item's bindings (`flags.wildpath.enchantment.key`) that give their benefits now: enabled and not

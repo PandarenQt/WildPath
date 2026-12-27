@@ -11,13 +11,17 @@ globalThis.foundry = {
   abstract: {TypeDataModel: class { static defineSchema() { return {}; } prepareBaseData() {} prepareDerivedData() {} }},
   data: {fields: {SchemaField: Container, ArrayField: Container, SetField: Container, NumberField: Field, StringField: Field,
     BooleanField: Field, HTMLField: Field, ObjectField: Field, AnyField: Field}, ActiveEffectTypeDataModel: class {}},
-  utils: {}
+  utils: {randomID: () => "abc"}
 };
 const {default: WildPathItem} = await import("../module/documents/item.mjs");
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {default: WildPathAction} = await import("../module/data/item/action.mjs");
 const {default: WildPathActorBase} = await import("../module/data/actor/base.mjs");
 const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
+const {createFoundryReactionProvider} = await import("../module/adapters/foundry-v14-reaction-provider.mjs");
+const {automationTriggers} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+const {answerRollLocally} = await import("../module/resolvers/multiplayer-action-coordinator.mjs");
+const {createFoundryDigitalRollProvider} = await import("../module/adapters/foundry-digital-roll-provider.mjs");
 const {otherForms} = await import("../module/helpers/crafting.mjs");
 
 const folder = new URL("../packs/_source/srd-items/", import.meta.url);
@@ -105,6 +109,76 @@ test("hiding one of an object's Items hides them all, and they are still handed 
   const player = holding([...daggers, potion], hidden);
   assert.deepEqual(player.items.slice(0, 3).map(item => item.name), ["Plain Dagger", "Plain Dagger", "Plain Dagger"]);
   assert.deepEqual(otherForms(player.items[0]).map(item => item.id).sort(), others);
+});
+
+test("a Trigger's own Action on a hidden Item is offered, asked and written under the other name, its options still told apart", () => {
+  asUser(true);
+  const hidden = {identified: false, unidentified: {name: "Old Sword", description: ""}, active: true, attunement: ""};
+  const offered = (prefix, looks) => {
+    const actor = Object.assign(holding(pack(prefix), looks), {uuid: "Actor.ana", system: {resources: {}, pools: []}, statuses: new Set(), effects: []});
+    const token = {id: "t", uuid: "Scene.s.Token.t", disposition: 1, actor};
+    return createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [token]}, token}).reactions.triggers
+      .map(trigger => trigger.reaction.action.label);
+  };
+  assert.deepEqual(offered("vorpal-sword", hidden), ["Old Sword (Cut Off a Head)", "Old Sword (Extra 30 Slashing)"]);
+  assert.deepEqual(offered("vorpal-sword", {active: true, attunement: ""}), ["Vorpal Sword (Cut Off a Head)", "Vorpal Sword (Extra 30 Slashing)"]);
+
+  const [staff] = pack("staff-of-fire-fireball");
+  const rule = staff.system.ruleElements.find(element => (element.type === "Trigger") && (element.data.event === "pool.changed"));
+  const looks = {identified: false, unidentified: {name: "Charred Staff"}, active: true, attunement: ""};
+  const item = holding([staff], looks).items[0];
+  item.system.ruleElements = [{...rule, data: {...rule.data, triggerPredicate: undefined, predicate: undefined, match: {}}}];
+  const [spent] = automationTriggers(item.actor, {type: "pool.changed", data: {}}, {}, [item]);
+  assert.deepEqual([spent.label, spent.definition.label], ["Charred Staff", "Charred Staff"]);
+  assert.doesNotMatch(namesIn(spent.definition), /Fire/u);
+  const effect = {id: "e", name: "Staff of Fire", type: "base", documentName: "ActiveEffect", parent: Object.assign(item, {documentName: "Item"}),
+    system: {ruleElements: item.system.ruleElements}};
+  const [ended] = automationTriggers(item.actor, {type: "pool.changed", data: {}}, {}, [effect]);
+  assert.deepEqual([ended.label, ended.definition.label], ["Charred Staff", "Charred Staff"], "an effect on it too");
+});
+
+test("a player's rest rolls a hidden staff's charges, and says how many, under its other name; the GM's under the real one", async () => {
+  const [staff] = pack("staff-of-fire-fireball");
+  const rule = staff.system.ruleElements.find(element => element.type === "GrantResource");
+  const said = async isGM => {
+    const lines = [];
+    asUser(isGM);
+    globalThis.game.i18n.format = (key, data) => `${key} ${data.roll ?? data.name}`;
+    globalThis.game.wildpath = {requestRoll: (rollRequest, options) => {
+      const request = rollRequest.rollRequest ?? rollRequest;
+      lines.push(JSON.stringify([rollRequest, options]));
+      return answerRollLocally({rollRequest: request, rollProviders: [createFoundryDigitalRollProvider()], context: {providerId: "foundry-digital"}});
+    }};
+    globalThis.ChatMessage = {getSpeaker: () => ({})};
+    globalThis.Roll = class Roll { constructor(formula) { this.formula = formula; }
+      static fromData(data) { return new Roll(data.formula); }
+      async evaluate() { this.total = 4; return this; }
+      toJSON() { return {formula: this.formula, total: this.total}; }
+      async toMessage({flavor}) { lines.push(flavor); } };
+    const actor = Object.assign(holding([staff], {identified: false, unidentified: {name: "Charred Staff"}}), {name: "Ana", type: "character",
+      statuses: new Set(), effects: [], flags: {}, updatePools: async () => {}, getFlag: () => null});
+    const pool = rule.data.resourceId.replaceAll("{item}", staff._id);
+    actor.system = {resources: {health: {value: 5, max: 5}}, pools: [{id: pool, value: 2, max: 10, recovery: "none"}], classes: []};
+    await actor.rest("longRest");
+    actor.rolledGrants = () => [{id: pool, label: "Staff of Fire", maximum: 10, roll: {type: "dice", number: 1, faces: 6}}];
+    await actor.rolledPoolsMissing([]);
+    return lines;
+  };
+  const player = await said(false);
+  assert.equal(player.length, 4, "a prompt and a message for each");
+  for ( const line of player ) assert.match(line, /Charred Staff/u);
+  assert.doesNotMatch(player.join(), /Staff of Fire/u);
+  assert.match((await said(true)).join(), /Staff of Fire/u);
+});
+
+test("of two alike objects, hiding a row of one hides that one's rows", () => {
+  asUser(true);
+  const daggers = pack("dagger-of-venom");
+  const again = daggers.map(doc => ({...doc, _id: `${doc._id}-2`}));
+  const gm = holding([...daggers, ...again], {});
+  for ( const [first, copy] of [[0, daggers], [3, again]] ) for ( const at of copy.keys() ) {
+    assert.deepEqual(otherForms(gm.items[first + at]).map(item => item.id).sort(), copy.filter((_, index) => index !== at).map(doc => doc._id).sort());
+  }
 });
 
 test("the sheet offers the GM the box on such an Action", () => {

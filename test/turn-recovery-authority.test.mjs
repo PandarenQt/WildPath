@@ -425,7 +425,8 @@ test("cut-off turns are told by the active GM's client as it is ready, and by th
       assert.equal(registerFoundryV14MultiplayerResolution({game}).ok, true);
       const ready = told;
       game.users.activeGM = {id: activeAfter};
-      if ( user !== "gm" ) for ( const handler of handlers ) handler({id: "gm", isGM: true}, false);
+      // While the first GM stays the active one, its own turn's work still runs.
+      for ( const handler of handlers ) handler({id: (user === "gm") ? "assistant" : "gm", isGM: true}, false);
       assert.deepEqual([ready, told], expected, user);
     }
   } finally {
