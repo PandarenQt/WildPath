@@ -243,7 +243,10 @@
   initiative roll), which waits for the owner. `3337c7bfe`: 4,177 tests, 0 failures. Checked live except A4 (prompts open for
   the user who acted) and B8's Lair pool and spell save DC rows, which have tests only. Quench 113 of 113 at `3337c7bfe`. Refresh items keeps each of a monster's forms and repairs those an earlier refresh overwrote. Known limits: a
   subclass dropped later does not give the features of levels already taken; a trap already on a map stays visible. Next: the
-  fifth round, 22 batches (vault `Planning/Gap Batches 5 2026-12-27`); four wait for the owner (Q163, Q164). 0.11.0 is not published yet.
+  fifth round, 22 batches (vault `Planning/Gap Batches 5 2026-12-27`); four wait for the owner (Q163, Q164).
+  Of it A1-A5, B1-B5 and B11 are in (`2c64c7eec`; 4,215 tests, 0 failures; mostly checked live). Refresh items no longer
+  makes copies on creatures of 0.10.0, and offers missing parts. Open: a one-round effect (Dodging, Shield) outlives the
+  fight until the clock moves. 0.11.0 is not published yet.
 
 ## State as of 2026-10-31 (history)
 
