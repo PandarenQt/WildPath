@@ -2445,8 +2445,11 @@ the authority's separate refusals:
 | A transformed creature (Wild Shape, Polymorph) | `{tagsAny: ["spell"]}` | `actor.transformation` |
 | Armor it isn't trained with (2024) | `{tagsAny: ["spell"]}` | the armor (not a Shield) |
 | A Quickened spell this turn (2024) | `{tagsAny: ["spell:leveled"]}` | `flags.wildpath.quickenedTurn`, this combat turn |
+| A second spell cast with an Action after 2024 Action Surge ("except the Magic action") | `{tagsAll: ["spell", "cost:action"]}`, the rule's `predicate: {equals: {path: "magicActionThisTurn", value: true}}` | the surge's effect, when its text says so (the converter's `exceptsMagicAction`) |
 | Mythic actions before the mythic phase | `{tagsAny: ["mythic"]}` | no `flags.wildpath.mythicPhase` (a `Phase` rule sets it) |
 
+- A Forbid's own `predicate` also sees `magicActionThisTurn` (`requiresContext`: a spell cast with the Action this combat turn).
+  shortcut: a magic item's Magic action is not recorded, and a spell Quickened to a Bonus Action still counts as `cost:action`.
 - A held creature's bar (2026-12-06) is plain data: a Forbid whose own `predicate` names the hold's condition, so it
   bars only while its creature has that condition (an escape lifts it); any component tag works (`component:somatic`,
   `component:material`). The converter writes it (barredComponentsOf) from a save's "can't cast spells with a ...

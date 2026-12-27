@@ -45,7 +45,6 @@
               "type": "Modifier",
               "predicate": {
                 "tagsAll": [
-                  "melee",
                   "might"
                 ]
               },

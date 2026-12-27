@@ -83,7 +83,7 @@ the Action's `actionTags`. Two fixed semantics:
   starts from it: 2024 Haste's "Attack (one attack only)". Its other restores are the Action's effect and still
   happen (an extra Bonus Action for Flurry of Blows still fills its strikes). Haste's predicate never matches a
   Multiattack (no `attack` tag). An unrestricted extra Action that takes the whole Attack action (Action Surge)
-  stays on `resources.action.max`.
+  stays on `resources.action.max`; that it can't be a second Magic action is a Forbid (rule-elements.md).
 
 ```js
 {type: "GrantResource", data: {resourceId: "haste-extra-action", label: "WILDPATH.RESOURCES.ExtraAction", maximum: 1,

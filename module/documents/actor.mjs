@@ -408,7 +408,8 @@ export default class WildPathActor extends Actor {
    * effects' (Spell Taxed, Silenced), and its state's (armor it isn't trained with, Gaseous Form, a transformation).
    */
   forbiddingRule(definition) {
-    return forbiddingRule(grantOwners(this), definition, {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+    return forbiddingRule(grantOwners(this), definition, {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])],
+      magicActionThisTurn: requiresContext(this).magicActionThisTurn});
   }
 
   /**

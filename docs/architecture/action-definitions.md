@@ -923,7 +923,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | --- | --- |
 | Dash | Dashing until the end of the turn: its Speed once more after its Modifiers and factors, for each Dash this turn (`speed.dash` 1; 2026-10-21) |
 | Disengage | Disengaged until the end of the turn |
-| Dodge | Dodging until the start of its next turn: attacks against it have disadvantage, its Agility saves advantage |
+| Dodge | Dodging until the start of its next turn: attacks against it by an attacker it can see have disadvantage, its Agility saves advantage; neither while it is Incapacitated (any condition that brings it), Grappled or Restrained. shortcut: a Speed of 0 from anything else keeps them |
 | Ready | On its own turn: Readied until the start of its next turn. On another's turn each Action it takes costs its Reaction instead, and the first ends Readied (action-economy.md, "A readied Action"; 2026-12-27) |
 | Help | An enemy within 5 ft is Distracted until the start of your next turn: an ally's next attack against it has advantage |
 | Help (a check) | `assist`: an ally within 30 ft has advantage on its next check with one of the helper's skill proficiencies, until the start of the helper's next turn (2026-10-20) |

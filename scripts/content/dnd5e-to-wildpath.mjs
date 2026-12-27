@@ -6354,6 +6354,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ...(featureAction.teleport ? {teleport: structuredClone(featureAction.teleport)} : {}),
       ...(featureAction.requires ? {requires: structuredClone(featureAction.requires)} : {}),
       ...(featureAction.restores ? {restores: structuredClone(featureAction.restores)} : {})};
+    if ( exceptsMagicAction(plainText(document)) ) for ( const effect of definition.effects ) {
+      if ( effect.ruleElements?.some(rule => rule.data?.domains?.includes("resources.action.max")) ) effect.ruleElements.push(structuredClone(ONE_MAGIC_ACTION));
+    }
     // A free one answering its event (Fanatical Focus's refill, Studied Attacks' mark, Tactical Shift's move) is its
     // feature's own Trigger carrying the Action, so there is no free Action Item to use by hand. Each of a feature's
     // several has its own Trigger id (Slasher's Hamstring and Enhanced Critical).
@@ -6602,6 +6605,18 @@ const inspiringHelp = (name, test, endsWhen, rules, predicate=null) => ({name, c
 /** Statuses Pipes of the Sewers' Actions give and read: its piper playing, a swarm it swayed. */
 const PIPES_PLAYING = "pipes-of-the-sewers-playing";
 const PIPES_SWAYED = "pipes-of-the-sewers-swayed";
+
+/** Whether a text's extra Action can't be a Magic action: "one additional action, except the Magic action" (2024; 2014 has no such limit). */
+export const exceptsMagicAction = text => /\badditional action, except the Magic action\b/iu.test(text);
+
+/**
+ * With an extra Action that can't be a Magic action, one spell cast with an Action is this turn's last: whichever Action
+ * paid for it, the other is the extra one. No pool (`pays`) as Haste's: that would never start Extra Attack.
+ * shortcut: a magic item's Magic action is not recorded (recordMagicTurn), and a spell Quickened to a Bonus Action is still
+ * tagged by its own cost; upgrade when the turn record or a Forbid reads those.
+ */
+const ONE_MAGIC_ACTION = Object.freeze({schemaVersion: 1, id: "one-magic-action", type: "Forbid",
+  predicate: {equals: {path: "magicActionThisTurn", value: true}}, data: {actions: {tagsAll: ["spell", "cost:action"]}}});
 
 /**
  * Features dnd5e gives no usable activity that are used on their creature's turn, as an Action of their own (2024 Action
@@ -18360,8 +18375,9 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       } else modifier([`attack.${ATTACK_KEYS[match[1]][0]}`], value, {tagsAny: [ATTACK_KEYS[match[1]][1]]});
     } else if ( (match = /^system\.bonuses\.(mwak|rwak|msak|rsak)\.damage$/.exec(key)) && (type === "add") && value
       && !JSON.stringify(value).includes('"dice"') ) {
-      // A flat bonus, or one on a table (Rage's +2 to +4, on Strength-based attacks only).
-      modifier([`damage.${ATTACK_KEYS[match[1]][0]}`], value, (effect?.name === "Rage") ? {tagsAll: [ATTACK_KEYS[match[1]][1], "might"]}
+      // A flat bonus, or one on a table (Rage's +2 to +4, on Strength-based attacks only: thrown ones too, but in 2014's text).
+      modifier([`damage.${ATTACK_KEYS[match[1]][0]}`], value, (effect?.name === "Rage")
+        ? {tagsAll: [...(/\bmelee weapon attacks? using Strength\b/iu.test(text) ? [ATTACK_KEYS[match[1]][1]] : []), "might"]}
         : {tagsAny: [ATTACK_KEYS[match[1]][1]]});
     } else if ( (match = DAMAGE_BONUS_KEY.exec(key))
       && ["add", "subtract"].includes(type) && extraDamageOf(change.value, {subtract: type === "subtract"}) ) {

@@ -22,6 +22,13 @@ const TOUCH = { range: { type: "reach", distance: { value: 5, unit: "ft" } }, ta
 /** Grapple and Shove (2024): "no more than one size larger than you". */
 const GRAB = { ...TOUCH, targeting: { ...TOUCH.targeting, maxSizeAboveSource: 1 } };
 const UNTIL_TURN_END = { value: 0, units: "turns", expiry: "turnEnd" };
+/**
+ * What a Dodge lasts by: "you lose these benefits if you have the Incapacitated condition or if your Speed is 0". The
+ * conditions that leave a creature Incapacitated are named, as they don't give that status here.
+ * shortcut: a Speed of 0 from anything else (Sentinel's Halt) keeps the Dodge; upgrade when a predicate can read a Speed.
+ */
+const ABLE_TO_DODGE = ["incapacitated", "stunned", "paralyzed", "petrified", "unconscious", "grappled", "restrained"]
+    .map(missingCondition => ({ missingCondition }));
 /** Where 2024 Hide may be taken: Heavily Obscured, or no foe with a line to it at less than Three-Quarters Cover. */
 const HIDDEN_PLACE = { any: [{ equals: { path: "obscured", value: "heavily" } }, { not: { oneOf: { path: "coverFromFoes", values: ["none", "half"] } } }] };
 const OWN_TURN = { equals: { path: "movementTurn", value: true } };
@@ -58,11 +65,13 @@ const COMMON = {
     disengage: { name: "WILDPATH.COMMON.Disengage", img: "icons/svg/walk.svg", definition: { costs: ACTION, ...SELF,
             effects: [{ id: "disengaged", type: "effect", name: "Disengaged", slug: "disengaged", img: "icons/svg/walk.svg",
                     duration: UNTIL_TURN_END, ruleElements: [] }] } },
+    // 2024 Dodge: Disadvantage on an attack against you "if you can see the attacker"; with no sight known, it counts as seen.
     dodge: { name: "WILDPATH.COMMON.Dodge", img: "icons/svg/shield.svg", definition: { costs: ACTION, ...SELF,
             effects: [{ id: "dodging", type: "effect", name: "Dodging", slug: "dodging", img: "icons/svg/shield.svg", duration: UNTIL_NEXT_TURN,
                     ruleElements: [
-                        { schemaVersion: 1, id: "dodge-attacked", type: "RollMode", data: { domains: ["attacked"], mode: "disadvantage" } },
-                        { schemaVersion: 1, id: "dodge-agility", type: "RollMode", data: { domains: ["save.agility"], mode: "advantage" } }
+                        { schemaVersion: 1, id: "dodge-attacked", type: "RollMode",
+                            predicate: { all: [...ABLE_TO_DODGE, { not: { equals: { path: "attack.seenByTarget", value: false } } }] }, data: { domains: ["attacked"], mode: "disadvantage" } },
+                        { schemaVersion: 1, id: "dodge-agility", type: "RollMode", predicate: { all: ABLE_TO_DODGE }, data: { domains: ["save.agility"], mode: "advantage" } }
                     ] }] } },
     // 2024 Ready: on its own turn, an Action kept for later. Until the start of its next turn, while the turn is another's,
     // each of its Actions costs its Reaction instead (withReadiedCost, action-definitions.mjs), and using one ends Readied.
