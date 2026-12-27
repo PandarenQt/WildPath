@@ -3,7 +3,7 @@
   "_key": "!items!wpSightRot000001",
   "name": "Infect: Sight Rot",
   "type": "action",
-  "img": "icons/magic/perception/eye-ringed-glow-yellow.webp",
+  "img": "icons/magic/perception/eye-slit-orange.webp",
   "system": {
     "active": true,
     "description": "<p>A creature drinking tainted water makes a DC 15 Constitution saving throw or has the Blinded condition until the contagion ends. Magic ending that Blinded (Heal, Lesser Restoration) ends the contagion.</p>",
@@ -33,7 +33,7 @@
           "id": "contagion",
           "type": "effect",
           "name": "Sight Rot",
-          "img": "icons/magic/perception/eye-ringed-glow-yellow.webp",
+          "img": "icons/magic/perception/eye-slit-orange.webp",
           "ruleElements": [],
           "saveOutcomePolicy": "failure",
           "metadata": {

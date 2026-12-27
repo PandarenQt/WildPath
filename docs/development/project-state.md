@@ -246,8 +246,9 @@
   fifth round, 22 batches (vault `Planning/Gap Batches 5 2026-12-27`); four wait for the owner (Q163, Q164).
   Of it A1-A5, B1-B5 and B11 are in (`2c64c7eec`; 4,215 tests, 0 failures; mostly checked live). Refresh items no longer
   makes copies on creatures of 0.10.0, and offers missing parts. A6-A9 and B6-B10 followed (`a820d49d3`),
-  and three flaws seen on screen (`f9b115205`; 4,240 tests, 0 failures; Quench 113 of 113). Open: a one-round effect (Dodging, Shield) outlives
-  the fight until the clock moves (A13, being built). 0.11.0 is not published yet.
+  and three flaws seen on screen (`f9b115205`; 4,240 tests, 0 failures; Quench 113 of 113). The rest followed (`d65498530`;
+  4,251 tests, 0 failures; Quench 113 of 113): a one-round effect (Dodging, Shield) ends with the fight, and an Action for a
+  spell's later turns waits for one, both checked live. A sixth gap search is running. 0.11.0 is not published yet.
 
 ## State as of 2026-10-31 (history)
 
