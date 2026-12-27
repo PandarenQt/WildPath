@@ -20,7 +20,8 @@ Foundry's Compendium Packs sidebar tab.
   world Item and world Actor's Item whose compendium copy (`_stats.compendiumSource`) now differs, then refreshes them
   on the GM's word.
   - Taken from the pack: `system.definition`, `ruleElements`, `modifiers`, `description`, `cost`, `advancement`,
-    and the pack's own `flags.wildpath` keys (helpers/pack-refresh.mjs). Objects are replaced whole
+    and the pack's own `flags.wildpath` keys (helpers/pack-refresh.mjs); a class's `spellcasting.cantrips` and
+    `spellcasting.spellbook` only where its own are empty. Objects are replaced whole
     (ForcedReplacement).
   - Kept: name, image, active, prepared, quantity, identified, and the flags play writes (`KEPT_FLAGS`: reaction
     setting, training, Arcanum, replaced, grantedBy, build cost). An Item with no reaction setting takes the pack's: a

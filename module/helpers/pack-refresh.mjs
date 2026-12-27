@@ -82,5 +82,10 @@ export function refreshChanges(source, packSource) {
     if ( !Object.hasOwn(packSource.system ?? {}, field) ) continue;
     if ( !same(source.system?.[field], packSource.system[field]) ) system[field] = clone(packSource.system[field]);
   }
+  // A class from before these tables: only an empty one is filled, so one typed in and the chosen ability stay.
+  for ( const table of ["cantrips", "spellbook"] ) {
+    const value = packSource.system?.spellcasting?.[table];
+    if ( value?.length && !source.system?.spellcasting?.[table]?.length ) system[`spellcasting.${table}`] = clone(value);
+  }
   return (Object.keys(system).length || Object.keys(flags).length) ? {system, flags} : null;
 }

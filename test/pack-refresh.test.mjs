@@ -232,6 +232,25 @@ test("a Balor's aura that was an Action becomes the feature it is now", async ()
     [[[aura._id, "feature", aura.system.ruleElements]], []]);
 });
 
+test("a class from before cantrip and spellbook tables gets them, and is then offered both; what it has stays", async () => {
+  const {spellSteps} = await import("../module/helpers/level-up.mjs");
+  const classItem = async file => JSON.parse(await readFile(new URL(`../packs/_source/srd-classes/${file}.json`, import.meta.url)));
+  const offered = (source, changes) => spellSteps({...source, system: {...source.system, spellcasting: {...source.system.spellcasting,
+    ...Object.fromEntries(Object.entries(changes?.system ?? {}).map(([field, value]) => [field.replace("spellcasting.", ""), value]))}}}, 4)
+    .map(step => [step.kind, step.entry.count]);
+  for ( const [file, before, after] of [["wizard-phbwzdWizard0000", [["spells", 1]], [["cantrips", 1], ["spells", 2]]],
+    ["cleric-phbclcCleric0000", [["spells", 1]], [["cantrips", 1], ["spells", 1]]]] ) {
+    const packClass = await classItem(file);
+    const old = structuredClone(packClass);
+    Object.assign(old.system.spellcasting, {cantrips: [], spellbook: [], ability: "presence"});
+    const changes = refreshChanges(old, packClass);
+    assert.ok(Object.keys(changes.system).every(field => /^spellcasting\.(cantrips|spellbook)$/.test(field)), `${file}: its chosen ability stays`);
+    assert.deepEqual([offered(old), offered(old, changes)], [before, after], file);
+    old.system.spellcasting.cantrips = [9];
+    assert.ok(!Object.hasOwn(refreshChanges(old, packClass)?.system ?? {}, "spellcasting.cantrips"), `${file}: a table filled in by hand stays`);
+  }
+});
+
 test("a Ghast's follow-up save takes the compendium's reaction setting only when it has none", async () => {
   const data = await creature("ghast-mmGhast000000000");
   const save = data.items.find(item => item.flags.wildpath.reactionPolicy === "always");

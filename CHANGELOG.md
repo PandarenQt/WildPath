@@ -23,6 +23,7 @@
 - A magic bonus on a weapon counts on all its attacks: a +1 Longsword, Magic Weapon, Sacred Weapon, Shillelagh, Flame Tongue or Holy Avenger also when it is swung in two hands or thrown. The choice lists the weapon once.
 - Refresh items keeps each form of a monster's Action. Before, a Goblin's Nimble Escape (Hide) became Disengage, an Archmage's ranged Arcane Burst became melee, and a dragon's Legendary spell became its normal one. Run Refresh items again to put such creatures right.
 - Refresh items no longer turns a monster's outdated second attack into a copy of its first, which made a Boar's or Warhorse's charge deal its extra damage twice. It lists such leftovers, and you choose which to remove: run it again if you ran it before. The auras of Balors, Fire Elementals, Remorhazes and Salamanders are updated instead of offered for deletion, and the save after a Ghast's or lycanthrope's hit is rolled at once unless you set it to Ask or Never.
+- A Bard, Cleric, Druid, Sorcerer, Warlock or Wizard made in an earlier version is offered cantrips when it levels up, and a Wizard all its spellbook's new spells, once you run Refresh items. Your own spellcasting ability and tables stay.
 - A reaction prompt has a button for each option, with its cost: one click answers. A spell has a button for each slot it can use.
 - End Turn shows what you have not spent, and asks once while your Action is left. A setting for each player turns the question off.
 - Hovering an Action or a spell slot outlines the counters it would spend.

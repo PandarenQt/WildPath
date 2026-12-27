@@ -200,8 +200,8 @@ only what one level asks, and adds what it grants:
 - **Cantrips and spells (2026-12-27).** A class with a spellcasting progression brings up to two more steps
   (`spellSteps`): `cantrips`, the rise of `spellcasting.cantrips` at that level, and `spells`, the rise of
   `spellcasting.spellbook`, or of `spellcasting.prepared` for a class without a spellbook. The tables are optional
-  arrays by class level (index 0 is level 1), empty by default: an older class Item asks its prepared spells only. The
-  converter reads the first from the "Cantrips Known" scale and the second from the granted feature's text ("It starts
+  arrays by class level (index 0 is level 1), empty by default: an older class Item asks its prepared spells only, until
+  Refresh items fills its empty tables from the compendium (one filled in by hand stays, as does its ability). The converter reads the first from the "Cantrips Known" scale and the second from the granted feature's text ("It starts
   with six ...", `spellbookTable`).
   - The options are the spells whose `metadata.spellLists` name the class's `identifier`, up to the highest slot the
     class's levels alone give (`pool.maxSpellLevel`), without what the creature has or this level grants. A spell's Items
