@@ -646,7 +646,8 @@ test("a lasting spell's summon keeps its cast level; its cast leaves together, a
   const caster = {uuid: "Actor.caster", system: {}, effects: [],
     createEmbeddedDocuments: async (type, data) => { caster.effects.push(...data.map((entry, i) => ({...entry, id: `m${caster.effects.length + i}`}))); },
     deleteEmbeddedDocuments: async (type, ids) => { caster.effects = caster.effects.filter(effect => !ids.includes(effect.id)); }};
-  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]},
+  const scenes = [scene];
+  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes},
     companions: {setControllers: async () => {}},
     fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.wolf": wolf, "Actor.caster": caster})[uuid] ?? null});
   const cast = async (spec, castingLevel=null, metadata=undefined) => {
@@ -679,6 +680,22 @@ test("a lasting spell's summon keeps its cast level; its cast leaves together, a
   assert.deepEqual(markers(), [first], "one of two dismissed: the spell, and its concentration, go on");
   await summons.dismiss(scene, [first[1]]);
   assert.deepEqual(markers(), [], "its last creature dismissed: its caster's concentration ends");
+  // One of a cast went through a portal to another Scene.
+  const [stays, goes] = await cast(conjure);
+  const there = new Map([[goes, tokens.get(goes)]]);
+  const other = {id: "other", tokens: {[Symbol.iterator]: () => there.values(), get: id => there.get(id)},
+    deleteEmbeddedDocuments: async (type, ids) => { for ( const id of ids ) there.delete(id); }};
+  tokens.delete(goes);
+  scenes.push(other);
+  await summons.dismiss(scene, [stays]);
+  assert.deepEqual([markers(), there.size], [[[stays, goes]], 1], "it still stands there, so the spell goes on");
+  await summons.onEffectDeleted(caster.effects.pop());
+  assert.equal(there.size, 0, "concentration ending dismisses it there");
+  const [last] = await cast({...conjure, count: 1});
+  there.set(last, tokens.get(last));
+  tokens.delete(last);
+  await summons.dismiss(other, [last]);
+  assert.deepEqual(markers(), [], "the last creature dismissed there ends concentration");
   // One of a cast ended (dispelled): the whole cast goes, another cast of the same spell stays.
   const second = await cast(conjure);
   const third = await cast(conjure);

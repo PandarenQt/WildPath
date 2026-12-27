@@ -398,8 +398,16 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
   const leaving = new Set<string>();
 
   /**
+   * The Tokens of a concentration marker's summons, by the Scene each stands on now: a portal may have taken one elsewhere.
+   * shortcut: a Token whose id is taken on its new Scene gets a new one there, which the marker does not know; follow
+   * the deletion's `replacements` onto the marker if that shows in play.
+   */
+  const standing = (link: {tokenIds: string[]}) => [...(game.scenes ?? [])]
+    .map(scene => ({scene, ids: link.tokenIds.filter(id => scene.tokens.get(id)?.flags?.wildpath?.summon)})).filter(({ids}) => ids.length);
+
+  /**
    * Summons leave the Scene, and every combat with them. A concentration summon's spell ends with its last creature: its
-   * caster's marker naming none still on the Scene goes (dispelled, out of budget or rounds), so concentration ends too.
+   * caster's marker naming none still on a Scene goes (dispelled, out of budget or rounds), so concentration ends too.
    */
   async function removeTokens(scene: SummonScene, tokenIds: string[]) {
     const casters = new Set(tokenIds.map(id => summonerUuid(scene.tokens.get(id))).filter(Boolean));
@@ -414,7 +422,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
         tokenIds: string[]}}}}>; deleteEmbeddedDocuments?(type: string, ids: string[]): Promise<unknown>} | null;
       const ended = [...(caster?.effects ?? [])].filter(effect => {
         const link = effect.flags?.wildpath?.summonTokens;
-        return (link?.sceneId === scene.id) && !link.tokenIds.some(id => scene.tokens.get(id));
+        return link && !standing(link).length;
       }).map(effect => effect.id);
       if ( ended.length ) await caster?.deleteEmbeddedDocuments?.("ActiveEffect", ended);
     }
@@ -908,9 +916,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
   async function onEffectDeleted(effect: {flags?: {wildpath?: {summonTokens?: {sceneId: string; tokenIds: string[]}}}}) {
     const link = effect.flags?.wildpath?.summonTokens;
     if ( !link || !isActiveGM() ) return;
-    const scene = [...(game.scenes ?? [])].find(entry => entry.id === link.sceneId);
-    const present = link.tokenIds.filter(id => scene?.tokens.get(id));
-    if ( scene && present.length ) await dismiss(scene, present);
+    for ( const {scene, ids} of standing(link) ) await dismiss(scene, ids);
   }
 
   /** At a turn's start, summons whose rounds have run out leave. */

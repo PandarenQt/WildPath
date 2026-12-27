@@ -321,8 +321,8 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   bars it from entering." or "... leaving.", told to a player as `WILDPATH.REFUSAL.AreaBarred` or `AreaBarredOut`). It
   judges the GM's drags too, as Frightened does, since the GM moves the monsters a ward keeps out; a move that only
   changes elevation (one anchor, so no step) is judged by the authority as one step in place, so a flier cannot drop
-  through a banded area's top nor rise out of it; only moves the authority never judges (V14 displacement, Token
-  configuration edits) pass. A pending opening bars nothing. It is
+  through a banded area's top nor rise out of it; only moves that are no walk (V14 displacement, a Teleport
+  Token Region's, and Token configuration edits) pass. A pending opening bars nothing. It is
   copied to `flags.wildpath.area.persistence.bars`; an older Region without it bars nothing. Uses: Hallow's "can't
   willingly enter" for the chosen types (`who` with `oneOf` on `actor.system.details.type`), a homebrew binding circle
   that keeps a summoned fiend in (`way: "out"`), a beast-warding hedge.

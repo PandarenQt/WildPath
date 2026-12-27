@@ -155,7 +155,11 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
     itself. A failing trigger is logged and the summon still leaves. Its summoner is told apart, by `summon.ended`
     (rule-elements.md), whether it dropped to 0 Hit Points or left, a Token deleted by hand too.
   - A concentration summon's spell ends with its last creature (2026-11-21): `dismiss` deletes its caster's marker once
-    none of the Tokens it names is on the Scene, whatever dismissed them (dispelled, a carried area's budget, rounds).
+    none of the Tokens it names is on any Scene, whatever dismissed them (dispelled, a carried area's budget, rounds).
+  - Taken to another Scene (a portal, cut and paste), V14 makes its Token there and deletes the old one with
+    `replacements`: that deletion ends nothing (nor a hold's body, nor its Items' effects), and the marker ending
+    dismisses it there (`standing`). shortcut: when its id is taken on the new Scene it gets a new one, which the marker
+    does not know.
   - Dispel Magic (Q31, Q99 (f)): a lasting spell's summon (`rounds` or `concentration`, with `summon.spellLevel` or its
     Action's `metadata.spellLevel`, a cantrip's 0 included: Mage Hand, Dancing Lights) keeps
     the level it was cast at as `flags.wildpath.summon.castLevel`, so Dispel Magic targeting the creature judges it as a

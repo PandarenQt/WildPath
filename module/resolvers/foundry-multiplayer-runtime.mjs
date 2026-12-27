@@ -390,6 +390,9 @@ export function registerFoundryV14MultiplayerResolution({
   }
   // An effect whose duration runs out is deleted by V14 itself (CONFIG.ActiveEffect.expiryAction "delete", wildpath.mjs).
   globalThis.Hooks?.on?.("deleteRegion", region => areas.onRegionDeleted(region));
+  // A Token taken to another Scene (a portal, cut and paste) is made there and deleted here, `replacements` naming the new
+  // one: its creature has not gone.
+  const changedScene = (token, options) => Boolean(options?.replacements?.[token.id]);
   // A wall section's Token gone (at 0 Hit Points or by hand) opens that section: its walls go.
   globalThis.Hooks?.on?.("deleteToken", token => void areas.onTokenDeleted(token)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.OpenSection") ?? "OpenSection"}, error)));
@@ -401,7 +404,9 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("createActiveEffect", effect => void holders.onEffectChanged(effect).catch(holderFailed));
   globalThis.Hooks?.on?.("updateActiveEffect", effect => void holders.onEffectChanged(effect).catch(holderFailed));
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void holders.onEffectDeleted(effect).catch(holderFailed));
-  globalThis.Hooks?.on?.("deleteToken", token => void holders.onTokenDeleted(token).catch(holderFailed));
+  globalThis.Hooks?.on?.("deleteToken", (token, options) => {
+    if ( !changedScene(token, options) ) void holders.onTokenDeleted(token).catch(holderFailed);
+  });
   // The GM dragging a lasting area's Region moves the area itself (its fields follow its cells).
   globalThis.Hooks?.on?.("updateRegion", (region, changed, operation) => void areas.onRegionUpdated(region, changed, operation)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.AreaMove") ?? "AreaMove"}, error)));
@@ -433,7 +438,7 @@ export function registerFoundryV14MultiplayerResolution({
   };
   globalThis.Hooks?.on?.("deleteItem", (item, options) => itemsGone([item], options));
   globalThis.Hooks?.on?.("deleteActor", (actor, options) => itemsGone(actor.items, options));
-  globalThis.Hooks?.on?.("deleteToken", (token, options) => { if ( !token.actorLink ) itemsGone(token.actor?.items, options); });
+  globalThis.Hooks?.on?.("deleteToken", (token, options) => { if ( !token.actorLink && !changedScene(token, options) ) itemsGone(token.actor?.items, options); });
   // World time the GM moves on runs the `time.elapsed` Triggers it covered (Ring of Regeneration), on the active GM.
   globalThis.Hooks?.on?.("updateWorldTime", (worldTime, dt) => void automation.onWorldTime(dt)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Interval") ?? "Interval"}, error)));
@@ -545,8 +550,10 @@ export function registerFoundryV14MultiplayerResolution({
   const summons = createFoundrySummons({game, companions, logger, fromUuid: globalThis.fromUuid ?? (() => null)});
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void summons.onEffectDeleted(effect));
   // A compendium summon's world import goes with its last Token, and comes back with a Token brought back (undo).
-  globalThis.Hooks?.on?.("deleteToken", token => void summons.onTokenDeleted(token)
-    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.RemoveSummonImport") ?? "RemoveSummonImport"}, error)));
+  globalThis.Hooks?.on?.("deleteToken", (token, options) => {
+    if ( !changedScene(token, options) ) void summons.onTokenDeleted(token)
+      .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.RemoveSummonImport") ?? "RemoveSummonImport"}, error));
+  });
   globalThis.Hooks?.on?.("createToken", token => void summons.onTokenCreated(token)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.RestoreSummonImport") ?? "RestoreSummonImport"}, error)));
   // Its caster's death takes the summons that go with it (a Homunculus Servant).

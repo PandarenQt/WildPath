@@ -1024,6 +1024,44 @@ test("a Player's move claimed as forced or teleport is refused, so it cannot ski
   }
 });
 
+test("Foundry's Teleport Token Region takes a Player's Token to its destination on the same Scene; any other claimed teleport is refused", async () => {
+  const previous = {fromUuidSync: globalThis.fromUuidSync, CONFIG: globalThis.CONFIG};
+  globalThis.CONFIG = {...previous.CONFIG, Token: {movement: {actions: {displace: {teleport: true}, walk: {}}}}};
+  const move = async ({at={i: 2, j: 0}, to={i: 9, j: 5}, disabled=false, type="teleportToken", action="displace", elsewhere=false, chain=null}={}) => {
+    const fixture = createMovementRuntimeFixture({tokenOptions: {offset: at}});
+    const {scene, token} = fixture;
+    // Judged as V14 does: the committed place unless given one, on a Level the Region is on.
+    token._source.level = "ground";
+    token.testInsideRegion = (region, data={}) => {
+      const {x, y, level} = {...token._source, ...data};
+      const {i, j} = scene.grid.getOffset({x, y});
+      return region.levels.has(level) && region.squares.some(square => (square.i === i) && (square.j === j));
+    };
+    const upstairs = {id: "up", parent: elsewhere ? {id: "attic"} : scene, levels: new Set(["upper"]), squares: [{i: 9, j: 5}], behaviors: []};
+    const stairs = {id: "stairs", parent: scene, levels: new Set(["ground"]), squares: [{i: 2, j: 0}],
+      behaviors: [{type, disabled, system: {destinations: new Set([".up"])}}]};
+    scene.regions = [stairs, upstairs];
+    globalThis.fromUuidSync = (uuid, {relative}={}) => (((uuid === ".up") && (relative === stairs.behaviors[0])) ? upstairs : null);
+    const waypoints = [...(chain ?? []), {to, action}].map(step => ({...pointForOffset(scene, step.to), action: step.action, explicit: true}));
+    const {intent} = buildFoundryMovementIntent({tokenDocument: token, user: PLAYER, game: fixture.playerGame, movement: {id: "stairs-move", method: "api",
+      origin: pointForToken(token), destination: waypoints.at(-1), passed: {waypoints, cost: 0, distance: 0, spaces: 0}, pending: {waypoints: []}}});
+    const approval = await fixture.playerAuthority.requestMovementApproval(intent);
+    return approval.approved ? approval.payment?.actorResourceAmount ?? 0 : approval.reason;
+  };
+  const refused = "Only the authority moves a creature by force or teleport.";
+  try {
+    assert.equal(await move(), 0, "up the stairs, for no movement");
+    assert.equal(await move({at: {i: 1, j: 0}}), refused, "not from beside them");
+    assert.equal(await move({to: {i: 8, j: 5}}), refused, "nor to anywhere else");
+    assert.equal(await move({disabled: true}), refused, "the behavior switched off");
+    assert.equal(await move({type: "pauseGame"}), refused, "another behavior");
+    assert.equal(await move({elsewhere: true}), refused, "a destination on another Scene");
+    assert.equal(await move({chain: [{to: {i: 3, j: 0}, action: "blink"}]}), refused, "a route that is more than the Region's jump");
+  } finally {
+    Object.assign(globalThis, previous);
+  }
+});
+
 test("the runtime judges area bars on a move that only changes elevation, through a banded area's top", async () => {
   const rise = async bars => {
     const fixture = createMovementRuntimeFixture();
