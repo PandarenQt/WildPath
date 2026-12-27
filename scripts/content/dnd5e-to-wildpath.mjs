@@ -4629,15 +4629,15 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const crafted = (activity.type === "summon") && (activation === "special");
     if ( crafted && madeOnce(document) ) activity = {...activity, consumption: {...(activity.consumption ?? {}),
       targets: [...(activity.consumption?.targets ?? []), {type: "itemUses", value: "1"}]}};
-    // What dnd5e says happens as its creature's turn starts (`turnStart`: a Barbed Devil's Barbed Hide, Tasha's Unarmed
-    // Fighting's grappled damage) is the same automatic Trigger as a passive one's, not a free Action anyone may use.
+    // What dnd5e says happens as its creature's turn starts or ends (`turnStart`: a Barbed Devil's Barbed Hide, Tasha's
+    // Unarmed Fighting's grappled damage; `turnEnd`: a Fire Elemental's Fire Aura) is the same automatic Trigger as a passive one's, not a free Action anyone may use.
     // One it can't read (a Stirge's Attached damage) stays the Action it was.
     // So is what a swallower does to the swallowed each turn, whatever activation dnd5e gives it (a Giant Toad's "action").
     const swallowedNotes = [];
-    const swallowing = ((activity.type === "damage") && !["", "none", "special", "turnStart"].includes(activation))
+    const swallowing = ((activity.type === "damage") && !["", "none", "special", "turnStart", "turnEnd"].includes(activation))
       ? turnAreaTrigger({document, activity, system, spell, level, scales, notes: swallowedNotes, pool, names, saveDC, spellDC, creature, beasts})
       : null;
-    const turnStart = swallowing?.data?.around?.swallowed ? swallowing : ((activation === "turnStart") ? turnAreaTrigger({document, activity, system,
+    const turnStart = swallowing?.data?.around?.swallowed ? swallowing : (["turnStart", "turnEnd"].includes(activation) ? turnAreaTrigger({document, activity, system,
       spell, level, scales, notes, pool, names, saveDC, spellDC, creature, beasts}) : null);
     if ( turnStart && (turnStart === swallowing) ) notes.push(...swallowedNotes);
     if ( turnStart ) {
@@ -14044,6 +14044,11 @@ function turnAreaTrigger(options) {
   const definition = convertActivity({document, activity, system, spell, level, scales, notes: its, pool, saveDC, spellDC, creature, beasts,
     names});
   if ( !definition || !(definition.damage?.length || definition.effects?.length) ) return null;
+  // "Creatures and flammable objects in the Emanation start burning" (a Fire Elemental's), which dnd5e's data lacks.
+  // shortcut: with its damage, so one its creature spares from "of its choice" does not burn either.
+  if ( /\bCreatures\b[^.]*? in the Emanation start burning\b/iu.test(text) ) {
+    definition.effects = [...(definition.effects ?? []), {id: "burning", type: "condition", conditionId: "burning"}];
+  }
   // Its area is the Emanation, and as a Trigger it costs nothing.
   notes.push(...its.filter(note => !note.startsWith("area") && !note.startsWith("activation:")));
   // "the spirit can target it" (not "can see it") is its choice: asked of its controller each time (its Item's reaction

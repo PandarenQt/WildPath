@@ -116,3 +116,20 @@ test("besideOpportunity answers movement only", () => {
   assert.equal(evaluateRuleElement(rule, {}).ok, true);
   assert.equal(evaluateRuleElement({...rule, data: {...rule.data, event: "attack.hit"}}, {}).ok, false);
 });
+
+test("what dnd5e activates as a creature's turn ends is an automatic Trigger, not a free Action (Fire Aura)", () => {
+  const aura = (after="", when="At the end of each of the ember's turns") => convertItem(feat("Heat", `<p>${when}, each creature of the `
+    + `ember's choice in a 10-foot Emanation originating from the ember takes 5 (1d10) Fire damage.${after}</p>`, [activity("damage", "", {
+    activation: {type: "turnEnd", override: false, condition: ""}, target: {override: false, template: {type: "radius", size: "10", units: "ft"},
+      affects: {type: "creature", choice: true}}, damage: {parts: [{number: 1, denomination: 10, types: ["fire"], bonus: ""}]}})]), options);
+  const read = result => result.items.flatMap(item => item.system.ruleElements ?? []).map(({data}) => [data.event, data.around,
+    data.action.damage[0].damageType, data.action.effects?.map(effect => effect.conditionId)]);
+  const plain = aura();
+  assert.deepEqual([plain.items.map(item => item.type), read(plain), plain.notes],
+    [["feature"], [["turn.ended", {radius: 10, affects: "enemies"}, "fire", undefined]], []]);
+  assert.deepEqual(read(aura(" Creatures and flammable objects in the Emanation start burning.")),
+    [["turn.ended", {radius: 10, affects: "enemies"}, "fire", ["burning"]]]);
+  // One turn's end, not each (a Giant Frog's swallowed target): still the Action it was.
+  const next = aura("", "At the end of the ember's next turn");
+  assert.deepEqual([next.items.map(item => item.type), read(next)], [["action"], []]);
+});

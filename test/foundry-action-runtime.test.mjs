@@ -6067,6 +6067,28 @@ test("a turn Trigger acts on the creatures a condition binds to its own (around.
   assert.deepEqual([targetActor.system.resources.health.value, far.system.resources.health.value], [26, 30], "not the dead one");
 });
 
+test("the packed Fire Auras burn the enemies around their creature as its own turn ends; the Fire Elemental's sets them burning", async t => {
+  const packed = name => {
+    const dir = "packs/_source/srd-creatures/";
+    return JSON.parse(readFileSync(dir + readdirSync(dir).find(file => file.startsWith(`${name}-mm`)), "utf8"))
+      .items.find(item => item.name === "Fire Aura");
+  };
+  for ( const [name, conditions] of [["fire-elemental", ["burning"]], ["salamander", []], ["balor", []]] ) {
+    const {sourceActor, sourceToken, targetActor, targetToken, automation} = lastingAreaFixture(t, {
+      rollProviders: [createTestRollProvider({result: {natural: 5, total: 5}})]});
+    [sourceToken.disposition, targetToken.disposition] = [-1, 1];
+    sourceActor.items = [{id: "aura", ...packed(name)}];
+    targetActor.effects = [];
+    targetActor.createEmbeddedDocuments = async (type, data) => (targetActor.effects.push(...data), data);
+    targetActor.system.resources.health = {value: 90, max: 90};
+    assert.equal((await automation.dispatch("turn.started", {actor: sourceActor, token: sourceToken})).length, 0, `${name}: not as it starts`);
+    assert.equal(targetActor.system.resources.health.value, 90);
+    await automation.dispatch("turn.ended", {actor: sourceActor, token: sourceToken});
+    assert.ok(targetActor.system.resources.health.value < 90, `${name}: its damage`);
+    assert.deepEqual(targetActor.effects.flatMap(effect => effect.statuses ?? []), conditions, name);
+  }
+});
+
 /** An Item whose time.elapsed Trigger runs `action` every 10 minutes, keeping what its update writes (its carry). */
 const intervalFeature = (data={}) => {
   const feature = {...triggerFeature("ring", {event: "time.elapsed", every: {value: 10, units: "minutes"}, ...data}), flags: {}};

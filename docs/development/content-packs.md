@@ -1415,6 +1415,10 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Allosaurus's then fills a one-attack pool its Bite is paid from (`chargeAttacks`). `movedToward` is 0 outside its creature's
   own turn of a started combat, so a charge there adds nothing. By hand: a Darkmantle covering its target only when it had
   Advantage.
+- **Damage as a creature's turn ends (2026-12-27).** dnd5e's `turnEnd` activation is read as `turnStart` is
+  (`turnAreaTrigger`): a Fire Elemental's, a Salamander's and a Balor's Fire Aura run by themselves on the enemies around them.
+  "Creatures ... in the Emanation start burning" gives `burning` on the same Trigger, so an ally the elemental spares does not
+  burn either (a shortcut); flammable objects are by hand.
 - **Effects that end on damage (2026-12-27, `endsOnDamageOf`).** "The spell ends on a target if it takes damage" puts
   `endsWhen: "damaged"` on every effect its Action's failure gives, a custom one too (Hypnotic Pattern's Speed 0); "for 1
   minute or until it takes any damage" and "wakes up if it takes damage" on that condition's row only (Abjure Foes, Eyebite's

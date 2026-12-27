@@ -159,45 +159,46 @@
       "_id": "mmFireAura000000",
       "_key": "!actors.items!mmBalor000000000.mmFireAura000000",
       "name": "Fire Aura",
-      "type": "action",
+      "type": "feature",
       "img": "icons/magic/fire/barrier-wall-flame-ring-yellow.webp",
       "system": {
         "active": true,
         "description": "<p>At the end of each of the balor's turns, each creature of the balor's choice in a 10-foot Emanation originating from the balor takes 13 (3d8) Fire damage.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-fire-aura",
-          "costs": {
-            "allOf": []
-          },
-          "range": {
-            "type": "self"
-          },
-          "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
-              "value": 10,
-              "unit": "ft"
-            }
-          },
-          "damage": [
-            {
-              "id": "damage-1",
-              "expression": {
-                "type": "dice",
-                "number": 3,
-                "faces": 8
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "turn-fire-aura",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "turn.ended",
+              "around": {
+                "radius": 10,
+                "affects": "enemies"
               },
-              "damageType": "fire",
-              "provenance": "additional"
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-fire-aura",
+                "label": "Fire Aura",
+                "costs": {
+                  "allOf": []
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 3,
+                      "faces": 8
+                    },
+                    "damageType": "fire",
+                    "provenance": "additional"
+                  }
+                ]
+              }
             }
-          ],
-          "label": "Fire Aura"
-        },
-        "ruleElements": []
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -213,9 +214,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "activation: turnEnd is not an action-economy cost"
-            ]
+            "notes": []
           }
         }
       }
@@ -755,9 +754,7 @@
         "challenge": 19
       },
       "conversion": {
-        "notes": [
-          "Fire Aura: activation: turnEnd is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

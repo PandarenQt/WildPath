@@ -70,45 +70,53 @@
       "_id": "mmFireAura000000",
       "_key": "!actors.items!mmFireElemental0.mmFireAura000000",
       "name": "Fire Aura",
-      "type": "action",
+      "type": "feature",
       "img": "icons/magic/fire/barrier-wall-flame-ring-yellow.webp",
       "system": {
         "active": true,
         "description": "<p>At the end of each of the fire elemental's turns, each creature of the fire elemental's choice in a 10-foot Emanation originating from the fire elemental takes 5 (1d10) Fire damage. <span style=\"font-family:'Roboto Condensed', sans-serif\">Creatures and flammable objects in the Emanation start burning.</span></p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-fire-aura",
-          "costs": {
-            "allOf": []
-          },
-          "range": {
-            "type": "self"
-          },
-          "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
-              "value": 10,
-              "unit": "ft"
-            }
-          },
-          "damage": [
-            {
-              "id": "damage-1",
-              "expression": {
-                "type": "dice",
-                "number": 1,
-                "faces": 10
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "turn-fire-aura",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "turn.ended",
+              "around": {
+                "radius": 10,
+                "affects": "enemies"
               },
-              "damageType": "fire",
-              "provenance": "additional"
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-fire-aura",
+                "label": "Fire Aura",
+                "costs": {
+                  "allOf": []
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 1,
+                      "faces": 10
+                    },
+                    "damageType": "fire",
+                    "provenance": "additional"
+                  }
+                ],
+                "effects": [
+                  {
+                    "id": "burning",
+                    "type": "condition",
+                    "conditionId": "burning"
+                  }
+                ]
+              }
             }
-          ],
-          "label": "Fire Aura"
-        },
-        "ruleElements": []
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -124,9 +132,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "activation: turnEnd is not an action-economy cost"
-            ]
+            "notes": []
           }
         }
       }
@@ -534,7 +540,6 @@
       },
       "conversion": {
         "notes": [
-          "Fire Aura: activation: turnEnd is not an action-economy cost",
           "Water Susceptibility: \"Cold Damage\" is passive or triggered: not automated"
         ]
       }

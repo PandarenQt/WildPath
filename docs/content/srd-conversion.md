@@ -131,7 +131,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Balance | equipment24 | Balance (gear) | "Card Effect" is passive or triggered (narrative): not automated |
 | Ball Bearings | equipment24 | Ball Bearings (Spill Ball Bearings) (automated), Ball Bearings (Recover Ball Bearings) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 10 minute is not an action-economy cost |
 | Ball Bearings | equipment24 | Ball Bearings (Spill Ball Bearings) (automated), Ball Bearings (Recover Ball Bearings) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 10 minute is not an action-economy cost |
-| Balor | actors24 | Balor (9 items) | Fire Aura: activation: turnEnd is not an action-economy cost |
+| Balor | actors24 | Balor (9 items) | — |
 | Bandit | actors24 | Bandit (2 items) | — |
 | Bandit Captain | actors24 | Bandit Captain (4 items) | — |
 | Bane | spells24 | Bane (automated) | — |
@@ -599,7 +599,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Find Traps | spells24 | Find Traps (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Finger of Death | spells24 | Finger of Death (Negative Energy Save) (automated) | — |
 | Fire Bolt | spells24 | Fire Bolt (automated) | — |
-| Fire Elemental | actors24 | Fire Elemental (7 items) | Fire Aura: activation: turnEnd is not an action-economy cost; Water Susceptibility: "Cold Damage" is passive or triggered: not automated |
+| Fire Elemental | actors24 | Fire Elemental (7 items) | Water Susceptibility: "Cold Damage" is passive or triggered: not automated |
 | Fire Giant | actors24 | Fire Giant (4 items) | — |
 | Fire Ring of Elemental Command | equipment24 | Fire Ring of Elemental Command (gear), Fire Ring of Elemental Command (Elemental Compulsion) (automated), Fire Ring of Elemental Command: Burning Hands (automated), Fire Ring of Elemental Command: Fireball (automated), Fire Ring of Elemental Command: Fire Storm (automated), Fire Ring of Elemental Command: Wall of Fire (automated), Fire Ring of Elemental Command: Wall of Fire (Create Ring) (automated) | — |
 | Fire Shield | spells24 | Fire Shield (automated) | — |
@@ -1314,7 +1314,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Sage | origins24 | Sage (background) | — |
 | Sahuagin Warrior | actors24 | Sahuagin Warrior (7 items) | — |
 | Sailing Ship | actors24 | Sailing Ship (0 items) | — |
-| Salamander | actors24 | Salamander (5 items) | Fire Aura: activation: turnEnd is not an action-economy cost |
+| Salamander | actors24 | Salamander (5 items) | — |
 | Sanctuary | spells24 | Sanctuary (Cast) (automated) | — |
 | Satyr | actors24 | Satyr (3 items) | — |
 | Savage Attacker | feats24 | Savage Attacker (feature) | — |

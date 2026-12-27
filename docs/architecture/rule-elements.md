@@ -1244,8 +1244,9 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   giving one with the rest of its group (Q68, 2026-11-20), its Psionic Energy Die kept as its cost). "you can" is a `use` choice; "while your Rage is active" a `hasCondition` on the feature's status.
   Its activity's own costs stay, less the turn's economy. Any other start ("with at least 1 Hit Point", "underwater with
   0 Hit Points": the Eye and Hand of Vecna, Mariner's Armor), a heal on its user ("you regain": Elder Champion) and a
-  heal on "one creature in it" (Aura of Vitality) stay by hand. dnd5e's `turnStart` activation goes through the same
-  reader first (a Barbed Devil's Barbed Hide, Tasha's Unarmed Fighting: no longer a free Action); one it can't read (a
+  heal on "one creature in it" (Aura of Vitality) stay by hand. dnd5e's `turnStart` and (2026-12-27) `turnEnd` activations go
+  through the same reader first (a Barbed Devil's Barbed Hide, Tasha's Unarmed Fighting, the Fire Auras of a Fire Elemental,
+  a Salamander and a Balor: no longer a free Action); one it can't read (a Giant Frog's swallowed target's one hurt, a
   Stirge's Attached damage) stays the Action it was. The embedded SRD Vortex and Whelm, beside their save, deal theirs
   on the holder's turn too, through holderTurnDamage (above); one keyed to "its turns" stays on the target's own.
 

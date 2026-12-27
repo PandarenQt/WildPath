@@ -105,9 +105,6 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "activation: 10 minute is not an action-economy cost"
   ],
-  "Balor [mmBalor000000000]": [
-    "Fire Aura: activation: turnEnd is not an action-economy cost"
-  ],
   "Bead of Nourishment [dmgBeadOfNourish]": [
     "\"Consume\" is passive or triggered (narrative): not automated"
   ],
@@ -377,7 +374,6 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Fire Elemental [mmFireElemental0]": [
-    "Fire Aura: activation: turnEnd is not an action-economy cost",
     "Water Susceptibility: \"Cold Damage\" is passive or triggered: not automated"
   ],
   "Flames [dmgDmtFlames0000]": [
@@ -893,9 +889,6 @@
   ],
   "Sage [dmgDmtSage000000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
-  ],
-  "Salamander [mmSalamander0000]": [
-    "Fire Aura: activation: turnEnd is not an action-economy cost"
   ],
   "Scrying [phbsplScrying000]": [
     "activation: 10 minute is not an action-economy cost",
