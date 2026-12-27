@@ -435,6 +435,29 @@ test("damage.subjected: what a creature was dealt before its defenses, Immune or
   }
 });
 
+test("a reaction's damage tells its target too: its Triggers and what stops its Regeneration", async () => {
+  const dispatched = [];
+  const previous = globalThis.game;
+  globalThis.game = {wildpath: {automation: {dispatch: async (type, data) => dispatched.push(type)}}};
+  try {
+    const troll = creature({type: "npc", health: 60});
+    troll.uuid = "Actor.troll";
+    troll.items = [{system: {active: true, ruleElements: ["damage.taken", "damage.subjected"].map(event => ({type: "Trigger", data: {event}}))}}];
+    const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []}, coordinator: {},
+      resolveAction: async () => ({ok: false}), fromUuid: uuid => ({[troll.uuid]: troll, "Scene.s.Token.t1": {uuid, actor: troll}})[uuid] ?? null});
+    const plan = {...damage(60, 5, 60), metadata: {damageResult: {byDamageType: {fire: 5}}}};
+    await dying.damagedBy({state: {id: "r", mutationPlans: [
+      // As an Opportunity Attack names its target: by its Token alone.
+      {type: "durabilityDamage", target: {id: "t1", uuid: "Scene.s.Token.t1", tokenId: "t1", actorId: "troll"}, plan},
+      {type: "durabilityDamage", target: {actorRef: troll.uuid}, plan: {...plan, ok: false}}]}});
+    assert.deepEqual(dispatched, ["damage.taken", "damage.subjected"]);
+  } finally {
+    globalThis.game = previous;
+  }
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")), /dying\.damagedBy\(\{state\}\)/u);
+});
+
 test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched what it took, by type; others are not", async () => {
   const dispatched = [];
   const previous = globalThis.game;

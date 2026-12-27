@@ -174,6 +174,7 @@ test("a repeated save whose failure deals damage (repeatDamage): kept as it is a
   assert.equal(validateActionDefinition(save).ok, true);
   assert.deepEqual([save.tags, save.damage], [["spell"], undefined]);
   const damage = repeatDamageDefinition(group);
+  assert.deepEqual(damage.metadata, {sourceless: true}, "never through its victim's own damage rules");
   assert.equal(validateActionDefinition(damage).ok, true);
   assert.deepEqual([damage.tags, damage.save, damage.damage.map(component => [component.id, component.saveOutcomePolicy])],
     [undefined, undefined, [["damage-1", undefined]]]);

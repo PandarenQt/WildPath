@@ -212,14 +212,17 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
       return [];
     }
     const fallen = [];
+    // All at once, so one Feather Fall catches them together; resolveFall hurts them one after another.
+    const drops: Array<Promise<unknown>> = [];
     for ( const target of rolledTargets(state, definition) ) {
       const token = scene.tokens.get(String(target?.tokenId ?? ""));
       if ( !token?.actor?.uuid ) continue;
       const elevation = elevationOf(token);
       const bottom = Math.min(elevation, floorOf(token)) - feet;
-      await drop(token.actor, token, bottom, elevation - bottom);
+      drops.push(drop(token.actor, token, bottom, elevation - bottom));
       fallen.push(token);
     }
+    await Promise.all(drops);
     return fallen;
   }
 

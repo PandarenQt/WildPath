@@ -569,7 +569,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                 continue;
             // A reaction's own damage comes without the Actors it was planned on.
             const actor = (lookupActor(options?.targetActors, target, entry, { selectValue: value => value?.actor ?? value })
-                ?? (target.actorRef ? await fromUuid(String(target.actorRef)) : null));
+                ?? await plannedActor(target));
             if (!actor?.uuid || dropped.has(actor.uuid) || ((Number(actor.system.resources?.health?.value) || 0) > 0))
                 continue;
             const details = actor.system.details;
@@ -617,7 +617,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         for (const target of rolledTargets(state, definition, definition.deathSaves.on)) {
             const ref = mutationTargetIdentity(target);
             const actor = (lookupActor(options?.targetActors, ref, target, { selectValue: value => value?.actor ?? value })
-                ?? (ref.actorRef ? await fromUuid(String(ref.actorRef)) : null));
+                ?? await plannedActor(ref));
             if (!actor || reached.has(actor.uuid) || !savesForDeath(actor) || ((Number(actor.system.resources?.health?.value) || 0) > 0))
                 continue;
             reached.add(actor.uuid);
@@ -772,5 +772,29 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (!hasCondition(actor, "dead"))
             await markDefeated(actor, false);
     }
-    return { onDeadEnded, afterResolution, changeDeathSaves, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
+    /** The creature a plan's target names: its Actor, or only its Token (an Opportunity Attack's). */
+    async function plannedActor(target) {
+        const ref = target.actorRef ?? target.tokenRef ?? target.uuid;
+        const document = (ref ? await fromUuid(String(ref)) : null);
+        return (document?.actor ?? document);
+    }
+    /**
+     * What a reaction's own damage (an Opportunity Attack) tells its targets: the type that stops their Regeneration and their
+     * `damage.taken` and `damage.subjected` Triggers. The Action it answers never reads its plans (afterResolution).
+     */
+    async function damagedBy({ state }) {
+        if (!isActiveGM())
+            return;
+        for (const entry of state?.mutationPlans ?? []) {
+            if (!DAMAGE.has(String(entry.type)) || (entry.plan?.ok === false))
+                continue;
+            const target = mutationTargetIdentity((entry.target ?? entry.plan?.target ?? {}));
+            const actor = await plannedActor(target);
+            if (!actor?.uuid)
+                continue;
+            await recordStoppingDamage(actor, entry);
+            await dispatchDamageTaken(actor, entry, state?.id ?? null);
+        }
+    }
+    return { onDeadEnded, afterResolution, changeDeathSaves, damagedBy, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
 }

@@ -115,6 +115,10 @@
 - Fixed (2026-12-26): with several Tokens linked to one Actor on the canvas, an Action acts from the selected one (attacks,
   areas, teleports, pushes, summons). With none selected, every Action is refused with "Select the one that acts" before it
   asks for a choice or a place, instead of "a choice is missing" or a start from the first Token.
+- Review fixes (2026-12-27): an Opportunity Attack names its target by its Token alone, so nothing its damage should set off
+  ran (`plannedActor`, `damagedBy` in `foundry-v14-dying.mts`); live, an Ochre Jelly now splits during its own paused move.
+  Declared attacks measure from `committedPosition`, not from the frame the GM's canvas is drawing. An extra-Reaction pool is
+  capped with the Reaction (live: Stunned Marilith). A pit's falls start together (live: one Feather Fall for four).
 - Click to attack (2026-12-26, owner-approved plan): on its own turn a player's plain click on a hostile Token targets it and uses
   the first usable plain weapon attack in range (`helpers/click-attack.mts` chooses, `applications/click-attack.mts` is the
   Token class, the hover card and the client setting `clickToAttack`), through `Item#use`. A single-target Action clicked on

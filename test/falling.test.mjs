@@ -184,7 +184,8 @@ test("falls at once are hurt one after another, and a reaction to one spares its
     return {ok: true, state: {status: "completed"}};
   }};
   const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, i18n: {localize: () => "Falling", format: (_key, {name, by}) => `${name}: ${by}`}};
-  falling = createFoundryFalling({game, coordinator, resolveAction: async options => ({ok: true, action: options.action, intent: options.intent})});
+  scene.tokens.get = id => scene.tokens.find(each => each.id === id);
+  falling = createFoundryFalling({fromUuid: () => scene.tokens[0], game, coordinator, resolveAction: async options => ({ok: true, action: options.action, intent: options.intent})});
   const all = () => Promise.all(scene.tokens.slice(1).map(each => falling.onEffectCreated({parent: each.actor, statuses: new Set(["prone"])})));
   await all();
   assert.deepEqual(hurt, ["ana", "foe", "flo"], "the foe is not spared, nor a sixth ally");
@@ -195,6 +196,10 @@ test("falls at once are hurt one after another, and a reaction to one spares its
   falling.onReaction({state: {source: {tokenId: "wizard"}, actionDefinition: {rider: {otherFalls: {count: 4, range: 60}}}}});
   await falling.onEffectCreated({parent: scene.tokens[1].actor, statuses: new Set(["prone"])});
   assert.equal(hurt.length, 3, "a reaction with no fall going on spares none");
+  hurt.length = told.length = 0;
+  await falling.afterResolution({state: {source: {tokenRef: "Scene.scene.Token.wizard"}, actionDefinition: {fall: {feet: 30}},
+    targets: ["ana", "bo", "cy"].map(id => ({tokenId: id}))}});
+  assert.deepEqual([hurt, told.length], [["ana"], 2], "a trap dropping three is one moment too");
   delete globalThis.ChatMessage;
 });
 

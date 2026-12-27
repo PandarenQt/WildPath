@@ -355,7 +355,7 @@ export function repeatSaveDefinition(group: RepeatSaveGroup) {
  * (Empowered Evocation, Elemental Adept) on damage it takes.
  */
 export function repeatDamageDefinition(group: RepeatSaveGroup) {
-  return group.damage?.length ? {schemaVersion: 1, id: `action:repeat-damage:${group.key}`, label: group.name, costs: {allOf: []},
+  return group.damage?.length ? {schemaVersion: 1, id: `action:repeat-damage:${group.key}`, label: group.name, costs: {allOf: []}, metadata: {sourceless: true},
     damage: group.damage.map(({saveOutcomePolicy: _policy, ...component}) => component)} : null;
 }
 

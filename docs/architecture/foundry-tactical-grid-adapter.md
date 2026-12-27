@@ -261,6 +261,10 @@ the anchor selected from a multi-field Token's occupied spaces. Translation, res
 share the movement adapter's `tokenFootprintAtMovementState()` helper. See
 [`movement-paths.md`](movement-paths.md) for the state/footprint/anchor invariant and regression scope.
 
+A Token measured without a `position` stands at its prepared `x` and `y`, except while its move is being animated: V14 writes
+each frame onto the document, so `committedPosition` answers its `_source` then. Otherwise the GM's client, whose animation
+ends later than the player's, refused an attack made on arrival as out of range. Cover reads the same position.
+
 Foundry remains responsible for token interaction, ruler/waypoint UI, canvas constraints, animation,
 Scene/Token persistence, Regions, and movement history. WildPath validates the resulting mechanical
 route with `MovementPath` and commits ordinary movement budget from the `moveToken` hook after the

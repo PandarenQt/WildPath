@@ -396,7 +396,9 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
     }
     for ( const pool of this.pools ) {
       pool.label = poolLabel(pool.id, pool.label);
-      pool.max = computeResourceMax(pool, pool.modifierBonus);
+      // One that pays an Action, Bonus Action or Reaction is capped as those are: an Incapacitated Marilith has no extra Reaction.
+      pool.max = Math.min(computeResourceMax(pool, pool.modifierBonus),
+        ...(pool.pays ?? []).map(id => this.resourceCaps[(id === "bonus-action") ? "bonus" : id] ?? Infinity));
       pool.value = clampResourceValue(pool.value, pool.max);
     }
   }

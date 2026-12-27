@@ -121,17 +121,20 @@ test("Shapechange: a form that keeps spellcasting forbids no spell, and its crea
   globalThis.game = {i18n: {format: (key, data) => `${key}:${data.form}`}, scenes: []};
   globalThis.foundry.utils.setProperty = (object, path, value) => { object[path] = value; };
   try {
-    const druid = creature({system: {resources: {health: {temp: 0}}}, isToken: true, token: null, deleted: [],
+    const druid = creature({system: {resources: {health: {temp: 0}}}, isToken: true, token: null, deleted: [], copied: [],
       async createEmbeddedDocuments(type, data) {
+        if ( type === "Item" ) this.copied.push(...data.map(({name}) => name));
         const made = data.map((entry, index) => ({id: `${type}-${index}`, uuid: `Actor.caster.${type}.${index}`, disabled: false, ...entry}));
         if ( type === "ActiveEffect" ) this.effects.push(...made);
         return made;
       },
       async update(changes) { this.system.resources.health.temp = changes["system.resources.health.temp"]; },
       async deleteEmbeddedDocuments(type, ids) { this.deleted.push(...ids); }});
-    const bear = {uuid: "Actor.bear", name: "Bear", img: "bear.webp", items: []};
+    const action = (name, summon) => ({type: "action", system: {definition: {summon}}, toObject: () => ({name, type: "action"})});
+    const bear = {uuid: "Actor.bear", name: "Bear", img: "bear.webp", items: [action("Split", {replacesSource: true}), action("Bite")]};
     await druid.transform(bear, {temporaryHealth: 34, untilTemporaryHealthLost: false, concentrationRef: "token:caster-token",
       keepsSpellcasting: true, duration: {value: 1, units: "hours"}});
+    assert.deepEqual(druid.copied, ["Bite"], "never an Action that would replace its Token (Split)");
     const [form] = druid.effects;
     assert.deepEqual([form.flags.wildpath.transformation.keepsSpellcasting, form.flags.wildpath.transformation.temporaryHealthVanishes,
       form.flags.wildpath.transformation.untilTemporaryHealthLost, form.duration], [true, 34, undefined, {value: 1, units: "hours"}]);

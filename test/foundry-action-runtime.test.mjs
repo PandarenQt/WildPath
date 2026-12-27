@@ -7632,10 +7632,14 @@ test("a reaction to taking damage (Hellish Rebuke) is offered once the damage is
 });
 
 // As a committed Incapacitated would: a free reaction of its own is still offered.
-for ( const [health, offered, free] of [[6, false, false], [7, true, false], [6, true, true]] ) test(`a creature the same Action drops to 0 Hit Points is not asked for a reaction to its damage (${health} Hit Points before a 6${free ? ", a free reaction" : ""})`, async t => {
+for ( const [health, offered, free, extra] of [[6, false, false], [7, true, false], [6, true, true], [6, false, false, true], [7, true, false, true]] ) test(`a creature the same Action drops to 0 Hit Points is not asked for a reaction to its damage (${health} Hit Points before a 6${free ? ", a free reaction" : ""}${extra ? ", an extra Reaction" : ""})`, async t => {
   const {sourceActor, targetActor, targetSource, player, offers, intent} = counterattackFixture(t, {event: "damage.applied"});
   for ( const system of [targetSource, targetActor.system] ) system.resources.health.value = health;
   if ( free ) targetActor.items[0].system.definition.costs = {allOf: []};
+  if ( extra ) for ( const system of [targetSource, targetActor.system] ) {
+    system.resources.reaction.value = 0;
+    system.pools = [{id: "extra-reaction", label: "Extra", value: 1, max: 1, pays: ["reaction"]}];
+  }
   const declared = await player.declareActionIntent(intent);
   assert.equal(declared.ok, true, JSON.stringify(declared));
   assert.equal(offers.length, offered ? 1 : 0);

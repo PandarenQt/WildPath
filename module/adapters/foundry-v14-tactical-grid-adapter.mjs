@@ -696,6 +696,7 @@ export function foundryTokenToTokenGridFootprint(token, {
     return failure(FOUNDRY_TACTICAL_GRID_CODES.UNSUPPORTED_FOOTPRINT, "Token creature size is not supported by the configured footprint provider.");
   }
 
+  position ??= committedPosition(tokenDocument);
   const explicitPosition = position == null ? null : normalizeTokenFootprintPosition(position);
   if ( position != null && !explicitPosition ) {
     return failure(FOUNDRY_TACTICAL_GRID_CODES.UNRESOLVABLE_TOKEN, "Explicit Token footprint position requires finite x and y coordinates.");
@@ -1103,6 +1104,16 @@ function resolveTokenAnchor({
     anchor: uniqueCandidates[0].field,
     source: uniqueCandidates[0].source
   };
+}
+
+/**
+ * Where a Token stands while its move is still being animated: V14 writes each frame onto the document's own x and y, so
+ * the GM's client, whose animation ends later, would measure a creature that has arrived as still on its way. Null when
+ * nothing moves it (its own x and y are right, a preview's among them).
+ */
+export function committedPosition(tokenDocument) {
+  const {_source: source, object} = tokenDocument ?? {};
+  return (source && object?.movementAnimationPromise) ? {x: source.x, y: source.y, elevation: source.elevation} : null;
 }
 
 function getFoundryTokenOccupiedGridSpaceFields(tokenDocument, {scene=null, grid=null, position=null}={}) {

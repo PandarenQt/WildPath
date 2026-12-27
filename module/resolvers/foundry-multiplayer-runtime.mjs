@@ -236,6 +236,8 @@ export function registerFoundryV14MultiplayerResolution({
       const poolFailed = error => logger.warn("Wild Path | A pool trigger failed", error);
       raiseActionPoolChanges({resolutionId, state, recharged}, {automation, fromUuid: globalThis.fromUuid ?? (() => null), onError: poolFailed})
         ?.catch(poolFailed);
+      // Nor what its damage tells those it hit (an ooze splitting on an Opportunity Attack), not awaited: those run Actions.
+      dying.damagedBy({state}).catch(error => logger.warn("Wild Path | A damage trigger failed", error));
       // Nor its `creature.dropped` Triggers, for what its own damage dropped.
       const dropped = await dying.droppedBy({state});
       await dying.tellSummoners(dropped);

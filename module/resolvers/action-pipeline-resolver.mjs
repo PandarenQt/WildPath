@@ -5344,7 +5344,7 @@ function actionReactionDiscoveryOptions({state, services, event, timing}) {
   if ( !dropped.size ) return discovery;
   const resourcesByActor = {...(discovery.resourcesByActor ?? {})};
   for ( const actorId of dropped ) resourcesByActor[actorId] = (resourcesByActor[actorId] ?? [])
-    .map(resource => (INCAPACITATED_ECONOMY.has(resource.id) ? {...resource, current: 0} : resource));
+    .map(resource => ((INCAPACITATED_ECONOMY.has(resource.id) || resource.paymentCapabilities?.some(id => ["action", "bonus-action", "reaction"].includes(id))) ? {...resource, current: 0} : resource));
   return {...discovery, resourcesByActor};
 }
 

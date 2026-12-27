@@ -158,6 +158,9 @@ test("an open sheet is drawn again as its effects' time moves on", async () => {
   const drawn = [];
   await hero({render: force => drawn.push(force)}).onUpdateEffectDurations([], "updateWorldTime");
   assert.deepEqual(drawn, [false]);
+  const typing = {element: {querySelector: selector => (/prose-mirror/.test(selector) ? {} : null)}};
+  await hero({apps: {sheet: typing}, render: force => drawn.push(force)}).onUpdateEffectDurations([], "updateWorldTime");
+  assert.equal(drawn.length, 1, "not under someone typing in it");
 });
 
 test("a feature's reroll of a sheet roll (test-offer-card) adds its bonus and mode and names itself; rolled-in help is on the card", async () => {

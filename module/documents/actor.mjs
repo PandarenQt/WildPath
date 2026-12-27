@@ -909,7 +909,8 @@ export default class WildPathActor extends Actor {
     for ( const token of tokens ) {
       if ( (token.width !== size.width) || (token.height !== size.height) ) await token.move([{...size, action: "displace"}]);
     }
-    const copies = form.items.filter(entry => copiedTypes.includes(entry.type)).map(entry => {
+    // Not one that puts others in its creature's place (an ooze's Split): it would delete the Token of whoever turned into it.
+    const copies = form.items.filter(entry => copiedTypes.includes(entry.type) && !entry.system?.definition?.summon?.replacesSource).map(entry => {
       const data = entry.toObject();
       delete data._id;
       foundry.utils.setProperty(data, "flags.wildpath.transformedBy", effect.id);
@@ -1133,7 +1134,9 @@ export default class WildPathActor extends Actor {
   /** @inheritDoc Every client hears this as world time or the combat moves on: an open sheet says how long is left. */
   async onUpdateEffectDurations(effects, event, context) {
     await super.onUpdateEffectDurations?.(effects, event, context);
-    this.render?.(false);
+    // Never under someone typing in it, which a redraw would throw away: the next redraw catches up.
+    const editing = Object.values(this.apps ?? {}).some(app => app.element?.querySelector?.("prose-mirror[open], input:focus, textarea:focus"));
+    if ( !editing ) this.render?.(false);
   }
 
   /**

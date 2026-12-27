@@ -18,7 +18,7 @@ export function createFoundryTurnDamage({ game, coordinator, resolveAction, logg
             resolutionId: `turn-damage:${actor.uuid}:${++sequence}`, actorRef: actor.uuid,
             source: at, target: { actorRef: actor.uuid, ...at },
             // No range: it is always its own creature's (and a creature with no Token has no position to measure from).
-            definition: { schemaVersion: 1, id: "action:condition-damage", label: name, costs: { allOf: [] }, tags: ["condition-damage"],
+            definition: { schemaVersion: 1, id: "action:condition-damage", label: name, costs: { allOf: [] }, tags: ["condition-damage"], metadata: { sourceless: true },
                 targeting: { type: "self" },
                 // Its dice, rolled here (Burning's 1d4), else the amount planned.
                 damage: [{ id: "condition", expression: expression ?? { type: "constant", value: Number(amount) }, ...(damageType ? { damageType } : {}) }] } });

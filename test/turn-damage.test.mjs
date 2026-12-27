@@ -5,7 +5,7 @@ import {createFoundryTurnDamage} from "../module/adapters/foundry-v14-turn-damag
 /** A turn damage whose authority records each intent it is asked to resolve. */
 function recorder() {
   const intents = [];
-  const resolveAction = async ({intent}) => { intents.push(intent); return {ok: true}; };
+  const resolveAction = async ({intent, action}) => { intents.push({...intent, action}); return {ok: true}; };
   const coordinator = {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }};
   return {intents, turnDamage: createFoundryTurnDamage({game: {user: {id: "gm"}}, coordinator, resolveAction, logger: {warn() {}}})};
 }
@@ -15,6 +15,7 @@ test("condition damage resolves on the combat's Token, or on the creature alone 
   const elsewhere = {id: "token-b", parent: {id: "scene-b"}};
   const actor = {uuid: "Actor.pc", getActiveTokens: () => [], getDependentTokens: () => [{id: "token-a", parent: {id: "scene-a"}}]};
   assert.equal(await turnDamage.apply(actor, {amount: 4, damageType: "necrotic", token: elsewhere}), true);
+  assert.equal(intents[0].action.system.definition.metadata?.sourceless, true, "never its victim's own damage");
   assert.deepEqual([intents[0].source, intents[0].targetRefs[0]], [{tokenId: "token-b", sceneId: "scene-b"},
     {actorRef: "Actor.pc", tokenId: "token-b", sceneId: "scene-b"}], "the combat's Token, though another Scene is viewed");
   assert.equal(await turnDamage.apply({uuid: "Actor.lone", getDependentTokens: () => []}, {amount: 4}), true);

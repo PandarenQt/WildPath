@@ -656,7 +656,7 @@ Killer cast at 5th level repeats 5d10). `repeatSaveGroups` takes the first store
 second Action dealing it; a success still ends the effects and deals nothing. Both Actions are the saving creature's
 own, as any repeated save is; the damage one is untagged, as a condition's turn damage (Bleeding) and an effect's
 Trigger (Ensnaring Strike) are, so that creature's own spell-damage rules (Empowered Evocation, Elemental Adept) do
-not reach it, though its untagged `damage` rules still would, and the caster's never do. The converter reads 2024 "makes a <Ability> saving throw at the end of each of
+not reach it, as it is sourceless damage, and the caster's never do. The converter reads 2024 "makes a <Ability> saving throw at the end of each of
 its turns. On a failed save, it takes the <Type> damage again | <dice> <type> damage. On a successful save, the spell
 ends" ("again" copies the Action's own component, its id kept) and 2014 "At the end of each of the target's turns ...,
 the target must succeed on a <Ability> saving throw or take <dice> <type> damage. On a successful save, the spell

@@ -463,6 +463,17 @@ test("explicit Token footprint position overrides stale prepared square position
   assert.equal(explicit.metadata.anchorSource, "explicit-position");
 });
 
+test("a Token whose move is still being animated stands where it was written to, not at the frame on screen", () => {
+  const grid = new FakeSquareGrid();
+  const scene = fakeScene(grid);
+  const adapter = createFoundryV14TacticalGridAdapter({scene});
+  const token = fakeToken({id: "mover", scene, grid, offset: {i: 1, j: 0}});
+  token._source = {x: 5 * grid.sizeX, y: 0, elevation: 0};
+  assert.deepEqual(adapter.tokenToFootprint(token).anchor, {x: 1, y: 0}, "nothing moves it (a preview)");
+  token.object = {movementAnimationPromise: Promise.resolve()};
+  assert.deepEqual(adapter.tokenToFootprint(token).anchor, {x: 5, y: 0});
+});
+
 test("explicit Large square footprint uses B-based occupied spaces without a footprint mismatch", () => {
   const grid = new FakeSquareGrid();
   const scene = fakeScene(grid);

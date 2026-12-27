@@ -613,7 +613,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       if ( !((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0) ) continue;
       // A reaction's own damage comes without the Actors it was planned on.
       const actor = (lookupActor(options?.targetActors, target, entry, {selectValue: value => (value as {actor?: DyingActor} | null)?.actor ?? value})
-        ?? (target.actorRef ? await fromUuid(String(target.actorRef)) : null)) as DyingActor | null;
+        ?? await plannedActor(target)) as DyingActor | null;
       if ( !actor?.uuid || dropped.has(actor.uuid) || ((Number(actor.system.resources?.health?.value) || 0) > 0) ) continue;
       const details = actor.system.details as {type?: string; subtype?: string; threat?: number} | undefined;
       if ( (actor.type === "vehicle") || (details?.type === "object") ) continue;
@@ -659,7 +659,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     for ( const target of (rolledTargets as (...args: unknown[]) => unknown[])(state, definition, definition.deathSaves.on) as Data[] ) {
       const ref = mutationTargetIdentity(target) as Data;
       const actor = (lookupActor(options?.targetActors, ref, target, {selectValue: value => (value as {actor?: DyingActor} | null)?.actor ?? value})
-        ?? (ref.actorRef ? await fromUuid(String(ref.actorRef)) : null)) as DyingActor | null;
+        ?? await plannedActor(ref)) as DyingActor | null;
       if ( !actor || reached.has(actor.uuid) || !savesForDeath(actor) || ((Number(actor.system.resources?.health?.value) || 0) > 0) ) continue;
       reached.add(actor.uuid);
       if ( await apply(actor, changedDeathSaves(definition.deathSaves, deathSavesOf(actor))) ) killed.push(actor.uuid);
@@ -799,5 +799,28 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     if ( !hasCondition(actor, "dead") ) await markDefeated(actor, false);
   }
 
-  return {onDeadEnded, afterResolution, changeDeathSaves, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime};
+  /** The creature a plan's target names: its Actor, or only its Token (an Opportunity Attack's). */
+  async function plannedActor(target: Data) {
+    const ref = target.actorRef ?? target.tokenRef ?? target.uuid;
+    const document = (ref ? await fromUuid(String(ref)) : null) as {actor?: DyingActor | null} | DyingActor | null;
+    return ((document as {actor?: DyingActor | null} | null)?.actor ?? document) as DyingActor | null;
+  }
+
+  /**
+   * What a reaction's own damage (an Opportunity Attack) tells its targets: the type that stops their Regeneration and their
+   * `damage.taken` and `damage.subjected` Triggers. The Action it answers never reads its plans (afterResolution).
+   */
+  async function damagedBy({state}: {state?: Data}) {
+    if ( !isActiveGM() ) return;
+    for ( const entry of (state?.mutationPlans as Data[] | undefined) ?? [] ) {
+      if ( !DAMAGE.has(String(entry.type)) || ((entry.plan as Data | undefined)?.ok === false) ) continue;
+      const target = mutationTargetIdentity((entry.target ?? (entry.plan as Data | undefined)?.target ?? {}) as Data) as Data;
+      const actor = await plannedActor(target);
+      if ( !actor?.uuid ) continue;
+      await recordStoppingDamage(actor, entry);
+      await dispatchDamageTaken(actor, entry, (state?.id as string | undefined) ?? null);
+    }
+  }
+
+  return {onDeadEnded, afterResolution, changeDeathSaves, damagedBy, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime};
 }

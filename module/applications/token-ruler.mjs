@@ -2,6 +2,7 @@ import { createFoundryV14TacticalGridAdapter } from "../adapters/foundry-v14-tac
 import { observersLeftBehind } from "../helpers/movement-transition.mjs";
 import { areaCovers, sceneAreas } from "../adapters/foundry-v14-persistent-areas.mjs";
 import { rulesVersion } from "../documents/actor.mjs";
+import { economyResourcesFromActorResources, resolvePaymentOptions } from "../helpers/action-economy.mjs";
 ;
 const globals = globalThis;
 const leftBehind = observersLeftBehind;
@@ -57,7 +58,10 @@ function hostilesAround(document) {
 function opportunityThreats(token, positions) {
     const document = token.document;
     const hostiles = hostilesAround(document);
-    const observers = hostiles.observers.filter(observer => (Number(observer.token.actor?.system?.resources?.reaction?.value) > 0)
+    const observers = hostiles.observers.filter(observer => 
+    // As the reaction itself is paid: its own Reaction or an extra one for this (a Hydra's heads).
+    (resolvePaymentOptions({ cost: { capability: "reaction", amount: 1 }, action: { tags: ["opportunity"] },
+        resources: economyResourcesFromActorResources(observer.token.actor?.system ?? {}) }).options.length > 0)
         && (globals.game.user?.isGM || (!observer.token.hidden && (observer.token.object?.visible !== false))));
     if (!observers.length)
         return [];
@@ -69,6 +73,12 @@ function opportunityThreats(token, positions) {
     const footprints = observers.flatMap(observer => hostiles.footprints.get(observer.id) ?? []);
     const ids = new Set(leftBehind(path, footprints));
     return observers.filter(observer => ids.has(observer.id)).map(observer => observer.token.name ?? "?");
+}
+/** What a move along `positions` would bring, in words: Opportunity Attacks and lasting areas entered. */
+export function movementWarnings(token, positions) {
+    const { i18n } = globals.game;
+    return [...opportunityThreats(token, positions).map(name => i18n.format("WILDPATH.RULER.Threat", { name })),
+        ...areasEntered(token, positions).map(name => i18n.format("WILDPATH.RULER.Area", { name }))];
 }
 /** Use the WildPath Token ruler (at init). */
 export function registerTokenRuler() {
@@ -82,14 +92,10 @@ export function registerTokenRuler() {
             const { i18n } = globals.game;
             const value = this.token.actor?.system?.resources?.movement?.value;
             const left = Number.isFinite(value) && Number.isFinite(waypoint.measurement.cost) ? value - waypoint.measurement.cost : null;
-            const positions = pathPositions(this.token, waypoint);
-            const threats = opportunityThreats(this.token, positions);
-            const areas = areasEntered(this.token, positions);
             return { ...context, wildpath: {
                     ...(left === null ? {} : { left: left < 0 ? i18n.localize("WILDPATH.RULER.Over")
                             : i18n.format("WILDPATH.RULER.Left", { distance: Math.round(left * 100) / 100, units: globals.canvas.grid.units }), over: left < 0 }),
-                    threats: [...threats.map(name => i18n.format("WILDPATH.RULER.Threat", { name })),
-                        ...areas.map(name => i18n.format("WILDPATH.RULER.Area", { name }))]
+                    threats: movementWarnings(this.token, pathPositions(this.token, waypoint))
                 } };
         }
     }
