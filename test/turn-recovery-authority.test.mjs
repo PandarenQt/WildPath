@@ -350,6 +350,54 @@ test("stepping the turn back and forward runs nothing twice; the next round, a m
   }
 });
 
+test("a start stepped back to and forward again refills what was spent since, and ends what lasts until it, without its dice", async () => {
+  const actor = fakeActor("actor-a");
+  // Spent and recharging: a second Recharge roll would reach for the dice, which this fixture has none of.
+  const recharge = {id: "breath", label: "Breath", recharge: 5};
+  actor.getGrantedResources = () => [];
+  actor.system.pools.push({id: "breath", value: 0, max: 1});
+  actor.toObject = () => ({system: structuredClone(actor.system)});
+  const {combat, combatantA} = managedTurnContext({actorA: actor, turn: 0});
+  combatantA.flags = {wildpath: {turnStarted: 0}};
+  combatantA.update = async changes => { combatantA.flags.wildpath.turnStarted = changes["flags.wildpath.turnStarted"]; };
+  combat.combatants = [combatantA];
+  const flagged = [];
+  combat.setFlag = async (_scope, key) => { flagged.push(key); }; // Not kept, as after a step back across the round.
+  const eye = {id: "eye", actor: {system: {companion: {controllers: [actor.uuid]}, resources: {movement: {spent: 0}}},
+    async update(data) { this.system.resources.movement.spent = data["system.resources.movement.spent"]; }}};
+  const calls = [];
+  const previous = globalThis.game;
+  globalThis.game = {scenes: [{tokens: [eye]}], wildpath: {automation: {dispatch: async event => { calls.push(event); }},
+    dying: {onTurnStart: async () => { calls.push("death save"); }}}};
+  const start = () => combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
+  try {
+    await start();
+    const {resources} = actor.system;
+    const pool = id => actor.system.pools.find(entry => entry.id === id);
+    resources.reaction.value = 0;
+    resources.movement.value = 5;
+    pool("focus").value = 1;
+    eye.actor.system.resources.movement.spent = 20;
+    actor.getGrantedResources = () => [recharge];
+    const removed = [];
+    actor.effects = [{id: "until-start", type: "condition", name: "Until", system: {type: "blinded", level: 1},
+      flags: {wildpath: {conditionEffect: {conditionId: "blinded", level: 1,
+        duration: {id: "d", unit: "turns", remaining: 1, tickOn: "turnStart", ownerId: actor.id}}}},
+      async delete() { removed.push(this.id); actor.effects = []; }}];
+    const again = await start();
+    assert.equal(again.ok, true);
+    assert.deepEqual([resources.reaction.value, resources.movement.value, pool("focus").value,
+      eye.actor.system.resources.movement.spent], [1, 30, 3, 0]);
+    assert.deepEqual(removed, ["until-start"]);
+    assert.deepEqual(flagged, ["lairRound"], "Lair Actions come back once");
+    assert.equal(pool("breath").value, 0, "no second Recharge roll");
+    assert.equal(actor.triggerCalls.length, 1, "its conditions deal their damage once");
+    assert.deepEqual(calls, ["turn.started", "death save"]);
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
 test("a death the turn start's condition damage brought ends its creature's areas before turn.started, and settles last", async () => {
   for ( const died of [true, false] ) {
     const actor = fakeActor("actor-a");
