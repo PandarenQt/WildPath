@@ -95,6 +95,7 @@
 - Walking off in several quick moves, or on a scene with a lasting area, no longer breaks a Grapple, and a dead creature's space no longer stops a creature you drag, carry or push. A crocodile's, giant octopus's or Tyrannosaurus Rex's Restrained ends with its Grapple, a swallowed creature is no longer Grappled, and the Apparatus of the Crab's claws drag and let go like any grappler.
 - Leveling up a casting class offers its new cantrips and spells, up to your highest slot. You can leave them for later. A Wizard adds six spells to the spellbook at level 1 and two at each later level; those past the number you can prepare arrive not prepared.
 - The Prepared count on the sheet counts a spell once, even when it has several entries, such as Alter Self.
+- An Opportunity Attack or another reaction ends what an attack or damage should end: a turned or charmed creature it hurts is free, an Invisible attacker shows itself, and a Mirror Image duplicate it hits is gone.
 
 ## 0.10.0 (2026-12-27)
 

@@ -1984,6 +1984,44 @@ test("a reaction's own ends and granting row work on its real child state: its a
   assert.deepEqual(gone, [`veil-${fixture.sourceActor.id}`, "charm"]);
 });
 
+test("a completed reaction ends what its attack, damage and use end, but not what it just gave nor, as a free rider, a bare acts effect", async t => {
+  const {endEffectsAfterAction, reactionUsed} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const held = (id, endsWhen) => ({id, name: id, flags: {wildpath: {conditionEffect: {definition: {endsWhen}}}}});
+  const run = async options => {
+    let fixture = null;
+    const used = [];
+    fixture = counterattackFixture(t, {...options, afterChild: async ({state}) => {
+      used.push(reactionUsed(state));
+      await endEffectsAfterAction({state, used: used[0]}, {game: {},
+        fromUuid: async uuid => [fixture.sourceToken, fixture.targetToken, fixture.sourceActor, fixture.targetActor].find(entry => entry.uuid === uuid) ?? null});
+    }});
+    fixture.sourceActor.effects = [held("turned", "damaged"), held("distracted", "attacked"), held("veil", "damages"), held("boon", "acts")];
+    fixture.targetActor.effects = [held("unseen", "attacks"), held("hidden", "acts"), held("asleep", "damaged")];
+    for ( const actor of [fixture.sourceActor, fixture.targetActor] ) {
+      actor.deleteEmbeddedDocuments = async (_type, ids) => { actor.effects = [...actor.effects].filter(effect => !ids.includes(effect.id)); };
+    }
+    const declared = await fixture.player.declareActionIntent(fixture.intent);
+    assert.equal(fixture.gm.getRecord(declared.resolutionId)?.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+    return [used, ...[fixture.sourceActor, fixture.targetActor].map(actor => [...actor.effects].map(effect => effect.name))];
+  };
+  const counter = {id: "counter", type: "action", name: "Counterattack", system: {active: true,
+    definition: {schemaVersion: 1, id: "action:counterattack", label: "Counterattack", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.REACTION, amount: 1}]},
+      range: {type: "reach", distance: {value: 5, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+      attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
+      damage: [{id: "riposte", expression: {type: "constant", value: 3}, damageType: "slashing", provenance: "weapon-base"}],
+      effects: [{id: "stagger", type: "effect", name: "Stagger", endsWhen: "damaged", duration: {rounds: 1}, modifiers: []}]},
+    ruleElements: [{schemaVersion: 1, id: "riposte", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+      match: {phase: "interrupt", targetTokenId: "{self}"}}}]}};
+  assert.deepEqual(await run({holderItems: [counter]}), [[true], ["veil", "boon", "Stagger"], ["asleep"]],
+    "the attacker it struck, then the creature that struck");
+  assert.deepEqual(await run({reactor: "source"}), [[false], ["turned", "distracted", "boon"], ["unseen", "hidden"]],
+    "extra damage on its own hit costs nothing: it dealt damage but was not used");
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
+  assert.match(child, /await endEffectsAfterAction\(\{state, used: reactionUsed\(state\)\}, \{game\}\)/u);
+  assert.match(runtime.slice(runtime.indexOf("afterCompleted: async")), /await endEffectsAfterAction\(event, \{game\}\)/u);
+});
+
 test("a reaction's card follows its chooser's message mode", async t => {
   const {gm, player, posts, intent} = counterattackFixture(t, {gmMessageMode: "gm"});
   const declared = await player.declareActionIntent(intent);

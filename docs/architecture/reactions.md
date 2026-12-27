@@ -178,7 +178,9 @@ re-evaluates downstream consequences that the reaction may have changed.
 
 A completed child gets its own follow-ups on the authority before its parent goes on (the coordinator's
 `afterChildCompleted`, once per child, with the child's state, its creature and its reactor's user): its own `push`,
-its Exhaustion 6, its item rows and its pools' `pool.changed`. Its `push`, aimed or not, the
+its Exhaustion 6, what its attack, save, damage, healing and use end (`endEffectsAfterAction`, as a declared Action's:
+Turn Undead's turned creature hurt by an Opportunity Attack, a Mirror Image duplicate it hits), its item rows and its
+pools' `pool.changed`. Its `push`, aimed or not, the
 forced-movement adapter moves as it moves an Action's (2026-11-21, Q56). Before this a reaction's own push did nothing,
 so a plain one (the SRD's Open Hand Technique (Push): a failed Strength save, 15 feet away) now moves its creature
 mid-attack, before its parent goes on.
