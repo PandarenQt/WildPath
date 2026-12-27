@@ -198,6 +198,22 @@ test("a spell and a cantrip made in the Builder are offered, each on its own", a
   assert.deepEqual([spark, {system: {definition: unticked}}].map(entry => builderIssues(entry.system.definition).map(issue => issue.key)), [[], ["NoSpellLevel"]]);
 });
 
+test("a renamed copy of a compendium spell in the world's compendium is offered beside it; a same-named copy or a book's other name is not", async () => {
+  const {spellChoiceOptions} = await import("../module/helpers/level-up.mjs");
+  const spell = (pack, name, spellLevel=3, id="ball") => ({uuid: `Compendium.${pack}.Item.${name}`, name, flags: {wildpath: {source: {id, type: "spell"}}},
+    system: {definition: {metadata: {spellLevel, spellLists: ["wizard"]}}}});
+  const labels = entries => spellChoiceOptions(entries, {spellLists: ["wizard"], maxSpellLevel: 3}, new Set()).map(option => option.label);
+  const srd = spell("wildpath.srd-items", "Fireball");
+  const frost = spell("world.homebrew", "Frostball", 2);
+  for ( const entries of [[srd, frost], [frost, srd]] ) assert.deepEqual(labels(entries), ["Frostball", "Fireball"]);
+  assert.equal(labels([srd, spell("world.homebrew", "Fireball"), spell("world.homebrew", "Fireball (Cold)")]).length, 1);
+  assert.deepEqual(labels([spell("wildpath.srd-items", "Acid Arrow"), spell("wildpath-phb.items", "Melf's Acid Arrow")]), ["Acid Arrow"]);
+  const parts = [spell("world.homebrew", "Frostball (Cast)"), spell("world.homebrew", "Frostball (Burst)"),
+    {uuid: "Compendium.world.homebrew.Item.move", name: "Frostball (Move)", flags: {wildpath: {source: {id: "ball", type: "spell"}}}}];
+  assert.deepEqual(spellChoiceOptions([srd, ...parts], {spellLists: ["wizard"], maxSpellLevel: 3}, new Set()).map(option => option.value),
+    [srd.uuid, parts.map(part => part.uuid).join(",")], "its Items are one option");
+});
+
 test("a recorded choice (adept:fire) is plain data: its feat's own rules read it ({training:adept})", async () => {
   const {trainingRuleElements, mergeTraining, withRecordedChoices} = await import("../module/helpers/level-up.mjs");
   assert.deepEqual(trainingRuleElements(["adept:fire"]), [], "no rule of its own: the feat's rules name it");

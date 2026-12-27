@@ -79,7 +79,8 @@ To have the level-up dialog offer a spell you made:
 
 - On its Builder, tick **It is a spell**, then write the **Identifier** of each class that can learn it in **Spell lists**, separated by commas: `wizard, sorcerer`.
 - Tick **Cantrip**, or choose its level under **Does it use a spell slot?**
-- Put it in a compendium, as the dialog reads only those.
+- Put it in a compendium of your world, as the dialog reads only compendiums.
+- If you made it from a copy of a compendium spell, give it a new name. `Frostball` is offered beside Fireball, but `Fireball (Cold)` counts as Fireball.
 
 A spell made before **Spell lists** was on the Builder needs one change there, to its lists or its slot level, before it is offered.
 

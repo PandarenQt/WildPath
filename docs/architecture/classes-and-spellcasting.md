@@ -209,6 +209,9 @@ only what one level asks, and adds what it grants:
     class's levels alone give (`pool.maxSpellLevel`), without what the creature has or this level grants. A spell's Items
     are one option, its Item by hand (Moonbeam's Move) among them. A homebrew spell has no source id, so its uuid
     stands for it; the Builder writes its `metadata.spellLists`, and its `metadata.spellLevel` from Cantrip or its slot level.
+    A renamed copy of a compendium spell keeps its source id, so in one of the world's own compendiums it is a spell of
+    its own when no other package has that id under its name (without trailing parentheses). shortcut: a renamed copy in a
+    module's compendium still counts as the spell it was copied from, as a book may rename the SRD's (the PHB's names).
   - Both steps may be left open (`data-optional`): a Cleric changes its list on a rest anyway.
   - The picks are not `grantedBy` the class, since a granted spell is always prepared. So they stay when the class goes.
     Those past what the creature can prepare arrive with `system.prepared` false. Prepared spells are counted one per

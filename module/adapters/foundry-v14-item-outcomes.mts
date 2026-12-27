@@ -21,11 +21,14 @@ type Data = Record<string, unknown>;
 interface OutcomeRule {type?: string; id?: string | null; data?: {resourceId?: unknown; resource?: unknown; id?: unknown; armor?: unknown;
   value?: unknown; domains?: unknown} | null}
 interface OutcomeEffect {id?: string; flags?: {wildpath?: {wear?: {penalty?: unknown}}}; update(data: Data): Promise<unknown>; delete(): Promise<unknown>}
+/** An Action gear carries with it (`flags.wildpath.grantedActions`), as Item data. */
+type CarriedAction = Pick<OutcomeItem, "system">;
 export interface OutcomeItem {
   id: string; name?: string; type?: string; isOwner?: boolean;
   system?: {quantity?: unknown; ruleElements?: OutcomeRule[] | null; active?: unknown; armor?: unknown; rarity?: unknown;
     definition?: {attack?: {weapon?: {category?: unknown} | null} | null; tags?: string[] | null} | null};
-  flags?: {wildpath?: {grantedBy?: string | null; grantedByEffect?: string | null; source?: {id?: string | null} | null}};
+  flags?: {wildpath?: {grantedBy?: string | null; grantedByEffect?: string | null; source?: {id?: string | null} | null;
+    grantedActions?: CarriedAction[] | null}};
   actor?: OutcomeActor | null;
   effects?: Iterable<OutcomeEffect>;
   createEmbeddedDocuments?(type: "ActiveEffect", data: Data[]): Promise<unknown>;
@@ -102,8 +105,8 @@ export async function rechargeOwn(item: OutcomeItem, amount: number, paid: reado
 /**
  * The Item kept as a nonmagical object: it, the Actions it brought and its pool's kin (kinOf) are deleted, except gear
  * and the family's weapon modes (with their weaponKin), which lose their rules and `magical` tag ("becomes a nonmagical
- * Quarterstaff"); gear keeps no grants, so it brings no Actions again. `keepAttack` keeps its `attack` and `damage`
- * Modifiers and its `magical` tag ("retains its +2 bonus to attack rolls and damage rolls but loses all other properties").
+ * Quarterstaff"); gear keeps no grants, and of the Actions it carries only its weapon attacks, so it brings no magic
+ * again. `keepAttack` keeps its `attack` and `damage` Modifiers and its `magical` tag ("retains its +2 bonus to attack rolls and damage rolls but loses all other properties").
  * shortcut: gear's kept weapon attack is not among its grants, so it is lost once the gear changes hands; upgrade when
  * gear can grant an Action it carries itself.
  */
@@ -117,11 +120,22 @@ export async function makeNonmagical(item: OutcomeItem, {keepAttack=false}: {kee
   if ( doomed.length ) await item.actor?.deleteEmbeddedDocuments?.("Item", [...new Set(doomed)]);
   const bonus = (rule: OutcomeRule) => (normalizeRuleElementType(rule?.type) === "Modifier") && Array.isArray(rule.data?.domains)
     && rule.data.domains.length && rule.data.domains.every(domain => ["attack", "damage"].includes(String(domain)));
+  const mundaneRules = (system: OutcomeItem["system"]) => (keepAttack ? (system?.ruleElements ?? []).filter(bonus) : []);
+  const mundaneTags = (system: OutcomeItem["system"]) => {
+    const tags = system?.definition?.tags;
+    return (!keepAttack && Array.isArray(tags)) ? tags.filter(tag => tag !== "magical") : null;
+  };
+  // The attacks gear carries are made anew on its next holder, so they lose their magic as those on this one do.
+  const mundaneAttacks = (carried: readonly CarriedAction[]) => carried.filter(({system}) => system?.definition?.attack?.weapon?.category).map(action => {
+    const tags = mundaneTags(action.system);
+    return {...action, system: {...action.system, ruleElements: mundaneRules(action.system),
+      definition: {...action.system?.definition, ...(tags ? {tags} : {})}}};
+  });
   for ( const entry of modes ) {
-    const tags = entry.system?.definition?.tags;
-    await entry.update({"system.ruleElements": keepAttack ? (entry.system?.ruleElements ?? []).filter(bonus) : [],
-      ...((!keepAttack && Array.isArray(tags)) ? {"system.definition.tags": tags.filter(tag => tag !== "magical")} : {}),
-      ...((entry.type === "gear") ? {"flags.wildpath.grants": []} : {})});
+    const tags = mundaneTags(entry.system);
+    const carried = entry.flags?.wildpath?.grantedActions;
+    await entry.update({"system.ruleElements": mundaneRules(entry.system), ...(tags ? {"system.definition.tags": tags} : {}),
+      ...((entry.type === "gear") ? {"flags.wildpath.grants": [], ...(carried?.length ? {"flags.wildpath.grantedActions": mundaneAttacks(carried)} : {})} : {})});
   }
 }
 

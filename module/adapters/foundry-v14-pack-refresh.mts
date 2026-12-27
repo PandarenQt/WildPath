@@ -25,6 +25,13 @@ const isSummoned = (actor: Data) => Boolean(actor.token?.flags?.wildpath?.summon
 
 const copyOf = (actor: Data) => actor.flags?.wildpath?.summonSource ?? actor._stats?.compendiumSource;
 
+/** Whether gear on its creature brought `item` from the Actions the gear itself carries: the table's own, no part of a stat block. */
+const isCarried = (item: Data) => {
+  const {grantedBy} = item.flags?.wildpath ?? {};
+  const gear = grantedBy && [...(item.parent?.items ?? [])].find((entry: Data) => entry.id === grantedBy);
+  return Boolean(gear?.flags?.wildpath?.grantedActions?.some((action: Data) => action.system?.definition?.id === item.system?.definition?.id));
+};
+
 /**
  * Every Item a refresh reaches (none of a summoned creature's), an Actor's with its Actor's compendium copy (a summon's `summonSource`, else its own
  * `_stats.compendiumSource`). An unlinked Token's synthetic Actor counts only the Items its ActorDelta manages (its
@@ -91,12 +98,12 @@ export async function staleItems(game: Data, fromUuid: (uuid: string) => Promise
       // A pack no longer installed (a book module turned off) refreshes and reports nothing.
       if ( (source === null) && game.packs?.get?.(packIdOf(uuid)) ) removed.push(item);
     }
-    else if ( isPackUuid(actorSource) ) {
+    else if ( isPackUuid(actorSource) && !isCarried(item) ) {
       // shortcut: one whose source its Actor's copy lacks is not reported removed (it may have been dropped on from
       // elsewhere without a link), upgrade when such Items carry their own compendium link.
       const key = sourceKey(item);
       const copies: Data[] = key ? [...((await load(actorSource))?.items ?? [])] : [];
-      source = packItemFor(item, item.parent?.items, copies);
+      source = packItemFor(item, [...(item.parent?.items ?? [])].filter(entry => !isCarried(entry)), copies);
       if ( !source && copies.some(entry => sourceKey(entry) === key) ) removed.push(item);
     }
     if ( !source ) continue;
@@ -122,8 +129,9 @@ async function missingParts(game: Data, load: (uuid: string) => Promise<Data | n
     const uuid = copyOf(actor);
     if ( isPackUuid(uuid) && (actor.type !== "character") ) {
       const copies: Data[] = [...((await load(uuid))?.items ?? [])];
-      const own = items.filter(item => !isPackUuid(link(item)));
-      const matched = new Set(own.map(item => packItemFor(item, items, copies)));
+      const theirs = items.filter(item => !isCarried(item));
+      const own = theirs.filter(item => !isPackUuid(link(item)));
+      const matched = new Set(own.map(item => packItemFor(item, theirs, copies)));
       for ( const source of copies ) {
         const like = own.find(item => sourceKey(item) && (sourceKey(item) === sourceKey(source)));
         if ( like && !matched.has(source) && !holds({actor, source}) ) missing.push({actor, source, like});

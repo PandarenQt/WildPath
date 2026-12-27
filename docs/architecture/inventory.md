@@ -233,6 +233,7 @@ Spell Scroll's and a held spell's entries are in (`WildPathItemSheet#_onDropDocu
 the `grantedBy`/`grantedByEffect` it had. `WildPathItem#_onCreate` makes the listed Actions on each new holder; on gear a
 creature already has, the sheet creates or deletes that one Action only, as running the whole grant again would double the
 others. A removal finds it by its definition id and name. An Action edited on its creature does not change the gear's copy.
+Refresh items leaves such an Action alone, though its creature's stat block has the spell it was copied from.
 The Actions of a compendium gear's `grants` are not in this list, and the sheet says so.
 
 ## Spell Scrolls (2026-10-21)
