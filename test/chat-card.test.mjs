@@ -329,6 +329,38 @@ test("damage floats with its types, in the colour of the first", async () => {
   }
 });
 
+test("combat sounds: what a player sees float is heard once, by damage type, and never for a creature they can't see", async () => {
+  const {playCue, soundsFromForm} = await import("../module/applications/combat-sounds.mjs");
+  const {floatText} = await import("../module/applications/floating-text.mjs");
+  const played = [], before = Object.fromEntries(["game", "foundry", "canvas", "CONST"].map(key => [key, globalThis[key]]));
+  const values = {hearCombatSounds: true, combatSounds: {damage: ["hit-a.ogg", "hit-b.ogg"], "damage-fire": ["fire.ogg"], miss: ["miss.ogg"]}};
+  globalThis.game = {settings: {get: (_scope, key) => values[key]}};
+  globalThis.foundry = {audio: {AudioHelper: {play: ({src, channel}, push) => { played.push([src, channel, push]); }}}};
+  globalThis.canvas = {ready: true, interface: {createScrollingText: async () => {}}};
+  globalThis.CONST = {TEXT_ANCHOR_POINTS: {CENTER: 0, TOP: 1, BOTTOM: 2}};
+  try {
+    playCue(["damage-fire", "damage"], {now: 1000});
+    playCue(["damage-fire", "damage"], {now: 1100});
+    playCue(["damage-cold", "damage"], {now: 1100, random: () => 0.9});
+    playCue(["healing"], {now: 1100});
+    assert.deepEqual(played, [["fire.ogg", "interface", false], ["hit-b.ogg", "interface", false]], "an area is one sound; no file, no sound");
+    playCue(["damage-fire"], {now: 1300});
+    assert.equal(played.length, 3);
+    const token = (visible, isSecret=false) => ({getActiveTokens: () => [{center: {x: 0, y: 0}, h: 100, visible, document: {isSecret}}]});
+    floatText(token(false), "Miss", "miss");
+    floatText(token(true, true), "Miss", "miss");
+    assert.equal(played.length, 3, "unseen, unheard");
+    floatText(token(true), "Miss", "miss");
+    assert.equal(played.at(-1)[0], "miss.ogg");
+    values.hearCombatSounds = false;
+    playCue(["damage-fire"], {now: 9000});
+    assert.equal(played.length, 4, "turned off");
+    assert.deepEqual(soundsFromForm({"damage.0": "", "damage.1": "b.ogg", "damage-fire.0": "f.ogg", "miss.0": ""}), {damage: ["b.ogg"], "damage-fire": ["f.ogg"]});
+  } finally {
+    for ( const [key, value] of Object.entries(before) ) { if ( value === undefined ) delete globalThis[key]; else globalThis[key] = value; }
+  }
+});
+
 test("a creature kept up at 0 Hit Points shows by what (Relentless Endurance), never the DC or roll", async () => {
   const {projectResolutionResultForDisclosure} = await import("../module/helpers/multiplayer-authority.mjs");
   const {createResolutionCardViewModel} = await import("../module/helpers/chat-card-view-model.mjs");

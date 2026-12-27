@@ -415,6 +415,22 @@
     "DYING": {
       "DeathSave": "Death Saving Throw"
     },
+    "SOUNDS": {
+      "Title": "Combat sounds",
+      "Open": "Choose sounds",
+      "MenuHint": "Pick the sounds players hear for damage, critical hits, misses, saves and healing.",
+      "Hint": "WildPath comes with no sound files, so choose your own. When a sound has several files, one plays at random. A damage type with no file plays the Damage sound. Changes are saved at once.",
+      "Hear": "Combat sounds",
+      "HearHint": "Play the sounds the GM chose for damage, misses, saves and healing you can see. Their volume is Foundry's Interface volume.",
+      "Play": "Play",
+      "Cue": {
+        "damage": "Damage",
+        "critical": "Critical hit",
+        "miss": "Miss",
+        "saved": "Saved",
+        "healing": "Healing"
+      }
+    },
     "REFRESH": {
       "Title": "Refresh items from compendiums",
       "Open": "Refresh items",

@@ -109,6 +109,11 @@ Tokens on every client (`module/applications/floating-text.mts`), with Foundry's
     miss, and no success against an "on a failed save" one). The card adapter checks the target Token's Actor.
   - A blind card floats only for the GM.
   - Foundry already floats a condition's name when it is added or removed.
+- **Sounds (2026-12-27, `module/applications/combat-sounds.mts`):** what floats is heard too, on the clients that see it
+  float, so a creature or card a player may not see stays silent for them. The world setting `combatSounds` is
+  `{<cue>: [files]}` (`damage`, `damage-<type>`, `critical`, `miss`, `saved`, `healing`); a cue with several files plays one
+  at random, a damage type with none plays `damage`. The same cue again within a quarter second is one sound (an area).
+  No files ship; the GM picks them in a settings menu, and each player may turn them off (`hearCombatSounds`).
 
 Live (two browsers): Player1's client floated "−8" over QA Caster when the Bandit Captain hit. It floated "−13"
 over the Captain, an unlinked Token, when Fire Bolt hit, and "Miss" when Fire Bolt missed. Later (2026-10-15)

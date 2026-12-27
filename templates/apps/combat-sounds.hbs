@@ -1,0 +1,19 @@
+<section class="combat-sounds-body scrollable">
+  <p class="hint">{{localize "WILDPATH.SOUNDS.Hint"}}</p>
+  {{#each cues as |entry|}}
+  <fieldset>
+    <legend>{{entry.label}}</legend>
+    {{#each entry.files as |file|}}
+    <div class="form-group">
+      <div class="form-fields">
+        <file-picker name="{{file.name}}" type="audio" value="{{file.src}}" aria-label="{{entry.label}}"></file-picker>
+        {{#if file.src}}
+        <button type="button" class="icon fa-solid fa-play" data-action="play" data-src="{{file.src}}"
+                data-tooltip aria-label="{{localize "WILDPATH.SOUNDS.Play"}}"></button>
+        {{/if}}
+      </div>
+    </div>
+    {{/each}}
+  </fieldset>
+  {{/each}}
+</section>

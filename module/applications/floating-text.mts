@@ -5,6 +5,7 @@
  */
 
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
+import {playCue} from "./combat-sounds.mjs";
 
 interface TokenObject {center: {x: number; y: number}; h: number; visible: boolean; document: {isSecret?: boolean}}
 /** An Actor (each of its Tokens) or a TokenDocument (its own Token): what a card names its targets by. */
@@ -29,16 +30,22 @@ const KIND_OF_LABEL: Record<string, keyof typeof FILLS> = {
 const DAMAGE_FILLS: Record<string, number> = {acid: 0x99dd33, cold: 0x77ccff, fire: 0xff7722, force: 0xdd66ff, lightning: 0x88aaff,
   necrotic: 0x55aa77, poison: 0x66bb33, psychic: 0xff88cc, radiant: 0xffee77, thunder: 0x9988ff};
 
-/** Raise `text` over each of `actor`'s visible Tokens on this client's canvas, in its kind's colour or `fill`. */
-export function floatText(actor: FloatingActor | null | undefined, text: string, kind: keyof typeof FILLS, fill: number | null = null) {
+/**
+ * Raise `text` over each of `actor`'s visible Tokens on this client's canvas, in its kind's colour or `fill`, and play its
+ * sound (combat-sounds.mts), damage by its first type, once any of them shows it.
+ */
+export function floatText(actor: FloatingActor | null | undefined, text: string, kind: keyof typeof FILLS, fill: number | null = null, damageType: string | null = null) {
   const layer = globals.canvas?.ready ? globals.canvas.interface : null;
   if ( !layer || !actor ) return;
+  let seen = false;
   for ( const token of actor.getActiveTokens?.(true) ?? (actor.object ? [actor.object] : []) ) {
     if ( !token.visible || token.document.isSecret ) continue;
+    seen = true;
     void layer.createScrollingText(token.center, text, {anchor: globals.CONST.TEXT_ANCHOR_POINTS.CENTER,
       direction: globals.CONST.TEXT_ANCHOR_POINTS.TOP, distance: 2 * token.h, fontSize: 32, fill: fill ?? FILLS[kind],
       stroke: 0x000000, strokeThickness: 4, jitter: 0.25});
   }
+  if ( seen ) playCue([...(damageType ? [`damage-${damageType}`] : []), kind]);
 }
 
 /**
@@ -48,7 +55,7 @@ export function floatHealthChange(actor: FloatingActor, change: number, damageTy
   if ( !Number.isFinite(change) || !change ) return;
   if ( change > 0 ) return floatText(actor, `+${change}`, "healing");
   const types = damageTypes.map(type => damageTypeLabel(type, globals.game.i18n));
-  floatText(actor, [`−${Math.abs(change)}`, types.join(", ")].filter(Boolean).join(" "), "damage", DAMAGE_FILLS[damageTypes[0] ?? ""] ?? null);
+  floatText(actor, [`−${Math.abs(change)}`, types.join(", ")].filter(Boolean).join(" "), "damage", DAMAGE_FILLS[damageTypes[0] ?? ""] ?? null, damageTypes[0] ?? null);
 }
 
 /** Each Action card's floating outcomes, on the clients that may see the card (never a blind roll's). */

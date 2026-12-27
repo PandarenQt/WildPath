@@ -191,7 +191,9 @@
   its heads and a Marilith's on every turn (`GrantResource` `atTurnStart`, `atEveryTurn`). A review of batches 11 to 20 found 14 bugs,
   all fixed with tests (`rollTest.forced`, `metadata.sourceless`, `areas.reach` after a reaction). Feather Fall spares
   up to five falling at once (`rider.otherFalls`; falls are hurt one after another). A Black Pudding and an Ochre Jelly
-  split by themselves (`summon.replacesSource`, the event `damage.subjected`), checked live. Next: a review of batch 21.
+  split by themselves (`summon.replacesSource`, the event `damage.subjected`), checked live.
+- Combat sounds (2026-12-27, step 6a): the GM picks files per cue, heard with the floating text (`applications/combat-sounds.mts`).
+  No files ship: the owner has not said where they would come from. Next: a review of batch 21, then Sequencer animations (6b).
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.

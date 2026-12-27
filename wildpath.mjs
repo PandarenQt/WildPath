@@ -401,6 +401,8 @@ Hooks.once("ready", async () => {
   registerCombatCarousel();
   registerActionBar();
   registerFloatingText();
+  const {registerCombatSounds} = await import("./module/applications/combat-sounds.mjs");
+  registerCombatSounds();
   const {registerLandingPage} = await import("./module/applications/landing-page.mjs");
   registerLandingPage();
   // The GM's Rules Inspector: an Inspect link on each resolution card, and game.wildpath.inspect().
