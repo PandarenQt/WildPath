@@ -832,7 +832,8 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 /* Rules within a rule: a line between them, no panel in a panel. */
 .wildpath .builder-rows .builder-rows > li { border-width: 1px 0 0; border-radius: 0; padding-left: 0; }
 .wildpath .builder-rows .builder-rows > li:first-child { border-top: 0; }
-.wildpath .builder :is(input[type="text"], select) { width: auto; flex: 1 1 8em; min-width: 6em; }
+/* Not a multi-select's own select: that element is a column, so the 8em would be its height. */
+.wildpath .builder :is(input[type="text"], select:not(multi-select > select)) { width: auto; flex: 1 1 8em; min-width: 6em; }
 .wildpath .builder .rule-row > select:first-child { flex-basis: 12rem; }
 .wildpath .builder input[type="number"] { width: 4.5em; flex: 0 0 4.5em; }
 .wildpath .builder input.formula { flex: 2 1 10em; font-family: monospace; }
