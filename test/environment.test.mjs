@@ -53,6 +53,10 @@ test("underwater: a weapon is held to its normal range, and hindered unless a me
   assert.deepEqual(at(under, attack("melee", "slashing"), swim), {weaponUnderwater: true}, "a swimmer's Greatsword");
   assert.deepEqual(at(under, attack("ranged", "piercing"), swim), hindered, "a Longbow or a thrown Javelin, even a swimmer's");
   assert.deepEqual(at(under, attack("melee", "slashing", null)), {}, "claws, an Unarmed Strike or a spell are no weapon");
+  const statBlock = (long, statistic="weapon") => ({...attack("ranged", "piercing", null), attack: {type: "ranged", statistic},
+    range: {type: "ranged", normal: {value: 20}, ...(long ? {long: {value: long}} : {})}});
+  assert.deepEqual(at(under, statBlock(60), swim), hindered, "a stat block's thrown Harpoon, converted without its weapon");
+  assert.deepEqual([at(under, statBlock(null)), at(under, statBlock(60, "spell"))], [{}, {}], "a ray or a spell is no weapon");
   assert.deepEqual(at({water: true, runningWater: true}, attack("melee", "slashing")), {}, "wading");
   assert.deepEqual(underwaterContext(null, attack("melee", "slashing")), {});
 });

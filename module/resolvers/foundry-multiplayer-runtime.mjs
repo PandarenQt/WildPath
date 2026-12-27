@@ -476,6 +476,10 @@ export function registerFoundryV14MultiplayerResolution({
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort}),
     abilities: Object.keys(globalThis.CONFIG?.WILDPATH?.ABILITIES ?? {})});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[GM_DAMAGE_QUERY] = gmDamage.handleQuery;
+  // Able to breathe by a new effect or Item, a suffocating creature does so at once (active GM).
+  for ( const hook of ["createActiveEffect", "updateActiveEffect", "createItem", "updateItem"] ) {
+    globalThis.Hooks?.on?.(hook, document => void automation.onBreathChanged(document).catch(effectEndedFailed));
+  }
   // Breathing again gives back the Exhaustion suffocating cost (active GM).
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void ((game.users?.activeGM?.id === game.user?.id) ? breatheAgain(effect) : null));
   // A possession whose deleting client could not give the body back its Hit Points (it doesn't own it) leaves them in

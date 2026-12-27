@@ -76,7 +76,7 @@ function smothered({type="character", fortitude=12, rulesVersion="2014", items=[
   const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], settings: {get: () => rulesVersion}};
   const dying = createFoundryDying({game, coordinator: {}, resolveAction: async () => ({ok: false})});
   const automation = createFoundryAutomationDispatcher({game, coordinator: {}, resolveAction: () => null, dropToZero: dying.dropToZero});
-  return {actor, effect, dying, endTurn: async (count=1) => { for ( let i = 0; i < count; i++ ) await automation.dispatch("turn.ended", {actor}); }};
+  return {actor, effect, dying, automation, endTurn: async (count=1) => { for ( let i = 0; i < count; i++ ) await automation.dispatch("turn.ended", {actor}); }};
 }
 
 test("2014: out of breath, a creature lasts its Constitution modifier in turns (1 at least), then drops to 0 and is dying", async () => {
@@ -110,6 +110,29 @@ test("2014: a creature out of breath can't be healed or stabilized until it can 
   freed.actor.effects = [];
   await freed.endTurn(3);
   assert.deepEqual([freed.actor.system.resources.health.value, freed.actor.conditions, freed.actor.system.resourceCaps], [9, [], {}]);
+});
+
+test("a creature given breath breathes at once, before any turn ends, and gets its Exhaustion back once", async () => {
+  const {actor, effect, automation, endTurn} = smothered();
+  await endTurn();
+  await automation.onBreathChanged({parent: actor});
+  assert.deepEqual(actor.system.resourceCaps, {healing: 0, stabilizing: 0}, "another effect changes nothing");
+  actor.getConditionImmunities = () => ["suffocating"];
+  await automation.onBreathChanged({parent: {documentName: "Item", parent: actor}});
+  assert.deepEqual([actor.system.resourceCaps, effect.flags.wildpath.breathLeft], [{}, null]);
+  assert.equal(commonAction({uuid: "Actor.medic"}, "stabilize", {target: actor})?.id != null, true, "Stabilize is offered");
+
+  const modern = smothered({rulesVersion: "2024"});
+  await modern.endTurn(2);
+  modern.actor.getConditionImmunities = () => ["suffocating"];
+  // Two effects made in one write call the hook twice, the second while the first still gives back.
+  await Promise.all([modern.automation.onBreathChanged({parent: modern.actor}), modern.automation.onBreathChanged({parent: modern.actor})]);
+  assert.deepEqual(modern.actor.conditions, [["exhaustion", 1], ["exhaustion", 1], ["exhaustion", -2]]);
+});
+
+test("the runtime gives breath back as effects and Items come and change", () => {
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  assert.match(runtime, /\["createActiveEffect", "updateActiveEffect", "createItem", "updateItem"\][^]{0,160}automation\.onBreathChanged/u);
 });
 
 test("2014: Relentless Endurance keeps a creature out of breath up once; its next turn's end drops it. 2024 gives Exhaustion", async () => {

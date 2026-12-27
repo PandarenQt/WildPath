@@ -226,17 +226,19 @@ export function longRangeContext(definition, distance) {
     return ((type === "ranged") && (distance !== null) && (feet(long) > feet(normal)) && (distance > feet(normal))) ? { longRange: true } : {};
 }
 /**
- * What 2024 Underwater Combat makes of an attack with a weapon (`attack.weapon`; a spell, an Unarmed Strike or a creature's
- * bite is none) from where `token` stands (`environment.underwater`): `weaponUnderwater`, which limits it to its normal
+ * What 2024 Underwater Combat makes of an attack with a weapon (`attack.weapon`, or a ranged one with a long range, as only a
+ * stat block's own spear, bow or rock has; a spell, an Unarmed Strike or a creature's bite or ray is none) from where `token` stands (`environment.underwater`): `weaponUnderwater`, which limits it to its normal
  * range, and `hinderedUnderwater`, its Disadvantage (documents/actor.mjs): any ranged or thrown one, and a melee one
  * without a Swim Speed unless its weapon deals Piercing damage.
  * shortcut: a 2014 world gets the same rule; add its weapon lists (a crossbow is not hindered) when a table plays it.
  */
 export function underwaterContext(token, definition) {
-    if (!definition?.attack?.weapon || (environmentContext(token).environment?.underwater !== true))
+    const { attack, range } = definition ?? {};
+    const shot = (attack?.type === "ranged") && (attack.statistic === "weapon") && (Number(range?.long?.value) > 0);
+    if (!definition || !attack || !(attack.weapon || shot) || (environmentContext(token).environment?.underwater !== true))
         return {};
     const grants = token?.actor?.getGrantedMovement?.() ?? [];
-    const free = (definition.attack.type === "melee") && ((definition.damage?.some(part => part.damageType === "piercing") ?? false)
+    const free = (attack.type === "melee") && ((definition.damage?.some(part => part.damageType === "piercing") ?? false)
         || grants.some(({ mode, distance }) => (mode === "swim") && (Number(distance) > 0)));
     return { weaponUnderwater: true, ...(free ? {} : { hinderedUnderwater: true }) };
 }

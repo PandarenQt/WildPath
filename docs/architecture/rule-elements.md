@@ -1424,11 +1424,12 @@ read by the existing predicates (`module/adapters/foundry-v14-environment.mts`, 
 - 2024 Underwater Combat (2026-12-27): every creature has `UNDERWATER` (documents/actor.mjs): Resistance to Fire damage
   while `environment.underwater` holds, and Disadvantage (`underwater`, lifted by that id like `long-range`) while
   `attack.hinderedUnderwater` does. `underwaterContext` (adapters/foundry-v14-senses.mts) gives that fact to an Action's own
-  and a reaction's attack, from where the attacker stands: only an attack with a weapon (`attack.weapon`), any ranged or
+  and a reaction's attack, from where the attacker stands: only an attack with a weapon (`attack.weapon`, or a ranged weapon attack with a
+  long range: a stat block's Harpoon, Enchanting Bow or Rock, converted without it, while a ray has none), any ranged or
   thrown one, and a melee one without a Swim Speed and without a Piercing damage part. Such an attack beyond its normal range
   would miss by itself, so it is refused (`WILDPATH.REFUSAL.UnderwaterRange`), a reaction's by its range check, and a click
-  counts it as out of range. Shortcuts: a stat block's weapon converted without `attack.weapon` (a Merfolk's Ocean Spear)
-  counts as none; a 2014 world gets the 2024 rule, not the 2014 weapon lists.
+  counts it as out of range. Shortcuts: a stat block's melee weapon converted without `attack.weapon` (a Cultist's
+  Ritual Sickle) counts as none; a Manticore's Tail Spike, which has a long range, counts as one; a 2014 world gets the 2024 rule, not the 2014 weapon lists.
 - The converter reads three wordings into it: damage on ending or starting a turn somewhere (Vampire Weakness' Running
   Water: a `turn.ended` Trigger on itself, `environmentTurnTrigger`); an end-of-turn aura "While underwater" (Mucus
   Cloud: the aura's predicate gains `environment.water`, with `all` beside a not-Incapacitated one); damage every N
@@ -2046,7 +2047,8 @@ save made Exhaustion 2. Sight Rot blinded its creature at once, and ending Blind
   **What stops it (2026-12-25).** `ConditionImmunity {conditions: ["suffocating"]}` is a creature that needs no air;
   `{conditions: ["drowning"]}` one that breathes water: it does not suffocate while its Token stands in `environment.water`
   or under an effect that also has the status `drowning`, and still does in smoke. Either way it gets back the breath and
-  the Exhaustion that suffocating cost it (in 2014, it can be healed and stabilized again). Each effect is judged alone: another it can't breathe through still counts. Limit: water alone starts nothing, only an effect with slug `suffocating` does.
+  the Exhaustion that suffocating cost it (in 2014, it can be healed and stabilized again). This happens as an effect or Item
+  comes to or changes on the creature (`onBreathChanged`, active GM), else as its next turn ends (it walks into water it breathes, an aura). Each effect is judged alone: another it can't breathe through still counts. Limit: water alone starts nothing, only an effect with slug `suffocating` does.
 
 Another damage type is one more entry. Poisoned is now the 2024 condition only: disadvantage on attack
 rolls and ability checks, and no damage.

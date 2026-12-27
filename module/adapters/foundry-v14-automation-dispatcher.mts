@@ -540,6 +540,38 @@ interface SuffocatingEffect {disabled?: boolean; statuses?: Set<string>; parent?
 const OUT_OF_BREATH = {schemaVersion: 1, id: "out-of-breath", type: "ResourceCap", label: "out-of-breath",
   data: {resources: ["healing", "stabilizing"], maximum: 0}};
 
+/** The effects being let go of (breatheFreely): another change to the creature meanwhile gives nothing back twice. */
+const RELEASING = new WeakSet<object>();
+
+/**
+ * What suffocating cost a creature that can breathe is given back, and its out-of-breath cap lifted; the first effect it
+ * can't breathe through, if any: one in water and in smoke at once may still choke on the smoke. Read as its turn ends and
+ * as its effects and Items change (onBreathChanged).
+ */
+async function breatheFreely(actor: SuffocatingActor, token: AutomationToken | null) {
+  let effect: SuffocatingEffect | undefined;
+  for ( const entry of [...(actor.effects ?? [])] as SuffocatingEffect[] ) {
+    if ( entry.disabled || !entry.statuses?.has?.("suffocating") || !entry.setFlag || RELEASING.has(entry) ) continue;
+    const immune = actor.getConditionImmunities?.(() => effectGiverActor(entry as never)) ?? [];
+    if ( !immune.includes("suffocating") && !(immune.includes("drowning")
+      && (entry.statuses.has("drowning") || (environmentContext(token as never).environment?.water === true))) ) {
+      effect ??= entry;
+      continue;
+    }
+    RELEASING.add(entry);
+    try {
+      await breatheAgain(entry);
+      if ( entry.flags?.wildpath?.exhaustionGained ) await entry.setFlag("wildpath", "exhaustionGained", 0);
+      if ( entry.flags?.wildpath?.breathLeft != null ) await entry.setFlag("wildpath", "breathLeft", null);
+      const rules = entry.system?.ruleElements ?? [];
+      if ( rules.some(rule => rule.id === OUT_OF_BREATH.id) ) await entry.update?.({"system.ruleElements": rules.filter(rule => rule.id !== OUT_OF_BREATH.id)});
+    } finally {
+      RELEASING.delete(entry);
+    }
+  }
+  return effect;
+}
+
 /**
  * 2024 Suffocating: a creature holds its breath for 1 + its Constitution modifier minutes (30 seconds at least), counted
  * in its turns (`flags.wildpath.breathLeft` on its `suffocating` effect); out of breath, it gains a level of Exhaustion at
@@ -552,22 +584,7 @@ const OUT_OF_BREATH = {schemaVersion: 1, id: "out-of-breath", type: "ResourceCap
  */
 export async function suffocate(actor: SuffocatingActor, token: AutomationToken | null = null,
   dropToZero: ((actor: never) => Promise<unknown>) | null = null) {
-  // The first it can't breathe through: one in water and in smoke at once may still choke on the smoke.
-  let effect: SuffocatingEffect | undefined;
-  for ( const entry of [...(actor.effects ?? [])] as SuffocatingEffect[] ) {
-    if ( entry.disabled || !entry.statuses?.has?.("suffocating") || !entry.setFlag ) continue;
-    const immune = actor.getConditionImmunities?.(() => effectGiverActor(entry as never)) ?? [];
-    if ( !immune.includes("suffocating") && !(immune.includes("drowning")
-      && (entry.statuses.has("drowning") || (environmentContext(token as never).environment?.water === true))) ) {
-      effect ??= entry;
-      continue;
-    }
-    await breatheAgain(entry);
-    if ( entry.flags?.wildpath?.exhaustionGained ) await entry.setFlag("wildpath", "exhaustionGained", 0);
-    if ( entry.flags?.wildpath?.breathLeft != null ) await entry.setFlag("wildpath", "breathLeft", null);
-    const rules = entry.system?.ruleElements ?? [];
-    if ( rules.some(rule => rule.id === OUT_OF_BREATH.id) ) await entry.update?.({"system.ruleElements": rules.filter(rule => rule.id !== OUT_OF_BREATH.id)});
-  }
+  const effect = await breatheFreely(actor, token);
   if ( !effect?.setFlag ) return false;
   const fortitude = Math.floor(((Number(actor.system?.abilities?.fortitude?.value) || 10) - 10) / 2);
   const breath = effect.flags?.wildpath?.breathLeft ?? Math.max(10 * (1 + fortitude), 3);
@@ -1182,5 +1199,13 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     return worldTimeQueue;
   }
 
-  return {dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime};
+  /** An effect or Item of a creature came or changed: one that can breathe by it does at once, not as its turn ends. */
+  async function onBreathChanged(document: {parent?: unknown}) {
+    const parent = document.parent as {documentName?: string; parent?: unknown} | null | undefined;
+    const actor = ((parent?.documentName === "Item") ? parent.parent : parent) as SuffocatingActor | null | undefined;
+    if ( !isActiveGM() || !([...(actor?.effects ?? [])] as SuffocatingEffect[]).some(entry => entry.statuses?.has?.("suffocating")) ) return;
+    await breatheFreely(actor!, creatureToken(actor as never) as AutomationToken | null);
+  }
+
+  return {onBreathChanged, dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime};
 }
