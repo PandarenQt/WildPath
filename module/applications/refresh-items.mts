@@ -12,7 +12,7 @@ const {ApplicationV2, HandlebarsApplicationMixin} = globals.foundry.applications
 
 /**
  * Plan 4.2: the GM's "Refresh items from compendiums" (a settings menu). It lists the world's Items whose compendium
- * copy changed (a converter fix) and what each would take, and refreshes them on the GM's word; and those whose
+ * copy changed (a converter fix) and what each would take, and refreshes the checked ones; and those whose
  * compendium copy a rebuild removed, of which it deletes the checked ones on the GM's confirmed word. New parts of a
  * creature's stat block, spells and items have a button of their own.
  */
@@ -37,7 +37,7 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
   async _prepareContext() {
     ({stale: this.#stale, removed: this.#removed, missing: this.#missing} = await staleItems(globals.game, uuid => globals.fromUuid(uuid)));
     const {i18n} = globals.game;
-    return {count: this.#stale.length, entries: this.#stale.map(({item, changes}) => ({name: item.name,
+    return {entries: this.#stale.map(({item, changes}) => ({name: item.name,
       owner: item.parent?.name ?? null, parts: changes.type ? i18n.format("WILDPATH.REFRESH.Retyped", {type: i18n.localize(`TYPES.Item.${changes.type}`)}) : [...Object.keys(changes.system), ...Object.keys(changes.flags).map(key => `flags.${key}`)].join(", ")})),
     removed: this.#removed.map(item => ({name: item.name, owner: item.parent?.name ?? null})),
     missing: this.#missing.map(({actor, source}) => ({name: source.name, owner: actor.name})),
@@ -51,8 +51,9 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
 
   static async #onRefresh(this: WildPathRefreshItems) {
     const {game, ui} = globals;
-    if ( !game.user?.isGM ) return;
-    const count = await refreshItems(this.#stale, {ForcedReplacement: globals.foundry.data.operators.ForcedReplacement,
+    const checked = this.#checked("refresh", this.#stale);
+    if ( !game.user?.isGM || !checked.length ) return;
+    const count = await refreshItems(checked, {ForcedReplacement: globals.foundry.data.operators.ForcedReplacement,
       Item: globals.Item.implementation});
     ui.notifications?.info(game.i18n.format("WILDPATH.REFRESH.Done", {count}));
     await this.render();

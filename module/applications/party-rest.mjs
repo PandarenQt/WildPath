@@ -16,9 +16,12 @@ export function partyMembers(actors=[]) {
   return [...actors].filter(actor => (actor?.type === "character") && actor.hasPlayerOwner && (actor.system?.companion?.kind !== "summon"));
 }
 
-/** One creature's rest (`Actor#rest`); a Long Rest also ends its day of travel (journey.mjs). False when a Forbid barred it. */
-export async function restActor(kind, actor) {
-  if ( (await actor.rest(kind)) === false ) return false;
+/**
+ * One creature's rest (`Actor#rest`, with its `options`); a Long Rest also ends its day of travel (journey.mjs). False when
+ * a Forbid barred it.
+ */
+export async function restActor(kind, actor, options) {
+  if ( (await actor.rest(kind, options)) === false ) return false;
   if ( (kind === "longRest") && actor.flags?.wildpath?.travelled ) await actor.unsetFlag("wildpath", "travelled");
   return true;
 }
@@ -30,7 +33,8 @@ export async function restActor(kind, actor) {
 export async function restParty(kind, {actors=partyMembers(globalThis.game?.actors ?? []), time=globalThis.game?.time}={}) {
   if ( !HOURS[kind] ) return [];
   const rested = [];
-  for ( const actor of actors ) if ( await restActor(kind, actor) ) rested.push(actor);
+  // The world's clock below counts these hours for a stable creature, so its rest counts none.
+  for ( const actor of actors ) if ( await restActor(kind, actor, {hours: 0}) ) rested.push(actor);
   await time?.advance?.(HOURS[kind] * 3600);
   return rested;
 }

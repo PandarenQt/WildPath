@@ -260,6 +260,35 @@ test("two quick clicks on Add checked parts add them once, and a failure draws t
   }
 });
 
+test("Refresh items refreshes only the checked Items, and none when none is checked", async () => {
+  const updates = [];
+  const noted = [];
+  const kept = {foundry: globalThis.foundry, game: globalThis.game, ui: globalThis.ui, Item: globalThis.Item, fromUuid: globalThis.fromUuid};
+  try {
+    globalThis.foundry = {applications: {api: {ApplicationV2: class {}, HandlebarsApplicationMixin: Base => Base}},
+      data: {operators: {ForcedReplacement: {create: value => value}}}};
+    globalThis.game = {user: {isGM: true}, i18n: {localize: key => key, format: (key, {count}) => `${key} ${count}`}, items: [fromPack("staff", oldSystem), fromPack("bow", oldSystem)]};
+    globalThis.ui = {notifications: {info: message => noted.push(message)}};
+    globalThis.Item = {implementation: {updateDocuments: async data => updates.push(data.map(update => update._id))}};
+    globalThis.fromUuid = loadPacked;
+    const {WildPathRefreshItems} = await import("../module/applications/refresh-items.mjs");
+    const app = new WildPathRefreshItems();
+    app.render = async () => {};
+    assert.deepEqual((await app._prepareContext()).entries.map(entry => entry.name), ["staff", "bow"]);
+    const click = async values => {
+      app.element = {querySelectorAll: selector => (selector === 'input[name="refresh"]:checked') ? values.map(value => ({value})) : []};
+      await WildPathRefreshItems.DEFAULT_OPTIONS.actions.refresh.call(app);
+    };
+    await click([]);
+    assert.deepEqual([updates, noted], [[], []]);
+    await click(["1"]);
+    assert.deepEqual([updates, noted], [[["bow"]], ["WILDPATH.REFRESH.Done 1"]]);
+  } finally {
+    Object.assign(globalThis, kept);
+  }
+  assert.match(await readFile(new URL("../templates/apps/refresh-items.hbs", import.meta.url), "utf8"), /name="refresh" value="\{\{@index\}\}" checked/u);
+});
+
 /** `data`'s Item named `name` as another form of it: its own id, name and definition id. */
 const otherForm = (data, name, _id, form) => {
   const item = data.items.find(entry => entry.name === name);

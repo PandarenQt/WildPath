@@ -19,6 +19,11 @@
 - On the item and effect sheets each rule, damage and effect row has its own frame, with its bin in the top right corner, so it is clear which one a click removes. The kind of rule shows in full, and the open tab is marked.
 - Recovering ammunition, awarding experience, choosing who pays for gear, and Party Rest open in the Wild Path look. They were black.
 - Foundry's orange glows and doubled letters are gone from Wild Path's windows, headings are the same size in all of them, and the scrollbars of the action bar and turn order can be seen.
+- Two level-up windows open for the same level give that level once. Before, a double click, or the GM and the player confirming one each, gave its Hit Points and features twice.
+- Closing the window of a subclass you just chose, such as College of Lore's skills, no longer loses the subclass's other features for that level. A message says what was left open.
+- A level-up names the features and spells it can't find, such as those of a book that is turned off. Before, the level went up without them and nothing said so.
+- Refresh items has a checkbox on every item it would update, so you can leave out one you changed yourself. A magic item that loses its magic in play is no longer listed, so a refresh doesn't make it magical again. One that lost its magic before this update can still be listed: clear its checkbox.
+- Party Rest counts its hour once for a stable character at 0 Hit Points. Before, a 1-hour rest counted as 2 hours, and the character could wake too early.
 - A creature rolls every repeated save it owes. Before, a save could be skipped when it came while another was being rolled: a creature burning at the end of its turn could skip the save that ends Hideous Laughter, and of two goblins hurt at once only one rolled.
 - A spell slot or other use spent just as its creature gets something back, such as when its turn starts, stays spent, and what it got back stays too.
 - Less waiting in big fights and worlds: dragging a Token past many lasting areas is smoother, the action bar waits for a walking creature to pause before it updates for the creature's new place, and an hour passing no longer loads every monster of every Scene on the players' computers.

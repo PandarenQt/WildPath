@@ -1521,14 +1521,17 @@ export default class WildPathActor extends Actor {
     return (recovery === "shortRest") && (globalThis.game?.settings?.get?.("wildpath", "rulesVersion") === "2014");
   }
 
-  /** Rest (`shortRest` or `longRest`): false when a Forbid bars it (nothing happens, no hours pass), else true. */
-  async rest(recovery) {
+  /**
+   * Rest (`shortRest` or `longRest`): false when a Forbid bars it (nothing happens, no hours pass), else true. `hours` count
+   * toward a stable creature's wait: 0 when the caller moves the world's time on by them.
+   */
+  async rest(recovery, {hours=(recovery === "longRest") ? 8 : 1}={}) {
     if ( this.forbidsActivity(restTags(recovery)) ) return false;
     const long = recovery === "longRest";
     // Read before the hours pass, which may wake a stable creature. Without a benefit they still pass.
     const benefits = this.restBenefits(recovery);
     if ( !benefits ) globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format("WILDPATH.REST.NoBenefit", {name: this.name}));
-    await globalThis.game?.wildpath?.dying?.restHours?.(this, long ? 8 : 1);
+    await globalThis.game?.wildpath?.dying?.restHours?.(this, hours);
     if ( !benefits ) return true;
     // An effect that lasts some Long Rests (Resurrection Sickness, a Hit Point drain): one fewer, and it ends at none.
     // First, so the health refilled below reaches the maximum such an effect no longer lowers.

@@ -957,6 +957,31 @@ test("a smite that knocks out first leaves its creature knocked out by the rest 
   }
 });
 
+test("a Party Short Rest counts its hour once for a stable creature", async () => {
+  // Only the globals needed to import the real Actor class.
+  globalThis.Actor ??= class {};
+  globalThis.foundry ??= {documents: {Combat: class {}, Combatant: class {}}, data: {fields: {}, ActiveEffectTypeDataModel: class {}}};
+  const {default: WildPathActor} = await import("../module/documents/actor.mjs");
+  const {restParty} = await import("../module/applications/party-rest.mjs");
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], time: {worldTime: 1000}, scenes: []};
+  const dying = createFoundryDying({game, coordinator: {}, resolveAction: async () => ({ok: false})});
+  const hero = Object.assign(creature({health: 0, saves: {successes: 3, failures: 0}, conditions: ["unconscious"]}),
+    {rest: WildPathActor.prototype.rest, forbidsActivity: () => false, restBenefits: () => false});
+  hero.flags.wildpath = {stableSince: {worldTime: 1000, hours: 2}};
+  game.actors = [hero];
+  const kept = globalThis.game;
+  globalThis.game = {wildpath: {dying}};
+  const time = {advance: async seconds => dying.onWorldTime(game.time.worldTime += seconds)};
+  try {
+    await restParty("shortRest", {actors: [hero], time});
+    assert.equal(hero.system.resources.health.value, 0, "one of its two hours has passed");
+    await restParty("shortRest", {actors: [hero], time});
+    assert.equal(hero.system.resources.health.value, 1);
+  } finally {
+    globalThis.game = kept;
+  }
+});
+
 test("a rest wakes a creature knocked out in 2024: its hour has passed, whatever the world time", async () => {
   const dying = createFoundryDying({game: {user: {id: "player"}, users: {activeGM: {id: "gm"}}, combats: [], settings: {get: () => "2024"}},
     coordinator: {}, resolveAction: async () => ({ok: false})});

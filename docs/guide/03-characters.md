@@ -22,7 +22,7 @@ The level-up dialog opens when you drop a class, species or background on your s
 - a subclass, or a species' size;
 - your starting equipment, with your first class and with your background.
 
-Confirm stays disabled until every choice but the spells is made, and closing the dialog changes nothing: a class, species, background or feat you just dropped is not added. If a feature opens a window of its own afterwards, answer it: closed, the feature stays without its choices.
+Confirm stays disabled until every choice but the spells is made, and closing the dialog changes nothing: a class, species, background or feat you just dropped is not added. If a feature or your new subclass opens a window of its own afterwards, answer it: closed, you keep what needs no choice, but not the choices. A message names anything the compendiums no longer have, such as features from a book that is turned off.
 
 **Hit Points.** You get the Hit Die's maximum plus your Fortitude modifier at level 1, and start full. After that, each level gives its average rounded up plus your Fortitude modifier, or a roll if the GM turned on **Roll hit points on level up**. If you were at full Hit Points, you still are.
 

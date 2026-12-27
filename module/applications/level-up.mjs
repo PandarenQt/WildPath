@@ -66,6 +66,7 @@ function canMaster(key, actor, gained) {
 }
 const checkbox = (name, value, label, checked = false, needs = "") => `<label class="level-up-option"><input type="checkbox" name="${name}" value="${escape(value)}"${checked ? " checked" : ""}${needs ? ` data-needs="${escape(needs)}"` : ""}> ${escape(label)}</label>`;
 const nameOf = (uuid) => globals().fromUuidSync(uuid)?.name ?? uuid;
+const warnMissing = (uuid) => globals().ui.notifications.warn(format("WILDPATH.LEVELUP.EquipmentMissing", { name: nameOf(uuid) }));
 /** Its name, with a prerequisite it can't check shown beside it ("Agonizing Blast (Warlock Cantrip That Deals Damage)"). */
 const labelOf = (uuid, view) => {
     const text = view.entries.get(uuid)?.flags?.wildpath?.prerequisites?.text;
@@ -309,7 +310,11 @@ async function addItems(actor, uuids, item, changes) {
     for (const spell of picked)
         await spell.update({ ...given, "system.prepared": true });
     const held = new Set(picked.map(spell => spell._stats?.compendiumSource));
-    const documents = (await Promise.all(uuids.filter(uuid => !held.has(uuid)).map(uuid => globals().fromUuid(uuid)))).filter(Boolean);
+    const found = await Promise.all(uuids.filter(uuid => !held.has(uuid)).map(async (uuid) => ({ uuid, document: await globals().fromUuid(uuid) })));
+    for (const { uuid, document } of found)
+        if (!document)
+            warnMissing(uuid);
+    const documents = found.flatMap(({ document }) => document ? [document] : []);
     if (!documents.length)
         return [];
     return actor.createEmbeddedDocuments("Item", documents.map(document => utils.mergeObject(game.items.fromCompendium(document), { ...(changes ?? given) })));
@@ -317,12 +322,15 @@ async function addItems(actor, uuids, item, changes) {
 /**
  * Apply `level` of a class (with its subclass's steps), or a species or background (level 0), to a creature: ask what
  * it asks (`confirm`: also when it asks nothing), then add its features, skills, training, ability increases, hit
- * points and Hit Die. A class's `levels` becomes `level`. Returns whether it was applied.
+ * points and Hit Die. A class's `levels` becomes `level`; when they changed while its window was open (a second window
+ * for the same level), nothing is applied. A subclass whose window is closed still gives what it asks nothing for, as its
+ * class has the level by then. Returns whether it was applied.
  */
 export async function levelUp(actor, item, { level, confirm = true }) {
     const { foundry: { applications: { api: { DialogV2 } } }, game } = globals();
     const classes = actor.items.filter(entry => entry.type === "class");
     const isClass = item.type === "class";
+    const before = Number(item.system.levels) || 1;
     const original = isClass ? (classRecordsFromItems(classes)[classes.indexOf(item)]?.original ?? true) : true;
     const subclasses = isClass ? actor.items.filter(entry => (entry.type === "subclass")
         && (entry.system.classIdentifier === item.system.identifier)) : [];
@@ -361,9 +369,16 @@ export async function levelUp(actor, item, { level, confirm = true }) {
                 watchForm(element, element.querySelector('button[data-action="ok"]'));
         },
         rejectClose: false });
-    if (!(form instanceof FormData))
+    const left = !(form instanceof FormData);
+    if (left && (item.type !== "subclass"))
         return false;
-    return apply(actor, item, { level, steps, form, first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1 });
+    if (left)
+        globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LeftOpen", { name: item.name }));
+    if (isClass && (level > before) && ((Number(item.system.levels) || 1) !== before)) {
+        globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LevelChanged", { name: item.name }));
+        return false;
+    }
+    return apply(actor, item, { level, steps, form: left ? new FormData() : form, first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1 });
 }
 /** What the answered steps change, in order: the class's level, the creature, its new Items, then a subclass's own steps. */
 async function apply(actor, item, { level, steps, form, first, hitDie, fortitude, rolled, earlier }) {
@@ -435,6 +450,9 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
             }
         }
     }
+    // Before anything waits (its dice), so another window open for this level is refused.
+    if ((item.type === "class") && (level > (Number(item.system.levels) || 1)))
+        await item.update({ "system.levels": level });
     for (const [owner, keys] of traits) {
         const known = (owner.flags?.wildpath?.training) ?? [];
         if (keys.length)
@@ -463,8 +481,6 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
         updates["system.resources.health.base"] = first ? gained : health.base + ((fortitude - counted) * Math.max(earlier, 0)) + gained;
         updates["system.resources.health.value"] = first ? gained : health.value + gained;
         updates["system.resources.health.perLevelFortitude"] = fortitude;
-        if (level > (Number(item.system.levels) || 1))
-            await item.update({ "system.levels": level });
         // One more Hit Die to spend (a new class's pool starts full; the maximum is its classes' levels), read once the
         // Actor has stored what the new level makes of it (its class records and pools), so this write isn't stale.
         await actor.recordsSettled?.();
@@ -519,7 +535,7 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
         if (document)
             await giveItem(actor, document, count);
         else
-            globals().ui.notifications.warn(format("WILDPATH.LEVELUP.EquipmentMissing", { name: nameOf(uuid) }));
+            warnMissing(uuid);
     }
     return true;
 }

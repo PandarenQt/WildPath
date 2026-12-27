@@ -333,8 +333,8 @@ test("spells picked at level-up are the creature's own; those past what it prepa
   assert.deepEqual(offered, ["s1:spark", "s2:a", "s2:b", "s2:c"], "not the spell this level grants, nor one above its slots");
 });
 
-/** A creature with an SRD class and the SRD Items `held` it picked itself, leveled up to `level`: its Items by name, given by whom. */
-async function srdLevelUp(name, {level, held=[], picks={}, traits=[], training={}}) {
+/** A creature with an SRD class a level below `level` and the SRD Items `held` it picked itself, and the globals to level it up. */
+async function srdCreature(name, {level, held=[], training={}}) {
   await casterLevelUp(new FormData());
   const {readdirSync, readFileSync} = await import("node:fs");
   const documents = new Map(["srd-items", "srd-classes"].flatMap(pack => readdirSync(`packs/_source/${pack}`).map(file => {
@@ -357,6 +357,19 @@ async function srdLevelUp(name, {level, held=[], picks={}, traits=[], training={
   const classData = [...documents.values()].find(data => (data.type === "class") && (data.name === name));
   const classItem = own({...classData, system: {...classData.system, levels: level - 1}});
   for ( const wanted of held ) own(globalThis.game.items.fromCompendium(documents.get(uuidOf(wanted))));
+  globalThis.ui = {notifications: {warned: [], warn(message) { this.warned.push(message); }}};
+  const actor = {name: "Hero", items: {filter: fn => items.filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
+    system: {abilities: {}, training, resources: {health: {base: 0, value: 0}}},
+    update: async changes => {
+      for ( const field of ["base", "value"] ) actor.system.resources.health[field] = changes[`system.resources.health.${field}`] ?? actor.system.resources.health[field];
+    },
+    createEmbeddedDocuments: async (_type, data) => data.map(own)};
+  return {actor, classItem, items, uuidOf};
+}
+
+/** That creature leveled up to `level`: its Items by name, given by whom. */
+async function srdLevelUp(name, {level, held=[], picks={}, traits=[], training={}}) {
+  const {actor, classItem, items, uuidOf} = await srdCreature(name, {level, held, training});
   const form = new FormData();
   for ( const [kind, wanted] of Object.entries(picks) ) form.append(`s${stepsForLevel(classItem, level).findIndex(step => step.kind === kind)}`, uuidOf(wanted));
   // Each trait picked where its choice is offered: the first box with its key.
@@ -368,9 +381,6 @@ async function srdLevelUp(name, {level, held=[], picks={}, traits=[], training={
   globalThis.foundry.applications.api.DialogV2.wait = async config => { content ||= config.content; return answers.shift()?.(config.content) ?? new FormData(); };
   const {levelUp} = await import("../module/applications/level-up.mjs");
   const {preparedSpellCount} = await import("../module/helpers/spellcasting.mjs");
-  const actor = {name: "Hero", items: {filter: fn => items.filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
-    update: async () => {}, system: {abilities: {}, training, resources: {health: {base: 0, value: 0}}},
-    createEmbeddedDocuments: async (_type, data) => data.map(own)};
   assert.equal(await levelUp(actor, classItem, {level}), true);
   return {copies: wanted => items.filter(item => item.name === wanted).map(item => [items.find(({id}) => id === item.flags?.wildpath?.grantedBy)?.name ?? null,
     item.system.prepared !== false]), prepared: preparedSpellCount(items), content, training: classItem.flags?.wildpath?.training ?? []};
@@ -388,6 +398,73 @@ test("a spell picked in the dialog that chooses the subclass giving it is not gi
   const {copies, prepared} = await srdLevelUp("Cleric", {level: 3, held: ["Bless"], picks: {subclass: "Life Domain", spells: "Aid"}});
   assert.deepEqual(["Aid", "Bless", "Cure Wounds"].map(copies), Array(3).fill([["Life Domain", true]]));
   assert.equal(prepared, 0);
+});
+
+test("a second window open for the same level gives nothing more, not even while the first one's Hit Points are rolled", async () => {
+  for ( const rolled of [false, true] ) {
+    const {actor, classItem, items} = await srdCreature("Fighter", {level: 5});
+    globalThis.game.settings.get = (_scope, key) => rolled && (key === "rollHitPoints");
+    globalThis.foundry.utils.randomID = () => "id";
+    const windows = [];
+    globalThis.foundry.applications.api.DialogV2.wait = () => new Promise(resolve => windows.push(resolve));
+    const {levelUp} = await import("../module/applications/level-up.mjs");
+    // The second window is confirmed while the first level-up waits for its die, else once it is done.
+    let second = null;
+    let reachedDice = false;
+    globalThis.Roll = class { constructor(total) { this.total = Number(total); } async evaluate() { return this; } async toMessage() {} };
+    globalThis.game.wildpath = {requestRoll: async () => {
+      reachedDice = true;
+      windows[1](new FormData());
+      second = await opened[1];
+      return {total: 7};
+    }};
+    const opened = [levelUp(actor, classItem, {level: 5}), levelUp(actor, classItem, {level: 5})];
+    while ( windows.length < 2 ) await new Promise(resolve => setTimeout(resolve));
+    windows[0](new FormData());
+    assert.equal(await opened[0], true);
+    if ( !rolled ) { windows[1](new FormData()); second = await opened[1]; }
+    assert.equal(reachedDice, rolled);
+    assert.equal(second, false);
+    assert.equal(classItem.system.levels, 5);
+    assert.equal(actor.system.resources.health.base, rolled ? 7 : 6, "one level's Hit Points");
+    assert.equal(items.filter(item => item.name === "Extra Attack").length, 1);
+    assert.deepEqual(globalThis.ui.notifications.warned, ["WILDPATH.LEVELUP.LevelChanged"]);
+  }
+});
+
+test("a class dropped at its level is still applied when its next level was taken while its window was open", async () => {
+  const {actor, classItem} = await srdCreature("Fighter", {level: 2});
+  globalThis.foundry.applications.api.DialogV2.wait = async () => { classItem.system.levels = 2; return new FormData(); };
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  assert.equal(await levelUp(actor, classItem, {level: 1}), true, "false would delete the class again");
+  assert.equal(classItem.system.levels, 2);
+});
+
+test("closing the window of the subclass just chosen still gives its features for the level, with a warning", async () => {
+  const {actor, classItem, items, uuidOf} = await srdCreature("Bard", {level: 3});
+  const form = new FormData();
+  form.append(`s${stepsForLevel(classItem, 3).findIndex(step => step.kind === "subclass")}`, uuidOf("College of Lore"));
+  globalThis.CONFIG.WILDPATH.SKILLS = {arcana: {label: "Arcana"}, stealth: {label: "Stealth"}, history: {label: "History"}};
+  const answers = [form, null];
+  globalThis.foundry.applications.api.DialogV2.wait = async () => answers.shift();
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  assert.equal(await levelUp(actor, classItem, {level: 3}), true);
+  assert.equal(answers.length, 0, "both windows were shown");
+  for ( const name of ["College of Lore", "Bonus Proficiencies", "Cutting Words"] ) assert.equal(items.filter(item => item.name === name).length, 1, name);
+  assert.deepEqual(globalThis.ui.notifications.warned, ["WILDPATH.LEVELUP.LeftOpen"]);
+});
+
+test("a level's features that the compendiums no longer have are named in warnings", async () => {
+  const {actor, classItem, items} = await srdCreature("Fighter", {level: 5});
+  globalThis.fromUuid = async () => null;
+  globalThis.game.i18n.format = (key, {name}) => `${key} ${name}`;
+  globalThis.foundry.applications.api.DialogV2.wait = async () => new FormData();
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  assert.equal(await levelUp(actor, classItem, {level: 5}), true);
+  assert.equal(items.length, 1);
+  assert.deepEqual(globalThis.ui.notifications.warned, classItem.system.advancement.filter(entry => (entry.level === 5) && (entry.type === "grant"))
+    .flatMap(entry => entry.items).map(uuid => `WILDPATH.LEVELUP.EquipmentMissing ${uuid}`));
+  assert.ok(globalThis.ui.notifications.warned.length);
 });
 
 test("a level that asks for a subclass can be taken when the compendiums have none for the class", async () => {

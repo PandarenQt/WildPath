@@ -6,7 +6,7 @@ These are for the GM. Most sit among the Token controls on the left of the canva
 
 Characters, monsters and items already in your world keep the rules they were made with. When an update, or a converted book, changes the compendiums, a chat card tells the GM how many items differ. Its **Refresh items** button opens the list; it is also in the system's settings.
 
-- **Refresh** updates the listed items. Their rules, Action, description and costs are replaced, with any changes you made to those by hand. Names, images, uses, equipped and prepared stay.
+- **Refresh checked items** updates the listed items you leave checked. Their rules, Action, description and costs are replaced, with any changes you made to those by hand. Names, images, uses, equipped and prepared stay. Clear the checkbox of an item you changed yourself and want to keep. A magic item that lost its magic in play isn't listed.
 - **Add checked parts** gives a creature the new parts of what it has. **Remove checked items** deletes those the compendium no longer has.
 - A creature's own numbers, such as its Armor Class and speeds, are not refreshed: import it again, or summon it again.
 - Items in your world's own compendiums are not listed. Import them again from the original.

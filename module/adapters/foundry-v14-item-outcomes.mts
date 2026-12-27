@@ -107,7 +107,7 @@ export async function rechargeOwn(item: OutcomeItem, amount: number, paid: reado
  * The Item kept as a nonmagical object: it, the Actions it brought and its pool's kin (kinOf) are deleted, except gear
  * and the family's weapon modes (with their weaponKin), which lose their rules and `magical` tag ("becomes a nonmagical
  * Quarterstaff"); gear keeps no grants, and of the Actions it carries only its weapon attacks, so it brings no magic
- * again. `keepAttack` keeps its `attack` and `damage` Modifiers and its `magical` tag ("retains its +2 bonus to attack rolls and damage rolls but loses all other properties").
+ * again. A kept Item loses its compendium link, so Refresh items does not bring the magic back. `keepAttack` keeps its `attack` and `damage` Modifiers and its `magical` tag ("retains its +2 bonus to attack rolls and damage rolls but loses all other properties").
  * shortcut: gear's kept weapon attack is not among its grants, so it is lost once the gear changes hands; upgrade when
  * gear can grant an Action it carries itself.
  */
@@ -135,7 +135,7 @@ export async function makeNonmagical(item: OutcomeItem, {keepAttack=false}: {kee
   for ( const entry of modes ) {
     const tags = mundaneTags(entry.system);
     const carried = entry.flags?.wildpath?.grantedActions;
-    await entry.update({"system.ruleElements": mundaneRules(entry.system), ...(tags ? {"system.definition.tags": tags} : {}),
+    await entry.update({"system.ruleElements": mundaneRules(entry.system), "_stats.compendiumSource": null, ...(tags ? {"system.definition.tags": tags} : {}),
       ...((entry.type === "gear") ? {"flags.wildpath.grants": [], ...(carried?.length ? {"flags.wildpath.grantedActions": mundaneAttacks(carried)} : {})} : {})});
   }
 }

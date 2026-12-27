@@ -488,18 +488,18 @@ test("makeNonmagical deletes the Item's pool kin but keeps it and its weapon mod
   const actor = staff(log);
   await makeNonmagical(actor.items.get("two-handed"));
   assert.deepEqual(log, [["deleteMany", ["fireball", "strike"]],
-    ["update", "two-handed", {"system.ruleElements": [], "system.definition.tags": []}],
-    ["update", "attack", {"system.ruleElements": [], "system.definition.tags": []}]], "a nonmagical Quarterstaff, either mode");
+    ["update", "two-handed", {"system.ruleElements": [], "_stats.compendiumSource": null, "system.definition.tags": []}],
+    ["update", "attack", {"system.ruleElements": [], "_stats.compendiumSource": null, "system.definition.tags": []}]], "a nonmagical Quarterstaff, either mode");
   log.length = 0;
   await applyItemOutcomes({options: {actor: staff(log), action: {id: "attack"}}, state: {results: {itemOutcomes: [{rowId: "nonmagical",
     item: "granting", outcome: "nonmagical", source: true, keepAttack: true}]}}}, {fromUuid: async () => null, game: {users: []}});
-  assert.deepEqual(log, [["deleteMany", ["fireball", "strike"]], ["update", "attack", {"system.ruleElements": [bonus("attack"), bonus("damage")]}],
-    ["update", "two-handed", {"system.ruleElements": [bonus("attack"), bonus("damage")]}]], "its +2 kept, still magical; the rest gone");
+  assert.deepEqual(log, [["deleteMany", ["fireball", "strike"]], ["update", "attack", {"system.ruleElements": [bonus("attack"), bonus("damage")], "_stats.compendiumSource": null}],
+    ["update", "two-handed", {"system.ruleElements": [bonus("attack"), bonus("damage")], "_stats.compendiumSource": null}]], "its +2 kept, still magical; the rest gone");
   log.length = 0;
   await makeNonmagical(staff(log).items.get("fireball"));
   assert.deepEqual(log, [["deleteMany", ["fireball", "strike"]],
-    ["update", "attack", {"system.ruleElements": [], "system.definition.tags": []}],
-    ["update", "two-handed", {"system.ruleElements": [], "system.definition.tags": []}]], "the spell's copy answering gives the same staff");
+    ["update", "attack", {"system.ruleElements": [], "_stats.compendiumSource": null, "system.definition.tags": []}],
+    ["update", "two-handed", {"system.ruleElements": [], "_stats.compendiumSource": null, "system.definition.tags": []}]], "the spell's copy answering gives the same staff");
 });
 
 test("makeNonmagical on gear deletes the Actions it brought and its grants, keeping the gear (a Ring of Three Wishes)", async () => {
@@ -508,7 +508,7 @@ test("makeNonmagical on gear deletes the Actions it brought and its grants, keep
     {id: "wish", flags: {wildpath: {grantedBy: "ring"}}, system: {ruleElements: [grant("ring-uses", "ring")]}}, {id: "other"}], log);
   await applyItemOutcomes({options: {actor, action: {id: "wish"}}, state: {results: {itemOutcomes: [{rowId: "nonmagical", item: "granting",
     outcome: "nonmagical", source: true}]}}}, {fromUuid: async () => null, game: {users: []}});
-  assert.deepEqual(log, [["deleteMany", ["wish"]], ["update", "ring", {"system.ruleElements": [], "flags.wildpath.grants": []}]]);
+  assert.deepEqual(log, [["deleteMany", ["wish"]], ["update", "ring", {"system.ruleElements": [], "_stats.compendiumSource": null, "flags.wildpath.grants": []}]]);
 });
 
 test("gear made nonmagical carries no Action to its next holder but its weapon attack, as mundane as the one it keeps", async () => {

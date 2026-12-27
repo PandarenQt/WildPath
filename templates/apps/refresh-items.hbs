@@ -2,14 +2,14 @@
   {{#if upToDate}}
   <p>{{localize "WILDPATH.REFRESH.UpToDate"}}</p>
   {{/if}}
-  {{#if count}}
+  {{#if entries.length}}
   <p class="hint">{{localize "WILDPATH.REFRESH.Hint"}}</p>
   <ol class="refresh-items-list">
     {{#each entries as |entry|}}
-    <li><strong>{{entry.name}}</strong>{{#if entry.owner}} ({{entry.owner}}){{/if}} <span class="hint">{{entry.parts}}</span></li>
+    <li><label><input type="checkbox" name="refresh" value="{{@index}}" checked> <strong>{{entry.name}}</strong>{{#if entry.owner}} ({{entry.owner}}){{/if}}</label> <span class="hint">{{entry.parts}}</span></li>
     {{/each}}
   </ol>
-  <button type="button" data-action="refresh"><i class="fa-solid fa-rotate" inert></i> {{localize "WILDPATH.REFRESH.Refresh" count=count}}</button>
+  <button type="button" data-action="refresh"><i class="fa-solid fa-rotate" inert></i> {{localize "WILDPATH.REFRESH.Refresh"}}</button>
   {{/if}}
   {{#if missing.length}}
   <p class="hint">{{localize "WILDPATH.REFRESH.MissingHint"}}</p>

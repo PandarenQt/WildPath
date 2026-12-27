@@ -165,6 +165,11 @@ only what one level asks, and adds what it grants:
   species, background or feat just dropped is deleted again, with a notice (2026-12-27), unless it was moved here from
   another creature. shortcut: a feature a level gives that asks its own choices (Eldritch Adept) stays without them when
   its window is closed; delete it and drop it again.
+- **Two windows, closed windows, missing content (2026-12-27).** A window for a class's next level applies nothing, with a
+  notice, when the class's `levels` changed while it was open (a second click, or the GM and the player at once). The new
+  level is stored before the Hit Points are rolled, so this holds during the roll too. A subclass just chosen that asks
+  its own choices (College of Lore) still gives the rest of its level when its window is closed, and a notice says so: its class
+  has the level by then. Whatever a level gives that the compendiums don't have (a book turned off) is named in a notice.
 - **What it shows.** That level's entries from the class and its subclass, or the species' or background's: features
   granted (listed), choices of features, skills, training and Weapon Mastery (checkboxes; what the creature already
   has is not offered; Expertise in a skill not yet proficient waits until this dialog grants or picks the skill), an Ability Score Improvement (points to spend, or a feat from the compendiums' origin and

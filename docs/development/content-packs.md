@@ -17,8 +17,8 @@ Foundry's Compendium Packs sidebar tab.
   appears only after the world is launched again.
 - **Refreshing a world (2026-10-31).** Items copied into a world keep the version they were copied at. After a
   rebuild, a GM opens Settings, then **Refresh items** (`module/applications/refresh-items.mts`). It lists each
-  world Item and world Actor's Item whose compendium copy (`_stats.compendiumSource`) now differs, then refreshes them
-  on the GM's word.
+  world Item and world Actor's Item whose compendium copy (`_stats.compendiumSource`) now differs, then refreshes the
+  checked ones on the GM's word (all are checked at first, 2026-12-27).
   - When a start finds another content stamp than the world's stored one, the active GM's client whispers the GMs a card
     with the count and a button that opens the window (`announceStale`); a new world, or one with nothing to list, gets none.
   - Taken from the pack: `system.definition`, `ruleElements`, `modifiers`, `description`, `cost`, `advancement`,
