@@ -8,6 +8,12 @@ import {executeEffectLifecycleCommit} from "../resolvers/effect-lifecycle-commit
 
 const FoundryCombatDocument = globalThis.foundry?.documents?.Combat ?? globalThis.Combat;
 
+const TURN_WORK_QUERY = "wildpath.turnWork";
+/** How long the last turn's work may run before whoever passes the turn is told it waits for it. */
+const TURN_WORK_NOTICE_MS = 1000;
+/** Foundry never answers a query whose GM has left, so another client's wait for the GM's turn work ends here. */
+const TURN_WORK_TIMEOUT_MS = 60_000;
+
 /**
  * Combat document subclass for WildPath's managed turn-start automation.
  */
@@ -15,6 +21,56 @@ export default class WildPathCombat extends FoundryCombatDocument {
 
   /** Set while the ending creature's Actions are offered, so a second click meanwhile does not advance twice. */
   #offering = false;
+
+  /** The turn ends and starts still running on this client (only the active GM's has any). */
+  #turnWork = null;
+
+  /** Set while a press waits for that work, so a second one meanwhile does not advance twice. */
+  #waiting = false;
+
+  /**
+   * Foundry does not wait for this, so its work is kept for the next advance to wait for (`#turnSettled`).
+   * @override
+   */
+  _manageTurnEvents() {
+    const work = super._manageTurnEvents();
+    this.#turnWork = Promise.allSettled([this.#turnWork, work]);
+    return work;
+  }
+
+  /** Lets another user's client wait for the turn work of the active GM's (`#turnSettled`). */
+  static registerTurnWorkQuery() {
+    CONFIG.queries[TURN_WORK_QUERY] = async ({combatId}={}) => {
+      await game.combats.get(combatId)?.#turnWork;
+      return true;
+    };
+  }
+
+  /**
+   * Waits until the last advance's turn ends and starts have run on the active GM's client: a creature whose turn is
+   * passed before its start has run would lose it (Actor#startTurn refuses a turn the combat has left), with its death
+   * save and its Reaction. False when the turn should not advance: another press waits already, the turn changed
+   * meanwhile, or the GM did not answer in time (pressed again, it waits again). Previous Turn does not wait.
+   */
+  async #turnSettled() {
+    if ( this.#waiting ) return false;
+    const {round, turn} = this;
+    const gm = globalThis.game?.users?.activeGM ?? null;
+    let settled = true;
+    this.#waiting = true;
+    const notice = setTimeout(() => globalThis.ui?.notifications?.info?.(
+      globalThis.game?.i18n?.localize?.("WILDPATH.COMBAT.TurnWorkWaiting") ?? "TurnWorkWaiting"), TURN_WORK_NOTICE_MS);
+    try {
+      if ( !gm || gm.isSelf ) await this.#turnWork;
+      else if ( this.started && globalThis.game.user?.hasPermission?.("QUERY_USER") ) {
+        settled = await gm.query(TURN_WORK_QUERY, {combatId: this.id}, {timeout: TURN_WORK_TIMEOUT_MS}).catch(() => !gm.active);
+      }
+    } finally {
+      clearTimeout(notice);
+      this.#waiting = false;
+    }
+    return settled && (this.round === round) && (this.turn === turn);
+  }
 
   /**
    * Foundry V14's advance, after the turn-end offers (`offerTurnEndActions`) on the client ending the turn: they come
@@ -25,7 +81,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
    * @override
    */
   async nextTurn(...args) {
-    if ( this.#offering ) return this;
+    if ( this.#offering || !(await this.#turnSettled()) ) return this;
     const {round, turn} = this;
     const actor = this.started ? (this.combatant?.actor ?? null) : null;
     if ( actor?.isOwner ) {
@@ -41,6 +97,11 @@ export default class WildPathCombat extends FoundryCombatDocument {
       if ( used || (this.round !== round) || (this.turn !== turn) ) return this;
     }
     return super.nextTurn(...args);
+  }
+
+  /** @override */
+  async nextRound(...args) {
+    return (await this.#turnSettled()) ? super.nextRound(...args) : this;
   }
 
   /* -------------------------------------------- */

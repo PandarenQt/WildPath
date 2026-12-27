@@ -2391,7 +2391,8 @@
       "LairActions": "Top of the round: {names} may take a Lair Action.",
       "TurnEndOfferTitle": "Before the turn ends",
       "TurnEndOffer": "Use {name} before {creature}'s turn ends?",
-      "TurnEndOfferUsed": "{name} is being used. End {creature}'s turn again once it is done."
+      "TurnEndOfferUsed": "{name} is being used. End {creature}'s turn again once it is done.",
+      "TurnWorkWaiting": "The last turn change is still being resolved. The turn passes once that is done and any open prompt is answered."
     },
     "AMMUNITION": {
       "Title": "Recover ammunition",

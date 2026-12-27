@@ -85,6 +85,7 @@ Hooks.once("init", () => {
   CONFIG.Item.documentClass = WildPathItem;
   CONFIG.ActiveEffect.documentClass = WildPathActiveEffect;
   CONFIG.Combat.documentClass = WildPathCombat;
+  WildPathCombat.registerTurnWorkQuery();
   CONFIG.Combatant.documentClass = WildPathCombatant;
   CONFIG.Token.documentClass = WildPathTokenDocument;
   // Foundry's vision reads Blinded by its own id; WildPath's condition is `blinded`. Blindsight is a detection mode.

@@ -49,6 +49,14 @@ already passed (`actor.startTurn` refuses it) is not kept as run. A fight begun 
 a combatant moved later in the order after its turn gets no second one that round, and one that began dying or burning
 only after its first start waits for the next round's.
 
+**An advance waits for the last one (2026-12-27).** Foundry does not wait for its turn events, and a turn end can wait on a
+prompt. An advance pressed meanwhile would pass the next creature's turn before its start ran, and `actor.startTurn` would
+refuse that start. `WildPathCombat#_manageTurnEvents` therefore keeps its running work, and `nextTurn` and `nextRound` wait
+for it, then advance only if the round and turn are unchanged. Another user's client asks the active GM's to tell it when
+the work is done (the `wildpath.turnWork` query, 60 seconds; pressed again, it waits again). After a second a notice says
+what is waited for. Previous Turn does not wait. An advance that uses neither (a Combatant deleted on its turn, a macro
+updating the Combat) does not wait either, and a prompt another player answers is not part of the wait.
+
 **Turn-end offers (Q61, 2026-11-21).** `turn.ended` runs in `_onEndTurn`, after the advance and on the GM only, so
 nothing there can come before the turn ends. An Action Item with `flags.wildpath.turnEndOffer: true` is instead offered
 by the `WildPathCombat#nextTurn` override, on the client ending the turn (the carousel and Foundry's tracker both call
