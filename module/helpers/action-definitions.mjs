@@ -1904,6 +1904,11 @@ export function usedDefinition(own, use={}) {
   return definition;
 }
 
+/** Whether "Knock out" can count for it: its own melee attack, or Actions it uses (`uses`, a draw's), each judged by its own attack. */
+export function canKnockOut(definition) {
+  return (definition?.attack?.type === "melee") || Boolean(definition?.uses?.length || definition?.draw);
+}
+
 // Openings: how many and how deep (value expressions, dice included), how wide, and the lasting area each one is.
 function validateOpens(opens, errors) {
   if ( opens == null ) return;

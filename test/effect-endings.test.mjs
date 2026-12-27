@@ -385,6 +385,32 @@ test("temporaryHealthGone: its creature's Temporary Hit Points reaching 0 end it
   }
 });
 
+test("healed: Hit Points regained without an Action (Hit Dice, an edit) end it on the updating client; an Action's, a rollback and a kept 1 do not", async () => {
+  const saved = [globalThis.Actor, globalThis.game, globalThis.canvas];
+  globalThis.Actor = class { _onUpdate() {} };
+  globalThis.foundry ??= {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, documents: {}, utils: {}};
+  globalThis.foundry.utils.getProperty ??= (object, path) => path.split(".").reduce((node, key) => node?.[key], object);
+  globalThis.game = {user: {id: "me"}};
+  try {
+    const {default: WildPathActor} = await import("../module/documents/actor.mjs");
+    const update = (value, healthChange, options={}, userId="me") => {
+      const actor = creature("fighter", {effects: [{id: "out", endsWhen: "healed"}, {id: "other", endsWhen: "damaged"},
+        {id: "wound", endsWhen: {when: "healed", actions: {tagsAny: ["spell"]}}}]});
+      actor.endHealedEffects = WildPathActor.prototype.endHealedEffects;
+      actor.getActiveTokens = () => [];
+      WildPathActor.prototype._onUpdate.call(actor, {system: {resources: {health: {value}}}}, {wildpath: {healthChange, ...options}}, userId);
+      return actor.deleted;
+    };
+    assert.deepEqual(update(9, 8, {hitDice: true}), ["out"]);
+    assert.deepEqual(update(3, -4), [], "damage");
+    assert.deepEqual(update(4, 4), [], "raised from 0 by hand wakes nobody");
+    assert.deepEqual(update(9, 8, {}, "other"), [], "another client's update");
+    for ( const key of ["notHealing", "rollback", "endsAfterCommit"] ) assert.deepEqual(update(9, 8, {[key]: true}), [], key);
+  } finally {
+    [globalThis.Actor, globalThis.game, globalThis.canvas] = saved;
+  }
+});
+
 test("moves takes feet (0 or more) and willing (a boolean), only on moves, in either place", () => {
   const help = commonAction({}, "help").system.definition;
   const row = help.effects[0];

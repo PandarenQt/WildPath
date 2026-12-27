@@ -1,5 +1,5 @@
 import {buildFoundryActionUseIntent, foundryUserTargetRefs} from "../resolvers/foundry-multiplayer-runtime.mjs";
-import {actionDefinitionFromAction, actionDefinitionToResolverInput} from "../helpers/action-definitions.mjs";
+import {actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut} from "../helpers/action-definitions.mjs";
 import {cancelPicking, pickFoundryTargets, placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
 import {areaClickCount, areaPlacementCount, foundryAreaFootprint} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
@@ -284,8 +284,8 @@ export default class WildPathItem extends Item {
       if ( option ) configuration = {choices: {[draw.choiceId]: option.id}};
     }
     if ( controllerRef ) built.intent.controllerRef = controllerRef;
-    // Only a melee attack can: any other Action is used as ever.
-    if ( knockOut && (definition.definition?.attack?.type === "melee") ) built.intent.knockOut = true;
+    // Only a melee attack can, its own or one it uses: any other Action is used as ever.
+    if ( knockOut && canKnockOut(definition.definition) ) built.intent.knockOut = true;
     if ( configuration ) built.intent.configuration = configuration;
     else if ( definition.ok && definition.definition?.configuration?.length ) {
       const choices = await promptActionConfiguration({definition: definition.definition, actorSystem: foundryActorSystemSnapshot(this.actor),

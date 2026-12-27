@@ -307,13 +307,32 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
     const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
     /** `<scene id>.<token id>` of the Tokens a `dismiss` is removing. */
     const leaving = new Set();
+    /** Where a marker's summon is: `[Scene id, Token id]`. */
+    const placeOf = (link, id) => {
+        const [, sceneId = link.sceneId, , tokenId = id] = link.moved?.[id]?.split(".") ?? [];
+        return [sceneId, tokenId];
+    };
     /**
-     * The Tokens of a concentration marker's summons, by the Scene each stands on now: a portal may have taken one elsewhere.
-     * shortcut: a Token whose id is taken on its new Scene gets a new one there, which the marker does not know; follow
-     * the deletion's `replacements` onto the marker if that shows in play.
+     * The Tokens of a concentration marker's summons, by the Scene each stands on now (a portal may have taken one elsewhere:
+     * onTokenMoved). Never by id on any Scene: a duplicated Scene's copies keep their ids.
      */
-    const standing = (link) => [...(game.scenes ?? [])]
-        .map(scene => ({ scene, ids: link.tokenIds.filter(id => scene.tokens.get(id)?.flags?.wildpath?.summon) })).filter(({ ids }) => ids.length);
+    const standing = (link) => {
+        const places = link.tokenIds.map(id => placeOf(link, id));
+        return [...(game.scenes ?? [])].map(scene => ({ scene, ids: places.filter(([sceneId, id]) => (sceneId === scene.id) && scene.tokens.get(id))
+                .map(([, id]) => id) })).filter(({ ids }) => ids.length);
+    };
+    /** A summon's Token taken to another Scene, where it is now `uuid`: its caster's concentration marker follows it. */
+    async function onTokenMoved(token, uuid) {
+        if (!isActiveGM() || !token.flags?.wildpath?.summon)
+            return;
+        const caster = await fromUuid(String(summonerUuid(token)));
+        for (const effect of caster?.effects ?? []) {
+            const link = effect.flags?.wildpath?.summonTokens;
+            const id = link?.tokenIds.find(id => placeOf(link, id).join() === [token.parent?.id, token.id].join());
+            if (id)
+                await effect.update({ [`flags.wildpath.summonTokens.moved.${id}`]: uuid });
+        }
+    }
     /**
      * Summons leave the Scene, and every combat with them. A concentration summon's spell ends with its last creature: its
      * caster's marker naming none still on a Scene goes (dispelled, out of budget or rounds), so concentration ends too.
@@ -907,5 +926,5 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             placing -= 1;
         }
     }
-    return { afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenCreated, onItemEnded, onMoved, turnHostile, dismiss, dismissCast };
+    return { afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenMoved, onTokenCreated, onItemEnded, onMoved, turnHostile, dismiss, dismissCast };
 }

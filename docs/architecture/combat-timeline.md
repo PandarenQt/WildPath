@@ -161,7 +161,7 @@ each character's XP budget by level (Low, Moderate, High; no multiplier for numb
 - The combat tracker names the viewed combat's difficulty: its hostile creatures' XP (Token disposition hostile, NPCs)
   against its player characters' budgets, e.g. "Encounter: Moderate (750 XP; Low 600, Moderate 900, High 1600)".
 - With the **Level Advancement** setting at experience points (the default; else milestones), a combat's end asks the
-  GM to award the XP of the hostile creatures it defeated, split evenly among its player characters
+  GM to award the XP of the hostile creatures it defeated (dead, or knocked out: `isKnockedOut`), split evenly among its player characters
   (`system.details.xp`, a new optional field), and the chat names who may now level up. A character's sheet shows its
   XP and the next level's.
 Live (14.369): an ogre-sized foe (CR 2, 450 XP) against one 1st-level character was "Beyond High"; defeating it and

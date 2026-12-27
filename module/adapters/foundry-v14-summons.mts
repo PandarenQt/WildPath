@@ -49,6 +49,8 @@ interface SummonScene {
   createEmbeddedDocuments(type: string, data: Data[]): Promise<SummonToken[]>;
   deleteEmbeddedDocuments(type: string, ids: string[]): Promise<unknown>;
 }
+/** A concentration marker's summons: the Tokens as placed, and the uuid each has now (`moved`) once it changed Scene. */
+interface SummonLink {sceneId: string; tokenIds: string[]; moved?: Record<string, string>}
 interface SummonFlag {casterUuid: string; kind: string; rounds: number | null; createdAt: CombatStart | null;
   /** The Action that summoned it and when (its `limit` counts them), and whether it goes when its caster dies. */
   actionId?: string | null; at?: number; endsWithSummoner?: boolean;
@@ -397,13 +399,33 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
   /** `<scene id>.<token id>` of the Tokens a `dismiss` is removing. */
   const leaving = new Set<string>();
 
+  /** Where a marker's summon is: `[Scene id, Token id]`. */
+  const placeOf = (link: SummonLink, id: string) => {
+    const [, sceneId=link.sceneId, , tokenId=id] = link.moved?.[id]?.split(".") ?? [];
+    return [sceneId, tokenId] as const;
+  };
+
   /**
-   * The Tokens of a concentration marker's summons, by the Scene each stands on now: a portal may have taken one elsewhere.
-   * shortcut: a Token whose id is taken on its new Scene gets a new one there, which the marker does not know; follow
-   * the deletion's `replacements` onto the marker if that shows in play.
+   * The Tokens of a concentration marker's summons, by the Scene each stands on now (a portal may have taken one elsewhere:
+   * onTokenMoved). Never by id on any Scene: a duplicated Scene's copies keep their ids.
    */
-  const standing = (link: {tokenIds: string[]}) => [...(game.scenes ?? [])]
-    .map(scene => ({scene, ids: link.tokenIds.filter(id => scene.tokens.get(id)?.flags?.wildpath?.summon)})).filter(({ids}) => ids.length);
+  const standing = (link: SummonLink) => {
+    const places = link.tokenIds.map(id => placeOf(link, id));
+    return [...(game.scenes ?? [])].map(scene => ({scene, ids: places.filter(([sceneId, id]) => (sceneId === scene.id) && scene.tokens.get(id))
+      .map(([, id]) => id)})).filter(({ids}) => ids.length);
+  };
+
+  /** A summon's Token taken to another Scene, where it is now `uuid`: its caster's concentration marker follows it. */
+  async function onTokenMoved(token: SummonToken, uuid: string) {
+    if ( !isActiveGM() || !token.flags?.wildpath?.summon ) return;
+    const caster = await fromUuid(String(summonerUuid(token))) as {effects?: Iterable<{update(data: Data): Promise<unknown>;
+      flags?: {wildpath?: {summonTokens?: SummonLink}}}>} | null;
+    for ( const effect of caster?.effects ?? [] ) {
+      const link = effect.flags?.wildpath?.summonTokens;
+      const id = link?.tokenIds.find(id => placeOf(link, id).join() === [token.parent?.id, token.id].join());
+      if ( id ) await effect.update({[`flags.wildpath.summonTokens.moved.${id}`]: uuid});
+    }
+  }
 
   /**
    * Summons leave the Scene, and every combat with them. A concentration summon's spell ends with its last creature: its
@@ -418,8 +440,8 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     }
     await scene.deleteEmbeddedDocuments("Token", tokenIds);
     for ( const uuid of casters ) {
-      const caster = await fromUuid(String(uuid)) as {effects?: Iterable<{id: string; flags?: {wildpath?: {summonTokens?: {sceneId: string;
-        tokenIds: string[]}}}}>; deleteEmbeddedDocuments?(type: string, ids: string[]): Promise<unknown>} | null;
+      const caster = await fromUuid(String(uuid)) as {effects?: Iterable<{id: string; flags?: {wildpath?: {summonTokens?: SummonLink}}}>;
+        deleteEmbeddedDocuments?(type: string, ids: string[]): Promise<unknown>} | null;
       const ended = [...(caster?.effects ?? [])].filter(effect => {
         const link = effect.flags?.wildpath?.summonTokens;
         return link && !standing(link).length;
@@ -913,7 +935,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
   }
 
   /** A concentration summon's marker ending (concentration broken, or removed by hand) dismisses its summons. */
-  async function onEffectDeleted(effect: {flags?: {wildpath?: {summonTokens?: {sceneId: string; tokenIds: string[]}}}}) {
+  async function onEffectDeleted(effect: {flags?: {wildpath?: {summonTokens?: SummonLink}}}) {
     const link = effect.flags?.wildpath?.summonTokens;
     if ( !link || !isActiveGM() ) return;
     for ( const {scene, ids} of standing(link) ) await dismiss(scene, ids);
@@ -954,5 +976,5 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     } finally { placing -= 1; }
   }
 
-  return {afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenCreated, onItemEnded, onMoved, turnHostile, dismiss, dismissCast};
+  return {afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenMoved, onTokenCreated, onItemEnded, onMoved, turnHostile, dismiss, dismissCast};
 }

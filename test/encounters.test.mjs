@@ -19,6 +19,13 @@ test("a combat's difficulty and award: its hostile creatures against its player 
   assert.equal(combatDifficulty(combat).xp, 750);
   assert.deepEqual([combatAward(combat).xp, combatAward(combat).each], [300, 150], "only the defeated count");
   assert.equal(combatDifficulty({combatants: [pc("Ana", 3)]}), null);
+  // Taken alive: knocked out at 1 Hit Point (2024), or stable at 0 (2014); one merely Unconscious is not defeated.
+  const alive = (health, extra) => { const taken = foe(2, false); Object.assign(taken.actor, extra); taken.actor.system.resources = {health: {value: health}}; return taken; };
+  const unconscious = originRef => ({effects: [{id: "e", flags: {wildpath: {conditionEffect: {originRef}}}}]});
+  const award = taken => combatAward({combatants: [pc("Ana", 3), taken]}).xp;
+  const stable = {flags: {wildpath: {stableSince: {atZero: true}}}};
+  assert.deepEqual([award(alive(1, unconscious("item:action:knocked-out"))), award(alive(0, stable)), award(alive(1, unconscious("item:action:sleep"))),
+    award(alive(5, stable))], [450, 450, 0, 0]);
   // A copy of a character (a summon) adds no budget and takes no share (Q137 (f)).
   const copy = pc("Ana (Simulacrum)", 3);
   copy.actor.system.companion = {kind: "summon", controllers: []};

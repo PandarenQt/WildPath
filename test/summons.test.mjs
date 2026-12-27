@@ -650,7 +650,8 @@ test("a lasting spell's summon keeps its cast level; its cast leaves together, a
   tokens.set("caster", casterToken);
   const wolf = {uuid: "Actor.wolf", getTokenDocument: async data => ({toObject: () => ({...data})})};
   const caster = {uuid: "Actor.caster", system: {}, effects: [],
-    createEmbeddedDocuments: async (type, data) => { caster.effects.push(...data.map((entry, i) => ({...entry, id: `m${caster.effects.length + i}`}))); },
+    createEmbeddedDocuments: async (type, data) => { caster.effects.push(...data.map((entry, i) => ({...structuredClone(entry), id: `m${caster.effects.length + i}`,
+      async update(data) { for ( const [path, uuid] of Object.entries(data) ) (this.flags.wildpath.summonTokens.moved ??= {})[path.split(".").at(-1)] = uuid; }}))); },
     deleteEmbeddedDocuments: async (type, ids) => { caster.effects = caster.effects.filter(effect => !ids.includes(effect.id)); }};
   const scenes = [scene];
   const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes},
@@ -688,20 +689,32 @@ test("a lasting spell's summon keeps its cast level; its cast leaves together, a
   assert.deepEqual(markers(), [], "its last creature dismissed: its caster's concentration ends");
   // One of a cast went through a portal to another Scene.
   const [stays, goes] = await cast(conjure);
-  const there = new Map([[goes, tokens.get(goes)]]);
+  const there = new Map();
+  /** Its Token made on the other Scene, there `id`, then deleted here (V14's `replacements`). */
+  const take = async (from, id=from) => {
+    const token = tokens.get(from);
+    there.set(id, {...token, id, parent: other});
+    tokens.delete(from);
+    await summons.onTokenMoved(token, `Scene.other.Token.${id}`);
+  };
   const other = {id: "other", tokens: {[Symbol.iterator]: () => there.values(), get: id => there.get(id)},
     deleteEmbeddedDocuments: async (type, ids) => { for ( const id of ids ) there.delete(id); }};
-  tokens.delete(goes);
   scenes.push(other);
+  await take(goes);
   await summons.dismiss(scene, [stays]);
   assert.deepEqual([markers(), there.size], [[[stays, goes]], 1], "it still stands there, so the spell goes on");
   await summons.onEffectDeleted(caster.effects.pop());
   assert.equal(there.size, 0, "concentration ending dismisses it there");
   const [last] = await cast({...conjure, count: 1});
-  there.set(last, tokens.get(last));
-  tokens.delete(last);
-  await summons.dismiss(other, [last]);
-  assert.deepEqual(markers(), [], "the last creature dismissed there ends concentration");
+  await take(last, "taken-id");
+  await summons.dismiss(other, ["taken-id"]);
+  assert.deepEqual(markers(), [], "the last creature dismissed there ends concentration, though its id was new there");
+  // A duplicated Scene's copies keep the ids of the summons, which they are not.
+  const [real] = await cast({...conjure, count: 1});
+  there.set(real, {...tokens.get(real), parent: other});
+  await summons.dismiss(scene, [real]);
+  assert.deepEqual([markers(), there.size], [[], 1], "the copy keeps no concentration and stays");
+  there.clear();
   // One of a cast ended (dispelled): the whole cast goes, another cast of the same spell stays.
   const second = await cast(conjure);
   const third = await cast(conjure);

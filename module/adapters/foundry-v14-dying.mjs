@@ -13,10 +13,8 @@ import { damageFacts } from "../helpers/damage-facts.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { rolledTargets } from "../helpers/forced-movement.mjs";
-import { savesForDeath } from "../helpers/death-saves.mjs";
+import { KNOCKED_OUT, knockOutEffects, savesForDeath } from "../helpers/death-saves.mjs";
 export const DEATH_SAVE_DC = 10;
-/** The Action giving a knocked-out creature its Unconscious (2024). */
-const KNOCKED_OUT = "action:knocked-out";
 const RESET = Object.freeze({ successes: 0, failures: 0 });
 const STABLE = Object.freeze({ successes: 3, failures: 0 });
 const DAMAGE = new Set(["damage", "durabilityDamage"]);
@@ -302,8 +300,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         // Kept at 1 is no healing (rescueAtZero).
         await actor.update.call(actor, { "system.resources.health.value": 1 }, { wildpath: { notHealing: true } });
         // Already out, by a smite on the same hit.
-        if ([...actor.effects].some(effect => String(effect
-            .flags?.wildpath?.conditionEffect?.originRef ?? "").endsWith(KNOCKED_OUT)))
+        if (knockOutEffects(actor).length)
             return;
         const token = creatureToken(actor, game);
         const where = token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {};
@@ -769,8 +766,12 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         await apply(actor, { heal: 1, wake: true, deathSaves: { ...RESET } });
         return true;
     }
-    /** A rest's hours count toward a stable creature's wait (tables that do not advance world time still recover). */
+    /** A rest's hours count toward a stable creature's wait (tables that do not advance world time still recover); any rest
+     * is the hour that wakes one knocked out in 2024. */
     async function restHours(actor, hours) {
+        const out = knockOutEffects(actor).map(effect => effect.id);
+        if (out.length)
+            await actor.deleteEmbeddedDocuments?.("ActiveEffect", out);
         const since = actor.flags?.wildpath?.stableSince;
         if (!since)
             return false;

@@ -1,4 +1,5 @@
 import {encounterDifficulty, levelForXp, xpForThreat} from "../helpers/encounters.mjs";
+import {isKnockedOut} from "../helpers/death-saves.mjs";
 import {partyMembers} from "./party-rest.mjs";
 
 /**
@@ -22,11 +23,11 @@ export function combatDifficulty(combat) {
     threats: foes.map(combatant => combatant.actor.system?.details?.threat ?? 0)});
 }
 
-/** The XP a combat's defeated foes give, and each party member's share. */
+/** The XP a combat's defeated foes give (dead, or knocked out), and each party member's share. */
 export function combatAward(combat) {
   const members = party(combat);
   const xp = [...(combat?.combatants ?? [])].filter(combatant => hostile(combatant)
-    && (combatant.defeated || combatant.actor?.statuses?.has?.("dead")))
+    && (combatant.defeated || combatant.actor?.statuses?.has?.("dead") || isKnockedOut(combatant.actor)))
     .reduce((total, combatant) => total + xpForThreat(combatant.actor.system?.details?.threat), 0);
   return {xp, members, each: members.length ? Math.floor(xp / members.length) : 0};
 }

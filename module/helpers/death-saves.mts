@@ -13,6 +13,17 @@ interface MortalActor {type?: string; hasPlayerOwner?: boolean; statuses?: Itera
   companion?: {controllers?: readonly string[]} | null; resources?: {health?: {value?: number | null}};
   deathSaves?: {successes?: number; failures?: number}}}
 
+/** The Action giving a knocked-out creature its Unconscious (2024). */
+export const KNOCKED_OUT = "action:knocked-out";
+interface KnockOutEffect {id?: string; flags?: {wildpath?: {conditionEffect?: {originRef?: string}}}}
+/** The effects by which a creature lies knocked out in 2024. */
+export const knockOutEffects = <T,>(actor: {effects?: Iterable<T> | null}): T[] => [...(actor.effects ?? [])]
+  .filter(effect => String((effect as KnockOutEffect).flags?.wildpath?.conditionEffect?.originRef ?? "").endsWith(KNOCKED_OUT));
+
+/** Whether an attack left it knocked out: that effect in 2024, stable at 0 (`stableAtZero` too) in 2014. */
+export const isKnockedOut = (actor: MortalActor & {effects?: Iterable<unknown> | null; flags?: {wildpath?: {stableSince?: {atZero?: boolean}}}}) =>
+  (knockOutEffects(actor).length > 0) || ((actor.flags?.wildpath?.stableSince?.atZero === true) && (actor.system?.resources?.health?.value === 0));
+
 /** makesDeathSaves, read from the creature itself. */
 export const savesForDeath = (actor: MortalActor) => makesDeathSaves({type: actor.type, dyingMode: actor.system?.dyingMode,
   companion: actor.system?.companion ?? null, playerControlled: actor.hasPlayerOwner === true});

@@ -13,7 +13,7 @@ import {damageFacts} from "../helpers/damage-facts.mjs";
 import {tokensHostile, type SidedToken} from "./foundry-v14-hostility.mjs";
 import {foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {rolledTargets} from "../helpers/forced-movement.mjs";
-import {savesForDeath} from "../helpers/death-saves.mjs";
+import {KNOCKED_OUT, knockOutEffects, savesForDeath} from "../helpers/death-saves.mjs";
 
 /**
  * Dying and death (maintainer decision, 2026-10-14: the 2024 rules, with Pathfinder 2e's conventions where they
@@ -35,8 +35,6 @@ export interface DyingConsequence {die?: boolean; unconscious?: boolean; wake?: 
   atZero?: boolean; knockedOut?: boolean}
 
 export const DEATH_SAVE_DC = 10;
-/** The Action giving a knocked-out creature its Unconscious (2024). */
-const KNOCKED_OUT = "action:knocked-out";
 const RESET: DeathSaves = Object.freeze({successes: 0, failures: 0});
 const STABLE: DeathSaves = Object.freeze({successes: 3, failures: 0});
 const DAMAGE = new Set(["damage", "durabilityDamage"]);
@@ -367,8 +365,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     await (actor.update as (data: Data, options?: Data) => Promise<unknown>).call(actor, {"system.resources.health.value": 1},
       {wildpath: {notHealing: true}});
     // Already out, by a smite on the same hit.
-    if ( [...actor.effects].some(effect => String((effect as RepeatingEffect & {flags?: {wildpath?: {conditionEffect?: {originRef?: string}}}})
-      .flags?.wildpath?.conditionEffect?.originRef ?? "").endsWith(KNOCKED_OUT)) ) return;
+    if ( knockOutEffects(actor).length ) return;
     const token = creatureToken(actor, game);
     const where = token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {};
     const label = game.i18n?.localize("WILDPATH.DYING.KnockedOut") ?? "Knocked out";
@@ -797,8 +794,11 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     return true;
   }
 
-  /** A rest's hours count toward a stable creature's wait (tables that do not advance world time still recover). */
+  /** A rest's hours count toward a stable creature's wait (tables that do not advance world time still recover); any rest
+   * is the hour that wakes one knocked out in 2024. */
   async function restHours(actor: DyingActor, hours: number) {
+    const out = knockOutEffects(actor).map(effect => (effect as unknown as SourceEffect).id);
+    if ( out.length ) await actor.deleteEmbeddedDocuments?.("ActiveEffect", out);
     const since = actor.flags?.wildpath?.stableSince;
     if ( !since ) return false;
     await actor.setFlag("wildpath", "stableSince", {...since, restHours: (Number(since.restHours) || 0) + hours});

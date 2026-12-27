@@ -70,7 +70,8 @@ test("an Item that goes with its whole creature (an Actor deleted, an unlinked T
     body.actor.system = {resources: {health: {value: 5}}};
     globalThis.fromUuidSync = uuid => ((uuid === "Actor.caster") ? {uuid} : null);
     await fire("deleteToken", body, {replacements: {net: "Scene.other.Token.net"}});
-    assert.deepEqual([looked, dispatched], [[], []], "a creature on another Scene now has not gone: no Item, hold or summon ends");
+    assert.deepEqual([looked.splice(0), dispatched], [["Actor.caster"], []],
+      "a creature on another Scene now has not gone: no Item, hold or summon ends, its caster's marker follows it");
     await fire("deleteToken", body, {replacements: {other: "Scene.other.Token.other"}});
     assert.deepEqual([looked.splice(0).sort(), dispatched], [["Actor.held.ActiveEffect.net", "Actor.wizard"], ["summon.ended"]], "one deleted has");
     delete globalThis.fromUuidSync;

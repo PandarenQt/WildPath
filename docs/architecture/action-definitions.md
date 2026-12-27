@@ -1098,7 +1098,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     it is a spell cast or costs its Reaction (`reactionUsed`), not when declined nor as a free rider on its own hit.
     The damage of an attacker's rider spares what another rider on the same hit gave (Knock Out, then Ammunition of
     Slaying's Force): `endEffectsWhenDamaged` reads its parent's id too, unless it has an attack of its own.
-  - shortcut: healing from the sheet or by hand ends no `healed` effect (no Action).
+  - Hit Points regained without an Action (Hit Dice, a rest, a sheet edit; not from 0, which wakes nobody) end a `healed`
+    effect too (`WildPathActor#endHealedEffects`, by the client that wrote them), but not one narrowed by `actions`.
 - **Ending on damage from its giver's side (2026-12-27).** `damagedByAllyOfSource` ends an effect as `damaged` does, but
   only when the Action's source Token is the creature that gave it or an ally of that giver by disposition (a charm:
   "until ... you or your allies damage it"). A trap, a fall and the creature's own damage leave it, and it takes `actions`

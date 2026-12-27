@@ -98,7 +98,7 @@ import {
   clonePlainData,
   sanitizeActionIntentPayload
 } from "../helpers/multiplayer-authority.mjs";
-import {actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, castLevelOf, controllerPaid,
+import {actionDefinitionActivationCost, actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut, castLevelOf, controllerPaid,
   startsConcentration} from "../helpers/action-definitions.mjs";
 import {parseEntityRef, publicName, tokenRef} from "../helpers/entity-refs.mjs";
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
@@ -551,7 +551,9 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void summons.onEffectDeleted(effect));
   // A compendium summon's world import goes with its last Token, and comes back with a Token brought back (undo).
   globalThis.Hooks?.on?.("deleteToken", (token, options) => {
-    if ( !changedScene(token, options) ) void summons.onTokenDeleted(token)
+    if ( changedScene(token, options) ) void summons.onTokenMoved(token, options.replacements[token.id])
+      .catch(error => logger?.warn?.("Wild Path | A summon's marker could not follow it to its new Scene", error));
+    else void summons.onTokenDeleted(token)
       .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.RemoveSummonImport") ?? "RemoveSummonImport"}, error));
   });
   globalThis.Hooks?.on?.("createToken", token => void summons.onTokenCreated(token)
@@ -1046,7 +1048,7 @@ function checkRollModes(sources) {
 }
 
 export async function foundryActionIntentToStagedOptions({intent={}, senderUserId=null, game=globalThis.game, persistencePort=null,
-  action: authorityAction=null, noCover=false, parentArea=null, ownUse=false, item=null, coverFrom=null}={}) {
+  action: authorityAction=null, noCover=false, parentArea=null, ownUse=false, item=null, coverFrom=null, knockOut: usedKnockOut=false}={}) {
   // Only what the transport lets through, whoever calls (an internal Action, a test): a field it drops can't be relied on.
   intent = sanitizeActionIntentPayload({intent});
   const actorRef = intent.actorRef ?? intent.actorUuid ?? intent.source?.actorRef ?? intent.source?.uuid ?? null;
@@ -1115,8 +1117,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   if ( forbid ) return refused(forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", {name: actor.name ?? "", by: forbid.name ?? ""});
   // 2024: a spell of 1st level or higher is cast only while prepared.
   if ( !authorityAction && isUnprepared(action) ) return refused("WILDPATH.ITEM.NotPrepared", {name: action.name ?? ""});
-  const knockOut = !authorityAction && (intent.knockOut === true);
-  if ( knockOut && ((configured?.effectiveDefinition ?? definition)?.attack?.type !== "melee") ) return refused("WILDPATH.REFUSAL.KnockOut");
+  // An Action another used takes its user's choice (`usedKnockOut`), which a ranged attack ignores.
+  const knockOutAsked = authorityAction ? usedKnockOut : (intent.knockOut === true);
+  const knockingOut = configured?.effectiveDefinition ?? definition;
+  const knockOut = knockOutAsked && (knockingOut?.attack?.type === "melee");
+  if ( knockOutAsked && !authorityAction && !canKnockOut(knockingOut) ) return refused("WILDPATH.REFUSAL.KnockOut");
   if ( !authorityAction && tooLongForCombat(definition, actor, game) ) return refused("WILDPATH.REFUSAL.LongUse", {name: action.name ?? ""});
   // What the Action requires of its creature (`requires`: Steady Aim, not moved this turn), and of where its Token stands
   // (placeContext: Shadow Stealth, not in Bright Light; Hide, obscured or in cover), with none when it has no Token; a vehicle's, of the creature
@@ -1670,6 +1675,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...(typeof intent.messageMode === "string" ? {messageMode: intent.messageMode} : {}),
         // Whom it drops is knocked out (the dying adapter's afterResolution).
         ...(knockOut ? {knockOut} : {}),
+        // ... or by the melee attacks of the Actions it uses (useDrawnActions), not by its own damage.
+        ...((knockOutAsked && !knockOut) ? {knockOutUses: true} : {}),
         // Its Hit Die outcomes, for the healing it pays with Hit Point Dice (Potion of Vitality, Periapt of Wound Closure).
         ...hitDieContext(actor?.hitDieOutcomes?.())
       },
@@ -2366,7 +2373,9 @@ export function useDrawnActions({resolutionId, options, state, used=true, initia
     // Held, and checked as its creature's own use (Forbid, its gear), only for a user's own Action: a Trigger's or an
     // area's (cast already) neither holds its creature nor is checked again.
     // A reaction's follow what it answers (`ancestry`): the attack's damage, still to come, is not theirs to be ended by.
+    const {knockOut, knockOutUses} = state.input?.context ?? {};
     return await automation.useActions?.({actor, token, uses, key, initiatorUserId, holdsActor: used, ownUse: used,
+      ...((knockOut || knockOutUses) ? {knockOut: true} : {}),
       event: {tags, targets}, ...(state.ancestry?.length ? {ancestry: state.ancestry} : {})}) ?? [];
   })();
 }

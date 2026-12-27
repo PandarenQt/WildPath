@@ -385,7 +385,7 @@ test("Item#use refuses an Action it can't pay for or is forbidden before any cho
   assert.deepEqual(declared, [], "nothing is declared to the authority");
 });
 
-test("Item#use sends Knock out along with a melee attack only", async t => {
+test("Item#use sends Knock out along with a melee attack, or an Action using others, only", async t => {
   const keys = ["Item", "game", "ui"];
   const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
   t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
@@ -395,16 +395,17 @@ test("Item#use sends Knock out along with a melee attack only", async t => {
   globalThis.game = {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }},
     i18n: {localize: key => key, format: key => key}};
   globalThis.ui = {notifications: {warn: message => assert.fail(message)}};
-  const use = async (type, options) => {
+  const use = async (type, options, uses=null) => {
     const actor = creature();
     const item = new WildPathItem({...action("Strike", "action"), uuid: "Actor.a.Item.Strike", actor});
     item.system.definition = {schemaVersion: 1, id: "action:strike", label: "Strike", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
-      range: {type: "reach", distance: {value: 5, unit: "ft"}}, attack: {type, statistic: "weapon", defenseKey: "ac"}};
+      range: {type: "reach", distance: {value: 5, unit: "ft"}}, ...(uses ? {uses} : {attack: {type, statistic: "weapon", defenseKey: "ac"}})};
     actor.items = [item];
     await item.use(options);
     return declared.pop().knockOut;
   };
   assert.deepEqual([await use("melee", {knockOut: true}), await use("ranged", {knockOut: true}), await use("melee")], [true, undefined, undefined]);
+  assert.equal(await use(null, {knockOut: true}, [{action: "action:rapier", target: "pick"}]), true, "True Strike's weapon attack");
 });
 
 test("Item#use asks for a selected Token when its Actor has several, before any choice or area is asked", async t => {

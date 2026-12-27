@@ -12298,6 +12298,29 @@ test("situational rules: a check's and each saver's are listed for its roller, a
   assert.deepEqual([modifier, rollModeSources.map(entry => entry.mode)], [3, ["disadvantage"]]);
 });
 
+test("Knock out reaches the attack an Action uses (True Strike's): a melee one knocks out, a ranged one is used as ever", async t => {
+  const strike = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/true-strike-phbsplTrueStrike.json", import.meta.url), "utf8"));
+  const weapon = (name, type) => ({id: name, type: "action", name, system: {definition: {schemaVersion: 1, id: `action:${name}`, label: name,
+    tags: ["weapon-attack"], costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]}, range: {type: "ranged", normal: {value: 60, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1}, attack: {type, statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: name, expression: {type: "constant", value: 4}, damageType: "piercing", provenance: "weapon-base"}]}}});
+  const cast = async (type, knockOut=true, extra={}) => {
+    const {completed, declared} = await afterCastFixture(t, {playerTotal: 18, trigger: {event: "turn.started"}, actions: [weapon("arm", type)],
+      definition: {...strike.system.definition, configuration: [], uses: [{...strike.system.definition.uses[0], action: "action:arm"}], ...extra},
+      configure: request => ({choices: Object.fromEntries(request.payload.requests.map(entry => [entry.id, entry.options[0].value]))}),
+      choose: "target-token", prepare: ({intent, sourceActor, sourceToken, ally}) => {
+        sourceToken.disposition = ally.token.disposition = 1;
+        sourceActor.getStatistic = slug => ((slug === "attack.weapon") ? runtimeStatistic(slug, 0) : null);
+        if ( knockOut ) intent.knockOut = true;
+      }});
+    assert.equal(declared.ok, true);
+    return completed.map(event => [event.state.actionDefinition.id, event.state.input.context.knockOut ?? false]);
+  };
+  assert.deepEqual(await cast("melee"), [["action:srd-true-strike-enchant-weapon", false], ["action:arm", true]]);
+  assert.deepEqual(await cast("ranged"), [["action:srd-true-strike-enchant-weapon", false], ["action:arm", false]], "ignored, not refused");
+  assert.deepEqual(await cast("melee", false), [["action:srd-true-strike-enchant-weapon", false], ["action:arm", false]]);
+});
+
 test("Knock out: the authority takes it for a melee attack alone; the 2024 creature keeps 1 Hit Point and is Unconscious until healed or an hour is over", async t => {
   const strike = type => ({schemaVersion: 1, id: "action:strike", label: "Strike", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
     range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},

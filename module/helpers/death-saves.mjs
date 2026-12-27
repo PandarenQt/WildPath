@@ -9,6 +9,13 @@ export function makesDeathSaves({ type, dyingMode = "auto", companion = null, pl
         return false;
     return (type === "character") || (!!companion?.controllers?.length && playerControlled);
 }
+/** The Action giving a knocked-out creature its Unconscious (2024). */
+export const KNOCKED_OUT = "action:knocked-out";
+/** The effects by which a creature lies knocked out in 2024. */
+export const knockOutEffects = (actor) => [...(actor.effects ?? [])]
+    .filter(effect => String(effect.flags?.wildpath?.conditionEffect?.originRef ?? "").endsWith(KNOCKED_OUT));
+/** Whether an attack left it knocked out: that effect in 2024, stable at 0 (`stableAtZero` too) in 2014. */
+export const isKnockedOut = (actor) => (knockOutEffects(actor).length > 0) || ((actor.flags?.wildpath?.stableSince?.atZero === true) && (actor.system?.resources?.health?.value === 0));
 /** makesDeathSaves, read from the creature itself. */
 export const savesForDeath = (actor) => makesDeathSaves({ type: actor.type, dyingMode: actor.system?.dyingMode,
     companion: actor.system?.companion ?? null, playerControlled: actor.hasPlayerOwner === true });

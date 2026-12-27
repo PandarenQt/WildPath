@@ -953,6 +953,19 @@ test("a smite that knocks out first leaves its creature knocked out by the rest 
   }
 });
 
+test("a rest wakes a creature knocked out in 2024: its hour has passed, whatever the world time", async () => {
+  const dying = createFoundryDying({game: {user: {id: "player"}, users: {activeGM: {id: "gm"}}, combats: [], settings: {get: () => "2024"}},
+    coordinator: {}, resolveAction: async () => ({ok: false})});
+  for ( const hours of [1, 8] ) {
+    const fighter = creature({health: 1});
+    fighter.effects = [{id: "out", system: {type: "unconscious"}, flags: {wildpath: {conditionEffect: {originRef: "item:action:knocked-out"}}}},
+      {id: "asleep", system: {type: "unconscious"}}];
+    fighter.deleteEmbeddedDocuments = async (type, ids) => { fighter.effects = fighter.effects.filter(effect => !ids.includes(effect.id)); };
+    await dying.restHours(fighter, hours);
+    assert.deepEqual(fighter.effects.map(effect => effect.id), ["asleep"]);
+  }
+});
+
 test("knocking out: 1 Hit Point and Unconscious in 2024, stable at 0 in 2014; massive damage and an outright kill still kill", async () => {
   const run = async ({rules="2024", knockOut=true, amount=8, definition={}, critical=false}={}) => {
     const bandit = creature({type: "npc", health: 0});
