@@ -956,6 +956,11 @@
     },
     "CLICKATTACK": {
       "OutOfRange": "Out of range",
+      "ShowWay": "Click to see the way there",
+      "Walk": "Walk {distance} {units}, then attack",
+      "Again": "Click again to go",
+      "NoWay": "No way to reach {name} with the movement left.",
+      "Stopped": "The walk did not get there, so no attack was made.",
       "Chance": "{chance} to hit",
       "Versus": "{modifier} vs AC {defense}{mode}"
     },

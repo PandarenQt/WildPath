@@ -73,12 +73,13 @@ function occupantsAround(token) {
 /**
  * The occupancy policy (movement-paths.mjs) of `token`'s voluntary move: a step into a creature's space it may not move
  * through is blocked, and so is the last one into any creature's space. Null when nothing can stop it (no other creature
- * on its Scene, or it shares or enters spaces). `elevation` is where the move ends (its destination's).
+ * on its Scene, or it shares or enters spaces). `elevation` is where the move ends (its destination's); `seen` leaves out
+ * the creatures a preview may not tell of.
  */
-export function creatureOccupancyPolicy(token, { elevation } = {}) {
+export function creatureOccupancyPolicy(token, { elevation, seen } = {}) {
     if (!token?.actor || has(token.actor, "occupancy.share") || has(token.actor, "occupancy.enter"))
         return null;
-    const occupants = occupantsAround(token);
+    const occupants = occupantsAround(token).filter(occupant => !seen || seen(occupant.token));
     if (!occupants.length)
         return null;
     const blocking = occupants.filter(occupant => !occupant.passable);

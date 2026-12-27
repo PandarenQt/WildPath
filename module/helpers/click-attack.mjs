@@ -20,16 +20,19 @@ export function isPlainWeaponAttack(definition, extraAttacks = []) {
 const rank = ({ type, band }) => (type === "melee" ? 0 : (band === "long" ? 2 : 1));
 /**
  * The attack a click makes: of those in range, the first usable one, melee before ranged and long range last, in the
- * creature's own order. None usable: the first in range, `unavailable` (its use says why). None in range: `outOfRange`.
+ * creature's own order. None usable: the first in range, `unavailable` (its use says why). None in range: `outOfRange`,
+ * the first one `usable` would allow were it in range (`walkable`), to walk to.
  * `fallback` (the Unarmed Strike) comes after every other. Null when the creature has no attack.
  */
-export function chooseClickAttack({ attacks, fallback = null, usable }) {
+export function chooseClickAttack({ attacks, fallback = null, usable, walkable = () => false }) {
     const all = [...attacks].sort((a, b) => rank(a) - rank(b)).concat(fallback ?? []);
     if (!all.length)
         return null;
     const reaching = all.filter(candidate => candidate.band !== null);
-    if (!reaching.length)
-        return { action: all[0].action, state: "outOfRange" };
+    if (!reaching.length) {
+        const near = all.find(candidate => walkable(candidate.action));
+        return { action: (near ?? all[0]).action, state: "outOfRange", ...(near ? { walkable: true } : {}) };
+    }
     const ready = reaching.find(candidate => usable(candidate.action));
     return { action: (ready ?? reaching[0]).action, state: ready ? "ready" : "unavailable" };
 }

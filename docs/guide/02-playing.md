@@ -25,7 +25,8 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 **Click an enemy to attack.** On your turn in combat, with one Token selected, click a hostile creature. Your first usable weapon attack that reaches it is made, melee before ranged, or else an Unarmed Strike.
 
 - Hover the enemy first to see which attack that is, and whether the enemy is out of range.
-- A click never casts a spell, spends a limited use or moves you.
+- Out of range, or behind Total Cover: the first click shows the way there within your movement, and warns of Opportunity Attacks and dangerous areas. Click again to walk it and attack. If something stops you on the way, no attack is made.
+- A click never casts a spell or spends a limited use, and the first click never moves you.
 - Dragging, holding the button down or holding a key does not attack.
 - It is for players: a GM's click still selects the Token. Turn it off with **Click an enemy to attack** in the settings.
 

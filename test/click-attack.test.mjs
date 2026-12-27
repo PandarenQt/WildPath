@@ -5,6 +5,7 @@ import {actionDefinitionActivationCost, actionDefinitionFromAction} from "../mod
 import {discoverActionConfigurationChoices} from "../module/helpers/action-configuration.mjs";
 import {chooseClickAttack, isPlainWeaponAttack} from "../module/helpers/click-attack.mjs";
 import {clickAttack, clickAttackOn, registerClickAttack} from "../module/applications/click-attack.mjs";
+import {walkWithin} from "../module/adapters/foundry-v14-walk-path.mjs";
 import {pickFoundryTargets} from "../module/applications/area-placement.mjs";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 
@@ -141,8 +142,90 @@ test("on its turn a player's click attacks the enemy in reach; beyond it, it say
   await clickAttack(near.foe);
   assert.deepEqual([near.used, near.foe.targeted], [["Sword"], 1]);
   const far = table(t, {apart: 4});
+  far.sword.activationCost = actionDefinitionActivationCost(actionDefinitionFromAction(far.sword).definition);
+  far.resources.action.value = 0;
   await clickAttack(far.foe);
-  assert.deepEqual([far.used, far.foe.targeted, far.warned], [[], 0, ["WILDPATH.REFUSAL.OutOfRange"]]);
+  assert.deepEqual([far.used, far.foe.targeted, far.warned], [[], 0, ["WILDPATH.REFUSAL.OutOfRange"]], "no attack left: nothing to walk for");
+  const beyond = table(t, {apart: 9});
+  walks(beyond.me); walks(beyond.foe);
+  await clickAttack(beyond.foe);
+  assert.deepEqual([beyond.used, beyond.warned], [[], ["WILDPATH.CLICKATTACK.NoWay"]]);
+});
+
+/** What Foundry's Token answers for each step on an open field with `walls` ("x,y" fields nothing enters). */
+function walks(token, walls=[]) {
+  const {document} = token;
+  Object.defineProperty(document, "_source", {configurable: true, get: () => ({x: document.x, y: document.y, elevation: 0})});
+  document.toObject = () => ({x: document.x, y: document.y, width: 1, height: 1, elevation: 0});
+  document.getOccupiedGridSpaceOffsets = (position=document) => [{i: position.x / 100, j: position.y / 100}];
+  const at = ({x, y}) => `${x / 100},${y / 100}`;
+  document.moves = [];
+  document.move = async (path, options) => {
+    document.moves.push([path.map(at), options.method]);
+    Object.assign(document, token.stopsAt ?? {x: path.at(-1).x, y: path.at(-1).y});
+    return true;
+  };
+  return Object.assign(token, {getSnappedPosition: point => point,
+    constrainMovementPath: path => [path, path.some(point => walls.includes(at(point)))],
+    measureMovementPath: path => ({cost: (path.length - 1) * 5})});
+}
+
+test("the way to an enemy: the cheapest one within the movement left, around walls and creatures, never telling of an unseen one", t => {
+  const {me, foe, goblin} = table(t, {apart: 4});
+  walks(me); walks(foe);
+  const way = (most=30) => walkWithin({token: me, target: foe, feet: 5, most});
+  assert.deepEqual([way().cost, way().points.length], [15, 4]);
+  assert.equal(way(10), null, "too far for what is left");
+  // A wall across the lane, open two fields down.
+  const wall = ["2,-6", "2,-5", "2,-4", "2,-3", "2,-2", "2,-1", "2,0", "2,1"];
+  walks(me, wall);
+  assert.equal(way(25), null);
+  assert.deepEqual([way().cost, way().points.some(({x, y}) => (x === 200) && (y === 200))], [30, true]);
+  // Only the lane is open. Another enemy in it bars the way; one this player can't see does not, as that would tell of it.
+  walks(me, [...wall.filter(field => field !== "2,0"), "2,2", "2,3", "2,4", "2,5", "2,6"]);
+  const other = {id: "other", name: "Other", actor: {...goblin, uuid: "Actor.other"}, disposition: -1, parent: me.document.parent, x: 200, y: 0,
+    width: 1, height: 1, elevation: 0, getOccupiedGridSpaceOffsets: () => [{i: 2, j: 0}]};
+  me.document.parent.tokens.push(other);
+  assert.equal(way(), null);
+  other.hidden = true;
+  assert.equal(way().cost, 15);
+});
+
+test("a click on an enemy out of range shows the way, the next one walks it and attacks; stopped on the way, it does not", async t => {
+  const previous = {foundry: globalThis.foundry, Actor: globalThis.Actor};
+  t.after(() => Object.assign(globalThis, previous));
+  // Only what the ruler's warnings need to import the real Actor class.
+  globalThis.Actor ??= class {};
+  globalThis.foundry = {...previous.foundry, data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => !Object.keys(value).length}};
+  for ( const stopped of [false, true] ) {
+    const scene = table(t, {apart: 4});
+    const {me, foe, used, warned} = scene;
+    walks(me); walks(foe);
+    if ( stopped ) me.stopsAt = {x: 100, y: 0};
+    const drawn = [];
+    Object.assign(canvas, {grid: {units: "ft"}, interface: {grid: {addHighlightLayer: () => {}, destroyHighlightLayer: () => drawn.push("gone"),
+      highlightPosition: (_name, {x, y}) => drawn.push([x, y])}}});
+    canvas.tokens.hover = foe;
+    me.document.parent.grid.getTopLeftPoint = ({i, j}) => ({x: i * 100, y: j * 100});
+    await clickAttack(foe);
+    assert.deepEqual([used, me.document.moves, drawn.length], [[], [], 3], "the first click moves nobody");
+    await clickAttack(foe);
+    assert.deepEqual([me.document.moves.length, me.document.moves[0][1], drawn.at(-1)], [1, "dragging", "gone"]);
+    assert.deepEqual([used, foe.targeted, warned], stopped ? [[], 0, ["WILDPATH.CLICKATTACK.Stopped"]] : [["Sword"], 1, []]);
+  }
+});
+
+test("an enemy in range behind Total Cover is one to walk to, to a place that sees it", t => {
+  const {me, foe, sword} = table(t, {apart: 3});
+  sword.system.definition = {...sword.system.definition, range: {type: "ranged", distance: {value: 60, unit: "ft"}}};
+  assert.deepEqual([clickAttackOn(foe).state, clickAttackOn(foe).covered], ["ready", false]);
+  const {parent} = me.document;
+  parent.walls = [{c: [200, -1000, 200, 200], sight: 20, move: 20}];
+  const {state, walkable, covered} = clickAttackOn(foe);
+  assert.deepEqual([state, walkable, covered], ["outOfRange", true, true]);
+  walks(me); walks(foe);
+  const end = walkWithin({token: me, target: foe, feet: 60, most: 30, clear: ({y}) => y >= 200}).points.at(-1);
+  assert.equal(end.y, 200, "in range from the start, but only seen from below the wall");
 });
 
 test("with no weapon, a click is an Unarmed Strike", async t => {

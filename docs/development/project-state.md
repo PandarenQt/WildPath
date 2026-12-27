@@ -123,6 +123,12 @@
   the first usable plain weapon attack in range (`helpers/click-attack.mts` chooses, `applications/click-attack.mts` is the
   Token class, the hover card and the client setting `clickToAttack`), through `Item#use`. A single-target Action clicked on
   the bar with nothing targeted is aimed by the next click (`pickFoundryTarget`).
+- Walk, then attack (2026-12-27, step 5b): a click on an enemy out of range, or behind Total Cover, draws the cheapest way within
+  the movement left (`helpers/walk-path.mts`, A*; `adapters/foundry-v14-walk-path.mts` asks Foundry for each step's walls and
+  cost, and never bends around a creature the player can't see). The second click moves with `TokenDocument#move`, through the
+  staged movement authority, and attacks only where it arrived. Live with a player: around a wall, through an Opportunity
+  Attack, and stopped by Restrained. Limits: gridded Scenes only, at most 800 places tried, and a weapon that already reaches
+  (a thrown Javelin) is used from where the creature stands.
 - Landing page (2026-12-26, owner's request): a Scene with `flags.wildpath.landing` (`enabled`, `title`, `party`, `links`: UUIDs;
   all optional) shows one HTML element over its canvas (`helpers/landing-page.mts` is the view, `applications/landing-page.mts`
   the element, the drop target and the Scene sheet's fields). It places nothing on the canvas and stores no copy of a character.

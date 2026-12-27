@@ -8,11 +8,14 @@ import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {rangeBandForDistance} from "../resolvers/action-pipeline-resolver.mjs";
 import {cancelPicking, isPicking} from "./area-placement.mjs";
-import {foundryActionOdds} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {walkWithin, type WalkToken} from "../adapters/foundry-v14-walk-path.mjs";
+import {actionCover, foundryActionOdds} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
 /**
  * Click an enemy to attack it: on its own turn, a player's plain click on a hostile creature targets it and uses the
- * attack `chooseClickAttack` picks, through `Item#use` like any other; hovering it shows that attack first. Every other
+ * attack `chooseClickAttack` picks, through `Item#use` like any other; hovering it shows that attack first. Out of range
+ * or behind Total Cover,
+ * the first click shows the way there within the movement left, and the second walks it and attacks. Every other
  * click stays Foundry's: the GM's, one on a creature its user owns, one with a key held, one off turn or out of combat.
  */
 
@@ -24,6 +27,13 @@ export interface ClickToken {document: TokenDoc; actor?: ClickActor | null; isOw
   center: {x: number; y: number}; bounds: {top: number}; setTarget(targeted: boolean, options: {releaseOthers: boolean}): void}
 interface PointerLike {type?: string; button?: number; clientX: number; clientY: number;
   shiftKey?: boolean; ctrlKey?: boolean; altKey?: boolean; metaKey?: boolean}
+interface HighlightGrid {addHighlightLayer(name: string): unknown; destroyHighlightLayer(name: string): void;
+  highlightPosition(name: string, options: {x: number; y: number; color?: number; border?: number; alpha?: number}): void}
+interface Walker extends WalkToken {document: WalkToken["document"] & {move(waypoints: object[], options: object): Promise<boolean>;
+  getOccupiedGridSpaceOffsets?(position: object): unknown[]; parent?: {grid: {getTopLeftPoint(offset: unknown): {x: number; y: number}}} | null};
+  movementAnimationPromise?: Promise<unknown> | null}
+/** The way shown for the next click, until its target is left or a Token, creature or turn changes. */
+interface Walk {source: Walker; target: ClickToken; points: Array<{x: number; y: number}>; cost: number; warnings: string[]}
 interface TokenBase {
   _canControl(user: unknown, event?: PointerLike): boolean;
   _onClickLeft(event: PointerLike): unknown; _onUnclickLeft(event: PointerLike): unknown;
@@ -31,7 +41,7 @@ interface TokenBase {
   _onHoverIn(event: PointerLike, options?: unknown): unknown; _onHoverOut(event: PointerLike, options?: unknown): unknown;
 }
 interface Globals {
-  canvas?: {ready?: boolean; regions?: {_placementContext?: unknown};
+  canvas?: {ready?: boolean; grid: {units: string}; interface: {grid: HighlightGrid}; regions?: {_placementContext?: unknown};
     tokens?: {active?: boolean; controlled: ClickToken[]; hover?: ClickToken | null; _draggedToken?: unknown; _movementPlanningContext?: unknown};
     controls?: {ruler?: {active?: boolean}};
     clientCoordinatesFromCanvas(point: {x: number; y: number}): {x: number; y: number}};
@@ -61,42 +71,124 @@ function actingToken(): ClickToken | null {
   return (token.isOwner && token.actor && ownTurnCombat(token.document as never)) ? token : null;
 }
 
-/** The attack a plain click on `target` makes now, and the Token making it; null when that click is Foundry's. */
-export function clickAttackOn(target: ClickToken): (ClickAttack<AttackAction> & {source: ClickToken}) | null {
+/** Whether `target` has Total Cover from this attack, made where `source` stands or from `point`. */
+function covered(source: ClickToken, target: ClickToken, definition: unknown, point?: {x: number; y: number}) {
+  const document = source.document as Walker["document"] & TokenDoc;
+  const sourceToken = point ? {id: document.id, parent: document.parent, actor: source.actor, disposition: document.disposition,
+    getOccupiedGridSpaceOffsets: () => document.getOccupiedGridSpaceOffsets?.({...document.toObject(true), ...point}) ?? []} : document;
+  return actionCover({definition, sourceToken, targetToken: target.document}) === "total";
+}
+
+type AttackNow = ClickAttack<AttackAction> & {source: ClickToken; covered: boolean};
+/**
+ * The attack a plain click on `target` makes now, and the Token making it; null when that click is Foundry's. `covered`:
+ * one it has in range is stopped by Total Cover alone, which counts as out of range (walk around it).
+ */
+export function clickAttackOn(target: ClickToken): AttackNow | null {
   if ( globals.game.user?.isGM || target.isOwner || !target.actor || !target.visible || deadCreature(target.actor) ) return null;
   const source = actingToken();
   if ( !source || (source === target) || !tokensHostile(source.document as never, target.document as never) ) return null;
   const actor = source.actor!;
   const distance = tokenDistance(source.document as never, target.document as never);
   const extraAttacks = actor.getExtraAttacks?.() ?? [];
+  let hidden = false;
   const candidate = (action: AttackAction) => {
     const result = (actionDefinitionFromAction as (action: unknown, options: Data) => {ok: boolean;
       definition?: {attack?: {type?: string}; range?: unknown}})(action, {actorSystem: actor.system});
     if ( !result.ok || !isPlainWeaponAttack(result.definition as never, extraAttacks) ) return [];
     const band = (distance === null) ? null : (rangeBandForDistance as (range: unknown, distance: number) => {ok: boolean; band: string | null})(
       result.definition!.range, distance);
-    return [{action, type: result.definition!.attack?.type ?? "melee", band: band?.ok ? band.band : null}];
+    let inBand = band?.ok ? band.band : null;
+    if ( inBand && covered(source, target, result.definition) ) {
+      hidden = true;
+      inBand = null;
+    }
+    return [{action, type: result.definition!.attack?.type ?? "melee", band: inBand}];
   };
   const attacks = [...actor.items].filter(item => (item.type === "action") && (item.system?.active !== false)).flatMap(candidate);
+  const reason = (action: AttackAction, targetInRange: (definition: unknown) => boolean) => actionUnavailableReason({actor: actor as never, action, place,
+    localize: key => globals.game.i18n.localize(key), targetInRange});
   const unarmed = commonAction(actor, "unarmed", {localize: key => globals.game.i18n.localize(key)}) as AttackAction | null;
   const place = placeContext(source.document as never);
   const chosen = chooseClickAttack({attacks, fallback: (unarmed ? candidate(unarmed)[0] : null) ?? null,
-    usable: action => !actionUnavailableReason({actor: actor as never, action, place, localize: key => globals.game.i18n.localize(key),
-      targetInRange: definition => eligibleTargetInRange(definition as never, source.document as never)})});
-  return chosen ? {...chosen, source} : null;
+    usable: action => !reason(action, definition => eligibleTargetInRange(definition as never, source.document as never)),
+    walkable: action => !reason(action, () => true)});
+  return chosen ? {...chosen, source, covered: hidden && (chosen.state === "outOfRange")} : null;
+}
+
+/* -------------------------------------------- */
+/*  The way to an enemy out of range            */
+/* -------------------------------------------- */
+
+const WALK_LAYER = "wildpath-walk";
+let walk: Walk | null = null;
+
+function forgetWalk() {
+  if ( walk ) globals.canvas?.interface?.grid.destroyHighlightLayer(WALK_LAYER);
+  walk = null;
+}
+
+const walkTo = (target: ClickToken) => ((walk?.target === target) ? walk : null);
+
+/** Work out the way that brings `target` in the attack's normal range, and draw it; false without one. */
+async function planWalk(attack: AttackNow, target: ClickToken): Promise<boolean> {
+  forgetWalk();
+  const actor = attack.source.actor!;
+  const {definition} = (actionDefinitionFromAction as (action: unknown, options: Data) => {definition?: {range?: {normal?: {value?: unknown};
+    distance?: {value?: unknown}; reach?: {value?: unknown}}}})(attack.action, {actorSystem: actor.system});
+  const range = definition?.range;
+  const feet = Number(range?.normal?.value ?? range?.distance?.value ?? range?.reach?.value);
+  const left = Number((actor.system?.resources as {movement?: {value?: unknown}} | undefined)?.movement?.value) || 0;
+  const source = attack.source as unknown as Walker;
+  const way = Number.isFinite(feet) ? walkWithin({token: source, target: target as unknown as WalkToken, feet, most: left,
+    clear: point => !covered(attack.source, target, definition, point)}) : null;
+  if ( !way ) return false;
+  const {movementWarnings} = await import("./token-ruler.mjs");
+  if ( globals.canvas?.tokens?.hover !== target ) return true;
+  const base = source.document.toObject(true);
+  walk = {source, target, ...way,
+    warnings: movementWarnings(source as never, way.points.map(point => ({...base, ...point})))};
+  const {grid} = globals.canvas!.interface;
+  grid.addHighlightLayer(WALK_LAYER);
+  for ( const point of way.points.slice(1) ) for ( const offset of source.document.getOccupiedGridSpaceOffsets?.(point) ?? [] ) {
+    grid.highlightPosition(WALK_LAYER, {...source.document.parent!.grid.getTopLeftPoint(offset), color: 0xe0b44c, border: 0xe0b44c, alpha: 0.35});
+  }
+  return true;
+}
+
+/** Walk the way shown, as any drag would (Opportunity Attacks, areas, terrain); true once it stands at its end. */
+async function walkWay({source, points}: Walk) {
+  const action = source.document.movementAction;
+  const end = points.at(-1)!;
+  await source.document.move(points.slice(1).map(point => ({...point, ...(action ? {action} : {})})), {method: "dragging"});
+  await source.movementAnimationPromise;
+  return (source.document._source.x === end.x) && (source.document._source.y === end.y);
 }
 
 let attacking = false;
 let attackedAt = -Infinity;
 /** Make the attack a click on `target` makes. One at a time: a double click attacks once. */
 export async function clickAttack(target: ClickToken) {
-  const attack = attacking ? null : clickAttackOn(target);
+  let attack = attacking ? null : clickAttackOn(target);
   if ( !attack ) return;
   const {game, ui, CONFIG} = globals;
-  if ( attack.state === "outOfRange" ) return void ui.notifications.warn(game.i18n.localize("WILDPATH.REFUSAL.OutOfRange"));
+  const way = walkTo(target);
+  if ( (attack.state === "outOfRange") && !way ) {
+    attackedAt = Date.now();
+    if ( !attack.walkable ) return void ui.notifications.warn(game.i18n.localize(attack.covered ? "WILDPATH.COVER.TotalRefused" : "WILDPATH.REFUSAL.OutOfRange"));
+    if ( !await planWalk(attack, target) ) return void ui.notifications.warn(game.i18n.format("WILDPATH.CLICKATTACK.NoWay", {name: target.document.name ?? ""}));
+    return showCard(target);
+  }
   attacking = true;
   hideCard();
   try {
+    if ( attack.state === "outOfRange" ) {
+      // Judged again where it stopped: something may have stopped it, or its target may be gone.
+      const there = await walkWay(way!);
+      const next = there ? clickAttackOn(target) : null;
+      if ( next?.state !== "ready" ) return void ui.notifications.warn(game.i18n.localize("WILDPATH.CLICKATTACK.Stopped"));
+      attack = next;
+    }
     target.setTarget(true, {releaseOthers: true});
     // The Unarmed Strike is no Item: Item#use runs on the Action this creature has for it. An unusable one says why.
     await (attack.action.use ? attack.action.use() : CONFIG.Item.documentClass.prototype.use.call(attack.action));
@@ -116,6 +208,7 @@ let shown: ClickToken | null = null;
 
 function hideCard() {
   shown = null;
+  forgetWalk();
   if ( card ) card.hidden = true;
   delete document.body.dataset.wildpathCursor;
 }
@@ -137,7 +230,12 @@ function showCard(target: ClickToken) {
     document.body.append(card);
   }
   const lines = [line("attack-name", attack.action.name ?? "")];
-  if ( attack.state === "outOfRange" ) lines.push(line("attack-refused", game.i18n.localize("WILDPATH.CLICKATTACK.OutOfRange")));
+  const way = (attack.state === "outOfRange") ? walkTo(target) : null;
+  if ( !way ) forgetWalk();
+  if ( way ) lines.push(line("attack-chance", game.i18n.format("WILDPATH.CLICKATTACK.Walk", {distance: String(Math.round(way.cost)), units: canvas!.grid.units})),
+    ...way.warnings.map(text => line("attack-refused", text)), line("attack-detail", game.i18n.localize("WILDPATH.CLICKATTACK.Again")));
+  else if ( attack.state === "outOfRange" ) lines.push(line("attack-refused", game.i18n.localize(attack.covered ? "WILDPATH.CONDITIONS.CoverTotal" : "WILDPATH.CLICKATTACK.OutOfRange")),
+    ...(attack.walkable ? [line("attack-detail", game.i18n.localize("WILDPATH.CLICKATTACK.ShowWay"))] : []));
   else if ( attack.state === "unavailable" ) lines.push(line("attack-refused", game.i18n.localize("WILDPATH.ACTIONBAR.Unavailable")));
   else {
     const odds = (foundryActionOdds as unknown as (options: Data) => OddsEntry[])({actor: attack.source.actor, action: attack.action,
@@ -154,7 +252,7 @@ function showCard(target: ClickToken) {
   card.replaceChildren(...lines);
   card.hidden = false;
   shown = target;
-  document.body.dataset.wildpathCursor = (attack.state === "ready") ? "attack" : "refused";
+  document.body.dataset.wildpathCursor = ((attack.state === "ready") || way) ? "attack" : "refused";
   // Above the Token, or below its top edge when there is no room, and inside the window.
   const at = canvas!.clientCoordinatesFromCanvas({x: target.center.x, y: target.bounds.top});
   const {offsetWidth: width, offsetHeight: height} = card;
@@ -226,7 +324,7 @@ export function registerClickAttack(config: {Token?: {objectClass?: unknown}}) {
   }
   config.Token.objectClass = WildPathClickToken;
   for ( const hook of ["controlToken", "updateToken", "deleteToken", "updateActor", "updateCombat", "deleteCombat"] ) {
-    globals.Hooks.on(hook, () => { if ( shown || globals.canvas?.tokens?.hover ) refreshCard(); });
+    globals.Hooks.on(hook, () => { forgetWalk(); if ( shown || globals.canvas?.tokens?.hover ) refreshCard(); });
   }
   // Another Scene has none of the creatures being aimed at.
   globals.Hooks.on("canvasTearDown", cancelPicking);

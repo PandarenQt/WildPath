@@ -46,6 +46,7 @@
 - Feather Fall catches up to five allies who fall together. Falls that happen at once are resolved one after another.
 - A Black Pudding or an Ochre Jelly splits by itself when Slashing or Lightning damage hits it, or when it becomes Bloodied.
 - Combat sounds: the GM can pick sound files for damage, each damage type, critical hits, misses, saves and healing. No sounds are included, and each player can turn them off.
+- Click an enemy out of range, or behind Total Cover, to see the way there with the movement you have left, and what it would provoke. Click again to walk it and attack.
 - An attack right after a move is no longer refused as out of range while the GM's screen is still showing the move.
 - What an Opportunity Attack does to a creature now counts: it stops a troll's Regeneration, splits an ooze, and sets off what happens when a creature drops.
 - A creature that can't act has no extra Reaction (a Stunned Marilith). A pit that drops several creatures at once can be answered by one Feather Fall.

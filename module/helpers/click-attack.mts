@@ -5,7 +5,7 @@
 
 /** An attack the creature has: its range band at the target's distance (the resolver's own), null out of range. */
 export interface ClickAttackCandidate<Action> {readonly action: Action; readonly type: string; readonly band: string | null}
-export interface ClickAttack<Action> {readonly action: Action; readonly state: "ready" | "unavailable" | "outOfRange"}
+export interface ClickAttack<Action> {readonly action: Action; readonly state: "ready" | "unavailable" | "outOfRange"; readonly walkable?: boolean}
 
 interface AttackDefinition {
   attack?: {type?: string; statistic?: string} | null; damage?: readonly unknown[] | null; targeting?: {type?: string} | null;
@@ -33,15 +33,20 @@ const rank = ({type, band}: {type: string; band: string | null}) => (type === "m
 
 /**
  * The attack a click makes: of those in range, the first usable one, melee before ranged and long range last, in the
- * creature's own order. None usable: the first in range, `unavailable` (its use says why). None in range: `outOfRange`.
+ * creature's own order. None usable: the first in range, `unavailable` (its use says why). None in range: `outOfRange`,
+ * the first one `usable` would allow were it in range (`walkable`), to walk to.
  * `fallback` (the Unarmed Strike) comes after every other. Null when the creature has no attack.
  */
-export function chooseClickAttack<Action>({attacks, fallback=null, usable}: {attacks: readonly ClickAttackCandidate<Action>[];
-  fallback?: ClickAttackCandidate<Action> | null; usable: (action: Action) => boolean}): ClickAttack<Action> | null {
+export function chooseClickAttack<Action>({attacks, fallback=null, usable, walkable=() => false}: {attacks: readonly ClickAttackCandidate<Action>[];
+  fallback?: ClickAttackCandidate<Action> | null; usable: (action: Action) => boolean;
+  walkable?: (action: Action) => boolean}): ClickAttack<Action> | null {
   const all = [...attacks].sort((a, b) => rank(a) - rank(b)).concat(fallback ?? []);
   if ( !all.length ) return null;
   const reaching = all.filter(candidate => candidate.band !== null);
-  if ( !reaching.length ) return {action: all[0]!.action, state: "outOfRange"};
+  if ( !reaching.length ) {
+    const near = all.find(candidate => walkable(candidate.action));
+    return {action: (near ?? all[0]!).action, state: "outOfRange", ...(near ? {walkable: true} : {})};
+  }
   const ready = reaching.find(candidate => usable(candidate.action));
   return {action: (ready ?? reaching[0]!).action, state: ready ? "ready" : "unavailable"};
 }
