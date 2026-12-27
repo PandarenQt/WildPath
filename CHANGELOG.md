@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Potions and magic weapons can be unidentified, as rings and wands already could. Untick Identified on the item's sheet and give it an unidentified name: its players then see only that name and description on their sheet, the action bar, its uses and its chat cards. Hiding one row of a weapon or staff hides its other rows too. Items you already have stay identified.
+- An unidentified item's real name no longer shows on the chat cards of its Actions, and a player's sheet of it shows only its description, not the tabs that say what it does.
 - "Only with this item": a rule for when you hit, or score a Critical Hit, can count only for hits with its own weapon or natural attack. With it ticked, a spider's poisonous Bite doesn't poison when its Claw hits, nor a venom dagger when its owner shoots a bow. It is a checkbox on the row, on the Rules tab. Rules you made before stay as they are until you tick it.
 - Your own magic items can bring Actions. The GM drops an Action on a gear item's sheet, and whoever has the item gets it: usable while the item is equipped, and attuned if it needs that. It is handed over with the item, unless the item has become nonmagical, and Refresh items leaves it as you made it. Before, such an Action stayed loose on the character. The guide has the steps, charges included.
 - A homebrew spell is offered at level-up. Its Builder has a new field, Spell lists, for the classes that can learn it, and its level comes from Cantrip or the spell slot you choose. Before, such a spell never appeared, even when you followed the guide. Put it in a compendium of your world. A renamed copy of a compendium spell is offered too. A spell you made earlier needs one change to its lists or slot level first.

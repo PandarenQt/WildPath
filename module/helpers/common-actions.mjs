@@ -7,7 +7,7 @@
 import { actionDefinitionActivationCost, actionDefinitionFromAction } from "./action-definitions.mjs";
 import { actorAbilityModifier, actorProficiencyBonus, resolveActorCheckStatistic, skillProficiency } from "./combat-statistics.mjs";
 import { isDying } from "./death-saves.mjs";
-import { sourceRefDocument } from "./effect-sources.mjs";
+import { shownName, sourceRefDocument } from "./effect-sources.mjs";
 import { WILDPATH } from "../config.mjs";
 const definitionOf = actionDefinitionFromAction;
 /** Its definition at its own costs, whatever its creature has readied (withReadiedCost). */
@@ -164,7 +164,7 @@ function opportunityDefinition(actor, meets = () => true) {
     const weapon = armed.find(item => meets(unreadied(item)));
     const definition = weapon ? unreadied(weapon) : { schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed.definition) };
     // Tagged as one (Sentinel's Halt answers its hits).
-    return { weapon: weapon?.name ?? null, definition: { ...definition, costs: { allOf: [{ capability: "reaction", amount: 1 }] },
+    return { weapon: weapon ? shownName(weapon) : null, definition: { ...definition, costs: { allOf: [{ capability: "reaction", amount: 1 }] },
             tags: [...new Set([...(definition.tags ?? []), "opportunity"])] } };
 }
 /** Which use gave a condition effect: the same Action's effects from the same source share it (a repeated save, an escape). */

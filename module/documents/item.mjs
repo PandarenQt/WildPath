@@ -22,7 +22,8 @@ import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {evaluateValueExpressionNumber} from "../helpers/value-expressions.mjs";
-import {createEffectGrantedItems} from "../helpers/effect-sources.mjs";
+import {createEffectGrantedItems, hiddenBy, unidentifiedName} from "../helpers/effect-sources.mjs";
+import {otherForms} from "../helpers/crafting.mjs";
 
 /** Which of `skills` the creature checks (Search, Study, Influence), each with its bonus; null when closed. */
 async function chooseTestSkill(actor, skills, name) {
@@ -110,11 +111,10 @@ export default class WildPathItem extends Item {
     const bound = grantedBy && grantedByEffect && definition?.tags?.includes("spell");
     if ( definition?.scroll || definition?.held || bound ) Object.assign(definition, castFromItem(definition));
     if ( globalThis.game?.user?.isGM !== false ) return;
-    const gear = (this.type === "gear") ? this : (this.actor?.items?.get?.(this.flags?.wildpath?.grantedBy) ?? null);
-    if ( (gear?.type !== "gear") || (gear._source?.system?.identified !== false) ) return;
-    const hidden = gear._source.system.unidentified ?? {};
-    this.name = hidden.name || globalThis.game.i18n.localize("WILDPATH.ITEM.Unidentified");
-    this.system.description = hidden.description ?? "";
+    const hidden = hiddenBy(this);
+    if ( !hidden ) return;
+    this.name = unidentifiedName(this);
+    this.system.description = hidden._source.system.unidentified?.description ?? "";
   }
 
   /**
@@ -170,6 +170,20 @@ export default class WildPathItem extends Item {
     if ( !this.actor || !Array.isArray(keys) || !keys.length ) return;
     const updates = traitUpdates(keys, this.actor.system);
     if ( Object.keys(updates).length ) await this.actor.update(updates);
+  }
+
+  /**
+   * What hides an object from players hides its other Items too (a Dagger of Venom's thrown attack, a staff's spells):
+   * their rows would name it.
+   */
+  _onUpdate(changed, options, userId) {
+    super._onUpdate(changed, options, userId);
+    const {identified, unidentified} = changed.system ?? {};
+    if ( (userId !== game.user.id) || (this.type !== "action") || !this.actor || options?.wildpath?.form
+      || ((identified === undefined) && !unidentified) ) return;
+    const {identified: shown, unidentified: looks} = this.toObject().system;
+    const updates = otherForms(this).map(({id}) => ({_id: id, system: {identified: shown, unidentified: looks}}));
+    if ( updates.length ) void this.actor.updateEmbeddedDocuments("Item", updates, {wildpath: {form: true}});
   }
 
   /** The Actions an item brought with it go with it. */

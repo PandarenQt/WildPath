@@ -70,7 +70,8 @@ function convertedTogether(one, other) {
  * one's forms go; upgrade when an object's Items share an id of their own.
  */
 export function otherForms(item) {
-  const marks = each => [each.name, each._stats?.compendiumSource].filter(Boolean);
+  // Its stored name: to a player an unidentified object's forms are all called the same.
+  const marks = each => [each._source?.name ?? each.name, each._stats?.compendiumSource].filter(Boolean);
   const taken = new Set(marks(item));
   const family = new Set([item]);
   // A Set's iteration also visits what is added during it.

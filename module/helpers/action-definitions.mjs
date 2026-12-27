@@ -14,7 +14,7 @@ import {WILDPATH} from "../config.mjs";
 import {diceRerollModifiers, isCompoundRoll, simpleFormulaBounds} from "./rolls.mjs";
 import {attackProficient, weaponForms, withForcedDamageType} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
-import {effectsFrom, endsOn, withCarrier, withSourceDC} from "./effect-sources.mjs";
+import {effectsFrom, endsOn, shownName, withCarrier, withHiddenName, withSourceDC} from "./effect-sources.mjs";
 import {movementTurn} from "./combat.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
@@ -513,7 +513,7 @@ export function actionDefinitionFromItem(item, options={}) {
       ? system.getActivationCost()
       : null);
   const legacyCost = system.cost ?? item?.cost;
-  const baseDefinition = migrated ? {
+  const baseDefinition = withHiddenName(migrated ? {
     id: item?.id ?? item?.uuid ?? null,
     label: item?.name ?? null,
     source,
@@ -523,7 +523,7 @@ export function actionDefinitionFromItem(item, options={}) {
         schemaVersion: ACTION_DEFINITION_SCHEMA_VERSION
       }
     }
-  } : raw;
+  } : raw, item);
 
   const validation = validateActionDefinition(baseDefinition, {
     ...options,
@@ -3629,7 +3629,7 @@ function sourceFromItem(item) {
     uuid: item.uuid ?? null,
     id: item.id ?? null,
     itemType: item.type ?? null,
-    name: item.name ?? null
+    name: shownName(item) || null
   };
 }
 

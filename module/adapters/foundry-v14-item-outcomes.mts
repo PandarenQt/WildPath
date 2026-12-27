@@ -13,6 +13,7 @@
  */
 import {chatVisibilityForMode} from "../helpers/chat-card-view-model.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
+import {shownName} from "../helpers/effect-sources.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {magicalItem} from "../helpers/action-definitions.mjs";
 import {weaponForms} from "../helpers/combat-statistics.mjs";
@@ -286,13 +287,13 @@ export async function wearDown(holder: OutcomeActor, wear: Wear, format: (key: s
     // One of a stack goes; the rest are not worn.
     if ( effect && ((Number(item.system?.quantity) || 1) > 1) ) await effect.delete();
     await destroyOne(item, {kin});
-    return format("WILDPATH.ITEM.Destroyed", {item: item.name ?? ""});
+    return format("WILDPATH.ITEM.Destroyed", {item: shownName(item)});
   }
   const name = format("WILDPATH.ITEM.WornEffect", {penalty});
   if ( effect ) await effect.update({name, "system.ruleElements": wearRules(kind, penalty, kin), "flags.wildpath.wear.penalty": penalty});
   else await item.createEmbeddedDocuments?.("ActiveEffect", [{name, type: "effect", transfer: true,
     system: {ruleElements: wearRules(kind, penalty, kin)}, flags: {wildpath: {wear: {penalty}}}}]);
-  return format("WILDPATH.ITEM.WornDown", {name: holder.name ?? "", item: item.name ?? "", penalty});
+  return format("WILDPATH.ITEM.WornDown", {name: holder.name ?? "", item: shownName(item), penalty});
 }
 
 /**
@@ -330,7 +331,7 @@ export async function applyItemOutcomes({options, state, initiatorUserId=null}: 
       else if ( entry.outcome === "nonmagical" ) await makeNonmagical(item, {keepAttack: entry.keepAttack === true});
       else await item.update({"system.active": false});
       const key = ({destroy: "Destroyed", recharge: "Recharged", nonmagical: "Nonmagical"} as Record<string, string>)[entry.outcome] ?? "Dropped";
-      lines.push(format(`WILDPATH.ITEM.${key}`, {name: actor?.name ?? "", item: item.name ?? "", amount: Number(entry.amount) || 0}));
+      lines.push(format(`WILDPATH.ITEM.${key}`, {name: actor?.name ?? "", item: shownName(item), amount: Number(entry.amount) || 0}));
       continue;
     }
     const target = (typeof entry.target === "object") ? entry.target : null;
@@ -348,7 +349,7 @@ export async function applyItemOutcomes({options, state, initiatorUserId=null}: 
     if ( !holder.dropHeld || done.has(`drop:${holder.uuid}`) ) continue;
     done.add(`drop:${holder.uuid}`);
     const dropped = await holder.dropHeld();
-    if ( dropped.length ) lines.push(format("WILDPATH.ITEM.Dropped", {name: holder.name ?? "", item: dropped.map(item => item.name).join(", ")}));
+    if ( dropped.length ) lines.push(format("WILDPATH.ITEM.Dropped", {name: holder.name ?? "", item: dropped.map(shownName).join(", ")}));
   }
   await postLines(lines, {options: options ?? null, initiatorUserId}, game);
   return lines;
@@ -382,7 +383,7 @@ export async function destroyOriginItem(origin: unknown, event: OutcomeEvent,
     return [];
   }
   await destroyOne(item);
-  const lines = [game.i18n?.format?.("WILDPATH.ITEM.Destroyed", {item: item.name ?? ""}) ?? "WILDPATH.ITEM.Destroyed"];
+  const lines = [game.i18n?.format?.("WILDPATH.ITEM.Destroyed", {item: shownName(item)}) ?? "WILDPATH.ITEM.Destroyed"];
   await postLines(lines, event, game);
   return lines;
 }

@@ -660,6 +660,16 @@ export default class WildPathActor extends Actor {
       });
   }
 
+  /** What players see the pools of its unidentified Items called, by pool id; none on a GM's client. */
+  hiddenPoolNames() {
+    if ( globalThis.game?.user?.isGM !== false ) return new Map();
+    return new Map([...(this.items ?? [])].flatMap(item => {
+      const shown = unidentifiedName(item);
+      return (shown === null) ? [] : (item.system?.ruleElements ?? []).filter(rule => normalizeRuleElementType(rule?.type) === "GrantResource")
+        .map(({id, data}) => [String(data?.resourceId ?? data?.resource ?? data?.id ?? id).replaceAll("{item}", item.id), shown]);
+    }));
+  }
+
   /**
    * The pools this creature's grants need that `pools` (stored source) lacks, each starting full (or at its `current`);
    * not one whose start is rolled (rolledPoolsMissing). A pool stays when its grant goes; with nothing granting it, its

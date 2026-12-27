@@ -416,8 +416,9 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       resource.value = COUNTED_RESOURCES.includes(id) ? remainingFromSpent(resource.max, resource.spent)
         : clampResourceValue(resource.value, resource.max);
     }
+    const hiddenNames = this.parent?.hiddenPoolNames?.();
     for ( const pool of this.pools ) {
-      pool.label = poolLabel(pool.id, pool.label);
+      pool.label = hiddenNames?.get(pool.id) ?? poolLabel(pool.id, pool.label);
       // One that pays an Action, Bonus Action or Reaction is capped as those are: an Incapacitated Marilith has no extra Reaction.
       // What a turn's start refills it to: the cap may end within that turn.
       pool.uncapped = computeResourceMax(pool, pool.modifierBonus);

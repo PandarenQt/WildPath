@@ -1,4 +1,4 @@
-const {SchemaField, NumberField, StringField, ArrayField, SetField, BooleanField, ObjectField, AnyField} = foundry.data.fields;
+const {SchemaField, NumberField, StringField, ArrayField, SetField, BooleanField, HTMLField, ObjectField, AnyField} = foundry.data.fields;
 
 /**
  * Build the schema for a single resource pool (health, action, bonus action, reaction, etc).
@@ -274,6 +274,20 @@ export function dotField() {
     amount: new NumberField({required: true, integer: true, initial: 1}),
     restoration: new BooleanField({required: true, initial: false})
   });
+}
+
+/**
+ * A magic item not yet identified: its players see only what it looks like (documents/item.mjs). The GM decides.
+ * @returns {{identified: BooleanField, unidentified: SchemaField}}
+ */
+export function identificationFields() {
+  return {
+    identified: new BooleanField({required: false, initial: true}),
+    unidentified: new SchemaField({
+      name: new StringField({required: false, blank: true, initial: ""}),
+      description: new HTMLField({required: false, blank: true, initial: ""})
+    })
+  };
 }
 
 function objectArrayField() {

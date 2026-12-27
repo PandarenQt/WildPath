@@ -158,6 +158,17 @@ test("the GM writes what unidentified gear looks like; a player's sheet shows it
   assert.deepEqual(await shown(false), {canDisguise: false, enrichedUnidentified: undefined, lookOnly: true});
   assert.equal((await shown(false, {identified: true})).lookOnly, false);
   assert.equal((await shown(true, {type: "feature"})).canDisguise, false);
+  // A player's sheet of it has only its description: every other tab names it or says what it does.
+  Object.assign(Object.getPrototypeOf(WildPathItemSheet.prototype), {_configureRenderParts: () => ({...WildPathItemSheet.PARTS}),
+    _getTabsConfig: group => WildPathItemSheet.TABS[group]});
+  for ( const [isGM, type, tabs] of [[false, "gear", ["description"]], [false, "action", ["description"]],
+    [true, "action", ["builder", "rules", "test", "advanced", "description"]], [true, "gear", ["rules", "advanced", "description"]]] ) {
+    globalThis.game = {user: {isGM}, i18n: {localize: key => key}};
+    const sheet = Object.assign(new WildPathItemSheet(), {item: {type, name: "Ring", flags: {}, _source: {system: {identified: false}}}});
+    const config = sheet._getTabsConfig("sheet");
+    assert.deepEqual([config.tabs.map(tab => tab.id), config.initial], [tabs, tabs[0]]);
+    assert.deepEqual(Object.keys(sheet._configureRenderParts({})), ["header", "tabs", ...tabs]);
+  }
   const description = read("templates/item/description.hbs");
   assert.match(description, /\{\{#if canDisguise\}\}[^]*name="system\.unidentified\.description"[^]*\{\{\/if\}\}/u);
   assert.match(description, /name="system\.description"[^>]*\{\{disabled lookOnly\}\}/u);

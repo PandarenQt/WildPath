@@ -110,7 +110,7 @@ import {damageFacts} from "../helpers/damage-facts.mjs";
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, itemEndings, revealedTo, sourceSuppressed, summonedOwners, unidentifiedName} from "../helpers/effect-sources.mjs";
+import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, itemEndings, revealedTo, shownName, sourceSuppressed, summonedOwners} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
@@ -1135,13 +1135,13 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const forbid = unchecked ? null : actor.forbiddingRule?.(chosenCosts ? {...statisticsDefinition, costs: chosenCosts} : statisticsDefinition) ?? null;
   if ( forbid ) return refused(forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", {name: actor.name ?? "", by: forbid.name ?? ""});
   // 2024: a spell of 1st level or higher is cast only while prepared, or as its creature's cast option lets it (Ritual Adept).
-  if ( !authorityAction && barredUnprepared(action) ) return refused("WILDPATH.ITEM.NotPrepared", {name: action.name ?? ""});
+  if ( !authorityAction && barredUnprepared(action) ) return refused("WILDPATH.ITEM.NotPrepared", {name: shownName(action)});
   // An Action another used takes its user's choice (`usedKnockOut`), which a ranged attack ignores.
   const knockOutAsked = authorityAction ? usedKnockOut : (intent.knockOut === true);
   const knockingOut = configured?.effectiveDefinition ?? definition;
   const knockOut = knockOutAsked && (knockingOut?.attack?.type === "melee");
   if ( knockOutAsked && !authorityAction && !canKnockOut(knockingOut) ) return refused("WILDPATH.REFUSAL.KnockOut");
-  if ( !authorityAction && tooLongForCombat(definition, actor, game) ) return refused("WILDPATH.REFUSAL.LongUse", {name: action.name ?? ""});
+  if ( !authorityAction && tooLongForCombat(definition, actor, game) ) return refused("WILDPATH.REFUSAL.LongUse", {name: shownName(action)});
   // What the Action requires of its creature (`requires`: Steady Aim, not moved this turn), and of where its Token stands
   // (placeContext: Shadow Stealth, not in Bright Light; Hide, obscured or in cover), with none when it has no Token; a vehicle's, of the creature
   // aboard using it (`aboard.crew`), so the controller is found first: one the sender owns that meets it, if any does.
@@ -1154,12 +1154,12 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // A companion's Action may also cost the controller commanding it; the sender must own that controller.
   const controller = await foundryActionController({action, actor, intent, sender, game, accepts: requiresMet});
   if ( !controller.ok ) return {ok: false, code: controller.code, reason: controller.reason};
-  if ( !authorityAction && !requiresMet(controller.actor) ) return refused(definition?.metadata?.requiresReason ?? "WILDPATH.ITEM.CannotUse", {name: action.name ?? ""});
+  if ( !authorityAction && !requiresMet(controller.actor) ) return refused(definition?.metadata?.requiresReason ?? "WILDPATH.ITEM.CannotUse", {name: shownName(action)});
   // A magic item's Action (a wand's spell) needs its item equipped and, when it needs attunement, attuned (2024).
   // An Action it replaced (inactive: an Invocation, a Maneuver) is not used.
-  if ( !authorityAction && (action.system?.active === false) ) return refused("WILDPATH.LEVELUP.Replaced", {name: action.name ?? ""});
+  if ( !authorityAction && (action.system?.active === false) ) return refused("WILDPATH.LEVELUP.Replaced", {name: shownName(action)});
   const grantedBy = action.flags?.wildpath?.grantedBy ? actor.items?.get?.(action.flags.wildpath.grantedBy) : null;
-  if ( !unchecked && grantedBy && ((grantedBy.system?.active === false) || (grantedBy.system?.attunement === "required")) ) return refused(grantedBy.system?.attunement ? "WILDPATH.REFUSAL.EquipAttune" : "WILDPATH.REFUSAL.Equip", {name: grantedBy.name ?? ""});
+  if ( !unchecked && grantedBy && ((grantedBy.system?.active === false) || (grantedBy.system?.attunement === "required")) ) return refused(grantedBy.system?.attunement ? "WILDPATH.REFUSAL.EquipAttune" : "WILDPATH.REFUSAL.Equip", {name: shownName(grantedBy)});
   const defenseKey = combatStatistics.defenseKey;
   if ( !sourceTokenResolution.ok ) return {
     ok: false,
@@ -2006,7 +2006,7 @@ const WASTED_RESOURCES = Object.freeze({"action": "action", "bonus-action": "bon
 export async function noteCancelledByGM({options, state, initiatorUserId=null}={}, {game=globalThis.game}={}) {
   const message = (state?.warnings ?? []).map(warning => CANCELLED_MESSAGES[warning?.code]).find(Boolean);
   if ( !message ) return null;
-  const name = options?.action?.name ?? state.actionDefinition?.label ?? "";
+  const name = state.actionDefinition?.label ?? options?.action?.name ?? "";
   const whisper = [...new Set([...(game?.users ?? [])].filter(user => user.isGM).map(user => user.id).concat(initiatorUserId ?? []))]
     .filter(Boolean);
   return globalThis.ChatMessage?.create?.({speaker: {alias: options?.actor?.name ?? ""}, whisper,
@@ -2133,7 +2133,7 @@ export async function afterCountered({resolutionId, options, state}={}, {game=gl
   if ( Object.keys(updates).length ) await actor.update(foldArrayElementUpdates(actor, updates));
   if ( wasted?.ok ) void automation?.raisePoolChanges?.({actor, plans: [wasted.mutationPlan],
     key: String(resolutionId ?? state?.id ?? "")})?.catch(error => globalThis.console?.warn?.("Wild Path | A pool trigger failed", error));
-  const name = options?.action?.name ?? state.actionDefinition?.label ?? "";
+  const name = state.actionDefinition?.label ?? options?.action?.name ?? "";
   await globalThis.ChatMessage?.create?.({speaker: {alias: actor.name},
     content: `<p>${game?.i18n?.format?.("WILDPATH.NOTIFY.Countered", {action: name, reason: countered.reason ?? ""})
       ?? `${name}: ${countered.reason ?? ""}`}</p>`});
@@ -3375,7 +3375,7 @@ export function withTestOffers(offer, roller, rollerSystem, game, test, {chooser
 function testOffersOf(bearer, context) {
   const items = [...(bearer?.items ?? [])];
   return [...items.filter(item => item?.flags?.wildpath?.testOffer && offerItemCounts(item, items, bearer))
-    .map(item => ({id: item.id, name: unidentifiedName(item) ?? item.name ?? "", spec: item.flags.wildpath.testOffer})),
+    .map(item => ({id: item.id, name: shownName(item), spec: item.flags.wildpath.testOffer})),
   ...(bearer?.getTestOffers?.(context) ?? []).filter(({spec}) => !spec.requires || evaluatePredicate(spec.requires, requiresContext(bearer)).ok)];
 }
 

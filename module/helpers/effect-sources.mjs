@@ -359,11 +359,33 @@ export function withCarrier(definition, owner) {
   return named(definition);
 }
 
+/** The unidentified Item that hides `item` from players: itself, or the one that granted it; null when none does. */
+export function hiddenBy(item) {
+  return [item, item?.actor?.items?.get?.(item?.flags?.wildpath?.grantedBy)].find(each =>
+    ["gear", "action"].includes(each?.type) && (each._source?.system?.identified === false)) ?? null;
+}
+
 /** What players see an unidentified magic item, or what it granted, called (as WildPathItem names it to them); null for any other. */
 export function unidentifiedName(item) {
-  const gear = (item?.type === "gear") ? item : (item?.actor?.items?.get?.(item?.flags?.wildpath?.grantedBy) ?? null);
-  if ( (gear?.type !== "gear") || (gear._source?.system?.identified !== false) ) return null;
-  return gear._source.system.unidentified?.name || (globalThis.game?.i18n?.localize?.("WILDPATH.ITEM.Unidentified") ?? "");
+  const hidden = hiddenBy(item);
+  return hidden && (hidden._source.system.unidentified?.name || (globalThis.game?.i18n?.localize?.("WILDPATH.ITEM.Unidentified") ?? ""));
+}
+
+/** An Item's name in what everyone reads (a card, a refusal), also when the GM's client writes it. */
+export const shownName = item => unidentifiedName(item) ?? item?.name ?? "";
+
+/**
+ * `definition` as players may read of it while `item`, whose it is, is unidentified: its label, and its Item's real name
+ * wherever a part of it (an effect, a choice, a Trigger's Action) is named after it. Itself when it is not hidden.
+ */
+export function withHiddenName(definition, item) {
+  const shown = unidentifiedName(item);
+  if ( !definition || (shown === null) ) return definition;
+  // "Dagger of Venom (attack) (Thrown)" and "Staff of Fire: Fireball" are named after the object before it.
+  const real = String(item._source?.name ?? item.name ?? "").replace(/\s*[(:].*$/u, "");
+  const copy = JSON.parse(JSON.stringify(definition, (key, value) => (real && ["name", "label"].includes(key) && (typeof value === "string"))
+    ? value.replaceAll(real, () => shown) : value));
+  return {...copy, label: shown};
 }
 
 /**

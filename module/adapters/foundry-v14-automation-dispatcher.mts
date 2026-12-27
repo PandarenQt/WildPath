@@ -10,7 +10,7 @@ import {environmentContext} from "./foundry-v14-environment.mjs";
 import {alliedTokens, enemiesWithin, tokenDistance, tokensAround} from "./foundry-v14-auras.mjs";
 import {foundryAreaFootprint, foundryAreaTargetTokens} from "./foundry-v14-area-placement.mjs";
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
-import {conditionsFrom, effectGiverActor, effectsFrom, itemCounts, sourceSuppressed, summonedOwners as summonedRuleOwners, withCarrier} from "../helpers/effect-sources.mjs";
+import {conditionsFrom, effectGiverActor, effectsFrom, itemCounts, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, withCarrier} from "../helpers/effect-sources.mjs";
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
 import {creatureToken, creatureTokens, deadCreature, firstTurnOf} from "./foundry-v14-creature-tokens.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
@@ -957,7 +957,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       const item = common ? null : actionItemOf(items, actionId);
       const written = common?.system.definition ?? (item ? definitionFor(item).definition : null);
       const own = (written && use) ? usedDefinition(written, use) as Data : written;
-      const used = String(item?.name ?? common?.name ?? label ?? actionId);
+      const used = String((item && shownName(item)) ?? common?.name ?? label ?? actionId);
       const resolutionId = use ? `${key}:use:${index}:${actionId}` : `${key}:use:${actionId}`;
       const targeting = String((own?.targeting as {type?: string} | undefined)?.type ?? "");
       const onSelf = ["self", "none"].includes(targeting);
@@ -987,7 +987,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       // Its Emanation already measured who it reaches; its "self" range would refuse them, as it does not for a click's area.
       if ( measured?.ok ) delete rest.range;
       const definition: Data = Number.isInteger(castLevel) ? atCastLevel(rest as {configuration?: Data[]}, Number(castLevel)) : rest;
-      const configuration = [...(confirm ? [releaseChoice(String(label ?? item?.name ?? actionId), String(item?.name ?? actionId), castLevel)] : []),
+      const configuration = [...(confirm ? [releaseChoice(String(label ?? used), String((item && shownName(item)) ?? actionId), castLevel)] : []),
         ...((definition.configuration ?? []) as Data[])];
       // Why its own use refused it (Forbid, its gear unequipped), told rather than only logged.
       let refusal = null as string | null;

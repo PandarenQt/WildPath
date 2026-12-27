@@ -91,6 +91,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
   /** Its Builder, Rules and Advanced tabs are read-only for a player, with a line saying why. @override */
   _onRender(context, options) {
     super._onRender(context, options);
+    // Foundry keeps a part it no longer renders: a sheet open while its Item is hidden would go on showing it.
+    for ( const id of this.#withoutTabs ) this.element.querySelector(`[data-application-part=${id}]`)?.remove();
     if ( !this.isEditable || this.#mechanicsEditable ) return;
     for ( const part of this.element.querySelectorAll("[data-application-part=builder], [data-application-part=rules], [data-application-part=advanced]") ) {
       for ( const control of part.querySelectorAll("input, select, multi-select, textarea, button") ) control.disabled = true;
@@ -123,21 +125,31 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
 
   /* -------------------------------------------- */
 
-  /** Only an Action has a Builder and a Test tab. @override */
+  /** Whether this user sees only what the Item looks like: a player's sheet of an unidentified one, or of what it granted. */
+  get #lookOnly() {
+    return !game.user?.isGM && (unidentifiedName(this.item) !== null);
+  }
+
+  /** The tabs it has not: only an Action has a Builder and a Test tab, and what an unidentified Item does is not shown. */
+  get #withoutTabs() {
+    if ( this.#lookOnly ) return ["builder", "rules", "test", "advanced"];
+    return (this.item.type === "action") ? [] : ["builder", "test"];
+  }
+
+  /** @override */
   _configureRenderParts(options) {
     const parts = super._configureRenderParts(options);
-    if ( this.item.type !== "action" ) {
-      delete parts.builder;
-      delete parts.test;
-    }
+    for ( const id of this.#withoutTabs ) delete parts[id];
     return parts;
   }
 
   /** @override */
   _getTabsConfig(group) {
     const config = super._getTabsConfig(group);
-    if ( (group !== "sheet") || (this.item.type === "action") ) return config;
-    return {...config, tabs: config.tabs.filter(tab => !["builder", "test"].includes(tab.id)), initial: "rules"};
+    const without = this.#withoutTabs;
+    if ( (group !== "sheet") || !without.length ) return config;
+    const tabs = config.tabs.filter(tab => !without.includes(tab.id));
+    return {...config, tabs, initial: tabs[0].id};
   }
 
   /** @override */
@@ -495,14 +507,14 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     context.isAction = this.item.type === "action";
     context.isGear = this.item.type === "gear";
     context.isGM = game.user.isGM;
-    // What players see of gear not yet identified is the GM's to write.
-    context.canDisguise = context.isGM && context.isGear;
+    // What players see of an object not yet identified (gear, a potion, a magic weapon) is the GM's to write.
+    context.canDisguise = context.isGM && isObject(this.item);
     if ( context.canDisguise ) context.enrichedUnidentified = await enrich(this.item.system.unidentified?.description);
     // The Actions this gear brings to whoever has it (GM); those of its compendium's `grants` come by themselves.
     context.grantedActions = context.canDisguise ? (this.item.flags?.wildpath?.grantedActions ?? []).map(({name, img}) => ({name, img})) : null;
     context.grantsMore = context.canDisguise && Boolean(this.item.flags?.wildpath?.grants?.length);
     // A player's sheet then shows that name and text: sent back with its form, they would replace the real ones.
-    context.lookOnly = !context.isGM && (unidentifiedName(this.item) !== null);
+    context.lookOnly = this.#lookOnly;
     // What its conversion left to the GM (real gaps, not informational notes): a "partly by hand" marker, GM only.
     const byHand = game.user.isGM ? realGapNotes(this.item.flags?.wildpath?.conversion?.notes) : [];
     context.byHand = byHand.length ? byHand.join("\n") : null;
