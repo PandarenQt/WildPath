@@ -3,7 +3,7 @@ import {addRule, removeRule, rowsToRules} from "../helpers/rule-builder.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
 
 type Data = Record<string, unknown>;
-interface EffectDocument {name?: string; toObject(source?: boolean): {system?: {ruleElements?: unknown[]}}}
+interface EffectDocument {name?: string; toObject(source?: boolean): {statuses?: string[]; system?: {ruleElements?: unknown[]}}}
 interface ConfigClass {
   new (options?: Data): object;
   DEFAULT_OPTIONS: Data;
@@ -52,6 +52,13 @@ export class WildPathEffectSheet extends ActiveEffectConfig {
   async _preparePartContext(partId: string, context: Data) {
     // @ts-expect-error The Foundry base class is typed only as far as this file needs.
     const partContext: Data = await super._preparePartContext(partId, context);
+    if ( partId === "details" ) {
+      // A status of its own ("raging") is none of Foundry's options, so saving the window would drop it and stop rules reading it.
+      const options = partContext.statuses as {value: string; label: string}[];
+      for ( const value of this.document.toObject(true).statuses ?? [] ) {
+        if ( !options.some(option => option.value === value) ) options.push({value, label: this.document.name || value});
+      }
+    }
     if ( partId === "ruleElements" ) {
       const stored = this.document.toObject(true).system?.ruleElements ?? [];
       const draft = this.#draft;

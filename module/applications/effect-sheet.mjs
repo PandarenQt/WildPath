@@ -23,6 +23,14 @@ export class WildPathEffectSheet extends ActiveEffectConfig {
     async _preparePartContext(partId, context) {
         // @ts-expect-error The Foundry base class is typed only as far as this file needs.
         const partContext = await super._preparePartContext(partId, context);
+        if (partId === "details") {
+            // A status of its own ("raging") is none of Foundry's options, so saving the window would drop it and stop rules reading it.
+            const options = partContext.statuses;
+            for (const value of this.document.toObject(true).statuses ?? []) {
+                if (!options.some(option => option.value === value))
+                    options.push({ value, label: this.document.name || value });
+            }
+        }
         if (partId === "ruleElements") {
             const stored = this.document.toObject(true).system?.ruleElements ?? [];
             const draft = this.#draft;
