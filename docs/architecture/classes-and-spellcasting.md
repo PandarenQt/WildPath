@@ -948,7 +948,7 @@ the Adult Red Dragon Common and Draconic.
   Initiative with an ally is by hand.
 - **Innate Sorcery:** its effect's +1 (`system.bonuses.spell.dc`) is a Modifier on `dc.spell`: the runtime adds its
   creature's `dc.spell` to the save DC of each spell it uses (`save.dcBonus`). Its Advantage on spell attack rolls is a
-  RollMode added by hand (`tagsAny: ["spell"]`); an attack's roll mode now sees the Action's tags. shortcuts: any spell,
+  RollMode added by hand (`tagsAny: ["spell"]`); an attack's roll mode now sees the Action's tags. Its effect's status is `innate-sorcery`, which Sorcery Incarnate and Arcane Apotheosis read ("Cast options"). shortcuts: any spell,
   not only Sorcerer spells; the odds on the action bar leave out the DC bonus. A Robe of the Archmagi's +2 uses the same.
 - **Disciplined Survivor:** proficiency in every save, as training keys on the feature (`saves:*`, derived while it is
   there), and a reroll of a failed save for 1 Focus Point (test offers above).
@@ -1473,17 +1473,19 @@ attuned when it needs it.
 - **A second pick (`again: "<choice id>"`, 2026-12-27).** No option itself: while its `when` holds, that choice is asked
   twice (`<choice id>:again`, named by its `label`), with the same options. The same option twice is refused, Transmuted
   Spell's types being one option (`metadata.once`, action-configuration.md), and the pool must pay for both. Not asked
-  when no other option could be picked. For 2024 Sorcery Incarnate: `{again: "metamagic", label:
-  "WILDPATH.METAMAGIC.Second", when: {hasCondition: "<the effect's status>"}}`. Empowered Spell, a choice of its own,
+  when no other option could be picked. 2024 Sorcery Incarnate is `{again: "metamagic", label:
+  "WILDPATH.METAMAGIC.Second", when: {hasCondition: "innate-sorcery"}}`. Empowered Spell, a choice of its own,
   comes on top.
 - **One at no cost (`free: "<tag>"`, 2026-12-27).** While its `when` holds, each option with a cost whose `add-tags` hold
   that tag is offered at no cost too (`<value>:free`, label `<label>Free`), even with too little in its pool. A use takes
   one of these at most. It carries the tag `free-option:<tag>` (`FREE_OPTION`), which the runtime records as
   `flags.wildpath.onceUsed["free-option:<tag>"]` (`recordFreeOption`), so none is offered for the rest of that combat turn.
-  Outside combat it is never used up, as for every once-a-turn rule. For 2024 Arcane Apotheosis: `{free: "metamagic",
-  when: {all: [{hasCondition: "<the effect's status>"}, {equals: {path: "ownTurn", value: true}}]}}`. shortcut: Seeking
+  Outside combat it is never used up, as for every once-a-turn rule. 2024 Arcane Apotheosis is `{free: "metamagic",
+  when: {all: [{hasCondition: "innate-sorcery"}, {equals: {path: "ownTurn", value: true}}]}}`. shortcut: Seeking
   Spell is a test offer, not a cast option, so it is never the free one; upgrade when test offers read `free`.
-  Neither feature carries its data yet: the converter writes it next.
+  The converter reads both from "While your <feature> feature is active, you can use ..." (`metamagicWhileActive`), gated on
+  the status that feature's effect gives (`featureStatus`; Innate Sorcery's is its slug `innate-sorcery`). A feature with an
+  Action of its own (Sorcery Incarnate) carries its cast option on that Action.
 - **Ritual (2024 Rules Glossary).** A spell whose dnd5e properties hold `ritual` is tagged `ritual`. Every creature has
   the slot option `RITUAL_CAST` (helpers/spellcasting.mts, the ruleset module): `{slot: true, when: {all: [{tagsAll:
   ["ritual"]}, {equals: {path: "inCombat", value: false}}]}}`. An unprepared spell can't be cast at all, so "prepared" is

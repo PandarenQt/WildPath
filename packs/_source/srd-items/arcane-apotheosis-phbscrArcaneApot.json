@@ -24,6 +24,22 @@
       },
       "conversion": {
         "notes": []
+      },
+      "castOption": {
+        "free": "metamagic",
+        "when": {
+          "all": [
+            {
+              "hasCondition": "innate-sorcery"
+            },
+            {
+              "equals": {
+                "path": "ownTurn",
+                "value": true
+              }
+            }
+          ]
+        }
       }
     }
   }

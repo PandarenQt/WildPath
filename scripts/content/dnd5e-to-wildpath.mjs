@@ -2379,11 +2379,27 @@ export function unpreparedRituals(text) {
 }
 
 /**
- * A feature's cast option (cast-options.mts): a Metamagic option's (LEGACY_METAMAGIC), casting unprepared Rituals
- * (unpreparedRituals), casting the spells its text links without Concentration for a set duration (concentrationFreeCast), or a feat's focus (focusSpellBonus). Null for any other.
+ * What a feature adds to its creature's Metamagic "while your <feature> feature is active" (that feature's status:
+ * featureStatus): "up to two of your Metamagic options on each spell you cast" is a second pick (cast-options.mts `again`),
+ * "one Metamagic option on each of your turns without spending Sorcery Points on it" one at no cost (`free`). Null for any other.
+ */
+export function metamagicWhileActive(text) {
+  const [, feature, twice] = /\b[Ww]hile your ([A-Z][\w'’ ]*?) (?:feature )?is active, you can use (?:(up to two) of your Metamagic options on each spell you cast|one Metamagic option on each of your turns without spending Sorcery Points)\b/u
+    .exec(String(text ?? "")) ?? [];
+  if ( !feature ) return null;
+  const active = {hasCondition: featureStatus(feature)};
+  return twice ? {again: "metamagic", label: "WILDPATH.METAMAGIC.Second", when: active}
+    : {free: "metamagic", when: {all: [active, {equals: {path: "ownTurn", value: true}}]}};
+}
+
+/**
+ * A feature's cast option (cast-options.mts): a Metamagic option's (LEGACY_METAMAGIC), more Metamagic while another
+ * feature lasts (metamagicWhileActive), casting unprepared Rituals (unpreparedRituals), casting the spells its text links without Concentration for a set duration (concentrationFreeCast), or a feat's focus (focusSpellBonus). Null for any other.
  */
 function castOptionOf(document, metamagic) {
   if ( LEGACY_METAMAGIC[metamagic] ) return structuredClone(LEGACY_METAMAGIC[metamagic]);
+  const boost = metamagicWhileActive(plainText(document));
+  if ( boost ) return boost;
   const rituals = unpreparedRituals(plainText(document));
   if ( rituals ) return {name: document.name, ...rituals};
   const duration = concentrationFreeCast(plainText(document));
@@ -6317,6 +6333,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       flags: {wildpath: {source, conversion: {notes: []}, ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {}),
         ...(gearCastOption ? {castOption: gearCastOption} : {})}}});
   }
+  // A feature's own cast option beside its Actions (Sorcery Incarnate) is on the first, as withCastOptions reads any Item.
+  if ( castOption && !gearCastOption && items.length ) items[0].flags.wildpath.castOption = castOption;
   if ( retaliationTraits.length && items.length ) {
     const traitId = stableId(`${document._id}:trait`);
     items.push({_id: traitId, _key: `!items!${traitId}`, name: document.name, type: "feature", img,
@@ -11209,8 +11227,9 @@ const EFFECTS_BY_HAND = Object.freeze({
   // "Any attack roll against an affected creature or object has Advantage if the attacker can see it."
   "faerie-fire": {ruleElements: [{schemaVersion: 1, id: "faerie-fire", type: "RollMode", data: {domains: ["attacked"], mode: "advantage"}}]},
   // 2024 Innate Sorcery: Advantage on the attack rolls of its creature's spells while it lasts (dnd5e's effect has only the
-  // +1 save DC). shortcut: any spell, not only Sorcerer spells.
-  "innate-sorcery": {extraRules: [{schemaVersion: 1, id: "innate-sorcery-attacks", type: "RollMode", predicate: {tagsAny: ["spell"]},
+  // +1 save DC), and its own status, which more Metamagic reads (metamagicWhileActive). shortcut: any spell, not only
+  // Sorcerer spells.
+  "innate-sorcery": {slug: "innate-sorcery", extraRules: [{schemaVersion: 1, id: "innate-sorcery-attacks", type: "RollMode", predicate: {tagsAny: ["spell"]},
     data: {domains: ["attack"], mode: "advantage"}}]},
   // An Oathbow's sworn enemy: its own mark (slug), which its wielder's Oathbow rules read (ENCHANT_TEXT_RULES). shortcut:
   // "until it dies or until dawn 7 days later": it lasts until removed.

@@ -255,7 +255,7 @@
   spells from items need no components, a repeated effect restarts its interval, a commanded summon always has its own turn.
   The seventh round has 14 batches (vault `Planning/Gap Batches 7 2026-12-27`), all in
   (`3f5ca9769`; 4,357 tests, 0 failures; Quench 113 of 113; mostly checked live). The eighth round (vault
-  `Planning/Gap Batches 8 2026-12-27`: sheets that save what they show, creature and class conversion) is in but B12
+  `Planning/Gap Batches 8 2026-12-27`: sheets that save what they show, creature and class conversion) is in
   (4,398 tests, 0 failures; mostly checked live). A ponytail audit and an impeccable run found 51 things (vault
   `Planning/Audit Batches 2026-12-27`, approved by the owner); its two broken screens are fixed, the rest is being built. 0.11.0 is not published yet.
 

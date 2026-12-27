@@ -10,7 +10,7 @@ import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {actionDefinitionActivationCost, actionDefinitionFromAction, startsConcentration} from "../module/helpers/action-definitions.mjs";
 import {createActionBarViewModel} from "../module/helpers/ui-view-models.mjs";
 import {commitPaymentPlan, economyResourcesFromActorResources} from "../module/helpers/action-economy.mjs";
-import {concentrationFreeCast, convertItem, paidCastOption, unpreparedRituals} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {concentrationFreeCast, convertItem, metamagicWhileActive, paidCastOption, unpreparedRituals} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Gap-analysis framework 4 (wave G1): cast options as data. Metamagic, a homebrew option, Dragon Companion's cast without
@@ -508,6 +508,44 @@ test("Cast options: one option at no cost, once on each of its own turns, then p
     actor.statuses = new Set();
     assert.deepEqual([ids(), ids("metamagic:again")], [["none", "heightened", "careful"], undefined], "without the effect");
   } finally { globalThis.game = previous; }
+});
+
+// Gap batch B12: the two SRD features that carry A6's data.
+test("metamagicWhileActive reads a second Metamagic option, and one at no cost, while a feature is active", () => {
+  const rage = {hasCondition: "raging"};
+  assertReads(metamagicWhileActive, {reads: [
+    {name: "a second pick, mid-text", text: "Its effect ends at dawn. In addition, while your Rage feature is active, you can use up to two of your Metamagic options on each spell you cast.",
+      expected: {again: "metamagic", label: "WILDPATH.METAMAGIC.Second", when: rage}},
+    {name: "one at no cost, the feature's status by its name", text: "While your Storm Heart is active, you can use one Metamagic option on each of your turns without spending Sorcery Points on it.",
+      expected: {free: "metamagic", when: {all: [{hasCondition: "storm-heart"}, {equals: {path: "ownTurn", value: true}}]}}}
+  ], misses: [
+    {name: "no feature lasting", text: "You can use up to two of your Metamagic options on each spell you cast."},
+    {name: "the usual limit", text: "While your Rage is active, you can use only one Metamagic option on a spell when you cast it."},
+    {name: "another benefit", text: "While your Rage is active, you can use one Maneuver on each of your turns without spending a die on it."}]});
+});
+
+test("Sorcery Incarnate and Arcane Apotheosis improve Metamagic while Innate Sorcery lasts", () => {
+  const [innate] = pack("innate-sorcery").system.definition.effects;
+  assert.equal(innate.slug, "innate-sorcery", "the status its effect gives its creature");
+  const ids = (extra, statuses, id="metamagic") => {
+    const actor = {...caster([...["heightened-spell", "careful-spell"].map(pack), ...extra.map(pack)], [{id: "font-of-magic", value: 3, max: 7}]), statuses: new Set(statuses)};
+    return choice(withCastOptions(spell("fireball"), actor), id)?.options.map(option => option.id);
+  };
+  const both = ["none", "heightened", "careful"];
+  assert.deepEqual(ids(["sorcery-incarnate"], [innate.slug], "metamagic:again"), both);
+  assert.equal(ids(["sorcery-incarnate"], [], "metamagic:again"), undefined, "Innate Sorcery is over");
+  assert.equal(ids([], [innate.slug], "metamagic:again"), undefined, "a Sorcerer without the feature");
+  assert.deepEqual(ids(["arcane-apotheosis"], [innate.slug]), ["none", "heightened", "heightened:free", "careful", "careful:free"]);
+  assert.deepEqual(ids(["arcane-apotheosis"], []), both);
+});
+
+test("A converted feature with an Action of its own keeps its cast option on that Action", () => {
+  const {items} = convertItem({_id: "testStormHeart00", name: "Storm Mind", type: "feat", img: "icons/svg/item-bag.svg", effects: [],
+    system: {source: {license: "CC-BY-4.0", rules: "2024", book: ""}, identifier: "storm-mind", type: {value: "class"}, uses: {max: "1", recovery: [{period: "lr", type: "recoverAll"}]},
+      description: {value: "<p>While your Storm Heart feature is active, you can use up to two of your Metamagic options on each spell you cast.</p>"},
+      activities: {a: {_id: "actStormMind0000", type: "heal", activation: {type: "bonus"}, target: {affects: {type: "self"}}, range: {units: "self"},
+        consumption: {targets: [{type: "itemUses", value: "1", target: ""}]}, healing: {number: 1, denomination: 8, types: ["healing"]}}}}});
+  assert.deepEqual(items.map(item => [item.type, item.flags.wildpath.castOption?.when]), [["action", {hasCondition: "storm-heart"}]]);
 });
 
 test("Cast options: every free label, and the refusal of two choices that clash, are in lang/en.json", () => {
