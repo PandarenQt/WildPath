@@ -17,7 +17,8 @@ interface BarActor {
     & Iterable<{id?: string | null; flags?: Data}>;
   effects: Iterable<{system?: {type?: string; level?: number}; disabled?: boolean}>;
 }
-interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(): Promise<unknown>}
+interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(): Promise<unknown>;
+  _onFirstRender(context: Data, options: Data): Promise<void>; _onRender(context: Data, options: Data): Promise<void>}
 type AppClass = new (options?: Data) => AppInstance;
 interface BarToken {document: {id: string; actor?: unknown; parent?: unknown}; actor?: BarActor | null;
   setTarget(targeted: boolean, options: {releaseOthers: boolean}): void}
@@ -108,6 +109,26 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
       if ( definition?.damage?.length || definition?.effects?.some(effect => effect.type === "condition") ) Object.assign(action, {known});
     }
     return {shown: true, ...context};
+  }
+
+  /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
+  override async _onFirstRender(context: Data, options: Data) {
+    await super._onFirstRender(context, options);
+    for ( const type of ["pointerover", "focusin"] ) this.element.addEventListener(type, event => this.#markSpent(event.target as Element));
+    for ( const type of ["pointerleave", "focusout"] ) this.element.addEventListener(type, () => this.#markSpent(null));
+  }
+
+  /** @inheritDoc The bar is drawn anew when anything changes, also under a resting pointer. */
+  override async _onRender(context: Data, options: Data) {
+    await super._onRender(context, options);
+    this.#markSpent(this.element.querySelector("[data-spends]:hover"));
+  }
+
+  #markSpent(from: Element | null) {
+    const spends = (from?.closest<HTMLElement>("[data-spends]")?.dataset.spends ?? "").split(" ");
+    for ( const counter of this.element.querySelectorAll<HTMLElement>("[data-resource-id]") ) {
+      counter.classList.toggle("would-spend", spends.includes(counter.dataset.resourceId ?? ""));
+    }
   }
 
   /** The vehicles the shown creature is aboard and the creatures it controls, on the viewed Scene (their Actions' buttons name them). */

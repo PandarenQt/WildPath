@@ -42,17 +42,21 @@ function spellLevel(definition) {
         return null;
     return spellLevelOf(definition);
 }
-/** The slots a spell can be cast with now, when the slot is its only choice: a button for each, by level. */
-function slotButtons(item, actorSystem) {
+const resourceIds = (payment) => (payment?.resources ?? []).flatMap(resource => resource.resourceId ?? []);
+/**
+ * The slots a spell can be cast with now. `slots`, when the slot is its only choice: a button for each, by level, with
+ * what it spends beside `cost`. `cheapest`: what the first of them spends.
+ */
+function slotChoices(item, actorSystem, cost) {
     const definition = definitionOf(item, { actorSystem }).definition;
-    if (!definition)
-        return null;
-    const discovery = discover({ definition, actorSystem });
-    const [request, ...others] = discovery.ok ? discovery.requests ?? [] : [];
-    if (!request || others.length || (request.type !== "resource") || !request.options?.length)
-        return null;
-    return request.options.map(option => ({ choiceId: request.id, optionId: option.paymentOptionId ?? option.id,
-        level: option.metadata?.castingLevel ?? null, label: option.label ?? option.id, labelData: option.labelData }));
+    const discovery = definition ? discover({ definition, actorSystem }) : null;
+    const requests = discovery?.ok ? discovery.requests ?? [] : [];
+    const request = requests.find(entry => (entry.type === "resource") && entry.options?.length);
+    if (!request)
+        return { slots: null, cheapest: [] };
+    return { cheapest: resourceIds(request.options[0]), slots: (requests.length > 1) ? null : request.options.map(option => ({ choiceId: request.id,
+            optionId: option.paymentOptionId ?? option.id, level: option.metadata?.castingLevel ?? null, label: option.label ?? option.id,
+            labelData: option.labelData, spends: [...cost, ...resourceIds(option)].join(" ") })) };
 }
 const signed = (value) => (value < 0 ? `${value}` : `+${value}`);
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -143,13 +147,21 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
     };
     // A vehicle's Action at its crew member's own cost (`controllerCosts`, their Action): what that creature lacks, as the
     // authority pays it from them (foundryActionController); none without a controller or such a cost.
-    const controllerShort = (action) => {
+    const controllerPayment = (action) => {
         const cost = controller ? actionDefinitionActivationCost({ costs: rawDefinition(action)?.controllerCosts }) : null;
         if (!(cost?.allOf?.length || cost?.anyOf?.length))
-            return [];
-        const discovery = resolvePaymentOptions({ cost, resources: economyResourcesFromActorResources(controller?.system ?? {}) });
-        return discovery.status === "available" ? [] : (discovery.failures ?? [{ code: discovery.code }]);
+            return null;
+        return resolvePaymentOptions({ cost, resources: economyResourcesFromActorResources(controller?.system ?? {}) });
     };
+    const controllerShort = (action) => {
+        const discovery = controllerPayment(action);
+        return (!discovery || (discovery.status === "available")) ? [] : (discovery.failures ?? [{ code: discovery.code }]);
+    };
+    // The counters it spends as its button uses it, which the bar marks: its controller's for a controlled creature's
+    // Action (the counters shown are the controller's), else its own default payment.
+    const spendsOf = (action) => (controller
+        ? resourceIds(controllerPayment(action)?.options?.[0])
+        : resourceIds(action.payment?.options?.find(option => option.id === action.payment?.defaultOptionId)));
     const ready = (action) => itemReady(action) && requiresMet(action) && !controllerShort(action).length;
     const resourceLabels = new Map(bar.resources.map(resource => [resource.id, resource.label]));
     // Why it is not available, in words: its item is not ready, or what has run out ("no 3rd-level slot left").
@@ -189,14 +201,19 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
     };
     const view = (groupId) => (action) => {
         const enabled = action.enabled && ready(action);
+        const cost = enabled ? spendsOf(action) : [];
+        // A spell with a slot to choose, while usable.
+        const slot = (((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled) ? slotChoices(items.get(action.id ?? ""), actor.system, cost) : null;
         return { id: action.id, label: action.label,
             img: action.img ?? "icons/svg/sword.svg", enabled,
             disabledCode: itemReady(action) ? (requiresMet(action) ? (action.disabledCode ?? controllerShort(action)[0]?.code ?? null)
                 : "REQUIRES_NOT_MET") : "ITEM_NOT_READY",
             ...(enabled ? {} : { reason: reason(action) }),
             odds: oddsView(odds[action.id ?? ""] ?? []),
-            // A spell whose only choice is its slot, while usable: one button per slot level it can use now.
-            ...(((spellLevel(rawDefinition(action)) ?? 0) > 0) && enabled ? { slots: slotButtons(items.get(action.id ?? ""), actor.system) } : {}),
+            // What it spends, its cheapest slot included: resource ids, joined by spaces.
+            spends: [...cost, ...(controller ? [] : (slot?.cheapest ?? []))].join(" "),
+            // A spell whose only choice is its slot: one button per slot level it can use now.
+            ...(slot ? { slots: slot.slots } : {}),
             // A reaction's Always / Ask / Never setting (a common reaction's is on its own Action), and a turn-end offer's.
             ...(((action.group === "reaction") || (items.get(action.id ?? "")?.flags?.wildpath?.turnEndOffer === true))
                 ? { policy: { id: policyOf(items.get(action.id) ?? commonById.get(action.id ?? "")),

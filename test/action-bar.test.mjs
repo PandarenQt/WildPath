@@ -29,7 +29,7 @@ test("the action bar shows the economy counters first, then pools, and Actions g
 test("a spent Action greys out its Actions with the reason, and the bar shows active conditions with levels", () => {
   const bar = actionBarContext({actor: creature({action: 0}), conditions});
   const strike = bar.groups.find(group => group.id === "action").actions[0];
-  assert.deepEqual([strike.enabled, typeof strike.disabledCode], [false, "string"]);
+  assert.deepEqual([strike.enabled, typeof strike.disabledCode, strike.spends], [false, "string", ""], "it marks no counter");
   assert.equal(bar.resources[0].depleted, true);
   assert.deepEqual(bar.conditions.map(condition => [condition.id, condition.level]), [["prone", null], ["exhaustion", 2]],
     "a disabled condition effect is not shown");
@@ -160,6 +160,8 @@ test("spells go by level with a button per slot they can use; magic items' Actio
     .find(file => file.startsWith(prefix))}`, "utf8"));
   const fireball = {...read("fireball-phb"), id: "fireball"};
   const bolt = {...read("fire-bolt-"), id: "bolt"};
+  // As an Action's data model does.
+  for ( const spell of [fireball, bolt] ) spell.system.getActivationCost = () => spell.system.definition.costs;
   const wand = {id: "wand", type: "gear", name: "Wand", system: {active: true, attunement: "attuned"}};
   const wandFireball = {...fireball, id: "wand-fireball", flags: {wildpath: {grantedBy: "wand"}}};
   const actor = {name: "Mage", items: [fireball, bolt, wand, wandFireball], effects: [], system: {resources: {action: {value: 1, max: 1},
@@ -172,6 +174,9 @@ test("spells go by level with a button per slot they can use; magic items' Actio
   assert.equal(groups[0].label, "WILDPATH.ACTIONBAR.Group.SpellsCantrips");
   assert.deepEqual(groups[1].actions[0].slots.map(slot => [slot.level, slot.choiceId]), [[3, "spell-slot"], [5, "spell-slot"]],
     "a spent 4th-level slot has no button");
+  // What the bar marks: the Action and the cheapest slot for the spell's own button, each slot's own for its button.
+  assert.deepEqual([groups[0].actions[0].spends, groups[1].actions[0].spends, groups[1].actions[0].slots.map(slot => slot.spends)],
+    ["economy.action", "economy.action spell-slot.3", ["economy.action spell-slot.3", "economy.action spell-slot.5"]]);
   assert.equal(groups[0].actions[0].slots, undefined, "a cantrip spends no slot");
   // A free cast at its level (Spell Mastery's metadata.freeCastLevel) carries its label's data for the tooltip.
   const slot = fireball.system.definition.configuration[0];
@@ -508,6 +513,7 @@ test("a controller's bar lists the Actions its summons take at its cost; a summo
   const group = summonGroup(await bar._prepareContext());
   assert.deepEqual([group.label, group.actorUuid, group.actions.map(action => [action.id, action.enabled])],
     ["Arcane Eye", eye.uuid, [["move", true]]], "its Move, not its own Look, nor another caster's eye");
+  assert.equal(group.actions[0].spends, "economy.bonus-action", "it marks its controller's counter, which pays");
   // Its button uses the eye's Move with the caster paying.
   const used = [];
   paidMove.use = async options => { used.push(options); };

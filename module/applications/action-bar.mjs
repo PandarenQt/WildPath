@@ -80,6 +80,25 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         }
         return { shown: true, ...context };
     }
+    /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
+    async _onFirstRender(context, options) {
+        await super._onFirstRender(context, options);
+        for (const type of ["pointerover", "focusin"])
+            this.element.addEventListener(type, event => this.#markSpent(event.target));
+        for (const type of ["pointerleave", "focusout"])
+            this.element.addEventListener(type, () => this.#markSpent(null));
+    }
+    /** @inheritDoc The bar is drawn anew when anything changes, also under a resting pointer. */
+    async _onRender(context, options) {
+        await super._onRender(context, options);
+        this.#markSpent(this.element.querySelector("[data-spends]:hover"));
+    }
+    #markSpent(from) {
+        const spends = (from?.closest("[data-spends]")?.dataset.spends ?? "").split(" ");
+        for (const counter of this.element.querySelectorAll("[data-resource-id]")) {
+            counter.classList.toggle("would-spend", spends.includes(counter.dataset.resourceId ?? ""));
+        }
+    }
     /** The vehicles the shown creature is aboard and the creatures it controls, on the viewed Scene (their Actions' buttons name them). */
     #hosts = [];
     #aboard(actor) {

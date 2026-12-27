@@ -634,6 +634,9 @@
 }
 #wildpath-action-bar .bar-resources { display: flex; gap: 8px; flex-wrap: wrap; }
 #wildpath-action-bar .bar-resource.depleted { opacity: 0.5; text-decoration: line-through; }
+/* What the Action under the pointer or focus spends. The transparent edge keeps the counters still. */
+#wildpath-action-bar .bar-resource { padding: 0 4px; border: 1px solid transparent; border-radius: 3px; }
+#wildpath-action-bar .bar-resource.would-spend { border-color: var(--wp-hud-accent); }
 #wildpath-action-bar .bar-groups { display: flex; gap: 10px; flex-wrap: wrap; }
 #wildpath-action-bar .bar-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 #wildpath-action-bar .bar-group-label { color: var(--wp-hud-muted); }
