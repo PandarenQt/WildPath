@@ -10,7 +10,7 @@ import {registerTokenRuler} from "./module/applications/token-ruler.mjs";
 import {registerCombatSounds} from "./module/applications/combat-sounds.mjs";
 import {registerUndoQueue} from "./module/adapters/foundry-v14-undo-queue.mjs";
 import {registerClickAttack} from "./module/applications/click-attack.mjs";
-import {focusActionBar, focusTurnOrder, followHotbar, pressEndTurn} from "./module/applications/hud-focus.mjs";
+import {focusActionBar, focusTurnOrder, followHotbar, keepKeyboardFocus, pressEndTurn} from "./module/applications/hud-focus.mjs";
 import {registerSunlightConfig} from "./module/applications/sunlight-config.mjs";
 import {registerEnvironmentConfig} from "./module/applications/environment-config.mjs";
 import {registerPartyRest} from "./module/applications/party-rest.mjs";
@@ -399,6 +399,7 @@ Hooks.once("init", () => {
     onDown: () => pressEndTurn()
   });
   Hooks.on("renderHotbar", (_app, element) => followHotbar(element));
+  keepKeyboardFocus();
 
   DocumentSheetConfig.registerSheet(WildPathActiveEffect, "wildpath", WildPathEffectSheet, {
     types: ["effect", "condition"],

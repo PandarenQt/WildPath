@@ -79,3 +79,37 @@ export function pressEndTurn(root = document) {
     button?.click();
     return Boolean(button);
 }
+/** What tells one button of a window from another: its own data and that of the rows it is in. */
+function buttonKey(button) {
+    const keys = [];
+    for (let part = button; part && !part.matches(".application"); part = part.parentElement) {
+        const { tooltip: _tooltip, ...data } = part.dataset;
+        keys.push(data);
+    }
+    return JSON.stringify(keys);
+}
+/**
+ * A window's redraw replaces its buttons, and Foundry gives the focus back only to an element with an id or a name. The
+ * button the keyboard was on gets it back here, found by its data. One a click focused does not: Space would press it again.
+ */
+export function keepKeyboardFocus(root = document) {
+    let last = null;
+    const alike = (within, key) => [...within.querySelectorAll("button")].filter(button => buttonKey(button) === key);
+    root.addEventListener("focusin", event => {
+        const button = event.target;
+        const window = button.matches("button:focus-visible") ? button.closest("form.application.wildpath") : null;
+        if (!window) {
+            last = null;
+            return;
+        }
+        const key = buttonKey(button);
+        last = { button, key, index: alike(window, key).indexOf(button) };
+    });
+    root.addEventListener("pointerdown", () => { last = null; }, { capture: true });
+    const { Hooks } = globalThis;
+    Hooks.on("renderApplicationV2", (_app, element) => {
+        if (!last || last.button.isConnected || (root.activeElement !== root.body))
+            return;
+        alike(element, last.key)[last.index]?.focus();
+    });
+}
