@@ -11,6 +11,8 @@
 
 The order is up to you: your Hit Points end up full either way. The next section says what each dialog asks.
 
+**Another species.** Drop it on the sheet and confirm that it replaces the one you have. The old one goes, with its features and training, once you confirm the new one's choices. Close that window and you keep the old one.
+
 ## Leveling up
 
 The level-up dialog opens when you drop a class, species or background on your sheet, or click **Level up**. It asks for:

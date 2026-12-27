@@ -165,6 +165,9 @@ only what one level asks, and adds what it grants:
   species, background or feat just dropped is deleted again, with a notice (2026-12-27), unless it was moved here from
   another creature. shortcut: a feature a level gives that asks its own choices (Eldritch Adept) stays without them when
   its window is closed; delete it and drop it again.
+- **A second species (2026-12-27).** Dropped on a creature that has one, it asks whether to replace it; no adds nothing. The
+  old one is deleted after the new one's choices are confirmed (`levelUp`'s `replacing`), and a closed window leaves it. What
+  only the old one and the Items it gave hold (skills, feats, spells) is offered again. A background still joins the first.
 - **Two windows, closed windows, missing content (2026-12-27).** A window for a class's next level applies nothing, with a
   notice, when the class's `levels` changed while it was open (a second click, or the GM and the player at once). The new
   level is stored before the Hit Points are rolled, so this holds during the roll too. A subclass just chosen that asks

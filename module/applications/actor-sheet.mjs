@@ -441,7 +441,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
 
   /**
    * A class, species or background dropped from elsewhere asks its level's choices (G8), and a feat its own; closed
-   * unanswered, it is not added.
+   * unanswered, it is not added. A creature has one species: another replaces it, if its player says so.
    */
   async _onDropItem(event, item) {
     // An Item dropped on a facility that crafts is what its next Craft orders make.
@@ -460,6 +460,14 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     if ( !moved && (item.type === "class") && this.actor.forbidsActivity(["level-up"]) ) return null;
     // A feat's own choices (the ability it increases) are asked as when a level gives it.
     const asks = !moved && (LEVELLED.has(item.type) || ((item.type === "feature") && !!item.system.advancement?.length));
+    const old = (!moved && (item.type === "species")) ? [...this.actor.items].filter(entry => entry.type === item.type) : [];
+    if ( old.length ) {
+      const names = {old: old.map(entry => entry.name).join(", "), name: item.name};
+      const yes = await foundry.applications.api.DialogV2.confirm({classes: ["wildpath", "themed", "theme-light"],
+        window: {title: game.i18n.format("WILDPATH.LEVELUP.SwapTitle", names)},
+        content: `<p>${foundry.utils.escapeHTML(game.i18n.format("WILDPATH.LEVELUP.Swap", names))}</p>`, rejectClose: false});
+      if ( !yes ) return null;
+    }
     const refill = asks ? keepingFull(this.actor) : null;
     // A background raises the scores, so untouched ones are generated before it comes; closed, they can still be typed.
     if ( asks && (item.type === "background") && this.isEditable && scoresPending(this.actor)
@@ -467,7 +475,9 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
     const {created, given} = await receiveItem(this.actor, item, dropped => super._onDropItem(event, dropped));
     if ( !created || !asks ) return created;
     const answered = await levelUp(this.actor, created, LEVELLED.has(created.type)
-      ? {level: created.type === "class" ? (Number(created.system.levels) || 1) : 0} : {level: 0, confirm: false});
+      ? {level: created.type === "class" ? (Number(created.system.levels) || 1) : 0, replacing: old} : {level: 0, confirm: false});
+    // Only once the new one's choices are made; one deleted while they were open is gone already.
+    if ( answered ) for ( const {id} of old ) await this.actor.items.get(id)?.delete();
     // One moved here from another creature stays: its original is gone.
     const refused = !answered && !given;
     if ( refused ) {

@@ -84,6 +84,53 @@ test("a class, species, background or feat whose choices are closed is not added
   assert.equal(notices.length, 4);
 });
 
+test("a second species asks to replace the first, which goes once the new one's choices are made", async () => {
+  const {DialogV2} = foundry.applications.api;
+  const {packs} = game;
+  const asked = [];
+  let yes = false;
+  DialogV2.confirm = async ({window: {title}, content}) => { asked.push([title, content]); return yes; };
+  CONFIG.WILDPATH.SKILLS = {insight: {label: "Insight"}, perception: {label: "Perception"}};
+  const senses = {type: "trait", level: 0, choices: [{count: 1, pool: ["skills:insight", "skills:perception"]}]};
+  const alert = {uuid: "alert", name: "Alert", flags: {wildpath: {source: {identifier: "alert"}, prerequisites: {}}}};
+  game.packs = [{documentName: "Item", getIndex: async () => [alert]}];
+  const elf = {name: "Elf", type: "species", system: {advancement: [senses]}};
+  const human = {name: "Human", type: "species", system: {advancement: [senses, {type: "choice", level: 0, count: 1, items: ["alert"]}]}};
+  try {
+    const {actor, drop, names} = character({others: 12});
+    actor.system.skills = {insight: {proficiency: 1}, perception: {proficiency: 1}};
+    actor.add({...elf, flags: {wildpath: {training: ["skills:insight", "skills:perception"]}}});
+    actor.add({name: "Versatile", type: "feature", system: {}, flags: {wildpath: {grantedBy: "item-0"}}});
+    actor.add({...alert, type: "feature", system: {}, _stats: {compendiumSource: "alert"}, flags: {wildpath: {...alert.flags.wildpath, grantedBy: "item-1"}}});
+    actor.add({...soldier, flags: {wildpath: {training: ["skills:perception"]}}});
+    const held = names();
+    assert.equal(await drop(human), null);
+    assert.deepEqual([names(), opened, notices], [held, [], []], "declined, nothing changes");
+    assert.match(asked[0].join(), /SwapTitle.*Swap:Human/u);
+    yes = true;
+    let content;
+    answers.push(config => { content = config.content; return null; });
+    assert.equal(await drop(human), null);
+    assert.deepEqual([names(), notices], [held, ["WILDPATH.LEVELUP.Closed:Human"]], "its choices closed, the first stays");
+    assert.match(content, /value="skills:insight"/u, "a skill only the Elf gave can be chosen again");
+    assert.doesNotMatch(content, /value="skills:perception"/u, "the background gives it still");
+    assert.match(content, /value="alert"/u, "so can a feat its feature gave");
+    answers.push(form({"s0.0": "skills:insight"}));
+    assert.equal((await drop(human)).name, "Human");
+    assert.ok(!names().includes("Elf"));
+    assert.deepEqual(actor.items.find(item => item.name === "Human").flags.wildpath.training, ["skills:insight"]);
+    asked.length = 0;
+    await drop(human, {parent: actor});
+    answers.push(form({"s0.fortitude": 2}));
+    await drop(soldier);
+    assert.deepEqual(asked, [], "a species moved on its own sheet and a background ask nothing");
+  } finally {
+    delete DialogV2.confirm;
+    CONFIG.WILDPATH.SKILLS = {};
+    game.packs = packs;
+  }
+});
+
 test("an Item moved here from another creature stays when its choices are closed, as its original is gone", async () => {
   const {drop, names} = character();
   const gone = [];

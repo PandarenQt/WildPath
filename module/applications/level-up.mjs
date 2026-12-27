@@ -40,7 +40,9 @@ function traitLabel(key, { kindless = false } = {}) {
     return kindless ? name : `${localize(`WILDPATH.SHEET.Training.${kind}`)}: ${name}`;
 }
 /** Whether a creature already has a trait, so a choice does not offer it again. */
-function hasTrait(key, system) {
+function hasTrait(key, system, freed = new Set()) {
+    if (freed.has(key))
+        return false;
     const [kind = "", ...rest] = key.split(":");
     const value = rest.join(":");
     if (kind === "skills")
@@ -76,8 +78,8 @@ const labelOf = (uuid, view) => {
  * A choice of spells (Magic Initiate, a class's cantrips or spells): one option per spell, not one its creature already
  * has or gets at this level (spellChoiceOptions). A class's may be left open (`optional`), and are listed by level.
  */
-function spellChoiceHtml(entry, name, legend, actor, view, { optional = false } = {}) {
-    const owned = new Set([...view.granted, ...actor.items.filter(() => true).map(item => String(item._stats?.compendiumSource ?? ""))]);
+function spellChoiceHtml(entry, name, legend, view, { optional = false } = {}) {
+    const owned = new Set([...view.granted, ...view.items.map(item => String(item._stats?.compendiumSource ?? ""))]);
     const options = spellChoiceOptions(view.entries.values(), entry.pool, owned);
     if (!options.length || !entry.count)
         return "";
@@ -102,10 +104,10 @@ function stepHtml(step, index, actor, view) {
             // Not what it already has; one it has may be replaced where the class allows it (Fighting Style, Invocations).
             // Only what it meets the prerequisites of, at this class level (an Invocation's "Warlock 5").
             if (entry.pool?.spellLists)
-                return spellChoiceHtml(entry, name, legend, actor, view);
+                return spellChoiceHtml(entry, name, legend, view);
             const pool = entry.items ?? (entry.pool?.subtype ? [...view.entries.values()].filter(option => option.flags?.wildpath?.source?.subtype
                 === entry.pool.subtype).map(option => option.uuid) : []);
-            const { options: all, owned } = choiceOptions(pool, actor.items.filter(() => true));
+            const { options: all, owned } = choiceOptions(pool, view.items);
             // One option per source: a rune's Items together (its value their uuids, comma-joined).
             const sourceOf = (uuid) => {
                 const id = view.entries.get(uuid)?.flags?.wildpath?.source?.id;
@@ -113,7 +115,7 @@ function stepHtml(step, index, actor, view) {
             };
             const options = groupedOptions(all.filter(uuid => view.allows(uuid, Number(entry.level) || 0)), sourceOf);
             // What it may replace, the same way: a rune's Items together (their ids, comma-joined).
-            const ownedSource = new Map(actor.items.filter(() => true).map(item => [item.id,
+            const ownedSource = new Map(view.items.map(item => [item.id,
                 item.flags?.wildpath?.source?.id ?? null]));
             const names = new Map(owned.map(item => [item.id, item.name]));
             const replaceable = groupedOptions(owned.map(item => item.id), id => ownedSource.get(id) ?? null);
@@ -126,13 +128,13 @@ function stepHtml(step, index, actor, view) {
                 ? labelOf(value.split(",")[0], view).replace(/ \([^)]*\)$/u, "") : labelOf(value, view))).join("")}</fieldset>`;
         }
         case "cantrips":
-        case "spells": return spellChoiceHtml(entry, name, legend, actor, view, { optional: true });
+        case "spells": return spellChoiceHtml(entry, name, legend, view, { optional: true });
         case "trait": {
             const skills = Object.keys(globals().CONFIG.WILDPATH.SKILLS);
             const grants = (entry.grants ?? []).map(key => `<div class="level-up-option" data-key="${escape(key)}">${escape(traitLabel(key))}</div>`).join("");
             const choices = (entry.choices ?? []).map((choice, at) => {
                 // Not what it already has, nor what this step grants (the Acolyte's Common), nor a mastery it could not use.
-                const options = poolOptions(choice.pool, { skills }).filter(key => !hasTrait(key, actor.system) && !(entry.grants ?? []).includes(key)
+                const options = poolOptions(choice.pool, { skills }).filter(key => !hasTrait(key, actor.system, view.freed) && !(entry.grants ?? []).includes(key)
                     && canMaster(key, actor, view.weapons));
                 if (!options.length)
                     return "";
@@ -240,10 +242,10 @@ function watchForm(form, ok) {
     check();
 }
 /** What a creature brings to prerequisites: its classes' levels, abilities, training, spellcasting and Items by identifier. */
-function prerequisiteFacts(actor) {
+function prerequisiteFacts(actor, held) {
     const system = actor.system;
     const classes = system.classes ?? [];
-    const items = actor.items.filter(entry => entry.system?.active !== false);
+    const items = held.filter(entry => entry.system?.active !== false);
     // By identifier, or its name as one (an Item converted before identifiers were kept: "Fighting Style").
     const slug = (name) => String(name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     return { classLevels: Object.fromEntries(classes.map(entry => [String(entry.id ?? ""), Number(entry.level) || 0])),
@@ -254,11 +256,11 @@ function prerequisiteFacts(actor) {
             .filter((key) => !!key)) };
 }
 /** The feats and subclasses the compendiums offer, those its creature meets the prerequisites of. */
-async function compendiumOptions(item, totalLevel, actor) {
+async function compendiumOptions(item, totalLevel, actor, held) {
     const feats = new Map();
     const subclasses = new Map();
     const entries = new Map();
-    const facts = prerequisiteFacts(actor);
+    const facts = prerequisiteFacts(actor, held);
     // A feat by its creature's level; a class option by the level its class reaches. Something it has, unless repeatable.
     const allows = (uuid, level) => {
         const entry = entries.get(uuid);
@@ -296,6 +298,20 @@ async function compendiumOptions(item, totalLevel, actor) {
     return { feats: [...feats.values()].filter(feat => allows(feat.uuid, totalLevel)).sort(byName), subclasses: [...subclasses.values()].sort(byName),
         entries, allows };
 }
+/** The Items a creature keeps once `replacing` go, with all they gave, and the training only those gave. */
+function without(actor, replacing) {
+    const flagsOf = (entry) => entry.flags?.wildpath;
+    const all = actor.items.filter(() => true);
+    const leaving = new Set(replacing.map(entry => entry.id));
+    // A Set visits what is added while it is read: a species' feature, then that feature's own feat.
+    for (const id of leaving)
+        for (const entry of all)
+            if (flagsOf(entry)?.grantedBy === id)
+                leaving.add(entry.id);
+    const items = all.filter(entry => !leaving.has(entry.id));
+    const kept = new Set(items.flatMap(entry => flagsOf(entry)?.training ?? []));
+    return { items, freed: new Set(all.filter(entry => leaving.has(entry.id)).flatMap(entry => flagsOf(entry)?.training ?? []).filter(key => !kept.has(key))) };
+}
 /**
  * Compendium Items onto the creature, with `changes`: by default, as given by `item` (they go when it goes). A spell its
  * player picked before (given by nothing) becomes the given one, always prepared, so it is not on the creature twice.
@@ -325,9 +341,10 @@ async function addItems(actor, uuids, item, changes) {
  * it asks (`confirm`: also when it asks nothing), then add its features, skills, training, ability increases, hit
  * points and Hit Die. A class's `levels` becomes `level`; when they changed while its window was open (a second window
  * for the same level), nothing is applied. A subclass whose window is closed still gives what it asks nothing for, as its
- * class has the level by then. Returns whether it was applied.
+ * class has the level by then. What the Items `replacing` gave, which go once this is applied, can be chosen again.
+ * Returns whether it was applied.
  */
-export async function levelUp(actor, item, { level, confirm = true }) {
+export async function levelUp(actor, item, { level, confirm = true, replacing = [] }) {
     const { foundry: { applications: { api: { DialogV2 } } }, game } = globals();
     const classes = actor.items.filter(entry => entry.type === "class");
     const isClass = item.type === "class";
@@ -349,14 +366,15 @@ export async function levelUp(actor, item, { level, confirm = true }) {
     const hitDie = Number(item.system.hitDie) || 8;
     const fortitude = actorAbilityModifier(actor, "fortitude") ?? 0;
     const rolled = isClass && !first && (game.settings.get("wildpath", "rollHitPoints") === true);
-    const view = { ...await compendiumOptions(item, otherLevels + level, actor),
+    const held = without(actor, replacing);
+    const view = { ...held, ...await compendiumOptions(item, otherLevels + level, actor, held.items),
         granted: new Set(steps.flatMap(step => ((step.kind === "grant") && !step.entry.optional) ? (step.entry.items ?? []) : [])),
         weapons: steps.flatMap(step => step.entry.grants ?? []).filter(key => key.startsWith("weapons:")).map(key => key.slice("weapons:".length)),
         hitPoints: isClass ? (rolled ? format("WILDPATH.LEVELUP.HitPointsRolled", { die: `d${hitDie}`, fortitude })
             : format("WILDPATH.LEVELUP.HitPoints", { value: hitPointsForLevel({ hitDie, first, fortitude }) })) : null };
     const sections = steps.map((step, index) => stepHtml(step, index, actor, view)).join("");
     if (!confirm && !/<(?:input|select)\b/u.test(sections) && !view.hitPoints)
-        return apply(actor, item, { level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1 });
+        return apply(actor, item, { level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing });
     const content = `<div class="wildpath level-up">${view.hitPoints ? `<p class="level-up-hp">${escape(view.hitPoints)}</p>` : ""}${sections || `<p>${localize("WILDPATH.LEVELUP.Nothing")}</p>`}</div><p class="level-up-missing" role="status"></p>`;
     const form = await DialogV2.wait({ classes: ["wildpath", "themed", "theme-light"],
         window: { title: isClass ? format("WILDPATH.LEVELUP.Title", { name: item.name, level }) : format("WILDPATH.LEVELUP.Origin", { name: item.name }) },
@@ -379,10 +397,10 @@ export async function levelUp(actor, item, { level, confirm = true }) {
         globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LevelChanged", { name: item.name }));
         return false;
     }
-    return apply(actor, item, { level, steps, form: left ? new FormData() : form, first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1 });
+    return apply(actor, item, { level, steps, form: left ? new FormData() : form, first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1, replacing });
 }
 /** What the answered steps change, in order: the class's level, the creature, its new Items, then a subclass's own steps. */
-async function apply(actor, item, { level, steps, form, first, hitDie, fortitude, rolled, earlier }) {
+async function apply(actor, item, { level, steps, form, first, hitDie, fortitude, rolled, earlier, replacing }) {
     const picked = (name) => form.getAll(name).map(String).filter(Boolean);
     const uuids = [];
     // What each step's Item gives (its picks too), recorded on that Item (`flags.wildpath.training`), not on the creature.
@@ -518,7 +536,7 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
     // A feat that gives choices of its own (Eldritch Adept) asks them now, as its own level 0.
     for (const created of added)
         if ((created.type === "feature") && (created.system.advancement ?? []).length) {
-            if (!await levelUp(actor, created, { level: 0, confirm: false })) {
+            if (!await levelUp(actor, created, { level: 0, confirm: false, replacing })) {
                 globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LeftOpen", { name: created.name }));
             }
         }
