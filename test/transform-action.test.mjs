@@ -250,6 +250,9 @@ test("an Action the GM cancelled leaves one line in chat, for the GMs and its us
   const state = {warnings: [{code: "RESOLUTION_CANCELLED_BY_GM"}], actionDefinition: {label: "Longsword"}};
   await noteCancelledByGM({options: {actor: {name: "Fighter"}}, state, initiatorUserId: "p1"}, {game});
   assert.deepEqual(posted.map(data => [data.whisper, data.content]), [[["gm", "p1"], "<p>Longsword: cancelled by the GM.</p>"]]);
+  const i18n = {format: (key, {action}) => `${key}|${action}`};
+  await noteCancelledByGM({state: {...state, warnings: [{code: "RESOLUTION_TAKEN_OVER"}]}}, {game: {...game, i18n}});
+  assert.equal(posted.at(-1).content, "<p>WILDPATH.NOTIFY.TakenOverChat|Longsword</p>", "another GM's login says so");
   assert.equal(await noteCancelledByGM({state: {warnings: [{code: "PROMPT_CANCELLED"}]}}, {game}), null, "only a GM's cancel");
   delete globalThis.ChatMessage;
 });

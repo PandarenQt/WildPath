@@ -338,16 +338,16 @@ export function registerFoundryV14MultiplayerResolution({
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort}),
     // Built below; only called once a carried area's spell ends (dispelled, or its budget spent).
     dismissSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds)});
-  // A Player who disconnects mid-resolution cannot answer; the authority routes their requests again (GM fallback).
-  // Once they are back, the GM's prompt for such a request can pass it back to them.
+  // A Player who disconnects mid-resolution cannot answer; the client running it routes their requests again (GM fallback).
   // Once they are back and their client listens (its CLIENT_READY, `onClientReady`), the GM's prompt for such a request
   // can pass it back to them.
   globalThis.Hooks?.on?.("userConnected", (user, connected) => {
-    if ( connected || (game.users?.activeGM?.id !== game.user?.id) ) return;
+    // A GM who is the active one from now on: what this client still runs could no longer commit.
+    if ( connected ) return void coordinator.yieldAuthority();
     setPassBackAvailable(user.id, false);
     void coordinator.releaseRequestsOf(user.id);
   });
-  // This client listens now: the active GM is told (it sends what it waits on from this user again).
+  // This client listens now: the active GM is told (it sends what it waits on from this user again), or tells everyone.
   void coordinator.announceReady();
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => areas.onEffectDeleted(effect));
   // Auras: statistics read for rolls and defenses ask which auras surround a creature.
@@ -950,6 +950,12 @@ function refused(key, data={}) {
 
 const toldCancelled = new Set();
 
+/** How an Action its authority cancelled is told, and its chat line. */
+const CANCELLED_MESSAGES = Object.freeze({
+  [MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_CANCELLED_BY_GM]: {notice: "WILDPATH.NOTIFY.CancelledByGM", chat: "WILDPATH.NOTIFY.CancelledByGMChat"},
+  [MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_TAKEN_OVER]: {notice: "WILDPATH.NOTIFY.TakenOver", chat: "WILDPATH.NOTIFY.TakenOverChat"}
+});
+
 function notifyMultiplayerFailure(event={}, {logger=globalThis.console}={}) {
   if ( !event?.error ) return;
   // The GM answered a request this user had open: withdraw its prompt and say so, as news rather than a failure.
@@ -958,14 +964,21 @@ function notifyMultiplayerFailure(event={}, {logger=globalThis.console}={}) {
     globalThis.ui?.notifications?.info?.(globalThis.game?.i18n?.localize?.("WILDPATH.NOTIFY.AnsweredByGM") ?? "");
     return;
   }
-  // The GM cancelled the Action: each prompt of it open here closes, and the user is told once.
-  if ( event.error.code === MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_CANCELLED_BY_GM ) {
+  // The active GM's page loaded again: the prompts it had open here wait for nobody.
+  if ( event.error.code === MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_RESTARTED ) {
+    for ( const request of event.error.requests ?? [] ) closeFoundryPrompt(request);
+    globalThis.ui?.notifications?.info?.(globalThis.game?.i18n?.localize?.("WILDPATH.NOTIFY.GMReloaded") ?? "");
+    return;
+  }
+  // The GM cancelled the Action, or another GM took over: each prompt of it open here closes, and the user is told once.
+  const cancelled = CANCELLED_MESSAGES[event.error.code];
+  if ( cancelled ) {
     const resolutionId = event.envelope?.resolutionId ?? null;
     if ( event.envelope?.requestId ) closeFoundryPrompt({resolutionId, requestId: event.envelope.requestId});
     if ( toldCancelled.has(resolutionId) ) return;
     toldCancelled.add(resolutionId);
     if ( toldCancelled.size > 50 ) toldCancelled.delete(toldCancelled.values().next().value);
-    globalThis.ui?.notifications?.info?.(globalThis.game?.i18n?.localize?.("WILDPATH.NOTIFY.CancelledByGM") ?? "");
+    globalThis.ui?.notifications?.info?.(globalThis.game?.i18n?.localize?.(cancelled.notice) ?? "");
     return;
   }
   const reason = event.error.reason ?? event.error.code ?? "";
@@ -1987,16 +2000,17 @@ export async function endEffectsOnTargets({options, state}={}, {fromUuid=globalT
 const WASTED_RESOURCES = Object.freeze({"action": "action", "bonus-action": "bonus", "reaction": "reaction"});
 
 /**
- * An Action the GM cancelled leaves one line in chat, for the GMs and the user who started it, so the table sees why it
- * stopped. It names no target and no result: nothing of it was applied.
+ * An Action the GM cancelled, or another GM's login did, leaves one line in chat, for the GMs and the user who started
+ * it, so the table sees why it stopped. It names no target and no result: nothing of it was applied.
  */
 export async function noteCancelledByGM({options, state, initiatorUserId=null}={}, {game=globalThis.game}={}) {
-  if ( !(state?.warnings ?? []).some(warning => warning?.code === MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_CANCELLED_BY_GM) ) return null;
+  const message = (state?.warnings ?? []).map(warning => CANCELLED_MESSAGES[warning?.code]).find(Boolean);
+  if ( !message ) return null;
   const name = options?.action?.name ?? state.actionDefinition?.label ?? "";
   const whisper = [...new Set([...(game?.users ?? [])].filter(user => user.isGM).map(user => user.id).concat(initiatorUserId ?? []))]
     .filter(Boolean);
   return globalThis.ChatMessage?.create?.({speaker: {alias: options?.actor?.name ?? ""}, whisper,
-    content: `<p>${game?.i18n?.format?.("WILDPATH.NOTIFY.CancelledByGMChat", {action: name}) ?? `${name}: cancelled by the GM.`}</p>`}) ?? null;
+    content: `<p>${game?.i18n?.format?.(message.chat, {action: name}) ?? `${name}: cancelled by the GM.`}</p>`}) ?? null;
 }
 
 /** What its Action costs its creature as it now stands: its payment worked out, not made. */

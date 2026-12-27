@@ -3925,6 +3925,27 @@ test("initiative.rolled runs only for an initiative set where there was none, no
   }
 });
 
+test("a disconnect releases what this client runs, active GM or not; a connect has it yield to a new active GM", async () => {
+  const fixture = createMovementRuntimeFixture();
+  const game = fixture.gmGame;
+  game.socket = {on() {}, emit() {}};
+  const previousHooks = globalThis.Hooks;
+  const handlers = {};
+  globalThis.Hooks = {callAll() { return false; }, on(name, fn) { (handlers[name] ??= []).push(fn); }};
+  try {
+    const {runtime} = registerFoundryV14MultiplayerResolution({game});
+    const calls = [];
+    runtime.coordinator.releaseRequestsOf = async id => { calls.push(`release ${id}`); };
+    runtime.coordinator.yieldAuthority = async () => { calls.push("yield"); };
+    game.users.activeGM = {id: "another-gm"};
+    for ( const connected of [false, true] ) handlers.userConnected.forEach(fn => fn({id: "player-a"}, connected));
+    assert.deepEqual(calls, ["release player-a", "yield"]);
+  } finally {
+    if ( previousHooks === undefined ) delete globalThis.Hooks;
+    else globalThis.Hooks = previousHooks;
+  }
+});
+
 for ( const handoff of [false, true] ) {
   test(`approval owner cannot author events after its GM authority is ${handoff ? "replaced" : "unavailable"}`, async () => {
     const fixture = createMovementRuntimeFixture();

@@ -11,6 +11,9 @@
 - A player who changed something on an unidentified item's sheet, such as its quantity, no longer overwrites its real name and description. An item this happened to needs its name and description written again.
 - The guide's steps for your own books can be followed from start to finish: what to download and install, how to unpack the dnd5e compendiums, and where the files of a paper book go. A creature made in Foundry and exported can now be part of a paper book; before, building the book failed.
 - The guide has more on Legendary Actions and Legendary Resistance, Rituals without a spell slot, what Hide needs and what ends it, moving through other creatures' spaces, fuel for lamps and torches, and two settings it left out.
+- When the GM's page reloads while an Action waits on someone, the players are told: open prompts for it close, and a message says the Action is gone and must be used again. Before, nobody was told.
+- When another GM logs in and takes over, an Action that waits on someone is cancelled with a message that says so, and nothing is spent. Before, it failed with an error once the player answered.
+- With no GM connected, a player's Action that waits on a player who leaves no longer waits forever.
 - Ritual Adept works: outside combat, a Wizard can cast a Ritual spell that isn't prepared, without a slot. Those spells are on the action bar then, with only the Ritual button, and gone from it in combat. Use Refresh items on Wizards you already have.
 - The action bar names a Ritual: outside combat, the button that casts a Ritual spell without a slot says Ritual instead of a second "1", and so does the choice in the dialog.
 - A greyed-out Hide says why: it needs a Heavily Obscured place, or Three-Quarters or Total Cover from every foe. Ready, Stand Up and Steady Aim say why too. Use Refresh items on characters with Cunning Action or Steady Aim, and import monsters that Hide again.

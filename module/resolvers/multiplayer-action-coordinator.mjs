@@ -82,6 +82,9 @@ export function createMultiplayerActionCoordinator({
   const notifications = [];
   const errors = [];
   const initiatedAuthorities = createBoundedIdCache({limit: duplicateCacheLimit});
+  // Actions this client declared to another authority and has heard no end of, and that authority's requests open here.
+  const unfinishedIntents = new Set();
+  const openRequests = new Set();
   const seenMessages = createBoundedIdCache({limit: duplicateCacheLimit});
   const seenIntents = createBoundedIdCache({limit: duplicateCacheLimit});
 
@@ -183,23 +186,19 @@ export function createMultiplayerActionCoordinator({
         return failure(MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_NOT_FOUND, "Only the authority can cancel a running resolution.");
       }
       if ( record.committing ) return failure(MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_COMMITTING, "This resolution is being committed.");
-      const code = MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_CANCELLED_BY_GM;
-      const reason = "The GM cancelled this Action.";
-      const execution = activeResolutionExecution(record.state);
-      const pending = new Set((execution?.state?.pendingRequests ?? []).map(request => requestKey(request, execution.state)));
-      // The authority's own open prompts too: the error it sends itself closes them as a Player's client closes theirs.
-      const withdrawn = [...record.requestExpectations.entries()]
-        .filter(([key]) => pending.has(key))
-        .map(([, expectation]) => expectation);
-      // Cancelled before anything is awaited, so a step still running (a plan, a send, a prompt) cannot bring it back:
-      // each checks `cancelled` once its await returns.
-      if ( record.state ) record.state = cancelResolutionState(record.state, {code, reason});
-      record.cancelled = true;
-      record.cancelledState = record.state;
-      record.requestExpectations.clear();
-      for ( const expectation of withdrawn ) await sendError({resolutionId: expectation.resolutionId,
-        requestId: expectation.request?.id ?? null, recipientUserId: expectation.expectedUserId, code, reason});
-      return sendAuthorityError(record, {code, reason});
+      return cancelRecord(record, {code: MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_CANCELLED_BY_GM, reason: "The GM cancelled this Action."});
+    },
+    /**
+     * Another GM connected and is the active one now: only they may commit, so what this client still runs is cancelled
+     * and its users are told, rather than failing once it is answered. Nothing while this client is still the authority.
+     */
+    async yieldAuthority() {
+      const gmId = activeGMId();
+      if ( !gmId || (gmId === localUserId) ) return [];
+      const running = [...records.values()].filter(record => (record.authorityUserId === localUserId)
+        && !isTerminalState(record.state) && !record.cancelled && !record.committing);
+      return Promise.all(running.map(record => cancelRecord(record, {code: MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_TAKEN_OVER,
+        reason: "Another GM took over; use it again."})));
     },
     /**
      * A user who disconnected cannot answer: requests still waiting on them are routed again without them
@@ -228,13 +227,14 @@ export function createMultiplayerActionCoordinator({
     },
     /**
      * This client's WildPath socket is listening: the active GM is told, so it can send this user what it waits on
-     * (Foundry marks a user active on connect, before this client's handler exists, so a request sent then is lost).
+     * (Foundry marks a user active on connect, before this client's handler exists, so a request sent then is lost). The
+     * active GM itself tells everyone, as what its page ran before is gone.
      */
     async announceReady() {
       const gmId = activeGMId();
-      if ( !localUserId || !gmId || (gmId === localUserId) ) return {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, skipped: true};
+      if ( !localUserId || !gmId ) return {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, skipped: true};
       return sendEnvelope(createResolutionSocketEnvelope({messageType: MULTIPLAYER_MESSAGE_TYPES.CLIENT_READY,
-        senderUserId: localUserId, recipientUserId: gmId, resolutionId: `client-ready:${localUserId}:${Date.now()}`, payload: {}}));
+        senderUserId: localUserId, ...((gmId === localUserId) ? {recipientPolicy: "all"} : {recipientUserId: gmId}), resolutionId: `client-ready:${localUserId}:${Date.now()}`, payload: {}}));
     },
     register() {
       if ( !transport || typeof transport.register !== "function" ) return {
@@ -280,8 +280,13 @@ export function createMultiplayerActionCoordinator({
           }
         }
       });
+      // Before the send: the Action may end before the send is answered.
+      if ( authority.userId !== localUserId ) unfinishedIntents.add(resolutionId);
       const sent = await sendEnvelope(envelope);
-      if ( !sent.ok ) return sent;
+      if ( !sent.ok ) {
+        unfinishedIntents.delete(resolutionId);
+        return sent;
+      }
       initiatedAuthorities.add(resolutionId, authority.userId);
       return {
         ok: true,
@@ -488,6 +493,25 @@ export function createMultiplayerActionCoordinator({
     record.committing = false;
     return sendAuthorityError(record, {code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_RESOLUTION_FAILED,
       reason: String(error?.message ?? error).slice(0, 1024)});
+  }
+
+  /** Ends a running record, not committing, as cancelled: its open prompts are withdrawn and its user is told `code`. */
+  async function cancelRecord(record, {code, reason}) {
+    const execution = activeResolutionExecution(record.state);
+    const pending = new Set((execution?.state?.pendingRequests ?? []).map(request => requestKey(request, execution.state)));
+    // The authority's own open prompts too: the error it sends itself closes them as a Player's client closes theirs.
+    const withdrawn = [...record.requestExpectations.entries()]
+      .filter(([key]) => pending.has(key))
+      .map(([, expectation]) => expectation);
+    // Cancelled before anything is awaited, so a step still running (a plan, a send, a prompt) cannot bring it back:
+    // each checks `cancelled` once its await returns.
+    if ( record.state ) record.state = cancelResolutionState(record.state, {code, reason});
+    record.cancelled = true;
+    record.cancelledState = record.state;
+    record.requestExpectations.clear();
+    for ( const expectation of withdrawn ) await sendError({resolutionId: expectation.resolutionId,
+      requestId: expectation.request?.id ?? null, recipientUserId: expectation.expectedUserId, code, reason});
+    return sendAuthorityError(record, {code, reason});
   }
 
   /** A record the GM cancelled keeps its cancelled state, whatever a step awaited at the time returned. */
@@ -769,10 +793,11 @@ export function createMultiplayerActionCoordinator({
   /**
    * A user's client is listening again (a reload, a rejoin): what this authority still waits on from them is routed
    * afresh, so a request sent while their client loaded (and lost) reaches them now; the first answer still wins. The
-   * GM's prompts may then pass released requests back to them (`onClientReady`).
+   * GM's prompts may then pass released requests back to them (`onClientReady`). From the active GM: `authorityRestarted`.
    */
   async function receiveClientReady(envelope) {
     const userId = envelope.senderUserId;
+    if ( (userId === activeGMId()) && (userId !== localUserId) ) return authorityRestarted();
     if ( activeGMId() !== localUserId ) return {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, ignored: true};
     onClientReady?.(userId);
     const results = [];
@@ -792,6 +817,20 @@ export function createMultiplayerActionCoordinator({
     return {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, results};
   }
 
+  /**
+   * The active GM's page loaded (again): the records it ran are gone, so the requests open here wait for nobody and this
+   * client's own unfinished Actions never end. One notice, and none when there was neither (a first login).
+   */
+  function authorityRestarted() {
+    const requests = [...openRequests];
+    for ( const request of requests ) request.withdrawn = true;
+    if ( requests.length || unfinishedIntents.size ) notify?.({type: MULTIPLAYER_MESSAGE_TYPES.CLIENT_READY,
+      error: {code: MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_RESTARTED, reason: "The GM reloaded; use the Action again.",
+        requests: requests.map(({resolutionId, requestId}) => ({resolutionId, requestId}))}});
+    unfinishedIntents.clear();
+    return {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, withdrawn: requests.length};
+  }
+
   async function receivePendingRequest(envelope) {
     const request = envelope.payload?.request ?? null;
     if ( !request ) return sendError({
@@ -808,6 +847,8 @@ export function createMultiplayerActionCoordinator({
       reason: "Pending request was routed to a different chooser."
     };
 
+    const open = {resolutionId: envelope.resolutionId, requestId: request.id, withdrawn: false};
+    openRequests.add(open);
     let answered;
     // A prompt that throws (a UI error on this client) is reported to the authority, so the request does not wait forever.
     try {
@@ -823,12 +864,17 @@ export function createMultiplayerActionCoordinator({
           expectedChooserUserId
         },
         notify,
-        error: {resolutionId: envelope.resolutionId, requestId: envelope.requestId}
+        error: {resolutionId: envelope.resolutionId, requestId: envelope.requestId},
+        stop: () => open.withdrawn
       });
     } catch (error) {
       (logger ?? console).error("Wild Path | Prompt failed", error);
       answered = failure(MULTIPLAYER_AUTHORITY_CODES.PROMPT_FAILED, String(error?.message ?? error).slice(0, 1024));
+    } finally {
+      openRequests.delete(open);
     }
+    // Its authority no longer knows the Action: there is nobody to answer.
+    if ( open.withdrawn ) return {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, ignored: true};
     if ( !answered.ok ) return sendError({
       resolutionId: envelope.resolutionId,
       requestId: envelope.requestId,
@@ -1007,6 +1053,7 @@ export function createMultiplayerActionCoordinator({
       reason: "Resolution result did not come from the authoritative client for this resolution.",
       resolutionId: envelope.resolutionId
     };
+    unfinishedIntents.delete(envelope.resolutionId);
     const result = clonePlainData(envelope.payload?.result ?? envelope.payload, "resolutionResult");
     // The initiator receives its PARTICIPANT_PRIVATE projection first and the BROADCAST_SAFE one
     // afterwards; the local store keeps the richest projection it has been given.
@@ -1062,6 +1109,8 @@ export function createMultiplayerActionCoordinator({
       code: MULTIPLAYER_AUTHORITY_CODES.WRONG_AUTHORITY,
       reason: "Resolution error did not come from the authoritative client for this resolution."
     };
+    // One about a single request leaves the Action running.
+    if ( !envelope.requestId ) unfinishedIntents.delete(envelope.resolutionId);
     const error = clonePlainData(envelope.payload ?? {}, "resolutionError");
     const notification = {
       type: MULTIPLAYER_MESSAGE_TYPES.RESOLUTION_ERROR,

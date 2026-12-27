@@ -83,7 +83,8 @@ used only when the request policy allows it; otherwise the resolution is cancell
 `REQUEST_AUTHORITY_UNAVAILABLE`.
 
 The same rule applies when a chooser disconnects while a request is waiting on them. On Foundry's
-`userConnected` hook, the active GM calls `releaseRequestsOf(userId)`. Requests still pending on that
+`userConnected` hook, each client calls `releaseRequestsOf(userId)` for the resolutions it runs (the active GM's, or a
+Player's own with no GM online). Requests still pending on that
 user are routed again without them, to another controller or to the GM fallback, so the resolution does
 not hang. An answer that arrives for a resolution the authority no longer has (for example after a GM
 reload) is refused back to its sender with `RESOLUTION_NOT_FOUND`, instead of being dropped.
@@ -126,6 +127,18 @@ passing back is an option the GM may use, so nothing changes unless they do. No 
 - **Limits.** The batch-saves window (several saves rolled by the GM at once) has no pass-back button. A
   digitally rolled save has no prompt, so it is answered at once. A request released to another
   controller, not the GM, is not offered for pass back.
+
+**The GM's page reloads, or another GM takes over (2026-12-27).** Resolutions live only in the page that runs them.
+- **A return.** When the active GM's client is ready, `announceReady()` sends `CLIENT_READY` to everyone. A client that
+  gets it from the active GM withdraws the requests it was sent (`openRequests`; its own sheet rolls stay) and forgets its
+  unfinished Actions (`unfinishedIntents`: declared to another authority, no result or final error heard). If there was
+  either, it shows one notice (`AUTHORITY_RESTARTED`), so a first login says nothing. The withdrawn prompt sends no
+  answer. A GM's brief network drop does nothing, as their page and its resolutions live on.
+- **A takeover.** `game.users.activeGM` is the active GM with the highest role, so it can change when a GM logs in, and
+  only the active GM may commit. On `userConnected` a client that is no longer the authority calls `yieldAuthority()`:
+  what it runs is cancelled as **Cancel Action** does, with `RESOLUTION_TAKEN_OVER`, its own notice and chat line. The same
+  goes for a Player's Action with no GM online when one logs in. The first GM can't finish it instead: every follow-up
+  (dying, summons, teleports, areas) also asks for the active GM.
 
 **The GM answers for a Player (maintainer decision, 2026-10-14).** A Player who stays connected but never
 answers is not timed out. The GM answers in their place instead.
@@ -530,7 +543,7 @@ drag movement remains voluntary walk movement by default.
 - disconnected chooser GM fallback and no-fallback failure
 - passing a released request back to its returning Player, refusing the GM's stale answer and a repeat;
   `CLIENT_READY` sending again what a reloaded Player waits on; a passed-back request released again when
-  its Player leaves again (`test/foundry-action-runtime.test.mjs`); and the prompt's pass-back button
+  its Player leaves again; a GM's return and another GM's takeover (`test/foundry-action-runtime.test.mjs`); and the prompt's pass-back button
   (`test/choice-coordinator.test.mjs`)
 - no-active-GM local authority only with proven commit permission
 - multiple active GM candidates selecting exactly the designated active GM

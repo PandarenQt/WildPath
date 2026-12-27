@@ -26,6 +26,7 @@ export const MULTIPLAYER_MESSAGE_TYPES = Object.freeze({
   RESOLUTION_RESULT: "RESOLUTION_RESULT",
   RESOLUTION_ERROR: "RESOLUTION_ERROR",
   // A client's WildPath socket is listening (sent once at `ready`): Foundry marks a user active earlier, on connect.
+  // From the active GM it goes to everyone: what they waited on from its page before the reload is gone.
   CLIENT_READY: "CLIENT_READY"
 });
 
@@ -38,6 +39,10 @@ export const MULTIPLAYER_AUTHORITY_CODES = Object.freeze({
   REQUEST_ANSWERED_BY_GM: "REQUEST_ANSWERED_BY_GM",
   REQUEST_PASSED_BACK: "REQUEST_PASSED_BACK",
   RESOLUTION_CANCELLED_BY_GM: "RESOLUTION_CANCELLED_BY_GM",
+  // Another GM became the active one: this client may no longer commit what it was running.
+  RESOLUTION_TAKEN_OVER: "RESOLUTION_TAKEN_OVER",
+  // The active GM's page loaded again, so what it was running is gone.
+  AUTHORITY_RESTARTED: "AUTHORITY_RESTARTED",
   RESOLUTION_COMMITTING: "RESOLUTION_COMMITTING",
   NOTHING_TO_ANSWER: "NOTHING_TO_ANSWER",
   REQUEST_ROUTED: "REQUEST_ROUTED",

@@ -1579,7 +1579,7 @@ test("the GM answers a save a connected Player leaves waiting; the Player is tol
 
 /** A GM and a Player, the Player's client wired by `player`; the save of `saveDefinition` waits on the Player. */
 function strandedSaveFixture(t, {player=null, planResolution=undefined, afterCompleted=undefined, onWaiting=null, targeting={},
-  transport=endpoint => endpoint}={}) {
+  transport=endpoint => endpoint, activeGMUserId="gm-a"}={}) {
   const saveDefinition = {schemaVersion: 1, id: "action:routed-save", label: "Routed save",
     costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "single", required: true, count: 1, ...targeting},
     range: {type: "reach", distance: {value: 5, unit: "ft"}}, save: {ability: "fortitude", dc: {value: 100}},
@@ -1590,7 +1590,7 @@ function strandedSaveFixture(t, {player=null, planResolution=undefined, afterCom
     {id: "gm-a", active: true, isGM: true, isActiveGM: true},
     {id: "player-a", active: true, isGM: false}
   ]});
-  const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
+  const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId,
     transport: transport(hub.createEndpoint({userId: "gm-a"})), rollProviders: [createTestRollProvider({result: {natural: 5, total: 5}})],
     logger: {error() {}, warn() {}}, onWaiting, ...(planResolution ? {planResolution} : {}), ...(afterCompleted ? {afterCompleted} : {}),
     actionIntentResolver: ({intent, envelope}) => foundryActionIntentToStagedOptions({intent,
@@ -1748,6 +1748,87 @@ test("the GM cancels an Action a Player's client left waiting: nothing applies, 
 
   const again = await declare();
   assert.equal(gm.getRecord(again.resolutionId)?.state?.status, RESOLUTION_STATE_STATUS.AWAITING_ROLL, "the creature can act again");
+});
+
+/** The target's Player (player-a) with a roll prompt that stays open until told to close, and the attacker's (player-b). */
+function waitingTable(t, options={}) {
+  const told = {};
+  const open = new Map();
+  let activeGM = "gm-a";
+  const fixture = strandedSaveFixture(t, {...options, activeGMUserId: () => activeGM, player: hub => {
+    for ( const userId of ["player-a", "player-b"] ) {
+      hub.setActive(userId, true);
+      told[userId] = [];
+      told[`${userId}:client`] = createMultiplayerActionCoordinator({userId, users: () => hub.userDirectory(), activeGMUserId: () => activeGM,
+        transport: hub.createEndpoint({userId}), promptPorts: [{id: "roll", type: "test", label: "Roll", canHandle: () => true,
+          request: request => new Promise(resolve => { open.set(request.id, resolve); })}],
+        // The runtime's notify closes a withdrawn request's prompt, which then answers as cancelled.
+        notify: event => {
+          if ( !event.error ) return;
+          told[userId].push(event.error.code);
+          for ( const {requestId} of event.error.requests ?? [event.envelope] ) open.get(requestId)?.({ok: false, status: "cancelled",
+            code: "PROMPT_CANCELLED", requestId});
+        }});
+      told[`${userId}:client`].register();
+    }
+  }});
+  fixture.sourceActor.testUserPermission = user => (user?.isGM === true) || (user?.id === "player-b");
+  const attack = () => told["player-b:client"].declareActionIntent(buildFoundryActionUseIntent({actor: fixture.sourceActor,
+    action: fixture.action, game: {user: {targets: new Set([{document: fixture.targetToken}])}}}).intent);
+  return {...fixture, told, open, attack, becomes: userId => { activeGM = userId; }};
+}
+
+test("a GM's return closes the prompts their page left open and tells both Players once; a first login says nothing", async t => {
+  const {gm, hub, told, open, attack, targetActor} = waitingTable(t);
+  await gm.announceReady();
+  assert.deepEqual([told["player-a"], told["player-b"]], [[], []], "nothing waited");
+
+  void attack();
+  for ( let turn = 0; turn < 5; turn++ ) await settled();
+  assert.equal(open.size, 1, "the target's Player is asked for the save");
+  const gmNotices = [];
+  const page = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
+    transport: hub.createEndpoint({userId: "gm-a"}), notify: event => gmNotices.push(event)});
+  page.register();
+  for ( let times = 0; times < 2; times++ ) {
+    assert.equal((await page.announceReady()).ok, true);
+    for ( let turn = 0; turn < 3; turn++ ) await settled();
+    assert.deepEqual([told["player-a"], told["player-b"]], [["AUTHORITY_RESTARTED"], ["AUTHORITY_RESTARTED"]]);
+  }
+  assert.deepEqual(gmNotices, [], "the closed prompt is no error on the GM's new page");
+  assert.equal(targetActor.system.resources.health.value, 30);
+});
+
+test("a finished or refused Action is not told as gone when the GM reloads later", async t => {
+  const {gm, told, attack} = waitingTable(t);
+  void attack();
+  for ( let turn = 0; turn < 5; turn++ ) await settled();
+  void attack();
+  for ( let turn = 0; turn < 5; turn++ ) await settled();
+  assert.deepEqual(told["player-b"], ["ACTION_INTENT_REJECTED"], "still resolving the first");
+  const [record] = gm.records.values();
+  await gm.answerForUsers(record.resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+  await gm.announceReady();
+  assert.deepEqual([told["player-a"], told["player-b"]], [["REQUEST_ANSWERED_BY_GM"], ["ACTION_INTENT_REJECTED"]]);
+});
+
+test("another GM who takes over cancels what the first one's client runs, tells both Players and spends nothing", async t => {
+  const {gm, hub, told, attack, becomes, targetActor, sourceActor} = waitingTable(t);
+  const action = sourceActor.system.resources.action.value;
+  void attack();
+  for ( let turn = 0; turn < 5; turn++ ) await settled();
+  const [record] = gm.records.values();
+  hub.setActive("player-c", true);
+  assert.deepEqual(await gm.yieldAuthority(), [], "a Player's login changes nothing");
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.AWAITING_ROLL);
+
+  hub.users.set("gm-b", {id: "gm-b", active: true, isGM: true});
+  becomes("gm-b");
+  await gm.yieldAuthority();
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.CANCELLED);
+  assert.deepEqual([told["player-a"], told["player-b"]], [["RESOLUTION_TAKEN_OVER"], ["RESOLUTION_TAKEN_OVER"]]);
+  assert.deepEqual([targetActor.system.resources.health.value, sourceActor.system.resources.action.value], [30, action]);
 });
 
 test("a creature's second Action is refused until the first's follow-ups are written, then it acts again", async t => {
