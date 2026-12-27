@@ -689,6 +689,9 @@
   "Nature's Sanctuary [phbdrdNaturesSan]": [
     "area: what else its description says is by hand"
   ],
+  "Nature's Ward [phbdrdNaturesWar]": [
+    "text: its Resistance by the land chosen (by hand)"
+  ],
   "Night Hag [mmNightHag000000]": [
     "Soul Bag: \"Soul Bag\" is passive or triggered (narrative): not automated",
     "Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -894,9 +897,6 @@
     "activation: 10 minute is not an action-economy cost",
     "save: a failure marks its creature (narrative)",
     "\"Create Sensor\" is passive or triggered (narrative): not automated"
-  ],
-  "Sculpt Spells [phbwzdSculptSpel]": [
-    "silent: its text names a rule that is not converted (by hand)"
   ],
   "Secret Chest [phbsplLeomundsSe]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

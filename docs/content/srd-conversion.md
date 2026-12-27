@@ -1032,7 +1032,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Naturally Stealthy | origins24 | Naturally Stealthy (feature) | common action: Hide where its text allows it, beyond Hide's own place requirement, is by hand |
 | Nature's Sanctuary | classes24 | Nature's Sanctuary (Spectral Trees and Vines) (automated), Nature's Sanctuary (Move) (automated) | area: what else its description says is by hand |
 | Nature's Veil | classes24 | Nature's Veil (automated) | — |
-| Nature's Ward | classes24 | Nature's Ward (feature) | — |
+| Nature's Ward | classes24 | Nature's Ward (feature) | text: its Resistance by the land chosen (by hand) |
 | Navigator's Tools | equipment24 | Navigator's Tools (gear), Navigator's Tools (Plot a Course) (automated), Navigator's Tools (Determine Position by Stargazing) (automated) | — |
 | Necklace of Adaptation | equipment24 | Necklace of Adaptation (gear) | — |
 | Necklace of Fireballs | equipment24 | Necklace of Fireballs (gear), Necklace of Fireballs: Fireball (automated) | — |
@@ -1329,7 +1329,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Scout | actors24 | Scout (3 items) | — |
 | Scroll | equipment24 | Scroll (gear) | — |
 | Scrying | spells24 | Scrying (Secondhand and Picture) (automated), Scrying (Secondhand and Garment) (automated), Scrying (Secondhand and Body Part) (automated), Scrying (Firsthand and Picture) (automated), Scrying (Firsthand and Garment) (automated), Scrying (Firsthand and Body Part) (automated), Scrying (Extensive and Picture) (automated), Scrying (Extensive and Garment) (automated), Scrying (Extensive and Body Part) (automated) | activation: 10 minute is not an action-economy cost; save: a failure marks its creature (narrative); "Create Sensor" is passive or triggered (narrative): not automated |
-| Sculpt Spells | classes24 | Sculpt Spells (feature) | silent: its text names a rule that is not converted (by hand) |
+| Sculpt Spells | classes24 | Sculpt Spells (feature) | — |
 | Sea Hag | actors24 | Sea Hag (20 items) | Coven Magic: not automated (utility, narrative): using it spends its cost; its description says the rest; Coven Magic: activation: 1 minute is not an action-economy cost; Coven Magic: activation: 1 hour is not an action-economy cost; Coven Magic: concentration: its caster concentrates; what it sustains is by hand; Coven Magic: activation: 10 minute is not an action-economy cost; Coven Magic: save: a failure marks its creature (narrative); Coven Magic: "Create Sensor" is passive or triggered (narrative): not automated; Illusory Appearance: effect: "Disguised" marks its creature (narrative) |
 | Seahorse | actors24 | Seahorse (3 items) | — |
 | Sear Undead | classes24 | Sear Undead (automated) | — |

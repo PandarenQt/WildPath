@@ -817,6 +817,17 @@ test("Heightened Spell: its caster picks one target, which saves with Disadvanta
   const damage = Object.fromEntries(state.mutationPlans.filter(entry => entry.type === "durabilityDamage")
     .map(entry => [entry.target.tokenId, entry.plan.amount]));
   assert.deepEqual(damage, {"tok-ally": 0, "tok-foe": 8}, "the ally succeeds and takes nothing; the foe fails");
+  // Sculpt Spells: asked for creatures that are no enemy, as many as its expression says; with only foes, never asked.
+  const spared = {type: "add", terms: [{type: "constant", value: 1}, {type: "context", path: "castLevel"}]};
+  state = plan({spared});
+  assert.deepEqual([state.pendingRequests[0].payload.id, state.pendingRequests[0].payload.defaultValue, state.pendingRequests[0].payload.max,
+    state.pendingRequests[0].payload.options.map(option => option.value)], ["spared", ["tok-ally"], 1, ["tok-ally"]]);
+  assert.equal(answer(state, ["tok-ally"]).pendingRequests.length, 1, "only the foe rolls");
+  assert.equal(answer(state, []).pendingRequests.length, 2, "nobody spared: both roll");
+  state = answer(plan({spared, careful: 1}), ["tok-ally"]);
+  assert.equal(state.pendingRequests[0].payload.id, "careful", "Careful Spell is still asked after it");
+  targets[0].disposition = "enemy";
+  assert.equal(plan({spared}).pendingRequests.length, 2, "two enemies: nothing asked, both roll");
 });
 
 test("zeroHpFor (Death Ward): a ward on an effect drops its creature to 1 instead, naming the effect that then ends", async () => {

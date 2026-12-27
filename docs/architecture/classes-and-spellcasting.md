@@ -1336,6 +1336,11 @@ attuned when it needs it.
   uses" is an `anyAction` option, choice `pay-with` ("Pay with", None "Its usual cost"), with `{type: "replace-cost",
   from: "channel-divinity", to: <the amulet's own pool>}`: offered on an Action costing a Channel Divinity while the
   amulet's use is left. A magic item's cast option is a feature it grants with its pool, as its test offer is.
+- **Always on (`always: true`, 2026-12-27):** no choice and no cost: its `set-save` effects are written on every spell it
+  applies to. Sculpt Spells is `{always: true, when: {tagsAll: ["school:evocation"]}, effects: [{type: "set-save", key:
+  "spared", value: <1 + castLevel>}]}`: at the save its caster picks that many of the creatures caught that are neither
+  itself nor its enemies (allies ticked), and they succeed and take no damage; with none caught, nothing is asked.
+  shortcut: whether its caster sees them is not checked.
 - **Ritual (2024 Rules Glossary).** A spell whose dnd5e properties hold `ritual` is tagged `ritual`. Every creature has
   the slot option `RITUAL_CAST` (helpers/spellcasting.mts, the ruleset module): `{slot: true, when: {all: [{tagsAll:
   ["ritual"]}, {equals: {path: "inCombat", value: false}}]}}`. An unprepared spell can't be cast at all, so "prepared" is

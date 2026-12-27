@@ -23,8 +23,34 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "silent: its text names a rule that is not converted (by hand)"
+        "notes": []
+      },
+      "castOption": {
+        "name": "Sculpt Spells",
+        "always": true,
+        "when": {
+          "tagsAll": [
+            "school:evocation"
+          ]
+        },
+        "effects": [
+          {
+            "type": "set-save",
+            "key": "spared",
+            "value": {
+              "type": "add",
+              "terms": [
+                {
+                  "type": "constant",
+                  "value": 1
+                },
+                {
+                  "type": "context",
+                  "path": "castLevel"
+                }
+              ]
+            }
+          }
         ]
       }
     }

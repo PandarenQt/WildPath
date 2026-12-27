@@ -10,6 +10,29 @@
     "ruleElements": [
       {
         "schemaVersion": 1,
+        "id": "defy-death",
+        "type": "RollMode",
+        "data": {
+          "domains": [
+            "save.death"
+          ],
+          "mode": "advantage"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "defy-death-20",
+        "type": "RollOutcome",
+        "data": {
+          "domains": [
+            "save.death"
+          ],
+          "outcome": "critical-range",
+          "threshold": 18
+        }
+      },
+      {
+        "schemaVersion": 1,
         "id": "heroic-rally",
         "type": "Trigger",
         "data": {

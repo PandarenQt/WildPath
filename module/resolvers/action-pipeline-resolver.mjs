@@ -102,7 +102,7 @@ import {
 } from "./action-resolver.mjs";
 import {createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
 import {ACTOR_RESOURCE_TO_ECONOMY_ID} from "../helpers/action-economy.mjs";
-import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
+import {PACT_SLOT_POOL, pactMagic, spellBaseLevel} from "../helpers/spellcasting.mjs";
 import {createActorHealingMutationPlan, dropsToZero, keptUp} from "./durability-resolver.mjs";
 import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
@@ -2283,11 +2283,14 @@ function rollModeTargetKey(target) {
 /**
  * Heightened Spell (`save.heightened`): one target, its caster's pick when there are several, has Disadvantage on the
  * save, one more roll-mode source. Careful Spell (`save.careful`: how many): the creatures its caster picks (its allies
- * ticked) succeed automatically (`automatic-success`) and take no damage on a success (evasion). `{wait}` while asked.
+ * ticked) succeed automatically (`automatic-success`) and take no damage on a success (evasion). Sculpt Spells
+ * (`save.spared`: how many, a value expression over `castLevel`) is the same without a cost, so it asks only when a
+ * creature other than its caster and no enemy is among them, and offers only those. shortcut: whether its caster sees
+ * them is not checked; upgrade when a target's context says so. `{wait}` while asked.
  */
 function metamagicSaves(state, input, saveTargets) {
   const save = state.actionDefinition?.save ?? {};
-  if ( !input.save || !saveTargets.length || (!save.heightened && !save.careful) ) return {input};
+  if ( !input.save || !saveTargets.length || (!save.heightened && !save.careful && !save.spared) ) return {input};
   const keyOf = target => rollModeTargetKey(target);
   const options = saveTargets.map(target => ({value: keyOf(target), label: target?.name ?? target?.target?.name ?? keyOf(target)}));
   const ask = (id, payload) => {
@@ -2312,20 +2315,29 @@ function metamagicSaves(state, input, saveTargets) {
         rollModeSourcesByTarget: {...(next.save.rollModeSourcesByTarget ?? {}), [key]: sources}}};
     }
   }
-  if ( save.careful ) {
-    const most = Math.max(1, Number(save.careful) || 1);
+  if ( save.careful || save.spared ) {
     // Its allies ticked: those standing with its caster (its source's disposition, as its targets' contexts label them).
     const side = input.source?.disposition ?? state.source?.disposition ?? "friendly";
     const contexts = normalizeArray(state.results?.targetResolution?.targetContexts);
     const sideOf = target => target?.disposition ?? contexts.find(context => keyOf(context?.target ?? context) === keyOf(target))?.target?.disposition
       ?? contexts.find(context => keyOf(context?.target ?? context) === keyOf(target))?.disposition ?? null;
-    const allies = saveTargets.filter(target => sideOf(target) === side).slice(0, most).map(keyOf);
-    const chosen = ask("careful", {type: "select-many", label: "WILDPATH.METAMAGIC.careful", max: most, defaultValue: allies});
-    if ( chosen.wait ) return chosen;
-    const keys = normalizeArray(chosen.value).map(String).filter(key => options.some(option => option.value === key)).slice(0, most);
-    if ( keys.length ) next = {...next, save: {...next.save,
-      outcomesByTarget: {...(next.save.outcomesByTarget ?? {}), ...Object.fromEntries(keys.map(key => [key, "automatic-success"]))},
-      evasionByTarget: {...(next.save.evasionByTarget ?? {}), ...Object.fromEntries(keys.map(key => [key, "evasion"]))}}};
+    const against = {friendly: ["hostile", "enemy"], hostile: ["friendly", "ally"], enemy: ["friendly", "ally"]}[side] ?? [];
+    const own = target => Boolean(target?.actorId) && (target.actorId === (input.source?.actorId ?? state.source?.actorId));
+    const spareable = save.spared ? saveTargets.filter(target => !own(target) && !against.includes(sideOf(target))) : [];
+    const castLevel = state.configuration?.castingLevel ?? spellBaseLevel(state.actionDefinition) ?? 0;
+    for ( const [id, amount, among] of [["spared", evaluateValueExpression(save.spared, {castLevel}).value, spareable],
+      ["careful", save.careful, saveTargets]] ) {
+      if ( !save[id] || !among.length ) continue;
+      const most = Math.max(1, Number(amount) || 1);
+      const allies = among.filter(target => sideOf(target) === side).slice(0, most).map(keyOf);
+      const chosen = ask(id, {type: "select-many", label: `WILDPATH.METAMAGIC.${id}`, max: most, defaultValue: allies,
+        options: options.filter(option => among.some(target => keyOf(target) === option.value))});
+      if ( chosen.wait ) return chosen;
+      const keys = normalizeArray(chosen.value).map(String).filter(key => among.some(target => keyOf(target) === key)).slice(0, most);
+      if ( keys.length ) next = {...next, save: {...next.save,
+        outcomesByTarget: {...(next.save.outcomesByTarget ?? {}), ...Object.fromEntries(keys.map(key => [key, "automatic-success"]))},
+        evasionByTarget: {...(next.save.evasionByTarget ?? {}), ...Object.fromEntries(keys.map(key => [key, "evasion"]))}}};
+    }
   }
   return {input: next};
 }

@@ -40,6 +40,15 @@ test("Cast options: a Metamagic feature's castOption and its old metamagic id of
   assert.equal(read({...quickened, system: {active: false}}), undefined, "an inactive option is not known");
 });
 
+test("Cast options: Sculpt Spells is on every Evocation spell with a save, asking for no choice", () => {
+  const sculpt = pack("sculpt-spells");
+  const fireball = withCastOptions(spell("fireball"), caster([sculpt]));
+  assert.deepEqual(fireball.save.spared, {type: "add", terms: [{type: "constant", value: 1}, {type: "context", path: "castLevel"}]});
+  assert.equal(choice(fireball, "cast-option"), undefined);
+  assert.equal(withCastOptions(spell("hold-person"), caster([sculpt])).save.spared, undefined, "an Enchantment spell");
+  assert.equal(withCastOptions(spell("fire-bolt"), caster([sculpt])).save, undefined, "an attack is given no save");
+});
+
 test("Cast options: a homebrew quicken limited to one school and paid from its feature's own uses", () => {
   const embodiment = {id: "law", type: "feature", name: "Embodiment", system: {active: true}, flags: {wildpath: {castOption: {value: "law",
     name: "Embodiment", cost: {capability: "law-uses", amount: 1}, when: {tagsAll: ["school:enchantment"]},

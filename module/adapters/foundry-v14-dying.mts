@@ -104,6 +104,12 @@ export function deathSaveResult({natural, total, deathSaves=RESET}: {natural: nu
   return failures >= 3 ? {die: true} : {deathSaves: {...deathSaves, failures}};
 }
 
+/** The lowest d20 that counts as a 20 on `actor`'s death saves (`RollOutcome` critical-range on `save.death`). */
+function deathSaveCritical(actor: unknown) {
+  const outcomes = (actor as {getRollOutcomes?(domains: string[]): Array<{outcome?: string; threshold?: number}>}).getRollOutcomes?.(["save.death"]) ?? [];
+  return Math.min(20, ...outcomes.filter(entry => entry.outcome === "critical-range").map(entry => Number(entry.threshold)).filter(Number.isFinite));
+}
+
 /** One number of an Action's `deathSaves`: added to what the creature has, or set. */
 interface DeathSaveChange {add?: number; set?: number}
 
@@ -706,7 +712,9 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     const decided = Boolean(result?.succeededInstead || result?.automatic);
     if ( !roll && !decided ) return null;
     // Its d20 as it counts (Trance of Order: a floored natural 1 is no double failure).
-    const natural = roll ? Math.max(Number(roll.die ?? roll.natural), Number(roll.naturalMinimum) || 0) : null;
+    const rolled = roll ? Math.max(Number(roll.die ?? roll.natural), Number(roll.naturalMinimum) || 0) : null;
+    // One in its `critical-range` on death saves counts as a 20 (a Champion's Defy Death: 18).
+    const natural = ((rolled !== null) && (rolled >= deathSaveCritical(actor))) ? 20 : rolled;
     const total = roll ? Number(roll.total) : null;
     const success = decided ? result!.success === true : (natural === 20) || ((natural !== 1) && (total! >= DEATH_SAVE_DC));
     const consequence = deathSaveResult({...(decided ? {natural: 0, total: success ? DEATH_SAVE_DC : 0} : {natural: natural!, total: total!}),

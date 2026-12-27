@@ -13,6 +13,9 @@
  * effects applied only when that branch is picked (`effectsByResourceId`). Metamagic is the first user
  * (LEGACY_METAMAGIC). Seeking Spell is a test offer instead. A die its creature's effects hold for spells
  * (`addDie.spell`) is a choice too (heldDiceChoices).
+ * An `always: true` option is no choice either: its `set-save` effects are on every spell it applies to, for the save
+ * to ask about (Sculpt Spells' `spared`,
+ * action-pipeline-resolver.mjs).
  */
 
 import {combatTurnKey} from "./combat.mjs";
@@ -140,9 +143,13 @@ export function withCastOptions(raw: Data | null, actor: Data | null | undefined
   for ( const {option} of offered.filter(entry => entry.option.slot && entry.option.cost) ) {
     definition = withPaidSlot(definition, option, costAmount(option, facts)!, facts.castLevel ?? spellBaseLevel(raw), actor, pools);
   }
+  // As written: an amount by the level its slot is yet to choose is worked out at the save.
+  for ( const {option} of offered.filter(entry => entry.option.always) ) for ( const effect of option.effects ?? [] ) {
+    if ( (effect.type === "set-save") && definition.save ) definition = {...definition, save: {...definition.save, [effect.key]: effect.value}};
+  }
   const groups = new Map<string, {choice: Data; options: Option[]}>();
   const known = new Set<string>();
-  for ( const {option, id} of offered.filter(entry => !entry.option.slot) ) {
+  for ( const {option, id} of offered.filter(entry => !entry.option.slot && !entry.option.always) ) {
     // An option two Items give (the same value, else the same data) is offered once.
     const key = String(option.value ?? JSON.stringify(option));
     if ( known.has(key) ) continue;

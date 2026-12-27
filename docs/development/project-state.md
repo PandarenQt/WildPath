@@ -162,8 +162,10 @@
   the keys after a redraw, Escape on the bar closed windows, and the turn order reopened at its start.
 - Gap batches 7 and 8 (2026-12-27): the census counts silent gear and inflected wording (`SILENT_NOTE`), and SRD gear goes
   through the passive item-text readers, with new sentence shapes and rows for five items. Live: Displacement, Warmth,
-  Feather Falling, Brooch and Belt. Census: SRD's silent gaps now 14, honest ones. Next: batch 9 (Sculpt Spells, Survivor,
-  Boon of the Night Spirit).
+  Feather Falling, Brooch and Belt. Census: SRD's silent gaps now 14, honest ones.
+- Gap batch 9 (2026-12-27): Sculpt Spells (an `always` cast option, `save.spared`), a Champion's Defy Death (critical range
+  on `save.death`), Boon of the Night Spirit whole; a feat with Actions keeps its passive rules on its first Action. Next:
+  batch 10 (lasting areas that move or aid).
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.

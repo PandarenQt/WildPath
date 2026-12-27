@@ -1809,7 +1809,7 @@ an ability's or skill's check or an ability's save is one such rule per threshol
 - **Live (two browsers, 14.369):** QA Caster with Reliable Talent and Stealth proficiency rolled Stealth six times from
   its sheet (`1d20min10 + 3`, never below 13). With physical dice, Player1's Hide took a typed 2 as 10: 13, failing DC 15.
 
-**Critical range (2026-10-19).** `RollOutcome {domains: ["attack.weapon"], outcome: "critical-range", threshold: 19}`:
+**Critical range (2026-10-19; on `save.death` it is the lowest d20 counting as a 20: Defy Death's 18).** `RollOutcome {domains: ["attack.weapon"], outcome: "critical-range", threshold: 19}`:
 its creature's attacks in those domains score a Critical Hit on a d20 of the threshold or more. It and an attack's `minimum-natural` are read on `attack`,
 `attack.<weapon|spell>` and `attack.<melee|ranged>` (2026-12-24).
 - `widen: N` in place of `threshold` grows the range by N (2026-10-31, owner's ruling: Improved Critical widens it by 1,

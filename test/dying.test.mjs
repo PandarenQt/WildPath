@@ -659,6 +659,22 @@ test("a death save's floored natural 1 (Trance of Order: counted as 10) is a suc
   assert.deepEqual(plain.calls, SETTLED, "without the floor its natural 1 is still two failures");
 });
 
+test("Defy Death: a death save's 18 counts as a 20 for a creature with that critical range, not for another", async () => {
+  const saved = async outcomes => {
+    const roll = {die: 18, total: 18};
+    const saving = settling({type: "character", resolveAction: async () => ({ok: true}),
+      coordinator: {resolveAuthorityAction: async ({onComplete}) => {
+        onComplete({state: {status: "completed", results: {saveResolution: {results: [{roll}]}}}});
+        return {ok: true};
+      }}});
+    saving.dead.system.deathSaves = {successes: 0, failures: 2};
+    saving.dead.getRollOutcomes = domains => domains.includes("save.death") ? outcomes : [];
+    return saving.dying.onTurnStart({combatant: {actor: saving.dead}});
+  };
+  assert.deepEqual(await saved([{outcome: "critical-range", threshold: 18}]), deathSaveResult({natural: 20, total: 20, deathSaves: {successes: 0, failures: 2}}));
+  assert.deepEqual((await saved([]))?.deathSaves, {successes: 1, failures: 2});
+});
+
 test("a creature its Regeneration did not save settles after its turn start's last write to it, not before", async () => {
   const troll = settling();
   troll.dead.items = [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "turn.started", deferDeath: true}}]}}];

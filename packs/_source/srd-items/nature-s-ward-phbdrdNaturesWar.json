@@ -34,7 +34,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "text: its Resistance by the land chosen (by hand)"
+        ]
       }
     }
   }

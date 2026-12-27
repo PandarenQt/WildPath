@@ -2138,6 +2138,11 @@ export function concentrationFreeCast(text) {
 function castOptionOf(document, metamagic) {
   if ( LEGACY_METAMAGIC[metamagic] ) return structuredClone(LEGACY_METAMAGIC[metamagic]);
   const duration = concentrationFreeCast(plainText(document));
+  // "When you cast an Evocation spell ..., you can choose a number of them equal to 1 plus the spell's level" (Sculpt Spells).
+  const [, school, more] = /when you cast an? (\w+) spell that affects other creatures that you can see, you can choose a number of them equal to (\d+) (?:plus|\+) the spell[’']s level\. The chosen creatures automatically succeed/iu
+    .exec(plainText(document)) ?? [];
+  if ( school ) return {name: document.name, always: true, when: {tagsAll: [`school:${school.toLowerCase()}`]},
+    effects: [{type: "set-save", key: "spared", value: {type: "add", terms: [{type: "constant", value: Number(more)}, {type: "context", path: "castLevel"}]}}]};
   const spells = [...String(document.system?.description?.value ?? "")
     .matchAll(/@UUID\[Compendium\.[\w-]+\.[\w-]*spells[\w-]*\.Item\.[\w-]+\]\{([^}]+)\}/g)]
     .map(([, name]) => `spell:${slugify(name.replace(/['’]/g, ""))}`);
@@ -5858,6 +5863,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   // An Item with Actions carries its automatic triggers on its first (Tireless' Short Rest trigger).
   if ( initiativeRules.length && items.length && (items[0].type !== "feature") ) items[0].system.ruleElements.push(...initiativeRules);
+  // So does a feat with Actions its own passive rules (Boon of the Night Spirit's Shadowy Form), so it stays one Item.
+  if ( trait?.rules?.length && (document.type === "feat") && (items[0]?.type === "action") ) items[0].system.ruleElements.push(...trait.rules);
   // A light source dnd5e gives no Light activity (a Torch): lighting it, a Bonus Action with a Tinderbox.
   const unlit = LIGHT_SOURCES[knownIdentifier(document)];
   if ( unlit && !activities.some(lightActivity) ) {
@@ -5970,6 +5977,15 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       const own = item.flags.wildpath.conversion;
       if ( own?.notes?.length ) own.notes = [nothing];
     }
+  }
+  // "While within Dim Light or Darkness, you can give yourself the Invisible condition as a Bonus Action. The condition
+  // ends on you immediately after you take an action, a Bonus Action, or a Reaction" (Merge with Shadows).
+  const merges = /(While within Dim Light or Darkness, )?you can give yourself the (?:&(?:amp;)?Reference\[)?(\w+)\]? condition as a Bonus Action\. The condition ends on you immediately after you take an action, a Bonus Action, or a Reaction/iu
+    .exec(plainText(document));
+  if ( merges ) for ( const {system: {definition}} of items ) for ( const effect of definition?.effects ?? [] ) {
+    if ( effect.conditionId !== merges[2].toLowerCase() ) continue;
+    withEndings(effect, ["acts"]);
+    if ( merges[1] ) definition.requires = structuredClone(NOT_IN_BRIGHT_LIGHT);
   }
   // A spell's later use (Vampiric Touch again) is no casting: Counterspell doesn't answer it, nor does Silence stop it.
   for ( const {system: {definition}} of items ) if ( definition?.metadata?.followUp && definition.tags?.includes("spell") ) {
@@ -7674,6 +7690,11 @@ const TRAITS = Object.freeze({
   "living-shadow": () => ({rules: [{schemaVersion: 1, id: "living-shadow", type: "GrantResistance",
     predicate: structuredClone(NOT_IN_BRIGHT_LIGHT),
     data: {damageTypes: DAMAGE_TYPES.filter(type => !["force", "psychic", "radiant"].includes(type))}}], notes: []}),
+  // 2024 Boon of the Night Spirit's Shadowy Form. Its Merge with Shadows is its Action (endsOnActing).
+  "boon-of-the-night-spirit": () => ({rules: [{schemaVersion: 1, id: "shadowy-form", type: "GrantResistance",
+    predicate: structuredClone(NOT_IN_BRIGHT_LIGHT), data: {damageTypes: DAMAGE_TYPES.filter(type => !["psychic", "radiant"].includes(type))}}], notes: []}),
+  // 2024 Nature's Ward's Resistance follows the druid's land, which nothing stores (its Circle Spells are granted as chosen).
+  "natures-ward": () => ({rules: [], notes: ["text: its Resistance by the land chosen (by hand)"]}),
   // 2024 Trance: "magic can't put you to sleep" (Sleep: a creature that doesn't sleep succeeds on its saves). shortcut: its
   // 4-hour Long Rest is by hand (a party rest is 8 hours).
   trance: () => ({rules: [{schemaVersion: 1, id: "trance", type: "RollOutcome", predicate: {tagsAny: ["sleep"]},
@@ -7891,7 +7912,11 @@ const TRAITS = Object.freeze({
   survivor: (document, {activities}) => {
     const activity = activities.find(entry => entry.type === "heal");
     if ( !activity ) return null;
-    return {rules: [{schemaVersion: 1, id: "heroic-rally", type: "Trigger", data: {event: "turn.started",
+    // 2024 Defy Death: Advantage on death saves, an 18 or more a 20.
+    const defies = /Advantage on Death Saving Throws.*\b18[-–]20\b/isu.test(plainText(document));
+    return {rules: [...(defies ? [
+      {schemaVersion: 1, id: "defy-death", type: "RollMode", data: {domains: ["save.death"], mode: "advantage"}},
+      {schemaVersion: 1, id: "defy-death-20", type: "RollOutcome", data: {domains: ["save.death"], outcome: "critical-range", threshold: 18}}] : []), {schemaVersion: 1, id: "heroic-rally", type: "Trigger", data: {event: "turn.started",
       predicate: {all: [{bloodied: true}, {not: {equals: {path: "actor.system.resources.health.value", value: 0}}}]},
       action: {schemaVersion: 1, id: "action:srd-survivor-heroic-rally", label: "Heroic Rally", costs: {allOf: []}, range: {type: "self"},
         targeting: {type: "self"}, healing: [{id: "healing-1", healingType: "healing", expression: {type: "add",

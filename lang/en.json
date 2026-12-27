@@ -571,6 +571,7 @@
     "METAMAGIC": {
       "heightened": "Heightened Spell: which creature has Disadvantage on its save?",
       "careful": "Careful Spell: which creatures succeed on their saves?",
+      "spared": "Which creatures does this spell spare? They succeed on their saves.",
       "Choice": "Metamagic",
       "None": "None",
       "empowered": "Empowered Spell",

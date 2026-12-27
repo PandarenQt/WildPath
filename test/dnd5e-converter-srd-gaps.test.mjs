@@ -2210,3 +2210,13 @@ test("2024 worn items: Displacement off after damage and at Speed 0, Warmth's 2d
   assert.deepEqual([warmth.data.policy, warmth.data.match.tagsAll, warmth.data.action.rider.reduceDamage.dice], ["always", ["damage:cold"], {type: "dice", number: 2, faces: 8}]);
   assert.deepEqual(rulesOf("Test Band", "ring-of-feather-falling").map(({type, data}) => [type, data]), [["GrantImmunity", {from: ["fall"]}]]);
 });
+
+test("a feat with Actions keeps its passive rules on its Action; Merge with Shadows ends as its creature acts, out of bright light only", () => {
+  const boon = JSON.parse(readFileSync("packs/_source/srd-items/boon-of-the-night-spirit-phbBoonoftheNigh.json", "utf8"));
+  const {definition, ruleElements} = boon.system;
+  assert.deepEqual(definition.effects[0].metadata.endsWhen, ["acts"]);
+  assert.equal(evaluatePredicate(definition.requires, {inBrightLight: true}).ok, false);
+  assert.equal(evaluatePredicate(definition.requires, {}).ok, true);
+  assert.deepEqual(ruleElements.map(rule => rule.type), ["GrantResistance"]);
+  assert.equal(["psychic", "radiant"].some(type => ruleElements[0].data.damageTypes.includes(type)), false);
+});

@@ -28,12 +28,54 @@
         {
           "id": "effect-1",
           "type": "condition",
-          "conditionId": "invisible"
+          "conditionId": "invisible",
+          "metadata": {
+            "endsWhen": [
+              "acts"
+            ]
+          }
         }
       ],
-      "label": "Boon of the Night Spirit"
+      "label": "Boon of the Night Spirit",
+      "requires": {
+        "not": {
+          "equals": {
+            "path": "inBrightLight",
+            "value": true
+          }
+        }
+      }
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "shadowy-form",
+        "type": "GrantResistance",
+        "predicate": {
+          "not": {
+            "equals": {
+              "path": "inBrightLight",
+              "value": true
+            }
+          }
+        },
+        "data": {
+          "damageTypes": [
+            "acid",
+            "bludgeoning",
+            "cold",
+            "fire",
+            "force",
+            "lightning",
+            "necrotic",
+            "piercing",
+            "poison",
+            "slashing",
+            "thunder"
+          ]
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {
