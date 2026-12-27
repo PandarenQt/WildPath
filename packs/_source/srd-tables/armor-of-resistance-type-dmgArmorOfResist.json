@@ -18,7 +18,7 @@
       ],
       "weight": 1,
       "drawn": false,
-      "img": "icons/svg/d20-black.svg",
+      "img": "icons/svg/acid.svg",
       "name": "",
       "description": ""
     },
@@ -32,7 +32,7 @@
       ],
       "weight": 1,
       "drawn": false,
-      "img": "icons/svg/d20-black.svg",
+      "img": "icons/svg/skull.svg",
       "name": "",
       "description": ""
     },
@@ -46,7 +46,7 @@
       ],
       "weight": 1,
       "drawn": false,
-      "img": "icons/svg/d20-black.svg",
+      "img": "icons/svg/frozen.svg",
       "name": "",
       "description": ""
     },
@@ -60,7 +60,7 @@
       ],
       "weight": 1,
       "drawn": false,
-      "img": "icons/svg/d20-black.svg",
+      "img": "icons/svg/poison.svg",
       "name": "",
       "description": ""
     },
@@ -74,7 +74,7 @@
       ],
       "weight": 1,
       "drawn": false,
-      "img": "icons/svg/d20-black.svg",
+      "img": "icons/svg/fire.svg",
       "name": "",
       "description": ""
     },
@@ -88,7 +88,7 @@
       ],
       "weight": 1,
       "drawn": false,
-      "img": "icons/svg/d20-black.svg",
+      "img": "icons/svg/daze.svg",
       "name": "",
       "description": ""
     },
@@ -102,7 +102,7 @@
       ],
       "weight": 1,
       "drawn": false,
-      "img": "icons/svg/d20-black.svg",
+      "img": "icons/svg/explosion.svg",
       "name": "",
       "description": ""
     },
@@ -116,7 +116,7 @@
       ],
       "weight": 1,
       "drawn": false,
-      "img": "icons/svg/d20-black.svg",
+      "img": "icons/svg/sun.svg",
       "name": "",
       "description": ""
     },
@@ -130,7 +130,7 @@
       ],
       "weight": 1,
       "drawn": false,
-      "img": "icons/svg/d20-black.svg",
+      "img": "icons/svg/lightning.svg",
       "name": "",
       "description": ""
     },
@@ -144,7 +144,7 @@
       ],
       "weight": 1,
       "drawn": false,
-      "img": "icons/svg/d20-black.svg",
+      "img": "icons/svg/sound.svg",
       "name": "",
       "description": ""
     }

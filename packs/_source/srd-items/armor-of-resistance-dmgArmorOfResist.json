@@ -107,7 +107,7 @@
         "effects": [
           {
             "name": "Armor of Acid Resistance",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -123,7 +123,7 @@
           },
           {
             "name": "Armor of Cold Resistance",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -139,7 +139,7 @@
           },
           {
             "name": "Armor of Fire Resistance",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -155,7 +155,7 @@
           },
           {
             "name": "Armor of Force Resistance",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -171,7 +171,7 @@
           },
           {
             "name": "Armor of Lightning Resistance",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -187,7 +187,7 @@
           },
           {
             "name": "Armor of Necrotic Resistance",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -203,7 +203,7 @@
           },
           {
             "name": "Armor of Poison Resistance",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -219,7 +219,7 @@
           },
           {
             "name": "Armor of Psychic Resistance",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -235,7 +235,7 @@
           },
           {
             "name": "Armor of Radiant Resistance",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -251,7 +251,7 @@
           },
           {
             "name": "Armor of Thunder Resistance",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,

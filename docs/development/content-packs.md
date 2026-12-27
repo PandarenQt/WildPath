@@ -108,6 +108,9 @@ itself is `dnd5e-to-wildpath.mjs`.
   fixture is the near-miss wording the read must not take, so a regex grown too wide fails there. Older reads are
   tested through `convertItem` and keep their tests; Multiattack's count, the Failure by 5 or More section and the
   healing block use the helper.
+- **Icons (2026-12-27).** `readPack` (`scripts/content/packs.mjs`) reads every dnd5e pack and book, and replaces each
+  `systems/dnd5e/icons/` path by one of Foundry's own (`CORE_ICONS`, by file or folder name; a die for any other), in
+  texts too. `test/content-packs.test.mjs` refuses a pack Document that names a file of the dnd5e system.
 - **The mapping.**
   - Abilities map one to one: str, dex, con, int, wis, cha become might, agility, fortitude, intellect, wits,
     presence.

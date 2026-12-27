@@ -135,7 +135,7 @@
         "effects": [
           {
             "name": "Ammunition of Slaying Aberrations",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -206,7 +206,7 @@
           },
           {
             "name": "Ammunition of Slaying Beasts",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -277,7 +277,7 @@
           },
           {
             "name": "Ammunition of Slaying Celestials",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -348,7 +348,7 @@
           },
           {
             "name": "Ammunition of Slaying Constructs",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -419,7 +419,7 @@
           },
           {
             "name": "Ammunition of Slaying Dragons",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -490,7 +490,7 @@
           },
           {
             "name": "Ammunition of Slaying Elementals",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -561,7 +561,7 @@
           },
           {
             "name": "Ammunition of Slaying Humanoids",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -632,7 +632,7 @@
           },
           {
             "name": "Ammunition of Slaying Fey",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -703,7 +703,7 @@
           },
           {
             "name": "Ammunition of Slaying Fiends",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -774,7 +774,7 @@
           },
           {
             "name": "Ammunition of Slaying Giants",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -845,7 +845,7 @@
           },
           {
             "name": "Ammunition of Slaying Monstrosities",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -916,7 +916,7 @@
           },
           {
             "name": "Ammunition of Slaying Oozes",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -987,7 +987,7 @@
           },
           {
             "name": "Ammunition of Slaying Plants",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -1058,7 +1058,7 @@
           },
           {
             "name": "Ammunition of Slaying Undead",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,

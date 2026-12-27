@@ -39,7 +39,7 @@
           "id": "effect-1",
           "type": "effect",
           "name": "Foresight",
-          "img": "systems/dnd5e/icons/svg/trait-damage-resistances.svg",
+          "img": "icons/svg/shield.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,

@@ -356,7 +356,7 @@
               "id": "effect-1",
               "type": "effect",
               "name": "Slowed: 10 ft.",
-              "img": "systems/dnd5e/icons/svg/statuses/heavily-encumbered.svg",
+              "img": "icons/svg/downgrade.svg",
               "ruleElements": [
                 {
                   "schemaVersion": 1,

@@ -62,7 +62,7 @@
           "id": "effect-1",
           "type": "effect",
           "name": "Cursed Wisdom",
-          "img": "systems/dnd5e/icons/svg/abilities/wisdom.svg",
+          "img": "icons/svg/eye.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -104,7 +104,7 @@
           "id": "effect-2",
           "type": "effect",
           "name": "Cursed Strength",
-          "img": "systems/dnd5e/icons/svg/abilities/strength.svg",
+          "img": "icons/svg/combat.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -146,7 +146,7 @@
           "id": "effect-3",
           "type": "effect",
           "name": "Cursed Intelligence",
-          "img": "systems/dnd5e/icons/svg/abilities/intelligence.svg",
+          "img": "icons/svg/book.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -188,7 +188,7 @@
           "id": "effect-4",
           "type": "effect",
           "name": "Cursed Dexterity",
-          "img": "systems/dnd5e/icons/svg/abilities/dexterity.svg",
+          "img": "icons/svg/wingfoot.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -230,7 +230,7 @@
           "id": "effect-5",
           "type": "effect",
           "name": "Cursed Constitution",
-          "img": "systems/dnd5e/icons/svg/abilities/constitution.svg",
+          "img": "icons/svg/heal.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -272,7 +272,7 @@
           "id": "effect-6",
           "type": "effect",
           "name": "Cursed Charisma",
-          "img": "systems/dnd5e/icons/svg/abilities/charisma.svg",
+          "img": "icons/svg/sound.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,

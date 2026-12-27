@@ -278,7 +278,7 @@
           "type": "effect",
           "name": "Spell Taxed",
           "restsLeft": 1,
-          "img": "systems/dnd5e/icons/svg/break-concentration.svg",
+          "img": "icons/svg/cancel.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,

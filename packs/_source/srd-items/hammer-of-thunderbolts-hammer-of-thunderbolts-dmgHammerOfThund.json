@@ -44,7 +44,7 @@
         "effects": [
           {
             "name": "Hammer of Thunderbolts",
-            "img": "systems/dnd5e/icons/spell-tiers/spell5.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,

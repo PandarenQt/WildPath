@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Effects from the SRD compendiums no longer show a broken picture in a world without the dnd5e system: Armor of Resistance, Guidance, Hex, Enhance Ability and about 45 more. Use Refresh items on characters that have them.
 - When a fight ends, or a creature leaves it, what would have run out within a round ends: Dodge, Disengage, Shield. Before, it stayed until the GM moved world time on. An effect with more rounds left keeps them and runs out by world time, 6 seconds a round. A creature still in a fight keeps the effect, counted by its own turns there.
 - Outside a fight, an effect of several rounds lasts as long as it says when world time moves on. Before, the first second ended it.
 - The save to stop an Irresistible Dance, a Dragon's Breath and a Sanctuary use the save DC of the cast: a Spell Scroll's own, or the caster's with a bonus such as a Robe of the Archmagi's. That bonus no longer raises a Spell Scroll's save DC. Make a scroll again to get this for the Dance and the Breath.
