@@ -67,6 +67,9 @@ test("a defeated foe whose Token is deleted still gives its XP, once; a living, 
   };
   assert.equal(combatAward(await run([token("a"), token("b")])).xp, 3600, "two deleted together, each once");
   assert.equal(combatAward(await run([token("a", {dead: false})], {defeated: true})).xp, 1800, "marked defeated in the tracker");
+  const taken = token("a", {dead: false});
+  taken.actor.effects = [{id: "e", flags: {wildpath: {conditionEffect: {originRef: "item:action:knocked-out"}}}}];
+  assert.equal(combatAward(await run([taken])).xp, 1800, "knocked out");
   for ( const [name, tokens, options] of [["living", [token("a", {dead: false})]], ["friendly", [token("a", {disposition: 1})]],
     ["summoned", [token("a", {companion: {kind: "summon"}})]], ["moved to another Scene", [token("a")], {options: {replacements: {a: "Scene.b.Token.a"}}}],
     ["on another client", [token("a")], {gm: "other"}]] ) assert.equal(combatAward(await run(tokens, options)).xp, 0, name);
