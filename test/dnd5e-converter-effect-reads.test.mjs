@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {compelRules, convertItem, corpseEscape, damageTakenRider, droppedStable, elapsedSave, heldDeathHeal, sentToDemiplane, sharedBonusAura, summonDamageTypes, summonMarkDamage, withLongUses} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {castOnHit, compelRules, convertItem, corpseEscape, damageTakenRider, droppedStable, elapsedSave, heldDeathHeal, sentToDemiplane, sharedBonusAura, summonDamageTypes, summonMarkDamage, withLongUses} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -79,6 +79,21 @@ test("R1: a spell cast immediately after hitting a creature targets it (Ensnarin
   [], {activation: {type: "bonus", condition}}).items[0].system.definition;
   assert.deepEqual(strike("Immediately after hitting a creature with a weapon").targeting, {type: "single", required: true, count: 1});
   assert.deepEqual(strike("when you take the Attack action").targeting, {type: "self"});
+});
+
+test("a spell cast immediately after hitting is offered on that hit: a Melee weapon or an Unarmed Strike, or any weapon (castOnHit)", () => {
+  const hit = match => ({event: "attack.hit", match: {phase: "interrupt", sourceTokenId: "{self}", ...match}});
+  assertReads(castOnHit, {
+    reads: [
+      {text: "immediately after hitting a target with a Melee weapon or an Unarmed Strike", expected: hit({tagsAll: ["melee"], notTagsAny: ["spell"]})},
+      {text: "Immediately after hitting a creature with a weapon", expected: hit({tagsAll: ["weapon"], notTagsAny: ["unarmed"]})}],
+    misses: [{name: "no hit", text: "when you take the Attack action"}, {name: "a narrower hit", text: "immediately after hitting a creature with a weapon you threw"},
+      {name: "the hit's time only", text: "immediately after hitting a creature"}]});
+  const strike = spell("Ensnaring Strike", "<p>As you hit the target, grasping vines appear on it.</p>", {
+    s: activity("actsave000000000", "save", {save: {ability: "str", dc: {calculation: "spellcasting", formula: ""}}, damage: d6(["piercing"])})},
+  [], {activation: {type: "bonus", condition: "Immediately after hitting a creature with a weapon"}}).items[0].system;
+  assert.deepEqual(strike.ruleElements.find(rule => rule.type === "Trigger").data, {kind: "reaction", ...hit({tagsAll: ["weapon"], notTagsAny: ["unarmed"]})});
+  assert.ok(!strike.definition.tags.includes("smite"), "only Divine Smite takes Paladin's Smite's free cast");
 });
 
 const HORNED = "<p><em>Dexterity Saving Throw:</em> DC 17, one creature the devil can see within 10 feet.</p><p><em>Failure:</em> 10 (1d8 + 5)"

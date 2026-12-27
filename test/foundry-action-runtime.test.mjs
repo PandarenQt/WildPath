@@ -2022,6 +2022,38 @@ for ( const critical of [false, true] ) test(`a creature's own Trigger answers i
   assert.equal(targetActor.system.resources.health.value, 15, "the attack's 6 and the smite's 9 both land");
 });
 
+/** The 2nd-level cast of a pack spell its creature is offered on its own hit. */
+for ( const [file, {critical=false, saves=null, dice=[], damage=0, effects}] of [
+  ["searing-smite-damage-j9x93v1oh2zwj000", {dice: ["2d6"], damage: 9, effects: ["Seared"]}],
+  ["searing-smite-damage-j9x93v1oh2zwj000", {critical: true, dice: ["4d6"], damage: 9, effects: ["Seared"]}],
+  ["shining-smite-phbsplShiningSmi", {dice: ["2d6"], damage: 9, effects: ["Shining"]}],
+  ["ensnaring-strike-save-phbsplEnsnaringS", {saves: false, effects: ["WILDPATH.CONDITIONS.Restrained", "Ensnaring Strike (start of turn)"]}],
+  ["ensnaring-strike-save-phbsplEnsnaringS", {saves: true, effects: []}]] )
+  test(`${file} is cast on its creature's own hit${critical ? ", a critical hit doubling only the hit's dice" : (saves == null) ? "" : `, its save ${saves ? "made" : "failed"}`}`, async t => {
+    const spell = {id: "spell", type: "action", ...JSON.parse(readFileSync(`packs/_source/srd-items/${file}.json`, "utf8"))};
+    const {sourceActor, targetActor, player, gm, offers, intent, playerRollRequests} = counterattackFixture(t, {reactor: "source", items: [spell],
+      natural: critical ? 20 : null, choose: {resourceId: "spell-slot.2"}, gmQueue: [{natural: saves ? 20 : 1, total: saves ? 25 : 2}]});
+    Object.assign(sourceActor.system, {spellcasting: {ability: "wits"}, abilities: {wits: {value: 16}}, proficiencyBonus: 2});
+    sourceActor.system.pools = [{id: "spell-slot.2", value: 1, max: 1}];
+    const declared = await player.declareActionIntent(intent);
+    const record = gm.getRecord(declared.resolutionId);
+    assert.equal(record?.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify([record?.state.errors, gm.errors]).slice(0, 2000));
+    assert.equal(offers.length, 1);
+    assert.deepEqual([sourceActor.system.pools[0].value, sourceActor.system.resources.bonus.value, sourceActor.system.resources.reaction.value], [0, 0, 1],
+      "its slot and the Bonus Action, no Reaction");
+    assert.deepEqual(playerRollRequests.slice(1).map(request => rollFormulaForRequest(request).formula), dice);
+    assert.equal(targetActor.system.resources.health.value, 24 - damage);
+    const held = [...targetActor.effects ?? []];
+    assert.deepEqual(held.map(effect => effect.name), effects);
+    // Its later turn damage is 2d6 at this slot, on a critical hit too, against the caster's own DC.
+    if ( file.startsWith("searing") ) {
+      const [{ruleElements: [burn]}, {metadata: {repeatSave}}] = [held[0].system, held[0].flags.wildpath.conditionEffect];
+      const {key, rows} = burn.data.action.damage[0].expression;
+      assert.deepEqual([rows[key.value], repeatSave.dc], [{type: "dice", number: 2, faces: 6}, 13]);
+    }
+    if ( file.startsWith("shining") || (saves === false) ) assert.equal(held[0].flags.wildpath.conditionEffect.concentration?.sourceRef, "token:source-token");
+  });
+
 test("a reaction's rider on the attack it answers (Cunning Strike): a Sneak Attack die forgone, and 1d10 more on its damage roll", async t => {
   const {targetActor, player, gm, offers, intent, playerRollRequests} = counterattackFixture(t, {reactor: "source",
     rider: {forgoDice: {ruleId: "sneak-attack", dice: 1}, damage: [{id: "brutal", expression: {type: "dice", number: 1, faces: 10}}]},

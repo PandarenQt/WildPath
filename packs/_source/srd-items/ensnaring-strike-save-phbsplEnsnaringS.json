@@ -265,7 +265,27 @@
       },
       "label": "Ensnaring Strike (save)"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "reaction",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "attack.hit",
+          "match": {
+            "phase": "interrupt",
+            "sourceTokenId": "{self}",
+            "tagsAll": [
+              "weapon"
+            ],
+            "notTagsAny": [
+              "unarmed"
+            ]
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

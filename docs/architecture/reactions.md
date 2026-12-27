@@ -372,6 +372,12 @@ Live (two browsers, 2026-10-19):
   (`recordSlotSpell` keeps the turn in `flags.wildpath.slotSpellTurn`; outside combat there is no turn, so nothing
   blocks it). Its creature's other `smite` reactions (the 2024 spell) are offered beside it, as options (2026-10-20,
   the maintainer's choice).
+- **Searing, Shining and Ensnaring Strike (2026-12-27):** the converter reads a spell's activation condition "immediately
+  after hitting a creature with a Melee weapon or an Unarmed Strike" or "with a weapon" (`castOnHit`) into the same own-hit
+  Trigger, the second for a ranged weapon's hit too and not an Unarmed Strike's. The slot, the Bonus Action, the save,
+  the effects and their Concentration are the spell's own; a critical hit doubles its damage on the hit, not its later turn
+  damage. They carry no `smite` tag, so Paladin's Smite's free cast is not theirs, and casting one with a slot takes the
+  2014 smite away for that turn. A magic item that casts one is offered the same way (Necklace of Prayer Beads).
 
 Live (two browsers, 2026-10-19, in combat): QA Caster with Paladin's Smite hit the Bandit Captain and was offered only
 Paladin's Smite; Player1 spent its free cast for 2d8 = 13, no slot and no Bonus Action. It then cast Cure Wounds with a

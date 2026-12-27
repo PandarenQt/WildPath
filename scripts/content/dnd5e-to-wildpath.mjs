@@ -1256,6 +1256,17 @@ const SMITE_TRIGGER = Object.freeze({event: "attack.hit",
 const UNHOLY = Object.freeze({oneOf: {path: "targetType", values: ["undead", "fiend"]}});
 
 /**
+ * The own-hit Trigger of a spell cast "immediately after hitting a creature with a Melee weapon or an Unarmed Strike"
+ * (Searing Smite, Shining Smite) or "with a weapon" (Ensnaring Strike: a bow's hit too, an Unarmed Strike's not), read
+ * from its activation condition; null for any other.
+ */
+export function castOnHit(condition) {
+  const hit = /\bimmediately after hitting (?:a|the) (?:target|creature) with (?:(a melee weapon or an unarmed strike)|a weapon)\s*\.?\s*$/iu.exec(condition ?? "");
+  if ( !hit ) return null;
+  return hit[1] ? SMITE_TRIGGER : {event: SMITE_TRIGGER.event, match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["weapon"], notTagsAny: ["unarmed"]}};
+}
+
+/**
  * Enchantments of one of its creature's own weapons (dnd5e enchant activities): when used it picks the weapon (a
  * `weapons` choice), and an effect on the creature gives that weapon's attacks (`weapon:{{weapon}}`) these rules, for
  * its duration.
@@ -5719,7 +5730,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const seeing = (reaction?.acFromText && /\bmust see the attacker\b/i.test(plainText(document)))
       ? {...reaction, triggerPredicate: {all: [reaction.triggerPredicate, {equals: {path: "toSource.{self}.sees", value: true}}].filter(Boolean)}}
       : null;
-    const trigger = seeing ?? attacked ?? reaction ?? smiting ?? (onHit ? {...SMITE_TRIGGER, match: {...(onHit.spell ? anyHit : SMITE_TRIGGER.match),
+    const casting = spell ? castOnHit(pick(activity, system, "activation").condition) : null;
+    const trigger = seeing ?? attacked ?? reaction ?? smiting ?? casting ?? (onHit ? {...SMITE_TRIGGER, match: {...(onHit.spell ? anyHit : SMITE_TRIGGER.match),
       ...(onHit.tagsAll ? {tagsAll: onHit.tagsAll} : {})}, once: onHit.once, onceKey: onHit.onceKey, uses: onHit.uses,
       triggerPredicate: onHit.triggerPredicate, whileStatus: onHit.whileStatus, ownTurn: onHit.ownTurn} : null);
     if ( trigger ) reacting.system.ruleElements.push({schemaVersion: 1, id: "reaction", type: "Trigger",
