@@ -1,6 +1,6 @@
 import { mutationTargetIdentity } from "../helpers/mutation-target.mjs";
 import { resolveTargetLookupValue, sameTargetRefs, targetLookupRefs } from "../helpers/target-actor-refs.mjs";
-import { creaturesWithEffects, runAuthorityAction, worldCreatures } from "./foundry-v14-automation-dispatcher.mjs";
+import { creaturesWithEffects, runAuthorityAction, tokenSource, worldCreatures } from "./foundry-v14-automation-dispatcher.mjs";
 import { zeroHpFor, beginPhase, killsAtZeroFor } from "./foundry-v14-zero-hp.mjs";
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
 import { commitActorResourceMutationPlan } from "../resolvers/resource-resolver.mjs";
@@ -87,6 +87,7 @@ export function changedDeathSaves(spec, deathSaves) {
 }
 /** A stopping rule read as its creature's turn ends, whose stopping damage counts until then. */
 const atTurnEnd = (rule) => rule.data?.event === "turn.ended";
+const hitPoints = (actor) => Number(actor.system.resources?.health?.value) || 0;
 const ofDeadSource = effectsFrom;
 const endsWithSource = (effect) => endsOn(effect, "sourceDies") !== null;
 /**
@@ -130,7 +131,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
     // Three failures count at 0 Hit Points only: one brought back (its Dead gone, healed) is alive before onDeadEnded resets them.
     const isDead = (actor) => hasCondition(actor, "dead")
-        || ((deathSavesOf(actor).failures >= 3) && ((Number(actor.system.resources?.health?.value) || 0) === 0));
+        || ((deathSavesOf(actor).failures >= 3) && (hitPoints(actor) === 0));
     const worldTime = () => Number(game.time?.worldTime) || 0;
     const legacyRules = () => game.settings?.get("wildpath", "rulesVersion") === "2014";
     /** A creature just became stable: it starts waiting 1d4 hours to regain 1 health. */
@@ -156,7 +157,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     /** Dead: 0 health, three failed death saves, and Defeated (the Token's dead overlay and every Combatant). */
     async function die(actor) {
         // A death no damage brought (one that did was told by afterPlans).
-        const standing = (Number(actor.system.resources?.health?.value) || 0) > 0;
+        const standing = hitPoints(actor) > 0;
         await actor.update({ "system.resources.health.value": 0, "system.deathSaves": { successes: 0, failures: 3 } });
         await clearStable(actor);
         const defeated = globalThis.CONFIG?.specialStatusEffects?.DEFEATED ?? "dead";
@@ -303,7 +304,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (knockOutEffects(actor).length)
             return;
         const token = creatureToken(actor, game);
-        const where = token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {};
+        const where = tokenSource(token);
         const label = game.i18n?.localize("WILDPATH.DYING.KnockedOut") ?? "Knocked out";
         await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
             resolutionId: `knock-out:${actor.uuid}:${++sequence}`, label, actorRef: actor.uuid, source: where, target: { actorRef: actor.uuid, ...where },
@@ -417,7 +418,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             }
             died = await apply(actor, consequenceOf(actor, { ...change, type }, critical, kills, stable, knockOut)) || died;
         }
-        if (fell && !dropped.has(actor.uuid) && ((Number(actor.system.resources?.health?.value) || 0) === 0))
+        if (fell && !dropped.has(actor.uuid) && (hitPoints(actor) === 0))
             tellSummoner(actor);
         return died;
     }
@@ -447,7 +448,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             if (own?.unconscious)
                 return (knockOut && !legacyRules()) ? { knockedOut: true } : { unconscious: true, deathSaves: { ...STABLE }, atZero: true };
             // More of the attack that knocked it out (a smite went first): it already lies there, stable or kept at 1.
-            const out = (actor.flags?.wildpath?.stableSince?.atZero === true) || ((Number(actor.system.resources?.health?.value) || 0) > 0);
+            const out = (actor.flags?.wildpath?.stableSince?.atZero === true) || (hitPoints(actor) > 0);
             if (knockOut && out && own?.deathSaves)
                 return null;
         }
@@ -527,7 +528,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (!kept) {
             const dc = rule.dc ?? ((Number(rule.dcPlusDamage) || 0) + (Number(change.amount) || 0));
             const token = creatureToken(actor, game);
-            const where = token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {};
+            const where = tokenSource(token);
             const state = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
                 resolutionId, label: String(rule.name ?? ""), actorRef: actor.uuid, source: where,
                 target: { actorRef: actor.uuid, ...where }, definition: { schemaVersion: 1, id: "action:zero-hp-save", label: String(rule.name ?? ""),
@@ -626,7 +627,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             if (!((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0))
                 continue;
             const actor = await targetActor(options, target, entry);
-            if (!actor?.uuid || dropped.has(actor.uuid) || ((Number(actor.system.resources?.health?.value) || 0) > 0))
+            if (!actor?.uuid || dropped.has(actor.uuid) || (hitPoints(actor) > 0))
                 continue;
             const details = actor.system.details;
             if ((actor.type === "vehicle") || (details?.type === "object"))
@@ -673,7 +674,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         for (const target of rolledTargets(state, definition, definition.deathSaves.on)) {
             const ref = mutationTargetIdentity(target);
             const actor = await targetActor(options, ref, target);
-            if (!actor || reached.has(actor.uuid) || !savesForDeath(actor) || ((Number(actor.system.resources?.health?.value) || 0) > 0))
+            if (!actor || reached.has(actor.uuid) || !savesForDeath(actor) || (hitPoints(actor) > 0))
                 continue;
             reached.add(actor.uuid);
             if (await apply(actor, changedDeathSaves(definition.deathSaves, deathSavesOf(actor))))
@@ -719,7 +720,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (regenerations.length) {
             // "It dies only if it starts its turn with 0 Hit Points and doesn't regenerate": its Regeneration has run by now.
             if (regenerations.some(rule => rule.data?.deferDeath) && !savesForDeath(actor) && !isDead(actor) && !lies
-                && ((Number(actor.system.resources?.health?.value) || 0) === 0))
+                && (hitPoints(actor) === 0))
                 await die(actor);
             // The damage that stopped it counted for this turn start only; one read at its turn end clears there (onTurnEnd).
             if (actor.flags?.wildpath?.damageTaken && regenerations.some(rule => !atTurnEnd(rule)))
@@ -728,21 +729,21 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         // One lying Unconscious at 0 that no longer makes death saves (a swayed swarm its piper's Player no longer controls)
         // dies as its turn starts, as it would have dropping to 0 then; a stable one (stableAtZero) lies there.
         if (!savesForDeath(actor) && !isDead(actor) && hasCondition(actor, "unconscious")
-            && ((Number(actor.system.resources?.health?.value) || 0) === 0) && !lies)
+            && (hitPoints(actor) === 0) && !lies)
             await die(actor);
         if (!savesForDeath(actor) || isDead(actor))
             return null;
-        if ((Number(actor.system.resources?.health?.value) || 0) > 0 || (deathSavesOf(actor).successes >= 3))
+        if (hitPoints(actor) > 0 || (deathSavesOf(actor).successes >= 3))
             return null;
         // "It makes no death saves" while a `ResourceCap` of 0 on `deathSaves` lasts: it lies there, still hurt by damage.
         if (actor.system.resourceCaps?.deathSaves === 0)
             return null;
         const token = combatant?.token ?? null;
         const label = game.i18n?.localize("WILDPATH.DYING.DeathSave") ?? "Death Saving Throw";
-        const self = { actorRef: actor.uuid, ...(token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {}) };
+        const self = { actorRef: actor.uuid, ...tokenSource(token) };
         const state = await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
             resolutionId: `death-save:${actor.uuid}:${++sequence}`, label, actorRef: actor.uuid,
-            source: token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {}, target: self,
+            source: tokenSource(token), target: self,
             definition: { schemaVersion: 1, id: "action:death-saving-throw", label, costs: { allOf: [] }, tags: ["death-save"],
                 save: { ability: "death", dc: { value: DEATH_SAVE_DC } } } });
         const result = state?.results?.saveResolution?.results?.[0];
@@ -772,7 +773,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const since = actor.flags?.wildpath?.stableSince;
         if (!since)
             return false;
-        if (isDead(actor) || ((Number(actor.system.resources?.health?.value) || 0) > 0)) {
+        if (isDead(actor) || (hitPoints(actor) > 0)) {
             await clearStable(actor);
             return false;
         }

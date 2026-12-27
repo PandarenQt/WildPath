@@ -173,11 +173,8 @@ export function pushLanding({token, sourceToken, point, push, definition}: {toke
     // A lasting area whose bars judge forced moves keeps it from landing across its edge, on its floor (areaBarsLanding).
     const barred = (position: Point) => Boolean(areaBarsLanding(token as never, {...position, elevation: floor(token!)}, "forced"));
     if ( barred(landing.position) ) return {ok: false, key: "WILDPATH.TELEPORT.Barred"};
-    const statuses = (other: PushToken | null) => (other?.actor as {statuses?: Set<string> | null} | null | undefined)?.statuses ?? null;
-    // Only a living creature on its Level and its plane is where it lands (as foundry-v14-occupancy counts them), not a
-    // hold's body lying on one.
-    const there = [...scene.tokens].filter(other => (other !== token) && !liesOnCreature(other) && ((other.level ?? null) === (token!.level ?? null))
-      && !deadCreature({statuses: statuses(other)}) && (planeOf({statuses: statuses(other)}) === planeOf({statuses: statuses(token)}))
+    // Only a creature in the way on its Level is where it lands.
+    const there = inTheWay(scene, token!).filter(other => ((other.level ?? null) === (token!.level ?? null))
       && spacesOf(other).some(offset => spaces.has(key(offset))));
     if ( there.some(other => other === sourceToken) ) return {ok: false, key: "WILDPATH.TELEPORT.Occupied"};
     // Those in the air above it are not where it lands.
