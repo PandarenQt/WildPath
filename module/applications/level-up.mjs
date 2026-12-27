@@ -344,7 +344,7 @@ async function addItems(actor, uuids, item, changes) {
  * class has the level by then. What the Items `replacing` gave, which go once this is applied, can be chosen again.
  * Returns whether it was applied.
  */
-export async function levelUp(actor, item, { level, confirm = true, replacing = [] }) {
+export async function levelUp(actor, item, { level, confirm = true, nested = false, replacing = [] }) {
     const { foundry: { applications: { api: { DialogV2 } } }, game } = globals();
     const classes = actor.items.filter(entry => entry.type === "class");
     const isClass = item.type === "class";
@@ -389,7 +389,7 @@ export async function levelUp(actor, item, { level, confirm = true, replacing = 
         },
         rejectClose: false });
     const left = !(form instanceof FormData);
-    if (left && (item.type !== "subclass"))
+    if (left && !nested && (item.type !== "subclass"))
         return false;
     if (left)
         globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LeftOpen", { name: item.name }));
@@ -536,9 +536,7 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
     // A feat that gives choices of its own (Eldritch Adept) asks them now, as its own level 0.
     for (const created of added)
         if ((created.type === "feature") && (created.system.advancement ?? []).length) {
-            if (!await levelUp(actor, created, { level: 0, confirm: false, replacing })) {
-                globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LeftOpen", { name: created.name }));
-            }
+            await levelUp(actor, created, { level: 0, confirm: false, nested: true, replacing });
         }
     // What it replaced stays, inactive, as its history: its rules, training and Actions stop (it can be switched back).
     for (const { id, by } of replaced)

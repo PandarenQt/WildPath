@@ -473,6 +473,28 @@ test("closing the window of a feature the level gives keeps the level and warns 
   }
 });
 
+test("closing the window of a feature the level gives still gives what it asks nothing about", async () => {
+  const {actor, classItem, items} = await srdCreature("Bard", {level: 6, held: ["College of Lore"]});
+  const fromUuid = globalThis.fromUuid;
+  globalThis.fromUuid = async uuid => {
+    const data = await fromUuid(uuid);
+    return (data?.name !== "Magical Discoveries") ? data : {...data, system: {...data.system, advancement: [...data.system.advancement,
+      {type: "improvement", level: 0, fixed: {might: 1}}, {type: "trait", level: 0, grants: ["languages:elvish"], choices: []}]}};
+  };
+  actor.system.abilities = {might: {value: 12}};
+  const written = [];
+  const update = actor.update;
+  actor.update = async changes => { written.push(changes["system.abilities.might.value"]); return update(changes); };
+  globalThis.game.settings.get = (_scope, key) => key !== "rollHitPoints";
+  const answers = [new FormData(), null];
+  globalThis.foundry.applications.api.DialogV2.wait = async () => answers.shift();
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  assert.equal(await levelUp(actor, classItem, {level: 6}), true);
+  assert.deepEqual(written.filter(Boolean), [13]);
+  assert.deepEqual(items.find(item => item.name === "Magical Discoveries").flags.wildpath.training, ["languages:elvish"]);
+  assert.deepEqual(globalThis.ui.notifications.warned, ["WILDPATH.LEVELUP.LeftOpen"]);
+});
+
 test("a level's features that the compendiums no longer have are named in warnings", async () => {
   const {actor, classItem, items} = await srdCreature("Fighter", {level: 5});
   globalThis.fromUuid = async () => null;

@@ -7230,7 +7230,7 @@ function attackModifiers({activity, system, definition, notes, document}) {
     ...(value.type === "constant" ? {value: value.value} : {valueExpression: value})}});
   const magic = number(system.magicalBonus);
   if ( magic ) {
-    modifier("magic-attack", ["attack"], {type: "constant", value: magic});
+    if ( definition.attack.fixedBonus == null ) modifier("magic-attack", ["attack"], {type: "constant", value: magic});
     modifier("magic-damage", ["damage"], {type: "constant", value: magic});
   }
   const bonus = (definition.attack.fixedBonus == null) ? activity.attack?.bonus : null;
@@ -16451,8 +16451,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( attackData.ability && ABILITY_MAP[attackData.ability] ) attack.ability = ABILITY_MAP[attackData.ability];
     // A flat attack's number is the whole bonus, with no ability in its damage (a Violet Fungus's +2); one flat with no
     // number (Spiritual Weapon) is its caster's own. So is the bonus of an item's spell attack with no ability ("makes its
-    // attack roll with a +7 bonus": a Ring of the Ram). shortcut: Bless or Bane on its creature doesn't reach it; upgrade when
-    // a fixed bonus (resolveActorAttackStatistic) takes its creature's Modifiers.
+    // attack roll with a +7 bonus": a Ring of the Ram).
     const ownBonus = attackData.flat || ((attackData.ability === "none") && (attack.statistic === "spell"));
     if ( ownBonus && (number(attackData.bonus) != null) ) attack.fixedBonus = number(attackData.bonus);
     const weapon = weaponOf(document);

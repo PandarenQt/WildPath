@@ -101,11 +101,15 @@ export function attackProficient(actor, attack) {
  */
 export function resolveActorAttackStatistic(actor, attack={}, {item=null, tags=[], context={}}={}) {
   if ( !actor || !attack ) return null;
-  // A bonus of its own, not its creature's (a Spell Scroll's: +5 to +11 by the spell's level).
+  // A bonus of its own (a Spell Scroll's: +5 to +11 by the spell's level) replaces its creature's ability, proficiency and
+  // bonus to such attacks (`attack.spell`). What changes any attack roll (`attack`: Bless, Exhaustion) still counts.
   const fixed = Number(attack.fixedBonus);
   if ( (attack.fixedBonus != null) && Number.isFinite(fixed) ) {
-    return {key: "fixed", domain: "attack", modifier: fixed, totalModifier: fixed, dice: [], ability: null, abilityModifier: 0, proficiency: 0,
-      spell: isSpellAttack(attack, tags), source: {type: "fixed-attack-bonus", actorId: actor.id ?? null, value: fixed}};
+    const any = resolveActorStatisticModifier(actor, [attack.type ? `attack.${attack.type}` : null, "attack"],
+      {item, context, tags: uniqueStrings([attack.type, ...tags])});
+    const total = fixed + (any.value ?? 0);
+    return {key: "fixed", domain: "attack", modifier: total, totalModifier: total, dice: any.dice ?? [], ability: null, abilityModifier: 0, proficiency: 0,
+      spell: isSpellAttack(attack, tags), source: {type: "fixed-attack-bonus", actorId: actor.id ?? null, value: fixed, statistic: any.trace}};
   }
   const key = stringOrNull(attack.statistic ?? attack.statisticKey ?? attack.selector ?? attack.domain);
   if ( !key && !attack.ability ) return null;

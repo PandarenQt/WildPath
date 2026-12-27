@@ -47,6 +47,15 @@ test("an Armor Class floor (Barkskin's 17) holds after bonuses, typed or worked 
   assert.equal(resolveActorDefense(actor(null, [{value: 11}, floor]), "ac").source.base, 11, "the floor is not its base");
 });
 
+test("an attack's own bonus replaces its creature's, and what changes any attack roll still counts", () => {
+  const values = {attack: -4, "attack.ranged": 2, "attack.spell": 1};
+  const actor = {id: "a", system: {abilities: {wits: {value: 20}}, spellcasting: {ability: "wits"}}, getStatistic: domains => ({
+    totalModifier: domains.reduce((sum, domain) => sum + (values[domain] ?? 0), 0), dice: [{number: 1, faces: 4, sign: 1}], trace: {applied: [{id: "exhaustion", value: -2}]}})};
+  const attack = resolveActorAttackStatistic(actor, {type: "ranged", statistic: "spell", proficient: true, fixedBonus: 7});
+  assert.deepEqual([attack.totalModifier, attack.modifier, attack.dice], [5, 5, [{number: 1, faces: 4, sign: 1}]]);
+  assert.deepEqual(attack.source.statistic, {applied: [{id: "exhaustion", value: -2}]}, "its card names them");
+});
+
 test("resolveActorAttackStatistic snapshots source attack modifiers into plain roll data", () => {
   const actor = {
     id: "actor-attacker",

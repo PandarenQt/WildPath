@@ -430,7 +430,8 @@ the gear's own `flags.wildpath.grantedActions`, as a Spell Scroll's spell is, so
   storer's numbers (`withCasterNumbers`, worked out as it is stored: "the slot level, spell save DC, spell attack bonus,
   and spellcasting ability of the original caster"): every spellcasting-modifier or proficiency-bonus term (Cure Wounds'
   healing), its save DC (`save.dc: {value}`), its storer's `dc.spell` bonus (`spellDcBonus`, below), its spell attack
-  bonus with every modifier to it (`attack.fixedBonus`), and a summon's matched numbers (`summon.match.attacks` and
+  bonus (`attack.fixedBonus`; not the Modifiers of any attack roll, `attack`, which its caster's roll takes from that
+  creature), and a summon's matched numbers (`summon.match.attacks` and
   `.saves` as numbers, `summon.match.modifier`; companions.md). Its own casting time is still paid, and the spell's rules
   come with it (a reaction spell's Trigger: Shield cast from the ring), its components don't (`castFromItem`). It keeps the spell's `flags.wildpath.source`, so
   its cast level is recorded for the spell's follow-ups (Heat Metal's Reheat). Its id is `<spell id>:held:<random>`, so

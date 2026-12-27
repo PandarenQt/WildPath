@@ -94,8 +94,9 @@ const CASTER_TERMS = new Set(["spellcasting-modifier", "spellcastingModifier", "
  * A spell Action Item's definition cast with `caster`'s numbers, worked out now, whoever casts it later ("the spell save
  * DC, spell attack bonus, and spellcasting ability of the original caster"): every spellcasting modifier or proficiency
  * bonus term in it; its save DC (`save.dc: {value}`) and its bonus to it (`spellDcBonus`, its `dc.spell`: a Robe of the
- * Archmagi), in place of its later caster's; its spell attack bonus with every modifier to it (`attack.fixedBonus`); and
- * a summon's matched numbers (`summon.match`: attack bonus, save DC and spellcasting modifier).
+ * Archmagi), in place of its later caster's; its spell attack bonus (`attack.fixedBonus`), less what changes any attack
+ * roll, which its later caster's roll takes from that creature; and a summon's matched numbers (`summon.match`: attack
+ * bonus, save DC and spellcasting modifier).
  * shortcut: other caster terms (a class level) are read on whoever casts it; upgrade when a storable spell reads one.
  */
 export function withCasterNumbers(spell, caster) {
@@ -110,7 +111,8 @@ export function withCasterNumbers(spell, caster) {
   };
   const dc = raw.save?.dc?.valueExpression ? evaluateValueExpression(raw.save.dc.valueExpression, context) : null;
   const dcBonus = Number(caster.getStatistic?.("dc.spell", {item: spell, tags})?.totalModifier) || 0;
-  const attack = raw.attack ? Number(resolveActorAttackStatistic(caster, raw.attack, {item: spell, tags})?.totalModifier) || 0 : null;
+  const attackBonus = attack => Number(resolveActorAttackStatistic(caster, attack, {item: spell, tags})?.totalModifier) || 0;
+  const attack = raw.attack ? attackBonus(raw.attack) - attackBonus({...raw.attack, fixedBonus: 0}) : null;
   const summon = (raw.summon && (raw.summon.copyTarget == null)) ? {...raw.summon, match: {...(raw.summon.match ?? {}),
     ...(raw.summon.match?.attacks ? {attacks: summonerAttackBonus(caster)} : {}),
     ...(raw.summon.match?.saves ? {saves: summonerSaveDC(caster, {item: spell, tags})} : {}),

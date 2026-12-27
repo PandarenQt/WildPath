@@ -384,8 +384,8 @@ async function addItems(actor: LevelActor, uuids: string[], item: LevelItem, cha
  * class has the level by then. What the Items `replacing` gave, which go once this is applied, can be chosen again.
  * Returns whether it was applied.
  */
-export async function levelUp(actor: LevelActor, item: LevelItem, {level, confirm=true, replacing=[]}: {level: number; confirm?: boolean;
-  replacing?: readonly LevelItem[]}): Promise<boolean> {
+export async function levelUp(actor: LevelActor, item: LevelItem, {level, confirm=true, nested=false, replacing=[]}: {level: number; confirm?: boolean;
+  nested?: boolean; replacing?: readonly LevelItem[]}): Promise<boolean> {
   const {foundry: {applications: {api: {DialogV2}}}, game} = globals();
   const classes = actor.items.filter(entry => entry.type === "class");
   const isClass = item.type === "class";
@@ -429,7 +429,7 @@ export async function levelUp(actor: LevelActor, item: LevelItem, {level, confir
     rejectClose: false
   });
   const left = !(form instanceof FormData);
-  if ( left && (item.type !== "subclass") ) return false;
+  if ( left && !nested && (item.type !== "subclass") ) return false;
   if ( left ) globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LeftOpen", {name: item.name}));
   if ( isClass && (level > before) && ((Number(item.system.levels) || 1) !== before) ) {
     globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LevelChanged", {name: item.name}));
@@ -560,9 +560,7 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
   }
   // A feat that gives choices of its own (Eldritch Adept) asks them now, as its own level 0.
   for ( const created of added ) if ( (created.type === "feature") && (created.system.advancement ?? []).length ) {
-    if ( !await levelUp(actor, created, {level: 0, confirm: false, replacing}) ) {
-      globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LeftOpen", {name: created.name}));
-    }
+    await levelUp(actor, created, {level: 0, confirm: false, nested: true, replacing});
   }
   // What it replaced stays, inactive, as its history: its rules, training and Actions stop (it can be switched back).
   for ( const {id, by} of replaced ) await actor.items.get?.(id)?.update({"system.active": false,

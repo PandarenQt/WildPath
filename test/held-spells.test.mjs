@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import {resolveActorAttackStatistic} from "../module/helpers/combat-statistics.mjs";
 import {heldLevels, heldSpellEntry} from "../module/helpers/spell-scrolls.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {releaseHeldSpell, spellSaveDcBonus, storeHeldSpell} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
@@ -49,6 +50,10 @@ test("a held spell keeps its storer's DC and attack bonuses, and never takes its
   const held = heldSpellEntry(hold, robed, 3, {gear: {name: "Ring"}, randomID}).system.definition;
   assert.deepEqual([held.save.dc, held.spellDcBonus], [{value: 15}, 2]);
   assert.equal(heldSpellEntry(bolt, robed, 1, {gear: {name: "Ring"}, randomID}).system.definition.attack.fixedBonus, 8, "+7 and the robe's +1");
+  // Exhaustion (-2 to any attack roll) is its caster's as it is cast, not its storer's as it was stored: neither missed nor twice.
+  const tired = {...caster, getStatistic: domains => ({totalModifier: [domains].flat().includes("attack") ? -2 : 0})};
+  const stored = heldSpellEntry(bolt, tired, 1, {gear: {name: "Ring"}, randomID}).system.definition.attack;
+  assert.deepEqual([stored.fixedBonus, ...[caster, tired].map(actor => resolveActorAttackStatistic(actor, stored).totalModifier)], [7, 7, 5]);
   assert.equal(heldSpellEntry(hold, caster, 3, {gear: {name: "Ring"}, randomID}).system.definition.spellDcBonus, 0);
   // Cast by a bearer with its own +2: the storer's bonus is added, the bearer's is not.
   assert.equal(spellSaveDcBonus(robed, {...held, spellDcBonus: 0}, null), 0, "a plain storer's held spell, a robed bearer");

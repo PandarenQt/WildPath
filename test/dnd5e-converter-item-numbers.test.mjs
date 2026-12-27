@@ -83,14 +83,16 @@ test("an item's own attack bonus is the whole bonus, whoever uses it: its cast's
   const circlet = challenge => convertItem({_id: "testNumbers00001", name: "Test Thing", type: "equipment", img: "icons/svg/item-bag.svg", effects: [], system: {source: SRD,
     description: {value: ""}, properties: [], activities: {a: activity("cast", {spell: {uuid: "Compendium.dnd5e.spells24.Item.phbsplTestRay000", level: "2", ability: "", challenge}})}}},
   {spells: {phbsplTestRay000: ray}}).items.find(item => item.type === "action");
-  const ram = (attack, type="equipment") => convert(type, "", [activity("attack", {attack: {type: {value: "ranged", classification: "spell"}, critical: {}, bonus: "7", ...attack},
-    damage: {critical: {}, parts: [{number: 2, denomination: 10, types: ["force"], custom: {enabled: false}}]}})]).actions[0];
+  const ram = (attack, type="equipment", system={}) => convert(type, "", [activity("attack", {attack: {type: {value: "ranged", classification: "spell"}, critical: {}, bonus: "7", ...attack},
+    damage: {critical: {}, parts: [{number: 2, denomination: 10, types: ["force"], custom: {enabled: false}}]}})], {system}).actions[0];
   const user = {system: {abilities: {might: {value: 10}, agility: {value: 10}, wits: {value: 20}}, attributes: {prof: 4, spellcasting: "wits"}}, items: [], getStatistic: () => ({totalModifier: 0})};
   const total = item => resolveActorAttackStatistic(user, item.system.definition.attack, {item})?.totalModifier;
   const own = item => item.system.ruleElements.filter(rule => rule.id === "attack-bonus").length;
   assert.deepEqual([circlet({attack: 5, save: null, override: true})].map(item => [total(item), own(item)]), [[5, 0]]);
   assert.equal(circlet({attack: 5, save: null, override: false}).system.definition.attack.fixedBonus, undefined, "a number it does not use");
   assert.deepEqual([total(ram({ability: "none"})), own(ram({ability: "none"}))], [7, 0]);
+  const magic = ram({ability: "none"}, "weapon", {magicalBonus: "1"});
+  assert.deepEqual([magic.system.definition.attack.fixedBonus, magic.system.ruleElements.map(rule => rule.id)], [7, ["magic-damage"]], "its +1 is not added on top");
   assert.deepEqual([ram({ability: ""}).system.definition.attack.fixedBonus, own(ram({ability: ""}))], [undefined, 1], "its user's ability, and the bonus on top");
 });
 
