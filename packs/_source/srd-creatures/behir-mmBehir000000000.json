@@ -451,6 +451,13 @@
               "metadata": {
                 "endsWhen": "sourceDies"
               }
+            },
+            {
+              "id": "effect-4",
+              "type": "condition",
+              "conditionId": "grappled",
+              "levels": -1,
+              "saveOutcomePolicy": "failure"
             }
           ],
           "label": "Swallow (Save)"

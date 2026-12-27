@@ -785,7 +785,7 @@ carry adapter (`module/adapters/foundry-v14-carry.mts`) is the first consumer of
 on the carrier's `movement.completed` or `movement.interrupted` (voluntary moves only), it walks each Token whose
 creature has `carried` from the mover through the same steps. Both events carry `completedAnchors`, the route walked.
 Each step is the carrier's anchor delta, applied to the carried Token. It stops at the Scene's edge, a wall, another
-creature's space or a lasting area's edge whose `bars` judge forced moves (forced movement's `forcedStepBlocker`; areas.md), passes through the carrier's spaces, but never stops on the
+living creature's space or a lasting area's edge whose `bars` judge forced moves (forced movement's `forcedStepBlocker`; areas.md), passes through the carrier's spaces, but never stops on the
 space the carrier ends in. The move is one `forced` update with the steps as waypoints. It spends no Speed, provokes
 no Opportunity Attack, and starts no chain, because only voluntary moves carry. The authority sends each terminal
 event once. Carries run one at a time, so a quick second move starts from where the first left the creature. Only a
@@ -804,17 +804,21 @@ The same adapter moves each creature the mover Grapples. How far a hold reaches 
 (a Roper's 60 feet); a Grappled without one is never dragged, as in Items made before this. The creature steps only when
 its grappler's step would leave it beyond that reach, so walking around it moves nothing. It takes the same step, or, when
 that is blocked, goes into the space its grappler just left. One that can't follow stays, and `endEffectsBeyondGiver`,
-which runs after the carry, ends the hold. A push, a teleport or a creature's own escape past the reach ends it the same way.
+which waits until no carry is queued, ends the hold. It judges nobody while either Token has left the place its last finished
+move was told to end at (`movingOn`): that move's own end judges it, so quick moves in a row keep the hold. A push, a teleport or a creature's own escape past the reach ends it the same way.
 
 Each step ending beyond the reach costs its grappler 1 extra foot per foot (`dragPolicy`, added to the terrain's extra in
 `voluntaryMovementPolicies`, and to the ruler's cost). It costs nothing extra for a Tiny creature or one two or more sizes
 smaller, with a Modifier `grapple.drag` (a Bugbear) or `grapple.drag.smaller` (a creature of its size or smaller: the
 Grappler feat), or with `metadata.dragsFree` on the hold (a Shambling Mound).
 
+A vehicle drags what it Grapples off its deck too (the Apparatus of the Crab); a Grappled creature on its deck rides along.
+A swallowed creature is no longer Grappled, so it is not dragged: its Token stays where it was swallowed until it gets out.
+
 A grappler that ends its move higher or lower than its hold reaches takes the creature to its own height. The hold gets
 `flags.wildpath.aloft`, and its end drops the creature unless it flies (foundry-v14-falling).
 
 shortcuts: a move that only changes elevation tells no event, so the creature comes up with the next move that crosses a
-space; doubling back past where the creature stood is not charged; another creature's space stops a dragged creature, as a
+space; doubling back past where the creature stood is not charged; another living creature's space stops a dragged creature, as a
 carried one; a larger grappler's ruler can show the extra cost a step early (V14 takes the median of its spaces). Not
 verified live.

@@ -1465,9 +1465,10 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Wild Shape's end, which nothing reads.
 - **Grapples (2026-12-27).** Each Grappled row ends with its grappler Incapacitated, or beyond the Action's own reach
   (`giveGrappleEndings`; no reach for one with no range in feet: Water Elemental's Whelm, Invisible Stalker's Vortex).
-  In a text saying "until the grapple ends", that Action's other effects end with the Grappled (`statusEnds`). "Needn't
+  In a text saying "until the grapple ends" or "While Grappled, the target has the", that Action's other effects end with the Grappled (`statusEnds`). "Needn't
   spend extra movement to move a creature it is grappling" is `grapple.drag`, "costing it no extra movement" the hold's
-  `dragsFree`. A Mimic's Pseudopod holds from 30 feet, as dnd5e 6.0.2's data gives its reach.
+  `dragsFree`. A swallow (Total Cover) whose target "is no longer Grappled", "isn't Grappled" or whose "Grappled condition ends"
+  takes every Grappled off whom it swallows (`levels: -1`, with the swallow's save and size). A Mimic's Pseudopod holds from 30 feet, as dnd5e 6.0.2's data gives its reach.
 - **Spells a class learns (2026-12-27).** `spellcasting.cantrips` is the "Cantrips Known" scale (`preparedTable`), and
   `spellcasting.spellbook` is read from a granted feature's "It starts with six level 1 ... spells" and "Whenever you gain a ...
   level after 1, add two ... to your spellbook" (`spellbookTable`). Each is left out when the class has none.

@@ -6481,7 +6481,8 @@ test("SRD gaps closed: Multiattack counts, casts and names; escapes; effects by 
   // A grapple's escape is its condition's DC, not an Action; an attack's hit gives its text's condition.
   const crab = Object.values(actions("apparatus-of-the-crab"));
   assert.deepEqual(crab.find(entry => /^Grapple Attack/u.test(entry.name)).system.definition.effects,
-    [{id: "effect-1", type: "condition", conditionId: "grappled", metadata: {escapeDC: 15}}]);
+    [{id: "effect-1", type: "condition", conditionId: "grappled", metadata: {escapeDC: 15,
+      endsWhen: [{when: "incapacitated", of: "source"}, {when: "sourceFar", feet: 5}]}}]);
   assert.equal(crab.some(entry => /Escape/u.test(entry.name)), false);
   assert.equal(Object.keys(actions("shambling-mound")).some(name => /Escape/u.test(name)), false);
   // A Sphinx of Valor's Heroes' Feast fills its servings, and its Consume Feast comes with it.

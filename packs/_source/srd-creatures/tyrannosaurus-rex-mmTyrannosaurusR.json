@@ -228,7 +228,13 @@
               "type": "condition",
               "conditionId": "restrained",
               "metadata": {
-                "escapeDC": 17
+                "escapeDC": 17,
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
               },
               "maxSize": "large"
             }

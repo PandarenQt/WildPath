@@ -151,6 +151,61 @@ test("a dragged creature its grappler's own step would press against a wall foll
   assert.deepEqual(crowded.scene.tokens.get("thug").updates[0].operation.movement.thug.waypoints, [{x: 1000, y: 900}, {x: 1000, y: 800}]);
 });
 
+test("a dead creature's space stops neither a dragged creature nor a carried one", async () => {
+  const route = [[10, 10], [10, 9], [10, 8], [10, 7]];
+  const dragged = grappling([10, 7], [["thug", 10, 11, 5]], {others: [["corpse", 10, 9]]});
+  const carried = world([["monk", 10, 7], ["ally", 10, 11, "monk"], ["corpse", 10, 9]]);
+  for ( const {scene} of [dragged, carried] ) scene.tokens.get("corpse").actor.statuses = new Set(["dead"]);
+  await dragged.carry.onMovementEvent(ended(route));
+  assert.deepEqual(position(dragged.scene.tokens.get("thug")), {x: 800, y: 1000});
+  await carried.carry.onMovementEvent(ended(route));
+  assert.deepEqual(position(carried.scene.tokens.get("ally")), {x: 800, y: 1000});
+});
+
+test("quick moves in a row keep the hold: its distance is judged once no carry is pending and nobody is moving on", async () => {
+  const {endEffectsBeyondGiver} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  /** The monk walks from column 10 to 6, a step every `gap` ms told `told` ms after it lands; a dragged Token lands after `latency` ms. */
+  const walk = async ({gap, latency, told=0, wallX=null}) => {
+    const {scene, game, carry} = grappling([10, 10], [["thug", 10, 11, 5]], {wallX});
+    const [monk, thug] = ["monk", "thug"].map(id => scene.tokens.get(id));
+    const ends = [];
+    Object.assign(thug.actor, {deleteEmbeddedDocuments: async () => { ends.push("sourceFar"); thug.actor.effects = []; }});
+    monk.actor.documentName = "Actor";
+    Object.assign(game, {actors: [monk.actor, thug.actor]});
+    game.actors.get = id => game.actors.find(actor => actor.id === id);
+    globalThis.fromUuidSync = uuid => game.actors.find(actor => actor.uuid === uuid) ?? null;
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const judged = [];
+    // As the runtime's hook does.
+    const tell = event => {
+      void carry.onMovementEvent(event);
+      judged.push(endEffectsBeyondGiver(event, {game, settled: () => carry.settled()}));
+    };
+    const write = thug.update;
+    thug.update = async (data, operation) => {
+      const from = [thug.y / 100, thug.x / 100];
+      await wait(latency);
+      await write(data, operation);
+      const event = ended([from, [data.y / 100, data.x / 100]], {kind: "forced"});
+      event.data.tokenRef = "token:scene.thug";
+      tell(event);
+    };
+    for ( let column = 10; column > 6; column-- ) {
+      monk.x = (column - 1) * 100;
+      setTimeout(tell, told, ended([[10, column], [10, column - 1]]));
+      await wait(gap);
+    }
+    await wait(told + (5 * latency) + 50);
+    await Promise.all(judged);
+    delete globalThis.fromUuidSync;
+    return {ends, x: thug.x};
+  };
+  for ( const pace of [{gap: 10, latency: 30}, {gap: 30, latency: 5}, {gap: 20, latency: 5, told: 15}] ) {
+    assert.deepEqual(await walk(pace), {ends: [], x: 700}, JSON.stringify(pace));
+  }
+  assert.deepEqual(await walk({gap: 10, latency: 30, wallX: 1100}), {ends: ["sourceFar"], x: 1100}, "one that can't follow is let go");
+});
+
 test("a dragged creature that can't follow stays where it is stopped, for its hold to end", async () => {
   const {scene, carry} = grappling([10, 7], [["thug", 10, 11, 5]], {wallX: 1100});
   assert.deepEqual(await carry.onMovementEvent(ended([[10, 10], [10, 9], [10, 8], [10, 7]])), []);
@@ -183,6 +238,14 @@ test("dragging costs extra, unless the creature is Tiny, two sizes smaller, or i
   assert.deepEqual([costs({size: "tiny"}), costs({size: "tiny", own: "tiny"}), costs({own: "huge"}), costs({own: "large"})], [false, false, false, true]);
   assert.deepEqual([costs({modifier: "grapple.drag"}), costs({dragsFree: true})], [false, false]);
   assert.deepEqual([costs({modifier: "grapple.drag.smaller"}), costs({modifier: "grapple.drag.smaller", own: "small"})], [false, true]);
+});
+
+test("a vehicle drags what it Grapples off its deck, its riders moving with it as before", async () => {
+  const {scene, carry} = grappling([10, 7], [["thug", 10, 11, 5], ["rider", 10, 10, 5]]);
+  scene.tokens.get("monk").actor.system = {aboard: []};
+  const moved = await carry.onMovementEvent(ended([[10, 10], [10, 9], [10, 8], [10, 7]]));
+  assert.deepEqual(moved.map(token => token.id), ["rider", "thug"], "each once");
+  assert.deepEqual([position(scene.tokens.get("rider")), position(scene.tokens.get("thug"))], [{x: 700, y: 1000}, {x: 800, y: 1000}]);
 });
 
 test("riding along: Tokens standing on a vehicle where it set out move with it by its offset, at once, as forced movement", async () => {

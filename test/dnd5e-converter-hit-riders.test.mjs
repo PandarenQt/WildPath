@@ -286,6 +286,9 @@ test("a stat block's hit gives the condition its text names, once, and times the
     {a: attack()});
   assert.deepEqual(roper.effects.find(effect => effect.conditionId === "poisoned").metadata.endsWhen, {when: "statusEnds", status: "grappled"});
   valid(roper);
+  const croc = beast("[[/attack extended]]. Hit: The target has the Grappled condition (escape DC 12). While Grappled, the target has the &amp;Reference[Restrained apply=false] condition.",
+    {a: attack({effects: [{_id: "effectheld000000"}]})}, [{_id: "effectheld000000", name: "Held", statuses: ["grappled", "restrained"]}]);
+  assert.deepEqual(croc.effects.find(effect => effect.conditionId === "restrained").metadata.endsWhen, [{when: "statusEnds", status: "grappled"}]);
   // The grapple ends with its grappler Incapacitated, or beyond the Action's own reach.
   const ends = feet => [{when: "incapacitated", of: "source"}, {when: "sourceFar", feet}];
   assert.deepEqual(roper.effects.find(effect => effect.conditionId === "grappled").metadata.endsWhen, ends(5));
@@ -308,6 +311,20 @@ test("the committed grapples end beyond their own reach, and what lasts until th
   // A creature in its grappler's own space: no reach to leave.
   assert.deepEqual(endings("srd-creatures/water-elemental-mmWaterElemental", "Whelm"), {grappled: ["incapacitated"], restrained: ["grappled"]});
   assert.deepEqual(endings("srd-items/unarmed-strike-grapple-shove-1rgqyg51v8jed100", "Unarmed Strike").grappled, ["incapacitated", 5]);
+  // "While Grappled, the target has the Restrained condition" is the same, and a vehicle's grapple ends as a creature's.
+  for ( const [file, reach] of [["crocodile-mmCrocodile00000", 5], ["giant-crocodile-mmGiantCrocodile", 5], ["tyrannosaurus-rex-mmTyrannosaurusR", 10]] ) {
+    assert.deepEqual(endings(`srd-creatures/${file}`, "Bite"), {grappled: ["incapacitated", reach], restrained: ["grappled"]}, file);
+  }
+  assert.deepEqual(endings("srd-creatures/giant-octopus-mmGiantOctopus00", "Tentacles"), {grappled: ["incapacitated", 5], restrained: ["grappled"]});
+  assert.deepEqual(endings("srd-creatures/apparatus-of-the-crab-dmgApparatusofKw", "Grapple Attack"), {grappled: ["incapacitated", 5]});
+  // A swallow takes every Grappled off whom it swallows, no larger than it swallows.
+  for ( const [file, extra] of [["giant-frog-mmGiantFrog00000", {maxSize: "small"}], ["giant-toad-mmGiantToad00000", {maxSize: "medium"}],
+    ["behir-mmBehir000000000", {saveOutcomePolicy: "failure"}], ["purple-worm-mmPurpleWorm0000", {saveOutcomePolicy: "failure"}],
+    ["remorhaz-mmRemorhaz000000", {saveOutcomePolicy: "failure"}], ["tarrasque-mmTarrasque00000", {saveOutcomePolicy: "failure"}],
+    ["kraken-mmKraken00000000", {saveOutcomePolicy: "failure", maxSize: "large"}]] ) {
+    const {id, ...freed} = read(`srd-creatures/${file}`, "Swallow").definition.effects.find(effect => effect.conditionId === "grappled");
+    assert.deepEqual(freed, {type: "condition", conditionId: "grappled", levels: -1, ...extra}, file);
+  }
   // A swallow is no grapple: its Restrained stays as it was.
   assert.equal(endings("srd-creatures/purple-worm-mmPurpleWorm0000", "Swallow").restrained?.includes("grappled") ?? false, false);
   assert.equal(read("srd-creatures/shambling-mound-mmShamblingMound", "Engulf (Save)").definition.effects.find(effect => effect.conditionId === "grappled")

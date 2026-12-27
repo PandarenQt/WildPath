@@ -569,10 +569,11 @@ export function registerFoundryV14MultiplayerResolution({
   let teleporting = null;
   // A creature carried along (Step of the Wind): after its carrier's move, the active GM walks it the same route.
   const carry = createFoundryCarry({game});
-  globalThis.Hooks?.on?.("wildpath.automationEvent", event => void carry.onMovementEvent(event)
-    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Carry") ?? "Carry"}, error))
+  globalThis.Hooks?.on?.("wildpath.automationEvent", event => {
+    void carry.onMovementEvent(event)
+      .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Carry") ?? "Carry"}, error));
     // Once those carried stand beside it again: effects ending when their creature and giver are too far apart (`sourceFar`).
-    .then(() => endEffectsBeyondGiver(event, {game, settled: () => teleporting}))
+    void endEffectsBeyondGiver(event, {game, settled: async () => { await carry.settled(); await teleporting; }})
     .then(() => summons.onMoved(event))
     // ... and lasting areas too far from their caster (`endsBeyond`).
     .then(() => {
@@ -580,7 +581,8 @@ export function registerFoundryV14MultiplayerResolution({
       const ref = parseEntityRef(event.data?.tokenRef);
       return ref.ok ? areas.endBeyond(game.scenes?.get?.(String(ref.scope))) : null;
     })
-    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error)));
+    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error));
+  });
   // A ram (`occupancy.ram`: a Flaming Sphere rolled into a creature): what its creature carries answers `area.rammed`.
   globalThis.Hooks?.on?.("wildpath.automationEvent", (event, context) => void areas.rammed(event, context)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Ram") ?? "Ram"}, error)));
@@ -4267,19 +4269,35 @@ function prepareAgain(changed, game) {
   return changed;
 }
 
+/** Where each Token's last finished move left it (`actualDestination.anchor`), as its event told (endEffectsBeyondGiver). */
+const lastLandings = new WeakMap();
+
+/** Whether `token` has left where its last finished move ended: another move is under way, whose own end is still to come. */
+function movingOn(token) {
+  const landing = lastLandings.get(token);
+  if ( !landing ) return false;
+  const {x, y, elevation} = token._source ?? token;
+  const anchor = createFoundryV14TacticalGridAdapter({scene: token.parent}).tokenToFootprint(token, {position: {x, y, elevation}}).footprint?.anchor;
+  return Boolean(anchor) && Object.keys(anchor).some(axis => anchor[axis] !== landing[axis]);
+}
+
 /**
  * Effects that end once their creature and the creature that gave them are more than `feet` apart (`{when: "sourceFar",
  * feet}`), on the active GM as a move ends (`movement.completed`, `movement.interrupted`): the mover's own, and those it
  * gave the others on its Scene. Measured between the nearest of their Tokens there, so one with no Token there is not judged.
- * `settled`: what to wait for first, the teleport under way, which sets its companions down one after the other.
+ * `settled`: what to wait for first, the carries queued (each brings a dragged creature along) and the teleport under way,
+ * which sets its companions down one after the other. A Token already moving on is judged as that move ends (movingOn).
  */
 export async function endEffectsBeyondGiver(event, {game=globalThis.game, settled=null}={}) {
   if ( ![AUTOMATION_EVENT_TYPES.MOVEMENT_COMPLETED, AUTOMATION_EVENT_TYPES.MOVEMENT_INTERRUPTED].includes(event?.type)
     || (game?.users?.activeGM?.id !== game?.user?.id) ) return [];
+  const ref = parseEntityRef(event.data?.tokenRef);
+  const sceneTokens = () => (ref.ok ? collectionContents(game.scenes?.get?.(String(ref.scope))?.tokens) : []);
+  const landed = sceneTokens().find(token => token.id === String(ref.id));
+  if ( landed && event.data.actualDestination?.anchor ) lastLandings.set(landed, event.data.actualDestination.anchor);
   // A teleport that failed has told of it itself; where everyone stands now is what counts.
   await Promise.resolve(settled?.()).catch(() => null);
-  const ref = parseEntityRef(event.data?.tokenRef);
-  const tokens = ref.ok ? collectionContents(game.scenes?.get?.(String(ref.scope))?.tokens) : [];
+  const tokens = sceneTokens();
   const mover = tokens.find(token => token.id === String(ref.id))?.actor?.uuid;
   if ( !mover ) return [];
   const of = uuid => tokens.filter(token => token.actor?.uuid === uuid);
@@ -4290,6 +4308,7 @@ export async function endEffectsBeyondGiver(event, {game=globalThis.game, settle
       if ( !Number.isFinite(feet) || statusEndingsPending.has(`${holder.uuid}.${effect.id}`) ) return false;
       const giver = effectGiverActor(effect, globalThis.fromUuidSync, game)?.uuid;
       if ( !giver || (giver === holder.uuid) || ![giver, holder.uuid].includes(mover) ) return false;
+      if ( [...of(holder.uuid), ...of(giver)].some(movingOn) ) return false;
       const apart = of(holder.uuid).flatMap(token => of(giver).map(other => tokenDistance(token, other, {committed: true})))
         .filter(distance => distance !== null);
       return (apart.length > 0) && (Math.min(...apart) > feet);

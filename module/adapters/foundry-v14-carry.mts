@@ -13,7 +13,7 @@ import {planeOf} from "./foundry-v14-creature-tokens.mjs";
  * through the same steps, as forced movement: it spends none of that creature's Speed and provokes no Opportunity Attack,
  * and a lasting area it is carried into still sees it enter. It is the first consumer of the informational movement events
  * (`movement.completed`/`interrupted`, fired once, on the authority that committed the move).
- * shortcut: the carried creature stops at a wall, the Scene's edge or another creature's space (forced movement's rules,
+ * shortcut: the carried creature stops at a wall, the Scene's edge or another living creature's space (forced movement's rules,
  * stricter than 5e's moving through an ally) and keeps its own elevation; upgrade with a route evaluation of its own.
  * shortcut: without an active GM, nothing is carried (as pushes and teleports).
  *
@@ -28,6 +28,7 @@ import {planeOf} from "./foundry-v14-creature-tokens.mjs";
  * Riding along (vehicles-and-mythic.md, owner's Q6): when a vehicle (an Actor with an `aboard` list) finishes a voluntary
  * move, every other Token standing wholly on the spaces it set out from moves with it by the same offset, at once, as a
  * forced move: no Speed spent, no Opportunity Attack. Its deck shares spaces (`occupancy.share`), so nothing blocks it.
+ * What it Grapples off its deck (the Apparatus of the Crab's claws) it drags as any grappler does.
  * shortcut: the riders jump to the end (no walls or edges checked on the way) and keep their elevation; upgrade with the
  * carried creatures' step-by-step route when a vehicle's walls matter.
  */
@@ -104,6 +105,11 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
     return run;
   }
 
+  /** Once every carry has run, those queued meanwhile too: whoever is carried or dragged stands beside its carrier. */
+  async function settled() {
+    for ( let last; last !== queue; ) await (last = queue);
+  }
+
   async function carry(event: CarryEvent) {
     const data = event?.data;
     // Only its own walking carries anyone: the carried creature's forced move never starts a chain.
@@ -113,16 +119,16 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
     const carrier = scene?.tokens.get(String(ref.id)) as CarryToken | undefined;
     const anchors = data.completedAnchors ?? [];
     if ( !scene || !carrier?.actor || (anchors.length < 2) ) return [];
-    if ( Array.isArray(carrier.actor.system?.aboard) ) return rideAlong(scene, carrier, data);
-    const carried = [...scene.tokens as Iterable<CarryToken>].filter(token => (token !== carrier) && effectsFrom(token.actor, carrier.actor, game)
+    const moved: CarryToken[] = Array.isArray(carrier.actor.system?.aboard) ? await rideAlong(scene, carrier, data) : [];
+    const carried = [...scene.tokens as Iterable<CarryToken>].filter(token => (token !== carrier) && !moved.includes(token) && effectsFrom(token.actor, carrier.actor, game)
       .some((effect: {statuses?: Set<string>}) => effect.statuses?.has("carried")));
-    const held = grappledBy(carrier, game).filter(({token}) => !carried.includes(token));
-    if ( !carried.length && !held.length ) return [];
+    const held = grappledBy(carrier, game).filter(({token}) => !carried.includes(token) && !moved.includes(token));
+    if ( !carried.length && !held.length ) return moved;
     // A gridless Scene has no tactical anchors to follow: nothing is carried there.
     const adapter = createFoundryV14TacticalGridAdapter({scene}) as GridAdapter;
     const points = anchors.map(anchor => adapter.fieldToCenterPoint(anchor).point);
     const carrierSpace = (data.actualDestination?.footprint?.fields ?? []).map(field => adapter.fieldToOffset(field).offset);
-    if ( points.some(point => !point) || carrierSpace.some(offset => !offset) ) return [];
+    if ( points.some(point => !point) || carrierSpace.some(offset => !offset) ) return moved;
     const [start] = points as Point[];
     // Only a creature still beside its carrier where the move began: one left behind (a wall stopped it, its carrier was
     // pushed or teleported) is no longer moved with it.
@@ -135,7 +141,6 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
     const occupied = new Set(carrierSpace.map(offset => key(offset!)));
     const onCarrier = (token: CarryToken, position: Point) =>
       (token.getOccupiedGridSpaceOffsets?.(position) ?? []).some(offset => occupied.has(key(offset)));
-    const moved = [];
     for ( const token of carried.filter(besideOrigin) ) {
       // It passes through its carrier's spaces on the way, but never stops on the one the carrier ends in.
       const blocked = forcedStepBlocker(scene, token, {except: [carrier]});
@@ -229,5 +234,5 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
     return moved;
   }
 
-  return {onMovementEvent};
+  return {onMovementEvent, settled};
 }

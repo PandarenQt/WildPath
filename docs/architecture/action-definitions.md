@@ -1133,7 +1133,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 - **Ending by distance (2026-12-25).** `{when: "sourceFar", feet: N}` (`feet` required, above 0): the effect ends once
   its creature and its giver are more than N feet apart, judged as either ends a move of any kind (a walk, a push, a
   teleport), height counted, on the active GM (the runtime's `endEffectsBeyondGiver`, after carry has brought along whom
-  the mover carries and a teleport has set down whom it takes along). Both need a Token on the mover's Scene, else nothing is judged; with several Tokens the nearest two count. An
+  the mover carries and a teleport has set down whom it takes along; not while either is already on another move, whose end
+  judges it). Both need a Token on the mover's Scene, else nothing is judged; with several Tokens the nearest two count. An
   effect landing on a creature already farther away lasts until one of them moves; on a gridless Scene nothing ends.
   `effect.ended` reads `endedBy: "sourceFar"`. The Builder keeps it as written (Advanced tab), since it needs its feet. A
   homebrew leash of light is `endsWhen: ["sourceDies", {when: "sourceFar", feet: 60}]`.

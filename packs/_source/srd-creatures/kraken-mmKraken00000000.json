@@ -719,6 +719,14 @@
                 }
               ],
               "maxSize": "large"
+            },
+            {
+              "id": "effect-4",
+              "type": "condition",
+              "conditionId": "grappled",
+              "levels": -1,
+              "saveOutcomePolicy": "failure",
+              "maxSize": "large"
             }
           ],
           "label": "Swallow (Save)"

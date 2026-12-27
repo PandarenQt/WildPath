@@ -287,6 +287,13 @@
                 "endsWhen": "sourceDies"
               },
               "maxSize": "small"
+            },
+            {
+              "id": "effect-4",
+              "type": "condition",
+              "conditionId": "grappled",
+              "levels": -1,
+              "maxSize": "small"
             }
           ],
           "label": "Swallow (Swallowed)"

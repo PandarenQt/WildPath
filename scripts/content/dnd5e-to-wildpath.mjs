@@ -6802,7 +6802,7 @@ const SWALLOWED_TARGET = Object.freeze({range: {type: "touch", distance: {value:
  * Blinded and Restrained conditions, and it has Total Cover": a Giant Toad's): those conditions on the creature it
  * touches, no larger than that, as a Purple Worm's save gives them (the dispatcher's swallowed creatures are those with
  * the Total Cover it gave). Null for anything else.
- * shortcut: its grapple ending, one creature at a time and its Bite barred meanwhile are by hand.
+ * shortcut: one creature at a time and its Bite barred meanwhile are by hand.
  */
 function swallowDefinition({document, activity, system, spell, level, pool, names, scales}) {
   const text = plainText(document);
@@ -16634,14 +16634,23 @@ function giveOutcomes(document, items) {
   }
 }
 
+/** A swallow's target let go ("is no longer Grappled", "isn't Grappled but ...", "the Grappled condition ends"). */
+const ENDS_GRAPPLED = /\b(?:no longer|isn't) (?:&(?:amp;)?Reference\[)?Grappled\b|\bGrappled conditions? ends?\b/u;
+
 /**
  * What ends a grapple (2024): each Grappled row of `items` ends once its grappler is Incapacitated, or farther away than
  * its Action reached (none for a reach that is no number of feet: a creature in its grappler's space). What its text gives
- * "until the grapple ends" ends with it. "Costing it no extra movement" is `metadata.dragsFree` (foundry-v14-carry.mts).
+ * "until the grapple ends" or "While Grappled" ends with it. "Costing it no extra movement" is `metadata.dragsFree`
+ * (foundry-v14-carry.mts). A swallow whose target "is no longer Grappled" takes every Grappled off whom it swallows.
  */
 function giveGrappleEndings(document, items) {
   const text = plainText(document);
   for ( const {system: {definition}} of items ) {
+    // Total Cover is what marks the swallowed; it is given to whom its save and size let it.
+    const swallowed = (definition?.effects ?? []).find(effect => (effect.conditionId === "coverTotal") && !(effect.levels < 0));
+    if ( swallowed && ENDS_GRAPPLED.test(text) ) definition.effects.push({id: `effect-${definition.effects.length + 1}`, type: "condition",
+      conditionId: "grappled", levels: -1, ...(swallowed.saveOutcomePolicy ? {saveOutcomePolicy: swallowed.saveOutcomePolicy} : {}),
+      ...(swallowed.maxSize ? {maxSize: swallowed.maxSize} : {})});
     const grapples = (definition?.effects ?? []).filter(effect => (effect.conditionId === "grappled") && !(effect.levels < 0));
     if ( !grapples.length ) continue;
     // An Action with no range is an Unarmed Strike's: 5 feet.
@@ -16650,7 +16659,7 @@ function giveGrappleEndings(document, items) {
       withEndings(effect, [{when: "incapacitated", of: "source"}, ...(feet ? [{when: "sourceFar", feet}] : [])]);
       if ( /\bGrappled target moves with it, costing it no extra movement\b/u.test(text) ) effect.metadata.dragsFree = true;
     }
-    if ( !/\buntil the grapple ends\b/iu.test(text) ) continue;
+    if ( !/\buntil the grapple ends\b|\bWhile Grappled, the target has the\b/iu.test(text) ) continue;
     for ( const effect of definition.effects ) {
       if ( grapples.includes(effect) || effect.endsWhen || effect.metadata?.endsWhen || (effect.appliesTo === "source") ) continue;
       withEndings(effect, [{when: "statusEnds", status: "grappled"}]);
@@ -16908,6 +16917,7 @@ export function convertVehicle(document, {scales={}, pack=null, names={}, licens
       continue;
     }
     notes.push(...result.notes.map(note => itemNote(item.name, note)));
+    giveGrappleEndings(item, result.items);
     // Its attack bonus is the stat block's own ("+8 to hit"): a vehicle has no ability scores to add.
     const flat = Object.values(item.system?.activities ?? {}).find(activity => (activity?.type === "attack") && activity.attack?.flat);
     for ( const converted of result.items ) {

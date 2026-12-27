@@ -109,17 +109,18 @@ export function forcedDestination(token: PushToken, from: Point, fields: number,
   return ((position.x === start.x) && (position.y === start.y)) ? null : position;
 }
 
-/** The Tokens whose spaces stop a forced step of `token`: those on its plane, without `except`. */
+/** The Tokens whose spaces stop a forced step of `token`: the living on its plane (as occupancy counts them), without `except`. */
 function inTheWay(scene: PushScene, token: PushToken, except: readonly PushToken[] = []) {
-  const plane = (other: PushToken) => planeOf(other.actor as {statuses?: Iterable<string> | null} | null | undefined);
+  const creature = (other: PushToken) => other.actor as {statuses?: Iterable<string> | null} | null | undefined;
   // A hold's body lying on its creature (foundry-v14-holders, `holds`) holds no space.
-  return [...scene.tokens].filter(other => (other !== token) && !except.includes(other) && (plane(other) === plane(token)) && !liesOnCreature(other));
+  return [...scene.tokens].filter(other => (other !== token) && !except.includes(other)
+    && (planeOf(creature(other)) === planeOf(creature(token))) && !deadCreature(creature(other)) && !liesOnCreature(other));
 }
 
 /**
  * Whether a forced step of `token` to `position` (its top left; `origin` to `destination` its centre's path) is stopped:
- * by the Scene's edge, a wall (on any Scene, viewed or not: foundry-v14-walls.mts), or another creature's space (one on
- * another plane, planeOf, holds none). The `except` Tokens' spaces don't stop it (a carrier the creature moves along
+ * by the Scene's edge, a wall (on any Scene, viewed or not: foundry-v14-walls.mts), or another creature's space (a dead one
+ * and one on another plane, planeOf, hold none). The `except` Tokens' spaces don't stop it (a carrier the creature moves along
  * with: foundry-v14-carry.mts). Given the top left it steps `from`, a lasting area whose `bars` judge forced moves stops
  * it at its edge as a wall would (areaBarsLanding: Antilife Shell against a Shove), unless the area is attached to an
  * `except` Token (its carrier's own emanation moves with it).
