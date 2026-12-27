@@ -39,7 +39,7 @@ Checked 2026-11-13. Covers the owner's standing request of 2026-11-07: "get as f
 1. **Finish run 6.** Resume workflow `wf_5a39d36b-55e` (script `wildpath-gap-run-6.js`). Its cached agents replay, and only cluster B's fix step runs. The fix agent stages only cluster B's files.
 2. **Integrate.**
    1. Rebase the four run 6 commits onto `origin`. `system.json`'s `contentStamp` will conflict: take either side, reconvert the SRD, then amend.
-   2. Run `npm run build`, because the checkout gets CRLF `.mjs` files after a rebase. Then run `npm test`, `npm run typecheck`, `git diff --check`, a `\x08` scan and an identifier-check scan.
+   2. Run `npm run build`, `npm test`, `npm run typecheck`, `git diff --check`, a `\x08` scan and an identifier-check scan.
    3. Push.
 3. **Rebuild content.** Stop Foundry. Point `Data/systems/wildpath` back at the repo. Reconvert the four books from the clean worktree `wt-convert` at the pushed HEAD, with `convert-dnd5e-module.mjs <book> --srd "<extracted dnd5e JSON folder>"`. `--srd` needs its path: without it, about 110 summons lose their SRD creatures and the census jumps by 300. Run `npm run build:packs`. Save the full census table, `gap-census.mjs` > `census-runN.txt`, and diff it against the last run's.
 4. **Live checks, round 3** (two browsers, Foundry served from a worktree at the pushed HEAD). Items not yet seen live:

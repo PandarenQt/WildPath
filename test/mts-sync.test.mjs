@@ -15,13 +15,16 @@ function files(dir, extension) {
   });
 }
 
+// A Windows checkout is CRLF and tsc writes LF.
+const text = path => readFileSync(path, "utf8").replaceAll("\r", "");
+
 test("every .mjs built from a .mts is what the .mts builds today (npm run build was run)", () => {
   const out = mkdtempSync(join(tmpdir(), "wildpath-mts-"));
   try {
     execFileSync(process.execPath, [join(root, "node_modules/typescript/bin/tsc"), "-p", join(root, "tsconfig.runtime.json"),
       "--outDir", out, "--rootDir", root], {cwd: root, stdio: "pipe"});
     const stale = files(join(root, "module"), ".mts").map(source => relative(root, source).replace(/\.mts$/u, ".mjs"))
-      .filter(built => readFileSync(join(out, built), "utf8") !== readFileSync(join(root, built), "utf8"));
+      .filter(built => text(join(out, built)) !== text(join(root, built)));
     assert.deepEqual(stale, []);
   } finally {
     rmSync(out, {recursive: true, force: true});

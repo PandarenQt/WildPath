@@ -19,8 +19,7 @@
 - Candidates left to compare before porting: ruleset policies (2014/2024), zero-hit-points resolver, dice and damage
   policy adapters, gridless areas, inventory repository. Compare each with live-proof's own version first.
 - Tests (2026-12-23, after the speed fix below, every test file run): 3,397 tests, 3,394 passed, 1 failed, 2 skipped.
-  `npm run typecheck` clean. The failure is `test/mts-sync.test.mjs`, on line endings only (`core.autocrlf=true` gives a
-  CRLF checkout, `tsc` writes LF): all 91 built files match their sources otherwise. An earlier note here said 1,889
+  `npm run typecheck` clean. The failure was `test/mts-sync.test.mjs`, on line endings only. An earlier note here said 1,889
   passed; that run was incomplete.
 - `npm install` is needed once per machine: without `@foundryvtt/foundryvtt-cli`, `content-packs`, `local-module` and one
   `dnd5e-converter` test fail on the missing package. Done on this machine.
@@ -43,7 +42,7 @@
   cases (8 each). It found three bugs, fixed with regression tests: a player's action bar did not follow boarding, role
   changes and leaving a vehicle; a Bastion map window left open erased squares saved since; a Flaming Sphere rolled into
   a creature neither made it save nor stopped. Not covered: squeezing, vehicle Opportunity Attacks, a second GM client.
-- Tests after these fixes: every Node test passes (3,401 tests, 2 skipped); `mts-sync` passes once `npm run build` has run.
+- Tests after these fixes: every Node test passes (3,401 tests, 2 skipped).
 - The Griffon's Saddlebag (2026-12-24): Books One and Two convert from the publisher's dnd5e modules, Three and Four from
   PDFs of their magic items (`content-packs.md`). All four are local modules on this machine. Checked live (14.369, one
   GM): all 6,477 documents load, none invalid, and five items were tried on a character. An on-hit extra damage offer has
@@ -97,7 +96,7 @@
     - By hand: Reincarnate, how long ago and how the creature died, the 1-hour casting times, and half the maximum Hit
       Points for Book Two's quick Raise Dead (it gives 1).
 - Tests (2026-12-25, last run, at `09dc1d52`): 3,828 tests, 3,826 passed, 2 skipped, 0 failed; `npm run typecheck` clean.
-  If `mts-sync` fails after a merge or checkout, run `npm run build` (line endings only). Totals noted
+  `mts-sync` ignores line endings since 2026-12-27, so a failure means a real difference. Totals noted
   on 2026-12-24 and in that day's commits may be higher: that split of the suite could run 262 tests twice.
 - Live after the five lane commits (2026-12-26, at `cd8e11abc`, Foundry 14.369, a copy of `pathing-wild`): every document
   of the system's and the five installed book modules' packs loads (7,906, none invalid); full Quench run **113/113**

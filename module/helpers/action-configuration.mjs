@@ -2062,7 +2062,8 @@ function paymentPlansMatch(left, right) {
   );
 }
 
-function paymentResourcesSignature(resources) {
+/** What a payment is made of, in a fixed order, to compare two payments. */
+export function paymentResourcesSignature(resources) {
   return resources.map(resource => ({
     resourceId: resource.resourceId,
     capability: resource.capability,

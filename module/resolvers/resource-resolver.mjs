@@ -5,6 +5,7 @@ import {
   resolvePaymentOptions,
   selectDefaultPaymentOption
 } from "../helpers/action-economy.mjs";
+import {paymentResourcesSignature} from "../helpers/action-configuration.mjs";
 
 import {createFoundryV14ActorPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {remainingMovement} from "../helpers/movement-modes.mjs";
@@ -357,18 +358,6 @@ function findMatchingPaymentOption(options, selectedPaymentPlan) {
 function paymentPlansMatch(left, right) {
   return JSON.stringify(paymentResourcesSignature(left?.resources ?? []))
     === JSON.stringify(paymentResourcesSignature(right?.resources ?? []));
-}
-
-function paymentResourcesSignature(resources) {
-  return resources.map(resource => ({
-    resourceId: resource.resourceId,
-    capability: resource.capability,
-    amount: resource.amount,
-    unit: resource.unit ?? null,
-    mode: resource.mode ?? null,
-    alternativeFor: resource.alternativeFor ?? null,
-    policy: resource.policy ?? null
-  })).sort((a, b) => `${a.resourceId}:${a.capability}`.localeCompare(`${b.resourceId}:${b.capability}`));
 }
 
 function resolveActorResourceRef(actorSystem, economyResourceId) {
