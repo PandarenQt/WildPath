@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1155 automated, 165 manual, 230 features. Creatures: 383.
+Items: 1159 automated, 165 manual, 230 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -39,7 +39,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Agonizing Blast | classes24 | Agonizing Blast (feature) | — |
 | Aid | spells24 | Aid (automated) | — |
 | Air Elemental | actors24 | Air Elemental (5 items) | — |
-| Air Ring of Elemental Command | equipment24 | Air Ring of Elemental Command (gear), Air Ring of Elemental Command (Elemental Compulsion) (automated), Air Ring of Elemental Command: Chain Lightning (automated), Air Ring of Elemental Command: Feather Fall (automated), Air Ring of Elemental Command: Gust of Wind (automated), Air Ring of Elemental Command: Wind Wall (automated), Air Ring of Elemental Command: Wind Wall (Create Segmented Wall) (automated) | concentration: nothing it sustains was converted |
+| Air Ring of Elemental Command | equipment24 | Air Ring of Elemental Command (gear), Air Ring of Elemental Command (Elemental Compulsion) (automated), Air Ring of Elemental Command: Chain Lightning (automated), Air Ring of Elemental Command: Feather Fall (automated), Air Ring of Elemental Command: Gust of Wind (automated), Air Ring of Elemental Command: Gust of Wind (Move) (automated), Air Ring of Elemental Command: Wind Wall (automated), Air Ring of Elemental Command: Wind Wall (Create Segmented Wall) (automated) | area: what else its description says is by hand |
 | Airship | actors24 | Airship (0 items) | — |
 | Alarm | spells24 | Alarm (Cast over Area) (manual), Alarm (Cast on Window or Door) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 minute is not an action-economy cost |
 | Alchemist's Fire | equipment24 | Alchemist's Fire (automated) | — |
@@ -113,7 +113,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Aura Expansion | classes24 | Aura Expansion (feature) | — |
 | Aura of Courage | classes24 | Aura of Courage (feature) | — |
 | Aura of Devotion | classes24 | Aura of Devotion (feature) | — |
-| Aura of Life | spells24 | Aura of Life (automated) | concentration: nothing it sustains was converted |
+| Aura of Life | spells24 | Aura of Life (automated) | area: what else its description says is by hand |
 | Aura of Protection | classes24 | Aura of Protection (feature) | — |
 | Avatar of Death | actors24 | Avatar of Death (4 items) | Incorporeal Movement: "Self Damage" is passive or triggered (narrative): not automated |
 | Awaken | spells24 | Awaken (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 8 hour is not an action-economy cost |
@@ -743,7 +743,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Guards and Wards | spells24 | Guards and Wards (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 hour is not an action-economy cost |
 | Guidance | spells24 | Guidance (automated) | — |
 | Guiding Bolt | spells24 | Guiding Bolt (automated) | — |
-| Gust of Wind | spells24 | Gust of Wind (automated) | concentration: nothing it sustains was converted |
+| Gust of Wind | spells24 | Gust of Wind (automated), Gust of Wind (Move) (automated) | area: what else its description says is by hand |
 | Halberd | equipment24 | Halberd (automated) | — |
 | Half Plate Armor | equipment24 | Half Plate Armor (gear) | — |
 | Half-Dragon | actors24 | Half-Dragon (6 items) | Leap: not automated (utility, narrative): using it spends its cost; its description says the rest |
@@ -1625,7 +1625,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Wand of Secrets | equipment24 | Wand of Secrets (gear), Wand of Secrets (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Wand of the War Mage, +1, +2, or +3 | equipment24 | Wand of the War Mage, +1, +2, or +3 (gear), Wand of the War Mage, +1, +2, or +3 (automated) | — |
 | Wand of Web | equipment24 | Wand of Web (gear), Wand of Web: Web (automated) | save: a failure gives restrained (its text); the rest is by hand |
-| Wand of Wonder | equipment24 | Wand of Wonder (gear), Wand of Wonder (Burst of Colorful Light (78-82)) (automated), Wand of Wonder: Invisibility (automated), Wand of Wonder (automated) | "cast" is passive or triggered: not automated; draw: results 1–20, 21–25, Gust of Wind, 31–35, Heavy Rain, Cloud of Oversized Butterflies, Lightning Bolt, 51–55, 56–60, Grass Cover, 65–68, 69–72, 73–77, Stream of Gems, 93–97, 98–100 are named only; the GM applies them (the table's text); draw: what else its result's text says is by hand |
+| Wand of Wonder | equipment24 | Wand of Wonder (gear), Wand of Wonder: Gust of Wind (Move) (automated), Wand of Wonder (Burst of Colorful Light (78-82)) (automated), Wand of Wonder: Invisibility (automated), Wand of Wonder (automated) | "cast" is passive or triggered: not automated; area: what else its description says is by hand; draw: results 1–20, 21–25, Gust of Wind, 31–35, Heavy Rain, Cloud of Oversized Butterflies, Lightning Bolt, 51–55, 56–60, Grass Cover, 65–68, 69–72, 73–77, Stream of Gems, 93–97, 98–100 are named only; the GM applies them (the table's text); draw: what else its result's text says is by hand |
 | War Pick | equipment24 | War Pick (automated), War Pick (Two-Handed) (automated) | — |
 | Warding Bond | spells24 | Warding Bond (automated) | — |
 | Warhammer | equipment24 | Warhammer (automated), Warhammer (Two-Handed) (automated) | — |
@@ -1679,9 +1679,9 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Wild Resurgence | classes24 | Wild Resurgence (Regain Wild Shape) (automated), Wild Resurgence (Regain Spell Slot) (automated) | — |
 | Wild Shape | classes24 | Wild Shape (automated), Wild Shape (Revert) (automated) | — |
 | Will-o'-Wisp | actors24 | Will-o'-Wisp (7 items) | Ephemeral: "Ephemeral" is passive or triggered (narrative): not automated |
-| Wind Fan | equipment24 | Wind Fan (gear), Wind Fan: Gust of Wind (automated) | concentration: nothing it sustains was converted |
+| Wind Fan | equipment24 | Wind Fan (gear), Wind Fan: Gust of Wind (automated), Wind Fan: Gust of Wind (Move) (automated) | area: what else its description says is by hand |
 | Wind Walk | spells24 | Wind Walk (automated) | activation: 1 minute is not an action-economy cost |
-| Wind Wall | spells24 | Wind Wall (Create Single Wall) (automated), Wind Wall (Create Segmented Wall) (automated) | concentration: nothing it sustains was converted |
+| Wind Wall | spells24 | Wind Wall (Create Single Wall) (automated), Wind Wall (Create Segmented Wall) (automated) | area: what else its description says is by hand |
 | Winged Boots | equipment24 | Winged Boots (gear), Winged Boots (automated) | — |
 | Wings of Flying | equipment24 | Wings of Flying (gear), Wings of Flying (automated) | — |
 | Winter Wolf | actors24 | Winter Wolf (4 items) | — |

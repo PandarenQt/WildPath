@@ -80,7 +80,7 @@
     "activation: 1 minute is not an action-economy cost"
   ],
   "Aura of Life [phbsplAuraofLife]": [
-    "concentration: nothing it sustains was converted"
+    "area: what else its description says is by hand"
   ],
   "Avatar of Death [dmgAvatarofDeath]": [
     "Incorporeal Movement: \"Self Damage\" is passive or triggered (narrative): not automated"
@@ -461,7 +461,7 @@
     "activation: 1 hour is not an action-economy cost"
   ],
   "Gust of Wind [phbsplGustofWind]": [
-    "concentration: nothing it sustains was converted"
+    "area: what else its description says is by hand"
   ],
   "Half-Dragon [mmHalfdragon0000]": [
     "Leap: not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -1136,7 +1136,7 @@
     "activation: 1 minute is not an action-economy cost"
   ],
   "Wind Wall [phbsplWindWall00]": [
-    "concentration: nothing it sustains was converted"
+    "area: what else its description says is by hand"
   ],
   "Word of Recall [phbsplWordofReca]": [
     "not automated (teleport, narrative): using it spends its cost; its description says the rest",

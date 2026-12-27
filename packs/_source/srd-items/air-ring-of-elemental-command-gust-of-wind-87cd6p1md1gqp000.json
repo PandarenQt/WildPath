@@ -46,18 +46,48 @@
         "width": {
           "value": 10,
           "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 10
+          },
+          "concentration": true,
+          "triggers": [
+            {
+              "on": [
+                "turn.ended"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-gust-of-wind:lasting",
+                "label": "Gust of Wind",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:evocation",
+                  "spell:gust-of-wind"
+                ],
+                "save": {
+                  "ability": "might",
+                  "dc": {
+                    "value": 18
+                  }
+                },
+                "push": {
+                  "distance": 15
+                }
+              }
+            }
+          ]
         }
       },
       "save": {
         "ability": "might",
         "dc": {
           "value": 18
-        }
-      },
-      "concentration": {
-        "duration": {
-          "value": 1,
-          "units": "minutes"
         }
       },
       "metadata": {
@@ -117,7 +147,7 @@
       },
       "conversion": {
         "notes": [
-          "concentration: nothing it sustains was converted"
+          "area: what else its description says is by hand"
         ]
       },
       "price": 200000,

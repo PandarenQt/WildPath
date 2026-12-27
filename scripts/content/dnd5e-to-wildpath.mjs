@@ -5088,7 +5088,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         if ( /^(?:not automated \(utility[,)]|rolled \(save\))/u.test(note) ) return read ? [] : [AREA_BY_HAND];
         return (/^effect: "[^"]*" marks its creature only/u.test(note) && !lasting.effects?.length) ? [] : [note];
       })));
-      if ( sided ) addAreaByHand(notes);
+      // And what a gust or a wall only standing (sameSave, STANDS) does besides: its costly way back, its missiles.
+      if ( sided || SAME_SAVE.test(plainText(document)) || (!lasting.area.persistence.triggers.length && STANDS.test(plainText(document))) ) addAreaByHand(notes);
       for ( const entry of activities ) if ( readSave(lasting, entry, system) ) folded.add(entry);
       // Its passive damage activity of that extra damage's dice is that extra damage ("Bonus Attack Damage").
       const faces = lasting.area.persistence.sourceRules?.[0]?.data.expression.faces;
@@ -5274,6 +5275,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     const moved = push ? movedCreatureRules({document, system, definition, notes}) : null;
     if ( moved ) definition = moved.definition;
+    // "must make the same save" (Gust of Wind): pushed again on a failure.
+    if ( definition.push && definition.area?.persistence && SAME_SAVE.test(plainText(document)) ) {
+      const {persistence} = definition.area;
+      definition = {...definition, area: {...definition.area, persistence: {...persistence, triggers: persistence.triggers.map(trigger =>
+        (trigger.action.save ? {...trigger, action: {...trigger.action, push: structuredClone(definition.push)}} : trigger))}}};
+    }
     // A repeat its text gives (repeatedUse) names only itself: its spell's cast keeps the spell's name.
     const suffix = (activity.again || (usable.filter(entry => !entry.again).length > 1)) ? ` (${label})` : "";
     // dnd5e left that energy's slots passive, so its item kept its id: it still does (its gear is not moved to a new one).
@@ -8371,10 +8378,14 @@ function heldEffects(document) {
   const held = {metadata: {endsWhen: "leavesArea"}};
   const conditions = [...text.matchAll(/\bhave the (\w+) condition while (?:entirely )?inside\b/giu)].map(match => CONDITION_MAP[match[1].toLowerCase()])
     .concat(/\bCasting a spell that includes a Verbal component is impossible there\b/iu.test(text) ? ["silenced"] : []).filter(Boolean);
+  // "While in the aura, you and your allies have Resistance to Necrotic damage" (Aura of Life).
+  const resists = damageTypesOf(/\bWhile in the \w+, you and your allies have Resistance to ([\w ,]+?) damage\b/iu.exec(text)?.[1]);
   const immune = damageTypesOf(/\binside (?:it|the \w+) ha(?:s|ve) Immunity to ([\w ,]+?) damage\b/iu.exec(text)?.[1]);
   const effects = [...new Set(conditions)].map(conditionId => ({type: "condition", conditionId, ...structuredClone(held)}))
     .concat(immune.length ? [{type: "effect", name: document.name, ruleElements: [{schemaVersion: 1, id: "held-immunity", type: "GrantImmunity",
-      data: {damageTypes: immune}}], ...structuredClone(held)}] : []);
+      data: {damageTypes: immune}}], ...structuredClone(held)}] : [])
+    .concat(resists.length ? [{type: "effect", name: document.name, ruleElements: [{schemaVersion: 1, id: "held-resistance", type: "GrantResistance",
+      data: {damageTypes: resists}}], ...structuredClone(held)}] : []);
   return effects.map((effect, index) => ({id: `effect-${index + 1}`, ...effect}));
 }
 
@@ -8880,6 +8891,12 @@ function pickedArea({document, system, activity, definition, convert, level, sca
       concentration: (system.properties ?? []).includes("concentration"), triggers: repeatTriggers(on, action, document, sentence)}}}};
 }
 
+/** "A creature that ends its turn in the Line must make the same save" (Gust of Wind): its save again, on no entering. */
+const SAME_SAVE = /\bA creature that (starts|ends) its turn in the \w+ must make the same save\b/iu;
+/** "If an ally with 0 Hit Points starts its turn in the aura, that ally regains 1 Hit Point" (Aura of Life). */
+const RAISES_ALLIES = /\bIf an ally with 0 Hit Points starts its turn in the \w+, that ally regains \d+ Hit Points?\b/iu;
+/** "The wall lasts for the duration" (Wind Wall): it stands, though nothing it repeats is read. */
+const STANDS = /\bThe wall lasts for the duration\b/iu;
 const LASTING_WORDING = /[^.]*\b(?:enters?|moves? into)\b[^.]*?\b(starts|ends) (?:its?|their) turn\b/iu;
 /**
  * "at the end of each of your turns for the duration, each creature on the ground in the area makes a Dexterity saving
@@ -9032,7 +9049,9 @@ export function lastingArea({document, system, definition, activity=null, repeat
   // Vengeance) or acts as it ends (Delayed Blast Fireball).
   const sentences = text.split(/(?<=\.)\s/u);
   const drift = areaDrift(sentences);
-  const lives = Boolean(stages?.length || ended || drift);
+  const sameSave = definition.save ? SAME_SAVE.exec(text) : null;
+  const raises = Boolean(definition.healing?.length) && RAISES_ALLIES.test(text);
+  const lives = Boolean(stages?.length || ended || drift || sameSave || raises || ((definition.area.shape === "wall") && STANDS.test(text)));
   if ( !(definition.damage?.length || definition.effects?.length || terrain || repeats || sectioned || bars || lives) ) return null;
   const wording = LASTING_WORDING.exec(text);
   const distance = DISTANCE_WORDING.exec(text);
@@ -9101,6 +9120,10 @@ export function lastingArea({document, system, definition, activity=null, repeat
       ...(((holds.length || allies) && !wording) ? [{on: ["area.entered"], action}] : [])];
   // Its openings and its structures' damage on its caster's turn, ahead of the save: a caster whose own save breaks its
   // concentration on the cast turn still opens them (simultaneous; the order is a choice).
+  if ( sameSave ) triggers.push({on: [`turn.${sameSave[1].toLowerCase() === "starts" ? "started" : "ended"}`], action});
+  if ( raises ) triggers.push({on: ["turn.started"], action: {schemaVersion: 1, id: `${definition.id}:raise`, label: definition.label ?? document.name,
+    costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}), healing: definition.healing,
+    targeting: {type: "single", eligible: {all: [{equals: {path: "actor.system.resources.health.value", value: 0}}, {not: {hasCondition: "dead"}}]}}}});
   const openings = openingsTrigger(document, definition);
   const structures = structureEntries(document, definition);
   triggers.unshift(...(openings ? [openings] : []), ...(structures?.turn ? [{on: [structures.turn], turnOf: "source",
@@ -9138,6 +9161,7 @@ export function lastingArea({document, system, definition, activity=null, repeat
   const acting = {...definition, effects: (definition.effects ?? []).filter(effect => !held.some(entry => (entry.id === effect.id)
     && (entry.name === effect.name) && (entry.conditionId === effect.conditionId)))};
   if ( !acting.effects.length ) delete acting.effects;
+  if ( raises ) delete acting.healing;
   if ( structures?.cast ) acting.gmPrompt = [...(definition.gmPrompt ?? []), ...structures.entries];
   const upcast = [...several, ...(sectioned?.leaves ? [sectioned.leaves] : []), ...(blast ? [blast] : [])];
   const floor = FLOOR_SPACE.exec(text);
@@ -9306,11 +9330,13 @@ export function moveAreaDefinition(document, definition) {
   // Stars), in turn (`each`).
   const each = (definition.area.persistence.count != null) ? /\bAs an? (Magic|Bonus) Action, you can move each \w+ up to (\d+) feet\b/iu
     .exec(plainText(document)) : null;
-  const wording = each ?? /\byou can take an? (Magic|Bonus) action\b[^.]*?\bto move the \w+(?: \w+)? up to (\d+) feet/iu.exec(plainText(document));
+  // "As a Bonus Action on your later turns, you can change the direction in which the Line blasts from you" (Gust of Wind).
+  const turns = /\bAs a (Magic|Bonus) Action on your later turns, you can change the direction in which the \w+ blasts from you\b/iu.exec(plainText(document));
+  const wording = each ?? turns ?? /\byou can take an? (Magic|Bonus) action\b[^.]*?\bto move the \w+(?: \w+)? up to (\d+) feet/iu.exec(plainText(document));
   if ( !wording ) return null;
   const capability = wording[1].toLowerCase() === "bonus" ? "bonus-action" : "action";
   return {schemaVersion: 1, id: `${definition.id}:move`, costs: {allOf: [{capability, amount: 1}]}, targeting: {type: "none"},
-    moveArea: {of: definition.id, distance: Number(wording[2]), ...(each ? {each: true} : {})}};
+    moveArea: {of: definition.id, ...(turns ? {} : {distance: Number(wording[2])}), ...(each ? {each: true} : {})}};
 }
 
 /**
@@ -10844,6 +10870,16 @@ const ACTIONS_BY_HAND = Object.freeze({
     damage: [{id: "damage-1", expression: {type: "add", terms: textPoolIds("helm-of-brilliance").map(resource => ({type: "resource-current", resource}))},
       damageType: "radiant", saveOutcomePolicy: {success: "none", failure: "full"}}], effects: [destroysOwn()]}),
   notes: ["Explosive Emanation: its d20 when its wearer takes Fire damage from a failed save against a spell is by hand"]},
+  // 2024 Holy Nimbus, a level 20 feature, so its Aura of Protection is the 30-foot one, inactive while Incapacitated:
+  // Advantage on saves a Fiend or an Undead forces, Radiant damage to an enemy starting its turn in the aura, sunlight.
+  "holy-nimbus/Holy Nimbus": {folds: [], definition: ({damage, ...definition}) => ({...definition, range: {type: "self"}, targeting: {type: "self"},
+    effects: [{id: "effect-1", type: "effect", name: "Holy Nimbus", img: "icons/svg/sun.svg", duration: {value: 10, units: "minutes"}, ruleElements: [
+      {schemaVersion: 1, id: "holy-ward", type: "RollMode", data: {domains: ["save"], mode: "advantage"},
+        predicate: {oneOf: {path: "save.sourceType", values: ["fiend", "undead"]}}},
+      {schemaVersion: 1, id: "radiant-damage", type: "Trigger", data: {kind: "automation", event: "turn.started", predicate: {missingCondition: "incapacitated"},
+        around: {radius: 30, affects: "enemies", on: "others"}, action: {schemaVersion: 1, id: `${definition.id}:radiant`, label: "Holy Nimbus",
+          costs: {allOf: []}, damage}}},
+      {schemaVersion: 1, id: "sunlight", type: "GrantLight", predicate: {missingCondition: "incapacitated"}, data: {bright: 30, dim: 30, sunlight: true}}]}]}), notes: []},
   // 2024 Oathbow: "The target of your attack becomes your sworn enemy until it dies or until dawn seven days later": the
   // creature it is about to shoot, marked for 7 days; sworn once until dawn (its use: ACTIVATIONS_BY_HAND). Its "Attack
   // Sworn Enemy" (a flat 3d6 attack with no bow die) is the Oathbow's own rules on the bow's attacks instead (`drops`).

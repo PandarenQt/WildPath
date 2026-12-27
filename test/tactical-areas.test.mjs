@@ -337,3 +337,25 @@ test("suggestLanes slides its bands off a structure at the area's center, which 
   const [band] = suggestLanes({fields: disc, gridDistance: 5, width: 10, count: 1, cost: structure});
   assert.deepEqual([...new Set(band.map(field => field.y))].sort((a, b) => a - b), [-3, -2], "the smallest slide clear of it");
 });
+
+test("a 10-foot-wide line is two lanes centred on its corner, three narrower ones on a diagonal, and two on hexes", () => {
+  const large = topology => source("dragon", createTokenGridFootprint({size: CREATURE_SIZES.LARGE, topology}));
+  const line = (dragon, vertexId, direction, widthDistance) => previewSourceBoundaryArea({shape: AREA_SHAPES.LINE, direction, rangeDistance: 30, gridDistance: 5,
+    widthDistance, placement: selectSourceBoundaryOrigin({sources: [dragon], vertexId})}).preview;
+  const square = large(GRID_TOPOLOGIES.SQUARE);
+  const wide = line(square, "square-vertex:2,1", {x: 1, y: 0}, 10);
+  assert.deepEqual([wide.fields.length, [...new Set(wide.fields.map(field => field.y))].sort()], [12, [0, 1]]);
+  assert.equal(line(square, "square-vertex:2,1", {x: 1, y: 0}, 5).fields.length, 6);
+  const diagonal = line(square, "square-vertex:2,2", {x: 1, y: 1}, 10);
+  assert.deepEqual([...new Set(diagonal.fields.map(field => field.x - field.y))].sort((a, b) => a - b), [-1, 0, 1]);
+  assert.equal(diagonal.fields.length, 18);
+  const hex = large(GRID_TOPOLOGIES.HEX);
+  for ( const {id} of hex.footprint.boundaryVertices ) {
+    const lanes = line(hex, id, {q: 1, r: 0}, 10);
+    const rows = [...new Set(lanes.fields.map(field => field.r))].sort((a, b) => a - b);
+    assert.deepEqual([rows.length, rows[1] - rows[0]], [2, 1], id);
+    const occupied = new Set(hex.footprint.fields.map(field => fieldKey(field, GRID_TOPOLOGIES.HEX)));
+    assert.equal(lanes.fields.some(field => occupied.has(fieldKey(field, GRID_TOPOLOGIES.HEX))) && !line(hex, id, {q: 1, r: 0}, 5).fields
+      .some(field => occupied.has(fieldKey(field, GRID_TOPOLOGIES.HEX))), false, "a second lane adds none of its source's own fields");
+  }
+});

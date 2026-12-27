@@ -224,6 +224,11 @@ export function cubeCornersAgainst(footprintFields, side) {
 
 /* -------------------------------------------- */
 
+/**
+ * A line of fields from its origin vertex. `widthDistance` (a 10-foot-wide Line: Gust of Wind, an ancient dragon's breath)
+ * lays that many lanes side by side, the second on the vertex's other side, so an even one is centred on it; a diagonal on
+ * a square grid takes about 1.4 times as many, each being narrower. Never on its source's own fields.
+ */
 export function createLineFootprint({
   topology=GRID_TOPOLOGIES.SQUARE,
   originVertex,
@@ -232,6 +237,7 @@ export function createLineFootprint({
   rangeDistance=0,
   gridDistance=5,
   steps=null,
+  widthDistance=0,
   sourceFootprint=null,
   variableLength=false,
   metadata={}
@@ -255,10 +261,11 @@ export function createLineFootprint({
     sourceFootprint,
     direction: resolvedDirection.direction
   });
-  const fields = [];
-  for ( let i = 0; i < maxSteps; i++ ) {
-    fields.push(offsetGridField(firstField, multiplyDirection(resolvedDirection.direction, i), normalizedTopology));
-  }
+  const occupied = new Set((sourceFootprint?.fields ?? []).map(field => fieldKey(field, normalizedTopology)));
+  const fields = lineLanes({topology: normalizedTopology, direction: resolvedDirection.direction, firstField, originVertex,
+    count: Math.max(1, Math.round((Number(widthDistance) || 0) / (Number(gridDistance) || 5)))}).flatMap((start, lane) =>
+    Array.from({length: maxSteps}, (_, i) => offsetGridField(start, multiplyDirection(resolvedDirection.direction, i), normalizedTopology))
+      .filter(field => !lane || !occupied.has(fieldKey(field, normalizedTopology))));
 
   return {
     ok: true,
@@ -419,6 +426,7 @@ export function previewSourceBoundaryArea({
   direction=null,
   rangeDistance=0,
   gridDistance=5,
+  widthDistance=0,
   topology=null
 }={}) {
   if ( !placement?.ok ) return {ok: false, code: placement?.code ?? TACTICAL_AREA_CODES.SOURCE_NOT_ELIGIBLE};
@@ -433,7 +441,7 @@ export function previewSourceBoundaryArea({
     sourceFootprint: placement.source.footprint,
     metadata: {sourceId: placement.sourceId, token: placement.token, actor: placement.actor}
   };
-  const result = shape === AREA_SHAPES.CONE ? createConeFootprint(common) : createLineFootprint(common);
+  const result = shape === AREA_SHAPES.CONE ? createConeFootprint(common) : createLineFootprint({...common, widthDistance});
   if ( !result.ok ) return result;
   return {
     ok: true,
@@ -523,6 +531,24 @@ function selectFirstAreaField({topology, originVertex, sourceFootprint, directio
     if ( projection ) return projection;
     return fieldKey(a, topology).localeCompare(fieldKey(b, topology));
   })[0];
+}
+
+/** The first field of each of a line's `count` adjacent lanes: its own, then one side's and the other's in turn. */
+function lineLanes({topology, direction, firstField, originVertex, count}) {
+  const diagonal = (topology === GRID_TOPOLOGIES.SQUARE) && Boolean(direction.x && direction.y);
+  const lanes = diagonal ? Math.round(count * Math.SQRT2) : count;
+  if ( lanes === 1 ) return [firstField];
+  // A lane beside a diagonal, or beside a hex line, lies a step ahead too: taken back every second one.
+  const skewed = diagonal || (topology === GRID_TOPOLOGIES.HEX);
+  const beside = new Set((originVertex.incidentFields ?? []).map(field => fieldKey(field, topology)));
+  const lane = (side, step) => {
+    const start = offsetGridField(firstField, multiplyDirection(side, step), topology);
+    return skewed ? offsetGridField(start, multiplyDirection(direction, -Math.floor(step / 2)), topology) : start;
+  };
+  const touches = side => Number(beside.has(fieldKey(lane(side, 1), topology)));
+  const sides = (diagonal ? [{x: direction.x, y: 0}, {x: 0, y: direction.y}] : lateralDirections(direction, topology))
+    .sort((a, b) => touches(b) - touches(a));
+  return Array.from({length: lanes}, (_, index) => (index ? lane(sides[(index - 1) % 2], Math.ceil(index / 2)) : firstField));
 }
 
 function coneLayerFields(center, direction, layer, topology) {

@@ -32,11 +32,13 @@
       "conversion": {
         "notes": [
           "\"cast\" is passive or triggered: not automated",
+          "area: what else its description says is by hand",
           "draw: results 1–20, 21–25, Gust of Wind, 31–35, Heavy Rain, Cloud of Oversized Butterflies, Lightning Bolt, 51–55, 56–60, Grass Cover, 65–68, 69–72, 73–77, Stream of Gems, 93–97, 98–100 are named only; the GM applies them (the table's text)",
           "draw: what else its result's text says is by hand"
         ]
       },
       "grants": [
+        "d36t9u1p2v316000",
         "1q95iqf1wry5gj00",
         "rldegym86m5s0000",
         "1p573yj1vjiznz00"

@@ -42,6 +42,56 @@
         "width": {
           "value": 10,
           "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 10
+          },
+          "concentration": true,
+          "triggers": [
+            {
+              "on": [
+                "turn.ended"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-gust-of-wind:lasting",
+                "label": "Gust of Wind",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:evocation",
+                  "spell:gust-of-wind"
+                ],
+                "save": {
+                  "ability": "might",
+                  "dc": {
+                    "valueExpression": {
+                      "type": "add",
+                      "terms": [
+                        {
+                          "type": "constant",
+                          "value": 8
+                        },
+                        {
+                          "type": "proficiency-bonus"
+                        },
+                        {
+                          "type": "spellcasting-modifier"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "push": {
+                  "distance": 15
+                }
+              }
+            }
+          ]
         }
       },
       "save": {
@@ -135,12 +185,6 @@
           "effects": []
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 1,
-          "units": "minutes"
-        }
-      },
       "metadata": {
         "spellLevel": 2,
         "spellLists": [
@@ -172,7 +216,7 @@
       },
       "conversion": {
         "notes": [
-          "concentration: nothing it sustains was converted"
+          "area: what else its description says is by hand"
         ]
       }
     }

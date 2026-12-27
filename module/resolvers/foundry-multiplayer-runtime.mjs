@@ -4311,7 +4311,7 @@ export async function endEffectsWhenAttacked({state}, {fromUuid}) {
 /**
  * Where an Action that moves its creature's lasting area (`moveArea`, Moonbeam's Magic action) takes it: the area that
  * creature left with the Action `of`, laid out at the clicked point with its own shape and size, no farther than
- * `distance` feet from where it is, as hollow or thick as it was made (its `width`). `{ok, move: {sceneId, regionId, fields}}`,
+ * `distance` feet from where it is (anywhere its shape may start, without one: Gust of Wind's Line from its caster), as hollow or thick as it was made (its `width`). `{ok, move: {sceneId, regionId, fields}}`,
  * a list of them with `each`.
  */
 function foundryAreaMove({definition, actor, intent, sourceToken}) {
@@ -4345,7 +4345,7 @@ function areaMoveTo({definition, found, points, sourceToken}) {
   const from = areaFieldsCenter(found.flag.fields, scene);
   const to = areaFieldsCenter(placed.footprint.fields, scene);
   const feet = (from && to) ? scene.grid?.measurePath?.([from, to])?.distance ?? null : null;
-  if ( (feet === null) || (feet > Number(definition.moveArea.distance)) ) {
+  if ( (feet === null) || (feet > Number(definition.moveArea.distance ?? Infinity)) ) {
     return {ok: false, key: "WILDPATH.REFUSAL.AreaTooFar", data: {distance: definition.moveArea.distance},
       reason: `The area moves at most ${definition.moveArea.distance} feet.`};
   }

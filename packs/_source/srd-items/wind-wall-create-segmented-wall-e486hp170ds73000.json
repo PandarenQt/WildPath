@@ -46,6 +46,14 @@
         "height": {
           "value": 15,
           "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 10
+          },
+          "concentration": true,
+          "triggers": []
         }
       },
       "save": {
@@ -148,12 +156,6 @@
           "effects": []
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 1,
-          "units": "minutes"
-        }
-      },
       "metadata": {
         "spellLevel": 3,
         "spellLists": [
@@ -180,7 +182,7 @@
       },
       "conversion": {
         "notes": [
-          "concentration: nothing it sustains was converted"
+          "area: what else its description says is by hand"
         ]
       }
     }

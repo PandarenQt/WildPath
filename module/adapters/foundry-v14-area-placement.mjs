@@ -102,7 +102,7 @@ export function foundryAreaFootprint({ definition, sourceToken, points }) {
     if (!directionResult.ok || !directionResult.vertex)
         return { ok: false, code: "BadDirection", reason: "That direction is not on the grid.", needs: "direction" };
     const preview = boundaryArea({ shape, placement, directionVertex: directionResult.vertex,
-        rangeDistance: size, gridDistance, topology });
+        rangeDistance: size, gridDistance, widthDistance: Number(definition.area?.width?.value) || 0, topology });
     if (!preview.ok || !preview.resolved)
         return { ok: false, code: "BadDirection", reason: preview.reason ?? "That direction is not allowed.", needs: "direction" };
     // Where it was aimed: a creature there, above or below, tilts it toward that height (foundryAreaTargetTokens).

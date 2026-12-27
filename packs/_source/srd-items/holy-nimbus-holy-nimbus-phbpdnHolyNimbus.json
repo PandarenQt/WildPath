@@ -23,30 +23,100 @@
         ]
       },
       "range": {
-        "type": "special"
+        "type": "self"
       },
       "targeting": {
-        "type": "single",
-        "required": true,
-        "count": 1
+        "type": "self"
       },
-      "damage": [
+      "effects": [
         {
-          "id": "damage-1",
-          "expression": {
-            "type": "add",
-            "terms": [
-              {
-                "type": "ability-modifier",
-                "ability": "presence"
-              },
-              {
-                "type": "proficiency-bonus"
-              }
-            ]
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Holy Nimbus",
+          "img": "icons/svg/sun.svg",
+          "duration": {
+            "value": 10,
+            "units": "minutes"
           },
-          "damageType": "radiant",
-          "provenance": "additional"
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "holy-ward",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "save"
+                ],
+                "mode": "advantage"
+              },
+              "predicate": {
+                "oneOf": {
+                  "path": "save.sourceType",
+                  "values": [
+                    "fiend",
+                    "undead"
+                  ]
+                }
+              }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "radiant-damage",
+              "type": "Trigger",
+              "data": {
+                "kind": "automation",
+                "event": "turn.started",
+                "predicate": {
+                  "missingCondition": "incapacitated"
+                },
+                "around": {
+                  "radius": 30,
+                  "affects": "enemies",
+                  "on": "others"
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:srd-holy-nimbus-holy-nimbus:radiant",
+                  "label": "Holy Nimbus",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "damage": [
+                    {
+                      "id": "damage-1",
+                      "expression": {
+                        "type": "add",
+                        "terms": [
+                          {
+                            "type": "ability-modifier",
+                            "ability": "presence"
+                          },
+                          {
+                            "type": "proficiency-bonus"
+                          }
+                        ]
+                      },
+                      "damageType": "radiant",
+                      "provenance": "additional"
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "sunlight",
+              "type": "GrantLight",
+              "predicate": {
+                "missingCondition": "incapacitated"
+              },
+              "data": {
+                "bright": 30,
+                "dim": 30,
+                "sunlight": true
+              }
+            }
+          ]
         }
       ],
       "label": "Holy Nimbus (Holy Nimbus)"

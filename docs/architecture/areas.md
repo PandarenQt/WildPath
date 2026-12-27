@@ -61,8 +61,10 @@ A Cube needs a square grid; elsewhere its placement is refused.
 range, and runs toward the second for its whole length (`createWallFootprint`), a field a step at any angle. A panel
 wall (Wall of Stone, ten 10-ft panels) is its panels end to end. Shortcut: in one straight line.
 
-**Width: rings and thick walls (2026-11-23, wave E A12).** `area.width: {value, unit: "ft"}`, long read only as a line's
-width, now also shapes two more areas (additive; no stored shape changes):
+**Width: lines, rings and thick walls (2026-11-23, wave E A12).** `area.width: {value, unit: "ft"}` shapes three areas:
+- **Line (2026-12-27).** `round(width / grid distance)` lanes of fields side by side (`createLineFootprint`'s
+  `widthDistance`), the second on the other side of the corner it starts from, so a 10-foot-wide Line is centred on that
+  corner; on a square grid's diagonal about 1.4 times as many, each being narrower. Never on its source's own fields.
 - **Radial: hollow.** Only the fields farther than `size - width` from its center (`createRadialFootprint`'s
   `widthDistance`): a radial `size: 30, width: 5` is Blade Barrier's ring, a radial 15 with width 5 Prismatic Wall's globe,
   and a homebrew ring of thorns or a moat of fire is the same data with its own triggers. It works on hex grids too.
@@ -1318,7 +1320,7 @@ nothing while the area is empty and a set for each creature it runs on alone.
 - **By its Action.** An Action with `moveArea: {of, distance}` moves its creature's lasting area left by the Action
   `of` (its definition id), as Moonbeam's Magic action does.
   - The player places the new spot with the area's own shape and size. The authority refuses one more than `distance`
-    feet from the old center, an attached area (it moves with its creature), a blocking area (`persistence.blocks`), or
+    feet from the old center (without `distance`, anywhere its shape may start: Gust of Wind's Line, from its caster), an attached area (it moves with its creature), a blocking area (`persistence.blocks`), or
     no area at all.
   - After the Action, the Region's grid cells and `flags.wildpath.area.fields` become the new footprint.
   - `each: true` (2026-11-29, a use placing several: `persistence.count`) moves every area its creature left with `of`

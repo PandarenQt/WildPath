@@ -21,6 +21,8 @@
 - Worn magic items that did nothing now work: Cloak of Displacement, Mantle of Spell Resistance, Robe of the Archmagi, Spellguard Shield, Belt of Dwarvenkind, Brooch of Shielding, Slippers of Spider Climbing, the Rings of Warmth, Feather Falling, Spell Turning and Elemental Command, and more.
 - Using a running spell again on a later turn (Vampiric Touch, Telekinesis, moving Hunter's Mark) is not a casting: Counterspell can't answer it and Silence doesn't stop it. It keeps the level of the slot you first spent.
 - Sculpt Spells asks which creatures your Evocation spell spares. A Champion's Defy Death gives Advantage on death saves, and an 18 or higher counts as a 20. Boon of the Night Spirit gives its Resistances out of Bright Light, and its Invisible ends when you act.
+- Gust of Wind, Aura of Life and Wind Wall stay on the map for their duration and keep acting: Gust pushes again at the end of a turn and can be aimed again, Aura of Life gives its Resistance and raises an ally at 0 Hit Points. Holy Nimbus lasts, sheds sunlight, and burns enemies that start their turn in it.
+- A Line 10 feet wide (an ancient dragon's breath, Gust of Wind) covers 10 feet, not 5.
 - An item whose text has a rule WildPath does not run says so to the GM on its sheet.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 

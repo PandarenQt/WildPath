@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {fillContextPaths} from "../module/helpers/value-expressions.mjs";
 
 // Wave E C3 (area-lifecycle): an area's stages, its end, its drift and shrink, its growth, a glyph that springs once, a
@@ -310,4 +311,50 @@ test("none of these reads fires on other wording (Lightning Bolt, Longstrider, F
   const hound = cloud(CLOUD.replace("The Sphere moves 10 feet away from you at the start of each of your turns.",
     "At the start of each of your turns, the hound can bite one creature within 5 feet of it."));
   assert.equal(hound.items[0].system.definition.area.persistence.clock, undefined);
+});
+
+const line = (type, size, extra={}) => ({target: {template: {type, size: String(size), units: "ft", ...extra}, affects: {}}, range: {value: "", units: "self"}});
+test("a line whose turn ends make \"the same save\" lasts, pushes again, and is aimed anew from its caster (Gust of Wind)", () => {
+  const text = "<p>A Line of strong wind 60 feet long and 10 feet wide blasts from you in a direction you choose for the duration. Each creature in the "
+    + "Line must succeed on a Strength saving throw or be pushed 15 feet away from you. A creature that ends its turn in the Line must make the same "
+    + "save. As a Bonus Action on your later turns, you can change the direction in which the Line blasts from you.</p>";
+  const converted = spell("Gale", text, {a: activity("save", {save: {ability: ["str"], dc: DC}})}, line("line", 60, {width: "10"}));
+  const {definition} = converted.items.find(item => item.system.definition.area).system;
+  const {triggers} = definition.area.persistence;
+  assert.deepEqual(triggers.map(trigger => [trigger.on, trigger.action.save.ability, trigger.action.push]), [[["turn.ended"], "might", {distance: 15}]]);
+  assert.deepEqual([definition.save.ability, definition.push], ["might", {distance: 15}], "the cast itself saves and pushes too");
+  const move = converted.items.find(item => item.system.definition.moveArea).system.definition;
+  assert.deepEqual([move.moveArea, move.costs.allOf], [{of: definition.id}, [{capability: "bonus-action", amount: 1}]], "from its caster, at any distance");
+  assert.deepEqual(converted.notes, [BY_HAND]);
+  valid(definition);
+  valid(move);
+  const once = spell("Gale", text.replace("must make the same save", "is deafened"), {a: activity("save", {save: {ability: ["str"], dc: DC}})}, line("line", 60));
+  assert.equal(once.items[0].system.definition.area.persistence, undefined);
+});
+
+test("an aura gives its caster's side Resistance while in it and raises an ally at 0 as its turn starts (Aura of Life)", () => {
+  const converted = spell("Living Aura", "<p>An aura radiates from you in a 30-foot Emanation for the duration. While in the aura, you and your allies have "
+    + "Resistance to Necrotic damage. If an ally with 0 Hit Points starts its turn in the aura, that ally regains 1 Hit Point.</p>",
+  {a: activity("heal", {healing: {number: null, denomination: null, bonus: "1", types: ["healing"], custom: {enabled: false}, scaling: {}}})}, line("radius", 30));
+  const {definition} = converted.items[0].system;
+  const {affects, includesAnchor, triggers} = definition.area.persistence;
+  assert.deepEqual([affects, includesAnchor, definition.healing], ["allies", true, undefined], "casting it heals nobody");
+  const [held, raise] = triggers;
+  assert.deepEqual([held.on, held.action.effects[0].ruleElements[0].data, held.action.effects[0].metadata], [["area.entered"], {damageTypes: ["necrotic"]},
+    {endsWhen: "leavesArea"}]);
+  assert.deepEqual([raise.on, raise.action.healing[0].expression], [["turn.started"], {type: "constant", value: 1}]);
+  const at = (value, conditions=[]) => evaluatePredicate(raise.action.targeting.eligible, {actor: {system: {resources: {health: {value}}}}, conditions}).ok;
+  assert.deepEqual([at(0), at(1)], [true, false]);
+  valid(definition);
+});
+
+test("a wall that lasts for the duration stands, saving once as it appears (Wind Wall)", () => {
+  const convert = text => spell("Gale Wall", text, {a: activity("save", {save: {ability: ["str"], dc: DC},
+    damage: {onSave: "half", parts: [{number: 4, denomination: 8, bonus: "", types: ["bludgeoning"]}]}})}, {target: {template: {type: "wall", size: "50", width: "1",
+    height: "15", units: "ft"}, affects: {}}}).items[0].system.definition;
+  const text = "<p>A wall of strong wind rises. The wall lasts for the duration. When the wall appears, each creature in its area makes a Strength saving throw.</p>";
+  const definition = convert(text);
+  assert.deepEqual([definition.area.persistence, definition.save.ability], [{duration: {unit: "round", value: 10}, concentration: true, triggers: []}, "might"]);
+  valid(definition);
+  assert.equal(convert(text.replace("The wall lasts for the duration. ", "")).area.persistence, undefined);
 });

@@ -436,7 +436,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "teleport.distance", "A teleport goes a positive number of feet."));
   }
   // `each: true` moves every area its creature left with `of` in turn (a use placing several: persistence.count).
-  if ( definition.moveArea && (!definition.moveArea.of || !(Number(definition.moveArea.distance) > 0)
+  if ( definition.moveArea && (!definition.moveArea.of || ((definition.moveArea.distance != null) && !(Number(definition.moveArea.distance) > 0))
     || ((definition.moveArea.each != null) && (typeof definition.moveArea.each !== "boolean"))) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "moveArea",
       "Moving an area names the Action that left it (of), a positive number of feet and, to move each it left, each: true."));

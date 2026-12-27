@@ -35,18 +35,106 @@
         "size": {
           "value": 30,
           "unit": "ft"
+        },
+        "persistence": {
+          "duration": {
+            "unit": "round",
+            "value": 100
+          },
+          "concentration": true,
+          "affects": "allies",
+          "includesAnchor": true,
+          "oncePerTurn": false,
+          "triggers": [
+            {
+              "on": [
+                "area.entered"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-aura-of-life-create-aura:lasting",
+                "label": "Aura of Life",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:aura-of-life"
+                ],
+                "effects": [
+                  {
+                    "id": "effect-1",
+                    "type": "effect",
+                    "name": "Aura of Life",
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "held-resistance",
+                        "type": "GrantResistance",
+                        "data": {
+                          "damageTypes": [
+                            "necrotic"
+                          ]
+                        }
+                      }
+                    ],
+                    "metadata": {
+                      "endsWhen": "leavesArea"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "on": [
+                "turn.started"
+              ],
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-aura-of-life-create-aura:raise",
+                "label": "Aura of Life",
+                "costs": {
+                  "allOf": []
+                },
+                "tags": [
+                  "spell",
+                  "school:abjuration",
+                  "spell:aura-of-life"
+                ],
+                "healing": [
+                  {
+                    "id": "healing-1",
+                    "expression": {
+                      "type": "constant",
+                      "value": 1
+                    },
+                    "healingType": "healing"
+                  }
+                ],
+                "targeting": {
+                  "type": "single",
+                  "eligible": {
+                    "all": [
+                      {
+                        "equals": {
+                          "path": "actor.system.resources.health.value",
+                          "value": 0
+                        }
+                      },
+                      {
+                        "not": {
+                          "hasCondition": "dead"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
         }
       },
-      "healing": [
-        {
-          "id": "healing-1",
-          "expression": {
-            "type": "constant",
-            "value": 1
-          },
-          "healingType": "healing"
-        }
-      ],
       "configuration": [
         {
           "id": "spell-slot",
@@ -104,12 +192,6 @@
           "effects": []
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 10,
-          "units": "minutes"
-        }
-      },
       "metadata": {
         "spellLevel": 4,
         "spellLists": [
@@ -137,7 +219,7 @@
       },
       "conversion": {
         "notes": [
-          "concentration: nothing it sustains was converted"
+          "area: what else its description says is by hand"
         ]
       }
     }
