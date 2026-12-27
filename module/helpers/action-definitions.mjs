@@ -12,7 +12,7 @@ import {
 } from "./rule-elements.mjs";
 import {WILDPATH} from "../config.mjs";
 import {diceRerollModifiers, isCompoundRoll, simpleFormulaBounds} from "./rolls.mjs";
-import {attackProficient, withForcedDamageType} from "./combat-statistics.mjs";
+import {attackProficient, weaponForms, withForcedDamageType} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {effectsFrom, endsOn, withCarrier} from "./effect-sources.mjs";
 import {movementTurn} from "./combat.mjs";
@@ -594,8 +594,9 @@ function withToggledOff(raw, item) {
  */
 /**
  * A choice of one of its creature's own weapons (`optionsFrom: {type: "weapons", melee?, bases?, magical?}`: Magic Weapon,
- * Shillelagh): its options are the weapons whose attacks the creature has, by the weapon's own Item id (the gear that
- * grants the attack, else the attack itself), worked out whenever the Action is read, so a forged id is never one.
+ * Shillelagh): its options are the weapons whose attacks the creature has, one for a weapon's several attacks (weaponForms:
+ * the first of them that fits), by the weapon's own Item id (the gear that grants the attack, else the attack itself),
+ * worked out whenever the Action is read, so a forged id is never one.
  * `each: "attack"` lists each attack by its own Action Item instead (a Dagger's and its thrown one's: what a used Action
  * runs, `uses`); `proficient` only the attacks its creature is proficient with (`attackProficient`: True Strike); `thrown`
  * only a thrown weapon's ranged attack (a Dagger's thrown one, not its melee one: Quick Toss).
@@ -629,7 +630,7 @@ function withOwnWeapons(raw, actor) {
         || (proficient && !attackProficient(actor, attack)) ) continue;
       const weapon = action.flags?.wildpath?.grantedBy ?? action.id;
       const id = (each === "attack") ? action.id : weapon;
-      if ( options.has(id) ) continue;
+      if ( options.has(id) || ((each !== "attack") && weaponForms(action, items).some(form => options.has(form.id))) ) continue;
       weapons.set(id, weapon);
       options.set(id, {id, value: id, label: items.find(item => item.id === id)?.name ?? action.name});
     }
@@ -638,16 +639,19 @@ function withOwnWeapons(raw, actor) {
 }
 
 /**
- * Whether its creature's Item `id` is magical: an attack it grants is tagged `magical` (a magic item's), it carries an
+ * Whether its creature's Item `id`, or another form of that weapon (weaponForms), is magical: an attack it grants is
+ * tagged `magical` (a magic item's), it carries an
  * enchantment with another key than `key` (another template's binding, an infusion), or an enabled effect on its
  * creature makes it a magic weapon (its effect's `magicWeapon`: Magic Weapon). An effect that only names the weapon in
  * its rules (2024 Shillelagh, Sacred Weapon, Pact of the Blade) does not.
  */
 export function magicalItem(id, {items, attacks, actor, key}) {
-  return attacks.some(action => ((action.flags?.wildpath?.grantedBy ?? action.id) === id) && (action.system.definition.tags ?? []).includes("magical"))
-    || [...(items.find(item => item.id === id)?.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment
+  const forms = weaponForms(items.find(item => item.id === id) ?? {id}, items);
+  const ids = forms.map(form => form.id);
+  return attacks.some(action => ids.includes(action.flags?.wildpath?.grantedBy ?? action.id) && (action.system.definition.tags ?? []).includes("magical"))
+    || forms.flatMap(form => [...(form.effects ?? [])]).some(effect => effect.flags?.wildpath?.enchantment
       && (String(effect.flags.wildpath.enchantment.key) !== key))
-    || [...(actor?.effects ?? [])].some(effect => !effect.disabled && (effect.flags?.wildpath?.conditionEffect?.definition?.magicWeapon === id));
+    || [...(actor?.effects ?? [])].some(effect => !effect.disabled && ids.includes(effect.flags?.wildpath?.conditionEffect?.definition?.magicWeapon));
 }
 
 /**
@@ -837,7 +841,8 @@ function withGrantedRarity(raw, item) {
 /**
  * Its creature's Items of the given kinds, by Item id: what an Item enchantment (an infusion) may pick. `weapon`: each
  * weapon, as its attack names it (`weapon:<id>`: the gear granting the attack, else the attack's own Action, as an SRD
- * Dagger is); `armor`, or armor of a category (`light`, `medium`, `heavy`: its `system.armor`); `shield`; none: any of
+ * Dagger is), once for its several attacks (weaponForms); `armor`, or armor of a category (`light`, `medium`, `heavy`: its
+ * `system.armor`); `shield`; none: any of
  * its gear and weapons. `notBases`: none whose base item identifier (`flags.wildpath.source.identifier`) it lists
  * (Mithral Armor's `["hide-armor"]`).
  */
@@ -845,7 +850,7 @@ function ownGear(items, attacks, kinds=[], notBases=[]) {
   const weapons = new Map();
   for ( const action of attacks ) {
     const id = action.flags?.wildpath?.grantedBy ?? action.id;
-    if ( !weapons.has(id) ) weapons.set(id, items.find(item => item.id === id) ?? action);
+    if ( !weaponForms(action, items).some(form => weapons.has(form.id)) && !weapons.has(id) ) weapons.set(id, items.find(item => item.id === id) ?? action);
   }
   const kindOf = item => (weapons.has(item.id) ? "weapon" : (item.system?.armor === "shield") ? "shield" : item.system?.armor ? "armor" : "other");
   return [...new Set([...weapons.values(), ...items.filter(item => item.type === "gear")])]

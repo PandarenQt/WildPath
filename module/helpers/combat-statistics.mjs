@@ -252,6 +252,24 @@ export function attackForcedOutcome(target, options={}) {
 }
 
 /**
+ * A weapon's Actions among its holder's `items`, `item` first: the top-level weapon Actions converted from the same source
+ * (Spear, Spear (Thrown) and Spear (Two-Handed)) are one object. Of two Spears the first has the first of each form (by
+ * definition id, which a renamed one keeps), the second the second. `item` alone when gear grants it: the gear is the weapon.
+ */
+export function weaponForms(item, items) {
+  const source = item?.flags?.wildpath?.source?.id;
+  const isMode = each => (each?.type === "action") && !each.flags?.wildpath?.grantedBy && (each.flags?.wildpath?.source?.id === source)
+    && each.system?.definition?.attack?.weapon?.category;
+  if ( !source || !isMode(item) ) return [item];
+  const formOf = each => each.system.definition.id ?? each.name;
+  const copies = new Map();
+  for ( const each of items ?? [] ) if ( isMode(each) ) copies.set(formOf(each), [...(copies.get(formOf(each)) ?? []), each]);
+  const place = (copies.get(formOf(item)) ?? []).findIndex(each => each.id === item.id);
+  copies.delete(formOf(item));
+  return [item, ...[...copies.values()].map(entries => entries[place]).filter(Boolean)];
+}
+
+/**
  * What an attack answers to in its rules' predicates (`tags`, `@melee`, `weapon:<id>`): its Action's tags, its type and
  * ability, and its weapon, kind, properties, bindings and ammunition. Its roll mode, damage and outcome rules all see these.
  */
@@ -260,6 +278,8 @@ export function attackTags(actor, definition, {item=null, ability=null}={}) {
   // A weapon's attack names its weapon (`weapon:<id>`, the gear granting it), so a rule can reach that weapon alone
   // (Magic Weapon's chosen weapon).
   const weaponId = (attack?.weapon && item) ? (item.flags?.wildpath?.grantedBy ?? item.id) : null;
+  // ... and its other forms (weaponForms), as what is put on the Longsword reaches its two-handed attack.
+  const weaponFormIds = weaponId ? weaponForms(item, actor?.items).slice(1).map(form => form.id) : [];
   // ... and its kind (`category:simple`, `melee-weapon` even when thrown) and properties (`light`), so a rule can reach a
   // Monk weapon.
   const weaponKind = attack?.weapon?.category ? [`category:${attack.weapon.category}`,
@@ -270,11 +290,11 @@ export function attackTags(actor, definition, {item=null, ability=null}={}) {
   // ... and the piece of ammunition it fires (firedAmmunition), as a weapon of its own with its own bindings, so a magic
   // piece's rules (`weapon:{{host}}`: Ammunition +1) and hit riders count on the shot that spends it.
   const ammunitionId = firedAmmunition(actor, definition)?.id ?? null;
-  const enchantments = [...new Set([weaponId, ammunitionId].filter(Boolean)
+  const enchantments = [...new Set([weaponId, ...weaponFormIds, ammunitionId].filter(Boolean)
     .flatMap(id => workingEnchantmentKeys([...(actor?.items ?? [])].find(entry => entry?.id === id))))];
-  const own = [...(definition?.tags ?? []), ...[weaponId, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
+  const own = [...(definition?.tags ?? []), ...[weaponId, ...weaponFormIds, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
     ...enchantments.map(key => `enchanted:${key}`)];
-  return {weaponId, ammunitionId, enchantments, own,
+  return {weaponId, weaponFormIds, ammunitionId, enchantments, own,
     tags: [...new Set([attack?.type, ...own, ability, ...(attack?.properties ?? [])].filter(Boolean))]};
 }
 
@@ -310,7 +330,7 @@ function dealingTags(actor, definition, item) {
  */
 export function actionCombatStatistics(actor, definition, {item=null, turn=null, context={}, target=null, targets=null}={}) {
   const attackDefinition = definition?.attack ?? null;
-  const {weaponId, ammunitionId, enchantments, own: tags} = attackTags(actor, definition, {item});
+  const {weaponId, weaponFormIds, ammunitionId, enchantments, own: tags} = attackTags(actor, definition, {item});
   const statistic = attackDefinition ? resolveActorAttackStatistic(actor, attackDefinition, {item, tags, context}) : null;
   let components = definition?.damage ?? [];
   const weapon = !statistic?.spell && Number.isFinite(statistic?.abilityModifier)
@@ -463,11 +483,12 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
       // Its weapon and that weapon's working binding keys, which its attack events carry as `weapon:<id>` and
       // `enchanted:<key>` (attackEventTags), so a binding's hit rider answers `weapon:{{host}}` for its own weapon.
       ...(weaponId ? {weaponId} : {}),
+      ...(weaponFormIds.length ? {weaponFormIds} : {}),
       ...(ammunitionId ? {ammunitionId} : {}),
       ...(enchantments.length ? {enchantments} : {}),
       // Its damage is magical though its Action is not tagged so (a binding, Magic Weapon), as magicalItem judges it: a cause.
       ...((enchantments.length || (weaponId && [...(actor?.effects ?? [])].some(effect => !effect.disabled
-        && (effect.flags?.wildpath?.conditionEffect?.definition?.magicWeapon === weaponId)))) ? {magical: true} : {}),
+        && [weaponId, ...weaponFormIds].includes(effect.flags?.wildpath?.conditionEffect?.definition?.magicWeapon)))) ? {magical: true} : {}),
       modifiers: [{id: `statistic:${statistic.domain}`, value: statistic.totalModifier, source: statistic.source}]
     } : null
   };

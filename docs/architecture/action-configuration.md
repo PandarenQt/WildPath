@@ -516,7 +516,8 @@ its pool so: options valued at the spell's level and up, each above the first ad
 
 - **`optionsFrom: {type: "weapons", melee?, bases?}`** on a `select-one` choice lists its creature's own weapons whenever
   the Action is read (`withOwnWeapons` in `actionDefinitionFromItem`). That is the attack Actions with `attack.weapon`,
-  one per weapon, keyed by the gear that grants the attack (else the attack itself). `melee` and `bases` narrow it
+  one per weapon, keyed by the gear that grants the attack (else the attack itself: the first that fits of a Longsword and
+  its two-handed attack, `weaponForms`; the rules bound to it reach each of its attacks). `melee` and `bases` narrow it
   (Shillelagh: a club or quarterstaff). The client's prompt and the authority read the same options, so an id that is
   not one of its weapons is refused.
 - **`each: "attack"`** and **`proficient: true`** (wave E B26) on a `weapons` choice: `each` lists each attack Action by

@@ -1467,7 +1467,7 @@ An effect row may act on an Item instead of a creature:
   a magic item's rarity; a Shield is never worn. Each use is one more -1 in one transferred effect on that Item
   (`flags.wildpath.wear.penalty`, named "Worn down (-N)"), a `Modifier` of `-N` on `defense.ac` (armor) or on `attack`
   with `weapon:{{host}}` (that weapon's attacks), counting only while the Item is equipped. A stat block's or converted
-  weapon's other modes (`weaponKin`: top-level weapon Actions with its `flags.wildpath.source.id`, Spear and Spear
+  weapon's other modes (`weaponKin`: top-level weapon Actions with its `flags.wildpath.source.id`, paired in order when it has two, Spear and Spear
   (Two-Handed)) are one object: the predicate names each of them, and they are deleted with it. The Item is destroyed
   (`destroyOne`; one of a stack, the rest unworn) once its armor's listed AC (`armorBaseAC`: the constants of its
   `ArmorClass` value, Leather's 11 of 11 + Agility) minus the penalty is `armor` or less, or the penalty reaches

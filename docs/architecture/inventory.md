@@ -314,6 +314,11 @@ the local book module.
     is made with `flags.wildpath.enchantment.attunement: "required"` and gives nothing until attuned (2026-11-21, Q43).
   - `{{host}}` in its rules becomes that Item's id when they are read (`hostedRules`). A weapon's bonus is therefore
     `weapon:{{host}}`, that weapon's attacks alone.
+  - A weapon whose attacks are separate Items (Longsword and Longsword (Two-Handed), a Spear's three) is one weapon
+    (2026-12-27): each attack has `weapon:<id>` and `enchanted:<key>` for every form (`weaponForms`, helpers/combat-statistics.mjs:
+    the top-level weapon Actions of one `flags.wildpath.source.id`), so the bonus counts on all of them. Of two
+    Longswords the first goes with the first two-handed attack and the second with the second, so neither has the
+    other's bonus. The choice lists such a weapon once.
 - **What a binding carries besides rules (2026-12-05, gap framework 3).** Each `enchant.effects` entry may also have, both
   validated with the Action and kept on the binding's flag (`flags.wildpath.enchantment`) by the adapter:
   - `dropsRules: [{type, domain}]`: the Item's own rules of that rule type whose `data.domains` hold that domain count

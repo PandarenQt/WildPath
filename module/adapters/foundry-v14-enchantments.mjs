@@ -10,6 +10,7 @@
  */
 import { sourceTags } from "../helpers/effect-sources.mjs";
 import { evaluateValueExpression } from "../helpers/value-expressions.mjs";
+import { weaponForms } from "../helpers/combat-statistics.mjs";
 import { footprintDistance } from "../helpers/grid-footprints.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { planeOf } from "./foundry-v14-creature-tokens.mjs";
@@ -85,11 +86,13 @@ export function createFoundryEnchantments({ game, logger = console }) {
         if (!effect)
             return null;
         const key = String(spec.key ?? state?.actionDefinition?.id ?? "enchantment");
-        // One with its key per Item: a new one replaces it, which is no ending (its `effect.ended` does not run). A fresh
-        // options object each time: Foundry writes into it.
-        const same = [...(item.effects ?? [])].filter((entry) => entry.flags?.wildpath?.enchantment?.key === key).map((entry) => entry.id);
-        if (same.length)
-            await item.deleteEmbeddedDocuments("ActiveEffect", same, { wildpath: { ended: false } });
+        // One with its key per Item (a weapon's every form: they share their bindings): a new one replaces it, which is no
+        // ending (its `effect.ended` does not run). A fresh options object each time: Foundry writes into it.
+        for (const form of weaponForms(item, actor.items)) {
+            const same = [...(form.effects ?? [])].filter((entry) => entry.flags?.wildpath?.enchantment?.key === key).map((entry) => entry.id);
+            if (same.length)
+                await form.deleteEmbeddedDocuments("ActiveEffect", same, { wildpath: { ended: false } });
+        }
         if (spec.limit != null) {
             const limit = Number(evaluateValueExpression(spec.limit, { actor, actorSystem: actor.system }).value) || 1;
             const existing = enchantmentsOf(game, key, actor.uuid).sort((a, b) => a.at - b.at);
