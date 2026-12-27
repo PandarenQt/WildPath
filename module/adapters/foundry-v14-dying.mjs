@@ -114,12 +114,16 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     /**
      * The creatures an Action this client committed gave Exhaustion 6 (its effect write's `wildpath.byAction`), killed with
      * that Action's killed by its afterResolution rather than by the effect hook mid-Action. One no afterResolution took (a
-     * reaction's, settled as it completes; a rolled-back Action's) is settled by the next settleDeaths if it still has
-     * Exhaustion 6.
+     * rolled-back Action's) is settled by the next settleDeaths if it still has Exhaustion 6.
      * shortcut: that next settleDeaths may be another creature's Action or a reaction finishing first, which settles it
      * before its own Action's other steps; key the set by resolution if Actions overlapping that way shows in play.
      */
     const exhaustedByAction = new Set();
+    /**
+     * Those a reaction killed whose leaving Tokens wait for the Action it answers (settleDeaths' `answered`).
+     * shortcut: a move has no settleDeaths of its own, so a mover's Token leaves with the next one; settle as a move ends if that shows in play.
+     */
+    const leaving = new Set();
     // The damage each listening creature took this combat turn, by Actor UUID (dispatchDamageTaken).
     // shortcut: kept in memory, so a GM reload mid-turn starts the turn's total over; persist it if that shows in play.
     const turnDamage = new Map();
@@ -140,11 +144,6 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             await actor.unsetFlag("wildpath", "stableSince");
     }
     const tellSummoner = (actor) => summonEnded(summonTokenOf(actor, game), "dropped", { game: globalThis.game ?? game, logger });
-    /** The summoners of the creatures a reaction's own damage dropped (droppedBy), which runs no afterPlans to tell them. */
-    async function tellSummoners(dropped) {
-        for (const { actorRef } of dropped)
-            tellSummoner(await fromUuid(actorRef));
-    }
     async function markDefeated(actor, defeated) {
         for (const combat of game.combats ?? []) {
             for (const combatant of combat.combatants) {
@@ -184,7 +183,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * `"sourceDies"`: a row's `metadata.endsWhen`), on any creature; then its Tokens flagged
      * `flags.wildpath.leavesAtDeath: true`, removed with their Combatants (`removeTokens`).
      */
-    async function settle(actor) {
+    async function settle(actor, answered = null) {
         try {
             await endWithSource(actor);
             // Before its Tokens go, as effectsFrom knows the giver by them.
@@ -197,7 +196,16 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                 if (ended.length)
                     await holder.deleteEmbeddedDocuments?.("ActiveEffect", ended, { wildpath: { endedBy: "sourceDies" } });
             }
-            for (const token of creatureTokens(actor).filter(token => token.flags?.wildpath?.leavesAtDeath === true)) {
+            const leavers = creatureTokens(actor).filter(token => token.flags?.wildpath?.leavesAtDeath === true);
+            if (leavers.length && answered) {
+                const { source, targets } = answered;
+                const refs = [source, ...(targets ?? [])].map(ref => ref?.tokenId ?? null);
+                if (creatureTokens(actor).some(token => refs.includes(token.id))) {
+                    leaving.add(actor.uuid);
+                    return;
+                }
+            }
+            for (const token of leavers) {
                 if (token.parent)
                     await removeTokens(token.parent, [token.id]);
             }
@@ -224,8 +232,10 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     /**
      * The creatures an Action killed (its `killed`), settled last in the runtime's afterCompleted, before the follow-ups
      * it starts and does not await (the active GM); first, an Action's Exhaustion 6 no afterResolution took dies with them.
+     * With `answered`, the event a reaction answers: the Tokens of a creature in it stay until the next Action's, as the
+     * one going on still writes to it (it pays, its hit lands).
      */
-    async function settleDeaths(actorUuids) {
+    async function settleDeaths(actorUuids, answered = null) {
         if (!isActiveGM())
             return;
         const left = [...exhaustedByAction];
@@ -236,10 +246,14 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             if (actor && exhaustedToDeath(actor) && await apply(actor, { die: true }))
                 exhausted.push(uuid);
         }
-        for (const uuid of new Set([...actorUuids, ...exhausted])) {
+        const waited = answered ? [] : [...leaving];
+        if (!answered)
+            leaving.clear();
+        for (const uuid of new Set([...actorUuids, ...exhausted, ...waited])) {
             const actor = await fromUuid(uuid);
-            if (actor)
-                await settle(actor);
+            // One brought back meanwhile stays.
+            if (actor && (!waited.includes(uuid) || isDead(actor)))
+                await settle(actor, answered);
         }
     }
     /** True when it killed `actor`: one already dead (a corpse, even one healed since) is never killed again. */
@@ -342,9 +356,10 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * an Action that dropped it to 0 may keep it up first (rescueAtZero); an Action's own damage was checked before
      * commit, so `afterResolution` rescues only a drop its commit's rebase newly made (`zeroHpUnchecked`). True when they killed it.
      * A creature in a `hitPoints: "form"` form that drops to 0 drops its form instead (dropForm): `killed` collects a form
-     * that died (an Action's), and `dropped` (shared across one Action's plans) skips its later plans.
+     * that died (an Action's), and `dropped` (shared across one Action's plans) skips its later plans. `apart`: its Triggers
+     * on the damage (an ooze splitting) are not awaited, as they run Actions and a reaction's parent waits for it.
      */
-    async function afterPlans(actor, plans = [], { critical = false, rescue = false, killed = null, dropped = new Set(), kills = false, stable = false, definition = null, resolutionId = null } = {}) {
+    async function afterPlans(actor, plans = [], { critical = false, rescue = false, killed = null, dropped = new Set(), kills = false, stable = false, definition = null, resolutionId = null, apart = false } = {}) {
         if (!actor || !isActiveGM())
             return false;
         let died = false;
@@ -360,8 +375,13 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             // Kept up at 1, it still took the damage (a dominated Zombie's repeated save).
             if (DAMAGE.has(type))
                 await recordStoppingDamage(actor, entry);
-            if (DAMAGE.has(type))
-                await dispatchDamageTaken(actor, entry, resolutionId);
+            if (DAMAGE.has(type)) {
+                const told = dispatchDamageTaken(actor, entry, resolutionId);
+                if (apart)
+                    told.catch(error => logger.warn("Wild Path | A damage trigger failed", error));
+                else
+                    await told;
+            }
             if (rescued)
                 continue;
             fell ||= DAMAGE.has(type) && ((Number(change.from) || 0) > 0) && ((Number(change.to) || 0) === 0);
@@ -484,7 +504,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * gave the Dead condition (Divine Word; a Dead the GM toggles from the HUD is no Action's and stays a status), and each
      * its Exhaustion took to 6 (onEffectChanged left it to this Action). The uuids
      * of the creatures it killed (a `summon.fromKilled` Action raises them). Run once the Action has committed, so a
-     * rolled-back Action kills no one.
+     * rolled-back Action kills no one. A completed reaction's comes with its state alone (afterChildCompleted).
      */
     async function afterResolution({ options, state }) {
         const killed = [];
@@ -500,8 +520,10 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             const condition = !givesDead && (entry.type === "conditionEffect");
             if (!givesDead && !condition && !DAMAGE.has(String(entry.type)) && !HEALING.has(String(entry.type)))
                 continue;
+            if (entry.plan?.ok === false)
+                continue;
             const target = mutationTargetIdentity((entry.target ?? entry.plan?.target ?? {}));
-            const actor = lookupActor(options?.targetActors, target, entry, { selectValue: value => value?.actor ?? value });
+            const actor = await targetActor(options, target, entry);
             if (condition) {
                 if (actor && exhaustedByAction.delete(actor.uuid) && await apply(actor, { die: true }))
                     killed.push(actor.uuid);
@@ -517,7 +539,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             }
             if (await afterPlans(actor, [entry], { critical: criticalRefs.some(refs => sameTargetRefs(refsOf(target), refs)),
                 rescue: entry.plan?.zeroHpUnchecked === true, killed, dropped,
-                definition: state?.actionDefinition ?? null, resolutionId: state?.id ?? null,
+                apart: !options, definition: state?.actionDefinition ?? null, resolutionId: state?.id ?? null,
                 kills: !!actor && killsAtZeroFor(state?.actionDefinition, actor),
                 // A drop only the commit's rebase made (zeroHpUnchecked) is not one its whenDropped rows count, so not this either.
                 stable: (state?.actionDefinition?.stableAtZero === true)
@@ -555,9 +577,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             dealt.set(key, { results, data });
             if (!((Number(change.from) || 0) > 0) || ((Number(change.to) || 0) !== 0))
                 continue;
-            // A reaction's own damage comes without the Actors it was planned on.
-            const actor = (lookupActor(options?.targetActors, target, entry, { selectValue: value => value?.actor ?? value })
-                ?? await plannedActor(target));
+            const actor = await targetActor(options, target, entry);
             if (!actor?.uuid || dropped.has(actor.uuid) || ((Number(actor.system.resources?.health?.value) || 0) > 0))
                 continue;
             const details = actor.system.details;
@@ -583,7 +603,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if ((definition?.stabilize !== true) || (results?.checkResolution?.success === false))
             return;
         for (const target of results?.actionResult?.context?.targets ?? []) {
-            const actor = lookupActor(options?.targetActors, mutationTargetIdentity(target), target, { selectValue: value => value?.actor ?? value });
+            const actor = await targetActor(options, mutationTargetIdentity(target), target);
             if (!actor || !savesForDeath(actor) || isDead(actor) || ((Number(actor.system.resources?.health?.value) || 0) > 0))
                 continue;
             await actor.update({ "system.deathSaves": { ...STABLE } });
@@ -593,7 +613,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     /**
      * An Action's `deathSaves` (`{failures?, successes?, on?}`) on each creature at 0 Hit Points that makes death saves: with
      * a save, those that failed it (`on: "success"`: that made it), with an attack those it hit, however often, else its targets; a
-     * failed check withholds it. The uuids of those it killed. A reaction's comes with its state alone (afterChildCompleted).
+     * failed check withholds it. The uuids of those it killed.
      */
     async function changeDeathSaves({ options, state }) {
         const definition = state?.actionDefinition;
@@ -604,8 +624,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const reached = new Set();
         for (const target of rolledTargets(state, definition, definition.deathSaves.on)) {
             const ref = mutationTargetIdentity(target);
-            const actor = (lookupActor(options?.targetActors, ref, target, { selectValue: value => value?.actor ?? value })
-                ?? await plannedActor(ref));
+            const actor = await targetActor(options, ref, target);
             if (!actor || reached.has(actor.uuid) || !savesForDeath(actor) || ((Number(actor.system.resources?.health?.value) || 0) > 0))
                 continue;
             reached.add(actor.uuid);
@@ -760,29 +779,17 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (!hasCondition(actor, "dead"))
             await markDefeated(actor, false);
     }
-    /** The creature a plan's target names: its Actor, or only its Token (an Opportunity Attack's). */
-    async function plannedActor(target) {
+    /**
+     * The creature a plan's target names: among the Actors its Action was planned on, else (a reaction's come without them)
+     * its own Actor, or only its Token (an Opportunity Attack's).
+     */
+    async function targetActor(options, target, entry) {
+        const planned = lookupActor(options?.targetActors, target, entry, { selectValue: value => value?.actor ?? value });
+        if (planned)
+            return planned;
         const ref = target.actorRef ?? target.tokenRef ?? target.uuid;
         const document = (ref ? await fromUuid(String(ref)) : null);
         return (document?.actor ?? document);
     }
-    /**
-     * What a reaction's own damage (an Opportunity Attack) tells its targets: the type that stops their Regeneration and their
-     * `damage.taken` and `damage.subjected` Triggers. The Action it answers never reads its plans (afterResolution).
-     */
-    async function damagedBy({ state }) {
-        if (!isActiveGM())
-            return;
-        for (const entry of state?.mutationPlans ?? []) {
-            if (!DAMAGE.has(String(entry.type)) || (entry.plan?.ok === false))
-                continue;
-            const target = mutationTargetIdentity((entry.target ?? entry.plan?.target ?? {}));
-            const actor = await plannedActor(target);
-            if (!actor?.uuid)
-                continue;
-            await recordStoppingDamage(actor, entry);
-            await dispatchDamageTaken(actor, entry, state?.id ?? null);
-        }
-    }
-    return { onDeadEnded, afterResolution, changeDeathSaves, damagedBy, droppedBy, tellSummoners, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
+    return { onDeadEnded, afterResolution, droppedBy, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
 }

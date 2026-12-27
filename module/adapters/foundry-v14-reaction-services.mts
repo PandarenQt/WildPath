@@ -19,7 +19,9 @@ import {economyResourcesFromActorResources} from "../helpers/action-economy.mjs"
 import {createAutomationEvent} from "../helpers/automation-events.mjs";
 import {publicName, tokenRef} from "../helpers/entity-refs.mjs";
 import {movementTransitionRelations} from "../helpers/movement-transition.mjs";
-import {addConcentrationHolders, foundryConcentrationContext} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {zeroHpAgainst} from "./foundry-v14-zero-hp.mjs";
+import {tokensHostile} from "./foundry-v14-hostility.mjs";
+import {addConcentrationHolders, foundryConcentrationContext, reducedToZeroFor} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
 type Data = Record<string, unknown>;
 type GridAdapter = ReturnType<typeof createFoundryV14TacticalGridAdapter>;
@@ -184,10 +186,19 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
   const concentration = foundryConcentrationContext({game: game as never, scene: reactor.parent as never, sourceToken: reactor as never,
     targetEntries: [{actor: actor as never, hint: {tokenId: target.id, sceneId: (target.parent as {id?: string} | null)?.id ?? null}}] as never});
   if (concentration && args.services?.targetActors) addConcentrationHolders(args.services.targetActors, concentration);
+  // What keeps its target up at 0 Hit Points or from an instant death, and its own reward for dropping a hostile creature
+  // (Dark One's Blessing on a Hellish Rebuke), as for a declared Action.
+  const payers = args.services?.targetActors as Record<string, unknown> | undefined;
+  const {zeroHp, deathWard} = zeroHpAgainst(actor as unknown as Data, targetSystem as Data, definition as unknown as Data, payer => { if ( payers ) payers[payer.uuid] ??= payer; });
+  const reactorSystem = foundryActorSystemSnapshot(reactor.actor);
+  const onReduce = definition.damage?.length ? (reducedToZeroFor as (actor: unknown, system: unknown) => Data | null)(reactor.actor, reactorSystem) : null;
+  // Every hostile creature's Token, as its target may still be picked or changed (`targetChoice`, `retarget`).
+  const hostileKeys = onReduce ? [...((reactor.parent as {tokens?: Iterable<Token>} | null)?.tokens ?? [])]
+    .filter(token => tokensHostile(reactor as never, token as never, game as never)).map(token => token.id) : [];
   return createActionResolutionState({id: base.id, parentId: base.parentId, relationship: base.relationship,
     sourceEvent: base.sourceEvent, depth: base.depth, maxDepth: base.maxDepth, ancestry: base.ancestry,
     triggerIdentities: base.triggerIdentities, metadata: once ? {...(base.metadata ?? {}), once} : base.metadata,
-    actorSystem: foundryActorSystemSnapshot(reactor.actor),
+    actorSystem: reactorSystem,
     // Its Item's identifier, so its own hit answers "with your <Item>" Triggers as a declared attack's does.
     action: {id: definition.id, type: "action", name: definition.label, system: {definition},
       identifier: (reactionItem as {flags?: {wildpath?: {source?: {identifier?: string}}}} | null)?.flags?.wildpath?.source?.identifier ?? null},
@@ -225,7 +236,9 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
       ...((multiplier > 1) ? {multipliersByTarget: Object.fromEntries(targetKeys.map(key => [key, multiplier]))} : {}),
       ...(profile ? {adjustmentProfiles: Object.fromEntries(targetKeys.map(key => [key, structuredClone(profile)]))} : {}),
       // Its own damage's ignored Resistances (an Opportunity Attack with Boon of Irresistible Offense).
-      ...(ignored ? {adjustments: ignored} : {})}});
+      ...(ignored ? {adjustments: ignored} : {}),
+      ...(zeroHp ? {zeroHpByTarget: {[target.id]: zeroHp}} : {}), ...(deathWard ? {deathWardsByTarget: {[target.id]: deathWard}} : {}),
+      ...(onReduce ? {onReduce: {...onReduce, hostileKeys}} : {})}});
 }
 
 /** Whether `reactor`'s own attack, the event it answers, was a critical hit on `target`. */
@@ -321,7 +334,8 @@ export function foundryActionReactionServices({game, scene, token, supplied, pre
       // controllers join the reaction's, so each rolls its own save and answers its own Legendary Resistance.
       const savers = !definition?.save ? [] : (definition.targetChoice?.from === "creatures")
         ? [...((reactor.parent as {tokens?: Iterable<Token>}).tokens ?? [])].filter(token => token.actor) : [target];
-      for (const [key, ids] of Object.entries(reactionParticipants(game, savers).controllers)) controllers[key] ??= ids;
+      // Its target's too: a save to stay up at 0 Hit Points is that creature's.
+      for (const [key, ids] of Object.entries(reactionParticipants(game, [target, ...savers]).controllers)) controllers[key] ??= ids;
       return reactionChildState({args, game, reactor, target, targetFootprint: targetResult.tokenFootprint as Data,
         sourceFootprint: sourceResult.footprint, sceneContext: grid, prepareSave, savers});
     },

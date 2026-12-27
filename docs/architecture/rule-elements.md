@@ -173,7 +173,9 @@ lengthened once, with the weapon's own tags (`opportunity` is not among them). N
 Trigger or an effect, which no Item of its creature carries.
 
 **Dropping to 0 Hit Points (2026-10-20).** A `Trigger` with `kind: "zero-hp"` marks what happens then; the runtime
-reads it, and no dispatcher runs it.
+reads it, and no dispatcher runs it. A declared Action and a reaction (an Opportunity Attack, Hellish Rebuke) read it alike
+(`zeroHpAgainst`, 2026-12-27). It is read again as the damage is planned (the `zeroHpOf` service), so an Action whose own
+reaction used it up finds none left.
 - **`event: "health.zero"`** (its own creature): `zeroHp: {mode: "set"|"save", hitPoints, pool?, ability?, dc?, whileStatus?,
   notOn?}`.
   - `set` keeps it at `hitPoints` for a use of `pool` (Relentless Endurance). `hitPoints` is a number or a value
@@ -894,14 +896,14 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   predicate: {equals: {path: "event.data.killed", value: true}}, action: {restores: [...]}}`.
   Not raised: for an object (type `object`) or a vehicle, which are no creatures; for a creature dropping itself; for damage no Action of the causer deals (a condition's at turn start, a
   fall, a repeated save's, which runs as the creature it hurts); for a Dead condition given without damage; for a
-  possessed body. shortcut: a reaction's own damage does not run the dying rules, so its `killed` is false.
+  possessed body.
 - `summon.ended` (lane "economy", 2026-12-25) is raised on a summoner for each creature it summoned (a Token's summon
   link, whatever summoned it) that ends: `event.data` is `{reason, targetType, targetSubtype}`, `reason` "dropped" when
   damage or a death took it from above 0 Hit Points to 0 and nothing kept it up, or "left" when its Token goes while it
   has Hit Points (its spell ended, its rounds ran out, dismissed, deleted by hand). One that dropped and then goes raises
   only "dropped". Its tags are the summoning Action's (`id:<definition id>`, `spell`), so `match.tagsAny` picks one
-  summon; the creature is its first target only when it dropped. Raised by the dying adapter's `afterPlans` and `die` and
-  by `onTokenDeleted` (`summonEnded`, summons adapter); a reaction's own damage by the runtime (`tellSummoners`), on the active GM, not awaited; not for a dead summoner. The sheet's
+  summon; the creature is its first target only when it dropped. Raised by the dying adapter's `afterPlans` and `die` (after a
+  reaction too) and by `onTokenDeleted` (`summonEnded`, summons adapter), on the active GM, not awaited; not for a dead summoner. The sheet's
   Trigger row has it as "a creature you summoned drops to 0 Hit Points or leaves". Example: `{event: "summon.ended",
   match: {tagsAny: ["id:action:call-hound"]}, predicate: {equals: {path: "event.data.reason", value: "dropped"}}, action:
   {restores: [{resourceId: "hound-whistle", amount: 1}], ...}}`. shortcut: Hit Points the GM sets to 0 on a sheet raise

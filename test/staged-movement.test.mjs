@@ -392,6 +392,16 @@ test("a reactor without payable reaction has no executable candidate", async () 
   assert.equal(f.hub.messages.filter(m => m.messageType === MESSAGE.PENDING_REQUEST).length, 0);
 });
 
+test("an Opportunity Attack that would drop the mover to 0 spends what keeps it up", async () => {
+  const f = fixture({decision: "use", roll: 10});
+  Object.assign(f.mover.system, {resources: {...f.mover.system.resources, health: {value: 5, max: 20}}, pools: [{id: "endurance", value: 1, max: 1}]});
+  f.mover.items = [{id: "endurance", type: "feature", name: "Endurance", system: {active: true, ruleElements: [{type: "Trigger",
+    data: {event: "health.zero", zeroHp: {mode: "set", hitPoints: 1, pool: "endurance"}}}]}}];
+  await f.start();
+  assert.equal(f.record()?.state.status, "completed", diagnostic(f.record()?.state));
+  assert.deepEqual([f.mover.system.resources.health.value, f.mover.system.pools[0].value], [1, 0]);
+});
+
 test("two reactors use the existing ordered groups and each pays once", async () => {
   const f = fixture({decision:"use", count:2}); await f.start();
   assert.equal(f.record().state.status, "completed", diagnostic(f.record().state));

@@ -77,6 +77,16 @@ export function zeroHpFor(actor: Data | null | undefined, actorSystem: Data | nu
 }
 
 /**
+ * What `actor`, a target of `definition` (a declared Action or a reaction), brings against it: what keeps it up when its
+ * damage drops it to 0 Hit Points, and what negates an effect of it that kills with no damage.
+ */
+export function zeroHpAgainst(actor: Data | null | undefined, actorSystem: Data | null | undefined, definition: Data | null | undefined,
+  register?: (payer: Data) => void): {zeroHp: Data | null; deathWard: Data | null} {
+  return {zeroHp: definition?.damage?.length ? zeroHpFor(actor, actorSystem, {definition, ...(register ? {register} : {})}) : null,
+    deathWard: definition?.effects?.length ? zeroHpFor(actor, actorSystem, {instantDeath: true}) : null};
+}
+
+/**
  * Whether an Action's damage kills `actor` outright at 0 Hit Points (`killsAtZero`: true, Disintegrate; `{types}`, only
  * creatures of those types: a Shadow Dragon's breath and a Humanoid).
  */

@@ -462,7 +462,7 @@ test("a reaction's damage tells its target too: its Triggers and what stops its 
     const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []}, coordinator: {},
       resolveAction: async () => ({ok: false}), fromUuid: uuid => ({[troll.uuid]: troll, "Scene.s.Token.t1": {uuid, actor: troll}})[uuid] ?? null});
     const plan = {...damage(60, 5, 60), metadata: {damageResult: {byDamageType: {fire: 5}}}};
-    await dying.damagedBy({state: {id: "r", mutationPlans: [
+    await dying.afterResolution({state: {id: "r", mutationPlans: [
       // As an Opportunity Attack names its target: by its Token alone.
       {type: "durabilityDamage", target: {id: "t1", uuid: "Scene.s.Token.t1", tokenId: "t1", actorId: "troll"}, plan},
       {type: "durabilityDamage", target: {actorRef: troll.uuid}, plan: {...plan, ok: false}}]}});
@@ -471,7 +471,21 @@ test("a reaction's damage tells its target too: its Triggers and what stops its 
     globalThis.game = previous;
   }
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")), /dying\.damagedBy\(\{state\}\)/u);
+  assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")), /dying\.afterResolution\(\{state\}\)/u);
+});
+
+test("a reaction's damage and healing run the dying rules: a character falls Unconscious and wakes, a monster dies", async () => {
+  const [hero, ogre] = [creature({health: 0}), creature({type: "npc", health: 0})];
+  Object.assign(ogre, {uuid: "Actor.ogre", id: "ogre"});
+  const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []}, coordinator: {},
+    resolveAction: async () => ({ok: false}), fromUuid: uuid => [hero, ogre].find(actor => actor.uuid === uuid) ?? null});
+  const hits = [hero, ogre].map(actor => ({type: "durabilityDamage", target: {actorRef: actor.uuid}, plan: damage(5, 5, 20)}));
+  assert.deepEqual(await dying.afterResolution({state: {mutationPlans: hits}}), ["Actor.ogre"]);
+  assert.deepEqual([hero, ogre].map(actor => actor.effects.map(effect => effect.system.type)), [["unconscious"], ["dead"]]);
+  hero.system.resources.health.value = 4;
+  await dying.afterResolution({state: {mutationPlans: [{type: "durabilityHealing", target: {actorRef: hero.uuid},
+    plan: {type: "healing", from: 0, to: 4, amount: 4, max: 20}}]}});
+  assert.deepEqual(hero.effects, [], "healed by a reaction, it wakes");
 });
 
 test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched what it took, by type; others are not", async () => {
@@ -602,6 +616,20 @@ test("a death settles: its areas end first, then the effects it gave that end wi
   assert.deepEqual(listed.calls, SETTLED);
 });
 
+test("one a reaction killed keeps its leaving Tokens while the Action it answers still runs on it", async () => {
+  const [stays, goes] = [SETTLED.slice(0, 2), SETTLED.slice(2)];
+  const hit = settling({conditions: ["dead"]});
+  await hit.dying.settleDeaths(["Actor.hero"], {source: {tokenId: "foe"}, targets: [{tokenId: "leaving"}]});
+  assert.deepEqual(hit.calls, stays);
+  await hit.dying.settleDeaths([], {source: {tokenId: "other"}});
+  assert.deepEqual(hit.calls, stays, "another reaction's follow-ups leave them too");
+  await hit.dying.settleDeaths([]);
+  assert.deepEqual(hit.calls.slice(2).filter(([kind]) => kind === "remove"), goes, "gone as that Action completes");
+  const bystander = settling();
+  await bystander.dying.settleDeaths(["Actor.hero"], {source: {tokenId: "foe"}, targets: [{tokenId: "other"}]});
+  assert.deepEqual(bystander.calls, SETTLED, "one the event does not name: at once");
+});
+
 test("an Action's Exhaustion 6 dies among that Action's killed and settles with them, not from its effect hook mid-Action", async () => {
   const exhaustion = level => ({system: {type: "exhaustion", level}, parent: null});
   const byAction = {wildpath: {byAction: true}};
@@ -646,14 +674,14 @@ test("the runtime passes an effect write's options and user to the dying rules o
   assert.match(runtime, /"updateActiveEffect", \(effect, _changed, options, userId\) => void dying\.onEffectChanged\(effect, options, userId\)/u);
   // A reaction's Exhaustion 6 settles as it completes: a parent it stops (Counterspell) never reaches afterCompleted.
   const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
-  assert.match(child, /await dying\.settleDeaths\(await dying\.changeDeathSaves\(\{state\}\)\);/u);
+  assert.match(child, /await endEffectsAfterAction\([^]*await dying\.settleDeaths\(killed, state\.sourceEvent \?\? \{\}\);[^]*await applyItemOutcomes\(/u);
 });
 
 test("the runtime wires a death's areas to the areas adapter and settles an Action's killed after its concentration ends", () => {
   // registerFoundryV14MultiplayerResolution's afterCompleted has no harness of its own; its order is read from its source.
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
   assert.match(runtime, /endWithSource: actor => areas\.endWithSource\(actor\)/u);
-  const settled = runtime.indexOf("await dying.settleDeaths(killed)");
+  const settled = runtime.lastIndexOf("await dying.settleDeaths(killed)");
   assert.ok(settled >= 0, "an Action's killed are settled");
   assert.ok(settled > runtime.indexOf("await endBrokenConcentration(event"), "after the concentration it broke ends");
   assert.ok(settled > runtime.indexOf("await endLostConcentration(event"));

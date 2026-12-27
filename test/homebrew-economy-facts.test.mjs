@@ -322,16 +322,14 @@ test("a summon a reaction's own damage dropped is told of by the runtime, and no
   t.after(done);
   const one = at("one");
   one.actor.system.resources.health.value = 0;
-  await dying.tellSummoners([]);
   const reading = createFoundryDying({game: globalThis.game, coordinator: {}, resolveAction: async () => ({ok: false}), fromUuid: async uuid => (uuid === one.actor.uuid) ? one.actor : null});
-  const dropped = await reading.droppedBy({state: {mutationPlans: [{type: "durabilityDamage", target: {actorRef: one.actor.uuid, tokenId: "one"}, plan: {type: "damage", from: 5, to: 0, amount: 5}}]}});
-  await reading.tellSummoners(dropped);
+  await reading.afterResolution({state: {mutationPlans: [{type: "durabilityDamage", target: {actorRef: one.actor.uuid, tokenId: "one"}, plan: {type: "damage", from: 5, to: 0, amount: 5}}]}});
   await dying.die(one.actor);
   await summons.onTokenDeleted(one);
   assert.deepEqual(told.map(([, targets, reason]) => [targets, reason]), [[["one"], "dropped"]]);
   // registerFoundryV14MultiplayerResolution has no harness of its own; its wiring is read from its source.
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")), /await dying\.tellSummoners\(dropped\)/u);
+  assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")), /await dying\.afterResolution\(\{state\}\)/u);
 });
 
 /* An effect that ends with the item it came from */

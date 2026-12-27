@@ -3494,8 +3494,8 @@ function createDamageStage() {
     run(state, services={}) {
       const input = {
         ...preparedResolverInput(state),
-        durability: preparePlanningDurabilityOptions(state.input?.durability, services.targetActors, services.snapshotActor,
-          services.damageProfileOf)
+        durability: zeroHpRulesNow(preparePlanningDurabilityOptions(state.input?.durability, services.targetActors, services.snapshotActor,
+          services.damageProfileOf), state.actionDefinition, services.zeroHpOf)
       };
       // Dice a reaction to its rolled damage rolls again (`rider.rerollDamage`), before anything reads that damage.
       const rerolled = shouldResolveDamage(input.damage)
@@ -5316,6 +5316,20 @@ function preparePlanningDurabilityOptions(durability, targetActors, snapshotActo
     ...options,
     targetSystems: targetActorSystemsFromActors(targetActors)
   };
+}
+
+/**
+ * Its targets' zero-HP rules and wards as they are now (`zeroHpOf(tokenId, definition)`, the runtime's; null keeps what it
+ * had): a reaction to this Action may have spent the use or ended the Death Ward it was declared with.
+ */
+function zeroHpRulesNow(durability, definition, zeroHpOf) {
+  if ( typeof zeroHpOf !== "function" ) return durability;
+  const refreshed = (name, part) => durability?.[name] ? {[name]: Object.fromEntries(Object.entries(durability[name]).flatMap(([key, rule]) => {
+    const now = zeroHpOf(key, definition);
+    const current = now ? now[part] : rule;
+    return current ? [[key, current]] : [];
+  }))} : {};
+  return durability && {...durability, ...refreshed("zeroHpByTarget", "zeroHp"), ...refreshed("deathWardsByTarget", "deathWard")};
 }
 
 function targetActorSystemsFromActors(targetActors) {

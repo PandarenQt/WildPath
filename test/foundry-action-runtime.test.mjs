@@ -1875,6 +1875,64 @@ function counterattackFixture(t, {decision="use", reactor="target", event="attac
   return {...fixture, gm, player, offers, asked, holder, posts, gmRollRequests, playerRollRequests};
 }
 
+/** A feature that keeps its creature up at 0 Hit Points (`zeroHp`), or rewards it for dropping another. */
+const zeroHpFeature = (name, data) => ({id: name, type: "feature", name, system: {active: true, ruleElements: [{schemaVersion: 1, id: name, type: "Trigger",
+  data: {kind: "zero-hp", event: "health.zero", ...data}}]}});
+
+test("a creature a reaction drops to 0 has what keeps it up: a use, a save its controller rolls, a Death Ward", async t => {
+  const run = async ({feature=null, ward=null, roll=null}) => {
+    const {gm, player, intent, sourceActor, playerRollRequests} = counterattackFixture(t, {gmQueue: [{natural: 15, total: 20}],
+      ...(roll ? {queue: [{natural: 18, total: 22}, roll]} : {}), afterChild: ({state}) => { child = state; }});
+    let child = null;
+    sourceActor.system.resources.health = {value: 3, max: 20};
+    sourceActor.system.pools = [{id: "relentless", value: 1, max: 1}];
+    if ( feature ) sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...sourceActor.items.entries(), [feature.id, feature]]);
+    if ( ward ) sourceActor.effects = [ward];
+    const declared = await player.declareActionIntent(intent);
+    assert.equal(gm.getRecord(declared.resolutionId)?.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(gm.errors).slice(0, 1500));
+    return {health: sourceActor.system.resources.health.value, uses: sourceActor.system.pools[0].value,
+      records: (child.results.zeroHp ?? []).map(({name, kept, effectUuid}) => [name, kept, effectUuid ?? null]), rolls: playerRollRequests.length};
+  };
+  assert.deepEqual(await run({}), {health: 0, uses: 1, records: [], rolls: 1});
+  assert.deepEqual(await run({feature: zeroHpFeature("Relentless", {zeroHp: {mode: "set", hitPoints: 1, pool: "relentless"}})}),
+    {health: 1, uses: 0, records: [["Relentless", true, null]], rolls: 1});
+  const fortitude = zeroHpFeature("Fortitude", {zeroHp: {mode: "save", ability: "fortitude", dc: {plusDamage: 5}, hitPoints: 1}});
+  assert.deepEqual(await run({feature: fortitude, roll: {natural: 19, total: 19}}), {health: 1, uses: 1, records: [["Fortitude", true, null]], rolls: 2});
+  assert.deepEqual(await run({feature: fortitude, roll: {natural: 2, total: 2}}), {health: 0, uses: 1, records: [["Fortitude", false, null]], rolls: 2});
+  const ward = {uuid: "Effect.ward", name: "Death Ward", system: zeroHpFeature("ward", {zeroHp: {mode: "set", hitPoints: 1}}).system};
+  assert.deepEqual(await run({ward}), {health: 1, uses: 1, records: [["Death Ward", true, "Effect.ward"]], rolls: 1}, "ended by endEffectsAfterAction");
+});
+
+test("a reaction's damage gives its creature the reward for dropping a hostile one (Dark One's Blessing on a Hellish Rebuke)", async t => {
+  const run = async side => {
+    let child = null;
+    const {player, intent, sourceActor, sourceToken, targetActor} = counterattackFixture(t, {gmQueue: [{natural: 15, total: 20}],
+      afterChild: ({state}) => { child = state; }});
+    sourceActor.system.resources.health = {value: 3, max: 20};
+    sourceToken.disposition = side;
+    targetActor.items.push(zeroHpFeature("Blessing", {event: "health.reduced", temporaryHitPoints: {type: "constant", value: 7}, hostileOnly: true}));
+    await player.declareActionIntent(intent);
+    assert.equal(sourceActor.system.resources.health.value, 0);
+    return (child.results.zeroHp ?? []).map(record => record.temporaryHitPoints);
+  };
+  assert.deepEqual([await run(1), await run(-1)], [[7], []], "a hostile creature, then one of its own side");
+});
+
+test("a reaction that used what keeps its target up leaves none for the attack it answers, which still lands", async t => {
+  let child = null;
+  const {gm, player, intent, targetActor} = counterattackFixture(t, {reactor: "source", afterChild: ({state}) => { child = state; }});
+  targetActor.system.resources.health = {value: 5, max: 60};
+  targetActor.system.pools = [{id: "relentless", value: 1, max: 1}];
+  targetActor.toObject = () => ({system: structuredClone({...targetActor.system})});
+  targetActor.items = [zeroHpFeature("Relentless", {zeroHp: {mode: "set", hitPoints: 1, pool: "relentless"}})];
+  const declared = await player.declareActionIntent(intent);
+  const {state} = gm.getRecord(declared.resolutionId);
+  assert.equal(child.results.zeroHp?.[0]?.kept, true, "its extra damage: kept at 1 by its one use");
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors).slice(0, 1500));
+  assert.deepEqual([targetActor.system.resources.health.value, targetActor.system.pools[0].value, state.results.zeroHp ?? null], [0, 0, null],
+    "then the hit drops it");
+});
+
 for ( const decision of ["use", "decline"] ) test(`a counterattack Trigger on the target's Token is offered after the hit and ${decision === "use" ? "strikes the attacker" : "can be declined"}`, async t => {
   const {sourceActor, targetActor, sourceToken, targetToken, gm, player, offers, posts, intent} = counterattackFixture(t, {decision});
   const declared = await player.declareActionIntent(intent);
