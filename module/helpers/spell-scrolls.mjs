@@ -10,6 +10,7 @@
  */
 import {destroyOne} from "../adapters/foundry-v14-item-outcomes.mjs";
 
+import {withoutComponents} from "./action-configuration.mjs";
 import {withGrantedCastingAbility} from "./action-definitions.mjs";
 import {withSourceDC} from "./effect-sources.mjs";
 import {atCastLevel, spellBaseLevel} from "./spellcasting.mjs";
@@ -42,16 +43,24 @@ export function spellLevelOf(definition) {
 }
 
 /**
+ * What a spell cast from an Item loses: its components, every one (the owner, 2026-12-06), so nothing that bars them stops it
+ * and Counterspell, which answers a component it perceives, doesn't answer it. A converted magic item's already lack them.
+ */
+export function castFromItem({tags, metadata}) {
+  const {materials: _materials, ...kept} = metadata ?? {};
+  return {tags: withoutComponents(tags, ["verbal", "somatic", "material", "costly-material"]), metadata: kept};
+}
+
+/**
  * The spell its scroll casts: no slot, at its own level, with the scroll's DC (of a save its effects carry too, and with no
  * `dc.spell` bonus of its reader's: `spellDcBonus`) and attack bonus; reading it uses it up.
  */
 export function scrollDefinition(definition) {
   const level = spellLevelOf(definition);
   const {dc, attack} = SCROLL_STATS[Math.min(Math.max(level, 0), 9)];
-  // A scroll needs no Material components (2024).
-  const {materials: _materials, ...metadata} = definition.metadata ?? {};
+  const {tags, metadata} = castFromItem(definition);
   const configuration = (definition.configuration ?? []).filter(choice => choice.id !== "spell-slot");
-  return {...definition, id: `${definition.id}:scroll`, label: definition.label, tags: [...new Set([...(definition.tags ?? []), "scroll"])],
+  return {...definition, id: `${definition.id}:scroll`, label: definition.label, tags: [...new Set([...tags, "scroll"])],
     configuration, scroll: true, spellDcBonus: 0, metadata: {...metadata, spellLevel: level},
     ...(definition.effects ? {effects: withSourceDC(definition.effects, () => dc)} : {}),
     ...(definition.save ? {save: {...definition.save, dc: {value: dc}}} : {}),
@@ -122,7 +131,7 @@ export function withCasterNumbers(spell, caster) {
 export function heldSpellEntry(spell, caster, level, {gear, randomID=globalThis.foundry?.utils?.randomID}={}) {
   const numbered = withCasterNumbers(spell, caster);
   const name = `${spell.name} (${gear?.name ?? ""})`;
-  const definition = {...atCastLevel(numbered, level), id: `${numbered.id}:held:${randomID()}`, label: name, held: {level}};
+  const definition = {...atCastLevel(numbered, level), ...castFromItem(numbered), id: `${numbered.id}:held:${randomID()}`, label: name, held: {level}};
   const source = spell.flags?.wildpath?.source;
   return {name, type: "action", img: spell.img, system: {active: true, description: spell.system.description ?? "", definition,
     ruleElements: structuredClone(spell.system.ruleElements ?? [])}, ...(source ? {flags: {wildpath: {source}}} : {})};

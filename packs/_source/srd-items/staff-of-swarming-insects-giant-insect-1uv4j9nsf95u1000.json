@@ -14,8 +14,7 @@
         "spell",
         "school:conjuration",
         "spell:giant-insect",
-        "component:verbal",
-        "component:somatic"
+        "component:none"
       ],
       "costs": {
         "allOf": [

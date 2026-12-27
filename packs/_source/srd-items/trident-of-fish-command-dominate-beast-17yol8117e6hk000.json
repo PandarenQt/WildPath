@@ -14,8 +14,7 @@
         "spell",
         "school:enchantment",
         "spell:dominate-beast",
-        "component:verbal",
-        "component:somatic"
+        "component:none"
       ],
       "costs": {
         "allOf": [

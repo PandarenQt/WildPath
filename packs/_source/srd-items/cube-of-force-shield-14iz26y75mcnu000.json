@@ -14,8 +14,7 @@
         "spell",
         "school:abjuration",
         "spell:shield",
-        "component:verbal",
-        "component:somatic"
+        "component:none"
       ],
       "costs": {
         "allOf": [

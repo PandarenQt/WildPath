@@ -14,8 +14,7 @@
         "spell",
         "school:conjuration",
         "spell:etherealness",
-        "component:verbal",
-        "component:somatic",
+        "component:none",
         "spell-effect"
       ],
       "costs": {

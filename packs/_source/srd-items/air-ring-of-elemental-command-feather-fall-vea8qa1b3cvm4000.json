@@ -14,8 +14,7 @@
         "spell",
         "school:transmutation",
         "spell:feather-fall",
-        "component:verbal",
-        "component:material"
+        "component:none"
       ],
       "costs": {
         "allOf": [

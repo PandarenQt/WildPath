@@ -14,8 +14,7 @@
         "spell",
         "school:abjuration",
         "spell:cure-wounds",
-        "component:verbal",
-        "component:somatic"
+        "component:none"
       ],
       "costs": {
         "allOf": [

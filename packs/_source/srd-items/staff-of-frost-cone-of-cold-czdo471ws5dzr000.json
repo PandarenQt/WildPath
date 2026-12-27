@@ -14,10 +14,8 @@
         "spell",
         "school:evocation",
         "spell:cone-of-cold",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
-        "damage:cold"
+        "damage:cold",
+        "component:none"
       ],
       "costs": {
         "allOf": [

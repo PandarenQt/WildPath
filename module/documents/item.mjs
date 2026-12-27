@@ -12,7 +12,7 @@ import {isUnprepared} from "../helpers/spellcasting.mjs";
 import {resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
 import {traitUpdates} from "../helpers/level-up.mjs";
 import {refuseBrokenRules, refuseBrokenSpellChoice, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
-import {consumeScrollOf, highestSpellLevel, onSpellList, spellLevelOf} from "../helpers/spell-scrolls.mjs";
+import {castFromItem, consumeScrollOf, highestSpellLevel, onSpellList, spellLevelOf} from "../helpers/spell-scrolls.mjs";
 import {countedRollTotal} from "../helpers/rolls.mjs";
 import {admitFacility, payFacility} from "../applications/bastions.mjs";
 import {resolveActionConfiguration} from "../helpers/action-configuration.mjs";
@@ -96,11 +96,14 @@ async function aimTargets({definition, choices, actor, sourceToken}) {
 export default class WildPathItem extends Item {
 
   /**
+   * A spell cast from a scroll, or held by gear, needs no components (`castFromItem`), one made before that rule too.
    * An unidentified magic item (`system.identified: false`) shows players only what it looks like: its unidentified
    * name and description, on its sheet, its rows and its Actions (theirs take its name too). The GM sees it all.
    */
   prepareDerivedData() {
     super.prepareDerivedData();
+    const definition = this.system?.definition;
+    if ( definition?.scroll || definition?.held ) Object.assign(definition, castFromItem(definition));
     if ( globalThis.game?.user?.isGM !== false ) return;
     const gear = (this.type === "gear") ? this : (this.actor?.items?.get?.(this.flags?.wildpath?.grantedBy) ?? null);
     if ( (gear?.type !== "gear") || (gear._source?.system?.identified !== false) ) return;

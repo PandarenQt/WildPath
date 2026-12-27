@@ -14,10 +14,8 @@
         "spell",
         "school:evocation",
         "spell:wind-wall",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
-        "damage:bludgeoning"
+        "damage:bludgeoning",
+        "component:none"
       ],
       "costs": {
         "allOf": [

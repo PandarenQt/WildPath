@@ -15,8 +15,7 @@
         "cantrip",
         "school:conjuration",
         "spell:mage-hand",
-        "component:verbal",
-        "component:somatic"
+        "component:none"
       ],
       "costs": {
         "allOf": [

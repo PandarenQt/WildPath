@@ -14,10 +14,8 @@
         "spell",
         "school:evocation",
         "spell:gust-of-wind",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
-        "wind"
+        "wind",
+        "component:none"
       ],
       "costs": {
         "allOf": [

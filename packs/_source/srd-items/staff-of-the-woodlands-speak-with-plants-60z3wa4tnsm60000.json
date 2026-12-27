@@ -14,8 +14,7 @@
         "spell",
         "school:transmutation",
         "spell:speak-with-plants",
-        "component:verbal",
-        "component:somatic"
+        "component:none"
       ],
       "costs": {
         "allOf": [

@@ -14,9 +14,7 @@
         "spell",
         "school:transmutation",
         "spell:enlarge-reduce",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
+        "component:none",
         "spell-effect"
       ],
       "costs": {

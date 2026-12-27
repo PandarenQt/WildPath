@@ -308,7 +308,10 @@ converter, by dnd5e identifier):
 - **Counterspell:** `action.declared` with `tagsAll: ["spell"]`, `notTagsAny: ["component:none"]` and
   `notSourceTokenId: "{self}"`: another creature's spell, never the reactor's own (without it, Counterspell answered
   itself), and not one with no Verbal, Somatic or Material component. A converted spell's components are tags
-  (`component:verbal`, `somatic`, `material`, `costly-material`; `component:none` when it has none). A homebrew spell
+  (`component:verbal`, `somatic`, `material`, `costly-material`; `component:none` when it has none). A
+  spell cast from an item needs none (the owner, 2026-12-06), so it is `component:none` too: a magic item's (the converter's `castSpell`; a potion's effect as well), a scroll's and one
+  gear holds (`castFromItem`, spell-scrolls.mjs). Counterspell isn't offered against it, and Silenced and an engulf let it
+  be. A feature's and a stat block's cast keep their spell's. A homebrew spell
   without them can still be countered. Its predicate is "a hostile creature it sees within 60 feet" (`toSource`, below). Its Action has `counters: true`: when its
   target (the caster) fails the save, the child sets `results.parentDirective` to `cancel-parent` (code `COUNTERED`), and
   the spell is cancelled before anything of it resolves. The coordinator's new `afterCancelled` hook then spends the

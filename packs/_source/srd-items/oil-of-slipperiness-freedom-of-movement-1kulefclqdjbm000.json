@@ -14,9 +14,7 @@
         "spell",
         "school:abjuration",
         "spell:freedom-of-movement",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
+        "component:none",
         "spell-effect"
       ],
       "costs": {

@@ -14,10 +14,8 @@
         "spell",
         "school:transmutation",
         "spell:water-walk",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
-        "ritual"
+        "ritual",
+        "component:none"
       ],
       "costs": {
         "allOf": [

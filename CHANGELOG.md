@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A spell cast from an item needs no components: a wand's, a staff's, a scroll's or one stored in a ring. Silenced, or being held inside a Gelatinous Cube, no longer stops it, it uses up no costly material, and Counterspell can't answer it. Casting one doesn't end Hide. A feature's or a creature's own spells are as before. Use Refresh items on characters with magic items; scrolls and stored spells need nothing.
 - A WildPath window taller than the screen can be scrolled. Before, its last rows and its button could be out of reach.
 - Homebrew caster classes: a class's sheet has fields for its prepared spells, cantrips and spellbook by level. They set the limit on the character's sheet and make the level-up dialog offer the spells and cantrips each level gives. A subclass has the prepared spells field.
 - A new spellcasting choice, Half caster (2014), has no spell slots at level 1, and rounds down when multiclassed. Existing half casters keep the 2024 rule.

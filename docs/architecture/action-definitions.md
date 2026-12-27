@@ -430,7 +430,7 @@ the gear's own `flags.wildpath.grantedActions`, as a Spell Scroll's spell is, so
   healing), its save DC (`save.dc: {value}`), its storer's `dc.spell` bonus (`spellDcBonus`, below), its spell attack
   bonus with every modifier to it (`attack.fixedBonus`), and a summon's matched numbers (`summon.match.attacks` and
   `.saves` as numbers, `summon.match.modifier`; companions.md). Its own casting time is still paid, and the spell's rules
-  come with it (a reaction spell's Trigger: Shield cast from the ring). It keeps the spell's `flags.wildpath.source`, so
+  come with it (a reaction spell's Trigger: Shield cast from the ring), its components don't (`castFromItem`). It keeps the spell's `flags.wildpath.source`, so
   its cast level is recorded for the spell's follow-ups (Heat Metal's Reheat). Its id is `<spell id>:held:<random>`, so
   two copies of one spell are two entries, and it is named `<spell> (<gear>)`. `withCasterNumbers` is the reusable part:
   any spell cast later with another creature's numbers (a glyph's) can use it.

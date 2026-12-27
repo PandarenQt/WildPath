@@ -1,7 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {consumeScrollOf, highestSpellLevel, scrollDefinition, scrollItemData, spellLevelOf} from "../module/helpers/spell-scrolls.mjs";
+import {WILDPATH} from "../module/config.mjs";
+import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
+import {consumeScrollOf, heldSpellEntry, highestSpellLevel, scrollDefinition, scrollItemData, spellLevelOf} from "../module/helpers/spell-scrolls.mjs";
 import {spellSaveDcBonus} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {resolveActorAttackStatistic} from "../module/helpers/combat-statistics.mjs";
 
@@ -12,7 +14,7 @@ const fireball = {schemaVersion: 1, id: "action:fireball", tags: ["spell"], cost
 test("a Spell Scroll casts its spell at its own level, with no slot, and the scroll's DC and attack bonus", () => {
   const scroll = scrollDefinition(fireball);
   assert.deepEqual([scroll.id, scroll.scroll, scroll.configuration, scroll.save.dc, scroll.metadata.spellLevel, scroll.tags],
-    ["action:fireball:scroll", true, [], {value: 15}, 3, ["spell", "scroll"]]);
+    ["action:fireball:scroll", true, [], {value: 15}, 3, ["spell", "component:none", "scroll"]]);
   const bolt = scrollDefinition({id: "action:bolt", tags: ["spell"], attack: {type: "ranged", statistic: "spell"}, configuration: []});
   assert.deepEqual([spellLevelOf(bolt), bolt.attack.fixedBonus], [0, 5], "a cantrip: +5");
   assert.equal(spellLevelOf({configuration: fireball.configuration}), 3, "the lowest its slot names");
@@ -20,6 +22,33 @@ test("a Spell Scroll casts its spell at its own level, with no slot, and the scr
     6, "a null spellLevel falls to its slot choice, read in Foundry's nested shape");
   const data = scrollItemData({name: "Fireball", img: "x.webp", system: {definition: fireball, description: "<p>Boom</p>"}});
   assert.deepEqual([data.name, data.type, data.flags.wildpath.grantedActions[0].name], ["Spell Scroll (Fireball)", "gear", "Fireball (Scroll)"]);
+});
+
+test("a spell cast from an item needs no components: a wand's, a scroll's and a held spell's, not a creature's or a feature's", async t => {
+  const source = (pack, name) => JSON.parse(readFileSync(`packs/_source/${pack}/${name}.json`, "utf8"));
+  const components = definition => definition.tags.filter(tag => tag.startsWith("component:"));
+  const silenced = [{ruleElements: WILDPATH.CONDITIONS.silenced.ruleElements, source: {name: "Silenced"}}];
+  const spell = source("srd-items", "fireball-phbsplFireball00"), revivify = source("srd-items", "revivify-phbsplRevivify00");
+  assert.ok(forbiddingRule(silenced, spell.system.definition), "its caster's own is stopped by Silenced");
+  const wizard = {id: "wizard", system: {spellcasting: {modifier: 4}}};
+  for ( const [made, name] of [[source("srd-items", "wand-of-fireballs-fireball-1jmo8r3pdhyg3000").system.definition, "a wand's"],
+    [scrollDefinition(revivify.system.definition), "a scroll's, its costly material too"],
+    [heldSpellEntry(revivify, wizard, 3, {gear: {name: "Ring"}, randomID: () => "x"}).system.definition, "a held spell's"]] ) {
+    assert.deepEqual([components(made), made.metadata.materials, forbiddingRule(silenced, made)], [["component:none"], undefined, null], name);
+  }
+  // One made before that rule still carries its spell's tags: its Item drops them as it is prepared.
+  const saved = globalThis.Item;
+  t.after(() => { globalThis.Item = saved; });
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } prepareDerivedData() {} };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  for ( const [mark, expected] of [[{scroll: true}, ["component:none"]], [{held: {level: 3}}, ["component:none"]],
+    [{}, ["component:verbal", "component:somatic", "component:material"]]] ) {
+    const item = new WildPathItem({type: "action", system: {definition: {...structuredClone(spell.system.definition), ...mark}}});
+    item.prepareDerivedData();
+    assert.deepEqual(components(item.system.definition), expected);
+  }
+  const mage = source("srd-creatures", "mage-mmMage0000000000").items.find(item => item.name === "Fly");
+  assert.ok(components(mage.system.definition).includes("component:verbal"), "a stat block's cast keeps its own");
 });
 
 test("a scroll's DC is the scroll's for a save its effect gives too, and its reader's bonus raises neither", () => {

@@ -14,7 +14,7 @@
         "spell",
         "school:conjuration",
         "spell:dimension-door",
-        "component:verbal"
+        "component:none"
       ],
       "costs": {
         "allOf": [

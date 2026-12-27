@@ -15,8 +15,7 @@
         "cantrip",
         "school:evocation",
         "spell:light",
-        "component:verbal",
-        "component:material"
+        "component:none"
       ],
       "costs": {
         "allOf": [

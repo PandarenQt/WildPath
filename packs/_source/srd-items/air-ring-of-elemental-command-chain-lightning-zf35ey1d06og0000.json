@@ -14,10 +14,8 @@
         "spell",
         "school:evocation",
         "spell:chain-lightning",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
-        "damage:lightning"
+        "damage:lightning",
+        "component:none"
       ],
       "costs": {
         "allOf": [

@@ -10,7 +10,8 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
   Its tooltip says what it does: range or area, your attack bonus or save DC, damage or healing, and how long it lasts. A choice is shown at its first option,
   a spell at the lowest slot you have. The keyboard's focus shows it too.
 - **Costly materials**: a spell whose material has a price names it in its tooltip, its choices and its chat card. WildPath takes
-  nothing for it: remove the item or the coins yourself. Spells from scrolls and magic items need none.
+  nothing for it: remove the item or the coins yourself. A spell cast from a scroll or a magic item needs no components at all:
+  Silenced doesn't stop it, and Counterspell can't answer it.
 - **Conditions**: shown with their stacks. Hover one for its rules and the time it has left.
 - **Concentration**: the spell you concentrate on, wherever its effects are, and the time it has left. **End** ends it, after asking.
   A spell that would end it says so when you hover its button, and in its choices.
