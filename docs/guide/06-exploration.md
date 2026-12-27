@@ -12,7 +12,11 @@ The sheet's gear list shows what you carry against your capacity, and what the l
 
 ## Coins
 
-Your coins (PP, GP, EP, SP, CP) are with your gear on the sheet. Crafting pays from them and makes change.
+Your coins (PP, GP, EP, SP, CP) are with your gear on the sheet. Crafting and buying pay from them and make change.
+
+## Handing gear over
+
+Drag an item from one creature's sheet to another's to hand it over. You must own both creatures; otherwise ask the GM to drag it. A stack moves whole. If the item was attuned, its new holder must attune to it again. Dragging a feature or a spell copies it.
 
 ## Light
 

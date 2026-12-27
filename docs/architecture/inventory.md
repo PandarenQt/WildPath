@@ -182,6 +182,28 @@ from its coins (or says it can't pay), gives it the item, and says in the chat h
 tool proficiency, formula and rare ingredients are the GM's to check; the days are not taken from anyone's calendar.
 Live (14.369): a character with 30 GP crafted the SRD Longbow: 5 days, 25 GP; it had 5 GP and the Longbow after.
 
+Beside it, "Buy for a character" (2026-12-27) spends the item's price and gives it. An item with no price costs twice what
+crafting it takes (`buyPrice`: 2024 Common 100 GP to Legendary 200,000, half for a consumable); one with no rarity
+either, or an artifact, is refused. The coins are put back when the item can't be made (`writeInOrder`). An item bought
+or crafted from a compendium keeps its `compendiumSource` (`newItemData`), by which its granted Actions are found.
+shortcut: only ammunition is sold by its stack (20 Arrows); anything else one at a time. One Item is made: a Longsword's
+two-handed Action is bought or dropped separately.
+
+## Handing gear over (2026-12-27)
+
+An object dropped on a creature's sheet from another creature the user owns is moved, not copied
+(`WildPathActorSheet#_onDropItem`): the copy is made first, and the original deleted only once it exists, with
+`{wildpath: {ended: false}}` (no ending of its enchantments). A stack moves whole. An object (`isObject`,
+`helpers/crafting.mjs`; it also decides which sheets offer Craft and Buy) is gear, or an Action with a price in its
+flags (a Longsword, a Potion of Healing). Anything else (a feature, a spell, an Action its gear brought) is copied as
+before, as is what comes from a compendium or the Items directory.
+- One object may be several Items (Longsword and Longsword (Two-Handed), a Rope's three Actions): the giver's others
+  converted from the same source Item (`flags.wildpath.source.id`) go too, one of each (`otherForms`), so a second
+  Longsword stays. shortcut: variants of one source Item (Elemental Gems) go as one object.
+- shortcut: a pool is the creature's, not the Item's, so a wand's charges, or a drunk potion's use, start full on the
+  new holder.
+- shortcut: a player can't give to a creature they don't own; the GM drags it. Upgrade: a Give button through the GM.
+
 ## Spell Scrolls (2026-10-21)
 
 A GM makes a Spell Scroll from any spell's Action (its item sheet's "Make Spell Scroll"): gear named "Spell Scroll
@@ -316,7 +338,8 @@ the local book module.
   typed Modifier type (`WILDPATH.MODIFIER_TYPES`), and the base 3 is `ATTUNEMENT_SLOTS` (helpers/effect-sources.mjs), read
   by the sheet and the converter alike. Shortcut: an added slot still adds on top of a raised limit (Use Magic Device
   and Magic Item Master: 7, where dnd5e's add-then-upgrade gives 6).
-  An enchanted Item dropped from another creature its user owns is moved, not copied. Attunement belongs to a creature:
+  An enchanted Item dropped from another creature its user owns is moved, not copied, as any object is ("Handing gear
+  over", below). Attunement belongs to a creature:
   an Item or binding that arrives attuned from a drop needs attuning again (`unattunedOnArrival`, Q107 (a)'s default), and
   a new binding always starts unattuned, so
   moving a template to another weapon needs attuning again too.

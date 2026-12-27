@@ -2400,6 +2400,16 @@
       "Failed": "{item} couldn't be crafted for {name} (see the console). Its coins were given back.",
       "FailedUndo": "{item} couldn't be crafted for {name}, and its coins couldn't be given back (see the console). The GM must check them."
     },
+    "BUY": {
+      "Button": "Buy for a character",
+      "Title": "Buy {name}",
+      "Plan": "It costs {cost} GP for {quantity}.",
+      "NoPrice": "{name} has no price, so it can't be bought.",
+      "TooPoor": "{name} can't pay the {cost} GP it costs.",
+      "Done": "{name} buys {item} ({quantity}) for {cost} GP.",
+      "Failed": "{item} couldn't be bought for {name} (see the console). Its coins were given back.",
+      "FailedUndo": "{item} couldn't be bought for {name}, and its coins couldn't be given back (see the console). The GM must check them."
+    },
     "CHASE": {
       "Title": "Chase",
       "NoCombat": "Start a combat to run a chase.",

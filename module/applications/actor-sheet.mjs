@@ -9,6 +9,7 @@ import {levelUp} from "./level-up.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {restTags} from "../documents/actor.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
+import {isObject, otherForms} from "../helpers/crafting.mjs";
 import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unattunedOnArrival, unmetAttunement} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
@@ -372,16 +373,26 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     // A class's level is barred where it starts (`level-up`), before the Item exists; levelUp also runs for a species's,
     // a background's or a feat's own choices, which stay open.
     if ( !moved && (item.type === "class") && this.actor.forbidsActivity(["level-up"]) ) return null;
-    const created = await super._onDropItem(event, item);
-    // An enchanted Item (an infusion) handed over from another creature this user owns moves, not copies: two copies
-    // would both count against its creator's limit. Moving it ends none of its enchantments (`effect.ended`).
+    // An object handed over from another creature this user owns moves, not copies, with its other forms (a Longsword's
+    // two-handed Action). So does any enchanted Item (an infusion): two copies would both count against its creator's
+    // limit. A compendium's creature keeps its own.
     const from = item.parent;
-    if ( created && !moved && (from?.documentName === "Actor") && from.isOwner
-      && [...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment) ) await item.delete({wildpath: {ended: false}});
-    // Attunement belongs to a creature: what arrives attuned needs attuning again (Q107 (a)'s default).
-    const unattuned = (created && !moved) ? unattunedOnArrival(created) : null;
-    if ( unattuned?.system ) await created.update(unattuned.system);
-    if ( unattuned?.effects.length ) await created.updateEmbeddedDocuments("ActiveEffect", unattuned.effects);
+    const given = !moved && (from?.documentName === "Actor") && !from.pack && from.isOwner
+      && (isObject(item) || [...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment));
+    const forms = given ? otherForms(item) : [];
+    const receive = async dropped => {
+      const copy = await super._onDropItem(event, dropped);
+      if ( !copy || moved ) return copy;
+      // Its giver loses it only once it is here; moving it ends none of its enchantments (`effect.ended`).
+      if ( given ) await dropped.delete({wildpath: {ended: false}});
+      // Attunement belongs to a creature: what arrives attuned needs attuning again (Q107 (a)'s default).
+      const unattuned = unattunedOnArrival(copy);
+      if ( unattuned.system ) await copy.update(unattuned.system);
+      if ( unattuned.effects.length ) await copy.updateEmbeddedDocuments("ActiveEffect", unattuned.effects);
+      return copy;
+    };
+    const created = await receive(item);
+    if ( created ) for ( const form of forms ) await receive(form);
     if ( created && !moved && LEVELLED.has(created.type) ) {
       await levelUp(this.actor, created, {level: created.type === "class" ? (Number(created.system.levels) || 1) : 0});
     } else if ( created && !moved && (created.type === "feature") && created.system.advancement?.length ) {

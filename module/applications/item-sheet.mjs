@@ -1,6 +1,6 @@
 import {scrollItemData} from "../helpers/spell-scrolls.mjs";
 import {realGapNotes} from "../helpers/conversion-notes.mjs";
-import {craftingPlanOf, giveItem, spendGold, writeInOrder} from "../helpers/crafting.mjs";
+import {buyPrice, craftingPlanOf, giveItem, isObject, newItemData, spendGold, writeInOrder} from "../helpers/crafting.mjs";
 import {partyMembers} from "./party-rest.mjs";
 import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, LONG_USE_UNITS, validateActionDefinition} from "../helpers/action-definitions.mjs";
@@ -45,7 +45,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       ruleAdd: WildPathItemSheet.#onRuleAdd,
       ruleRemove: WildPathItemSheet.#onRuleRemove,
       makeScroll: WildPathItemSheet.#onMakeScroll,
-      craft: WildPathItemSheet.#onCraft
+      craft: WildPathItemSheet.#onCraft,
+      buy: WildPathItemSheet.#onBuy
     }
   };
 
@@ -330,25 +331,37 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
    * item; the chat says how many days of work it took.
    */
   static async #onCraft() {
+    await WildPathItemSheet.#payFor(this.item, (key, data) => game.i18n.format(`WILDPATH.CRAFT.${key}`, data), craftingPlanOf(this.item));
+  }
+
+  /** Buy this gear for a player's character: its coins pay the price, and it gains the item. */
+  static async #onBuy() {
+    const cost = buyPrice(this.item);
+    if ( !(cost > 0) ) return ui.notifications.warn(game.i18n.format("WILDPATH.BUY.NoPrice", {name: this.item.name}));
+    // shortcut: only ammunition is priced by its stack (20 Arrows for 1 GP); anything else is bought one at a time.
+    const stack = AMMUNITION_KINDS.includes(this.item.flags?.wildpath?.source?.subtype);
+    await WildPathItemSheet.#payFor(this.item, (key, data) => game.i18n.format(`WILDPATH.BUY.${key}`, data),
+      {cost, quantity: stack ? (Number(this.item.system.quantity) || 1) : 1});
+  }
+
+  /** Ask which player's character pays `plan.cost` GP for a new `item`, and give it; `text(key, data)` words it. */
+  static async #payFor(item, text, plan) {
     const characters = partyMembers(game.actors);
     if ( !characters.length ) return;
-    const plan = craftingPlanOf(this.item);
-    const answer = await foundry.applications.api.DialogV2.input({window: {title: game.i18n.format("WILDPATH.CRAFT.Title", {name: this.item.name})},
-      content: `<p>${game.i18n.format("WILDPATH.CRAFT.Plan", plan)}</p><select name="actor">${characters.map(actor =>
+    const answer = await foundry.applications.api.DialogV2.input({window: {title: text("Title", {name: item.name})},
+      content: `<p>${text("Plan", plan)}</p><select name="actor">${characters.map(actor =>
         `<option value="${actor.id}">${foundry.utils.escapeHTML(actor.name)}</option>`).join("")}</select>`, rejectClose: false});
     const actor = game.actors.get(answer?.actor ?? "");
     if ( !actor ) return;
     const coins = spendGold(actor.system.currency ?? {}, plan.cost);
-    if ( !coins ) return ui.notifications.warn(game.i18n.format("WILDPATH.CRAFT.TooPoor", {name: actor.name, cost: plan.cost}));
-    const {_id, ...data} = this.item.toObject();
+    if ( !coins ) return ui.notifications.warn(text("TooPoor", {name: actor.name, cost: plan.cost}));
     try {
-      await writeInOrder([[actor, {"system.currency": coins}], () => giveItem(actor, {...data, system: {...data.system, quantity: 1}})]);
+      await writeInOrder([[actor, {"system.currency": coins}], () => giveItem(actor, newItemData(item, plan.quantity))]);
     } catch (error) {
-      console.error(`Wild Path | crafting ${this.item.name} for ${actor.name} failed`, error);
-      return ui.notifications.error(game.i18n.format(error instanceof AggregateError ? "WILDPATH.CRAFT.FailedUndo" : "WILDPATH.CRAFT.Failed",
-        {name: actor.name, item: this.item.name}));
+      console.error(`Wild Path | paying for ${item.name} for ${actor.name} failed`, error);
+      return ui.notifications.error(text(error instanceof AggregateError ? "FailedUndo" : "Failed", {name: actor.name, item: item.name}));
     }
-    await ChatMessage.create({content: game.i18n.format("WILDPATH.CRAFT.Done", {name: actor.name, item: this.item.name, ...plan})});
+    await ChatMessage.create({content: text("Done", {name: actor.name, item: item.name, ...plan})});
   }
 
   /** A Spell Scroll of this spell, made in the Items directory (helpers/spell-scrolls.mjs). */
@@ -402,12 +415,11 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     // What its conversion left to the GM (real gaps, not informational notes): a "partly by hand" marker, GM only.
     const byHand = game.user.isGM ? realGapNotes(this.item.flags?.wildpath?.conversion?.notes) : [];
     context.byHand = byHand.length ? byHand.join("\n") : null;
-    // Gear, or an Action that stands for an item (an SRD Longbow: its price in its flags).
     context.isFacility = this.item.type === "facility";
     context.facilityKinds = {basic: "WILDPATH.BASTION.Basic", special: "WILDPATH.BASTION.Special"};
     context.facilityOrders = Object.fromEntries(["", "craft", "empower", "harvest", "recruit", "research", "trade"]
       .map(order => [order, order ? `WILDPATH.BASTION.Orders.${order}` : "WILDPATH.BASTION.Orders.none"]));
-    context.canCraft = game.user.isGM && ((this.item.type === "gear") || Number.isFinite(Number(this.item.flags?.wildpath?.price)));
+    context.canCraft = game.user.isGM && isObject(this.item);
     // A spell's Action can be written on a Spell Scroll (GM).
     context.canMakeScroll = game.user.isGM && (this.item.type === "action") && (this.item.system.definition?.tags ?? []).includes("spell")
       && !this.item.system.definition?.scroll;

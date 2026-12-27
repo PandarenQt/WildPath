@@ -69,3 +69,23 @@ test("an enchanted Item handed over from another creature moves: its original is
   await sheet._onDropItem({}, gem);
   assert.deepEqual(deletes, [{wildpath: {ended: false}}]);
 });
+
+test("an object handed over moves with its other forms; a refused creation, a feature, a second copy and a compendium's keep theirs", async () => {
+  const {sheet} = sheetOf(null);
+  let deleted = [];
+  const holder = {documentName: "Actor", uuid: "Actor.fighter", isOwner: true};
+  const make = (name, {type="action", parent=holder, source="sword", created={type, system: {}, effects: []}, flags={price: 15}}={}) => ({name, type, parent, created,
+    effects: [], flags: {wildpath: {...flags, source: {id: source}}}, _stats: {compendiumSource: `pack.${name}`}, delete: async () => void deleted.push(name)});
+  const sword = make("Longsword");
+  holder.items = [sword, make("Longsword"), make("Longsword (Two-Handed)"), make("Longsword (Two-Handed)"), make("Potion", {source: "potion"}),
+    make("Technique", {flags: {}})];
+  const drop = async item => { deleted = []; await sheet._onDropItem({}, item); return deleted; };
+  assert.deepEqual(await drop(sword), ["Longsword", "Longsword (Two-Handed)"], "one of each form, not the second sword");
+  assert.deepEqual(await drop(holder.items[4]), ["Potion"]);
+  assert.deepEqual(await drop(make("Rope", {type: "gear", source: "rope", flags: {}})), ["Rope"]);
+  assert.deepEqual(await drop(make("Longsword", {created: null})), [], "nothing arrived, so nothing leaves");
+  assert.deepEqual(await drop(make("Second Wind", {type: "feature", flags: {}})), []);
+  assert.deepEqual(await drop(make("Fireball", {flags: {price: 4000, grantedBy: "wand"}})), []);
+  assert.deepEqual(await drop(make("Longsword", {parent: null})), [], "from the Items directory");
+  assert.deepEqual(await drop(make("Longsword", {parent: {...holder, pack: "wildpath.creatures"}})), []);
+});

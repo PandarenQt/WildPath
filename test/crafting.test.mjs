@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {coinsInCopper, craftingPlan, craftingPlanOf, spendGold} from "../module/helpers/crafting.mjs";
+import {buyPrice, coinsInCopper, craftingPlan, craftingPlanOf, isObject, newItemData, spendGold} from "../module/helpers/crafting.mjs";
 
 test("2024 crafting: mundane by price, magic by rarity (half for consumables), a scroll by its spell's level", () => {
   assert.deepEqual(craftingPlan({price: 50}), {days: 5, cost: 25}, "a Longbow");
@@ -59,4 +59,54 @@ test("crafting from an item sheet gives back the coins when its item is refused,
     actor => async data => { if ( data["system.currency"].gp === 30 ) throw new Error("no refund"); actor.system.currency = data["system.currency"]; });
   await craft.call({item});
   assert.deepEqual([stuck.cards, stuck.errors], [[], ["WILDPATH.CRAFT.FailedUndo"]]);
+});
+
+test("buying costs the price, else what the rarity or scroll level does; an artifact or a priceless item is not for sale", () => {
+  assert.equal(buyPrice({system: {price: 1}, flags: {}}), 1, "a Rope");
+  assert.equal(buyPrice({system: {}, flags: {wildpath: {price: 50, rarity: "common"}}}), 50, "a price outranks the rarity");
+  assert.equal(buyPrice({system: {price: 0, rarity: "rare"}}), 4000);
+  assert.equal(buyPrice({system: {price: 0, rarity: "common"}, flags: {wildpath: {source: {type: "consumable"}}}}), 50);
+  assert.equal(buyPrice({system: {price: 0, rarity: "artifact"}}), 0);
+  assert.equal(buyPrice({system: {price: 0, rarity: ""}}), 0);
+});
+
+test("an object is gear or an Action with a price, not one its gear brought", () => {
+  assert.equal(isObject({type: "gear"}), true);
+  assert.equal(isObject({type: "action", flags: {wildpath: {price: 15}}}), true);
+  assert.equal(isObject({type: "action", flags: {wildpath: {price: 4000, grantedBy: "wand"}}}), false);
+  assert.equal(isObject({type: "action", flags: {}}), false);
+});
+
+test("a new copy of a compendium's item names it, so its granted Actions are found", t => {
+  const {game} = globalThis;
+  t.after(() => { globalThis.game = game; });
+  globalThis.game = {items: {fromCompendium: item => ({...item.toObject(), _stats: {compendiumSource: item.uuid}})}};
+  const wand = {uuid: "Compendium.wand", inCompendium: true, toObject: () => ({_id: "w", system: {quantity: 3}})};
+  assert.deepEqual(newItemData(wand), {_stats: {compendiumSource: "Compendium.wand"}, system: {quantity: 1}});
+});
+
+test("buying from an item sheet spends the price and gives one, a bundle for ammunition; too few coins or no price changes nothing", async t => {
+  const saved = {foundry: globalThis.foundry, game: globalThis.game, ui: globalThis.ui, ChatMessage: globalThis.ChatMessage};
+  t.after(() => void Object.assign(globalThis, saved));
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, DialogV2: {input: async () => ({actor: "hero"})}},
+    sheets: {ItemSheetV2: class {}}}, utils: {escapeHTML: text => text}};
+  const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
+  const said = [];
+  const actor = {id: "hero", name: "Hero", type: "character", hasPlayerOwner: true, system: {currency: {gp: 3}}, items: [],
+    createEmbeddedDocuments: async (type, data) => { actor.items.push(...data); return data; },
+    update: async data => { actor.system.currency = data["system.currency"]; }};
+  globalThis.game = {actors: Object.assign([actor], {get: () => actor}), i18n: {format: key => key, localize: key => key}};
+  globalThis.ui = {notifications: {warn: message => void said.push(message), error: message => void said.push(message)}};
+  globalThis.ChatMessage = {create: async ({content}) => void said.push(content)};
+  const buy = (name, system, flags={}) => WildPathItemSheet.DEFAULT_OPTIONS.actions.buy.call({item: {name, system, flags,
+    toObject: () => ({_id: "i", name, system})}});
+  await buy("Rope", {price: 1, quantity: 5});
+  await buy("Arrows", {price: 1, quantity: 20}, {wildpath: {source: {subtype: "arrow"}}});
+  assert.deepEqual(actor.items.map(item => [item.name, item.system.quantity]), [["Rope", 1], ["Arrows", 20]]);
+  assert.equal(coinsInCopper(actor.system.currency), 100);
+  await buy("Lantern", {price: 5, quantity: 1});
+  await buy("Relic", {price: 0, rarity: "artifact", quantity: 1});
+  assert.equal(coinsInCopper(actor.system.currency), 100);
+  assert.equal(actor.items.length, 2);
+  assert.deepEqual(said, ["WILDPATH.BUY.Done", "WILDPATH.BUY.Done", "WILDPATH.BUY.TooPoor", "WILDPATH.BUY.NoPrice"]);
 });

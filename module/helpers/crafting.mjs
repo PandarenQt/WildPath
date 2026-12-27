@@ -1,5 +1,5 @@
 /**
- * Crafting and coins (2024 PHB and DMG, 2026-10-22).
+ * Crafting, buying and coins (2024 PHB and DMG, 2026-10-22).
  * - A mundane item takes raw materials worth half its price, and a day's work (8 hours) for each 10 GP of its price.
  * - A magic item takes its rarity's days and gold (Common 5 days and 50 GP to Legendary 250 days and 100,000 GP), half
  *   of each for a consumable (a potion, a scroll). A Spell Scroll takes its spell level's.
@@ -29,6 +29,46 @@ export function craftingPlanOf(item) {
   const flags = item.flags?.wildpath;
   return craftingPlan({price: item.system?.price ?? flags?.price, rarity: item.system?.rarity ?? flags?.rarity,
     consumable: flags?.source?.type === "consumable", scrollLevel: flags?.scrollLevel ?? null});
+}
+
+/**
+ * What buying an Item costs in GP: its price, else by its rarity or scroll level twice what crafting takes (2024 DMG:
+ * Common 100 to Legendary 200,000, half for a consumable). 0 when it has neither (or is an artifact): not for sale.
+ */
+export function buyPrice(item) {
+  const price = Number(item.system?.price ?? item.flags?.wildpath?.price) || 0;
+  return (price > 0) ? price : craftingPlanOf(item).cost * 2;
+}
+
+/**
+ * Whether an Item is an object that can be handed over, bought or crafted: gear, or an Action that stands for one (an SRD
+ * Longbow or Potion of Healing: its price in its flags), not an Action its gear brings and takes along.
+ */
+export function isObject(item) {
+  const flags = item.flags?.wildpath;
+  return (item.type === "gear") || (Number.isFinite(Number(flags?.price)) && !flags.grantedBy);
+}
+
+/**
+ * The other Items its holder has of the same object (a Longsword's two-handed Action, a Rope's knots), one of each: they
+ * are converted from one source Item (`flags.wildpath.source.id`), and a second Longsword is another object.
+ * shortcut: variants converted from one Item (Elemental Gems) count as one object, and of two alike objects the first
+ * one's forms go; upgrade when an object's Items share an id of their own.
+ */
+export function otherForms(item) {
+  const source = item.flags?.wildpath?.source;
+  // A spell's id is its spell's: Potions of Growth and of Diminution share Enlarge/Reduce.
+  if ( !source?.id || (source.type === "spell") ) return [];
+  const form = each => each._stats?.compendiumSource ?? each.name;
+  const seen = new Set([form(item)]);
+  return [...item.parent.items].filter(each => isObject(each) && (each.flags?.wildpath?.source?.id === source.id)
+    && !seen.has(form(each)) && seen.add(form(each)));
+}
+
+/** The data of a new copy of `item`; one from a compendium names it, as its granted Actions are found there. */
+export function newItemData(item, quantity=1) {
+  const {_id, ...data} = item.inCompendium ? globalThis.game.items.fromCompendium(item, {clearFolder: true}) : item.toObject();
+  return {...data, system: {...data.system, ...("quantity" in (data.system ?? {}) ? {quantity} : {})}};
 }
 
 /** A character's coins worth in copper. */
