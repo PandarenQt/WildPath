@@ -72,7 +72,7 @@
           "damageType": "radiant",
           "provenance": "additional",
           "saveOutcomePolicy": {
-            "success": "half",
+            "success": "none",
             "failure": "full"
           }
         }

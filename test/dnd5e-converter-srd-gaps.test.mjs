@@ -1981,7 +1981,9 @@ test("a save's success follows its text: \"Success: Half damage\" halves, \"succ
   assert.deepEqual(saving("Each creature makes a DC 12 Dexterity saving throw, taking 3d6 Acid damage on a failed save or half as much on a success.", "half"),
     {success: "half", failure: "full"}, "its text halves");
   assert.deepEqual(saving("A creature must succeed on a DC 16 Constitution saving throw or take 3 (1d6) Poison damage. A second saving throw ends it.", "half"),
-    {success: "half", failure: "full"}, "two saves: dnd5e's word stands");
+    {success: "none", failure: "full"}, "a later save changes nothing (Contagion)");
+  assert.deepEqual(saving("A creature must succeed on a DC 16 Constitution saving throw or take 3 (1d6) Poison damage. A second saving throw halves it.", "half"),
+    {success: "half", failure: "full"}, "either of two saves may halve: dnd5e's word stands");
 });
 
 test("a \"Success: Half damage\" that goes on is halved with a by-hand note for the rest; alone, or a push on a success, it has none", () => {

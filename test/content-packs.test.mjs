@@ -90,3 +90,22 @@ test("the SRD creatures compile with their Actions and read back unchanged", asy
     items: Object.fromEntries(actor.items.map(item => [item._id, item.system]))}]));
   assert.deepEqual(shape(read), shape(sources("srd-creatures")));
 });
+
+test("every option of an effect choice in the packs keeps something its Action has", () => {
+  const missing = [];
+  for ( const pack of ["actions", "srd-items", "srd-creatures"] ) for ( const document of sources(pack) ) {
+    for ( const item of document.items ?? [document] ) {
+      const {configuration=[], ...rest} = item.system?.definition ?? {};
+      // Its effects, damage and area triggers alike (Conjure Celestial's lights, Prismatic Spray's rays).
+      const ids = new Set([...JSON.stringify(rest).matchAll(/"id":"([^"]+)"/gu)].map(([, id]) => id));
+      for ( const effect of configuration.flatMap(choice => choice.effects ?? []).filter(effect => effect.type === "keepEffect") ) {
+        missing.push(...[...effect.effectIds, ...Object.values(effect.keep ?? {}).flat()].filter(id => !ids.has(id))
+          .map(id => `${document.name} / ${item.name}: ${id}`));
+      }
+    }
+  }
+  assert.deepEqual(missing, []);
+  // Three duplicates are one effect of three levels: nothing to choose.
+  const mirror = sources("srd-items").find(item => item._id === "phbsplMirrorImag").system.definition;
+  assert.deepEqual([mirror.effects.map(effect => effect.levels), mirror.configuration.map(choice => choice.id)], [[3], ["spell-slot"]]);
+});

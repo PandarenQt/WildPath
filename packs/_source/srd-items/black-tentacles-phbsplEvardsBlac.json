@@ -101,7 +101,7 @@
                     "damageType": "bludgeoning",
                     "provenance": "spell-base",
                     "saveOutcomePolicy": {
-                      "success": "half",
+                      "success": "none",
                       "failure": "full"
                     }
                   }
@@ -161,7 +161,7 @@
           "damageType": "bludgeoning",
           "provenance": "spell-base",
           "saveOutcomePolicy": {
-            "success": "half",
+            "success": "none",
             "failure": "full"
           }
         }

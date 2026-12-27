@@ -3906,18 +3906,26 @@ const TEMPLATE_TYPES = new Set(["sphere", "cone", "line", "cube", "cylinder", "r
  * flying speed", a legacy Wing Attack's). */
 const LEGACY_HALF = /\bhalf (?:as much|(?:of )?(?:the |that |this |its )?damage)\b/iu;
 /**
- * What a successful save deals, by the activity's text where it has one saving throw and dnd5e's onSave disagrees with
- * it: "Success: Half damage" (a Gelatinous Cube's Engulf, onSave "none") halves; "must succeed on ... or take 1d6 Poison
- * damage" with no half (Pale Tincture, onSave "half") deals none. Otherwise dnd5e's onSave.
+ * What a successful save deals, by the activity's text where dnd5e's onSave disagrees with it: "Success: Half damage" (a
+ * Gelatinous Cube's Engulf, onSave "none", the text's one saving throw) halves; damage only a failure takes
+ * (FAILURE_TAKES), with no half, deals none (Pale Tincture, Black Tentacles, onSave "half"). Otherwise dnd5e's onSave.
  */
-function textOnSave(text, onSave) {
-  if ( (text.match(/\bsaving throw\b/giu) ?? []).length !== 1 ) return onSave;
+export function textOnSave(text, onSave) {
   // Only a half beside a success in one sentence: "Undead take half damage from it" after "Success: ... no damage" is not.
-  if ( (onSave === "none") && SUCCESS_HALF.test(text) ) return "half";
-  // Any halving word keeps dnd5e's half ("the damage is halved on a success", "half that amount").
-  if ( (onSave === "half") && !/\bhal(?:f|ve[sd]?)\b/iu.test(text) && /\bmust succeed on an? [^.]{0,60}?saving throw or take\b/iu.test(text) ) return "none";
+  if ( (onSave === "none") && SUCCESS_HALF.test(text) && ((text.match(/\bsaving throw\b/giu) ?? []).length === 1) ) return "half";
+  // Any halving word keeps dnd5e's half ("the damage is halved on a success", "half that amount"), and so does a stat
+  // block's "Success: [[lookup @damage.onSave]] damage" or a table, whose rows may halve it (Prismatic Spray's rays).
+  if ( (onSave === "half") && !/\bhal(?:f|ve[sd]?)\b|@damage\.onSave\b|\btable\b/iu.test(text) && FAILURE_TAKES.test(text) ) return "none";
   return onSave;
 }
+/**
+ * Damage a text gives a failed save: "must succeed on a Dexterity saving throw (DC 8 plus ...) or take 2d8 Radiant damage",
+ * "or be struck by 1d3 darts, taking ... damage", "On a failed save, it takes 3d6 Bludgeoning damage", a stat block's
+ * "Failure: 5 (2d4) Poison damage".
+ */
+const FAILURE_TAKES = new RegExp(String.raw`\bmust succeed on an? [^.]{0,60}?saving throw(?: \([^)]*\))? or (?:take\b|be struck by\b[^.]*\bdamage\b)`
+  + String.raw`|\bon a failed save, [^.]*?\btakes? [^.]*?\bdamage\b`
+  + String.raw`|\bFailure\s*:(?:(?!\bSuccess\s*:).)*?(?:\d+d\d+\)?|\[\[/damage[^\]]*\]\])[^.]*?\bdamage\b`, "iu");
 const SUCCESS_HALF = /\bsuccess(?:ful)?\b[^.]{0,60}?\bhalf\b|\bhalf\b[^.]{0,60}?\bsuccess(?:ful)?\b/iu;
 /** A 2024 "Success:" paragraph halving its damage and going on to do more ("Success: Half damage, and the target moves"). */
 const SUCCESS_HALF_AND_MORE = /(?:^|\s)Success: (?:Half damage|half as much damage),? and\b/iu;
@@ -15222,6 +15230,13 @@ function convertActivity({document, activity, system, spell, level, scales, note
     damage.length = 0;
   }
 
+  // A save's damage its text deals only "at the start of each of its turns" (Ensnaring Strike) is its turn-start damage
+  // activity's (turnStartDamageEffects), not its failure's too.
+  const dealt = plainText(document).split(/(?<=\.)\s+/u).filter(sentence => (activity.damage?.parts ?? [])
+    .some(part => new RegExp(`\\b${part.number}d${part.denomination} \\w+ damage\\b`, "iu").test(sentence)));
+  if ( definition.save && dealt.length && dealt.every(sentence => /\bat the start of each of its turns\b/iu.test(sentence))
+    && Object.values(system.activities ?? {}).some(entry => turnStartDamage(document, entry)) ) damage.length = 0;
+
   const healing = [];
   // Healing paid with the healed creature's own Hit Point Die (Battle Medic) would be free without that payment: by hand.
   const targetPays = (activity.type === "heal") && targetSpendsHitDie(plainText(document));
@@ -15486,6 +15501,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
     effects.splice(0, effects.length, ...effects.filter(effect => !names.has(effect.name)), {id: first?.id ?? "effect-1", type: "effect",
       name: document.name, slug: "mirror-image", levels: duplicates.length, ...(first?.img ? {img: first.img} : {}),
       ...(first?.duration ? {duration: first.duration} : {}), ruleElements: [structuredClone(MIRROR_IMAGE)]});
+    // One effect now: nothing for its caster to choose between.
+    groups.splice(0, groups.length, ...groups.filter(group => !names.has(group.label)));
     notes.splice(0, notes.length, ...notes.filter(note => ![...names].some(name => note.includes(`"${name}"`))));
   }
   // Bardic Inspiration: the creature may add the bard's die to a failed d20 test (its size on the bard's level). Its die

@@ -1388,6 +1388,10 @@ equipped. Equipping it (`system.active`) turns its rules on.
   (Magmin), or Advantage on the next attack against the target (Worg). One already given but with no end takes the time its
   text says (Lion, Merrow, Oni, Quasit). Sentences with any other "if", "while" or "when" are not read, nor are spells. A
   size limit is not added to a condition dnd5e already gives (a Wolf's Prone).
+- **No damage on a success (2026-12-27, `textOnSave`).** dnd5e's `onSave: "half"` is read as none where the text gives the
+  damage to a failure alone ("must succeed on ... or take", "On a failed save, it takes", "Failure: 5 (2d4) Poison
+  damage"). Any halving word, `[[lookup @damage.onSave]]` or a table in the text keeps dnd5e's half (Prismatic Spray). A
+  save's damage its text deals only at the start of each turn is left to that turn (Ensnaring Strike).
 - **What a lasting area gives only while in it (2026-11-14, `areaEffects`).** A lasting area's trigger effect gets
   `metadata.endsWhen: "leavesArea"` when its text holds it only while in the area ("while in the radius", "while within
   the Emanation", "halved in the area"): a custom effect by its own dnd5e description, else the spell's text; a

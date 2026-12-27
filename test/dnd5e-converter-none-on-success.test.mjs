@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, magicalSaveRules} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {readFileSync} from "node:fs";
+import {convertItem, magicalSaveRules, textOnSave} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -59,4 +60,42 @@ test("converted: the ward's marker takes both rules from its spell's words, and 
   const plain = circle("Each ally in the Emanation glows faintly.");
   assert.deepEqual(plain.items[0].system.definition.effects[0].ruleElements, [], "without the words, a marker");
   assert.ok(plain.notes.some(note => note === "effect: \"Circle's Ward\" marks its creature only; its rules are by hand"));
+});
+
+test("textOnSave: dnd5e's half on a success is none where only a failure takes the damage", () => {
+  assertReads(text => ((textOnSave(text, "half") === "none") ? "none" : null), {reads: [
+    {name: "or take", text: "The target must succeed on a Constitution saving throw or take 3d8 Necrotic damage. It repeats the saving throw later.", expected: "none"},
+    {name: "a DC in brackets", text: "The target must succeed on a Dexterity saving throw (DC 8 plus your Dexterity modifier) or take 2d8 Radiant damage.", expected: "none"},
+    {name: "struck", text: "Each creature must succeed on a DC 13 Dexterity saving throw or be struck by [[/r 1d3]] darts, taking 3 (1d6) Poison damage per dart.", expected: "none"},
+    {name: "on a failed save", text: "Each creature makes a Strength saving throw. On a failed save, it takes 3d6 Bludgeoning damage, and it is held.", expected: "none"},
+    {name: "you take", text: "Make a DC 15 Intelligence saving throw. On a failed save, you take 6d6 Psychic damage.", expected: "none"},
+    {name: "a stat block", text: "Constitution Saving Throw: DC 12, one creature. Failure: 5 (2d4) Poison damage, and the target is held.", expected: "none"},
+    {name: "a stat block's enriched dice", text: "Charisma Saving Throw: DC 17, one creature. Failure: [[/damage average]] damage. Failure or Success: It rests.", expected: "none"}
+  ], misses: [
+    {name: "half as much", text: "On a failed save, it takes 3d6 Cold damage or half as much damage on a successful one."},
+    {name: "halved", text: "The target must succeed on a Dexterity saving throw or take 3d6 Fire damage. A success halves the damage."},
+    {name: "a success dnd5e looks up", text: "Dexterity Saving Throw: DC 14, each creature in a Line. Failure: [[/damage average]] damage. Success: [[lookup @damage.onSave capitalize activity=a]] damage."},
+    {name: "a table's rows", text: "Each creature makes a Dexterity saving throw. For each target, roll 1d8, consulting the Test Rays table."},
+    {name: "a table beside it", text: "On a failed save, it takes 3d6 Fire damage as the table shows."},
+    {name: "no failure's damage", text: "Dexterity Saving Throw: DC 14, one creature. Success: It takes 2d6 Fire damage."}
+  ]});
+  assert.equal(textOnSave("A creature makes a saving throw. Success: Half damage.", "none"), "half", "and the other way round, as before");
+});
+
+const committed = name => JSON.parse(readFileSync(new URL(`../packs/_source/${name}.json`, import.meta.url), "utf8"));
+const successOf = definition => (definition.damage ?? []).map(part => part.saveOutcomePolicy?.success);
+
+test("the committed SRD: Black Tentacles, Contagion and Holy Water deal nothing on a success, and Prismatic Spray still half", () => {
+  const tentacles = committed("srd-items/black-tentacles-phbsplEvardsBlac").system.definition;
+  assert.deepEqual([successOf(tentacles), successOf(tentacles.area.persistence.triggers[0].action)], [["none"], ["none"]]);
+  assert.deepEqual(successOf(committed("srd-items/contagion-phbsplContagion0").system.definition), ["none"]);
+  assert.deepEqual(successOf(committed("srd-items/holy-water-nshr9PBVyB03T7wB").system.definition), ["none"]);
+  const spray = JSON.stringify(committed("srd-items/prismatic-spray-cast-phbsplPrismaticS").system.definition);
+  assert.ok(spray.includes('"success":"half"') && !spray.includes('"success":"none"'));
+});
+
+test("the committed SRD: Ensnaring Strike deals its damage at its creature's turns alone, not at the hit too", () => {
+  const {definition} = committed("srd-items/ensnaring-strike-save-phbsplEnsnaringS").system;
+  assert.equal(definition.damage, undefined);
+  assert.equal(definition.effects.find(effect => effect.slug === "ensnaring-strike-turn-damage").ruleElements[0].data.event, "turn.started");
 });

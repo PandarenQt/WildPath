@@ -1312,7 +1312,7 @@
               "damageType": "psychic",
               "provenance": "spell-base",
               "saveOutcomePolicy": {
-                "success": "half",
+                "success": "none",
                 "failure": "full"
               }
             }

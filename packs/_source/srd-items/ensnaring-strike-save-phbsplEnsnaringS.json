@@ -14,8 +14,7 @@
         "spell",
         "school:conjuration",
         "spell:ensnaring-strike",
-        "component:verbal",
-        "damage:piercing"
+        "component:verbal"
       ],
       "costs": {
         "allOf": [
@@ -53,22 +52,6 @@
           }
         }
       },
-      "damage": [
-        {
-          "id": "damage-1",
-          "expression": {
-            "type": "dice",
-            "number": 1,
-            "faces": 6
-          },
-          "damageType": "piercing",
-          "provenance": "spell-base",
-          "saveOutcomePolicy": {
-            "success": "half",
-            "failure": "full"
-          }
-        }
-      ],
       "effects": [
         {
           "id": "effect-1",
@@ -268,18 +251,6 @@
             "spell-slot.9": 9
           },
           "effects": [
-            {
-              "type": "scaleDamage",
-              "levelChoiceId": "spell-slot",
-              "baseLevel": 1,
-              "componentIds": [
-                "damage-1"
-              ],
-              "dice": {
-                "number": 1,
-                "faces": 6
-              }
-            },
             {
               "type": "bindChoice"
             }
