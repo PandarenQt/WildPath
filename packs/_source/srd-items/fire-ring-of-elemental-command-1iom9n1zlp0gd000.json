@@ -75,7 +75,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "area: each of its Cubes touching another is by hand"
+        ]
       },
       "grants": [
         "dmgFireRingOfEle",

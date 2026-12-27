@@ -1191,7 +1191,7 @@ function applyScalePushEffect({definition, effect, selection, selectionsById}) {
  * rules' predicates (Magic Weapon's `weapon:{{weapon}}`), a slot choice's casting level where the token stands alone
  * (a number: `{type: "constant", value: "{{spell-slot}}"}`). A token alone in a list takes a select-many's picks as
  * its members (`["{{creature-types}}"]` is `["fiend", "undead"]`). It reaches the effects deep (a granted Action's
- * too), the lasting area's persistence (its bars, each trigger's Action, what it leaves), a summon's carried area and the
+ * too), how many areas it places, the lasting area's persistence (its bars, each trigger's Action, what it leaves), a summon's carried area and the
  * Actions it uses (`uses`), and a reaction's `rider`.
  */
 function applyBindChoiceEffect({definition, effect, selection}) {
@@ -1205,6 +1205,7 @@ function applyBindChoiceEffect({definition, effect, selection}) {
       : (entry && (typeof entry === "object")) ? Object.fromEntries(Object.entries(entry).map(([key, inner]) =>
         [key, bind(inner, (rules || (key === "ruleElements")) && !["equals", "oneOf", "tagsAny", "tagsAll", "notTagsAny"].includes(key))])) : entry);
   definition.effects = bind(normalizeArray(definition.effects));
+  if ( definition.area?.count != null ) definition.area.count = bind(definition.area.count);
   if ( definition.area?.persistence ) definition.area.persistence = bind(definition.area.persistence);
   if ( definition.summon?.area?.persistence ) definition.summon.area.persistence = bind(definition.summon.area.persistence);
   // The Actions it uses (`action: "{{weapon}}"`: True Strike's chosen attack) and what it changes in them.

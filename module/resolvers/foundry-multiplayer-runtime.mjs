@@ -4476,7 +4476,7 @@ function foundryActionArea({action, actor, intent, sourceToken}) {
   const chosen = intent.configuration?.choices ? resolveActionConfiguration({definition: own, actorSystem: foundryActorSystemSnapshot(actor),
     choices: intent.configuration.choices}) : null;
   const definition = chosen?.ok ? (chosen.configuration?.effectiveDefinition ?? own) : own;
-  // A use placing several lasting areas (`persistence.count`: a Ring of Shooting Stars' spheres) sends each other one's
+  // A use placing several areas (`count`: Meteor Swarm's spheres, a Ring of Shooting Stars') sends each other one's
   // clicks (`intent.area.more`), as many as it places, each placed as the first.
   const others = normalizeArray(intent.area?.more);
   if ( others.length !== (areaPlacementCount(definition) - 1) ) {

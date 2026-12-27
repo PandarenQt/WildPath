@@ -41,7 +41,8 @@
         "size": {
           "value": 10,
           "unit": "ft"
-        }
+        },
+        "count": "{{areas}}"
       },
       "save": {
         "ability": "agility",
@@ -113,6 +114,20 @@
             "spell-slot.9": 9
           },
           "effects": []
+        },
+        {
+          "id": "areas",
+          "type": "number",
+          "label": "Cubes",
+          "required": true,
+          "min": 1,
+          "max": 10,
+          "defaultValue": 10,
+          "effects": [
+            {
+              "type": "bindChoice"
+            }
+          ]
         }
       ],
       "metadata": {
@@ -141,7 +156,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "area: each of its Cubes touching another is by hand"
+        ]
       }
     }
   }

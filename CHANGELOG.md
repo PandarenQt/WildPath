@@ -102,6 +102,7 @@
 - Compulsion and Seeming reach each creature you choose within range that you can see. Before, they took one.
 - A Will-o'-Wisp's Consume Life can only be used on a living creature at 0 Hit Points. Before, it killed at any Hit Points.
 - Flesh to Stone works by its saves. A failed save Restrains the creature, which saves again at the end of each of its turns: three failures turn it to stone (Petrified) until the spell ends, and three successes end the spell. A successful first save only makes its Speed 0 until your next turn. Before, you picked the result yourself and nobody was turned to stone. Making it permanent after a full Concentration is by hand.
+- Meteor Swarm places its four spheres, within its 1-mile range, and Fire Storm asks how many Cubes, up to ten. Each is placed in turn, and a creature in more than one is hit once. Other spells with a range in miles have that range too.
 - A Legendary Action that can be taken once a round (a Lich's Disrupt Life, a Gold Dragon's Banish, a Vampire's Beguile and 37 more) is refused the second time, until the creature's next turn starts.
 - A Grapple ends when the grappler is Incapacitated or the two are farther apart than its reach, and what lasts until the grapple ends (Restrained by a Kraken's Tentacle) ends with it. Walking away drags the creature along at double the movement; Tiny and much smaller creatures cost nothing extra. A flyer carries it up, and letting go drops it.
 - Effects made by a macro or another module without naming a type now work.

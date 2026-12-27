@@ -16,11 +16,11 @@ export function areaClickCount(definition) {
     return shape === AREA_SHAPES.EMANATION ? 0 : (((shape === AREA_SHAPES.RADIAL) || (shape === AREA_SHAPES.CUBE)) ? 1 : 2);
 }
 /**
- * How many lasting areas one use places (`persistence.count`, bound by its choice by now: a Ring of Shooting Stars'
- * spheres), each by its own clicks; 1 without one.
+ * How many areas one use places (`count`: Meteor Swarm's four spheres; `persistence.count` for lasting ones: a Ring of
+ * Shooting Stars'), bound by its choice by now, each by its own clicks; 1 without one.
  */
 export function areaPlacementCount(definition) {
-    const count = Math.trunc(Number(definition.area?.persistence?.count));
+    const count = Math.trunc(Number(definition.area?.count ?? definition.area?.persistence?.count));
     return (count > 1) ? count : 1;
 }
 /** The lang key telling the player how to place this area: a wall starts on any field in range, a cone or line on the caster's edge. */

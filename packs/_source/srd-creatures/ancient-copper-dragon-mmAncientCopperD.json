@@ -1565,6 +1565,13 @@
               }
             ]
           },
+          "range": {
+            "type": "ranged",
+            "normal": {
+              "value": 2640000,
+              "unit": "ft"
+            }
+          },
           "summon": {
             "actorRef": "Compendium.wildpath.srd-creatures.Actor.dmgIllusoryCreat",
             "count": 1,

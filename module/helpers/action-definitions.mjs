@@ -53,7 +53,7 @@ export const ACTION_ENDINGS = Object.freeze(["attacked", "attackedBySource", "at
  */
 /** A lasting area's `duration.unit` counted on its user's own turns: to the start, or the end, of the next one (or the `value`th). */
 export const AREA_TURN_UNITS = Object.freeze(["turnStart", "turnEnd"]);
-/** The most lasting areas one use places (`area.persistence.count`), and the most the authority's sanitizer passes on. */
+/** The most areas one use places (`area.count`, `area.persistence.count`), and the most the authority's sanitizer passes on. */
 export const MAX_AREA_PLACEMENTS = 21;
 export const REPEAT_SAVE_TIMINGS =Object.freeze(["turnEnd", "turnStart"]);
 
@@ -2124,7 +2124,19 @@ function validateArea(area, errors, bound=null) {
   // How high it reaches (a Cylinder's height, a wall's; a circle on the ground is 0; negative reaches down), areas.md.
   if ( area.height ) validateDistanceDefinition(area.height, "area.height", errors, {signed: true});
   validateAreaWidth(area, errors);
+  // How many of it one use places, each by its own clicks (Meteor Swarm's four spheres), as a lasting area's own count.
+  const surrounds = (area.shape === "emanation") || (area.persistence?.onObject != null);
+  const issue = areaCountIssue(area.count, bound) ?? ((area.count != null) && surrounds ? "an emanation, or one cast on an object, comes once." : null);
+  if ( issue ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "area.count", `An area's count: ${issue}`));
   if ( area.persistence ) validateAreaPersistence(area.persistence, errors, "area.persistence", area.shape, bound);
+}
+
+/** Why `count` can't say how many areas one use places (areas.md "Several from one use"), or null. */
+function areaCountIssue(count, bound) {
+  if ( count == null ) return null;
+  const choice = bound?.get?.(/^\{\{([\w-]+)\}\}$/u.exec(String(count))?.[1]);
+  if ( !choice && !(Number.isInteger(count) && (count > 0)) ) return "it is a whole number above 0, or a {{choice}} its Action binds.";
+  return ((choice ? Number(choice.max) : count) <= MAX_AREA_PLACEMENTS) ? null : `it (or its choice's max) is at most ${MAX_AREA_PLACEMENTS}.`;
 }
 
 /**
@@ -2266,13 +2278,9 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
   // an object, nor what an area leaves. At most MAX_AREA_PLACEMENTS (a bound choice's own max too), as many as the
   // authority's sanitizer passes on, so a use is never refused after every click.
   const count = persistence.count;
-  const countChoice = bound?.get?.(/^\{\{([\w-]+)\}\}$/u.exec(String(count))?.[1]);
-  const countMax = countChoice ? Number(countChoice.max) : count;
-  if ( (count != null) && !((Number.isInteger(count) && (count > 0)) || countChoice) ) {
-    fail(".count", "A lasting area's count is a whole number above 0, or a {{choice}} its Action binds.");
-  } else if ( (count != null) && !(countMax <= MAX_AREA_PLACEMENTS) ) {
-    fail(".count", `A lasting area's count (or its choice's max) is at most ${MAX_AREA_PLACEMENTS}.`);
-  } else if ( (count != null) && (surrounds || (path !== "area.persistence")) ) {
+  const countIssue = areaCountIssue(count, bound);
+  if ( countIssue ) fail(".count", `A lasting area's count: ${countIssue}`);
+  else if ( (count != null) && (surrounds || (path !== "area.persistence")) ) {
     fail(".count", "Only an Action's own placed area comes several at once: not an emanation, one cast on an object, nor one an area leaves.");
   }
   // The rules its caster has while it lasts (the areas adapter's markSource): Conjure Minor Elementals' extra damage.
@@ -3288,6 +3296,7 @@ function normalizeAreaDefinition(area) {
     width: normalizeDistanceDefinition(area.width),
     // A Cylinder's height (0 a circle on the ground: Earthquake), which areaHeights reads; without it a radial is a Sphere.
     ...(area.height != null ? {height: normalizeDistanceDefinition(area.height)} : {}),
+    ...(area.count != null ? {count: area.count} : {}),
     placement: clonePlain(area.placement ?? area.placementPolicy ?? null),
     persistence: clonePlain(area.persistence ?? null),
     targetPolicy: clonePlain(area.targetPolicy ?? null),

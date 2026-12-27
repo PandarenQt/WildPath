@@ -86,6 +86,13 @@
           "effects": []
         }
       ],
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 5280,
+          "unit": "ft"
+        }
+      },
       "summon": {
         "actorRef": "Compendium.wildpath.srd-creatures.Actor.phbInvisibleSens",
         "count": 1,

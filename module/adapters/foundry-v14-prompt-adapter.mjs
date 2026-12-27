@@ -389,7 +389,9 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   if ( range ) lines.push([localize("WILDPATH.PROMPT.Configure.Range.Label"), range]);
   const size = preview.area?.size?.value;
   if ( preview.area?.shape && Number.isFinite(size) ) {
-    lines.push([localize("WILDPATH.PROMPT.Configure.Area.Label"), localize(`WILDPATH.PROMPT.Configure.Area.${preview.area.shape}`, {feet: size})]);
+    const each = localize(`WILDPATH.PROMPT.Configure.Area.${preview.area.shape}`, {feet: size});
+    const count = Number(preview.area.count);
+    lines.push([localize("WILDPATH.PROMPT.Configure.Area.Label"), (count > 1) ? localize("WILDPATH.PROMPT.Configure.Area.Several", {count, area: each}) : each]);
   }
   const i18n = globalThis.game?.i18n;
   const typeLabel = type => (type && i18n ? damageTypeLabel(type, i18n) : type ?? "");

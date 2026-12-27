@@ -388,6 +388,9 @@
   "Fire Elemental [mmFireElemental0]": [
     "Water Susceptibility: \"Cold Damage\" is passive or triggered: not automated"
   ],
+  "Fire Storm [phbsplFireStorm0]": [
+    "area: each of its Cubes touching another is by hand"
+  ],
   "Flames [dmgDmtFlames0000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],

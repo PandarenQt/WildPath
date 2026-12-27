@@ -345,6 +345,7 @@
         },
         "Area": {
           "Label": "Area",
+          "Several": "{count} × {area}",
           "radial": "{feet} ft. radius",
           "emanation": "{feet} ft. around the user",
           "cone": "{feet} ft. cone",

@@ -27,6 +27,13 @@
           }
         ]
       },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 5280,
+          "unit": "ft"
+        }
+      },
       "targeting": {
         "type": "area"
       },
@@ -35,7 +42,8 @@
         "size": {
           "value": 40,
           "unit": "ft"
-        }
+        },
+        "count": 4
       },
       "save": {
         "ability": "agility",

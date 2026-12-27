@@ -21,6 +21,13 @@
       "costs": {
         "allOf": []
       },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 5280,
+          "unit": "ft"
+        }
+      },
       "targeting": {
         "type": "area"
       },

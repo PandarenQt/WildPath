@@ -977,6 +977,13 @@ went with it, and the Dagger was back to 75%.
     area's trigger gives no cover), "in an unoccupied space" is not checked, and the Move's "no farther than 120 feet away
     from yourself" is not; each is by hand (the Action's `area` note). Upgrade with a path-swept move or a leash range when
     one is wanted.
+  - **Areas that don't last (`area.count`, 2026-12-27).** An instant area takes the same count on the area itself
+    (`area: {shape, size, count: 4}`: Meteor Swarm's four spheres), a whole number or a `{{choice}}` token, with the same
+    limits, placement and authority check; a creature in more than one is affected once. On a lasting area it means what
+    `persistence.count` does, and wins over it. While the next one is placed, those already placed show in amber.
+    Converted (`severalAreas`): dnd5e's template count on any shape but a wall (whose panels are its length) or an
+    emanation; "up to ten 10-foot Cubes" (Fire Storm) is a number choice from 1 to that count. Cubes that must touch each
+    other are by hand.
 - **Ending its spell (`end`, Q31, 2026-11-21).** The areas adapter's `end(region)` is how an area's spell ends, used by a
   spent budget, Dispel Magic choosing the area (`endEffectsOnTargets`' `endArea`) and an opposite `dispels` light: a summon
   carrying it is dismissed with its whole cast (`dismissSummon`, the summons adapter's `dismissCast`; its Region goes with

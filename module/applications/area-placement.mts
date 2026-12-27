@@ -56,7 +56,7 @@ const CODE_KEYS: Record<AreaCode, string> = {
  * @returns the placement points, or null when cancelled.
  */
 export function placeFoundryArea({definition, sourceToken, marked=[]}: {definition: Definition; sourceToken: SourceToken;
-  /** The fields of the area being moved, shown in amber, when its creature moves several in turn (`moveArea.each`). */
+  /** Fields shown in amber: the area being moved (`moveArea.each`), or those this use already placed (`count`). */
   marked?: readonly unknown[]}) {
   const {canvas, game} = globalThis as unknown as Globals;
   const adapter = createFoundryV14TacticalGridAdapter({scene: sourceToken.parent});

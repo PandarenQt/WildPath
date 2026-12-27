@@ -13,7 +13,7 @@ interface Footprint {topology: string; fields: Field[]; boundaryVertices?: Array
 interface Token {id: string; parent: unknown; actor?: {statuses?: Iterable<string>} | null; elevation?: number; depth?: number; x?: number; y?: number; width?: number; height?: number}
 interface AreaDefinition {
   area?: {shape?: string | null; size?: {value?: number} | null; width?: {value?: number} | null; height?: {value?: number} | null;
-    persistence?: {includesSpace?: boolean; count?: unknown} | null} | null;
+    count?: unknown; persistence?: {includesSpace?: boolean; count?: unknown} | null} | null;
   range?: {type?: string; normal?: {value?: number}; distance?: {value?: number}} | null;
 }
 /** Why a placement is not (yet) valid; the placement UI shows `WILDPATH.AREA.<code>`. */
@@ -36,11 +36,11 @@ export function areaClickCount(definition: AreaDefinition): number {
 }
 
 /**
- * How many lasting areas one use places (`persistence.count`, bound by its choice by now: a Ring of Shooting Stars'
- * spheres), each by its own clicks; 1 without one.
+ * How many areas one use places (`count`: Meteor Swarm's four spheres; `persistence.count` for lasting ones: a Ring of
+ * Shooting Stars'), bound by its choice by now, each by its own clicks; 1 without one.
  */
 export function areaPlacementCount(definition: AreaDefinition): number {
-  const count = Math.trunc(Number(definition.area?.persistence?.count));
+  const count = Math.trunc(Number(definition.area?.count ?? definition.area?.persistence?.count));
   return (count > 1) ? count : 1;
 }
 

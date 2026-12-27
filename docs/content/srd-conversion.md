@@ -601,9 +601,9 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Fire Bolt | spells24 | Fire Bolt (automated) | — |
 | Fire Elemental | actors24 | Fire Elemental (7 items) | Water Susceptibility: "Cold Damage" is passive or triggered: not automated |
 | Fire Giant | actors24 | Fire Giant (4 items) | — |
-| Fire Ring of Elemental Command | equipment24 | Fire Ring of Elemental Command (gear), Fire Ring of Elemental Command (Elemental Compulsion) (automated), Fire Ring of Elemental Command: Burning Hands (automated), Fire Ring of Elemental Command: Fireball (automated), Fire Ring of Elemental Command: Fire Storm (automated), Fire Ring of Elemental Command: Wall of Fire (automated), Fire Ring of Elemental Command: Wall of Fire (Create Ring) (automated) | — |
+| Fire Ring of Elemental Command | equipment24 | Fire Ring of Elemental Command (gear), Fire Ring of Elemental Command (Elemental Compulsion) (automated), Fire Ring of Elemental Command: Burning Hands (automated), Fire Ring of Elemental Command: Fireball (automated), Fire Ring of Elemental Command: Fire Storm (automated), Fire Ring of Elemental Command: Wall of Fire (automated), Fire Ring of Elemental Command: Wall of Fire (Create Ring) (automated) | area: each of its Cubes touching another is by hand |
 | Fire Shield | spells24 | Fire Shield (automated) | — |
-| Fire Storm | spells24 | Fire Storm (automated) | — |
+| Fire Storm | spells24 | Fire Storm (automated) | area: each of its Cubes touching another is by hand |
 | Fire-Casting Statue | equipment24 | Fire-Casting Statue (gear), Fire-Casting Statue (Trigger (1-4)) (automated), Fire-Casting Statue (Trigger (5-10)) (automated), Fire-Casting Statue (Trigger (11-16)) (automated), Fire-Casting Statue (Trigger (17-20)) (automated) | — |
 | Fire's Burn | origins24 | Fire's Burn (automated) | — |
 | Fireball | spells24 | Fireball (automated) | — |

@@ -1511,6 +1511,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
     (`metadata.repeatSave`).
   - "Each creature of your choice in range", or "that you can see within range" (Compulsion, both Seeming Actions), is
     several targets, not one.
+- **Several areas from one use, and ranges in miles (2026-12-27).** dnd5e's template count becomes `area.count`
+  (`severalAreas`, areas.md): Meteor Swarm's 4, and Fire Storm's number choice of 1 to 10, also on the Fire Ring of Elemental
+  Command. A range in miles is written in feet: Meteor Swarm, Clairvoyance, Project Image, Storm of Vengeance, Tsunami.
 - **Text over dnd5e's data (2026-12-27).**
   - An enabled transfer effect the Item's own Action applies is that Action's only, not had by wearing it (`passiveEffects`).
     A utility that applies one with no target or range is on its user, for a Bonus Action when the text says "you can take a

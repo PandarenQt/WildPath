@@ -1,7 +1,7 @@
 import {buildFoundryActionUseIntent, foundryUserTargetRefs} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {actionDefinitionFromAction, actionDefinitionToResolverInput} from "../helpers/action-definitions.mjs";
 import {cancelPicking, pickFoundryTargets, placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
-import {areaClickCount, areaPlacementCount} from "../adapters/foundry-v14-area-placement.mjs";
+import {areaClickCount, areaPlacementCount, foundryAreaFootprint} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {enchantedObjectsWithin} from "../adapters/foundry-v14-enchantments.mjs";
 import {searchHidden} from "../adapters/foundry-v14-search.mjs";
@@ -332,10 +332,13 @@ export default class WildPathItem extends Item {
       const placing = chosen?.ok ? (chosen.configuration?.effectiveDefinition ?? definition.definition) : definition.definition;
       const area = areaClickCount(placing) ? await placeFoundryArea({definition: placing, sourceToken}) : {points: []};
       if ( !area ) return false;
-      // Several lasting areas from one use (`persistence.count`): each other one placed in turn.
+      // Several areas from one use (`count`): each other one placed in turn, those already placed shown.
+      const fieldsAt = points => foundryAreaFootprint({definition: placing, sourceToken, points}).footprint?.fields ?? [];
+      const marked = (areaPlacementCount(placing) > 1) ? fieldsAt(area.points) : [];
       for ( let more = areaPlacementCount(placing) - 1; more > 0; more-- ) {
-        const next = await placeFoundryArea({definition: placing, sourceToken});
+        const next = await placeFoundryArea({definition: placing, sourceToken, marked});
         if ( !next ) return false;
+        marked.push(...fieldsAt(next.points));
         (area.more ??= []).push(next.points);
       }
       built.intent.area = area;

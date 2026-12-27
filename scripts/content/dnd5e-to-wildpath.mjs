@@ -15,7 +15,7 @@ import {parseFormula} from "../../module/helpers/formula.mjs";
 import {evaluateValueExpression} from "../../module/helpers/value-expressions.mjs";
 import {simpleFormulaBounds} from "../../module/helpers/rolls.mjs";
 import {assistedEffect, commonAction} from "../../module/helpers/common-actions.mjs";
-import {isKeepEffect, runsUnaimed} from "../../module/helpers/action-definitions.mjs";
+import {MAX_AREA_PLACEMENTS, isKeepEffect, runsUnaimed} from "../../module/helpers/action-definitions.mjs";
 import {applyKeepEffectEffect, withDuration} from "../../module/helpers/action-configuration.mjs";
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
 import {TOOLS, toolKey} from "../../module/helpers/level-up.mjs";
@@ -3785,9 +3785,10 @@ function rangeOf({activity, system, document, attack}) {
     const reach = number(system.range?.reach) ?? ((system.properties ?? []).includes("rch") ? 10 : 5);
     return {type: "reach", distance: {value: reach, unit: "ft"}};
   }
-  const value = number(range.value ?? system.range?.value);
-  const long = number(system.range?.long);
-  if ( (units === "ft") && value ) {
+  const feet = {ft: 1, mi: 5280}[units];
+  const value = feet ? number(range.value ?? system.range?.value) * feet : null;
+  const long = number(system.range?.long) * feet;
+  if ( value ) {
     if ( attack?.type === "melee" ) return {type: "reach", distance: {value, unit: "ft"}};
     return {type: "ranged", normal: {value, unit: "ft"}, ...(long ? {long: {value: long, unit: "ft"}} : {})};
   }
@@ -3853,6 +3854,20 @@ export function turnedCreatures(text) {
     ?? /\bEach (\w+) that fails its saving throw against that use of Turn \w+/u.exec(text ?? "");
   const type = read ? creatureTypeOf(read[1]) : null;
   return type ? {type, ...(read[2] ? {feet: Number(read[2])} : {})} : null;
+}
+
+/**
+ * How many of an Action's own area one use places, from dnd5e's template count: Meteor Swarm's four spheres, or a number
+ * its user chooses where the text says "up to ten 10-foot Cubes" (Fire Storm). `{count, choice?, note?}`, or null for one, a
+ * wall (its panels are its length) and an emanation.
+ */
+export function severalAreas(text, count, shape) {
+  if ( !(count > 1) || (count > MAX_AREA_PLACEMENTS) || ["wall", "emanation"].includes(shape) ) return null;
+  const [, most, noun] = /\bup to (\w+) \d+-foot(?:-\w+)* (Cubes|Spheres|Squares|Cylinders)\b/u.exec(text ?? "") ?? [];
+  if ( COUNTS[most?.toLowerCase()] !== count ) return {count};
+  return {count: "{{areas}}", choice: {id: "areas", type: "number", label: noun, required: true, min: 1, max: count, defaultValue: count,
+    effects: [{type: "bindChoice"}]},
+  ...(/\bmust be contiguous with at least one other\b/iu.test(text) ? {note: `area: each of its ${noun} touching another is by hand`} : {})};
 }
 
 /** Targeting and area; an unsupported shape leaves the targets to the user and is noted. */
@@ -15854,6 +15869,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
     count: total}, override: true}} : melee;
   const {perLevel=0, perLevelWith=null, areaPerLevel=0, areaScaling=null, ...targets} = targetingOf({activity: aimed, system, notes, level, scales});
   Object.assign(definition, targets);
+  const several = definition.area ? severalAreas(plainText(document), number(pick(aimed, system, "target").template?.count), definition.area.shape) : null;
+  if ( several ) definition.area = {...definition.area, count: several.count};
+  if ( several?.note ) notes.push(several.note);
   // Not on a copy restricted to its caster ("Invisibility (Self Only)", modernSpellCopy): it has no more targets.
   if ( spell && level && !perLevel && !SELF_ONLY.test(document.name ?? "") && MORE_PER_SLOT.test(plainText(document)) ) {
     notes.push("upcast: the more targets its text gives for each slot level above its own are by hand");
@@ -16463,6 +16481,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( typeChoices.length ) definition.configuration = [...(definition.configuration ?? []), ...typeChoices];
   const storm = spell ? stormChoice(document, damage) : null;
   if ( storm ) definition.configuration = [...(definition.configuration ?? []), storm];
+  if ( several?.choice ) definition.configuration = [...(definition.configuration ?? []), several.choice];
   // The uses spent are chosen when used, and `spendAmount` spends them (so the pool's fixed cost goes).
   if ( spent ) {
     // A maximum that reads its creature ("@abilities.cha.mod": Healing Light's "up to your Charisma modifier (minimum

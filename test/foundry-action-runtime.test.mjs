@@ -11836,6 +11836,22 @@ test("a use placing several lasting areas makes each a Region of its own from it
     [true, ["target-token"], 1]);
 });
 
+test("an instant area with a count is placed that many times, a creature in two of them hit once and one out of range refused", async t => {
+  const swarm = {...fortitudeBlast("agility"), range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "area"},
+    area: {shape: "radial", size: {value: 5, unit: "ft"}, count: 2}};
+  const {scene, game, intent} = syntheticRuntimeFixture(t, swarm);
+  scene.tokens.get = id => scene.tokens.find(token => token.id === id);
+  const use = area => foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent: {...intent, area}});
+  const both = await use({points: [{x: 125, y: 25}], more: [[{x: 125, y: 75}]]});
+  assert.equal(both.ok, true, both.reason);
+  assert.deepEqual([both.options.targets.map(target => target.tokenId), both.options.persistentArea ?? null], [["target-token"], null]);
+  assert.equal((await use({points: [{x: 125, y: 25}]})).ok, false, "one placement of two");
+  assert.match((await use({points: [{x: 125, y: 25}], more: [[{x: 425, y: 25}]]})).reason, /range/iu, "the second out of range");
+  const paths = (area, extra={}) => validateActionDefinition({...swarm, area: {...swarm.area, ...area}, ...extra}).errors.map(error => error.path);
+  assert.deepEqual([paths({}), paths({count: 0}), paths({count: 22}), paths({count: "{{areas}}"}), paths({shape: "emanation"})],
+    [[], ["area.count"], ["area.count"], ["area.count"], ["area.count"]]);
+});
+
 test("a creature in a later area of a use placing several is judged for cover from that area's own origin", async t => {
   const blast = {...fortitudeBlast("agility"), range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "area"},
     area: {shape: "radial", size: {value: 5, unit: "ft"}, persistence: {count: 2, duration: {unit: "round", value: 10}}}};

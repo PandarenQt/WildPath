@@ -1,8 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {convertItem, oneCreatureSave, targetLimitsOf, turnedCreatures} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, oneCreatureSave, severalAreas, targetLimitsOf, turnedCreatures} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
+import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Wave E C1 (srd-area-reads): a creature's own areas and occupancy, behaviour rows, a set trap, a held zone and panel walls.
@@ -345,4 +346,27 @@ test("a swallow with no save dnd5e leaves at self is on the creature its user gr
     + "conditions, and it has Total Cover against effects outside the frog.</p>", {a: activity("utility", {activation: {type: "action", override: false},
     effects: [{_id: "swallowed0000000"}]})}, [{_id: "swallowed0000000", name: "Swallowed", statuses: ["coverTotal", "blinded", "restrained"]}]).items[0].system;
   assert.deepEqual([definition.range.type, definition.targeting], ["touch", {type: "single", required: true, count: 1, sourceCondition: "grappled"}]);
+});
+
+test("an area dnd5e places several of comes that many times, a number chosen where its text says up to (Meteor Swarm, Fire Storm)", () => {
+  const cubes = "The area of the storm consists of up to ten 10-foot Cubes, which you arrange as you like. Each Cube must be contiguous with at least one other Cube.";
+  assertReads(text => severalAreas(text, 10, "cube")?.choice, {
+    reads: [{text: cubes, expected: {id: "areas", type: "number", label: "Cubes", required: true, min: 1, max: 10, defaultValue: 10, effects: [{type: "bindChoice"}]}}],
+    misses: [{name: "another number", text: "The area consists of up to six 10-foot Cubes."}, {name: "no choice", text: "Orbs of fire plummet to the ground at ten different points."}]});
+  assert.deepEqual([severalAreas("", 4, "radial"), severalAreas("", null, "radial"), severalAreas("", 1, "cube"), severalAreas("", 10, "wall")],
+    [{count: 4}, null, null, null], "a wall's panels are its length");
+  const read = name => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8")).system.definition;
+  const swarm = read("meteor-swarm-phbsplMeteorSwar");
+  assert.deepEqual([swarm.area.count, swarm.range.normal, validateActionDefinition(swarm).ok], [4, {value: 5280, unit: "ft"}, true]);
+  for ( const [name, choices] of [["fire-storm-phbsplFireStorm0", {"spell-slot": {resourceId: "spell-slot.7"}}],
+    ["fire-ring-of-elemental-command-fire-storm-t1tydqlcenxa0000", {}]] ) {
+    const definition = read(name);
+    assert.equal(validateActionDefinition(definition).ok, true, name);
+    const pools = [{id: "spell-slot.7", value: 1, max: 1}, {id: "fire-ring-of-elemental-command", value: 5, max: 5}];
+    const actorSystem = {resources: {action: {value: 1, max: 1}}, pools};
+    const chosen = resolveActionConfiguration({definition, actorSystem, choices: {...choices, areas: 6}});
+    assert.equal(chosen.ok, true, JSON.stringify(chosen.errors));
+    assert.equal(chosen.configuration.effectiveDefinition.area.count, 6, name);
+    assert.equal(resolveActionConfiguration({definition, actorSystem, choices: {...choices, areas: 11}}).ok, false, "ten at most");
+  }
 });
