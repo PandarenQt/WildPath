@@ -1264,6 +1264,10 @@ its domains:
 - **Checks to perceive the creature (2026-11-21):** `perceived`, read by a search for it, against that creature alone
   (action-definitions.md, "Finding the hidden"). The Cloak of Elvenkind's "Wisdom (Perception) checks made to perceive you
   have Disadvantage" is a `perceived` Disadvantage, which the converter reads from that wording.
+- **Checks about the creature (2026-12-27):** `checked`, `checked.<ability>` and `checked.<skill>`, read by a check rolled
+  from the sheet or a roll request about each creature its user targets (`Actor#rollTest`'s `about`, kept on its card so a
+  reroll is about the same ones). A sphinx's Inscrutable is a `checked.insight` Disadvantage. A check its caller judges at
+  once, and one rolled to search, are about nobody.
 
 Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft), so "advantage within
 5 ft, disadvantage beyond" is two RollModes; `attack.distance` (2026-11-29) is that measure in feet, for any other reach

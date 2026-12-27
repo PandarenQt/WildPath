@@ -15,7 +15,7 @@ const DOMAIN_KEYS = {
   "resources.health.max": "hp", "resources.movement.max": "speed", "movement.free": "freeMovement",
   "speed.dash.feet": "dashFeet", reach: "reach", damage: "damage", "damage.melee": "damageMelee",
   "damage.ranged": "damageRanged", "damage.weapon": "damageWeapon", "damage.spell": "damageSpell", attacked: "attacked",
-  perceived: "perceived", "check.proficient": "checkProficient", "save.death": "saveDeath", "healing.received": "healingReceived",
+  perceived: "perceived", checked: "checked", "checked.insight": "checkedInsight", "check.proficient": "checkProficient", "save.death": "saveDeath", "healing.received": "healingReceived",
   "healing.hitDie": "healingHitDie", tool: "tool"
 };
 

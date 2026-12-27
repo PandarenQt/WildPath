@@ -1023,8 +1023,10 @@ went with it, and the Dagger was back to 75%.
     2d4 Fire damage to any creature that starts its turn in the fire" is `{actions: {tagsAny: ["damage:fire"]}, fields:
     "reached", leaves: {duration: {unit: "round", value: 1}, triggers: [{on: ["turn.started"], action: <2d4 Fire>}]}}`.
   - Homebrew: a bramble wall cut away by slashing, an ice floor melted by fire leaving water, a mist cleared by thunder.
-  - shortcut: only an Action's area reaches; a single target standing in the area (a Fire Bolt at a webbed creature), a
-    lasting area's own later triggers and its moves do not, and its band of height is not compared. Not yet built (gap
+  - An Action with no area (2026-12-27) reaches the fields under each creature it hits, or that rolled its save: a Fire Bolt
+    that hits a webbed creature burns the webs it stands in. Only an ending by damage type (`damage:<type>`) is met so; a
+    `wind` needs an area. A miss burns nothing.
+  - shortcut: a lasting area's own later triggers and its moves do not reach, and its band of height is not compared. Not yet built (gap
     framework 7's rest): an area chosen as a single target (Disintegrate ending Wall of Force; the Dispel Magic path
     with an `endsWhenReached` match), a layer of an area ended in order (Prismatic Wall's, with damage thresholds), the margin
     zone (`margin`, A18: Prismatic Wall's blinding zone, Wall of Fire's burning side), closing an emanation in place

@@ -6112,14 +6112,13 @@ const UNFAILING_INSPIRATION = Object.freeze({related: {creature: "giver", predic
 const MAGICAL_INSPIRATION = Object.freeze({related: {creature: "giver", predicate: {hasFeature: "magical-inspiration"}}});
 /**
  * Features whose rule nothing in play exercises, so their text is their rule (an informational note, not a gap): what a
- * creature can't carry (Ephemeral), thoughts no one reads (Shielded Mind, Inscrutable: an Insight check is the GM's call
- * on a self-targeted Search, with no creature to read a rule from), rock it tunnels through (Tunneler), an object's own
+ * creature can't carry (Ephemeral), thoughts no one reads (Shielded Mind), rock it tunnels through (Tunneler), an object's own
  * stat block (Magic Rope, Soul Bag), a revival a day later (Undead Restoration), an object a fiend keeps its soul in (Soul
  * Tome, Soul Gem), a warding of a place against travel (Forbiddance). Two feats lift penalties WildPath doesn't impose:
  * Crossbow Expert (Loading, the Light attack's modifier) and Mounted Combatant (there are no mounts). Move them out when
  * those rules come. Crossbow Expert's firing with an enemy beside it is read first (TRAITS["crossbow-expert"]).
  */
-const NARRATIVE_FEATURES = new Set(["ephemeral", "shielded-mind", "inscrutable", "tunneler", "magic-rope", "soul-bag",
+const NARRATIVE_FEATURES = new Set(["ephemeral", "shielded-mind", "tunneler", "magic-rope", "soul-bag",
   "undead-restoration", "soul-tome", "soul-gem", "forbiddance", "crossbow-expert", "mounted-combatant",
   // Gear: a bag's rift, thoughts no one reads, and the pages of items that come in kinds, each kind its own Item (a
   // Spell Scroll of each spell, a Ring of Elemental Command of each element).
@@ -7655,6 +7654,9 @@ const TRAITS = Object.freeze({
   // 2024 Elusive: "No attack roll can have Advantage against you unless you have the Incapacitated condition."
   elusive: () => ({rules: [{schemaVersion: 1, id: "elusive", type: "RollOutcome", predicate: NOT_INCAPACITATED,
     data: {domains: ["attacked"], outcome: "no-advantage"}}], notes: []}),
+  // "Wisdom (Insight) checks made to ascertain its intentions or sincerity are made with Disadvantage" (the sphinxes): those
+  // of whoever targets it. No magic observing it or reading its thoughts is the GM's.
+  inscrutable: () => ({rules: [{schemaVersion: 1, id: "inscrutable", type: "RollMode", data: {domains: ["checked.insight"], mode: "disadvantage"}}], notes: []}),
   // 2024 Indomitable Might: a Strength check's or save's total counts as at least the Strength (Might) score.
   "indomitable-might": () => ({rules: [{schemaVersion: 1, id: "indomitable-might", type: "RollOutcome",
     data: {domains: ["check.might", "save.might"], outcome: "minimum-score"}}], notes: []}),

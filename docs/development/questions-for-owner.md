@@ -64,7 +64,7 @@ to treat the creatures the roller has targeted as the ones the check is about (`
 - Question: is reading the roller's targets in `rollTest` acceptable (the runtime already reads them to build
   intents), or should an Insight check about a creature be an Action of its own with a target?
 - Recommendation: read the targets; it needs no new UI and matches how attacks pick their target.
-- **Answered 2026-10-31: reading the roller's targets is acceptable, or the GM handles it; the suggestion goes in a "possible upgrades" markdown (plan 7.3).**
+- **Answered 2026-10-31: reading the roller's targets is acceptable, or the GM handles it; the suggestion goes in a "possible upgrades" markdown (plan 7.3).** Built 2026-12-27 (`checked.<skill>`).
 
 ### Q5. Creature spaces in movement (plan 3.4, swarms) (2026-10-31)
 Plan item 3.4 assumed movement refuses an occupied space and swarms would be exempted through `occupancyPolicy`. It

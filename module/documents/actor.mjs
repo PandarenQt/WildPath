@@ -1273,9 +1273,11 @@ export default class WildPathActor extends Actor {
    * hold (a reroll's: its card's), else asked here (askSituations), but not for a `judged` roll, which is often one of many,
    * unless it `asks` (a forced march's first save). The result names those that held (`situations`). `request`: the GM's
    * roll request it answers (applications/roll-request.mts), kept on its card with the total for the request to show.
+   * `about`: the uuids of the creatures a check is about, whose own `checked` roll modes count (a sphinx's Inscrutable);
+   * without it, those its user targets, but not for a `judged` roll or one rolled to search (`perceived` is that one's).
    */
   async rollTest({ability=null, skill=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
-    token=null, judged=false, asks=!judged, search=false, situations=null, request: asked=null}={}) {
+    token=null, judged=false, asks=!judged, search=false, situations=null, request: asked=null, about=null}={}) {
     const {ABILITIES, SKILLS} = CONFIG.WILDPATH;
     const used = save ?? ability ?? SKILLS[skill]?.ability ?? null;
     if ( !used ) return null;
@@ -1291,7 +1293,10 @@ export default class WildPathActor extends Actor {
       {context: {...seen, tags: [used, skill].filter(Boolean)}}), {title: label, name: this.name}));
     const statistic = save ? resolveActorSaveStatistic(this, save, [], {...place, situations: said})
       : resolveActorCheckStatistic(this, {ability: used, skill}, {situations: said});
+    const studied = (save || judged || search) ? [] : (about ?? [...(game.user?.targets ?? [])].map(target => target.actor?.uuid))
+      .filter(uuid => uuid && (uuid !== this.uuid));
     const modes = [...this.getRollModes(domains, {context: {...seen, situations: said}}),
+      ...studied.flatMap(uuid => fromUuidSync(uuid)?.getRollModes?.(domains.map(domain => domain.replace(/^check/, "checked")), {context: seen}) ?? []),
       ...(extraMode ? [extraMode] : [])];
     const rollMode = combineRollModes(modes);
     const bonus = (statistic?.dice ?? []).filter(die => (Number(die?.number) > 0) && (Number(die?.faces) > 0));
@@ -1333,7 +1338,7 @@ export default class WildPathActor extends Actor {
       flavor: `${label} (${formula}${note})`,
       // Its floor (Indomitable Might), for a later Portent on this card.
       flags: judged ? {} : {wildpath: {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(asked ? {request: asked, total} : {}), ...(folded.length ? {folded} : {}),
-        ...(said.length ? {situations: said} : {}),
+        ...(said.length ? {situations: said} : {}), ...(studied.length ? {about: studied} : {}),
         ...((Number(statistic?.totalMinimum) > 1) ? {totalMinimum: Number(statistic.totalMinimum)} : {}),
         ...(search ? {search: true, rollModes: modes.map(entry => entry?.mode ?? entry),
           ...((Number(statistic?.naturalMinimum) > 1) ? {naturalMinimum: Number(statistic.naturalMinimum)} : {})} : {})}}}});

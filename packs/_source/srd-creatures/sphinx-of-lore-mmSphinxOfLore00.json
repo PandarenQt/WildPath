@@ -84,7 +84,19 @@
       "system": {
         "active": true,
         "description": "<p class=\"feature\">No magic can observe the sphinx of lore remotely or detect its thoughts without its permission. Wisdom (Insight) checks made to ascertain its intentions or sincerity are made with Disadvantage.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "inscrutable",
+            "type": "RollMode",
+            "data": {
+              "domains": [
+                "checked.insight"
+              ],
+              "mode": "disadvantage"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -100,9 +112,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "\"Inscrutable\" is passive or triggered (narrative): not automated"
-            ]
+            "notes": []
           }
         }
       }
@@ -1565,7 +1575,6 @@
       },
       "conversion": {
         "notes": [
-          "Inscrutable: \"Inscrutable\" is passive or triggered (narrative): not automated",
           "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
           "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest",
           "Spellcasting: activation: 1 minute is not an action-economy cost",

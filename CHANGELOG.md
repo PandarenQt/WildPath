@@ -34,6 +34,8 @@
 - A spell with a costly material names it in its tooltip, its choices and its chat card. Nothing is charged for it.
 - The action bar's groups fold: click a group's name, and this browser remembers it. A long bar scrolls instead of covering the Scene.
 - The GM gives a creature to a player's character with the Companion button on its sheet, which says who controls it.
+- A fire attack that hits a creature in a Web burns the webs it stands in and frees it.
+- A check counts what the creature you target does to checks about it: target a sphinx before an Insight check, and you roll with Disadvantage.
 - An item whose text has a rule WildPath does not run says so to the GM on its sheet.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 

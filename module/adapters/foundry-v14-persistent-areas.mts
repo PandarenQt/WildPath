@@ -13,7 +13,7 @@ import {ineligibleTarget} from "./foundry-v14-senses.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {parseEntityRef} from "../helpers/entity-refs.mjs";
 import {sharingSpace} from "./foundry-v14-occupancy.mjs";
-import {brokenConcentrationTargets} from "../helpers/forced-movement.mjs";
+import {brokenConcentrationTargets, outcomeTargets, rolledTargets} from "../helpers/forced-movement.mjs";
 import {areaWallData, cellPolygons, outlineEdges, sectionWallData, segmentOutside, wallSenses} from "./foundry-v14-walls.mjs";
 import type {WallSense} from "./foundry-v14-walls.mjs";
 import {forcedDestination, forcedStepBlocker, lineFields, stepOut, type PushToken} from "./foundry-v14-forced-movement.mjs";
@@ -1323,16 +1323,25 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
    * it reached, the rest staying (relocate releases whoever is no longer in it); `leaves` then stands alone over those
    * fields as its caster's, as a spent budget's does (Web's burning cubes). Run before the Action's own area is made, so
    * an area never ends itself. Each area takes its first matching ending.
-   * shortcut: only an Action's area reaches; a single target in the area (a Fire Bolt at a webbed creature) and a lasting
-   * area's own later triggers do not, nor is its band of height compared; upgrade with the area-as-target slice.
+   * An Action with no area reaches the fields of each creature it hits, or that saves against it (a Fire Bolt at a webbed
+   * creature), but only by a damage type it deals: a `wind` needs an area.
+   * shortcut: a lasting area's own later triggers do not reach, nor is its band of height compared; upgrade with the
+   * area-as-target slice.
    */
-  async function reach({options, state}: {options?: {areaFootprints?: {sceneId: string; footprints: Array<{fields: Field[]}>}} | null;
-    state?: {actionDefinition?: Data | null; configuration?: {castingLevel?: number | null; effectiveDefinition?: Data | null} | null;
+  async function reach({options, state}: {options?: {areaFootprints?: {sceneId: string; footprints: Array<{fields: Field[]}>}; parentArea?: unknown} | null;
+    state?: {source?: {tokenRef?: string | null} | null; actionDefinition?: Data | null; configuration?: {castingLevel?: number | null; effectiveDefinition?: Data | null} | null;
       results?: {drawResolution?: {parts?: Record<string, unknown>} | null} | null} | null}) {
-    const reached = options?.areaFootprints;
-    const scene = reached ? game.scenes?.get(reached.sceneId) : null;
     const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition;
-    if ( !scene || !definition || !isActiveGM() ) return;
+    const placed = options?.areaFootprints;
+    const scene = game.scenes?.get(placed?.sceneId ?? /^Scene\.([^.]+)\./u.exec(state?.source?.tokenRef ?? "")?.[1] ?? "");
+    if ( !scene || !definition || !isActiveGM() || (!placed && options?.parentArea) ) return;
+    if ( !sceneAreas(scene).some(({flag}) => flag.persistence.endsWhenReached?.length) ) return;
+    const struck = placed ? [] : definition.attack ? rolledTargets(state as Data, {attack: definition.attack}) : outcomeTargets(state as Data, {});
+    const reached = placed?.footprints ?? struck.flatMap(target => {
+      const token = scene.tokens.get(String(target?.tokenId ?? ""));
+      const {footprint} = (token ? createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(token) : {}) as {footprint?: {fields: Field[]}};
+      return footprint ? [footprint] : [];
+    });
     const own = actionFacts(definition, state?.configuration?.castingLevel ?? null) as {tags: string[]};
     // A drawn part nobody drew (Prismatic Spray's Red when every creature drew Blue) was never dealt (the draw stage's parts).
     const drawn = state?.results?.drawResolution?.parts ?? {};
@@ -1340,11 +1349,14 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
       .filter(part => !(Array.isArray(drawn[part.id ?? ""]) && !(drawn[part.id ?? ""] as unknown[]).length))
       .map(part => part.damageType).filter(Boolean);
     const facts = {...own, tags: [...new Set([...own.tags, ...types.map(type => `damage:${type}`)])]};
+    // What it is without its damage: an ending that matches this too is not one by damage.
+    const undamaging = {...own, tags: own.tags.filter(tag => !tag.startsWith("damage:"))};
     for ( const {region, flag} of sceneAreas(scene) ) {
       if ( !flag.persistence.endsWhenReached?.length || ![...(scene.regions ?? [])].includes(region) ) continue;
-      const ending = flag.persistence.endsWhenReached.find(entry => evaluatePredicate(entry.actions, facts).ok);
+      const ending = flag.persistence.endsWhenReached.find(entry => evaluatePredicate(entry.actions, facts).ok
+        && (placed || !evaluatePredicate(entry.actions, undamaging).ok));
       if ( !ending ) continue;
-      const keys = new Set(reached!.footprints.flatMap(footprint => footprint.fields.map(field => keyOf(field, flag.topology))));
+      const keys = new Set(reached.flatMap(footprint => footprint.fields.map(field => keyOf(field, flag.topology))));
       const fields = areaFields(flag, scene);
       const lost = fields.filter(field => keys.has(keyOf(field, flag.topology)));
       if ( !lost.length ) continue;

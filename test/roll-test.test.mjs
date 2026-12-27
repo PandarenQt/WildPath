@@ -175,3 +175,23 @@ test("a roll its caller judges at once (Dispel Magic's check, a scroll's) posts 
   // No rollTest flag: Heroic Inspiration, Portent and the test offers each read it before offering anything.
   assert.equal(posted[0].flags.wildpath, undefined);
 });
+
+test("a check counts the `checked` modes of whoever its user targets, and its reroll those of the same creatures", async () => {
+  const {posted} = sheetGame({policy: "physical", typed: [{natural: 9}, {natural: 9}, {natural: 9}, {natural: 9}, {natural: 9}]});
+  const asked = [];
+  const sphinx = {uuid: "Actor.sphinx", getRollModes: domains => { asked.push(domains); return domains.includes("checked.insight") ? [{mode: "disadvantage"}] : []; }};
+  globalThis.fromUuidSync = uuid => ((uuid === "Actor.sphinx") ? sphinx : null);
+  const ana = hero();
+  ana.system.abilities.wits = {value: 10};
+  game.user = {targets: [{actor: sphinx}, {actor: ana}]};
+  assert.equal((await ana.rollTest({skill: "insight"})).rollMode, "disadvantage");
+  assert.deepEqual(asked, [["checked", "checked.wits", "checked.insight"]]);
+  assert.deepEqual(posted[0].flags.wildpath.rollTest.about, ["Actor.sphinx"], "its card keeps who it was about, never its roller");
+  assert.equal((await ana.rollTest({skill: "perception"})).rollMode, "normal", "another skill");
+  assert.equal((await ana.rollTest({skill: "insight", judged: true})).rollMode, "normal", "a roll judged at once is about nobody");
+  game.user.targets = [];
+  assert.equal((await ana.rollTest({skill: "insight", rerolled: true, about: ["Actor.sphinx"]})).rollMode, "disadvantage");
+  game.user.targets = [{actor: sphinx}];
+  assert.equal((await ana.rollTest({skill: "insight", rerolled: true, about: []})).rollMode, "normal", "a reroll is not about a later target");
+  delete globalThis.fromUuidSync;
+});

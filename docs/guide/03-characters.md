@@ -17,6 +17,8 @@ Confirm stays disabled until every choice is made, and closing the dialog change
 
 **Where a number comes from.** On your sheet, hover your Armor Class, spell DC, a skill's bonus, or an ability's check or save button to see what adds up to it. You can also click the Armor Class, spell DC or skill bonus.
 
+**Checks about a creature.** Target a creature before you roll an Insight check about it, and what it does to such checks counts: a sphinx gives Disadvantage.
+
 **Experience.** With experience points, your sheet shows your XP and the XP your next level needs. After a fight, the GM awards the defeated foes' XP, and the chat says when you may level up. With milestones, the GM tells you when.
 
 ## Heroic Inspiration

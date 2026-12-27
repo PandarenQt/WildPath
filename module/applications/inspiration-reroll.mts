@@ -25,7 +25,7 @@ interface RollActor {
   rollTest(options: Data): Promise<unknown>;
 }
 interface RollTestFlag {actorUuid?: string; ability?: string | null; skill?: string | null; save?: string | null; rerolled?: boolean; search?: boolean;
-  situations?: string[]; request?: string}
+  situations?: string[]; about?: string[]; request?: string}
 interface RollMessage {
   id: string; timestamp?: number; flags?: {wildpath?: {rollTest?: RollTestFlag}};
   canUserModify(user: object, action: "update"): boolean;
@@ -130,7 +130,7 @@ async function reroll(message: RollMessage, actor: RollActor, test: RollTestFlag
     : (await activeGM?.query(INSPIRATION_QUERY, {messageId: message.id, payerUuid: payer.uuid}, {}).catch(() => undefined))?.ok;
   if ( !claimed ) return false;
   await actor.rollTest({ability: test.ability ?? null, skill: test.skill ?? null, save: test.save ?? null, rerolled: true,
-    situations: test.situations ?? [], request: test.request ?? null});
+    situations: test.situations ?? [], request: test.request ?? null, about: test.about ?? []});
   return true;
 }
 

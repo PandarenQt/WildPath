@@ -189,7 +189,7 @@ test("a sheet save's reroll (Indomitable): claimed, then the save rolled again w
   await shown[0].listeners[0]();
   assert.equal(log.some(entry => entry[0] === "posted"), false, "the reroll posts its own card");
   assert.deepEqual(log.at(-1), ["reroll", {ability: null, skill: null, save: "wits", rerolled: true, rerolledWith: "Indomitable", bonus: 9,
-    rollMode: null, token: log.at(-1)[1].token, situations: [], request: null}]);
+    rollMode: null, token: log.at(-1)[1].token, situations: [], request: null, about: []}]);
   assert.equal(log.filter(entry => entry[0] === "spend").length, 1);
 });
 

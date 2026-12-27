@@ -1417,6 +1417,8 @@
         "damageSpell": "Spell damage",
         "attacked": "Attack rolls against you",
         "perceived": "Checks to perceive you",
+        "checked": "Checks about you",
+        "checkedInsight": "Insight checks about you",
         "checkProficient": "Checks you are proficient in",
         "saveDeath": "Death saving throws",
         "healingReceived": "Healing it receives",

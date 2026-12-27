@@ -91,7 +91,8 @@ export function ruleDomains(kind: string, abilities: readonly string[] = [], out
   const d20 = ["attack", "attack.melee", "attack.ranged", "attack.weapon", "attack.spell", "save", ...abilities.map(ability => `save.${ability}`),
     "check", ...abilities.map(ability => `check.${ability}`), ...skills.map(skill => `check.${skill}`), "initiative"];
   // `perceived`: on checks made to perceive its bearer (a search for it: the Cloak of Elvenkind).
-  if ( kind === "rollMode" ) return [...d20, "attacked", "perceived"];
+  // `checked`: on checks made about its bearer, whoever the roller targets (a sphinx's Inscrutable: Insight).
+  if ( kind === "rollMode" ) return [...d20, "attacked", "perceived", "checked", "checked.insight"];
   // `attacked`: on attacks against its bearer (a mark's extra damage).
   if ( kind === "extraDamage" ) return [...DAMAGE_DOMAINS, "attacked"];
   return [...d20, "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", ...DAMAGE_DOMAINS];
