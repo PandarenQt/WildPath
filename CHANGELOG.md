@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The action bar and the landing page stand above Foundry's hotbar when it has two rows, as on most laptop screens or with a larger Interface Scale. Before, they covered macros 1 to 5.
+- The turn order can be reached from the keyboard: Shift+O goes to the creature whose turn it is. The key can be changed in Configure Controls.
+- In a reaction prompt, one press of Tab reaches the first reaction. Before, Tab left the prompt. Enter still declines.
+- The Bastion Map can be drawn from the keyboard: Tab to its squares, move with the arrow keys, Space adds a square to the picked facility and Delete clears it.
+- With a screen reader, every field on the sheets has a name, and Use, Delete, Equipped and the other buttons on each row say which item or effect they act on. The action bar and turn order have names too. The value box of an item's modifiers says what it is.
 - The reason an Action can't be used is easy to read on the sheet: it shows whole, in plain sentence case and full strength. Before, it was faded, Written Like This, and cut off on a narrow sheet.
 - A switched-off effect looks switched off on the sheet, with a dashed border and a faded picture. An Equipped, Attuned or Prepared button is tinted while it is on.
 - A sheet's Health, spell slots and other resources keep their names at every width, and their boxes no longer stick out of their frame. The chips under a character's name keep their size beside the experience box.

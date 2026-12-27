@@ -27,6 +27,13 @@ export function restoreBlankNumbers(form, values) {
   }
 }
 
+/** Foundry's own rich text editors and multi-selects hold an icon button or a select with no name: it takes its element's. */
+export function nameInnerControls(element) {
+  for ( const control of element.querySelectorAll("prose-mirror[aria-label] > button.toggle, multi-select[aria-label] > select") ) {
+    control.setAttribute("aria-label", control.parentElement.getAttribute("aria-label"));
+  }
+}
+
 /** What each box last announced as changed: its form has saved or refused that, so it is no longer being typed. */
 const announced = new WeakMap();
 

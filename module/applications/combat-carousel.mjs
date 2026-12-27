@@ -36,6 +36,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     async _onFirstRender(context, options) {
         await super._onFirstRender(context, options);
         followKeyboardFocus(this.element);
+        this.element.setAttribute("aria-label", globals.game.i18n.localize("WILDPATH.CAROUSEL.Label"));
         // Opened again in the same turn (another Scene viewed meanwhile), it starts at its beginning.
         this.#scrolledTo = null;
     }

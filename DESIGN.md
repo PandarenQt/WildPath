@@ -266,8 +266,9 @@ Windows are Foundry ApplicationV2 sheets: a vertical stack with a 0.75rem gap an
     targets reach 44px. In the dense ability cells, roll buttons are 36px and checkboxes 32px, and the cells widen
     to 190px.
   - Nothing works only on hover. A tooltip that explains a state also opens on a click or tap.
-- **HUD:** the action bar is fixed and centred 96px from the bottom, above the hotbar, at most 70vw wide. The
-  carousel is fixed at top centre, at most 60vw wide, and scrolls sideways when turns overflow.
+- **HUD:** the action bar is fixed and centred 20px above Foundry's hotbar, whether that has one row or two
+  (`--wp-hud-bottom`), at most 70vw wide. The landing page stands on the same line. The carousel is fixed at top
+  centre, at most 60vw wide, and scrolls sideways when turns overflow.
 - **Rules Inspector:** a 220px list beside the detail pane. The Bastion Map is a 15rem facility list beside a
   square grid.
 
@@ -304,6 +305,7 @@ Tactile and confident: a control you press.
 - **Hover:** a Vellum fill and a Verdigris border (enabled buttons only), with a 120ms ease-out on colour.
 - **Pressed:** a Verdigris Tint fill, a Verdigris border, and a 1px drop.
 - **Focus:** a 2px Focus Brass outline, offset 1px.
+- **Name:** a control repeated on every row carries its row's name for a screen reader ("Delete: Shield").
 - **Disabled:** 55% opacity and a not-allowed cursor.
 - **On:** a toggle that is on (Equipped, Attuned, Prepared) keeps the Verdigris Tint fill and Verdigris border; its label
   says the state too.
@@ -347,6 +349,14 @@ Tactile and confident: a control you press.
 - 2.25rem icon tiles. An inactive condition sits at 42% opacity. An active one is fully opaque with an Ochre border
   and fill. A stack count sits in a small dark tab on the corner.
 
+### Reaction Prompt
+- One full-width button per option, stacked: the reactions, then declining, then the GM's "give it back". Declining has the
+  focus and comes first in Tab order, so Enter spends nothing and one Tab reaches the first reaction.
+
+### Bastion Map
+- A grid of squares in the facilities' colours; another member's squares are hatched. The square with the keyboard's focus
+  has a 2px Ink ring inside a Vellum edge, because Focus Brass doesn't stand out on every facility's colour.
+
 ### Chat Resolution Card
 - A Parchment Light card with 4px corners: a 32px icon and the title, then one line per target.
 - **Outcome badges:** bold text with a 3px radius. A success has a Moss border and an 18% Moss fill; a failure is
@@ -382,7 +392,8 @@ Tactile and confident: a control you press.
   HUD.
 - **Do** show every state in a second form besides colour: a dashed border (unavailable or empty), strikethrough
   (spent), opacity (disabled or defeated), italic (concealed), or text (a tooltip reason).
-- **Do** use the 2px Focus Brass outline for keyboard focus on every interactive element (Lantern Gold on the HUD).
+- **Do** use the 2px Focus Brass outline for keyboard focus on every interactive element (Lantern Gold on the HUD, Ink on the
+  Bastion Map's squares).
 - **Do** read the interface font from `var(--font-body, sans-serif)`.
 - **Do** dim secondary text with Faded Ink, not with opacity, which drops it under 4.5:1.
 - **Do** truncate long names with an ellipsis in rows and carousel tiles rather than letting them wrap.

@@ -821,7 +821,7 @@ test("a group folded in this browser stays folded over a redraw, and unfolding i
   const isFolded = async () => (await bar._prepareContext()).groups.find(group => group.id === "common").folded;
   assert.equal(await isFolded(), false);
   const listeners = {};
-  bar.element = {addEventListener: (type, listener) => { (listeners[type] ??= []).push(listener); }, querySelector: () => null};
+  bar.element = {addEventListener: (type, listener) => { (listeners[type] ??= []).push(listener); }, querySelector: () => null, setAttribute() {}};
   Object.getPrototypeOf(WildPathActionBar.prototype)._onFirstRender ??= async () => {};
   await bar._onFirstRender({}, {});
   const toggle = open => { for ( const listener of listeners.toggle ) listener({target: {open, dataset: {group: "common"}}}); };

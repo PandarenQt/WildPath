@@ -1,7 +1,7 @@
 <div class="item-header">
 <header class="sheet-header">
   <img class="profile-img" src="{{item.img}}" data-edit="img" data-action="editImage" alt="{{item.name}}">
-  <input class="item-name" type="text" name="name" value="{{item.name}}" {{disabled lookOnly}}>
+  <input class="item-name" type="text" name="name" value="{{item.name}}" aria-label="{{localize "WILDPATH.SHEET.Name"}}" {{disabled lookOnly}}>
   <label class="active-toggle">
     <input type="checkbox" name="system.active" {{checked system.active}}>
     {{#if isGear}}{{localize "WILDPATH.SHEET.Equipped"}}{{else}}{{localize "WILDPATH.ITEMSHEET.Active"}}{{/if}}
@@ -19,7 +19,7 @@
   {{#if progression.casts}}
     <label>{{localize "WILDPATH.ITEMSHEET.Spellcasting"}}
       <select name="system.spellcasting.progression">{{selectOptions progression.progressions selected=system.spellcasting.progression localize=true}}</select>
-      <select name="system.spellcasting.ability">{{selectOptions progression.abilities selected=system.spellcasting.ability localize=true}}</select></label>
+      <select name="system.spellcasting.ability" aria-label="{{localize "WILDPATH.SHEET.SpellcastingAbility"}}">{{selectOptions progression.abilities selected=system.spellcasting.ability localize=true}}</select></label>
   {{/if}}
   {{#if progression.isClass}}
     <label><input type="checkbox" name="system.original" {{checked system.original}}> {{localize "WILDPATH.ITEMSHEET.OriginalClass"}}</label>

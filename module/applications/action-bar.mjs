@@ -107,6 +107,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     async _onFirstRender(context, options) {
         await super._onFirstRender(context, options);
         followKeyboardFocus(this.element);
+        this.element.setAttribute("aria-label", globals.game.i18n.localize("WILDPATH.ACTIONBAR.Label"));
         for (const type of ["pointerover", "focusin"])
             this.element.addEventListener(type, event => {
                 this.#describe(event.target);

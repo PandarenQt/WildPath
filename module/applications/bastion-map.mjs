@@ -2,13 +2,16 @@ import {FACILITY_SQUARES, mapProblems, mapSize, sharedGrid} from "../helpers/bas
 
 const {ApplicationV2, HandlebarsApplicationMixin} = foundry.applications.api;
 
+const ARROWS = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]};
+
 /** A facility's color on the map, by its place in the list. */
 const colorOf = index => `hsl(${(index * 67) % 360} 55% 45%)`;
 
 /**
  * The Bastion Map (2026-10-22): its character's owner lays out its facilities on a grid of 5-foot squares, as large as
  * its level allows (helpers/bastions.mjs `mapSize`). Pick a facility, then click or drag over squares to give them to
- * it; right-click clears a square. A facility covers at most its space (Cramped 4, Roomy 16, Vast 36 squares), in any
+ * it; right-click clears a square. From the keyboard the arrow keys move over the squares, Space gives one and Delete
+ * clears it. A facility covers at most its space (Cramped 4, Roomy 16, Vast 36 squares), in any
  * shape. Saved on the character (`system.bastion.map.cells`). The GM can make a Scene of it: each facility's squares
  * coloured and named, walls around them, the doors left to place.
  * A shared Bastion (docs/architecture/shared-bastions.md) is one map of its members' squares, on the grid their pooled
@@ -37,6 +40,9 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
 
   /** The `updateActor` hook redrawing the map. */
   #hook = null;
+
+  /** The square Tab comes to: the last one that had the focus. */
+  #stop = {x: 0, y: 0};
 
   constructor(actor, options={}) {
     super({...options, id: WildPathBastionMap.idOf(actor)});
@@ -142,8 +148,10 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
     for ( const {facilityId} of cells ) counts[facilityId] = (counts[facilityId] ?? 0) + 1;
     const fixed = new Map(others.map(cell => [`${cell.x},${cell.y}`, cell.facilityId]));
     const local = this.local;
+    // A shared map shrinks when a member leaves.
+    const stop = {x: Math.min(this.#stop.x, size - 1), y: Math.min(this.#stop.y, size - 1)};
     return {
-      size, editable: this.editable, isGM: game.user.isGM,
+      mapId: this.id, title: this.title, size, editable: this.editable, isGM: game.user.isGM,
       problems: this.#problems(cells).map(problem => game.i18n.format(problem.key, {...problem.data, name: label(problem.data.id)})),
       groups: this.members.map(member => ({name: this.groupId ? member.name : "", facilities: facilities.filter(facility => facility.member === member)
         .map(({key, item}) => ({id: key, name: item.name, color: colorOf(index.get(key)), selected: key === this.selected,
@@ -152,7 +160,7 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
       rows: Array.from({length: size}, (_, y) => Array.from({length: size}, (__, x) => {
         const mine = this.cells.get(`${x},${y}`);
         const id = mine ?? fixed.get(`${x},${y}`);
-        return {x, y, readonly: !mine && !!id, color: id && index.has(id) ? colorOf(index.get(id)) : "", title: id ? label(id) : ""};
+        return {x, y, stop: (x === stop.x) && (y === stop.y), readonly: !mine && !!id, color: id && index.has(id) ? colorOf(index.get(id)) : "", title: id ? label(id) : ""};
       }))
     };
   }
@@ -204,10 +212,29 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
 
   _onRender(context, options) {
     super._onRender(context, options);
-    if ( !this.editable ) return;
-    let painting = null;
     const grid = this.element.querySelector(".bastion-grid");
     const at = event => event.target.closest("[data-x]");
+    grid?.addEventListener("focusin", event => {
+      const cell = at(event);
+      if ( !cell ) return;
+      grid.querySelector('[tabindex="0"]')?.setAttribute("tabindex", "-1");
+      cell.setAttribute("tabindex", "0");
+      this.#stop = {x: Number(cell.dataset.x), y: Number(cell.dataset.y)};
+    });
+    grid?.addEventListener("keydown", event => {
+      const cell = at(event);
+      if ( !cell || event.ctrlKey || event.metaKey || event.altKey ) return;
+      const [x, y] = [Number(cell.dataset.x), Number(cell.dataset.y)];
+      const step = ARROWS[event.key];
+      const clear = ["Delete", "Backspace"].includes(event.key);
+      if ( step ) grid.querySelector(`[data-x="${x + step[0]}"][data-y="${y + step[1]}"]`)?.focus();
+      else if ( !clear && (event.key !== " ") ) return;
+      // Foundry gives the focus back to the same square, by its id.
+      else if ( this.editable && this.#paint(x, y, clear) ) void this.render();
+      event.preventDefault();
+    });
+    if ( !this.editable ) return;
+    let painting = null;
     grid?.addEventListener("contextmenu", event => event.preventDefault());
     grid?.addEventListener("pointerdown", event => {
       const cell = at(event);

@@ -186,7 +186,7 @@ test("a reaction prompt says what happened above its options, after the chooser 
   assert.deepEqual(answer.value, {decision: "decline"});
   assert.equal(shown.window.title, "Reaction available");
   assert.match(shown.content, /<p>QA8 Archer's attack hit QA8 Ward\.<\/p>/u);
-  assert.deepEqual([shown.ok, ...shown.buttons].map(button => button.label), ["Arrow-Catching Shield", "No reaction"]);
+  assert.deepEqual([shown.ok, ...shown.buttons].map(button => button.label), ["No reaction", "Arrow-Catching Shield"]);
   assert.doesNotMatch(shown.content, />Choice</u);
 });
 

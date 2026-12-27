@@ -1,11 +1,12 @@
 <section class="tab builder scrollable{{#if tab.active}} active{{/if}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
   <p class="hint">{{localize "WILDPATH.RULES.Intro"}}</p>
   {{#if rulesIssues.length}}
-  <ul class="builder-issues">{{#each rulesIssues as |issue|}}<li class="error">{{issue}}</li>{{/each}}</ul>
+  <ul class="builder-issues" id="wildpath-{{document.id}}-rules-error">{{#each rulesIssues as |issue|}}<li class="error">{{issue}}</li>{{/each}}</ul>
   {{/if}}
   {{> "systems/wildpath/templates/item/rule-rows.hbs" rows=r.rows ctx=r.ctx path=""}}
   <details class="advanced">
     <summary>{{localize "WILDPATH.ITEMSHEET.Tab.advanced"}}</summary>
-    <textarea name="wildpath.ruleElementsJson" class="json-editor" rows="12" spellcheck="false">{{ruleElementsJson}}</textarea>
+    <textarea name="wildpath.ruleElementsJson" class="json-editor" rows="12" spellcheck="false" aria-label="{{localize "WILDPATH.ITEMSHEET.RuleElements"}}"
+      {{#if rulesIssues.length}}aria-invalid="true" aria-describedby="wildpath-{{document.id}}-rules-error"{{/if}}>{{ruleElementsJson}}</textarea>
   </details>
 </section>

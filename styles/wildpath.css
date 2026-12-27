@@ -702,7 +702,7 @@
 
 /* The in-play action bar (M6): above the hotbar, centred. The HUD follows Foundry's Interface Scale (--ui-scale on body), as its own does. */
 #wildpath-action-bar {
-  position: fixed; bottom: calc(96px * var(--ui-scale, 1)); left: 50%; transform: translateX(-50%) scale(var(--ui-scale, 1)); transform-origin: bottom;
+  position: fixed; bottom: calc(var(--wp-hud-bottom, 96px) * var(--ui-scale, 1)); left: 50%; transform: translateX(-50%) scale(var(--ui-scale, 1)); transform-origin: bottom;
   z-index: 70; max-width: calc(70vw / var(--ui-scale, 1));
   pointer-events: auto;
 }
@@ -720,7 +720,7 @@
   position: absolute; right: -2px; bottom: -2px; min-width: 0.9rem; padding: 0 2px; border-radius: 0.5rem;
   background: var(--wp-text); color: var(--wp-hud-text); font-size: 0.65rem; text-align: center;
 }
-#wildpath-action-bar :is(button, summary):focus-visible, #wildpath-combat-carousel button:focus-visible, #wildpath-landing button:focus-visible {
+#wildpath-action-bar :is(button, summary):is(:focus-visible, [data-keyboard-focus]), #wildpath-combat-carousel button:is(:focus-visible, [data-keyboard-focus]), #wildpath-landing button:focus-visible {
   outline: 2px solid var(--wp-hud-accent); outline-offset: 1px;
 }
 #wildpath-action-bar .bar-concentration {
@@ -862,7 +862,7 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 #wildpath-combat-carousel .carousel-next.asking { border-color: var(--wp-hud-accent); font-weight: bold; }
 
 /* The landing page: the party standing on a ledge that holds the title and the GM's links, over the Scene's own art. */
-#wildpath-landing { position: fixed; bottom: calc(96px * var(--ui-scale, 1)); left: 50%; transform: translateX(-50%) scale(var(--ui-scale, 1)); transform-origin: bottom;
+#wildpath-landing { position: fixed; bottom: calc(var(--wp-hud-bottom, 96px) * var(--ui-scale, 1)); left: 50%; transform: translateX(-50%) scale(var(--ui-scale, 1)); transform-origin: bottom;
   z-index: 70; width: min(60vw / var(--ui-scale, 1), 1100px); pointer-events: none;
   color: var(--wp-hud-text); font-size: 0.85rem; }
 /* A player's own character keeps the action bar open; here nothing acts. */
@@ -919,6 +919,9 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 /* A reaction's options, one full-width button each, a long name wrapping. */
 .wildpath.reaction-prompt .form-footer { flex-direction: column; align-items: stretch; }
 .wildpath.reaction-prompt .form-footer button { height: auto; min-height: 1.9rem; white-space: normal; }
+/* First for the keyboard, below the reactions to the eye; the GM's "give it back" stays last. */
+.wildpath.reaction-prompt .form-footer .decline { order: 1; }
+.wildpath.reaction-prompt .form-footer [data-action="passBack"] { order: 2; }
 /* The configuration dialog's live preview (what the chosen slot or option makes). */
 .wildpath-configuration-preview dl { display: grid; grid-template-columns: max-content 1fr; gap: 0 8px; margin: 6px 0 0; }
 .wildpath-configuration-preview dt { font-weight: bold; }
@@ -967,6 +970,9 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 .wildpath.bastion-map .bastion-grid { flex: 1; display: grid; aspect-ratio: 1; align-self: flex-start; max-height: 100%;
   background: var(--wp-surface); border: 1px solid var(--wp-muted); user-select: none; touch-action: none; }
 .wildpath.bastion-map .bastion-cell { border: 1px solid rgb(0 0 0 / 0.12); aspect-ratio: 1; cursor: crosshair; }
+.wildpath.bastion-map .bastion-row { display: contents; }
+/* Ink inside a light edge: one of the two stands out on any facility's colour, and no neighbour covers it. */
+.application.wildpath.bastion-map .window-content .bastion-cell:focus-visible { outline: 2px solid var(--wp-text); outline-offset: -3px; border-color: var(--wp-surface-strong); }
 /* Another member's square on a shared map: theirs to change, so hatched and not paintable here. */
 .wildpath.bastion-map .bastion-cell.readonly { background-image: repeating-linear-gradient(45deg, rgb(0 0 0 / 0.35) 0 2px, transparent 2px 6px);
   cursor: not-allowed; }

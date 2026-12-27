@@ -562,6 +562,9 @@
       }
     },
     "CAROUSEL": {
+      "Label": "Turn order",
+      "Focus": "Go to the turn order",
+      "FocusHint": "Then use Tab to move, Enter to go to a creature and Escape to leave.",
       "Round": "Round {round}",
       "EndTurn": "End Turn",
       "EndTurnAsk": "Action unspent. End turn?",
@@ -1076,6 +1079,7 @@
     },
     "ACTIONBAR": {
       "NoActions": "No actions",
+      "Label": "Action bar",
       "Focus": "Go to the action bar",
       "FocusHint": "Then use Tab to move, Enter to use an Action and Escape to leave.",
       "Unavailable": "Not available now",
@@ -1173,6 +1177,7 @@
       "DomainsPlaceholder": "domains (comma separated, e.g. resources.health.max)",
       "LabelPlaceholder": "label",
       "TypePlaceholder": "type",
+      "ValuePlaceholder": "value",
       "WeightLabel": "Weight (lb.)",
       "Slot": "Slot",
       "SlotPlaceholder": "body, hands, ring...",
@@ -2193,6 +2198,7 @@
       "SpendHitDiceHint": "Heal with Hit Dice for a Short Rest you already took, such as a Party Rest. It does not rest again.",
       "Base": "Base value",
       "Create": "Add",
+      "Name": "Name",
       "Delete": "Delete",
       "Enable": "Enable",
       "Disable": "Disable",
@@ -2652,7 +2658,8 @@
       "Defenders": "Defenders: {count} (housed: {housed})",
       "Map": "Bastion map",
       "MapTitle": "{name}'s Bastion",
-      "MapHint": "Pick a facility, then click or drag over squares ({size} by {size}, 5 feet each) to lay it out. Right-click clears a square.",
+      "MapHint": "Pick a facility, then click or drag over squares ({size} by {size}, 5 feet each) to lay it out. Right-click clears a square. From the keyboard, use the arrow keys to move over the squares, Space to add one and Delete to clear it.",
+      "MapFree": "Empty",
       "MapEmpty": "This Bastion has no facilities yet.",
       "MapClear": "Clear the picked facility",
       "MapSave": "Save the map",

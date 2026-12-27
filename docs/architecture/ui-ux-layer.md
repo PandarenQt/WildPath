@@ -221,6 +221,8 @@ the shared view model through `combatCarouselContext` (`helpers/combat-carousel-
   - A portrait pans to its Token, if the user can see it, and selects it for an owner.
   - **End Turn** shows to the GM and to the owner of the creature whose turn it is. It calls Foundry's
     `Combat#nextTurn`, so turn order and WildPath's turn automation stay Foundry's.
+- **From the keyboard** (`applications/hud-focus.mts`): Shift+B goes to the action bar, Shift+O to the turn order's current
+  creature, Shift+N presses End Turn; each can be changed in Configure Controls. Tab, Enter and Escape work from there.
 
 Live (two browsers, 14.369):
 - The GM saw all three combatants, including a hidden ambusher.
