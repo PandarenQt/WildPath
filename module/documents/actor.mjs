@@ -17,7 +17,7 @@ import {carriesSuppress, conditionsFrom, effectAddedDice, effectGiverActor, effe
 import {
   damageProfileFromRuleElements, dieMinimumsFromRuleElements, proficienciesFromRuleElements, grantedMovementFromRuleElements, grantedResourcesFromRuleElements, grantedSensesFromRuleElements, grantedLightsFromRuleElements, grantedLanguagesFromRuleElements,
   modifiersFromRuleElements,
-  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, unaffectingRule,
+  resourceCapsFromRuleElements, abilityScoreChangesFromRuleElements, rollModesFromRuleElements, rollOutcomesFromRuleElements, extraDamageFromRuleElements, aurasFromRuleElements, summonRulesFromRuleElements, forbiddingRule, ownerContributions, unaffectingRule,
   conditionImmunitiesFromRuleElements, opportunityAttackAvoidanceFromRuleElements, extraAttacksFromRuleElements, normalizeRuleElementType,
   armorClassesFromRuleElements, knownDetailsFromRuleElements, suppressionsFromRuleElements, testOffersFromRuleElements,
   situationsFromRuleElements
@@ -430,8 +430,11 @@ export default class WildPathActor extends Actor {
    * effects' (Spell Taxed, Silenced), and its state's (armor it isn't trained with, Gaseous Form, a transformation).
    */
   forbiddingRule(definition) {
-    return forbiddingRule(grantOwners(this), definition, {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])],
-      magicActionThisTurn: requiresContext(this).magicActionThisTurn});
+    const compute = () => ownerContributions(grantOwners(this), {actor: this, actorSystem: this.system,
+      conditions: [...(this.statuses ?? [])], magicActionThisTurn: requiresContext(this).magicActionThisTurn});
+    // Kept like the immunities: the action bar asks for every Action on each draw.
+    const collected = (READING_IMMUNITIES.has(this) || PREPARING.has(this)) ? compute() : cachedRules(this, "actionRules", compute);
+    return forbiddingRule([], definition, {actor: this}, collected);
   }
 
   /**

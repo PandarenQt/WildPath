@@ -15,10 +15,13 @@ export {effectGiverActor, sourceRefDocument};
  * `originRef` or `origin`). Grappled and Charmed depend on it, and so does a `Reveal` effect.
  */
 
-/** Every ref a creature's effects may name it by: its Actor and each of its Tokens on any Scene. */
+/**
+ * Every ref a creature's effects may name it by: its Actor and each of its Tokens on any Scene (an unlinked Token's
+ * creature has that one). No Token is asked for its `actor`, which would build an unlinked one's.
+ */
 export function creatureRefs(actor, game=globalThis.game) {
-  const tokens = collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens))
-    .filter(token => (token.actor?.uuid === actor.uuid) || (token.actorLink && (token.actorId === actor.id)));
+  const tokens = actor.token ? [actor.token] : collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens))
+    .filter(token => token.actorLink && (token.actorId === actor.id));
   return new Set([actor.uuid, `actor:${actor.id}`, ...tokens.flatMap(token => [token.uuid, `token:${token.id}`,
     `token:${token.parent?.id}.${token.id}`])]);
 }

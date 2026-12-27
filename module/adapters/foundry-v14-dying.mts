@@ -1,6 +1,6 @@
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
-import {runAuthorityAction, worldCreatures} from "./foundry-v14-automation-dispatcher.mjs";
+import {creaturesWithEffects, runAuthorityAction, worldCreatures} from "./foundry-v14-automation-dispatcher.mjs";
 import {zeroHpFor, beginPhase, killsAtZeroFor} from "./foundry-v14-zero-hp.mjs";
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
 import {commitActorResourceMutationPlan} from "../resolvers/resource-resolver.mjs";
@@ -268,7 +268,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       // Before its Tokens go, as effectsFrom knows the giver by them.
       // shortcut: effectsFrom skips disabled effects, so one suppressed as its giver dies stays; include them if a
       // suppressed sourceDies effect turns up.
-      for ( const holder of worldCreatures(game) ) {
+      for ( const holder of creaturesWithEffects(game) ) {
         if ( ![...holder.effects].some(effect => endsWithSource(effect as SourceEffect)) ) continue;
         const ended = ofDeadSource(holder, actor, game).filter(endsWithSource).map(effect => effect.id);
         if ( ended.length ) await holder.deleteEmbeddedDocuments?.("ActiveEffect", ended, {wildpath: {endedBy: "sourceDies"}});

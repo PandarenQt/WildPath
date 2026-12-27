@@ -1216,15 +1216,19 @@ export function actionFacts(definition, castLevel=null, pools=[]) {
       ?? finiteNumber(definition.metadata?.spellLevel)) : null};
 }
 
+/** What each of a creature's owners contributes (`{source, contributions}`), whichever Action is asked about. */
+export function ownerContributions(owners=[], context={}) {
+  return owners.map(({ruleElements=[], source=null}) =>
+    ({source, contributions: collectRuleElementContributions({ruleElements, context, source}).contributions}));
+}
+
 /**
- * The first of a creature's owners' rules in `key` whose actions match `definition` (actionFacts, at `castLevel`), named
- * after its owner, but for one whose id a matching rule in `liftedBy` of any of its owners lifts.
+ * The first of the `collected` rules (ownerContributions) in `key` whose actions match `definition` (actionFacts, at
+ * `castLevel`), named after its owner, but for one whose id a matching rule in `liftedBy` of any of its owners lifts.
  */
-function actionsRule(key, owners, definition, context, liftedBy=null, castLevel=null, pools=[]) {
+function actionsRule(key, collected, definition, liftedBy=null, castLevel=null, pools=[]) {
   const facts = actionFacts(definition, castLevel, pools);
   const matches = entry => evaluatePredicate(entry.actions, facts).ok;
-  const collected = owners.map(({ruleElements=[], source=null}) =>
-    ({source, contributions: collectRuleElementContributions({ruleElements, context, source}).contributions}));
   const lifted = new Set(liftedBy ? collected.flatMap(({contributions}) => contributions[liftedBy].filter(matches).map(entry => entry.lifts)) : []);
   for ( const {source, contributions} of collected ) {
     const rule = contributions[key].find(entry => matches(entry) && !lifted.has(entry.id));
@@ -1236,12 +1240,12 @@ function actionsRule(key, owners, definition, context, liftedBy=null, castLevel=
 /**
  * The first rule (`Forbid`) of a creature's owners that bars an Action with `definition`, or null: not one an `Allow`
  * of its owners lifts for that Action. It is named after its owner (the "Silenced" effect, the armor): a condition's
- * rules carry ids as labels.
+ * rules carry ids as labels. `collected`: its owners' contributions, where a caller asking about many Actions kept them.
  */
-export function forbiddingRule(owners=[], definition=null, context={}) {
+export function forbiddingRule(owners=[], definition=null, context={}, collected=ownerContributions(owners, context)) {
   const pools = definition?.costs?.anyOf ? [...(context.actor?.items ?? [])].flatMap(item => item?.system?.definition?.restores ?? [])
     .map(restore => restore?.resourceId) : [];
-  return actionsRule("forbids", owners, definition, context, "allows", null, pools);
+  return actionsRule("forbids", collected, definition, "allows", null, pools);
 }
 
 /**
@@ -1249,7 +1253,7 @@ export function forbiddingRule(owners=[], definition=null, context={}) {
  * `castLevel`: the level that spell is cast at, where known (else its own).
  */
 export function unaffectingRule(owners=[], definition=null, context={}, {castLevel=null}={}) {
-  return actionsRule("unaffected", owners, definition, context, null, castLevel);
+  return actionsRule("unaffected", ownerContributions(owners, context), definition, null, castLevel);
 }
 
 /**

@@ -178,6 +178,17 @@ export function worldCreatures<A extends object>(game: {actors?: Iterable<A>;
 }
 
 /**
+ * The creatures a scan for effects asks (worldCreatures), less those V14 has not built yet (`isLazyDelta`) that can carry
+ * none: no effect stored on the Token, none on the Actor it is made from. Building every unlinked creature of every Scene
+ * for such a scan froze big worlds.
+ */
+export function creaturesWithEffects<A extends object>(game: {actors?: Iterable<A>; scenes?: Iterable<{tokens?: Iterable<{actor?: A | null;
+  isLazyDelta?: boolean; baseActor?: {effects?: {size?: number}} | null; _source?: {delta?: {effects?: unknown[]} | null}}>}>}): A[] {
+  return worldCreatures<A>({actors: game.actors ?? [], scenes: [...(game.scenes ?? [])].map(scene => ({tokens: [...(scene.tokens ?? [])]
+    .filter(token => !token.isLazyDelta || token._source?.delta?.effects?.length || token.baseActor?.effects?.size)}))});
+}
+
+/**
  * Its creature's first active non-GM owner, else null: who answers the choices of an Action the authority raises for it
  * (a turn, an initiative, a lasting area's trigger). With none given, the chooser (SOURCE_CONTROLLER) would take the first
  * active user it may ask, a GM listed first among them, and an Action with no initiator counts the authority as one.

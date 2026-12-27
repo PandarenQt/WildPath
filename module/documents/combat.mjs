@@ -4,6 +4,7 @@ import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {getCombatTurnStartLifecycleEvents} from "../helpers/combat.mjs";
+import {controllersOfToken} from "../helpers/related-creatures.mjs";
 import {executeEffectLifecycleCommit} from "../resolvers/effect-lifecycle-commit-resolver.mjs";
 
 const FoundryCombatDocument = globalThis.foundry?.documents?.Combat ?? globalThis.Combat;
@@ -313,9 +314,9 @@ export default class WildPathCombat extends FoundryCombatDocument {
   async #refillControlled(controller) {
     const listed = new Set([...(this.combatants ?? [])].map(entry => entry.tokenId));
     for ( const scene of globalThis.game?.scenes ?? [] ) for ( const token of scene.tokens ?? [] ) {
+      if ( listed.has(token.id) || !controllersOfToken(token).includes(controller.uuid) ) continue;
       const actor = token.actor;
-      if ( !actor || listed.has(token.id) || !(actor.system?.companion?.controllers ?? []).includes(controller.uuid) ) continue;
-      if ( Number(actor.system?.resources?.movement?.spent) > 0 ) await actor.update({"system.resources.movement.spent": 0});
+      if ( Number(actor?.system?.resources?.movement?.spent) > 0 ) await actor.update({"system.resources.movement.spent": 0});
     }
   }
 

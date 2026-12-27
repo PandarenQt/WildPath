@@ -62,6 +62,15 @@ export function summonTokenOf(actor, game=globalThis.game) {
   return tokens.find(summonerUuid) ?? null;
 }
 
+/**
+ * The uuids of the creatures that control `token`'s (`system.companion.controllers`). One V14 has not built yet
+ * (`isLazyDelta`) is read from its stored data: asking every Token of the world for its Actor builds them all at once.
+ */
+export function controllersOfToken(token) {
+  if ( !token?.isLazyDelta ) return token?.actor?.system?.companion?.controllers ?? [];
+  return token._source?.delta?.system?.companion?.controllers ?? token.baseActor?.system?.companion?.controllers ?? [];
+}
+
 /** The Actor a Token's summon link names (summonerUuid: an Actor, or a Token standing for one), or null. */
 export function summonerFromToken(token, fromUuidSync=globalThis.fromUuidSync) {
   const uuid = summonerUuid(token);

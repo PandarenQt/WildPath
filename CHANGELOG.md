@@ -11,6 +11,8 @@
 - A player who changed something on an unidentified item's sheet, such as its quantity, no longer overwrites its real name and description. An item this happened to needs its name and description written again.
 - The guide's steps for your own books can be followed from start to finish: what to download and install, how to unpack the dnd5e compendiums, and where the files of a paper book go. A creature made in Foundry and exported can now be part of a paper book; before, building the book failed.
 - The guide has more on Legendary Actions and Legendary Resistance, Rituals without a spell slot, what Hide needs and what ends it, moving through other creatures' spaces, fuel for lamps and torches, and two settings it left out.
+- Big worlds no longer freeze for seconds when the action bar is first drawn or the first turn starts: only creatures that can matter are read, not every monster on every Scene.
+- The action bar takes less work to draw, so the map stutters less while Tokens move, most of all for characters with many Actions.
 - When the GM's page reloads while an Action waits on someone, the players are told: open prompts for it close, and a message says the Action is gone and must be used again. Before, nobody was told.
 - When another GM logs in and takes over, an Action that waits on someone is cancelled with a message that says so, and nothing is spent. Before, it failed with an error once the player answered.
 - With no GM connected, a player's Action that waits on a player who leaves no longer waits forever.

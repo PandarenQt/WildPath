@@ -66,7 +66,7 @@ import {
 
 // The real Actor class, for what the authority asks of its Actor (its rules' Forbids). Only the globals importing it
 // needs, restored once it is loaded so the rest of this file runs without them.
-const {default: WildPathActor, CLOSE_COMBAT, LONG_RANGE, UNDERWATER} = await (async () => {
+const {default: WildPathActor, invalidateRules, CLOSE_COMBAT, LONG_RANGE, UNDERWATER} = await (async () => {
   const saved = {Actor: globalThis.Actor, foundry: globalThis.foundry};
   globalThis.Actor = class {};
   globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => !Object.keys(value).length}};
@@ -7537,6 +7537,7 @@ test("a transformed creature can't cast spells, but its other Actions still reso
   assert.equal(refused.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED);
   assert.match(refused.reason, /REFUSAL.Transformed|can.t cast spells/);
   spell.sourceActor.transformation = null;
+  invalidateRules();
   const caster = await foundryActionIntentToStagedOptions({intent: spell.intent, senderUserId: "player-a", game: spell.game});
   assert.equal(caster.ok, true, JSON.stringify(caster.reason));
 

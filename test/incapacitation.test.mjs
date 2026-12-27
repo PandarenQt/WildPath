@@ -7,6 +7,8 @@ import {startsConcentration, validateActionDefinition} from "../module/helpers/a
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-effect-commit-resolver.mjs";
 import {readFileSync} from "node:fs";
+import {creatureRefs} from "../module/helpers/effect-sources.mjs";
+import {controllersOfToken} from "../module/helpers/related-creatures.mjs";
 import {endBrokenConcentration, endConcentrationOnIncapacitation, endEarlierConcentration, endEffectsWhenSaved, endLostConcentration, endReplacedEffects, markCasterConcentration,
   sustainedEffects}
   from "../module/resolvers/foundry-multiplayer-runtime.mjs";
@@ -186,6 +188,40 @@ test("a new concentration ends the caster's earlier one, as it stood when declar
     {fromUuid: async uuid => documents[uuid] ?? null});
   assert.deepEqual(ended.sort(), ["Effect.bane", "Effect.moonbeam-marker"], "what it sustained, not what this Action made");
   assert.deepEqual(deleted.sort(), ["Effect.bane", "Effect.moonbeam-marker"]);
+});
+
+test("looking for what a creature sustains leaves the unlinked creatures V14 has not built, but finds an effect stored on one", async () => {
+  const built = [];
+  // A Token as V14 loads it: its Actor is made the first time it is asked for.
+  const lazy = (id, {own=[], base=[]}={}) => {
+    const token = {id, uuid: `Scene.s.Token.${id}`, actorLink: false, actorId: "goblin", isLazyDelta: true,
+      _source: {delta: own.length ? {effects: own} : null}, baseActor: {effects: {size: base.length}}};
+    Object.defineProperty(token, "actor", {get() {
+      built.push(id);
+      return {id: "goblin", uuid: `${token.uuid}.Actor.goblin`, token, effects: [...own, ...base]};
+    }});
+    return token;
+  };
+  const caster = holder("caster", []);
+  const bane = sustained("bane", "token:hero");
+  const tokens = [{id: "hero", uuid: "Scene.s.Token.hero", actorLink: true, actorId: "caster", actor: caster},
+    lazy("plain"), lazy("cursed", {own: [bane]}), lazy("born", {base: [sustained("curse", "uuid:Actor.caster.Item.curse")]})];
+  const game = {actors: [caster], scenes: [{id: "s", tokens}]};
+  assert.deepEqual(sustainedEffects(caster, game).map(({effect}) => effect.uuid).sort(), ["Effect.bane", "Effect.curse"]);
+  assert.deepEqual([...new Set(built)].sort(), ["born", "cursed"], "the plain one is still not built");
+
+  // An unlinked creature is known by its own Token.
+  const own = tokens[2].actor;
+  built.length = 0;
+  assert.deepEqual([...creatureRefs(own, game)], [own.uuid, "actor:goblin", "Scene.s.Token.cursed", "token:cursed", "token:undefined.cursed"]);
+  assert.deepEqual(built, []);
+});
+
+test("a creature's controllers are read from what an unbuilt Token stores, without building it", () => {
+  const lazy = (own, base) => ({isLazyDelta: true, _source: {delta: own && {system: {companion: {controllers: own}}}},
+    baseActor: {system: {companion: {controllers: base}}}, get actor() { throw new Error("built"); }});
+  assert.deepEqual([lazy(["Actor.a"], []), lazy(null, ["Actor.b"]), {actor: {system: {companion: {controllers: ["Actor.c"]}}}}, {actor: null}]
+    .map(controllersOfToken), [["Actor.a"], ["Actor.b"], ["Actor.c"], []]);
 });
 
 test("a concentration spell recast on the creature holding its effect keeps what it refreshed; an old target's effect still ends", async () => {

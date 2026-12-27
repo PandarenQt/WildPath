@@ -8,7 +8,7 @@ globalThis.foundry = {
   utils: {isEmpty: value => Object.keys(value).length === 0}
 };
 Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
-const {default: WildPathActor, restTags} = await import("../module/documents/actor.mjs");
+const {default: WildPathActor, invalidateRules, restTags} = await import("../module/documents/actor.mjs");
 const {evaluateRuleElement, actionFacts, actionTags} = await import("../module/helpers/rule-elements.mjs");
 const {WILDPATH} = await import("../module/config.mjs");
 
@@ -42,6 +42,22 @@ test("a Forbid needs a valid actions predicate, and an Action's tags include att
   assert.deepEqual(costs([[pay("extra-attack"), pay("charge")], [pay("action"), pay("charge")]], [{resourceId: "extra-attack", amount: 1}]),
     ["cost:action", "cost:charge"]);
   assert.deepEqual(costs([[pay("action")], [pay("bonus-action")]]), [], "a way of its own: neither is always paid");
+});
+
+test("a creature's rules are read once for all its Actions, and a new Forbid effect bars one at once", () => {
+  let read = 0;
+  const effects = [];
+  const actor = creature({effects, items: [{type: "feature", get system() { read += 1; return {ruleElements: []}; }}]});
+  // What V14's own preparation leaves out here: WildPathActor#prepareData does this after each one.
+  invalidateRules();
+  assert.equal(actor.forbiddingRule(spell("verbal")), null);
+  const once = read;
+  for ( const action of [strike, dash, spell("somatic")] ) assert.equal(actor.forbiddingRule(action), null);
+  assert.equal(read, once, "its Items are not read again for each Action");
+  effects.push(effect("Spell Taxed", [forbid({tagsAny: ["spell"]})]));
+  invalidateRules();
+  assert.equal(actor.forbiddingRule(spell("verbal"))?.name, "Spell Taxed");
+  assert.equal(actor.forbiddingRule(strike), null);
 });
 
 test("Spell Taxed: an effect's Forbid bars its creature's spells, named after the effect; its other Actions go on", () => {
@@ -144,6 +160,7 @@ test("Shapechange: a form that keeps spellcasting forbids no spell, and its crea
     assert.equal(druid.system.resources.health.temp, 34);
     assert.equal(druid.forbiddingRule(spell("verbal")), null, "it keeps its spellcasting");
     form.flags.wildpath.transformation.keepsSpellcasting = false;
+    invalidateRules();
     assert.equal(druid.forbiddingRule(spell("verbal"))?.reason, "WILDPATH.REFUSAL.Transformed", "a form without it can't cast");
 
     const scene = {id: "scene-a", tokens: [{id: "caster-token", uuid: "Scene.scene-a.Token.caster-token", actorLink: true,

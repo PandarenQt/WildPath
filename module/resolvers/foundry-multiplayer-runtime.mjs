@@ -31,7 +31,7 @@ import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} f
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
 import {environmentContext} from "../adapters/foundry-v14-environment.mjs";
-import {AUTOMATION_QUERY, RELEASE_QUERY, breatheAgain, createFoundryAutomationDispatcher, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
+import {AUTOMATION_QUERY, RELEASE_QUERY, breatheAgain, createFoundryAutomationDispatcher, creaturesWithEffects, worldCreatures} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {COMPANION_QUERY, createFoundryCompanions} from "../adapters/foundry-v14-companions.mjs";
 import {createFoundryDying} from "../adapters/foundry-v14-dying.mjs";
 import {createFoundrySummons} from "../adapters/foundry-v14-summons.mjs";
@@ -111,7 +111,7 @@ import {contributionName, contributionSource} from "../helpers/contribution-name
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, itemEndings, revealedTo, sourceSuppressed, summonedOwners, unidentifiedName} from "../helpers/effect-sources.mjs";
-import {summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
+import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
 
@@ -2064,7 +2064,7 @@ export async function refillAfterEncounter(combatants, {game=globalThis.game}={}
   const actors = new Set(combatants.map(combatant => combatant.actor).filter(Boolean));
   const left = new Set([...actors].map(actor => actor.uuid));
   for ( const scene of game.scenes ?? [] ) for ( const token of scene.tokens ?? [] ) {
-    if ( token.actor?.system?.companion?.controllers?.some(uuid => left.has(uuid)) ) actors.add(token.actor);
+    if ( controllersOfToken(token).some(uuid => left.has(uuid)) && token.actor ) actors.add(token.actor);
   }
   await Promise.all([...actors].filter(actor => !movementTracked(actor, {game})).map(actor => actor.refillTurn()));
 }
@@ -2849,7 +2849,7 @@ export async function endConcentrationOnIncapacitation(effect, game=globalThis.g
   }
   const ended = await endSustained(actor, game);
   const endsWith = (entry, of) => effectEndings(entry).some(ending => (ending.when === "incapacitated") && ((ending.of ?? "self") === of));
-  for ( const holder of new Set([actor, ...worldCreatures(game)]) ) {
+  for ( const holder of new Set([actor, ...creaturesWithEffects(game)]) ) {
     const given = new Set(collectionContents(holder.effects).some(entry => endsWith(entry, "source"))
       ? effectsFrom(holder, actor, game, {disabled: true}).map(entry => entry.id) : []);
     // One blow brings several such conditions, each with its own hook (Unconscious, then Dead).
@@ -2920,7 +2920,7 @@ export function sustainedEffects(actor, game=globalThis.game) {
     const ref = String(effect?.flags?.wildpath?.conditionEffect?.concentration?.sourceRef ?? "").replace(/^uuid:/, "");
     return Boolean(ref) && (refs.has(ref) || [...refs].some(owner => ref.startsWith(`${owner}.`)));
   };
-  return worldCreatures(game).flatMap(holder => collectionContents(holder.effects).filter(sustains).map(effect => ({holder, effect})));
+  return creaturesWithEffects(game).flatMap(holder => collectionContents(holder.effects).filter(sustains).map(effect => ({holder, effect})));
 }
 
 /**
@@ -2929,7 +2929,7 @@ export function sustainedEffects(actor, game=globalThis.game) {
  */
 export function givenEffects(giver, statuses, game=globalThis.game) {
   if ( !giver?.uuid ) return [];
-  return worldCreatures(game).flatMap(holder => collectionContents(holder.effects)
+  return creaturesWithEffects(game).flatMap(holder => collectionContents(holder.effects)
     .filter(effect => !effect?.disabled && [...(effect.statuses ?? [])].some(status => statuses.has(status))
       && (effectGiverActor(effect, globalThis.fromUuidSync, game)?.uuid === giver.uuid))
     .map(effect => ({holder, effect})));
@@ -4197,7 +4197,7 @@ export async function endEffectsOnStatusChange(effect, options={}, {created=fals
     return Boolean(giver) && (planeOf(giver) !== plane);
   };
   const ended = [];
-  for ( const holder of new Set([actor, ...worldCreatures(game)]) ) {
+  for ( const holder of new Set([actor, ...creaturesWithEffects(game)]) ) {
     const watching = [...(holder.effects ?? [])].filter(entry => endsOn(entry, "statusEnds") || endsOn(entry, "sourceAway"));
     if ( !watching.length ) continue;
     const given = new Set(effectsFrom(holder, actor, game).map(entry => entry.id));
@@ -4229,7 +4229,7 @@ export async function endEffectsWithItem(item, {gone=false, game=globalThis.game
   const endings = itemEndings(item, gone);
   const endingOf = effect => endings.find(when => endsOn(effect, when)) ?? null;
   const ended = [];
-  for ( const holder of new Set([item.actor, ...worldCreatures(game)]) ) {
+  for ( const holder of new Set([item.actor, ...creaturesWithEffects(game)]) ) {
     const key = effect => `${holder.uuid}.${effect.id}`;
     const ending = [...(holder.effects ?? [])].filter(effect => endingOf(effect) && !statusEndingsPending.has(key(effect))
       && (effect.flags?.wildpath?.conditionEffect?.metadata?.fromItem === item.uuid));
@@ -4411,7 +4411,8 @@ function prepareAgain(changed, game) {
   // Foundry tells a Token of its Actor's updates, not of a preparation alone (GrantSense and GrantLight: documents/token.mjs).
   const uuids = new Set(changed.map(actor => actor.uuid));
   for ( const scene of game.scenes ?? [] ) for ( const token of scene.tokens ?? [] ) {
-    if ( uuids.has(token.actor?.uuid) ) token._onRelatedUpdate?.();
+    // One not built yet (`isLazyDelta`) is none of those prepared.
+    if ( !token.isLazyDelta && uuids.has(token.actor?.uuid) ) token._onRelatedUpdate?.();
   }
   return changed;
 }
