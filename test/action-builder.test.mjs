@@ -635,6 +635,14 @@ test("when it can be used: a condition, a later turn, its user's turn, a place t
   assert.deepEqual(submit(odd, {requires: {ownTurn: true}}).definition.requires, odd.requires, "kept");
 });
 
+test("a changed requirement drops the old one's reason, and nothing else of the metadata", () => {
+  const hide = built(invented({metadata: {requiresReason: "WILDPATH.ACTIONBAR.Reason.HidingPlace"}}), {basics: {label: "Vanish"}});
+  assert.equal(hide.metadata.requiresReason, "WILDPATH.ACTIONBAR.Reason.HidingPlace", "another section keeps it");
+  const changed = built({...hide, requires: built(invented(), {requires: {hidden: true}}).requires}, {requires: {hidden: false, ownTurn: true}});
+  assert.deepEqual([changed.requires, changed.metadata], [{equals: {path: "ownTurn", value: true}}, undefined]);
+  assert.deepEqual(built({...hide, metadata: {...hide.metadata, note: "x"}}, {requires: {ownTurn: true}}).metadata, {note: "x"});
+});
+
 test("a refill's amount is a number or a formula, and it can refuse a full pool", () => {
   const refill = invented({restores: [{resourceId: "embers", amount: 1}]});
   const half = built(refill, {restores: {0: {amount: "floor(level / 2)", refuseWhenFull: true}}});

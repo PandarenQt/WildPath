@@ -4511,7 +4511,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     && carriedSentence(document, entry)) ?? null : null;
   // A capturing object's uses only tallied its prisoners (captureRole), whom their Trapped effects count now.
   const capturing = activities.some(entry => captureRole(document, entry) === "trap");
-  const pool = ((carriedBy && madeArea.budget) || capturing || LIGHT_SOURCES[knownIdentifier(document)]?.refilled) ? null
+  const refueled = LIGHT_SOURCES[knownIdentifier(document)]?.refilled || (burnsOil(plainText(document)) && !system.uses?.recovery?.length);
+  const pool = ((carriedBy && madeArea.budget) || capturing || refueled) ? null
     : (usesPool({document, scales}) ?? spentPool(activities, names));
   const energy = storedEnergy(document, pool);
   const description = houseText(document, describe(document, {names, creature}));
@@ -6877,6 +6878,9 @@ const LIGHT_SOURCES = Object.freeze({
   "lantern-hooded": {bright: 30, dim: 60, hours: 6, refilled: true},
   "lantern-bullseye": {bright: 60, dim: 120, angle: 60, hours: 6, refilled: true}
 });
+
+/** A light that "burns for 6 hours on 1 pint of oil" (a Lantern of Revealing) is lit again, as `refilled` is; else null. */
+export const burnsOil = text => (/\bburns for \d+ hours? on 1 pint of oil\b/iu.test(text) ? true : null);
 
 /** A light source's lighting activity: its "Light", or (2014 data) its one unnamed utility. */
 const lightActivity = activity => (activity.name === "Light") || ((activity.type === "utility") && !activity.name);

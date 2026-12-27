@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readdirSync, readFileSync} from "node:fs";
-import {barredComponentsOf, censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf, ignoredResistanceOf, alliesWithin, maximizesAgainstObjects, SILENT_NOTE, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {barredComponentsOf, burnsOil, censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf, ignoredResistanceOf, alliesWithin, maximizesAgainstObjects, SILENT_NOTE, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {conditionImmunitiesFromRuleElements, forbiddingRule} from "../module/helpers/rule-elements.mjs";
@@ -917,9 +917,14 @@ test("a use that sheds Bright and Dim Light is that light on its user: a spell's
   valid(evoke);
   const lantern = convertItem(doc("equipment", "Lantern of Revealing", "lantern-of-revealing", {description: {value: "<p>While lit, this hooded lantern "
     + "burns for 6 hours on 1 pint of oil, shedding Bright Light in a 30-foot radius and Dim Light for an additional 30 feet. Invisible creatures "
-    + "and objects are visible as long as they are in the lantern's Bright Light.</p>"}, activities: {a: activity("utility", {name: "Consume Oil"})}}));
+    + "and objects are visible as long as they are in the lantern's Bright Light.</p>"}, uses: {max: "1", spent: 0, recovery: []},
+    activities: {a: activity("utility", {name: "Consume Oil", consumption: {targets: [{type: "itemUses", value: "1", target: "", scaling: {}}]}})}}));
+  const [{system}] = actions(lantern);
+  assert.deepEqual([system.definition.costs, system.ruleElements], [{allOf: [{capability: "action", amount: 1}]}, []], "it burns Oil, so it is lit again");
   const lit = actions(lantern)[0].system.definition.effects[0];
   assert.deepEqual([lit.duration, lit.ruleElements[1].data], [{value: 6, units: "hours"}, {sense: "seeInvisibility", range: 30}]);
+  assertReads(burnsOil, {reads: [{text: "While lit, this hooded lantern burns for 6 hours on 1 pint of oil, shedding light.", expected: true}],
+    misses: [{text: "Once lit, the candle burns for 4 hours and is then used up."}, {text: "The oil burns for 2 rounds."}]});
   const bow = convertItem(doc("weapon", "Test Bow", "test-bow", {description: {value: "<p>The arrow emits Bright Light in a 20-foot radius and Dim Light "
     + "for an additional 20 feet.</p>"}, activities: {a: activity("utility", {name: "Arrow"})}}));
   assert.equal(actions(bow)[0].system.definition.effects, undefined);

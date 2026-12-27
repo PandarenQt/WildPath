@@ -1796,8 +1796,8 @@ content including what i have in paper".
 
 - **Lamps and Lanterns are lit again (2026-12-27).** A `LIGHT_SOURCES` entry marked `refilled` (Lamp, Hooded and Bullseye
   Lantern) drops dnd5e's one use with no recovery: its lighting costs its action only. The Oil it burns is by hand until
-  Q151 (c). Torch, Candle, Oil and the Lantern of Revealing are unchanged. SRD reconverted: the four Lamps and two
-  Lanterns, nothing else. A creature that already carries one needs Refresh items.
+  Q151 (c). An item whose text says it "burns for N hours on 1 pint of oil" (`burnsOil`, the Lantern of Revealing) does
+  the same. Torch, Candle and Oil are unchanged. SRD reconverted: the four Lamps and three Lanterns, nothing else. A creature that already carries one needs Refresh items.
 - **Why Hide and Steady Aim are refused (2026-12-27).** Their Actions carry `metadata.requiresReason` (action-definitions.md
   "Requires"): Cunning Action's Hide, eight monsters' and Steady Aim, nothing else.
 - **Ritual Adept (2026-12-27).** `unpreparedRituals` reads "cast any spell as a Ritual if that spell has the Ritual tag and

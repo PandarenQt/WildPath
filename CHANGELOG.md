@@ -19,7 +19,8 @@
 - Ritual Adept works: outside combat, a Wizard can cast a Ritual spell that isn't prepared, without a slot. Those spells are on the action bar then, with only the Ritual button, and gone from it in combat. Use Refresh items on Wizards you already have.
 - The action bar names a Ritual: outside combat, the button that casts a Ritual spell without a slot says Ritual instead of a second "1", and so does the choice in the dialog.
 - A greyed-out Hide says why: it needs a Heavily Obscured place, or Three-Quarters or Total Cover from every foe. Ready, Stand Up and Steady Aim say why too. Use Refresh items on characters with Cunning Action or Steady Aim, and import monsters that Hide again.
-- Lamps, Hooded Lanterns and Bullseye Lanterns can be lit again and again. Before, each could be lit only once, ever. Cross off the Oil by hand. Use Refresh items on characters that already carry one.
+- Action Builder: changing when an Action can be used drops the old explanation. Before, a copied Hide with a new requirement still said it needs a hiding place when greyed out.
+- Lamps, Hooded Lanterns, Bullseye Lanterns and the Lantern of Revealing can be lit again and again. Before, each could be lit only once, ever. Cross off the Oil by hand. Use Refresh items on characters that already carry one.
 - With no GM connected, an Action that needs one is refused before anything is spent, with a message saying so: teleports, summons, pushes, lasting areas and enchanted Items. Before, Misty Step or Find Familiar took the slot and did nothing.
 - A player who is still loading the page no longer cancels an Action that waits on them. It used to fail for everyone after 15 seconds. Now their save or choice reaches them once they are in, everyone else's prompts open at once, and the GM can still answer for them.
 - A vehicle's sheet shows the names of its numbers in full, and a class sheet says which box is the spellcasting ability.

@@ -611,6 +611,12 @@ const WRITERS = {
         const condition = String(value("condition") ?? "").trim();
         next.requires = allOf([...(condition ? [{ hasCondition: condition }, ...(value("laterTurn") ? [notJustStarted(condition)] : [])] : []),
             ...(value("ownTurn") ? [clone(OWN_TURN)] : []), ...(value("hidden") ? [clone(HIDDEN_PLACE)] : [])]);
+        // The stored reason explains the old requirement.
+        if (next.metadata?.requiresReason === undefined)
+            return;
+        delete next.metadata.requiresReason;
+        if (!Object.keys(next.metadata).length)
+            delete next.metadata;
     },
     ends({ next, submitted, model }) {
         const { value, changed } = fields(submitted, model);
