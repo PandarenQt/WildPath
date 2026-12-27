@@ -11,6 +11,7 @@ import {restTags} from "../documents/actor.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {isObject, otherForms} from "../helpers/crafting.mjs";
 import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unattunedOnArrival, unmetAttunement} from "../helpers/effect-sources.mjs";
+import {ownPools} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {LANGUAGES} from "../helpers/level-up.mjs";
@@ -50,6 +51,20 @@ function keepingFull(actor) {
       await actor.update({"system.resources.health.value": max}, {wildpath: {notHealing: true}});
     }
   };
+}
+
+/**
+ * The stored pools of `items` (a wand's charges, a drunk potion's use), to go with them to another creature. Not one named
+ * by a brought Action's own id, as that Action is made anew there; nor what was added to a maximum by hand, which would
+ * keep the pool after its Item has gone (stalePoolIds).
+ */
+function carriedPools(items) {
+  const actor = items[0]?.parent;
+  const ids = new Set(items.flatMap(ownPools));
+  if ( !ids.size ) return [];
+  const brought = [...actor.items].filter(other => items.some(item => other.flags?.wildpath?.grantedBy === item.id)).map(other => other.id);
+  return actor.toObject(true).system.pools.filter(pool => ids.has(pool.id) && !brought.some(id => pool.id.includes(id)))
+    .map(pool => ({...pool, base: 0, bonus: 0}));
 }
 
 /** What the sheet's training fields list (comma-separated names). */
@@ -424,7 +439,11 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     // A background raises the scores, so untouched ones are generated before it comes; closed, they can still be typed.
     if ( asks && (item.type === "background") && this.isEditable && scoresPending(this.actor)
       && Object.values(this.actor.system.abilities).every(ability => (ability.base ?? ability.value) === 10) ) await chooseAbilityScores(this.actor);
+    // Stored before the Items come, so none of their pools starts full or is rolled again.
+    const pools = (given && this.actor.isOwner) ? carriedPools([item, ...forms]) : [];
+    if ( pools.length ) await this.actor.addPools(() => pools);
     const created = await receive(item);
+    if ( !created && pools.length ) await this.actor.syncItemRecords({prune: true});
     if ( created ) for ( const form of forms ) await receive(form);
     if ( !created || !asks ) return created;
     const answered = await levelUp(this.actor, created, LEVELLED.has(created.type)

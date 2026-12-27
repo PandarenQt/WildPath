@@ -99,6 +99,7 @@
 - A spell you picked at level-up that your class or subclass gives you later is no longer added twice. The one you have becomes the given one, and stops counting as prepared.
 - An Opportunity Attack or another reaction ends what an attack or damage should end: a turned or charmed creature it hurts is free, an Invisible attacker shows itself, and a Mirror Image duplicate it hits is gone.
 - Making a character works in any order. Closing the choices of a class, species, background or feat you dropped takes it off the sheet again, so you can drop it later. A background dropped before the ability scores are set asks for them first. A new character starts at full Hit Points, and one at full Hit Points stays full when it levels up or its Fortitude rises. The guide has a section on making a character.
+- A wand, staff or other item with charges keeps what it has left when you hand it to another character. Before, it arrived full. Someone who already has the same item keeps their own count.
 
 ## 0.10.0 (2026-12-27)
 

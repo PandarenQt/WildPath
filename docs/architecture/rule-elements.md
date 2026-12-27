@@ -2122,10 +2122,10 @@ sheet treat it like any other pool:
   34 cards less 1d20 - 1, Dust of Dryness's pinches and the glue's, solvent's and pigments' counts (the converter reads
   dnd5e's "starting count" activity: a passive use it has once that gives back dice of its uses, which start spent, or a
   utility use doing nothing else that spends dice of uses starting full and never regained, its maximum less those dice,
-  or the text's count where that misses its range), and a homebrew item's charges found at random. shortcut: a pool is
-  the creature's, not the Item's, so a count rolled on one creature is rolled again on the next (as a wand's charges),
-  and a spent count comes back when its Item leaves and returns; upgrade by storing the count on the Item when Items carry
-  their pools.
+  or the text's count where that misses its range), and a homebrew item's charges found at random. An
+  Item handed to another creature brings its count, so it is not rolled again (inventory.md, "Handing gear over").
+  shortcut: a pool is the creature's, not the Item's, so an Item deleted and added again is rolled again; upgrade by
+  storing the count on the Item when Items carry their pools.
 
 ```js
 {type: "GrantResource", data: {resourceId: "ki", label: "Ki", recovery: "shortRest",

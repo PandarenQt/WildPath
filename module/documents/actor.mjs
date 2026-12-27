@@ -665,9 +665,7 @@ export default class WildPathActor extends Actor {
   /**
    * The pools of its rolled grants (rolledGrants) that `pools` (stored source) lacks, each rolled once now by the dice
    * policy, its card whispered to the GM. A roll closed unrolled stores nothing: it is asked again at the next sync.
-   * shortcut: a pool is the creature's, not the Item's, so the count is rolled again on another creature (as a wand's
-   * charges start full again), and again when its Item leaves this one and returns (the pool pruned with it); upgrade
-   * when Items carry their own pools.
+   * An Item handed over brings its count (the sheet's _onDropItem stores it first), so nothing is rolled again.
    * @returns {Promise<object[]>} the pools to store
    */
   async rolledPoolsMissing(pools) {
@@ -701,14 +699,10 @@ export default class WildPathActor extends Actor {
     this.#rollSync = this.#rollSync.then(async () => {
       const rolled = await this.rolledPoolsMissing(this.toObject(true).system.pools ?? []);
       if ( !rolled.length ) return;
-      const write = this.#recordSync.then(async () => {
-        const pools = this.toObject(true).system.pools ?? [];
+      await this.addPools(() => {
         const granted = new Set(this.rolledGrants().map(grant => grant.id));
-        const missing = rolled.filter(pool => granted.has(pool.id) && !pools.some(entry => entry.id === pool.id));
-        if ( missing.length ) await this.update({"system.pools": [...pools, ...missing]});
+        return rolled.filter(pool => granted.has(pool.id));
       });
-      this.#recordSync = write.catch(() => {}); // logged below; later syncs still run
-      await write;
     }).catch(error => console.error("WildPath | A rolled pool could not be stored.", error));
     return this.#rollSync;
   }
@@ -748,6 +742,21 @@ export default class WildPathActor extends Actor {
     }).catch(error => console.error("WildPath | Actor records could not be stored.", error));
     const synced = this.#recordSync;
     return Promise.all([synced, this.storeRolledPools()]).then(() => {});
+  }
+
+  /**
+   * Store the pools `choose` returns that it has none of yet, in the record-sync queue: `choose` is asked when the write's
+   * turn comes.
+   * @param {() => object[]} choose
+   */
+  addPools(choose) {
+    const write = this.#recordSync.then(async () => {
+      const pools = this.toObject(true).system.pools ?? [];
+      const missing = choose().filter(pool => !pools.some(entry => entry.id === pool.id));
+      if ( missing.length ) await this.update({"system.pools": [...pools, ...missing]});
+    });
+    this.#recordSync = write.catch(() => {}); // its caller has the error; later syncs still run
+    return write;
   }
 
   /** Once every record sync and pool write so far is stored (a level-up reads the pools after its class's). */
