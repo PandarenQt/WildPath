@@ -2,16 +2,20 @@
  * Which attack a click on an enemy makes (applications/click-attack.mts). Pure: the caller measures each attack's range
  * band and asks whether it can be used now, so the hover card and the click read one answer.
  */
+/** The pools a monster's Multiattack, or its move-and-attack, gives its attacks. */
+const ATTACK_POOL = /^(multiattack|move-attack)(-|$)/;
 /**
  * Whether a definition is a plain weapon attack: one target, a weapon's attack roll (never a spell's), damage, and no
- * cost beyond the Action, so a click never spends a limited use.
+ * cost beyond the Action, so a click never spends a limited use. The Action may be paid with an attack left over from it
+ * instead: a Multiattack's, or one of the creature's `extraAttacks` pools (Extra Attack).
  */
-export function isPlainWeaponAttack(definition) {
+export function isPlainWeaponAttack(definition, extraAttacks = []) {
     const { attack, costs } = definition ?? {};
-    const all = costs?.allOf ?? [];
+    const ways = costs?.anyOf?.length ? costs.anyOf : [costs?.allOf ?? []];
+    const action = (way) => (way.length === 1) && (way[0].capability === "action") && (Number(way[0].amount ?? 1) === 1);
+    const leftOver = (way) => !!way.length && way.every(({ capability = "" }) => ATTACK_POOL.test(capability) || extraAttacks.includes(capability));
     return !!attack && ((attack.statistic ?? "weapon") === "weapon") && (definition?.targeting?.type === "single")
-        && !!definition.damage?.length && !costs?.anyOf?.length && (all.length === 1) && (all[0]?.capability === "action")
-        && (Number(all[0].amount ?? 1) === 1);
+        && !!definition.damage?.length && ways.some(action) && ways.every(way => action(way) || leftOver(way));
 }
 const rank = ({ type, band }) => (type === "melee" ? 0 : (band === "long" ? 2 : 1));
 /**

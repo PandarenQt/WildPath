@@ -4,6 +4,7 @@ import {actionDefinitionFromAction} from "../helpers/action-definitions.mjs";
 import {commonAction} from "../helpers/common-actions.mjs";
 import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {deadCreature, ownTurnCombat} from "../adapters/foundry-v14-creature-tokens.mjs";
+import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {rangeBandForDistance} from "../resolvers/action-pipeline-resolver.mjs";
 import {cancelPicking, isPicking} from "./area-placement.mjs";
@@ -17,7 +18,7 @@ import {foundryActionOdds} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
 type Data = Record<string, unknown>;
 interface AttackAction {id?: string | null; name?: string; type?: string; system?: {active?: boolean; definition?: unknown}; use?(): Promise<unknown>}
-interface ClickActor {uuid: string; name?: string; items: Iterable<AttackAction>; statuses?: Iterable<string>; system?: Data}
+interface ClickActor {uuid: string; name?: string; items: Iterable<AttackAction>; statuses?: Iterable<string>; system?: Data; getExtraAttacks?(): string[]}
 interface TokenDoc {id: string; name?: string; hidden?: boolean; disposition?: number; parent?: unknown; actor?: ClickActor | null}
 export interface ClickToken {document: TokenDoc; actor?: ClickActor | null; isOwner?: boolean; visible?: boolean; destroyed?: boolean;
   center: {x: number; y: number}; bounds: {top: number}; setTarget(targeted: boolean, options: {releaseOthers: boolean}): void}
@@ -67,18 +68,20 @@ export function clickAttackOn(target: ClickToken): (ClickAttack<AttackAction> & 
   if ( !source || (source === target) || !tokensHostile(source.document as never, target.document as never) ) return null;
   const actor = source.actor!;
   const distance = tokenDistance(source.document as never, target.document as never);
+  const extraAttacks = actor.getExtraAttacks?.() ?? [];
   const candidate = (action: AttackAction) => {
     const result = (actionDefinitionFromAction as (action: unknown, options: Data) => {ok: boolean;
       definition?: {attack?: {type?: string}; range?: unknown}})(action, {actorSystem: actor.system});
-    if ( !result.ok || !isPlainWeaponAttack(result.definition as never) ) return [];
+    if ( !result.ok || !isPlainWeaponAttack(result.definition as never, extraAttacks) ) return [];
     const band = (distance === null) ? null : (rangeBandForDistance as (range: unknown, distance: number) => {ok: boolean; band: string | null})(
       result.definition!.range, distance);
     return [{action, type: result.definition!.attack?.type ?? "melee", band: band?.ok ? band.band : null}];
   };
   const attacks = [...actor.items].filter(item => (item.type === "action") && (item.system?.active !== false)).flatMap(candidate);
   const unarmed = commonAction(actor, "unarmed", {localize: key => globals.game.i18n.localize(key)}) as AttackAction | null;
+  const place = placeContext(source.document as never);
   const chosen = chooseClickAttack({attacks, fallback: (unarmed ? candidate(unarmed)[0] : null) ?? null,
-    usable: action => !actionUnavailableReason({actor: actor as never, action, localize: key => globals.game.i18n.localize(key),
+    usable: action => !actionUnavailableReason({actor: actor as never, action, place, localize: key => globals.game.i18n.localize(key),
       targetInRange: definition => eligibleTargetInRange(definition as never, source.document as never)})});
   return chosen ? {...chosen, source} : null;
 }

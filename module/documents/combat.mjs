@@ -1,6 +1,7 @@
 import {chaseTurnEnded} from "../applications/chases.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
+import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {getCombatTurnStartLifecycleEvents} from "../helpers/combat.mjs";
 import {executeEffectLifecycleCommit} from "../resolvers/effect-lifecycle-commit-resolver.mjs";
@@ -234,7 +235,7 @@ async function offerTurnEndActions(actor, token) {
     if ( (item.type !== "action") || (item.flags?.wildpath?.turnEndOffer !== true) || (item.system?.active === false) ) continue;
     const policy = reactionPolicyOf(item);
     if ( (policy === "never") || actionUnavailableReason({actor, action: item, localize,
-      targetInRange: definition => eligibleTargetInRange(definition, token)}) ) continue;
+      targetInRange: definition => eligibleTargetInRange(definition, token), place: placeContext(token)}) ) continue;
     // Its cost as written: an Action standing in for a spent Bonus Action (the project's rule) is not what it left unspent.
     if ( !actor.canUseAction(item, {policies: {allowActionForSpentBonusAction: false}}) ) continue;
     const format = key => i18n?.format?.(key, {name: escape(item.name), creature: escape(actor.name)}) ?? escape(item.name);

@@ -144,6 +144,10 @@
   (`aimTargets`, `pickFoundryTargets`), and Magic Missile's shares travel as `targetRefs[].count` (`action-definitions.md`,
   "Repeatable targets"). 3,887 Node tests pass, 2 skipped. Checked live as a player: Bless at slot 2 on two of four,
   Magic Missile two and one, Escape. A touch screen can't finish early (no Enter key).
+- Gap batches 1 to 3 (2026-12-27, from a new search of the code: 21 batches, in the vault's `Planning/Gap Batches
+  2026-12-27`): a click attacks with Extra Attack and Multiattack (`isPlainWeaponAttack`), `requires` is judged where the
+  Token stands everywhere, the odds use the roll's own bonuses and the save the target would choose, and a flyer falls when
+  its flight ends, when Incapacitated or dead (`onFlightEnded`). Checked live. Next: batch 4 (spells repeated on later turns).
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.

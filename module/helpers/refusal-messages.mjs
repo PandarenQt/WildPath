@@ -10,6 +10,7 @@ const ROLL_REJECTION_CODES = new Set(["INVALID_MANUAL_RESULT", "INVALID_ROLL_RES
 
 /** Lower-level reasons a player may meet with an Action (configuration, targeting, payment), by their text or code. */
 const ACTION_PATTERNS = Object.freeze([
+  [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],
   [/^Option is not available/i, "WILDPATH.REFUSAL.OptionUnavailable"],
   [/has \d+ but needs \d+|PAYMENT_UNAVAILABLE|INSUFFICIENT_RESOURCE/, "WILDPATH.NOTIFY.PaymentUnavailable"],
   [/not enough target choices|requires? (?:a |at least )?target/i, "WILDPATH.REFUSAL.NeedsTarget"],
@@ -50,6 +51,7 @@ const ACTION_FAILURE_KEYS = Object.freeze(Object.fromEntries(Object.entries({
 
 /** The same for a move: out of movement, a mode it lacks, stopped or displaced by a reaction, blocked. */
 const MOVEMENT_PATTERNS = Object.freeze([
+  [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],
   [/MOVEMENT_BUDGET_EXCEEDED|MOVEMENT_UNAFFORDABLE|not enough movement|budget/i, "WILDPATH.REFUSAL.NoMovement"],
   [/MOVEMENT_MODE_NOT_SUPPORTED/, "WILDPATH.REFUSAL.MovementMode"],
   [/reaction stopped|reaction-stopped/i, "WILDPATH.REFUSAL.ReactionStopped"],

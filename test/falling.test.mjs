@@ -252,3 +252,35 @@ test("a fly Speed that can hover says so (GrantMovement hover)", async () => {
   assert.deepEqual(grantedMovementFromRuleElements(owners).map(movement => [movement.mode, movement.hover ?? false]),
     [["fly", true], ["swim", false]]);
 });
+
+test("a flyer falls when its last Fly Speed ends, or it is Incapacitated or dies; one raised some other way does not", async () => {
+  const coordinator = {resolveAuthorityAction: async ({onComplete}) => {
+    onComplete({state: {status: "completed"}});
+    return {ok: true, state: {status: "completed"}};
+  }};
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, i18n: {localize: () => "Falling"}};
+  const {onFlightEnded, onEffectCreated} = createFoundryFalling({game, coordinator, resolveAction: async options => ({ok: true, action: options.action})});
+  const flyer = movement => {
+    const token = {id: "bat", elevation: 30, level: null, parent: {id: "scene", levels: {get: () => undefined}}, async update(data) { Object.assign(this, data); }};
+    return {uuid: "Actor.bat", isToken: true, token, getGrantedMovement: () => movement};
+  };
+  const fly = {mode: "fly", distance: 60};
+  const ended = async (movement, {mode="fly", options}={}) => {
+    const parent = flyer(movement);
+    await onFlightEnded({parent, system: {ruleElements: [{type: "GrantMovement", data: {mode, distance: 60, hover: true}}]}}, options);
+    return parent.token.elevation;
+  };
+  assert.equal(await ended([]), 0, "the Fly spell ended");
+  assert.equal(await ended([fly]), 30, "another Fly Speed, or the recast's, holds it up");
+  assert.equal(await ended([], {mode: "swim"}), 30, "an effect that never held it up");
+  assert.equal(await ended([], {options: {wildpath: {ended: false}}}), 30, "a replacement is no ending");
+  assert.equal(await ended([], {options: {wildpath: {rollback: true}}}), 30);
+  const given = async (status, movement) => {
+    const parent = flyer(movement);
+    await onEffectCreated({parent, statuses: new Set([status])});
+    return parent.token.elevation;
+  };
+  for ( const status of ["incapacitated", "dead"] ) {
+    assert.deepEqual([await given(status, [fly]), await given(status, []), await given(status, [{...fly, hover: true}])], [0, 30, 30], status);
+  }
+});

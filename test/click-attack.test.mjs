@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {actionDefinitionActivationCost, actionDefinitionFromAction} from "../module/helpers/action-definitions.mjs";
 import {discoverActionConfigurationChoices} from "../module/helpers/action-configuration.mjs";
 import {chooseClickAttack, isPlainWeaponAttack} from "../module/helpers/click-attack.mjs";
 import {clickAttack, clickAttackOn, registerClickAttack} from "../module/applications/click-attack.mjs";
@@ -47,6 +48,30 @@ class FakeSquareGrid {
 const candidate = (action, type, band) => ({action, type, band});
 const choose = (attacks, {fallback=null, spent=[]}={}) => chooseClickAttack({attacks, fallback, usable: action => !spent.includes(action)});
 
+test("an attack Extra Attack or Multiattack can pay for is still a click's", () => {
+  const paid = (...ways) => ({attack: {type: "melee", statistic: "weapon"}, targeting: {type: "single"}, damage: [{}],
+    costs: {anyOf: [...ways, ["action"]].map(way => way.map(capability => ({capability, amount: 1})))}});
+  assert.equal(isPlainWeaponAttack(paid(["second-swing"]), ["second-swing"]), true, "its creature's Extra Attack pool, whatever its name");
+  assert.equal(isPlainWeaponAttack(paid(["second-swing"])), false);
+  assert.equal(isPlainWeaponAttack(paid(["move-attack-rend"], ["multiattack-rend"])), true);
+  assert.equal(isPlainWeaponAttack(paid(["multiattack-replace", "multiattack"])), true, "two of a Multiattack's at once");
+  assert.equal(isPlainWeaponAttack(paid(["multiattack", "ki"])), false, "never a limited use beside it");
+});
+
+test("with Extra Attack a click attacks twice: with the Action, then with the attack it left", t => {
+  const {foe, hero} = table(t);
+  hero.getExtraAttacks = () => ["extra-attack"];
+  hero.system.pools = [{id: "extra-attack", value: 0, max: 1}];
+  hero.items[0].actor = hero;
+  // What the Action's data model gives the bar.
+  hero.items[0].activationCost = actionDefinitionActivationCost(actionDefinitionFromAction(hero.items[0]).definition);
+  assert.deepEqual([clickAttackOn(foe)?.action.name, clickAttackOn(foe)?.state], ["Sword", "ready"]);
+  hero.system.resources.action.value = 0;
+  assert.equal(clickAttackOn(foe).state, "unavailable");
+  hero.system.pools[0].value = 1;
+  assert.deepEqual([clickAttackOn(foe).action.name, clickAttackOn(foe).state], ["Sword", "ready"]);
+});
+
 test("a click makes the first usable attack in range: melee before ranged, long range last, the Unarmed Strike after all", () => {
   const [bow, sword, sling, fist] = [candidate("bow", "ranged", "normal"), candidate("sword", "melee", "reach"),
     candidate("sling", "ranged", "long"), candidate("fist", "melee", "reach")];
@@ -64,7 +89,8 @@ test("only a plain weapon attack is a click's: never a spell, a limited use, an 
   assert.equal(isPlainWeaponAttack(strike), true);
   for ( const change of [{attack: {type: "ranged", statistic: "spell"}}, {attack: null}, {targeting: {type: "area"}}, {damage: []},
     {costs: {allOf: [{capability: "bonus-action", amount: 1}]}}, {costs: {allOf: [{capability: "action", amount: 1}, {capability: "ki", amount: 1}]}},
-    {costs: {anyOf: [{}]}}] ) assert.equal(isPlainWeaponAttack({...strike, ...change}), false, JSON.stringify(change));
+    {costs: {anyOf: [[]]}}, {costs: {anyOf: [[{capability: "ki", amount: 1}], [{capability: "action", amount: 1}]]}},
+    {costs: {anyOf: [[{capability: "multiattack", amount: 1}]]}}] ) assert.equal(isPlainWeaponAttack({...strike, ...change}), false, JSON.stringify(change));
 });
 
 /** A player's hero (selected, on its turn) and a hostile creature `apart` squares away. */

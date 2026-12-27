@@ -4,6 +4,9 @@ import { rolledTargets } from "../helpers/forced-movement.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 /** Conditions that make a flying creature fall: Prone, and those that take its Speed to 0. */
 export const FALLING_CONDITIONS = Object.freeze(["prone", "grappled", "restrained", "paralyzed", "petrified", "stunned", "unconscious"]);
+/** Those that drop only a creature flying by its own Fly Speed: one without it stands on something up there. */
+const FLYER_CONDITIONS = ["incapacitated", "dead"];
+const flies = (actor) => (actor.getGrantedMovement?.() ?? []).some(movement => movement.mode === "fly");
 /** The elevation of the floor of `token`'s Level (0 without Levels): the ground it falls to. */
 function floorOf(token) {
     return Number(token.parent?.levels?.get(String(token.level))?.elevation?.bottom) || 0;
@@ -50,11 +53,28 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
     }
     /** A condition (an ActiveEffect with statuses) arrived on a creature: each of its Tokens in the air may fall. */
     async function onEffectCreated(effect) {
-        if (!isActiveGM() || ![...(effect.statuses ?? [])].some(status => FALLING_CONDITIONS.includes(status)))
-            return [];
+        const statuses = [...(effect.statuses ?? [])];
         const actor = effect.parent;
-        if (!actor?.uuid)
+        if (!isActiveGM() || !actor?.uuid || !(statuses.some(status => FALLING_CONDITIONS.includes(status))
+            || (statuses.some(status => FLYER_CONDITIONS.includes(status)) && flies(actor))))
             return [];
+        return fallAll(actor);
+    }
+    /**
+     * An effect that gave a Fly Speed ended or was disabled (the Fly spell, Winged Boots): its creature falls when no other
+     * is left. A deletion that is no ending (its replacement, a rollback) drops nobody; a recast's new effect is already there.
+     * shortcut: a Fly Speed lost with an Item (unequipped, deleted) or suppressed (an antimagic area) drops nobody; watch
+     * those changes when content needs it.
+     */
+    async function onFlightEnded(effect, options = {}) {
+        const actor = effect.parent;
+        if (!isActiveGM() || !actor?.uuid || (options.wildpath?.ended === false) || options.wildpath?.rollback
+            || ![...(effect.system?.ruleElements ?? [])].some(rule => (rule.type === "GrantMovement") && (rule.data?.mode === "fly")) || flies(actor))
+            return [];
+        return fallAll(actor);
+    }
+    /** Each Token of `actor` in the air falls (`fall`); those that did. */
+    async function fallAll(actor) {
         const tokens = creatureTokens(actor);
         const fallen = [];
         for (const token of tokens)
@@ -123,5 +143,5 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
         }
         return fallen;
     }
-    return { onEffectCreated, fall, resolveFall, afterResolution };
+    return { onEffectCreated, onFlightEnded, fall, resolveFall, afterResolution };
 }

@@ -361,6 +361,8 @@ test("a linked Actor's Action names its Token on its user's canvas, so the autho
     game: fakeGame({actors: [sourceActor, targetActor], scenes: [scene]}), persistencePort: createTestDocumentPersistenceAdapter()});
   assert.equal(refused.ok, false);
   assert.equal(refusalMessage(refused, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.SeveralTokens");
+  assert.equal(refusalMessage({code: "ACTION_INTENT_REJECTED", reason: "This creature is still resolving another Action."}, {i18n: {localize: key => key}}),
+    "WILDPATH.REFUSAL.StillResolving");
   // The one its user selected acts; two selected are as ambiguous as none.
   sourceActor.tokens[1].object = {controlled: true};
   assert.equal(buildFoundryActionUseIntent({actor: sourceActor, action, game: {}}).intent.source.tokenId, "hero-2");
@@ -7340,6 +7342,19 @@ test("the odds of an attack and of a save use the authority's own numbers, and s
   delete target.statuses;
   const [save] = odds(fortitudeBlast("might"));
   assert.deepEqual([save.kind, save.dc, save.modifier, save.chance.toFixed(2)], ["save", 13, 3, "0.45"], "+3 against DC 13 fails 45%");
+  // A save it chooses (Grapple's Might or Agility) is the one it would take.
+  const choice = fortitudeBlast("might");
+  choice.save.abilities = ["might", "agility"];
+  const own = target.getStatistic;
+  target.getStatistic = function(domains, ...rest) {
+    const asked = [domains].flat();
+    if ( asked.includes("save.agility") ) return runtimeStatistic("save.agility", 6);
+    return asked.includes("attacked") ? runtimeStatistic("attacked", 5) : own.call(this, domains, ...rest);
+  };
+  assert.deepEqual(odds(choice).map(entry => [entry.ability, entry.modifier]), [["agility", 6]]);
+  // Its own Modifier on attacks against it (Sundering Blow's +5) counts as the roll's does.
+  assert.equal(odds(meleeStrikeDefinition())[0].modifier, 9);
+  target.getStatistic = own;
   withConditions(target, "stunned");
   assert.deepEqual(odds(fortitudeBlast("might")).map(entry => [entry.automatic, entry.chance]), [[true, 1]]);
 

@@ -2094,6 +2094,7 @@
       "NotWilling": "That creature isn't willing.",
       "OutOfRange": "That target is out of range.",
       "ChoiceMissing": "A choice this Action needs is missing.",
+      "StillResolving": "This creature's last Action is still being resolved. The GM can finish or cancel it in the Rules Inspector.",
       "SeveralTokens": "This creature has several tokens on the scene. Select the one that acts.",
       "MovementGeneric": "That move can't be made. The GM can see why.",
       "NoMovement": "Not enough movement left for that.",

@@ -5,7 +5,8 @@ import {gmNotice} from "../helpers/gm-notice.mjs";
 
 /**
  * Falling (2024, G6): a creature above the floor of its Level that gets Prone, or a condition that takes its Speed to
- * 0, falls unless it can hover (a `GrantMovement` with `hover`). The active GM drops its Token to the floor as forced
+ * 0, falls unless it can hover (a `GrantMovement` with `hover`). So does a flyer that gets Incapacitated or dies, or whose
+ * last Fly Speed ends with its effect (onFlightEnded). The active GM drops its Token to the floor as forced
  * movement, then resolves the fall as an authority Action: 1d6 Bludgeoning per 10 feet fallen (20d6 at most), and Prone.
  * An Action with `fall: {feet}` drops the creatures it acts on into an opening below them (an Earthquake's fissure, a
  * pit) the same way (afterResolution).
@@ -20,11 +21,14 @@ interface FallToken {
 interface FallActor {
   uuid: string; isToken?: boolean; token?: FallToken | null;
   getDependentTokens?(options: {linked?: boolean; concreteOnly?: boolean}): FallToken[];
-  getGrantedMovement?(): Array<{hover?: boolean}>;
+  getGrantedMovement?(): Array<{mode?: string; hover?: boolean}>;
 }
 
 /** Conditions that make a flying creature fall: Prone, and those that take its Speed to 0. */
 export const FALLING_CONDITIONS = Object.freeze(["prone", "grappled", "restrained", "paralyzed", "petrified", "stunned", "unconscious"]);
+/** Those that drop only a creature flying by its own Fly Speed: one without it stands on something up there. */
+const FLYER_CONDITIONS = ["incapacitated", "dead"];
+const flies = (actor: FallActor) => (actor.getGrantedMovement?.() ?? []).some(movement => movement.mode === "fly");
 
 /** The elevation of the floor of `token`'s Level (0 without Levels): the ground it falls to. */
 function floorOf(token: FallToken) {
@@ -76,9 +80,29 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
 
   /** A condition (an ActiveEffect with statuses) arrived on a creature: each of its Tokens in the air may fall. */
   async function onEffectCreated(effect: {parent?: unknown; statuses?: Iterable<string>}) {
-    if ( !isActiveGM() || ![...(effect.statuses ?? [])].some(status => FALLING_CONDITIONS.includes(status)) ) return [];
+    const statuses = [...(effect.statuses ?? [])];
     const actor = effect.parent as FallActor | null;
-    if ( !actor?.uuid ) return [];
+    if ( !isActiveGM() || !actor?.uuid || !(statuses.some(status => FALLING_CONDITIONS.includes(status))
+      || (statuses.some(status => FLYER_CONDITIONS.includes(status)) && flies(actor))) ) return [];
+    return fallAll(actor);
+  }
+
+  /**
+   * An effect that gave a Fly Speed ended or was disabled (the Fly spell, Winged Boots): its creature falls when no other
+   * is left. A deletion that is no ending (its replacement, a rollback) drops nobody; a recast's new effect is already there.
+   * shortcut: a Fly Speed lost with an Item (unequipped, deleted) or suppressed (an antimagic area) drops nobody; watch
+   * those changes when content needs it.
+   */
+  async function onFlightEnded(effect: {parent?: unknown; system?: {ruleElements?: Iterable<{type?: string; data?: {mode?: string}}>}},
+    options: {wildpath?: {ended?: boolean; rollback?: boolean}} = {}) {
+    const actor = effect.parent as FallActor | null;
+    if ( !isActiveGM() || !actor?.uuid || (options.wildpath?.ended === false) || options.wildpath?.rollback
+      || ![...(effect.system?.ruleElements ?? [])].some(rule => (rule.type === "GrantMovement") && (rule.data?.mode === "fly")) || flies(actor) ) return [];
+    return fallAll(actor);
+  }
+
+  /** Each Token of `actor` in the air falls (`fall`); those that did. */
+  async function fallAll(actor: FallActor) {
     const tokens = creatureTokens(actor);
     const fallen = [];
     for ( const token of tokens ) if ( await fall(actor, token) ) fallen.push(token);
@@ -145,5 +169,5 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     return fallen;
   }
 
-  return {onEffectCreated, fall, resolveFall, afterResolution};
+  return {onEffectCreated, onFlightEnded, fall, resolveFall, afterResolution};
 }

@@ -4,6 +4,7 @@ import { actionDefinitionFromAction } from "../helpers/action-definitions.mjs";
 import { commonAction } from "../helpers/common-actions.mjs";
 import { eligibleTargetInRange, tokenDistance } from "../adapters/foundry-v14-auras.mjs";
 import { deadCreature, ownTurnCombat } from "../adapters/foundry-v14-creature-tokens.mjs";
+import { placeContext } from "../adapters/foundry-v14-senses.mjs";
 import { tokensHostile } from "../adapters/foundry-v14-hostility.mjs";
 import { rangeBandForDistance } from "../resolvers/action-pipeline-resolver.mjs";
 import { cancelPicking, isPicking } from "./area-placement.mjs";
@@ -40,17 +41,19 @@ export function clickAttackOn(target) {
         return null;
     const actor = source.actor;
     const distance = tokenDistance(source.document, target.document);
+    const extraAttacks = actor.getExtraAttacks?.() ?? [];
     const candidate = (action) => {
         const result = actionDefinitionFromAction(action, { actorSystem: actor.system });
-        if (!result.ok || !isPlainWeaponAttack(result.definition))
+        if (!result.ok || !isPlainWeaponAttack(result.definition, extraAttacks))
             return [];
         const band = (distance === null) ? null : rangeBandForDistance(result.definition.range, distance);
         return [{ action, type: result.definition.attack?.type ?? "melee", band: band?.ok ? band.band : null }];
     };
     const attacks = [...actor.items].filter(item => (item.type === "action") && (item.system?.active !== false)).flatMap(candidate);
     const unarmed = commonAction(actor, "unarmed", { localize: key => globals.game.i18n.localize(key) });
+    const place = placeContext(source.document);
     const chosen = chooseClickAttack({ attacks, fallback: (unarmed ? candidate(unarmed)[0] : null) ?? null,
-        usable: action => !actionUnavailableReason({ actor: actor, action, localize: key => globals.game.i18n.localize(key),
+        usable: action => !actionUnavailableReason({ actor: actor, action, place, localize: key => globals.game.i18n.localize(key),
             targetInRange: definition => eligibleTargetInRange(definition, source.document) }) });
     return chosen ? { ...chosen, source } : null;
 }

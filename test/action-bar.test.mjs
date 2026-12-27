@@ -289,6 +289,10 @@ test("an Action's unavailability is the reason its bar button gives: spent, forb
   assert.equal(actionUnavailableReason({actor: hero, action: {id: "cloak"}}), null, "what the bar does not show is left to the authority");
   assert.deepEqual(actionUnavailableReason({actor: creature({action: 0}), action: strike}),
     {key: "WILDPATH.ACTIONBAR.Reason.Spent", name: "WILDPATH.RESOURCES.Action"});
+  // What it requires of where its Token stands is read there, both ways.
+  const bask = {...action("Bask", "action"), system: {...action("Bask", "action").system, definition: {requires: {equals: {path: "inSunlight", value: true}}}}};
+  const basking = place => actionUnavailableReason({actor: {...creature(), items: [bask]}, action: bask, place})?.key ?? null;
+  assert.deepEqual([basking({inSunlight: true}), basking({inSunlight: false})], [null, "WILDPATH.ACTIONBAR.Reason.Requires"]);
   const transformed = {...hero, forbiddingRule: () => ({reason: "WILDPATH.REFUSAL.Transformed", name: "Polymorph"})};
   assert.deepEqual(actionUnavailableReason({actor: transformed, action: strike}),
     {key: "WILDPATH.REFUSAL.Transformed", name: "Hero", by: "Polymorph"});

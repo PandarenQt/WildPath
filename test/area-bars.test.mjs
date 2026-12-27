@@ -118,6 +118,7 @@ test("way out keeps a barred creature in, way both either way; forced moves are 
   const out = world({bars: {way: "out"}}).mover;
   assert.equal(walk(areaBarPolicy(out), [2, 3]).ok, true, "in");
   assert.deepEqual(walk(areaBarPolicy(out), [4, 5]).reason, "Ward bars it from leaving.");
+  assert.equal(movementMessage({reason: "This creature is still resolving another Action."}, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.StillResolving");
   assert.equal(movementMessage({reason: "Ward bars it from leaving."}, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.AreaBarredOut");
   const both = world({bars: {way: "both"}}).mover;
   assert.deepEqual([walk(areaBarPolicy(both), [2, 3]).ok, walk(areaBarPolicy(both), [4, 5]).ok, walk(areaBarPolicy(both), [3, 4]).ok],

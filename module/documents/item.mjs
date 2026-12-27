@@ -17,6 +17,7 @@ import {admitFacility, payFacility} from "../applications/bastions.mjs";
 import {resolveActionConfiguration} from "../helpers/action-configuration.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
+import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {evaluateValueExpressionNumber} from "../helpers/value-expressions.mjs";
 import {createEffectGrantedItems} from "../helpers/effect-sources.mjs";
 
@@ -249,7 +250,7 @@ export default class WildPathItem extends Item {
     const sourceToken = globalThis.canvas?.tokens?.controlled?.find(token => token.actor === this.actor)?.document
       ?? this.actor.token ?? this.actor.getActiveTokens?.(false, true)?.[0] ?? null;
     const unavailable = actionUnavailableReason({actor: this.actor, action: this, controller, localize: key => i18n?.localize?.(key) ?? key,
-      targetInRange: definition => eligibleTargetInRange(definition, sourceToken)});
+      targetInRange: definition => eligibleTargetInRange(definition, sourceToken), place: placeContext(sourceToken)});
     if ( unavailable ) {
       globalThis.ui?.notifications?.warn?.(i18n.format("WILDPATH.ITEM.Unavailable", {name: this.name,
         reason: i18n.format(unavailable.key, {name: unavailable.name, by: unavailable.by ?? ""})}));

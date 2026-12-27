@@ -290,14 +290,14 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
  * Why `action` can't be used now, as its bar button says (its reason's lang key and data); null when it can, or when
  * the bar does not show it. Item#use asks this before any dialog or canvas pick; the authority still checks at commit.
  * An Action that is not one of the creature's Items is a common action (Dash, Grapple). `targetInRange`: as the bar's,
- * from the creature's Token (Sway Rats' `eligibleTargetInRange`); without it none is.
+ * from the creature's Token (Sway Rats' `eligibleTargetInRange`); without it none is. `place`: where that Token stands, as the bar's.
  */
-export function actionUnavailableReason({actor, action, controller=null, localize=(key: string) => key, targetInRange=() => false}: {actor: BarActor;
-  action: {id?: string | null}; controller?: {uuid: string; system?: Data} | null; localize?: (key: string) => string;
+export function actionUnavailableReason({actor, action, controller=null, localize=(key: string) => key, targetInRange=() => false, place={}}: {actor: BarActor;
+  action: {id?: string | null}; place?: Data; controller?: {uuid: string; system?: Data} | null; localize?: (key: string) => string;
   targetInRange?: (definition: Data) => boolean}) {
   const id = String(action.id ?? "");
   const owned = [...(actor.items ?? [])].some(item => item.id === id);
-  const context = actionBarContext({actor, controller, localize, common: owned ? [] : [{...action, id}], targetInRange});
+  const context = actionBarContext({actor, controller, localize, common: owned ? [] : [{...action, id}], targetInRange, place});
   const entry = context.groups.flatMap(group => group.actions).find(view => view.id === id) as {enabled: boolean;
     reason?: {key: string; name: string; by?: string}} | undefined;
   return (entry && !entry.enabled) ? (entry.reason ?? null) : null;

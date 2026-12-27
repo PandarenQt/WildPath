@@ -7,6 +7,10 @@
 - Hovering an Action or a spell slot outlines the counters it would spend.
 - The odds say what gives Advantage or Disadvantage, without naming anything the player can't see.
 - Click an Action used on several creatures with nothing targeted, then click each target. Magic Missile's darts are shared by clicking a creature more than once.
+- Clicking an enemy works for characters with Extra Attack and monsters with Multiattack. Before, it did nothing or made an Unarmed Strike.
+- The odds count Modifiers on attacks against the target, and use the save the target would choose against Grapple and Shove.
+- A flying creature falls when its flight ends, when it is Incapacitated and when it dies.
+- Using an Action while the last one is still being resolved says so.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 
 ## 0.10.0 (2026-12-27)

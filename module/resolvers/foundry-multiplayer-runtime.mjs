@@ -449,11 +449,15 @@ export function registerFoundryV14MultiplayerResolution({
     removeTokens: (scene, tokenIds) => summons.dismiss(scene, tokenIds),
     endWithSource: actor => areas.endWithSource(actor)});
   globalThis.Hooks?.on?.("createActiveEffect", (effect, options, userId) => void dying.onEffectChanged(effect, options, userId));
-  // A creature in the air that gets Prone, or loses its Speed, falls (2024).
+  // A creature in the air that gets Prone, or loses its Speed or its flight, falls (2024).
   const falling = createFoundryFalling({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null),
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
-  globalThis.Hooks?.on?.("createActiveEffect", effect => void falling.onEffectCreated(effect)
-    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Fall") ?? "Fall"}, error)));
+  const fallFailed = error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Fall") ?? "Fall"}, error);
+  globalThis.Hooks?.on?.("createActiveEffect", effect => void falling.onEffectCreated(effect).catch(fallFailed));
+  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => void falling.onFlightEnded(effect, options).catch(fallFailed));
+  globalThis.Hooks?.on?.("updateActiveEffect", (effect, changed, options) => {
+    if ( changed?.disabled === true ) void falling.onFlightEnded(effect, options).catch(fallFailed);
+  });
   // The GM's decision card (`gmPrompt`): its buttons on a GM's client, a press from another GM's client run here. Its roll and
   // Open entries (an Action's `opens`) lay out and open the openings through the areas adapter.
   const gmPrompts = createFoundryGmPrompts({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null),
@@ -3701,9 +3705,8 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
   const entries = targetTokens.filter(token => token?.actor && seenBy(user, token) && (user?.isGM || playersSeeOdds || revealedTo(token.actor, actor, "defenses", game)))
     .map(token => ({token, actor: token.actor, hint: {tokenId: token.id, sceneId: token.parent?.id ?? null}}));
   if ( definition.attack ) {
-    const statistics = actionCombatStatistics(actor, definition, {item: action, turn: game?.combat?.started ? turnKey(game.combat) : null});
-    const modifier = statistics.attack?.modifierTotal ?? 0;
-    const defenseKey = statistics.defenseKey ?? definition.attack.defenseKey ?? "ac";
+    const turn = game?.combat?.started ? turnKey(game.combat) : null;
+    const defenseKey = actionCombatStatistics(actor, definition, {item: action, turn}).defenseKey ?? definition.attack.defenseKey ?? "ac";
     const spatial = buildFoundryActionSpatialContext({sourceToken, targetEntries: entries, game, defenseKey});
     return entries.flatMap(entry => {
       const armor = resolveActorDefense(entry.actor, defenseKey)?.value;
@@ -3711,23 +3714,33 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
       const sources = foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken,
         counts: foe => seenBy(user, foe)});
       const rollMode = combineRollModes(sources);
-      // Its cover raises its AC, as the attack is judged (foundryAttackBonuses).
-      const defense = armor + (COVER_BONUS[actionCover({definition, sourceToken, targetToken: entry.token, item: action})] ?? 0);
-      const total = modifier + ((sourceToken && highGroundOn(game)) ? highGroundBonus(sourceToken.elevation, entry.token.elevation) : 0);
+      // As the attack itself is worked out against this target: the attacker's Modifiers that read it, high ground, the
+      // target's own Modifiers on attacks against it, and its cover, which raises its AC.
+      const seen = attackContext(definition.attack.type ?? null, spatial, entry, game, sourceToken, actor);
+      const statistics = actionCombatStatistics(actor, definition, {item: action, turn, target: entry.actor,
+        context: {...seen, attack: {...seen.attack, rollMode}}});
+      const cover = sourceToken ? actionCover({definition, sourceToken, targetToken: entry.token, item: action}) : "none";
+      const bonuses = foundryAttackBonuses({actor, action, definition, targets: [{tokenId: entry.token.id}], targetEntries: [{...entry, cover}],
+        spatial, game, sourceToken});
+      const defense = armor + (bonuses.defenseBonusByTarget?.[entry.token.id] ?? 0);
+      const total = (statistics.attack?.modifierTotal ?? 0) + (bonuses.bonusByTarget?.[entry.token.id] ?? 0);
       return [{tokenId: entry.token.id, name: entry.token.name, kind: "attack", modifier: total, defense, rollMode,
         reasons: rollModeReasons(sources, {user, scene: entry.token.parent, action}),
         chance: d20Chance({modifier: total, target: defense, rollMode, natural: true, dice: statistics.attack?.dice})}];
     });
   }
-  const dc = actionDefinitionToResolverInput(definition, {actorSystem: foundryActorSystemSnapshot(actor)}).save?.dc?.value;
-  const ability = definition.save.ability ?? definition.save.saveKey ?? null;
+  const actorSystem = foundryActorSystemSnapshot(actor);
+  const dc = actionDefinitionToResolverInput(definition, {actorSystem}).save?.dc?.value;
   if ( !Number.isFinite(dc) ) return [];
   return entries.map(({token, actor: target}) => {
+    const cover = actionCover({definition, sourceToken, targetToken: token, item: action});
+    // The save it would choose, when its Action lets it (Grapple: Might or Agility).
+    const ability = bestSaveAbility({definition, targetActor: target, saverToken: token, cover, actor, actorSystem, sourceToken, game});
     const sources = saveRollModesFor({targetActor: target, actor, definition, ability, token, sourceToken, game});
     const rollMode = combineRollModes(sources);
     const statistic = resolveActorSaveStatistic(target, ability, [], saveContext(definition, ability, token, {saver: target, source: actor, sourceToken, game}).context);
     const modifier = (statistic?.totalModifier ?? 0) + ((ability === "agility")
-      ? (COVER_BONUS[actionCover({definition, sourceToken, targetToken: token, item: action})] ?? 0) : 0);
+      ? (COVER_BONUS[cover] ?? 0) : 0);
     const forced = saveRollOutcomesFor({targetActor: target, actor, definition, ability, token, sourceToken, game}).map(outcome => outcome.outcome);
     // A save it can't fail wins over one it can't pass (Trance), which wins over a total floor at the DC (Indomitable Might).
     const passes = forced.includes("automatic-success");
