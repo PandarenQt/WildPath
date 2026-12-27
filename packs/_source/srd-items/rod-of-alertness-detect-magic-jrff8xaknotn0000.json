@@ -14,9 +14,8 @@
         "spell",
         "school:divination",
         "spell:detect-magic",
-        "component:verbal",
-        "component:somatic",
-        "ritual"
+        "ritual",
+        "component:none"
       ],
       "costs": {
         "allOf": [

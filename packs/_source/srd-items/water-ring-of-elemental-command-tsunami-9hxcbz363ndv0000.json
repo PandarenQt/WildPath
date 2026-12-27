@@ -14,9 +14,8 @@
         "spell",
         "school:conjuration",
         "spell:tsunami",
-        "component:verbal",
-        "component:somatic",
-        "damage:bludgeoning"
+        "damage:bludgeoning",
+        "component:none"
       ],
       "costs": {
         "allOf": [

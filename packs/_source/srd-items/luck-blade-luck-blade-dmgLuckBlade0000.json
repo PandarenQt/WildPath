@@ -106,7 +106,7 @@
                       "spell",
                       "school:conjuration",
                       "spell:wish",
-                      "component:verbal"
+                      "component:none"
                     ],
                     "costs": {
                       "allOf": [

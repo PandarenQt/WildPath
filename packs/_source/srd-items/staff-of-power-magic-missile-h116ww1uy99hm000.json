@@ -14,9 +14,8 @@
         "spell",
         "school:evocation",
         "spell:magic-missile",
-        "component:verbal",
-        "component:somatic",
-        "damage:force"
+        "damage:force",
+        "component:none"
       ],
       "costs": {
         "allOf": [

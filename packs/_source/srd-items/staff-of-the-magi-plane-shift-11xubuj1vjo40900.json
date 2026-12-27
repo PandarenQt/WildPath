@@ -14,10 +14,7 @@
         "spell",
         "school:conjuration",
         "spell:plane-shift",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
-        "component:costly-material"
+        "component:none"
       ],
       "costs": {
         "allOf": [

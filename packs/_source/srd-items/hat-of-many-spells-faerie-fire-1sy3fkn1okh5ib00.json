@@ -14,7 +14,7 @@
         "spell",
         "school:evocation",
         "spell:faerie-fire",
-        "component:verbal"
+        "component:none"
       ],
       "costs": {
         "allOf": [

@@ -14,13 +14,12 @@
         "spell",
         "school:evocation",
         "spell:prismatic-spray",
-        "component:verbal",
-        "component:somatic",
         "damage:fire",
         "damage:acid",
         "damage:lightning",
         "damage:poison",
-        "damage:cold"
+        "damage:cold",
+        "component:none"
       ],
       "costs": {
         "allOf": [

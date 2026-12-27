@@ -14,9 +14,8 @@
         "spell",
         "school:evocation",
         "spell:scorching-ray",
-        "component:verbal",
-        "component:somatic",
-        "damage:fire"
+        "damage:fire",
+        "component:none"
       ],
       "costs": {
         "allOf": [

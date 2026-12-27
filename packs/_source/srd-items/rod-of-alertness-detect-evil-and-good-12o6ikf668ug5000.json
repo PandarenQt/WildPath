@@ -14,8 +14,7 @@
         "spell",
         "school:divination",
         "spell:detect-evil-and-good",
-        "component:verbal",
-        "component:somatic"
+        "component:none"
       ],
       "costs": {
         "allOf": [

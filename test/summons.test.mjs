@@ -54,6 +54,8 @@ test("whose combat turn a summon takes: its Action's say, else its own when its 
   assert.equal(summonInitiative({}, {items: [trigger({event: "turn.started", around: {radius: 5}})]}), "own", "a Faithful Hound's bite");
   assert.equal(summonInitiative({}, {items: [trigger({event: "turn.ended", around: {radius: 5, on: "others"}})]}), "none",
     "an aura on others' turns");
+  assert.equal(summonInitiative({controllerCosts: paid}, {items: [action(paid)]}), "own",
+    "a commanded one (a Steel Defender): it Dodges unless told otherwise, and its Dodge is acting");
   assert.equal(summonInitiative({initiative: "summoner"}, {items: [action()]}), "summoner", "a controlled mount");
   assert.equal(summonInitiative({initiative: "own"}, {items: []}), "own");
   assert.equal(summonInitiative({initiative: "none"}, {items: [action()]}), "none");

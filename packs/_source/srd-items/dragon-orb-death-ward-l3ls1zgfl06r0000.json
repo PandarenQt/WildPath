@@ -14,8 +14,7 @@
         "spell",
         "school:abjuration",
         "spell:death-ward",
-        "component:verbal",
-        "component:somatic"
+        "component:none"
       ],
       "costs": {
         "allOf": [

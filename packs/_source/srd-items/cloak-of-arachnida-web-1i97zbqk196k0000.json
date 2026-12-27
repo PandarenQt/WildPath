@@ -14,9 +14,7 @@
         "spell",
         "school:conjuration",
         "spell:web",
-        "component:verbal",
-        "component:somatic",
-        "component:material"
+        "component:none"
       ],
       "costs": {
         "allOf": [

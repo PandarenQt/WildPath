@@ -275,11 +275,12 @@ const OWN_TURN_EVENTS = new Set(["turn.started", "turn.ended"]);
  * Whose combat turn a summon takes (Q32's scope): `summon.initiative` when the Action says ("summoner": a controlled mount
  * keeps its rider's turn; "own"; "none"), else its own when its creature acts, none when it never does (Mage Hand, Arcane
  * Eye, a sensor, an illusion). It acts with an Action it pays for itself (one its summoner pays, an Arcane Eye's Move, is
- * its summoner's) or a Trigger on its own turn.
+ * its summoner's), a Trigger on its own turn, or the Dodge a commanded one (`controllerCosts`: a Steel Defender) takes
+ * unless told otherwise (the owner, 2026-12-06).
  */
-export function summonInitiative(spec: {initiative?: string} | null | undefined, creature: {items?: Iterable<SummonItem>} | null | undefined) {
+export function summonInitiative(spec: {initiative?: string; controllerCosts?: unknown} | null | undefined, creature: {items?: Iterable<SummonItem>} | null | undefined) {
   if ( ["own", "summoner", "none"].includes(String(spec?.initiative)) ) return spec!.initiative as "own" | "summoner" | "none";
-  const acts = [...(creature?.items ?? [])].some(item => ((item.type === "action") && !controllerPaid(item.system?.definition))
+  const acts = Boolean(spec?.controllerCosts) || [...(creature?.items ?? [])].some(item => ((item.type === "action") && !controllerPaid(item.system?.definition))
     || (item.system?.ruleElements ?? []).some(rule => (rule?.type === "Trigger") && OWN_TURN_EVENTS.has(String(rule.data?.event))
       && !["others", "swallowed"].includes(String(rule.data?.around?.on))));
   return acts ? "own" : "none";

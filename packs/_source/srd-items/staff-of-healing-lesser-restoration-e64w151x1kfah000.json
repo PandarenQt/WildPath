@@ -14,8 +14,7 @@
         "spell",
         "school:abjuration",
         "spell:lesser-restoration",
-        "component:verbal",
-        "component:somatic"
+        "component:none"
       ],
       "costs": {
         "allOf": [

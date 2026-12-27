@@ -14,9 +14,8 @@
         "spell",
         "school:divination",
         "spell:speak-with-animals",
-        "component:verbal",
-        "component:somatic",
-        "ritual"
+        "ritual",
+        "component:none"
       ],
       "costs": {
         "allOf": [

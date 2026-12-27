@@ -770,7 +770,8 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   heals a 10-minute interval for 4 hours only. Time counts only while its owner counts (gear equipped) and its
   predicate holds, checked again before each run once any Action of that time change has run on the creature. While it
   fails the count stands still and is kept, not begun anew: an hour's cooldown asked as `missingCondition` of an hour's
-  marker therefore comes after two hours. Put such an interval on the marker effect itself.
+  marker therefore comes after two hours. Put such an interval on the marker effect itself. An effect given again
+  counts anew.
   With `around` it acts on the creatures around its creature's Token. V14 moves no world time in combat by default and WildPath's rests count their
   hours apart, so only the GM advancing time runs it. Ring of Regeneration: `{type: "Trigger", data: {event:
   "time.elapsed", every: {value: 10, units: "minutes"}, predicate: {all: [{equals: {path: "damaged", value: true}},
@@ -1917,7 +1918,7 @@ Speed (`movementBudgetForActor`, `movementPaymentFromEvaluation`), beside what i
 `endsWhen: "moves"` makes it one move, a shorter one losing the rest, and its player drags the Token, off its turn too (`duration: {value: 1, units: "rounds",
 expiry: "turnStart"}`). N may be a `valueExpression`: half its Speed is a `divide` of `actorSystem.resources.movement.max` by 2. "Without provoking Opportunity Attacks"
 adds `AvoidOpportunityAttacks {feet: N}`: the first N feet of each of its moves provoke nothing (whole steps; `feet` is
-refused beside `movementModes`). Without a `movement.free` beside it, that is a Disengage of N feet; with `endsWhen: {when:
+refused beside `movementModes`); a granted move without those words provokes as any move does (the owner, 2026-12-06). Without a `movement.free` beside it, that is a Disengage of N feet; with `endsWhen: {when:
 "moves", feet: N}` for a turn's first N feet. shortcut: a move in several drags is several moves, and the drag label still names those it passes.
 
 Live (two browsers, 14.369): an SRD Owl flew out of the Bandit Captain's reach with no prompt; walking out, the GM was

@@ -14,8 +14,7 @@
         "spell",
         "school:enchantment",
         "spell:suggestion",
-        "component:verbal",
-        "component:material"
+        "component:none"
       ],
       "costs": {
         "allOf": [

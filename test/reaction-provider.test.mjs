@@ -160,6 +160,22 @@ test("AvoidOpportunityAttacks feet: only the first feet of a move provoke nothin
   assert.deepEqual([0, 1, 2].map(leaving), [false, false, true], "the third 5-foot step provokes");
 });
 
+test("a move a feature grants (movement.free) provokes Opportunity Attacks unless its text says otherwise", async () => {
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const {opportunityAttackAvoidanceFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const free = {schemaVersion: 1, id: "free-move", type: "Modifier", data: {domains: ["movement.free"], value: 15}};
+  const without = {schemaVersion: 1, id: "slip", type: "AvoidOpportunityAttacks", data: {feet: 15}};
+  const provokes = ruleElements => {
+    const mover = {...token("mover", 1), actor: {id: "actor-mover", uuid: "Actor.mover", items: [], statuses: new Set(),
+      getOpportunityAttackAvoidance: () => opportunityAttackAvoidanceFromRuleElements([{ruleElements}])}};
+    const [trigger] = createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [mover, token("ogre", -1, [])]},
+      token: mover}).reactions.triggers;
+    return evaluatePredicate(trigger.predicate, {toSource: {ogre: {sees: true}}, event: {data: {movementKind: "voluntary", movementMode: "walk",
+      transitionIndex: 0, relations: {ogre: {leavesReach: true, context: {hostile: true}}}}}}).ok;
+  };
+  assert.deepEqual([provokes([free]), provokes([free, without])], [true, false]);
+});
+
 test("2024: being pushed or teleported out of reach provokes no Opportunity Attack", async () => {
   const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
   const mover = {...token("mover", 1), actor: {id: "actor-mover", uuid: "Actor.mover", items: [], statuses: new Set()}};

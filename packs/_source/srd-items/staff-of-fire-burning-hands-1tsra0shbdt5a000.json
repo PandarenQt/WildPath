@@ -14,9 +14,8 @@
         "spell",
         "school:evocation",
         "spell:burning-hands",
-        "component:verbal",
-        "component:somatic",
-        "damage:fire"
+        "damage:fire",
+        "component:none"
       ],
       "costs": {
         "allOf": [

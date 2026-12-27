@@ -14,8 +14,7 @@
         "spell",
         "school:necromancy",
         "spell:ray-of-enfeeblement",
-        "component:verbal",
-        "component:somatic"
+        "component:none"
       ],
       "costs": {
         "allOf": [

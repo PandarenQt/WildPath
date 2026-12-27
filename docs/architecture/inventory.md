@@ -237,6 +237,8 @@ gear's `grants` are). That Action (`helpers/spell-scrolls.mjs`):
   and its reader's `dc.spell` bonus never raises it (`spellDcBonus: 0`, 2026-12-27);
 - can't be read by a creature that casts no spells; one whose highest spell level is below the spell's first rolls its
   spellcasting ability, DC 10 + the spell's level, and on a failure the spell fades (`Item#use`);
+- needs no components (the owner, 2026-12-06; the scroll's own text waives only the Material ones), so Silenced doesn't
+  stop it and Counterspell doesn't answer it. A scroll made before that drops them as its Action is prepared;
 - once read, the scroll crumbles: one fewer, and gone with its Action at none.
 
 Only a character with the spell on one of its classes' spell lists reads it (2026-10-22, `onSpellList`): each converted

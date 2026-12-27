@@ -474,6 +474,15 @@ export function creatureFormsOf(documents, uuidOf) {
  * other spell can, a homebrew one whose components aren't tagged included.
  */
 const UNCOUNTERABLE = "component:none";
+/**
+ * Whether an item's `text` gives its creature `spell` to cast as its own, components and all ("You gain the ability to cast
+ * Wish 1d3 times": the Moon card), not one cast from the item, or only while it is held or worn.
+ */
+export function castsAsOwn(text, spell) {
+  const name = spell.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\bYou gain the ability to cast (?:the )?(?:@UUID\\[[^\\]]*\\]\\{)?${name}\\b(?![^.]*\\b(?:while|from|using)\\b)`).test(text);
+}
+const withoutComponentTags = tags => [...tags.filter(tag => !tag.startsWith("component:")), UNCOUNTERABLE];
 
 /**
  * "A creature you can see within `feet` feet": the event's source, hostile to the reactor (the maintainer's choice:
@@ -6506,7 +6515,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   // A spell's later use (Vampiric Touch again) is no casting: Counterspell doesn't answer it, nor does Silence stop it.
   for ( const {system: {definition}} of items ) if ( definition?.metadata?.followUp && definition.tags?.includes("spell") ) {
-    definition.tags = [...definition.tags.filter(tag => !tag.startsWith("component:")), UNCOUNTERABLE];
+    definition.tags = withoutComponentTags(definition.tags);
   }
   // The option an Action giving a STATUS_OPTIONS status asks (Starry Form's constellation).
   for ( const item of items.filter(entry => entry.type === "action") ) {
@@ -11413,7 +11422,11 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const effectOf = !options.creature
     && new RegExp(`\\beffect of the (?:@UUID\\[[^\\]]*\\]\\{)?${spellName}\\}? spell\\b`, "i").test(plainText(document));
   // Not a spell its drinker casts, so what bars casting (Rage) lets it be; it stays a spell's effect to all else (dispelling).
-  const tagsOf = spellAction => [...(spellAction.system.definition.tags ?? []), ...(effectOf ? ["spell-effect"] : [])];
+  // An item's spell needs no components (the owner, 2026-12-06), one a creature's own item casts too.
+  const fromItem = (GEAR_TYPES.has(document.type) || ((document.type === "weapon") && (document.system?.type?.value !== "natural")))
+    && !castsAsOwn(plainText(document), spellDocument.name);
+  const tagsOf = ({system: {definition: {tags=[]}}}) => [...((fromItem && tags.includes("spell")) ? withoutComponentTags(tags) : tags),
+    ...(effectOf ? ["spell-effect"] : [])];
   const gainOf = spellAction => {
     const gained = effectOf && Boolean(spellAction.system.definition.targeting);
     // A creature that "gains the effect" (a potion's drinker, an oil's creature), not one "duplicating" it in an area (an
@@ -11479,8 +11492,8 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
         : cost))} : base.costs);
     const definition = {...spellAction.system.definition, id, label,
       tags: [...new Set([...tagsOf(spellAction), "spell"])], costs};
-    // A stat block's and a magic item's casts need no Material components (2024); a feature's do.
-    if ( definition.metadata?.materials && (options.creature || (document.type !== "feat")) ) {
+    // An item's cast needs no components, nor a stat block's Material ones (2024); a feature's does.
+    if ( definition.metadata?.materials && (options.creature || fromItem) ) {
       const {materials: _materials, ...metadata} = definition.metadata;
       definition.metadata = metadata;
     }
@@ -11616,7 +11629,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   ...followUps.map(item => {
     const followUpId = stableId(`${id}:${item._id}`);
     const clone = structuredClone(item);
-    if ( effectOf ) clone.system.definition.tags = tagsOf(item);
+    if ( effectOf || (fromItem && item.system.definition.tags) ) clone.system.definition.tags = tagsOf(item);
     clone.system.definition = atItemDC(clone.system.definition);
     // The area it moves is the one this cast leaves, under this cast's id.
     const moved = spellActions.get(clone.system.definition.moveArea?.of);

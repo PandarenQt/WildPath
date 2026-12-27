@@ -525,6 +525,8 @@ the spell" that the cast itself pays for.
   a controlled mount (Find Steed) keeps its rider's turn, one that never acts gets no Combatant; the by-hand note is gone,
   and Conjure Fey's caster-side "Teleport and Attack" is not converted. Q99 (a), (b), (h) and (i)'s first half are built
   with their defaults.
+- **Answered 2026-12-06: a Primal Companion's Dodge counts as acting.** Built: a commanded summon (`summon.controllerCosts`)
+  takes its own turn at its own Initiative, commanded or not (companions.md "Whose turn").
 
 ### Q33. Flaming Sphere's and Conjure Animals' moves (2026-11-14)
 "As a Bonus Action, you can move the sphere up to 30 feet" (and the sphere stops when moved into a creature's space,
@@ -1858,6 +1860,8 @@ Asked by the wave E srd-area-reads design.
   not use token vision be able to turn off "a creature you can see"? (e) Does the damage card show damage before or after
   Resistance?
 - Default until answered (built): (a) yes; (b) no, the GM only; (c) no; (d) no setting; (e) after.
+- **(a) answered 2026-12-06: yes, Disadvantage on the authority's roll, and nothing of it in a player's odds** (as built).
+  (b) to (e) are open.
 
 ### Q158. Reactions and spells that choose for the player (2026-12-27)
 - (a) Feather Fall spares the next falling creatures that are not hostile, without asking which. (b) Call Lightning asks
@@ -1871,18 +1875,30 @@ Asked by the wave E srd-area-reads design.
   (c) Does movement a feature grants provoke Opportunity Attacks? (d) Gust of Wind stays in place when its caster walks,
   until it is aimed again, and the costly movement toward the caster is by hand.
 - Default until answered (built): (a), (b) and (d) as described; (c) yes, unless its text says otherwise.
+- **(c) answered 2026-12-06: yes** (as built, unless its text says otherwise). (a), (b) and (d) are open.
 
 ### Q160. Spells from items, and costly components (2026-12-27)
 - (a) A spell cast from an item keeps its component tags, so Silenced can stop it. (b) A scroll's DC gains its user's bonus
   to spell save DC. (c) Can coins pay for a costly component, and does a missing one refuse the cast or only warn?
   (d) Who picks the land for Nature's Ward?
 - Default until answered: (a) and (b) as described (built); (c) and (d) open.
+- **(a) answered 2026-12-06: a spell cast from an item needs no components, for all item spells.** Built: magic items, Spell
+  Scrolls and spells stored in gear, so Silenced doesn't stop one and Counterspell doesn't answer it. Three texts ask for
+  something else and follow the answer too, unless you narrow it: a Spell Scroll ("without Material components" only), the
+  Hat of Many Spells ("gains a special Somatic component") and the Helm of Brilliance (a gem "as a component", which is
+  still spent). The Moon card's Wish keeps its components: its text gives the ability to the creature, not the card.
+  (b) to (d) are open.
 
 ### Q161. Creatures, companions and gear (2026-12-27)
 - (a) Does another failed save against a Death Dog's bite start its Poisoned anew? (b) When several players control one
   companion, whose Bonus Action pays for its command? (c) How should mounts and riders work beyond taking the same turn?
   (d) How should improvised weapons work? (e) Should mundane gear give the bonuses its text names (a Crowbar's Advantage)?
 - Default until answered: open; nothing further is built.
+- **(a) answered 2026-12-06: yes, beside the Hit Point maximum drain.** Built: its next daily save is 24 hours after that bite.
+- **Also answered 2026-12-06: a Shield Guardian's amulet wearer is its controller**, and with a player's character as
+  controller it makes death saves at 0 Hit Points unless its dying mode is "Dies". Built: the GM ticks the wearer in its
+  Companion window; the SRD has no amulet Item that could do it.
+- (b) to (e) are open; mounts (c) and improvised weapons (d) still wait for you.
 
 ### Q162. An ooze that splits (2026-12-27)
 - (a) The Split runs by itself, with no question to the GM. (b) With no room for both halves it does not split.
