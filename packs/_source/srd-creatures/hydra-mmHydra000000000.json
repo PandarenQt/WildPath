@@ -379,7 +379,41 @@
       "system": {
         "active": true,
         "description": "<p class=\"feature\">For each head the hydra has beyond one, it gets an extra Reaction that can be used only for Opportunity Attacks.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "heads-reactions",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "heads-reactions",
+              "label": "Reactive Heads",
+              "recovery": "none",
+              "pays": [
+                "reaction"
+              ],
+              "maximum": 19,
+              "current": 4,
+              "actions": {
+                "tagsAny": [
+                  "opportunity"
+                ]
+              },
+              "atTurnStart": {
+                "type": "subtract",
+                "terms": [
+                  {
+                    "type": "resource-current",
+                    "resource": "heads"
+                  },
+                  {
+                    "type": "constant",
+                    "value": 1
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -395,9 +429,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "an extra Reaction for each head beyond one, for Opportunity Attacks only, is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -634,9 +666,7 @@
         "challenge": 8
       },
       "conversion": {
-        "notes": [
-          "Reactive Heads: an extra Reaction for each head beyond one, for Opportunity Attacks only, is by hand"
-        ]
+        "notes": []
       }
     }
   }

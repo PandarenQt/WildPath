@@ -1049,9 +1049,9 @@ N <part>s" and "one of its <part>s dies" on N damage in one turn:
   cost may now read from its payer's pools: action-definitions.md, "Costs worked out from the event") and restores
   `heads` by twice that, healing 20; with Fire recorded, a second Trigger only spends `heads-lost`.
 Its Multiattack ("makes as many Bite attacks as it has heads") restores its Bite pool by `resource-current heads`
-(`multiattack`, when the creature has a pool of that name). By hand: Reactive Heads' extra Reactions per head beyond
-one (a `GrantResource` with `pays: ["reaction"]` and `actions: {tagsAny: ["opportunity"]}` fits, but its maximum
-would follow the heads pool's current count, which a grant does not yet read reliably as its pools are first stored).
+(`multiattack`, when the creature has a pool of that name). Reactive Heads is a pool of its own that pays a Reaction for
+Opportunity Attacks, set to the heads beyond one as the hydra's turn starts (`partReactions`, `atTurnStart` in "Granted
+pools, for monsters"); a head lost or grown counts from its next turn.
 
 **A Trigger that ends its own effect (2026-12-06, leftover `oil-burning-trigger`).** An enabled non-condition effect
 carrying a `damage.taken` Trigger is dispatched for too, as an Item carrying one is. `data.endsEffect: true` on an
@@ -2064,6 +2064,11 @@ shortcut: a damage entry's tags (a qualifier such as nonmagical) are not listed,
 **Granted pools, for monsters (2026-10-14, G4).** A `GrantResource` may also say:
 - `current: 0`: the pool starts empty (Multiattack's attacks);
 - `emptiesAtTurnStart: true`: the pool empties at the start of each of the creature's turns;
+- `atTurnStart: <number or ValueExpression>` (2026-12-27): the pool is set to that, from 0 to its maximum, at the start of
+  each of the creature's turns (a Hydra's extra Reactions: its heads less one);
+- `atEveryTurn: <number or ValueExpression>` (2026-12-27): the same as anyone's turn starts in a combat the creature is
+  in, after the refill of the creature whose turn it is (a Marilith's Reaction on every turn: one less the Reactions it
+  has left, so it never has two);
 - `recharge: 5`: at the start of the creature's turn, a spent pool comes back on a d6 of 5 or more. The roll is
   whispered to the GM ("Recharge 5–6: Acid Breath is ready again").
 - `pays: ["action"]` and `actions: <predicate over actionTags>` (2026-11-07): the pool also pays those

@@ -155,7 +155,36 @@
       "system": {
         "active": true,
         "description": "<p class=\"feature\">The marilith can take one Reaction on every turn of combat.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "every-turn-reaction",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "every-turn-reaction",
+              "label": "Reactive",
+              "recovery": "none",
+              "pays": [
+                "reaction"
+              ],
+              "maximum": 1,
+              "current": 0,
+              "atEveryTurn": {
+                "type": "subtract",
+                "terms": [
+                  {
+                    "type": "constant",
+                    "value": 1
+                  },
+                  {
+                    "type": "resource-current",
+                    "resource": "reaction"
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

@@ -4122,11 +4122,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     && ["", "none", "special"].includes(pick(entry, system, "activation").type ?? "") ) folded.add(entry);
   // Parts it loses to heavy damage and grows back (growingParts: a Hydra's heads), on a passive feature.
   if ( !activities.length ) initiativeRules.push(...(growingParts(document) ?? []));
-  // shortcut: an extra Reaction per part beyond one, for Opportunity Attacks only (a Hydra's Reactive Heads), is by hand: a
-  // GrantResource paying "reaction" for "opportunity" Actions fits, but its maximum would follow another pool's current
-  // count, which a grant cannot yet read reliably as its pools are first stored. Upgrade with a grant maximum read after them.
-  const perPart = EXTRA_REACTION_PER_PART.exec(plainText(document));
-  if ( perPart ) allNotes.push(`an extra Reaction for each ${perPart[1]} beyond one, for Opportunity Attacks only, is by hand`);
+  initiativeRules.push(...everyTurnReaction(document));
   // Its hit offers' own move of their user (selfMoveOffer), added once beside the first.
   let selfMoved = false;
   let dismissId = null;
@@ -14089,7 +14085,42 @@ const crossedInOneTurn = threshold => [{atLeast: {path: "event.data.damageThisTu
   {not: {atLeast: {path: "event.data.damageBeforeThisTurn", value: threshold}}}];
 
 /** "For each head [it] has beyond one, it gets an extra Reaction that can be used only for Opportunity Attacks." */
-const EXTRA_REACTION_PER_PART = /\bFor each (\w+) [^.]*?\bbeyond one, it gets an extra (?:&(?:amp;)?Reference\[)?Reaction\b/iu;
+const EXTRA_REACTION_PER_PART = /\bFor each (\w+) [^.]*?\bbeyond one, it gets an extra (?:&(?:amp;)?Reference\[)?Reaction\]? that can be used only for (?:&(?:amp;)?Reference\[)?Opportunity ?Attacks\b/iu;
+/** "The marilith can take one Reaction on every turn of combat." */
+const REACTION_EVERY_TURN = /\bcan take one (?:&(?:amp;)?Reference\[)?Reaction\]? on every turn\b/iu;
+
+const poolValue = resource => ({type: "resource-current", resource});
+const oneLess = (from, by) => ({type: "subtract", terms: [from, by]});
+
+/** A feature's own Reactions beyond its creature's one (`id`), as a pool that pays a Reaction too. */
+const extraReactionPool = (id, label, data) => ({schemaVersion: 1, id, type: "GrantResource", data: {resourceId: id, label, recovery: "none",
+  pays: ["reaction"], ...data}});
+
+/** One Reaction on every turn: as anyone's turn starts its pool holds one, or none while the creature's own is left. */
+const everyTurnReaction = document => (REACTION_EVERY_TURN.test(plainText(document))
+  ? [extraReactionPool("every-turn-reaction", document.name, {maximum: 1, current: 0,
+    atEveryTurn: oneLess({type: "constant", value: 1}, poolValue("reaction"))})] : []);
+
+/**
+ * An extra Reaction for Opportunity Attacks for each part beyond one (a Hydra's Reactive Heads), counted as its own turn
+ * starts from the pool of those parts another of its features gives (growingParts), or by hand without one.
+ * shortcut: parts lost or grown count from its next turn.
+ */
+function partReactions(items, notes) {
+  for ( const item of items ) {
+    const part = EXTRA_REACTION_PER_PART.exec(item.system?.description ?? "")?.[1].toLowerCase();
+    if ( !part ) continue;
+    const parts = items.flatMap(entry => entry.system?.ruleElements ?? [])
+      .find(rule => (rule.type === "GrantResource") && (rule.data?.resourceId === `${slugify(part)}s`))?.data;
+    if ( !parts ) {
+      notes.push(itemNote(item.name, `an extra Reaction for each ${part} beyond one, for Opportunity Attacks only, is by hand`));
+      continue;
+    }
+    item.system.ruleElements = [...(item.system.ruleElements ?? []), extraReactionPool(`${parts.resourceId}-reactions`, item.name, {
+      maximum: parts.maximum - 1, current: parts.current - 1, actions: {tagsAny: ["opportunity"]},
+      atTurnStart: oneLess(poolValue(parts.resourceId), {type: "constant", value: 1})})];
+  }
+}
 
 /**
  * Body parts a creature loses to heavy damage and grows back (2024 Hydra's Multiple Heads: "has five heads. Whenever
@@ -16015,6 +16046,7 @@ export function convertActor(document, options={}) {
   }
 
   multiattack(items, notes);
+  partReactions(items, notes);
   moveThenAttack(items, notes);
   reactionUses(items, notes);
   pullers(items);

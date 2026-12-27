@@ -206,6 +206,36 @@ test("a round's first turn refills a spent Lair Action pool by id and leaves a f
   assert.equal(full.updateCalls.length, 1, "A full Lair Action pool makes no refill write");
 });
 
+test("Reactions beyond the one: counted from its parts on its own turn, or one on every turn while its own is spent", async () => {
+  const less = (from, by) => ({type: "subtract", terms: [from, by]});
+  const holds = resource => ({type: "resource-current", resource});
+  const one = {type: "constant", value: 1};
+  const hydra = fakeActor("actor-a");
+  hydra.getGrantedResources = () => [{id: "extra", atTurnStart: less(holds("heads"), one)}];
+  hydra.system.pools.push({id: "heads", value: 5, max: 20}, {id: "extra", value: 0, max: 19});
+  const marilith = fakeActor("actor-b");
+  marilith.getGrantedResources = () => [{id: "every", atEveryTurn: less(one, holds("reaction"))}];
+  marilith.system.resources.reaction = {value: 0, max: 1, recovery: "turn"};
+  marilith.system.pools.push({id: "every", value: 0, max: 1});
+  for ( const actor of [hydra, marilith] ) actor.toObject = () => ({system: structuredClone(actor.system)});
+  const held = (actor, id) => actor.system.pools.find(pool => pool.id === id).value;
+  const {combat, combatantA} = managedTurnContext({actorA: hydra, turn: 0});
+  combat.combatants = [combatantA, {actor: marilith}];
+  const turn = () => combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
+
+  await turn();
+  assert.deepEqual([held(hydra, "extra"), held(marilith, "every")], [4, 1], "five heads: four extra; a spent Reaction is made up");
+  hydra.system.pools.find(pool => pool.id === "heads").value = 2;
+  await turn();
+  assert.equal(held(hydra, "extra"), 1, "a lost head's Reaction is gone, and none pile up");
+  marilith.system.resources.reaction.value = 1;
+  await turn();
+  assert.equal(held(marilith, "every"), 0, "no second Reaction on a turn it still has its own for");
+  hydra.system.pools.find(pool => pool.id === "heads").value = 0;
+  await turn();
+  assert.equal(held(hydra, "extra"), 0, "never below none");
+});
+
 test("a creature with no turn its incoming combatant controls has its movement back then (Q99 (c)); others do not", async () => {
   const caster = fakeActor("actor-a");
   const {combat, combatantA} = managedTurnContext({actorA: caster, turn: 0});

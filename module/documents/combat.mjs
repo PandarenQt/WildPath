@@ -57,7 +57,10 @@ export default class WildPathCombat extends FoundryCombatDocument {
     await this.#refillLairActions();
 
     const actor = combatant?.actor ?? null;
-    if ( !actor ) return undefined;
+    if ( !actor ) {
+      await this.#startAnyTurn();
+      return undefined;
+    }
 
     const events = getCombatTurnStartLifecycleEvents(this, combatant, context);
     const recovery = await actor.startTurn({
@@ -66,6 +69,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
       context,
       events
     });
+    await this.#startAnyTurn(); // after its own refill, which such a pool may read (a Marilith's own Reaction)
     if ( recovery?.ok === false ) {
       console.warn("Wild Path | Managed Combat turn recovery rejected", recovery);
       return {ok: false, recovery, events};
@@ -190,6 +194,11 @@ export default class WildPathCombat extends FoundryCombatDocument {
     await this.setFlag?.("wildpath", "lairRound", this.round);
     if ( lairs.length ) await globalThis.ChatMessage?.create?.({content: globalThis.game?.i18n?.format?.("WILDPATH.COMBAT.LairActions",
       {names: lairs.join(", ")}) ?? lairs.join(", "), whisper: globalThis.ChatMessage.getWhisperRecipients?.("GM")?.map(user => user.id) ?? []});
+  }
+
+  /** Every creature in the combat sets the pools it has anew on each turn, whoever's it is (Actor#startAnyTurn). */
+  async #startAnyTurn() {
+    for ( const actor of new Set([...(this.combatants ?? [])].map(entry => entry.actor).filter(Boolean)) ) await actor.startAnyTurn?.();
   }
 
   /**

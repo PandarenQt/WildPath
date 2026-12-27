@@ -38,6 +38,7 @@
 - A check counts what the creature you target does to checks about it: target a sphinx before an Insight check, and you roll with Disadvantage.
 - An item whose text has a rule WildPath does not run says so to the GM on its sheet.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
+- A Hydra makes an extra Opportunity Attack for each head beyond one, and a Marilith has a Reaction on every turn.
 
 ## 0.10.0 (2026-12-27)
 

@@ -693,6 +693,13 @@ function grantResourceRuleElement(ruleElement, context) {
   if ( !Array.isArray(pays) || pays.some(entry => (typeof entry !== "string") || !entry) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantResource pays must be an array of capability ids.");
   }
+  // Set anew as a turn starts, its own or anyone's: read then, from pools that may not be stored yet now, so only the shape
+  // is checked here.
+  for ( const key of ["atTurnStart", "atEveryTurn"] ) {
+    if ( (data[key] != null) && !Number.isFinite(data[key]) && (typeof data[key]?.type !== "string") ) {
+      return handlerFailure(RULE_ELEMENT_CODES.INVALID, `GrantResource ${key} must be a number or a ValueExpression.`);
+    }
+  }
   const actions = data.actions ?? null;
   if ( (actions !== null) && ((typeof actions !== "object") || Array.isArray(actions)
     || (evaluatePredicate(actions, {tags: []}).code === PREDICATE_CODES.INVALID)) ) {
@@ -711,6 +718,9 @@ function grantResourceRuleElement(ruleElement, context) {
       recovery: data.recovery ?? "none",
       // Multiattack's attacks: the pool is emptied at the start of each of the creature's turns.
       ...(data.emptiesAtTurnStart === true ? {emptiesAtTurnStart: true} : {}),
+      // Reactions beyond the one a creature has (a Hydra's for its heads on its own turn, a Marilith's on every turn).
+      ...(data.atTurnStart != null ? {atTurnStart: clonePlain(data.atTurnStart)} : {}),
+      ...(data.atEveryTurn != null ? {atEveryTurn: clonePlain(data.atEveryTurn)} : {}),
       // 2014 Lair Actions: refilled when the round passes this initiative count (20), not on its own turn.
       ...(Number.isFinite(Number(data.refillsAtInitiative)) ? {refillsAtInitiative: Number(data.refillsAtInitiative)} : {}),
       // Recharge (a breath weapon): at the start of the creature's turn a d6 of this or more refills the pool.

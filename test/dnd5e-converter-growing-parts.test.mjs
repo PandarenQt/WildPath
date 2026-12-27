@@ -90,11 +90,16 @@ test("Multiattack: as many attacks as a pool of its own holds now, and no attack
   assert.equal(alone.system.definition.restores, undefined);
 });
 
-test("an extra Reaction for each part beyond one is noted by hand, and nothing else is", () => {
-  const {notes} = beast([feat("testNecks0000001", "Many Necks", NECKS),
-    feat("testNeckReact001", "Neck Reactions", "For each neck the beast has beyond one, it gets an extra &amp;Reference[Reaction] that can be "
-      + "used only for &amp;Reference[OpportunityAttacks].")]);
-  assert.ok(notes.includes("Neck Reactions: an extra Reaction for each neck beyond one, for Opportunity Attacks only, is by hand"), notes.join("; "));
+test("an extra Reaction for each part beyond one is a pool counted from the parts; without them it is by hand", () => {
+  const reactive = feat("testNeckReact001", "Neck Reactions", "For each neck the beast has beyond one, it gets an extra &amp;Reference[Reaction] that can be "
+    + "used only for &amp;Reference[OpportunityAttacks].");
+  const {actor, notes} = beast([feat("testNecks0000001", "Many Necks", NECKS), reactive]);
+  assert.ok(!notes.some(note => note.startsWith("Neck Reactions")), notes.join("; "));
+  assert.deepEqual(actor.items.find(item => item.name === "Neck Reactions").system.ruleElements.map(rule => rule.data), [{
+    resourceId: "necks-reactions", label: "Neck Reactions", recovery: "none", pays: ["reaction"], maximum: 11, current: 2,
+    actions: {tagsAny: ["opportunity"]},
+    atTurnStart: {type: "subtract", terms: [{type: "resource-current", resource: "necks"}, {type: "constant", value: 1}]}}]);
+  assert.ok(beast([reactive]).notes.includes("Neck Reactions: an extra Reaction for each neck beyond one, for Opportunity Attacks only, is by hand"));
   assert.deepEqual(beast([feat("testNeckReact001", "Neck Reactions", "It gets an extra Reaction on its turn.")]).notes, []);
 });
 
@@ -106,6 +111,13 @@ test("SRD Hydra: its heads, their loss, death and regrowth, and a Multiattack of
   assert.deepEqual(heads[4].data.stoppedBy, ["fire"]);
   const multiattack = hydra.items.find(item => item.name === "Multiattack");
   assert.deepEqual(multiattack.system.definition.restores[0].amountExpression, {type: "resource-current", resource: "heads"});
-  assert.deepEqual(hydra.flags.wildpath.conversion.notes,
-    ["Reactive Heads: an extra Reaction for each head beyond one, for Opportunity Attacks only, is by hand"]);
+  assert.deepEqual(hydra.flags.wildpath.conversion.notes, []);
+  assert.equal(hydra.items.find(item => item.name === "Reactive Heads").system.ruleElements[0].data.current, 4);
+});
+
+test("SRD Marilith: one Reaction on every turn is a pool set as each turn starts", () => {
+  const marilith = JSON.parse(readFileSync(new URL("../packs/_source/srd-creatures/marilith-mmMarilith000000.json", import.meta.url), "utf8"));
+  assert.deepEqual(marilith.items.find(item => item.name === "Reactive").system.ruleElements.map(rule => rule.data), [{
+    resourceId: "every-turn-reaction", label: "Reactive", recovery: "none", pays: ["reaction"], maximum: 1, current: 0,
+    atEveryTurn: {type: "subtract", terms: [{type: "constant", value: 1}, {type: "resource-current", resource: "reaction"}]}}]);
 });

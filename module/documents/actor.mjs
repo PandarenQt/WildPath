@@ -24,7 +24,7 @@ import {
 } from "../helpers/rule-elements.mjs";
 import {DEFAULT_COPIED_ITEM_TYPES, DEFAULT_FORM_STATISTICS, DEFAULT_KEPT_ITEM_TYPES, itemContributesWhileTransformed} from "../helpers/transformations.mjs";
 import {trainingRuleElements, withRecordedChoices} from "../helpers/level-up.mjs";
-import {selectTableRows} from "../helpers/value-expressions.mjs";
+import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 import WildPathConditionEffect from "../data/active-effect/condition.mjs";
 import {floatHealthChange} from "../applications/floating-text.mjs";
 import {askSituations} from "../applications/situations.mjs";
@@ -1186,6 +1186,35 @@ export default class WildPathActor extends Actor {
   /* -------------------------------------------- */
 
   /**
+   * The pools a grant's `atTurnStart` or `atEveryTurn` gives another value now, worked out from the creature as it is and
+   * kept between 0 and the pool's maximum.
+   * @param {"atTurnStart"|"atEveryTurn"} key
+   * @returns {Record<string, number>}
+   */
+  #poolsSetBy(key) {
+    const values = {};
+    for ( const grant of this.getGrantedResources().filter(entry => entry[key] != null) ) {
+      const pool = this.system.pools.find(entry => entry.id === grant.id);
+      if ( !pool ) continue;
+      const amount = Number.isFinite(grant[key]) ? {ok: true, value: grant[key]}
+        : evaluateValueExpression(grant[key], {actor: this, actorSystem: this.system});
+      if ( !amount.ok ) {
+        console.warn(`Wild Path | ${this.name}: what ${grant.label} holds as a turn starts can't be worked out`, amount);
+        continue;
+      }
+      const value = Math.min(Math.max(Math.floor(amount.value), 0), pool.max);
+      if ( value !== pool.value ) values[grant.id] = value;
+    }
+    return values;
+  }
+
+  /** Set the pools it has anew on every turn, its own or another's (`atEveryTurn`: a Marilith's Reaction). */
+  async startAnyTurn() {
+    const values = this.#poolsSetBy("atEveryTurn");
+    if ( !foundry.utils.isEmpty(values) ) await this.updatePools(values);
+  }
+
+  /**
    * Reset every resource pool flagged `recovery: "turn"` back to its maximum (Action, Bonus
    * Action, Reaction, Movement by default, plus any custom pool sharing that recovery cadence).
    * This is only a managed Combat turn-start operation; callers must provide the committed
@@ -1216,6 +1245,7 @@ export default class WildPathActor extends Actor {
       const pool = this.system.pools.find(entry => entry.id === grant.id);
       if ( pool && (values[grant.id] ?? pool.value) ) values[grant.id] = 0;
     }
+    Object.assign(values, this.#poolsSetBy("atTurnStart"));
     Object.assign(updates, await this.updatePools(values, updates));
     // Recharge: a spent pool whose grant says `recharge: 5` comes back on a d6 of 5 or more, rolled by the GM (who runs
     // the turn start) with the table's dice, as the GM's monster saves are; closed unrolled, it stays spent. Rolled after
