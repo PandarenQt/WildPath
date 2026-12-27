@@ -3772,13 +3772,17 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
  * hid or its canvas no longer shows: Foundry keeps a target targeted after it is hidden or leaves sight.
  */
 export function foundryKnownDefenses({actor, targetTokens=[], user=null, game=globalThis.game}) {
-  return targetTokens.filter(token => token?.actor && seenBy(user, token) && (user?.isGM || revealedTo(token.actor, actor, "damage", game))).map(token => {
-    const profile = token.actor.getDamageProfile?.({token}) ?? null;
-    // shortcut: an entry's damage types only, not its tags (no converted creature limits one by tags yet).
-    const types = kind => (profile?.[kind] ?? []).map(entry => [...(entry.damageTypes ?? [])]);
-    return {tokenId: token.id, name: token.name, immunities: types("immunities"), resistances: types("resistances"),
-      vulnerabilities: types("vulnerabilities"), conditions: [...(token.actor.getConditionImmunities?.(actor) ?? [])]};
-  });
+  return targetTokens.filter(token => token?.actor && seenBy(user, token) && (user?.isGM || revealedTo(token.actor, actor, "damage", game))).map(token => (
+    {tokenId: token.id, name: token.name, ...creatureDefenses(token.actor, {token, giver: actor})}));
+}
+
+/** What `actor`'s own rules and the auras around it make it immune, resistant and vulnerable to, now (against `giver`'s conditions). */
+export function creatureDefenses(actor, {token=null, giver=null}={}) {
+  const profile = actor.getDamageProfile?.({token}) ?? null;
+  // shortcut: an entry's damage types only, not its tags (no converted creature limits one by tags yet).
+  const types = kind => (profile?.[kind] ?? []).map(entry => [...(entry.damageTypes ?? [])]);
+  return {immunities: types("immunities"), resistances: types("resistances"), vulnerabilities: types("vulnerabilities"),
+    conditions: [...(actor.getConditionImmunities?.(giver) ?? [])]};
 }
 
 /**

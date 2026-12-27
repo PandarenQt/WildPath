@@ -22,6 +22,20 @@ function system({action=1, focus=2}={}) {
   };
 }
 
+test("the sheet lists Actions in the bar's groups, unprepared spells under their level, and an effect's time left", () => {
+  const action = (id, definition={}, {prepared=true, flags={}}={}) => ({id, type: "action", name: id, activationCost: {allOf: [{capability: "action", amount: 1}]},
+    system: {activationCost: {allOf: [{capability: "action", amount: 1}]}, definition, prepared}, flags});
+  const spell = (id, level, more) => action(id, {tags: ["spell"], metadata: {spellLevel: level}}, more);
+  const model = createActorSheetViewModel({actor: {id: "a", name: "Wiz", type: "character", system: system()},
+    items: [action("strike"), spell("light", 0), spell("shield", 1), spell("sleep", 1, {prepared: false}), {id: "wand", type: "gear", name: "Wand"},
+      spell("wand-bolt", 3, {flags: {wildpath: {grantedBy: "wand"}}})],
+    effects: [{id: "bless", name: "Bless", isTemporary: true, duration: {remaining: 4, label: "4 Rounds"}}, {id: "old", name: "Old"}]});
+  assert.deepEqual(model.actionGroups.map(group => [group.id, group.items.map(item => item.id)]),
+    [["action", ["strike"]], ["spell-0", ["light"]], ["spell-1", ["shield", "sleep"]], ["items", ["wand-bolt"]]]);
+  assert.equal(model.actionGroups.flatMap(group => group.items).length, model.actionItems.length, "every Action once");
+  assert.deepEqual(model.effects.map(effect => effect.remaining), ["4 Rounds", null]);
+});
+
 test("actor sheet view model groups sheet content for navigation", () => {
   const model = createActorSheetViewModel({
     actor: {id: "actor-a", name: "Rook", type: "character", img: "rook.webp", system: system()},

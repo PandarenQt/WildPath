@@ -385,6 +385,9 @@
   background: var(--wp-surface);
 }
 
+.wildpath.actor-sheet .action-filter { margin-bottom: 0.35rem; }
+.wildpath.actor-sheet .sheet-row[hidden] { display: none; }
+
 /* Its commands (Release when it has one, Enable/Disable, Delete) each take their own column on the name's line. */
 .wildpath.actor-sheet .effect-row {
   grid-template-columns: auto minmax(0, 1fr);

@@ -13,6 +13,8 @@ Confirm stays disabled until every choice is made, and closing the dialog change
 
 **Hit Points.** You get the Hit Die's maximum at level 1. After that, each level gives its average rounded up plus your Fortitude modifier, or a roll if the GM turned on **Roll hit points on level up**.
 
+**Finding things.** Your Actions are listed as on the action bar, spells by level; type in the box above them to find one by name. The top of the sheet says what you are immune, resistant or vulnerable to, and each effect says how long it has left.
+
 **Where a number comes from.** On your sheet, hover your Armor Class, spell DC, a skill's bonus, or an ability's check or save button to see what adds up to it. You can also click the Armor Class, spell DC or skill bonus.
 
 **Experience.** With experience points, your sheet shows your XP and the XP your next level needs. After a fight, the GM awards the defeated foes' XP, and the chat says when you may level up. With milestones, the GM tells you when.

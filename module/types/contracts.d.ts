@@ -1948,6 +1948,7 @@ export interface CharacterSheetViewModel {
   readonly resources: readonly unknown[];
   readonly pools: readonly unknown[];
   readonly actionItems: readonly unknown[];
+  readonly actionGroups: readonly unknown[];
   readonly featureItems: readonly unknown[];
   readonly gearItems: readonly unknown[];
   readonly otherItems: readonly unknown[];

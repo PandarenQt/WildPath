@@ -52,6 +52,7 @@
             <select name="flags.wildpath.variant" {{disabled (not variantEditable)}}>{{selectOptions variantOptions selected=variant}}</select></label>
         {{/if}}
         {{#if portent}}<span>{{localize "WILDPATH.PORTENT.Dice"}} {{portent}}</span>{{/if}}
+        {{#if defenses}}<span>{{localize "WILDPATH.SHEET.Defenses" list=defenses}}</span>{{/if}}
         <span>{{localize "WILDPATH.SHEET.ActionCount" count=summary.actionCount}}</span>
         <span>{{localize "WILDPATH.SHEET.ConditionCount" count=summary.activeConditionCount}}</span>
       </div>
@@ -222,8 +223,15 @@
         <button type="button" class="row-command" data-action="createItem" data-type="action">{{localize "WILDPATH.SHEET.Create"}}</button>
       </div>
 
+      {{#if actionGroups}}
+        <input type="search" id="wildpath-{{actor.id}}-action-filter" class="action-filter" data-action-filter autocomplete="off"
+               placeholder="{{localize "WILDPATH.SHEET.FilterActions"}}" aria-label="{{localize "WILDPATH.SHEET.FilterActions"}}">
+      {{/if}}
+      {{#each actionGroups as |group|}}
+      <div data-action-group="{{group.id}}">
+      <h4>{{localize group.label}}</h4>
       <ol class="sheet-list action-list">
-        {{#each actionItems as |item|}}
+        {{#each group.items as |item|}}
           <li class="sheet-row action-row {{#unless item.availability.enabled}}unavailable{{/unless}}" data-item-id="{{item.id}}">
             <img class="row-image" src="{{item.img}}" width="32" height="32" alt="{{item.name}}">
             <div class="row-main">
@@ -246,10 +254,12 @@
             <button type="button" class="row-command" data-action="useItem" {{#unless item.availability.enabled}}disabled{{/unless}}{{#if item.prepares}}{{#unless item.prepared}} disabled{{/unless}}{{/if}}>{{localize "WILDPATH.SHEET.Use"}}</button>
             <button type="button" class="row-command" data-action="deleteItem" title="{{localize "WILDPATH.SHEET.Delete"}}" aria-label="{{localize "WILDPATH.SHEET.Delete"}}">✕</button>
           </li>
-        {{else}}
-          <li class="empty-row">{{localize "WILDPATH.SHEET.Empty.Actions"}}</li>
         {{/each}}
       </ol>
+      </div>
+      {{else}}
+        <p class="empty-row">{{localize "WILDPATH.SHEET.Empty.Actions"}}</p>
+      {{/each}}
     </section>
 
     <section id="wildpath-{{actor.id}}-inventory" class="sheet-section">
@@ -406,6 +416,7 @@
             <img class="row-image" src="{{effect.img}}" width="28" height="28" alt="{{effect.name}}">
             <div class="row-main">
               <button type="button" class="row-name" data-action="openEffect">{{effect.name}}</button>
+              {{#if effect.remaining}}<span class="row-detail">{{localize "WILDPATH.SHEET.TimeLeft" time=effect.remaining}}</span>{{/if}}
               {{#if effect.suppressed}}<span class="row-detail suppressed">{{localize "WILDPATH.SHEET.Suppressed"}}</span>{{/if}}
               {{#if effect.sourceName}}<span class="row-detail">{{localize "WILDPATH.SHEET.EffectSource" name=effect.sourceName}}</span>{{/if}}
             </div>

@@ -17,6 +17,9 @@ import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {fitsSpellChoice, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
   spellChoiceProblem, spellChoices} from "../helpers/spellcasting.mjs";
 import {variantSelect} from "../helpers/variants.mjs";
+import {defenseParts} from "../helpers/action-bar-context.mjs";
+import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
+import {creatureDefenses} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
 /** Item types whose drop opens the level-up dialog (G8): a class's first level, a species or background. */
 const LEVELLED = new Set(["class", "species", "background"]);
@@ -116,6 +119,9 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       localize: key => game.i18n.localize(key)
     });
     context.sheet = sheet;
+    // What it is immune, resistant and vulnerable to now, in words, as a target's are on the action bar.
+    context.defenses = defenseParts(creatureDefenses(this.actor), {damage: type => damageTypeLabel(type, game.i18n),
+      condition: id => game.i18n.localize(CONFIG.WILDPATH.CONDITIONS[id]?.name ?? id), format: (key, data) => game.i18n.format(key, data)}).join("; ");
     Object.assign(context, sheet);
     context.acParts = armorClass ? parts(armorClass) : "";
     context.spellDcs = (this.actor.type === "character")
@@ -304,6 +310,15 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
         if ( item && Number.isFinite(value) ) void item.update({[input.dataset.itemField]: Math.max(0, value)});
       });
     }
+    // The Actions by name: only this window's view, kept while it redraws.
+    const filter = this.element.querySelector("[data-action-filter]");
+    if ( filter ) {
+      filter.value = this.#actionFilter;
+      filter.addEventListener("input", () => { this.#actionFilter = filter.value; this.#filterActions(); });
+      // Never a reason to save the creature.
+      filter.addEventListener("change", event => event.stopPropagation());
+      this.#filterActions();
+    }
     // A facility's order for this Bastion turn, saved on the facility.
     for ( const select of this.element.querySelectorAll("select[data-item-order]") ) {
       select.addEventListener("change", event => {
@@ -323,6 +338,21 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
         event.preventDefault();
         void this.actor.toggleCondition(element.dataset.conditionId, {levels: -1});
       });
+    }
+  }
+
+  #actionFilter = "";
+
+  /** Show the Actions whose name holds the filter's text, and the groups with one. */
+  #filterActions() {
+    const wanted = this.#actionFilter.trim().toLocaleLowerCase();
+    for ( const group of this.element.querySelectorAll("[data-action-group]") ) {
+      let shown = 0;
+      for ( const row of group.querySelectorAll(".action-row") ) {
+        row.hidden = !row.querySelector(".row-name")?.textContent.toLocaleLowerCase().includes(wanted);
+        if ( !row.hidden ) shown++;
+      }
+      group.hidden = !shown;
     }
   }
 

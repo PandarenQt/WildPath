@@ -2001,6 +2001,9 @@
       "Gear": "Gear",
       "Other": "Other",
       "ActiveEffects": "Active Effects",
+      "Defenses": "Defenses: {list}",
+      "FilterActions": "Find an Action by name",
+      "TimeLeft": "{time} left",
       "Empty": {
         "Actions": "No actions",
         "Features": "No features",

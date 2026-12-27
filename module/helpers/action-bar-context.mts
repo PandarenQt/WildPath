@@ -63,11 +63,25 @@ const GROUP_LABELS: Record<string, string> = {
   "spell-8": "WILDPATH.ACTIONBAR.Group.SpellsEighth", "spell-9": "WILDPATH.ACTIONBAR.Group.SpellsNinth"
 };
 /** After the Actions by cost: spells by level, then magic items' Actions (Baldur's Gate 3's bar). */
-const EXTRA_GROUPS = [...Array.from({length: 10}, (_, level) => `spell-${level}`), "items"];
+export const EXTRA_GROUPS: readonly string[] = [...Array.from({length: 10}, (_, level) => `spell-${level}`), "items"];
 const definitionOf = actionDefinitionFromAction as (item: unknown, options: Data) => {ok: boolean; definition?: Data | null};
 const discover = discoverActionConfigurationChoices as (options: Data) => {ok: boolean; requests?: Array<{id: string; type: string;
   options?: Array<{id: string; label?: string; paymentOptionId?: string; labelData?: Data; metadata?: {castingLevel?: number};
     resources?: Array<{resourceId?: string}>}>}>};
+
+/**
+ * The group an Action is listed in, on the bar and the sheet: spells by level and magic items' Actions together (Baldur's
+ * Gate 3); reactions stay with reactions, and the rest go by what they cost (`group`). `granted`: it is a magic item's.
+ */
+export function actionGroupOf({group, definition, granted=false}: {group: string; definition: Data | null | undefined; granted?: boolean}): string {
+  if ( group === "reaction" ) return group;
+  if ( granted ) return "items";
+  const level = spellLevel(definition);
+  return level === null ? group : `spell-${level}`;
+}
+
+/** A group's label, a lang key where it has one. */
+export const actionGroupLabel = (id: string, fallback: string = id) => GROUP_LABELS[id] ?? fallback;
 
 /** A spell's level on the bar, the one its scroll casts at (spellLevelOf); null for anything else. */
 function spellLevel(definition: Data | null | undefined): number | null {
@@ -139,13 +153,19 @@ export interface KnownDefenses {name: string; immunities: readonly string[][]; r
 export function knownDefensesLines(entries: readonly KnownDefenses[], {damage, condition, format}: {damage: (type: string) => string;
   condition: (id: string) => string; format: (key: string, data: Record<string, unknown>) => string}): string[] {
   return entries.map(entry => {
-    const listed = (kind: "immunities" | "resistances" | "vulnerabilities") => entry[kind]
-      .map(types => (types.length ? types.map(damage).join(", ") : format("WILDPATH.KNOWN.All", {})));
-    const parts = ([["Immune", [...listed("immunities"), ...entry.conditions.map(condition)]], ["Resistant", listed("resistances")],
-      ["Vulnerable", listed("vulnerabilities")]] as const).filter(([, list]) => list.length)
-      .map(([key, list]) => format(`WILDPATH.KNOWN.${key}`, {list: [...new Set(list)].join(", ")}));
+    const parts = defenseParts(entry, {damage, condition, format});
     return format(parts.length ? "WILDPATH.KNOWN.Line" : "WILDPATH.KNOWN.None", {name: entry.name, list: parts.join("; ")});
   });
+}
+
+/** A creature's defenses, a phrase for each kind it has: "immune to Poison, Poisoned", "resistant to Fire". */
+export function defenseParts(entry: Omit<KnownDefenses, "name">, {damage, condition, format}: {damage: (type: string) => string;
+  condition: (id: string) => string; format: (key: string, data: Record<string, unknown>) => string}): string[] {
+  const listed = (kind: "immunities" | "resistances" | "vulnerabilities") => entry[kind]
+    .map(types => (types.length ? types.map(damage).join(", ") : format("WILDPATH.KNOWN.All", {})));
+  return ([["Immune", [...listed("immunities"), ...entry.conditions.map(condition)]], ["Resistant", listed("resistances")],
+    ["Vulnerable", listed("vulnerabilities")]] as const).filter(([, list]) => list.length)
+    .map(([key, list]) => format(`WILDPATH.KNOWN.${key}`, {list: [...new Set(list)].join(", ")}));
 }
 
 /** A creature's Legendary Resistance setting (Ask by default), as its toggle shows it. */
@@ -239,13 +259,8 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   // A common action's own (Hide's place requirement), as the authority checks it.
   const rawDefinition = (action: ActionView) => ((items.get(action.id ?? "") ?? commonById.get(action.id ?? "")) as
     {system?: {definition?: Data}} | undefined)?.system?.definition;
-  // Spells go by level and magic items' Actions together (Baldur's Gate 3); reactions stay with reactions.
-  const placeOf = (groupId: string, action: ActionView) => {
-    if ( groupId === "reaction" ) return groupId;
-    if ( sourceItem(action) ) return "items";
-    const level = spellLevel(rawDefinition(action));
-    return level === null ? groupId : `spell-${level}`;
-  };
+  const placeOf = (group: string, action: ActionView) =>
+    actionGroupOf({group, definition: rawDefinition(action), granted: Boolean(sourceItem(action))});
   const view = (groupId: string) => (action: ActionView) => {
     const enabled = action.enabled && ready(action);
     const cost = enabled ? spendsOf(action) : [];
@@ -279,7 +294,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
       // An unprepared spell is not on the bar (Baldur's Gate 3); the sheet prepares it.
       const actions = bar.groups.flatMap(group => group.actions.flatMap(ref => byRef.get(ref) ?? [])
         .filter(action => (placeOf(group.id, action) === groupId) && !isUnprepared(items.get(action.id ?? "") as never)));
-      const label = GROUP_LABELS[groupId] ?? bar.groups.find(group => group.id === groupId)?.label ?? groupId;
+      const label = actionGroupLabel(groupId, bar.groups.find(group => group.id === groupId)?.label);
       return actions.length ? [{id: groupId, label, actions: actions.map(view(groupId))}] : [];
     }),
     ...(commonActions.length ? [{id: "common", label: "WILDPATH.ACTIONBAR.Group.common", actions: commonActions.map(view("common"))}] : [])],

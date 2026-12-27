@@ -1,5 +1,6 @@
 import {ACTION_BAR_ENTRY_STATES, createActionBarViewModel} from "./ui-view-models.mjs";
-import {actionBarContext} from "./action-bar-context.mjs";
+import {EXTRA_GROUPS, actionBarContext, actionGroupLabel, actionGroupOf} from "./action-bar-context.mjs";
+import {remainingOf} from "./effect-views.mjs";
 import {actorRef, itemRef, normalizeEntityRef, uuidRef} from "./entity-refs.mjs";
 
 export const CHARACTER_SHEET_SECTIONS = Object.freeze([
@@ -30,6 +31,7 @@ export function createActorSheetViewModel({
 }={}) {
   const actorSystem = system ?? actor.system ?? {};
   const actorModel = normalizeActor(actor);
+  const rawItems = new Map(collectionContents(items ?? actor.items).map(item => [String(item?.id ?? ""), item]));
   const itemEntries = collectionContents(items ?? actor.items).map(normalizeItemEntry);
   const effectEntries = collectionContents(effects ?? actor.effects).map(normalizeEffectEntry);
   const conditionEntries = normalizeConditions(conditionDefinitions, statuses ?? actor.statuses, effects ?? actor.effects);
@@ -47,6 +49,16 @@ export function createActorSheetViewModel({
     ...item,
     availability: summarizeActionAvailability(actionById.get(item.id), barViews.get(item.id))
   }));
+
+  // The bar's own groups in its order, unprepared spells (which it leaves out) under their level too.
+  const groupIdOf = item => {
+    const raw = rawItems.get(item.id);
+    return actionGroupOf({group: actionById.get(item.id)?.group ?? "other", definition: raw?.system?.definition,
+      granted: rawItems.has(String(raw?.flags?.wildpath?.grantedBy ?? ""))});
+  };
+  const placed = Map.groupBy(actionItems, groupIdOf);
+  const actionGroups = [...new Set([...actionBar.groups.map(group => group.id), ...EXTRA_GROUPS])].filter(id => placed.has(id))
+    .map(id => ({id, label: actionGroupLabel(id, actionBar.groups.find(group => group.id === id)?.label), items: placed.get(id)}));
 
   const summary = {
     actionCount: actionItems.length,
@@ -73,6 +85,7 @@ export function createActorSheetViewModel({
     pools: normalizePools(actorSystem.pools),
     items: itemEntries,
     actionItems,
+    actionGroups,
     featureItems: groupedItems.feature,
     gearItems: groupedItems.gear,
     otherItems: groupedItems.other,
@@ -214,6 +227,7 @@ function normalizeEffectEntry(effect) {
     img: effect?.img ?? "icons/svg/aura.svg",
     disabled: !!effect?.disabled,
     suppressed: !!effect?.isSuppressed,
+    remaining: remainingOf(effect ?? {}),
     sourceName: effect?.sourceName ?? effect?.origin ?? null
   };
 }
