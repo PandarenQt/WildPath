@@ -74,7 +74,12 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
 - **Mistakes.** Text the builder can't read is marked on its field (`aria-invalid`, with the reason). The typed
   draft stays, and nothing is saved. A definition the validator refuses is not saved either.
 - **Issues.** An issues list sits under the summary: validator errors by section, and warnings (outcomes but no
-  targets, a roll with nothing on it, targets with no range).
+  targets, a roll with nothing on it, targets with no range). Since 2026-12-27 also: a summon that is not a UUID (its
+  text only, nothing is looked up), spell lists without a level, and, on a creature's own Action, a cost or refill naming a
+  pool the creature does not have (`pools`, which the sheet reads from its Items' `GrantResource` rules and its stored
+  pools). A blank id is no issue: the first save fills it.
+- **A roll that stops being a save** drops every damage and effect row's save outcome: an effect still waiting for one
+  makes the Action fail.
 - **Read-only parts.** Choices, transform, summon, controller costs, stabilizing, rule elements and alternative
   costs are named as "edited on the Advanced tab".
 - **Templates.** Melee attack, ranged attack, spell attack, saving throw, area saving throw, healing and custom.

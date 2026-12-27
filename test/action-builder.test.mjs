@@ -281,6 +281,32 @@ test("the Builder edits Magical, a weapon's kind and mastery, and an effect's co
   assert.deepEqual(builderGaps(advanced), ["effects.endsWhen", "effects.ruleElements.ExtraAttack"]);
 });
 
+test("a save changed to an attack, a check or no roll leaves no effect waiting for it: the Action still works", async () => {
+  const debuff = applyActionTemplate({id: "action:hex"}, "debuff");
+  for ( const kind of ["attack", "check", "none"] ) {
+    const {definition, errors} = submit(debuff, {roll: {kind}});
+    assert.deepEqual(errors, []);
+    assert.equal("saveOutcomePolicy" in definition.effects[0], false, kind);
+    assert.equal((await previewAction(definition, {})).status, "ready-to-commit", kind);
+  }
+  const burn = submit(applyActionTemplate({id: "action:burn"}, "save"), {roll: {kind: "attack"}}).definition;
+  assert.equal("saveOutcomePolicy" in burn.damage[0], false);
+  assert.equal(submit(debuff, {roll: {saveAbility: "might"}}).definition.effects[0].saveOutcomePolicy, "failure", "still a save");
+});
+
+test("a summon that is no UUID, a misplaced toggle and a pool its creature lacks are named in plain words", () => {
+  const keys = (definition, options) => builderIssues({id: "a", costs: {}, ...definition}, options).map(({section, key, data}) => [section, key, data?.pool]);
+  assert.deepEqual(keys({summon: {actorRef: "goblin"}}), [["summon", "NoCreature", undefined]]);
+  for ( const actorRef of ["Actor.abc", "Compendium.wildpath.srd-creatures.Actor.abc", "Scene.a.Token.b.Actor.c"] ) assert.deepEqual(keys({summon: {actorRef}}), []);
+  const debuff = applyActionTemplate({id: "a"}, "debuff");
+  assert.deepEqual(keys({...debuff, effects: [{...debuff.effects[0], toggle: true}]}), [["effects", "Toggle", undefined]]);
+  const claw = {costs: {anyOf: [[{capability: "claws", amount: 1}], [{capability: "action", amount: 1}, {capability: "spell-slot.2", amount: 1}]]},
+    restores: [{resourceId: "clows", amount: 2}]};
+  assert.deepEqual(keys(claw, {pools: ["claws"]}), [["restores", "UnknownPool", "clows"]]);
+  assert.deepEqual(keys(claw, {pools: ["clows"]}), [["costs", "UnknownPool", "claws"]]);
+  assert.deepEqual(keys(claw), [], "in no creature's hands, any pool may be there later");
+});
+
 test("a monster's Multiattack is built in the Builder: ways to pay by option, and the pools it refills", () => {
   const tentacle = {schemaVersion: 1, id: "action:tentacle", label: "Tentacle",
     costs: {anyOf: [[{capability: "multiattack-tentacle", amount: 1}], [{capability: "action", amount: 1}]]}};

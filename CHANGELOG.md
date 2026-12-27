@@ -3,6 +3,8 @@
 ## Unreleased
 
 - A homebrew spell is offered at level-up. Its Builder has a new field, Spell lists, for the classes that can learn it, and its level comes from Cantrip or the spell slot you choose. Before, such a spell never appeared, even when you followed the guide. Put it in a compendium. A spell you made earlier needs one change to its lists or slot level first.
+- The Action Builder no longer leaves an Action broken in silence. Changing a save to an attack, a check or no roll also clears "only on a failed save" on its effects, which made the Action fail every time. It warns when the creature to summon is not a UUID, and when a cost or refill names a pool the creature doesn't have. It suggests the creature's own pools, and a new Action no longer opens with an error. For an Action you already changed from a save, set its roll to a save and back.
+- The guide says how to build a monster's Multiattack, Recharge 5-6 and Legendary Actions from the forms.
 - A vehicle's sheet shows the names of its numbers in full, and a class sheet says which box is the spellcasting ability.
 - A summoned creature that only Dodges unless you command it always takes its own turn in combat, with its own Initiative. Before, one whose every Action costs your Bonus Action was left out of the turn order.
 - Failing another save against a Death Dog's bite starts its poison over as well as lowering the Hit Point maximum: the next daily save comes 24 hours after that bite. The same goes for any effect with a timer that a creature is given again, such as a Mummy's curse.

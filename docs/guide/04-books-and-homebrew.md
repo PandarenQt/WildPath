@@ -70,6 +70,12 @@ A creature's sheet has these beside its Threat (its Challenge Rating):
 
 A creature without a class has no spell slots. To give it a spell that uses one, open the spell's Builder on its sheet and answer "Does it use a spell slot?" with "No".
 
+Uses that come back on their own are a **resource pool**: a row on the Action's **Rules** tab, with a **Name** and an **Id**. What spends it names that Id as a cost. The Builder suggests the Ids of the creature's own pools, and warns when it has none by that name.
+
+- **Multiattack** (two claws): on the Multiattack Action, add a pool `claws` with **Maximum** 2, **Starts at** 0, **Recovers** never, and **Empties at the start of each turn**. Under **What does it refill when used?**, add `claws` with the amount 2. On the Claw, set the cost to 1 `claws`, then **Add another way to pay** with 1 `action`, for a claw without Multiattack.
+- **Recharge 5-6** (a breath): on the breath, add a pool `fire-breath` with **Maximum** 1, **Recovers** never, and **Recharge 5-6**. Give the breath a second cost, 1 `fire-breath`, beside its `action`. The die is rolled at the start of each of its turns.
+- **Legendary Actions**: on any feature, add a pool with the Id `legendary-action`, **Maximum** 3, and **Recovers** each turn. Start each such Action from the **Legendary Action** template, which costs 1 of it. When to use one is up to you.
+
 A boss's rules are rows on a feature's **Rules** tab:
 
 - Advantage on attack rolls **while** Bloodied;

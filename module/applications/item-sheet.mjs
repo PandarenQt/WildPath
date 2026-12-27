@@ -11,6 +11,7 @@ import {advancementProblems, WEAPONS} from "../helpers/level-up.mjs";
 import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules} from "../helpers/rule-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements} from "../helpers/effect-sources.mjs";
+import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
 import {previewAction} from "../helpers/action-preview.mjs";
 import {actionCombatStatistics, resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
@@ -94,6 +95,23 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       for ( const control of part.querySelectorAll("input, select, multi-select, textarea, button") ) control.disabled = true;
       if ( !part.querySelector(".gm-only") ) part.insertAdjacentHTML("afterbegin", `<p class="hint gm-only">${game.i18n.localize("WILDPATH.ITEMSHEET.GmOnly")}</p>`);
     }
+  }
+
+  /**
+   * The pools its Actions can name: those its creature's Items grant (worn and attuned or not) and those it has, or, in no
+   * creature's hands, those it grants itself.
+   */
+  get #pools() {
+    const {actor} = this.item;
+    const granted = [this.item, ...(actor?.items ?? [])].flatMap(item => (item.system.ruleElements ?? [])
+      .filter(rule => normalizeRuleElementType(rule?.type) === "GrantResource")
+      .map(rule => String(rule.data?.resourceId ?? rule.data?.resource ?? rule.data?.id ?? rule.id).replaceAll("{item}", item.id)));
+    return [...new Set([...granted, ...(actor?.system.pools ?? []).flatMap(pool => [pool.id, ...(pool.pays ?? [])])])];
+  }
+
+  /** What the Builder lists as wrong with a definition; a blank id is filled as it is saved, and its creature's pools are known. */
+  #issuesOf(definition) {
+    return builderIssues({...definition, id: definition.id || this.#builderOptions.fallbackId}, {pools: this.item.actor ? this.#pools : null});
   }
 
   /** Options the builder reads formulas and fills defaults with. */
@@ -242,7 +260,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       return null;
     }
     if ( !validateActionDefinition(result.definition).ok ) {
-      this.#drafts.builder = {values, errors: [], issues: builderIssues(result.definition)};
+      this.#drafts.builder = {values, errors: [], issues: this.#issuesOf(result.definition)};
       return null;
     }
     delete this.#drafts.builder;
@@ -524,8 +542,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     const rows = section => values[section].map((row, index) => ({...row, error: fieldErrors[`${section}.${index}.formula`],
       errorId: `${this.id}-${section}-${index}-error`}));
     const sectionLabel = section => game.i18n.localize(`WILDPATH.BUILDER.Section.${section}`);
-    const issues = (draft?.issues ?? builderIssues(definition)).map(issue => ({level: issue.level,
-      text: `${sectionLabel(issue.section)}: ${issue.key ? game.i18n.localize(`WILDPATH.BUILDER.Issue.${issue.key}`) : issue.text}`}));
+    const issues = (draft?.issues ?? this.#issuesOf(definition)).map(issue => ({level: issue.level,
+      text: `${sectionLabel(issue.section)}: ${issue.key ? game.i18n.format(`WILDPATH.BUILDER.Issue.${issue.key}`, issue.data ?? {}) : issue.text}`}));
     const {basics, range, targets, area, roll, slot} = values;
     const conditions = CONFIG.WILDPATH.CONDITIONS;
     // A stored value the choices do not list is still shown, as itself.
@@ -546,7 +564,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       summary: summarizeActionDefinition(definition, key => game.i18n.localize(key)).map(([label, text]) => ({label, text})),
       issues: draft ? [{level: "error", text: game.i18n.localize("WILDPATH.ITEMSHEET.NotSaved")}, ...issues] : issues,
       templates: Object.fromEntries(Object.keys(ACTION_TEMPLATES).map(key => [key, `WILDPATH.BUILDER.Template.${key}`])),
-      capabilities: [...Object.values(CONFIG.WILDPATH.ECONOMY_CAPABILITIES), ...Array.from({length: 9}, (_, i) => `spell-slot.${i + 1}`), "spell-slot.pact"],
+      capabilities: [...new Set([...this.#pools, ...Object.values(CONFIG.WILDPATH.ECONOMY_CAPABILITIES),
+        ...Array.from({length: 9}, (_, i) => `spell-slot.${i + 1}`), "spell-slot.pact"])],
       damageTypes: DAMAGE_TYPES,
       weapons: [...WEAPONS.simple, ...WEAPONS.martial],
       // The summoned creature's name, when its UUID resolves here.

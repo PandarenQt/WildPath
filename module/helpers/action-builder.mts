@@ -13,7 +13,7 @@ import {ruleGaps, rowsToRules, rulesToRows} from "./rule-builder.mjs";
 
 type Data = Record<string, any>;
 export interface BuilderError {field: string; key: string; data: Record<string, string>}
-export interface BuilderIssue {level: "error" | "warning"; section: string; path?: string; key?: string; text?: string}
+export interface BuilderIssue {level: "error" | "warning"; section: string; path?: string; key?: string; data?: Record<string, string>; text?: string}
 export interface BuilderOptions {abilities?: readonly string[] | null; conditions?: readonly string[] | null; fallbackId?: string | null;
   alternative?: boolean}
 
@@ -906,6 +906,10 @@ const WRITERS = {
     for ( const other of ["attack", "save", "check"] ) if ( other !== kind ) next[other] = null;
     // Only an attack spends ammunition.
     if ( kindChanged && (kind !== "attack") && next.ammunition ) next.ammunition = null;
+    // Without a save there is no outcome to wait for: an effect still waiting for one fails the whole Action.
+    if ( kindChanged && (model.kind === "save") ) for ( const key of ["damage", "effects"] ) if ( next[key] ) {
+      next[key] = next[key].map(({saveOutcomePolicy: _policy, savePolicy: _alias, ...entry}: Data) => entry);
+    }
 
     if ( kind === "attack" ) {
       // A new attack is one the creature is proficient with, as most are; the checkbox turns it off.
@@ -1334,15 +1338,18 @@ export function removeBuilderRow(definition: Data, section: RowSection, index: n
 
 const SECTION_OF_PATH: Record<string, string> = {costs: "costs", longUse: "costs", replacesAttack: "costs", restores: "restores", range: "range", targeting: "targets", area: "area", attack: "roll",
   save: "roll", check: "roll", damage: "damage", healing: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", teleport: "teleport", push: "push", rider: "reroll"};
+/** What every creature can pay with; anything else is a pool it must have. */
+const EVERY_CREATURE_PAYS = ["action", "bonus-action", "reaction", "movement"];
 
 /**
  * What is wrong with a definition, by builder section: the engine validator's errors, and warnings for things that
- * are valid but probably not meant (it deals damage but has no targets).
+ * are valid but probably not meant (it deals damage but has no targets). `pools`: the ids of the pools the creature that
+ * has it can hold, for an Action on one; a cost or a refill naming another can never be paid.
  */
-export function builderIssues(definition: Data): BuilderIssue[] {
+export function builderIssues(definition: Data, {pools=null}: {pools?: readonly string[] | null}={}): BuilderIssue[] {
   const validation = validateActionDefinition(definition) as {errors?: Array<{path: string; reason: string}>};
   const issues: BuilderIssue[] = (validation.errors ?? []).map(error => ({level: "error", section: SECTION_OF_PATH[error.path.split(".")[0] ?? ""]
-    ?? "advanced", path: error.path, text: error.reason}));
+    ?? "advanced", path: error.path, ...(/^effects\.\d+\.toggle$/.test(error.path) ? {key: "Toggle"} : {text: error.reason})}));
   const outcomes = (definition.damage?.length ?? 0) + (definition.healing?.length ?? 0) + (definition.effects?.length ?? 0);
   if ( outcomes && !definition.targeting ) issues.push({level: "warning", section: "targets", key: "NoTargets"});
   if ( (definition.attack || definition.save) && !definition.damage?.length && !definition.effects?.length ) {
@@ -1351,6 +1358,16 @@ export function builderIssues(definition: Data): BuilderIssue[] {
   // Neither a cantrip nor cast from a slot: the level-up dialog can't tell which level to offer it at.
   if ( definition.metadata?.spellLists?.length && (definition.metadata.spellLevel == null) ) issues.push({level: "warning", section: "basics", key: "NoSpellLevel"});
   if ( ["single", "multiple"].includes(definition.targeting?.type) && !definition.range ) issues.push({level: "warning", section: "range", key: "NoRange"});
+  if ( definition.summon?.actorRef && !/(^|\.)Actor\./.test(definition.summon.actorRef) ) issues.push({level: "warning", section: "summon", key: "NoCreature"});
+  if ( pools ) {
+    const named: Array<[string, unknown[]]> = [["costs", costGroups(definition.costs).flat().map(cost => cost?.capability)],
+      ["charges", [chargeChoice(definition.configuration)?.pool]], ["restores", (definition.restores ?? []).map((entry: Data) => entry.resourceId ?? entry.resource)]];
+    for ( const [section, ids] of named ) for ( const pool of new Set(ids) ) {
+      if ( pool && !EVERY_CREATURE_PAYS.includes(String(pool)) && !String(pool).startsWith("spell-slot.") && !pools.includes(String(pool)) ) {
+        issues.push({level: "warning", section, key: "UnknownPool", data: {pool: String(pool)}});
+      }
+    }
+  }
   return issues;
 }
 

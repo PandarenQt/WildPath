@@ -353,14 +353,10 @@ function writeAction(stored: Data, row: Data, model: Data, field: string, errors
   return next;
 }
 
-/** A save that just appeared, or a new row beside one, counts: damage is halved by it, an effect needs it failed. Gone, neither does. */
+/** A save that just appeared, or a new row beside one, counts: damage is halved by it, an effect needs it failed. */
 function withSaveOutcomes(next: Data, stored: Data, onSuccess: string): Data {
+  if ( !next.save ) return next;
   const list = (key: string, change: (entry: Data) => Data) => (next[key] ? {[key]: listOf(next[key]).map(change)} : {});
-  if ( !next.save ) {
-    if ( !stored.save ) return next;
-    const plain = ({saveOutcomePolicy: _policy, savePolicy: _alias, ...entry}: Data) => entry;
-    return {...next, ...list("damage", plain), ...list("effects", plain)};
-  }
   const kept = (key: string) => new Set(stored.save ? listOf(stored[key]).map(entry => entry.id) : []);
   const [damage, effects] = [kept("damage"), kept("effects")];
   const success = (stored.save && listOf(stored.damage).length && (onSuccess !== "mixed")) ? onSuccess : "half";

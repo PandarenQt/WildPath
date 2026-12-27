@@ -1608,7 +1608,9 @@
         "ends": "What it ends",
         "teleport": "Teleport",
         "push": "Push or pull",
-        "reroll": "Damage dice rolled again"
+        "reroll": "Damage dice rolled again",
+        "summon": "Summon",
+        "charges": "Charges"
       },
       "Summary": {
         "ControllerCost": "Controller cost",
@@ -1625,7 +1627,10 @@
         "NoTargets": "it has outcomes but no targets.",
         "NothingHappens": "it rolls, but deals no damage and applies no effect.",
         "NoRange": "it targets creatures but has no range.",
-        "NoSpellLevel": "it has spell lists, but level-up can't offer it: tick Cantrip or choose a spell slot level."
+        "NoSpellLevel": "it has spell lists, but level-up can't offer it: tick Cantrip or choose a spell slot level.",
+        "Toggle": "\"Using it again ends it\" is only for an effect on the user, on an Action with no attack, save, damage or concentration of its own.",
+        "NoCreature": "the creature is not a UUID, so nothing is summoned.",
+        "UnknownPool": "this creature has no pool \"{pool}\"."
       },
       "Gap": {
         "configuration": "choices",
