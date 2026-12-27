@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {normalizeEntityRef, sameEntityRef} from "../module/helpers/entity-refs.mjs";
+import {normalizeEntityRef} from "../module/helpers/entity-refs.mjs";
 import {
   MOVEMENT_KINDS,
   MOVEMENT_MEASUREMENT_MODES
@@ -2097,9 +2097,9 @@ test("QA Token ref normalization selects the authoritative movement events for o
   const expectedRef = normalizeEntityRef({tokenId: fixture.token.id, sceneId: fixture.scene.id});
   const otherSceneRef = normalizeEntityRef({tokenId: fixture.token.id, sceneId: "other-scene"});
   assert.notEqual(fixture.semanticEvents.gm[0].data.tokenRef, fixture.token.uuid);
-  assert.equal(fixture.semanticEvents.gm.filter(event => sameEntityRef(event.data.tokenRef, expectedRef)).length, 3);
-  assert.equal(fixture.semanticEvents.gm.filter(event => sameEntityRef(event.data.tokenRef, otherSceneRef)).length, 0);
-  assert.equal(fixture.semanticEvents.player.filter(event => sameEntityRef(event.data.tokenRef, expectedRef)).length, 0);
+  assert.equal(fixture.semanticEvents.gm.filter(event => normalizeEntityRef(event.data.tokenRef) === normalizeEntityRef(expectedRef)).length, 3);
+  assert.equal(fixture.semanticEvents.gm.filter(event => normalizeEntityRef(event.data.tokenRef) === normalizeEntityRef(otherSceneRef)).length, 0);
+  assert.equal(fixture.semanticEvents.player.filter(event => normalizeEntityRef(event.data.tokenRef) === normalizeEntityRef(expectedRef)).length, 0);
 });
 
 test("pause followed by stop is terminal without replay or suffix payment", async () => {
