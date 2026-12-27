@@ -15,9 +15,13 @@
   {{#if progression.isClass}}
     <label>{{localize "WILDPATH.ITEMSHEET.Levels"}} <input type="number" name="system.levels" value="{{system.levels}}" min="1" max="20" step="1"></label>
     <label>{{localize "WILDPATH.ITEMSHEET.HitDie"}} <select name="system.hitDie">{{selectOptions progression.hitDice selected=system.hitDie}}</select></label>
+  {{/if}}
+  {{#if progression.casts}}
     <label>{{localize "WILDPATH.ITEMSHEET.Spellcasting"}}
       <select name="system.spellcasting.progression">{{selectOptions progression.progressions selected=system.spellcasting.progression localize=true}}</select>
       <select name="system.spellcasting.ability">{{selectOptions progression.abilities selected=system.spellcasting.ability localize=true}}</select></label>
+  {{/if}}
+  {{#if progression.isClass}}
     <label><input type="checkbox" name="system.original" {{checked system.original}}> {{localize "WILDPATH.ITEMSHEET.OriginalClass"}}</label>
   {{/if}}
   {{#if progression.isSubclass}}

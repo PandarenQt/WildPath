@@ -28,6 +28,24 @@ Other items have a **Rules** tab of rows: bonuses, Advantage or Disadvantage, re
 
 Only the GM changes what an item or effect does. Players see the Builder, Rules and Advanced tabs read-only; they can still rename their items, write their descriptions and equip them.
 
+## Your own classes and feats
+
+A class, subclass, species, background or feature has **What each level gives** on its Advanced tab: a list the level-up dialog reads. This one gives a feature at level 1, a subclass at level 3 and an ability increase or feat at level 4:
+
+```
+[
+  {"level": 1, "type": "grant", "items": ["Compendium.world.homebrew.Item.0123456789abcdef"]},
+  {"level": 3, "type": "subclass"},
+  {"level": 4, "type": "improvement", "points": 2, "cap": 2, "feat": true,
+    "abilities": ["might", "agility", "fortitude", "intellect", "wits", "presence"]}
+]
+```
+
+- To get an item's UUID, open its sheet and copy the UUID from the button in its title bar.
+- A `choice` has `items` and a `count`. A feat's entries are level 0. Open the class or feat of the SRD nearest to yours for more examples.
+- A subclass names its class by the class's identifier, and has to be in a compendium for the dialog to offer it.
+- **Spellcasting** on the sheet's header makes a class or subclass a caster. A subclass's counts only when its class has none.
+
 ## Your own monsters
 
 A creature's sheet has these beside its Threat (its Challenge Rating):

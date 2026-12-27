@@ -7,7 +7,7 @@ import {AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_E
 import {summarizeActionDefinition} from "../helpers/action-definition-summary.mjs";
 import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition,
   definitionToBuilder, removeBuilderRow} from "../helpers/action-builder.mjs";
-import {WEAPONS} from "../helpers/level-up.mjs";
+import {advancementProblems, WEAPONS} from "../helpers/level-up.mjs";
 import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules} from "../helpers/rule-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements} from "../helpers/effect-sources.mjs";
@@ -70,8 +70,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
   };
 
   /**
-   * Drafts kept across renders until they are fixed: `definition` and `ruleElements` (JSON, `{text, errors}`), and
-   * `builder` and `rules` (rows, `{values, errors, issues}`).
+   * Drafts kept across renders until they are fixed: `definition`, `ruleElements` and `advancement` (JSON,
+   * `{text, errors}`), and `builder` and `rules` (rows, `{values, errors, issues}`).
    */
   #drafts = {};
 
@@ -161,8 +161,11 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       const definition = this.#definitionFromBuilder(drafts.builder) ?? this.#definitionFromJson(drafts.definitionJson);
       if ( definition ) foundry.utils.setProperty(submitData, "system.definition", this.#replacement(definition));
     }
-    const ruleElements = this.#rulesFromRows(drafts.rules) ?? this.#rulesFromJson(drafts.ruleElementsJson);
+    const ruleElements = this.#rulesFromRows(drafts.rules) ?? this.#listFromJson("ruleElements", drafts.ruleElementsJson, ruleProblems);
     if ( ruleElements ) foundry.utils.setProperty(submitData, "system.ruleElements", ruleElements);
+    const advancement = this.#listFromJson("advancement", drafts.advancementJson, parsed => advancementProblems(parsed)
+      .map(({key, data}) => game.i18n.format(`WILDPATH.ITEMSHEET.Advancement.${key}`, data)));
+    if ( advancement ) foundry.utils.setProperty(submitData, "system.advancement", advancement);
     return submitData;
   }
 
@@ -189,12 +192,12 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     return result.ruleElements;
   }
 
-  /** The RuleElements typed in the Advanced JSON editor, when they differ from the stored ones and are valid. */
-  #rulesFromJson(text) {
+  /** The list (`ruleElements`, `advancement`) typed in its Advanced JSON editor, when it differs from the stored one and is valid. */
+  #listFromJson(key, text, validate) {
     if ( typeof text !== "string" ) return null;
-    const stored = JSON.stringify(this.item.toObject(true).system.ruleElements ?? [], null, 2);
-    if ( !this.#drafts.ruleElements && (text.replace(/\r\n/g, "\n") === stored) ) return null;
-    return this.#parseDraft("ruleElements", text, ruleProblems);
+    const stored = JSON.stringify(this.item.toObject(true).system[key] ?? [], null, 2);
+    if ( !this.#drafts[key] && (text.replace(/\r\n/g, "\n") === stored) ) return null;
+    return this.#parseDraft(key, text, validate);
   }
 
   /**
@@ -442,10 +445,10 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       .map(rarity => [rarity, `WILDPATH.ITEMSHEET.RarityKind.${rarity || "none"}`]));
     // A class, subclass, species or background (G8): its own fields, and what each level gives.
     context.progression = ["class", "subclass", "species", "background"].includes(this.item.type) ? {
-      isClass: this.item.type === "class", isSubclass: this.item.type === "subclass", isSpecies: this.item.type === "species",
+      casts: ["class", "subclass"].includes(this.item.type), isClass: this.item.type === "class", isSubclass: this.item.type === "subclass", isSpecies: this.item.type === "species",
       hitDice: {6: "d6", 8: "d8", 10: "d10", 12: "d12"},
       progressions: {none: "WILDPATH.ITEMSHEET.Progression.none", full: "WILDPATH.ITEMSHEET.Progression.full",
-        half: "WILDPATH.ITEMSHEET.Progression.half", pact: "WILDPATH.ITEMSHEET.Progression.pact"},
+        half: "WILDPATH.ITEMSHEET.Progression.half", third: "WILDPATH.ITEMSHEET.Progression.third", pact: "WILDPATH.ITEMSHEET.Progression.pact"},
       abilities: Object.fromEntries([["", ""], ...Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label])]),
       sizes: Object.fromEntries(["tiny", "small", "medium", "large", "huge", "gargantuan"].map(size => [size, `WILDPATH.SIZES.${size}`])),
       levels: Object.entries(Object.groupBy(this.item.system.advancement ?? [], entry => Number(entry.level) || 1))
@@ -468,6 +471,10 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     }
     context.ruleElementsJson = this.#drafts.ruleElements?.text ?? JSON.stringify(source.ruleElements ?? [], null, 2);
     context.ruleElementErrors = this.#drafts.ruleElements?.errors ?? [];
+    if ( source.advancement ) {
+      context.advancementJson = this.#drafts.advancement?.text ?? JSON.stringify(source.advancement, null, 2);
+      context.advancementErrors = this.#drafts.advancement?.errors ?? [];
+    }
     const rules = this.#drafts.rules;
     context.r = ruleRowsContext(source.ruleElements, {prefix: "wildpath.rules", list: "item", ownAction: this.item.type === "action", errors: rules?.errors ?? [],
       draft: rules?.values, editable: this.#mechanicsEditable});

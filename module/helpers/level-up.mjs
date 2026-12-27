@@ -4,6 +4,32 @@
  * choice changes on the creature. Pure data: the dialog (applications/level-up.mts) asks and applies.
  */
 import { casterLevel, pactMagic, spellSlots, SPELLCASTING_PROGRESSIONS } from "./spellcasting.mjs";
+/** The entry types the level-up dialog has a step for (applications/level-up.mts, `stepHtml`). */
+export const ADVANCEMENT_TYPES = Object.freeze(["grant", "choice", "trait", "improvement", "subclass", "size", "equipment", "cantrips", "spells"]);
+/**
+ * What keeps a typed `advancement` list from being stored: each problem's key in the item sheet's Advancement copy, and its
+ * data. It checks what the level-up dialog reads without looking: the levels, the types and the lists.
+ */
+export function advancementProblems(advancement) {
+    if (!Array.isArray(advancement))
+        return [{ key: "NotList", data: {} }];
+    const list = (value, every) => (value === undefined) || (value === null) || (Array.isArray(value) && value.every(every));
+    const text = (value) => typeof value === "string";
+    const item = (value) => text(value) && /(?:^|\.)Item\.[^.\s]+$/u.test(value);
+    const checks = { items: item, grants: text, abilities: text, sizes: text,
+        choices: choice => Number.isInteger(choice?.count) && Array.isArray(choice.pool) && choice.pool.every(text),
+        options: option => Array.isArray(option?.items) && option.items.every((row) => Array.isArray(row?.uuids) && row.uuids.length && row.uuids.every(item)) };
+    return advancement.flatMap((entry, index) => {
+        const n = index + 1;
+        if (!entry || (typeof entry !== "object") || Array.isArray(entry))
+            return [{ key: "NotEntry", data: { n } }];
+        return [
+            ...((Number.isInteger(entry.level) && (entry.level >= 0)) ? [] : [{ key: "Level", data: { n } }]),
+            ...(ADVANCEMENT_TYPES.includes(entry.type) ? [] : [{ key: "Type", data: { n, types: ADVANCEMENT_TYPES.join(", ") } }]),
+            ...Object.entries(checks).filter(([field, every]) => !list(entry[field], every)).map(([field]) => ({ key: field === "items" ? "Items" : "List", data: { n, field } }))
+        ];
+    });
+}
 /**
  * The 2024 languages (dnd5e's keys): the standard ones a character may pick at creation, and the rare ones (Primordial
  * with its four dialects). A creature's languages are its `training.languages`; "standard" stands for every standard

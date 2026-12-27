@@ -1098,7 +1098,18 @@
         "none": "None",
         "full": "Full caster",
         "half": "Half caster",
+        "third": "Third caster",
         "pact": "Pact Magic"
+      },
+      "Advancement": {
+        "Label": "What each level gives",
+        "Hint": "A list of entries, each with a level and a type (grant, choice, trait, improvement, subclass, size, equipment, cantrips or spells). A class or subclass gives level 1 and up. A species or background gives level 0 when it is added, and later levels as its creature reaches them. A feat gives only level 0.",
+        "NotList": "This must be a list.",
+        "NotEntry": "Entry {n}: this must be an object with a level and a type.",
+        "Level": "Entry {n}: level must be a whole number of 0 or more.",
+        "Type": "Entry {n}: type must be one of {types}.",
+        "Items": "Entry {n}: items must be a list of Item UUIDs.",
+        "List": "Entry {n}: {field} is not a list of the right values."
       },
       "OriginalClass": "Original class (level 1)",
       "OfClass": "Class",

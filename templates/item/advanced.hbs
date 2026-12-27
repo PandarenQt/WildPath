@@ -23,6 +23,20 @@
   </section>
   {{/if}}
 
+  {{#if advancementJson}}
+  <section class="rule-element-editor">
+    <h3>{{localize "WILDPATH.ITEMSHEET.Advancement.Label"}}</h3>
+    <p class="hint">{{localize "WILDPATH.ITEMSHEET.Advancement.Hint"}}</p>
+    <textarea name="wildpath.advancementJson" class="json-editor" rows="8" spellcheck="false" aria-label="{{localize "WILDPATH.ITEMSHEET.Advancement.Label"}}">{{advancementJson}}</textarea>
+    {{#if advancementErrors.length}}
+      <ul class="json-errors">
+        <li>{{localize "WILDPATH.ITEMSHEET.NotSaved"}}</li>
+        {{#each advancementErrors as |error|}}<li>{{error}}</li>{{/each}}
+      </ul>
+    {{/if}}
+  </section>
+  {{/if}}
+
   <section class="rule-element-editor">
     <h3>{{localize "WILDPATH.ITEMSHEET.RuleElements"}}</h3>
     <textarea name="wildpath.ruleElementsJson" class="json-editor" rows="8" spellcheck="false">{{ruleElementsJson}}</textarea>
