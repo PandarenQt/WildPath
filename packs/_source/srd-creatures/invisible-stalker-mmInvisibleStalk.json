@@ -327,7 +327,7 @@
       "img": "icons/magic/air/wind-vortex-swirl-blue.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\"><em>Constitution Saving Throw:</em> DC 14, one Large or smaller creature in the invisible stalker's space.</p><p><em>Failure:</em> 7 (1d8 + 3) Thunder damage, and the target has the Grappled condition (escape DC ). Until the grapple ends, the target can't cast spells with a Verbal component and takes 7 (2d6) Thunder damage at the start of each of the invisible stalker's turns.</p>",
+        "description": "<p class=\"feature\"><em>Constitution Saving Throw:</em> DC 14, one Large or smaller creature in the invisible stalker's space.</p><p><em>Failure:</em> 7 (1d8 + 3) Thunder damage, and the target has the Grappled condition (escape DC 13). Until the grapple ends, the target can't cast spells with a Verbal component and takes 7 (2d6) Thunder damage at the start of each of the invisible stalker's turns.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-vortex-save",

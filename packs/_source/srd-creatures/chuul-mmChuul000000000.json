@@ -312,7 +312,7 @@
       "img": "icons/commodities/claws/claw-pincer-grey.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +6, reach 10 ft. Hit: 9 (1d10 + 4) Bludgeoning damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC ) from one of two pincers.</p>",
+        "description": "<p class=\"feature\">Melee Attack Roll: +6, reach 10 ft. Hit: 9 (1d10 + 4) Bludgeoning damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 14) from one of two pincers.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-pincer",

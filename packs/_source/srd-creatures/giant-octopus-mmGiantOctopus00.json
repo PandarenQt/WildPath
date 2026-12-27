@@ -101,7 +101,7 @@
       "img": "icons/creatures/tentacles/tentacles-suctioncups-pink.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Slashing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC ) from all eight tentacles. While Grappled, the target has the Restrained condition.</p>",
+        "description": "<p class=\"feature\">Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Slashing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC 13) from all eight tentacles. While Grappled, the target has the Restrained condition.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-tentacles",

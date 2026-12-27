@@ -151,6 +151,8 @@
 - A journey's pace counts for 1 hour after the party arrives. Before, it ended with the journey and changed no roll. Fast and Normal now also give Disadvantage on Stealth checks.
 - Passive Perception is shown under the Perception skill on a character's or monster's sheet, and for each creature in the GM's Ask for a Roll window. Advantage and Disadvantage are counted.
 - Whoever charmed a creature has Advantage on Deception, Intimidation, Performance and Persuasion checks with it: target it before you roll. Creatures charmed before this update need to be charmed again.
+- Seven monster saves have their DC again: the Tarrasque's Thunderous Bellow, the Rust Monster's Antennae and the curses of the five lycanthropes. Before, the save was refused. Stat blocks also show DCs that were left blank, such as the escape DC of a grapple. Refresh items fixes creatures already in your world.
+- A spell added to an SRD monster that casts spells, such as an Archmage, uses that monster's spell save DC. A monster already in your world needs its spellcasting ability set on its sheet; or import it again.
 
 ## 0.10.0 (2026-12-27)
 

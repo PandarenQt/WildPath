@@ -333,7 +333,7 @@
       "img": "icons/creatures/tentacles/tentacles-octopus-black-pink.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +6, reach 10 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC ) from one of two tentacles.</p>",
+        "description": "<p>Melee Attack Roll: +6, reach 10 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC 13) from one of two tentacles.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-tentacle",

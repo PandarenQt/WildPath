@@ -410,7 +410,7 @@
       "img": "icons/magic/nature/root-vine-entangled-hands.webp",
       "system": {
         "active": true,
-        "description": "<p><em>Strength Saving Throw:</em><span class=\"Heading-4\"> </span>DC 15, one Large or smaller creature the salamander can see within 10 feet.</p><p><em>Failure:</em> 11 (2d6 + 4) Bludgeoning plus 7 (2d6) Fire damage. The target has the Grappled condition (escape DC ), and it has the Restrained condition until the grapple ends.</p>",
+        "description": "<p><em>Strength Saving Throw:</em><span class=\"Heading-4\"> </span>DC 15, one Large or smaller creature the salamander can see within 10 feet.</p><p><em>Failure:</em> 11 (2d6 + 4) Bludgeoning plus 7 (2d6) Fire damage. The target has the Grappled condition (escape DC 14), and it has the Restrained condition until the grapple ends.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-constrict",

@@ -56,7 +56,8 @@
     "details": {
       "threat": 0.25,
       "type": "humanoid",
-      "subtype": "cleric"
+      "subtype": "cleric",
+      "spellcastingAbility": "wits"
     },
     "dyingMode": "auto"
   },

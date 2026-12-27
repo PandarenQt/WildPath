@@ -60,7 +60,8 @@
     "details": {
       "threat": 1,
       "type": "fiend",
-      "subtype": "devil"
+      "subtype": "devil",
+      "spellcastingAbility": "presence"
     },
     "dyingMode": "auto"
   },

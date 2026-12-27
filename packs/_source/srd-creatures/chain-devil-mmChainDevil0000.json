@@ -455,7 +455,7 @@
       "img": "icons/tools/fasteners/chain-steel-grey.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +7, reach 10 ft. Hit: 11 (2d6 + 4) Slashing damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC ) from one of two chains, and it has the Restrained condition until the grapple ends.</p>",
+        "description": "<p class=\"feature\">Melee Attack Roll: +7, reach 10 ft. Hit: 11 (2d6 + 4) Slashing damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 14) from one of two chains, and it has the Restrained condition until the grapple ends.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-chain",

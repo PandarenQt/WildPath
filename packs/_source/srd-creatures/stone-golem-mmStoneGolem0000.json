@@ -50,7 +50,8 @@
     "details": {
       "threat": 10,
       "type": "construct",
-      "subtype": ""
+      "subtype": "",
+      "spellcastingAbility": "fortitude"
     },
     "dyingMode": "auto"
   },

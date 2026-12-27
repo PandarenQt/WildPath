@@ -173,6 +173,9 @@ itself is `dnd5e-to-wildpath.mjs`.
   - a cube area (the user picks the targets instead);
   - conditions WildPath lacks (Paralyzed, Grappled, Frightened...);
   - Recharge (the pool is refilled by hand).
+- **Save DCs of stat blocks (2026-12-27).** A DC written as a formula ("8 + @mod + @prof") takes `@mod` from its save's
+  ability (`saveModAbility`), in the Action and in its text. A creature with spells gets `details.spellcastingAbility`: dnd5e's
+  own ability, unless its text names only others (`spellcastingAbilities`: dnd5e keeps "str" on an Imp that casts with Charisma).
 - **Proficiency.** Converted attacks are proficient (`attack.proficient`), and a creature's proficient saves carry
   over (`saveProficient`). So a stat block's to-hit matches: the Bandit Captain's Scimitar is +5.
 - **Descriptions** are the SRD's own text, copied as placeholders (maintainer decision; AGENTS §22 forbids only

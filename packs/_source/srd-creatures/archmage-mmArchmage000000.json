@@ -61,7 +61,8 @@
     "details": {
       "threat": 12,
       "type": "humanoid",
-      "subtype": "wizard"
+      "subtype": "wizard",
+      "spellcastingAbility": "intellect"
     },
     "dyingMode": "auto"
   },

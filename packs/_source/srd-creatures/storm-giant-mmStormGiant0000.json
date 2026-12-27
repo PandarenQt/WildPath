@@ -67,7 +67,8 @@
     "details": {
       "threat": 13,
       "type": "giant",
-      "subtype": ""
+      "subtype": "",
+      "spellcastingAbility": "wits"
     },
     "dyingMode": "auto"
   },

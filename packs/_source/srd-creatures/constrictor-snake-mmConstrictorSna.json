@@ -144,7 +144,7 @@
       "img": "icons/magic/nature/root-vine-entangled-hands.webp",
       "system": {
         "active": true,
-        "description": "<p><em>Strength Saving Throw:</em><span class=\"Heading-4\"> </span>DC 12, one Medium or smaller creature the constrictor snake can see within 5 feet.</p><p><em>Failure:</em> 7 (3d4) Bludgeoning damage, and the target has the Grappled condition (escape DC ).</p>",
+        "description": "<p><em>Strength Saving Throw:</em><span class=\"Heading-4\"> </span>DC 12, one Medium or smaller creature the constrictor snake can see within 5 feet.</p><p><em>Failure:</em> 7 (3d4) Bludgeoning damage, and the target has the Grappled condition (escape DC 12).</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-constrict",

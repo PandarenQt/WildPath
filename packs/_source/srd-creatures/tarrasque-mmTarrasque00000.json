@@ -301,7 +301,7 @@
       "img": "icons/creatures/abilities/fangs-teeth-bite.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +19, reach 15 ft. Hit: 36 (4d12 + 10) Piercing damage, and the target has the Grappled condition (escape DC ). Until the grapple ends, the target has the Restrained condition and can't teleport.</p>",
+        "description": "<p>Melee Attack Roll: +19, reach 15 ft. Hit: 36 (4d12 + 10) Piercing damage, and the target has the Grappled condition (escape DC 20). Until the grapple ends, the target has the Restrained condition and can't teleport.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-bite",
@@ -598,7 +598,7 @@
       "img": "icons/magic/sonic/explosion-shock-sound-wave.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\"><em>Constitution Saving Throw:</em> DC , each creature and each object that isn’t being worn or carried in a 150-ft. Cone.</p><p class=\"feature\"><em>Failure:</em> 78 (12d12) Thunder damage, and the target has the Deafened and Frightened conditions until the end of its next turn.</p><p class=\"feature\"><em>Success:</em> Half damage only.</p>",
+        "description": "<p class=\"feature\"><em>Constitution Saving Throw:</em> DC 27, each creature and each object that isn’t being worn or carried in a 150-ft. Cone.</p><p class=\"feature\"><em>Failure:</em> 78 (12d12) Thunder damage, and the target has the Deafened and Frightened conditions until the end of its next turn.</p><p class=\"feature\"><em>Success:</em> Half damage only.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-thunderous-bellow-save",
@@ -638,7 +638,8 @@
                     "value": 8
                   },
                   {
-                    "type": "spellcasting-modifier"
+                    "type": "ability-modifier",
+                    "ability": "fortitude"
                   },
                   {
                     "type": "proficiency-bonus"

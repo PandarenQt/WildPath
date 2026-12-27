@@ -234,7 +234,7 @@
       "img": "icons/creatures/claws/claw-talons-yellow-red.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +13, reach 5 ft. Hit: 23 (4d6 + 9) Slashing damage. If the target is a Huge or smaller creature, it has the Grappled condition (escape DC ) from both talons, and it has the Restrained condition until the grapple ends.</p>",
+        "description": "<p>Melee Attack Roll: +13, reach 5 ft. Hit: 23 (4d6 + 9) Slashing damage. If the target is a Huge or smaller creature, it has the Grappled condition (escape DC 19) from both talons, and it has the Restrained condition until the grapple ends.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-talons",

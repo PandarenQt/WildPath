@@ -15958,7 +15958,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
       {type: "constant", value: 8}, {type: "proficiency-bonus"}, {type: "ability-modifier", ability: ABILITY_MAP[dc.calculation]}]}}) : null;
     // A fixed spell save DC: a magic item's own, else a creature's.
     const fixed = spellDC ?? creature?.spellDC;
-    const written = dc.formula ? formulaExpression(dc.formula, {spell, scales, spellDC: fixed, challenge: creature?.challenge}) : null;
+    const written = dc.formula ? formulaExpression(dc.formula, {spell, ability: ABILITY_MAP[saveModAbility(activity)] ?? null, scales, spellDC: fixed,
+      challenge: creature?.challenge}) : null;
     const value = dc.calculation === "spellcasting" ? (fixed ? {value: fixed} : {valueExpression: SPELL_DC})
       : (fromAbility ?? (written ? (written.type === "constant" ? {value: written.value} : {valueExpression: written}) : null)
         ?? textDC(document, dc));
@@ -17156,6 +17157,10 @@ const itemNote = (name, note) => (note.startsWith(`${name}: `) ? note : `${name}
 /** 2024 proficiency bonus by Challenge Rating. */
 export const proficiencyForChallenge = challenge => Math.max(2, Math.floor((Math.max(Number(challenge) || 0, 1) - 1) / 4) + 2);
 
+/** The abilities a stat block's text casts with: "using Charisma as the spellcasting ability (spell save DC 12)". */
+export const spellcastingAbilities = text => [...String(text).matchAll(/\busing (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) as (?:the|its) spellcasting ability\b/giu)]
+  .map(([, ability]) => ABILITY_NAMES[ability.toLowerCase()]);
+
 /**
  * Convert a dnd5e creature (an `npc` Actor) to a WildPath NPC with its Actions.
  * - Abilities, Hit Points, AC (worn armor and shield, or the stat block's natural AC), Speeds and size carry over.
@@ -17311,6 +17316,10 @@ export function convertActor(document, options={}) {
           effects: [commandedMoveEffect("Move", Number(follows[1]))]}},
       flags: {wildpath: {conversion: {notes: []}}}});
   }
+  // The ability its spells use, for a spell added to it: dnd5e's own, unless its text names only others (an Imp casts with
+  // Charisma, where dnd5e keeps its default "str").
+  const named = (document.items ?? []).flatMap(own => spellcastingAbilities(plainText(own)));
+  const castsWith = named.includes(creature.castingAbility) ? creature.castingAbility : (named[0] ?? creature.castingAbility);
   // A creature moved only at its controller's word (commandedMove: an Arcane Eye, a Flaming Sphere, a spectral pack) has
   // no Speed of its own: it moves what that gives it, on its controller's turn (Q99 (c) default).
   const walk = items.some(item => commandedMove(item.system?.definition)) ? 0 : (number(system.attributes?.movement?.walk) ?? 30);
@@ -17338,7 +17347,8 @@ export function convertActor(document, options={}) {
       resources: {health: {base: health, value: health}, movement: {base: walk, value: walk}},
       // Its creature type; a custom one ("custom") is its own label ("object").
       details: {threat: challenge, type: slugify(String(((system.details?.type?.value === "custom") ? system.details.type.custom
-        : system.details?.type?.value) ?? "")), subtype: String(system.details?.type?.subtype ?? "").toLowerCase()},
+        : system.details?.type?.value) ?? "")), subtype: String(system.details?.type?.subtype ?? "").toLowerCase(),
+        ...((castsWith && items.some(item => item.system?.definition?.tags?.includes("spell"))) ? {spellcastingAbility: castsWith} : {})},
       dyingMode: "auto"
     },
     prototypeToken: {name: document.name, width: size, height: size, disposition: -1, actorLink: false,
@@ -18760,12 +18770,17 @@ export function describe(document, {names={}, creature=null}={}) {
       ?? titleCase(key.replace(/([a-z])([A-Z])/gu, "$1 $2"));
   };
 
-  /** A save or check DC: a creature's from its ability, else a flat one. */
-  const dcValue = dc => {
+  /** A save or check DC: a creature's from its ability, else a flat one, else its written formula with the creature's numbers. */
+  const dcValue = (dc, ability=null) => {
     if ( !dc ) return null;
-    return (creature && ABILITY_MAP[dc.calculation] ? creature.saveDC?.(dc.calculation)?.value : null) ?? number(dc.formula);
+    const value = (creature && ABILITY_MAP[dc.calculation] ? creature.saveDC?.(dc.calculation)?.value : null) ?? number(dc.formula);
+    if ( (value != null) || dc.calculation || !dc.formula || !ability || !creature?.modifier ) return value;
+    const written = formulaExpression(String(dc.formula).replace(/@mod\b/g, creature.modifier(ability))
+      .replace(/@prof\b/g, creature.proficiency));
+    const result = written ? evaluateValueExpression(written, {}) : null;
+    return result?.ok ? result.value : null;
   };
-  const saveValue = activity => dcValue(activity?.save?.dc);
+  const saveValue = activity => dcValue(activity?.save?.dc, saveModAbility(activity));
   const lookupPath = (data, path) => String(path ?? "").replace(/^@(item.)?/, "").split(".").reduce((value, key) => value?.[key], data ?? null);
 
   const inline = (inner, label) => {
@@ -18784,6 +18799,8 @@ export function describe(document, {names={}, creature=null}={}) {
         if ( path === "@roll.formula" ) return source?.roll?.formula || label || "";
         if ( String(path).startsWith("@scale.") ) return label ?? "(by class level)";
         if ( path === "@save.dc.value" ) return String(saveValue(source) ?? label ?? "");
+        // "(escape DC [[lookup @skills.ath.passive]])": its creature's number.
+        if ( dcOf(path) != null ) return String(dcOf(path));
         // Regeneration's "regains [[lookup @healing.formula]] Hit Points": its dice and bonus, which dnd5e prepares.
         if ( path === "@healing.formula" ) {
           const {number: count, denomination, bonus} = source?.healing ?? {};

@@ -65,7 +65,8 @@
     "details": {
       "threat": 5,
       "type": "fiend",
-      "subtype": ""
+      "subtype": "",
+      "spellcastingAbility": "intellect"
     },
     "dyingMode": "auto"
   },

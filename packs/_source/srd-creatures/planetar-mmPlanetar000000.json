@@ -58,7 +58,8 @@
     "details": {
       "threat": 16,
       "type": "celestial",
-      "subtype": ""
+      "subtype": "",
+      "spellcastingAbility": "presence"
     },
     "dyingMode": "auto"
   },

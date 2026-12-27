@@ -232,7 +232,7 @@
       "img": "icons/magic/nature/root-vine-entangled-hands.webp",
       "system": {
         "active": true,
-        "description": "<p><em>Strength Saving Throw:</em><span class=\"Heading-4\"> </span>DC 14, one Large or smaller creature the giant constrictor snake can see within 10 feet.</p><p><em>Failure:</em> 13 (2d8 + 4) Bludgeoning damage, and the target has the Grappled condition (escape DC ).</p>",
+        "description": "<p><em>Strength Saving Throw:</em><span class=\"Heading-4\"> </span>DC 14, one Large or smaller creature the giant constrictor snake can see within 10 feet.</p><p><em>Failure:</em> 13 (2d8 + 4) Bludgeoning damage, and the target has the Grappled condition (escape DC 14).</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-constrict",

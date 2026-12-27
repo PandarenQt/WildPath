@@ -372,7 +372,7 @@
       "img": "icons/creatures/claws/claw-curved-jagged-gray.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +6, reach 5 ft. Hit: 10 (2d6 + 3) Slashing damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC ) from both claws.</p>",
+        "description": "<p>Melee Attack Roll: +6, reach 5 ft. Hit: 10 (2d6 + 3) Slashing damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 13) from both claws.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-claws",

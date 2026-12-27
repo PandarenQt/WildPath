@@ -128,7 +128,7 @@
       "img": "icons/creatures/abilities/fangs-teeth-bite.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +11, reach 10 ft. Hit: 18 (2d10 + 7) Piercing plus 14 (4d6) Fire damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC ), and it has the Restrained condition until the grapple ends.</p>",
+        "description": "<p>Melee Attack Roll: +11, reach 10 ft. Hit: 18 (2d10 + 7) Piercing plus 14 (4d6) Fire damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 17), and it has the Restrained condition until the grapple ends.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-bite",
