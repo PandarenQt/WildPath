@@ -19,6 +19,8 @@ Paint a Region and give it the **Modify Movement Cost** behavior: a difficulty o
 
 Make each player **Owner** of their character (right-click the Actor, **Configure Ownership**). Party Rest, experience and **Buy** count only characters a player owns.
 
+For any other creature, the same window sets what players see of its sheet. **Limited** shows its portrait, name and biography, for a vehicle only the first two. **Observer** shows the whole sheet, to read but not to use. Text in the biography that you mark as secret stays hidden from both.
+
 ## Characters' Tokens
 
 A new character's Token is friendly and can see. For a character made before this, or a Token already on a Scene, open its Token configuration: set **Token Disposition** to Friendly on the **Identity** tab, and tick **Vision Enabled** on the **Vision** tab. Do it on the character's **Prototype Token** too, so its next Tokens have it.

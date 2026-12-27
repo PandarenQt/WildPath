@@ -5,6 +5,7 @@ import {WildPathBastionMap} from "./bastion-map.mjs";
 import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.mjs";
 import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
 import {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
+import {showTooltipOnFocus} from "./hud-focus.mjs";
 import {levelUp} from "./level-up.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {restTags} from "../documents/actor.mjs";
@@ -174,6 +175,12 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
   /** @override */
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
+    // Its biography as read (links, language tags), edited as written.
+    context.enrichedBiography = await foundry.applications.ux.TextEditor.implementation.enrichHTML(this.actor.system.biography ?? "",
+      {relativeTo: this.actor, secrets: this.actor.isOwner});
+    // Limited ownership shows who a creature is, never its numbers.
+    context.limited = this.actor.limited;
+    if ( context.limited ) return context;
     // Where a number comes from, a part a line.
     const parts = breakdown => breakdownTooltip(breakdown, {localize: key => game.i18n.localize(key), escape: foundry.utils.escapeHTML});
     const armorClass = armorClassBreakdown(this.actor);
@@ -271,9 +278,6 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     context.canSpendHitDice = hitDicePools(this.actor).length > 0;
     context.canSetCompanion = game.user.isGM && (this.actor.type === "npc");
     context.typeLabel = CONFIG.Actor.typeLabels?.[this.actor.type] ?? this.actor.type;
-    // Its biography as read (links, language tags), edited as written.
-    context.enrichedBiography = await foundry.applications.ux.TextEditor.implementation.enrichHTML(this.actor.system.biography ?? "",
-      {relativeTo: this.actor, secrets: this.actor.isOwner});
     // A creature's Challenge Rating, fractions included (1/8, 1/4, 1/2).
     if ( this.actor.type === "npc" ) {
       context.challengeOptions = Object.fromEntries(CHALLENGE_RATINGS.map(value => [String(value), challengeLabel(value)]));
@@ -359,6 +363,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
 
   async _onFirstRender(context, options) {
     await super._onFirstRender(context, options);
+    showTooltipOnFocus(this.element);
     // Another character joining, leaving or changing its share redraws this sheet; its own updates already do.
     if ( this.actor.type === "character" ) this.#bastionHook = Hooks.on("updateActor", (actor, changes) => {
       if ( (actor === this.actor) || (actor.type !== "character") || !foundry.utils.hasProperty(changes, "system.bastion.shared") ) return;
@@ -371,6 +376,12 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     super._onClose(options);
     if ( this.#bastionHook !== null ) Hooks.off("updateActor", this.#bastionHook);
     this.#bastionHook = null;
+  }
+
+  /** Foundry disables every control of a sheet it can't edit; these only open, explain or search. */
+  _toggleDisabled(disabled) {
+    super._toggleDisabled(disabled);
+    for ( const control of this.element.querySelectorAll('[data-action="openItem"], [data-action="openEffect"], [data-action="explain"], [data-action="bastionMap"], [data-action-filter]') ) control.disabled = false;
   }
 
   /**

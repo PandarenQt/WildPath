@@ -2145,7 +2145,7 @@
       "Disable": "Disable",
       "NewItem": "New {type}",
       "NewEffect": "New Effect",
-      "StackingHint": "click adds a level; right-click, \"-\" or Backspace removes one",
+      "StackingHint": "Click adds a level; right-click, \"-\" or Backspace removes one",
       "DeathSaves": "Death Saves",
       "Successes": "Successes",
       "Failures": "Failures",

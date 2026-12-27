@@ -11,6 +11,10 @@
 - Trample needs a Prone target, a Kraken swallows and an Otyugh slams only creatures it has Grappled (the Otyugh all of them at once), and an Aboleth consumes the memories only of a creature it has Charmed or Grappled.
 - A Construct has Disadvantage on its save against Shatter, a Fiend or Undead against a Talisman of Pure Good, and a Celestial against a Talisman of Ultimate Evil. A Large or larger creature has Advantage against Ensnaring Strike, and a creature you are fighting against Modify Memory.
 - On a character's sheet, the buttons of an Action, spell, item or effect sit together on the name's line, and Delete is small. Names start at the left. Gear is listed below Features, unless the window is very wide.
+- A player with Limited ownership of a creature sees its portrait, name and biography, and of a vehicle its portrait and name. Before, the sheet showed everything: Hit Points, Actions, gear and effects.
+- On a sheet you can only read (Observer ownership, or a creature in a locked compendium), you can open its Actions, items and effects, see where its Armor Class and other numbers come from, open its Bastion map, and find an Action by name.
+- Point at a condition's icon on the sheet, or move to it with the Tab key, to read what the condition does.
+- A vehicle's sheet shows its name and portrait.
 - When two casters mark the same creature with Hunter's Mark or Hex, each adds only their own extra die.
 - The Centaur Trooper's Pike text says its 10-foot reach, and the Cloaker's Attach text names the DC to pull it off.
 - Later uses of a concentration spell need the spell running: moving Hunter's Mark or Hex, and the later turns of Flame Blade, Heat Metal, Sunbeam, Eyebite, Alter Self, Dispel Evil and Good and Conjure Woodland Beings. Moving a mark clears the first creature's mark. Hex and Heat Metal wait for the turn after the cast. Use Refresh items on characters that have these spells.

@@ -11,7 +11,7 @@ import {concentrationView, endConcentration} from "../adapters/foundry-v14-conce
 import type {Sustained} from "../adapters/foundry-v14-concentration.mjs";
 import {actionLines} from "../adapters/foundry-v14-prompt-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
-import {followKeyboardFocus} from "./hud-focus.mjs";
+import {followKeyboardFocus, showTooltipOnFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
 interface BarActor {
@@ -148,18 +148,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
       if ( open !== folded.includes(group) ) return;
       void globals.game.settings?.set("wildpath", "foldedBarGroups", open ? folded.filter(id => id !== group) : [...folded, group]);
     }, {capture: true});
-    // Foundry shows a tooltip under the pointer only; the keyboard's focus shows it too.
-    let byKeyboard = false;
-    this.element.addEventListener("focusin", event => {
-      const button = (event.target as Element).closest<HTMLElement>("[data-tooltip]");
-      byKeyboard = Boolean(button?.matches(":focus-visible"));
-      if ( button && byKeyboard ) globals.game.tooltip?.activate(button);
-    });
-    // Only what that opened: a click on an unavailable Action says why, and then loses the focus.
-    this.element.addEventListener("focusout", () => {
-      if ( byKeyboard ) globals.game.tooltip?.deactivate();
-      byKeyboard = false;
-    });
+    showTooltipOnFocus(this.element);
   }
 
   /** @inheritDoc The bar is drawn anew when anything changes, also under a resting pointer. */

@@ -32,6 +32,9 @@ export default class WildPathVehicleSheet extends HandlebarsApplicationMixin(Act
   /** @override */
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
+    // Limited ownership shows who it is, never its numbers.
+    context.limited = this.actor.limited;
+    if ( context.limited ) return context;
     const system = this.actor.system;
     context.system = system;
     context.immunities = Object.fromEntries(LISTS.map(key => [key, system.immunities[key].join(", ")]));
@@ -40,6 +43,12 @@ export default class WildPathVehicleSheet extends HandlebarsApplicationMixin(Act
       name: fromUuidSync(entry.actorUuid, {strict: false})?.name ?? game.i18n.localize("WILDPATH.VEHICLE.Missing")}));
     context.actions = this.actor.items.filter(item => item.type === "action").map(item => ({id: item.id, name: item.name, img: item.img}));
     return context;
+  }
+
+  /** Foundry disables every control of a sheet it can't edit; an Action can still be opened and read. */
+  _toggleDisabled(disabled) {
+    super._toggleDisabled(disabled);
+    for ( const control of this.element.querySelectorAll('[data-action="openItem"]') ) control.disabled = false;
   }
 
   /** A role is changed in place; V14 drops ArrayField element paths from the form, so the whole list is written. */

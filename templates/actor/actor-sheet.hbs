@@ -12,6 +12,21 @@
               title="{{localize "WILDPATH.SHEET.EndEnchantment"}}" aria-label="{{localize "WILDPATH.SHEET.EndEnchantment"}}">✕</button></span>
   {{/each}}
 {{/inline}}
+{{!-- Limited ownership: who it is, and nothing of its numbers. --}}
+{{#if limited}}
+<div class="wildpath actor-sheet">
+  <header class="sheet-header actor-header">
+    <img class="profile-img" src="{{document.img}}" alt="{{document.name}}">
+    <h2 class="actor-name">{{document.name}}</h2>
+  </header>
+  {{#if enrichedBiography}}
+    <section class="sheet-section biography">
+      <div class="section-heading"><h3>{{localize "WILDPATH.SHEET.Section.Biography"}}</h3></div>
+      <div>{{{enrichedBiography}}}</div>
+    </section>
+  {{/if}}
+</div>
+{{else}}
 <div class="wildpath actor-sheet">
 
   <header class="sheet-header actor-header">
@@ -197,7 +212,7 @@
           {{#each conditions as |condition|}}
             <button type="button" class="condition {{#if condition.active}}active{{/if}}" data-action="toggleCondition" aria-pressed="{{#if condition.active}}true{{else}}false{{/if}}"
                data-condition-id="{{condition.id}}" {{#if condition.stacking}}data-stacking{{/if}}
-               title="{{localize condition.name}}{{#if condition.stacking}} — {{localize "WILDPATH.SHEET.StackingHint"}}{{/if}}">
+               data-tooltip="<strong>{{localize condition.name}}</strong>{{#if condition.summary}}<br>{{localize condition.summary}}{{/if}}{{#if condition.stacking}}<br>{{localize "WILDPATH.SHEET.StackingHint"}}{{/if}}">
               <img src="{{condition.img}}" width="28" height="28" alt="{{localize condition.name}}">
               {{#if condition.level}}<span class="condition-level">{{condition.level}}</span>{{/if}}
             </button>
@@ -463,3 +478,4 @@
   </div>
 
 </div>
+{{/if}}

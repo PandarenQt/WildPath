@@ -1,9 +1,18 @@
+{{!-- Limited ownership: who it is, and nothing of its numbers. --}}
+{{#if limited}}
+<div class="wildpath actor-sheet vehicle-sheet">
+  <header class="sheet-header actor-header">
+    <img class="profile-img" src="{{document.img}}" alt="{{document.name}}">
+    <h2 class="actor-name">{{document.name}}</h2>
+  </header>
+</div>
+{{else}}
 <div class="wildpath actor-sheet vehicle-sheet">
 
   <header class="sheet-header actor-header">
-    <img class="profile-img" src="{{actor.img}}" data-edit="img" data-action="editImage" alt="{{actor.name}}">
+    <img class="profile-img" src="{{document.img}}" data-edit="img" data-action="editImage" alt="{{document.name}}">
     <div class="actor-title">
-      <input class="actor-name" type="text" name="name" value="{{actor.name}}">
+      <input class="actor-name" type="text" name="name" value="{{document.name}}">
       <div class="actor-summary">
         <span class="actor-pill">{{localize "TYPES.Actor.vehicle"}}</span>
         <span>{{localize "WILDPATH.SHEET.Health" value=system.resources.health.value max=system.resources.health.max}}</span>
@@ -81,3 +90,4 @@
     </section>
   </div>
 </div>
+{{/if}}

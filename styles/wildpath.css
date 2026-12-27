@@ -154,6 +154,13 @@
   letter-spacing: 0;
 }
 
+/* A Limited viewer reads the name, so a long one wraps. */
+.wildpath.actor-sheet h2.actor-name {
+  height: auto;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .wildpath.actor-sheet .actor-name:focus {
   border-color: var(--wp-accent);
   background: var(--wp-surface-strong);

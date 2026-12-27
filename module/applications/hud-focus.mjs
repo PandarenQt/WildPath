@@ -25,6 +25,23 @@ export function followKeyboardFocus(strip) {
         button.blur();
     });
 }
+/** Foundry shows a tooltip under the pointer only; the keyboard's focus shows it too. */
+export function showTooltipOnFocus(element) {
+    const { game } = globalThis;
+    let byKeyboard = false;
+    element.addEventListener("focusin", event => {
+        const button = event.target.closest("[data-tooltip]");
+        byKeyboard = Boolean(button?.matches(":focus-visible"));
+        if (button && byKeyboard)
+            game.tooltip?.activate(button);
+    });
+    // Only what that opened: a click on an unavailable Action says why, and then loses the focus.
+    element.addEventListener("focusout", () => {
+        if (byKeyboard)
+            game.tooltip?.deactivate();
+        byKeyboard = false;
+    });
+}
 /** Give the action bar's first Action in an open group the focus, or its first group's name when all are folded. False when no bar is shown. */
 export function focusActionBar(root = document) {
     const button = root.querySelector("#wildpath-action-bar [open] .bar-action")
