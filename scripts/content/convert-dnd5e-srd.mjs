@@ -1,7 +1,7 @@
 import {mkdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {contentStamp} from "./content-stamp.mjs";
 import {join} from "node:path";
-import {spellListsOf, PROGRESSION_TYPES, baseWeapons, censusNotes, creatureFormsOf, convertActor, convertItem, convertProgression, convertTable, isSrd2024, mapGrantItems,
+import {spellListsOf, PROGRESSION_TYPES, baseWeapons, bringingItems, censusNotes, creatureFormsOf, convertActor, convertItem, convertProgression, convertTable, isSrd2024, mapGrantItems,
   nameIndex, scaleTables, slugify, withRedirects} from "./dnd5e-to-wildpath.mjs";
 import {readItemText} from "./item-text.mjs";
 import {readPack} from "./packs.mjs";
@@ -89,9 +89,7 @@ for ( const pack of ITEM_PACKS ) {
     const result = readItemText(document, convertItem(document, {scales, pack, names, creatures, spells, forms, tables, spellLists, weapons, rollTables}),
       {passive: true});
     items.push(...result.items);
-    const gear = result.items.filter(item => item.type === "gear");
-    const granting = result.items.filter(item => item.flags?.wildpath?.grants?.length);
-    convertedIds.set(document._id, (gear.length ? gear : (granting.length ? granting : result.items)).map(item => item._id));
+    convertedIds.set(document._id, bringingItems(result.items).map(item => item._id));
     report.push({pack, name: document.name, id: document._id, converted: result.items.map(item => `${item.name} (${kind(item)})`), notes: result.notes,
       census: censusNotes(result)});
   }

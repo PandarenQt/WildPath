@@ -2293,6 +2293,43 @@ test("starting equipment: groups as options, picks by kind, a retired link by it
     options: [{items: [{uuids: ["clothes"]}], coins: {gp: 14}}, {items: [], coins: {gp: 50}}]}]);
   assert.deepEqual(background.notes, ["starting equipment: Spellbook is not in the source (left out)"]);
   assert.deepEqual(convert("class", []).item.system.advancement, [], "none stored: no step");
+  // A 2014 class: (the saw) or (a sword and 2 oils), then the lute or the drum, then 2 drums or the lute.
+  const set = convert("class", [entry("one", null, "OR", {}, 1), entry("saw", "one", "linked", link("saw"), 1), entry("set", "one", "AND", {}, 2),
+    entry("s", "set", "linked", link("sword"), 1), entry("c", "set", "linked", {...link("clothes"), count: 2}, 2),
+    entry("two", null, "OR", {}, 2), entry("l", "two", "linked", link("lute"), 1), entry("d", "two", "linked", link("drum"), 2),
+    entry("three", null, "OR", {}, 3), entry("dd", "three", "linked", {...link("drum"), count: 2}, 1), entry("ll", "three", "linked", link("lute"), 2)]);
+  const [saw, kit, pick] = [[{uuids: ["saw"]}], [{uuids: ["sword"]}, {uuids: ["clothes"], count: 2}], {uuids: ["lute", "drum"]}];
+  const [drums, lute] = [{uuids: ["drum"], count: 2}, {uuids: ["lute"]}];
+  assert.deepEqual(set.item.system.advancement[0].options.map(({items}) => items),
+    [[...saw, pick, drums], [...saw, pick, lute], [...kit, pick, drums], [...kit, pick, lute]], "each alternative is an option");
+  assert.deepEqual(set.notes, []);
+  // The text's gold goes by its letter, though the first letter is two options.
+  const gold = convert("background", [entry("or", null, "OR"), entry("a", "or", "AND", {}, 1), entry("in", "a", "OR"), entry("saw", "in", "linked", link("saw"), 1),
+    entry("dd", "in", "linked", {...link("drum"), count: 2}, 2), entry("b", "or", "linked", link("lute"), 2)],
+  {description: {value: "<p>Choose A or B: (A) a saw or 2 drums, 8 GP; or (B) a lute, 5 GP</p>"}});
+  assert.deepEqual(gold.item.system.advancement[0].options.map(({coins}) => coins.gp), [8, 8, 5]);
+});
+
+test("a book's starting equipment links the SRD pack's gear, not its Action", async () => {
+  const {convertProgression} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+  const {srdItemUuids} = await import("../scripts/content/module-conversion.mjs");
+  const fs = await import("node:fs");
+  const packed = new Map(fs.readdirSync("packs/_source/srd-items").map(file => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}`, "utf8")))
+    .map(item => [`Compendium.wildpath.srd-items.Item.${item._id}`, item]));
+  const good = (_id, name, type, value) => ({_id, name, type, system: {type: {value}}});
+  const equipment = [good("phbtulTinkersToo", "Tinker's Tools", "tool", "art"), good("phbwepDagger0000", "Dagger", "weapon", "simpleM"),
+    good("phbmusLute000000", "Lute", "tool", "music"), good("phbmusDrum000000", "Drum", "tool", "music")];
+  const link = (_id, count) => ({_id, group: null, type: "linked", key: `Compendium.dnd5e.equipment24.Item.${_id}`, count});
+  const uuidOf = srdItemUuids({phbsplFireball00: "Fireball", phbrgrFavoredEne: "Favored Enemy"});
+  const {item, notes} = convertProgression({_id: "testTinker000000", name: "Tinker", type: "background", system: {source: {license: "CC-BY-4.0", rules: "2024"},
+    startingEquipment: [link("phbtulTinkersToo"), link("phbwepDagger0000", 2), {_id: "music", group: null, type: "tool", key: "music"}]}}, {uuidOf, equipment});
+  assert.deepEqual(item.system.advancement[0].options[0].items.map(({uuids}) => uuids.map(uuid => [packed.get(uuid).name, packed.get(uuid).type])),
+    [[["Tinker's Tools", "gear"]], [["Dagger", "action"]], [["Drum", "gear"], ["Lute", "gear"]]]);
+  assert.deepEqual(notes, []);
+  const namesOf = id => uuidOf(`Compendium.dnd5e.spells24.Item.${id}`).map(uuid => packed.get(uuid).name);
+  assert.deepEqual(namesOf("phbsplFireball00"), ["Fireball"], "not the Fireballs of wands and staffs");
+  assert.deepEqual(namesOf("phbrgrFavoredEne").sort(), ["Favored Enemy: Hunter's Mark", "Favored Enemy: Hunter's Mark (Move Mark)"], "a feature that is only the spell it casts");
+  assert.deepEqual(namesOf("notInTheSrdPack0"), []);
 });
 
 test("SRD classes and backgrounds: every one offers its starting equipment, all of it in the SRD packs", async () => {

@@ -3268,6 +3268,13 @@ function longRestGrantChoice(document, {id, choiceId, label, classId}) {
       grantItems: {choiceId, class: classId, options: Object.fromEntries(tables.map(table => [table.value, table.rows]))}}}};
 }
 
+/** Of the Items a document became, those that bring the rest: its gear, else a feature with grants, else all of them. */
+export function bringingItems(items) {
+  const gear = items.filter(item => item.type === "gear");
+  const granting = items.filter(item => item.flags?.wildpath?.grants?.length);
+  return gear.length ? gear : (granting.length ? granting : items);
+}
+
 /** A rest choice's Items (longRestGrantChoice) as the Items they became (`uuidOf`, a driver's), as a progression's grants. */
 export function mapGrantItems(items, uuidOf) {
   for ( const rule of items.flatMap(item => item.system?.ruleElements ?? []) ) {
@@ -7995,7 +8002,7 @@ function startingEquipment(document, {uuidOf, equipment, names, notes}) {
   const uuidsOf = good => uuidOf(`Compendium.dnd5e.equipment24.Item.${good._id}`).slice(0, (good.type === "weapon") ? 1 : undefined);
   const byId = id => goods.find(({_id}) => _id === id);
   const labelled = label => goods.find(({name}) => nameWords(name) === nameWords(label));
-  const uuids = ({_id, type, key, requiresProficiency}) => {
+  const uuids = ({type, key, requiresProficiency}) => {
     if ( requiresProficiency ) notes.push(`starting equipment: ${key} asks for proficiency with it (by hand)`);
     if ( type === "linked" ) {
       const good = byId(String(key).split(".").pop()) ?? labelled(html.split(`@UUID[${key}]{`)[1]?.split("}")[0]);
@@ -8004,30 +8011,34 @@ function startingEquipment(document, {uuidOf, equipment, names, notes}) {
     if ( type === "tool" ) return goods.filter(item => (item.type === "tool") && (item.system.type?.value === key) && !item.system.properties?.includes("mgc"))
       .sort((a, b) => a.name.localeCompare(b.name)).flatMap(uuidsOf);
     if ( type === "focus" ) return (FOCUS_ITEMS[key] ?? []).map(byId).filter(Boolean).flatMap(uuidsOf);
-    if ( type !== "OR" ) return [];
-    if ( children(_id).some(child => (child.count ?? 1) > 1) ) notes.push("starting equipment: a count within a choice (by hand)");
-    return children(_id).flatMap(child => items(child).flatMap(item => item.uuids));
+    return [];
   };
   const items = entry => {
     const found = [...new Set(uuids(entry))];
     const count = (entry.count > 1) ? {count: entry.count} : {};
     // A link's Items are all given; any other entry's are one to pick.
     if ( found.length ) return (entry.type === "linked") ? found.map(uuid => ({uuids: [uuid], ...count})) : [{uuids: found, ...count}];
-    if ( entry.type !== "OR" ) notes.push(`starting equipment: ${entry.key ?? entry.type} was not converted`);
+    notes.push(`starting equipment: ${entry.key ?? entry.type} was not converted`);
     return [];
   };
-  const kit = (list, result={items: [], coins: {}}) => {
-    for ( const entry of list ) {
-      if ( entry.type === "AND" ) kit(children(entry._id), result);
-      else if ( entry.type === "currency" ) result.coins[entry.key] = (result.coins[entry.key] ?? 0) + (Number(entry.count) || 0);
-      else result.items.push(...items(entry));
-    }
-    return result;
+  const both = (a, b) => ({items: [...a.items, ...b.items], coins: Object.entries(b.coins).reduce((coins, [coin, count]) =>
+    ({...coins, [coin]: (coins[coin] ?? 0) + count}), a.coins)});
+  // Every kit all of a list can come to.
+  const kits = list => list.map(kitsOf).reduce((made, next) => made.flatMap(kit => next.map(other => both(kit, other))), [{items: [], coins: {}}]);
+  // The kits an entry can come to. A choice between single Items is one Item to pick; any other gives a kit for each alternative.
+  const kitsOf = entry => {
+    if ( entry.type === "AND" ) return kits(children(entry._id));
+    if ( entry.type === "currency" ) return [{items: [], coins: {[entry.key]: Number(entry.count) || 0}}];
+    if ( entry.type !== "OR" ) return [{items: items(entry), coins: {}}];
+    const found = children(entry._id).flatMap(kitsOf).filter(({items, coins}) => items.length || Object.keys(coins).length);
+    if ( !found.length ) return [{items: [], coins: {}}];
+    const single = found.every(({items, coins}) => (items.length === 1) && !items[0].count && !Object.keys(coins).length);
+    return single ? [{items: [{uuids: [...new Set(found.flatMap(({items}) => items[0].uuids))]}], coins: {}}] : found;
   };
   const [root, ...more] = children(null);
-  const options = ((root?.type === "OR") && !more.length) ? children(root._id).map(entry => kit([entry])) : [kit(children(null))];
   const gold = equipmentGold(plainText(document));
-  for ( const [at, {coins}] of options.entries() ) if ( !Object.keys(coins).length && gold?.[at] ) coins.gp = gold[at];
+  const options = (((root?.type === "OR") && !more.length) ? children(root._id).map(kitsOf) : [kits(children(null))]).flatMap((lettered, at) =>
+    lettered.map(({items, coins}) => ({items, coins: (!Object.keys(coins).length && gold?.[at]) ? {gp: gold[at]} : coins})));
   if ( Number(wealth) > 0 ) options.push({items: [], coins: {gp: Number(wealth)}});
   else if ( wealth ) notes.push(`starting equipment: ${wealth} GP instead (by hand)`);
   // What the text gives by a link no source document has, and the data leaves out (a Wizard's Spellbook).

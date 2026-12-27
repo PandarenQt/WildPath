@@ -605,7 +605,9 @@ species, 4 backgrounds) and each book package's own `classes` pack.
     `wealth` (`startingEquipment` in the converter). A tool or focus of its creature's choice lists the Items of that kind
     (`FOCUS_ITEMS` for the foci). A background's data leaves its option's gold out, so its text gives it (`equipmentGold`).
     A link by a retired id (the Soldier's Traveler's Clothes) is found by its label; one no Item matches is noted (a
-    Wizard's Spellbook). By hand, noted: a count within a choice, a rolled wealth, an Item that asks for proficiency, any
+    Wizard's Spellbook). A choice between single Items is one Item to pick; one with a set or a count in it (2014: chain
+    mail, or leather armor, a longbow and 20 arrows) makes an option of each alternative. A book's link to an SRD Item gives
+    the SRD pack's gear, as the SRD run does (`srdItemUuids`). By hand, noted: a rolled wealth, an Item that asks for proficiency, any
     weapon or armor of a category (2014 classes).
 - Hit points (from the Hit Die) and scale values (the features' own tables) need no entry. Languages are trait keys
   (`languages:elvish`, pools `languages:standard:*`, `languages:rare:*`).
