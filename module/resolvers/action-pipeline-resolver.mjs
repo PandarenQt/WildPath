@@ -1406,19 +1406,13 @@ function rollForTargets(current, {stageId, requestId, formula, targets, label, i
   const rollRequest = rollRequestFromAcceptedResponse(accepted, () => drawRollRequest(current, targets, formula, requestId, chooser));
   if ( !accepted ) return {stage: waitResolutionStage({
     state: updateResolutionState(current, {input, rollRequests: appendRollRequest(current.rollRequests, rollRequest)}),
-    request: createResolutionRequest({id: requestId, resolutionId: current.id, stageId,
-      type: RESOLUTION_REQUEST_TYPES.ROLL, expectedResponseType: "roll-result", chooser: rollRequest.chooser,
-      authority: rollRequest.authority, validation: {rollRequestId: requestId, semanticType: rollRequest.type, requireNatural: false, formula},
-      payload: {actionDefinitionId: current.actionDefinition?.id ?? null, rollKind: "draw", label, rollRequest, targets: clonePlain(targets)}}),
+    request: rollResolutionRequest(current, rollRequest, {stageId, rollKind: "draw", payload: {label, targets: clonePlain(targets)}}),
     reason
   })};
-  const normalized = normalizeRollResponseValue(accepted.response.value, {request: rollRequest,
-    completedRequestIds: completedRollRequestIds(current)});
-  if ( !normalized.ok ) return {stage: failResolutionStage({state: current, code: normalized.code, reason: normalized.reason,
-    errors: [{code: normalized.code, reason: normalized.reason, requestId}], data: {requestId, rollRequest}})};
-  return {total: Number(normalized.result.total), state: updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, rollRequest),
-    rollResults: [...current.rollResults, {requestId: accepted.request.id, type: "draw-roll", semanticType: normalized.result.type,
-      rollRequest, rollResult: normalized.result, roll: rollResultToResolverRoll(normalized.result), targetKey}]})};
+  const {fail, result} = acceptedRoll(current, accepted.response.value, rollRequest);
+  if ( fail ) return {stage: fail};
+  return {total: Number(result.total), state: updateResolutionState(current, rollRecorded(current, rollRequest, result,
+    {type: "draw-roll", roll: rollResultToResolverRoll(result), targetKey}))};
 }
 
 /**
@@ -2215,26 +2209,22 @@ function addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest
   const accepted = getResolutionResponse(state, {requestId: rollRequest.id, type: RESOLUTION_REQUEST_TYPES.ROLL});
   if ( !accepted ) return {wait: waitResolutionStage({
     state: updateResolutionState(state, {input, rollRequests: appendRollRequest(state.rollRequests, rollRequest)}),
-    request: createResolutionRequest({id: rollRequest.id, resolutionId: state.id, stageId, type: RESOLUTION_REQUEST_TYPES.ROLL,
-      expectedResponseType: "roll-result", chooser: rollRequest.chooser, authority: rollRequest.authority,
-      validation: {rollRequestId: rollRequest.id, semanticType: rollRequest.type, requireNatural: false, formula: rollRequest.formula},
-      payload: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: `${rollKind}-added-die`, rollRequest, targets}}),
+    request: rollResolutionRequest(state, rollRequest, {stageId, rollKind: `${rollKind}-added-die`, payload: {targets}}),
     reason: "The added die is required before action resolution can continue."
   })};
   const request = rollRequestFromAcceptedResponse(accepted, () => rollRequest);
-  const normalized = normalizeRollResponseValue(accepted.response.value, {request, completedRequestIds: completedRollRequestIds(state)});
-  if ( !normalized.ok ) return {fail: failResolutionStage({state, code: normalized.code, reason: normalized.reason,
-    errors: [{code: normalized.code, reason: normalized.reason, requestId: rollRequest.id}], data: {requestId: rollRequest.id}})};
+  const {fail, result} = acceptedRoll(state, accepted.response.value, request);
+  if ( fail ) return {fail};
   // A foe's dice are taken off its roll instead (`subtract`: Boon of Fate's penalty).
   const subtract = option.addDice.subtract === true;
-  const added = (subtract ? -1 : 1) * (Number(normalized.result.total) || 0);
+  const added = (subtract ? -1 : 1) * (Number(result.total) || 0);
   const roll = {...(original ?? {}), total: (Number(original?.total) || 0) + added,
     modifiers: [...(original?.modifiers ?? []), {id: "added-die", value: added, label: option.label ?? null}]};
   // Paid by ending the effect that gave the die (Bardic Inspiration), or from a pool (Tactical Mind's Second Wind), which
   // it keeps when the test still fails (`refundOnFail`).
   return {roll, rollRequest: request,
-    rollResult: {requestId: accepted.request.id, type: `${rollKind}-added-die`, semanticType: normalized.result.type, rollRequest: request,
-      rollResult: normalized.result, roll, reroll: true, targetKey: key, ...addedByOf(option), ...(subtract ? {subtracted: true} : {})},
+    rollResult: rollResultRow(request, result, {type: `${rollKind}-added-die`, roll, reroll: true, targetKey: key, ...addedByOf(option),
+      ...(subtract ? {subtracted: true} : {})}),
     payment: option.payment ?? optionPayment(option),
     refundOnFail: option.refundOnFail === true};
 }
@@ -3063,25 +3053,18 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
     const accepted = kept ? null : getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
     if ( !kept && !accepted ) return {wait: waitResolutionStage({
       state: updateResolutionState(current, {input: {...input, damage: values}, rollRequests: appendRollRequest(current.rollRequests, rollRequest)}),
-      request: createResolutionRequest({id: requestId, resolutionId: current.id, stageId, type: RESOLUTION_REQUEST_TYPES.ROLL,
-        expectedResponseType: "roll-result", chooser: rollRequest.chooser, authority: rollRequest.authority,
-        validation: {rollRequestId: requestId, semanticType: rollRequest.type, requireNatural: false, formula: rollRequest.formula},
-        payload: {actionDefinitionId: current.actionDefinition?.id ?? null, rollKind: "damage-empowered", rollRequest, targets: input.targets ?? []}}),
+      request: rollResolutionRequest(current, rollRequest, {stageId, rollKind: "damage-empowered", payload: {targets: input.targets ?? []}}),
       reason: "Damage dice below their average are rolled again."})};
     const request = kept ? null : rollRequestFromAcceptedResponse(accepted, () => rollRequest);
-    const normalized = kept ? {ok: true, result: kept}
-      : normalizeRollResponseValue(accepted.response.value, {request, completedRequestIds: completedRollRequestIds(current)});
-    if ( !normalized.ok ) return {fail: failResolutionStage({state: current, code: normalized.code, reason: normalized.reason,
-      errors: [{code: normalized.code, reason: normalized.reason, requestId}], data: {requestId}})};
-    const results = normalizeArray(normalized.result.dice?.[0]?.results).map(result => Number(result?.result ?? result)).filter(Number.isFinite);
+    const {fail, result: rolled} = kept ? {result: kept} : acceptedRoll(current, accepted.response.value, request);
+    if ( fail ) return {fail};
+    const results = normalizeArray(rolled.dice?.[0]?.results).map(result => Number(result?.result ?? result)).filter(Number.isFinite);
     // Without each die's face (a total typed in), the total is spread evenly over the dice it rerolled.
     const newResults = results.length === entries.length ? results
-      : entries.map((_, k) => Math.floor((Number(normalized.result.total) || 0) / entries.length) + ((k < ((Number(normalized.result.total) || 0) % entries.length)) ? 1 : 0));
+      : entries.map((_, k) => Math.floor((Number(rolled.total) || 0) / entries.length) + ((k < ((Number(rolled.total) || 0) % entries.length)) ? 1 : 0));
     if ( (results.length !== entries.length) && (entries.length > 1) ) spread.add(faces);
     entries.forEach((entry, k) => rerolled.set(`${entry.i}:${entry.j}`, newResults[k]));
-    if ( !kept ) current = updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, request),
-      rollResults: [...current.rollResults, {requestId, type: "damage-roll", semanticType: normalized.result.type, rollRequest: request,
-        rollResult: normalized.result, roll: {total: normalized.result.total}}]});
+    if ( !kept ) current = updateResolutionState(current, rollRecorded(current, request, rolled, {type: "damage-roll", roll: {total: rolled.total}}));
   }
   const components = normalizeArray(values.components).map((component, i) => {
     const old = normalizeArray(dice[i]?.results);
@@ -3174,24 +3157,17 @@ function explodedDice(state, input, values, stageId) {
       if ( !kept && !accepted ) return {wait: waitResolutionStage({
         state: updateResolutionState(current, {input: {...input, damage: {...values, components}},
           rollRequests: appendRollRequest(current.rollRequests, rollRequest)}),
-        request: createResolutionRequest({id: requestId, resolutionId: current.id, stageId, type: RESOLUTION_REQUEST_TYPES.ROLL,
-          expectedResponseType: "roll-result", chooser: rollRequest.chooser, authority: rollRequest.authority,
-          validation: {rollRequestId: requestId, semanticType: rollRequest.type, requireNatural: false, formula: rollRequest.formula},
-          payload: {actionDefinitionId: current.actionDefinition?.id ?? null, rollKind: "damage-explode", rollRequest, targets: input.targets ?? []}}),
+        request: rollResolutionRequest(current, rollRequest, {stageId, rollKind: "damage-explode", payload: {targets: input.targets ?? []}}),
         reason: "A damage die showed its exploding face: one more die is rolled."})};
       const request = kept ? null : rollRequestFromAcceptedResponse(accepted, () => rollRequest);
-      const normalized = kept ? {ok: true, result: kept}
-        : normalizeRollResponseValue(accepted.response.value, {request, completedRequestIds: completedRollRequestIds(current)});
-      if ( !normalized.ok ) return {fail: failResolutionStage({state: current, code: normalized.code, reason: normalized.reason,
-        errors: [{code: normalized.code, reason: normalized.reason, requestId}], data: {requestId}})};
-      const total = Number(normalized.result.total) || 0;
-      const results = normalizeArray(normalized.result.dice?.[0]?.results).map(result => Number(result?.result ?? result)).filter(Number.isFinite);
+      const {fail, result: rolled} = kept ? {result: kept} : acceptedRoll(current, accepted.response.value, request);
+      if ( fail ) return {fail};
+      const total = Number(rolled.total) || 0;
+      const results = normalizeArray(rolled.dice?.[0]?.results).map(result => Number(result?.result ?? result)).filter(Number.isFinite);
       added += total;
       extra += owed;
       owed = Math.min(shown(results, owed, total), max - extra);
-      if ( !kept ) current = updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, request),
-        rollResults: [...current.rollResults, {requestId, type: "damage-roll", semanticType: normalized.result.type, rollRequest: request,
-          rollResult: normalized.result, roll: {total}}]});
+      if ( !kept ) current = updateResolutionState(current, rollRecorded(current, request, rolled, {type: "damage-roll", roll: {total}}));
     }
     components[i] = {...component, amount: (Number(component.amount) || 0) + added, rolled: (Number(component.rolled) || 0) + added,
       metadata: {...(component.metadata ?? {}), exploded: extra}};
@@ -4091,24 +4067,20 @@ function zeroHpOutcomes(state, input, durabilityResolution) {
         if ( !rolled[key] ) {
           const requestId = requestIdFor(current, `zero-hp:${key}`);
           const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
-          const rollRequest = accepted?.request?.payload?.rollRequest ?? zeroHpRollRequest(current, entry.target, rule, requestId);
+          const rollRequest = accepted?.request?.payload?.rollRequest
+            // Asked of its controller as a Concentration save is.
+            ?? concentrationRollRequest(current, {...rule, target: entry.target}, requestId, {metadata: {rollKind: "zero-hp"}});
           if ( !accepted ) return {wait: waitResolutionStage({
             state: updateResolutionState(current, {input: {...input, zeroHpRolled: rolled},
               rollRequests: appendRollRequest(current.rollRequests, rollRequest)}),
-            request: createResolutionRequest({id: rollRequest.id, resolutionId: current.id, stageId: ACTION_PIPELINE_STAGE_IDS.DAMAGE,
-              type: RESOLUTION_REQUEST_TYPES.ROLL, expectedResponseType: "roll-result", chooser: rollRequest.chooser,
-              authority: rollRequest.authority, validation: {rollRequestId: rollRequest.id, semanticType: rollRequest.type,
-                requireNatural: rollRequest.expected.requireNatural, formula: rollFormulaForRequest(rollRequest).formula ?? null},
-              payload: {actionDefinitionId: current.actionDefinition?.id ?? null, rollKind: "zero-hp", rollRequest, targets: [entry.target]}}),
+            request: rollResolutionRequest(current, rollRequest, {stageId: ACTION_PIPELINE_STAGE_IDS.DAMAGE, rollKind: "zero-hp",
+              payload: {targets: [entry.target]}}),
             reason: `${rule.name}: a save is required before the damage is applied.`})};
-          const normalized = normalizeRollResponseValue(accepted.response.value, {request: rollRequest,
-            completedRequestIds: completedRollRequestIds(current)});
-          if ( !normalized.ok ) return {fail: failResolutionStage({state: current, code: normalized.code, reason: normalized.reason,
-            errors: [{code: normalized.code, reason: normalized.reason, requestId}], data: {requestId, rollRequest}})};
-          rolled[key] = {total: normalized.result.total, natural: normalized.result.natural};
-          current = updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, rollRequest),
-            rollResults: [...current.rollResults, {requestId: accepted.request.id, type: "zero-hp-roll", semanticType: normalized.result.type,
-              rollRequest, rollResult: normalized.result, roll: rollResultToResolverRoll(normalized.result), targetKey: key}]});
+          const {fail, result} = acceptedRoll(current, accepted.response.value, rollRequest);
+          if ( fail ) return {fail};
+          rolled[key] = {total: result.total, natural: result.natural};
+          current = updateResolutionState(current, rollRecorded(current, rollRequest, result,
+            {type: "zero-hp-roll", roll: rollResultToResolverRoll(result), targetKey: key}));
         }
         const dc = rule.dc ?? ((Number(rule.dcPlusDamage) || 0) + (Number(plan.amount) || 0));
         kept = Number(rolled[key].total) >= dc;
@@ -4242,32 +4214,14 @@ function sameCreature(left, right) {
   return Boolean(left?.actorId && (left.actorId === right?.actorId));
 }
 
-/** The save a creature makes to stay up at 0 Hit Points (Relentless Rage, Undead Fortitude), asked of its controller. */
-function zeroHpRollRequest(state, target, rule, requestId) {
-  const bonus = Number.isFinite(rule.saveBonus) ? rule.saveBonus : null;
-  const floor = naturalMinimumRequest(rule.naturalMinimum);
-  return createD20RollRequest({
-    id: requestId,
-    resolutionId: state.id,
-    type: ROLL_TYPES.SAVING_THROW,
-    modifier: bonus ?? 0,
-    modifiers: bonus == null ? [] : [{id: "save-modifier", value: bonus}],
-    ...(rule.rollMode ? {rollMode: rule.rollMode} : {}),
-    source: target,
-    target: state.source ?? null,
-    chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
-    authority: {kind: ROLL_AUTHORITY.TARGET_CONTROLLER},
-    ...(floor.definition ? {definition: floor.definition} : {}),
-    expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus, ...floor.expected},
-    metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "zero-hp", ability: rule.ability}
-  });
-}
-
 /**
  * A Concentration save's roll: its bonus and its bonus dice (Bless, Synaptic Static's 1d4 off: `check.saveDice`). A
  * reroll an offer gives may add its own `extra` bonus or `rollMode` (Countercharm's Advantage, a source beside its own).
+ * Rolled as a save (its save modes apply), named on the card as what it is (`metadata`: a save to stay up at 0 Hit
+ * Points, Relentless Rage's, is asked here too).
  */
-function concentrationRollRequest(state, check, requestId, {extra=0, rollMode=null}={}) {
+function concentrationRollRequest(state, check, requestId, {extra=0, rollMode=null,
+  metadata={rollKind: "concentration", labelKey: "WILDPATH.CHAT.Roll.Concentration"}}={}) {
   // The DC stays on the authority (the chooser projection never sends it); the roller sees a plain save.
   const bonus = Number.isFinite(check.saveBonus) ? check.saveBonus + extra : (extra || null);
   const dice = bonusDiceRequest(check.saveDice, {known: bonus != null, value: bonus});
@@ -4287,9 +4241,7 @@ function concentrationRollRequest(state, check, requestId, {extra=0, rollMode=nu
     authority: {kind: ROLL_AUTHORITY.TARGET_CONTROLLER},
     ...((floor.definition ?? dice.definition) ? {definition: floor.definition ?? dice.definition} : {}),
     expected: {validateTotalFromNatural: bonus != null, modifierTotal: bonus, ...(dice.expected ?? {}), ...floor.expected},
-    // Rolled as a save (its save modes apply), named on the card as what it is.
-    metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "concentration", ability: check.ability,
-      labelKey: "WILDPATH.CHAT.Roll.Concentration"}
+    metadata: {actionDefinitionId: state.actionDefinition?.id ?? null, ability: check.ability, ...metadata}
   });
 }
 
