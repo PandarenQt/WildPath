@@ -9,6 +9,7 @@
  */
 import { passivePerception } from "../helpers/breakdowns.mjs";
 import { partyMembers } from "./party-rest.mjs";
+import { gmTool } from "./gm-tool.mjs";
 const globals = () => globalThis;
 const KINDS = ["skill", "save", "ability"];
 /** "Perception (Wits) check", in the sheet's own words. */
@@ -171,13 +172,7 @@ async function askForRolls() {
 /** The tool among the Token controls (a GM's), the card's rows, and the active GM's record of each roll. Called at `init`. */
 export function registerRollRequests() {
     const { Hooks, console } = globals();
-    Hooks?.on?.("getSceneControlButtons", (controls) => {
-        const tools = controls?.tokens?.tools;
-        if (!tools || !globals().game?.user?.isGM)
-            return;
-        tools.rollRequest = { name: "rollRequest", title: "WILDPATH.ROLLREQUEST.Title", icon: "fa-solid fa-dice-d20", button: true,
-            order: Object.keys(tools).length + 1, onChange: () => void askForRolls() };
-    });
+    gmTool({ name: "rollRequest", title: "WILDPATH.ROLLREQUEST.Title", icon: "fa-solid fa-dice-d20", run: askForRolls });
     Hooks?.on?.("renderChatMessageHTML", onRender);
     Hooks?.on?.("createChatMessage", (message) => void recordResult(message, globals().game)
         .catch(error => console.warn("Wild Path | A requested roll could not be recorded", error)));

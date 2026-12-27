@@ -1,13 +1,12 @@
 import {COINS, splitCoins, writeInOrder} from "../helpers/crafting.mjs";
 import {partyMembers} from "./party-rest.mjs";
+import {format, gmTool, localize} from "./gm-tool.mjs";
 
 /**
  * Sharing coins (2026-12-27): a GM tool among the Token controls. The coins found are split evenly among the player
  * characters the GM ticks and added to their purses; the chat says what each got and what could not be split.
  */
 
-const localize = key => globalThis.game?.i18n?.localize?.(key) ?? key;
-const format = (key, data) => globalThis.game?.i18n?.format?.(key, data) ?? key;
 const COIN_KEYS = Object.freeze(Object.keys(COINS));
 
 /** Split `found` among `actors` and write each purse, all or none; null when there is too little for a coin each. */
@@ -48,10 +47,5 @@ export async function askAndShare({game=globalThis.game, ChatMessage=globalThis.
 }
 
 export function registerShareCoins() {
-  globalThis.Hooks?.on?.("getSceneControlButtons", controls => {
-    const tokens = controls?.tokens;
-    if ( !tokens?.tools || !globalThis.game?.user?.isGM ) return;
-    tokens.tools.shareCoins = {name: "shareCoins", title: "WILDPATH.SHARE.Title", icon: "fa-solid fa-coins", button: true,
-      order: Object.keys(tokens.tools).length + 1, onChange: () => void askAndShare()};
-  });
+  gmTool({name: "shareCoins", title: "WILDPATH.SHARE.Title", icon: "fa-solid fa-coins", run: () => askAndShare()});
 }

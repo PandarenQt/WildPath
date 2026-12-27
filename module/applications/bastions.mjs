@@ -1,6 +1,7 @@
 import {BUILD_COST, ENLARGE_COST, bastionGroups, canAddSpecial, coverLosses, defendersLost, recruited, tradeSale} from "../helpers/bastions.mjs";
 import {buyPrice, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} from "../helpers/crafting.mjs";
 import {partyMembers} from "./party-rest.mjs";
+import {format, gmTool, localize} from "./gm-tool.mjs";
 
 /**
  * Bastions (2024 DMG, 2026-10-22). A character's Bastion is its facilities (Items) and `system.bastion` (its defenders and
@@ -19,8 +20,6 @@ import {partyMembers} from "./party-rest.mjs";
  * Each order then goes back to Maintain. The turn's chat lists a shared Bastion's lines under its members' names.
  */
 
-const localize = key => globalThis.game?.i18n?.localize?.(key) ?? key;
-const format = (key, data) => globalThis.game?.i18n?.format?.(key, data) ?? key;
 const facilitiesOf = actor => [...(actor?.items ?? [])].filter(item => item.type === "facility");
 // shortcut: an Armory is known by its English name; upgrade when facilities carry dnd5e's identifier.
 const isArmory = facility => /^armory$/i.test(facility?.name ?? "");
@@ -300,13 +299,8 @@ export async function askBastionTurn({game=globalThis.game, ChatMessage=globalTh
 }
 
 export function registerBastions() {
-  globalThis.Hooks?.on?.("getSceneControlButtons", controls => {
-    const tokens = controls?.tokens;
-    if ( !tokens?.tools || !globalThis.game?.user?.isGM ) return;
-    tokens.tools.bastionTurn = {name: "bastionTurn", title: "WILDPATH.BASTION.Turn", icon: "fa-solid fa-chess-rook", button: true,
-      order: Object.keys(tokens.tools).length + 1, onChange: () => void askBastionTurn().catch(error => {
-        globalThis.ui?.notifications?.error?.(localize("WILDPATH.BASTION.TurnFailed"));
-        throw error;
-      })};
-  });
+  gmTool({name: "bastionTurn", title: "WILDPATH.BASTION.Turn", icon: "fa-solid fa-chess-rook", run: () => askBastionTurn().catch(error => {
+    globalThis.ui?.notifications?.error?.(localize("WILDPATH.BASTION.TurnFailed"));
+    throw error;
+  })});
 }
