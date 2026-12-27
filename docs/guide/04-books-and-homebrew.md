@@ -49,7 +49,17 @@ A class, subclass, species, background or feature has **What each level gives** 
 - Fill in **Identifier** on the class, and the same text in **Class** on its subclasses. A subclass has to be in a compendium for the dialog to offer it. Add it before a character reaches that level: the level can be taken without one, but then its features at that level are not given.
 - **Spellcasting** on the sheet's header makes a class or subclass a caster. A subclass's counts only when its class has none. **Half caster (2014)** has no spell slots at level 1 and rounds down when multiclassed; **Half caster** follows the 2024 rules.
 - Once a class is a caster, its sheet has **Prepared spells**, **Cantrips known** and **Spells in the spellbook**. Write one number for each level, starting at level 1: `2, 2, 2, 3` is two cantrips, and a third at level 4. Go on to level 20, as a level without a number has no limit. Leave the spellbook empty for a class without one. A subclass only has **Prepared spells**: give its cantrips and spells on the Advanced tab.
-- From these numbers, the level-up dialog offers spells that have the class's **Identifier** in `metadata.spellLists`, in the Action on their Advanced tab. To offer another class's spells instead, leave **Cantrips known** empty and write an entry such as `{"level": 1, "type": "cantrips", "count": 2, "pool": {"spellLists": ["druid"], "spellLevel": 0}}` in **What each level gives**.
+- From these numbers, the level-up dialog offers spells that have the class's **Identifier** in **Spell lists**, on the Builder of the spell. To offer another class's spells instead, leave **Cantrips known** empty and write an entry such as `{"level": 1, "type": "cantrips", "count": 2, "pool": {"spellLists": ["druid"], "spellLevel": 0}}` in **What each level gives**.
+
+## Your own spells
+
+To have the level-up dialog offer a spell you made:
+
+- On its Builder, tick **It is a spell**, then write the **Identifier** of each class that can learn it in **Spell lists**, separated by commas: `wizard, sorcerer`.
+- Tick **Cantrip**, or choose its level under **Does it use a spell slot?**
+- Put it in a compendium, as the dialog reads only those.
+
+A spell made before **Spell lists** was on the Builder needs one change there, to its lists or its slot level, before it is offered.
 
 ## Your own monsters
 

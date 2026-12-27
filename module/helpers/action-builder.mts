@@ -390,7 +390,9 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
   return {
     basics: {spell: tags.includes("spell"), magical: tags.includes("magical"), verbal: tags.includes("component:verbal"),
       somatic: tags.includes("component:somatic"), material: tags.includes("component:material"), ritual: tags.includes("ritual"),
-      cantrip: tags.includes("cantrip"), school: tags.find(isSchool)?.slice("school:".length) ?? "", tags: textOf(tags.filter(isFreeTag))},
+      cantrip: tags.includes("cantrip"), school: tags.find(isSchool)?.slice("school:".length) ?? "", tags: textOf(tags.filter(isFreeTag)),
+      // The classes (by identifier) that can learn it: the level-up dialog and a Spell Scroll's reader look here.
+      spellLists: textOf(d.metadata?.spellLists)},
     // Its user concentrates on it, though nothing it sustains is automated (an effect or area has its own concentration).
     sustain: {concentration: Boolean(d.concentration), value: (typeof d.concentration?.duration?.value === "number") ? d.concentration.duration.value : null,
       units: d.concentration?.duration?.units ?? ""},
@@ -593,13 +595,19 @@ function readFormula(text: unknown, field: string, errors: BuilderError[], optio
 }
 
 const WRITERS = {
-  basics({next, submitted, model}: WriteContext) {
+  basics({next, submitted, model, view}: WriteContext) {
     const {value, changed} = fields(submitted, model);
     let tags: string[] = next.tags ?? [];
     for ( const [field, tag] of Object.entries(TAG_FIELDS) ) if ( changed(field) ) tags = [...tags.filter(each => each !== tag), ...(value(field) ? [tag] : [])];
     if ( changed("school") ) tags = [...tags.filter(tag => !isSchool(tag)), ...(value("school") ? [`school:${value("school")}`] : [])];
     if ( changed("tags") ) tags = [...new Set([...tags.filter(tag => !isFreeTag(tag)), ...listOf(value("tags"))])];
     next.tags = tags;
+    if ( changed("spellLists") ) {
+      const {spellLists: _lists, ...metadata} = next.metadata ?? {};
+      const lists = listOf(value("spellLists"));
+      next.metadata = {...metadata, ...(lists.length ? {spellLists: lists} : {})};
+    }
+    writeSpellLevel(next, view.slot.level, changed("cantrip"));
   },
 
   sustain({next, submitted, model}: WriteContext) {
@@ -1009,6 +1017,7 @@ const WRITERS = {
       entry.levelByResourceId = Object.fromEntries(levels.map(each => [`spell-slot.${each}`, each]));
     }
     entry.effects = writeScales(entry, {...context, section: "slot", base: level});
+    writeSpellLevel(next, level, changed("level"));
     configuration[found ? found.index : configuration.length] = entry;
     next.configuration = configuration;
   },
@@ -1197,6 +1206,18 @@ const WRITERS = {
   }
 };
 
+/**
+ * The level the level-up dialog lists a spell at (`metadata.spellLevel`): a cantrip's 0, else its slot's (`level`), written
+ * when either changed (`force`) or it has none yet. With no slot (a monster's spell) it keeps the level it had.
+ */
+function writeSpellLevel(next: Data, level: number | "", force: boolean) {
+  const {spellLevel: stored, ...metadata} = next.metadata ?? {};
+  const tags: string[] = next.tags ?? [];
+  if ( !tags.includes("spell") || ((stored != null) && !force) ) return;
+  const own = tags.includes("cantrip") ? 0 : (level || stored || null);
+  if ( (own !== null) || (stored != null) ) next.metadata = {...metadata, ...(own === null ? {} : {spellLevel: own})};
+}
+
 /** Set or remove one part of who among the targets is chosen, dropping the policy once nothing is left. */
 function setRefinement(targeting: Data, key: string, content: unknown) {
   const {[key]: _old, ...policy} = targeting.refinementPolicy ?? {};
@@ -1327,6 +1348,8 @@ export function builderIssues(definition: Data): BuilderIssue[] {
   if ( (definition.attack || definition.save) && !definition.damage?.length && !definition.effects?.length ) {
     issues.push({level: "warning", section: "roll", key: "NothingHappens"});
   }
+  // Neither a cantrip nor cast from a slot: the level-up dialog can't tell which level to offer it at.
+  if ( definition.metadata?.spellLists?.length && (definition.metadata.spellLevel == null) ) issues.push({level: "warning", section: "basics", key: "NoSpellLevel"});
   if ( ["single", "multiple"].includes(definition.targeting?.type) && !definition.range ) issues.push({level: "warning", section: "range", key: "NoRange"});
   return issues;
 }

@@ -172,6 +172,32 @@ test("a spell choice (Magic Initiate): one option per spell on its lists at its 
     {value: "Compendium.srd.Item.m,Compendium.srd.Item.move", label: "Moonbeam", level: 2}]);
 });
 
+test("a spell and a cantrip made in the Builder are offered, each on its own", async () => {
+  const {spellChoiceOptions} = await import("../module/helpers/level-up.mjs");
+  const {applyActionTemplate, builderIssues, builderToDefinition} = await import("../module/helpers/action-builder.mjs");
+  const build = (name, ...steps) => {
+    const definition = steps.reduce((stored, values) => builderToDefinition(values, stored).definition, applyActionTemplate({id: name}, "areaSave"));
+    return {uuid: `Compendium.world.homebrew.Item.${name}`, name, system: {definition}};
+  };
+  const lists = {basics: {spellLists: "wizard, sorcerer"}};
+  const lance = build("Frost Lance", lists, {slot: {level: 1}});
+  const spark = build("Spark", {basics: {cantrip: true, spellLists: "wizard"}});
+  const orb = build("Orb", {slot: {level: 3}}, lists);
+  assert.deepEqual([lance, spark, orb].map(entry => entry.system.definition.metadata), [{spellLists: ["wizard", "sorcerer"], spellLevel: 1},
+    {spellLists: ["wizard"], spellLevel: 0}, {spellLists: ["wizard", "sorcerer"], spellLevel: 3}]);
+  const offered = pool => spellChoiceOptions([lance, spark, orb], {spellLists: ["wizard"], ...pool}, new Set()).map(option => [option.value, option.level]);
+  assert.deepEqual(offered({maxSpellLevel: 3}), [[lance.uuid, 1], [orb.uuid, 3]]);
+  assert.deepEqual(offered({spellLevel: 0}), [[spark.uuid, 0]]);
+  // Made before the field: its slot is set, its level is not. One edit of its lists gives it both.
+  const old = {...lance.system.definition, metadata: {}};
+  assert.deepEqual(builderToDefinition(lists, old).definition.metadata, {spellLists: ["wizard", "sorcerer"], spellLevel: 1});
+  // On a monster, with no slot, it keeps its level; no longer a cantrip, it has none until a slot gives one.
+  assert.equal(builderToDefinition({slot: {level: ""}}, lance.system.definition).definition.metadata.spellLevel, 1);
+  const unticked = builderToDefinition({basics: {cantrip: false}}, spark.system.definition).definition;
+  assert.deepEqual(unticked.metadata, {spellLists: ["wizard"]});
+  assert.deepEqual([spark, {system: {definition: unticked}}].map(entry => builderIssues(entry.system.definition).map(issue => issue.key)), [[], ["NoSpellLevel"]]);
+});
+
 test("a recorded choice (adept:fire) is plain data: its feat's own rules read it ({training:adept})", async () => {
   const {trainingRuleElements, mergeTraining, withRecordedChoices} = await import("../module/helpers/level-up.mjs");
   assert.deepEqual(trainingRuleElements(["adept:fire"]), [], "no rule of its own: the feat's rules name it");

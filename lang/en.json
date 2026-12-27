@@ -1624,7 +1624,8 @@
       "Issue": {
         "NoTargets": "it has outcomes but no targets.",
         "NothingHappens": "it rolls, but deals no damage and applies no effect.",
-        "NoRange": "it targets creatures but has no range."
+        "NoRange": "it targets creatures but has no range.",
+        "NoSpellLevel": "it has spell lists, but level-up can't offer it: tick Cantrip or choose a spell slot level."
       },
       "Gap": {
         "configuration": "choices",
@@ -1705,6 +1706,8 @@
         "Verbal": "Verbal component",
         "Somatic": "Somatic component",
         "Material": "Material component",
+        "SpellLists": "Spell lists",
+        "SpellListsHint": "The classes that can learn it: each one's Identifier, as on the class's sheet, separated by commas.",
         "Tags": "Other tags",
         "TagsHint": "Words that rules can look for, separated by commas.",
         "Concentration": "The user concentrates on it"

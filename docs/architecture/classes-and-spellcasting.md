@@ -207,7 +207,8 @@ only what one level asks, and adds what it grants:
   with six ...", `spellbookTable`).
   - The options are the spells whose `metadata.spellLists` name the class's `identifier`, up to the highest slot the
     class's levels alone give (`pool.maxSpellLevel`), without what the creature has or this level grants. A spell's Items
-    are one option, its Item by hand (Moonbeam's Move) among them.
+    are one option, its Item by hand (Moonbeam's Move) among them. A homebrew spell has no source id, so its uuid
+    stands for it; the Builder writes its `metadata.spellLists`, and its `metadata.spellLevel` from Cantrip or its slot level.
   - Both steps may be left open (`data-optional`): a Cleric changes its list on a rest anyway.
   - The picks are not `grantedBy` the class, since a granted spell is always prepared. So they stay when the class goes.
     Those past what the creature can prepare arrive with `system.prepared` false. Prepared spells are counted one per

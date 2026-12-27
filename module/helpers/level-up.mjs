@@ -188,7 +188,7 @@ export function choiceOptions(pool, items) {
  * A spell choice's options (`pool.spellLists`, and `pool.spellLevel`: Magic Initiate, or `pool.maxSpellLevel`: a class's
  * spells), one per spell: its Items taken together (Produce Flame's Cast and Hurl Fire, Moonbeam's Move) from the first
  * package that has it, their uuids the option's value, comma-joined; by spell level, then name. Not one whose Items its
- * creature already has (`owned`: compendium sources).
+ * creature already has (`owned`: compendium sources). A homebrew spell has no source id: each is a spell of its own.
  */
 export function spellChoiceOptions(entries, pool, owned) {
     const { spellLists = [], spellLevel = 0, maxSpellLevel } = pool ?? {};
@@ -200,9 +200,7 @@ export function spellChoiceOptions(entries, pool, owned) {
     for (const entry of entries) {
         const metadata = entry.system?.definition?.metadata;
         const { id, type, castBy } = entry.flags?.wildpath?.source ?? {};
-        if (!id)
-            continue;
-        if (!metadata && (type === "spell") && !castBy) {
+        if (id && !metadata && (type === "spell") && !castBy) {
             const key = keyOf(entry.uuid, id);
             byHand.set(key, [...(byHand.get(key) ?? []), entry]);
             continue;
@@ -211,10 +209,11 @@ export function spellChoiceOptions(entries, pool, owned) {
         if (!fits(level) || !metadata?.spellLists?.some(list => spellLists.includes(list)))
             continue;
         // One package's copy: the first's (the SRD's Fire Bolt, not the PHB's as well).
-        const known = spells.get(id);
+        const spell = id || entry.uuid;
+        const known = spells.get(spell);
         if (known && (known.items[0].uuid.split(".Item.")[0] !== entry.uuid.split(".Item.")[0]))
             continue;
-        spells.set(id, { level, items: [...(known?.items ?? []), entry] });
+        spells.set(spell, { level, items: [...(known?.items ?? []), entry] });
     }
     return [...spells].map(([id, { level, items }]) => ({ level, items: [...items, ...(byHand.get(keyOf(items[0].uuid, id)) ?? [])] }))
         .filter(({ items }) => !items.some(item => owned.has(item.uuid)))
