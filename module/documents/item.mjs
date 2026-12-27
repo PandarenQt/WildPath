@@ -1,4 +1,4 @@
-import {buildFoundryActionUseIntent, foundryUserTargetRefs} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {buildFoundryActionUseIntent, foundryCanCommitLocallyForIntent, foundryUserTargetRefs} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {actionDefinitionFromAction, actionDefinitionToResolverInput, canKnockOut} from "../helpers/action-definitions.mjs";
 import {cancelPicking, pickFoundryTargets, placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
 import {areaClickCount, areaPlacementCount, foundryAreaFootprint} from "../adapters/foundry-v14-area-placement.mjs";
@@ -14,8 +14,10 @@ import {traitUpdates} from "../helpers/level-up.mjs";
 import {refuseBrokenRules, refuseBrokenSpellChoice, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
 import {castFromItem, consumeScrollOf, highestSpellLevel, onSpellList, spellLevelOf} from "../helpers/spell-scrolls.mjs";
 import {countedRollTotal} from "../helpers/rolls.mjs";
+import {refusalMessage} from "../helpers/refusal-messages.mjs";
 import {admitFacility, payFacility} from "../applications/bastions.mjs";
 import {resolveActionConfiguration} from "../helpers/action-configuration.mjs";
+import {MULTIPLAYER_AUTHORITY_CODES} from "../helpers/multiplayer-authority.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
@@ -306,6 +308,12 @@ export default class WildPathItem extends Item {
       if ( targetRefs === null ) return false;
       if ( targetRefs ) built.intent.targetRefs = targetRefs;
     }
+    // With no GM connected, what needs one is refused before a scroll is read or a spot is clicked (the authority refuses it too).
+    if ( (globalThis.game?.users?.activeGM === null)
+      && !(await foundryCanCommitLocallyForIntent({intent: built.intent, userId: globalThis.game.user?.id})) ) {
+      globalThis.ui?.notifications?.warn?.(refusalMessage({code: MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_UNAVAILABLE}));
+      return false;
+    }
     // A Spell Scroll (helpers/spell-scrolls.mjs): a creature that casts no spells can't read it; above its highest level
     // it rolls its spellcasting ability, DC 10 + the spell's level, and a failure loses the spell (the scroll crumbles).
     if ( definition.ok && definition.definition?.scroll && !(await this.#readScroll(definition.definition)) ) return false;
@@ -400,7 +408,7 @@ export default class WildPathItem extends Item {
     }
     const declared = await runtime.executeActionIntent(built.intent);
     if ( !declared.ok ) {
-      globalThis.ui?.notifications?.warn?.(declared.reason ?? `Unable to use ${this.name}.`);
+      globalThis.ui?.notifications?.warn?.(refusalMessage(declared));
     }
     if ( declared.ok && skill ) {
       // A skill its test finds with (Search's Perception) also finds the hidden whose DC it meets: the GM searches from

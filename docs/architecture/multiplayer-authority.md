@@ -50,6 +50,11 @@ Resolution authority is selected in `module/helpers/multiplayer-authority.mjs`:
   commit permission
 - otherwise the action intent fails with `AUTHORITY_UNAVAILABLE`
 
+In Foundry that permission (`foundryCanCommitLocallyForIntent`) takes owning the creature and every target, and an
+Action that, as configured, leaves nothing for the active GM's client to carry out afterwards: no teleport, summon,
+push, swap, fall, enchantment, lasting area or GM prompt. Those would be paid for and never happen. `Item#use` asks the
+same before a scroll is read or a spot is clicked.
+
 In Foundry, the runtime uses `game.users.activeGM` when available. This matches Foundry's built-in
 "exactly one active GM should take action" selection rather than sorting connected GMs independently.
 

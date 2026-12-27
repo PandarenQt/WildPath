@@ -442,6 +442,32 @@ test("Item#use asks for a selected Token when its Actor has several, before any 
   assert.deepEqual(await use({definition: {}, count: 0}), {result: true, warned: [], sources: [null]}, "no Token at all: a potion can still be drunk");
 });
 
+test("Item#use, with no GM connected, refuses a teleport before its landing spot is asked", async t => {
+  const keys = ["Item", "game", "ui", "canvas", "fromUuid"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const warnings = [];
+  const player = {id: "player-a", isGM: false};
+  globalThis.game = {user: player, users: Object.assign([player], {activeGM: null}), i18n: {localize: key => key, format: key => key},
+    wildpath: {executeActionIntent: async () => assert.fail("not declared")}};
+  globalThis.ui = {notifications: {warn: message => warnings.push(message)}};
+  globalThis.canvas = {ready: false};
+  const actor = Object.assign(creature(), {uuid: "Actor.a", testUserPermission: user => user === player});
+  const item = new WildPathItem({...action("Misty Step", "action"), uuid: "Actor.a.Item.Misty", actor});
+  item.system.definition = {schemaVersion: 1, id: "action:misty-step", label: "Misty Step", costs: {allOf: []}, range: {type: "self"},
+    targeting: {type: "self"}, teleport: {distance: 30}};
+  actor.items = [item];
+  globalThis.fromUuid = async uuid => [actor, item].find(document => document.uuid === uuid) ?? null;
+  assert.equal(await item.use(), false);
+  assert.deepEqual(warnings.splice(0), ["WILDPATH.REFUSAL.NeedsGM"]);
+  // With one connected it goes on to its landing spot (this canvas is not ready).
+  globalThis.game.users.activeGM = {id: "gm-a", isGM: true};
+  assert.equal(await item.use(), false);
+  assert.deepEqual(warnings, ["WILDPATH.TELEPORT.NoToken"]);
+});
+
 test("Item#use asks its Token's Scene for an eligible creature in range, as the bar does (Sway Rats, Q18.6)", async t => {
   const keys = ["Item", "game", "ui"];
   const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));

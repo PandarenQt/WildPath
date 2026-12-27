@@ -43,6 +43,7 @@ import {
   conditionsFrom,
   counteredCastEvent,
   foundryActionIntentToStagedOptions,
+  foundryCanCommitLocallyForIntent,
   foundryActionOdds,
   recordAttackHostility,
   recordCastLevel,
@@ -11338,6 +11339,44 @@ test("Bountiful Luck: an ally's natural 1 only, never its own roll", async t => 
   targetActor.system.resources.reaction = {value: 1, max: 1};
   assert.equal(withAllyTestOffers(null, targetToken, {effects: []}, {}, "save", {chooser: "target-controller"}).options.length, 1,
     "its own Bountiful Luck is not offered on its own roll");
+});
+
+test("with no GM connected, a Player's Action that needs one is refused before it is paid for; a plain heal still commits", async t => {
+  const self = {schemaVersion: 1, id: "action:alone", label: "Alone", costs: {allOf: [{capability: "action", amount: 1}]},
+    range: {type: "self"}, targeting: {type: "self"}};
+  const optional = {id: "use", type: "option", label: "Use", required: true, defaultValue: "use", options: [{id: "use", label: "Use it", value: "use"},
+    {id: "decline", label: "Not now", value: "decline"}], effects: [{type: "decline"}]};
+  const use = async (parts, {choices=null, gm=false}={}) => {
+    const {sourceActor, action, game} = syntheticRuntimeFixture(t, {...self, ...parts});
+    game.user = game.users.get("player-a");
+    if ( gm ) game.users.activeGM = game.users.get("gm-a");
+    sourceActor.system.resources.health = {value: 5, max: 20};
+    const intent = {...buildFoundryActionUseIntent({actor: sourceActor, action, game: {user: {targets: new Set()}}}).intent,
+      ...(choices ? {configuration: {choices}} : {})};
+    if ( gm || choices ) return foundryCanCommitLocallyForIntent({intent, userId: "player-a", game});
+    const hub = createTestResolutionTransportHub({users: [{id: "player-a", active: true, isGM: false}]});
+    const player = createMultiplayerActionCoordinator({userId: "player-a", users: () => hub.userDirectory(), activeGMUserId: null,
+      transport: hub.createEndpoint({userId: "player-a"}), rollProviders: [createTestRollProvider({result: {natural: 4, total: 4}})],
+      allowLocalWithoutGM: true, canCommitLocally: ({intent, userId}) => foundryCanCommitLocallyForIntent({intent, userId, game}),
+      actionIntentResolver: ({intent, envelope}) => foundryActionIntentToStagedOptions({intent, senderUserId: envelope.senderUserId, game,
+        persistencePort: createTestDocumentPersistenceAdapter()})});
+    player.register();
+    const declared = await player.declareActionIntent(intent);
+    return [declared.ok ? player.getRecord(declared.resolutionId).state.status : declared.code, sourceActor.system.resources.action.value,
+      sourceActor.system.resources.health.value];
+  };
+  const refused = [MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_UNAVAILABLE, 1, 5];
+  const teleport = {teleport: {distance: 30}};
+  assert.deepEqual(await use(teleport), refused);
+  assert.deepEqual(await use({summon: {actorRef: "Actor.familiar"}}), refused);
+  assert.deepEqual(await use({targeting: {type: "area"}, area: {shape: "emanation", size: {value: 10, unit: "ft"},
+    persistence: {duration: {rounds: 10}}}}), refused);
+  assert.deepEqual(await use({healing: [{id: "heal", expression: {type: "constant", value: 7}}]}), [RESOLUTION_STATE_STATUS.COMPLETED, 0, 12]);
+  // As its choices leave it: a declined "you can" teleports nobody. And with a GM connected nothing is held back.
+  assert.equal(await use({...teleport, configuration: [optional]}, {choices: {use: "use"}}), false);
+  assert.equal(await use({...teleport, configuration: [optional]}, {choices: {use: "decline"}}), true);
+  assert.equal(await use(teleport, {gm: true}), true);
+  assert.equal(refusalMessage({code: refused[0], reason: "No active GM."}, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.NeedsGM");
 });
 
 test("a refusal reaches its player in words: its own, a known lower-level reason, else a plain sentence (the GM sees why)", async () => {

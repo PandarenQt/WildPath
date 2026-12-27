@@ -11,6 +11,7 @@ const ROLL_REJECTION_CODES = new Set(["INVALID_MANUAL_RESULT", "INVALID_ROLL_RES
 /** Lower-level reasons a player may meet with an Action (configuration, targeting, payment), by their text or code. */
 const ACTION_PATTERNS = Object.freeze([
   [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],
+  [/^AUTHORITY_UNAVAILABLE$/, "WILDPATH.REFUSAL.NeedsGM"],
   [/^Option is not available/i, "WILDPATH.REFUSAL.OptionUnavailable"],
   [/has \d+ but needs \d+|PAYMENT_UNAVAILABLE|INSUFFICIENT_RESOURCE/, "WILDPATH.NOTIFY.PaymentUnavailable"],
   [/not enough target choices|requires? (?:a |at least )?target/i, "WILDPATH.REFUSAL.NeedsTarget"],

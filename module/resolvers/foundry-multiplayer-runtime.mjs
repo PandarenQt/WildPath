@@ -4906,6 +4906,22 @@ function foundryDispositionLabel(disposition) {
 
 /* -------------------------------------------- */
 
+/** The parts of an Action that only the active GM's client carries out, once it has been paid for (`afterCompleted`). */
+const ACTIVE_GM_PARTS = Object.freeze(["teleport", "summon", "push", "swap", "fall", "enchant", "moveArea", "gmPrompt", "opens"]);
+
+/** Whether an Action, configured as `choices` have it, leaves something only an active GM's client carries out. */
+function needsActiveGM(action, actor, choices) {
+  const {definition} = actionDefinitionFromAction(action, {actor, actorSystem: actor.system ?? null});
+  const configured = (definition && choices)
+    ? resolveActionConfiguration({definition, actorSystem: foundryActorSystemSnapshot(actor), choices}).configuration?.effectiveDefinition : null;
+  const used = configured ?? definition;
+  return Boolean(used?.area?.persistence) || ACTIVE_GM_PARTS.some(part => used?.[part]);
+}
+
+/**
+ * Whether this client may resolve an Action itself while no GM is connected: its user owns the creature and every target,
+ * and nothing the Action does needs the GM's client, which would otherwise be paid for and never happen.
+ */
 export async function foundryCanCommitLocallyForIntent({intent={}, userId=null, game=globalThis.game}={}) {
   if ( game?.user?.isGM === true ) return true;
   const actor = await resolveFoundryDocumentRef(intent.actorRef ?? intent.actorUuid ?? intent.source?.actorRef ?? null, {game, kind: "actor"});
@@ -4916,7 +4932,9 @@ export async function foundryCanCommitLocallyForIntent({intent={}, userId=null, 
     const targetActor = await resolveFoundryDocumentRef(targetActorRefFromIntent(ref), {game, kind: "actor"});
     if ( targetActor && !documentOwnedByUser(targetActor, user) ) return false;
   }
-  return true;
+  if ( game?.users?.activeGM ) return true;
+  const action = await resolveFoundryAction(intent.actionRef ?? intent.actionUuid ?? intent.itemRef ?? intent.itemId, actor, {game});
+  return !action || !needsActiveGM(action, actor, intent.configuration?.choices);
 }
 
 export async function foundryCanCommitLocallyForMovement({intent=null, completion=null, userId=null, game=globalThis.game}={}) {
