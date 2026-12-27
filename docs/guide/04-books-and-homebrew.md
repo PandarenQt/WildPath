@@ -44,8 +44,9 @@ A class, subclass, species, background or feature has **What each level gives** 
 ```
 
 - To get an item's UUID, open its sheet and copy the UUID from the button in its title bar.
+- A list with a mistake is not saved, and the sheet says which entry to fix.
 - A `choice` has `items` and a `count`. A feat's entries are level 0. Open the class or feat of the SRD nearest to yours for more examples.
-- A subclass names its class by the class's identifier, and has to be in a compendium for the dialog to offer it.
+- Fill in **Identifier** on the class, and the same text in **Class** on its subclasses. A subclass has to be in a compendium for the dialog to offer it. Add it before a character reaches that level: the level can be taken without one, but then its features at that level are not given.
 - **Spellcasting** on the sheet's header makes a class or subclass a caster. A subclass's counts only when its class has none.
 
 ## Your own monsters

@@ -144,7 +144,8 @@ function stepHtml(step, index, actor, view) {
                 .replace(/ \([^)]*\)$/, (suffix) => ((feat.uuids?.length ?? 1) > 1 ? "" : suffix)))}</option>`).join("")}</select></label>` : "";
             return `<fieldset data-points="${entry.points}">${legend}${raises}<p class="hint">${format(`WILDPATH.LEVELUP.${entry.feat ? "Increase" : "IncreaseOnly"}`, { points: entry.points, cap: entry.cap ?? 2, max: entry.max ?? 20 })}</p><div class="level-up-abilities">${inputs}</div>${feats}</fieldset>`;
         }
-        case "subclass": return `<fieldset>${legend}<select name="${name}" required><option value=""></option>${view.subclasses.map(entry => `<option value="${escape(entry.uuid)}">${escape(entry.name)}</option>`).join("")}</select></fieldset>`;
+        // None offered (a homebrew class without one, its source turned off): the level can still be taken.
+        case "subclass": return !view.subclasses.length ? `<fieldset>${legend}<p class="hint">${localize("WILDPATH.LEVELUP.NoSubclass")}</p></fieldset>` : `<fieldset>${legend}<select name="${name}" required><option value=""></option>${view.subclasses.map(entry => `<option value="${escape(entry.uuid)}">${escape(entry.name)}</option>`).join("")}</select></fieldset>`;
         case "size": {
             const sizes = entry.sizes ?? [];
             if (sizes.length < 2)

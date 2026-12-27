@@ -163,7 +163,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     }
     const ruleElements = this.#rulesFromRows(drafts.rules) ?? this.#listFromJson("ruleElements", drafts.ruleElementsJson, ruleProblems);
     if ( ruleElements ) foundry.utils.setProperty(submitData, "system.ruleElements", ruleElements);
-    const advancement = this.#listFromJson("advancement", drafts.advancementJson, parsed => advancementProblems(parsed)
+    const advancement = this.#listFromJson("advancement", drafts.advancementJson, parsed => advancementProblems(parsed,
+      {...this.#builderOptions, skills: Object.keys(CONFIG.WILDPATH.SKILLS), ruleElements: ruleElements ?? this.item.toObject(true).system.ruleElements})
       .map(({key, data}) => game.i18n.format(`WILDPATH.ITEMSHEET.Advancement.${key}`, data)));
     if ( advancement ) foundry.utils.setProperty(submitData, "system.advancement", advancement);
     return submitData;
@@ -471,7 +472,9 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     }
     context.ruleElementsJson = this.#drafts.ruleElements?.text ?? JSON.stringify(source.ruleElements ?? [], null, 2);
     context.ruleElementErrors = this.#drafts.ruleElements?.errors ?? [];
-    if ( source.advancement ) {
+    // Not by its text: an emptied box is a draft to show with its error.
+    context.hasAdvancement = !!source.advancement;
+    if ( context.hasAdvancement ) {
       context.advancementJson = this.#drafts.advancement?.text ?? JSON.stringify(source.advancement, null, 2);
       context.advancementErrors = this.#drafts.advancement?.errors ?? [];
     }

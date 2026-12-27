@@ -8,7 +8,8 @@
 - When a player leaves a prompt unanswered for 20 seconds, the GM is told whom the Action waits for, and that Shift+I lets the GM answer for them.
 - In the Builder, a die roll can pick which of an Action's effects applies: a potion with four effects rolls 1d4. Editing an effect of Imprisonment, Symbol or Conjure Celestial no longer changes what its choice is about.
 - The rule rows offer a bonus to spell save DC, "while Bloodied", "when damage makes you Bloodied", and a pool that refills each round, as a boss's Lair Action does.
-- A homebrew class, subclass, species, background or feat can say what each level gives: its Advanced tab has a list for it, which the level-up dialog reads. A subclass can be made a spellcaster, and a class or subclass a third caster.
+- A homebrew class, subclass, species, background or feat can say what each level gives: its Advanced tab has a list for it, which the level-up dialog reads. A list with a mistake isn't saved, and the sheet says which entry is wrong. A subclass can be made a spellcaster, and a class or subclass a third caster.
+- A class with no subclass in the compendiums no longer stops a character at the level that asks for one.
 - The chat card of a creature the GM keeps hidden says "A creature" instead of its name. A card only the GM reads still names it.
 - A Hidden Pit or Spiked Pit drops the creature that walks onto it: it lands at the bottom, Prone, and Feather Fall and Slow Fall can answer. Import the trap again to get this, or use Refresh items on the creature that holds it.
 - When two players share a creature, or the GM acts for a player's character, the rolls and choices of its Action open for whoever used it.

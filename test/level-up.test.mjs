@@ -246,7 +246,7 @@ test("a casting class's level asks for its cantrips and spells, from its own lis
 });
 
 /** The level-up dialog on a new level 1 caster, with the globals it needs: its shown content, and what it creates. */
-async function casterLevelUp(answer) {
+async function casterLevelUp(answer, more=[]) {
   const uuid = id => `Compendium.x.Item.${id}`;
   const spell = (id, level) => ({uuid: uuid(id), name: id, type: "action", flags: {wildpath: {source: {id, type: "spell"}}},
     system: {definition: {tags: ["spell"], configuration: level ? [{id: "spell-slot"}] : [], metadata: {spellLevel: level, spellLists: ["mage"]}}}});
@@ -271,7 +271,7 @@ async function casterLevelUp(answer) {
   const {levelUp} = await import("../module/applications/level-up.mjs");
   const mage = {id: "mage", name: "Mage", type: "class", update: async () => {}, system: {identifier: "mage", levels: 1, hitDie: 6,
     spellcasting: {progression: "full", ability: "wits", prepared: [2], cantrips: [1], spellbook: [3]},
-    advancement: [{type: "grant", level: 1, items: [uuid("given")]}]}};
+    advancement: [{type: "grant", level: 1, items: [uuid("given")]}, ...more]}};
   const created = [];
   const actor = {name: "Hero", items: {filter: fn => [mage, ...created].filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
     update: async () => {}, system: {abilities: {}, resources: {health: {base: 0, value: 0}}},
@@ -344,6 +344,12 @@ test("a spell picked in the dialog that chooses the subclass giving it is not gi
   const {copies, prepared} = await srdLevelUp("Cleric", {level: 3, held: ["Bless"], picks: {subclass: "Life Domain", spells: "Aid"}});
   assert.deepEqual(["Aid", "Bless", "Cure Wounds"].map(copies), Array(3).fill([["Life Domain", true]]));
   assert.equal(prepared, 0);
+});
+
+test("a level that asks for a subclass can be taken when the compendiums have none for the class", async () => {
+  const {content} = await casterLevelUp(new FormData(), [{type: "subclass", level: 1}]);
+  assert.ok(content.includes("WILDPATH.LEVELUP.NoSubclass"));
+  assert.ok(!content.includes(" required"), "nothing keeps OK closed");
 });
 
 test("the spell steps of a level-up can be left open", async () => {

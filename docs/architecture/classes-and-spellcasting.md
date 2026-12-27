@@ -100,8 +100,10 @@ records are rebuilt from its class and subclass Items whenever one is added, cha
 (`syncClassRecords`, `classRecordsFromItems`), so levels, slots and Hit Dice follow them. A creature with no such
 Items keeps the records it was given. Their sheet shows their fields and what each level gives.
 A GM edits `advancement` as JSON on the Advanced tab (2026-12-27), a feature's too: `advancementProblems`
-(`helpers/level-up.mts`) checks the levels, the types the dialog has a step for (`ADVANCEMENT_TYPES`) and the lists it
-reads, and a list with problems stays on the sheet as a draft. A subclass has the class's spellcasting choices; its own
+(`helpers/level-up.mts`) checks the levels, the types the dialog has a step for (`ADVANCEMENT_TYPES`), the lists it
+reads, what each type needs (`ADVANCEMENT_NEEDS`) and the ability and trait keys, and a list with problems stays on the
+sheet as a draft. A trait kind of the Item's own passes when its rules read it (`{training:<kind>}`). With no subclass to
+offer, the dialog's step is a note and the level can be taken. A subclass has the class's spellcasting choices; its own
 `prepared` and `cantrips` tables have no field yet.
 Live (GM browser, after relaunching the world, which is how Foundry learns new Item types and packs): the SRD Fighter
 added at level 3 gave level 3 and Hit Dice d10 3/3; level 4 raised both; adding the Champion listed it as its

@@ -16,13 +16,16 @@ test("the sheets' RuleElement editors accept known types only, in a list", async
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
+const SYSTEM = {abilities: ["might", "agility", "fortitude", "intellect", "wits", "presence"],
+  skills: [...read("module/config.mjs").matchAll(/^ {2}"?([\w-]+)"?: \{label: "WILDPATH\.SKILLS\./gmu)].map(match => match[1])};
+
 test("what each level gives is checked for what the level-up dialog reads", () => {
-  const keys = value => advancementProblems(value).map(({key}) => key);
+  const keys = value => advancementProblems(value, SYSTEM).map(({key}) => key);
   const uuid = "Compendium.world.homebrew.Item.bloodPoints00000";
   assert.deepEqual(keys([{level: 1, type: "grant", items: [uuid, "Item.bloodPoints00000"]}, {level: 3, type: "subclass"}]), []);
   assert.deepEqual(keys({level: 1}), ["NotList"]);
   assert.deepEqual(keys(["grant"]), ["NotEntry"]);
-  assert.deepEqual(keys([{type: "grant"}, {level: 1.5, type: "grant"}, {level: -1, type: "grant"}]), ["Level", "Level", "Level"]);
+  assert.deepEqual(keys([{}, {level: 1.5}, {level: -1}].map(entry => ({...entry, type: "subclass"}))), ["Level", "Level", "Level"]);
   assert.deepEqual(keys([{level: 1, type: "feature"}]), ["Type"]);
   assert.deepEqual(keys([{level: 1, type: "grant", items: uuid}, {level: 1, type: "choice", items: ["Blood Points"]}]), ["Items", "Items"]);
   // Shapes the dialog would stop at.
@@ -30,24 +33,54 @@ test("what each level gives is checked for what the level-up dialog reads", () =
   const dialog = read("module/applications/level-up.mts");
   for ( const type of ADVANCEMENT_TYPES ) assert.ok(dialog.includes(`case "${type}":`), type);
   // Everything the converter writes passes, so opening an SRD class and editing it is never refused for what it had.
-  for ( const file of readdirSync(new URL("../packs/_source/srd-items/", import.meta.url)) ) {
-    const {advancement} = JSON.parse(read(`packs/_source/srd-items/${file}`)).system ?? {};
-    if ( advancement ) assert.deepEqual(advancementProblems(advancement), [], file);
+  const files = ["srd-items", "srd-classes"].flatMap(pack => readdirSync(new URL(`../packs/_source/${pack}/`, import.meta.url)).map(name => `${pack}/${name}`));
+  for ( const file of files ) {
+    const {advancement, ruleElements} = JSON.parse(read(`packs/_source/${file}`)).system ?? {};
+    if ( advancement ) assert.deepEqual(advancementProblems(advancement, {...SYSTEM, ruleElements}), [], file);
   }
 });
 
+test("an entry the dialog could do nothing with, or never finish, is refused by name", () => {
+  const problems = (entry, ruleElements) => advancementProblems([{level: 4, ...entry}], {...SYSTEM, ruleElements}).map(({key, data}) => [key, data.key ?? data.field].filter(Boolean).join(" "));
+  const items = ["Compendium.world.homebrew.Item.bloodPoints00000"];
+  const improvement = entry => problems({type: "improvement", ...entry});
+  assert.deepEqual(improvement({points: 2, abilities: ["strength", "might"]}), ["Ability strength"]);
+  assert.deepEqual(improvement({fixed: {dexterity: 2}}), ["Ability dexterity"]);
+  assert.deepEqual(improvement({fixed: {might: "2"}}), ["List fixed"]);
+  for ( const entry of [{}, {points: 2}, {points: -1, feat: true}, {points: 3, cap: 1, abilities: ["might", "wits"]}] ) {
+    assert.deepEqual(improvement(entry), ["Needs.improvement"], JSON.stringify(entry));
+  }
+  for ( const entry of [{points: 2, feat: true}, {points: 2, abilities: ["might"]}, {fixed: {might: 4}, max: 25}] ) assert.deepEqual(improvement(entry), [], JSON.stringify(entry));
+  assert.deepEqual(problems({type: "grant", item: items[0]}), ["Needs.grant"]);
+  assert.deepEqual([{items}, {items, count: 0}, {count: 1}, {count: 1, pool: {}}].flatMap(entry => problems({type: "choice", ...entry})), Array(4).fill("Needs.choice"));
+  assert.deepEqual([{items, count: 1}, {items, count: 0, replacement: true}, {count: 1, pool: {subtype: "metamagic"}}].flatMap(entry => problems({type: "choice", ...entry})), []);
+  assert.deepEqual(problems({type: "choice", count: 1, pool: {spellLists: "wizard"}}), ["List pool.spellLists"]);
+  for ( const type of ["trait", "size", "equipment", "cantrips", "spells"] ) assert.deepEqual(problems({type}), [`Needs.${type}`]);
+  assert.deepEqual(problems({type: "trait", grants: ["stealth", "skills:Stealth", "saves:dexterity", "skills:*", "tools:lute"],
+    choices: [{count: 1, pool: ["skill:arcana", "skills:*", "masteries:martial:*"]}]}),
+  ["Trait stealth", "Trait skills:Stealth", "Trait saves:dexterity", "Trait skills:*", "Trait skill:arcana"]);
+  // A kind of its own is a recorded choice its rules read.
+  const storm = {type: "trait", choices: [{count: 1, pool: ["storm:fire", "storm:cold"]}]};
+  assert.deepEqual(problems(storm), ["Trait storm:fire", "Trait storm:cold"]);
+  assert.deepEqual(problems(storm, [{data: {damageTypes: ["{training:storm}"]}}]), []);
+  const copy = JSON.parse(read("lang/en.json")).WILDPATH.ITEMSHEET.Advancement;
+  for ( const type of ADVANCEMENT_TYPES.filter(type => type !== "subclass") ) assert.ok(copy.Needs[type], type);
+});
+
 test("the item sheet stores a valid advancement list, keeps an invalid one as a draft, and leaves an unchanged one alone", async t => {
-  const previous = {foundry: globalThis.foundry, game: globalThis.game};
+  const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
   t.after(() => void Object.assign(globalThis, previous));
-  globalThis.game = {i18n: {format: key => key, localize: key => key}};
+  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: []}};
+  globalThis.game = {user: {isGM: true}, i18n: {format: key => key, localize: key => key}};
   globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
     _processFormData(event, form, data) { return data; }
     async _processSubmitData() {}
-  }}}, utils: {setProperty: (object, path, value) => { object[path] = value; }}};
+    async _prepareContext() { return {}; }
+  }}, ux: {TextEditor: {implementation: {enrichHTML: async text => text}}}}, utils: {setProperty: (object, path, value) => { object[path] = value; }}};
   const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
   const stored = [{level: 1, type: "subclass"}];
   const sheet = new WildPathItemSheet();
-  sheet.item = {type: "class", name: "Blood Mage", toObject: () => ({system: {ruleElements: [], advancement: stored}})};
+  sheet.item = {type: "class", name: "Blood Mage", system: {modifiers: [], advancement: stored}, toObject: () => ({system: {ruleElements: [], advancement: stored}})};
   let renders = 0;
   sheet.render = async () => { renders++; };
   const post = advancementJson => sheet._processFormData(null, null, {wildpath: {advancementJson}});
@@ -61,6 +94,13 @@ test("the item sheet stores a valid advancement list, keeps an invalid one as a 
   assert.deepEqual(post(JSON.stringify(next)), {"system.advancement": next});
   await sheet._processSubmitData();
   assert.equal(renders, 2);
+  // An emptied box is a draft too: still there, with its error.
+  assert.deepEqual(post(""), {});
+  const context = await sheet._prepareContext({});
+  assert.equal(context.advancementJson, "");
+  assert.equal(context.advancementErrors.length, 1);
+  const [, shown] = read("templates/item/advanced.hbs").match(/\{\{#if (\w+)\}\}\s*<section[^>]*>(?:(?!<\/section>)[\s\S])*wildpath\.advancementJson/u);
+  assert.ok(context[shown], `the box's section is shown by ${shown}`);
 });
 
 test("a subclass has the spellcasting choices a class has, a third caster among them", () => {

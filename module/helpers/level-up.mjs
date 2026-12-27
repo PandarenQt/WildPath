@@ -7,26 +7,72 @@ import { casterLevel, pactMagic, spellSlots, SPELLCASTING_PROGRESSIONS } from ".
 /** The entry types the level-up dialog has a step for (applications/level-up.mts, `stepHtml`). */
 export const ADVANCEMENT_TYPES = Object.freeze(["grant", "choice", "trait", "improvement", "subclass", "size", "equipment", "cantrips", "spells"]);
 /**
- * What keeps a typed `advancement` list from being stored: each problem's key in the item sheet's Advancement copy, and its
- * data. It checks what the level-up dialog reads without looking: the levels, the types and the lists.
+ * What each type gives nothing without (`choice` count 0: a level that only lets one be replaced). An empty list passes: a
+ * converted Item keeps the entry of a feature its source lacks, and must stay editable.
  */
-export function advancementProblems(advancement) {
+const ADVANCEMENT_NEEDS = Object.freeze({
+    grant: entry => !!entry.items,
+    choice: entry => ((entry.count >= 1) || ((entry.count === 0) && !!entry.replacement)) && !!(entry.items || entry.pool?.subtype || entry.pool?.spellLists),
+    trait: entry => !!(entry.grants?.length || entry.choices?.length),
+    // Points that fit in its abilities, or OK never opens (watchForm).
+    improvement: entry => (entry.points ? ((entry.points > 0) && (!!entry.feat || (((entry.abilities?.length ?? 0) * (entry.cap ?? 2)) >= entry.points)))
+        : (Object.keys(entry.fixed ?? {}).length > 0)),
+    size: entry => !!entry.sizes,
+    equipment: entry => !!entry.options,
+    cantrips: entry => (entry.count >= 1) && !!entry.pool?.spellLists,
+    spells: entry => (entry.count >= 1) && !!entry.pool?.spellLists
+});
+/** The trait kinds that are a creature's `training` lists. */
+const TRAINING_LISTS = ["armor", "weapons", "tools", "masteries", "languages"];
+/**
+ * What keeps a typed `advancement` list from being stored: each problem's key in the item sheet's Advancement copy, and its
+ * data. It checks what the level-up dialog reads without looking: the levels, the types, the lists, what each type needs,
+ * and the ability and trait keys (`abilities`, `skills`: the system's). A trait kind of its own (`storm:fire`) counts when
+ * the Item's `ruleElements` read it (`{training:storm}`).
+ */
+export function advancementProblems(advancement, { abilities, skills, ruleElements = [] }) {
     if (!Array.isArray(advancement))
         return [{ key: "NotList", data: {} }];
     const list = (value, every) => (value === undefined) || (value === null) || (Array.isArray(value) && value.every(every));
     const text = (value) => typeof value === "string";
     const item = (value) => text(value) && /(?:^|\.)Item\.[^.\s]+$/u.test(value);
+    const whole = (value) => (value === undefined) || (value === null) || Number.isInteger(value);
+    const rules = JSON.stringify(ruleElements);
+    const gives = (key) => {
+        const [kind = "", ...rest] = key.split(":");
+        const value = rest.join(":");
+        if (!value || value.endsWith("*"))
+            return false;
+        if ((kind === "skills") || (kind === "expertise"))
+            return skills.includes(value);
+        if (kind === "saves")
+            return abilities.includes(value);
+        return TRAINING_LISTS.includes(kind) || Object.hasOwn(TRAIT_RULES, kind) || rules.includes(`"{training:${kind}}"`);
+    };
     const checks = { items: item, grants: text, abilities: text, sizes: text,
-        choices: choice => Number.isInteger(choice?.count) && Array.isArray(choice.pool) && choice.pool.every(text),
+        choices: choice => (choice?.count >= 1) && Number.isInteger(choice.count) && Array.isArray(choice.pool) && choice.pool.length && choice.pool.every(text),
         options: option => Array.isArray(option?.items) && option.items.every((row) => Array.isArray(row?.uuids) && row.uuids.length && row.uuids.every(item)) };
     return advancement.flatMap((entry, index) => {
         const n = index + 1;
         if (!entry || (typeof entry !== "object") || Array.isArray(entry))
             return [{ key: "NotEntry", data: { n } }];
+        const wrong = [
+            ...Object.entries(checks).filter(([field, every]) => !list(entry[field], every)).map(([field]) => field),
+            ...["count", "points", "cap", "max"].filter(field => !whole(entry[field])),
+            ...((!entry.fixed || ((typeof entry.fixed === "object") && Object.values(entry.fixed).every(value => Number.isInteger(value) && (value > 0)))) ? [] : ["fixed"]),
+            ...(list(entry.pool?.spellLists, text) ? [] : ["pool.spellLists"])
+        ];
+        // Its fields' contents, once they are lists of the right kind.
+        const needs = ADVANCEMENT_NEEDS[entry.type];
+        const abilityKeys = wrong.length ? [] : [...(entry.abilities ?? []), ...Object.keys(entry.fixed ?? {})];
+        const traitKeys = wrong.length ? [] : [...(entry.grants ?? []), ...(entry.choices ?? []).flatMap((choice) => poolOptions(choice.pool, { skills }))];
         return [
             ...((Number.isInteger(entry.level) && (entry.level >= 0)) ? [] : [{ key: "Level", data: { n } }]),
             ...(ADVANCEMENT_TYPES.includes(entry.type) ? [] : [{ key: "Type", data: { n, types: ADVANCEMENT_TYPES.join(", ") } }]),
-            ...Object.entries(checks).filter(([field, every]) => !list(entry[field], every)).map(([field]) => ({ key: field === "items" ? "Items" : "List", data: { n, field } }))
+            ...wrong.map(field => ({ key: field === "items" ? "Items" : "List", data: { n, field } })),
+            ...((wrong.length || !needs || needs(entry)) ? [] : [{ key: `Needs.${entry.type}`, data: { n } }]),
+            ...abilityKeys.filter(key => !abilities.includes(key)).map(key => ({ key: "Ability", data: { n, key, abilities: abilities.join(", ") } })),
+            ...traitKeys.filter(key => !gives(key)).map(key => ({ key: "Trait", data: { n, key } }))
         ];
     });
 }
@@ -262,7 +308,7 @@ export function traitUpdates(keys, system) {
         }
         else if (kind === "saves")
             updates[`system.abilities.${value}.saveProficient`] = true;
-        else if (["armor", "weapons", "tools", "masteries", "languages"].includes(kind))
+        else if (TRAINING_LISTS.includes(kind))
             (lists[kind] ??= new Set(training[kind] ?? [])).add(value);
     }
     for (const [kind, names] of Object.entries(lists))
@@ -289,7 +335,7 @@ export function mergeTraining(system, keys) {
         }
         else if ((kind === "saves") && abilities[value])
             abilities[value].saveProficient = true;
-        else if (["armor", "weapons", "tools", "masteries", "languages"].includes(kind))
+        else if (TRAINING_LISTS.includes(kind))
             training[kind] = [...new Set([...(training[kind] ?? []), value])];
     }
 }

@@ -853,6 +853,7 @@
       "Replace": "Replace one you have",
       "ReplaceNone": "Keep them all",
       "Replaced": "{name} was replaced.",
+      "NoSubclass": "The compendiums have no subclass for this class. Confirm takes the level without one. To choose one now, close this and ask the GM to add it.",
       "NoFeat": "No feat: increase abilities",
       "PickItem": "Pick one",
       "NoEquipment": "None of this",
@@ -1109,7 +1110,19 @@
         "Level": "Entry {n}: level must be a whole number of 0 or more.",
         "Type": "Entry {n}: type must be one of {types}.",
         "Items": "Entry {n}: items must be a list of Item UUIDs.",
-        "List": "Entry {n}: {field} is not a list of the right values."
+        "List": "Entry {n}: {field} does not have the right values.",
+        "Ability": "Entry {n}: {key} is not an ability. Use {abilities}.",
+        "Trait": "Entry {n}: {key} gives nothing. Use a key such as skills:stealth, saves:agility, tools:thief or armor:light.",
+        "Needs": {
+          "grant": "Entry {n}: a grant needs items.",
+          "choice": "Entry {n}: a choice needs a count of 1 or more (or 0 with replacement), and items or a pool with a subtype or spellLists.",
+          "trait": "Entry {n}: a trait needs grants or choices.",
+          "improvement": "Entry {n}: an improvement needs points and enough abilities to spend them on (or feat), or fixed increases.",
+          "size": "Entry {n}: a size needs sizes.",
+          "equipment": "Entry {n}: equipment needs options.",
+          "cantrips": "Entry {n}: cantrips need a count of 1 or more and a pool with spellLists.",
+          "spells": "Entry {n}: spells need a count of 1 or more and a pool with spellLists."
+        }
       },
       "OriginalClass": "Original class (level 1)",
       "OfClass": "Class",
