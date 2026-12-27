@@ -138,11 +138,17 @@ function stepHtml(step, index, actor, view) {
 }
 /**
  * A count is met exactly, points are spent exactly (or a feat is taken), a required select is set: then OK. An option
- * that needs a trait (Expertise in a skill not yet proficient) waits until this dialog grants or picks it.
+ * that needs a trait (Expertise in a skill not yet proficient) waits until this dialog grants or picks it. Until then a
+ * line beside OK names the steps still open.
  */
 function watchForm(form, ok) {
+    const missing = form.querySelector(".level-up-missing");
     const check = () => {
-        let valid = true;
+        const open = new Set();
+        const need = (element, done) => {
+            if (!done)
+                open.add(element.closest("fieldset"));
+        };
         const given = new Set([...form.querySelectorAll("[data-key]")].map(element => element.dataset.key)
             .concat([...form.querySelectorAll("input[type=checkbox]:checked:not([data-needs])")].map(box => box.value)));
         // One option is picked once: a Fighting Style in its own step or in a subclass's other one.
@@ -160,7 +166,7 @@ function watchForm(form, ok) {
             const checked = boxes.filter(box => box.checked).length;
             for (const box of boxes)
                 box.disabled = blocked(box) || (!box.checked && (checked >= wanted));
-            valid &&= checked === wanted;
+            need(group, checked === wanted);
         }
         for (const group of form.querySelectorAll("[data-points]")) {
             const feat = group.querySelector("select")?.value;
@@ -168,12 +174,15 @@ function watchForm(form, ok) {
             for (const input of inputs)
                 input.disabled = !!feat;
             const spent = inputs.reduce((sum, input) => sum + (Number(input.value) || 0), 0);
-            valid &&= !!feat || (spent === Number(group.dataset.points));
+            need(group, !!feat || (spent === Number(group.dataset.points)));
         }
         for (const select of form.querySelectorAll("select[required]"))
-            valid &&= !!select.value;
+            need(select, !!select.value);
         if (ok)
-            ok.disabled = !valid;
+            ok.disabled = open.size > 0;
+        const steps = [...form.querySelectorAll("fieldset")].filter(step => open.has(step)).map(step => step.querySelector("legend")?.textContent ?? "");
+        if (missing)
+            missing.textContent = steps.length ? format("WILDPATH.LEVELUP.Missing", { steps: steps.join(", ") }) : "";
     };
     form.addEventListener("change", check);
     form.addEventListener("input", check);
@@ -276,7 +285,7 @@ export async function levelUp(actor, item, { level, confirm = true }) {
     const sections = steps.map((step, index) => stepHtml(step, index, actor, view)).join("");
     if (!confirm && !/<(?:input|select)\b/u.test(sections) && !view.hitPoints)
         return apply(actor, item, { level, steps, form: new FormData(), first, hitDie, fortitude, rolled, earlier: otherLevels + level - 1 });
-    const content = `<div class="wildpath level-up">${view.hitPoints ? `<p class="level-up-hp">${escape(view.hitPoints)}</p>` : ""}${sections || `<p>${localize("WILDPATH.LEVELUP.Nothing")}</p>`}</div>`;
+    const content = `<div class="wildpath level-up">${view.hitPoints ? `<p class="level-up-hp">${escape(view.hitPoints)}</p>` : ""}${sections || `<p>${localize("WILDPATH.LEVELUP.Nothing")}</p>`}</div><p class="level-up-missing" role="status"></p>`;
     const form = await DialogV2.wait({ classes: ["wildpath", "themed", "theme-light"],
         window: { title: isClass ? format("WILDPATH.LEVELUP.Title", { name: item.name, level }) : format("WILDPATH.LEVELUP.Origin", { name: item.name }) },
         position: { width: 520 },

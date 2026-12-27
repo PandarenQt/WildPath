@@ -39,6 +39,7 @@
 - An item whose text has a rule WildPath does not run says so to the GM on its sheet.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 - A Hydra makes an extra Opportunity Attack for each head beyond one, and a Marilith has a Reaction on every turn.
+- The level-up window names what is still to choose while Confirm is off, and lists options in columns.
 - A feat or Epic Boon dropped on a character sheet asks for its choices, such as the ability it increases.
 - An Action's tooltip counts dice added to every hit, healing bonuses that depend on the slot, and your spell DC bonus on scrolls.
 - The GM's own damage and falling no longer use the hurt creature's own damage bonuses, penalties or ignored Resistances.

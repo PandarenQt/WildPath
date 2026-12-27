@@ -798,6 +798,7 @@
       "Origin": "{name}",
       "Confirm": "Confirm",
       "Nothing": "Nothing to choose at this level.",
+      "Missing": "Still to choose: {steps}",
       "Choose": "Choose {count}.",
       "Increase": "Spend {points} points, at most {cap} on one ability ({max} at most), or take a feat.",
       "IncreaseOnly": "Points to spend: {points}, at most {cap} on one ability ({max} at most).",
