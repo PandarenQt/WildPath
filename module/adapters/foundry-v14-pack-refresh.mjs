@@ -1,3 +1,4 @@
+/// <reference lib="es2024.collection" />
 /**
  * Plan 4.2: the world's Items whose compendium copy (`_stats.compendiumSource`) now differs (helpers/pack-refresh.mjs),
  * and refreshing them; those whose compendium copy a rebuild removed, for the GM to remove; and the new parts of a
@@ -180,24 +181,13 @@ export function onRefreshCardRender(message, html, { game, open }) {
     button.addEventListener("click", () => open());
     (html.querySelector(".message-content") ?? html).append(button);
 }
-/** `items` grouped by their parent (null for world Items); a synthetic Actor's Items under it, which writes its delta. */
-function byParent(items, item) {
-    const groups = new Map();
-    for (const entry of items) {
-        const parent = item(entry).parent ?? null;
-        if (!groups.has(parent))
-            groups.set(parent, []);
-        groups.get(parent).push(entry);
-    }
-    return groups;
-}
 /**
- * Refresh `stale` Items, a batch per parent. An object is replaced whole (ForcedReplacement): V14 merges nested
+ * Refresh `stale` Items, a batch per parent (none for world Items; a synthetic Actor's write its delta). An object is replaced whole (ForcedReplacement): V14 merges nested
  * objects, so a key the converter dropped would otherwise survive. A new type needs the whole `system` replaced.
  */
 export async function refreshItems(stale, { ForcedReplacement, Item }) {
     const value = (entry) => ((entry && (typeof entry === "object") && !Array.isArray(entry)) ? ForcedReplacement.create(entry) : entry);
-    for (const [parent, entries] of byParent(stale, entry => entry.item)) {
+    for (const [parent, entries] of Map.groupBy(stale, entry => entry.item.parent ?? null)) {
         const updates = entries.map(({ item, changes }) => ({ _id: item.id,
             ...(changes.type ? { type: changes.type, system: ForcedReplacement.create(changes.system) }
                 : Object.fromEntries(Object.entries(changes.system).map(([field, entry]) => [`system.${field}`, value(entry)]))),
@@ -228,7 +218,7 @@ export async function addParts(parts) {
 }
 /** Delete `items` (those whose compendium copy is gone), a batch per parent. */
 export async function removeItems(items, { Item }) {
-    for (const [parent, entries] of byParent(items, entry => entry)) {
+    for (const [parent, entries] of Map.groupBy(items, item => item.parent ?? null)) {
         const ids = entries.map(item => item.id);
         if (parent)
             await parent.deleteEmbeddedDocuments("Item", ids);

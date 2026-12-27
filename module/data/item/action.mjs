@@ -48,7 +48,7 @@ export default class WildPathAction extends WildPathBaseItem {
    * @returns {{allOf: object[]}}
    */
   getActivationCost() {
-    const definition = this.getActionDefinition({validate: false});
+    const definition = this.getActionDefinition();
     if ( definition.ok && !definition.migrated ) return actionDefinitionActivationCost(definition.definition);
     return computeActivationCost(this.cost);
   }
