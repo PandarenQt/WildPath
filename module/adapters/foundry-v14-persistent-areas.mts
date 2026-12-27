@@ -1330,7 +1330,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
    */
   async function reach({options, state}: {options?: {areaFootprints?: {sceneId: string; footprints: Array<{fields: Field[]}>}; parentArea?: unknown} | null;
     state?: {source?: {tokenRef?: string | null} | null; actionDefinition?: Data | null; configuration?: {castingLevel?: number | null; effectiveDefinition?: Data | null} | null;
-      results?: {drawResolution?: {parts?: Record<string, unknown>} | null} | null} | null}) {
+      results?: {drawResolution?: {parts?: Record<string, unknown>} | null;
+        damageResolution?: {results?: Array<{byDamageType?: Record<string, unknown>}>} | null} | null} | null}) {
     const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition;
     const placed = options?.areaFootprints;
     const scene = game.scenes?.get(placed?.sceneId ?? /^Scene\.([^.]+)\./u.exec(state?.source?.tokenRef ?? "")?.[1] ?? "");
@@ -1348,6 +1349,8 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const types = ((definition.damage ?? []) as Array<{id?: string; damageType?: string}>)
       .filter(part => !(Array.isArray(drawn[part.id ?? ""]) && !(drawn[part.id ?? ""] as unknown[]).length))
       .map(part => part.damageType).filter(Boolean);
+    // What its user's rules added to it (a Flame Tongue's fire), before the target's own defenses.
+    if ( !placed ) types.push(...(state?.results?.damageResolution?.results ?? []).flatMap(result => Object.keys(result?.byDamageType ?? {})));
     const facts = {...own, tags: [...new Set([...own.tags, ...types.map(type => `damage:${type}`)])]};
     // What it is without its damage: an ending that matches this too is not one by damage.
     const undamaging = {...own, tags: own.tags.filter(tag => !tag.startsWith("damage:"))};

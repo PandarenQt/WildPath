@@ -5,8 +5,8 @@
  * concentration and dying all follow.
  *
  * The amount is rolled once, by Foundry's own Roll, before any creature takes it: one roll for all of them (2024), and a
- * table with physical dice types the number it rolled. Each creature is its own Action's source, so nobody else's
- * Modifiers count and no reaction finds an attacker.
+ * table with physical dice types the number it rolled. Each creature is its own Action's source, so no reaction finds an
+ * attacker; the Action is `sourceless`, so what the creature's rules do to damage it deals does not count.
  */
 import { runAuthorityAction } from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import { DAMAGE_TYPES, damageTypeKey } from "../helpers/damage-type-label.mjs";
@@ -18,7 +18,7 @@ export function gmDamageDefinition({ amount, kind, save = null }, label) {
     if (!Number.isInteger(amount) || (amount <= 0) || !(HEALING[kind] || DAMAGE_TYPES.includes(kind)))
         return null;
     const expression = { type: "constant", value: amount };
-    const base = { schemaVersion: 1, id: "action:gm-damage", label, costs: { allOf: [] } };
+    const base = { schemaVersion: 1, id: "action:gm-damage", label, costs: { allOf: [] }, metadata: { sourceless: true } };
     if (HEALING[kind])
         return { ...base, healing: [{ id: "gm-healing", expression, healingType: kind }] };
     if (save && (!save.ability || !Number.isInteger(save.dc) || (save.dc <= 0)))

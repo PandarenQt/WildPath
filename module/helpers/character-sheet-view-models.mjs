@@ -54,7 +54,7 @@ export function createActorSheetViewModel({
   const groupIdOf = item => {
     const raw = rawItems.get(item.id);
     return actionGroupOf({group: actionById.get(item.id)?.group ?? "other", definition: raw?.system?.definition,
-      granted: rawItems.has(String(raw?.flags?.wildpath?.grantedBy ?? ""))});
+      granted: rawItems.get(String(raw?.flags?.wildpath?.grantedBy ?? ""))?.type === "gear"});
   };
   const placed = Map.groupBy(actionItems, groupIdOf);
   const actionGroups = [...new Set([...actionBar.groups.map(group => group.id), ...EXTRA_GROUPS])].filter(id => placed.has(id))

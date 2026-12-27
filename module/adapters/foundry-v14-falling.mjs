@@ -106,7 +106,7 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
         return runAuthorityAction({ coordinator: coordinator, resolveAction: resolveAction, logger,
             senderUserId: String(game.user?.id), resolutionId, label, actorRef: actor.uuid,
             source: { tokenId: token.id, sceneId: token.parent.id }, target: self,
-            definition: { schemaVersion: 1, id: "action:fall", label, costs: { allOf: [] }, tags: ["fall"],
+            definition: { schemaVersion: 1, id: "action:fall", label, costs: { allOf: [] }, tags: ["fall"], metadata: { sourceless: true },
                 damage: [{ id: "fall", expression: { type: "dice", number: dice, faces: 6 }, damageType: "bludgeoning" }],
                 effects: [{ id: "fall-prone", type: "condition", conditionId: "prone", whenDamaged: true }] } });
     }

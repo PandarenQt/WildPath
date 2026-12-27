@@ -229,13 +229,13 @@ test("the SRD's clouds end in a strong wind, Gust of Wind is one, and Web burns 
 });
 
 test("fire that hits a creature in webs burns those under it; a miss, a creature outside, a wind and an area's own trigger do not", async () => {
-  const struck = async (tokenId, {tags=["spell"], type="fire", hit=true, attack=true, options={}, ends=["damage:fire"]}={}) => {
+  const struck = async (tokenId, {tags=["spell"], type="fire", hit=true, attack=true, dealt={}, options={}, ends=["damage:fire"]}={}) => {
     const scene = world([["caster", 0, 0], ["held", 400, 400], ["free", 900, 900]]);
     const webs = placed(scene, "webs", block(4, 4), {endsWhenReached: [{actions: {tagsAny: ends}, fields: "reached"}]});
     const target = {id: tokenId, tokenId, tokenRef: `Scene.scene.Token.${tokenId}`};
     await adapter(scene).reach({options, state: {source: {tokenRef: "Scene.scene.Token.caster"}, configuration: null, targets: [target],
       completedTargets: [target], actionDefinition: {...action(tags, type), ...(attack ? {attack: {type: "ranged", statistic: "spell"}} : {save: {ability: "agility"}})},
-      results: {attackResolution: {hits: hit ? [{target}] : []}}}});
+      results: {attackResolution: {hits: hit ? [{target}] : []}, damageResolution: {results: hit ? [{target, byDamageType: dealt}] : []}}}});
     return fieldsOf(webs).length;
   };
   assert.equal(await struck("held"), 3, "a hit");
@@ -243,6 +243,7 @@ test("fire that hits a creature in webs burns those under it; a miss, a creature
   assert.equal(await struck("held", {hit: false}), 4, "a miss");
   assert.equal(await struck("free"), 4, "a creature outside");
   assert.equal(await struck("held", {type: "cold"}), 4, "another damage type");
+  assert.equal(await struck("held", {type: "slashing", dealt: {slashing: 6, fire: 7}}), 3, "a sword whose fire a rule added");
   assert.equal(await struck("held", {tags: ["wind"], ends: ["wind"]}), 4, "a wind with no area");
   assert.equal(await struck("held", {options: {parentArea: {}}}), 4, "a lasting area's own trigger");
 });

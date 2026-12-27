@@ -13,7 +13,8 @@ type Data = Record<string, any>;
 /** What is asked: one of a skill check, an ability check or a save. */
 export interface RequestedTest {skill?: string; ability?: string; save?: string}
 export interface RequestEntry {id: string; actorUuid: string; name: string; player: boolean}
-export interface RequestResult {total?: number | null; succeeded?: boolean; hidden?: boolean}
+/** `failed`: it fails whatever it rolled (a Paralyzed creature's Agility save). */
+export interface RequestResult {total?: number | null; succeeded?: boolean; failed?: boolean; hidden?: boolean}
 /** `flags.wildpath.rollRequest`, and with a `dc` (`rollRequestDc`, on the GMs' card) the request it judges. */
 export interface RollRequestCard {test: RequestedTest; entries: RequestEntry[]; results?: Record<string, RequestResult>; dc?: number; requestId?: string}
 
@@ -32,7 +33,7 @@ function testLabel(test: RequestedTest): string {
 /** What a result means against `dc`: null while nothing is rolled. */
 export function outcomeOf(result: RequestResult | undefined, dc: number): boolean | null {
   if ( !result || (!result.succeeded && (result.total == null)) ) return null;
-  return Boolean(result.succeeded) || (Number(result.total) >= dc);
+  return Boolean(result.succeeded) || !result.failed && (Number(result.total) >= dc);
 }
 
 /** The entry and result a roll's card gives request `card`, or null: another test, a creature not asked, or rolled already. */
@@ -43,8 +44,9 @@ export function resultFrom(message: Data, card: RollRequestCard): {id: string; r
   // The first roll counts; after it, only what changed that roll (a reroll, a foretelling, an added die).
   if ( card.results?.[entry.id] && !rolled.rerolled ) return null;
   const hidden = Boolean(message.blind || message.whisper?.length);
-  if ( rolled.succeeded ) return {id: entry.id, result: {succeeded: true, hidden}};
-  return Number.isFinite(rolled.total) ? {id: entry.id, result: {total: rolled.total, hidden}} : null;
+  if ( rolled.succeeded || (rolled.forced === "automatic-success") ) return {id: entry.id, result: {succeeded: true, hidden}};
+  return Number.isFinite(rolled.total) ? {id: entry.id, result: {total: rolled.total, hidden,
+    ...((rolled.forced === "automatic-failure") ? {failed: true} : {})}} : null;
 }
 
 /** The active GM writes a requested roll's total on its request, and on the GMs' card with the DC. */
@@ -54,7 +56,14 @@ export async function recordResult(message: Data, game: Data): Promise<boolean> 
   const request = game.messages?.get(String(requestId));
   const card = request?.flags?.wildpath?.rollRequest as RollRequestCard | undefined;
   const found = (card && request.author?.isGM) ? resultFrom(message, card) : null;
-  if ( !found || !globals().fromUuidSync(message.flags.wildpath.rollTest.actorUuid)?.testUserPermission?.(message.author, "OWNER") ) return false;
+  const {actorUuid, rerolled} = message.flags.wildpath.rollTest;
+  // An ally's reroll (Bountiful Luck) is rolled by the ally, whom the GM let use it on the roll it changes (test-offer-card).
+  const allowed = () => globals().fromUuidSync(actorUuid)?.testUserPermission?.(message.author, "OWNER")
+    || (rerolled && (game.messages.contents ?? []).some((each: Data) => {
+      const earlier = each.flags?.wildpath?.rollTest;
+      return (earlier?.request === requestId) && (earlier.actorUuid === actorUuid) && earlier.rerolledBy && (earlier.rerolledBy === message.author?.id);
+    }));
+  if ( !found || !allowed() ) return false;
   const {id, result} = found;
   await request.update({[`flags.wildpath.rollRequest.results.${id}`]: result.hidden ? {hidden: true} : result});
   const judged = (game.messages.contents ?? []).findLast((each: Data) => each.flags?.wildpath?.rollRequestDc?.requestId === request.id);

@@ -217,6 +217,8 @@ export function registerFoundryV14MultiplayerResolution({
     afterChildCompleted: async ({resolutionId, state, actor, initiatorUserId}) => {
       // The earlier copies an effect it gave replaces (`replacesEarlier`), as a declared Action's.
       await endReplacedEffects({options: {actor}, state}, {game});
+      // The lasting areas under those it struck (Hellish Rebuke at a webbed creature), before a push moves them.
+      await areas.reach({state});
       // What its push drives into something is hurt apart, as its parent waits for it here.
       await pushes.afterResolution({state, apart: true});
       // What its `deathSaves` or its Exhaustion 6 killed dies as it completes, not when its parent does: a parent it stops
@@ -1081,7 +1083,10 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Its rules see the tags its chosen options add (a focus cast option's `focus:<tool>`), as its completion does.
   const chosenTags = configured?.effectiveDefinition?.tags;
   const statisticsDefinition = chosenTags ? {...definition, tags: chosenTags} : definition;
-  const combatStatistics = actionCombatStatistics(actor, statisticsDefinition, {item: action,
+  // Damage nobody deals (the GM's own, a fall) has its target as its source: what that creature's rules do to damage or
+  // healing it gives does not count.
+  const sourceless = Boolean(authorityAction) && (definition?.metadata?.sourceless === true);
+  const combatStatistics = sourceless ? {} : actionCombatStatistics(actor, statisticsDefinition, {item: action,
     turn: game.combat?.started ? turnKey(game.combat) : null});
   // An Action the authority runs (a lasting area it already cast, a Trigger) skips its user's checks; one its creature uses
   // itself through it (`ownUse`: a drawn ray) is checked for Forbid, its gear, ammunition and Charmed as for a click.
@@ -1496,7 +1501,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const firstAttack = definition?.attack ? attackContext(definition.attack.type ?? null, spatial, targetEntries[0], game, sourceToken, actor) : null;
   const ownAttackContext = firstAttack ? {...firstAttack, attack: {...firstAttack.attack, rollMode: attackRollMode}} : {};
   // The creatures its damage counts twice on (`double`), each judged by its own facts, an attack's or not.
-  const multipliers = definition ? targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
+  const multipliers = (definition && !sourceless) ? targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
     damageMultiplier(actor, statisticsDefinition, {item: action,
       contextOf: () => attackContext(definition.attack?.type ?? null, spatial, entry, game, sourceToken, actor)})]).filter(([, times]) => times > 1) : [];
   const statistics = definition?.attack ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
@@ -1505,8 +1510,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index])})) : null})
     : combatStatistics;
   // Resistance and Immunity its damage ignores, by its creature's rules and the Action's own.
-  const ignored = ignoredDefenses(actor, {tags: definition?.tags ?? [], attack: definition?.attack, context: ownAttackContext, item: action});
-  const healingStatistic = definition?.healing?.length ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
+  const ignored = sourceless ? null : ignoredDefenses(actor, {tags: definition?.tags ?? [], attack: definition?.attack, context: ownAttackContext, item: action});
+  const healingStatistic = (definition?.healing?.length && !sourceless) ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
     context: {castLevel}}).healing ?? null : null;
   // Damage it may deal its own creature (`sourceDamage`, or a choice adding it: Overchannel's backlash) is planned and
   // committed on it like a target's, and checks its Concentration.
@@ -1564,7 +1569,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // roll, or a player character for a monster's.
   if ( ownInspiration?.own ) targetActors[actor.uuid] ??= actor;
   // Its own reward for dropping a creature (Dark One's Blessing) is committed on it, its uuid its key.
-  const onReduce = definition?.damage?.length ? reducedToZeroFor(actor, actorSystem) : null;
+  const onReduce = (definition?.damage?.length && !sourceless) ? reducedToZeroFor(actor, actorSystem) : null;
   if ( onReduce ) targetActors[actor.uuid] ??= actor;
   // And for healing another creature with a spell slot (Blessed Healer).
   const onHeal = (definition?.healing?.length && definition.tags?.includes("spell")) ? healedOthersFor(actor, actorSystem, castLevel)
@@ -3559,13 +3564,17 @@ export function spellSaveDcBonus(actor, definition, item) {
 
 /**
  * What `actor`'s own numbers make of its Action, for a tooltip: its attack bonus, the modifier its damage and its healing
- * add, a larger die in place of its weapon's, and its save DC. What only some targets or rolls add is not told.
+ * add, a larger die in place of its weapon's, the dice its rules add to every hit (`extra`), and its save DC. What only
+ * some targets or rolls add, or only once a turn, is not told. `castLevel`: the level its spell is cast at (Disciple of Life).
  */
-export function actionNumbers(actor, definition, action) {
-  const {attack, damage, healing} = actionCombatStatistics(actor, definition, {item: action});
+export function actionNumbers(actor, definition, action, {castLevel=/** @type {number|null} */ (null)}={}) {
+  const {attack, damage} = actionCombatStatistics(actor, definition, {item: action, turn: "tooltip"});
+  const {healing} = actionCombatStatistics(actor, definition, {item: action, context: {castLevel}});
   const save = definition.save ? actionDefinitionToResolverInput(definition, {actorSystem: foundryActorSystemSnapshot(actor),
     save: {dcBonus: spellSaveDcBonus(actor, definition, action)}}).save : null;
   return {hit: attack?.modifierTotal ?? null, damage: damage?.modifierTotal ?? 0, baseExpression: damage?.baseExpression ?? null,
+    extra: (damage?.extraComponents ?? []).filter(({once, metadata={}}) => !once && !metadata.rollModes && !metadata.natural && !metadata.targetRefs)
+      .map(({expression, damageType, metadata}) => ({expression, damageType, less: metadata?.subtract === true})),
     healing: healing?.modifierTotal ?? 0, dc: save?.dc?.value ?? null};
 }
 
@@ -3788,12 +3797,20 @@ export function foundryKnownDefenses({actor, targetTokens=[], user=null, game=gl
     {tokenId: token.id, name: token.name, ...creatureDefenses(token.actor, {token, giver: actor})}));
 }
 
+const limited = entry => Boolean(entry.from?.length || entry.notFrom?.length);
+
 /** What `actor`'s own rules and the auras around it make it immune, resistant and vulnerable to, now (against `giver`'s conditions). */
 export function creatureDefenses(actor, {token=null, giver=null}={}) {
   const profile = actor.getDamageProfile?.({token}) ?? null;
   // shortcut: an entry's damage types only, not its tags (no converted creature limits one by tags yet).
-  const types = kind => (profile?.[kind] ?? []).map(entry => [...(entry.damageTypes ?? [])]);
-  return {immunities: types("immunities"), resistances: types("resistances"), vulnerabilities: types("vulnerabilities"),
+  const types = kind => (profile?.[kind] ?? []).filter(entry => !limited(entry)).map(entry => [...(entry.damageTypes ?? [])]);
+  // Those against damage with some causes only (`from`, `notFrom`: a Ring of Feather Falling's falls), told as such.
+  const some = {};
+  for ( const kind of ["immunities", "resistances", "vulnerabilities"] ) {
+    const entries = (profile?.[kind] ?? []).filter(limited);
+    if ( entries.length ) some[kind] = entries.map(entry => [...(entry.damageTypes ?? [])]);
+  }
+  return {...(Object.keys(some).length ? {some} : {}), immunities: types("immunities"), resistances: types("resistances"), vulnerabilities: types("vulnerabilities"),
     conditions: [...(actor.getConditionImmunities?.(giver) ?? [])]};
 }
 

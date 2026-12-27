@@ -970,7 +970,8 @@
       "Immune": "immune to {list}",
       "Resistant": "resistant to {list}",
       "Vulnerable": "vulnerable to {list}",
-      "All": "all damage"
+      "All": "all damage",
+      "Some": "{types} (from some sources only)"
     },
     "ACTIONBAR": {
       "NoActions": "No actions",

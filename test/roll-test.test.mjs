@@ -145,6 +145,21 @@ test("a check rolled to search marks its card with each source's roll mode, for 
     "a check not rolled to search marks nothing");
 });
 
+test("a requested save its rules decide says so on its card; a roll nobody asked for does not", async () => {
+  const {posted} = sheetGame({policy: "digital"});
+  const held = outcomes => hero({getRollOutcomes: () => outcomes.map(outcome => ({outcome}))});
+  await held(["automatic-failure"]).rollTest({save: "fortitude", request: "m0"});
+  await held(["automatic-failure", "automatic-success"]).rollTest({save: "fortitude", request: "m0"});
+  await held(["automatic-failure"]).rollTest({save: "fortitude"});
+  assert.deepEqual(posted.map(card => card.flags.wildpath.rollTest.forced), ["automatic-failure", "automatic-success", undefined]);
+});
+
+test("an open sheet is drawn again as its effects' time moves on", async () => {
+  const drawn = [];
+  await hero({render: force => drawn.push(force)}).onUpdateEffectDurations([], "updateWorldTime");
+  assert.deepEqual(drawn, [false]);
+});
+
 test("a feature's reroll of a sheet roll (test-offer-card) adds its bonus and mode and names itself; rolled-in help is on the card", async () => {
   const {asked, posted} = sheetGame({policy: "physical", typed: [{natural: 11}]});
   await hero().rollTest({save: "fortitude", rerolled: true, rerolledWith: "Indomitable", bonus: 9});

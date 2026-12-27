@@ -25,6 +25,30 @@ test("the user's own numbers join: to hit, the damage modifier on the first roll
   assert.equal(linesOf(spell("fireball-phbsplFireball00"), slot(3), {dc: 15}).Save, "Agility DC 15");
 });
 
+test("dice its user's rules add to every hit join the damage, and those they take show as less", () => {
+  const die = (faces, more) => ({expression: {type: "dice", number: 1, faces}, ...more});
+  assert.equal(linesOf(spell("longsword-phbwepLongsword0"), slot(1), {hit: 5, damage: 4, extra: [die(8, {damageType: "radiant"}), die(6, {less: true})]}).Damage,
+    "1d8 + 4 Slashing + 1d8 Radiant − 1d6");
+});
+
+test("a spell's numbers are read at the level it is cast at, and a written DC gives way to its user's", () => {
+  const levels = [];
+  const numbers = level => { levels.push(level); return {healing: level + 2}; };
+  assert.equal(linesOf(spell("cure-wounds-phbsplCureWounds"), {...slot(2), abilities: {presence: {value: 16}}, spellcasting: {ability: "presence"}}, numbers).Healing,
+    "2d8 + 3 + 2d8 + 4");
+  assert.deepEqual(levels, [2]);
+  assert.equal(linesOf(scrollDefinition(spell("fireball-phbsplFireball00")), slot(1), {dc: 17}).Save, "Agility DC 17");
+});
+
+test("a higher slot that needs no Concentration says so in the choices", () => {
+  const file = "bestow-curse-curse-ability-phbsplBestowCurs";
+  const preview = level => renderConfigurationPreview({definition: spell(file), actorSystem: slot(level), concentration: "Bless",
+    choices: {"effect-choice": {optionId: "effect-option-1"}, "spell-slot": {resourceId: `spell-slot.${level}`}}});
+  assert.match(preview(3), /Concentration, up to/u);
+  assert.match(preview(3), /Bless/u);
+  assert.doesNotMatch(preview(5), /Concentration|Bless/u);
+});
+
 test("an Action's lines say its range, area, save and dice, with its lowest slot chosen", () => {
   const fireball = linesOf(spell("fireball-phbsplFireball00"), slot(3));
   assert.deepEqual([fireball.Range, fireball.Area, fireball.Damage], ["150 ft.", "20 ft. radius", "8d6 Fire"]);

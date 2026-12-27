@@ -149,11 +149,17 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
       void globals.game.settings?.set("wildpath", "foldedBarGroups", open ? folded.filter(id => id !== group) : [...folded, group]);
     }, {capture: true});
     // Foundry shows a tooltip under the pointer only; the keyboard's focus shows it too.
+    let byKeyboard = false;
     this.element.addEventListener("focusin", event => {
       const button = (event.target as Element).closest<HTMLElement>("[data-tooltip]");
-      if ( button?.matches(":focus-visible") ) globals.game.tooltip?.activate(button);
+      byKeyboard = Boolean(button?.matches(":focus-visible"));
+      if ( button && byKeyboard ) globals.game.tooltip?.activate(button);
     });
-    this.element.addEventListener("focusout", () => globals.game.tooltip?.deactivate());
+    // Only what that opened: a click on an unavailable Action says why, and then loses the focus.
+    this.element.addEventListener("focusout", () => {
+      if ( byKeyboard ) globals.game.tooltip?.deactivate();
+      byKeyboard = false;
+    });
   }
 
   /** @inheritDoc The bar is drawn anew when anything changes, also under a resting pointer. */
@@ -178,7 +184,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     const {escapeHTML} = globals.foundry.utils;
     const [name = "", ...rest] = (button.dataset.tooltip ?? "").split("<br>");
     const lines = (actionLines as unknown as (options: Data) => Array<[string, string]>)({definition: definition.definition,
-      actorSystem: foundryActorSystemSnapshot(host as never), numbers: actionNumbers(host, definition.definition, item)}).map(([label, text]) => `${escapeHTML(label)}: ${escapeHTML(text)}`);
+      actorSystem: foundryActorSystemSnapshot(host as never), 
+      numbers: (castLevel: number | null) => actionNumbers(host, definition.definition, item, {castLevel})}).map(([label, text]) => `${escapeHTML(label)}: ${escapeHTML(text)}`);
     button.dataset.tooltip = [`<strong>${name}</strong>`, ...lines, ...rest].join("<br>");
   }
 

@@ -118,8 +118,9 @@ export function knownDefensesLines(entries, { damage, condition, format }) {
 }
 /** A creature's defenses, a phrase for each kind it has: "immune to Poison, Poisoned", "resistant to Fire". */
 export function defenseParts(entry, { damage, condition, format }) {
-    const listed = (kind) => entry[kind]
-        .map(types => (types.length ? types.map(damage).join(", ") : format("WILDPATH.KNOWN.All", {})));
+    const typed = (types) => (types.length ? types.map(damage).join(", ") : format("WILDPATH.KNOWN.All", {}));
+    const listed = (kind) => [...entry[kind].map(typed),
+        ...(entry.some?.[kind] ?? []).map(types => format("WILDPATH.KNOWN.Some", { types: typed(types) }))];
     return [["Immune", [...listed("immunities"), ...entry.conditions.map(condition)]], ["Resistant", listed("resistances")],
         ["Vulnerable", listed("vulnerabilities")]].filter(([, list]) => list.length)
         .map(([key, list]) => format(`WILDPATH.KNOWN.${key}`, { list: [...new Set(list)].join(", ") }));
@@ -216,7 +217,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
     };
     // A common action's own (Hide's place requirement), as the authority checks it.
     const rawDefinition = (action) => (items.get(action.id ?? "") ?? commonById.get(action.id ?? ""))?.system?.definition;
-    const placeOf = (group, action) => actionGroupOf({ group, definition: rawDefinition(action), granted: Boolean(sourceItem(action)) });
+    const placeOf = (group, action) => actionGroupOf({ group, definition: rawDefinition(action), granted: sourceItem(action)?.type === "gear" });
     const view = (groupId) => (action) => {
         const enabled = action.enabled && ready(action);
         const cost = enabled ? spendsOf(action) : [];

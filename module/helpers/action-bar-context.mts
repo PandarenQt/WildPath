@@ -30,7 +30,7 @@ export interface OddsEntry {name: string; kind: "attack" | "save"; chance: numbe
   defense?: number; dc?: number; ability?: string | null; automatic?: boolean;
   reasons?: ReadonlyArray<{mode: string; name: string}>}
 interface BarActor {
-  name?: string; img?: string; items?: Iterable<{id?: string | null; name?: string; flags?: Data; system?: {active?: boolean; attunement?: string}}>;
+  name?: string; img?: string; items?: Iterable<{id?: string | null; type?: string; name?: string; flags?: Data; system?: {active?: boolean; attunement?: string}}>;
   effects?: Iterable<{system?: {type?: string; level?: number}; disabled?: boolean}>;
   system?: Data;
   flags?: Data;
@@ -144,7 +144,9 @@ export function reasonLines(reasons: OddsEntry["reasons"], i18n: {localize(key: 
 
 /** What the user knows of one target's defenses (`foundryKnownDefenses`): damage types per entry (none: all), conditions. */
 export interface KnownDefenses {name: string; immunities: readonly string[][]; resistances: readonly string[][];
-  vulnerabilities: readonly string[][]; conditions: readonly string[]}
+  vulnerabilities: readonly string[][]; conditions: readonly string[];
+  /** Those that hold only against damage from some sources (a fall, a ranged weapon). */
+  some?: Partial<Record<"immunities" | "resistances" | "vulnerabilities", readonly string[][]>>}
 
 /**
  * One tooltip line per target, in words ("Goblin: immune to Poison, Poisoned; resistant to Fire"), or that it has none
@@ -161,8 +163,9 @@ export function knownDefensesLines(entries: readonly KnownDefenses[], {damage, c
 /** A creature's defenses, a phrase for each kind it has: "immune to Poison, Poisoned", "resistant to Fire". */
 export function defenseParts(entry: Omit<KnownDefenses, "name">, {damage, condition, format}: {damage: (type: string) => string;
   condition: (id: string) => string; format: (key: string, data: Record<string, unknown>) => string}): string[] {
-  const listed = (kind: "immunities" | "resistances" | "vulnerabilities") => entry[kind]
-    .map(types => (types.length ? types.map(damage).join(", ") : format("WILDPATH.KNOWN.All", {})));
+  const typed = (types: readonly string[]) => (types.length ? types.map(damage).join(", ") : format("WILDPATH.KNOWN.All", {}));
+  const listed = (kind: "immunities" | "resistances" | "vulnerabilities") => [...entry[kind].map(typed),
+    ...(entry.some?.[kind] ?? []).map(types => format("WILDPATH.KNOWN.Some", {types: typed(types)}))];
   return ([["Immune", [...listed("immunities"), ...entry.conditions.map(condition)]], ["Resistant", listed("resistances")],
     ["Vulnerable", listed("vulnerabilities")]] as const).filter(([, list]) => list.length)
     .map(([key, list]) => format(`WILDPATH.KNOWN.${key}`, {list: [...new Set(list)].join(", ")}));
@@ -260,7 +263,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   const rawDefinition = (action: ActionView) => ((items.get(action.id ?? "") ?? commonById.get(action.id ?? "")) as
     {system?: {definition?: Data}} | undefined)?.system?.definition;
   const placeOf = (group: string, action: ActionView) =>
-    actionGroupOf({group, definition: rawDefinition(action), granted: Boolean(sourceItem(action))});
+    actionGroupOf({group, definition: rawDefinition(action), granted: sourceItem(action)?.type === "gear"});
   const view = (groupId: string) => (action: ActionView) => {
     const enabled = action.enabled && ready(action);
     const cost = enabled ? spendsOf(action) : [];

@@ -130,7 +130,9 @@ async function applyClaimed(message: Data, data: Data, user: Data, game: Data) {
   // The card is marked before anything is spent, and given back if the payment fails: written false, not put back to
   // unset as writeInOrder would (an undefined value is dropped from the update, so `testOfferUsed` would stay).
   const mark = (used: boolean) => message.update({"flags.wildpath.testOfferUsed": used,
-    ...(rollTest ? {"flags.wildpath.rollTest.rerolled": used} : {})});
+    ...(rollTest ? {"flags.wildpath.rollTest.rerolled": used,
+      // Who rolls it again: a roll request takes that roll from them too (roll-request recordResult).
+      ...(((kind === "reroll") && rollTest.request) ? {"flags.wildpath.rollTest.rerolledBy": used ? user.id : null} : {})} : {})});
   await mark(true);
   let paid: Data | null = null;
   if ( pay && payer ) try {

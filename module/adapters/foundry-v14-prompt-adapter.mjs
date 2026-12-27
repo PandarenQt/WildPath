@@ -279,10 +279,10 @@ async function askChoices({definition, actorSystem, name, concentration, request
 
 /** What the chosen configuration makes, in a few plain lines. */
 export function renderConfigurationPreview({definition, actorSystem, choices, concentration=null}) {
-  const lines = configurationLines({definition, actorSystem, choices});
-  if ( !lines ) return `<p class="notes">${escapeHtml(localize("WILDPATH.PROMPT.Configure.Invalid"))}</p>`;
-  return `<dl>${lines.map(([label, text]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>${
-    (concentration && startsConcentration(definition)) ? `<p>${escapeHtml(localize("WILDPATH.CONCENTRATION.Ends", {name: concentration}))}</p>` : ""}`;
+  const configured = configuredAction({definition, actorSystem, choices});
+  if ( !configured ) return `<p class="notes">${escapeHtml(localize("WILDPATH.PROMPT.Configure.Invalid"))}</p>`;
+  return `<dl>${previewLines(configured).map(([label, text]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>${
+    (concentration && startsConcentration(configured.definition)) ? `<p>${escapeHtml(localize("WILDPATH.CONCENTRATION.Ends", {name: concentration}))}</p>` : ""}`;
 }
 
 /** An answer to each of the Action's choices, its first option (the lowest slot it can pay), those one opens included. */
@@ -310,12 +310,14 @@ function firstChoices({definition, actorSystem}) {
 /**
  * What an Action does, as the bar's tooltip says it: [label, text] lines, its choices at their first options. One that
  * can't be paid now (no slot left) is read as it is written, its slot's extra dice left out. `numbers` are its user's own
- * (actionNumbers), which a definition does not hold.
+ * (actionNumbers), which a definition does not hold, or a function giving them for the level its spell is cast at.
  */
 export function actionLines({definition, actorSystem, numbers={}}) {
   definition = {...definition, configuration: (definition?.configuration ?? []).filter(choice => !choice?.fromCast)};
-  return configurationLines({definition, actorSystem, choices: firstChoices({definition, actorSystem}), numbers})
-    ?? writtenLines({definition, actorSystem, numbers});
+  const numbersAt = level => ((typeof numbers === "function") ? numbers(level) : numbers);
+  const configured = configuredAction({definition, actorSystem, choices: firstChoices({definition, actorSystem})});
+  return configured ? previewLines({...configured, numbers: numbersAt(configured.castingLevel)})
+    : writtenLines({definition, actorSystem, numbers: numbersAt(null)});
 }
 
 const writtenLines = ({definition, ...rest}) => previewLines({definition, ...rest, preview: {...definition,
@@ -323,10 +325,14 @@ const writtenLines = ({definition, ...rest}) => previewLines({definition, ...res
   damageTypes: (definition.damage ?? []).map(({id, damageType}) => ({componentId: id, damageType})),
   healing: {components: definition.healing ?? []}, costs: null}});
 
-/** An Action's lines as `choices` configure it; null when they can't be used. */
-function configurationLines({definition, actorSystem, choices, numbers}) {
+/**
+ * An Action as `choices` configure it, for previewLines; null when they can't be used. Its definition is the configured one:
+ * a higher slot may change how long it lasts and end its Concentration (Bestow Curse at level 5).
+ */
+function configuredAction({definition, actorSystem, choices}) {
   const result = createResolvedActionPreview({definition, actorSystem, choices});
-  return result.ok ? previewLines({definition, actorSystem, numbers, preview: result.preview ?? {}}) : null;
+  return result.ok ? {definition: result.configuration?.effectiveDefinition ?? definition, actorSystem, preview: result.preview ?? {},
+    castingLevel: result.configuration?.castingLevel ?? null} : null;
 }
 
 /** "150/600 ft.", "Touch"; null for an Action on its user, or with a range its text gives. */
@@ -391,11 +397,15 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
     .map(entry => ((numbers.baseExpression && own.has(entry.componentId)) ? {...entry, expression: numbers.baseExpression} : entry))
     .filter(entry => shown(entry) != null)
     .map((entry, index) => `${plus(shown(entry), index ? 0 : numbers.damage)} ${typeLabel(typeOf.get(entry.componentId))}`.trim());
-  if ( damage.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Damage"), damage.join(" + ")]);
+  // What its user's rules add to every hit (Radiant Strikes) or take from it (Ray of Enfeeblement).
+  const extra = damage.length ? (numbers.extra ?? []).filter(entry => shown(entry) != null)
+    .map(entry => ` ${entry.less ? "−" : "+"} ${shown(entry)} ${entry.less ? "" : typeLabel(entry.damageType)}`.trimEnd()) : [];
+  if ( damage.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Damage"), damage.join(" + ") + extra.join("")]);
   const healing = (preview.healing?.components ?? []).map(entry => (entry.amount?.damage ? dealtShare(entry, typeLabel) : shown(entry)))
     .filter(Boolean);
   if ( healing.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Healing"), plus(healing.join(" + "), numbers.healing)]);
-  const dc = definition.save?.dc?.value ?? numbers.dc;
+  // Its user's bonus to its spells' DC counts on a written one too (a scroll's), as when it is used.
+  const dc = numbers.dc ?? definition.save?.dc?.value;
   if ( definition.save ) {
     const ability = localize(globalThis.CONFIG?.WILDPATH?.ABILITIES?.[definition.save.ability]?.label ?? definition.save.ability ?? "");
     lines.push([localize("WILDPATH.PROMPT.Configure.Save"), (dc != null) ? localize("WILDPATH.PROMPT.Configure.SaveDC", {ability, dc}) : ability]);

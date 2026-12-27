@@ -11,8 +11,8 @@ globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, u
 const {default: WildPathActor, invalidateRules} = await import("../module/documents/actor.mjs");
 const {collectRuleElementContributions} = await import("../module/helpers/rule-elements.mjs");
 const {revealedTo} = await import("../module/helpers/effect-sources.mjs");
-const {foundryKnownDefenses} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-const {knownDefensesLines} = await import("../module/helpers/action-bar-context.mjs");
+const {creatureDefenses, foundryKnownDefenses} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+const {defenseParts, knownDefensesLines} = await import("../module/helpers/action-bar-context.mjs");
 const {convertItem, knowsDefenses} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
 const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
 const {assertReads} = await import("./fixtures/converter-reads.mjs");
@@ -29,6 +29,14 @@ test("Reveal: damage and defenses details, toBearer giving what its bearer knows
   for ( const data of [{details: ["hit-points"]}, {details: []}, {details: ["damage"], toBearer: "yes"}] ) {
     assert.equal(contributions(data).ok, false, JSON.stringify(data));
   }
+});
+
+test("a defense against some sources only is told as that, not as all damage", () => {
+  const actor = {getDamageProfile: () => ({immunities: [{from: ["fall"]}], resistances: [{damageTypes: ["fire"]}, {notFrom: ["magical"], damageTypes: ["cold"]}]})};
+  const defenses = creatureDefenses(actor);
+  assert.deepEqual([defenses.immunities, defenses.resistances, defenses.some], [[], [["fire"]], {immunities: [[]], resistances: [["cold"]]}]);
+  const format = (key, data) => `${key.split(".").at(-1)}(${data.types ?? data.list ?? ""})`;
+  assert.deepEqual(defenseParts(defenses, {damage: type => type, condition: id => id, format}), ["Immune(Some(All()))", "Resistant(fire, Some(cold))"]);
 });
 
 /** A creature with `features` (rules on one active feature) and `effects`. */

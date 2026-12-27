@@ -7077,6 +7077,23 @@ test("Dispel Magic takes a creature or a lasting spell area within its range, ne
     {effectUuid: "Actor.a.Item.b.ActiveEffect.c"});
 });
 
+test("damage nobody deals (`sourceless`: a fall, the GM's own) skips what its creature's rules do to damage it deals", async t => {
+  const damage = async (metadata, asAuthority=true) => {
+    const definition = {schemaVersion: 1, id: "action:rock", label: "Rock", costs: {allOf: []}, metadata,
+      targeting: {type: "single", required: true, count: 1}, range: {type: "special"},
+      damage: [{id: "rock", expression: {type: "constant", value: 20}, damageType: "bludgeoning"}]};
+    const fixture = syntheticRuntimeFixture(t, definition);
+    fixture.sourceActor.getExtraDamage = () => [{id: "enervated", expression: {type: "dice", number: 1, faces: 8}, subtract: true}];
+    const built = await foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId: "player-a", game: fixture.game,
+      ...(asAuthority ? {action: actionItem(definition, fixture.sourceActor)} : {})});
+    assert.equal(built.ok, true, JSON.stringify(built.reason));
+    return built.options.damage?.extraComponents?.length ?? 0;
+  };
+  assert.equal(await damage({}), 1);
+  assert.equal(await damage({sourceless: true}), 0);
+  assert.equal(await damage({sourceless: true}, false), 1, "only an Action the authority runs");
+});
+
 test("a weapon attack adds the attacker's Might to the attack and its damage; a spell attack's damage adds nothing", async t => {
   const weapon = syntheticRuntimeFixture(t);
   weapon.sourceActor.system.abilities = {might: {value: 16}};

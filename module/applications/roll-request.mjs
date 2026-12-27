@@ -24,7 +24,7 @@ function testLabel(test) {
 export function outcomeOf(result, dc) {
     if (!result || (!result.succeeded && (result.total == null)))
         return null;
-    return Boolean(result.succeeded) || (Number(result.total) >= dc);
+    return Boolean(result.succeeded) || !result.failed && (Number(result.total) >= dc);
 }
 /** The entry and result a roll's card gives request `card`, or null: another test, a creature not asked, or rolled already. */
 export function resultFrom(message, card) {
@@ -36,9 +36,10 @@ export function resultFrom(message, card) {
     if (card.results?.[entry.id] && !rolled.rerolled)
         return null;
     const hidden = Boolean(message.blind || message.whisper?.length);
-    if (rolled.succeeded)
+    if (rolled.succeeded || (rolled.forced === "automatic-success"))
         return { id: entry.id, result: { succeeded: true, hidden } };
-    return Number.isFinite(rolled.total) ? { id: entry.id, result: { total: rolled.total, hidden } } : null;
+    return Number.isFinite(rolled.total) ? { id: entry.id, result: { total: rolled.total, hidden,
+            ...((rolled.forced === "automatic-failure") ? { failed: true } : {}) } } : null;
 }
 /** The active GM writes a requested roll's total on its request, and on the GMs' card with the DC. */
 export async function recordResult(message, game) {
@@ -48,7 +49,14 @@ export async function recordResult(message, game) {
     const request = game.messages?.get(String(requestId));
     const card = request?.flags?.wildpath?.rollRequest;
     const found = (card && request.author?.isGM) ? resultFrom(message, card) : null;
-    if (!found || !globals().fromUuidSync(message.flags.wildpath.rollTest.actorUuid)?.testUserPermission?.(message.author, "OWNER"))
+    const { actorUuid, rerolled } = message.flags.wildpath.rollTest;
+    // An ally's reroll (Bountiful Luck) is rolled by the ally, whom the GM let use it on the roll it changes (test-offer-card).
+    const allowed = () => globals().fromUuidSync(actorUuid)?.testUserPermission?.(message.author, "OWNER")
+        || (rerolled && (game.messages.contents ?? []).some((each) => {
+            const earlier = each.flags?.wildpath?.rollTest;
+            return (earlier?.request === requestId) && (earlier.actorUuid === actorUuid) && earlier.rerolledBy && (earlier.rerolledBy === message.author?.id);
+        }));
+    if (!found || !allowed())
         return false;
     const { id, result } = found;
     await request.update({ [`flags.wildpath.rollRequest.results.${id}`]: result.hidden ? { hidden: true } : result });

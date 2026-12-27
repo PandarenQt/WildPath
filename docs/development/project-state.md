@@ -188,7 +188,8 @@
 - Gap batch 19 (2026-12-27): the GM assigns a companion from the creature's sheet (`applications/companion-control.mts`).
 - Gap batch 20 (2026-12-27): an Action with no area ends or burns a lasting area by its damage type where its hit creature
   stands (`areas.reach`); a check reads the `checked` roll modes of whoever its user targets (Inscrutable). Batch 21 (2026-12-27, in parts): extra Reactions, a Hydra's for
-  its heads and a Marilith's on every turn (`GrantResource` `atTurnStart`, `atEveryTurn`). Next: Feather Fall for up to five, then Split.
+  its heads and a Marilith's on every turn (`GrantResource` `atTurnStart`, `atEveryTurn`). A review of batches 11 to 20 found 14 bugs,
+  all fixed with tests (`rollTest.forced`, `metadata.sourceless`, `areas.reach` after a reaction). Next: Feather Fall for up to five, then Split.
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.

@@ -54,6 +54,7 @@ test("each creature takes it once, as its own source, under an id never used bef
   assert.deepEqual(runs.map(run => run.intent.actorRef), ["Actor.a", "Actor.b", "Actor.b"]);
   assert.ok(runs.every(run => run.noCover && (run.intent.targetRefs[0].actorRef === run.intent.actorRef)));
   assert.equal(new Set(runs.map(run => run.resolutionId)).size, 3);
+  assert.equal(gmDamageDefinition(fire, "x").metadata.sourceless, true, "the creature's own rules on damage it deals do not count");
 });
 
 test("a player deals nothing, by the tool or by a query; nor does an unknown ability or no creature", async () => {

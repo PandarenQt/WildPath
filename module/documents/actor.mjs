@@ -1130,6 +1130,12 @@ export default class WildPathActor extends Actor {
   /*  Actions                                      */
   /* -------------------------------------------- */
 
+  /** @inheritDoc Every client hears this as world time or the combat moves on: an open sheet says how long is left. */
+  async onUpdateEffectDurations(effects, event, context) {
+    await super.onUpdateEffectDurations?.(effects, event, context);
+    this.render?.(false);
+  }
+
   /**
    * Can this Actor currently use the given Action item (sufficient resources available)?
    * @param {Item} action   An Item of type "action".
@@ -1329,6 +1335,10 @@ export default class WildPathActor extends Actor {
       ...studied.flatMap(uuid => fromUuidSync(uuid)?.getRollModes?.(domains.map(domain => domain.replace(/^check/, "checked")), {context: seen}) ?? []),
       ...(extraMode ? [extraMode] : [])];
     const rollMode = combineRollModes(modes);
+    // What its rules make of the test whatever it rolls (a Paralyzed creature's Agility save fails), for the request that
+    // judges it, as an Action's save does: a success wins.
+    const outcomes = asked ? this.getRollOutcomes(domains, {context: {...seen, situations: said}}).map(entry => entry.outcome) : [];
+    const forced = ["automatic-success", "automatic-failure"].find(outcome => outcomes.includes(outcome));
     const bonus = (statistic?.dice ?? []).filter(die => (Number(die?.number) > 0) && (Number(die?.faces) > 0));
     // The die of help this check uses up (Assist from Inspiring Help: `addDie` for "check", `endsWhen: "checks"`) goes on
     // it: a sheet roll has no DC to fail first, and the check ends that effect either way (endEffectsWhenChecked).
@@ -1367,7 +1377,7 @@ export default class WildPathActor extends Actor {
     const message = await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this, token: token ?? this.token ?? this.getActiveTokens?.()[0]?.document}),
       flavor: `${label} (${formula}${note})`,
       // Its floor (Indomitable Might), for a later Portent on this card.
-      flags: judged ? {} : {wildpath: {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(asked ? {request: asked, total} : {}), ...(folded.length ? {folded} : {}),
+      flags: judged ? {} : {wildpath: {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(asked ? {request: asked, total, ...(forced ? {forced} : {})} : {}), ...(folded.length ? {folded} : {}),
         ...(said.length ? {situations: said} : {}), ...(studied.length ? {about: studied} : {}),
         ...((Number(statistic?.totalMinimum) > 1) ? {totalMinimum: Number(statistic.totalMinimum)} : {}),
         ...(search ? {search: true, rollModes: modes.map(entry => entry?.mode ?? entry),

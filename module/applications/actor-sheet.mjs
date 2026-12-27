@@ -384,6 +384,9 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     if ( unattuned?.effects.length ) await created.updateEmbeddedDocuments("ActiveEffect", unattuned.effects);
     if ( created && !moved && LEVELLED.has(created.type) ) {
       await levelUp(this.actor, created, {level: created.type === "class" ? (Number(created.system.levels) || 1) : 0});
+    } else if ( created && !moved && (created.type === "feature") && created.system.advancement?.length ) {
+      // A feat's own choices (the ability it increases), as when a level gives it.
+      await levelUp(this.actor, created, {level: 0, confirm: false});
     }
     return created;
   }

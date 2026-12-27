@@ -65,6 +65,23 @@ test("the active GM records it on both cards, a private roll's total only on the
   assert.equal(await recordResult(rolled("Actor.ana", 14, {rerolled: true}), globalThis.game), false);
 });
 
+test("a test its rules decide is judged so, whatever it rolled; an ally's later success still wins", () => {
+  const judged = more => resultFrom(rolled("Actor.ana", 18, more), perception).result;
+  assert.equal(outcomeOf(judged({forced: "automatic-failure"}), 12), false, "a Paralyzed creature's 18");
+  assert.equal(outcomeOf(judged({forced: "automatic-success"}), 30), true);
+  assert.equal(outcomeOf(judged({forced: "automatic-failure", succeeded: true}), 12), true);
+});
+
+test("an ally's reroll is recorded when the GM let that ally use it on the roll, and no one else's", async () => {
+  const {messages, creatures} = table();
+  await requestRolls({test: {skill: "perception"}, dc: 10, creatures});
+  messages.push(rolled("Actor.ana", 1, {rerolled: true, rerolledBy: "bo"}));
+  const again = author => recordResult(rolled("Actor.ana", 15, {rerolled: true}, {author: {id: author}}), globalThis.game);
+  assert.equal(await again("eve"), false);
+  assert.equal(await again("bo"), true);
+  assert.equal(messages[0].flags.wildpath.rollRequest.results.r0.total, 15);
+});
+
 test("a player gets a button for its own creature and never sees one no player owns", async () => {
   const {messages, creatures, draw, rolls} = table({id: "ana", isGM: false});
   await requestRolls({test: {skill: "perception"}, dc: 10, creatures});

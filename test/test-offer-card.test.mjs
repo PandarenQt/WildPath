@@ -193,6 +193,14 @@ test("a sheet save's reroll (Indomitable): claimed, then the save rolled again w
   assert.equal(log.filter(entry => entry[0] === "spend").length, 1);
 });
 
+test("a reroll of a roll the GM asked for names on its card who rolls it again, so the request takes that roll", async () => {
+  const indomitable = offerItem("indomitable", "Indomitable", {tests: ["save"], reroll: true, pool: "bardic-inspiration", bonus: 9});
+  const {message, buttons} = table({items: [indomitable], answers: [true],
+    flags: {rollTest: {actorUuid: "Actor.ana", ability: null, skill: null, save: "wits", rerolled: false, request: "m0"}}});
+  await buttons()[0].listeners[0]();
+  assert.equal(message.flags.wildpath.rollTest.rerolledBy, globalThis.game.user.id);
+});
+
 test("not offered on a card: help the check already rolled in, a natural the d20 does not show", () => {
   const assist = {id: "assist", name: "Assist", flags: {wildpath: {conditionEffect: {conditionId: "custom:assist",
     metadata: {addDie: {tests: ["check"], faces: {type: "constant", value: 4}}}}}}};
