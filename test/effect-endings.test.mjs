@@ -480,6 +480,18 @@ test("moves with feet: summed over the turn, ended inside a long move, once; a n
   game.combat.turn = 1;
   assert.deepEqual(await move(1), [0, 0], "last turn's feet are gone");
   runner = make();
+  game.combat.turn = 2;
+  await move(1);
+  const mine = runner;
+  const own = {...game.combat, combatants: [{actor: mine}]};
+  runner = {...make(), uuid: "Actor.elsewhere"};
+  const other = {id: "d", started: true, round: 4, turn: 2, combatants: [{actor: runner}]};
+  Object.assign(game, {combat: other, combats: [own, other]});
+  await move(1);
+  runner = mine;
+  assert.deepEqual(await move(1), [1, 0], "a move in another fight, the one now shown, does not forget its feet");
+  Object.assign(game, {combat: own, combats: undefined});
+  runner = make();
   game.combat.started = false;
   await move(1);
   assert.deepEqual(await move(1), [0, 0], "outside combat each move is its own");

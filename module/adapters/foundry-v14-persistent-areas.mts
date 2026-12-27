@@ -2066,7 +2066,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( !token?.parent?.regions ) return [];
     const combat = combatant?.combat;
     const key = (combat && (context?.round != null)) ? turnKey({id: combat.id, round: context.round, turn: context.turn})
-      : turnKey(game.combat);
+      : turnKey(combat ?? game.combat);
     const applied = [];
     const closing: AreaRegion[] = [];
     for ( const {region, flag: read} of sceneAreas(token.parent) ) {

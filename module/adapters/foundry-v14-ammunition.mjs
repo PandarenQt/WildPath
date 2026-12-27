@@ -16,6 +16,7 @@
  *   the stack's next shot is the magic piece again rather than waiting for its recovery; upgrade when recovery can move
  *   pieces between stacks.
  */
+import {isCombatantOf, startedCombats} from "../helpers/combat.mjs";
 
 /** Its creature's gear of `kind` with some left, its equipped pieces first, else in its order. */
 export function ammunitionOf(actor, kind) {
@@ -44,7 +45,7 @@ export async function spendAmmunition({options, state}, {game}) {
     .filter(effect => effect.flags?.wildpath?.enchantment?.lostOnHit && !effect.disabled && !effect.isSuppressed).map(effect => effect.id) : [];
   if ( lost.length ) await item.deleteEmbeddedDocuments("ActiveEffect", lost);
   await item.update({"system.quantity": (Number(item.system.quantity) || 0) - 1});
-  if ( game?.combat?.started && [...(game.combat.combatants ?? [])].some(combatant => combatant.actor?.uuid === actor.uuid) ) {
+  if ( startedCombats(game).some(combat => [...(combat.combatants ?? [])].some(combatant => isCombatantOf(combatant, actor))) ) {
     const spent = actor.flags?.wildpath?.ammunitionSpent ?? {};
     await actor.setFlag("wildpath", "ammunitionSpent", {...spent, [item.id]: (Number(spent[item.id]) || 0) + 1});
   }

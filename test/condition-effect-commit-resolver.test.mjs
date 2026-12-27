@@ -498,11 +498,15 @@ test("a removal naming its instance (an Escape's hold) ends that one, and none o
 // Where V14 ends an effect: at its start Combatant's boundary, once `round - start.round` reaches its rounds
 // (ActiveEffect#_prepareCombatBasedDuration, #isExpiryEvent); any expiry it does not know never ends one. A custom effect's
 // plan has its duration only in its definition, as EffectResolver makes it. Three creatures, in turn order caster, foe, late.
-async function endsAt({expiry, by, on, round=2, turn, custom=true}) {
+async function endsAt({expiry, by, on, round=2, turn, custom=true, viewed="own"}) {
   const order = ["caster", "foe", "late"];
   const combatants = order.map((id, index) => ({id: `c-${id}`, tokenId: `t-${id}`, actorId: `a-${id}`, initiative: 20 - index}));
   const previous = globalThis.game;
-  globalThis.game = {time: {worldTime: 600}, combat: {id: "combat-1", started: true, round, turn, turns: combatants, combatants, combatant: combatants[turn]}};
+  const own = {id: "combat-1", started: true, round, turn, turns: combatants, combatants, combatant: combatants[turn]};
+  // Another fight, one of its Tokens an unlinked one of the same Actor.
+  const stray = {id: "c-stray", tokenId: "t-stray", actorId: "a-foe", token: {actorLink: false}, initiative: 9};
+  const other = {id: "combat-2", started: true, round: 8, turn: 0, turns: [stray], combatants: [stray], combatant: stray};
+  globalThis.game = {time: {worldTime: 600}, combat: {own, other, none: null}[viewed], combats: [other, own]};
   try {
     const actor = Object.assign(actorWithEffects(), {id: `a-${on}`});
     const created = [];
@@ -513,6 +517,7 @@ async function endsAt({expiry, by, on, round=2, turn, custom=true}) {
       action: "create", definition: {name: "Marked", ...(custom ? {custom: true, duration} : {})}, duration: custom ? null : duration, source: {actorId: `a-${by}`, tokenId: `t-${by}`},
       concentration: null, sourceRef: `token:${by}`, originRef: null, metadata: {}})).ok, true);
     const {start, duration: stored} = created[0];
+    assert.equal(start.combat, "combat-1", "its creatures' own fight");
     return [start.round + stored.value, start.combatant.slice(2), stored.expiry];
   } finally {
     globalThis.game = previous;
@@ -526,6 +531,12 @@ test("an effect until a creature's next turn ends on that creature's next turn, 
   assert.deepEqual(await endsAt({expiry: "targetTurnEnd", by: "caster", on: "late", turn: 0}), [2, "late", "turnEnd"], "the target's own, still to come");
   assert.deepEqual(await endsAt({expiry: "targetTurnEnd", by: "late", on: "caster", turn: 2}), [3, "caster", "turnEnd"], "the target's own, next round");
   assert.deepEqual(await endsAt({expiry: "targetTurnEnd", by: "caster", on: "late", turn: 0, custom: false}), [2, "late", "turnEnd"], "a condition too");
+  // The GM looks at another fight, or at none.
+  for ( const viewed of ["other", "none"] ) {
+    assert.deepEqual(await endsAt({expiry: "sourceTurnEnd", by: "late", on: "foe", turn: 0, viewed}), [2, "late", "turnEnd"], viewed);
+    assert.deepEqual(await endsAt({expiry: "targetTurnEnd", by: "caster", on: "late", turn: 0, custom: false, viewed}), [2, "late", "turnEnd"], viewed);
+    assert.deepEqual(await endsAt({expiry: "turnEnd", by: "caster", on: "late", turn: 1, custom: false, viewed}), [3, "foe", "turnEnd"], "the running turn's");
+  }
 });
 
 test("an effect for this turn, given by a reaction on another's turn, ends with that turn", async () => {

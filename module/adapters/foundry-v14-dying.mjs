@@ -343,7 +343,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (!types.length)
             return;
         const amount = facts.damage;
-        const turn = combatTurnKey(game);
+        const turn = combatTurnKey(actor, game);
         const recorded = turnDamage.get(actor.uuid);
         const before = (turn && (recorded?.turn === turn)) ? recorded.amount : 0;
         if (turn)

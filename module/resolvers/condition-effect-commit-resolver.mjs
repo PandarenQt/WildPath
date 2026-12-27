@@ -4,6 +4,7 @@ import {
 } from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {CONDITION_EFFECT_ACTIONS, conditionEffectSourceKey, conditionSourceKey} from "./effect-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
+import {startedCombats} from "../helpers/combat.mjs";
 import {effectGiverActor} from "../helpers/effect-sources.mjs";
 import {CUSTOM_EFFECT_CONTENT_KEYS} from "../helpers/action-definitions.mjs";
 
@@ -236,7 +237,7 @@ async function updateConditionEffect(effect, updates, persistence) {
   if ( !effect || !Object.keys(updates ?? {}).length ) return effect;
   // An effect given again lasts from now: V14 sets a start only as it creates one.
   const combat = globalThis.game?.combat;
-  if ( updates.duration && !updates.start ) updates = {...updates, start: startOn(combat?.started ? combat.combatant : null, combat?.started ? combat.round : null)};
+  if ( updates.duration && !updates.start ) updates = {...updates, start: combat?.started ? startOn({combat, combatant: combat.combatant}, combat.round) : startOn({}, null)};
   const updated = await persistence.updateDocument({
     document: effect,
     documentRef: effect.uuid ?? effect.id ?? null,
@@ -344,52 +345,53 @@ const durationOf = plan => plan.duration ?? (plan.definition?.custom ? plan.defi
 const NAMED_EXPIRY = /^(source|target)Turn(Start|End)$/;
 
 /**
- * The V14 effect start of a plan's effect on `actor`, or null for V14's own (the running turn's Combatant). It is on the
- * Combatant whose turn ends it: a named expiry's source or bearer; the running turn's own for "this turn" (0 turns: a
- * reaction's, on another's turn); else, for a custom effect, its source's.
+ * The V14 effect start of a plan's effect on `actor`, or null for V14's own (the running turn's Combatant in the combat
+ * this client looks at). It is on the Combatant whose turn ends it: a named expiry's source or bearer; the running turn's
+ * own for "this turn" (0 turns: a reaction's, on another's turn); else, for a custom effect, its source's; else the
+ * running turn's own in its bearer's fight.
  * V14 counts whole rounds from `start.round`, so a creature named while its turn is still to come this round starts the
  * round before: its next turn is this round's, not the next round's.
  */
 function effectStart(plan, actor) {
-  const combat = globalThis.game?.combat;
   const duration = durationOf(plan);
   const named = NAMED_EXPIRY.exec(String(duration?.expiry ?? ""));
-  if ( !named && !plan.definition?.custom ) return null;
   const thisTurn = !named && (duration?.units === "turns") && (Number(duration.value) === 0);
-  const combatant = (named?.[1] === "target")
-    ? combatantOf({tokenId: actor?.token?.id, actorId: actor?.token ? null : actor?.id, uuid: actor?.uuid})
-    : ((thisTurn && combat?.started) ? combat.combatant : null) ?? combatantOf(plan.source);
-  if ( !combatant ) return null;
+  const bearer = placeInFight({tokenId: actor?.token?.id, actorId: actor?.token ? null : actor?.id, uuid: actor?.uuid});
+  const source = (named || plan.definition?.custom) ? placeInFight(plan.source) : null;
+  const running = place => (place?.combat.combatant ? {combat: place.combat, combatant: place.combat.combatant} : null);
+  const place = ((named?.[1] === "target") ? bearer : ((thisTurn ? running(source) : null) ?? source)) ?? running(bearer);
+  if ( !place ) return null;
+  const {combat, combatant} = place;
   const pending = named && ((combat.turns ?? []).findIndex(entry => entry.id === combatant.id) > (combat.turn ?? 0));
-  return startOn(combatant, pending ? Math.max((combat.round ?? 0) - 1, 0) : (combat.round ?? null));
+  return startOn(place, pending ? Math.max((combat.round ?? 0) - 1, 0) : (combat.round ?? null));
 }
 
 /**
- * A V14 effect start on this Combatant: the whole record, as `ActiveEffect.getEffectStart` gives it. V14 validates
+ * A V14 effect start on a Combatant of a combat: the whole record, as `ActiveEffect.getEffectStart` gives it. V14 validates
  * `start.time` when the effect is built (before `_preCreate` fills it), and honours `start.combatant` only while
  * `start.combat` names the running combat (else it uses the bearer's).
  */
-function startOn(combatant, round) {
-  const combat = combatant ? globalThis.game?.combat : null;
+function startOn({combat=null, combatant=null}={}, round) {
   return {time: globalThis.game?.time?.worldTime ?? 0, combat: combat?.id ?? null, combatant: combatant?.id ?? null,
     initiative: combatant?.initiative ?? null, round: round ?? null, turn: combat?.turn ?? null};
 }
 
 /**
- * A creature's Combatant in the running combat, if any (by Token, then by Actor). A creature with none of its
- * own that a combatant controls (`companion.controllers`: an Arcane Eye, a spectral pack, Q32's scope) takes its turns
- * on its controller's (documents/combat.mjs gives its movement back then), so its controller's: what it gives itself
+ * A creature's Combatant and its started combat, whichever fight this client looks at (by Token, then by Actor). A
+ * creature with none of its own that a combatant controls (`companion.controllers`: an Arcane Eye, a spectral pack, Q32's
+ * scope) takes its turns on its controller's (documents/combat.mjs gives its movement back then), so its controller's: what it gives itself
  * "until the end of the turn" (an Arcane Eye's Move) ends as that turn does, not never.
  */
-function combatantOf(source) {
-  const combat = globalThis.game?.combat;
-  if ( !combat?.started || !source ) return null;
-  const combatants = collectionContents(combat.combatants);
-  const own = combatants.find(entry => source.tokenId && (entry.tokenId === source.tokenId))
-    ?? combatants.find(entry => source.actorId && (entry.actorId === source.actorId));
+function placeInFight(source) {
+  if ( !source ) return null;
+  const places = startedCombats().flatMap(combat => collectionContents(combat.combatants).map(combatant => ({combat, combatant})));
+  const own = places.find(({combatant}) => source.tokenId && (combatant.tokenId === source.tokenId))
+    // Another unlinked Token of the same Actor is another creature.
+    ?? places.find(({combatant}) => source.actorId && (combatant.actorId === source.actorId)
+      && !(source.tokenId && (combatant.token?.actorLink === false)));
   if ( own ) return own;
   const controllers = ((typeof source.uuid === "string") ? globalThis.fromUuidSync?.(source.uuid) : null)?.system?.companion?.controllers ?? [];
-  return controllers.length ? (combatants.find(entry => controllers.includes(entry.actor?.uuid)) ?? null) : null;
+  return controllers.length ? (places.find(({combatant}) => controllers.includes(combatant.actor?.uuid)) ?? null) : null;
 }
 
 function conditionEffectUpdates(plan, level, actor) {

@@ -508,6 +508,7 @@ companions.md "A stat block's kind").
 
 It also sees `ownTurn` (2026-11-23, wave E E4; `requiresContext`): true while a started combat's running combatant is
 its creature (by Actor uuid, so an unlinked Token's synthetic Actor on its own Token's turn), false on another's turn;
+the combat is the creature's own (`fightOf`, combat-timeline.md), whichever one is viewed;
 with the combat not started, or outside combat, it is true, any time being its turn (as for a Trigger's `ownTurn`, and as
 `startedThisTurn` and movement leave outside combat unrestricted). It is worked out where `requires` is read, on the authority and the
 action bar (redrawn as the turn moves on, the combat starts or ends: `updateCombat`, `deleteCombat`), never taken from

@@ -220,7 +220,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     return choices.some(choice => ((choice?.options ?? []) as Data[]).some(option => ((option?.effects ?? []) as Data[]).some(lifts))) ? null : forbid;
   };
   const requiresMet = (action: ActionView) => {
-    if ( forbidden(action) || tooLongForCombat(rawDefinition(action)) ) return false;
+    if ( forbidden(action) || tooLongForCombat(rawDefinition(action), actor) ) return false;
     const requires = rawDefinition(action)?.requires;
     return !requires || (evaluatePredicate as (predicate: unknown, context: Data) => {ok: boolean})(requires,
       {...required, tags: rawDefinition(action)?.tags ?? [], get eligibleTargetInRange() { return targetInRange(rawDefinition(action) ?? {}); }}).ok;
@@ -248,7 +248,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     if ( !itemReady(action) ) return {key: "WILDPATH.ACTIONBAR.Reason.ItemNotReady", name: sourceItem(action)?.name ?? ""};
     const forbid = forbidden(action);
     if ( forbid ) return {key: forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", name: actor.name ?? "", by: forbid.name ?? ""};
-    if ( tooLongForCombat(rawDefinition(action)) ) return {key: "WILDPATH.REFUSAL.LongUse", name: action.label};
+    if ( tooLongForCombat(rawDefinition(action), actor) ) return {key: "WILDPATH.REFUSAL.LongUse", name: action.label};
     if ( !requiresMet(action) ) return {key: "WILDPATH.ACTIONBAR.Reason.Requires", name: ""};
     const failures: Data[] = [...(action.payment?.failures ?? []), ...controllerShort(action)];
     const spent = [...new Set(failures.filter(failure => failure.code === "INSUFFICIENT_RESOURCE")

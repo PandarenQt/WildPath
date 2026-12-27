@@ -170,7 +170,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         return choices.some(choice => (choice?.options ?? []).some(option => (option?.effects ?? []).some(lifts))) ? null : forbid;
     };
     const requiresMet = (action) => {
-        if (forbidden(action) || tooLongForCombat(rawDefinition(action)))
+        if (forbidden(action) || tooLongForCombat(rawDefinition(action), actor))
             return false;
         const requires = rawDefinition(action)?.requires;
         return !requires || evaluatePredicate(requires, { ...required, tags: rawDefinition(action)?.tags ?? [], get eligibleTargetInRange() { return targetInRange(rawDefinition(action) ?? {}); } }).ok;
@@ -201,7 +201,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         const forbid = forbidden(action);
         if (forbid)
             return { key: forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", name: actor.name ?? "", by: forbid.name ?? "" };
-        if (tooLongForCombat(rawDefinition(action)))
+        if (tooLongForCombat(rawDefinition(action), actor))
             return { key: "WILDPATH.REFUSAL.LongUse", name: action.label };
         if (!requiresMet(action))
             return { key: "WILDPATH.ACTIONBAR.Reason.Requires", name: "" };

@@ -1,8 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {drawnThisTurn, recordDrawnTurn, recordMagicTurn} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
-import {requiresContext} from "../module/helpers/combat.mjs";
+import {drawnThisTurn, recordAttackTurn, recordDrawnTurn, recordMagicTurn} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {combatTurnKey, requiresContext, tooLongForCombat} from "../module/helpers/combat.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 
 const game = {combat: {id: "combat-1", started: true, round: 2, turn: 0}};
@@ -71,6 +71,39 @@ test("ownTurn: an Action requiring its creature's own turn is usable only on it 
   assert.equal(met(caster, turnOf(goblin.uuid)) || met({flags: {}, system: {}}, turnOf(undefined)), false,
     "in a started combat another's turn, or a creature without a uuid, is not its own");
   assert.equal(evaluatePredicate({not: requires}, requiresContext(caster, {game: {}})).ok, false, "{not: ownTurn} waits for a combat");
+});
+
+test("two fights at once: a creature's turn is its own fight's, whichever one the tracker shows", async () => {
+  const [rogue, goblin, owl, bystander] = ["rogue", "goblin", "owl", "bystander"].map(id => Object.assign(creature(), {uuid: `Actor.${id}`}));
+  owl.system = {companion: {controllers: ["Actor.rogue"]}};
+  const entry = actor => ({actor, tokenId: actor.uuid});
+  const own = {id: "own", started: true, round: 1, turn: 0, combatant: entry(rogue), combatants: [entry(rogue)]};
+  const other = {id: "other", started: true, round: 3, turn: 1, combatant: entry(goblin), combatants: [entry(goblin)]};
+  const combats = [other, own];
+  const attack = {options: {actor: rogue}, state: {results: {attackResolution: {ok: true}}}};
+  for ( const combat of [own, other, null] ) {
+    const world = {combat, combats};
+    own.turn = 0;
+    rogue.flags.wildpath = {};
+    const {ownTurn, firstTurn} = requiresContext(rogue, {game: world});
+    assert.deepEqual([ownTurn, firstTurn, combatTurnKey(rogue, world), combatTurnKey(owl, world), combatTurnKey(goblin, world)],
+      [true, true, "own:1:0", "own:1:0", "other:3:1"], `the tracker shows ${combat?.id ?? "none"}`);
+    assert.equal(requiresContext(goblin, {game: world}).firstTurn, false, "round 3 of its own");
+    assert.equal(tooLongForCombat({longUse: true}, rogue, world), true);
+    await recordAttackTurn(attack, {game: world});
+    // Whoever reads the record looks at another fight, or at none.
+    for ( const viewed of [own, other, null] ) assert.equal(requiresContext(rogue, {game: {combat: viewed, combats}}).attackedThisTurn, true);
+    own.turn = 1;
+    assert.equal(requiresContext(rogue, {game: world}).attackedThisTurn, false, "its own fight's next turn");
+  }
+  own.combatant = entry(goblin);
+  assert.equal(requiresContext(rogue, {game: {combat: null, combats}}).ownTurn, false, "another's turn in its own fight");
+  // In no fight: the one the tracker shows, as before.
+  assert.deepEqual([other, null].map(combat => [combatTurnKey(bystander, {combat, combats}), requiresContext(bystander, {game: {combat, combats}}).ownTurn,
+    tooLongForCombat({longUse: true}, bystander, {combat, combats})]), [["other:3:1", false, true], [null, true, false]]);
+  // Left started on an old Scene, it does not hide the fight the table plays.
+  own.combatants.push(entry(goblin));
+  assert.equal(combatTurnKey(goblin, {combat: own, combats}), "own:1:1");
 });
 
 test("a spell's marker begun this combat turn (startedThisTurn): Telekinesis (Again) only on later turns (Q38)", () => {

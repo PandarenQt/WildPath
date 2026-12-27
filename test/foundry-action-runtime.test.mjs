@@ -2607,6 +2607,16 @@ test("an automatic once-a-turn Trigger on its own hit with a damage-type choice 
   globalThis.game.combat.round = 2;
   await attack();
   assert.equal(asked.length, 2, "its next turn's first hit uses it again");
+  // The GM looks at another fight: its own one's turn still counts.
+  const own = Object.assign(globalThis.game.combat, {turn: 2, combatants: [{actor: sourceActor, tokenId: sourceActor.token.id}]});
+  const other = {id: "d", round: 1, turn: 0, started: true, combatant: {tokenId: "other"}, combatants: []};
+  Object.assign(globalThis.game, {combat: other, combats: [other, own]});
+  await attack();
+  assert.equal(asked.length, 3, "offered on its own turn");
+  assert.deepEqual(sourceActor.flags?.wildpath?.onceUsed, {"divine-fury": "c:2:2"});
+  other.turn = 1;
+  await attack();
+  assert.equal(asked.length, 3, "the other fight's next turn gives nothing back");
 });
 
 // Q116 (a)'s default: only the rider's own commit spends the turn's use.

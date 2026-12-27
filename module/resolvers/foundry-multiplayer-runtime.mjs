@@ -24,7 +24,7 @@ import {createFoundryReactionProvider, redirectTokens, relationsToSource} from "
 import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-services.mjs";
 import {areaPlacementCount, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
-import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, tooLongForCombat} from "../helpers/combat.mjs";
 import {NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
 import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
@@ -1096,7 +1096,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // healing it gives does not count.
   const sourceless = Boolean(authorityAction) && (definition?.metadata?.sourceless === true);
   const combatStatistics = sourceless ? {} : actionCombatStatistics(actor, statisticsDefinition, {item: action,
-    turn: game.combat?.started ? turnKey(game.combat) : null});
+    turn: combatTurnKey(actor, game)});
   // An Action the authority runs (a lasting area it already cast, a Trigger) skips its user's checks; one its creature uses
   // itself through it (`ownUse`: a drawn ray) is checked for Forbid, its gear, ammunition and Charmed as for a click.
   const unchecked = Boolean(authorityAction) && !ownUse;
@@ -1108,7 +1108,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   if ( forbid ) return refused(forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", {name: actor.name ?? "", by: forbid.name ?? ""});
   // 2024: a spell of 1st level or higher is cast only while prepared.
   if ( !authorityAction && isUnprepared(action) ) return refused("WILDPATH.ITEM.NotPrepared", {name: action.name ?? ""});
-  if ( !authorityAction && tooLongForCombat(definition, game) ) return refused("WILDPATH.REFUSAL.LongUse", {name: action.name ?? ""});
+  if ( !authorityAction && tooLongForCombat(definition, actor, game) ) return refused("WILDPATH.REFUSAL.LongUse", {name: action.name ?? ""});
   // What the Action requires of its creature (`requires`: Steady Aim, not moved this turn), and of where its Token stands
   // (placeContext: Shadow Stealth, not in Bright Light; Hide, obscured or in cover), with none when it has no Token; a vehicle's, of the creature
   // aboard using it (`aboard.crew`), so the controller is found first: one the sender owns that meets it, if any does.
@@ -1519,7 +1519,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     damageMultiplier(actor, statisticsDefinition, {item: action,
       contextOf: () => attackContext(definition.attack?.type ?? null, spatial, entry, game, sourceToken, actor)})]).filter(([, times]) => times > 1) : [];
   const statistics = definition?.attack ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
-    turn: game.combat?.started ? turnKey(game.combat) : null, context: ownAttackContext,
+    turn: combatTurnKey(actor, game), context: ownAttackContext,
     target: targetEntries.length === 1 ? targetEntries[0].actor : null,
     targets: targetEntries.length > 1 ? targetEntries.map((entry, index) => ({actor: entry.actor, refs: targetLookupRefs(targets[index])})) : null})
     : combatStatistics;
@@ -2199,7 +2199,7 @@ export async function markCasterConcentration({options, state}={}, {game=globalT
 export async function recordSlotSpell({options, state}={}, {game=globalThis.game}={}) {
   const tags = state?.actionDefinition?.tags ?? [];
   const actor = options?.actor ?? null;
-  const turn = game?.combat?.started ? turnKey(game.combat) : null;
+  const turn = combatTurnKey(actor, game);
   if ( !turn || (typeof actor?.setFlag !== "function") || !tags.includes("spell") || tags.includes("smite") ) return;
   if ( !paidSpellSlot(state) ) return;
   if ( actor.flags?.wildpath?.slotSpellTurn !== turn ) await actor.setFlag("wildpath", "slotSpellTurn", turn);
@@ -2559,7 +2559,7 @@ export function castLevelChoices(definition, action, actor, item=null) {
  */
 export async function recordDrawnTurn({options, state}={}, {game=globalThis.game}={}) {
   const actor = options?.actor ?? null;
-  const turn = combatTurnKey(game);
+  const turn = combatTurnKey(actor, game);
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   const byTarget = state?.results?.drawResolution?.byTarget;
   if ( !turn || !definition?.draw?.noRepeat || !byTarget || (typeof actor?.setFlag !== "function") ) return;
@@ -2573,7 +2573,7 @@ export async function recordDrawnTurn({options, state}={}, {game=globalThis.game
 /** The option ids `actor` drew this combat turn with the Action `definitionId` (recordDrawnTurn). */
 export function drawnThisTurn(actor, definitionId, game=globalThis.game) {
   const record = actor?.flags?.wildpath?.drawnTurn;
-  const turn = combatTurnKey(game);
+  const turn = combatTurnKey(actor, game);
   return (turn && (record?.turn === turn)) ? normalizeArray(record.drawn)
     .filter(([id]) => id === definitionId).map(([, option]) => option) : [];
 }
@@ -2584,7 +2584,7 @@ export function drawnThisTurn(actor, definitionId, game=globalThis.game) {
  */
 export async function recordQuickened({options, state}={}, {game=globalThis.game}={}) {
   const actor = options?.actor ?? null;
-  const turn = combatTurnKey(game);
+  const turn = combatTurnKey(actor, game);
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   if ( !turn || !definition?.tags?.includes(NO_LEVELED_SPELL_AFTER) || (typeof actor?.setFlag !== "function") ) return;
   if ( actor.flags?.wildpath?.quickenedTurn !== turn ) await actor.setFlag("wildpath", "quickenedTurn", turn);
@@ -2597,7 +2597,7 @@ export async function recordQuickened({options, state}={}, {game=globalThis.game
  */
 export async function recordMagicTurn({options, state}={}, {game=globalThis.game}={}) {
   const actor = options?.actor ?? null;
-  const turn = combatTurnKey(game);
+  const turn = combatTurnKey(actor, game);
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   if ( !turn || (typeof actor?.setFlag !== "function") || !definition?.tags?.includes("spell")
     || !(definition.costs?.allOf ?? []).some(cost => cost?.capability === "action") ) return;
@@ -2610,7 +2610,7 @@ export async function recordMagicTurn({options, state}={}, {game=globalThis.game
  */
 export async function recordAttackTurn({options, state}={}, {game=globalThis.game}={}) {
   const actor = options?.actor ?? null;
-  const turn = combatTurnKey(game);
+  const turn = combatTurnKey(actor, game);
   if ( !turn || (typeof actor?.setFlag !== "function") || !state?.results?.attackResolution?.ok ) return;
   if ( actor.flags?.wildpath?.attackTurn !== turn ) await actor.setFlag("wildpath", "attackTurn", turn);
 }
@@ -3824,7 +3824,7 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
   const entries = targetTokens.filter(token => token?.actor && seenBy(user, token) && (user?.isGM || playersSeeOdds || revealedTo(token.actor, actor, "defenses", game)))
     .map(token => ({token, actor: token.actor, hint: {tokenId: token.id, sceneId: token.parent?.id ?? null}}));
   if ( definition.attack ) {
-    const turn = game?.combat?.started ? turnKey(game.combat) : null;
+    const turn = combatTurnKey(actor, game);
     const defenseKey = actionCombatStatistics(actor, definition, {item: action, turn}).defenseKey ?? definition.attack.defenseKey ?? "ac";
     const spatial = buildFoundryActionSpatialContext({sourceToken, targetEntries: entries, game, defenseKey});
     return entries.flatMap(entry => {
@@ -4246,9 +4246,11 @@ export async function endEffectsWhenMoved(event, {game=globalThis.game}={}) {
     const step = fieldDistance(data.from.anchor, data.to.anchor, data.from.footprint?.topology) * (Number(scene.grid?.distance) || 5);
     const walked = walkedSince.get(data.movementId) ?? new Map();
     walkedSince.set(data.movementId, walked);
-    const turn = combatTurnKey(game);
+    const turn = combatTurnKey(actor, game);
     const during = turn ?? data.movementId;
-    for ( const [key, total] of walkedDuring ) if ( total.turn && (total.turn !== turn) ) walkedDuring.delete(key);
+    // Another fight's turns say nothing of this one's.
+    const past = total => turn && total.turn && (total.turn !== turn) && (total.turn.split(":")[0] === turn.split(":")[0]);
+    for ( const [key, total] of walkedDuring ) if ( past(total) ) walkedDuring.delete(key);
     const reached = [];
     for ( const effect of moving ) {
       walked.set(effect.id, (walked.get(effect.id) ?? 0) + step);

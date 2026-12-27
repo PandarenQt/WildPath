@@ -87,7 +87,7 @@ export function castOptionOf(item: Data | null | undefined, actor?: Data | null)
  * withCastOptions adds its creature (`actor`).
  */
 export function castFacts(raw: Data, actor: Data | null | undefined, item?: Data | null): Data {
-  const turn = combatTurnKey();
+  const turn = combatTurnKey(actor);
   const lasting = [...(raw.effects ?? []).map((effect: Data) => effect?.duration), raw.concentration?.duration].map(durationSeconds);
   return {...(actionFacts as (definition: Data) => Data)(raw),
     lastsSeconds: Math.max(0, ...lasting), inCombat: turn !== null, slotSpellThisTurn: (turn !== null) && (actor?.flags?.wildpath?.slotSpellTurn === turn),

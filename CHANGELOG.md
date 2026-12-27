@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Two encounters at once: a creature's turn is read from its own fight, whichever one the GM is looking at. Sneak Attack and other once-a-turn features, Actions and reactions "on your turn", long casts, spent arrows and effects that last until a turn all follow the creature's own fight.
 - Effects from the SRD compendiums no longer show a broken picture in a world without the dnd5e system: Armor of Resistance, Guidance, Hex, Enhance Ability and about 45 more. Use Refresh items on characters that have them.
 - An Ice Devil's Ice Spear takes the Bonus Action and Reaction of the creature it hits until the end of its next turn, when that creature can move or take one action, not both. Import the Ice Devil again, or use Refresh items.
 - A spell cast from a magic item with its own save DC, such as a Wand of Fireballs (DC 15), keeps that DC: a Robe of the Archmagi or Innate Sorcery no longer raises it. Items that use your spell save DC, such as a Staff of Fire, still get the bonus. Use Refresh items on characters that have these items.
