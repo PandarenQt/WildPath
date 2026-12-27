@@ -58,9 +58,12 @@ It is:
 
 How many D&D and homebrew features can be expressed without adding new engine code?
 
-2. Current Development Phase - Gameplay Authority Proof
+2. Current Development Phase
 
-The foundational automation kernel is now established and should be treated as stable unless a
+WildPath is released with the full SRD 5.2 content, and Actions, areas, reactions, progression and the
+Homebrew Builder run live in Foundry. `project-state.md` says what is done and what comes next.
+
+The foundational automation kernel is established and should be treated as stable unless a
 concrete defect or integration requirement proves otherwise. Established primitives include:
 
 Predicate
@@ -104,22 +107,6 @@ change now requires evidence of at least one of:
 4. an unavoidable domain-boundary violation,
 5. a serialization, authority, or multiplayer-safety problem,
 6. substantial duplication that cannot be resolved through an existing public contract.
-
-Current development priorities are:
-
-1. Normal player-facing Foundry Action runtime live verification: persisted Item Actions, targeting,
-   digital roll routing, attack/save resolution, damage/healing/effect mutation, authoritative
-   commit, and structured results.
-2. Close remaining production request/roll integration gaps exposed by ordinary Action live QA,
-   preserving physical/manual and digital RollProvider convergence.
-3. Persistent spatial mechanics: observer-relative predicates, leave/enter relationships,
-   opportunity reactions, and persistent Areas, hazards, auras, and emanations.
-4. Representative content as architecture proof.
-5. Progression and character systems.
-6. Homebrew Builder and finished product surfaces.
-
-Do not prioritize large spell, monster, class, or item catalogs before the existing foundations
-have been proven through real Foundry integration.
 
 Abstraction budget:
 
@@ -1173,87 +1160,7 @@ Prefer simple, explicit boundaries over ceremony.
 
 27. Development Strategy
 
-WildPath is now in an integration-proof phase. Use the following sequence unless a task-specific
-instruction supersedes it.
-
-Stage A — Generic Prompt / Choice Adapter
-
-Reuse the canonical pending-request envelope already owned by ResolutionState. Route existing
-ActionChoiceRequest, roll/manual-input, target selection/refinement, and generic choice requests
-through application-level presentation ports. Do not create parallel request hierarchies.
-
-Stage B — Foundry V14 Tactical Adapter
-
-Connect pure GridField, GridVertex, TokenGridFootprint, GridFootprint, range, reach, and tactical
-area contracts to real Foundry V14 Scenes/Tokens. Hex remains first-class. Foundry is infrastructure;
-WildPath grid topology remains the gridded mechanical authority.
-
-Stage C — Mutation / Persistence Ports
-
-Move remaining raw Foundry Actor/Item/ActiveEffect mutations behind explicit infrastructure ports
-while preserving transaction and rollback behavior.
-
-Stage D — Real End-to-End Foundry Vertical Slice
-
-Prove persisted ActionDefinition -> configuration -> preview -> real target/area -> RollProvider ->
-staged resolution -> mutation plans -> transaction commit -> structured result/chat presentation.
-Use a small representative mechanic set rather than content volume.
-
-Status: Node integration proves the production `WildPathItem#use()` entry through active-GM staged
-resolution for representative mechanics. A dedicated real Foundry vertical-slice gate still needs
-to cover ordinary targeting, digital roll routing, melee/ranged attack outcomes, saves,
-damage/healing/effects, authoritative commit, and structured results.
-
-Stage E — Extract Legacy Resolution Incrementally
-
-Replace `action.legacy-resolution` one responsibility at a time with dedicated stages that call
-existing domain resolvers. Preserve parity tests. Do not rewrite the working resolver wholesale.
-
-Stage F — Multiplayer Authority / Sockets
-
-Status: implemented as the first gameplay-focused authority proof. The active GM owns
-authoritative ResolutionState by default, player-owned requests route through PromptPort and
-RollProvider on the expected chooser client, stale/duplicate responses are rejected, and the
-Foundry socket adapter listens on `system.wildpath`. See
-`docs/architecture/multiplayer-authority.md`.
-
-Stage G — Reactions / Interruptible Resolution
-
-Status: generic foundation implemented. ReactionResolver now discovers eligible triggered Actions,
-opens `reaction-choice` requests, creates child ResolutionState provenance, pauses/resumes the
-parent, supports generic reevaluation/cancel directives, and reuses multiplayer request routing.
-The generic MovementEvent -> Trigger/Predicate -> ReactionResolver -> ordinary nested Action path is
-live-verified in Foundry V14.367, including Decline, resource/effect commit, resume, and
-`cancel-parent` termination. Remaining work is limited to additional semantic timings required by
-real mechanics, opportunity reactions, simultaneous/multiple-reaction ordering, and representative
-production reaction content.
-
-Stage H — Movement
-
-Status: topology-aware Token movement, active-GM authority, completed-prefix accounting, semantic
-movement events, and real pause/resume/stop are implemented and live-verified. The Foundry V14.367
-movement/reaction proof covered a Large hex footprint, synthetic Token Actor isolation, real prompt
-response and mutation commit, and terminal interruption. Observer-relative predicates,
-opportunity-reaction semantics, terrain/cost policies, Region/Area movement hooks, and movement
-undo/refund remain future work.
-
-Stage I — Opportunity Attacks / Persistent Areas / Auras / Emanations
-
-Compose Spatial + Movement + Event + Reaction systems. Avoid separate geometry or reaction engines.
-
-Stage J — Representative Content and Character Systems
-
-Exercise the kernel through difficult representative mechanics, then implement spellcasting
-progression, classes, multi-subclasses, transformations, companions, grants, and related systems
-primarily through existing primitives.
-
-Stage K — Homebrew Builder, Character Sheet, and Gameplay HUD
-
-Build presentation over the same domain schemas and application contracts used by first-party
-content. The Character Sheet answers what is true about the character; the HUD answers what can be
-done now and how the current action is configured/resolved.
-
-At every stage, apply the missing-primitive test:
+Before new engine code, apply the missing-primitive test:
 
 Can this requirement be composed from existing ActionDefinition, RuleElements, Predicate,
 ValueExpression, Configuration, Targeting, RollProvider, Spatial, ResolutionState, and Transaction

@@ -7,12 +7,7 @@ backed commit planning, RollProvider abstraction, topology-aware tactical geomet
 refinement, Action Economy, topology-aware MovementPath evaluation, Effects, InventorySpace
 foundations, and WeaponSizePolicy.
 
-The primary remaining risk is no longer whether these concepts can be modeled. It is proving that
-they integrate cleanly with live Foundry VTT V14 Scenes, Tokens, Documents, Applications, and
-complex player workflows without compromising the domain boundaries.
-
-This document records the current automation foundation and near-term integration direction. The
-finished game system name is **WildPath**.
+This document records the current automation foundation. The finished game system name is **WildPath**.
 
 ## Current Baseline
 
@@ -235,9 +230,8 @@ The first resolver implementations live under `module/resolvers/`:
   opt-in action-declared and after-attack-outcome windows. The multiplayer coordinator now advances
   active child ResolutionStates through the default staged runner, routes child pending requests by
   child `resolutionId`, and treats replayed child completions/responses idempotently. The generic
-  movement-event composition is live-verified in Foundry V14.367; broader semantic timings,
-  simultaneous/multiple-reaction ordering, opportunity reactions, and representative production
-  reaction content remain outstanding.
+  movement-event composition is live-verified in Foundry V14.367. Full ordering of simultaneous reactions is not built
+  (`docs/architecture/reactions.md`).
 - `AreaResolver`: handles instantaneous and persistent areas plus movement/turn triggers.
 - `ResolutionTransaction`: orders mutation operations and delegates document writes to
   `DocumentPersistencePort`.
@@ -250,8 +244,6 @@ attack/defense statistics, real TacticalGrid adapter footprints, hit/miss outcom
 damage, and resource payment. Live Foundry QA covers the representative set: one GM client through
 the `wildpath.representative-actions` Quench batch, and two-browser routing cases through the
 real `Item.use()`.
-
-See `module/resolvers/README.md` for the concrete file-path map.
 
 ## Tactical Grid And Areas
 
@@ -267,11 +259,8 @@ Live-proven Foundry integration currently includes:
 - active-GM MovementPath approval with completed-prefix budget accounting; and
 - synchronized movement/reaction pause, resume, stop, and terminal interruption.
 
-Representative live proof is still required for radial areas, lines, cones, walls,
-source-border AoE placement, and player-facing Action area execution (single-target melee is
-live-accepted). Opportunity
-reactions, observer-relative predicates, auras, emanations, persistent hazards, terrain cost, and
-movement undo/refund remain later slices. See `docs/architecture/tactical-grid.md`,
+Area Actions, lasting areas, auras, Opportunity Attacks, terrain cost and the undo of a move are built too.
+What was checked live, and what comes next, is in `project-state.md`. See `docs/architecture/tactical-grid.md`,
 `docs/architecture/areas.md`, and `docs/architecture/foundry-tactical-grid-adapter.md`.
 
 ## Targeting And Inventory
@@ -331,18 +320,5 @@ physical semantics, and ResolutionState integration. See
 `docs/architecture/multiplayer-authority.md` for active-GM ownership, socket envelopes, request
 routing, duplicate/stale rejection, and the current Foundry socket adapter. See
 `docs/architecture/typescript-migration.md` for the staged TypeScript adoption plan.
-
-## Near-Term Order
-
-1. ~~Live-verify the normal player-facing Foundry Action runtime with representative persisted Item
-   Actions, targeting, digital roll routing, attack/save resolution, damage/healing/effect mutation,
-   authoritative commit, and structured results.~~ Done 2026-10-13 (Stage D closed). Area Actions move to step 3.
-2. Close production request/roll integration gaps exposed by that gate while preserving convergence
-   between physical/manual and digital RollProviders.
-3. Build the remaining persistent spatial mechanics: observer-relative predicates, leave/enter
-   relationships, opportunity reactions, and persistent Areas, hazards, auras, and emanations.
-4. Add representative content as architecture proof.
-5. Expand progression and character systems.
-6. Build the Homebrew Builder and finished product surfaces over the proven runtime.
 
 Keep every slice small, testable, and compatible with synthetic Token Actors.

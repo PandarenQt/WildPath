@@ -134,7 +134,7 @@ for the Proxy's deletion path. Neither test proves Scene movement, canvas render
 browser behavior. The nine other tests in that file run without an installation.
 
 Audit result: with the V14.367 application path above, all **11 tests passed, 0 failed, 0 skipped**, including
-both optional checks. The portable full-suite baseline is recorded in [project-state.md](project-state.md).
+both optional checks.
 
 The GM/Player Decline, Accept, and Terminate runs passed after both clients refreshed onto the repair commit.
 

@@ -581,8 +581,7 @@ reload or genuinely stalled Foundry document operation can interrupt teardown; w
 operations before removing a specifically identified abandoned run. Level-3 evidence for all six
 cases is accepted on the maintainer's reported 6/6 after `e30d752`. Rerun the batch after any change
 to the movement host, the staged-movement adapters, reaction orchestration, or the tactical-grid
-adapter. Whether the movement milestone is marked closed is a Level-5 decision recorded in
-[project-state.md](project-state.md).
+adapter.
 
 ## Fixture cleanliness (all Quench batches)
 
@@ -634,8 +633,7 @@ cases and eight orchestration cases), retaining the previous 811 tests. The posi
 repair (`e30d752`) adds four deterministic cases to `test/staged-movement.test.mjs` — floating-point-
 equivalent acceptance including the authorized in-flight destination, material-difference rejection
 with restoration, the comparison boundary itself, and canonicalized restoration — for
-**825 tests, 823 passed, 0 failed, 2 skipped**. The prior baseline and
-historical live evidence are recorded in [project-state.md](project-state.md).
+**825 tests, 823 passed, 0 failed, 2 skipped**.
 
 - Q3: the synthetic-Actor/Combat portion is live-confirmed as `wildpath.combat`;
   real digital attack rolls are live-confirmed inside `wildpath.staged-movement` (miss/hit/stop children).
