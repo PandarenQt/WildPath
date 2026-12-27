@@ -46,7 +46,8 @@ export async function announceRest(kind, actors) {
 /** Ask the GM which rest, then take it, and say so in the chat. */
 async function askAndRest() {
   const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
-  const kind = await DialogV2?.wait?.({window: {title: localize("WILDPATH.REST.Party")}, content: `<p>${localize("WILDPATH.REST.PartyHint")}</p>`,
+  const kind = await DialogV2?.wait?.({classes: ["wildpath", "themed", "theme-light"], position: {width: 400},
+    window: {title: localize("WILDPATH.REST.Party")}, content: `<p>${localize("WILDPATH.REST.PartyHint")}</p>`,
     buttons: [{action: "shortRest", label: localize("WILDPATH.REST.Short")}, {action: "longRest", label: localize("WILDPATH.REST.Long")},
       {action: "cancel", label: localize("Cancel")}]});
   if ( !HOURS[kind] ) return;

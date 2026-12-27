@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The reason an Action can't be used is easy to read on the sheet: it shows whole, in plain sentence case and full strength. Before, it was faded, Written Like This, and cut off on a narrow sheet.
+- A switched-off effect looks switched off on the sheet, with a dashed border and a faded picture. An Equipped, Attuned or Prepared button is tinted while it is on.
+- A sheet's Health, spell slots and other resources keep their names at every width, and their boxes no longer stick out of their frame. The chips under a character's name keep their size beside the experience box.
+- On the item and effect sheets each rule, damage and effect row has its own frame, with its bin in the top right corner, so it is clear which one a click removes. The kind of rule shows in full, and the open tab is marked.
+- Recovering ammunition, awarding experience, choosing who pays for gear, and Party Rest open in the Wild Path look. They were black.
+- Foundry's orange glows and doubled letters are gone from Wild Path's windows, headings are the same size in all of them, and the scrollbars of the action bar and turn order can be seen.
 - The section links at the top of a character's or creature's sheet scroll to their section. Before, each click opened the game again in a new browser tab, and with two tabs of the GM open an attack was resolved twice.
 - The item sheet, the Refresh items window and an effect's long list of rules scroll, so every field and button can be reached. The Refresh button could sit below the window's edge.
 - A sheet, the Rules Inspector and the Bastion Map stay where you scrolled when they redraw, such as when the creature takes damage.

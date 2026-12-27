@@ -569,6 +569,7 @@
       "MovementLeft": "{feet} ft of movement"
     },
     "COMMON": {
+      "Payer": "Character who pays",
       "Dash": "Dash",
       "Disengage": "Disengage",
       "Dodge": "Dodge",

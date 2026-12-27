@@ -174,10 +174,10 @@ Warm, low-saturation parchment and ink, with one cool accent for the page and on
 
 ### Primary
 - **Verdigris** ({colors.verdigris}): links, content links, the hover and pressed border on every button, the
-  Rules Inspector's selected entry, the actor's type pill, and the effective ability scores the engine works out. On
-  a filled control, its text is {colors.verdigris-contrast}.
-- **Verdigris Tint** ({colors.verdigris-tint}): the fill for a hovered sheet tab, a pressed button and a selected
-  entry. Text on it stays Ink, because Verdigris text on its own tint falls under 4.5:1.
+  Rules Inspector's selected entry, the actor's type pill, a ticked checkbox or radio button, and the effective ability scores the engine
+  works out. On a filled control, its text or tick is {colors.verdigris-contrast}.
+- **Verdigris Tint** ({colors.verdigris-tint}): the fill for a hovered sheet tab, the open tab of a window, a
+  pressed button, a toggle that is on and a selected entry. Text on it stays Ink, because Verdigris text on its own tint falls under 4.5:1.
 
 ### Secondary
 - **Lantern Gold** ({colors.lantern-gold}): HUD only. Today it marks the active turn in the combat carousel (a
@@ -231,11 +231,12 @@ uppercase labels, not from a second family.
 
 ### Hierarchy
 - **Headline** (700, 1.45rem): the actor's name in the sheet header.
-- **Title** (800, 1rem): sheet section headings and chat card titles.
+- **Title** (800, 1rem): section headings (`h3`) in every window, and chat card titles.
 - **Body** (400, Foundry's base window size): running text and field values. Wild Path doesn't set this size.
 - **Row Name** (700, body size): the name in a sheet row, sheet tabs, and outcome badges.
-- **Label** (800, 0.78rem, uppercase, Faded Ink): sub-headings inside a section.
-- **Detail** (400, 0.75rem, Faded Ink): the second line of a row and the summary pills.
+- **Label** (800, 0.78rem, uppercase, Faded Ink): sub-headings (`h4`) inside a section, in every window.
+- **Detail** (400, 0.75rem, Faded Ink): the second line of a row and the summary pills. Written as the text is, never
+  capitalized by the style.
 - **HUD** (0.85rem on the action bar, 0.75rem on the carousel): smaller than the page, because the HUD floats over
   the scene.
 
@@ -252,7 +253,8 @@ Windows are Foundry ApplicationV2 sheets: a vertical stack with a 0.75rem gap an
   sections use 0.75rem.
 - **Actor sheet:** a 72px portrait beside the name and summary pills. Below it is a sticky five-tab nav, then
   bordered sections. The overview fits as many 240px columns as the sheet has room for (two on a
-  normal sheet, one on a narrow one); Features and Gear sit side by side only from 32rem each. Ability and resource cells use an auto-fit grid (140px and 160px minimums).
+  normal sheet, one on a narrow one); Features and Gear sit side by side only from 32rem each. Ability and resource cells use an auto-fit grid (140px and 230px
+  minimums); a resource's name wraps rather than being cut.
 - **Rows:** a three-part grid of icon, name and detail, then the commands as one group. Long names truncate with an
   ellipsis rather than wrapping. The commands wrap as a group before a name gets less than 9rem; at 30rem or less they
   sit below it.
@@ -271,7 +273,8 @@ Windows are Foundry ApplicationV2 sheets: a vertical stack with a 0.75rem gap an
 
 ## Elevation & Depth
 
-Wild Path is flat. There are no shadows anywhere. Depth comes from tonal layering: Parchment for the page, Parchment
+Wild Path is flat. There are no shadows anywhere: one rule removes every box and text shadow Foundry gives a window's
+content. Depth comes from tonal layering: Parchment for the page, Parchment
 Light for raised surfaces, and Vellum for inputs and the sticky nav. Ink Rule borders separate the layers.
 Sections sit on a 38% white wash over the page. The HUD is set apart by material rather than height: translucent
 dark ink over the canvas.
@@ -302,6 +305,8 @@ Tactile and confident: a control you press.
 - **Pressed:** a Verdigris Tint fill, a Verdigris border, and a 1px drop.
 - **Focus:** a 2px Focus Brass outline, offset 1px.
 - **Disabled:** 55% opacity and a not-allowed cursor.
+- **On:** a toggle that is on (Equipped, Attuned, Prepared) keeps the Verdigris Tint fill and Verdigris border; its label
+  says the state too.
 - **Text buttons:** a name that opens its Item, or a skill name, is a real button styled as bold text that
   underlines on hover or focus, so it stays keyboard-reachable.
 - **HUD buttons** keep Foundry's dark core button and take a Lantern Gold focus outline.
@@ -315,6 +320,8 @@ Tactile and confident: a control you press.
 ### Navigation (sheet tabs)
 - A sticky Vellum bar with 8px corners and five equal tabs in bold text.
 - Hover and focus give a Verdigris Tint fill, and the text stays Ink.
+- The item and effect sheets use Foundry's own tab bar. The open tab has a Verdigris Tint fill, a 1px Verdigris border
+  and bold text.
 
 ### Rules Inspector
 - A list of resolutions beside the detail. The selected entry has a Verdigris Tint fill, a 1px Verdigris edge and a
@@ -329,7 +336,11 @@ Tactile and confident: a control you press.
 - **Section:** an 8px-cornered bordered panel on a light wash, with a Title heading over a ruled line.
 - **Row:** a Parchment Light row 2.6rem tall, with an icon, a name over a detail line, and its command buttons.
   Delete is the narrowest (2.75rem).
-- **Unavailable action:** a dashed border, 72% opacity and a Faded Ink name. The engine's reason is in its tooltip.
+- **Unavailable action, switched-off effect:** a dashed border, a Faded Ink name and a picture at 55% opacity. The text
+  and buttons never fade. The engine's reason is the row's detail line, which wraps so it shows whole. Gear that isn't
+  equipped keeps its plain row: most of a pack isn't, so the Equipped toggle is what stands out.
+- **Builder row** (a rule, damage or effect on the item and effect sheets): the row's look around fields that wrap, with
+  its bin in the top right corner. Rules inside a rule have a line between them instead of a panel of their own.
 - **Empty list:** a dashed-border row with the empty message in Faded Ink.
 
 ### Conditions
@@ -346,6 +357,7 @@ Tactile and confident: a control you press.
 ### Action Bar (signature)
 - A translucent HUD Ink panel, 6px corners, above the hotbar. It shows the creature, its Hit Points (its death
   saves too at 0), its condition icons, and the action-economy counters, then action groups labelled in HUD Faded text.
+- The scrollbars of the bar and the carousel are HUD Faded.
 - Common actions are icons only, named in their tooltips. A spent resource shows at 50% opacity with a
   strikethrough. An unaffordable action is at 45% opacity, and its tooltip gives the engine's reason. Clicking or
   tapping it opens that tooltip and spends nothing.

@@ -411,8 +411,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   static async #payFor(item, text, plan) {
     const characters = partyMembers(game.actors);
     if ( !characters.length ) return;
-    const answer = await foundry.applications.api.DialogV2.input({window: {title: text("Title", {name: item.name})},
-      content: `<p>${text("Plan", plan)}</p><select name="actor">${characters.map(actor =>
+    const answer = await foundry.applications.api.DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: text("Title", {name: item.name})},
+      content: `<p>${text("Plan", plan)}</p><select name="actor" aria-label="${game.i18n.localize("WILDPATH.COMMON.Payer")}">${characters.map(actor =>
         `<option value="${actor.id}">${foundry.utils.escapeHTML(actor.name)}</option>`).join("")}</select>`, rejectClose: false});
     const actor = game.actors.get(answer?.actor ?? "");
     if ( !actor ) return;

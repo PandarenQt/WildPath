@@ -62,7 +62,8 @@ export async function offerAward(combat) {
   if ( game.settings.get("wildpath", "advancement") !== "xp" ) return;
   const {xp, members, each} = combatAward(combat);
   if ( !xp || !each ) return;
-  const award = await globalThis.foundry?.applications?.api?.DialogV2?.confirm?.({window: {title: localize("WILDPATH.ENCOUNTER.Award")},
+  const award = await globalThis.foundry?.applications?.api?.DialogV2?.confirm?.({classes: ["wildpath", "themed", "theme-light"], 
+    window: {title: localize("WILDPATH.ENCOUNTER.Award")},
     content: `<p>${game.i18n.format("WILDPATH.ENCOUNTER.AwardHint", {xp, each, names: members.map(actor => actor.name).join(", ")})}</p>`});
   if ( !award ) return;
   const ready = [];

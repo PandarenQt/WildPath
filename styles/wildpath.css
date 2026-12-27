@@ -38,11 +38,41 @@
   color: var(--wp-text);
   scrollbar-color: var(--wp-border-strong) transparent;
 }
-.application.wildpath .window-content ::selection { background: rgba(47, 111, 104, 0.28); color: var(--wp-text); }
-.application.wildpath .window-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea) {
+.application.wildpath .window-content ::selection { background: color-mix(in srgb, var(--wp-accent) 28%, transparent); color: var(--wp-text); }
+.application.wildpath .window-content :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not(.actor-name), select, textarea) {
   background: var(--wp-surface-strong);
   color: var(--wp-text);
   border: 1px solid var(--wp-border-strong);
+}
+/* Foundry's own glows, inner shadows and orange marks: Wild Path is flat, with one accent (DESIGN.md). */
+.application.wildpath .window-content * {
+  box-shadow: none;
+  text-shadow: none;
+}
+.application.wildpath .window-content :is(button, .button, input, select, textarea) {
+  --button-focus-outline-color: transparent;
+  --input-focus-outline-color: var(--wp-focus);
+}
+.application.wildpath .window-content :is(input[type="checkbox"], input[type="radio"]):not(:disabled) {
+  --checkbox-checked-color: var(--wp-accent);
+  --checkbox-checkmark-color: var(--wp-accent-contrast);
+}
+/* A toggle that is on (equipped, attuned, prepared); its label says so too. */
+.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(.explained):not(.section-link)[aria-pressed="true"] {
+  border-color: var(--wp-accent);
+  background: var(--wp-accent-tint);
+}
+/* The open tab: tint, edge and weight, so it doesn't rest on colour alone. */
+.application.wildpath .window-content nav.tabs [data-tab] {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0 0.5rem;
+  color: var(--wp-text);
+}
+.application.wildpath .window-content nav.tabs [data-tab].active {
+  border-color: var(--wp-accent);
+  background: var(--wp-accent-tint);
+  font-weight: 700;
 }
 /* Controls are things you press (DESIGN.md): a firm edge, a lighter fill on hover, a pressed state. No shadows. */
 .application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(.explained):not(.section-link) {
@@ -68,6 +98,10 @@
 /* Foundry's display face would otherwise leak into headings; Wild Path sets hierarchy by weight, not face. */
 .application.wildpath .window-content :is(h1, h2, h3, h4, legend),
 .chat-message .wildpath :is(h3, h4) { font-family: var(--font-body, sans-serif); }
+.application.wildpath .window-content h3 { font-size: 1rem; font-weight: 800; }
+.application.wildpath .window-content h4 { color: var(--wp-muted); font-size: 0.78rem; font-weight: 800; text-transform: uppercase; }
+/* Low specificity: a sheet's own heading margins win. */
+:where(.application.wildpath) .window-content :is(h3, h4) { margin: 0.75rem 0 0.25rem; }
 .application.wildpath .window-content :is(.hint, .notes, .row-detail) { color: var(--wp-muted); }
 .application.wildpath .window-content fieldset { border-color: var(--wp-border); }
 .application.wildpath .window-content option { background: var(--wp-surface-strong); color: var(--wp-text); }
@@ -143,12 +177,15 @@
   min-width: 0;
 }
 
+/* The box starts half a rem early, so the name lines up with the pills under it. */
 .wildpath.actor-sheet .actor-name {
-  width: 100%;
+  width: calc(100% + 0.5rem);
+  margin-left: -0.5rem;
   min-width: 0;
   height: 2.25rem;
   border: 1px solid transparent;
   background: transparent;
+  color: inherit;
   font-size: 1.45rem;
   font-weight: 700;
   letter-spacing: 0;
@@ -156,6 +193,7 @@
 
 /* A Limited viewer reads the name, so a long one wraps. */
 .wildpath.actor-sheet h2.actor-name {
+  width: auto;
   height: auto;
   margin: 0;
   overflow-wrap: anywhere;
@@ -169,10 +207,14 @@
 .wildpath.actor-sheet .actor-summary {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.35rem;
   color: var(--wp-muted);
   font-size: 0.78rem;
 }
+
+.wildpath.actor-sheet .actor-xp { display: inline-flex; align-items: center; gap: 0.35rem; }
+.wildpath.actor-sheet .actor-xp input { width: 6rem; }
 
 .wildpath.actor-sheet .actor-summary span,
 .wildpath.actor-sheet .section-heading > span {
@@ -262,18 +304,6 @@
   letter-spacing: 0;
 }
 
-.wildpath.actor-sheet h3 {
-  font-size: 1rem;
-  font-weight: 800;
-}
-
-.wildpath.actor-sheet h4 {
-  color: var(--wp-muted);
-  font-size: 0.78rem;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
 .wildpath.actor-sheet .overview-grid,
 .wildpath.actor-sheet .inventory-columns {
   display: grid;
@@ -330,7 +360,7 @@
 
 .wildpath.actor-sheet .resource-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
   gap: 0.4rem;
 }
 
@@ -375,7 +405,6 @@
 }
 
 .wildpath.actor-sheet .sheet-list,
-.wildpath .item-list,
 .wildpath .effect-list {
   list-style: none;
   margin: 0;
@@ -451,13 +480,12 @@
 .wildpath.actor-sheet .row-detail {
   color: var(--wp-muted);
   font-size: 0.75rem;
-  text-transform: capitalize;
+  text-transform: none;
 }
 
 /* What a load does (over capacity, encumbered): read as a warning. */
 .wildpath.actor-sheet .row-detail.wp-warning {
   color: var(--wp-warning);
-  text-transform: none;
 }
 
 .wildpath.actor-sheet .row-command {
@@ -468,14 +496,11 @@
   min-width: 2.75rem;
 }
 
-.wildpath.actor-sheet .action-row.unavailable {
-  border-style: dashed;
-  opacity: 0.72;
-}
-
-.wildpath.actor-sheet .action-row.unavailable .row-name {
-  color: var(--wp-muted);
-}
+/* Only the picture fades: the text holds 4.5:1, and the reason shows whole. */
+.wildpath.actor-sheet .sheet-row.unavailable { border-style: dashed; }
+.wildpath.actor-sheet .sheet-row.unavailable .row-image { opacity: 0.55; }
+.wildpath.actor-sheet .sheet-row.unavailable .row-name { color: var(--wp-muted); }
+.wildpath.actor-sheet .sheet-row.unavailable .row-detail { white-space: normal; }
 
 .wildpath.actor-sheet .row-command:disabled {
   cursor: not-allowed;
@@ -643,15 +668,15 @@
 .wildpath.level-up [data-one] select { width: auto; max-width: 100%; margin: 0.25rem 0 0 1.25rem; }
 .wildpath.level-up .level-up-option:has(input:disabled), .wildpath.level-up input:disabled { opacity: 0.55; }
 .wildpath .level-up-missing { margin: 0; min-height: 1.25rem; }
-.wildpath.vehicle-sheet .resource .label { white-space: normal; line-height: 1.2; }
-.wildpath.vehicle-sheet .resource.wide { grid-column: span 2; }
+/* A long name wraps: cut, two pools of the same kind read alike. */
+.wildpath.actor-sheet .resource .label { white-space: normal; line-height: 1.2; }
 /* Foundry clips a window's content that is taller than the window: what is below would be out of reach. */
 .application.wildpath:is(.dialog, .item, .refresh-items) .window-content { overflow: hidden auto; }
 .wildpath.dialog .form-footer button:disabled { opacity: 0.55; cursor: not-allowed; }
 .wildpath.level-up .level-up-abilities { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem; flex-basis: 100%; }
 .wildpath.level-up .level-up-ability input { width: 3rem; }
 .wildpath.level-up .level-up-hp { font-weight: bold; }
-.wildpath.actor .resource-values input.base { width: 3rem; opacity: 0.7; }
+.wildpath.actor .resource-values input.base { width: 3rem; min-width: 3rem; opacity: 0.7; }
 .wildpath.actor .condition { position: relative; }
 .wildpath.actor .condition-level {
   position: absolute; right: -2px; bottom: -2px; min-width: 1rem; padding: 0 2px; border-radius: 0.5rem;
@@ -708,7 +733,8 @@
 #wildpath-action-bar .bar-resource { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 0 4px; border: 1px solid transparent; border-radius: 3px; }
 #wildpath-action-bar .bar-resource.would-spend { border-color: var(--wp-hud-accent); }
 /* A long list (a Lich, a high-level caster) scrolls instead of covering the Scene. The padding leaves room for focus rings. */
-#wildpath-action-bar .bar-groups { display: flex; gap: 6px 10px; flex-wrap: wrap; max-height: calc(30vh / var(--ui-scale, 1)); overflow-y: auto; padding: 3px; }
+#wildpath-action-bar .bar-groups { display: flex; gap: 6px 10px; flex-wrap: wrap; max-height: calc(30vh / var(--ui-scale, 1)); overflow-y: auto; padding: 3px;
+  scrollbar-color: var(--wp-hud-muted) transparent; }
 #wildpath-action-bar .bar-group, #wildpath-action-bar .bar-group-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 /* The group's name and its Actions on one line; a browser without this pseudo-element puts the name above them. */
 #wildpath-action-bar .bar-group::details-content { display: contents; }
@@ -759,7 +785,7 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 .wildpath.rules-inspector .inspector-stages span { display: inline-block; margin: 0 4px 2px 0; padding: 0 4px; border-radius: 3px;
   border: 1px solid var(--wp-border); background: var(--wp-surface-strong); font-size: 0.75em; }
 .wildpath.rules-inspector table { width: 100%; font-size: 0.85em; }
-.resolution-card + .wildpath-inspect, .resolution-card .wildpath-inspect { display: block; width: auto; margin: 4px 0 0 auto; padding: 0;
+.resolution-card .wildpath-inspect { display: block; width: auto; margin: 4px 0 0 auto; padding: 0;
   border: none; background: none; color: var(--wp-accent); font-size: 0.8em; line-height: 1.4; text-decoration: underline; cursor: pointer; }
 
 /* Item and effect sheet JSON editors (the first slice of the Homebrew Builder). */
@@ -780,8 +806,16 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 .wildpath .builder fieldset { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; }
 .wildpath .builder fieldset > ol, .wildpath .builder fieldset > p { flex-basis: 100%; }
 .wildpath .builder-rows { margin: 0; padding: 0; list-style: none; }
-.wildpath .builder-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 4px; }
+.wildpath .builder-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 0.5rem; }
+/* One row, one panel, its bin in the corner: which field and which bin belong to which rule. */
+.wildpath .builder-rows > li:not(.hint) { position: relative; min-height: 2.75rem; padding: 0.35rem; border: 1px solid var(--wp-border); border-radius: 6px; background: var(--wp-surface); }
+.wildpath .builder-rows > li:has(> button.icon) { padding-right: 2.75rem; }
+.wildpath .builder-rows > li > button.icon { position: absolute; top: 0.35rem; right: 0.35rem; }
+/* Rules within a rule: a line between them, no panel in a panel. */
+.wildpath .builder-rows .builder-rows > li { border-width: 1px 0 0; border-radius: 0; padding-left: 0; }
+.wildpath .builder-rows .builder-rows > li:first-child { border-top: 0; }
 .wildpath .builder :is(input[type="text"], select) { width: auto; flex: 1 1 8em; min-width: 6em; }
+.wildpath .builder .rule-row > select:first-child { flex-basis: 12rem; }
 .wildpath .builder input[type="number"] { width: 4.5em; flex: 0 0 4.5em; }
 .wildpath .builder input.formula { flex: 2 1 10em; font-family: monospace; }
 .wildpath .builder label { display: inline-flex; align-items: center; gap: 4px; }
@@ -808,13 +842,14 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
   display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 6px;
   background: var(--wp-hud-bg); color: var(--wp-hud-text); font-size: 0.75rem;
 }
-#wildpath-combat-carousel .carousel-turns { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; overflow-x: auto; }
+#wildpath-combat-carousel .carousel-turns { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; overflow-x: auto;
+  scrollbar-color: var(--wp-hud-muted) transparent; }
 #wildpath-combat-carousel .carousel-turn { width: 56px; border: 2px solid transparent; border-radius: 4px; }
 #wildpath-combat-carousel .carousel-turn > button {
   display: flex; flex-direction: column; align-items: center; gap: 0; width: 100%; height: auto; padding: 2px; border: none;
   background: none; color: inherit; font: inherit; cursor: pointer;
 }
-#wildpath-combat-carousel .carousel-turn.active { border-color: var(--wp-hud-accent); background: rgba(224, 180, 76, 0.15); }
+#wildpath-combat-carousel .carousel-turn.active { border-color: var(--wp-hud-accent); background: color-mix(in srgb, var(--wp-hud-accent) 15%, transparent); }
 #wildpath-combat-carousel .carousel-turn.defeated { opacity: 0.4; }
 #wildpath-combat-carousel .carousel-turn.concealed { opacity: 0.6; font-style: italic; } /* "hidden" is core display: none */
 #wildpath-combat-carousel .carousel-turn img { border: none; }
@@ -926,11 +961,11 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 .wildpath.bastion-map .bastion-facilities { flex: 0 0 15rem; display: flex; flex-direction: column; gap: 0.4rem; overflow-y: auto; }
 .wildpath.bastion-map .bastion-facilities ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .wildpath.bastion-map .bastion-facilities button { display: flex; align-items: center; gap: 0.4rem; width: 100%; text-align: left; }
-.wildpath.bastion-map .bastion-facilities button.active { outline: 2px solid var(--wp-accent, #8a5f23); }
+.wildpath.bastion-map .bastion-facilities button.active { outline: 2px solid var(--wp-accent); }
 .wildpath.bastion-map .swatch { width: 1rem; height: 1rem; border-radius: 2px; flex: none; }
 .wildpath.bastion-map .count { margin-left: auto; font-size: 0.75rem; color: var(--wp-muted); }
 .wildpath.bastion-map .bastion-grid { flex: 1; display: grid; aspect-ratio: 1; align-self: flex-start; max-height: 100%;
-  background: var(--wp-surface, #eee); border: 1px solid var(--wp-muted); user-select: none; touch-action: none; }
+  background: var(--wp-surface); border: 1px solid var(--wp-muted); user-select: none; touch-action: none; }
 .wildpath.bastion-map .bastion-cell { border: 1px solid rgb(0 0 0 / 0.12); aspect-ratio: 1; cursor: crosshair; }
 /* Another member's square on a shared map: theirs to change, so hatched and not paintable here. */
 .wildpath.bastion-map .bastion-cell.readonly { background-image: repeating-linear-gradient(45deg, rgb(0 0 0 / 0.35) 0 2px, transparent 2px 6px);
@@ -950,7 +985,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
   .wildpath.actor button.skill-name { display: inline-flex; align-items: center; min-height: 24px; }
   /* The box must grow with its drawn mark, or the mark spills over the score input beside it. */
   .wildpath.actor-sheet input[type="checkbox"] { --checkbox-size: 24px; flex: none; width: var(--checkbox-size); height: var(--checkbox-size); }
-  .resolution-card + .wildpath-inspect, .resolution-card .wildpath-inspect { min-height: 24px; }
+  .resolution-card .wildpath-inspect { min-height: 24px; }
 }
 
 /* A touch-first device (a tablet): 44px targets where the layout has room, 36px in the dense ability cells. */
