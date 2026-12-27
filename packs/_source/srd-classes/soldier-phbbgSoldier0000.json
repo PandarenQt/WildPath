@@ -64,6 +64,65 @@
             ]
           }
         ]
+      },
+      {
+        "level": 0,
+        "title": null,
+        "type": "equipment",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepSpear00000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepShortbow00"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbamoArrows0000"
+                ],
+                "count": 20
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.ymf00b1y5gcdt000",
+                  "Compendium.wildpath.srd-items.Item.1fno5ieyhmh3m000",
+                  "Compendium.wildpath.srd-items.Item.olwjqe1msoyxu000",
+                  "Compendium.wildpath.srd-items.Item.1f9exrb1eoau1z00"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagHealersKit0"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagQuiver00000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagClothesTrav"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 14
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 50
+            }
+          }
+        ]
       }
     ]
   },

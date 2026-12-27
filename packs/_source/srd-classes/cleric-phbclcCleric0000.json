@@ -237,6 +237,54 @@
         ],
         "fixed": {},
         "feat": true
+      },
+      {
+        "level": 1,
+        "title": null,
+        "type": "equipment",
+        "classRestriction": "primary",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbarmChainShirt"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbarmShield0000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepMace000000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbhsyAmuletworn",
+                  "Compendium.wildpath.srd-items.Item.phbhsyEmblemborn",
+                  "Compendium.wildpath.srd-items.Item.phbhsyReliquaryh"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagPriestsPack"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 7
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 110
+            }
+          }
+        ]
       }
     ],
     "levels": 1,

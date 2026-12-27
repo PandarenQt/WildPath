@@ -3,11 +3,30 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {extractPack} from "@foundryvtt/foundryvtt-cli";
 import {applyAuthored} from "./authored.mjs";
-import {spellListsOf, convertTable, PROGRESSION_TYPES, baseWeapons, censusNotes, creatureFormsOf, convertActor, convertFacility, convertItem, convertProgression, isSrd2024, legacyCreatureIds, mapGrantItems, nameIndex, scaleTables,
+import {spellListsOf, convertTable, PROGRESSION_TYPES, baseWeapons, bringingItems, censusNotes, creatureFormsOf, convertActor, convertFacility, convertItem, convertProgression, isSrd2024, legacyCreatureIds, mapGrantItems, nameIndex, scaleTables,
   withKnownActivations, withLongUses, withRedirects} from "./dnd5e-to-wildpath.mjs";
 import {readItemText} from "./item-text.mjs";
 import {readPack} from "./packs.mjs";
 import {withOwnTraits} from "./saddlebag-to-dnd5e.mjs";
+
+/**
+ * What finds the SRD pack Items a dnd5e system document became, by its uuid, as the SRD run maps them (bringingItems).
+ * `names`: each document's name by id.
+ */
+export function srdItemUuids(names, root="packs/_source") {
+  const made = new Map();
+  for ( const item of readPack(root, "srd-items") ) {
+    // A spell an item or feature casts has the spell's id, and only the name of what casts it.
+    const {id, castBy} = item.flags?.wildpath?.source ?? {};
+    made.set(castBy ?? id, [...(made.get(castBy ?? id) ?? []), item]);
+  }
+  return uuid => {
+    const id = String(uuid).split(".").pop();
+    // Its first Item keeps its id (a weapon's main attack), whatever the folder's order.
+    const items = [...(made.get(id) ?? []), ...(made.get(names[id]) ?? [])].sort((a, b) => (b._id === id) - (a._id === id));
+    return bringingItems(items).map(item => `Compendium.wildpath.srd-items.Item.${item._id}`);
+  };
+}
 
 /**
  * Everything a dnd5e content module converts to, nothing written but a temporary folder (convert-dnd5e-module.mjs writes the
@@ -120,10 +139,11 @@ export async function convertModule(moduleId, {data, srd=null, authored=null}) {
   }
 
   // Classes, subclasses, species and backgrounds (G8): what they grant is the book's own converted Items, else the SRD's.
+  const srdUuids = srdItemUuids(names);
   const uuidOf = uuid => {
     const id = String(uuid).split(".").pop();
     if ( convertedIds.has(id) ) return convertedIds.get(id).map(entry => `Compendium.wildpath-${moduleId}.items.Item.${entry}`);
-    return String(uuid).startsWith("Compendium.dnd5e.") ? [`Compendium.wildpath.srd-items.Item.${id}`] : [];
+    return String(uuid).startsWith("Compendium.dnd5e.") ? srdUuids(uuid) : [];
   };
   mapGrantItems(items, uuidOf);
   const documentsById = new Map(sources.map(([document]) => [document._id, document]));
@@ -132,7 +152,8 @@ export async function convertModule(moduleId, {data, srd=null, authored=null}) {
     if ( pack.type !== "Item" ) continue;
     for ( const document of documents(pack) ) {
       if ( !PROGRESSION_TYPES[document.type] ) continue;
-      const result = convertProgression(document, {...options, uuidOf, documentOf, pack: pack.name});
+      const result = convertProgression(document, {...options, uuidOf, documentOf, pack: pack.name,
+        equipment: [...all, ...srdDocuments.filter(isSrd2024)]});
       if ( !result.ok ) continue;
       // A third-party book, for the level-up dialog's source settings.
       if ( saddlebag ) result.item.flags.wildpath.source.thirdParty = true;

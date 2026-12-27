@@ -58,6 +58,53 @@
             ]
           }
         ]
+      },
+      {
+        "level": 0,
+        "title": null,
+        "type": "equipment",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepDagger0000"
+                ],
+                "count": 2
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.7g5k55ck92wb0000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagCrowbar0000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagPouch000000"
+                ],
+                "count": 2
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagClothesTrav"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 16
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 50
+            }
+          }
+        ]
       }
     ]
   },

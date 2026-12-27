@@ -290,6 +290,57 @@
         ],
         "fixed": {},
         "feat": true
+      },
+      {
+        "level": 1,
+        "title": null,
+        "type": "equipment",
+        "classRestriction": "primary",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbarmLeatherArm"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepDagger0000"
+                ],
+                "count": 2
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.cbkugodtd28y0000",
+                  "Compendium.wildpath.srd-items.Item.19nfgg51ufrpk700",
+                  "Compendium.wildpath.srd-items.Item.1n385wwkvpe00000",
+                  "Compendium.wildpath.srd-items.Item.1ric50r166dmkz00",
+                  "Compendium.wildpath.srd-items.Item.1medp5ij3q5wm000",
+                  "Compendium.wildpath.srd-items.Item.l7zofx1f29bz9000",
+                  "Compendium.wildpath.srd-items.Item.lq26gj1xj0gf0000",
+                  "Compendium.wildpath.srd-items.Item.1nwax14n6ohkk000",
+                  "Compendium.wildpath.srd-items.Item.1vygqabawjlix000",
+                  "Compendium.wildpath.srd-items.Item.wmmpmfrqfdu50000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagEntertainer"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 19
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 90
+            }
+          }
+        ]
       }
     ],
     "levels": 1,

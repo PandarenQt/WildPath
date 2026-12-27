@@ -7,7 +7,7 @@
 3. Drop a class on the sheet and answer its dialog.
 4. Press **Ability Scores**: the standard array, point buy, or rolls. You can also type the scores.
 5. Drop a species and a background, which raises your scores. If you drop the background first and your scores are all still 10, it asks for them before it is added.
-6. Drop weapons, armor and other gear. A weapon brings all its attacks: a Dagger comes with its throw, a Staff of Healing with its spells.
+6. Equip the armor your starting equipment gave you, and drop any other weapons and gear. A weapon brings all its attacks: a Dagger comes with its throw, a Staff of Healing with its spells.
 
 The order is up to you: your Hit Points end up full either way. The next section says what each dialog asks.
 
@@ -19,13 +19,16 @@ The level-up dialog opens when you drop a class, species or background on your s
 - your choices: skills, training, Weapon Mastery;
 - a casting class's new cantrips and spells;
 - an Ability Score Improvement or a feat;
-- a subclass, or a species' size.
+- a subclass, or a species' size;
+- your starting equipment, with your first class and with your background.
 
 Confirm stays disabled until every choice but the spells is made, and closing the dialog changes nothing: a class, species, background or feat you just dropped is not added. If a feature opens a window of its own afterwards, answer it: closed, the feature stays without its choices.
 
 **Hit Points.** You get the Hit Die's maximum plus your Fortitude modifier at level 1, and start full. After that, each level gives its average rounded up plus your Fortitude modifier, or a roll if the GM turned on **Roll hit points on level up**. If you were at full Hit Points, you still are.
 
 **Spells.** The dialog offers spells from your class's list, up to the highest level your slots allow. Pick as many as it says, or fewer: you can drag spells from the compendium later. Spells past the number you can prepare, such as a new Wizard's fifth and sixth, arrive not prepared; prepare them on your sheet.
+
+**Starting equipment.** Take one of the sets, the gold alone, or **None of this**. The items and coins go on your sheet. Armor arrives not worn: equip it. A weapon is on your sheet once, however many the set names, because throws are not counted. A second class gives no equipment. A Wizard's spellbook is not in the compendium, so it is not listed.
 
 **Finding things.** Your Actions are listed as on the action bar, spells by level; type in the box above them to find one by name. The top of the sheet says what you are immune, resistant or vulnerable to, and each effect says how long it has left.
 

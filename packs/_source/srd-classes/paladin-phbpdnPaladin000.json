@@ -304,6 +304,60 @@
         ],
         "fixed": {},
         "feat": true
+      },
+      {
+        "level": 1,
+        "title": null,
+        "type": "equipment",
+        "classRestriction": "primary",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbarmChainMail0"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbarmShield0000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepLongsword0"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepJavelin000"
+                ],
+                "count": 6
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbhsyAmuletworn",
+                  "Compendium.wildpath.srd-items.Item.phbhsyEmblemborn",
+                  "Compendium.wildpath.srd-items.Item.phbhsyReliquaryh"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagPriestsPack"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 9
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 150
+            }
+          }
+        ]
       }
     ],
     "levels": 1,

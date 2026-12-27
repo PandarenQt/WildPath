@@ -359,6 +359,70 @@
         ],
         "fixed": {},
         "feat": true
+      },
+      {
+        "level": 1,
+        "title": null,
+        "type": "equipment",
+        "classRestriction": "primary",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbarmStuddedLea"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepScimitar00"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepShortsword"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepLongbow000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbamoArrows0000"
+                ],
+                "count": 20
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagQuiver00000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbdfcSprigofmis",
+                  "Compendium.wildpath.srd-items.Item.phbdfcWoodenstaf",
+                  "Compendium.wildpath.srd-items.Item.phbdfcYewwand000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagExplorersPa"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 7
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 150
+            }
+          }
+        ]
       }
     ],
     "levels": 1,

@@ -2257,3 +2257,92 @@ test("a feat asks its ability increase as it is taken: from the abilities it nam
   const [none] = feat("Plain Feat", "plain-feat", {}).items;
   assert.equal(none.system.advancement, undefined);
 });
+
+test("starting equipment: groups as options, picks by kind, a retired link by its label, the wealth last; what is missing is noted", async () => {
+  const {convertProgression, equipmentGold} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+  const {assertReads} = await import("./fixtures/converter-reads.mjs");
+  assertReads(equipmentGold, {
+    reads: [{text: "Equipment: Choose A or B: (A) 2 Daggers, Parchment (10 sheets), Robe, 8 GP; or (B) 50 GP", expected: [8, 50]},
+      {text: "Choose A, B, or C: (A) Mace, and 4 GP; (B) Robe; or (C) 155 GP", expected: [4, 0, 155]},
+      {name: "a price is not a gift", text: "Choose A or B: (A) a ring worth 5 GP, a Robe; or (B) 50 GP", expected: [0, 50]}],
+    misses: [{text: "Equipment: a holy symbol, a Robe, and a pouch containing 15 GP"}, {text: "You gain one of these: (A) 8 GP; or (B) 50 GP"}]
+  });
+  const source = {license: "CC-BY-4.0", rules: "2024"};
+  const good = (_id, name, type, system={}) => ({_id, name, type, system});
+  const equipment = [good("sword", "Sword", "weapon"), good("oil", "Oil", "consumable"), good("clothes", "Clothes, Traveler's", "equipment"), good("lute", "Lute", "tool", {type: {value: "music"}}),
+    good("drum", "Drum", "tool", {type: {value: "music"}}), good("pipes", "Magic Pipes", "tool", {type: {value: "music"}, properties: ["mgc"]}),
+    good("saw", "Saw", "tool", {type: {value: "art"}})];
+  // A weapon became two Items; its other attack comes with it.
+  const uuidOf = uuid => { const id = uuid.split(".").pop(); return equipment.some(({_id}) => _id === id) ? [id, ...(["sword", "oil"].includes(id) ? [`${id}-thrown`] : [])] : []; };
+  const entry = (_id, group, type, extra={}, sort=0) => ({_id, group, type, sort, ...extra});
+  const convert = (type, startingEquipment, extra={}) => convertProgression({_id: "testKit000000000", name: "Kit", type,
+    system: {source, startingEquipment, ...extra}}, {uuidOf, equipment});
+  const link = key => ({key: `Compendium.dnd5e.equipment24.Item.${key}`});
+  const {item, notes} = convert("class", [entry("or", null, "OR"), entry("a", "or", "AND", {}, 1), entry("b", "or", "AND", {}, 2),
+    entry("gp", "a", "currency", {key: "gp", count: 4}, 9), entry("s", "a", "linked", {...link("sword"), count: 8}, 1),
+    entry("pick", "a", "OR", {}, 2), entry("art", "pick", "tool", {key: "art"}, 1), entry("music", "pick", "tool", {key: "music"}, 2),
+    entry("gone", "b", "linked", link("gone")), entry("o", "b", "linked", link("oil"), 1)], {wealth: "155"});
+  assert.deepEqual(item.system.advancement, [{level: 1, title: null, type: "equipment", classRestriction: "primary", options: [
+    {items: [{uuids: ["sword"], count: 8}, {uuids: ["saw", "drum", "lute"]}], coins: {gp: 4}},
+    {items: [{uuids: ["oil"]}, {uuids: ["oil-thrown"]}], coins: {}}, {items: [], coins: {gp: 155}}]}]);
+  assert.deepEqual(notes, ["starting equipment: Compendium.dnd5e.equipment24.Item.gone was not converted"]);
+  const retired = "@UUID[Compendium.dnd5e.items.Item.old]{Traveler's Clothes}";
+  const background = convert("background", [entry("and", null, "AND"), entry("c", "and", "linked", {key: "Compendium.dnd5e.items.Item.old"})],
+    {wealth: "50", description: {value: `<p>Choose A or B: (A) ${retired}, @UUID[Compendium.dnd5e.items.Item.tome]{Spellbook}, 14 GP; or (B) 50 GP</p>`}});
+  assert.deepEqual(background.item.system.advancement, [{level: 0, title: null, type: "equipment",
+    options: [{items: [{uuids: ["clothes"]}], coins: {gp: 14}}, {items: [], coins: {gp: 50}}]}]);
+  assert.deepEqual(background.notes, ["starting equipment: Spellbook is not in the source (left out)"]);
+  assert.deepEqual(convert("class", []).item.system.advancement, [], "none stored: no step");
+  // A 2014 class: (the saw) or (a sword and 2 oils), then the lute or the drum, then 2 drums or the lute.
+  const set = convert("class", [entry("one", null, "OR", {}, 1), entry("saw", "one", "linked", link("saw"), 1), entry("set", "one", "AND", {}, 2),
+    entry("s", "set", "linked", link("sword"), 1), entry("c", "set", "linked", {...link("clothes"), count: 2}, 2),
+    entry("two", null, "OR", {}, 2), entry("l", "two", "linked", link("lute"), 1), entry("d", "two", "linked", link("drum"), 2),
+    entry("three", null, "OR", {}, 3), entry("dd", "three", "linked", {...link("drum"), count: 2}, 1), entry("ll", "three", "linked", link("lute"), 2)]);
+  const [saw, kit, pick] = [[{uuids: ["saw"]}], [{uuids: ["sword"]}, {uuids: ["clothes"], count: 2}], {uuids: ["lute", "drum"]}];
+  const [drums, lute] = [{uuids: ["drum"], count: 2}, {uuids: ["lute"]}];
+  assert.deepEqual(set.item.system.advancement[0].options.map(({items}) => items),
+    [[...saw, pick, drums], [...saw, pick, lute], [...kit, pick, drums], [...kit, pick, lute]], "each alternative is an option");
+  assert.deepEqual(set.notes, []);
+  // The text's gold goes by its letter, though the first letter is two options.
+  const gold = convert("background", [entry("or", null, "OR"), entry("a", "or", "AND", {}, 1), entry("in", "a", "OR"), entry("saw", "in", "linked", link("saw"), 1),
+    entry("dd", "in", "linked", {...link("drum"), count: 2}, 2), entry("b", "or", "linked", link("lute"), 2)],
+  {description: {value: "<p>Choose A or B: (A) a saw or 2 drums, 8 GP; or (B) a lute, 5 GP</p>"}});
+  assert.deepEqual(gold.item.system.advancement[0].options.map(({coins}) => coins.gp), [8, 8, 5]);
+});
+
+test("a book's starting equipment links the SRD pack's gear, not its Action", async () => {
+  const {convertProgression} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+  const {srdItemUuids} = await import("../scripts/content/module-conversion.mjs");
+  const fs = await import("node:fs");
+  const packed = new Map(fs.readdirSync("packs/_source/srd-items").map(file => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}`, "utf8")))
+    .map(item => [`Compendium.wildpath.srd-items.Item.${item._id}`, item]));
+  const good = (_id, name, type, value) => ({_id, name, type, system: {type: {value}}});
+  const equipment = [good("phbtulTinkersToo", "Tinker's Tools", "tool", "art"), good("phbwepDagger0000", "Dagger", "weapon", "simpleM"),
+    good("phbmusLute000000", "Lute", "tool", "music"), good("phbmusDrum000000", "Drum", "tool", "music")];
+  const link = (_id, count) => ({_id, group: null, type: "linked", key: `Compendium.dnd5e.equipment24.Item.${_id}`, count});
+  const uuidOf = srdItemUuids({phbsplFireball00: "Fireball", phbrgrFavoredEne: "Favored Enemy"});
+  const {item, notes} = convertProgression({_id: "testTinker000000", name: "Tinker", type: "background", system: {source: {license: "CC-BY-4.0", rules: "2024"},
+    startingEquipment: [link("phbtulTinkersToo"), link("phbwepDagger0000", 2), {_id: "music", group: null, type: "tool", key: "music"}]}}, {uuidOf, equipment});
+  assert.deepEqual(item.system.advancement[0].options[0].items.map(({uuids}) => uuids.map(uuid => [packed.get(uuid).name, packed.get(uuid).type])),
+    [[["Tinker's Tools", "gear"]], [["Dagger", "action"]], [["Drum", "gear"], ["Lute", "gear"]]]);
+  assert.deepEqual(notes, []);
+  const namesOf = id => uuidOf(`Compendium.dnd5e.spells24.Item.${id}`).map(uuid => packed.get(uuid).name);
+  assert.deepEqual(namesOf("phbsplFireball00"), ["Fireball"], "not the Fireballs of wands and staffs");
+  assert.deepEqual(namesOf("phbrgrFavoredEne").sort(), ["Favored Enemy: Hunter's Mark", "Favored Enemy: Hunter's Mark (Move Mark)"], "a feature that is only the spell it casts");
+  assert.deepEqual(namesOf("notInTheSrdPack0"), []);
+});
+
+test("SRD classes and backgrounds: every one offers its starting equipment, all of it in the SRD packs", async () => {
+  const fs = await import("node:fs");
+  const read = folder => fs.readdirSync(`packs/_source/${folder}`).map(file => JSON.parse(fs.readFileSync(`packs/_source/${folder}/${file}`, "utf8")));
+  const ids = new Set(read("srd-items").map(item => `Compendium.wildpath.srd-items.Item.${item._id}`));
+  const holders = read("srd-classes").filter(item => ["class", "background"].includes(item.type));
+  assert.equal(holders.length, 16);
+  for ( const {name, system} of holders ) {
+    const [step, ...more] = system.advancement.filter(entry => entry.type === "equipment");
+    assert.ok(step && !more.length, name);
+    assert.ok(step.options.every(option => option.coins.gp > 0), `${name}: each option has its gold`);
+    assert.deepEqual(step.options.at(-1).items, [], name);
+    assert.deepEqual(step.options.flatMap(option => option.items.flatMap(item => item.uuids)).filter(uuid => !ids.has(uuid)), [], name);
+  }
+});

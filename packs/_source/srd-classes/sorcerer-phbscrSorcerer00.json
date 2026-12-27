@@ -244,6 +244,48 @@
         ],
         "fixed": {},
         "feat": true
+      },
+      {
+        "level": 1,
+        "title": null,
+        "type": "equipment",
+        "classRestriction": "primary",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepSpear00000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepDagger0000"
+                ],
+                "count": 2
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbafcCrystal000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagDungeoneers"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 28
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 50
+            }
+          }
+        ]
       }
     ],
     "levels": 1,

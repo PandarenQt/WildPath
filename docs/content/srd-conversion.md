@@ -1687,7 +1687,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Winter Wolf | actors24 | Winter Wolf (4 items) | — |
 | Wish | spells24 | Wish (automated) | — |
 | Witch Sight | classes24 | Witch Sight (feature) | — |
-| Wizard | classes24 | Wizard (class) | — |
+| Wizard | classes24 | Wizard (class) | starting equipment: Spellbook is not in the source (left out) |
 | Wolf | actors24 | Wolf (3 items) | — |
 | Woodcarver's Tools | equipment24 | Woodcarver's Tools (gear), Woodcarver's Tools (automated) | — |
 | Wooden staff | equipment24 | Wooden staff (automated), Wooden staff (Two-Handed) (automated) | — |

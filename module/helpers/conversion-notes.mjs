@@ -94,7 +94,7 @@ const RULES = [
   // A feature that converted to nothing that acts while its text names a rule (convertItem's silent check).
   [/^silent: /, () => "silent: a rule in its text, nothing converted"],
   [/^free cast: /, () => "free cast: an option of its cast (by hand)"],
-  [/^grant: .* is not in the source/, () => "grant: not in the source data (left out)"]
+  [/^(?:grant|starting equipment): .* is not in the source/, () => "grant: not in the source data (left out)"]
 ];
 /** Reasons that say how something is handled rather than what is missing: counted apart from the real gaps. */
 export const INFORMATIONAL = new Set(["narrative use (its cost is all there is)", "bookkeeping use (nothing to automate)", "passive trait (its text is its rule)",

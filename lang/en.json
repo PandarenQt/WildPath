@@ -852,6 +852,9 @@
       "ReplaceNone": "Keep them all",
       "Replaced": "{name} was replaced.",
       "NoFeat": "No feat: increase abilities",
+      "PickItem": "Pick one",
+      "NoEquipment": "None of this",
+      "EquipmentMissing": "{name} was not found in the compendiums, so it was not added.",
       "Save": "{ability} saving throws",
       "HitPoints": "Hit points: +{value}",
       "HitPointsRolled": "Hit points: {die} + {fortitude} (rolled on confirm)",
@@ -865,7 +868,8 @@
         "subclass": "Subclass",
         "cantrips": "Cantrips",
         "spells": "Spells",
-        "size": "Size"
+        "size": "Size",
+        "equipment": "Starting equipment"
       }
     },
     "SIZES": {

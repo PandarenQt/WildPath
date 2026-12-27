@@ -312,6 +312,74 @@
         ],
         "fixed": {},
         "feat": true
+      },
+      {
+        "level": 1,
+        "title": null,
+        "type": "equipment",
+        "classRestriction": "primary",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepSpear00000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepDagger0000"
+                ],
+                "count": 5
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.3ke74w6kqty00000",
+                  "Compendium.wildpath.srd-items.Item.1ue62d3hvoanv000",
+                  "Compendium.wildpath.srd-items.Item.s955fc1gmxizw000",
+                  "Compendium.wildpath.srd-items.Item.2b3paccnm8hc0000",
+                  "Compendium.wildpath.srd-items.Item.zaafmo1ncvwng000",
+                  "Compendium.wildpath.srd-items.Item.ow0vbe1wrjjlc000",
+                  "Compendium.wildpath.srd-items.Item.140lu8zg14nr9000",
+                  "Compendium.wildpath.srd-items.Item.102xcxu1fo9f5600",
+                  "Compendium.wildpath.srd-items.Item.18bgt9jivwp5l000",
+                  "Compendium.wildpath.srd-items.Item.1b5m4gu1mk9ra200",
+                  "Compendium.wildpath.srd-items.Item.1vle5e41taj6lm00",
+                  "Compendium.wildpath.srd-items.Item.19wbgkfkab8f7000",
+                  "Compendium.wildpath.srd-items.Item.1lprs06nddjag000",
+                  "Compendium.wildpath.srd-items.Item.1tjf98tdhvxdz000",
+                  "Compendium.wildpath.srd-items.Item.wml9ll16drg3j000",
+                  "Compendium.wildpath.srd-items.Item.8kng4s33z83e0000",
+                  "Compendium.wildpath.srd-items.Item.1e6gkhx1nxlh2h00",
+                  "Compendium.wildpath.srd-items.Item.cbkugodtd28y0000",
+                  "Compendium.wildpath.srd-items.Item.19nfgg51ufrpk700",
+                  "Compendium.wildpath.srd-items.Item.1n385wwkvpe00000",
+                  "Compendium.wildpath.srd-items.Item.1ric50r166dmkz00",
+                  "Compendium.wildpath.srd-items.Item.1medp5ij3q5wm000",
+                  "Compendium.wildpath.srd-items.Item.l7zofx1f29bz9000",
+                  "Compendium.wildpath.srd-items.Item.lq26gj1xj0gf0000",
+                  "Compendium.wildpath.srd-items.Item.1nwax14n6ohkk000",
+                  "Compendium.wildpath.srd-items.Item.1vygqabawjlix000",
+                  "Compendium.wildpath.srd-items.Item.wmmpmfrqfdu50000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagExplorersPa"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 11
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 50
+            }
+          }
+        ]
       }
     ],
     "levels": 1,

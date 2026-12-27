@@ -3268,6 +3268,13 @@ function longRestGrantChoice(document, {id, choiceId, label, classId}) {
       grantItems: {choiceId, class: classId, options: Object.fromEntries(tables.map(table => [table.value, table.rows]))}}}};
 }
 
+/** Of the Items a document became, those that bring the rest: its gear, else a feature with grants, else all of them. */
+export function bringingItems(items) {
+  const gear = items.filter(item => item.type === "gear");
+  const granting = items.filter(item => item.flags?.wildpath?.grants?.length);
+  return gear.length ? gear : (granting.length ? granting : items);
+}
+
 /** A rest choice's Items (longRestGrantChoice) as the Items they became (`uuidOf`, a driver's), as a progression's grants. */
 export function mapGrantItems(items, uuidOf) {
   for ( const rule of items.flatMap(item => item.system?.ruleElements ?? []) ) {
@@ -7963,6 +7970,84 @@ export function speciesSpells(document, {names={}}={}) {
 /** The maximum a feature's text gives the scores it raises ("scores increase by 4, to a maximum of 25"), or null. */
 const raisedMaximum = document => Number(/\bscores? increases? by \d+, to a maximum of (\d+)\b/iu.exec(document ? plainText(document) : "")?.[1]) || null;
 
+/** The Items that are a spellcasting focus of each kind, by dnd5e id (its `CONFIG.DND5E.focusTypes`, which no Item carries). */
+const FOCUS_ITEMS = {arcane: ["phbafcCrystal000", "phbafcOrb0000000", "phbafcRod0000000", "phbafcStaffalsoa", "phbafcWand000000"],
+  druidic: ["phbdfcSprigofmis", "phbdfcWoodenstaf", "phbdfcYewwand000"], holy: ["phbhsyAmuletworn", "phbhsyEmblemborn", "phbhsyReliquaryh"]};
+
+/**
+ * The GP each lettered option of an equipment text ends with ("Choose A or B: (A) Robe, 8 GP; or (B) 50 GP": [8, 50]), or
+ * null: a 2024 background's data leaves them out.
+ */
+export function equipmentGold(text) {
+  const options = /\bChoose A(?:, B,)? or [BC]: (\(A\).*)/su.exec(text)?.[1].split(/\([A-C]\)/u).slice(1);
+  return options ? options.map(option => Number(/(?:^|,)\s*(?:and )?(\d+) GP\s*(?:[;.]|$)/u.exec(option)?.[1]) || 0) : null;
+}
+
+/** A name's words in any order ("Traveler's Clothes" is "Clothes, Traveler's"). */
+const nameWords = name => (String(name).toLowerCase().match(/[a-z0-9']+/gu) ?? []).sort().join(" ");
+
+/**
+ * A class's or background's starting equipment as the options of an `equipment` step (helpers/level-up.mts), the last its
+ * wealth. `equipment` holds the dnd5e Items a tool or focus of its creature's choice is picked from, and those a link by a
+ * retired id is found among by its label.
+ */
+function startingEquipment(document, {uuidOf, equipment, names, notes}) {
+  const {startingEquipment: stored, wealth} = document.system ?? {};
+  const entries = [...(stored ?? [])].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+  if ( !entries.length ) return [];
+  const html = String(document.system.description?.value ?? "");
+  const goods = equipment.filter(({type}) => (type === "weapon") || GEAR_TYPES.has(type));
+  const children = id => entries.filter(entry => (entry.group || null) === id);
+  // A weapon by its first Item alone: it comes with its other attacks (wholeObject).
+  const uuidsOf = good => uuidOf(`Compendium.dnd5e.equipment24.Item.${good._id}`).slice(0, (good.type === "weapon") ? 1 : undefined);
+  const byId = id => goods.find(({_id}) => _id === id);
+  const labelled = label => goods.find(({name}) => nameWords(name) === nameWords(label));
+  const uuids = ({type, key, requiresProficiency}) => {
+    if ( requiresProficiency ) notes.push(`starting equipment: ${key} asks for proficiency with it (by hand)`);
+    if ( type === "linked" ) {
+      const good = byId(String(key).split(".").pop()) ?? labelled(html.split(`@UUID[${key}]{`)[1]?.split("}")[0]);
+      return good ? uuidsOf(good) : [];
+    }
+    if ( type === "tool" ) return goods.filter(item => (item.type === "tool") && (item.system.type?.value === key) && !item.system.properties?.includes("mgc"))
+      .sort((a, b) => a.name.localeCompare(b.name)).flatMap(uuidsOf);
+    if ( type === "focus" ) return (FOCUS_ITEMS[key] ?? []).map(byId).filter(Boolean).flatMap(uuidsOf);
+    return [];
+  };
+  const items = entry => {
+    const found = [...new Set(uuids(entry))];
+    const count = (entry.count > 1) ? {count: entry.count} : {};
+    // A link's Items are all given; any other entry's are one to pick.
+    if ( found.length ) return (entry.type === "linked") ? found.map(uuid => ({uuids: [uuid], ...count})) : [{uuids: found, ...count}];
+    notes.push(`starting equipment: ${entry.key ?? entry.type} was not converted`);
+    return [];
+  };
+  const both = (a, b) => ({items: [...a.items, ...b.items], coins: Object.entries(b.coins).reduce((coins, [coin, count]) =>
+    ({...coins, [coin]: (coins[coin] ?? 0) + count}), a.coins)});
+  // Every kit all of a list can come to.
+  const kits = list => list.map(kitsOf).reduce((made, next) => made.flatMap(kit => next.map(other => both(kit, other))), [{items: [], coins: {}}]);
+  // The kits an entry can come to. A choice between single Items is one Item to pick; any other gives a kit for each alternative.
+  const kitsOf = entry => {
+    if ( entry.type === "AND" ) return kits(children(entry._id));
+    if ( entry.type === "currency" ) return [{items: [], coins: {[entry.key]: Number(entry.count) || 0}}];
+    if ( entry.type !== "OR" ) return [{items: items(entry), coins: {}}];
+    const found = children(entry._id).flatMap(kitsOf).filter(({items, coins}) => items.length || Object.keys(coins).length);
+    if ( !found.length ) return [{items: [], coins: {}}];
+    const single = found.every(({items, coins}) => (items.length === 1) && !items[0].count && !Object.keys(coins).length);
+    return single ? [{items: [{uuids: [...new Set(found.flatMap(({items}) => items[0].uuids))]}], coins: {}}] : found;
+  };
+  const [root, ...more] = children(null);
+  const gold = equipmentGold(plainText(document));
+  const options = (((root?.type === "OR") && !more.length) ? children(root._id).map(kitsOf) : [kits(children(null))]).flatMap((lettered, at) =>
+    lettered.map(({items, coins}) => ({items, coins: (!Object.keys(coins).length && gold?.[at]) ? {gp: gold[at]} : coins})));
+  if ( Number(wealth) > 0 ) options.push({items: [], coins: {gp: Number(wealth)}});
+  else if ( wealth ) notes.push(`starting equipment: ${wealth} GP instead (by hand)`);
+  // What the text gives by a link no source document has, and the data leaves out (a Wizard's Spellbook).
+  for ( const [, id, label] of html.matchAll(/@UUID\[Compendium\.dnd5e\.items\.Item\.(\w+)\]\{([^}]+)\}/gu) ) {
+    if ( !names[id] && !labelled(label) ) notes.push(`starting equipment: ${label} is not in the source (left out)`);
+  }
+  return options;
+}
+
 /**
  * A dnd5e class, subclass, species or background as its WildPath Item (G8): its fields and its by-level advancement,
  * with what it grants found through `uuidOf` (a dnd5e uuid to the WildPath uuids it converted to), and the granted dnd5e
@@ -7970,7 +8055,7 @@ const raisedMaximum = document => Number(/\bscores? increases? by \d+, to a maxi
  * features read.
  */
 export function convertProgression(document, {uuidOf=() => [], documentOf=() => null, licensed=isSrd2024, book="SRD 5.2", pack=null, names={},
-  images=["icons/"]}={}) {
+  images=["icons/"], equipment=[]}={}) {
   if ( !licensed(document) ) return {ok: false, reason: "not SRD 5.2 (CC-BY-4.0, 2024)"};
   const type = PROGRESSION_TYPES[document.type];
   if ( !type ) return {ok: false, reason: `not a progression Item: ${document.type}`};
@@ -8029,6 +8114,10 @@ export function convertProgression(document, {uuidOf=() => [], documentOf=() => 
         return [];
     }
   });
+  // Asked with a character's first class alone, and with its background.
+  const options = startingEquipment(document, {uuidOf, equipment, names, notes});
+  if ( options.length ) advancement.push({level: (type === "class") ? 1 : 0, title: null, type: "equipment",
+    ...((type === "class") ? {classRestriction: "primary"} : {}), options});
   const fields = {identifier: system.identifier || slugify(document.name), advancement};
   // Its spellcasting: the Artificer rounds up like a half caster (2024 and Tasha's), and a third caster's is its subclass's.
   const progression = system.spellcasting?.progression ?? "none";
