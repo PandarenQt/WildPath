@@ -23,7 +23,8 @@ import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMa
 /**
  * When an effect ends early (a custom effect's `endsWhen`, any row's `metadata.endsWhen`; effectEndings reads both): its
  * creature is attacked, attacked by the creature that applied it, or attacks; or it saves (`saves`), or saves against
- * that creature's Action (`savedBySource`: Eldritch Strike); it takes damage (`damaged`), leaves the area that gave it
+ * that creature's Action (`savedBySource`: Eldritch Strike); it takes damage (`damaged`), or damage
+ * that creature or an ally of it deals (`damagedByAllyOfSource`: a charm), leaves the area that gave it
  * (`leavesArea`) or its giver dies (`sourceDies`); its creature's Action deals damage to another creature (`damages`),
  * makes another creature save (`forcesSave`), or is one it used (`acts`: Invisibility's "casts a spell"); an Action
  * restores Hit Points to it (`healed`); its creature's Temporary Hit Points reach 0 (`temporaryHealthGone`); its creature,
@@ -37,7 +38,7 @@ import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMa
  * Incapacitated or dies (`incapacitated`: a 2024 Rage's, Turn Undead's).
  */
 export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
-  "hits", "saves", "savedBySource", "checks", "damaged", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
+  "hits", "saves", "savedBySource", "checks", "damaged", "damagedByAllyOfSource", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
   "temporaryHealthGone", "statusEnds", "sourceAway", "moves", "sourceFar", "itemGone", "itemLost", "place", "incapacitated"]);
 
 /**
@@ -45,7 +46,7 @@ export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "
  * Action's tags, endsOn). Not `checks`: a check rolled from the sheet has no Action.
  */
 export const ACTION_ENDINGS = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
-  "hits", "saves", "savedBySource", "damaged", "damages", "forcesSave", "acts", "healed"]);
+  "hits", "saves", "savedBySource", "damaged", "damagedByAllyOfSource", "damages", "forcesSave", "acts", "healed"]);
 
 /**
  * When a creature an effect reached repeats the save that let it in (2024: "At the end of each of its turns, the target

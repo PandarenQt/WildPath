@@ -2031,6 +2031,7 @@
         "savedBySource": "It makes a save against the giver",
         "checks": "It makes an ability check",
         "damaged": "It takes damage",
+        "damagedByAllyOfSource": "It takes damage from the giver or an ally of the giver",
         "leavesArea": "It leaves the area",
         "sourceDies": "The giver dies",
         "damages": "It deals damage",

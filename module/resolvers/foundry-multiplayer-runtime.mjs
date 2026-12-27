@@ -4039,6 +4039,10 @@ const damageTaken = plan => (Number(plan?.amount) || 0) + Math.max((Number(plan?
  * Effects that end when their creature takes damage (Knock Out's Unconscious, `metadata.endsWhen: "damaged"`): any damage
  * this Action dealt it ends them, except the damage of the resolution that applied them (its hit), named in their
  * `metadata.resolutionIds`, and that of the attacker's other riders on that same hit (Ammunition of Slaying's Force).
+ * `damagedByAllyOfSource` (a charm): only damage dealt by the creature that gave the effect, or by an ally of it; none from
+ * a trap, a fall or the creature itself.
+ * shortcut: allies are told by the giver's Token on the damaging creature's Scene, so with the giver on another Scene only
+ * its own damage ends it; upgrade by finding the giver on any Scene if play needs it.
  */
 export async function endEffectsWhenDamaged({state}, {fromUuid}) {
   const damaged = (state?.mutationPlans ?? []).filter(entry => (entry?.type === "durabilityDamage") && (entry.plan?.ok !== false)
@@ -4048,13 +4052,18 @@ export async function endEffectsWhenDamaged({state}, {fromUuid}) {
   // A rider's hit is its parent; a reaction of another creature, or one with an attack of its own, is no part of that hit.
   const rider = state?.sourceEvent?.source?.tokenId && (state.sourceEvent.source.tokenId === state.source?.tokenId) && !state.results?.attackResolution;
   const hit = [state?.id, rider ? state.parentId : null].filter(Boolean);
+  const dealer = damaged.length ? await fromUuid(String(state?.source?.tokenRef ?? "")) : null;
   for ( const target of damaged ) {
     const document = await fromUuid(String(target.uuid ?? target.actorRef ?? ""));
     const actor = document?.actor ?? document;
-    const effects = [...(actor?.effects ?? [])].filter(effect => {
-      return endsOn(effect, "damaged", tags) && !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).some(id => hit.includes(id));
-    });
-    ended.push(...await endEffects(actor, effects.map(effect => ({effect, when: "damaged"}))));
+    const byOther = Boolean(actor && dealer?.actor) && (dealer.actor.uuid !== actor.uuid);
+    const fromDealer = new Set(byOther ? effectsFrom(actor, dealer.actor).map(effect => effect.id) : []);
+    const ending = effect => (endsOn(effect, "damaged", tags) ? "damaged" : null)
+      ?? ((byOther && endsOn(effect, "damagedByAllyOfSource", tags)
+        && (fromDealer.has(effect.id) || alliedTokens(dealer, effectGiver(effect, actor, dealer.parent)))) ? "damagedByAllyOfSource" : null);
+    const effects = [...(actor?.effects ?? [])].filter(effect =>
+      !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).some(id => hit.includes(id)));
+    ended.push(...await endEffects(actor, effects.map(effect => ({effect, when: ending(effect)})).filter(entry => entry.when)));
   }
   return ended;
 }
