@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertActor, oncePerRound} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {readdirSync, readFileSync} from "node:fs";
+import {convertActor, multiattackPlans, oncePerRound} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {attackAbility} from "../module/helpers/combat-statistics.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActorResourcePayment} from "../module/resolvers/resource-resolver.mjs";
@@ -117,4 +118,64 @@ test("a Legendary Action limited to once a round is used once until its creature
   assert.deepEqual(pools.map(({resourceId, maximum, recovery}) => [resourceId, maximum, recovery]), [["once-test-burst", 1, "turn"], ["once-test-gaze", 1, "turn"]]);
   const system = left => ({resources: {}, pools: [{id: "legendary-action", value: 2, max: 3}, {id: "once-test-burst", value: left, max: 1}]});
   assert.deepEqual([1, 0].map(left => resolveActorResourcePayment({actorSystem: system(left), cost: {allOf: costs[0]}}).ok), [true, false]);
+});
+
+const burst = name => feature(name, "Each creature.", {a: activity("save", {save: {ability: ["con"], dc: {calculation: "con"}}, damage: {parts: [], onSave: "half"},
+  target: {override: false, template: {}, affects: {type: "creature", count: "1"}}})});
+const restored = system => system.definition.restores.map(({resourceId, amount}) => [resourceId, amount]);
+
+test("a Multiattack's \"X or Y attacks\" is one count both may be paid from", () => {
+  const names = ["Claw", "Test Ray", "Tail"];
+  assertReads(text => multiattackPlans(text, names), {reads: [
+    {text: "The beast makes two Claw or Test Ray attacks.", expected: [[{names: ["Claw", "Test Ray"], amount: 2}]]},
+    {text: "The beast makes one Tail attack and one Claw or Test Ray attack.",
+      expected: [[{names: ["Tail"], amount: 1}, {names: ["Claw", "Test Ray"], amount: 1}]]}],
+  misses: [{text: "The beast makes two Claw or Fire Spit attacks."}]});
+  const {action} = creature([multiattack("The beast makes two Claw or Test Ray attacks. It can replace one attack with a use of Test Howl."),
+    strike("Claw"), strike("Test Ray"), strike("Tail"), burst("Test Howl")]);
+  assert.deepEqual(restored(action("Multiattack")), [["multiattack", 2], ["multiattack-replace", 1]]);
+  assert.deepEqual(["Claw", "Test Ray", "Tail", "Test Howl"].map(name => ways(action(name))),
+    [["multiattack", "action"], ["multiattack", "action"], ["action"], ["multiattack-replace+multiattack", "action"]]);
+  // Two such counts of different attacks do not share a pool.
+  const pairs = creature([multiattack("The beast makes one Claw or Tail attack and two Bite or Horn attacks."), ...["Claw", "Tail", "Bite", "Horn"].map(name => strike(name))]);
+  assert.deepEqual(restored(pairs.action("Multiattack")), [["multiattack-claw-or-tail", 1], ["multiattack-bite-or-horn", 2]]);
+  assert.deepEqual(ways(pairs.action("Horn")), ["multiattack-bite-or-horn", "action"]);
+});
+
+test("a Multiattack that makes attacks \"or uses\" something is one Action for each, never both", () => {
+  const {action} = creature([multiattack("The beast makes three Claw attacks or uses Test Howl twice."), strike("Claw"), burst("Test Howl")]);
+  assert.deepEqual([restored(action("Multiattack (3 Claw)")), restored(action("Multiattack (2 Test Howl)"))], [[["multiattack-claw", 3]], [["multiattack-test-howl", 2]]]);
+  const both = creature([multiattack("The beast makes three Claw attacks and uses Test Howl twice."), strike("Claw"), burst("Test Howl")]);
+  assert.deepEqual(restored(both.action("Multiattack")), [["multiattack-claw", 3], ["multiattack-test-howl", 2]]);
+});
+
+test("a use that replaces two attacks costs two of them", () => {
+  const {action} = creature([multiattack("The beast makes three Claw attacks. It can replace two attacks with a use of Test Howl."), strike("Claw"), burst("Test Howl")]);
+  assert.deepEqual(restored(action("Multiattack")), [["multiattack-claw", 3], ["multiattack-replace", 1]]);
+  const [way] = action("Test Howl").definition.costs.anyOf;
+  const pay = (claws, replaces) => resolveActorResourcePayment({actorSystem: {resources: {}, pools: [{id: "multiattack-claw", value: claws, max: 3},
+    {id: "multiattack-replace", value: replaces, max: 1}]}, cost: {allOf: way}}).ok;
+  assert.deepEqual([pay(3, 1), pay(1, 1), pay(3, 0)], [true, false, false], "one attack is left after it, and it is used once");
+  const two = creature([multiattack("The beast makes one Claw attack and one Tail attack. It can replace two attacks with a use of Test Howl."),
+    strike("Claw"), strike("Tail"), burst("Test Howl")]);
+  assert.deepEqual(ways(two.action("Test Howl")), ["multiattack-replace+multiattack-claw+multiattack-tail", "action"]);
+});
+
+test("a Multiattack's use is the Action it names, not an attack whose name is part of it", () => {
+  const {action} = creature([multiattack("The beast makes two Chain attacks and uses Test Summon Chain."), strike("Chain"), burst("Test Summon Chain")]);
+  assert.deepEqual(ways(action("Chain")), ["multiattack-chain", "action"]);
+  assert.deepEqual(ways(action("Test Summon Chain")), ["multiattack-test-summon-chain", "action"]);
+});
+
+test("every attack an SRD creature's Multiattack names can be paid from it", () => {
+  const folder = new URL("../packs/_source/srd-creatures/", import.meta.url);
+  const bare = name => name.replace(/\s*\(.*\)\s*$/u, "");
+  const unpaid = [];
+  for ( const file of readdirSync(folder).filter(name => name.endsWith(".json")) ) {
+    const {name, items=[]} = JSON.parse(readFileSync(new URL(file, folder), "utf8"));
+    const text = items.find(entry => entry.name.startsWith("Multiattack"))?.system.description ?? "";
+    for ( const entry of items ) if ( entry.system.definition?.attack && !entry.flags.wildpath.source.castBy && text.includes(bare(entry.name))
+      && !JSON.stringify(entry.system.definition.costs).includes('"multiattack') ) unpaid.push(`${name}: ${entry.name}`);
+  }
+  assert.deepEqual(unpaid, []);
 });

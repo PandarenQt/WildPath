@@ -173,7 +173,7 @@
           },
           "restores": [
             {
-              "resourceId": "multiattack-vine-lash",
+              "resourceId": "multiattack",
               "amount": 1
             },
             {
@@ -185,11 +185,11 @@
         "ruleElements": [
           {
             "schemaVersion": 1,
-            "id": "multiattack-vine-lash-uses",
+            "id": "multiattack-uses",
             "type": "GrantResource",
             "data": {
-              "resourceId": "multiattack-vine-lash",
-              "label": "Multiattack (Vine Lash)",
+              "resourceId": "multiattack",
+              "label": "Multiattack",
               "maximum": 1,
               "current": 0,
               "recovery": "none",
@@ -246,7 +246,7 @@
             "anyOf": [
               [
                 {
-                  "capability": "multiattack-vine-lash",
+                  "capability": "multiattack",
                   "amount": 1
                 }
               ],
@@ -325,11 +325,19 @@
           "schemaVersion": 1,
           "id": "action:srd-thorn-burst",
           "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
+            "anyOf": [
+              [
+                {
+                  "capability": "multiattack",
+                  "amount": 1
+                }
+              ],
+              [
+                {
+                  "capability": "action",
+                  "amount": 1
+                }
+              ]
             ]
           },
           "attack": {

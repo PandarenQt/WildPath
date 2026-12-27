@@ -173,7 +173,7 @@
           },
           "restores": [
             {
-              "resourceId": "multiattack-claw",
+              "resourceId": "multiattack",
               "amount": 2
             },
             {
@@ -185,11 +185,11 @@
         "ruleElements": [
           {
             "schemaVersion": 1,
-            "id": "multiattack-claw-uses",
+            "id": "multiattack-uses",
             "type": "GrantResource",
             "data": {
-              "resourceId": "multiattack-claw",
-              "label": "Multiattack (Claw)",
+              "resourceId": "multiattack",
+              "label": "Multiattack",
               "maximum": 2,
               "current": 0,
               "recovery": "none",
@@ -246,7 +246,7 @@
             "anyOf": [
               [
                 {
-                  "capability": "multiattack-claw",
+                  "capability": "multiattack",
                   "amount": 1
                 }
               ],
@@ -334,11 +334,19 @@
           "schemaVersion": 1,
           "id": "action:srd-nightmare-ray",
           "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
+            "anyOf": [
+              [
+                {
+                  "capability": "multiattack",
+                  "amount": 1
+                }
+              ],
+              [
+                {
+                  "capability": "action",
+                  "amount": 1
+                }
+              ]
             ]
           },
           "attack": {
@@ -479,7 +487,7 @@
                   "amount": 1
                 },
                 {
-                  "capability": "multiattack-claw",
+                  "capability": "multiattack",
                   "amount": 1
                 },
                 {
@@ -656,7 +664,7 @@
                   "amount": 1
                 },
                 {
-                  "capability": "multiattack-claw",
+                  "capability": "multiattack",
                   "amount": 1
                 },
                 {
@@ -785,7 +793,7 @@
                   "amount": 1
                 },
                 {
-                  "capability": "multiattack-claw",
+                  "capability": "multiattack",
                   "amount": 1
                 },
                 {
@@ -973,7 +981,7 @@
                   "amount": 1
                 },
                 {
-                  "capability": "multiattack-claw",
+                  "capability": "multiattack",
                   "amount": 1
                 },
                 {
@@ -1171,7 +1179,7 @@
                   "amount": 1
                 },
                 {
-                  "capability": "multiattack-claw",
+                  "capability": "multiattack",
                   "amount": 1
                 },
                 {

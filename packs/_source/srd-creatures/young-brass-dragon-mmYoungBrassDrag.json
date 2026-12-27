@@ -105,7 +105,7 @@
             },
             {
               "resourceId": "multiattack-replace",
-              "amount": 2
+              "amount": 1
             }
           ]
         },
@@ -130,7 +130,7 @@
             "data": {
               "resourceId": "multiattack-replace",
               "label": "Multiattack (replace an attack)",
-              "maximum": 2,
+              "maximum": 1,
               "current": 0,
               "recovery": "none",
               "emptiesAtTurnStart": true
@@ -361,7 +361,7 @@
                 },
                 {
                   "capability": "multiattack-rend",
-                  "amount": 1
+                  "amount": 2
                 }
               ],
               [

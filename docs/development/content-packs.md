@@ -531,9 +531,11 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   - Multiattack costs the Action and fills a pool per named attack, "Multiattack (Bite)" 1 and "Multiattack (Claw)"
     2. The pools start empty and empty at the start of each turn.
   - Each named attack costs a use of its own pool, or the Action. An attack it does not name costs the Action.
-  - "Two attacks, using Scimitar or Shortbow in any combination" is one pool those two attacks share.
+  - "Two attacks, using Scimitar or Shortbow in any combination" is one pool those two attacks share; so is
+    "two Claw or Nightmare Ray attacks" (2026-12-27).
   - Each alternative ("two Greatclub attacks, or it makes two Javelin attacks") is a Multiattack Action of its own:
-    "Multiattack (2 Greatclub)" and "Multiattack (2 Javelin)".
+    "Multiattack (2 Greatclub)" and "Multiattack (2 Javelin)". "Three Radiant Sword attacks or uses Holy Burst twice" is
+    two Actions as well, the second filling only that use.
   - "...and uses Constrict" (or "either A or B", "uses Antennae twice") gives that Action a use of its own for the turn.
     A Multiattack making no attacks ("uses Eye Rays three times", 2014 "uses Fire Ray twice") is that use alone; the
     results another Action draws (Eye Rays' rays, `useAction`) are that Action's, not its own. A Legendary Action whose
@@ -541,7 +543,8 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
     fills a one-use pool that Action, by its exact name, may be paid from.
   - "It can replace one attack with a use of (A) Sleep Breath or (B) Spellcasting to cast Scorching Ray" gives those
     Actions another way to pay: the replacement plus one of the attacks it may replace, besides their own costs (a
-    spell's uses). "Replace the Claw attack" allows only the Claw's; "replace any attack" allows as many as it makes.
+    spell's uses). "Replace the Claw attack" allows only the Claw's; "replace any attack" allows as many as it makes;
+    "replace two attacks with a use of Sleep Breath" is one use that costs two of them.
   - When its text names no attacks, any of its attacks may be each of them, from one pool. What it names but the
     creature has no Action for ("and uses Frightful Presence") is used by hand.
 - **Spellcasting.**

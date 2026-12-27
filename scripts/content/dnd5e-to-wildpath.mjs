@@ -18003,6 +18003,7 @@ const COUNT = "(one|two|three|four|five|six|seven|eight|\\d+)";
  * - "one Bite attack and two Claw attacks", or "three attacks: one with its bite and two with its claws":
  *   `[[{names: ["Bite"], amount: 1}, {names: ["Claw"], amount: 2}]]`; "one attack with its rotting fist" too;
  * - "two attacks, using Scimitar or Shortbow in any combination": `[[{names: ["Scimitar", "Shortbow"], amount: 2}]]`;
+ * - "two Claw or Nightmare Ray attacks": `[[{names: ["Claw", "Nightmare Ray"], amount: 2}]]`, a count they share too;
  * - "two Greatclub attacks, or it makes two Javelin attacks": one plan each.
  * Null when a part names no attack of `attackNames`, or its parts do not add up to its count.
  */
@@ -18050,12 +18051,12 @@ export function multiattackPlans(description, attackNames=[]) {
     // An alternative that makes no attacks ("uses Fling, Lightning Strike, or Swallow") is not a plan of its own.
     if ( !parts.length && plans.length ) continue;
     for ( const [, count, words, withWords] of parts ) {
-      const name = find(words || withWords || "");
-      if ( !name ) return null;
+      const names = [...new Set((words || withWords || "").split(/\s+or\s+/i).map(find))];
+      if ( !names.every(Boolean) ) return null;
       const amount = COUNTS[count.toLowerCase()] ?? Number(count);
-      const group = groups.find(entry => entry.names[0] === name);
+      const group = groups.find(entry => entry.names.join() === names.join());
       if ( group ) group.amount += amount;
-      else groups.push({names: [name], amount});
+      else groups.push({names, amount});
     }
     const sum = groups.reduce((total, group) => total + group.amount, 0);
     if ( !sum || ((total !== null) && (sum !== total)) ) return null;
@@ -18076,9 +18077,11 @@ const HALF_CONTROLLER_PROFICIENCY = Object.freeze({type: "divide", numerator: {t
 /**
  * What a Multiattack lets its creature do besides, or instead of, its attacks, as the Actions its text names:
  * - `uses`: "makes two Tentacle attacks and uses Constrict" (or "either A or B"), "can use its Chilling Gaze and makes
- *   two attacks", or a sentence after them ("It also uses Life-Draining Root."): one use, shared by those Actions;
+ *   two attacks", or a sentence after them ("It also uses Life-Draining Root."): one use, shared by those Actions; `instead`
+ *   when it is in place of the attacks ("makes three Radiant Sword attacks or uses Holy Burst twice");
  * - `replace`: "it can replace one attack with a use of (A) Sleep Breath or (B) Spellcasting to cast Scorching Ray"
- *   (`of` names the attack only it replaces: "replace the Claw attack with..."). "Spellcasting to cast X" is X;
+ *   (`of` names the attack only it replaces: "replace the Claw attack with..."; `takes`: how many attacks one use replaces,
+ *   "replace two attacks with a use of Sleep Breath"). "Spellcasting to cast X" is X;
  *   "Spellcasting" alone is any spell it casts (`SPELLS`).
  * Each is null when its text says nothing of it, or names an Action the creature does not have (`unknown`).
  */
@@ -18093,7 +18096,9 @@ export function multiattackExtras(description, actionNames=[]) {
     const name = spell ? spell[1].trim() : words;
     // The Action's own name within the text's ("Acid Arrow" in "Melf's Acid Arrow").
     const found = actionNames.filter(entry => nameWord(entry).test(name));
-    return found.length ? found : null;
+    // Not another Action whose name is only part of the one named ("Chain" in "Conjure Infernal Chain").
+    const exact = found.filter(entry => entry.replace(/\s*\(.*\)\s*$/, "").toLowerCase() === name.toLowerCase());
+    return exact.length ? exact : (found.length ? found : null);
   };
   const namesOf = list => {
     const found = list.replace(/^a use of\s+/i, "").split(/\s*\([A-Z]\)\s*|\s*,\s*(?:or\s+)?|\s+or\s+|\s+and\s+/).map(entry => entry.trim()).filter(Boolean).map(find);
@@ -18111,22 +18116,23 @@ export function multiattackExtras(description, actionNames=[]) {
   const uses = usesIn(makes ?? sentences.find(sentence => /\buses\b/i.test(sentence)))
     ?? (makes ? usesIn(sentences.find(sentence => /^It also uses\b/i.test(sentence)))
       ?? (/^\s*(?:The\s+[\w' -]+?|It)\s+can\s+use\b/i.test(before ?? "") ? usesIn(before) : null) : null);
+  const instead = Boolean(uses) && /\battacks?,?\s+or\s+(?:it\s+)?$/i.test(uses.input.slice(0, uses.index));
   const times = uses ? new RegExp(`\\b(?:(twice)|${COUNT} times)\\b`, "i").exec(uses[1]) : null;
   const amount = times ? (times[1] ? 2 : (COUNTS[times[2].toLowerCase()] ?? Number(times[2]))) : 1;
   // "one of these attacks" is "one attack".
   // "It can use its Swallow instead of its bite" replaces that attack. "Instead of its two claw attacks", one use for
   // several attacks, is not a replacement's one-for-one and stays by hand.
-  const instead = /\bcan\s+use\s+(?:its\s+)?([^.]+?)\s+instead\s+of\s+(?:its|the)\s+(?!(?:two|three|four|five|six|seven|eight|\d+)\s)([^.]+?)(?:\s+attacks?)?\s*\.(?:\s|$)/i.exec(text);
+  const swapped = /\bcan\s+use\s+(?:its\s+)?([^.]+?)\s+instead\s+of\s+(?:its|the)\s+(?!(?:two|three|four|five|six|seven|eight|\d+)\s)([^.]+?)(?:\s+attacks?)?\s*\.(?:\s|$)/i.exec(text);
   const replace = /\breplace\s+(one|two|any|the\s+(.+?))(?:\s+of\s+(?:these|those|its|the))?\s+attacks?\s+with\s+(.+?)\s*\.(?:\s|$)/i.exec(text)
-    ?? (instead ? [instead[0], `the ${instead[2]}`, instead[2], instead[1]] : null);
+    ?? (swapped ? [swapped[0], `the ${swapped[2]}`, swapped[2], swapped[1]] : null);
   const usesNames = uses ? namesOf(uses[1]) : null;
   const replaceNames = replace ? namesOf(replace[3]) : null;
   const of = replace?.[2] ? actionNames.find(entry => nameWord(entry).test(replace[2])) ?? null : null;
   return {
-    uses: usesNames ? {names: usesNames, amount} : null,
+    uses: usesNames ? {names: usesNames, amount, ...(instead ? {instead} : {})} : null,
     // "Replace any attack": as many as it makes (null).
-    replace: replaceNames ? {names: replaceNames, amount: replace[2] ? 1 : (/^any$/i.test(replace[1]) ? null : (COUNTS[replace[1].toLowerCase()] ?? 1)),
-      of} : null,
+    replace: replaceNames ? {names: replaceNames, amount: /^any$/i.test(replace[1]) ? null : 1, of,
+      ...(/^two$/i.test(replace[1]) ? {takes: 2} : {})} : null,
     unknown: Boolean((uses && !usesNames) || (replace && !replaceNames) || (replace?.[2] && !of))
   };
 }
@@ -18137,7 +18143,8 @@ const SPELLS = "*spells*";
  * A creature's Multiattack (G4): using it spends the Action and fills its pools for this turn, which start empty and
  * empty at the start of each turn. Each group of attacks its text names has a pool of its own ("one Bite and two Claw
  * attacks"; "two attacks, using Scimitar or Shortbow in any combination" shares one), and attacks it does not name
- * cost the Action as before; each alternative ("or it makes two Javelin attacks") is a Multiattack Action of its own.
+ * cost the Action as before; each alternative ("or it makes two Javelin attacks", "or uses Holy Burst twice") is a
+ * Multiattack Action of its own.
  * When its text names no attacks, any of them may be each of them. An attack is paid from a pool it belongs to, or
  * with the Action.
  */
@@ -18161,7 +18168,7 @@ function multiattack(items, notes) {
   const unglued = String(item.system.description).replace(/([a-z])(makes\b)/g, "$1 $2");
   const description = attackNames.length ? unglued.replace(new RegExp(`\\b(${names})\\1`, "g"), "$1")
     .replace(new RegExp(`\\b(${names})(?=attacks?\\b)`, "gi"), "$1 ")
-    .replace(new RegExp(`\\b${COUNT}\\s+(${names})\\b(?!\\s+attacks?\\b)`, "gi"), "$1 $2 attacks")
+    .replace(new RegExp(`\\b${COUNT}\\s+(${names})\\b(?!(?:\\s+or\\s+(?:${names}))*\\s+attacks?\\b)`, "gi"), "$1 $2 attacks")
     .replace(new RegExp(`\\.\\s*Alternatively,\\s*it\\s+(?:can\\s+use|uses)\\s+(?:its\\s+)?(${names})\\s+(?:(twice)|${COUNT}\\s+times)\\s*\\.`, "gi"),
       (_, name, twice, count) => `, or it makes ${twice ? "two" : count} ${name} attacks.`) : unglued;
   const text = description.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
@@ -18204,8 +18211,14 @@ function multiattack(items, notes) {
     : (!count && !byLevel) ? [[]] : ((byLevel ? (levelAttack ? [[{names: [levelAttack.name], amount: byProficiency ? 5 : 4}]] : null)
     : multiattackPlans(description, attacks.map(action => action.name)))
     ?? [[{names: null, amount: count ?? 4}]]);
-  const poolOf = group => (group.names?.length === 1 ? `multiattack-${slugify(bare(group.names[0]))}` : "multiattack");
-  const labelOf = group => (group.names?.length === 1 ? `Multiattack (${bare(group.names[0])})` : "Multiattack");
+  // "or uses Holy Burst twice": a Multiattack that fills only that use.
+  const usesInstead = Boolean(extras.uses?.instead);
+  if ( usesInstead ) plans.push([]);
+  // One count shared by several attacks is the pool "multiattack"; two such counts of different attacks, a pool each.
+  const hasOwnPool = group => (group.names?.length === 1)
+    || (new Set(plans.flat().filter(entry => entry.names?.length > 1).map(entry => entry.names.join())).size > 1);
+  const poolOf = group => (hasOwnPool(group) ? `multiattack-${slugify(group.names.map(bare).join(" or "))}` : "multiattack");
+  const labelOf = group => (hasOwnPool(group) ? `Multiattack (${group.names.map(bare).join(" or ")})` : "Multiattack");
   // Each pool is granted once, as large as its largest plan; each plan fills only its own.
   const pools = new Map();
   for ( const group of plans.flat() ) {
@@ -18234,8 +18247,9 @@ function multiattack(items, notes) {
       : (/\b(?:dis)?advantage\b/i.test(text) ? "Multiattack: an attack's Advantage or Disadvantage is applied by hand" : null));
   const multiattacks = plans.map((plan, index) => {
     // Alternatives by what they make: "Multiattack (2 Slam)", "Multiattack (3 Slam)".
+    const made = (usesInstead && !plan.length) ? [extras.uses] : plan;
     const label = (plans.length > 1)
-      ? `Multiattack (${plan.map(group => `${group.amount} ${(group.names ?? []).map(bare).join(" or ")}`).join(", ")})` : ownName;
+      ? `Multiattack (${made.map(group => `${group.amount} ${(group.names ?? []).map(bare).join(" or ")}`).join(", ")})` : ownName;
     const id = index ? stableId(`${item._id}:alternative:${index}`) : item._id;
     const action = index ? {...structuredClone(item), _id: id, _key: item._key.replace(item._id, id)} : item;
     action.name = label;
@@ -18243,7 +18257,7 @@ function multiattack(items, notes) {
       costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "none"},
       restores: [...plan.map(group => ({resourceId: poolOf(group), amount: group.amount,
         ...(group.amountExpression ? {amountExpression: group.amountExpression} : {})})),
-        ...[usesPool, replacePool].filter(Boolean).map(pool => ({resourceId: pool.id, amount: pool.maximum}))]};
+        ...[(!usesInstead || !plan.length) && usesPool, (!usesInstead || plan.length) && replacePool].filter(Boolean).map(pool => ({resourceId: pool.id, amount: pool.maximum}))]};
     action.system.ruleElements = [...(action.system.ruleElements ?? [])];
     action.flags.wildpath.conversion.notes = note ? [note] : [];
     return action;
@@ -18278,8 +18292,13 @@ function multiattack(items, notes) {
   if ( usesPool ) for ( const action of extraActions(extras.uses.names) ) payable(action, [[{capability: usesPool.id, amount: 1}]]);
   if ( replacePool ) {
     const replaceable = extras.replace.of ? attackPools.filter(pool => !pool.names || pool.names.includes(extras.replace.of)) : attackPools;
+    // Two attacks for one use: two of one pool, or one each of two.
+    const attacksPaid = (extras.replace.takes === 2) ? replaceable.flatMap((pool, index) => [
+      ...((pool.maximum > 1) ? [[{capability: pool.id, amount: 2}]] : []),
+      ...replaceable.slice(index + 1).map(other => [pool, other].map(({id}) => ({capability: id, amount: 1})))])
+      : replaceable.map(pool => [{capability: pool.id, amount: 1}]);
     for ( const action of extraActions(extras.replace.names) ) {
-      payable(action, replaceable.map(pool => [{capability: replacePool.id, amount: 1}, {capability: pool.id, amount: 1}]));
+      payable(action, attacksPaid.map(paid => [{capability: replacePool.id, amount: 1}, ...paid]));
     }
   }
 }

@@ -217,7 +217,7 @@
               ],
               [
                 {
-                  "capability": "multiattack-rotting-fist",
+                  "capability": "multiattack",
                   "amount": 1
                 }
               ],
@@ -431,11 +431,11 @@
           },
           "restores": [
             {
-              "resourceId": "multiattack-rotting-fist",
+              "resourceId": "multiattack",
               "amount": 1
             },
             {
-              "resourceId": "multiattack-glare-or-dreadful-glare",
+              "resourceId": "multiattack-dreadful-glare",
               "amount": 1
             }
           ]
@@ -443,11 +443,11 @@
         "ruleElements": [
           {
             "schemaVersion": 1,
-            "id": "multiattack-rotting-fist-uses",
+            "id": "multiattack-uses",
             "type": "GrantResource",
             "data": {
-              "resourceId": "multiattack-rotting-fist",
-              "label": "Multiattack (Rotting Fist)",
+              "resourceId": "multiattack",
+              "label": "Multiattack",
               "maximum": 1,
               "current": 0,
               "recovery": "none",
@@ -456,11 +456,11 @@
           },
           {
             "schemaVersion": 1,
-            "id": "multiattack-glare-or-dreadful-glare-uses",
+            "id": "multiattack-dreadful-glare-uses",
             "type": "GrantResource",
             "data": {
-              "resourceId": "multiattack-glare-or-dreadful-glare",
-              "label": "Multiattack (Glare or Dreadful Glare)",
+              "resourceId": "multiattack-dreadful-glare",
+              "label": "Multiattack (Dreadful Glare)",
               "maximum": 1,
               "current": 0,
               "recovery": "none",
@@ -1209,6 +1209,12 @@
               ],
               [
                 {
+                  "capability": "multiattack",
+                  "amount": 1
+                }
+              ],
+              [
+                {
                   "capability": "action",
                   "amount": 1
                 }
@@ -1282,23 +1288,11 @@
           "schemaVersion": 1,
           "id": "action:srd-glare-expend-use",
           "costs": {
-            "anyOf": [
-              [
-                {
-                  "capability": "multiattack-glare-or-dreadful-glare",
-                  "amount": 1
-                },
-                {
-                  "capability": "legendary-action",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "legendary-action",
-                  "amount": 1
-                }
-              ]
+            "allOf": [
+              {
+                "capability": "legendary-action",
+                "amount": 1
+              }
             ]
           },
           "label": "Glare",
@@ -2012,7 +2006,7 @@
               ],
               [
                 {
-                  "capability": "multiattack-glare-or-dreadful-glare",
+                  "capability": "multiattack-dreadful-glare",
                   "amount": 1
                 }
               ],

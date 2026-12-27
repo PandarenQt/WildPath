@@ -87,7 +87,7 @@
             "anyOf": [
               [
                 {
-                  "capability": "multiattack-javelin",
+                  "capability": "multiattack",
                   "amount": 1
                 }
               ],
@@ -178,7 +178,7 @@
             "anyOf": [
               [
                 {
-                  "capability": "multiattack-javelin",
+                  "capability": "multiattack",
                   "amount": 1
                 }
               ],
@@ -270,11 +270,19 @@
           "schemaVersion": 1,
           "id": "action:srd-morningstar",
           "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
+            "anyOf": [
+              [
+                {
+                  "capability": "multiattack",
+                  "amount": 1
+                }
+              ],
+              [
+                {
+                  "capability": "action",
+                  "amount": 1
+                }
+              ]
             ]
           },
           "attack": {
@@ -424,7 +432,7 @@
           },
           "restores": [
             {
-              "resourceId": "multiattack-javelin",
+              "resourceId": "multiattack",
               "amount": 2
             }
           ]
@@ -432,11 +440,11 @@
         "ruleElements": [
           {
             "schemaVersion": 1,
-            "id": "multiattack-javelin-uses",
+            "id": "multiattack-uses",
             "type": "GrantResource",
             "data": {
-              "resourceId": "multiattack-javelin",
-              "label": "Multiattack (Javelin)",
+              "resourceId": "multiattack",
+              "label": "Multiattack",
               "maximum": 2,
               "current": 0,
               "recovery": "none",

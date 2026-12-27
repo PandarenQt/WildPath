@@ -170,7 +170,7 @@
               "amount": 2
             },
             {
-              "resourceId": "multiattack-conjure-infernal-chain-or-chain",
+              "resourceId": "multiattack-conjure-infernal-chain",
               "amount": 1
             }
           ]
@@ -191,11 +191,11 @@
           },
           {
             "schemaVersion": 1,
-            "id": "multiattack-conjure-infernal-chain-or-chain-uses",
+            "id": "multiattack-conjure-infernal-chain-uses",
             "type": "GrantResource",
             "data": {
-              "resourceId": "multiattack-conjure-infernal-chain-or-chain",
-              "label": "Multiattack (Conjure Infernal Chain or Chain)",
+              "resourceId": "multiattack-conjure-infernal-chain",
+              "label": "Multiattack (Conjure Infernal Chain)",
               "maximum": 1,
               "current": 0,
               "recovery": "none",
@@ -239,7 +239,7 @@
             "anyOf": [
               [
                 {
-                  "capability": "multiattack-conjure-infernal-chain-or-chain",
+                  "capability": "multiattack-conjure-infernal-chain",
                   "amount": 1
                 }
               ],
@@ -461,16 +461,6 @@
           "id": "action:srd-chain",
           "costs": {
             "anyOf": [
-              [
-                {
-                  "capability": "multiattack-conjure-infernal-chain-or-chain",
-                  "amount": 1
-                },
-                {
-                  "capability": "multiattack-chain",
-                  "amount": 1
-                }
-              ],
               [
                 {
                   "capability": "multiattack-chain",
