@@ -16,27 +16,18 @@
  *   the card's d20 does not show. shortcut: an initiative roll gets no reroll or "succeed instead", and Combatant#
  *   rollInitiative (one Combatant, no card) gets nothing; upgrade when an initiative offer needs one.
  */
-import { claimCard, isRecentRoll } from "../helpers/chat-card-view-model.mjs";
+import { claimCard } from "../helpers/chat-card-view-model.mjs";
 import { commitActorResourceMutationPlan } from "../resolvers/resource-resolver.mjs";
 import { serializeActorWrite } from "../resolvers/target-mutation-commit-resolver.mjs";
 import { foundryActorSystemSnapshot } from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import * as runtime from "../resolvers/foundry-multiplayer-runtime.mjs";
-import { replacedTotal } from "../adapters/foundry-v14-portent.mjs";
+import { offerable, replacedTotal } from "../adapters/foundry-v14-portent.mjs";
 import { combatantOf, combatOf } from "../adapters/foundry-v14-creature-tokens.mjs";
 import { requestShownDice } from "../adapters/foundry-digital-roll-provider.mjs";
 export const TEST_OFFER_QUERY = "wildpath.testOffer";
 const globals = () => globalThis;
 // Its option builders, typed loosely: their JavaScript defaults would otherwise narrow what they take.
 const { checkContext, saveContext, withAddedDice, withAllyTestOffers, withTestOffers } = runtime;
-/**
- * Whether a card may still be offered: an unrerolled sheet roll or an initiative roll, recent, not changed yet. Not a
- * Search card (`search`): the GM searches on its first total at once, so a changed total would find no one.
- */
-function offerable(message) {
-    const flags = message.flags ?? {};
-    return Boolean(((flags.wildpath?.rollTest && !flags.wildpath.rollTest.rerolled && !flags.wildpath.rollTest.search) || flags.core?.initiativeRoll)
-        && !flags.wildpath?.testOfferUsed && !flags.wildpath?.portentUsed && isRecentRoll(message));
-}
 /** A card's roll (cardTest's shape), or null for any other card or a creature no longer there. */
 export function cardTest(message, game) {
     const flags = message?.flags ?? {};
