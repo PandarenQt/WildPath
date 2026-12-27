@@ -76,7 +76,9 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     const tile = strip?.querySelector<HTMLElement>(".carousel-turn.active");
     if ( !strip || !tile ) return;
     const [view, at] = [strip.getBoundingClientRect(), tile.getBoundingClientRect()];
-    strip.scrollLeft += (at.left + (at.width / 2)) - (view.left + (view.width / 2));
+    // The measured boxes are at Foundry's Interface Scale, what it scrolls is not.
+    const scale = (view.width / strip.offsetWidth) || 1;
+    strip.scrollLeft += ((at.left + (at.width / 2)) - (view.left + (view.width / 2))) / scale;
   }
 
   /** The turn End Turn has asked about, and when: the next click on that turn ends it. */

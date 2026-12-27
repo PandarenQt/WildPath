@@ -131,7 +131,7 @@ function table(t, {apart=1}={}) {
   globalThis.CONFIG = {...saved.CONFIG, Item: {documentClass: {prototype: {use: async function() { used.push(this.id); }}}}};
   globalThis.Hooks = {on: () => 0};
   const body = {dataset: {}, append: () => {}};
-  globalThis.document = {body, createElement: () => ({dataset: {}, style: {}, append() {}, replaceChildren(...lines) { this.lines = lines; }})};
+  globalThis.document = {body, createElement: () => ({dataset: {}, style: {}, getBoundingClientRect: () => ({width: 0, height: 0}), append() {}, replaceChildren(...lines) { this.lines = lines; }})};
   globalThis.window = {innerWidth: 1000};
   return {me, foe, hero, goblin, combat, used, warned, sword, resources};
 }

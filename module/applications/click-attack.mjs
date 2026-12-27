@@ -215,7 +215,7 @@ function showCard(target) {
     document.body.dataset.wildpathCursor = ((attack.state === "ready") || way) ? "attack" : "refused";
     // Above the Token, or below its top edge when there is no room, and inside the window.
     const at = canvas.clientCoordinatesFromCanvas({ x: target.center.x, y: target.bounds.top });
-    const { offsetWidth: width, offsetHeight: height } = card;
+    const { width, height } = card.getBoundingClientRect();
     card.style.left = `${Math.max(4, Math.min(at.x - (width / 2), window.innerWidth - width - 4))}px`;
     card.style.top = `${Math.max(4, at.y - height - 8)}px`;
 }
