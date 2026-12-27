@@ -1462,7 +1462,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Steady Aim | classes24 | Steady Aim (automated) | — |
 | Steam Mephit | actors24 | Steam Mephit (5 items) | — |
 | Stinking Cloud | spells24 | Stinking Cloud (Create Cloud) (automated) | — |
-| Stirge | actors24 | Stirge (3 items) | Proboscis: activation: turnStart is not an action-economy cost |
+| Stirge | actors24 | Stirge (3 items) | — |
 | Stone Giant | actors24 | Stone Giant (5 items) | — |
 | Stone Golem | actors24 | Stone Golem (7 items) | — |
 | Stone of Controlling Earth Elementals | equipment24 | Stone of Controlling Earth Elementals (gear), Stone of Controlling Earth Elementals (automated), Stone of Controlling Earth Elementals (Dismiss) (automated) | — |

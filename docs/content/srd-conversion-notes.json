@@ -983,9 +983,6 @@
   "Star [dmgDmtStar000000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],
-  "Stirge [mmStirge00000000]": [
-    "Proboscis: activation: turnStart is not an action-economy cost"
-  ],
   "Stone Shape [phbsplStoneShape]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],

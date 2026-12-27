@@ -133,3 +133,26 @@ test("what dnd5e activates as a creature's turn ends is an automatic Trigger, no
   const next = aura("", "At the end of the ember's next turn");
   assert.deepEqual([next.items.map(item => item.type), read(next)], [["action"], []]);
 });
+
+test("an attack that attaches its creature: a hold, its damage on its creature's turns, a Detach, and no such attack meanwhile", () => {
+  const leech = (freed=" The target or a creature within 5 feet of it can detach the leech as an action.") => convertItem({...feat("Sucker",
+    "<p>Hit: 4 (1d8) Piercing damage, and the leech attaches to the target. While attached, the leech can't make Sucker attacks, and the target "
+    + "takes 3 (1d6) Necrotic damage at the start of each of the leech's turns. The leech can detach itself by spending 5 feet of its movement."
+    + `${freed}</p>`, [activity("attack", "", {attack: {type: {value: "melee", classification: "weapon"}, ability: "str"}, range: {value: "5", units: "ft", override: false},
+      damage: {parts: [{number: 1, denomination: 8, types: ["piercing"], bonus: ""}]}}),
+    activity("damage", "Attached", {activation: {type: "turnStart", override: false, condition: ""}, target: {override: false, template: {}, affects: {}},
+      damage: {parts: [{number: 1, denomination: 6, types: ["necrotic"], bonus: ""}]}})])}, options);
+  const {items: [attack, detach, ...more], notes} = leech();
+  const {definition, ruleElements: [drain]} = attack.system;
+  assert.deepEqual([more, notes], [[], []]);
+  assert.deepEqual([definition.effects.map(effect => [effect.slug, effect.metadata]), definition.requires],
+    [[["attached", {escapeDC: "none", escapeByOthers: true, endsWhen: "sourceDies"}]], {not: {equals: {path: "holding.attached", value: true}}}]);
+  assert.deepEqual([drain.data.event, drain.data.around, drain.data.action.damage[0].damageType],
+    ["turn.started", {condition: "attached", from: "it"}, "necrotic"]);
+  assert.deepEqual([detach.system.definition.costs, detach.system.definition.targeting.sourceCondition, detach.system.definition.ends],
+    [{allOf: [{capability: "movement", amount: 5}]}, "attached", {statuses: ["attached"], fromSource: true}]);
+  for ( const {system} of [attack, detach] ) assert.equal(validateActionDefinition(system.definition).ok, true);
+  // Nobody said to pull it off: no hold read, and its damage stays an Action.
+  const bare = leech("").items;
+  assert.deepEqual([bare.length, bare[0].system.definition.effects, bare[1].system.definition.damage[0].damageType], [2, undefined, "necrotic"]);
+});

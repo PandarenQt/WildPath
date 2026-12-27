@@ -3194,7 +3194,7 @@ test("a feature's own turn start: on those a grapple binds to it, one around it 
     barbs.data.action.costs, barbs.data.action.damage[0].damageType], [[], "turn.started", {condition: "grappled", from: "either"}, undefined,
     undefined, {allOf: []}, "piercing"]);
   assert.equal(hide.notes.some(note => /turnStart|passive or triggered/u.test(note)), false);
-  // A turnStart damage it can't place on anyone (a Stirge's while attached) stays the Action it was, noted.
+  // A turnStart damage it can't place on anyone (one attached by no attack of its own) stays the Action it was, noted.
   const attached = convertItem(feature("attachedDamage01", "Proboscis", "<p>The stirge deals 5 (1d4 + 3) Necrotic damage to the creature it "
     + "is attached to at the start of each of its turns.</p>", [damage([1, 4], "necrotic", special(""))]));
   assert.deepEqual([actions(attached), rules(attached).length], [["Proboscis"], 0]);

@@ -903,7 +903,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Read 8 (`releaseOf`): "can detach itself by (spending|using) N feet of [its] movement" and "take a Bonus Action to
     issue a command that releases it" give a Detach or Release Action beside the one applying the hold, costing that
     movement or a Bonus Action, with `ends: {statuses: <its hold conditions>, fromSource: true}` (Cloaker, Darkmantle,
-    Iron Bands). A Stirge's attachment, with no hold row, gets none.
+    Iron Bands). A hold with a status of its own counts by that status (a Stirge's `attached`).
   - Read 9 (`PULLER`, `pullers` after `moveThenAttack`): a stat block's "As an action, a creature within N ft. of the X
     can pull a creature ... out ... by succeeding on a DC N ... check, and the puller takes N (XdY) <Type> damage" gives
     its holds of that DC `escapeByOthers` and `escapeAdds.free.sourceDamage` (Q147 (a) default), and its passive check
@@ -1419,6 +1419,12 @@ equipped. Equipping it (`system.active`) turns its rules on.
   (`turnAreaTrigger`): a Fire Elemental's, a Salamander's and a Balor's Fire Aura run by themselves on the enemies around them.
   "Creatures ... in the Emanation start burning" gives `burning` on the same Trigger, so an ally the elemental spares does not
   burn either (a shortcut); flammable objects are by hand.
+- **A creature attached to its target (2026-12-27, `withAttachment`).** "the X attaches to the target" with "The target or a
+  creature within 5 feet of it can detach the X as an action" makes the attack's hit give a custom hold, status `attached`
+  (`escapeDC: "none"`, `escapeByOthers: true`, `endsWhen: "sourceDies"`): the target's Escape or another's Free ends it with
+  no check. The document's turn-start damage is a Trigger on `around: {condition: "attached", from: "it"}`, `releaseOf` gives
+  the Detach, and "While attached, the X can't make <this> attacks" is `requires: {not: {equals: {path: "holding.attached",
+  value: true}}}` on the attack (action-definitions.md). The Stirge. By hand: moving the attached creature with its target.
 - **Effects that end on damage (2026-12-27, `endsOnDamageOf`).** "The spell ends on a target if it takes damage" puts
   `endsWhen: "damaged"` on every effect its Action's failure gives, a custom one too (Hypnotic Pattern's Speed 0); "for 1
   minute or until it takes any damage" and "wakes up if it takes damage" on that condition's row only (Abjure Foes, Eyebite's

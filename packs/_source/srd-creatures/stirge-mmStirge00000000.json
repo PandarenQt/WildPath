@@ -107,9 +107,65 @@
               "provenance": "weapon-base"
             }
           ],
+          "requires": {
+            "not": {
+              "equals": {
+                "path": "holding.attached",
+                "value": true
+              }
+            }
+          },
+          "effects": [
+            {
+              "id": "attached",
+              "type": "effect",
+              "name": "Proboscis: Attached",
+              "slug": "attached",
+              "ruleElements": [],
+              "metadata": {
+                "escapeDC": "none",
+                "escapeByOthers": true,
+                "endsWhen": "sourceDies"
+              }
+            }
+          ],
           "label": "Proboscis (attack)"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "turn-attached-damage",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "turn.started",
+              "around": {
+                "condition": "attached",
+                "from": "it"
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-proboscis-attached-damage",
+                "label": "Proboscis",
+                "costs": {
+                  "allOf": []
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 2,
+                      "faces": 4
+                    },
+                    "damageType": "necrotic",
+                    "provenance": "additional"
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -131,9 +187,9 @@
       }
     },
     {
-      "_id": "13igpaojng9h6000",
-      "_key": "!actors.items!mmStirge00000000.13igpaojng9h6000",
-      "name": "Proboscis (Attached: Damage)",
+      "_id": "q5xanqwy96z80000",
+      "_key": "!actors.items!mmStirge00000000.q5xanqwy96z80000",
+      "name": "Proboscis (Detach)",
       "type": "action",
       "img": "icons/commodities/bones/tooth-spiked-brown.webp",
       "system": {
@@ -141,28 +197,35 @@
         "description": "<p class=\"feature\">Melee Attack Roll: +5, reach 5 ft. Hit: 6 (1d6 + 3) Piercing damage. If the target is a creature<span style=\"font-family:'Roboto Condensed', sans-serif\">, and the </span>stirge<span style=\"font-family:'Roboto Condensed', sans-serif\"> attaches to the target. While attached, the </span>stirge<span style=\"font-family:'Roboto Condensed', sans-serif\"> can't make Proboscis attacks, and the target takes 5 (2d4) Necrotic damage at the start of each of the </span>stirge's<span style=\"font-family:'Roboto Condensed', sans-serif\"> turns.</span></p><p class=\"feature\"><span style=\"font-family:'Roboto Condensed', sans-serif\">The </span>stirge<span style=\"font-family:'Roboto Condensed', sans-serif\"> can detach itself by spending 5 feet of its movement. The target or a creature within 5 feet of it can detach the </span>stirge<span style=\"font-family:'Roboto Condensed', sans-serif\"> as an action.</span></p>",
         "definition": {
           "schemaVersion": 1,
-          "id": "action:srd-proboscis-attached-damage",
+          "id": "action:srd-proboscis-detach",
           "costs": {
-            "allOf": []
+            "allOf": [
+              {
+                "capability": "movement",
+                "amount": 5
+              }
+            ]
+          },
+          "range": {
+            "type": "reach",
+            "distance": {
+              "value": 5,
+              "unit": "ft"
+            }
           },
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "sourceCondition": "attached"
           },
-          "damage": [
-            {
-              "id": "damage-1",
-              "expression": {
-                "type": "dice",
-                "number": 2,
-                "faces": 4
-              },
-              "damageType": "necrotic",
-              "provenance": "additional"
-            }
-          ],
-          "label": "Proboscis (Attached: Damage)"
+          "ends": {
+            "statuses": [
+              "attached"
+            ],
+            "fromSource": true
+          },
+          "label": "Proboscis (Detach)"
         },
         "ruleElements": []
       },
@@ -180,9 +243,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "activation: turnStart is not an action-economy cost"
-            ]
+            "notes": []
           }
         }
       }
@@ -239,9 +300,7 @@
         "challenge": 0.125
       },
       "conversion": {
-        "notes": [
-          "Proboscis: activation: turnStart is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

@@ -2777,6 +2777,24 @@ function withConditionalHit(definition, read) {
   return {definition: low.number ? {...definition, damage: [{...own, expression: dice(low.number, low.faces)}, ...others]} : definition, rules};
 }
 
+const ATTACHED = "attached";
+
+/**
+ * A stat block's attack whose hit attaches its creature to the target (2024 Stirge: "the stirge attaches to the target ...
+ * The target or a creature within 5 feet of it can detach the stirge as an action"): its `definition` giving the target a
+ * hold of its own, status `attached`, that Escape or another's Free ends with no check, and, where "While attached, the
+ * stirge can't make <its own> attacks", refused while its creature holds anyone so (`holding.attached`). Unchanged for any other.
+ */
+function withAttachment(document, definition) {
+  const text = lookupsRead(plainText(document));
+  if ( !definition.attack || !/\bthe [^.,]+? attaches to the target\b/iu.test(text)
+    || !/\bThe target or a creature within 5 feet of it can detach the [^.,]+? as an action\b/iu.test(text) ) return definition;
+  const barred = /\bWhile attached, the [^.,]+? can['’]t make ([\w' -]+?) attacks\b/iu.exec(text)?.[1];
+  return {...definition, ...((barred === document.name) ? {requires: {not: {equals: {path: `holding.${ATTACHED}`, value: true}}}} : {}),
+    effects: [...(definition.effects ?? []), {id: ATTACHED, type: "effect", name: `${document.name}: Attached`, slug: ATTACHED, ruleElements: [],
+      metadata: {escapeDC: "none", escapeByOthers: true, endsWhen: "sourceDies"}}]};
+}
+
 /** One of hitParts' amounts, its dice with its number. */
 const rolledPart = ({number, faces, bonus}) => (!number ? {type: "constant", value: bonus}
   : (bonus ? add([dice(number, faces), {type: "constant", value: bonus}]) : dice(number, faces)));
@@ -5677,7 +5695,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( typedHit && (activity.type === "attack") && definition.damage ) definition = {...definition, damage: definition.damage.filter(component =>
       !((component.expression?.type === "constant") && (component.expression.value === 0) && (component.damageType === (typedHit.damageType ?? component.damageType))))};
     // What its hit adds under a condition (conditionalHit); a charge's Prone is that charge's, not every hit's.
-    const varied = withConditionalHit(definition, conditional);
+    const varied = withConditionalHit(withAttachment(document, definition), conditional);
     ({definition} = varied);
     const charge = (definition.attack && conditional?.charge) || null;
     if ( charge ) {
@@ -13002,15 +13020,15 @@ function escapeConsumed(document, activity, activities, creature) {
 }
 
 /**
- * Read 8: "The cloaker can detach itself by spending 5 feet of movement" (a Cloaker, a Darkmantle), "until you take a
+ * Read 8: "The cloaker can detach itself by spending 5 feet of movement" (a Cloaker, a Darkmantle, a Stirge), "until you take a
  * Bonus Action to issue a command that releases it" (Iron Bands): its holder letting go, an Action of its own beside the
- * one applying the hold (on the same activity: a Stirge's attachment, with no hold row, has none). It costs that much
+ * one applying the hold (on the same activity). It costs that much
  * movement or a Bonus Action and ends, on one creature, the hold conditions its own user gave (`ends.fromSource`), each
  * with its group. Null for none.
  */
 function releaseOf(document, definition) {
-  const held = [...new Set((definition.effects ?? []).filter(effect => (effect.type === "condition") && (effect.metadata?.escapeDC != null))
-    .map(effect => effect.conditionId))];
+  const held = [...new Set((definition.effects ?? []).filter(effect => (effect.metadata?.escapeDC != null))
+    .flatMap(effect => effect.conditionId ?? effect.slug ?? []))];
   if ( !held.length ) return null;
   const moved = /\bcan detach itself by (?:spending|using) (\d+) feet of (?:its )?movement\b/iu.exec(plainText(document));
   const commanded = /\btake a Bonus Action to issue a command that releases it\b/iu.test(plainText(document));
@@ -14251,7 +14269,8 @@ const STARTS_WITH = new RegExp(String.raw`\bif you start your turn (?:with the )
  * What its creature's own feature does as its own turn starts or ends with no Emanation said (turnAreaTrigger's), read only
  * from that activity's own sentence and target words, never its document's other paragraphs (Vitality Surge's "When you
  * activate your Rage" beside Life-Giving Force):
- * - damage to each creature a condition binds to it (`around: {condition, from}`): one it grapples ("Grappled by you",
+ * - damage to each creature a condition binds to it (`around: {condition, from}`): one it is attached to ("While attached": a
+ *   Stirge), one it grapples ("Grappled by you",
  *   "Until the grapple ends": a Vortex's), one grappling it ("grappling it"), or both (Barbed Hide); "one creature Grappled
  *   by you" is one of them its controller picks (`targetChoice: {from: "around"}`: Unarmed Fighting);
  * - a save, damage or healing on one creature within N feet its controller picks ("one enemy within 5 feet of it": a
@@ -14273,7 +14292,11 @@ function turnOwnTrigger({document, activity, system, spell, level, scales, notes
     .exec(sentence);
   const start = STARTS_WITH.exec(sentence);
   const conditions = start ? [start[1], start[2]].filter(Boolean).map(word => CONDITION_MAP[word.toLowerCase()]) : [];
-  const around = ((activity.type === "damage") && (it || them)) ? {condition: "grappled", from: (it && them) ? "either" : (it ? "it" : "them")}
+  // "While attached, ... the target takes" (a Stirge): those its own attack attached it to (withAttachment).
+  const attached = /^\s*While attached,/iu.test(sentence) && Object.values(system.activities ?? {}).some(entry => entry.type === "attack")
+    && Boolean(withAttachment(document, {attack: {}}).effects);
+  const around = ((activity.type === "damage") && attached) ? {condition: ATTACHED, from: "it"}
+    : ((activity.type === "damage") && (it || them)) ? {condition: "grappled", from: (it && them) ? "either" : (it ? "it" : "them")}
     : (one && ["damage", "save", "heal"].includes(activity.type))
       ? {radius: Number(one[2] ?? one[3]), affects: /enemy/iu.test(one[1] ?? "") ? "enemies" : "others"} : null;
   const ends = (activity.type === "utility") && conditions.length && conditions.every(Boolean)

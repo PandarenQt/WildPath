@@ -63,6 +63,7 @@
 - Damage ends Hypnotic Pattern, Abjure Foes, Eyebite's sleep, Modify Memory, Calm Emotions' indifference and the charm spells (Charm Person, Charm Monster, Suggestion, Animal Friendship). For the charm spells, any damage counts, not only yours and your allies'.
 - Monster attacks add their extra damage by themselves: a Goblin's with Advantage, a Boar's, Elk's or Warhorse's after a charge, a Blood Hawk's on a Bloodied target, and a Bloodied swarm hits for less. The separate "Moving Attack", "Attack with Advantage" and "Bloodied Attack" buttons are gone. A charge knocks Prone only after the creature moved straight at its target, on its own turn in combat.
 - A Fire Elemental's, a Salamander's and a Balor's Fire Aura burn the enemies around them at the end of their turn by themselves, and the Fire Elemental's sets them burning.
+- A Stirge that hits attaches to its target and drains it at the start of each of its own turns by itself. It can't attack with its Proboscis again until it lets go (the new Detach, for 5 feet of movement), its target uses Escape, or another creature within 5 feet uses Free.
 - Bugbears, a Mimic and an Ankheg have Advantage against a creature they are grappling, sharks and piranhas against a hurt one, and a Doppelganger in the first round. An Allosaurus that charges can also Bite.
 - Crawling, climbing or swimming through Difficult Terrain costs 3 feet per foot, not 4.
 - A creature that can't act has no extra Reaction (a Stunned Marilith). A pit that drops several creatures at once can be answered by one Feather Fall.

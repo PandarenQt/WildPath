@@ -343,12 +343,13 @@ export function registerActionBar() {
     return !!shown && [shown.uuid, ...targets].some(uuid => uuid && ((owner?.uuid === uuid) || (owner?.parent?.uuid === uuid)));
   };
   globals.Hooks.on("controlToken", () => refreshActionBar());
-  // First, so the redraws below read it anew. A concentration's effect may be on any creature.
+  // First, so the redraws below read it anew. A concentration's effect may be on any creature, as one a creature holds
+  // another by may (`holding`, placeContext).
   for ( const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "createToken", "deleteToken"] ) {
     globals.Hooks.on(hook, (document: unknown) => {
       sustained = null;
-      const {conditionEffect} = (document as {flags?: {wildpath?: {conditionEffect?: {concentration?: unknown}}}} | null)?.flags?.wildpath ?? {};
-      if ( bar?.shownActor && conditionEffect?.concentration ) refreshActionBar();
+      const {conditionEffect} = (document as {flags?: {wildpath?: {conditionEffect?: {concentration?: unknown; sourceRef?: unknown}}}} | null)?.flags?.wildpath ?? {};
+      if ( bar?.shownActor && (conditionEffect?.concentration || conditionEffect?.sourceRef) ) refreshActionBar();
     });
   }
   // The odds change with the user's targets, and with where the creatures stand.

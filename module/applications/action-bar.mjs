@@ -320,12 +320,13 @@ export function registerActionBar() {
         return !!shown && [shown.uuid, ...targets].some(uuid => uuid && ((owner?.uuid === uuid) || (owner?.parent?.uuid === uuid)));
     };
     globals.Hooks.on("controlToken", () => refreshActionBar());
-    // First, so the redraws below read it anew. A concentration's effect may be on any creature.
+    // First, so the redraws below read it anew. A concentration's effect may be on any creature, as one a creature holds
+    // another by may (`holding`, placeContext).
     for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "createToken", "deleteToken"]) {
         globals.Hooks.on(hook, (document) => {
             sustained = null;
             const { conditionEffect } = document?.flags?.wildpath ?? {};
-            if (bar?.shownActor && conditionEffect?.concentration)
+            if (bar?.shownActor && (conditionEffect?.concentration || conditionEffect?.sourceRef))
                 refreshActionBar();
         });
     }

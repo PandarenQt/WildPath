@@ -17,6 +17,7 @@ import {COVER_ORDER, coverBetween, foundrySightCollision, heldCover} from "./fou
 import type {CoverDegree} from "./foundry-v14-cover.mjs";
 import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {CREATURE_SIZE_ORDER, footprintDistance} from "../helpers/grid-footprints.mjs";
+import {conditionsFrom} from "../helpers/effect-sources.mjs";
 import {movementSpeeds} from "../helpers/movement-modes.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
@@ -158,6 +159,15 @@ export function obscurityAt(token: PlaceToken | null | undefined): Obscurity | n
   return null;
 }
 
+/**
+ * The statuses the other living creatures on a Token's Scene have from its creature (`holding.attached`: a Stirge can't attack
+ * while attached): those an effect naming it as its source gives.
+ */
+function holdingOf(token: NearToken & {parent?: {tokens?: Iterable<NearToken>} | null}): Record<string, boolean> {
+  return Object.assign({}, ...[...(token.parent?.tokens ?? [])].filter(other => other.actor && (other.actor !== token.actor) && !deadCreature(other.actor))
+    .map(other => (conditionsFrom as (holder: unknown, source: unknown) => Record<string, boolean>)(other.actor, token.actor)));
+}
+
 interface FoeToken {id: string; hidden?: boolean; actor?: {statuses?: {has?(status: string): boolean}} | null}
 
 /**
@@ -236,13 +246,14 @@ export function longRangeContext(definition: {range?: {type?: string | null; nor
 
 /**
  * What an Action's `requires` reads of where its Token stands: its light (sunlightContext: `inSunlight`, `inBrightLight`),
- * its place's tags (environmentContext: `environment.<tag>`), its enemies near (enemiesWithin), how obscured it is (`obscured`: obscurityAt) and the least
+ * its place's tags (environmentContext: `environment.<tag>`), its enemies near (enemiesWithin), what conditions the creatures
+ * there have from it (`holding.<status>`: holdingOf), how obscured it is (`obscured`: obscurityAt) and the least
  * cover it has from its foes (`coverFromFoes`); none of them without a Token. The authority and the action bar both read it.
  */
 export function placeContext(token: (PlaceToken & FoeToken) | null | undefined): Data {
   const obscured = obscurityAt(token);
   const cover = coverFromFoes(token as never);
-  return {...sunlightContext(token), ...environmentContext(token), ...(token ? {enemiesWithin: enemiesWithin(token as never)} : {}), ...(obscured ? {obscured} : {}), ...(cover ? {coverFromFoes: cover} : {})};
+  return {...sunlightContext(token), ...environmentContext(token), ...(token ? {enemiesWithin: enemiesWithin(token as never), holding: holdingOf(token as never)} : {}), ...(obscured ? {obscured} : {}), ...(cover ? {coverFromFoes: cover} : {})};
 }
 
 /**

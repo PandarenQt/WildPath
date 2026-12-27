@@ -14,6 +14,7 @@ import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { COVER_ORDER, coverBetween, foundrySightCollision, heldCover } from "./foundry-v14-cover.mjs";
 import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { CREATURE_SIZE_ORDER, footprintDistance } from "../helpers/grid-footprints.mjs";
+import { conditionsFrom } from "../helpers/effect-sources.mjs";
 import { movementSpeeds } from "../helpers/movement-modes.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
@@ -139,6 +140,14 @@ export function obscurityAt(token) {
     return null;
 }
 /**
+ * The statuses the other living creatures on a Token's Scene have from its creature (`holding.attached`: a Stirge can't attack
+ * while attached): those an effect naming it as its source gives.
+ */
+function holdingOf(token) {
+    return Object.assign({}, ...[...(token.parent?.tokens ?? [])].filter(other => other.actor && (other.actor !== token.actor) && !deadCreature(other.actor))
+        .map(other => conditionsFrom(other.actor, token.actor)));
+}
+/**
  * The least cover a Token has from the creatures hostile to it on its Scene, from each the better of the cover condition
  * it holds (heldCover) and the walls and creatures between (coverBetween), as an attack from that foe counts it: what 2024
  * Hide asks ("behind Three-Quarters Cover or Total Cover"). Null with no Scene or no foe there. A dead foe sees no one,
@@ -218,13 +227,14 @@ export function longRangeContext(definition, distance) {
 }
 /**
  * What an Action's `requires` reads of where its Token stands: its light (sunlightContext: `inSunlight`, `inBrightLight`),
- * its place's tags (environmentContext: `environment.<tag>`), its enemies near (enemiesWithin), how obscured it is (`obscured`: obscurityAt) and the least
+ * its place's tags (environmentContext: `environment.<tag>`), its enemies near (enemiesWithin), what conditions the creatures
+ * there have from it (`holding.<status>`: holdingOf), how obscured it is (`obscured`: obscurityAt) and the least
  * cover it has from its foes (`coverFromFoes`); none of them without a Token. The authority and the action bar both read it.
  */
 export function placeContext(token) {
     const obscured = obscurityAt(token);
     const cover = coverFromFoes(token);
-    return { ...sunlightContext(token), ...environmentContext(token), ...(token ? { enemiesWithin: enemiesWithin(token) } : {}), ...(obscured ? { obscured } : {}), ...(cover ? { coverFromFoes: cover } : {}) };
+    return { ...sunlightContext(token), ...environmentContext(token), ...(token ? { enemiesWithin: enemiesWithin(token), holding: holdingOf(token) } : {}), ...(obscured ? { obscured } : {}), ...(cover ? { coverFromFoes: cover } : {}) };
 }
 /**
  * The conditions a creature can't be given, as facts (`{charmed: true}`): its `ConditionImmunity` rules, those that hold only

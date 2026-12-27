@@ -6089,6 +6089,66 @@ test("the packed Fire Auras burn the enemies around their creature as its own tu
   }
 });
 
+test("the packed Stirge: its hit attaches it, it drains on its own turns and can't attack again until it lets go or is pulled off", async t => {
+  const dir = "packs/_source/srd-creatures/";
+  const stirge = JSON.parse(readFileSync(dir + readdirSync(dir).find(file => file.startsWith("stirge-mm")), "utf8"));
+  const packed = name => stirge.items.find(item => item.name === name);
+  const rolls = createTestRollProvider({result: {natural: 15}}), damage = createTestRollProvider({result: {total: 5}});
+  const {game, scene, player, automation, sourceActor, sourceToken, targetActor, targetToken, far, farToken, action, intent} = lastingAreaFixture(t, {
+    rollProviders: [{...rolls, execute: request => (request.id.endsWith("attack-roll") ? rolls : damage).execute(request)}]});
+  // An effect names its giver by its Token, which the world's Scenes resolve.
+  const previous = globalThis.game;
+  globalThis.game = game;
+  t.after(() => { if ( previous === undefined ) delete globalThis.game; else globalThis.game = previous; });
+  const [bite, detach] = [packed("Proboscis (attack)"), packed("Proboscis (Detach)")];
+  action.system.definition = bite.system.definition;
+  sourceActor.items = [action, {id: "drain", type: "feature", name: "Drain", system: {active: true, ruleElements: bite.system.ruleElements}}];
+  sourceActor.items.get = id => sourceActor.items.find(item => item.id === id);
+  let made = 0;
+  for ( const actor of [targetActor, far] ) {
+    actor.system.resources.health = {value: 90, max: 90};
+    actor.effects = [];
+    actor.createEmbeddedDocuments = async (type, data) => {
+      const effects = data.map(source => ({...structuredClone(source), id: `effect-${++made}`, statuses: new Set(source.statuses)}));
+      actor.effects.push(...effects);
+      return effects;
+    };
+    actor.deleteEmbeddedDocuments = async (type, ids) => { actor.effects = actor.effects.filter(effect => !ids.includes(effect.id)); };
+  }
+  const attack = async () => {
+    sourceActor.system.resources.action.value = 1;
+    const {area, ...plain} = intent;
+    return player.declareActionIntent({...plain, targetRefs: [{actorRef: targetActor.uuid, tokenId: targetToken.id, sceneId: scene.id}]});
+  };
+  const drained = async () => {
+    const before = [targetActor, far].map(actor => actor.system.resources.health.value);
+    await automation.dispatch("turn.started", {actor: sourceActor, token: sourceToken});
+    return [targetActor, far].map((actor, index) => before[index] - actor.system.resources.health.value > 0);
+  };
+  assert.deepEqual(await drained(), [false, false], "attached to nobody");
+  const hit = await attack();
+  assert.equal(hit.ok, true, JSON.stringify(hit));
+  assert.deepEqual([conditionsFrom(targetActor, sourceActor, game), conditionsFrom(far, sourceActor, game)], [{attached: true}, {}]);
+  assert.deepEqual(await drained(), [true, false], "only the one it is attached to");
+  // `resolve`: what the authority says of the source's Item doing `definition` at `actor`'s Token.
+  const resolve = (definition, actor, token) => (action.system.definition = definition, sourceActor.system.resources.action.value = 1,
+    foundryActionIntentToStagedOptions({intent: {...intent, area: undefined,
+      targetRefs: [{actorRef: actor.uuid, tokenId: token.id, sceneId: scene.id}]}, senderUserId: "player-a", game}));
+  assert.equal((await resolve(bite.system.definition, targetActor, targetToken)).ok, false, "no Proboscis attack while attached");
+  // It lets go for 5 feet of its movement; the creature it is on, or another beside it, pulls it off with no check.
+  assert.equal((await resolve(detach.system.definition, far, farToken)).ok, false, "Detach only from one it is attached to");
+  const {commonAction} = await import("../module/helpers/common-actions.mjs");
+  const pulled = [commonAction(targetActor, "escape"), commonAction(far, "free", {target: targetActor})].map(item => item.system.definition);
+  assert.deepEqual(pulled.map(definition => [definition.check, definition.costs.allOf[0].capability]), [[undefined, "action"], [undefined, "action"]]);
+  const freed = await resolve(detach.system.definition, targetActor, targetToken);
+  assert.equal(freed.ok, true, freed.reason);
+  const {endEffectsOnTargets} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  await endEffectsOnTargets({state: {actionDefinition: detach.system.definition, source: {tokenRef: sourceToken.uuid},
+    targets: [{actorRef: targetActor.uuid, tokenId: targetToken.id, sceneId: scene.id}]}}, {fromUuid: async () => sourceToken, game});
+  assert.deepEqual([conditionsFrom(targetActor, sourceActor, game), await drained()], [{}, [false, false]]);
+  assert.equal((await resolve(bite.system.definition, targetActor, targetToken)).ok, true, "and it may attack again");
+});
+
 /** An Item whose time.elapsed Trigger runs `action` every 10 minutes, keeping what its update writes (its carry). */
 const intervalFeature = (data={}) => {
   const feature = {...triggerFeature("ring", {event: "time.elapsed", every: {value: 10, units: "minutes"}, ...data}), flags: {}};
