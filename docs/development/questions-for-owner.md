@@ -1888,3 +1888,18 @@ Asked by the wave E srd-area-reads design.
 - (a) The Split runs by itself, with no question to the GM. (b) With no room for both halves it does not split.
   (c) The halves start without the original's conditions. Is each right?
 - Default until answered (built): as described.
+
+### Q163. Rules from the fourth and fifth gap searches (2026-12-27)
+- (a) Should identical monsters (four Goblins) share one initiative roll? (b) Should a second spell slot in one turn be
+  refused, as in 2024, or allowed, as in Baldur's Gate 3 and today? If refused, does Divine Smite count? (c) Should the extra
+  attack with a second Light weapon, and Nick, be built? It needs a new kind of payment (a weapon attack that opens another).
+  (d) Should a Vampire's Bite be refused on a free target? A willing one would then need a condition set by the GM.
+- Default until answered: nothing is built. Each monster rolls, both slots are allowed, the second weapon is one more Attack,
+  and the Bite works on anyone.
+- Recommendation: (a) a setting, on; (b) a setting, off, with Divine Smite counted when on; (c) yes; (d) yes.
+
+### Q164. A migration for casters already in a world (2026-12-27)
+- A monster imported before the fifth gap round has no spellcasting ability, so a spell added to it has no save DC. May a
+  migration fill that field from the compendium, only where it is blank?
+- Default until answered: no migration; the GM sets the ability on the sheet or imports the creature again.
+- Recommendation: yes.
