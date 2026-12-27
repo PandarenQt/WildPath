@@ -23,20 +23,25 @@ Foundry's Compendium Packs sidebar tab.
     and the pack's own `flags.wildpath` keys (helpers/pack-refresh.mjs). Objects are replaced whole
     (ForcedReplacement).
   - Kept: name, image, active, prepared, quantity, identified, and the flags play writes (`KEPT_FLAGS`: reaction
-    setting, training, Arcanum, replaced, grantedBy, build cost).
+    setting, training, Arcanum, replaced, grantedBy, build cost). An Item with no reaction setting takes the pack's: a
+    table's own Ask or Never is always stored.
+  - An Item whose entry is now of another type (a Balor's Fire Aura, once an Action, now a feature) becomes that type in
+    place: Foundry allows it when the whole `system` is replaced, and what play changes stays. If its id now belongs to
+    another form (Adamantine Armor's new Action), it refreshes from the entry of its own type and name.
   - An unlinked Token's own Items (those its ActorDelta manages) are walked too and written through its synthetic
     Actor, which Foundry routes to the delta; the Items it inherits are refreshed on its world Actor.
   - A stat block's Items carry no compendium link of their own (Foundry links only the imported Actor), so each is
     matched to the Item of its converted source id on its Actor's compendium copy (an imported summon's `summonSource`).
     One source can give several Items (Nimble Escape's Disengage and Hide), so among those it is matched by its document
     id and name, then its place among the same-named ones, then name and definition id (`packItemFor`, 2026-12-27).
-    Before that each took the first one's rules; the next refresh puts such a creature right.
+    Before that each took the first one's rules; the next refresh puts such a creature right. A form the copy no longer has
+    (a Boar's "Gore (Moving Attack)" from 0.10.0) takes no other form's rules, and is listed for removal.
   - A summoned creature's Items are left alone (2026-12-26): summoning writes its summoner's attack bonus, save DC, costs and
     level into them, and a refresh undid that (a Steel Defender's Rend fell from +6 to +4). Summon it again for new rules.
   - An Item whose own compendium copy a rebuild removed, from a pack still installed, is listed apart (one that only
-    failed to load is not); the GM may delete it after a confirmation. An Item from a pack no longer installed is neither
-    refreshed nor listed. A stat block's Item missing from its Actor's copy is not listed (it may have been dropped on
-    from elsewhere without a link).
+    failed to load is not); the GM may delete the checked ones after a confirmation. An Item from a pack no longer installed is neither
+    refreshed nor listed. A stat block's Item whose source its Actor's copy has nothing of is not listed (it may have
+    been dropped on from elsewhere without a link).
   - Found live: the QA Fighter's Improved Critical had no rules (no 19–20 critical range) until refreshed.
 
 ## Checks

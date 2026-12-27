@@ -11,7 +11,8 @@ export const REFRESHED_SYSTEM_FIELDS = Object.freeze(["definition", "ruleElement
 
 /**
  * `flags.wildpath` keys play writes on an Item, never taken from the pack: its reaction setting, the training and
- * Arcanum chosen for it, what replaced it at level-up, what granted it, a facility's build cost.
+ * Arcanum chosen for it, what replaced it at level-up, what granted it, a facility's build cost. Only a missing reaction
+ * setting is filled: a table's own choice is always stored, and a missing one asks.
  */
 export const KEPT_FLAGS = Object.freeze(["reactionPolicy", "training", "arcanum", "mastered", "signature", "replaced", "grantedBy", "buildCost"]);
 
@@ -25,12 +26,19 @@ const text = value => JSON.stringify(value ?? null, (_key, entry) => (typeof ent
 const same = (a, b) => text(a) === text(b);
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
+/** What tells Items converted from one source: its id, and for a spell an object casts, that object (`castBy`); else null. */
+export function sourceKey(item) {
+  const {id, castBy} = item?.flags?.wildpath?.source ?? {};
+  return id ? `${id}|${castBy ?? ""}` : null;
+}
+
 /**
  * The Item of `packItems` (its Actor's compendium copy's) that `item`, one of `items` with no compendium link of its own,
  * came from. One converted source gives several Items (Nimble Escape's Disengage and Hide), so among those of its source
  * id: its own document id under its name (an import keeps ids); else, with as many of its name on both sides, its place
- * among them; else its name and definition id, its name, its definition id (a renamed Item), the first. The definition id
- * comes late because an earlier refresh may have written another form's over it.
+ * among them; else its name and definition id, its name, its document id (a renamed Item). Else, of those no other Item
+ * has by id or name, the one of its definition id (late, as an earlier refresh may have written another form's over it),
+ * or the first when it is the source's only Item. Null for a form the copy no longer has.
  */
 export function packItemFor(item, items, packItems) {
   const sourceId = item.flags?.wildpath?.source?.id;
@@ -43,25 +51,36 @@ export function packItemFor(item, items, packItems) {
   const named = candidates.filter(entry => entry.name === item.name);
   const twins = kin(items).filter(entry => (entry.name === item.name) && (entry.type === item.type));
   const defined = entry => entry.system?.definition?.id === item.system?.definition?.id;
+  const others = kin(items).filter(entry => idOf(entry) !== idOf(item));
+  const free = candidates.filter(entry => !others.some(other => (idOf(other) === idOf(entry)) || (other.name === entry.name)));
   return named.find(entry => idOf(entry) === idOf(item))
     ?? ((named.length === twins.length) ? named[twins.findIndex(entry => idOf(entry) === idOf(item))] : undefined)
-    ?? named.find(defined) ?? named[0] ?? candidates.find(defined) ?? candidates[0] ?? null;
+    ?? named.find(defined) ?? named[0] ?? candidates.find(entry => idOf(entry) === idOf(item))
+    ?? free.find(defined) ?? (others.length ? null : free[0]) ?? null;
 }
 
 /**
  * What an Item (`source`, its plain data) would take from its compendium copy (`packSource`): `{system, flags}`, each
- * field or `flags.wildpath` key whose value differs, or null when nothing does or the two are of different types.
+ * field or `flags.wildpath` key whose value differs, or null when nothing does. When a rebuild changed its type (an
+ * Action become a feature), also that `type`, and as `system` the copy's whole, with what play changes kept.
  */
 export function refreshChanges(source, packSource) {
-  if ( !source || !packSource || (source.type !== packSource.type) ) return null;
+  if ( !source || !packSource ) return null;
+  const flags = {};
+  for ( const [key, value] of Object.entries(packSource.flags?.wildpath ?? {}) ) {
+    const own = source.flags?.wildpath?.[key];
+    if ( KEPT_FLAGS.includes(key) && ((key !== "reactionPolicy") || (own != null)) ) continue;
+    if ( !same(own, value) ) flags[key] = clone(value);
+  }
+  if ( source.type !== packSource.type ) {
+    const kept = Object.entries(source.system ?? {}).filter(([field]) => Object.hasOwn(packSource.system ?? {}, field)
+      && !REFRESHED_SYSTEM_FIELDS.includes(field));
+    return {type: packSource.type, system: clone({...packSource.system, ...Object.fromEntries(kept)}), flags};
+  }
   const system = {};
   for ( const field of REFRESHED_SYSTEM_FIELDS ) {
     if ( !Object.hasOwn(packSource.system ?? {}, field) ) continue;
     if ( !same(source.system?.[field], packSource.system[field]) ) system[field] = clone(packSource.system[field]);
-  }
-  const flags = {};
-  for ( const [key, value] of Object.entries(packSource.flags?.wildpath ?? {}) ) {
-    if ( !KEPT_FLAGS.includes(key) && !same(source.flags?.wildpath?.[key], value) ) flags[key] = clone(value);
   }
   return (Object.keys(system).length || Object.keys(flags).length) ? {system, flags} : null;
 }

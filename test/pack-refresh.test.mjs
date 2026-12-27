@@ -14,8 +14,10 @@ test("a refresh takes what the converter writes and keeps what play changed", ()
   assert.deepEqual(refreshChanges(world, packed), {system: {definition: packed.system.definition, description: "<p>new</p>"}, flags: {}},
     "its name, active, prepared, reaction setting and grantedBy stay");
   assert.equal(refreshChanges({...world, system: packed.system, flags: packed.flags}, packed), null, "nothing differs");
-  assert.equal(refreshChanges({...world, type: "gear"}, packed), null, "a different type is never refreshed");
-  assert.deepEqual(refreshChanges({...world, system: packed.system, flags: {}}, packed).flags, {source: {id: "f"}}, "a converter flag");
+  assert.deepEqual(refreshChanges({...world, system: packed.system, flags: {}}, packed).flags, {source: {id: "f"}, reactionPolicy: "never"},
+    "a converter flag, and a reaction setting it has none of");
+  assert.deepEqual(refreshChanges({...world, type: "gear", system: {active: false, quantity: 3, description: "<p>old</p>"}}, packed),
+    {type: "action", system: {...packed.system, active: false}, flags: {}}, "another type: the copy's whole system, with what play changed");
 });
 
 test("the same data stored in another field order, or with HTML line breaks written another way, does not differ", () => {
@@ -175,11 +177,67 @@ test("a summoned creature keeps the numbers its summoner wrote into its Items; t
   assert.deepEqual(removed, []);
 });
 
-test("an Item whose compendium entry a rebuild changed to another type is reported as removed, not silently skipped", async () => {
+test("an Item whose compendium entry a rebuild changed to another type becomes that type", async () => {
   const retyped = async () => ({toObject: () => ({...packed, type: "feature"})});
   const {stale, removed} = await staleItems({packs: new Map([["wildpath.srd-items", {}]]), items: [fromPack("book", oldSystem)]}, retyped);
-  assert.deepEqual(stale, []);
-  assert.deepEqual(removed.map(item => item.id), ["book"]);
+  assert.deepEqual(removed, []);
+  const updates = [];
+  await refreshItems(stale, {ForcedReplacement: {create: value => ({replaced: value})}, Item: {updateDocuments: async data => updates.push(...data)}});
+  assert.deepEqual(updates.map(({_id, type, system}) => ({_id, type, system})), [{_id: "book", type: "feature", system: {replaced: packed.system}}],
+    "Foundry changes a type only with the whole system replaced");
+});
+
+test("an armor whose id a rebuild gave its new Action refreshes from the entry of its own type and name", async () => {
+  const flags = {wildpath: {source: {id: "adamantine"}}};
+  const [link, twin] = ["old", "new"].map(id => `Compendium.wildpath.srd-items.Item.${id}`);
+  const gear = {_stats: {compendiumSource: link}, toObject: () => ({type: "gear", name: "Adamantine Armor", system: {description: "old"}, flags})};
+  const entries = {[link]: {type: "action", name: "Adamantine Armor", system: {}, flags},
+    [twin]: {type: "gear", name: "Adamantine Armor", system: {description: "new"}, flags}};
+  const pack = {getIndex: async () => Object.entries(entries).map(([uuid, entry]) => ({uuid, ...entry}))};
+  const {stale, removed} = await staleItems({packs: new Map([["wildpath.srd-items", pack]]), items: [gear]},
+    async uuid => ({toObject: () => entries[uuid]}));
+  assert.deepEqual([stale.map(entry => entry.changes), removed], [[{system: {description: "new"}, flags: {}}], []], "it stays gear");
+});
+
+/** `data`'s Item named `name` as another form of it: its own id, name and definition id. */
+const otherForm = (data, name, _id, form) => {
+  const item = data.items.find(entry => entry.name === name);
+  return {...item, _id, name: form, system: {...item.system, definition: {...item.system.definition, id: _id}}};
+};
+
+test("a form the compendium copy no longer has is offered for removal, and takes no other form's rules", async () => {
+  for ( const [file, name, form] of [["boar-mmBoar0000000000", "Gore", "Gore (Moving Attack)"],
+    ["medusa-mmMedusa00000000", "Petrifying Gaze (First Save)", "Petrifying Gaze (Second Save)"]] ) {
+    const data = await creature(file);
+    const fromUuid = async () => imported(data);
+    const leftover = otherForm(data, name, "leftover00000000", form);
+    const renamed = data.items.map(item => ((item.name === name) ? {...item, name: `${name} (Attack)`} : item));
+    // Refreshed before by a version that wrote the first form's rules over it, too.
+    const copied = {...leftover, system: data.items.find(item => item.name === name).system};
+    for ( const extra of [leftover, copied] ) {
+      const {stale, removed} = await staleItems({actors: [imported(data, [...renamed, extra])]}, fromUuid);
+      assert.deepEqual([stale, removed.map(item => item.name)], [[], [form]], file);
+    }
+    const alone = await staleItems({actors: [imported(data, [...data.items.filter(item => item.name !== name), leftover])]}, fromUuid);
+    assert.deepEqual([alone.stale.map(entry => entry.item.name), alone.removed], [[form], []], "the source's only Item is it, renamed");
+  }
+});
+
+test("a Balor's aura that was an Action becomes the feature it is now", async () => {
+  const data = await creature("balor-mmBalor000000000");
+  const aura = data.items.find(item => item.name === "Fire Aura");
+  const items = data.items.map(item => ((item === aura) ? {...item, type: "action", system: {active: true, definition: {id: "fire-aura"}}} : item));
+  const {stale, removed} = await staleItems({actors: [imported(data, items)]}, async () => imported(data));
+  assert.deepEqual([stale.map(entry => [entry.item.id, entry.changes.type, entry.changes.system.ruleElements]), removed],
+    [[[aura._id, "feature", aura.system.ruleElements]], []]);
+});
+
+test("a Ghast's follow-up save takes the compendium's reaction setting only when it has none", async () => {
+  const data = await creature("ghast-mmGhast000000000");
+  const save = data.items.find(item => item.flags.wildpath.reactionPolicy === "always");
+  const of = policy => refreshChanges({...save, flags: {wildpath: {...save.flags.wildpath, reactionPolicy: policy}}}, save);
+  assert.deepEqual(of(undefined).flags, {reactionPolicy: "always"});
+  for ( const policy of ["ask", "never"] ) assert.equal(of(policy), null, policy);
 });
 
 test("a compendium entry that fails to load is neither stale nor reported as removed", async () => {

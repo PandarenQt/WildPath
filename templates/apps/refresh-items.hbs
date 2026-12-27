@@ -14,9 +14,9 @@
   <p class="hint">{{localize "WILDPATH.REFRESH.RemovedHint"}}</p>
   <ol class="refresh-items-list">
     {{#each removed as |entry|}}
-    <li><strong>{{entry.name}}</strong>{{#if entry.owner}} ({{entry.owner}}){{/if}}</li>
+    <li><label><input type="checkbox" name="remove" value="{{@index}}" checked> <strong>{{entry.name}}</strong>{{#if entry.owner}} ({{entry.owner}}){{/if}}</label></li>
     {{/each}}
   </ol>
-  <button type="button" data-action="remove"><i class="fa-solid fa-trash" inert></i> {{localize "WILDPATH.REFRESH.Remove" count=removedCount}}</button>
+  <button type="button" data-action="remove"><i class="fa-solid fa-trash" inert></i> {{localize "WILDPATH.REFRESH.Remove"}}</button>
   {{/if}}
 </section>
