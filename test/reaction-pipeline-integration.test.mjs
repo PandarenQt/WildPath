@@ -55,9 +55,7 @@ function actorSystem({
   pools=[]
 }={}) {
   return {
-    attributes: {
-      ac: {value: ac}
-    },
+    defenses: {ac: {value: ac}},
     resources: {
       action: {value: action, max: 1},
       bonus: {value: 1, max: 1},
