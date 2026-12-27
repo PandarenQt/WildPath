@@ -52,7 +52,8 @@
               "data": {
                 "mode": "fly",
                 "distance": 300,
-                "hover": true
+                "hover": true,
+                "safeDescent": true
               }
             },
             {

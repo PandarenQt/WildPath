@@ -1672,7 +1672,8 @@ is the larger of the fields across and the cubes between. A creature flying 10 f
 **Falling (2024).** A creature above the floor of its Level that gets Prone, Grappled, Restrained, Paralyzed,
 Petrified, Stunned or Unconscious falls, and so does one with a Fly Speed that gets Incapacitated or dies, or whose last
 Fly Speed ends with the effect that gave it (`onFlightEnded`: the Fly spell; also when the effect is disabled), unless it can hover (`GrantMovement` `hover: true`; converted from dnd5e's
-hover). The active GM drops its Token to the floor as forced movement and resolves "Falling" as an authority Action:
+hover). A Speed with `safeDescent: true` (Wind Walk, Winged Boots) lands its creature at once, unhurt. A linked creature
+falls only where it is now (`creatureToken`), not from Tokens it left in the air on other Scenes. The active GM drops its Token to the floor as forced movement and resolves "Falling" as an authority Action:
 1d6 Bludgeoning per full 10 feet (20d6 at most), and Prone unless it took no damage (`foundry-v14-falling.mts`; the effect's
 `whenDamaged`, read in the effect stage from the Action's planned damage). Live (2026-10-20): QA Ally, Grappled 30 ft up,
 fell; with Bludgeoning immunity it took nothing and stayed standing, without it took 9 and landed Prone.

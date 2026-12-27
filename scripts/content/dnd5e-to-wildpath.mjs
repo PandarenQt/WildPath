@@ -3976,7 +3976,8 @@ export function baseWeapons(documents) {
  * An activity that does nothing of its own, left out: dnd5e's blank default attack on gear (no name, wording, attack type,
  * damage or effect, on an item with no damage of its own: a Book of Shadows, a Wand of Fear beside its casts); a nameless
  * save with no wording beside a cast, on an item whose text names no save (the cast spell's save restated); and an attack
- * of a "(Self Only)" spell (SELF_ONLY), which has no one to attack (a 2014 Plane Shift's banishing touch).
+ * of a "(Self Only)" spell (SELF_ONLY), which has no one to attack (a 2014 Plane Shift's banishing touch); and a spell's
+ * nameless damage beside its save, restating it in a storm (STORM_BONUS), which that save's own choice adds (stormChoice).
  */
 export function restatedActivity(document, activity) {
   const system = document.system ?? {};
@@ -3987,6 +3988,8 @@ export function restatedActivity(document, activity) {
     && !base.custom?.enabled && !base.bonus ) return true;
   if ( (activity.type === "save") && wordless && Object.values(system.activities ?? {}).some(entry => entry.type === "cast")
     && !/\bsav(?:e|ing throw)s?\b/iu.test(plainText(document)) ) return true;
+  if ( (activity.type === "damage") && (document.type === "spell") && wordless && STORM_BONUS.test(plainText(document))
+    && Object.values(system.activities ?? {}).some(entry => entry.type === "save") ) return true;
   return (activity.type === "attack") && (document.type === "spell") && SELF_ONLY.test(document.name ?? "");
 }
 
@@ -4021,13 +4024,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // The first activity held the document's id: left out (or folded into a slaying rider, below), no other Item takes it.
   let idTaken = restated.includes(typed[0]);
   const activities = typed.filter(activity => !restated.includes(activity))
-    .map((activity, index) => activationByHand(document, poisonUse(laterTurnUse(document, activity, index))))
+    .map((activity, index) => activationByHand(document, poisonUse(laterTurnUse(document, pointArea(document, activity), index))))
     // "Action or Bonus Action" (2024 Scimitar of Speed: "one attack with it as a Bonus Action on each of your turns"): an
     // attack that costs the Action, and a copy that costs the Bonus Action.
     .map(activity => (((activity.type === "attack") && (activity.activation?.type === "special")
       && /^Action or Bonus Action$/iu.test(activity.activation?.condition ?? ""))
       ? {...activity, activation: {...activity.activation, type: "action", override: true}, bonusToo: true} : activity));
-  activities.push(...missingCasts(document, activities));
+  activities.push(...missingCasts(document, activities), ...repeatedUse(document, activities));
   activities.unshift(...missingTeleport(document, activities));
   const spell = document.type === "spell";
   const level = number(system.level) ?? 0;
@@ -5119,7 +5122,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
           ...laterTurnMarker(document, duration)}]}
         : {...definition, concentration: duration ? {duration} : {}};
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")),
-        "concentration: its caster concentrates; what it sustains is by hand");
+        // Only its repeat (repeatedUse) is what it sustains: nothing is left by hand.
+        ...(activities.some(entry => entry.again) ? [] : ["concentration: its caster concentrates; what it sustains is by hand"]));
     }
     // A cantrip's later activity (Dancing Lights' Move Lights) goes on with its first's concentration; it sustains nothing itself.
     else if ( spell && !level && (index > 0) ) notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("concentration: nothing")));
@@ -5247,7 +5251,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     const moved = push ? movedCreatureRules({document, system, definition, notes}) : null;
     if ( moved ) definition = moved.definition;
-    const suffix = usable.length > 1 ? ` (${label})` : "";
+    // A repeat its text gives (repeatedUse) names only itself: its spell's cast keeps the spell's name.
+    const suffix = (activity.again || (usable.filter(entry => !entry.again).length > 1)) ? ` (${label})` : "";
     // dnd5e left that energy's slots passive, so its item kept its id: it still does (its gear is not moved to a new one).
     // So did equipment's hazard tier (Rolling Stone's passive save, gap F3): its gear keeps the document's id.
     const idIndex = index + restatedBefore(listed);
@@ -5554,6 +5559,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // The Actions its spell's effect gives its holder (wave E C12): a follow-up its target takes, berries it conjures.
   if ( spell ) withEffectGrants({document, activities, items, made, folded, allNotes, system, level});
   if ( spell ) gateUnpaidFollowUps(document, items);
+  markSafeDescent(document, items);
   // Its damage every so often, skipped above, is passive after all when its save carried no effect for it (the save left
   // by hand, or giving no condition).
   const interval = activities.find(entry => intervalDamage(document, entry));
@@ -11074,6 +11080,42 @@ function laterTurnUse(document, activity, index) {
 }
 
 /**
+ * A spell's only activity made again on later turns, with no slot, which dnd5e gives no activity of its own: "Until the spell
+ * ends, you can make the attack again on each of your turns as a Magic action" (Vampiric Touch), "... take a Magic action
+ * to call down lightning in that way again" (Call Lightning). The same use at the level cast, allowed by the cast's marker
+ * (laterTurnMarker) from the turn after it. An activity list to add, empty without that wording.
+ */
+function repeatedUse(document, activities) {
+  const [first, ...others] = activities;
+  if ( (document.type !== "spell") || others.length || !["attack", "save", "damage"].includes(first?.type) ) return [];
+  const again = plainText(document).split(/(?<=[.!?])\s*/u).some(sentence => /^Until the spell ends, you can\b/iu.test(sentence)
+    && /\bMagic action\b/iu.test(sentence) && /\bagain\b/iu.test(sentence));
+  return again ? [{...first, _id: stableId(`${document._id}:again`), name: "Again", again: true, laterTurn: true,
+    consumption: {...first.consumption, targets: [], spellSlot: false}}] : [];
+}
+
+/**
+ * A spell whose template is what it makes (Call Lightning's 60-foot cloud) but whose save is for "Each creature within 5
+ * feet of that point": that save's area is the point's.
+ */
+function pointArea(document, activity) {
+  const [, feet] = ((document.type === "spell") && (activity.type === "save") && !activity.target?.override)
+    ? /\bEach creature within (\d+) feet of that point makes an? \w+ saving throw\b/iu.exec(plainText(document)) ?? [] : [];
+  return feet ? {...activity, target: {...activity.target, override: true,
+    template: {...activity.target?.template, type: "radius", size: feet, units: "ft"}}} : activity;
+}
+
+/** "If you're outdoors in a storm when you cast this spell, ... the spell's damage increases by 1d10" (Call Lightning). */
+const STORM_BONUS = /\boutdoors in a storm when you cast this spell\b.*?\bthe spell's damage increases by (\d+)d(\d+)\b/isu;
+/** STORM_BONUS as a choice of the use, No by default. shortcut: asked again at each repeat; upgrade when a cast's choices are recorded. */
+function stormChoice(document, damage) {
+  const [, dice, faces] = STORM_BONUS.exec(plainText(document)) ?? [];
+  return (dice && damage[0]) ? {id: "storm", type: "option", label: "WILDPATH.PROMPT.InStorm", required: true, defaultValue: "no",
+    options: [{id: "no", label: "WILDPATH.PROMPT.No", value: "no"}, {id: "storm", label: "WILDPATH.PROMPT.Yes", value: 1,
+      effects: [{type: "scaleDamage", levelChoiceId: "storm", componentIds: [damage[0].id], dice: {number: Number(dice), faces: Number(faces)}}]}]} : null;
+}
+
+/**
  * The marker a spell's cast leaves on its caster while it lasts (its identifier as a status, `appliesTo: "source"`), which
  * its later turns' use (laterTurnUse) requires, not begun this combat turn (`startedThisTurn`), as Telekinesis (Again)'s.
  */
@@ -11081,6 +11123,17 @@ function laterTurnMarker(document, duration) {
   return {type: "effect", name: document.name, slug: identifierOf(document), ...(document.img ? {img: document.img} : {}),
     appliesTo: "source", ...(duration ? {duration} : {}), concentration: true, ruleElements: []};
 }
+/**
+ * "you descend at a rate of 30 feet per round until you land" (Winged Boots), "the target descends 60 feet per round ... until
+ * it lands, which it does safely" (Wind Walk): the fly Speed its effects give ends in no fall (`safeDescent`).
+ */
+function markSafeDescent(document, items) {
+  if ( !/\b(?:you|the target) descends? (?:at a rate of )?\d+ feet per round\b/iu.test(plainText(document)) ) return;
+  for ( const item of items ) for ( const effect of item.system.definition?.effects ?? [] ) for ( const rule of effect.ruleElements ?? [] ) {
+    if ( (rule.type === "GrantMovement") && (rule.data?.mode === "fly") ) rule.data = {...rule.data, safeDescent: true};
+  }
+}
+
 /**
  * A concentration spell sustaining nothing whose later use has no cost of its own (Control Weather's 10-minute Change
  * Conditions) would give that use free and unlimited: its cast leaves its marker instead of bare concentration
@@ -15286,6 +15339,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // Such a follow-up continues its spell's concentration rather than starting one (startsConcentration).
   if ( spell && level && (activity.consumption?.spellSlot === false) ) definition.metadata = {...(definition.metadata ?? {}), followUp: true};
   if ( typeChoices.length ) definition.configuration = [...(definition.configuration ?? []), ...typeChoices];
+  const storm = spell ? stormChoice(document, damage) : null;
+  if ( storm ) definition.configuration = [...(definition.configuration ?? []), storm];
   // The uses spent are chosen when used, and `spendAmount` spends them (so the pool's fixed cost goes).
   if ( spent ) {
     // A maximum that reads its creature ("@abilities.cha.mod": Healing Light's "up to your Charisma modifier (minimum

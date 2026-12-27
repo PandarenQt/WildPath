@@ -1,0 +1,191 @@
+{
+  "_id": "14pxce11d5scxl00",
+  "_key": "!items!14pxce11d5scxl00",
+  "name": "Vampiric Touch (Again)",
+  "type": "action",
+  "img": "icons/magic/unholy/hand-claw-fire-blue.webp",
+  "system": {
+    "active": true,
+    "description": "<p>The touch of your shadow-wreathed hand can siphon life force from others to heal your wounds. Make a melee spell attack against one creature within reach. On a hit, the target takes 3d6 Necrotic damage, and you regain Hit Points equal to half the amount of Necrotic damage dealt.</p><p>Until the spell ends, you can make the attack again on each of your turns as a Magic action, targeting the same creature or a different one.</p><p><strong>Using a Higher-Level Spell Slot.</strong> The damage increases by 1d6 for each spell slot level above 3.</p>",
+    "definition": {
+      "schemaVersion": 1,
+      "id": "action:srd-vampiric-touch-again",
+      "tags": [
+        "spell",
+        "school:necromancy",
+        "spell:vampiric-touch",
+        "component:verbal",
+        "component:somatic",
+        "damage:necrotic"
+      ],
+      "costs": {
+        "allOf": [
+          {
+            "capability": "action",
+            "amount": 1
+          }
+        ]
+      },
+      "attack": {
+        "type": "melee",
+        "statistic": "spell",
+        "defenseKey": "ac",
+        "proficient": true
+      },
+      "range": {
+        "type": "reach",
+        "distance": {
+          "value": 5,
+          "unit": "ft"
+        }
+      },
+      "targeting": {
+        "type": "single",
+        "required": true,
+        "count": 1
+      },
+      "damage": [
+        {
+          "id": "damage-1",
+          "expression": {
+            "type": "dice",
+            "number": 3,
+            "faces": 6
+          },
+          "damageType": "necrotic",
+          "provenance": "spell-base"
+        }
+      ],
+      "configuration": [
+        {
+          "id": "cast-level",
+          "type": "option",
+          "label": "WILDPATH.PROMPT.CastLevel",
+          "required": true,
+          "fromCast": true,
+          "options": [
+            {
+              "id": "level-3",
+              "label": "3",
+              "value": 3
+            },
+            {
+              "id": "level-4",
+              "label": "4",
+              "value": 4
+            },
+            {
+              "id": "level-5",
+              "label": "5",
+              "value": 5
+            },
+            {
+              "id": "level-6",
+              "label": "6",
+              "value": 6
+            },
+            {
+              "id": "level-7",
+              "label": "7",
+              "value": 7
+            },
+            {
+              "id": "level-8",
+              "label": "8",
+              "value": 8
+            },
+            {
+              "id": "level-9",
+              "label": "9",
+              "value": 9
+            }
+          ],
+          "effects": [
+            {
+              "type": "scaleDamage",
+              "levelChoiceId": "cast-level",
+              "baseLevel": 3,
+              "componentIds": [
+                "damage-1"
+              ],
+              "dice": {
+                "number": 1,
+                "faces": 6
+              }
+            }
+          ]
+        }
+      ],
+      "metadata": {
+        "followUp": true,
+        "spellLevel": 3,
+        "spellLists": [
+          "sorcerer",
+          "warlock",
+          "wizard"
+        ]
+      },
+      "healing": [
+        {
+          "id": "healing-1",
+          "healingType": "healing",
+          "appliesTo": "source",
+          "amount": {
+            "damage": [
+              "necrotic"
+            ]
+          },
+          "expression": {
+            "type": "floor",
+            "value": {
+              "type": "divide",
+              "numerator": {
+                "type": "context",
+                "path": "amount"
+              },
+              "denominator": {
+                "type": "constant",
+                "value": 2
+              }
+            }
+          }
+        }
+      ],
+      "requires": {
+        "all": [
+          {
+            "hasCondition": "vampiric-touch"
+          },
+          {
+            "not": {
+              "equals": {
+                "path": "startedThisTurn.vampiric-touch",
+                "value": true
+              }
+            }
+          }
+        ]
+      },
+      "label": "Vampiric Touch (Again)"
+    },
+    "ruleElements": []
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "spells24",
+        "id": "phbsplVampiricTo",
+        "type": "spell",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "vampiric-touch",
+        "subtype": null
+      },
+      "conversion": {
+        "notes": []
+      }
+    }
+  }
+}

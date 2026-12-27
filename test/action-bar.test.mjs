@@ -83,6 +83,8 @@ test("odds show as a badge, a range over several targets, and one tooltip line p
   assert.equal(d20Chance({modifier: 5, target: 15}), 0.55, "11 faces of 20");
   assert.equal(d20Chance({modifier: 0, target: 30, natural: true}), 0.05, "a natural 20 always hits");
   assert.equal(d20Chance({modifier: 30, target: 10, natural: true}), 0.95, "a natural 1 always misses");
+  assert.equal(d20Chance({modifier: 3, target: 13, naturalMinimum: 10}), 1, "a 9 or lower counts as 10");
+  assert.equal(d20Chance({modifier: 0, target: 15, naturalMinimum: 10}), 0.3);
   assert.equal(d20Chance({modifier: 30, target: 10}), 1, "a save has no natural 1");
   assert.equal(d20Chance({modifier: 0, target: 11, rollMode: "advantage"}), 0.75);
   assert.equal(d20Chance({modifier: 0, target: 11, rollMode: "disadvantage"}), 0.25);

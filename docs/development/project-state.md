@@ -147,7 +147,11 @@
 - Gap batches 1 to 3 (2026-12-27, from a new search of the code: 21 batches, in the vault's `Planning/Gap Batches
   2026-12-27`): a click attacks with Extra Attack and Multiattack (`isPlainWeaponAttack`), `requires` is judged where the
   Token stands everywhere, the odds use the roll's own bonuses and the save the target would choose, and a flyer falls when
-  its flight ends, when Incapacitated or dead (`onFlightEnded`). Checked live. Next: batch 4 (spells repeated on later turns).
+  its flight ends, when Incapacitated or dead (`onFlightEnded`). Checked live. Its review's fixes: `safeDescent`
+  (Wind Walk, Winged Boots land unhurt), one fall where the creature is now, the spell DC bonus and natural floors in the odds.
+- Gap batch 4 (2026-12-27): Vampiric Touch and Call Lightning have an "(Again)" Action without a slot (`repeatedUse`), Call
+  Lightning strikes 5 feet around its point (`pointArea`) and asks about a storm (`stormChoice`). SRD packs reconverted.
+  Checked live. Next: batch 5 (creatures you can see; saves that succeed automatically).
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.

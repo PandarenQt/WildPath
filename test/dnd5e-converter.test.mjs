@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, withKnownActivations, creatureRef, describe, formulaExpression, houseText, lastingArea, linksOwnItem, moveAreaDefinition, isSrd2024, nameIndex,
   blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, endsOnDamageOf, failureByMargin, legacyCreatureIds, healingBlockedWhile, immuneConditions, lockedCondition, readsThoughts, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, stagedFailure, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import * as valueExpressions from "../module/helpers/value-expressions.mjs";
@@ -1933,6 +1934,44 @@ test("a follow-up attack of a spell is at the level the spell was cast, answered
   assert.deepEqual(castLevelChoices(slash.system.definition, action, {flags: {wildpath: {castLevels: {testFlameBlade01: 4}}}}), {"cast-level": 4});
   assert.deepEqual(castLevelChoices(slash.system.definition, action, {flags: {}}), {"cast-level": 2}, "never cast: its own level");
   assert.equal(castLevelChoices({configuration: []}, action, {}), null);
+});
+
+test("a Fly Speed whose user descends safely when it ends says so (Wind Walk, Winged Boots); the Fly spell's does not", async () => {
+  const {readFileSync} = await import("node:fs");
+  const flight = file => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${file}.json`, import.meta.url), "utf8"))
+    .system.definition.effects.flatMap(effect => effect.ruleElements).find(rule => rule.type === "GrantMovement").data.safeDescent;
+  assert.deepEqual(["wind-walk-phbsplWindWalk00", "winged-boots-dmgWingedBoots00", "fly-phbsplFly0000000"].map(flight), [true, true, undefined]);
+});
+
+test("a spell its caster makes again on later turns gets that repeat, at the level cast and for no slot (Vampiric Touch, Call Lightning)", () => {
+  const spell = (name, identifier, text, activities, target={}) => convertItem({_id: `test${identifier}`.replace(/\W/g, "").padEnd(16, "0").slice(0, 16), name,
+    type: "spell", img: "systems/dnd5e/icons/spell.webp", effects: [], system: {source: SRD, identifier, level: 3, school: "evo",
+      preparation: {mode: "prepared"}, properties: ["vocal", "concentration"], activation: {type: "action"}, duration: {value: "10", units: "minute"},
+      range: {value: "120", units: "ft"}, target: {affects: {}, template: {}, ...target}, description: {value: `<p>${text}</p>`}, activities}});
+  const dice = (number, denomination, types=[]) => ({number, denomination, bonus: "", types, scaling: {mode: "whole", number: 1}});
+  const storm = spell("Test Storm", "test-storm", "A cloud appears with a 60-foot radius. Each creature within 5 feet of that point makes a Dexterity "
+    + "saving throw, taking 3d10 Lightning damage on a failed save or half as much damage on a successful one.</p><p>Until the spell ends, you can take "
+    + "a Magic action to call down lightning in that way again.</p><p>If you're outdoors in a storm when you cast this spell, you control it. "
+    + "Under such conditions, the spell's damage increases by 1d10.", {
+    a: activity("save", {_id: "actSave", save: {ability: ["dex"], dc: {calculation: "spellcasting", formula: ""}},
+      damage: {onSave: "half", parts: [dice(3, 10, ["lightning"])]}}),
+    b: activity("damage", {_id: "actStorm", sort: 1, damage: {parts: [dice(4, 10)]}})}, {template: {type: "cylinder", size: "60", units: "ft"}});
+  assert.deepEqual(storm.items.map(item => item.name), ["Test Storm", "Test Storm (Again)"], "the storm's damage is a choice, not an Action");
+  assert.deepEqual(storm.notes, [], "what it sustains is its repeat");
+  const [cast, again] = storm.items.map(item => item.system.definition);
+  storm.items.forEach(valid);
+  assert.deepEqual([cast.area.size.value, again.area.size.value], [5, 5], "the point's 5 feet, not the cloud's 60");
+  assert.deepEqual([cast, again].map(definition => definition.configuration.map(choice => choice.id)), [["spell-slot", "storm"], ["cast-level", "storm"]]);
+  assert.equal(again.metadata.followUp, true);
+  assert.deepEqual(again.requires.all[0], {hasCondition: "test-storm"});
+  assert.deepEqual(cast.effects.map(effect => [effect.slug, effect.appliesTo, effect.concentration]), [["test-storm", "source", true]]);
+  const damageWith = value => resolveActionConfiguration({definition: again, actorSystem: {resources: {action: {value: 1, max: 1}}},
+    choices: {"cast-level": 4, storm: value}}).configuration.effectiveDefinition.damage[0].expression.number;
+  assert.deepEqual([damageWith("no"), damageWith(1)], [4, 5], "one more die above its level, one more in a storm");
+  // A repeat in another way (a Bonus Action, a wording of its own) adds none.
+  const other = spell("Test Heat", "test-heat", "It burns. Until the spell ends, you can take that action again as a Bonus Action.",
+    {a: activity("damage", {_id: "actHeat", damage: {parts: [dice(2, 8, ["fire"])]}})});
+  assert.equal(other.items.length, 1);
 });
 
 test("a spell's activity its text gives a later turn is a follow-up though dnd5e has it spend a slot (Detect Thoughts' Probe Deeper)", () => {

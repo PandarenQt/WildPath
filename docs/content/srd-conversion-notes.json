@@ -114,9 +114,6 @@
   "Bulette [mmBulette0000000]": [
     "Leap: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Call Lightning [phbsplCallLightn]": [
-    "concentration: its caster concentrates; what it sustains is by hand"
-  ],
   "Calm Emotions [phbsplCalmEmotio]": [
     "effect: \"Indifference\" marks its creature (narrative)"
   ],
@@ -969,9 +966,6 @@
   "Vampire [mmVampire0000000]": [
     "Misty Escape: \"Paralyzed\" is passive or triggered (narrative): not automated",
     "Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Vampiric Touch [phbsplVampiricTo]": [
-    "concentration: its caster concentrates; what it sustains is by hand"
   ],
   "Void [dmgDmtVoid000000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"

@@ -1,0 +1,218 @@
+{
+  "_id": "b2tl3gm6dit40000",
+  "_key": "!items!b2tl3gm6dit40000",
+  "name": "Call Lightning (Again)",
+  "type": "action",
+  "img": "icons/magic/lightning/bolt-strike-cloud-gray.webp",
+  "system": {
+    "active": true,
+    "description": "<p>A storm cloud appears at a point within range that you can see above yourself. It takes the shape of a Cylinder that is 10 feet tall with a 60-foot radius.</p><p>When you cast the spell, choose a point you can see under the cloud. A lightning bolt shoots from the cloud to that point. Each creature within 5 feet of that point makes a Dexterity saving throw, taking 3d10 Lightning damage on a failed save or half as much damage on a successful one.</p><p>Until the spell ends, you can take a Magic action to call down lightning in that way again, targeting the same point or a different one.</p><p>If you're outdoors in a storm when you cast this spell, the spell gives you control over that storm instead of creating a new one. Under such conditions, the spell's damage increases by 1d10.</p><p><strong>Using a Higher-Level Spell Slot.</strong> The damage increases by 1d10 for each spell slot level above 3.</p>",
+    "definition": {
+      "schemaVersion": 1,
+      "id": "action:srd-call-lightning-again",
+      "tags": [
+        "spell",
+        "school:conjuration",
+        "spell:call-lightning",
+        "component:verbal",
+        "component:somatic",
+        "damage:lightning"
+      ],
+      "costs": {
+        "allOf": [
+          {
+            "capability": "action",
+            "amount": 1
+          }
+        ]
+      },
+      "range": {
+        "type": "ranged",
+        "normal": {
+          "value": 120,
+          "unit": "ft"
+        }
+      },
+      "targeting": {
+        "type": "area"
+      },
+      "area": {
+        "shape": "radial",
+        "size": {
+          "value": 5,
+          "unit": "ft"
+        }
+      },
+      "save": {
+        "ability": "agility",
+        "dc": {
+          "valueExpression": {
+            "type": "add",
+            "terms": [
+              {
+                "type": "constant",
+                "value": 8
+              },
+              {
+                "type": "proficiency-bonus"
+              },
+              {
+                "type": "spellcasting-modifier"
+              }
+            ]
+          }
+        }
+      },
+      "damage": [
+        {
+          "id": "damage-1",
+          "expression": {
+            "type": "dice",
+            "number": 3,
+            "faces": 10
+          },
+          "damageType": "lightning",
+          "provenance": "spell-base",
+          "saveOutcomePolicy": {
+            "success": "half",
+            "failure": "full"
+          }
+        }
+      ],
+      "configuration": [
+        {
+          "id": "cast-level",
+          "type": "option",
+          "label": "WILDPATH.PROMPT.CastLevel",
+          "required": true,
+          "fromCast": true,
+          "options": [
+            {
+              "id": "level-3",
+              "label": "3",
+              "value": 3
+            },
+            {
+              "id": "level-4",
+              "label": "4",
+              "value": 4
+            },
+            {
+              "id": "level-5",
+              "label": "5",
+              "value": 5
+            },
+            {
+              "id": "level-6",
+              "label": "6",
+              "value": 6
+            },
+            {
+              "id": "level-7",
+              "label": "7",
+              "value": 7
+            },
+            {
+              "id": "level-8",
+              "label": "8",
+              "value": 8
+            },
+            {
+              "id": "level-9",
+              "label": "9",
+              "value": 9
+            }
+          ],
+          "effects": [
+            {
+              "type": "scaleDamage",
+              "levelChoiceId": "cast-level",
+              "baseLevel": 3,
+              "componentIds": [
+                "damage-1"
+              ],
+              "dice": {
+                "number": 1,
+                "faces": 10
+              }
+            }
+          ]
+        },
+        {
+          "id": "storm",
+          "type": "option",
+          "label": "WILDPATH.PROMPT.InStorm",
+          "required": true,
+          "defaultValue": "no",
+          "options": [
+            {
+              "id": "no",
+              "label": "WILDPATH.PROMPT.No",
+              "value": "no"
+            },
+            {
+              "id": "storm",
+              "label": "WILDPATH.PROMPT.Yes",
+              "value": 1,
+              "effects": [
+                {
+                  "type": "scaleDamage",
+                  "levelChoiceId": "storm",
+                  "componentIds": [
+                    "damage-1"
+                  ],
+                  "dice": {
+                    "number": 1,
+                    "faces": 10
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "metadata": {
+        "followUp": true,
+        "spellLevel": 3,
+        "spellLists": [
+          "druid"
+        ]
+      },
+      "requires": {
+        "all": [
+          {
+            "hasCondition": "call-lightning"
+          },
+          {
+            "not": {
+              "equals": {
+                "path": "startedThisTurn.call-lightning",
+                "value": true
+              }
+            }
+          }
+        ]
+      },
+      "label": "Call Lightning (Again)"
+    },
+    "ruleElements": []
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "spells24",
+        "id": "phbsplCallLightn",
+        "type": "spell",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "call-lightning",
+        "subtype": null
+      },
+      "conversion": {
+        "notes": []
+      }
+    }
+  }
+}

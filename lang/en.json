@@ -349,6 +349,7 @@
       },
       "CastLevel": "Cast at level",
       "UpcastDamage": "Higher slot adds damage to",
+      "InStorm": "Outdoors in a storm",
       "CreatureTypes": "Creature types",
       "HitPointDice": "Hit Point Dice"
     },

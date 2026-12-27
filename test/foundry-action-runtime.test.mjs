@@ -7342,6 +7342,16 @@ test("the odds of an attack and of a save use the authority's own numbers, and s
   delete target.statuses;
   const [save] = odds(fortitudeBlast("might"));
   assert.deepEqual([save.kind, save.dc, save.modifier, save.chance.toFixed(2)], ["save", 13, 3, "0.45"], "+3 against DC 13 fails 45%");
+  // Its caster's bonus to the spell's DC (Innate Sorcery, a Robe of the Archmagi) counts as the save's does.
+  const casters = attacker.getStatistic;
+  attacker.getStatistic = function(domains, ...rest) {
+    return [domains].flat().includes("dc.spell") ? runtimeStatistic("dc.spell", 2) : casters?.call(this, domains, ...rest);
+  };
+  const spell = fortitudeBlast("might");
+  spell.tags = [...(spell.tags ?? []), "spell"];
+  assert.deepEqual(odds(spell).map(entry => [entry.dc, entry.chance.toFixed(2)]), [[15, "0.55"]]);
+  if ( casters ) attacker.getStatistic = casters;
+  else delete attacker.getStatistic;
   // A save it chooses (Grapple's Might or Agility) is the one it would take.
   const choice = fortitudeBlast("might");
   choice.save.abilities = ["might", "agility"];

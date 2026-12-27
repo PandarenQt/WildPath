@@ -454,7 +454,9 @@ export function registerFoundryV14MultiplayerResolution({
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
   const fallFailed = error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Fall") ?? "Fall"}, error);
   globalThis.Hooks?.on?.("createActiveEffect", effect => void falling.onEffectCreated(effect).catch(fallFailed));
-  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => void falling.onFlightEnded(effect, options).catch(fallFailed));
+  globalThis.Hooks?.on?.("deleteActiveEffect", (effect, options) => {
+    if ( !effect.disabled ) void falling.onFlightEnded(effect, options).catch(fallFailed);
+  });
   globalThis.Hooks?.on?.("updateActiveEffect", (effect, changed, options) => {
     if ( changed?.disabled === true ) void falling.onFlightEnded(effect, options).catch(fallFailed);
   });
@@ -3591,7 +3593,7 @@ export function bestSaveAbility({definition, targetActor, saverToken, cover="non
     // A total floor at or above the DC can't fail (Indomitable Might).
     if ( Number(bonus?.totalMinimum) >= dc ) return 1;
     const modifier = (bonus?.totalModifier ?? 0) + ((ability === "agility") ? (COVER_BONUS[cover] ?? 0) : 0);
-    return d20Chance({modifier, target: dc, rollMode: combineRollModes(modes), dice: bonus?.dice ?? []});
+    return d20Chance({modifier, target: dc, rollMode: combineRollModes(modes), naturalMinimum: bonus?.naturalMinimum, dice: bonus?.dice ?? []});
   };
   return choices.reduce((best, ability) => (chance(ability) > chance(best) ? ability : best));
 }
@@ -3726,11 +3728,12 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
       const total = (statistics.attack?.modifierTotal ?? 0) + (bonuses.bonusByTarget?.[entry.token.id] ?? 0);
       return [{tokenId: entry.token.id, name: entry.token.name, kind: "attack", modifier: total, defense, rollMode,
         reasons: rollModeReasons(sources, {user, scene: entry.token.parent, action}),
-        chance: d20Chance({modifier: total, target: defense, rollMode, natural: true, dice: statistics.attack?.dice})}];
+        chance: d20Chance({modifier: total, target: defense, rollMode, natural: true,
+          naturalMinimum: statistics.attack?.naturalMinimum, dice: statistics.attack?.dice})}];
     });
   }
   const actorSystem = foundryActorSystemSnapshot(actor);
-  const dc = actionDefinitionToResolverInput(definition, {actorSystem}).save?.dc?.value;
+  const dc = actionDefinitionToResolverInput(definition, {actorSystem, save: {dcBonus: spellSaveDcBonus(actor, definition, action)}}).save?.dc?.value;
   if ( !Number.isFinite(dc) ) return [];
   return entries.map(({token, actor: target}) => {
     const cover = actionCover({definition, sourceToken, targetToken: token, item: action});
@@ -3748,7 +3751,7 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     const floored = !passes && !fails && (Number(statistic?.totalMinimum) >= dc);
     return {tokenId: token.id, name: token.name, kind: "save", ability, dc, modifier, rollMode, automatic: passes || fails,
       reasons: (passes || fails) ? [] : rollModeReasons(sources, {user, scene: token.parent, action}),
-      chance: (passes || floored) ? 0 : (fails ? 1 : 1 - d20Chance({modifier, target: dc, rollMode, dice: statistic?.dice}))};
+      chance: (passes || floored) ? 0 : (fails ? 1 : 1 - d20Chance({modifier, target: dc, rollMode, naturalMinimum: statistic?.naturalMinimum, dice: statistic?.dice}))};
   });
 }
 

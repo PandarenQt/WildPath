@@ -1,7 +1,7 @@
 {
   "_id": "phbsplCallLightn",
   "_key": "!items!phbsplCallLightn",
-  "name": "Call Lightning (save)",
+  "name": "Call Lightning",
   "type": "action",
   "img": "icons/magic/lightning/bolt-strike-cloud-gray.webp",
   "system": {
@@ -39,7 +39,7 @@
       "area": {
         "shape": "radial",
         "size": {
-          "value": 60,
+          "value": 5,
           "unit": "ft"
         }
       },
@@ -154,21 +154,63 @@
               }
             }
           ]
+        },
+        {
+          "id": "storm",
+          "type": "option",
+          "label": "WILDPATH.PROMPT.InStorm",
+          "required": true,
+          "defaultValue": "no",
+          "options": [
+            {
+              "id": "no",
+              "label": "WILDPATH.PROMPT.No",
+              "value": "no"
+            },
+            {
+              "id": "storm",
+              "label": "WILDPATH.PROMPT.Yes",
+              "value": 1,
+              "effects": [
+                {
+                  "type": "scaleDamage",
+                  "levelChoiceId": "storm",
+                  "componentIds": [
+                    "damage-1"
+                  ],
+                  "dice": {
+                    "number": 1,
+                    "faces": 10
+                  }
+                }
+              ]
+            }
+          ]
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 10,
-          "units": "minutes"
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Call Lightning",
+          "slug": "call-lightning",
+          "img": "icons/magic/lightning/bolt-strike-cloud-gray.webp",
+          "appliesTo": "source",
+          "duration": {
+            "value": 10,
+            "units": "minutes"
+          },
+          "concentration": true,
+          "ruleElements": []
         }
-      },
+      ],
       "metadata": {
         "spellLevel": 3,
         "spellLists": [
           "druid"
         ]
       },
-      "label": "Call Lightning (save)"
+      "label": "Call Lightning"
     },
     "ruleElements": []
   },
@@ -186,9 +228,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "concentration: its caster concentrates; what it sustains is by hand"
-        ]
+        "notes": []
       }
     }
   }

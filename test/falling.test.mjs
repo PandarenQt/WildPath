@@ -275,6 +275,30 @@ test("a flyer falls when its last Fly Speed ends, or it is Incapacitated or dies
   assert.equal(await ended([], {mode: "swim"}), 30, "an effect that never held it up");
   assert.equal(await ended([], {options: {wildpath: {ended: false}}}), 30, "a replacement is no ending");
   assert.equal(await ended([], {options: {wildpath: {rollback: true}}}), 30);
+  // A safe descent (Wind Walk, Winged Boots): down, with no fall to resolve.
+  const falls = [];
+  const gentle = createFoundryFalling({game, resolveAction: async options => ({ok: true, action: options.action}), coordinator: {resolveAuthorityAction: async options => {
+    falls.push(options);
+    return coordinator.resolveAuthorityAction(options);
+  }}});
+  const down = async safeDescent => {
+    const parent = flyer([]);
+    await gentle.onFlightEnded({parent, system: {ruleElements: [{type: "GrantMovement", data: {mode: "fly", distance: 30, safeDescent}}]}});
+    return [parent.token.elevation, falls.length];
+  };
+  assert.deepEqual([await down(true), await down(false)], [[0, 0], [0, 1]], "a safe descent rolls no damage");
+  // Still shown on its way up: the height it is at, not the animation's.
+  const rising = flyer([]);
+  Object.assign(rising.token, {elevation: 12, _source: {elevation: 30}});
+  await gentle.onFlightEnded({parent: rising, system: {ruleElements: [{type: "GrantMovement", data: {mode: "fly", distance: 60}}]}});
+  assert.equal(falls.at(-1).resolved.action.system.definition.damage[0].expression.number, 3, "30 feet: 3d6");
+  falls.length = 1;
+  // A linked creature falls where it is now, not from a Token it left in the air on another Scene.
+  const left = {...flyer([]).token, id: "left", parent: {id: "old", active: false, levels: {get: () => undefined}}};
+  const here = {...flyer([]).token, id: "here", elevation: 0, parent: {id: "now", active: true, levels: {get: () => undefined}}};
+  await gentle.onFlightEnded({parent: {uuid: "Actor.pc", getDependentTokens: () => [left, here], getGrantedMovement: () => []},
+    system: {ruleElements: [{type: "GrantMovement", data: {mode: "fly", distance: 60}}]}});
+  assert.deepEqual([left.elevation, falls.length], [30, 1]);
   const given = async (status, movement) => {
     const parent = flyer(movement);
     await onEffectCreated({parent, statuses: new Set([status])});

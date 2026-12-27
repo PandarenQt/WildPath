@@ -159,12 +159,22 @@
           }
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 1,
-          "units": "minutes"
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Vampiric Touch",
+          "slug": "vampiric-touch",
+          "img": "icons/magic/unholy/hand-claw-fire-blue.webp",
+          "appliesTo": "source",
+          "duration": {
+            "value": 1,
+            "units": "minutes"
+          },
+          "concentration": true,
+          "ruleElements": []
         }
-      },
+      ],
       "metadata": {
         "spellLevel": 3,
         "spellLists": [
@@ -191,9 +201,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "concentration: its caster concentrates; what it sustains is by hand"
-        ]
+        "notes": []
       }
     }
   }

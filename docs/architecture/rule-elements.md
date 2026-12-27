@@ -2123,7 +2123,8 @@ own creature stored Ki 3/3 from their own client.
 
 **Movement grants.** `GrantMovement` gives a Speed for a mode (`{mode: "fly", distance: 60}`), prepared into
 `system.speeds`; movement in that mode uses it (movement-paths.md, "Movement modes (2024)"). `hover: true` on a fly
-Speed keeps the creature up when it is knocked Prone (areas.md, "Falling"). A walking grant faster than the creature's
+Speed keeps the creature up when it is knocked Prone, and `safeDescent: true` lands it unhurt when the effect giving that
+Speed ends (Wind Walk, Winged Boots) (areas.md, "Falling"). A walking grant faster than the creature's
 walking Speed (Boots of Striding and Springing: `{mode: "walk", distance: 30}`) becomes `resources.movement.max`, so the
 movement left, the sheet and the token ruler read it too.
 

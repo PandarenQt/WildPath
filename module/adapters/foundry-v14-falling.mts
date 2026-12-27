@@ -1,5 +1,5 @@
 import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
-import {creatureTokens} from "./foundry-v14-creature-tokens.mjs";
+import {creatureToken} from "./foundry-v14-creature-tokens.mjs";
 import {rolledTargets} from "../helpers/forced-movement.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 
@@ -14,7 +14,7 @@ import {gmNotice} from "../helpers/gm-notice.mjs";
 
 type Data = Record<string, unknown>;
 interface FallToken {
-  id: string; elevation?: number; level?: string | null;
+  id: string; elevation?: number; _source?: {elevation?: number}; level?: string | null;
   parent?: {id: string; levels?: {get(id: string): {elevation?: {bottom?: number | null}} | undefined}} | null;
   update(data: Data, operation?: Data): Promise<unknown>;
 }
@@ -35,13 +35,17 @@ function floorOf(token: FallToken) {
   return Number(token.parent?.levels?.get(String(token.level))?.elevation?.bottom) || 0;
 }
 
+/** Where `token` is, not where its movement animation shows it (Foundry writes that on the document while it plays). */
+const elevationOf = (token: FallToken) => Number(token._source?.elevation ?? token.elevation) || 0;
+
 /** How a fall from `height` feet hurts: `{dice}` d6s (one per full 10 feet, 20 at most). */
 export function fallDamageDice(height: number) {
   return Math.min(20, Math.floor(Math.max(Number(height) || 0, 0) / 10));
 }
 
 export function createFoundryFalling({game, coordinator, resolveAction, logger=console, fromUuid=() => null}: {
-  game: {users?: {activeGM?: {id?: string} | null}; user?: {id?: string}; i18n?: {localize?(key: string): string}};
+  game: {users?: {activeGM?: {id?: string} | null}; user?: {id?: string}; i18n?: {localize?(key: string): string};
+    combats?: NonNullable<Parameters<typeof creatureToken>[1]>["combats"]};
   coordinator: unknown; resolveAction: unknown; logger?: Pick<Console, "warn">;
   fromUuid?: (uuid: string) => Promise<unknown> | unknown;
 }) {
@@ -78,43 +82,42 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     }
   }
 
-  /** A condition (an ActiveEffect with statuses) arrived on a creature: each of its Tokens in the air may fall. */
+  /** A condition (an ActiveEffect with statuses) arrived on a creature: in the air, it may fall. */
   async function onEffectCreated(effect: {parent?: unknown; statuses?: Iterable<string>}) {
     const statuses = [...(effect.statuses ?? [])];
     const actor = effect.parent as FallActor | null;
     if ( !isActiveGM() || !actor?.uuid || !(statuses.some(status => FALLING_CONDITIONS.includes(status))
       || (statuses.some(status => FLYER_CONDITIONS.includes(status)) && flies(actor))) ) return [];
-    return fallAll(actor);
+    return fallOnce(actor);
   }
 
   /**
-   * An effect that gave a Fly Speed ended or was disabled (the Fly spell, Winged Boots): its creature falls when no other
-   * is left. A deletion that is no ending (its replacement, a rollback) drops nobody; a recast's new effect is already there.
+   * An effect that gave a Fly Speed ended or was disabled (the Fly spell): its creature falls when no other is left, or
+   * with `safeDescent` on that Speed (Wind Walk, Winged Boots) comes down unhurt.
+   * shortcut: a safe descent lands at once, not at its feet per round; upgrade with a descent each round. A deletion that is no ending (its replacement, a rollback) drops nobody; a recast's new effect is already there.
    * shortcut: a Fly Speed lost with an Item (unequipped, deleted) or suppressed (an antimagic area) drops nobody; watch
    * those changes when content needs it.
    */
-  async function onFlightEnded(effect: {parent?: unknown; system?: {ruleElements?: Iterable<{type?: string; data?: {mode?: string}}>}},
+  async function onFlightEnded(effect: {parent?: unknown; system?: {ruleElements?: Iterable<{type?: string; data?: {mode?: string; safeDescent?: boolean}}>}},
     options: {wildpath?: {ended?: boolean; rollback?: boolean}} = {}) {
     const actor = effect.parent as FallActor | null;
-    if ( !isActiveGM() || !actor?.uuid || (options.wildpath?.ended === false) || options.wildpath?.rollback
-      || ![...(effect.system?.ruleElements ?? [])].some(rule => (rule.type === "GrantMovement") && (rule.data?.mode === "fly")) || flies(actor) ) return [];
-    return fallAll(actor);
+    const flights = [...(effect.system?.ruleElements ?? [])].filter(rule => (rule.type === "GrantMovement") && (rule.data?.mode === "fly"));
+    if ( !isActiveGM() || !actor?.uuid || (options.wildpath?.ended === false) || options.wildpath?.rollback || !flights.length || flies(actor) ) return [];
+    return fallOnce(actor, {safely: flights.some(rule => rule.data?.safeDescent)});
   }
 
-  /** Each Token of `actor` in the air falls (`fall`); those that did. */
-  async function fallAll(actor: FallActor) {
-    const tokens = creatureTokens(actor);
-    const fallen = [];
-    for ( const token of tokens ) if ( await fall(actor, token) ) fallen.push(token);
-    return fallen;
+  /** `actor` falls (`fall`) where it is now (creatureToken): a Token it left in the air on another Scene hurts it no more. */
+  async function fallOnce(actor: FallActor, options: {safely?: boolean} = {}) {
+    const token = creatureToken(actor, {combats: game.combats ?? null}) as FallToken | null;
+    return (token && await fall(actor, token, options)) ? [token] : [];
   }
 
-  /** Drop `token` to its Level's floor and resolve the fall; false when it is on the floor, can hover or is falling. */
-  async function fall(actor: FallActor, token: FallToken) {
+  /** Drop `token` to its Level's floor and resolve the fall (none when it lands `safely`); false when it is on the floor, can hover or is falling. */
+  async function fall(actor: FallActor, token: FallToken, {safely=false}: {safely?: boolean} = {}) {
     const floor = floorOf(token);
-    const height = (Number(token.elevation) || 0) - floor;
+    const height = elevationOf(token) - floor;
     if ( isFalling(token) || (height <= 0) || (actor.getGrantedMovement?.() ?? []).some(movement => movement.hover) ) return false;
-    await drop(actor, token, floor, height);
+    await drop(actor, token, floor, safely ? 0 : height);
     return true;
   }
 
@@ -161,7 +164,7 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     for ( const target of rolledTargets(state, definition) ) {
       const token = scene.tokens.get(String(target?.tokenId ?? ""));
       if ( !token?.actor?.uuid ) continue;
-      const elevation = Number(token.elevation) || 0;
+      const elevation = elevationOf(token);
       const bottom = Math.min(elevation, floorOf(token)) - feet;
       await drop(token.actor, token, bottom, elevation - bottom);
       fallen.push(token);

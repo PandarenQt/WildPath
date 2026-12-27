@@ -9,7 +9,9 @@
 - Click an Action used on several creatures with nothing targeted, then click each target. Magic Missile's darts are shared by clicking a creature more than once.
 - Clicking an enemy works for characters with Extra Attack and monsters with Multiattack. Before, it did nothing or made an Unarmed Strike.
 - The odds count Modifiers on attacks against the target, and use the save the target would choose against Grapple and Shove.
-- A flying creature falls when its flight ends, when it is Incapacitated and when it dies.
+- A flying creature falls when its flight ends, when it is Incapacitated and when it dies. Wind Walk and Winged Boots lower their user safely.
+- Vampiric Touch and Call Lightning can be used again on later turns without another spell slot. Call Lightning strikes 5 feet around its point, not 60, and asks if you are outdoors in a storm.
+- The odds of a save count bonuses to the caster's spell DC.
 - Using an Action while the last one is still being resolved says so.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 

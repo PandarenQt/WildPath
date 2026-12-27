@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1154 automated, 165 manual, 230 features. Creatures: 383.
+Items: 1155 automated, 165 manual, 230 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -239,7 +239,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Burglar's Pack | equipment24 | Burglar's Pack (gear) | — |
 | Burning Hands | spells24 | Burning Hands (automated) | — |
 | Burnt Othur Fumes | equipment24 | Burnt Othur Fumes (Use Poison) (automated) | — |
-| Call Lightning | spells24 | Call Lightning (save) (automated), Call Lightning (damage) (automated) | concentration: its caster concentrates; what it sustains is by hand |
+| Call Lightning | spells24 | Call Lightning (automated), Call Lightning (Again) (automated) | — |
 | Calligrapher's Supplies | equipment24 | Calligrapher's Supplies (gear), Calligrapher's Supplies (automated) | — |
 | Calm Emotions | spells24 | Calm Emotions (automated) | effect: "Indifference" marks its creature (narrative) |
 | Caltrops | equipment24 | Caltrops (automated) | — |
@@ -1593,7 +1593,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Vampire | actors24 | Vampire (13 items) | Misty Escape: "Paralyzed" is passive or triggered (narrative): not automated; Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Vampire Familiar | actors24 | Vampire Familiar (7 items) | — |
 | Vampire Spawn | actors24 | Vampire Spawn (8 items) | — |
-| Vampiric Touch | spells24 | Vampiric Touch (automated) | concentration: its caster concentrates; what it sustains is by hand |
+| Vampiric Touch | spells24 | Vampiric Touch (automated), Vampiric Touch (Again) (automated) | — |
 | Venomous Snake | actors24 | Venomous Snake (2 items) | — |
 | Versatile | origins24 | Versatile (feature) | — |
 | Vial | equipment24 | Vial (gear) | — |

@@ -1002,24 +1002,26 @@ export function combineRollModes(modes=[]) {
 
 /**
  * The chance that d20 + `modifier` reaches `target`, rolled with `rollMode`. With `natural` (attack rolls), a
- * natural 20 always succeeds and a natural 1 always fails; 2024 saves and checks have no such rule.
- * @param {{modifier?: number, target: number, rollMode?: string, natural?: boolean}} options
+ * natural 20 always succeeds and a natural 1 always fails; 2024 saves and checks have no such rule. A lower face counts
+ * as `naturalMinimum` (Reliable Talent's 10).
+ * @param {{modifier?: number, target: number, rollMode?: string, natural?: boolean, naturalMinimum?: number|null}} options
  * @returns {number}  between 0 and 1
  */
-export function d20Chance({modifier=0, target, rollMode=ROLL_MODES.NORMAL, natural=false, dice=[]}) {
+export function d20Chance({modifier=0, target, rollMode=ROLL_MODES.NORMAL, natural=false, naturalMinimum=null, dice=[]}) {
   // Bonus dice (Bless +1d4): the chance over each of their outcomes, equally likely.
   const [die, ...rest] = dice ?? [];
   if ( die && (die.number > 0) && (die.faces > 0) ) {
     const once = {...die, number: die.number - 1};
     let sum = 0;
     for ( let face = 1; face <= die.faces; face++ ) {
-      sum += d20Chance({modifier: modifier + ((die.sign < 0 ? -1 : 1) * face), target, rollMode, natural,
+      sum += d20Chance({modifier: modifier + ((die.sign < 0 ? -1 : 1) * face), target, rollMode, natural, naturalMinimum,
         dice: once.number ? [once, ...rest] : rest});
     }
     return sum / die.faces;
   }
   let faces = 0;
-  for ( let face = 1; face <= 20; face++ ) {
+  for ( let rolled = 1; rolled <= 20; rolled++ ) {
+    const face = Math.max(rolled, Number(naturalMinimum) || 0);
     if ( natural && (face === 1) ) continue;
     if ( (natural && (face === 20)) || ((face + modifier) >= target) ) faces += 1;
   }
