@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When a player leaves a prompt unanswered for 20 seconds, the GM is told whom the Action waits for, and that Shift+I lets the GM answer for them.
 - The chat card of a creature the GM keeps hidden says "A creature" instead of its name. A card only the GM reads still names it.
 - A Hidden Pit or Spiked Pit drops the creature that walks onto it: it lands at the bottom, Prone, and Feather Fall and Slow Fall can answer. Import the trap again to get this, or use Refresh items on the creature that holds it.
 - When two players share a creature, or the GM acts for a player's character, the rolls and choices of its Action open for whoever used it.

@@ -193,6 +193,7 @@ export function registerFoundryV14MultiplayerResolution({
     activeGMUserId: () => game.users?.activeGM?.id ?? null,
     transport,
     onClientReady: userId => setPassBackAvailable(userId, true),
+    onWaiting: userIds => gmNotice("WILDPATH.NOTICE.WaitingOn", {users: userIds.map(id => game.users?.get?.(id)?.name ?? id).join(", ")}),
     promptPorts,
     rollProviders,
     rollContext,

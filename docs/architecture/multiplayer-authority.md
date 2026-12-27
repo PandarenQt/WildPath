@@ -122,6 +122,9 @@ answers is not timed out. The GM answers in their place instead.
   it on the selected resolution with an **Answer for them** button. Shift+I opens the Inspector.
 - **`answerForUsers(resolutionId)`** takes those requests over. Each is routed again to the GM's own client
   through a per-request override, so the GM gets the same prompt, or rolls digitally.
+- **The GM is told.** A request still waiting on another user 20 seconds after it was sent (`WAITING_NOTICE_MS`)
+  shows the GM one notice with the user's name. Requests sent together share it; one sent again (a reload, a pass
+  back) counts anew. It is only a notice: nothing times out.
 - **The Player** is sent `REQUEST_ANSWERED_BY_GM`. Their client closes the open prompt and shows "The GM
   answered this for you."
 - **A late answer** from them is refused, because they are no longer the expected chooser.
