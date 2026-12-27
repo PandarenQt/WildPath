@@ -139,6 +139,31 @@ test("the Builder tab: a new Action opens with no error, and its creature's own 
   assert.deepEqual([loose.issues, loose.capabilities[0]], [[], "claws"], "in no creature's hands: its own pool, and no warning");
 });
 
+test("the GM writes what unidentified gear looks like; a player's sheet shows it and can't send it back as the real text", async t => {
+  const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
+  t.after(() => void Object.assign(globalThis, previous));
+  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: []}};
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
+    async _prepareContext() { return {}; }
+  }}, ux: {TextEditor: {implementation: {enrichHTML: async text => `<p>${text}</p>`}}}}, utils: {}};
+  const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
+  const shown = async (isGM, {type="gear", identified=false}={}) => {
+    globalThis.game = {user: {isGM}, i18n: {format: key => key, localize: key => key}};
+    const system = {identified, unidentified: {name: "Plain Ring", description: "Tarnished."}, description: "Real.", modifiers: [], ruleElements: []};
+    const {canDisguise, enrichedUnidentified, lookOnly} = await Object.assign(new WildPathItemSheet(), {item: {type, id: "x", name: "Ring", flags: {}, system,
+      _source: {system}, toObject: () => ({system})}})._prepareContext({});
+    return {canDisguise, enrichedUnidentified, lookOnly};
+  };
+  assert.deepEqual(await shown(true), {canDisguise: true, enrichedUnidentified: "<p>Tarnished.</p>", lookOnly: false});
+  assert.deepEqual(await shown(false), {canDisguise: false, enrichedUnidentified: undefined, lookOnly: true});
+  assert.equal((await shown(false, {identified: true})).lookOnly, false);
+  assert.equal((await shown(true, {type: "feature"})).canDisguise, false);
+  const description = read("templates/item/description.hbs");
+  assert.match(description, /\{\{#if canDisguise\}\}[^]*name="system\.unidentified\.description"[^]*\{\{\/if\}\}/u);
+  assert.match(description, /name="system\.description"[^>]*\{\{disabled lookOnly\}\}/u);
+  assert.match(read("templates/item/header.hbs"), /name="name"[^>]*\{\{disabled lookOnly\}\}/u);
+});
+
 test("a class's spell tables are typed as numbers by level: they give its limit and level-up steps, and a bad one stays with its error", async t => {
   const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
   t.after(() => void Object.assign(globalThis, previous));

@@ -10,7 +10,7 @@ import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilder
 import {advancementProblems, WEAPONS} from "../helpers/level-up.mjs";
 import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules} from "../helpers/rule-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
-import {attunementRequirements} from "../helpers/effect-sources.mjs";
+import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
 import {previewAction} from "../helpers/action-preview.mjs";
@@ -455,11 +455,16 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     context.item = this.item;
     context.system = this.item.system;
     // Its description as read (links, language tags), edited as written.
-    context.enrichedDescription = await foundry.applications.ux.TextEditor.implementation.enrichHTML(this.item.system.description ?? "",
-      {relativeTo: this.item, secrets: this.item.isOwner});
+    const enrich = text => foundry.applications.ux.TextEditor.implementation.enrichHTML(text ?? "", {relativeTo: this.item, secrets: this.item.isOwner});
+    context.enrichedDescription = await enrich(this.item.system.description);
     context.isAction = this.item.type === "action";
     context.isGear = this.item.type === "gear";
     context.isGM = game.user.isGM;
+    // What players see of gear not yet identified is the GM's to write.
+    context.canDisguise = context.isGM && context.isGear;
+    if ( context.canDisguise ) context.enrichedUnidentified = await enrich(this.item.system.unidentified?.description);
+    // A player's sheet then shows that name and text: sent back with its form, they would replace the real ones.
+    context.lookOnly = !context.isGM && (unidentifiedName(this.item) !== null);
     // What its conversion left to the GM (real gaps, not informational notes): a "partly by hand" marker, GM only.
     const byHand = game.user.isGM ? realGapNotes(this.item.flags?.wildpath?.conversion?.notes) : [];
     context.byHand = byHand.length ? byHand.join("\n") : null;

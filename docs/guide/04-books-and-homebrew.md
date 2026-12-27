@@ -10,15 +10,37 @@ Five world settings choose which sources' feats and subclasses the level-up dial
 
 ## Your own books
 
-A GM who owns a dnd5e book module (a Player's Handbook, a Monster Manual) can convert it for their own world:
+A GM who owns a dnd5e book module (a Player's Handbook, a Monster Manual) can convert it for their own world. The tools for it are not in the installed system, so first set them up, once:
+
+1. Install [Node.js](https://nodejs.org), version 22 or later.
+2. Download **Source code (zip)** of your WildPath version from its [releases page](https://github.com/PandarenQt/WildPath/releases), and unzip it anywhere outside your Foundry data.
+3. Open a terminal in the unzipped folder, the one with `package.json` in it, and run `npm ci`. Run every command below in that folder.
+4. Install the dnd5e system and the book's module in Foundry, then quit Foundry.
+5. In the `Data` folder of your Foundry data, open `systems`, then `dnd5e`, and copy its `packs` folder into the unzipped folder. Name the copy `dnd5e-packs`.
+6. Unpack the copy into a new folder, `dnd5e-extracted`, with this command, all on one line:
 
 ```
-node scripts/content/convert-dnd5e-module.mjs <module-id> --srd <extracted dnd5e packs>
+node -e "import('@foundryvtt/foundryvtt-cli').then(async cli => { for (const p of ['spells24','equipment24','classes24','feats24','origins24','actors24','content24','tables24']) await cli.extractPack('dnd5e-packs/' + p, 'dnd5e-extracted/' + p); })"
 ```
+
+Then, with Foundry closed, convert each book:
+
+```
+node scripts/content/convert-dnd5e-module.mjs <module-id> --srd dnd5e-extracted
+```
+
+- `<module-id>` is the name of the book's folder in `modules` in your Foundry data, such as `dnd-players-handbook`.
+- `--srd` gives the book the class numbers and link names that dnd5e keeps in its own compendiums.
+- On Mac or Linux, or if you moved your Foundry data, add `--data` and the path of its `Data` folder, in quotes: `--data "/home/me/foundrydata/Data"`. This goes for paper books too.
 
 This writes a local module, `wildpath-<module-id>`, into your Foundry data, with that book's items and creatures; it only reads the source module. To use it, return to setup, launch the world, and enable it under Manage Modules. It is for your own table only: never share or publish it.
 
-A book you own on paper can be typed in as JSON documents under `<Foundry Data>/wildpath-sources/<book>/`, then built into a local module with `node scripts/content/build-local-module.mjs <book>`. It counts as a supplement, or as third-party when the book is marked so.
+A book you own on paper can become a local module too. Steps 1 to 3 above are all it needs.
+
+- Make its items and creatures in a WildPath world. Right-click each in the sidebar and choose **Export Data**.
+- In the `Data` folder of your Foundry data, make the folder `wildpath-sources`, and in it one for the book, named in lower case with hyphens: `my-book`. Put the exported files in its folders: `items` for spells, equipment and features, `creatures` for actors, and `classes` for classes, subclasses, species and backgrounds. You can leave out a folder you don't need.
+- Beside those folders, write a file `book.json`: `{"title": "My Book", "rules": "2014", "thirdParty": true}`. The rules are `2014` or `2024`. The book counts as a supplement, or as third-party with `thirdParty`.
+- Quit Foundry and run `node scripts/content/build-local-module.mjs my-book`. Enable the module `wildpath-my-book` as above. After a change, run it again.
 
 ## The builder
 

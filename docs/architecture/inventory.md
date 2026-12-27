@@ -257,9 +257,10 @@ Gear may be unidentified (`system.identified: false`, a new optional field, true
 (`system.unidentified.name`, `.description`; the converter keeps dnd5e's). Its players then see only that: the gear's
 name and description, and the names of the Actions it brings (`WildPathItem#prepareDerivedData`, on their clients only;
 nothing stored changes). Without an unidentified name it is "Unidentified item". The GM sees everything, and decides
-when it is identified (the item sheet's Identified box): Identify, a Short Rest's study, or using it. Live (two browsers,
+when it is identified (the item sheet's Identified box; the unidentified text is on its Description tab): Identify, a Short Rest's study, or using it. Live (two browsers,
 14.369): Player1 saw "Plain Wand" for a GM's unidentified Wand of Secrets and its Action, and its real names once the GM
-identified it.
+identified it. The player's sheet disables the name and description it shows then (`lookOnly`, 2026-12-27): its form, sent
+on any other change, would have stored them over the real ones.
 
 ## Ammunition (2026-10-21)
 

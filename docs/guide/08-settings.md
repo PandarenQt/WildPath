@@ -7,7 +7,7 @@ World settings, under Game Settings → Configure Settings → WildPath. The GM 
 | Rules | Which edition's conditions and rules apply: 2024 (the default) or 2014. The page Conditions and rules lists what 2014 changes. Takes effect after a reload. |
 | Dice | How rolls are made: digitally, or with physical dice whose totals the roller types in. |
 | Movement Measurement | Whether a turn's movement is counted as distance on the Scene or as grid spaces crossed. |
-| Several saves at once | When many creatures save at once: one window for all of them, or every save rolled for you. |
+| Several saves at once | Each player's own setting, the GM's for monsters: when many creatures save at once: one window for all of them, or every save rolled for you. |
 | Click an enemy to attack | Each player's own setting, on by default: on your turn, a click on an enemy makes a weapon attack, or shows the way to one out of range. |
 | Ask before ending a turn with an Action left | Each player's own setting, on by default: End Turn asks once while your creature still has its Action. |
 | Combat sounds | The GM picks a sound file for damage, each damage type, critical hits, misses, saves and healing (Choose sounds). None come with the system. Each player can turn them off. |
@@ -15,6 +15,8 @@ World settings, under Game Settings → Configure Settings → WildPath. The GM 
 | GM may reroll monster rolls with players' inspiration | The GM may spend a player character's Heroic Inspiration to reroll a monster's d20. |
 | Roll hit points on level up | Roll each new level's Hit Die, or take its average (the 2024 default). |
 | Shove as a Bonus Action | Baldur's Gate 3's rule: Shove costs a Bonus Action instead of an Action. |
+| Creatures block movement | On by default: a creature can't move through a hostile creature's space unless that creature is Tiny, Incapacitated or two sizes apart from it, and no creature can end its move in another's space. The GM's own drags are not checked. |
+| Moving through another creature is Difficult Terrain | Off by default: the 2024 rule that moving through the space of a creature that isn't Tiny or an ally costs twice the movement. |
 | High ground | Baldur's Gate 3's rule: +2 to attacks from 8 feet or more above the target, −2 from 8 feet below. |
 | Carrying | The 2024 carrying capacity, the variant encumbrance, or off. Takes effect after a reload. |
 | Level Advancement | By experience points (offered when a combat ends) or by milestones. |

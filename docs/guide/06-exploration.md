@@ -24,6 +24,8 @@ A vehicle takes cargo the same way: drag items to its sheet, where they are list
 
 To light a Torch, Candle, Lamp or Lantern, use its **Light** Action. A Torch or Candle lights with a Bonus Action. Your Token then sheds the item's light for its hours: a Torch gives Bright Light 20 feet and Dim Light 20 feet more, and a Bullseye Lantern shines a cone.
 
+A Lamp or Lantern can be lit again and again. Fuel is by hand: cross off a flask of Oil for each 6 hours a Lamp or Lantern burns, and remove a Torch or Candle that has burned down.
+
 ## Ammunition
 
 A weapon with the Ammunition property needs ammunition of its kind in your gear: Arrows for a bow, Bolts for a crossbow, Bullets for a sling. Each attack spends one, and with none left the attack is refused. After a fight, the GM may let you recover half of what you spent.

@@ -1192,6 +1192,8 @@
       },
       "Identified": "Identified",
       "UnidentifiedName": "Unidentified name",
+      "UnidentifiedDescription": "Unidentified description",
+      "UnidentifiedDescriptionHint": "Players see this instead of the description until the item is identified.",
       "Rarity": "Rarity",
       "RarityKind": {
         "none": "None",

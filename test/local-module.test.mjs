@@ -1,6 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {existsSync, mkdtempSync, readFileSync, rmSync} from "node:fs";
+import {execFileSync} from "node:child_process";
+import {existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync} from "node:fs";
+import {extractPack} from "@foundryvtt/foundryvtt-cli";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {insideRepository, writeLocalModule} from "../scripts/content/local-module.mjs";
@@ -28,6 +30,25 @@ test("a local module is written outside the repository, swapped in on a rebuild,
 });
 
 const repository = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+test("a paper book takes a creature as Foundry exports it, its Items and their effects with it", async () => {
+  const data = mkdtempSync(join(tmpdir(), "wildpath-paper-"));
+  try {
+    const book = join(data, "wildpath-sources", "my-book");
+    mkdirSync(join(book, "creatures"), {recursive: true});
+    writeFileSync(join(book, "book.json"), JSON.stringify({title: "My Book"}));
+    // Export Data: no id or `_key` of its own, and no `_key` on what is in it.
+    writeFileSync(join(book, "creatures", "wolf.json"), JSON.stringify({name: "Wolf", type: "npc", system: {}, effects: [],
+      items: [{_id: "bite000000000001", name: "Bite", type: "feature", system: {}, effects: [{name: "Venom"}]}]}));
+    execFileSync(process.execPath, [join(repository, "scripts", "content", "build-local-module.mjs"), "my-book", "--data", data], {stdio: "pipe"});
+    await extractPack(join(data, "modules", "wildpath-my-book", "packs", "creatures"), join(data, "out"), {log: false});
+    const [file] = readdirSync(join(data, "out"));
+    const wolf = JSON.parse(readFileSync(join(data, "out", file), "utf8"));
+    assert.deepEqual([wolf.name, wolf.items[0].name, wolf.items[0].effects[0].name], ["Wolf", "Bite", "Venom"]);
+  } finally {
+    rmSync(data, {recursive: true, force: true});
+  }
+});
 
 test("a local book package is never written inside this repository, however the path is given", () => {
   assert.equal(insideRepository(join(repository, "modules", "wildpath-dnd-players-handbook")), true);
