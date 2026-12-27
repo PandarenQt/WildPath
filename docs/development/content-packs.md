@@ -28,6 +28,9 @@ Foundry's Compendium Packs sidebar tab.
     Actor, which Foundry routes to the delta; the Items it inherits are refreshed on its world Actor.
   - A stat block's Items carry no compendium link of their own (Foundry links only the imported Actor), so each is
     matched to the Item of its converted source id on its Actor's compendium copy (an imported summon's `summonSource`).
+    One source can give several Items (Nimble Escape's Disengage and Hide), so among those it is matched by its document
+    id and name, then its place among the same-named ones, then name and definition id (`packItemFor`, 2026-12-27).
+    Before that each took the first one's rules; the next refresh puts such a creature right.
   - A summoned creature's Items are left alone (2026-12-26): summoning writes its summoner's attack bonus, save DC, costs and
     level into them, and a refresh undid that (a Steel Defender's Rend fell from +6 to +4). Summon it again for new rules.
   - An Item whose own compendium copy a rebuild removed, from a pack still installed, is listed apart (one that only

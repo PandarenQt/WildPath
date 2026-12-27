@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Refresh items keeps each form of a monster's Action. Before, a Goblin's Nimble Escape (Hide) became Disengage, an Archmage's ranged Arcane Burst became melee, and a dragon's Legendary spell became its normal one. Run Refresh items again to put such creatures right.
 - A reaction prompt has a button for each option, with its cost: one click answers. A spell has a button for each slot it can use.
 - End Turn shows what you have not spent, and asks once while your Action is left. A setting for each player turns the question off.
 - Hovering an Action or a spell slot outlines the counters it would spend.

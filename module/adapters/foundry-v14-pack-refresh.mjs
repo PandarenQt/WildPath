@@ -3,7 +3,7 @@
  * and refreshing them; and those whose compendium copy a rebuild removed, for the GM to remove. World Items, world
  * Actors' Items and an unlinked Token's own Items are walked.
  */
-import { refreshChanges } from "../helpers/pack-refresh.mjs";
+import { packItemFor, refreshChanges } from "../helpers/pack-refresh.mjs";
 import { everyActor } from "../helpers/migrations.mjs";
 /**
  * A summoned creature (its Token's `summon` flag), or a copy of one (it keeps `summonLevel`): summoning wrote its
@@ -30,7 +30,7 @@ const isPackUuid = (uuid) => (typeof uuid === "string") && uuid.startsWith("Comp
  * compendium copy is gone from a pack still installed or is now of another type (`removed`: a rebuild dropped or
  * retyped it, so it can never refresh).
  * An Item with no link of its own (a stat block's: Foundry links only the imported Actor) is matched to the Item of
- * the same converted source id (`flags.wildpath.source.id`) on its Actor's compendium copy, as `fillFeatureShapes` does.
+ * the same converted source id on its Actor's compendium copy that it came from (`packItemFor`), as in `fillFeatureShapes`.
  */
 export async function staleItems(game, fromUuid) {
     // A missing entry loads null, a failed load (a server error) undefined: only a miss is ever reported as removed.
@@ -54,9 +54,8 @@ export async function staleItems(game, fromUuid) {
         else if (isPackUuid(actorSource)) {
             // shortcut: a stat block's Item missing from its Actor's copy is not reported removed (it may have been dropped
             // on from elsewhere without a link), upgrade when such Items carry their own compendium link.
-            const id = item.flags?.wildpath?.source?.id;
-            if (id)
-                source = [...((await load(actorSource))?.items ?? [])].find((entry) => entry?.flags?.wildpath?.source?.id === id);
+            if (item.flags?.wildpath?.source?.id)
+                source = packItemFor(item, item.parent?.items, (await load(actorSource))?.items);
         }
         if (!source)
             continue;
