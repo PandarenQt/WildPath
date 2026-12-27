@@ -143,4 +143,9 @@ test("buying from an item sheet spends the price and gives one, a bundle for amm
   assert.equal(coinsInCopper(actor.system.currency), 100);
   assert.equal(actor.items.length, 2);
   assert.deepEqual(said, ["WILDPATH.BUY.Done", "WILDPATH.BUY.Done", "WILDPATH.BUY.TooPoor", "WILDPATH.BUY.NoPrice"]);
+  // In a locked compendium, where a GM shops, Foundry disables every control of the sheet: these stay usable.
+  const controls = ["craft", "buy", "makeScroll", "delete"].map(action => ({action, disabled: false}));
+  Object.getPrototypeOf(WildPathItemSheet.prototype)._toggleDisabled = disabled => { for ( const control of controls ) control.disabled = disabled; };
+  WildPathItemSheet.prototype._toggleDisabled.call({element: {querySelectorAll: selector => controls.filter(({action}) => selector.includes(action))}}, true);
+  assert.deepEqual(controls.map(({disabled}) => disabled), [false, false, false, true]);
 });

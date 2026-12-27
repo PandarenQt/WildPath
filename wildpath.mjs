@@ -6,6 +6,7 @@ import {registerFoundryV14ConditionStatuses} from "./module/adapters/foundry-v14
 import {registerBlindsight, registerDarknessSight} from "./module/adapters/foundry-v14-senses.mjs";
 import {registerLanguages} from "./module/applications/languages.mjs";
 import {registerTokenRuler} from "./module/applications/token-ruler.mjs";
+import {registerCombatSounds} from "./module/applications/combat-sounds.mjs";
 import {registerClickAttack} from "./module/applications/click-attack.mjs";
 import {focusActionBar, pressEndTurn} from "./module/applications/hud-focus.mjs";
 import {registerSunlightConfig} from "./module/applications/sunlight-config.mjs";
@@ -326,6 +327,9 @@ Hooks.once("init", () => {
     default: true
   });
 
+  // Before anything can change Hit Points: what floats over a creature reads them, in a world migration too.
+  registerCombatSounds();
+
   // The action bar's groups this browser has folded, by id.
   game.settings.register("wildpath", "foldedBarGroups", {scope: "client", config: false, type: Array, default: []});
 
@@ -401,8 +405,6 @@ Hooks.once("ready", async () => {
   registerCombatCarousel();
   registerActionBar();
   registerFloatingText();
-  const {registerCombatSounds} = await import("./module/applications/combat-sounds.mjs");
-  registerCombatSounds();
   const {registerLandingPage} = await import("./module/applications/landing-page.mjs");
   registerLandingPage();
   // The GM's Rules Inspector: an Inspect link on each resolution card, and game.wildpath.inspect().

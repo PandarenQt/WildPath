@@ -42,7 +42,7 @@ export function soundsFromForm(fields: Data): Sounds {
   return sounds;
 }
 
-/** The two settings, and the GM's menu to pick the files. Called in `ready`, once Foundry's application classes exist. */
+/** The two settings, and the GM's menu to pick the files. Called in `init`. */
 export function registerCombatSounds() {
   const {settings, i18n} = globals.game;
   settings.register("wildpath", "combatSounds", {scope: "world", config: false, type: Object, default: {}});

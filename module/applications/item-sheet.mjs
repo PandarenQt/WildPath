@@ -334,6 +334,12 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     await WildPathItemSheet.#payFor(this.item, (key, data) => game.i18n.format(`WILDPATH.CRAFT.${key}`, data), craftingPlanOf(this.item));
   }
 
+  /** Foundry disables every control of a sheet it can't edit; these change a character, not the compendium's item. */
+  _toggleDisabled(disabled) {
+    super._toggleDisabled(disabled);
+    for ( const button of this.element.querySelectorAll('[data-action="craft"], [data-action="buy"], [data-action="makeScroll"]') ) button.disabled = false;
+  }
+
   /** Buy this gear for a player's character: its coins pay the price, and it gains the item. */
   static async #onBuy() {
     const cost = buyPrice(this.item);
