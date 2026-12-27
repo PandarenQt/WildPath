@@ -3,13 +3,15 @@ import {encounterTurnKey, movementTracked} from "../helpers/combat.mjs";
 import {
   MULTIPLAYER_AUTHORITY_CODES,
   MULTIPLAYER_MESSAGE_TYPES,
+  authorityDirectory,
   clonePlainData,
   createBoundedIdCache,
   pushBounded,
   createResolutionSocketEnvelope,
-  normalizeAuthorityUsers,
+  evaluateLocalCommitPermission,
   recipientMatchesEnvelope,
   selectResolutionAuthority,
+  sendResolutionEnvelope,
   validateResolutionSocketEnvelope
 } from "../helpers/multiplayer-authority.mjs";
 import {fieldKey} from "../helpers/grid-footprints.mjs";
@@ -79,6 +81,8 @@ export function createMultiplayerMovementAuthority({
   tookAlong=null
 }={}) {
   const localUserId = stringOrNull(userId ?? transport?.userId ?? game?.user?.id ?? game?.userId);
+  const {activeGMId, userDirectory} = authorityDirectory(users, activeGMUserId);
+  const sendEnvelope = envelope => sendResolutionEnvelope(transport, envelope);
   const approvedMovements = new Map();
   const operationRoots = new Map();
   // A committed root keeps its approval record until it falls out of this bounded cache.
@@ -390,59 +394,34 @@ export function createMultiplayerMovementAuthority({
     const sanitized = withLocalSourceUser(sanitizeMovementCompletion(completion));
     if ( !sanitized.movementId ) return failure(FOUNDRY_MOVEMENT_CODES.MISSING_MOVEMENT_ID, "MovementCompletion requires movementId.");
 
-    const expectedAuthorityUserId = initiatedAuthorities.get(sanitized.resolutionId);
-    if ( expectedAuthorityUserId && expectedAuthorityUserId === localUserId ) {
-      return retryMovementPayment(sanitized, localUserId);
-    }
-    if ( expectedAuthorityUserId ) {
-      const envelope = createResolutionSocketEnvelope({
-        messageType: MULTIPLAYER_MESSAGE_TYPES.MOVEMENT_COMMIT,
-        senderUserId: localUserId,
-        recipientUserId: expectedAuthorityUserId,
-        resolutionId: sanitized.resolutionId,
-        payload: {
-          completion: sanitized
-        },
-        metadata: {
-          authorityUserId: expectedAuthorityUserId
-        }
+    let authorityUserId = initiatedAuthorities.get(sanitized.resolutionId);
+    if ( !authorityUserId ) {
+      const authority = selectResolutionAuthority({
+        initiatorUserId: sanitized.sourceUserId ?? localUserId,
+        localUserId,
+        users: userDirectory(),
+        activeGMUserId: activeGMId(),
+        allowLocalWithoutGM,
+        canCommitLocally: await evaluateLocalCommitPermission(canCommitLocally, {
+          completion: sanitized,
+          userId: localUserId,
+          users: userDirectory()
+        })
       });
-      const sent = await sendEnvelope(envelope);
-      return sent.ok ? {
-        ok: true,
-        code: MULTIPLAYER_AUTHORITY_CODES.OK,
-        movementId: sanitized.movementId,
-        sent
-      } : failAndNotify(sent);
+      if ( !authority.ok ) return failAndNotify(authority);
+      authorityUserId = authority.userId;
     }
-
-    const canUseLocalAuthority = await evaluateLocalCommitPermission(canCommitLocally, {
-      completion: sanitized,
-      userId: localUserId,
-      users: userDirectory()
-    });
-    const authority = selectResolutionAuthority({
-      initiatorUserId: sanitized.sourceUserId ?? localUserId,
-      localUserId,
-      users: userDirectory(),
-      activeGMUserId: activeGMId(),
-      allowLocalWithoutGM,
-      canCommitLocally: canUseLocalAuthority
-    });
-    if ( !authority.ok ) return failAndNotify(authority);
-    if ( authority.userId === localUserId ) {
-      return retryMovementPayment(sanitized, localUserId);
-    }
+    if ( authorityUserId === localUserId ) return retryMovementPayment(sanitized, localUserId);
     const envelope = createResolutionSocketEnvelope({
       messageType: MULTIPLAYER_MESSAGE_TYPES.MOVEMENT_COMMIT,
       senderUserId: localUserId,
-      recipientUserId: authority.userId,
+      recipientUserId: authorityUserId,
       resolutionId: sanitized.resolutionId,
       payload: {
         completion: sanitized
       },
       metadata: {
-        authority
+        authorityUserId
       }
     });
     const sent = await sendEnvelope(envelope);
@@ -1428,42 +1407,6 @@ export function createMultiplayerMovementAuthority({
       result,
       sent
     } : sent;
-  }
-
-  async function sendEnvelope(envelope) {
-    if ( !transport || typeof transport.send !== "function" ) return {
-      ok: false,
-      code: MULTIPLAYER_AUTHORITY_CODES.TRANSPORT_UNAVAILABLE,
-      reason: "No ResolutionTransportPort is available.",
-      envelope
-    };
-    try {
-      const sent = await transport.send(envelope);
-      return sent?.ok === false
-        ? sent
-        : {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, envelope, sent};
-    } catch (error) {
-      return {
-        ok: false,
-        code: MULTIPLAYER_AUTHORITY_CODES.TRANSPORT_SEND_FAILED,
-        reason: error?.message ?? String(error),
-        envelope
-      };
-    }
-  }
-
-  function userDirectory() {
-    const resolved = typeof users === "function" ? users() : users;
-    return normalizeAuthorityUsers(resolved, {activeGMUserId: activeGMId()});
-  }
-
-  function activeGMId() {
-    return typeof activeGMUserId === "function" ? activeGMUserId() : activeGMUserId;
-  }
-
-  async function evaluateLocalCommitPermission(predicate, context={}) {
-    if ( typeof predicate === "function" ) return await predicate(context);
-    return predicate === true;
   }
 
   function withLocalSourceUser(intent) {
