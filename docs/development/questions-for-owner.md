@@ -1903,3 +1903,9 @@ Asked by the wave E srd-area-reads design.
   migration fill that field from the compendium, only where it is blank?
 - Default until answered: no migration; the GM sets the ability on the sheet or imports the creature again.
 - Recommendation: yes.
+
+### Q165. 2014: Grapple, Shove and Escape by Athletics (2026-12-27)
+- The 2014 rules use an opposed Strength (Athletics) check. WildPath uses the 2024 save under both rulesets. Should the
+  grappler roll against the target's passive Athletics or Acrobatics (the better), or should both roll?
+- Default until answered: the 2024 saves stay.
+- Recommendation: passive, as 2014 Hide already works (Q91); a rolled contest is a much larger change.
