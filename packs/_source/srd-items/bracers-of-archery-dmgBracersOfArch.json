@@ -6,7 +6,7 @@
   "img": "icons/equipment/wrist/bracer-banded-leather.webp",
   "system": {
     "active": false,
-    "description": "<div><p><em>Wondrous Item, Uncommon (Requires Attunement)</em></p></div><p>While wearing these bracers, you have proficiency with the Longbow and Shortbow, and you gain a +2 bonus to damage rolls made with such weapons.</p><section class=\"secret\" id=\"secret-l1W6lw8WR2ku4qP2\"><p><strong>Foundry Note</strong></p><p>The <strong>Bonus Damage: Bows</strong> passive effect applies the damage bonus to <em>all</em> ranged weapon damage rolls and should be disabled before rolling damage for weapons other than a Longbow or Shortbow.</p></section>",
+    "description": "<div><p><em>Wondrous Item, Uncommon (Requires Attunement)</em></p></div><p>While wearing these bracers, you have proficiency with the Longbow and Shortbow, and you gain a +2 bonus to damage rolls made with such weapons.</p>",
     "quantity": 1,
     "weight": 1,
     "slot": "",
@@ -17,7 +17,8 @@
         "type": "Modifier",
         "predicate": {
           "tagsAny": [
-            "ranged"
+            "base:longbow",
+            "base:shortbow"
           ]
         },
         "data": {

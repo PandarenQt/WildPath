@@ -295,9 +295,10 @@ export function attackTags(actor, definition, {item=null, ability=null}={}) {
   const weaponId = (attack?.weapon && item) ? (item.flags?.wildpath?.grantedBy ?? item.id) : null;
   // ... and its other forms (weaponForms), as what is put on the Longsword reaches its two-handed attack.
   const weaponFormIds = weaponId ? weaponForms(item, actor?.items).slice(1).map(form => form.id) : [];
-  // ... and its kind (`category:simple`, `melee-weapon` even when thrown) and properties (`light`), so a rule can reach a
-  // Monk weapon.
+  // ... and its kind (`category:simple`, `base:longbow`, `melee-weapon` even when thrown) and properties (`light`), so a
+  // rule can reach a Monk weapon, or every Longbow.
   const weaponKind = attack?.weapon?.category ? [`category:${attack.weapon.category}`,
+    ...(attack.weapon.base ? [`base:${attack.weapon.base}`] : []),
     ...(attack.weapon.melee ? ["melee-weapon"] : []), ...(attack.properties ?? [])] : [];
   // ... and each working binding on that weapon (`enchanted:<key>`), so a rule outside the binding can answer "with a
   // weapon bound by key X", whichever weapon carries it. A binding's own rules use `weapon:{{host}}` instead: every

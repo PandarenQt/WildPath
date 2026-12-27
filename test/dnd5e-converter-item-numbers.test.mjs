@@ -1,8 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, effectRules, hitsWithItself, rangedHitDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, effectRules, hitsWithItself, lengthensSense, namedWeaponTags, rangedHitDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {attackTags, resolveActorAttackStatistic} from "../module/helpers/combat-statistics.mjs";
+import {bestSenses} from "../module/helpers/senses.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Items and spells whose text says something other than dnd5e's own data. Synthetic documents in dnd5e 6.x's shape
@@ -47,6 +49,46 @@ test("Bracers of Defense's bonus needs no armor and no Shield; another's does no
   const bracers = bonus("While wearing these bracers, you gain a +2 bonus to Armor Class if you are wearing no armor and using no Shield.");
   assert.deepEqual([bracers.data.value, bracers.predicate], [2, {wearing: {armor: false, shield: false}}]);
   assert.equal(bonus("You gain a +1 bonus to Armor Class and saving throws while you wear this cloak.").predicate, undefined);
+});
+
+test("Bracers of Archery's bonus is only a Longbow's and Shortbow's; another's is every ranged weapon's", () => {
+  assertReads(namedWeaponTags, {reads: [{text: "You have proficiency with the Longbow and Shortbow, and you gain a +2 bonus to damage rolls made with such weapons.",
+    expected: ["base:longbow", "base:shortbow"]}],
+  misses: [{text: "You have proficiency with the Longbow and Shortbow."}, {text: "You gain a +2 bonus to damage rolls made with ranged weapons."}]});
+  const reaches = text => {
+    const [rule] = effectRules(effect([["system.bonuses.rwak.damage", 2]]), [], {text});
+    return ["longbow", "shortbow", "heavycrossbow"].map(base => evaluatePredicate(rule.predicate,
+      {tags: attackTags(null, {attack: {type: "ranged", weapon: {category: "martial", base}}}, {item: {id: "bow"}}).tags}).ok);
+  };
+  assert.deepEqual(reaches("You have proficiency with the Longbow and Shortbow, and you gain a +2 bonus to damage rolls made with such weapons."), [true, true, false]);
+  assert.deepEqual(reaches("You gain a +2 bonus to damage rolls with ranged weapons."), [true, true, true]);
+});
+
+test("Goggles of Night lengthen the Darkvision their wearer has, or give their own", () => {
+  const text = "While wearing these dark lenses, you have Darkvision out to 60 feet. If you already have Darkvision, wearing the goggles increases its range by 60 feet.";
+  assertReads(said => lengthensSense(said, "darkvision", 60) || null, {reads: [{text, expected: true}],
+    misses: [{text: "You have Darkvision out to 60 feet."}, {text: "If you already have Blindsight, wearing the goggles increases its range by 60 feet."}]});
+  const goggles = said => effectRules(effect([["system.attributes.senses.darkvision", 60]]), [], {text: said})[0].data;
+  assert.deepEqual([bestSenses([{sense: "darkvision", range: 120}, goggles(text)]).darkvision, bestSenses([goggles(text)]).darkvision], [180, 60]);
+  assert.equal(bestSenses([{sense: "darkvision", range: 120}, goggles("You have Darkvision out to 60 feet.")]).darkvision, 120);
+});
+
+test("an item's own attack bonus is the whole bonus, whoever uses it: its cast's (+5 to hit), or its spell attack's with no ability", () => {
+  const ray = {_id: "phbsplTestRay000", name: "Test Ray", type: "spell", effects: [], system: {source: SRD, level: 2, properties: [], description: {value: "<p>A ray.</p>"},
+    activation: {type: "action"}, range: {value: "60", units: "ft"}, target: {affects: {count: "1", type: "creature"}, template: {}}, activities: {
+      a: activity("attack", {attack: {type: {value: "ranged", classification: "spell"}, critical: {}}, damage: {critical: {}, parts: [{number: 2, denomination: 6, types: ["fire"], custom: {enabled: false}}]}})}}};
+  const circlet = challenge => convertItem({_id: "testNumbers00001", name: "Test Thing", type: "equipment", img: "icons/svg/item-bag.svg", effects: [], system: {source: SRD,
+    description: {value: ""}, properties: [], activities: {a: activity("cast", {spell: {uuid: "Compendium.dnd5e.spells24.Item.phbsplTestRay000", level: "2", ability: "", challenge}})}}},
+  {spells: {phbsplTestRay000: ray}}).items.find(item => item.type === "action");
+  const ram = (attack, type="equipment") => convert(type, "", [activity("attack", {attack: {type: {value: "ranged", classification: "spell"}, critical: {}, bonus: "7", ...attack},
+    damage: {critical: {}, parts: [{number: 2, denomination: 10, types: ["force"], custom: {enabled: false}}]}})]).actions[0];
+  const user = {system: {abilities: {might: {value: 10}, agility: {value: 10}, wits: {value: 20}}, attributes: {prof: 4, spellcasting: "wits"}}, items: [], getStatistic: () => ({totalModifier: 0})};
+  const total = item => resolveActorAttackStatistic(user, item.system.definition.attack, {item})?.totalModifier;
+  const own = item => item.system.ruleElements.filter(rule => rule.id === "attack-bonus").length;
+  assert.deepEqual([circlet({attack: 5, save: null, override: true})].map(item => [total(item), own(item)]), [[5, 0]]);
+  assert.equal(circlet({attack: 5, save: null, override: false}).system.definition.attack.fixedBonus, undefined, "a number it does not use");
+  assert.deepEqual([total(ram({ability: "none"})), own(ram({ability: "none"}))], [7, 0]);
+  assert.deepEqual([ram({ability: ""}).system.definition.attack.fixedBonus, own(ram({ability: ""}))], [undefined, 1], "its user's ability, and the bonus on top");
 });
 
 test("extra damage of a ranged attack is not its melee attack's, and more against one kind of creature", () => {

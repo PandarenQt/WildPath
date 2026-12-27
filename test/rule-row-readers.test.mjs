@@ -201,13 +201,13 @@ test("a condition is seen by ability scores, light, languages and pools", () => 
 test("a roll mode sees its attack's weapon and kind, and a dice bonus to healing is rolled", async () => {
   const {actionDefinitionToResolverInput, normalizeActionDefinition} = await import("../module/helpers/action-definitions.mjs");
   const mode = (domain, predicate) => creature([{schemaVersion: 1, id: "m", type: "RollMode", data: {domains: [domain], mode: "advantage"}, predicate}]);
-  const definition = {tags: [], attack: {type: "melee", statistic: "weapon", properties: ["light"], weapon: {category: "simple", melee: true}}};
+  const definition = {tags: [], attack: {type: "melee", statistic: "weapon", properties: ["light"], weapon: {category: "simple", base: "club", melee: true}}};
   const item = {id: "club", type: "action", system: {}};
   const modes = (actor, own=definition) => attackRollModeSources(actor, null, {...own.attack, context: {tags: attackTags(actor, own, {item}).tags}}).length;
   assert.equal(modes(mode("attack.weapon")), 1);
   assert.equal(modes(mode("attack.spell")), 0);
   assert.equal(modes(mode("attack.spell"), ATTACKS[2]), 1);
-  for ( const tag of ["melee", "melee-weapon", "category:simple", "light", "weapon:club"] ) assert.equal(modes(mode("attack", {tagsAny: [tag]})), 1, tag);
+  for ( const tag of ["melee", "melee-weapon", "category:simple", "base:club", "light", "weapon:club"] ) assert.equal(modes(mode("attack", {tagsAny: [tag]})), 1, tag);
 
   const heal = normalizeActionDefinition({id: "mend", label: "Mend", healing: [{id: "h", expression: {type: "dice", number: 1, faces: 8}}]});
   const healer = creature([{schemaVersion: 1, id: "h", type: "Modifier", data: {domains: ["healing"], valueExpression: {type: "dice", number: 1, faces: 4}}}]);

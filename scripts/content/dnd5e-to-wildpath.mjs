@@ -11589,6 +11589,8 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     : (options.creature ? null : number(/\(save DC (\d+)\)/i.exec(plainText(document))?.[1]
       ?? (linked ? new RegExp(`@UUID\\[[^\\]]*\\.Item\\.${linked}\\][^.]*?\\[\\[/save\\b[^\\]]*\\bdc=(\\d+)`, "i")
         .exec(String(document.system?.description?.value ?? ""))?.[1] : null)));
+  // And its own attack bonus ("Scorching Ray (+5 to hit)": a Circlet of Blasting), whoever uses it.
+  const fixedAttack = challenge?.override ? number(challenge.attack) : null;
   const converted = convertItem(spellDocument, {...options, creature, spellDC: fixedDC, licensed: () => true});
   const action = converted.items?.find(item => item.type === "action");
   if ( !action ) return null;
@@ -11743,6 +11745,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
       sink.push(`cast: "${options.creature ? `${named} (${limit})` : named}" is the whole spell; its limit is by hand`);
     }
     if ( definition.attack && casting ) definition.attack = {...definition.attack, ability: casting};
+    if ( definition.attack && (fixedAttack != null) ) definition.attack = {...definition.attack, fixedBonus: fixedAttack};
     // An item's own DC is also the one its spell's effects ask at their caster's (`fromSource`: Sanctuary's Warded ward).
     if ( (fixedDC != null) && definition.effects ) definition.effects = withSourceDC(definition.effects, () => fixedDC);
     return atItemDC(definition);
@@ -16363,9 +16366,11 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( properties.length ) attack.properties = properties;
     if ( attackData.ability && ABILITY_MAP[attackData.ability] ) attack.ability = ABILITY_MAP[attackData.ability];
     // A flat attack's number is the whole bonus, with no ability in its damage (a Violet Fungus's +2); one flat with no
-    // number (Spiritual Weapon) is its caster's own. shortcut: Bless or Bane on its creature doesn't reach it; upgrade when
+    // number (Spiritual Weapon) is its caster's own. So is the bonus of an item's spell attack with no ability ("makes its
+    // attack roll with a +7 bonus": a Ring of the Ram). shortcut: Bless or Bane on its creature doesn't reach it; upgrade when
     // a fixed bonus (resolveActorAttackStatistic) takes its creature's Modifiers.
-    if ( attackData.flat && (number(attackData.bonus) != null) ) attack.fixedBonus = number(attackData.bonus);
+    const ownBonus = attackData.flat || ((attackData.ability === "none") && (attack.statistic === "spell"));
+    if ( ownBonus && (number(attackData.bonus) != null) ) attack.fixedBonus = number(attackData.bonus);
     const weapon = weaponOf(document);
     if ( weapon ) attack.weapon = weapon;
     definition.attack = attack;
@@ -18965,6 +18970,20 @@ function sheddingLight(changes) {
 }
 
 /**
+ * The weapons a damage bonus is limited to ("proficiency with the Longbow and Shortbow, and you gain a +2 bonus to damage
+ * rolls made with such weapons": Bracers of Archery) as their attacks' tags (`base:longbow`, attackTags); null for any other.
+ */
+export function namedWeaponTags(text) {
+  const names = /\bproficiency with the ([^.]+?), and you gain a \+\d+ bonus to damage rolls made with such weapons\b/iu.exec(text)?.[1];
+  return names ? names.split(/,? and |, /u).map(name => `base:${name.toLowerCase().replace(/[^a-z]/gu, "")}`) : null;
+}
+
+/** Whether a sense its text gives lengthens one its creature has ("If you already have Darkvision, ... increases its range by 60 feet"). */
+export function lengthensSense(text, sense, feet) {
+  return new RegExp(String.raw`\balready ha(?:ve|s) ${sense}\b[^.]*\bincreases? its range by ${feet} feet\b`, "iu").test(text);
+}
+
+/**
  * The rules a dnd5e Active Effect's changes become (G3): bonuses as Modifiers (dice ones roll with the d20),
  * advantage and disadvantage as RollModes, damage adjustments, condition immunities, and Speeds. Each change WildPath
  * has no equivalent for is noted, never approximated. `text` is its item's: a penalty its text keeps at 1 damage or more
@@ -19018,7 +19037,7 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       // A flat bonus, or one on a table (Rage's +2 to +4, on Strength-based attacks only: thrown ones too, but in 2014's text).
       modifier([`damage.${ATTACK_KEYS[match[1]][0]}`], value, (effect?.name === "Rage")
         ? {tagsAll: [...(/\bmelee weapon attacks? using Strength\b/iu.test(text) ? [ATTACK_KEYS[match[1]][1]] : []), "might"]}
-        : {tagsAny: [ATTACK_KEYS[match[1]][1]]});
+        : {tagsAny: namedWeaponTags(text) ?? [ATTACK_KEYS[match[1]][1]]});
     } else if ( (match = DAMAGE_BONUS_KEY.exec(key))
       && ["add", "subtract"].includes(type) && extraDamageOf(change.value, {subtract: type === "subtract"}) ) {
       // Dice on each hit (Divine Favor's 1d4 Radiant, Enlarge's 1d4): extra damage, of its own type or the attack's.
@@ -19182,7 +19201,7 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       // Darkvision, Feral Senses, Witch Sight, True Seeing, Stonecunning's Tremorsense; Devil's Sight (dnd5e's
       // Darkvision) is its own sense, which sees through magical Darkness.
       const sense = (/devil.?s sight/i.test(String(effect.name ?? "")) && (SENSE_KEYS[match[1]] === "darkvision")) ? "devilsSight" : SENSE_KEYS[match[1]];
-      rule("GrantSense", {sense, range: number});
+      rule("GrantSense", {sense, range: number, ...(lengthensSense(text, SENSE_KEYS[match[1]], number) ? {extend: true} : {})});
     } else if ( /^system\.traits\.languages\.(value|custom)$/.test(key)
       // An Intellect Devourer's Steal Body writes its Telepathy in dnd5e's custom mode.
       && ((type === "add") || ((type === "custom") && telepathyRange(change.value))) ) {
@@ -19310,7 +19329,7 @@ function templateText(template={}) {
  * stat-block attacks, damage, saves and checks become the words dnd5e shows. A creature's numbers come from it.
  */
 /** Features WildPath automates where dnd5e's GM note says it does not, or says to track it by hand: the note goes. */
-const AUTOMATED_NOTES = new Set(["circle-of-the-land-spells", "natural-recovery"]);
+const AUTOMATED_NOTES = new Set(["bracers-of-archery", "circle-of-the-land-spells", "natural-recovery"]);
 
 /**
  * A feature's text where WildPath's rules differ from the book's (maintainer decisions): the Defense Fighting Style's

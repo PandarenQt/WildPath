@@ -33,7 +33,8 @@
         "type": "ranged",
         "statistic": "spell",
         "defenseKey": "ac",
-        "proficient": true
+        "proficient": true,
+        "fixedBonus": 5
       },
       "range": {
         "type": "ranged",

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Magic item numbers follow their text. The Circlet of Blasting attacks at +5 and the Ring of the Ram at +7, whoever uses them; before, your ability and proficiency were added to them. Goggles of Night add 60 feet to the Darkvision you already have. Bracers of Archery add their +2 damage with a Longbow or Shortbow only. Use Refresh items on characters you already have.
 - The hit powers of the Staff of Striking, the Rod of Lordly Might and the Staff of Thunder and Lightning are offered only when you hit with that staff or rod. Before, any hit offered them, a Longbow's too. Use Refresh items on characters you already have.
 - Basic Poison coats your weapon for 1 minute, and your next weapon hit offers 1d4 extra Poison damage. Before, it dealt that damage to you. Use Refresh items on characters you already have.
 - After a Long Rest, a character with Weapon Mastery is asked whether to change the weapons it masters: one for a Barbarian or Fighter, any number for a Paladin, Ranger or Rogue. After a Party Rest, each connected player is asked on their own screen. A new Long Rest closes a question still open from the last one. Use Refresh items on characters you already have.

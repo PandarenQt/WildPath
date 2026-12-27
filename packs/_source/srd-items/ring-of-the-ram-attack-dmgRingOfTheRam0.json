@@ -25,7 +25,8 @@
         "type": "ranged",
         "statistic": "spell",
         "defenseKey": "ac",
-        "proficient": true
+        "proficient": true,
+        "fixedBonus": 7
       },
       "range": {
         "type": "ranged",
@@ -112,18 +113,6 @@
               "faces": 3
             }
           }
-        }
-      },
-      {
-        "schemaVersion": 1,
-        "id": "attack-bonus",
-        "type": "Modifier",
-        "data": {
-          "domains": [
-            "attack"
-          ],
-          "modifierType": "untyped",
-          "value": 7
         }
       }
     ]
