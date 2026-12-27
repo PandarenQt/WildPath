@@ -684,7 +684,8 @@ test("Break Enchantment ends Charmed and Frightened; Feather Fall takes a fall's
   const spell = actions(convertItem(feather))[0];
   const trigger = spell.system.ruleElements.find(rule => rule.type === "Trigger").data;
   assert.deepEqual([trigger.event, trigger.match], ["damage.applied", {phase: "before", tagsAll: ["fall"]}]);
-  assert.deepEqual(spell.system.definition.rider, {reduceDamage: {dice: {type: "constant", value: 120}}, protects: "target"});
+  assert.deepEqual(spell.system.definition.rider, {reduceDamage: {dice: {type: "constant", value: 120}}, protects: "target",
+    otherFalls: {count: 4, range: 60}});
   const ring = convertItem(doc("equipment", "Air Ring", "air-ring", {type: {value: "ring"}, activities: {
     a: activity("cast", {spell: {uuid: "Compendium.dnd5e.spells24.Item.phbsplFeatherFal", level: "1"}})}}), {spells: {phbsplFeatherFal: feather}});
   const cast = actions(ring).find(item => item.name === "Air Ring: Feather Fall");

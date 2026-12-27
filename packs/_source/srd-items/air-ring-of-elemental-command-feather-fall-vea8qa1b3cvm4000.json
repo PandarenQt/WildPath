@@ -41,7 +41,11 @@
             "value": 120
           }
         },
-        "protects": "target"
+        "protects": "target",
+        "otherFalls": {
+          "count": 4,
+          "range": 60
+        }
       },
       "label": "Air Ring of Elemental Command: Feather Fall"
     },

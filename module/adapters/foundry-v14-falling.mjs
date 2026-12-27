@@ -1,5 +1,6 @@
 import { runAuthorityAction } from "./foundry-v14-automation-dispatcher.mjs";
 import { creatureToken } from "./foundry-v14-creature-tokens.mjs";
+import { relationsToSource } from "./foundry-v14-reaction-provider.mjs";
 import { rolledTargets } from "../helpers/forced-movement.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 /** Conditions that make a flying creature fall: Prone, and those that take its Speed to 0. */
@@ -27,6 +28,10 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
     // returned before). Drops of one Token are counted, so one ending does not lift another's guard.
     const dropping = new Map();
     const fallOf = new Map();
+    // The falls under way, hurt one at a time, and what a reaction to one of them spares of the others until all have landed.
+    let last = Promise.resolve();
+    let falls = 0;
+    let spares = [];
     const records = coordinator;
     /** Whether `token` is still on its way down: dropping, or its fall Action's follow-ups are still being written. */
     function isFalling(token) {
@@ -91,12 +96,58 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
         return true;
     }
     /**
+     * A reaction completed: one whose rider has `otherFalls: {count, range}` spares that many more of the falls going on,
+     * each of a creature not hostile to it that it sees within `range` feet (spared).
+     */
+    function onReaction({ state }) {
+        const definition = state?.actionDefinition;
+        const others = definition?.rider?.otherFalls;
+        const tokenId = state?.source?.tokenId;
+        if (falls && others && tokenId)
+            spares.push({ tokenId, name: definition?.label ?? "", left: others.count, range: others.range });
+    }
+    /** Whether a reaction spares `token` its fall: told in chat, and one fewer left for it. */
+    async function spared(token) {
+        if (!spares.length)
+            return false;
+        const relations = relationsToSource(token.parent, { source: { tokenId: token.id } }, { includeSource: true });
+        const spare = spares.find(({ tokenId, left, range }) => {
+            const relation = relations[tokenId];
+            return (left > 0) && relation?.sees && !relation.hostile && (relation.distance != null) && (relation.distance <= range);
+        });
+        if (!spare)
+            return false;
+        spare.left -= 1;
+        const { ChatMessage } = globalThis;
+        await ChatMessage?.create({ speaker: ChatMessage.getSpeaker?.({ token }), content: game.i18n?.format?.("WILDPATH.FALLING.Spared", { name: token.name ?? "", by: spare.name }) ?? "" });
+        return true;
+    }
+    /**
      * What a fall of `height` feet does to `actor`, whose Token has already come down: its damage and Prone, as an
-     * authority Action (none under 10 feet). The Action's state, or null when nothing was rolled.
+     * authority Action (none under 10 feet), once the falls before it are done. The Action's state, or null when nothing
+     * was rolled.
      */
     async function resolveFall(actor, token, height) {
+        if (!fallDamageDice(height) || !token.parent)
+            return null;
+        const before = last;
+        let done = () => { };
+        last = new Promise(resolve => { done = resolve; });
+        falls += 1;
+        try {
+            await before;
+            return (await spared(token)) ? null : await hurt(actor, token, height);
+        }
+        finally {
+            falls -= 1;
+            if (!falls)
+                spares = [];
+            done();
+        }
+    }
+    async function hurt(actor, token, height) {
         const dice = fallDamageDice(height);
-        if (!dice || !token.parent)
+        if (!token.parent)
             return null;
         const label = game.i18n?.localize?.("WILDPATH.FALLING.Fall") ?? "Falling";
         const self = { actorRef: actor.uuid, tokenId: token.id, sceneId: token.parent.id };
@@ -142,5 +193,5 @@ export function createFoundryFalling({ game, coordinator, resolveAction, logger 
         }
         return fallen;
     }
-    return { onEffectCreated, onFlightEnded, fall, resolveFall, afterResolution };
+    return { onEffectCreated, onFlightEnded, onReaction, fall, resolveFall, afterResolution };
 }

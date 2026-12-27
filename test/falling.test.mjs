@@ -129,12 +129,12 @@ test("a creature falls once: a fall that paused keeps it from falling again unti
 });
 
 test("a creature falls once: one of its drops ending keeps the guard of another still under way", async () => {
-  // A condition's fall still resolving, and an Action's fall into an opening on the same Token meanwhile.
+  // A condition's fall, and an Action's fall into an opening on the same Token meanwhile, hurt after it and still resolving.
   let falling;
   let release;
   const held = new Promise(resolve => { release = resolve; });
   const coordinator = {resolveAuthorityAction: async ({resolutionId, onComplete}) => {
-    if ( resolutionId.endsWith(":1") ) await held;
+    if ( resolutionId.endsWith(":2") ) await held;
     onComplete({state: {status: "completed"}});
     return {ok: true, state: {status: "completed"}};
   }};
@@ -147,13 +147,55 @@ test("a creature falls once: one of its drops ending keeps the guard of another 
     fromUuid: () => ({parent: scene})});
 
   const first = falling.onEffectCreated({parent: actor, statuses: new Set(["prone"])});
-  await falling.afterResolution({state: {source: {tokenRef: "Scene.scene.Token.caster"}, actionDefinition: {fall: {feet: 10}},
+  const second = falling.afterResolution({state: {source: {tokenRef: "Scene.scene.Token.caster"}, actionDefinition: {fall: {feet: 10}},
     targets: [{tokenId: "bat"}]}});
+  await first;
   assert.equal(bat.updates.length, 2);
   assert.deepEqual(await falling.onEffectCreated({parent: actor, statuses: new Set(["stunned"])}), [],
-    "the condition's fall is still under way");
+    "the Action's fall is still under way");
   release();
-  await first;
+  await second;
+});
+
+test("falls at once are hurt one after another, and a reaction to one spares its count of those still to come", async () => {
+  // Six allies and a foe fall as one; the wizard's Feather Fall on the first spares four more allies it sees.
+  const spread = ["ana", "foe", "bo", "cy", "di", "ed", "flo"];
+  const hurt = [];
+  const told = [];
+  globalThis.ChatMessage = {create: async data => { told.push(data.content); }};
+  const scene = {id: "scene", tokenVision: false, grid: {type: 1, size: 100, distance: 5, sizeX: 100, sizeY: 100}, levels: {get: () => undefined}, tokens: null};
+  const token = (id, x, disposition) => {
+    const made = {id, name: id, x, y: 0, width: 1, height: 1, elevation: 30, level: null, disposition, parent: scene, async update() {}};
+    made.actor = {uuid: `Actor.${id}`, isToken: true, token: made, statuses: new Set(), system: {}, items: [], effects: [], getGrantedMovement: () => []};
+    return made;
+  };
+  scene.tokens = [token("wizard", 0, 1), ...spread.map((id, index) => token(id, 100 * (index + 1), (id === "foe") ? -1 : 1))];
+  let falling;
+  let open = 0;
+  const coordinator = {resolveAuthorityAction: async ({resolved, onComplete}) => {
+    assert.equal(open += 1, 1, "one at a time");
+    hurt.push(resolved.intent.actorRef.slice(6));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    // The reaction runs while the first fall waits.
+    if ( hurt.length === 1 ) falling.onReaction({state: {source: {tokenId: "wizard"}, actionDefinition: {label: "Feather Fall",
+      rider: {otherFalls: {count: 4, range: 60}}}}});
+    open -= 1;
+    onComplete({state: {status: "completed"}});
+    return {ok: true, state: {status: "completed"}};
+  }};
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, i18n: {localize: () => "Falling", format: (_key, {name, by}) => `${name}: ${by}`}};
+  falling = createFoundryFalling({game, coordinator, resolveAction: async options => ({ok: true, action: options.action, intent: options.intent})});
+  const all = () => Promise.all(scene.tokens.slice(1).map(each => falling.onEffectCreated({parent: each.actor, statuses: new Set(["prone"])})));
+  await all();
+  assert.deepEqual(hurt, ["ana", "foe", "flo"], "the foe is not spared, nor a sixth ally");
+  assert.deepEqual(told, ["bo", "cy", "di", "ed"].map(name => `${name}: Feather Fall`));
+  hurt.length = 1; // no second reaction
+  await falling.onEffectCreated({parent: scene.tokens[1].actor, statuses: new Set(["prone"])});
+  assert.deepEqual(hurt, ["ana", "ana"], "a later fall is not spared: the spell ended with those falls");
+  falling.onReaction({state: {source: {tokenId: "wizard"}, actionDefinition: {rider: {otherFalls: {count: 4, range: 60}}}}});
+  await falling.onEffectCreated({parent: scene.tokens[1].actor, statuses: new Set(["prone"])});
+  assert.equal(hurt.length, 3, "a reaction with no fall going on spares none");
+  delete globalThis.ChatMessage;
 });
 
 test("an Action's fall drops each creature that failed its save (every target without one) its feet and resolves that fall once", async t => {

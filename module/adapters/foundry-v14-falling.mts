@@ -1,5 +1,6 @@
 import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
 import {creatureToken} from "./foundry-v14-creature-tokens.mjs";
+import {relationsToSource} from "./foundry-v14-reaction-provider.mjs";
 import {rolledTargets} from "../helpers/forced-movement.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 
@@ -8,13 +9,15 @@ import {gmNotice} from "../helpers/gm-notice.mjs";
  * 0, falls unless it can hover (a `GrantMovement` with `hover`). So does a flyer that gets Incapacitated or dies, or whose
  * last Fly Speed ends with its effect (onFlightEnded). The active GM drops its Token to the floor as forced
  * movement, then resolves the fall as an authority Action: 1d6 Bludgeoning per 10 feet fallen (20d6 at most), and Prone.
+ * Creatures falling at once come down together and are hurt one after another, so a reaction to one fall
+ * (`rider.otherFalls`: Feather Fall, up to five creatures) spares those still to come.
  * An Action with `fall: {feet}` drops the creatures it acts on into an opening below them (an Earthquake's fissure, a
  * pit) the same way (afterResolution).
  */
 
 type Data = Record<string, unknown>;
 interface FallToken {
-  id: string; elevation?: number; _source?: {elevation?: number}; level?: string | null;
+  id: string; name?: string; elevation?: number; _source?: {elevation?: number}; level?: string | null;
   parent?: {id: string; levels?: {get(id: string): {elevation?: {bottom?: number | null}} | undefined}} | null;
   update(data: Data, operation?: Data): Promise<unknown>;
 }
@@ -44,7 +47,7 @@ export function fallDamageDice(height: number) {
 }
 
 export function createFoundryFalling({game, coordinator, resolveAction, logger=console, fromUuid=() => null}: {
-  game: {users?: {activeGM?: {id?: string} | null}; user?: {id?: string}; i18n?: {localize?(key: string): string};
+  game: {users?: {activeGM?: {id?: string} | null}; user?: {id?: string}; i18n?: {localize?(key: string): string; format?(key: string, data: Data): string};
     combats?: NonNullable<Parameters<typeof creatureToken>[1]>["combats"]};
   coordinator: unknown; resolveAction: unknown; logger?: Pick<Console, "warn">;
   fromUuid?: (uuid: string) => Promise<unknown> | unknown;
@@ -58,6 +61,10 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
   // returned before). Drops of one Token are counted, so one ending does not lift another's guard.
   const dropping = new Map<string, number>();
   const fallOf = new Map<string, string>();
+  // The falls under way, hurt one at a time, and what a reaction to one of them spares of the others until all have landed.
+  let last: Promise<unknown> = Promise.resolve();
+  let falls = 0;
+  let spares: Array<{tokenId: string; name: string; left: number; range: number}> = [];
   const records = coordinator as {getRecord?(resolutionId: string): {followingUp?: boolean} | null};
 
   /** Whether `token` is still on its way down: dropping, or its fall Action's follow-ups are still being written. */
@@ -122,12 +129,56 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
   }
 
   /**
+   * A reaction completed: one whose rider has `otherFalls: {count, range}` spares that many more of the falls going on,
+   * each of a creature not hostile to it that it sees within `range` feet (spared).
+   */
+  function onReaction({state}: {state?: Data | null}) {
+    const definition = state?.actionDefinition as {label?: string; rider?: {otherFalls?: {count: number; range: number}}} | undefined;
+    const others = definition?.rider?.otherFalls;
+    const tokenId = (state?.source as {tokenId?: string} | undefined)?.tokenId;
+    if ( falls && others && tokenId ) spares.push({tokenId, name: definition?.label ?? "", left: others.count, range: others.range});
+  }
+
+  /** Whether a reaction spares `token` its fall: told in chat, and one fewer left for it. */
+  async function spared(token: FallToken) {
+    if ( !spares.length ) return false;
+    const relations = relationsToSource(token.parent as never, {source: {tokenId: token.id}}, {includeSource: true});
+    const spare = spares.find(({tokenId, left, range}) => {
+      const relation = relations[tokenId];
+      return (left > 0) && relation?.sees && !relation.hostile && (relation.distance != null) && (relation.distance <= range);
+    });
+    if ( !spare ) return false;
+    spare.left -= 1;
+    const {ChatMessage} = globalThis as {ChatMessage?: {create(data: Data): Promise<unknown>; getSpeaker?(data: Data): unknown}};
+    await ChatMessage?.create({speaker: ChatMessage.getSpeaker?.({token}), content: game.i18n?.format?.("WILDPATH.FALLING.Spared",
+      {name: token.name ?? "", by: spare.name}) ?? ""});
+    return true;
+  }
+
+  /**
    * What a fall of `height` feet does to `actor`, whose Token has already come down: its damage and Prone, as an
-   * authority Action (none under 10 feet). The Action's state, or null when nothing was rolled.
+   * authority Action (none under 10 feet), once the falls before it are done. The Action's state, or null when nothing
+   * was rolled.
    */
   async function resolveFall(actor: Pick<FallActor, "uuid">, token: FallToken, height: number) {
+    if ( !fallDamageDice(height) || !token.parent ) return null;
+    const before = last;
+    let done: () => void = () => {};
+    last = new Promise<void>(resolve => { done = resolve; });
+    falls += 1;
+    try {
+      await before;
+      return (await spared(token)) ? null : await hurt(actor, token, height);
+    } finally {
+      falls -= 1;
+      if ( !falls ) spares = [];
+      done();
+    }
+  }
+
+  async function hurt(actor: Pick<FallActor, "uuid">, token: FallToken, height: number) {
     const dice = fallDamageDice(height);
-    if ( !dice || !token.parent ) return null;
+    if ( !token.parent ) return null;
     const label = game.i18n?.localize?.("WILDPATH.FALLING.Fall") ?? "Falling";
     const self = {actorRef: actor.uuid, tokenId: token.id, sceneId: token.parent.id};
     const resolutionId = `fall:${actor.uuid}:${++sequence}`;
@@ -172,5 +223,5 @@ export function createFoundryFalling({game, coordinator, resolveAction, logger=c
     return fallen;
   }
 
-  return {onEffectCreated, onFlightEnded, fall, resolveFall, afterResolution};
+  return {onEffectCreated, onFlightEnded, onReaction, fall, resolveFall, afterResolution};
 }

@@ -900,7 +900,8 @@
       "Refused": "Nothing was dealt. An active GM and creatures on a Scene are needed."
     },
     "FALLING": {
-      "Fall": "Falling"
+      "Fall": "Falling",
+      "Spared": "{name} takes no damage from the fall ({by})"
     },
     "RECHARGE": {
       "Recharged": "Recharge {range}: {name} is ready again",

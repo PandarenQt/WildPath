@@ -43,6 +43,7 @@
 - An Action's tooltip counts dice added to every hit, healing bonuses that depend on the slot, and your spell DC bonus on scrolls.
 - The GM's own damage and falling no longer use the hurt creature's own damage bonuses, penalties or ignored Resistances.
 - Fire from a reaction or a burning weapon burns webs too.
+- Feather Fall catches up to five allies who fall together. Falls that happen at once are resolved one after another.
 
 ## 0.10.0 (2026-12-27)
 

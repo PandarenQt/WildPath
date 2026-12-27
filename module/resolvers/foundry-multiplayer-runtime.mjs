@@ -217,6 +217,8 @@ export function registerFoundryV14MultiplayerResolution({
     afterChildCompleted: async ({resolutionId, state, actor, initiatorUserId}) => {
       // The earlier copies an effect it gave replaces (`replacesEarlier`), as a declared Action's.
       await endReplacedEffects({options: {actor}, state}, {game});
+      // The other falls it spares (Feather Fall), before the fall it answers goes on.
+      falling.onReaction({state});
       // The lasting areas under those it struck (Hellish Rebuke at a webbed creature), before a push moves them.
       await areas.reach({state});
       // What its push drives into something is hurt apart, as its parent waits for it here.

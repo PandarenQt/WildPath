@@ -431,6 +431,10 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
       "A rider's saveOutcomePolicy is \"failure\" or \"success\", on an Action with a save."));
   }
   if ( definition.rider?.rerollDamage != null ) validateRerollDamage(definition, errors);
+  const others = definition.rider?.otherFalls;
+  if ( (others != null) && ![others.count, others.range].every(value => Number.isInteger(value) && (value > 0)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "rider.otherFalls", "otherFalls names how many more falls it spares and within how many feet."));
+  }
   if ( definition.rider?.reduceDamage != null ) validateReduceDamage(definition.rider.reduceDamage, errors);
   if ( definition.teleport && !(Number(definition.teleport.distance) > 0) ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "teleport.distance", "A teleport goes a positive number of feet."));

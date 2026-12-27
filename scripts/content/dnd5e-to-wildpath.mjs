@@ -601,10 +601,11 @@ const REACTIONS = Object.freeze({
   // Attack Deflection: "gaining a +5 bonus to your Armor Class against the triggering attack" (its text, acFromText).
   "quarterstaff-of-the-acrobat": {event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}"}, acFromText: true},
   // 2024 Feather Fall: a falling creature it sees within 60 feet (itself too) "takes no damage from the fall": all of that
-  // fall's damage (20d6 at most) comes off, and with none taken its Prone (`whenDamaged`) goes too. shortcut: one creature
-  // a reaction (not up to five), and its 60 feet a round of descent is not tracked; upgrade with several protected targets.
+  // fall's damage (20d6 at most) comes off, and with none taken its Prone (`whenDamaged`) goes too, and
+  // up to four more creatures falling with it take none (`rider.otherFalls`). shortcut: those are the next ones not hostile to
+  // it, not picked, and its 60 feet a round of descent is not tracked; upgrade with a pick when a table wants to leave one out.
   "feather-fall": {event: "damage.applied", match: {phase: "before", tagsAll: ["fall"]}, triggerPredicate: {all: seenTargetWithin(60)},
-    reduces: {dice: {type: "constant", value: 120}}, protects: "target"},
+    reduces: {dice: {type: "constant", value: 120}}, protects: "target", otherFalls: {count: 4, range: 60}},
   // 2024 Interception: "When a creature you can see hits another creature within 5 feet of you with an attack roll": 1d10 +
   // its Proficiency Bonus off the damage that creature takes. shortcut: its "holding a Shield or a Simple or Martial
   // weapon" isn't checked; upgrade with an equipment predicate.
@@ -5424,6 +5425,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...(reaction.redirect ? {redirectDamage: {...structuredClone(reaction.redirect),
           ...(sizes ? {eligible: {oneOf: {path: "size", values: sizes}}} : {})}} : {}),
         ...(reaction.protects ? {protects: reaction.protects} : {}),
+        ...(reaction.otherFalls ? {otherFalls: {...reaction.otherFalls}} : {}),
         // "The two goblins swap places": its creature and the creature picked trade places once the attack resolves (Q49).
         ...(((reaction.redirect?.to === "chosen") && /\bswaps? places\b/iu.test(plainText(document))) ? {swap: true} : {})}};
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));

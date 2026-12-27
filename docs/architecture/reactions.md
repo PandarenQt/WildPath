@@ -1089,8 +1089,13 @@ The maintainer's choice: Counterspell and Cutting Words answer only a hostile cr
 hit). Live (two browsers, 14.369): QA Wizard (hostile, 15 ft) was offered Counterspell on Player1's Fire Bolt. Through
 the same discovery, it was not offered as an ally, at 75 ft, or behind a wall.
 
-Shortcut: a Parry's "while holding a weapon" is the reactor's to judge (its Ask setting). Falling (Feather Fall) has no
-window yet.
+Shortcut: a Parry's "while holding a weapon" is the reactor's to judge (its Ask setting).
+
+**Falls at once (2026-12-27).** Falling damage is a `damage.applied` event tagged `fall`, which Feather Fall answers for one
+creature. Creatures that fall at once all come down, then are hurt one after another (`foundry-v14-falling`), so a reaction
+with `rider.otherFalls: {count, range}` spares up to `count` of those still to come: each not hostile to its creature, that
+it sees within `range` feet. What is left of it goes when the last of them has landed. A feature of your own that catches
+falling allies uses the same rider.
 
 ## Current Limits
 
@@ -1102,7 +1107,6 @@ action bar.
 
 Not yet implemented:
 
-- a window for falling (Feather Fall)
 - full simultaneous reaction ordering
 
 Automated verification was 729/729 at repair commit
