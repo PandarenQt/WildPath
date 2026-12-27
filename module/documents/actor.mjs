@@ -7,7 +7,7 @@ import {tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {combatTurnContext, creatureToken} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {effectGroupKey} from "../helpers/common-actions.mjs";
 import {carryingRules} from "../helpers/carrying.mjs";
-import {summonerFromToken, summonTokenOf} from "../helpers/related-creatures.mjs";
+import {summonerFromToken, summonTokenOf, tokensOf} from "../helpers/related-creatures.mjs";
 import {requiresContext} from "../helpers/combat.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
@@ -297,42 +297,36 @@ export default class WildPathActor extends Actor {
       if ( (owner.type === "action") && (owner.id !== item?.id) ) continue;
       if ( transformation && !contributesWhileTransformed(owner, transformation) ) continue;
       for ( const m of owner.system?.modifiers ?? [] ) {
-        if ( !domains.some(entry => modifierTargetsDomain(m, entry)) ) continue;
+        if ( !targetsAny(m, domains) ) continue;
         modifiers.push(new WildPathModifier({...m, source: owner.uuid}));
       }
-      for ( const entry of domains ) modifiers.push(...collectRuleElementModifiers(itemRules(owner), {
+      modifiers.push(...collectRuleElementModifiers(itemRules(owner), {
         actor: this,
-        domain: entry,
+        domains,
         source: documentRuleElementSource(owner, "item"),
         context: {item: owner, ...seen}
       }));
     }
 
     // What it carries (variant encumbrance: Speed -10 or -20); its other carrying rules are read with its own (grantOwners).
-    for ( const entry of domains ) modifiers.push(...collectRuleElementModifiers(carryingRules(this.system?.carrying), {actor: this,
-      domain: entry, source: null, context: seen}));
+    modifiers.push(...collectRuleElementModifiers(carryingRules(this.system?.carrying), {actor: this, domains, source: null, context: seen}));
     // What its own data gives it (a vehicle's deck: `occupancy.share`).
-    for ( const entry of domains ) modifiers.push(...collectRuleElementModifiers(this.system?.ownRules ?? [], {actor: this,
-      domain: entry, source: null, context: seen}));
-    // What its summoner's features give it (summonOwners).
-    for ( const owner of this.summonOwners() ) for ( const entry of domains ) modifiers.push(...collectRuleElementModifiers(owner.ruleElements,
-      {actor: this, domain: entry, source: owner.source, context: seen}));
-
-    // Auras around the creature (game.wildpath.auras), when a roll or defense is read; data preparation leaves them out.
-    if ( auras ) for ( const owner of this.auraOwners() ) {
-      for ( const entry of domains ) modifiers.push(...collectRuleElementModifiers(owner.ruleElements, {actor: this, domain: entry,
-        source: owner.source, context: seen}));
+    modifiers.push(...collectRuleElementModifiers(this.system?.ownRules ?? [], {actor: this, domains, source: null, context: seen}));
+    // What its summoner's features give it (summonOwners), and the auras around it (game.wildpath.auras) when a roll or
+    // defense is read; data preparation leaves those out.
+    for ( const {ruleElements, source} of [...this.summonOwners(), ...(auras ? this.auraOwners() : [])] ) {
+      modifiers.push(...collectRuleElementModifiers(ruleElements, {actor: this, domains, source, context: seen}));
     }
 
     for ( const effect of this.allApplicableEffects?.() ?? this.effects ) {
       if ( effect.disabled || effect.isSuppressed ) continue;
       for ( const m of effect.system?.modifiers ?? [] ) {
-        if ( !domains.some(entry => modifierTargetsDomain(m, entry)) ) continue;
+        if ( !targetsAny(m, domains) ) continue;
         modifiers.push(new WildPathModifier({...m, source: effect.uuid}));
       }
-      for ( const entry of domains ) modifiers.push(...collectRuleElementModifiers(hostedRules(effect), {
+      modifiers.push(...collectRuleElementModifiers(hostedRules(effect), {
         actor: this,
-        domain: entry,
+        domains,
         source: documentRuleElementSource(effect, "effect"),
         context: {effect, ...seen},
         // A leveled condition (Exhaustion) scales its modifiers by `effect.system.level`.
@@ -361,8 +355,8 @@ export default class WildPathActor extends Actor {
     // else its own (an unlinked one's), else one on the viewed Scene. The auras around it count too: a profile is read as
     // damage lands, never while preparing.
     token ??= this.token ?? this.getActiveTokens?.()[0]?.document ?? null;
-    const profile = damageProfileFromRuleElements([...grantOwners(this), ...this.auraOwners()], {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])],
-      ...(token ? {...sunlightContext(token), ...environmentContext(token)} : {})});
+    const profile = damageProfileFromRuleElements([...grantOwners(this), ...this.auraOwners()],
+      ruleContext(this, token ? {...sunlightContext(token), ...environmentContext(token)} : {}));
     // A vehicle's Damage Threshold, kept with its Hit Points.
     const damageThreshold = Number(this.system?.resources?.health?.damageThreshold) || 0;
     return damageThreshold ? {...(profile ?? {}), damageThreshold} : profile;
@@ -376,10 +370,8 @@ export default class WildPathActor extends Actor {
    */
   getRollModes(domains, {item=null, context={}}={}) {
     // The auras around it too (Aura of Authority): roll modes are read for a roll, never while preparing.
-    const owners = [...grantOwners(this), ...this.auraOwners()];
-    if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
-    return rollModesFromRuleElements(owners, {domains, context: {actor: this, actorSystem: this.system,
-      conditions: [...(this.statuses ?? [])], ...context}});
+    const owners = [...grantOwners(this), ...this.auraOwners(), ...actingOwners(item, this)];
+    return rollModesFromRuleElements(owners, {domains, context: ruleContext(this, context)});
   }
 
   /**
@@ -388,8 +380,7 @@ export default class WildPathActor extends Actor {
    */
   getExtraDamage(domains, {item=null, tags=[], context={}, attacker=null}={}) {
     // The auras around it too, as its roll modes.
-    const owners = [...grantOwners(this), ...this.auraOwners()];
-    if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
+    const owners = [...grantOwners(this), ...this.auraOwners(), ...actingOwners(item, this)];
     // An effect's whose dice are its giver's (`metadata.fromSource`: Inspiring Help's by its sidekick's level), as that
     // creature works them out, the way its added die is (withAddedDice).
     // Two creatures' marks on it bear the same status, so each mark's `fromAttacker` says whether `attacker` gave that one.
@@ -403,8 +394,7 @@ export default class WildPathActor extends Actor {
       return {...context, attack: {...context.attack,
         fromAttacker: Object.fromEntries(Object.entries(fromAttacker).filter(([id]) => !statuses.has(id)))}};
     };
-    return owners.flatMap(owner => extraDamageFromRuleElements([owner], {domains, context: {actor: this, actorSystem: this.system,
-      item, tags, conditions: [...(this.statuses ?? [])], ...contextFor(owner)}})).map(entry => {
+    return owners.flatMap(owner => extraDamageFromRuleElements([owner], {domains, context: ruleContext(this, {item, tags, ...contextFor(owner)})})).map(entry => {
       const effectId = (entry.metadata?.fromSource && (entry.source?.parent?.type === "effect")) ? entry.source.parent.id : null;
       const giver = effectId ? effectGiverActor([...(this.effects ?? [])].find(effect => effect.id === effectId)) : null;
       return giver ? {...entry, expression: selectTableRows(entry.expression, {actor: giver, actorSystem: giver.system})} : entry;
@@ -413,16 +403,13 @@ export default class WildPathActor extends Actor {
 
   /** The proficiencies its features, gear and effects give in any of `domains` (`Proficiency`): `{domains, level}`; all without. */
   getProficiencies(domains) {
-    return proficienciesFromRuleElements(grantOwners(this), {domains, context: {actor: this, actorSystem: this.system,
-      conditions: [...(this.statuses ?? [])]}});
+    return proficienciesFromRuleElements(grantOwners(this), {domains, context: ruleContext(this)});
   }
 
   /** The least its damage dice count as in `domains` (`DamageDieMinimum`: Great Weapon Fighting), read as getExtraDamage. */
   getDamageDieMinimums(domains, {item=null, tags=[], context={}}={}) {
-    const owners = grantOwners(this);
-    if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
-    return dieMinimumsFromRuleElements(owners, {domains, context: {actor: this, actorSystem: this.system, item, tags,
-      conditions: [...(this.statuses ?? [])], ...context}});
+    const owners = [...grantOwners(this), ...actingOwners(item, this)];
+    return dieMinimumsFromRuleElements(owners, {domains, context: ruleContext(this, {item, tags, ...context})});
   }
 
   /**
@@ -430,8 +417,7 @@ export default class WildPathActor extends Actor {
    * effects' (Spell Taxed, Silenced), and its state's (armor it isn't trained with, Gaseous Form, a transformation).
    */
   forbiddingRule(definition) {
-    const compute = () => ownerContributions(grantOwners(this), {actor: this, actorSystem: this.system,
-      conditions: [...(this.statuses ?? [])], magicActionThisTurn: requiresContext(this).magicActionThisTurn});
+    const compute = () => ownerContributions(grantOwners(this), ruleContext(this, {magicActionThisTurn: requiresContext(this).magicActionThisTurn}));
     // Kept like the immunities: the action bar asks for every Action on each draw.
     const collected = (READING_IMMUNITIES.has(this) || PREPARING.has(this)) ? compute() : cachedRules(this, "actionRules", compute);
     return forbiddingRule([], definition, {actor: this}, collected);
@@ -455,8 +441,7 @@ export default class WildPathActor extends Actor {
    */
   unaffectingRule(definition, {except=[], castLevel=null}={}) {
     const owners = grantOwners(this).filter(({source}) => !((source?.type === "effect") && except.includes(source.id)));
-    return unaffectingRule(owners, definition, {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]},
-      {castLevel});
+    return unaffectingRule(owners, definition, ruleContext(this), {castLevel});
   }
 
   /**
@@ -479,14 +464,14 @@ export default class WildPathActor extends Actor {
 
   /** The auras this creature's features, gear and effects give it (`Aura`). */
   getAuras() {
-    const compute = () => aurasFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+    const compute = () => aurasFromRuleElements(grantOwners(this), ruleContext(this));
     // While its immunities are worked out its conditions all count, so that reading is not kept.
     return READING_IMMUNITIES.has(this) ? compute() : cachedRules(this, "auras", compute);
   }
 
   /** What its features, gear and effects give the creatures one of its Actions summons (`SummonRules`), by that Action's tags. */
   getSummonRules(tags=[]) {
-    return summonRulesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, tags, conditions: [...(this.statuses ?? [])]});
+    return summonRulesFromRuleElements(grantOwners(this), ruleContext(this, {tags}));
   }
 
   /**
@@ -517,8 +502,8 @@ export default class WildPathActor extends Actor {
    * bears from this creature as `reveal.fromBearer`.
    */
   knownDetailsOf(other) {
-    const compute = () => knownDetailsFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system,
-      conditions: [...(this.statuses ?? [])], related: {target: other ?? null}, reveal: {fromBearer: conditionsFrom(other, this)}});
+    const compute = () => knownDetailsFromRuleElements(grantOwners(this), ruleContext(this, {related: {target: other ?? null},
+      reveal: {fromBearer: conditionsFrom(other, this)}}));
     // Kept per other creature like the immunities: the action bar asks once per Action and target on each render.
     return (PREPARING.has(this) || !other?.uuid) ? compute() : cachedRules(this, `known:${other.uuid}`, compute);
   }
@@ -537,7 +522,7 @@ export default class WildPathActor extends Actor {
       try {
         // An aura around it counts too (Aura of Courage: no Frightened while in its paladin's aura), once it is prepared.
         return conditionImmunitiesFromRuleElements([...grantOwners(this), ...(preparing ? [] : this.auraOwners())],
-          {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]}, {byGiver: true});
+          ruleContext(this), {byGiver: true});
       } finally {
         READING_IMMUNITIES.delete(this);
       }
@@ -552,7 +537,7 @@ export default class WildPathActor extends Actor {
 
   /** The pools this creature's further attacks of an Attack action are paid from (`ExtraAttack`). */
   getExtraAttacks() {
-    return extraAttacksFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+    return extraAttacksFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
   /**
@@ -560,14 +545,12 @@ export default class WildPathActor extends Actor {
    * and the 2024 unarmored one, 10 + its Agility modifier. They count when its AC is not typed.
    */
   getArmorClasses() {
-    const context = {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]};
-    return armorClassesFromRuleElements([...grantOwners(this), {ruleElements: [UNARMORED], source: null}], context);
+    return armorClassesFromRuleElements([...grantOwners(this), {ruleElements: [UNARMORED], source: null}], ruleContext(this));
   }
 
   /** Whether this creature's movement provokes Opportunity Attacks (`AvoidOpportunityAttacks`): `{always, movementModes}`. */
   getOpportunityAttackAvoidance() {
-    return opportunityAttackAvoidanceFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system,
-      conditions: [...(this.statuses ?? [])]});
+    return opportunityAttackAvoidanceFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
   /**
@@ -575,10 +558,8 @@ export default class WildPathActor extends Actor {
    * acting Action's own rules too, as getExtraDamage reads them (a weapon's maximum dice against an object).
    */
   getRollOutcomes(domains, {item=null, context={}}={}) {
-    const owners = grantOwners(this);
-    if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
-    return rollOutcomesFromRuleElements(owners, {domains, context: {actor: this, actorSystem: this.system,
-      conditions: [...(this.statuses ?? [])], ...context}});
+    const owners = [...grantOwners(this), ...actingOwners(item, this)];
+    return rollOutcomesFromRuleElements(owners, {domains, context: ruleContext(this, context)});
   }
 
   /**
@@ -586,22 +567,20 @@ export default class WildPathActor extends Actor {
    * modes are; those said to hold go into the roll's context as `situations`.
    */
   getSituations(domains, {context={}}={}) {
-    return situationsFromRuleElements([...grantOwners(this), ...this.auraOwners()], {domains, context: {actor: this,
-      actorSystem: this.system, conditions: [...(this.statuses ?? [])], ...context}});
+    return situationsFromRuleElements([...grantOwners(this), ...this.auraOwners()], {domains, context: ruleContext(this, context)});
   }
 
   /** The changes to a d20 test its features, gear and effects let it pay for (`TestOffer`), for the roll's `context`. */
   getTestOffers(context={}) {
     // Every Token is asked on every roll, so its owners are found once (cachedRules).
     const owners = cachedRules(this, "testOfferOwners", () => grantOwners(this));
-    return testOffersFromRuleElements(owners, {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])], ...context});
+    return testOffersFromRuleElements(owners, ruleContext(this, context));
   }
 
   /** Ceilings on this creature's resource maxima (`ResourceCap`): `{action: 0, movement: 0, ...}`. */
   getResourceCaps() {
     // Its conditions too: a cap may hold only while it has one ("While Poisoned, the target can't regain Hit Points").
-    return resourceCapsFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system,
-      conditions: [...(this.statuses ?? [])]});
+    return resourceCapsFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
   /**
@@ -610,29 +589,29 @@ export default class WildPathActor extends Actor {
    * never changes the conditions it was read with, so none can loop.
    */
   getAbilityScoreChanges() {
-    return abilityScoreChangesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+    return abilityScoreChangesFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
   /** The Speeds this creature's grants give (`GrantMovement`), as `{mode, distance}`. */
   getGrantedMovement() {
     // Its conditions too (Stride of the Elements: a Fly and Swim Speed while its Elemental Attunement lasts).
-    return grantedMovementFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+    return grantedMovementFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
   /** The senses this creature's grants give (`GrantSense`): `{sense, range}`. */
   getGrantedSenses() {
     // Its conditions too (Echolocation: no Blindsight while Deafened).
-    return grantedSensesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+    return grantedSensesFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
   /** The light this creature's grants shed (`GrantLight`): `{bright, dim, angle}`. */
   getGrantedLights() {
-    return grantedLightsFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+    return grantedLightsFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
   /** The languages its grants give (`GrantLanguage`): Telepathy's range, Tongues', Comprehend Languages'. */
   getGrantedLanguages() {
-    return grantedLanguagesFromRuleElements(grantOwners(this), {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+    return grantedLanguagesFromRuleElements(grantOwners(this), ruleContext(this));
   }
 
   /** The resources this creature's grants give (`GrantResource`); each backs its pool of the same id. */
@@ -652,7 +631,7 @@ export default class WildPathActor extends Actor {
     // rules are to count them apart.
     const largest = new Map();
     // Its conditions too: a pool it has only while raging keeps its uses while it is not, with no maximum of its own then.
-    const grants = grantedResourcesFromRuleElements([...grantOwners(this), ...actions], {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]});
+    const grants = grantedResourcesFromRuleElements([...grantOwners(this), ...actions], ruleContext(this));
     const keyOf = grant => (grant.ruleId ? `${grant.ruleId}:${grant.id}` : grant);
     for ( const grant of grants ) {
       const held = largest.get(keyOf(grant));
@@ -696,7 +675,7 @@ export default class WildPathActor extends Actor {
   rolledGrants() {
     const held = [...(this.items ?? [])].map(item => ({ruleElements: (item.system?.ruleElements ?? [])
       .filter(rule => normalizeRuleElementType(rule?.type) === "GrantResource"), source: documentRuleElementSource(item, "item")}));
-    return [...this.getGrantedResources(), ...grantedResourcesFromRuleElements(held, {actor: this, actorSystem: this.system, conditions: [...(this.statuses ?? [])]})]
+    return [...this.getGrantedResources(), ...grantedResourcesFromRuleElements(held, ruleContext(this))]
       .filter(grant => grant.roll);
   }
 
@@ -1144,26 +1123,14 @@ export default class WildPathActor extends Actor {
    * @returns {Promise<boolean>}   Whether the change was applied.
    */
   async spendResource(id, amount, {force=false}={}) {
-    const resource = this.getResource(id);
-    if ( !resource ) return false;
-    if ( !force && (amount > 0) && (resource.value < amount) ) return false;
-
-    const path = (id in this.system.resources) ? `system.resources.${id}.value` : null;
-    if ( path ) {
-      const value = Math.clamp(resource.value - amount, 0, resource.max);
-      await this.update({[path]: value});
-      return true;
-    }
-
-    await this.updatePools({[id]: Math.clamp(resource.value - amount, 0, resource.max)});
-    return true;
+    return this.spendResources({[id]: amount}, {force});
   }
 
   /* -------------------------------------------- */
 
   /**
    * Spend multiple resources atomically: validates affordability for all deltas first (unless
-   * forced), then applies every change in a single Actor update.
+   * forced), then applies every change in a single Actor update. Never awaited from inside a record sync (updatePools).
    * @param {Record<string, number>} costs
    * @param {object} [options]
    * @param {boolean} [options.force=false]
@@ -1200,37 +1167,17 @@ export default class WildPathActor extends Actor {
   /**
    * Can this Actor currently use the given Action item (sufficient resources available)?
    * @param {Item} action   An Item of type "action".
-   * @returns {boolean}
-   */
-  canUseAction(action, options={}) {
-    return this.resolveActionPayment(action, options).ok;
-  }
-
-  /* -------------------------------------------- */
-
-  /**
-   * Plan this Actor's resource payment for an Action item without mutating Actor state.
-   * @param {Item} action
    * @param {object} [options]
    * @param {object} [options.policies]
-   * @param {object} [options.actionContext]
-   * @param {string|null} [options.selectedPaymentOptionId]
-   * @returns {object}
+   * @returns {boolean}
    */
-  resolveActionPayment(action, {policies={}, actionContext={}, selectedPaymentOptionId=null}={}) {
+  canUseAction(action, {policies={}}={}) {
     return resolveActorResourcePayment({
       actorSystem: this.system,
       cost: action.system.getActivationCost(),
-      action: {
-        id: action.id,
-        type: action.type,
-        name: action.name,
-        tags: action.system.tags ?? [],
-        ...actionContext
-      },
-      policies,
-      selectedPaymentOptionId
-    });
+      action: {id: action.id, type: action.type, name: action.name, tags: action.system.tags ?? []},
+      policies
+    }).ok;
   }
 
   /* -------------------------------------------- */
@@ -1596,10 +1543,12 @@ export default class WildPathActor extends Actor {
     const events = getRestLifecycleEvents({actor: this, restType: recovery});
     if ( !events.length ) return true;
 
+    const user = globalThis.game?.user;
     const lifecycle = await executeEffectLifecycleCommit({
       actors: [this],
       events,
-      authority: actorLifecycleCommitAuthority(this),
+      authority: {isGM: user?.isGM === true, canCommit: (user?.isGM === true) || (this.isOwner === true), userId: user?.id ?? null,
+        actorId: this.id ?? null},
       metadata: {hook: "actorRest", recovery}
     });
     if ( !lifecycle.ok ) {
@@ -1698,24 +1647,12 @@ export default class WildPathActor extends Actor {
   }
 }
 
-function actorLifecycleCommitAuthority(actor) {
-  const user = globalThis.game?.user ?? null;
-  const ownsActor = user ? actor?.testUserPermission?.(user, "OWNER") === true : false;
-  const canCommit = user?.isGM === true || actor?.isOwner === true
-    || ownsActor;
-  return {
-    isGM: user?.isGM === true,
-    canCommit,
-    userId: user?.id ?? null,
-    actorId: actor?.id ?? null
-  };
-}
-
-function collectRuleElementModifiers(ruleElements, {actor, domain, source, context={}, bindings=null}) {
-  if ( !ruleElements?.length ) return [];
+/** The Modifiers of `ruleElements` for any of `domains`, each once; their predicates see the first domain, as the statistic's do. */
+function collectRuleElementModifiers(ruleElements, {actor, domains, source, context={}, bindings=null}) {
+  if ( !ruleElements?.length || !domains.length ) return [];
   const result = modifiersFromRuleElements({
     ruleElements,
-    domain,
+    domain: domains,
     context: {
       actor,
       actorSystem: actor.system,
@@ -1727,23 +1664,15 @@ function collectRuleElementModifiers(ruleElements, {actor, domain, source, conte
   return result.modifiers.map(modifier => new WildPathModifier(bindings ? {...modifier, bindings} : modifier, bindings ?? {}));
 }
 
-function modifierTargetsDomain(modifier, domain) {
-  const domains = normalizeDomains(modifier.domains ?? modifier.domain ?? modifier.selector);
-  return domains.has(domain) || domains.has("all");
-}
-
-function normalizeDomains(value) {
-  if ( value == null ) return new Set();
-  if ( typeof value === "string" ) return new Set([value]);
-  if ( typeof value.has === "function" && typeof value !== "string" ) return value;
-  if ( Symbol.iterator in Object(value) ) return new Set([...value].map(String));
-  return new Set([String(value)]);
+/** Whether a stored modifier is on any of `domains`, or on them all. */
+function targetsAny(modifier, domains) {
+  const own = new Set(modifier.domains);
+  return domains.some(domain => own.has(domain) || own.has("all"));
 }
 
 // Module functions, not #private methods: Foundry prepares data inside the base Document constructor, before a
 // subclass's private methods exist on the instance.
 
-/** This creature's Tokens on every Scene: its own (a synthetic Actor), or every Token linked to it. */
 /**
  * A transformation's creature Tokens get the size each had before it (`tokenSizes`); one already back is not moved. With
  * `actor`, only that creature's own Tokens (the GM acting on flags another user may have written).
@@ -1759,12 +1688,6 @@ async function restoreTokenSizes(transformation, actor=null) {
 /** What a possession writes on the body it holds (`flags.wildpath.possessedBy`): its creature's effect, by uuid. */
 const possessionMark = (actor, effect) => `${actor.uuid}.ActiveEffect.${effect.id}`;
 const possesses = (form, actor, effect) => (form?.flags?.wildpath?.possessedBy ?? null) === possessionMark(actor, effect);
-
-function tokensOf(actor) {
-  if ( actor.isToken ) return actor.token ? [actor.token] : [];
-  return [...(globalThis.game?.scenes ?? [])].flatMap(scene => [...scene.tokens])
-    .filter(token => token.actorLink && (token.actorId === actor.id));
-}
 
 /** Items whose rules can't be read, each told to the GM once a session (the console has the details every time). */
 const TOLD_BROKEN = new Set();
@@ -1782,6 +1705,17 @@ function brokenRules(actor, source, result) {
  */
 function itemRules(item) {
   return withRecordedChoices(keptItemRules(item), item?.flags?.wildpath?.training ?? []);
+}
+
+/** What a creature's rules see of it (their predicates and values), with `more`. */
+function ruleContext(actor, more={}) {
+  return {actor, actorSystem: actor.system, conditions: [...(actor.statuses ?? [])], ...more};
+}
+
+/** The acting Item's own rules, as one more owner (or none), for a reading of its own Action. */
+function actingOwners(item, actor) {
+  return (item?.system?.ruleElements?.length && !sourceSuppressed(item, actor))
+    ? [{ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")}] : [];
 }
 
 /**

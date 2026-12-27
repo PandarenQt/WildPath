@@ -1,7 +1,7 @@
 import {collectionContents} from "./collections.mjs";
 import {RULE_ELEMENT_TYPES, collectRuleElementContributions, evaluateRuleElement, normalizeRuleElementType} from "./rule-elements.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
-import {effectGiverActor, sourceRefDocument} from "./related-creatures.mjs";
+import {effectGiverActor, sourceRefDocument, tokensOf} from "./related-creatures.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
 // A cycle (action-definitions reaches this module through combat-statistics); read only inside functions.
 import {validateActionDefinition} from "./action-definitions.mjs";
@@ -20,9 +20,7 @@ export {effectGiverActor, sourceRefDocument};
  * creature has that one). No Token is asked for its `actor`, which would build an unlinked one's.
  */
 export function creatureRefs(actor, game=globalThis.game) {
-  const tokens = actor.token ? [actor.token] : collectionContents(game?.scenes).flatMap(scene => collectionContents(scene.tokens))
-    .filter(token => token.actorLink && (token.actorId === actor.id));
-  return new Set([actor.uuid, `actor:${actor.id}`, ...tokens.flatMap(token => [token.uuid, `token:${token.id}`,
+  return new Set([actor.uuid, `actor:${actor.id}`, ...tokensOf(actor, game).flatMap(token => [token.uuid, `token:${token.id}`,
     `token:${token.parent?.id}.${token.id}`])]);
 }
 

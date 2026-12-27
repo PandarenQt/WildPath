@@ -46,8 +46,6 @@ can roll back if payment fails.
 
 ## Current Integration
 
-`WildPathActor#resolveActionPayment()` plans an Action item's payment.
-
 `WildPathActor#canUseAction()` goes through the resolver, and so does the staged Action pipeline's
 payment.
 

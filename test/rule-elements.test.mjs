@@ -240,6 +240,14 @@ test("a reading of modifiers leaves out the sound rules that add none, and repor
   assert.equal(read(rules, "save.might").modifiers.length, 2, "a rule changed in place still counts where it now applies");
 });
 
+test("a reading of several domains gives each modifier on any of them once, its rule seeing the first", () => {
+  const rule = (id, domains, predicate=null) => ({type: "Modifier", id, predicate, data: {domains, value: 1}});
+  const rules = [rule("both", ["save.might", "save"]), rule("second", ["save"]), rule("all", ["all"]), rule("other", ["check"]),
+    rule("first", ["save"], {equals: {path: "domain", value: "save.might"}}), rule("late", ["save"], {equals: {path: "domain", value: "save"}})];
+  const {modifiers} = modifiersFromRuleElements({ruleElements: rules, domain: ["save.might", "save"]});
+  assert.deepEqual(modifiers.map(modifier => modifier.id).sort(), ["all", "both", "first", "second"]);
+});
+
 test("a rule whose values read the creature is reported once they can't be read, though it worked before", () => {
   const level = {type: "context", path: "monk.level"};
   const rules = [

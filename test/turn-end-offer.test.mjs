@@ -40,7 +40,7 @@ function sidekick({bonus=1, isOwner=true, offered=true, active=true, policy}={})
     getActivationCost: () => ({allOf: [{capability: "bonus-action", amount: 1}]})},
   use: async () => { used.push(id); return true; }});
   const actor = {name: "Aide", isOwner, effects: [], used,
-    // Actor#canUseAction, as Actor#resolveActionPayment plans it.
+    // As Actor#canUseAction plans it.
     canUseAction: (item, {policies}={}) => resolveActorResourcePayment({actorSystem: actor.system, cost: item.system.getActivationCost(),
       action: {tags: []}, policies}).ok,
     items: [action("Jab", {}), action("Ready Hand (Assist)", offered ? {turnEndOffer: true, reactionPolicy: policy} : {})],

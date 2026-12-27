@@ -622,23 +622,25 @@ export function grantedMovementFromRuleElements(owners=[], context={}) {
 /* -------------------------------------------- */
 
 /**
- * Rules a reading of modifiers found sound. A creature is read once per domain, and every rule is read so a broken one is
+ * Rules a reading of modifiers found sound. A creature is read once per statistic, and every rule is read so a broken one is
  * reported; one that contributed is then left out where it adds no modifier, unless its values read the creature. A changed
  * rule is a new object, so it is read again; one changed in place still gives its modifiers, only its failure goes unreported.
  */
 const SOUND_RULES = new WeakSet();
 
+/** The Modifiers of `ruleElements` on `domain` (one, or a list: on any of them, their rules seeing the first), or all without one. */
 export function modifiersFromRuleElements({ruleElements=[], domain=null, context={}, source=null}={}) {
+  const domains = [domain ?? []].flat();
   const result = collectRuleElementContributions({
     ruleElements,
-    context: {domain, ...context},
+    context: {domain: domains[0] ?? null, ...context},
     source,
     sound: SOUND_RULES,
-    again: rule => mayBeOfTypes(rule, [RULE_ELEMENT_TYPES.MODIFIER]) && modifierMatchesDomain({...rule.data, ...rule}, domain)
+    again: rule => mayBeOfTypes(rule, [RULE_ELEMENT_TYPES.MODIFIER]) && modifierMatchesDomain({...rule.data, ...rule}, domains)
   });
   return {
     ...result,
-    modifiers: result.contributions.modifiers.filter(modifier => modifierMatchesDomain(modifier, domain))
+    modifiers: result.contributions.modifiers.filter(modifier => modifierMatchesDomain(modifier, domains))
   };
 }
 
@@ -1852,10 +1854,9 @@ function contributionMetadata(ruleElement, metadata={}) {
   };
 }
 
-function modifierMatchesDomain(modifier, domain) {
-  if ( !domain ) return true;
-  const domains = normalizeStrings(modifier.domains ?? modifier.domain ?? modifier.selector);
-  return domains.includes(domain) || domains.includes("all");
+function modifierMatchesDomain(modifier, domains) {
+  return !domains.length || normalizeStrings(modifier.domains ?? modifier.domain ?? modifier.selector)
+    .some(domain => (domain === "all") || domains.includes(domain));
 }
 
 function normalizeStrings(values) {
