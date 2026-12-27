@@ -241,8 +241,7 @@
   Checked live: a Fighter's equipment and gold, Meteor Swarm, Fire Storm, three charges of a Wand of Fireballs.
 - Fourth gap round (vault `Planning/Gap Batches 4 2026-12-27`) is in, all but A11 (identical monsters share one
   initiative roll), which waits for the owner. `3337c7bfe`: 4,177 tests, 0 failures. Checked live except A4 (prompts open for
-  the user who acted) and B8 (Bloodied, Lair pool and spell save DC rows), which have tests only. Quench 113 of 113 at
-  `9c7b22c99`. Refresh items keeps each of a monster's forms and repairs those an earlier refresh overwrote. Known limits: a
+  the user who acted) and B8's Lair pool and spell save DC rows, which have tests only. Quench 113 of 113 at `3337c7bfe`. Refresh items keeps each of a monster's forms and repairs those an earlier refresh overwrote. Known limits: a
   subclass dropped later does not give the features of levels already taken; a trap already on a map stays visible. Next: a
   fifth gap search. 0.11.0 is not published yet.
 
