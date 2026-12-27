@@ -114,6 +114,7 @@
 - A creature knocked out by Devious Strikes is not woken by other extra damage of the same hit, such as Ammunition of Slaying.
 - A Bard, Monk or Soldier picks its instruments, tools or gaming set by name when it is made. Before, the choice was one box that gave nothing. A character made earlier types its tools on its sheet, or adds the class again.
 - Tool proficiency counts: a trained character adds its Proficiency Bonus to the check of a tool's Action. Refresh items to update tools already on a sheet.
+- A Life Domain cleric's Supreme Healing works: the dice of its healing spells and of Divine Spark count as their highest number, with no roll.
 
 ## 0.10.0 (2026-12-27)
 

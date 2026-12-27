@@ -436,8 +436,10 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const healing = healingBonus?.value ?? 0;
   const healingDice = healingBonus?.dice ?? [];
   // Its healing dice showing that or lower rolled once more (`reroll`: Healer's Healing Rerolls), the highest that applies.
-  const healingReroll = (definition?.healing ?? []).length ? Math.max(0, ...(actor?.getRollOutcomes?.(healingDomains, {item, context: {...context, tags}})
-    ?? []).filter(outcome => outcome.outcome === "reroll").map(outcome => outcome.threshold)) : 0;
+  const healingOutcomes = (definition?.healing ?? []).length ? (actor?.getRollOutcomes?.(healingDomains, {item, context: {...context, tags}}) ?? []) : [];
+  const healingReroll = Math.max(0, ...healingOutcomes.filter(outcome => outcome.outcome === "reroll").map(outcome => outcome.threshold));
+  // Its healing dice at their highest, unrolled (`maximum`: Supreme Healing).
+  const maximumHealing = healingOutcomes.some(outcome => outcome.outcome === "maximum");
   return {
     defenseKey: attackDefinition ? (attackDefinition.defenseKey ?? "ac") : null,
     damage: (components.length && (weapon || bonus || extraComponents.length || replaced || dieMinimums.length || bestOfTwo
@@ -448,7 +450,8 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
         ...(criticalUndoubled ? {criticalUndoubled} : {}),
         ...(rerollDice.length ? {rerollDice} : {}), ...(maximumDice ? {maximumDice} : {}),
         ...(damageTypeOptions.length ? {damageTypeOptions} : {}), ...(forcedDamageTypes.length ? {forcedDamageTypes} : {})} : null,
-    ...((healing || healingReroll || healingDice.length) ? {healing: {modifierTotal: healing, ...(healingDice.length ? {dice: healingDice} : {}), ...(healingReroll ? {reroll: healingReroll} : {})}} : {}),
+    ...((healing || healingReroll || healingDice.length || maximumHealing) ? {healing: {modifierTotal: healing, ...(healingDice.length ? {dice: healingDice} : {}),
+      ...(healingReroll ? {reroll: healingReroll} : {}), ...(maximumHealing ? {maximumDice: true} : {})}} : {}),
     attack: statistic ? {
       statistic,
       modifierTotal: statistic.totalModifier,

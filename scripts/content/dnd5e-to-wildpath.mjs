@@ -6061,6 +6061,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   const healingReroll = healingRerollRule(plainText(document));
   if ( healingReroll && !passive.some(entry => entry.id === healingReroll.id) ) passive.push(healingReroll);
+  const highestHealing = highestHealingRule(plainText(document));
+  if ( highestHealing && !passive.some(entry => entry.id === highestHealing.id) ) passive.push(highestHealing);
   const deathFloor = deathSaveFloorRule(plainText(document), identifierOf(document));
   if ( deathFloor && !passive.some(entry => entry.id === deathFloor.id) ) passive.push(deathFloor);
   else if ( !deathFloor && /\bDeath Saving Throw, you can change a roll\b/u.test(plainText(document)) ) {
@@ -7210,6 +7212,18 @@ export function healingRerollRule(text) {
   return /\bWhenever you roll (?:a|the) (?:die|dice) to (?:determine|work out) the (?:number of )?Hit Points\b[^.]*?\bspells?\b[^.]*?, you can reroll (?:the|that) die if it rolls a 1\b/iu
     .test(String(text ?? "")) ? {schemaVersion: 1, id: "healing-reroll", type: "RollOutcome",
       data: {domains: ["healing.spell"], outcome: "reroll", threshold: 1}} : null;
+}
+
+/**
+ * The dice of the Hit Points its creature restores with a spell, and with a Channel Divinity where the text says so, at
+ * their highest instead of rolled (Supreme Healing): a RollOutcome `maximum` on `healing`, or null. A potion that only
+ * gives a spell's effect casts none (`spell-effect`).
+ */
+export function highestHealingRule(text) {
+  const [, channel] = /\bWhen you would normally roll one or more dice to restore Hit Points\b[^.]*? with a spell( or Channel Divinity)?,[^.]*?\buse the highest number possible for each die\b/iu
+    .exec(String(text ?? "")) ?? [null, null];
+  return (channel === null) ? null : {schemaVersion: 1, id: "highest-healing", type: "RollOutcome",
+    predicate: {tagsAny: ["spell", ...(channel ? ["channel-divinity"] : [])], notTagsAny: ["spell-effect"]}, data: {domains: ["healing"], outcome: "maximum"}};
 }
 
 /**
@@ -16048,6 +16062,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
 
   if ( damage.length ) definition.damage = damage.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
   if ( healing.length ) definition.healing = healing.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
+  // Its healer's rules know a Channel Divinity's healing from any other's (highestHealingRule).
+  if ( healing.length && definition.costs?.allOf?.some(cost => cost.capability === "channel-divinity") ) {
+    definition.tags = [...new Set([...(definition.tags ?? []), "channel-divinity"])];
+  }
   // 2024 Mirror Image: dnd5e's "Duplicate" effects (each adds 1 to a `mirrorImages` flag) are one effect with a level for
   // each duplicate, whose reaction rolls a d6 per duplicate left when its creature is hit.
   const duplicates = (document.effects ?? []).filter(effect => effectChanges(effect).some(change => /\.mirrorImages$/u.test(String(change.key))));

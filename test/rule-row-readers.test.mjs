@@ -35,6 +35,7 @@ const creature = (ruleElements=[], {id="wanderer", statuses=[], auras=[]}={}) =>
 const attackWith = (type, statistic, tags=[]) => ({tags, attack: {type, statistic},
   damage: [{id: "hit", expression: {type: "dice", number: 1, faces: 8}, damageType: "fire", provenance: "weapon-base"}]});
 const ATTACKS = [attackWith("melee", "weapon"), attackWith("ranged", "weapon"), attackWith("ranged", "spell", ["spell"]), attackWith("melee", "spell", ["spell"])];
+const MEND = {tags: ["spell"], healing: [{id: "mend", healingType: "healing", expression: {type: "dice", number: 1, faces: 8}}]};
 
 /** Everything the engine works out of `actor`'s rolls: as attacker, target, saver, checker, and by what it receives. */
 function everyRoll(actor, {context={attack: {}}}={}) {
@@ -60,7 +61,7 @@ function everyRoll(actor, {context={attack: {}}}={}) {
       actor.getRollOutcomes(checkRollModeDomains(actor, check), {context: {check}}).map(entry => entry.outcome)]);
   const combatant = Object.assign(Object.create(WildPathCombatant.prototype), {actor, token: null});
   return JSON.stringify([attacks(actor, other), attacks(other, actor), saves, checks, combatant._getInitiativeFormula(),
-    resolveActorDefense(actor, "ac"), actor.healingMaximized(), actor.hitDieOutcomes()]);
+    resolveActorDefense(actor, "ac"), actionCombatStatistics(actor, MEND, {context}).healing ?? null, actor.healingMaximized(), actor.hitDieOutcomes()]);
 }
 
 /** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs), or as an Action's reach is worked out (action-definitions.mjs; homebrew-space test). */

@@ -72,6 +72,9 @@
           "healingType": "healing"
         }
       ],
+      "tags": [
+        "channel-divinity"
+      ],
       "label": "Channel Divinity (Divine Spark: Heal)"
     },
     "ruleElements": [

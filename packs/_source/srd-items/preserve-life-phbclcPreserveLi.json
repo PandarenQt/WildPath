@@ -79,6 +79,9 @@
           }
         }
       ],
+      "tags": [
+        "channel-divinity"
+      ],
       "label": "Preserve Life"
     },
     "ruleElements": []

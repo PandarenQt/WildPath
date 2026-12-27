@@ -1260,7 +1260,7 @@ function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluati
 function resolverRequestFromHealingDefinition(definition, runtimeHealing, evaluationContext) {
   if ( !definition.healing.length ) return runtimeHealing ?? null;
   // Its targets' only: its own user's (`appliesTo`) is `ownHealing`.
-  // shortcut: a runtime healing bonus (Disciple of Life) reaches only its targets' healing; upgrade if one should reach its user's.
+  // shortcut: a runtime healing bonus, reroll or maximum (Disciple of Life) reaches only its targets' healing; upgrade if one should reach its user's.
   const healing = definition.healing.filter(component => !component.appliesTo);
   if ( !healing.length ) return null;
   const runtimeComponents = normalizeArray(runtimeHealing?.components);
@@ -1274,9 +1274,11 @@ function resolverRequestFromHealingDefinition(definition, runtimeHealing, evalua
   const withDice = (component, index) => ((index === 0) ? {...component, expression: normalizeArray(runtimeHealing?.dice)
     .reduce((left, {number, faces, sign}) => ({type: (sign < 0) ? "subtract" : "add", terms: [left, {type: "dice", number, faces}]}),
       component.expression)} : component);
+  const maximized = runtimeHealing?.maximumDice === true;
   const components = healing.map(withDice).map((component, index) => healingComponentForResolver({
-    // Temporary Hit Points restore none, so their dice keep theirs.
-    component: (reroll && (component.healingType !== "temporary")) ? {...component, expression: rerolled(component.expression)} : component,
+    // Temporary Hit Points restore none, so their dice are rolled and keep theirs.
+    component: ((component.healingType === "temporary") || !(reroll || maximized)) ? component : {...component,
+      ...(reroll ? {expression: rerolled(component.expression)} : {}), ...(maximized ? {metadata: {...component.metadata, maximized: true}} : {})},
     index,
     runtimeComponents,
     evaluationContext

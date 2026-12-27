@@ -1393,6 +1393,8 @@ function rollOutcomeRuleElement(ruleElement) {
   // Training's Force on a Primal Companion beast's hits); with `force: true`, they deal one of them always, never their own.
   // `maximum` on `healing.received`: its creature regains the most any healing gives it, each rolled healing's dice at their
   // highest for it alone, a dice `healing.received` Modifier too, and its Hit Point Dice on a rest (Beacon of Hope).
+  // `maximum` on `healing` or `healing.spell`: the healing dice of its creature's Actions are at their highest, unrolled, not
+  // those of Temporary Hit Points (Supreme Healing).
   // `reroll` on `healing` or `healing.spell`: its creature's healing dice showing `threshold` or lower are rolled once more,
   // the dice term's own `reroll` (Healer's Healing Rerolls: 1, on its spells).
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",

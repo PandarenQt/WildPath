@@ -5,7 +5,7 @@ import {formatFormula, parseFormula} from "../module/helpers/formula.mjs";
 import {createDamageRollRequest, rollFormulaForRequest, simpleFormulaBounds} from "../module/helpers/rolls.mjs";
 import {actionDefinitionToResolverInput, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {collectRuleElementContributions} from "../module/helpers/rule-elements.mjs";
-import {convertItem, formulaExpression, healingRerollRule, hitDieHealingBonusRules, maximumHealingRule, receivedHealingRules, rerollsAOne,
+import {convertItem, formulaExpression, healingRerollRule, highestHealingRule, hitDieHealingBonusRules, maximumHealingRule, receivedHealingRules, rerollsAOne,
   targetSpendsHitDie} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {rollAmount} from "../module/adapters/foundry-digital-roll-provider.mjs";
@@ -197,6 +197,20 @@ test("maximumHealingRule: a creature that regains the most any healing gives", (
   const beacon = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/beacon-of-hope-phbsplBeaconofHo.json", import.meta.url), "utf8"));
   assert.deepEqual(beacon.system.definition.effects[0].ruleElements.map(entry => entry.type), ["RollMode", "RollMode", "RollOutcome"]);
   assert.deepEqual(beacon.system.definition.effects[0].ruleElements[2].data, rule.data);
+});
+
+test("highestHealingRule: the healing dice of its spells, and of its Channel Divinity where the text says so, at their highest", () => {
+  const rule = (...tagsAny) => ({schemaVersion: 1, id: "highest-healing", type: "RollOutcome", predicate: {tagsAny, notTagsAny: ["spell-effect"]},
+    data: {domains: ["healing"], outcome: "maximum"}});
+  assertReads(highestHealingRule, {reads: [
+    {text: "When you would normally roll one or more dice to restore Hit Points to an ally with a spell or Channel Divinity, leave them; instead use the"
+      + " highest number possible for each die.", expected: rule("spell", "channel-divinity")},
+    {text: "When you would normally roll one or more dice to restore hit points with a spell, you instead use the highest number possible for each die.",
+      expected: rule("spell")}
+  ], misses: [
+    {name: "damage", text: "When you would normally roll one or more dice to deal damage with a spell, you instead use the highest number possible for each die."},
+    {name: "one creature's", text: "Each target regains the maximum number of Hit Points possible from any healing."}
+  ]});
 });
 
 test("hitDieHealingBonusRules: more Hit Points on a rest's spend of Hit Point Dice, on the creature fed", () => {

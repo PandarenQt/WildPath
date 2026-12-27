@@ -1695,6 +1695,12 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   Validation refuses it on any other domain (nothing else reads it); Temporary Hit Points' dice are not rerolled.
   Other uses: a homebrew healer rerolling 1s and 2s on every heal (`healing`, threshold 2). shortcut: a creature's damage
   dice have no such reroll (Tavern Brawler's stays by hand).
+- `maximum` on `healing` or `healing.spell` (2026-12-27; the healer's), with no other fields: its healing dice are at their
+  highest, unrolled, those its healing Modifiers add too (`actionCombatStatistics`: the healing statistic's `maximumDice`;
+  each component's `metadata.maximized`, which `rollEachComponent` reads). Temporary Hit Points' dice are rolled. Supreme Healing:
+  `{domains: ["healing"], outcome: "maximum"}` with `{tagsAny: ["spell", "channel-divinity"], notTagsAny: ["spell-effect"]}`
+  (the converter's `highestHealingRule`; it tags a healing Action paid with `channel-divinity` so). Other uses: a homebrew
+  shrine or relic that makes its bearer's heals certain. shortcut: healing for the Action's own user (`appliesTo`) still rolls.
 - `maximum` (2026-11-29, gap-analysis fw-objects) on `damage.*`, with no other fields: the attack's own damage dice (its
   definition's components, not extra damage such as Sneak Attack or a 20's extra) are at their highest, unrolled
   (`actionCombatStatistics`: `maximumDice`; each own component's `metadata.maximized`, which `rollEachComponent` reads as
@@ -1732,8 +1738,7 @@ fields, change the Hit Point Dice its creature spends:
 own rules. A Short Rest's spend (`spendHitDice`) passes them to `hitDiceSpend`, whose `fixed` is the unrolled total under
 `maximum`: no dice prompt, the healing posted as a plain chat line (`WILDPATH.REST.HitDice`), the ruleset minimum still
 applied. Example: `{"type": "RollOutcome", "data": {"domains": ["healing.hitDie"], "outcome": "maximum"}}` on an
-effect lasting an hour. Other uses: a shrine or tonic doubling rest healing; Supreme Healing's "highest number possible"
-could later read `maximum` on `healing.spell`. shortcut: a doubled heal also doubles the Fortitude modifier part (Q154
+effect lasting an hour. Other uses: a shrine or tonic doubling rest healing. shortcut: a doubled heal also doubles the Fortitude modifier part (Q154
 (b) default).
 
 An Action reads them too (wave E B33). Its authority sets `context.hitDie = {maximum, factor}` from its creature's

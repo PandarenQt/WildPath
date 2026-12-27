@@ -410,6 +410,13 @@ test("spell riders (SRD): Potent Spellcasting on a cantrip, Empowered Evocation,
     data: {domains: ["healing.spell"], outcome: "reroll", threshold}})));
   assert.deepEqual(actionCombatStatistics(rerolls, cure).healing, {modifierTotal: 0, reroll: 2});
   assert.equal(actionCombatStatistics(rerolls, {...cure, tags: []}).healing, undefined, "a heal that is no spell");
+  // Supreme Healing: the dice of its spells and its Channel Divinity at their highest, not a potion's or another feature's.
+  const supreme = caster(pack("supreme-healing").system.ruleElements);
+  const highest = (who, definition) => actionCombatStatistics(who, definition).healing?.maximumDice ?? false;
+  assert.deepEqual(["cure-wounds-", "staff-of-healing-mass-cure-wounds", "channel-divinity-divine-spark-heal", "second-wind", "potion-of-healing-p"]
+    .map(prefix => highest(supreme, pack(prefix).system.definition)), [true, true, true, false, false]);
+  assert.equal(highest(supreme, {...cure, tags: [...cure.tags, "spell-effect"]}), false, "a potion's spell effect is not cast");
+  assert.equal(highest(life, cure), false, "another healer rolls");
 });
 
 test("cantrip invocations (SRD, house rule): Agonizing Blast adds Charisma to every cantrip; Repelling Blast answers a cantrip's hit", async () => {

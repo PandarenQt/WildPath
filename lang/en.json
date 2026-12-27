@@ -1491,6 +1491,8 @@
         "checkedInsight": "Insight checks about you",
         "checkProficient": "Checks you are proficient in",
         "saveDeath": "Death saving throws",
+        "healing": "Healing it gives",
+        "healingSpell": "Healing from its spells",
         "healingReceived": "Healing it receives",
         "healingHitDie": "Hit Point Dice it spends",
         "tool": "A tool"
