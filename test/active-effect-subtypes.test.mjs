@@ -94,12 +94,12 @@ test("WildPath manifest does not register reserved ActiveEffect subtypes", () =>
   assert.equal(activeEffectTypes.some(type => RESERVED_ACTIVE_EFFECT_SUBTYPES.has(type)), false);
 });
 
-test("ActiveEffect runtime data model registration matches the manifest", () => {
+test("ActiveEffect runtime data models are the manifest's, and Foundry's own for an effect made without a type", () => {
   const activeEffectTypes = activeEffectManifestTypes();
   const dataModelKeys = activeEffectDataModelKeys();
   const defaultType = activeEffectDefaultType();
 
-  assert.deepEqual(dataModelKeys, activeEffectTypes);
+  assert.deepEqual(dataModelKeys, ["base", ...activeEffectTypes]);
   assert.equal(defaultType, "effect");
   assert.equal(activeEffectTypes.includes(defaultType), true);
   assert.equal(RESERVED_ACTIVE_EFFECT_SUBTYPES.has(defaultType), false);

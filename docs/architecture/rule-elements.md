@@ -498,7 +498,8 @@ RuleElements unless it is intentionally writing the low-level modifier primitive
 Generic WildPath ActiveEffects use the `effect` subtype; `base` is Foundry V14's reserved fallback
 ActiveEffect type and must not be declared by the system manifest. Development worlds which already
 stored explicit ActiveEffects as `type: "base"` need those records migrated to `effect` or
-`condition` before startup validation.
+`condition` before startup validation. An effect made without a type (a macro, another module) gets `base`, so the
+system gives it the same data model as `effect` (`wildpath.mjs`).
 
 WildPath ActiveEffect data models extend `foundry.data.ActiveEffectTypeDataModel` by preserving the
 inherited schema first, including Foundry's native `system.changes`, then adding WildPath

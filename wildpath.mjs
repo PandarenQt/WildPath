@@ -114,8 +114,10 @@ Hooks.once("init", () => {
     background: WildPathBackground
   };
 
-  // ActiveEffect "base" is Foundry's reserved fallback type; WildPath's generic subtype is "effect".
+  // WildPath's generic subtype is "effect". "base" is what Foundry gives an effect made without a type (a macro, another
+  // module): with no model of its own it could not be made at all.
   CONFIG.ActiveEffect.dataModels = {
+    base: WildPathBaseEffect,
     effect: WildPathBaseEffect,
     condition: WildPathConditionEffect
   };

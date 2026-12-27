@@ -220,7 +220,15 @@
     `cantrips` and `spellbook`); smites are offered on one's own hit.
 - Never read `combatant.actor` while an Actor may be preparing (`combatantActorUuid`, `helpers/combat.mjs`, 2026-12-27): it
   makes a lazy Token's Actor, whose preparation asks again, so a world saved mid-combat overflowed as it loaded.
-- Next: the third gap round, 17 batches (vault `Planning/Gap Batches 3 2026-12-27`). 0.11.0 is not published yet.
+- Full Quench run at `7af7bf1f7` (2026-12-27, 14.369, one GM): **113/113**.
+- Third gap round, first nine batches (2026-12-27, to `737b396c5`; vault `Planning/Gap Batches 3 2026-12-27`: A1-A5, B1-B4):
+  a reaction ends what its attack, damage and use should (`endEffectsAfterAction`); a new character's Token is friendly and
+  sees; closing the choices of a class, species, background or feat takes it off again; items handed over keep their charges
+  (`ownPools`, `addPools`); once-a-round legendary Actions; Hit Point limits on Power Words and Divine Word (effect rows' and
+  damage rows' `predicate`); `zeroHp.instantDeath` (Death Ward). 4,097 Node tests pass. Checked live: an Opportunity Attack
+  freeing its target, Power Word Kill at 90 and 150, a Lich's Disrupt Life, potions under Rage, a spent wand handed over
+  and back, a new character, a closed Fighter window, the Ability Scores before a background.
+- Next: the rest of the third round (A6, dying after a reaction, B5-B8, M1-M4). 0.11.0 is not published yet.
 
 ## State as of 2026-10-31 (history)
 
