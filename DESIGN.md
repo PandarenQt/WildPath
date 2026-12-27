@@ -351,6 +351,7 @@ Tactile and confident: a control you press.
   tapping it opens that tooltip and spends nothing.
 - The bar is centred at `left: 50%`, so it can never be wider than half the viewport. On touch it wraps into more
   rows rather than spreading under the sidebar.
+- A toggle for the creature itself (Knock out) ends the counters row, tinted Lantern Gold while pressed.
 - Spell slot buttons sit beside a spell, and odds chips are small dark badges.
 - Each reaction policy has its own icon. "Always" is tinted Lantern Gold, and "never" is dimmed.
 

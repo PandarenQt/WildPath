@@ -125,7 +125,7 @@ function inTheWay(scene: PushScene, token: PushToken, except: readonly PushToken
  * it at its edge as a wall would (areaBarsLanding: Antilife Shell against a Shove), unless the area is attached to an
  * `except` Token (its carrier's own emanation moves with it).
  */
-export function forcedStepBlocker(scene: PushScene, token: PushToken, {collides=sceneCollision(scene as never), except=[]}:
+export function forcedStepBlocker(scene: PushScene, token: PushToken, {collides=sceneCollision(scene as never, {token}), except=[]}:
   {collides?: ReturnType<typeof sceneCollision>; except?: readonly PushToken[]} = {}) {
   const others = new Set(inTheWay(scene, token, except).flatMap(other => spacesOf(other).map(key)));
   return (origin: Point, destination: Point, position: Point, from?: Point) =>
@@ -155,13 +155,14 @@ export function pushLanding({token, sourceToken, point, push, definition}: {toke
     Occupied: "WILDPATH.TELEPORT.Occupied", OffScene: "WILDPATH.TELEPORT.OffScene"}[landing.code]};
   if ( !sourceToken ) return {ok: false, key: "WILDPATH.PUSH.NoTarget"};
   const scene = token!.parent!;
-  const collides = sceneCollision(scene as never);
+  const collides = sceneCollision(scene as never, {token});
+  const sees = sceneCollision(scene as never, {token: sourceToken});
   // A throw reaches from its thrower's space (footprint distance, as an Action's range), not from its centre.
   const throwReach = {range: {normal: {value: Number(push.distance) || 0}}} as typeof definition;
   // shortcut: sight is walls only, from centre to centre (not darkness, invisibility or each field it covers); upgrade with tokenSees.
   const refusal = (at: Point) => ((push.thrown && !foundryPointInRange({definition: throwReach, sourceToken: sourceToken as never, point: at}))
     ? "WILDPATH.PUSH.OutOfRange"
-    : (push.seen && collides(centreOf(sourceToken), at, {type: "sight"})) ? "WILDPATH.PUSH.NotSeen" : null);
+    : (push.seen && sees(centreOf(sourceToken), at, {type: "sight"})) ? "WILDPATH.PUSH.NotSeen" : null);
   const at = token!.getCenterPoint(landing.position);
   if ( push.inRange && !foundryPointInRange({definition, sourceToken: sourceToken as never, point}) ) return {ok: false, key: "WILDPATH.PUSH.OutOfReach"};
   const refused = refusal(at);
@@ -226,7 +227,7 @@ export async function stepOut(token: TeleportToken & {name?: string}, fields: re
     return offset ? [key(offset)] : [];
   }));
   if ( !spacesOf(token).some(offset => covered.has(key(offset))) ) return null;
-  const collides = sceneCollision(scene as never);
+  const collides = sceneCollision(scene as never, {token: token as never});
   // A Blink passes walls, so a landing behind one (the next room, solid rock) is refused here.
   const landing = spaceBeside(token, token, position => !(token.getOccupiedGridSpaceOffsets?.(position) ?? [])
     .some(offset => covered.has(key(offset))) && !collides(centreOf(token), token.getCenterPoint(position), {type: "move"}));
@@ -347,7 +348,6 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
       .sort((a, b) => (spec.toward ? 1 : -1) * (distanceOf(a) - distanceOf(b)));
     const moved = [];
     const impacts: Array<[PushImpact, Parameters<typeof collide>[1]]> = [];
-    const collides = sceneCollision(scene as never);
     // Out of the Action's own lasting area (each of several it placed: persistence.count), else out of the area whose
     // trigger ran it (`parentArea`: a fissure's edge).
     const placed = options?.persistentArea?.footprint?.fields;
@@ -367,6 +367,7 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
       }
       const fields = Math.floor(Math.max((feet / (saved.has(token.id) ? 2 : 1)) - (Number(reduction[token.id]) || 0), 0) / gridDistance);
       if ( !fields ) continue;
+      const collides = sceneCollision(scene as never, {token});
       const stops = forcedStepBlocker(scene, token, {collides});
       // The step something stopped, for its `impact`.
       let stopped: {origin: Point; destination: Point; position: Point} | null = null;

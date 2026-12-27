@@ -931,3 +931,65 @@ test("form.dropped says died when the body was killed earlier in the Action, and
     globalThis.game = previous;
   }
 });
+
+test("a smite that knocks out first leaves its creature knocked out by the rest of the hit", async () => {
+  for ( const rules of ["2024", "2014"] ) {
+    const bandit = creature({type: "npc", health: 0});
+    let asked = 0;
+    const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], settings: {get: () => rules}},
+      coordinator: {}, resolveAction: async () => {
+        asked += 1;
+        bandit.effects.push({system: {type: "unconscious"}, flags: {wildpath: {conditionEffect: {originRef: "item:action:knocked-out"}}}});
+        return {ok: false};
+      }, logger: {warn() {}}, rollHours: async () => 2});
+    const hit = plans => dying.afterResolution({options: {targetActors: {"token:t": bandit}}, state: {input: {context: {knockOut: true}},
+      mutationPlans: plans.map(plan => ({type: "durabilityDamage", target: {actorRef: "Actor.hero", tokenId: "t"}, plan})), results: {}}});
+    const left = (rules === "2024") ? 1 : 0;
+    assert.deepEqual(await hit([damage(5, 8), damage(0, 4)]), [], `${rules}: two parts of one Action`);
+    assert.deepEqual(await hit([damage(left, 6)]), [], `${rules}: the attack after its smite`);
+    assert.deepEqual([bandit.system.resources.health.value, bandit.effects.map(effect => effect.system.type), asked],
+      [left, ["unconscious"], left], rules);
+    assert.equal((await hit([damage(left, 30)])).length, 1, `${rules}: massive damage`);
+  }
+});
+
+test("a rest wakes a creature knocked out in 2024: its hour has passed, whatever the world time", async () => {
+  const dying = createFoundryDying({game: {user: {id: "player"}, users: {activeGM: {id: "gm"}}, combats: [], settings: {get: () => "2024"}},
+    coordinator: {}, resolveAction: async () => ({ok: false})});
+  for ( const hours of [1, 8] ) {
+    const fighter = creature({health: 1});
+    fighter.effects = [{id: "out", system: {type: "unconscious"}, flags: {wildpath: {conditionEffect: {originRef: "item:action:knocked-out"}}}},
+      {id: "asleep", system: {type: "unconscious"}}];
+    fighter.deleteEmbeddedDocuments = async (type, ids) => { fighter.effects = fighter.effects.filter(effect => !ids.includes(effect.id)); };
+    await dying.restHours(fighter, hours);
+    assert.deepEqual(fighter.effects.map(effect => effect.id), ["asleep"]);
+  }
+});
+
+test("knocking out: 1 Hit Point and Unconscious in 2024, stable at 0 in 2014; massive damage and an outright kill still kill", async () => {
+  const run = async ({rules="2024", knockOut=true, amount=8, definition={}, critical=false}={}) => {
+    const bandit = creature({type: "npc", health: 0});
+    const asked = [];
+    const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], settings: {get: () => rules}},
+      coordinator: {}, resolveAction: async options => { asked.push(options); return {ok: false}; }, logger: {warn() {}}, rollHours: async () => 2});
+    const target = {actorRef: "Actor.hero", tokenId: "t"};
+    const killed = await dying.afterResolution({options: {targetActors: {"token:t": bandit}}, state: {actionDefinition: definition,
+      input: {context: knockOut ? {knockOut: true} : {}}, mutationPlans: [{type: "durabilityDamage", target, plan: damage(5, amount)}],
+      results: critical ? {attackResolution: {hits: [{outcome: "criticalHit", target}]}} : {}}});
+    return {killed: killed.length, health: bandit.system.resources.health.value, conditions: bandit.effects.map(effect => effect.system.type),
+      saves: bandit.system.deathSaves.successes, atZero: bandit.flags.wildpath?.stableSince?.atZero, asked};
+  };
+  const modern = await run();
+  assert.deepEqual([modern.killed, modern.health, modern.conditions, modern.atZero], [0, 1, [], undefined]);
+  assert.equal(modern.asked.length, 1, "its Unconscious is an Action of the authority's");
+  assert.equal((await run({critical: true})).killed, 0, "a critical hit too");
+  const legacy = await run({rules: "2014"});
+  assert.deepEqual([legacy.killed, legacy.health, legacy.conditions, legacy.saves, legacy.atZero, legacy.asked.length],
+    [0, 0, ["unconscious"], 3, true, 0]);
+  for ( const rules of ["2024", "2014"] ) {
+    assert.equal((await run({rules, amount: 25})).killed, 1, "massive damage");
+    assert.equal((await run({rules, definition: {killsAtZero: true}})).killed, 1);
+    assert.equal((await run({rules, knockOut: false})).killed, 1, "without the choice an NPC dies");
+  }
+  assert.equal((await run({definition: {stableAtZero: true}})).health, 0, "an Action that says so itself stays as written");
+});

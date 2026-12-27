@@ -232,6 +232,8 @@ export function sanitizeActionIntentPayload(payload={}) {
   if ( (typeof intent.dispelObject?.effectUuid === "string") && intent.dispelObject.effectUuid ) {
     projected.dispelObject = {effectUuid: intent.dispelObject.effectUuid.slice(0, 256)};
   }
+  // Its melee attack is to knock out whom it drops, not kill, which the authority checks again.
+  if ( intent.knockOut === true ) projected.knockOut = true;
   // Where a summon's creatures appear: one canvas point each, which the authority checks again.
   if ( Array.isArray(intent.summon?.points) ) projected.summon = {points: intent.summon.points.slice(0, 20)
     .map(point => ({x: Number(point?.x), y: Number(point?.y)}))

@@ -722,6 +722,8 @@
 #wildpath-action-bar .bar-policy { width: auto; min-width: 0; padding: 2px 4px; line-height: 1; }
 #wildpath-action-bar .bar-policy.policy-always { color: var(--wp-hud-accent); }
 #wildpath-action-bar .bar-policy.policy-never { opacity: 0.6; }
+#wildpath-action-bar .bar-knock-out { width: auto; min-height: 24px; height: auto; padding: 0 8px; }
+#wildpath-action-bar .bar-knock-out[aria-pressed="true"] { border-color: var(--wp-hud-accent); color: var(--wp-hud-accent); }
 
 /* What a click on the hovered enemy does (applications/click-attack.mts): over its Token, never in the pointer's way. */
 #wildpath-click-attack { position: fixed; z-index: 70; transform: scale(var(--ui-scale, 1)); transform-origin: top left; max-width: 240px; padding: 4px 10px; border-radius: 6px; pointer-events: none;
@@ -939,7 +941,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 
 /* A touch-first device (a tablet): 44px targets where the layout has room, 36px in the dense ability cells. */
 @media (pointer: coarse) {
-  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label) { min-height: 44px; }
+  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out) { min-height: 44px; }
   #wildpath-action-bar :is(.bar-policy, .bar-slot),
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
   #wildpath-combat-carousel .carousel-next { min-height: 44px; }

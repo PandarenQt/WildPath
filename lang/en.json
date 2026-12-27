@@ -454,7 +454,8 @@
       "CopyName": "{name} ({action})"
     },
     "DYING": {
-      "DeathSave": "Death Saving Throw"
+      "DeathSave": "Death Saving Throw",
+      "KnockedOut": "Knocked out"
     },
     "SOUNDS": {
       "Title": "Combat sounds",
@@ -1063,6 +1064,8 @@
       "FocusHint": "Then use Tab to move, Enter to use an Action and Escape to leave.",
       "Unavailable": "Not available now",
       "Capped": "Lowered by a condition, effect or carried load",
+      "KnockOut": "Knock out",
+      "KnockOutHint": "While on, this creature's melee attacks knock out a creature they drop to 0 Hit Points instead of killing it.",
       "Reason": {
         "Spent": "No {name} left",
         "NoResource": "No {name} to spend",
@@ -2028,6 +2031,7 @@
         "savedBySource": "It makes a save against the giver",
         "checks": "It makes an ability check",
         "damaged": "It takes damage",
+        "damagedByAllyOfSource": "It takes damage from the giver or an ally of the giver",
         "leavesArea": "It leaves the area",
         "sourceDies": "The giver dies",
         "damages": "It deals damage",
@@ -2296,6 +2300,7 @@
       "Generic": "That can't be done right now. The GM can see why.",
       "Forbidden": "{name} can't do that: {by}.",
       "LongUse": "{name} takes too long to use in combat.",
+      "KnockOut": "Only a melee attack can knock a creature out.",
       "AreaBarredReach": "{name} keeps that creature out of reach.",
       "Transformed": "A transformed creature can't cast spells.",
       "Gaseous": "{name} is a cloud of mist: it can't attack or cast spells.",

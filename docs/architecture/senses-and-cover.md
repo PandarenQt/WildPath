@@ -170,6 +170,11 @@ fear's line of sight, reactions' "can see", forced movement, summon placement an
 Scene with every kind of wall, 600 random lines gave the same answer as Foundry's own test. Shortcut: off the rendered
 Scene a Proximity or Distance wall blocks at any distance.
 
+A line is tested against the walls of one Level (2026-12-27): the call's own `level` (cover: the target's), else that of
+the Token given to `sceneCollision(scene, {token})`. A forced step, a landing and a step out give the moved Token, a
+push's "seen" its source, a summon's placement its summoner, a release beside its giver the giver. Without one,
+Foundry's test falls back to the Level being viewed.
+
 How each degree is applied:
 - **Attacks:** cover raises that target's AC against the attack (2024), in the authority's numbers and the odds alike:
   the runtime sends it per target (`attack.defenseBonusByTarget`, by Token) and the attack stage makes it a

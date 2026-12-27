@@ -168,6 +168,11 @@ movement.
 A Foundry move is `voluntary` unless its operation says otherwise (`wildpath.movementKind`). A V14 movement action
 that teleports (Displace, Blink: `CONFIG.Token.movement.actions.<action>.teleport`) is a `teleport`.
 
+A Player's client may claim no `forced` or `teleport` move, with two exceptions: their undo (above), and Foundry's Teleport
+Token Region behavior on one Scene, which V14 runs on the walking user's client (`isTeleportRegionMove`). The authority
+approves it when every waypoint is `displace`, the Token's committed place is in a Region with that behavior enabled, and
+the landing is in one of the behavior's destinations on that Scene.
+
 `movementMode` remains an identity such as `walk`, `fly`, `swim`, `climb`, `burrow`, or `teleport`.
 The generic path helper does not hardcode terrain or medium-specific rules for those modes.
 

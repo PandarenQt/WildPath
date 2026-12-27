@@ -58,6 +58,18 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   `whenDropped` rows do not count it. Its effects that come with the drop are rows with
   `whenDropped` (action-definitions.md). A Phase Spider's Bite and a Vampire Familiar's Umbral Dagger have it.
   The converter reads "... the target becomes Stable" (`droppedStable`).
+- **Knocked out by choice (2026-12-27).** The action bar's Knock out toggle (per creature, kept in memory on that client:
+  `knocksOut`, helpers/action-bar-context.mts) makes `Item#use` send `intent.knockOut` with a melee attack, spell or weapon. The authority
+  refuses it on any other Action and records it as `state.input.context.knockOut`, so no definition changes. An Action that
+  uses others (`uses`, a draw: `canKnockOut`) takes it too: `useDrawnActions` passes it on to each (`runAuthorityAction`'s `knockOut`),
+  where it counts for a melee attack and is ignored otherwise; `context.knockOutUses` holds it when the using Action has no melee attack itself.
+  A creature its damage drops from above 0 is, in 2014, left as `stableAtZero` leaves it. In 2024 `knockedOut` puts it at 1 health and
+  runs an authority Action on it, giving Unconscious for 1 hour (a Short Rest) with `endsWhen: "healed"` and a DC 10 Medicine
+  Free by others. Any rest ends it as well (`restHours`: world time need not move), and so do Hit Points regained without an
+  Action (Hit Dice, a sheet edit: `endHealedEffects` on the Actor). As with `stableAtZero`, massive damage and `killsAtZero` still kill; an Action with its own `stableAtZero` keeps
+  that result. What its own creature adds on the hit as a reaction child without an attack (Divine Smite) inherits the flag
+  (`createReactionChildResolution`), and a creature already knocked out is not hurt by the rest of that attack. Reaction
+  attacks do not offer it.
 - **Death saves changed by an Action (2026-12-25).** `deathSaves: {failures?, successes?, on?}`, each `{add: -3..3}` or
   `{set: 0..3}`, on each target at 0 Hit Points that makes death saves: those that failed the Action's save (`on:
   "success"`: that made it), those its attack hit, else all its targets; a failed check withholds it. A third failure

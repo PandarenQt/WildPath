@@ -13,7 +13,7 @@ import { damageFacts } from "../helpers/damage-facts.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { rolledTargets } from "../helpers/forced-movement.mjs";
-import { savesForDeath } from "../helpers/death-saves.mjs";
+import { KNOCKED_OUT, knockOutEffects, savesForDeath } from "../helpers/death-saves.mjs";
 export const DEATH_SAVE_DC = 10;
 const RESET = Object.freeze({ successes: 0, failures: 0 });
 const STABLE = Object.freeze({ successes: 3, failures: 0 });
@@ -132,6 +132,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     const isDead = (actor) => hasCondition(actor, "dead")
         || ((deathSavesOf(actor).failures >= 3) && ((Number(actor.system.resources?.health?.value) || 0) === 0));
     const worldTime = () => Number(game.time?.worldTime) || 0;
+    const legacyRules = () => game.settings?.get("wildpath", "rulesVersion") === "2014";
     /** A creature just became stable: it starts waiting 1d4 hours to regain 1 health. */
     async function markStable(actor, atZero = false) {
         if (actor.flags?.wildpath?.stableSince)
@@ -269,6 +270,10 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             await die(actor);
             return true;
         }
+        if (consequence.knockedOut) {
+            await knockedOut(actor);
+            return false;
+        }
         const update = {};
         if (consequence.deathSaves)
             update["system.deathSaves"] = consequence.deathSaves;
@@ -286,6 +291,25 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (consequence.wake && hasCondition(actor, "unconscious"))
             await actor.toggleCondition("unconscious", { levels: -1 });
         return false;
+    }
+    /**
+     * 2024: a creature a melee attack knocks out keeps 1 Hit Point and is Unconscious until it regains any, a Short Rest
+     * (1 hour) is over, or another creature gives it first aid (Free: a DC 10 Medicine check).
+     */
+    async function knockedOut(actor) {
+        // Kept at 1 is no healing (rescueAtZero).
+        await actor.update.call(actor, { "system.resources.health.value": 1 }, { wildpath: { notHealing: true } });
+        // Already out, by a smite on the same hit.
+        if (knockOutEffects(actor).length)
+            return;
+        const token = creatureToken(actor, game);
+        const where = token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {};
+        const label = game.i18n?.localize("WILDPATH.DYING.KnockedOut") ?? "Knocked out";
+        await runAuthorityAction({ coordinator, resolveAction, logger, senderUserId: game.user.id,
+            resolutionId: `knock-out:${actor.uuid}:${++sequence}`, label, actorRef: actor.uuid, source: where, target: { actorRef: actor.uuid, ...where },
+            definition: { schemaVersion: 1, id: KNOCKED_OUT, label, costs: { allOf: [] }, effects: [{ id: "knocked-out", type: "condition",
+                        conditionId: "unconscious", duration: { value: 1, units: "hours" },
+                        metadata: { endsWhen: "healed", escapeDC: 10, escapeSkills: ["medicine"], escapeByOthers: "only" } }] } });
     }
     /**
      * The damage types that stop a creature's Regeneration, recorded when it takes them (more than 0); they count until
@@ -343,7 +367,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         if (!types.length)
             return;
         const amount = facts.damage;
-        const turn = combatTurnKey(game);
+        const turn = combatTurnKey(actor, game);
         const recorded = turnDamage.get(actor.uuid);
         const before = (turn && (recorded?.turn === turn)) ? recorded.amount : 0;
         if (turn)
@@ -359,7 +383,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * that died (an Action's), and `dropped` (shared across one Action's plans) skips its later plans. `apart`: its Triggers
      * on the damage (an ooze splitting) are not awaited, as they run Actions and a reaction's parent waits for it.
      */
-    async function afterPlans(actor, plans = [], { critical = false, rescue = false, killed = null, dropped = new Set(), kills = false, stable = false, definition = null, resolutionId = null, apart = false } = {}) {
+    async function afterPlans(actor, plans = [], { critical = false, rescue = false, killed = null, dropped = new Set(), kills = false, stable = false, knockOut = false, definition = null, resolutionId = null, apart = false } = {}) {
         if (!actor || !isActiveGM())
             return false;
         let died = false;
@@ -391,7 +415,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                 await dropForm(actor, entry, { ...change, type }, critical, killed);
                 continue;
             }
-            died = await apply(actor, consequenceOf(actor, { ...change, type }, critical, kills, stable)) || died;
+            died = await apply(actor, consequenceOf(actor, { ...change, type }, critical, kills, stable, knockOut)) || died;
         }
         if (fell && !dropped.has(actor.uuid) && ((Number(actor.system.resources?.health?.value) || 0) === 0))
             tellSummoner(actor);
@@ -400,11 +424,18 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
     /**
      * What a health change means for `actor` under its own dying rule. Damage that `kills` at 0 (killsAtZeroFor) is any creature's
      * death there, as if it made no death saves, and no Regeneration puts it off. Damage that leaves it `stable` at 0
-     * (stableAtZero) drops any creature Unconscious and stable instead; massive damage still kills.
+     * (stableAtZero) drops any creature Unconscious and stable instead, as one it `knockOut`s in 2014, which keeps 1 in 2024; massive damage still kills.
      */
-    function consequenceOf(actor, change, critical, kills = false, stable = false) {
-        if (stable && !kills && dyingAfterChange({ change, critical })?.unconscious)
-            return { unconscious: true, deathSaves: { ...STABLE }, atZero: true };
+    function consequenceOf(actor, change, critical, kills = false, stable = false, knockOut = false) {
+        if ((stable || knockOut) && !kills) {
+            const own = dyingAfterChange({ change, critical });
+            if (own?.unconscious)
+                return (knockOut && !legacyRules()) ? { knockedOut: true } : { unconscious: true, deathSaves: { ...STABLE }, atZero: true };
+            // More of the attack that knocked it out (a smite went first): it already lies there, stable or kept at 1.
+            const out = (actor.flags?.wildpath?.stableSince?.atZero === true) || ((Number(actor.system.resources?.health?.value) || 0) > 0);
+            if (knockOut && out && own?.deathSaves)
+                return null;
+        }
         const consequence = dyingAfterChange({ change, critical, character: !kills && savesForDeath(actor), deathSaves: deathSavesOf(actor) });
         // A creature whose Regeneration puts off its death lies at 0 until its turn starts.
         if (consequence?.die && !kills && !savesForDeath(actor) && regenerationsOf(actor).some(rule => rule.data?.deferDeath)) {
@@ -514,6 +545,9 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const hits = state?.results?.attackResolution?.hits ?? [];
         const criticalRefs = hits.filter(hit => hit.outcome === "criticalHit").map(hit => refsOf(hit.target ?? {}));
         const dropped = new Set();
+        const stableAtZero = state?.actionDefinition?.stableAtZero === true;
+        // Its user chose to knock out whom it drops: stable at 0 in 2014, at 1 Hit Point in 2024. An Action's own stableAtZero stays as written.
+        const knockOut = !stableAtZero && (state?.input?.context?.knockOut === true);
         for (const entry of state?.mutationPlans ?? []) {
             const givesDead = (entry.type === "conditionEffect") && (entry.conditionId === "dead") && ((Number(entry.levels) || 0) > 0);
             // Any condition it gave: onEffectChanged put the creature in exhaustedByAction if that took it to its death.
@@ -542,8 +576,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                 apart: !options, definition: state?.actionDefinition ?? null, resolutionId: state?.id ?? null,
                 kills: !!actor && killsAtZeroFor(state?.actionDefinition, actor),
                 // A drop only the commit's rebase made (zeroHpUnchecked) is not one its whenDropped rows count, so not this either.
-                stable: (state?.actionDefinition?.stableAtZero === true)
-                    && (entry.plan?.zeroHpUnchecked !== true) }) && actor)
+                stable: stableAtZero && (entry.plan?.zeroHpUnchecked !== true), knockOut }) && actor)
                 killed.push(actor.uuid);
         }
         // After its own damage, whose drop to 0 starts the death saves over.
@@ -733,8 +766,12 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         await apply(actor, { heal: 1, wake: true, deathSaves: { ...RESET } });
         return true;
     }
-    /** A rest's hours count toward a stable creature's wait (tables that do not advance world time still recover). */
+    /** A rest's hours count toward a stable creature's wait (tables that do not advance world time still recover); any rest
+     * is the hour that wakes one knocked out in 2024. */
     async function restHours(actor, hours) {
+        const out = knockOutEffects(actor).map(effect => effect.id);
+        if (out.length)
+            await actor.deleteEmbeddedDocuments?.("ActiveEffect", out);
         const since = actor.flags?.wildpath?.stableSince;
         if (!since)
             return false;

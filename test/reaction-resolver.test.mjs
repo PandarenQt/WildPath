@@ -46,6 +46,7 @@ import {
   REACTION_WINDOW_STATUS,
   REACTION_WINDOW_TIMINGS,
   completeReactionChildResolution,
+  createReactionChildResolution,
   createReactionWindowStage,
   discoverReactionCandidates,
   planReactionWindow,
@@ -914,4 +915,18 @@ test("event.data.damage on several creatures is all of it, each one's own in its
   const taken = events.find(event => event?.id.endsWith(":damage-taken"));
   assert.ok(taken, JSON.stringify([done.state?.status, done.state?.errors]).slice(0, 900));
   assert.deepEqual([taken.data.relations.a.damage, taken.data.relations.b.damage, taken.data.damage], [10, 5, 15]);
+});
+
+test("a knocking-out attack passes that on to what its own creature adds on the hit, not to another's reaction or an attack of its own", () => {
+  const knocksOut = ({reactor="fighter", attack=null, knockOut=true}={}) => {
+    const definition = {id: "action:smite", label: "Smite", ...(attack ? {attack} : {})};
+    const parentState = createResolutionState({id: "hit", source: {tokenId: "fighter"}, input: {context: knockOut ? {knockOut: true} : {}}});
+    const child = createReactionChildResolution({parentState, childResolutionId: "smite",
+      candidate: {id: "c", triggerId: "smite", reactor: {actorId: reactor, tokenId: reactor}, actionDefinition: definition},
+      createChildState: ({baseChildState}) => ({...baseChildState, source: {tokenId: reactor}, actionDefinition: definition})});
+    assert.equal(child.ok, true, child.reason);
+    return child.state.input.context?.knockOut ?? false;
+  };
+  assert.deepEqual([knocksOut(), knocksOut({reactor: "goblin"}), knocksOut({attack: {type: "melee"}}), knocksOut({knockOut: false})],
+    [true, false, false, false]);
 });

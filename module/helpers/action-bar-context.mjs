@@ -170,7 +170,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         return choices.some(choice => (choice?.options ?? []).some(option => (option?.effects ?? []).some(lifts))) ? null : forbid;
     };
     const requiresMet = (action) => {
-        if (forbidden(action) || tooLongForCombat(rawDefinition(action)))
+        if (forbidden(action) || tooLongForCombat(rawDefinition(action), actor))
             return false;
         const requires = rawDefinition(action)?.requires;
         return !requires || evaluatePredicate(requires, { ...required, tags: rawDefinition(action)?.tags ?? [], get eligibleTargetInRange() { return targetInRange(rawDefinition(action) ?? {}); } }).ok;
@@ -201,7 +201,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         const forbid = forbidden(action);
         if (forbid)
             return { key: forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", name: actor.name ?? "", by: forbid.name ?? "" };
-        if (tooLongForCombat(rawDefinition(action)))
+        if (tooLongForCombat(rawDefinition(action), actor))
             return { key: "WILDPATH.REFUSAL.LongUse", name: action.label };
         if (!requiresMet(action))
             return { key: "WILDPATH.ACTIONBAR.Reason.Requires", name: "" };
@@ -276,4 +276,12 @@ export function actionUnavailableReason({ actor, action, controller = null, loca
     const context = actionBarContext({ actor, controller, localize, common: owned ? [] : [{ ...action, id }], targetInRange, place });
     const entry = context.groups.flatMap(group => group.actions).find(view => view.id === id);
     return (entry && !entry.enabled) ? (entry.reason ?? null) : null;
+}
+/** The creatures this client's user makes knock out whom their melee attacks drop, by uuid; for the session, off at first. */
+const knockingOut = new Set();
+export const knocksOut = (actorUuid) => knockingOut.has(actorUuid);
+/** Turn "Knock out" on or off for one creature. */
+export function toggleKnockOut(actorUuid) {
+    if (!knockingOut.delete(actorUuid))
+        knockingOut.add(actorUuid);
 }

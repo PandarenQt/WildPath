@@ -326,6 +326,29 @@ export async function resolveFoundryMovementDocuments({intent={}, game=globalThi
 
 /* -------------------------------------------- */
 
+/**
+ * Whether a teleport is one the GM drew on the map: Foundry's Teleport Token Region behavior, which moves the Token from
+ * the client of the user who walked it in. Its committed place must be in a Region with that behavior enabled, and its
+ * landing in one of the behavior's destinations on the same Scene.
+ * @param {{intent?: object, game?: object}} options
+ */
+export async function isTeleportRegionMove({intent={}, game=globalThis.game}={}) {
+  const documents = await resolveFoundryMovementDocuments({intent, game});
+  if ( !documents.ok ) return false;
+  const {scene, token, intent: {movementKind, waypoints, destination: landing}} = documents;
+  if ( (movementKind !== MOVEMENT_KINDS.TELEPORT) || !landing || !waypoints.length
+    || waypoints.some(waypoint => waypoint.action !== "displace") ) return false;
+  const reaches = behavior => [...(behavior.system?.destinations ?? [])].some(uuid => {
+    const region = globalThis.fromUuidSync?.(uuid, {relative: behavior});
+    if ( region?.parent !== scene ) return false;
+    // An intent has no Level; Foundry lands the Token on the destination's own.
+    const [level] = region.levels ?? [];
+    return token.testInsideRegion(region, {...landing, ...(level ? {level} : {})});
+  });
+  return [...(scene.regions ?? [])].some(region => token.testInsideRegion(region)
+    && [...(region.behaviors ?? [])].some(behavior => (behavior.type === "teleportToken") && !behavior.disabled && reaches(behavior)));
+}
+
 /** @param {{intent?: object, tokenDocument?: object|null, scene?: object|null}} options */
 export function foundryMovementIntentToMovementPath({
   intent={},

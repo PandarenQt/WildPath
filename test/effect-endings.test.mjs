@@ -385,6 +385,32 @@ test("temporaryHealthGone: its creature's Temporary Hit Points reaching 0 end it
   }
 });
 
+test("healed: Hit Points regained without an Action (Hit Dice, an edit) end it on the updating client; an Action's, a rollback and a kept 1 do not", async () => {
+  const saved = [globalThis.Actor, globalThis.game, globalThis.canvas];
+  globalThis.Actor = class { _onUpdate() {} };
+  globalThis.foundry ??= {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, documents: {}, utils: {}};
+  globalThis.foundry.utils.getProperty ??= (object, path) => path.split(".").reduce((node, key) => node?.[key], object);
+  globalThis.game = {user: {id: "me"}};
+  try {
+    const {default: WildPathActor} = await import("../module/documents/actor.mjs");
+    const update = (value, healthChange, options={}, userId="me") => {
+      const actor = creature("fighter", {effects: [{id: "out", endsWhen: "healed"}, {id: "other", endsWhen: "damaged"},
+        {id: "wound", endsWhen: {when: "healed", actions: {tagsAny: ["spell"]}}}]});
+      actor.endHealedEffects = WildPathActor.prototype.endHealedEffects;
+      actor.getActiveTokens = () => [];
+      WildPathActor.prototype._onUpdate.call(actor, {system: {resources: {health: {value}}}}, {wildpath: {healthChange, ...options}}, userId);
+      return actor.deleted;
+    };
+    assert.deepEqual(update(9, 8, {hitDice: true}), ["out"]);
+    assert.deepEqual(update(3, -4), [], "damage");
+    assert.deepEqual(update(4, 4), [], "raised from 0 by hand wakes nobody");
+    assert.deepEqual(update(9, 8, {}, "other"), [], "another client's update");
+    for ( const key of ["notHealing", "rollback", "endsAfterCommit"] ) assert.deepEqual(update(9, 8, {[key]: true}), [], key);
+  } finally {
+    [globalThis.Actor, globalThis.game, globalThis.canvas] = saved;
+  }
+});
+
 test("moves takes feet (0 or more) and willing (a boolean), only on moves, in either place", () => {
   const help = commonAction({}, "help").system.definition;
   const row = help.effects[0];
@@ -479,6 +505,18 @@ test("moves with feet: summed over the turn, ended inside a long move, once; a n
   await move(1);
   game.combat.turn = 1;
   assert.deepEqual(await move(1), [0, 0], "last turn's feet are gone");
+  runner = make();
+  game.combat.turn = 2;
+  await move(1);
+  const mine = runner;
+  const own = {...game.combat, combatants: [{actor: mine}]};
+  runner = {...make(), uuid: "Actor.elsewhere"};
+  const other = {id: "d", started: true, round: 4, turn: 2, combatants: [{actor: runner}]};
+  Object.assign(game, {combat: other, combats: [own, other]});
+  await move(1);
+  runner = mine;
+  assert.deepEqual(await move(1), [1, 0], "a move in another fight, the one now shown, does not forget its feet");
+  Object.assign(game, {combat: own, combats: undefined});
   runner = make();
   game.combat.started = false;
   await move(1);
@@ -577,4 +615,32 @@ test("sourceFar: a move that leaves an effect's creature and giver farther apart
   assert.deepEqual(await run({moved: "f", settled: lands(2)}), [], "beside its giver by then");
   assert.deepEqual(await run({moved: "f", settled: async () => { throw new Error("no landing"); }}), [{ids: ["b"], options: endedBy("sourceFar")}]);
   for ( const options of [{moved: "w", user: "player"}, {moved: "w", type: "movement.started"}, {moved: "gone"}] ) assert.deepEqual(await run(options), []);
+});
+
+test("damagedByAllyOfSource: a charm ends on damage from its giver or the giver's allies, not from a foe, a trap or itself", async () => {
+  const charms = () => [{id: "charm", ...charmed("damagedByAllyOfSource")}, {id: "sleep", ...charmed("damaged")}];
+  const charmed = when => ({flags: {wildpath: {conditionEffect: {sourceRef: "actor:bard", metadata: {endsWhen: when, resolutionIds: ["cast"]}}}}});
+  const run = async (dealer, {giverHere=true, id="hit", actions=null}={}) => {
+    const ogre = {id: "ogre", uuid: "Actor.ogre", effects: charms(), deleteEmbeddedDocuments: async () => {}};
+    if ( actions ) ogre.effects[0].flags.wildpath.conditionEffect.metadata.endsWhen = {when: "damagedByAllyOfSource", actions};
+    const creature = (name, disposition) => ({id: `${name}-token`, disposition, actor: (name === "ogre") ? ogre : {id: name, uuid: `Actor.${name}`, effects: []}});
+    const everyone = [creature("bard", 1), creature("fighter", 1), creature("goblin", -1), creature("ogre", -1)];
+    const scene = {id: "s", tokens: everyone.filter(token => giverHere || (token.actor.id !== "bard"))};
+    for ( const token of everyone ) token.parent = scene;
+    const state = {id, source: {tokenRef: dealer ? `${dealer}-token` : null}, actionDefinition: {tags: ["spell"]},
+      mutationPlans: [{type: "durabilityDamage", target: {uuid: "Actor.ogre"}, plan: {ok: true, amount: 3}}]};
+    return endEffectsWhenDamaged({state}, {fromUuid: async uuid => ((uuid === "Actor.ogre") ? ogre : everyone.find(token => token.id === uuid) ?? null)});
+  };
+  assert.deepEqual(await run("bard"), ["charm", "sleep"]);
+  assert.deepEqual(await run("fighter"), ["charm", "sleep"]);
+  assert.deepEqual(await run("goblin"), ["sleep"], "a foe of the bard's");
+  assert.deepEqual(await run(null), ["sleep"], "a trap");
+  assert.deepEqual(await run("ogre"), ["sleep"], "its own, or a fall's, whose source it is");
+  assert.deepEqual(await run("bard", {id: "cast"}), [], "the damage of the Action that gave it");
+  assert.deepEqual(await run("bard", {giverHere: false}), ["charm", "sleep"], "its giver, from another Scene");
+  assert.deepEqual(await run("fighter", {giverHere: false}), ["sleep"], "allies are told by the giver's Token on this Scene");
+  assert.deepEqual(await run("bard", {actions: {tagsAll: ["attack"]}}), ["sleep"], "narrowed to some Actions");
+  const help = commonAction({}, "help").system.definition;
+  const row = endsWhen => validateActionDefinition({...help, effects: [{id: "c", type: "condition", conditionId: "charmed", metadata: {endsWhen}}]}).ok;
+  assert.deepEqual([row("damagedByAllyOfSource"), row({when: "damagedByAllyOfSource", actions: {tagsAll: ["spell"]}})], [true, true]);
 });

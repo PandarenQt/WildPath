@@ -29,7 +29,7 @@ export function createFoundryRemoved({ game, fromUuidSync = globalThis.fromUuidS
             const source = creatureTokens(giver).find(other => other.parent?.id === scene?.id);
             if (source) {
                 // On its source's side of any wall (a mirror hung on one), not behind it.
-                const collides = sceneCollision(scene);
+                const collides = sceneCollision(scene, { token: source });
                 const from = source.getCenterPoint();
                 const beside = spaceBeside(token, source, position => !collides(from, token.getCenterPoint(position), { type: "move" }));
                 if (beside)

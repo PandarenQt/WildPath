@@ -307,9 +307,35 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
     const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
     /** `<scene id>.<token id>` of the Tokens a `dismiss` is removing. */
     const leaving = new Set();
+    /** Where a marker's summon is: `[Scene id, Token id]`. */
+    const placeOf = (link, id) => {
+        const [, sceneId = link.sceneId, , tokenId = id] = link.moved?.[id]?.split(".") ?? [];
+        return [sceneId, tokenId];
+    };
+    /**
+     * The Tokens of a concentration marker's summons, by the Scene each stands on now (a portal may have taken one elsewhere:
+     * onTokenMoved). Never by id on any Scene: a duplicated Scene's copies keep their ids.
+     */
+    const standing = (link) => {
+        const places = link.tokenIds.map(id => placeOf(link, id));
+        return [...(game.scenes ?? [])].map(scene => ({ scene, ids: places.filter(([sceneId, id]) => (sceneId === scene.id) && scene.tokens.get(id))
+                .map(([, id]) => id) })).filter(({ ids }) => ids.length);
+    };
+    /** A summon's Token taken to another Scene, where it is now `uuid`: its caster's concentration marker follows it. */
+    async function onTokenMoved(token, uuid) {
+        if (!isActiveGM() || !token.flags?.wildpath?.summon)
+            return;
+        const caster = await fromUuid(String(summonerUuid(token)));
+        for (const effect of caster?.effects ?? []) {
+            const link = effect.flags?.wildpath?.summonTokens;
+            const id = link?.tokenIds.find(id => placeOf(link, id).join() === [token.parent?.id, token.id].join());
+            if (id)
+                await effect.update({ [`flags.wildpath.summonTokens.moved.${id}`]: uuid });
+        }
+    }
     /**
      * Summons leave the Scene, and every combat with them. A concentration summon's spell ends with its last creature: its
-     * caster's marker naming none still on the Scene goes (dispelled, out of budget or rounds), so concentration ends too.
+     * caster's marker naming none still on a Scene goes (dispelled, out of budget or rounds), so concentration ends too.
      */
     async function removeTokens(scene, tokenIds) {
         const casters = new Set(tokenIds.map(id => summonerUuid(scene.tokens.get(id))).filter(Boolean));
@@ -324,7 +350,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             const caster = await fromUuid(String(uuid));
             const ended = [...(caster?.effects ?? [])].filter(effect => {
                 const link = effect.flags?.wildpath?.summonTokens;
-                return (link?.sceneId === scene.id) && !link.tokenIds.some(id => scene.tokens.get(id));
+                return link && !standing(link).length;
             }).map(effect => effect.id);
             if (ended.length)
                 await caster?.deleteEmbeddedDocuments?.("ActiveEffect", ended);
@@ -547,7 +573,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         };
         // The summon's centre and each of its fields must be in its caster's sight, so it never straddles a wall.
         // Walls count on any Scene, viewed or not (foundry-v14-walls.mts), seen from the caster's centre.
-        const collision = sceneCollision(scene);
+        const collision = sceneCollision(scene, { token: casterToken });
         const eye = { x: (Number(casterToken.x) || 0) + (((Number(casterToken.width) || 1) * (scene.grid.sizeX ?? 0)) / 2),
             y: (Number(casterToken.y) || 0) + (((Number(casterToken.height) || 1) * (scene.grid.sizeY ?? 0)) / 2) };
         const collides = (point) => Boolean(collision(eye, point, { type: "sight" }));
@@ -856,10 +882,8 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         const link = effect.flags?.wildpath?.summonTokens;
         if (!link || !isActiveGM())
             return;
-        const scene = [...(game.scenes ?? [])].find(entry => entry.id === link.sceneId);
-        const present = link.tokenIds.filter(id => scene?.tokens.get(id));
-        if (scene && present.length)
-            await dismiss(scene, present);
+        for (const { scene, ids } of standing(link))
+            await dismiss(scene, ids);
     }
     /** At a turn's start, summons whose rounds have run out leave. */
     async function onTurnStart(combat) {
@@ -902,5 +926,5 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             placing -= 1;
         }
     }
-    return { afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenCreated, onItemEnded, onMoved, turnHostile, dismiss, dismissCast };
+    return { afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenMoved, onTokenCreated, onItemEnded, onMoved, turnHostile, dismiss, dismissCast };
 }

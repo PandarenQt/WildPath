@@ -49,6 +49,8 @@ interface SummonScene {
   createEmbeddedDocuments(type: string, data: Data[]): Promise<SummonToken[]>;
   deleteEmbeddedDocuments(type: string, ids: string[]): Promise<unknown>;
 }
+/** A concentration marker's summons: the Tokens as placed, and the uuid each has now (`moved`) once it changed Scene. */
+interface SummonLink {sceneId: string; tokenIds: string[]; moved?: Record<string, string>}
 interface SummonFlag {casterUuid: string; kind: string; rounds: number | null; createdAt: CombatStart | null;
   /** The Action that summoned it and when (its `limit` counts them), and whether it goes when its caster dies. */
   actionId?: string | null; at?: number; endsWithSummoner?: boolean;
@@ -397,9 +399,37 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
   /** `<scene id>.<token id>` of the Tokens a `dismiss` is removing. */
   const leaving = new Set<string>();
 
+  /** Where a marker's summon is: `[Scene id, Token id]`. */
+  const placeOf = (link: SummonLink, id: string) => {
+    const [, sceneId=link.sceneId, , tokenId=id] = link.moved?.[id]?.split(".") ?? [];
+    return [sceneId, tokenId] as const;
+  };
+
+  /**
+   * The Tokens of a concentration marker's summons, by the Scene each stands on now (a portal may have taken one elsewhere:
+   * onTokenMoved). Never by id on any Scene: a duplicated Scene's copies keep their ids.
+   */
+  const standing = (link: SummonLink) => {
+    const places = link.tokenIds.map(id => placeOf(link, id));
+    return [...(game.scenes ?? [])].map(scene => ({scene, ids: places.filter(([sceneId, id]) => (sceneId === scene.id) && scene.tokens.get(id))
+      .map(([, id]) => id)})).filter(({ids}) => ids.length);
+  };
+
+  /** A summon's Token taken to another Scene, where it is now `uuid`: its caster's concentration marker follows it. */
+  async function onTokenMoved(token: SummonToken, uuid: string) {
+    if ( !isActiveGM() || !token.flags?.wildpath?.summon ) return;
+    const caster = await fromUuid(String(summonerUuid(token))) as {effects?: Iterable<{update(data: Data): Promise<unknown>;
+      flags?: {wildpath?: {summonTokens?: SummonLink}}}>} | null;
+    for ( const effect of caster?.effects ?? [] ) {
+      const link = effect.flags?.wildpath?.summonTokens;
+      const id = link?.tokenIds.find(id => placeOf(link, id).join() === [token.parent?.id, token.id].join());
+      if ( id ) await effect.update({[`flags.wildpath.summonTokens.moved.${id}`]: uuid});
+    }
+  }
+
   /**
    * Summons leave the Scene, and every combat with them. A concentration summon's spell ends with its last creature: its
-   * caster's marker naming none still on the Scene goes (dispelled, out of budget or rounds), so concentration ends too.
+   * caster's marker naming none still on a Scene goes (dispelled, out of budget or rounds), so concentration ends too.
    */
   async function removeTokens(scene: SummonScene, tokenIds: string[]) {
     const casters = new Set(tokenIds.map(id => summonerUuid(scene.tokens.get(id))).filter(Boolean));
@@ -410,11 +440,11 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     }
     await scene.deleteEmbeddedDocuments("Token", tokenIds);
     for ( const uuid of casters ) {
-      const caster = await fromUuid(String(uuid)) as {effects?: Iterable<{id: string; flags?: {wildpath?: {summonTokens?: {sceneId: string;
-        tokenIds: string[]}}}}>; deleteEmbeddedDocuments?(type: string, ids: string[]): Promise<unknown>} | null;
+      const caster = await fromUuid(String(uuid)) as {effects?: Iterable<{id: string; flags?: {wildpath?: {summonTokens?: SummonLink}}}>;
+        deleteEmbeddedDocuments?(type: string, ids: string[]): Promise<unknown>} | null;
       const ended = [...(caster?.effects ?? [])].filter(effect => {
         const link = effect.flags?.wildpath?.summonTokens;
-        return (link?.sceneId === scene.id) && !link.tokenIds.some(id => scene.tokens.get(id));
+        return link && !standing(link).length;
       }).map(effect => effect.id);
       if ( ended.length ) await caster?.deleteEmbeddedDocuments?.("ActiveEffect", ended);
     }
@@ -629,7 +659,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     };
     // The summon's centre and each of its fields must be in its caster's sight, so it never straddles a wall.
     // Walls count on any Scene, viewed or not (foundry-v14-walls.mts), seen from the caster's centre.
-    const collision = sceneCollision(scene as never);
+    const collision = sceneCollision(scene as never, {token: casterToken as never});
     const eye = {x: (Number(casterToken.x) || 0) + (((Number(casterToken.width) || 1) * (scene.grid.sizeX ?? 0)) / 2),
       y: (Number(casterToken.y) || 0) + (((Number(casterToken.height) || 1) * (scene.grid.sizeY ?? 0)) / 2)};
     const collides = (point: {x: number; y: number}) => Boolean(collision(eye, point, {type: "sight"}));
@@ -905,12 +935,10 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
   }
 
   /** A concentration summon's marker ending (concentration broken, or removed by hand) dismisses its summons. */
-  async function onEffectDeleted(effect: {flags?: {wildpath?: {summonTokens?: {sceneId: string; tokenIds: string[]}}}}) {
+  async function onEffectDeleted(effect: {flags?: {wildpath?: {summonTokens?: SummonLink}}}) {
     const link = effect.flags?.wildpath?.summonTokens;
     if ( !link || !isActiveGM() ) return;
-    const scene = [...(game.scenes ?? [])].find(entry => entry.id === link.sceneId);
-    const present = link.tokenIds.filter(id => scene?.tokens.get(id));
-    if ( scene && present.length ) await dismiss(scene, present);
+    for ( const {scene, ids} of standing(link) ) await dismiss(scene, ids);
   }
 
   /** At a turn's start, summons whose rounds have run out leave. */
@@ -948,5 +976,5 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     } finally { placing -= 1; }
   }
 
-  return {afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenCreated, onItemEnded, onMoved, turnHostile, dismiss, dismissCast};
+  return {afterResolution, onEffectDeleted, onTurnStart, onCasterDead, onTokenDeleted, onTokenMoved, onTokenCreated, onItemEnded, onMoved, turnHostile, dismiss, dismissCast};
 }

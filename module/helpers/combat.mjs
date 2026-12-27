@@ -72,15 +72,28 @@ export function movementTurn(actor, {game=globalThis.game}={}) {
   return own.length ? own.some(combat => isCombatantOf(combat.combatant, actor)) : started.some(combat => controls(combat.combatant, actor));
 }
 
-/** This combat turn's key (combat, round, turn) while a combat is started, else null. */
-export function combatTurnKey(game=globalThis.game) {
-  const combat = game?.combat;
-  return combat?.started ? `${combat.id}:${combat.round}:${combat.turn ?? 0}` : null;
+/** The started combats, the one this client's tracker shows (`game.combat`) first. */
+export const startedCombats = (game=globalThis.game) => [...new Set([game?.combat, ...(game?.combats ?? [])])].filter(combat => combat?.started);
+
+/**
+ * The started combat whose turns `actor` goes by, or null: the one it fights in, else its controller's, else the one the
+ * tracker shows. `game.combat` alone is only what this client looks at, which may be another fight or none.
+ */
+export function fightOf(actor, game=globalThis.game) {
+  const started = startedCombats(game);
+  const holding = matches => started.find(combat => [...(combat.combatants ?? [])].some(combatant => matches(combatant, actor)));
+  return (actor ? (holding(isCombatantOf) ?? holding(controls)) : null) ?? (game?.combat?.started ? game.combat : null);
+}
+
+/** The turn of the fight `actor` goes by (fightOf), as a key (combat, round, turn); null outside a started combat. */
+export function combatTurnKey(actor, game=globalThis.game) {
+  const combat = fightOf(actor, game);
+  return combat ? `${combat.id}:${combat.round}:${combat.turn ?? 0}` : null;
 }
 
 /** Whether an Action that takes a minute or longer (`longUse`) is refused now: a combat has started, as for a Ritual. */
-export function tooLongForCombat(definition, game=globalThis.game) {
-  return Boolean(definition?.longUse) && (combatTurnKey(game) !== null);
+export function tooLongForCombat(definition, actor, game=globalThis.game) {
+  return Boolean(definition?.longUse) && (fightOf(actor, game) !== null);
 }
 
 /**
@@ -90,7 +103,8 @@ export function tooLongForCombat(definition, game=globalThis.game) {
  * vehicle's crew Action.
  */
 export function requiresContext(actor, {game=globalThis.game, controller=null}={}) {
-  const turn = combatTurnKey(game);
+  const fight = fightOf(actor, game);
+  const turn = combatTurnKey(actor, game);
   // `actor`: what it wears (`wearing`: Martial Arts' strikes need no armor or Shield).
   return {actor: actor ?? null, actorSystem: actor?.system ?? null, attackedThisTurn: (turn !== null) && (actor?.flags?.wildpath?.attackTurn === turn),
     // Its statuses (`hasCondition`: Expeditious Retreat's Bonus Action Dash while its spell's marker lasts).
@@ -104,8 +118,8 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
     // The statuses of its effects begun this combat turn (`startedThisTurn.<status>`, from V14's effect `start`: its `combat` is the Combat): a
     // spell's marker cast this turn, so its "on your later turns" Action waits (Telekinesis (Again), Q38). None outside
     // combat, where no turn exists (Q104's default: usable right after the cast).
-    startedThisTurn: (turn === null) ? {} : Object.fromEntries([...(actor?.effects ?? [])].filter(effect => (effect.start?.combat?.id === game.combat.id)
-      && (effect.start.round === game.combat.round) && ((effect.start.turn ?? 0) === (game.combat.turn ?? 0)))
+    startedThisTurn: (turn === null) ? {} : Object.fromEntries([...(actor?.effects ?? [])].filter(effect => (effect.start?.combat?.id === fight.id)
+      && (effect.start.round === fight.round) && ((effect.start.turn ?? 0) === (fight.turn ?? 0)))
       .flatMap(effect => [...(effect.statuses ?? [])].map(status => [status, true]))),
     // The keys of its Items' bindings that give their benefits now (`enchantments.<key>`: equipped, and attuned when they
     // need it), so what a magic item's binding carries is used only through it (Luck Blade's Wish, Q43 (c)).
@@ -120,19 +134,19 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
       .map(entry => [entry.role, true])),
     // Whether its turn is the running one in a started combat (`ownTurn`): "on your turn", such as a phantasm's damage
     // dealt only on its caster's turns. Outside a started combat any time is its turn, as for a Trigger's `ownTurn`.
-    ownTurn: !game?.combat?.started || runningTurnOf(actor, game),
+    ownTurn: !fight || runningTurnOf(actor, fight),
     // Whether it may spend its movement now other than by moving (`movementTurn`: standing up).
     movementTurn: movementTurn(actor, {game}),
     // ... and whether that is its first turn of this combat (round 1). False outside a started combat.
-    firstTurn: runningTurnOf(actor, game) && (game.combat.round === 1),
+    firstTurn: runningTurnOf(actor, fight) && (fight.round === 1),
     // Its `controller`'s, the creature taking its Action for it: its data and whether its turn is the running one
     // (`controller.ownTurn`), so a spectral pack's free move waits for its caster to have moved on its own turn (Q33).
-    ...(controller ? {controller: {actorSystem: controller.system ?? null, ownTurn: runningTurnOf(controller, game)}} : {})};
+    ...(controller ? {controller: {actorSystem: controller.system ?? null, ownTurn: runningTurnOf(controller, fightOf(controller, game))}} : {})};
 }
 
-/** Whether a started combat's running combatant is this creature (an unlinked Token's by its synthetic Actor's uuid). */
-function runningTurnOf(actor, game) {
-  return Boolean(game?.combat?.started && actor?.uuid && (combatantActorUuid(game.combat.combatant) === actor.uuid));
+/** Whether the running combatant of `fight` (fightOf) is this creature (an unlinked Token's by its synthetic Actor's uuid). */
+function runningTurnOf(actor, fight) {
+  return Boolean(fight && actor?.uuid && (combatantActorUuid(fight.combatant) === actor.uuid));
 }
 
 export function getIncomingCombatant(combat, updateData) {

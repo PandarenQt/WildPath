@@ -26,4 +26,7 @@ test("a weapon's attack needs its ammunition, spends one, and in combat counts i
   for ( let i = 0; i < 2; i++ ) await spendAmmunition({options: {actor}, state: {actionDefinition: bow}}, {game});
   assert.deepEqual([quiver.system.quantity, actor.flags.wildpath.ammunitionSpent], [0, {quiver: 2}]);
   assert.deepEqual(recoverable([actor]).map(entry => [entry.item.id, entry.spent, entry.recover]), [["quiver", 2, 1]]);
+  quiver.system.quantity = 1;
+  await spendAmmunition({options: {actor}, state: {actionDefinition: bow}}, {game: {combat: null, combats: [game.combat]}});
+  assert.equal(actor.flags.wildpath.ammunitionSpent.quiver, 3, "counted in its own fight, whichever the tracker shows");
 });

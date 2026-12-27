@@ -40,7 +40,6 @@ export function portentHolders(rollerToken, game) {
     const scene = rollerToken?.parent;
     if (!rollerToken || !scene?.tokens)
         return [];
-    const turn = combatTurnKey(game);
     const relations = relationsToSource(scene, { source: { tokenId: rollerToken.id } });
     const holders = [];
     const seen = new Set();
@@ -50,6 +49,7 @@ export function portentHolders(rollerToken, game) {
         const dice = portentDice(actor);
         if (!feature || !dice.length || seen.has(actor.uuid) || (reactionPolicyOf(feature) === "never"))
             continue;
+        const turn = combatTurnKey(actor, game);
         if ((turn !== null) && (actor.flags?.wildpath?.portentTurn === turn))
             continue;
         if (rollerToken.hidden && actor.hasPlayerOwner)
@@ -79,7 +79,7 @@ export function portentOffer(rollerToken, game, { register } = {}) {
 /** Using a die, paid in the Action's transaction: its slot becomes 0 and the turn is marked (rolled back with it). */
 export function portentPayment(actor, die, game) {
     const slotPath = `flags.wildpath.portent.${die.slot}`;
-    const turn = combatTurnKey(game);
+    const turn = combatTurnKey(actor, game);
     const turnPath = "flags.wildpath.portentTurn";
     return { updates: { [slotPath]: 0, ...(turn ? { [turnPath]: turn } : {}) },
         payments: [{ path: slotPath, resourceId: "portent", from: die.value, to: 0 }],
@@ -91,7 +91,7 @@ export async function spendPortent(actor, slot, game) {
         return;
     if (!(Number(actor.flags?.wildpath?.portent?.[slot]) > 0))
         console.warn(`Wild Path | ${actor.name}'s foretelling roll ${slot} was already used`);
-    const turn = combatTurnKey(game);
+    const turn = combatTurnKey(actor, game);
     await actor.update({ [`flags.wildpath.portent.${slot}`]: 0, ...(turn ? { "flags.wildpath.portentTurn": turn } : {}) });
 }
 /** After a Long Rest: its foretelling rolls, rolled anew (any unused ones are lost), shown to its owner and the GM. */

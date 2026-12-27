@@ -8,7 +8,7 @@ import { combatTurnContext } from "./foundry-v14-creature-tokens.mjs";
 import { movedToward } from "./foundry-v14-forced-movement.mjs";
 import { hitDieContext } from "../helpers/spellcasting.mjs";
 import { footprintDistance } from "../helpers/grid-footprints.mjs";
-import { turnKey } from "./foundry-v14-persistent-areas.mjs";
+import { combatTurnKey } from "../helpers/combat.mjs";
 import { alliesOf, allyNearTarget, enemiesWithin, helpedByAlly, inTheAir } from "./foundry-v14-auras.mjs";
 import { sunlightContext } from "./foundry-v14-sunlight.mjs";
 import { environmentContext } from "./foundry-v14-environment.mjs";
@@ -128,9 +128,8 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
     const multiplier = damageMultiplier(reactor.actor, definition, { item: reactionItem, contextOf: () => context });
     // The same attack and damage statistics as any Action: an opportunity attack adds the ability modifier and bonuses,
     // and extra damage sees this attack (Sneak Attack on an Opportunity Attack).
-    const combat = globalThis.game?.combat;
     const statistics = actionCombatStatistics(reactor.actor, definition, { item: reactionItem,
-        turn: combat?.started ? turnKey(combat) : null, context: { ...context, attack: { ...context.attack, rollMode } }, target: actor });
+        turn: combatTurnKey(reactor.actor), context: { ...context, attack: { ...context.attack, rollMode } }, target: actor });
     const ignored = ignoredDefenses(reactor.actor, { tags: attackDefinitionTags, attack: definition.attack, context,
         item: reactionItem });
     const targetSystem = foundryActorSystemSnapshot(actor);

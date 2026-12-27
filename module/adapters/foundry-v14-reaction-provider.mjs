@@ -1,8 +1,8 @@
 import { actionDefinitionFromAction, usedDefinition } from "../helpers/action-definitions.mjs";
 import { createReactionTrigger, reactionPolicyOf } from "../helpers/automation-events.mjs";
 import { commonAction } from "../helpers/common-actions.mjs";
-import { movementTracked, requiresContext } from "../helpers/combat.mjs";
-import { areaBarsReach, sceneAreas, turnKey } from "./foundry-v14-persistent-areas.mjs";
+import { combatTurnKey, fightOf, movementTracked, requiresContext } from "../helpers/combat.mjs";
+import { areaBarsReach, sceneAreas } from "./foundry-v14-persistent-areas.mjs";
 import { pickEligible, reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
 import { evaluateValueExpression } from "../helpers/value-expressions.mjs";
 import { CREATURE_SIZE_ORDER, footprintDistance } from "../helpers/grid-footprints.mjs";
@@ -370,8 +370,8 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
                     return [];
                 // Only on its creature's own turn in combat (`ownTurn`: "on each of your turns", Divine Fury), so not on an
                 // Opportunity Attack's hit on another creature's turn. Outside combat, any time.
-                const fight = globalThis.game?.combat;
-                if (data.ownTurn && fight?.started && (fight.combatant?.tokenId !== token.id))
+                const fight = data.ownTurn ? fightOf(actor) : null;
+                if (fight && (fight.combatant?.tokenId !== token.id))
                     return [];
                 // Only while its creature has a feature (Improved Blessed Strikes' heal: its Potent Spellcasting option), as `hasFeature`,
                 // or any one of a list (Giants' Bane: a Belt of Giant Strength or Gauntlets of Ogre Power); an Item that needs
@@ -445,8 +445,7 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
 function ownActionReactions(token) {
     const own = tokenReactions(token).filter(entry => [entry.trigger.event?.sourceTokenId,
         entry.trigger.event?.targetTokenId].includes(token.id));
-    const combat = globalThis.game?.combat;
-    const turn = combat?.started ? turnKey(combat) : null;
+    const turn = combatTurnKey(token.actor);
     const casting = (turn !== null) && (token.actor?.flags?.wildpath?.slotSpellTurn === turn);
     const free = own.filter(entry => entry.data.onlyWithoutOtherSlotSpell === true);
     return (casting && free.length) ? own.filter(entry => !free.includes(entry)) : own;
@@ -456,8 +455,7 @@ function ownActionReactions(token) {
  * (`flags.wildpath.onceUsed.<key>`, as a once-a-turn ExtraDamage). Outside combat it is never used up.
  */
 function onceThisTurn(actor, id) {
-    const combat = globalThis.game?.combat;
-    const turn = combat?.started ? turnKey(combat) : null;
+    const turn = combatTurnKey(actor);
     const key = id.replace(/\./g, "_");
     return { key, turn, used: (turn !== null) && (actor.flags?.wildpath?.onceUsed?.[key] === turn) };
 }

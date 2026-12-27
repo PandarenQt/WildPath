@@ -1,4 +1,4 @@
-import {actionBarContext, knownDefensesLines, reasonLines} from "../helpers/action-bar-context.mjs";
+import {actionBarContext, knocksOut, knownDefensesLines, reasonLines, toggleKnockOut} from "../helpers/action-bar-context.mjs";
 import type {KnownDefenses, OddsEntry} from "../helpers/action-bar-context.mjs";
 import {actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffects} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
@@ -14,9 +14,10 @@ import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-a
 import {followKeyboardFocus, showTooltipOnFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
+interface UseOptions {configuration?: unknown; controllerRef?: string; aim?: boolean; knockOut?: boolean}
 interface BarActor {
   uuid: string; name?: string; img?: string; isOwner?: boolean; system?: Data;
-  items: {get(id: string): {use(options?: {configuration?: unknown; controllerRef?: string; aim?: boolean}): Promise<unknown>;
+  items: {get(id: string): {use(options?: UseOptions): Promise<unknown>;
     setFlag(scope: string, key: string, value: unknown): Promise<unknown>; system?: {definition?: unknown}} | undefined}
     & Iterable<{id?: string | null; flags?: Data}>;
   effects: Iterable<{system?: {type?: string; level?: number}; disabled?: boolean}>;
@@ -37,7 +38,7 @@ interface Globals {
     i18n: {localize(key: string): string; format(key: string, data: Record<string, unknown>): string; has(key: string): boolean};
     tooltip?: {activate(element: HTMLElement): void; deactivate(): void}};
   CONFIG: {WILDPATH: {CONDITIONS: Record<string, {id: string; name: string; img: string; stacking?: boolean}>};
-    Item: {documentClass: {prototype: {use(this: unknown, options?: {aim?: boolean}): Promise<unknown>}}}};
+    Item: {documentClass: {prototype: {use(this: unknown, options?: UseOptions): Promise<unknown>}}}};
   ui?: {notifications?: {warn(text: string): void}};
   Hooks: {on(name: string, callback: (...args: unknown[]) => unknown): number};
 }
@@ -61,7 +62,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     tag: "aside",
     window: {frame: false, positioned: false},
     actions: {use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy,
-      endConcentration: WildPathActionBar.#onEndConcentration}
+      endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut}
   };
 
   static PARTS = {bar: {template: "systems/wildpath/templates/hud/action-bar.hbs", scrollable: [".bar-groups"]}};
@@ -129,7 +130,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     }
     const folded = foldedGroups();
     for ( const group of context.groups ) Object.assign(group, {folded: folded.includes(group.id)});
-    return {shown: true, ...context, concentration};
+    return {shown: true, ...context, concentration, knockOut: knocksOut(actor.uuid)};
   }
 
   /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
@@ -260,16 +261,27 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     const hostUuid = target.closest<HTMLElement>("[data-actor-uuid]")?.dataset.actorUuid;
     const host = hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : null;
     // With nothing targeted, the next creatures clicked are its targets.
-    if ( host ) await host.items.get(id)?.use({controllerRef: actor.uuid, aim: true});
-    else if ( common ) await globals.CONFIG.Item.documentClass.prototype.use.call(common, {aim: true});
-    else await actor.items.get(id)?.use({aim: true});
+    const options = {aim: true, ...(knocksOut(actor.uuid) ? {knockOut: true} : {})};
+    if ( host ) await host.items.get(id)?.use({controllerRef: actor.uuid, ...options});
+    else if ( common ) await globals.CONFIG.Item.documentClass.prototype.use.call(common, options);
+    else await actor.items.get(id)?.use(options);
   }
 
   /** Cast a spell with the slot its button names: no dialog, the authority checks the slot like any choice. */
   static async #onUseSlot(this: WildPathActionBar, event: Event, target: HTMLElement) {
     const {itemId, choiceId, optionId} = target.dataset;
     if ( !itemId || !choiceId || !optionId ) return;
-    await this.shownActor?.items.get(itemId)?.use({aim: true, configuration: {choices: {[choiceId]: {paymentOptionId: optionId}}}});
+    const actor = this.shownActor;
+    await actor?.items.get(itemId)?.use({aim: true, configuration: {choices: {[choiceId]: {paymentOptionId: optionId}}},
+      ...(knocksOut(actor.uuid) ? {knockOut: true} : {})});
+  }
+
+  /** Whether the shown creature's melee attacks knock out whom they drop. */
+  static async #onKnockOut(this: WildPathActionBar) {
+    const actor = this.shownActor;
+    if ( !actor ) return;
+    toggleKnockOut(actor.uuid);
+    await this.render();
   }
 
   /** End what the creature concentrates on, asked first: it may dismiss summons or remove an area. */

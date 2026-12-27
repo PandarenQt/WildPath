@@ -20,7 +20,7 @@ globalThis.foundry = {
 };
 const told = [];
 globalThis.ui = {notifications: {info: message => told.push(message)}};
-globalThis.game = {i18n: {format: key => key}};
+globalThis.game = {user: {id: "me"}, i18n: {format: key => key}};
 Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 

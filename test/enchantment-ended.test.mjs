@@ -62,6 +62,19 @@ test("an Item that goes with its whole creature (an Actor deleted, an unlinked T
     };
     await fire("deleteToken", {actorLink: true, actor: summon()});
     assert.deepEqual(looked, [], "a linked Token's Actor stays");
+    // Taken to another Scene: made there, deleted here with `replacements`.
+    const body = {id: "net", actorLink: false, actor: summon(), flags: {wildpath: {holds: {effectUuid: "Actor.held.ActiveEffect.net"},
+      summon: {casterUuid: "Actor.caster"}}}};
+    const dispatched = [];
+    game.wildpath.automation = {dispatch: async type => { dispatched.push(type); }};
+    body.actor.system = {resources: {health: {value: 5}}};
+    globalThis.fromUuidSync = uuid => ((uuid === "Actor.caster") ? {uuid} : null);
+    await fire("deleteToken", body, {replacements: {net: "Scene.other.Token.net"}});
+    assert.deepEqual([looked.splice(0), dispatched], [["Actor.caster"], []],
+      "a creature on another Scene now has not gone: no Item, hold or summon ends, its caster's marker follows it");
+    await fire("deleteToken", body, {replacements: {other: "Scene.other.Token.other"}});
+    assert.deepEqual([looked.splice(0).sort(), dispatched], [["Actor.held.ActiveEffect.net", "Actor.wizard"], ["summon.ended"]], "one deleted has");
+    delete globalThis.fromUuidSync;
     await fire("deleteToken", {actorLink: false, actor: summon()});
     assert.deepEqual(looked, ["Actor.wizard"], "an unlinked Token takes its own Actor's Items with it");
     await fire("deleteActor", summon());

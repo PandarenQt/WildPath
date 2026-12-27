@@ -243,6 +243,17 @@ export default class WildPathActor extends Actor {
     // damage (`endsAfterCommit`), whose transaction ends them once it has committed (target-mutation-commit-resolver).
     if ( (foundry.utils.getProperty(changed, "system.resources.health.temp") === 0) && (userId === game.user.id)
       && !options.wildpath?.rollback && !options.wildpath?.endsAfterCommit ) void this.endTemporaryHealthEffects();
+    // Hit Points it regains without an Action (Hit Dice, an edit) end its `healed` effects (Knocked out), by the same client.
+    // An Action's own end once it completes (endEffectsWhenHealed); raised from 0 it wakes by the dying rules alone.
+    const health = foundry.utils.getProperty(changed, "system.resources.health.value");
+    if ( (options.wildpath?.healthChange > 0) && (health > options.wildpath.healthChange) && (userId === game.user.id)
+      && !options.wildpath.notHealing && !options.wildpath.rollback && !options.wildpath.endsAfterCommit ) void this.endHealedEffects();
+  }
+
+  /** End its effects that last until it regains Hit Points (`healed`); one narrowed to some Actions waits for such an Action. */
+  endHealedEffects() {
+    const gone = [...(this.effects ?? [])].filter(effect => endsOn(effect, "healed")).map(effect => effect.id);
+    return gone.length ? this.deleteEmbeddedDocuments("ActiveEffect", gone, {wildpath: {endedBy: "healed"}}) : Promise.resolve([]);
   }
 
   /** End its effects that last while it has Temporary Hit Points (`temporaryHealthGone`: Armor of Agathys). */

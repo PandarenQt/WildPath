@@ -16,6 +16,9 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
   A spell that would end it says so when you hover its button, and in its choices.
 - **Groups**: Actions, Bonus Actions, Reactions, Common, Items, then your spells by level.
   Click a group's name to fold it; this browser remembers it. A long bar scrolls.
+- **Knock out**: off at first. While it is on, this creature's melee attacks knock out whoever they drop instead of killing.
+  In 2024 it has 1 Hit Point and is Unconscious until it regains any, an hour passes, it rests, or a creature beside it uses Free (a DC 10 Medicine check).
+  In 2014 it is stable at 0. Damage that would kill it outright still does. Reactions, such as Opportunity Attacks, are not included.
 
 To use an Action, target the creatures you mean with Foundry's targeting, then click its button. Or click the button first: with nothing targeted, the next creatures you click are its targets.
 

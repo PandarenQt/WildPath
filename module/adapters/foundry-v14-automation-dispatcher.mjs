@@ -156,10 +156,10 @@ export function playerOf(game, actor) {
  * Runs an Action the authority starts itself (a lasting area's effect, an automatic trigger) with one creature as
  * its only target, and waits for it to finish. Saves route to that creature's controller, as for any Action.
  * Returns the final state, or null when the Action could not start.
- * Its options beside the intent (`noCover`, `parentArea`, `item`, `ownUse`, `coverFrom`) are the authority's own callers' only: the
+ * Its options beside the intent (`noCover`, `parentArea`, `item`, `ownUse`, `coverFrom`, `knockOut`) are the authority's own callers' only: the
  * transport never carries them from a client (multiplayer-authority.md "Authority-only run options").
  */
-export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, coverFrom = null, triggerIdentities = null, ancestry = null, logger = globalThis.console }) {
+export async function runAuthorityAction({ coordinator, resolveAction, senderUserId, resolutionId, definition, label, actorRef, source, target = null, targets = null, configuration = null, sourceEvent = null, initiatorUserId = null, noCover = false, holdsActor = false, item = null, ownUse = false, limits = false, parentArea = null, coverFrom = null, triggerIdentities = null, ancestry = null, knockOut = false, logger = globalThis.console }) {
     // Several creatures at once (an aura's): one Action, one damage roll for all of them (2024). Or the creatures its
     // controller picks one of (`targetChoice`), each prepared as a target so the one picked rolls its own save.
     const targetRefs = targets?.length ? targets : [target];
@@ -200,7 +200,7 @@ export async function runAuthorityAction({ coordinator, resolveAction, senderUse
     // and the transport would strip it. `item` is where its item rows find their `granting` Item (applyItemOutcomes).
     const intended = await resolveAction({ intent: { actorRef, source, targetRefs, ...(configuration ? { configuration } : {}) },
         senderUserId, action, ...(noCover ? { noCover } : {}), ...(parentArea ? { parentArea } : {}), ...(ownUse ? { ownUse } : {}),
-        ...(item ? { item } : {}), ...(coverFrom ? { coverFrom } : {}) });
+        ...(item ? { item } : {}), ...(coverFrom ? { coverFrom } : {}), ...(knockOut ? { knockOut } : {}) });
     if (!intended.ok) {
         // Every creature it was given was left out (behind Total Cover, gone): its GM is told, as nothing else shows it.
         if (intended.noTargets)
@@ -811,7 +811,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
      * and one its own use refuses (Forbid, its gear, ammunition, Charmed), is told to the GM and, for its creature's own use,
      * to its user (`coordinator.tellUser`).
      */
-    async function useActions({ actor, token = null, uses = [], key, initiatorUserId = null, holdsActor = false, ownUse = true, event = null, ancestry = null }) {
+    async function useActions({ actor, token = null, uses = [], key, initiatorUserId = null, holdsActor = false, ownUse = true, event = null, ancestry = null, knockOut = false }) {
         if (!actor || !isActiveGM())
             return [];
         const items = [...(actor.items ?? [])];
@@ -889,7 +889,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
                 resolutionId, definition: { ...definition, ...(use ? {} : { costs: { allOf: [] } }), ...(confirm ? { configuration } : {}) },
                 label: used, actorRef: actor.uuid, source: token?.parent ? { tokenId: token.id, sceneId: token.parent.id } : {},
                 ...(placed.length ? { targets: placed } : { target: self }), ...(use ? { sourceEvent } : {}), initiatorUserId, holdsActor,
-                item: item ?? null, ownUse, limits: true, ancestry });
+                item: item ?? null, ownUse, limits: true, ancestry, knockOut });
             if (state)
                 states.push(state);
             else if (refusal !== null)

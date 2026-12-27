@@ -49,7 +49,6 @@ export function controllerAuthority(actor: Data, game: Data): {kind: "specific";
 export function portentHolders(rollerToken: Data | null | undefined, game: Data): {actor: Data; token: Data; dice: PortentDie[]}[] {
   const scene = rollerToken?.parent;
   if ( !rollerToken || !scene?.tokens ) return [];
-  const turn = combatTurnKey(game);
   const relations = relationsToSource(scene, {source: {tokenId: rollerToken.id}}) as Record<string, {sees: boolean}>;
   const holders = [];
   const seen = new Set<string>();
@@ -58,6 +57,7 @@ export function portentHolders(rollerToken: Data | null | undefined, game: Data)
     const feature = portentFeature(actor);
     const dice = portentDice(actor);
     if ( !feature || !dice.length || seen.has(actor.uuid) || ((reactionPolicyOf as (item: unknown) => string)(feature) === "never") ) continue;
+    const turn = combatTurnKey(actor, game);
     if ( (turn !== null) && (actor.flags?.wildpath?.portentTurn === turn) ) continue;
     if ( rollerToken.hidden && actor.hasPlayerOwner ) continue;
     if ( (token.id !== rollerToken.id) && !relations[token.id]?.sees ) continue;
@@ -84,7 +84,7 @@ export function portentOffer(rollerToken: Data | null | undefined, game: Data, {
 /** Using a die, paid in the Action's transaction: its slot becomes 0 and the turn is marked (rolled back with it). */
 export function portentPayment(actor: Data, die: PortentDie, game: Data) {
   const slotPath = `flags.wildpath.portent.${die.slot}`;
-  const turn = combatTurnKey(game);
+  const turn = combatTurnKey(actor, game);
   const turnPath = "flags.wildpath.portentTurn";
   return {updates: {[slotPath]: 0, ...(turn ? {[turnPath]: turn} : {})},
     payments: [{path: slotPath, resourceId: "portent", from: die.value, to: 0}],
@@ -95,7 +95,7 @@ export function portentPayment(actor: Data, die: PortentDie, game: Data) {
 export async function spendPortent(actor: Data | null | undefined, slot: string, game: Data) {
   if ( !actor ) return;
   if ( !(Number(actor.flags?.wildpath?.portent?.[slot]) > 0) ) console.warn(`Wild Path | ${actor.name}'s foretelling roll ${slot} was already used`);
-  const turn = combatTurnKey(game);
+  const turn = combatTurnKey(actor, game);
   await actor.update({[`flags.wildpath.portent.${slot}`]: 0, ...(turn ? {"flags.wildpath.portentTurn": turn} : {})});
 }
 

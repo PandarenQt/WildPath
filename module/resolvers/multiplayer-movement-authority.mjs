@@ -36,6 +36,7 @@ import {resolveFoundryMovementDocuments,
   expectedMovementDestinationState,
   foundryMovementCompletionToMovementPath,
   getCompleteFoundryMovementWaypoints,
+  isTeleportRegionMove,
   movementKey,
   movementResolutionId,
   movementPaymentFromEvaluation,
@@ -548,12 +549,13 @@ export function createMultiplayerMovementAuthority({
     if ( !authority.ok ) return {...authority, approved: false, resolutionId: intent.resolutionId};
     // A Player moves only a creature they own (checked once its Actor is known, below), and only by its own movement: a
     // forced move or a teleport (a push, Misty Step) is the authority's to make, never a Player's to claim for free.
-    // Their own last move they may take back (Foundry's undo is a teleport).
+    // Their own last move they may take back (Foundry's undo is a teleport), and a stairs or portal Region may take them.
     const playerSent = sentByPlayer(initiatorUserId);
     const undoes = undoneMove(intent, initiatorUserId);
     const refused = await refusedUndo(intent, initiatorUserId, undoes);
     if ( refused ) return refused;
-    if ( playerSent && !undoes && ((intent.movementKind ?? MOVEMENT_KINDS.VOLUNTARY) !== MOVEMENT_KINDS.VOLUNTARY) ) {
+    if ( playerSent && !undoes && ((intent.movementKind ?? MOVEMENT_KINDS.VOLUNTARY) !== MOVEMENT_KINDS.VOLUNTARY)
+      && !(await isTeleportRegionMove({intent, game})) ) {
       return rejectedContinuation(intent, "Only the authority moves a creature by force or teleport.");
     }
     const record = approvedMovements.get(key);

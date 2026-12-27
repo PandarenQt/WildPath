@@ -121,6 +121,17 @@ one (or none) and the effect's `start` names no combat. Such an effect is counte
 joining it; one of a single round keeps V14's uncounted duration, so its next expiry event there ends it.
 A lasting area's rounds still count only in its own combat (areas.md).
 
+## Whose turn it is
+
+`game.combat` is the combat a client's tracker shows, so it differs between clients and may be another fight or none.
+`fightOf(actor)` (helpers/combat.mjs) gives the started combat a creature's turns are read from: the one it is a Combatant
+of (the viewed one first, when it is in several), else its controller's, else the viewed one for a creature in no fight.
+`combatTurnKey(actor)` is that fight's turn as a key; every once-a-turn record (`flags.wildpath.onceUsed`, `attackTurn`,
+`slotSpellTurn`, `quickenedTurn`, `magicTurn`, `drawnTurn`, `portentTurn`) is written and read with it, and `requiresContext`,
+long uses, spent ammunition and a Trigger's `ownTurn` read the same fight. An effect's `start`
+(condition-effect-commit-resolver.mjs) is on the combat its source or bearer fights in. New rules code asks these, not
+`game.combat`; the carousel and other UI show the viewed fight.
+
 ## Scheduler
 
 The scheduler is a pure matcher over timeline events. A scheduled event declares a trigger and
@@ -150,7 +161,7 @@ each character's XP budget by level (Low, Moderate, High; no multiplier for numb
 - The combat tracker names the viewed combat's difficulty: its hostile creatures' XP (Token disposition hostile, NPCs)
   against its player characters' budgets, e.g. "Encounter: Moderate (750 XP; Low 600, Moderate 900, High 1600)".
 - With the **Level Advancement** setting at experience points (the default; else milestones), a combat's end asks the
-  GM to award the XP of the hostile creatures it defeated, split evenly among its player characters
+  GM to award the XP of the hostile creatures it defeated (dead, or knocked out: `isKnockedOut`), split evenly among its player characters
   (`system.details.xp`, a new optional field), and the chat names who may now level up. A character's sheet shows its
   XP and the next level's.
 Live (14.369): an ogre-sized foe (CR 2, 450 XP) against one 1st-level character was "Beyond High"; defeating it and
