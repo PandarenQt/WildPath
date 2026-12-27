@@ -880,7 +880,7 @@ function withSpellChoices(raw, item) {
  * A spell a feature lets its creature cast once without a slot (`flags.wildpath.freeCast: {spells, resourceId}` on an active
  * feature: Faithful Steed's Find Steed, once per Long Rest; `granted: true` for the spells the feature gave, Magic
  * Initiate's level 1 spell; `fromFeatures` for those the features with these identifiers gave, Natural Recovery's Circle
- * Spells): its slot choice may spend that pool instead, at the spell's own level, while the pool is there.
+ * Spells; `{spell}` in the id is the spell's identifier, a pool for each: a tiefling's legacy): its slot choice may spend that pool instead, at the spell's own level, while the pool is there.
  */
 function withFreeCasts(raw, item) {
   const identifier = item?.flags?.wildpath?.source?.identifier;
@@ -896,7 +896,8 @@ function withFreeCasts(raw, item) {
       || (entry?.flags?.wildpath?.freeCast?.granted && entry.id && (entry.id === item.flags?.wildpath?.grantedBy))
       || (grantor && entry?.flags?.wildpath?.freeCast?.fromFeatures?.includes(grantor)))
     // Each copy's own pool (`{item}`: Magic Initiate taken twice).
-    .map(entry => String(entry.flags.wildpath.freeCast.resourceId).replaceAll("{item}", String(entry.id ?? "")))
+    .map(entry => String(entry.flags.wildpath.freeCast.resourceId).replaceAll("{item}", String(entry.id ?? ""))
+      .replaceAll("{spell}", identifier))
     .filter(resourceId => pools.has(resourceId)))];
   if ( !capabilities.length ) return raw;
   return {...raw, configuration: raw.configuration.map(entry => ((entry !== choice) ? entry : {...entry,

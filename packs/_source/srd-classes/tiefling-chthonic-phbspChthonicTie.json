@@ -84,6 +84,40 @@
           "sense": "darkvision",
           "range": 60
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "false-life-free-cast",
+        "type": "GrantResource",
+        "predicate": {
+          "atLeast": {
+            "path": "actor.system.details.level",
+            "value": 3
+          }
+        },
+        "data": {
+          "resourceId": "free-cast.tiefling-chthonic.false-life",
+          "label": "Tiefling, Chthonic (False Life)",
+          "maximum": 1,
+          "recovery": "longRest"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "ray-of-enfeeblement-free-cast",
+        "type": "GrantResource",
+        "predicate": {
+          "atLeast": {
+            "path": "actor.system.details.level",
+            "value": 5
+          }
+        },
+        "data": {
+          "resourceId": "free-cast.tiefling-chthonic.ray-of-enfeeblement",
+          "label": "Tiefling, Chthonic (Ray of Enfeeblement)",
+          "maximum": 1,
+          "recovery": "longRest"
+        }
       }
     ]
   },
@@ -101,6 +135,18 @@
       },
       "conversion": {
         "notes": []
+      },
+      "castingAbilities": [
+        "intellect",
+        "wits",
+        "presence"
+      ],
+      "freeCast": {
+        "spells": [
+          "false-life",
+          "ray-of-enfeeblement"
+        ],
+        "resourceId": "free-cast.tiefling-chthonic.{spell}"
       }
     }
   }

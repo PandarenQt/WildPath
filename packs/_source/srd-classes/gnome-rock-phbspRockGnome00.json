@@ -65,7 +65,12 @@
       },
       "conversion": {
         "notes": []
-      }
+      },
+      "castingAbilities": [
+        "intellect",
+        "wits",
+        "presence"
+      ]
     }
   }
 }

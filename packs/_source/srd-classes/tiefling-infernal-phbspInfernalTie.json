@@ -84,6 +84,40 @@
           "sense": "darkvision",
           "range": 60
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "hellish-rebuke-free-cast",
+        "type": "GrantResource",
+        "predicate": {
+          "atLeast": {
+            "path": "actor.system.details.level",
+            "value": 3
+          }
+        },
+        "data": {
+          "resourceId": "free-cast.tiefling-infernal.hellish-rebuke",
+          "label": "Tiefling, Infernal (Hellish Rebuke)",
+          "maximum": 1,
+          "recovery": "longRest"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "darkness-free-cast",
+        "type": "GrantResource",
+        "predicate": {
+          "atLeast": {
+            "path": "actor.system.details.level",
+            "value": 5
+          }
+        },
+        "data": {
+          "resourceId": "free-cast.tiefling-infernal.darkness",
+          "label": "Tiefling, Infernal (Darkness)",
+          "maximum": 1,
+          "recovery": "longRest"
+        }
       }
     ]
   },
@@ -101,6 +135,18 @@
       },
       "conversion": {
         "notes": []
+      },
+      "castingAbilities": [
+        "intellect",
+        "wits",
+        "presence"
+      ],
+      "freeCast": {
+        "spells": [
+          "hellish-rebuke",
+          "darkness"
+        ],
+        "resourceId": "free-cast.tiefling-infernal.{spell}"
       }
     }
   }

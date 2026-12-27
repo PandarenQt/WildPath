@@ -84,6 +84,40 @@
           "sense": "darkvision",
           "range": 60
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "ray-of-sickness-free-cast",
+        "type": "GrantResource",
+        "predicate": {
+          "atLeast": {
+            "path": "actor.system.details.level",
+            "value": 3
+          }
+        },
+        "data": {
+          "resourceId": "free-cast.tiefling-abyssal.ray-of-sickness",
+          "label": "Tiefling, Abyssal (Ray of Sickness)",
+          "maximum": 1,
+          "recovery": "longRest"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "hold-person-free-cast",
+        "type": "GrantResource",
+        "predicate": {
+          "atLeast": {
+            "path": "actor.system.details.level",
+            "value": 5
+          }
+        },
+        "data": {
+          "resourceId": "free-cast.tiefling-abyssal.hold-person",
+          "label": "Tiefling, Abyssal (Hold Person)",
+          "maximum": 1,
+          "recovery": "longRest"
+        }
       }
     ]
   },
@@ -101,6 +135,18 @@
       },
       "conversion": {
         "notes": []
+      },
+      "castingAbilities": [
+        "intellect",
+        "wits",
+        "presence"
+      ],
+      "freeCast": {
+        "spells": [
+          "ray-of-sickness",
+          "hold-person"
+        ],
+        "resourceId": "free-cast.tiefling-abyssal.{spell}"
       }
     }
   }

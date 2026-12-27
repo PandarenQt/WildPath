@@ -83,6 +83,40 @@
           "sense": "darkvision",
           "range": 60
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "longstrider-free-cast",
+        "type": "GrantResource",
+        "predicate": {
+          "atLeast": {
+            "path": "actor.system.details.level",
+            "value": 3
+          }
+        },
+        "data": {
+          "resourceId": "free-cast.elf-wood.longstrider",
+          "label": "Elf, Wood (Longstrider)",
+          "maximum": 1,
+          "recovery": "longRest"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "pass-without-trace-free-cast",
+        "type": "GrantResource",
+        "predicate": {
+          "atLeast": {
+            "path": "actor.system.details.level",
+            "value": 5
+          }
+        },
+        "data": {
+          "resourceId": "free-cast.elf-wood.pass-without-trace",
+          "label": "Elf, Wood (Pass without Trace)",
+          "maximum": 1,
+          "recovery": "longRest"
+        }
       }
     ]
   },
@@ -100,6 +134,18 @@
       },
       "conversion": {
         "notes": []
+      },
+      "castingAbilities": [
+        "intellect",
+        "wits",
+        "presence"
+      ],
+      "freeCast": {
+        "spells": [
+          "longstrider",
+          "pass-without-trace"
+        ],
+        "resourceId": "free-cast.elf-wood.{spell}"
       }
     }
   }

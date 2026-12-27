@@ -7686,6 +7686,33 @@ export function traitKey(key, {mastery=false}={}) {
 }
 
 /**
+ * The spells a species grants (an ItemGrant's `spell`: an elf's or a forest gnome's lineage, a tiefling's legacy): the
+ * abilities they may be cast with (withGrantedCastingAbility takes the best), and a pool of each spell it lets its creature
+ * cast without a slot (`uses`: once, or its Proficiency Bonus of times, a Long Rest), from the character level it is
+ * granted at. The level is the rule's predicate, not a maximum of 0 below it: a pool stored at 0 would stay empty until the
+ * next Long Rest. shortcut: the best ability is used instead of asking which one; upgrade with a choice kept on the species.
+ */
+export function speciesSpells(document, {names={}}={}) {
+  const grants = Object.values(document.system?.advancement ?? {}).filter(entry => (entry.type === "ItemGrant") && entry.configuration?.spell);
+  const castingAbilities = [...new Set(grants.flatMap(entry => entry.configuration.spell.ability ?? []).map(key => ABILITY_MAP[key]).filter(Boolean))];
+  const casts = grants.flatMap(({level, configuration: {items, spell}}) => {
+    const maximum = formulaExpression(spell.uses?.max);
+    const recovery = RECOVERY[spell.uses?.per];
+    return (maximum && recovery) ? (items ?? []).map(({uuid}) => names[String(uuid).split(".").pop()]).filter(Boolean)
+      .map(name => ({name, spell: slugify(name), level: Number(level) || 0, maximum, recovery})) : [];
+  });
+  const pool = `free-cast.${identifierOf(document)}`;
+  return {
+    flags: {...(castingAbilities.length ? {castingAbilities} : {}),
+      ...(casts.length ? {freeCast: {spells: casts.map(cast => cast.spell), resourceId: `${pool}.{spell}`}} : {})},
+    rules: casts.map(({name, spell, level, maximum, recovery}) => ({schemaVersion: 1, id: `${spell}-free-cast`, type: "GrantResource",
+      ...((level > 1) ? {predicate: {atLeast: {path: "actor.system.details.level", value: level}}} : {}),
+      data: {resourceId: `${pool}.${spell}`, label: `${document.name} (${name})`,
+        maximum: (maximum.type === "constant") ? maximum.value : maximum, recovery}}))
+  };
+}
+
+/**
  * A dnd5e class, subclass, species or background as its WildPath Item (G8): its fields and its by-level advancement,
  * with what it grants found through `uuidOf` (a dnd5e uuid to the WildPath uuids it converted to). Hit points and
  * scale values need no entry: a class's Hit Die, and the tables its features read.
@@ -7764,19 +7791,20 @@ export function convertProgression(document, {uuidOf=() => [], licensed=isSrd202
       spellcasting});
   }
   if ( type === "subclass" ) Object.assign(fields, {classIdentifier: system.classIdentifier ?? "", ...((mapped !== "none") ? {spellcasting} : {})});
+  const spells = (type === "species") ? speciesSpells(document, {names}) : null;
   if ( type === "species" ) {
     const sizes = advancement.find(entry => entry.type === "size")?.sizes ?? [];
     fields.size = sizes.includes("medium") ? "medium" : (sizes[0] ?? "medium");
     // Its senses (Darkvision 60 ft) are its creature's while it is theirs.
-    const senses = senseRules(system.senses);
-    if ( senses.length ) fields.ruleElements = senses;
+    const rules = [...senseRules(system.senses), ...spells.rules];
+    if ( rules.length ) fields.ruleElements = rules;
   }
   const source = {system: "dnd5e", pack, id: document._id, type: document.type, book,
     license: system.source?.license || null, rules: system.source?.rules || "2024", identifier: identifierOf(document)};
   return {ok: true, notes, item: {_id: document._id, _key: `!items!${document._id}`, name: document.name, type,
     img: kept(document.img, images) ?? "icons/svg/book.svg",
     system: {active: true, description: describe(document, {names}), ...fields},
-    flags: {wildpath: {source, conversion: {notes: [...new Set(notes)]}}}}};
+    flags: {wildpath: {source, conversion: {notes: [...new Set(notes)]}, ...spells?.flags}}}};
 }
 
 /** dnd5e Item types that are things a creature carries: WildPath gear. */

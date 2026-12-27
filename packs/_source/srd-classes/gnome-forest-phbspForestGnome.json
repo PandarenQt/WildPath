@@ -56,6 +56,19 @@
           "sense": "darkvision",
           "range": 60
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "speak-with-animals-free-cast",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "free-cast.gnome-forest.speak-with-animals",
+          "label": "Gnome, Forest (Speak with Animals)",
+          "maximum": {
+            "type": "proficiency-bonus"
+          },
+          "recovery": "longRest"
+        }
       }
     ]
   },
@@ -73,6 +86,17 @@
       },
       "conversion": {
         "notes": []
+      },
+      "castingAbilities": [
+        "intellect",
+        "wits",
+        "presence"
+      ],
+      "freeCast": {
+        "spells": [
+          "speak-with-animals"
+        ],
+        "resourceId": "free-cast.gnome-forest.{spell}"
       }
     }
   }

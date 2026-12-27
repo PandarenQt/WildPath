@@ -246,6 +246,13 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
   Shadow Touched cast their named spell from one pool and the level 1 spell of two schools their creature marks from
   another (`spellChoice` with `tagsAny`, `free-cast.<feat>.chosen`). dnd5e's utility or enchant uses tracking these are
   dropped. shortcut: components, Concentration dropped, a creature brought along are by hand.
+- **A species' spells (2026-12-27, gap batch 13):** an elf's or gnome's lineage and a tiefling's legacy. The species Item,
+  which its spells are `grantedBy`, carries `castingAbilities` (Intelligence, Wisdom, Charisma) and `freeCast: {spells,
+  resourceId: "free-cast.<species>.{spell}"}`: `{spell}` is the spell's identifier, so each spell has its own pool, once per
+  Long Rest (Speak with Animals: its Proficiency Bonus of times). The converter reads both from dnd5e's grants
+  (`speciesSpells`). Each pool's rule has the character level that gives the spell as its predicate, not a maximum of 0
+  below it: a pool first stored at 0 would stay empty until the next Long Rest. shortcut: the best of the three abilities is
+  used instead of asking which one. A character made before this gets it with Refresh items.
 - **Resilient and Elemental Adept (2024, 2026-10-31):** a trait choice at level 0. Resilient's is a saving throw
   proficiency (`saves:<ability>`). Elemental Adept's is its Energy Mastery type, recorded as `adept:<type>`, a plain
   recorded choice its own rules read (`{training:adept}`, rule-elements.md "Recorded choices in rules"): its spells' dice

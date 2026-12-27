@@ -84,6 +84,7 @@
 - Crafting an item straight from a compendium now brings its Actions, such as a wand's spells.
 - Ready is a common Action. Until your next turn you are Readied: on another creature's turn, the first Action you use costs your Reaction, and a weapon attack is one attack. Moving as the response, and holding a readied spell, stay by hand.
 - Pass without Trace helps your allies within 30 feet too. Banishment, and a gold dragon's Banish, take the creature off the map until they end. Adamantine Armor turns Critical Hits on its wearer into normal hits: use it on the armor it is made from.
+- Elves, forest gnomes and tieflings cast each spell of their lineage or legacy once per Long Rest without a spell slot (Speak with Animals more often), so a fighter can cast them too. These spells and cantrips use your best of Intelligence, Wisdom and Charisma. Existing characters get it with Refresh items.
 
 ## 0.10.0 (2026-12-27)
 

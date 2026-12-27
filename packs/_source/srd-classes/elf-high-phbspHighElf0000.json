@@ -83,6 +83,40 @@
           "sense": "darkvision",
           "range": 60
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "detect-magic-free-cast",
+        "type": "GrantResource",
+        "predicate": {
+          "atLeast": {
+            "path": "actor.system.details.level",
+            "value": 3
+          }
+        },
+        "data": {
+          "resourceId": "free-cast.elf-high.detect-magic",
+          "label": "Elf, High (Detect Magic)",
+          "maximum": 1,
+          "recovery": "longRest"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "misty-step-free-cast",
+        "type": "GrantResource",
+        "predicate": {
+          "atLeast": {
+            "path": "actor.system.details.level",
+            "value": 5
+          }
+        },
+        "data": {
+          "resourceId": "free-cast.elf-high.misty-step",
+          "label": "Elf, High (Misty Step)",
+          "maximum": 1,
+          "recovery": "longRest"
+        }
       }
     ]
   },
@@ -100,6 +134,18 @@
       },
       "conversion": {
         "notes": []
+      },
+      "castingAbilities": [
+        "intellect",
+        "wits",
+        "presence"
+      ],
+      "freeCast": {
+        "spells": [
+          "detect-magic",
+          "misty-step"
+        ],
+        "resourceId": "free-cast.elf-high.{spell}"
       }
     }
   }

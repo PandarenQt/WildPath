@@ -84,6 +84,40 @@
           "sense": "darkvision",
           "range": 120
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "faerie-fire-free-cast",
+        "type": "GrantResource",
+        "predicate": {
+          "atLeast": {
+            "path": "actor.system.details.level",
+            "value": 3
+          }
+        },
+        "data": {
+          "resourceId": "free-cast.elf-drow.faerie-fire",
+          "label": "Elf, Drow (Faerie Fire)",
+          "maximum": 1,
+          "recovery": "longRest"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "darkness-free-cast",
+        "type": "GrantResource",
+        "predicate": {
+          "atLeast": {
+            "path": "actor.system.details.level",
+            "value": 5
+          }
+        },
+        "data": {
+          "resourceId": "free-cast.elf-drow.darkness",
+          "label": "Elf, Drow (Darkness)",
+          "maximum": 1,
+          "recovery": "longRest"
+        }
       }
     ]
   },
@@ -101,6 +135,18 @@
       },
       "conversion": {
         "notes": []
+      },
+      "castingAbilities": [
+        "intellect",
+        "wits",
+        "presence"
+      ],
+      "freeCast": {
+        "spells": [
+          "faerie-fire",
+          "darkness"
+        ],
+        "resourceId": "free-cast.elf-drow.{spell}"
       }
     }
   }
