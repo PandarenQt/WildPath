@@ -41,7 +41,7 @@ A Spell Scroll in your gear gives you its spell's Action. If you can't cast spel
 
 ## Unidentified items
 
-Until your GM says you've identified a magic item, you see only what it looks like: its unidentified name and description, also on the Actions it gives you.
+Until your GM says you've identified a magic item, you see only what it looks like: its unidentified name and description, also on the Actions it gives you, its uses and its chat cards. This goes for potions and weapons too.
 
 ## Bastions
 

@@ -1,6 +1,6 @@
 import WildPathBaseItem from "./base.mjs";
 import {WILDPATH} from "../../config.mjs";
-import {actionDefinitionField} from "../fields.mjs";
+import {actionDefinitionField, identificationFields} from "../fields.mjs";
 import {
   actionDefinitionActivationCost,
   actionDefinitionFromItem
@@ -27,6 +27,8 @@ export default class WildPathAction extends WildPathBaseItem {
       definition: actionDefinitionField(),
       // A spell of 1st level or higher is cast only while prepared (2024, G8; helpers/spellcasting.mts `preparesSpell`).
       prepared: new BooleanField({required: true, initial: true}),
+      // An object that is an Action (a potion, a magic weapon) can be unidentified, as gear can.
+      ...identificationFields(),
       cost: new SchemaField({
         ...costs,
         /** Additional, freeform resource costs (e.g. a custom "ki" pool). */

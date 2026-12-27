@@ -1,6 +1,7 @@
 import WildPathBaseItem from "./base.mjs";
+import {identificationFields} from "../fields.mjs";
 
-const {BooleanField, HTMLField, NumberField, SchemaField, StringField} = foundry.data.fields;
+const {NumberField, StringField} = foundry.data.fields;
 
 /**
  * Physical equipment. Reuses the base `active` field to represent "equipped".
@@ -21,12 +22,7 @@ export default class WildPathGear extends WildPathBaseItem {
       // Its price in gold, and a magic item's rarity (crafting and buying: helpers/crafting.mjs).
       price: new NumberField({required: false, initial: 0, min: 0}),
       rarity: new StringField({required: false, blank: true, initial: ""}),
-      // A magic item not yet identified: its players see only what it looks like (documents/item.mjs). The GM decides.
-      identified: new BooleanField({required: false, initial: true}),
-      unidentified: new SchemaField({
-        name: new StringField({required: false, blank: true, initial: ""}),
-        description: new HTMLField({required: false, blank: true, initial: ""})
-      })
+      ...identificationFields()
     };
   }
 

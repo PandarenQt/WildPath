@@ -130,7 +130,14 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
   - Only a character with the spell on one of their classes' spell lists can read it.
   - A reader whose highest spell level is below the spell's first makes a check, DC 10 + the spell's level, and loses the spell on a failure.
   - Either way, the scroll crumbles.
-- **Identified.** A magic item's sheet has an **Identified** box and an unidentified name; write its **Unidentified description** on the sheet's Description tab. While the box is unticked, players see only that name and description. An item whose own sheet has a Builder tab, such as a potion and many magic weapons, has no such box yet.
+- **Identified.** An item's sheet has an **Identified** box and an unidentified name; write its **Unidentified description** on the sheet's Description tab. While the box is unticked, players see only that name and description, and chat cards use that name.
+  - Potions and weapons have it too. One tick on a weapon or staff a character carries hides all its rows, such as its thrown attack.
+  - Its picture and its dice are not hidden. Change the picture on its sheet if it gives the item away.
+  - An Action you built yourself has the box only if it is a weapon attack. For anything else, make a gear item that brings the Action.
+
+## If your page reloads during a turn change
+
+A reload while a creature's turn starts or ends, such as during a prompt for a save, stops the rest of it. A chat message to the GMs names the creature and what may be missing. Nothing is run again, so finish those parts by hand. If a turn's end was cut off, the next creature's turn has not started: press Previous Turn, then Next Turn.
 
 ## Traps, poisons and contagions
 

@@ -65,20 +65,31 @@ function convertedTogether(one, other) {
 /**
  * The other Items its holder has of the same object, one of each: those converted together (a Longsword's two-handed
  * Action, a Rope's knots) and those sharing a pool (kinOf: a staff's attack and its spells), and theirs in turn. One with
- * the name or the compendium Item of one already taken is another copy (a second Longsword), so it stays.
- * shortcut: variants converted from one Item (Elemental Gems) count as one object, and of two alike objects the first
- * one's forms go; upgrade when an object's Items share an id of their own.
+ * the name or the compendium Item of one already taken is another copy (a second Longsword), so it stays: the second
+ * Longsword's forms are the second of each.
+ * shortcut: variants converted from one Item (Elemental Gems) count as one object, and alike objects are told apart by
+ * their Items' order, wrongly once one lacks a form; upgrade when an object's Items share an id of their own.
  */
 export function otherForms(item) {
-  const marks = each => [each.name, each._stats?.compendiumSource].filter(Boolean);
+  // Its stored name: to a player an unidentified object's forms are all called the same.
+  const marks = each => [each._source?.name ?? each.name, each._stats?.compendiumSource].filter(Boolean);
+  const alike = (one, other) => marks(one).some(mark => marks(other).includes(mark));
+  const related = member => {
+    const kin = kinOf(member);
+    return [...item.parent.items].filter(each => (each === member) || (isObject(each) && (convertedTogether(member, each) || kin.includes(each))));
+  };
+  const place = Math.max(related(item).filter(each => alike(each, item)).indexOf(item), 0);
   const taken = new Set(marks(item));
   const family = new Set([item]);
   // A Set's iteration also visits what is added during it.
   for ( const member of family ) {
-    for ( const other of [...[...item.parent.items].filter(each => convertedTogether(member, each)), ...kinOf(member)] ) {
-      if ( !isObject(other) || marks(other).some(mark => taken.has(mark)) ) continue;
-      for ( const mark of marks(other) ) taken.add(mark);
-      family.add(other);
+    const forms = related(member);
+    for ( const form of forms ) {
+      if ( marks(form).some(mark => taken.has(mark)) ) continue;
+      const copies = forms.filter(each => alike(each, form));
+      const own = copies[Math.min(place, copies.length - 1)];
+      for ( const mark of [...marks(form), ...marks(own)] ) taken.add(mark);
+      family.add(own);
     }
   }
   return [...family].slice(1);

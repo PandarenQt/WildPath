@@ -121,7 +121,8 @@ export default class WildPathCombat extends FoundryCombatDocument {
     if ( this.flags?.wildpath?.lairRound ) changes.flags = {...changes.flags, wildpath: {...changes.flags?.wildpath, lairRound: 0}};
     const ran = [...this.combatants].filter(({flags}) => flags?.wildpath?.turnStarted || flags?.wildpath?.turnEnded);
     if ( ran.length ) await this.updateEmbeddedDocuments("Combatant",
-      ran.map(({id}) => ({_id: id, "flags.wildpath.turnStarted": 0, "flags.wildpath.turnEnded": 0})), {turnEvents: false});
+      ran.map(({id}) => ({_id: id, "flags.wildpath.turnStarted": 0, "flags.wildpath.turnEnded": 0,
+        "flags.wildpath.turnStartedOpen": false, "flags.wildpath.turnEndedOpen": false})), {turnEvents: false});
     return undefined;
   }
 
@@ -134,12 +135,40 @@ export default class WildPathCombat extends FoundryCombatDocument {
    */
   async #firstTime(combatant, key, {round}) {
     if ( Number(round) <= (combatant?.flags?.wildpath?.[key] ?? 0) ) return false;
-    await this.#recordTurn(combatant, key, round);
+    await this.#recordTurn(combatant, key, round, true);
     return true;
   }
 
-  async #recordTurn(combatant, key, round) {
-    await combatant?.update?.({[`flags.wildpath.${key}`]: round}, {render: false, turnEvents: false});
+  /** `open` while that start or end still runs: left so, the GM's page went away in the middle of it (tellCutTurns). */
+  async #recordTurn(combatant, key, round, open=false) {
+    await combatant?.update?.({[`flags.wildpath.${key}`]: round, [`flags.wildpath.${key}Open`]: open}, {render: false, turnEvents: false});
+  }
+
+  /** Its start or end (`key`) is over, whatever came of it. */
+  async #closeTurn(combatant, key) {
+    try {
+      await this.#recordTurn(combatant, key, combatant?.flags?.wildpath?.[key] ?? 0);
+    } catch (error) {
+      console.warn("Wild Path | The end of a turn's work could not be recorded", error); // the combat ended meanwhile
+    }
+  }
+
+  /**
+   * Tells the GMs, once, of each turn start and end in this combat that was cut off (the active GM's page reloaded during
+   * one of its prompts) and what of it may be missing. Run by the active GM's client as it becomes ready or takes over.
+   * shortcut: nothing is run again, as which areas and Triggers had already answered is not known; record each as it
+   * runs if finishing by hand is too much work.
+   */
+  async tellCutTurns() {
+    if ( !this.started ) return;
+    const i18n = globalThis.game.i18n;
+    const cut = [...this.combatants].flatMap(combatant => ["turnEnded", "turnStarted"]
+      .filter(key => combatant.flags?.wildpath?.[`${key}Open`]).map(key => ({combatant, key})));
+    if ( !cut.length ) return;
+    const lines = cut.map(({combatant, key}) => `<p>${i18n.format(`WILDPATH.COMBAT.${(key === "turnStarted") ? "CutTurnStart" : "CutTurnEnd"}`,
+      {name: globalThis.foundry.utils.escapeHTML(combatant.name ?? "")})}</p>`);
+    await globalThis.ChatMessage.create({content: lines.join(""), whisper: globalThis.ChatMessage.getWhisperRecipients("GM").map(user => user.id)});
+    for ( const {combatant, key} of cut ) await this.#closeTurn(combatant, key);
   }
 
   /**
@@ -153,6 +182,15 @@ export default class WildPathCombat extends FoundryCombatDocument {
     await super._onStartTurn(combatant, context);
     const previous = combatant?.flags?.wildpath?.turnStarted ?? 0;
     const first = await this.#firstTime(combatant, "turnStarted", context);
+    try {
+      return await this.#startTurn(combatant, context, {first, previous});
+    } finally {
+      if ( first ) await this.#closeTurn(combatant, "turnStarted");
+    }
+  }
+
+  /** The work of `_onStartTurn`; `first` in its round, `previous` the round of its last start. */
+  async #startTurn(combatant, context, {first, previous}) {
     if ( first ) await this.#refillLairActions();
 
     const actor = combatant?.actor ?? null;
@@ -231,6 +269,15 @@ export default class WildPathCombat extends FoundryCombatDocument {
   async _onEndTurn(combatant, context={}) {
     await super._onEndTurn(combatant, context);
     if ( !(await this.#firstTime(combatant, "turnEnded", context)) ) return;
+    try {
+      await this.#endTurn(combatant, context);
+    } finally {
+      await this.#closeTurn(combatant, "turnEnded");
+    }
+  }
+
+  /** The work of `_onEndTurn`. */
+  async #endTurn(combatant, context) {
     await this.#applyTurnEvent("turn.ended", combatant, context);
     // The damage its turn-end Triggers read as stopping them ("unless it has taken Fire damage since its last turn") counts
     // again from now.

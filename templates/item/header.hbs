@@ -78,10 +78,16 @@
   {{#if isGM}}
   <label>{{localize "WILDPATH.ITEMSHEET.Attunement"}} <select name="system.attunement">{{selectOptions attunementKinds selected=system.attunement localize=true}}</select></label>
   <label>{{localize "WILDPATH.ITEMSHEET.Rarity"}} <select name="system.rarity">{{selectOptions rarities selected=system.rarity localize=true}}</select></label>
-  <label>{{localize "WILDPATH.ITEMSHEET.Identified"}} <input type="checkbox" name="system.identified" {{checked system.identified}}></label>
-  <label>{{localize "WILDPATH.ITEMSHEET.UnidentifiedName"}} <input type="text" name="system.unidentified.name" value="{{system.unidentified.name}}"></label>
   {{/if}}
 </div>
+{{/if}}
+{{#if canDisguise}}
+<div class="gear-fields">
+  <label>{{localize "WILDPATH.ITEMSHEET.Identified"}} <input type="checkbox" name="system.identified" {{checked system.identified}}></label>
+  <label>{{localize "WILDPATH.ITEMSHEET.UnidentifiedName"}} <input type="text" name="system.unidentified.name" value="{{system.unidentified.name}}"></label>
+</div>
+{{/if}}
+{{#if isGear}}
 {{#if canDisguise}}
 <div class="granted-actions">
   <strong>{{localize "WILDPATH.ITEMSHEET.Granted"}}</strong>

@@ -7,7 +7,7 @@
 import {actionDefinitionActivationCost, actionDefinitionFromAction} from "./action-definitions.mjs";
 import {actorAbilityModifier, actorProficiencyBonus, resolveActorCheckStatistic, skillProficiency} from "./combat-statistics.mjs";
 import {isDying} from "./death-saves.mjs";
-import {sourceRefDocument} from "./effect-sources.mjs";
+import {shownName, sourceRefDocument} from "./effect-sources.mjs";
 import {WILDPATH} from "../config.mjs";
 
 type Data = Record<string, unknown>;
@@ -178,7 +178,7 @@ function opportunityDefinition(actor: CommonActor, meets: (definition: Data) => 
   const weapon = armed.find(item => meets(unreadied(item)!));
   const definition = weapon ? unreadied(weapon)! : {schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed!.definition)};
   // Tagged as one (Sentinel's Halt answers its hits).
-  return {weapon: weapon?.name ?? null, definition: {...definition, costs: {allOf: [{capability: "reaction", amount: 1}]},
+  return {weapon: weapon ? shownName(weapon) : null, definition: {...definition, costs: {allOf: [{capability: "reaction", amount: 1}]},
     tags: [...new Set([...((definition as {tags?: string[]}).tags ?? []), "opportunity"])]}};
 }
 

@@ -9,7 +9,7 @@ import { environmentContext } from "./foundry-v14-environment.mjs";
 import { alliedTokens, enemiesWithin, tokenDistance, tokensAround } from "./foundry-v14-auras.mjs";
 import { foundryAreaFootprint, foundryAreaTargetTokens } from "./foundry-v14-area-placement.mjs";
 import { ineligibleTarget } from "./foundry-v14-senses.mjs";
-import { conditionsFrom, effectGiverActor, effectsFrom, itemCounts, sourceSuppressed, summonedOwners as summonedRuleOwners, withCarrier } from "../helpers/effect-sources.mjs";
+import { carriedAction, conditionsFrom, effectGiverActor, effectsFrom, itemCounts, itemOfOwner, shownName, sourceSuppressed, summonedOwners as summonedRuleOwners, unidentifiedName } from "../helpers/effect-sources.mjs";
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
 import { creatureToken, creatureTokens, deadCreature, firstTurnOf } from "./foundry-v14-creature-tokens.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
@@ -436,7 +436,7 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
             get giver() { return giverFacts(owner, token); } }).ok)
             return [];
         const actionItem = owner.type === "action" ? owner : actionItemOf(items, data.actionId);
-        const definition = (data.action ? withCarrier(data.action, owner) : null) ?? (actionItem ? definitionFor(actionItem).definition : null);
+        const definition = (data.action ? carriedAction(data.action, owner) : null) ?? (actionItem ? definitionFor(actionItem).definition : null);
         const policy = reactionPolicyOf(owner);
         // Checked once it answers, so a copy whose own owner fails its predicate (unattuned) leaves the next copy to answer.
         // A copy runs the same Action: the Action Item it runs (its own, or `actionId`'s) is part of it unless that is inline.
@@ -454,7 +454,7 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
         // `every` (`{value, units}`): a `time.elapsed` Trigger's interval, in seconds, its carry kept under `carryKey` (no
         // dots: a flag path would nest at them).
         // The event's own numbers (the damage a hit dealt) are written into its Action (withEventNumbers).
-        return definition ? [{ id: String(trigger.id), definition: withEventNumbers(definition, event), label: owner.name ?? String(definition.label ?? ""),
+        return definition ? [{ id: String(trigger.id), definition: withEventNumbers(definition, event), label: unidentifiedName(itemOfOwner(owner)) ?? owner.name ?? String(definition.label ?? ""),
                 policy, around: data.around ?? null,
                 // `runsFor`: the Item its Action runs for (runAuthorityAction's `item`), the Action Item it names or else its owner.
                 owner, runsFor: actionItem ?? owner, carryKey: elementId.replaceAll(".", "-"), every: durationSeconds(data.every),
@@ -888,7 +888,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             const item = common ? null : actionItemOf(items, actionId);
             const written = common?.system.definition ?? (item ? definitionFor(item).definition : null);
             const own = (written && use) ? usedDefinition(written, use) : written;
-            const used = String(item?.name ?? common?.name ?? label ?? actionId);
+            const used = String((item && shownName(item)) ?? common?.name ?? label ?? actionId);
             const resolutionId = use ? `${key}:use:${index}:${actionId}` : `${key}:use:${actionId}`;
             const targeting = String(own?.targeting?.type ?? "");
             const onSelf = ["self", "none"].includes(targeting);
@@ -920,7 +920,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             if (measured?.ok)
                 delete rest.range;
             const definition = Number.isInteger(castLevel) ? atCastLevel(rest, Number(castLevel)) : rest;
-            const configuration = [...(confirm ? [releaseChoice(String(label ?? item?.name ?? actionId), String(item?.name ?? actionId), castLevel)] : []),
+            const configuration = [...(confirm ? [releaseChoice(String(label ?? used), String((item && shownName(item)) ?? actionId), castLevel)] : []),
                 ...(definition.configuration ?? [])];
             // Why its own use refused it (Forbid, its gear unequipped), told rather than only logged.
             let refusal = null;

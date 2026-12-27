@@ -14,7 +14,7 @@ import { movedToward } from "./foundry-v14-forced-movement.mjs";
 import { alliedTokens } from "./foundry-v14-auras.mjs";
 import { piercesIllusion } from "../helpers/senses.mjs";
 import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.mjs";
-import { conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, summonedOwners, withCarrier } from "../helpers/effect-sources.mjs";
+import { carriedAction, conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, shownName, summonedOwners } from "../helpers/effect-sources.mjs";
 import { bindOwn, bindRelated, evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
 import { withReplacedCosts } from "../helpers/action-configuration.mjs";
@@ -310,7 +310,7 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
             const answers = !data.eachAction && !data.commonAction && !data.action && (item.type === "action") && Boolean(named) && (named !== item);
             const actionItems = data.eachAction ? items.filter(entry => (entry !== item) && (entry.type === "action") && usable(entry))
                 : [data.commonAction ? common(actor, String(data.commonAction), { localize, meets: requiresMet })
-                        : data.action ? { id: item.id, type: "action", system: { active: true, definition: withCarrier(data.action, item) },
+                        : data.action ? { id: item.id, type: "action", system: { active: true, definition: carriedAction(data.action, item) },
                             ...(data.policy ? { flags: { wildpath: { reactionPolicy: String(data.policy) } } } : {}) }
                             : (item.type === "action") && !answers ? item : named];
             const carrying = answers ? definitionFor(item) : null;
@@ -335,7 +335,7 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
                 // Offered under its feature's name: "War Caster (Fire Bolt)".
                 if (data.eachAction)
                     definition.definition = { ...definition.definition,
-                        label: `${String(item.name ?? "")} (${String(definition.definition.label ?? actionItem.name ?? "")})` };
+                        label: `${shownName(item)} (${String(definition.definition.label ?? actionItem.name ?? "")})` };
                 // The answering Action as another Action uses it (usedDefinition: its economy free, a limited pool's charge kept),
                 // paid with its carrying Item's costs beside that charge, each way to pay with each of the carrying Item's, and
                 // offered under both names: "Reflexive Antennae (Antennae)".
@@ -345,7 +345,7 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
                         ?? [costs?.allOf ?? []]);
                     const joined = ways(used.costs).flatMap(kept => ways(carrying.definition.costs).map(own => [...kept, ...own]));
                     definition.definition = { ...used, costs: (joined.length === 1) ? { allOf: joined[0] } : { anyOf: joined },
-                        label: `${String(item.name ?? "")} (${String(definition.definition.label ?? actionItem.name ?? "")})` };
+                        label: `${shownName(item)} (${String(definition.definition.label ?? actionItem.name ?? "")})` };
                 }
                 // Its Action paid otherwise (`replaceCost: {from, to}`, as the `replace-cost` configuration effect): War Caster's
                 // one-action spell cast with the Reaction instead. The spell's slot is still its own configuration's.
@@ -355,7 +355,7 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
                 if (data.commonAction)
                     definition.definition = { ...definition.definition,
                         label: String(actionItem.name ?? "")
-                            .replace(localize("WILDPATH.COMMON.OpportunityAttack"), String(item.name ?? "")) };
+                            .replace(localize("WILDPATH.COMMON.OpportunityAttack"), shownName(item)) };
                 // A common Action a feature gives as part of something else costs nothing of its own (Grappler's Punch and Grab: the
                 // Grapple a hit brings, beside its damage).
                 if (data.commonAction && data.free)

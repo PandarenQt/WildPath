@@ -660,6 +660,16 @@ export default class WildPathActor extends Actor {
       });
   }
 
+  /** What players see the pools of its unidentified Items called, by pool id; none on a GM's client. */
+  hiddenPoolNames() {
+    if ( globalThis.game?.user?.isGM !== false ) return new Map();
+    return new Map([...(this.items ?? [])].flatMap(item => {
+      const shown = unidentifiedName(item);
+      return (shown === null) ? [] : (item.system?.ruleElements ?? []).filter(rule => normalizeRuleElementType(rule?.type) === "GrantResource")
+        .map(({id, data}) => [String(data?.resourceId ?? data?.resource ?? data?.id ?? id).replaceAll("{item}", item.id), shown]);
+    }));
+  }
+
   /**
    * The pools this creature's grants need that `pools` (stored source) lacks, each starting full (or at its `current`);
    * not one whose start is rolled (rolledPoolsMissing). A pool stays when its grant goes; with nothing granting it, its
@@ -698,16 +708,18 @@ export default class WildPathActor extends Actor {
   async rolledPoolsMissing(pools) {
     const known = new Set(pools.map(pool => pool.id));
     const rolled = [];
+    const hiddenNames = this.hiddenPoolNames();
     for ( const grant of this.rolledGrants() ) {
       if ( known.has(grant.id) ) continue;
       known.add(grant.id);
+      const label = hiddenNames.get(grant.id) ?? grant.label;
       const result = await rollAmount(grant.roll, {actor: this, actorSystem: this.system},
-        game.i18n.format("WILDPATH.ROLL.Whose", {name: this.name, roll: grant.label}));
+        game.i18n.format("WILDPATH.ROLL.Whose", {name: this.name, roll: label}));
       if ( !result ) continue;
       const pool = grantedPool(grant, Math.max(result.total, 0));
       rolled.push(pool);
       if ( result.rolls.length ) await result.rolls[0].toMessage({speaker: ChatMessage.getSpeaker({actor: this}),
-        flavor: game.i18n.format("WILDPATH.RESOURCES.Rolled", {name: grant.label, amount: pool.value})}, {messageMode: "gm"});
+        flavor: game.i18n.format("WILDPATH.RESOURCES.Rolled", {name: label, amount: pool.value})}, {messageMode: "gm"});
     }
     return rolled;
   }
@@ -1549,6 +1561,7 @@ export default class WildPathActor extends Actor {
     }
     const values = {};
     const grants = new Map(this.getGrantedResources().map(grant => [grant.id, grant]));
+    const hiddenNames = this.hiddenPoolNames();
     const legacy = globalThis.game?.settings?.get?.("wildpath", "rulesVersion") === "2014";
     // 2014: a Long Rest gives back spent Hit Dice up to half of all of them, the largest first (longRestHitDice).
     if ( legacy && long ) {
@@ -1568,13 +1581,14 @@ export default class WildPathActor extends Actor {
       const grant = grants.get(resource.id);
       const amount = grant?.regain?.[recovery] ?? (long ? grant?.regain?.shortRest : null);
       if ( (amount == null) || (resource.value >= resource.max) ) continue;
+      const label = hiddenNames.get(grant.id) ?? grant.label;
       const regained = await rollAmount(amount, {actor: this, actorSystem: this.system},
-        game.i18n.format("WILDPATH.ROLL.Whose", {name: this.name, roll: grant.label}));
+        game.i18n.format("WILDPATH.ROLL.Whose", {name: this.name, roll: label}));
       if ( !regained ) continue;
       const {total, rolls} = regained;
       values[resource.id] = Math.min(resource.max, resource.value + Math.max(total, 0));
       if ( rolls.length ) await rolls[0].toMessage({speaker: ChatMessage.getSpeaker({actor: this}),
-        flavor: game.i18n.format("WILDPATH.REST.Regained", {name: grant.label, amount: values[resource.id] - resource.value})},
+        flavor: game.i18n.format("WILDPATH.REST.Regained", {name: label, amount: values[resource.id] - resource.value})},
       {messageMode: "gm"});
     }
     await this.updatePools(values, updates);
