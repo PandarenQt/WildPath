@@ -117,6 +117,8 @@
 - Tool proficiency counts: a trained character adds its Proficiency Bonus to the check of a tool's Action. Refresh items to update tools already on a sheet.
 - The Skilled feat asks for its three skills or tools when you take it. Before, it gave nothing. If a character already has it, delete it and add it again.
 - A Life Domain cleric's Supreme Healing works: the dice of its healing spells and of Divine Spark count as their highest number, with no roll.
+- Boots of Speed double your Speed only after you click the heels, which takes a Bonus Action, and give Disadvantage on Opportunity Attacks against you while they do. You count their 10 minutes yourself. Bracers of Defense need no armor and no Shield. A Dwarven Thrower's extra Force damage is on its throw only, and is 2d8 against a Giant. Ones you already have change after Refresh items.
+- Foresight gives Advantage on attack rolls and death saves too, and Disadvantage on attacks against its creature. Freezing Sphere deals Cold damage.
 
 ## 0.10.0 (2026-12-27)
 

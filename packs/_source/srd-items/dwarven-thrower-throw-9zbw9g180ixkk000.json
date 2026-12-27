@@ -100,6 +100,28 @@
           "modifierType": "untyped",
           "value": 3
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "dwarven-thrower-giant",
+        "type": "ExtraDamage",
+        "data": {
+          "domains": [
+            "damage"
+          ],
+          "expression": {
+            "type": "dice",
+            "number": 1,
+            "faces": 8
+          },
+          "damageType": "force"
+        },
+        "predicate": {
+          "equals": {
+            "path": "attack.targetType",
+            "value": "giant"
+          }
+        }
       }
     ]
   },

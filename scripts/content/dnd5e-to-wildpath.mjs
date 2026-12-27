@@ -4564,7 +4564,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( pieceRiders.has(listed._id) ) continue;
     // Its explosion's damage and chance roll are its explosion Trigger's (explosionChance), not Actions of their own.
     if ( [...(blast?.folds ?? []), ...(gainedRoll?.folds ?? [])].some(entry => entry._id === listed._id) ) continue;
-    let activity = listed;
+    let activity = switchingOn(document, listed);
     // A capturing object's tally use is its prisoners' Trapped effects; its trap and Free are Actions though dnd5e leaves
     // them passive, spending none of its uses, free as its GM's (captureDefinition).
     const captures = captureRole(document, listed);
@@ -6904,6 +6904,18 @@ function ownCoverIgnored(document, definition) {
 }
 
 /**
+ * "When you hit with a ranged attack using this weapon, it deals an extra 1d8 Force damage, or an extra 2d8 Force damage if
+ * the target is a Giant" (Dwarven Thrower): its dice, type, and the kind of creature it deals more to. Null without it.
+ */
+export function rangedHitDamage(document) {
+  const said = /\bWhen you hit with a ranged attack using this weapon, it deals an extra (\d+)d(\d+) (\w+) damage(?:, or an extra (\d+)d\2 \3 damage if the target is an? (\w+))?/iu
+    .exec(rolledText(document));
+  if ( !said ) return null;
+  const type = said[5] ? creatureTypeOf(said[5]) : null;
+  return {number: Number(said[1]), faces: Number(said[2]), damageType: said[3].toLowerCase(), ...(type ? {type, more: Number(said[4]) - Number(said[1])} : {})};
+}
+
+/**
  * What an attack adds for itself (G7), as rules of its own Action: a weapon's magic bonus (+1) to its attack and damage
  * rolls, an attack's own bonus to its attack roll, and its extra damage on a 20 (naturalTwentyRule; its id the item's, so
  * one weapon's `extra:` tag is not another's).
@@ -6931,6 +6943,10 @@ function attackModifiers({activity, system, definition, notes, document}) {
   const template = templateEnchant(document, Object.values(document.system?.activities ?? {}).filter(entry => entry?.type));
   const typed = template ? null : typeExtraDamage(document);
   if ( typed ) rules.push(typed);
+  const thrown = (definition.attack.type === "ranged") ? rangedHitDamage(document) : null;
+  if ( thrown?.more > 0 ) rules.push({schemaVersion: 1, id: `${identifierOf(document)}-${thrown.type}`, type: "ExtraDamage",
+    data: {domains: ["damage"], expression: dice(thrown.more, thrown.faces), damageType: thrown.damageType},
+    predicate: {equals: {path: "attack.targetType", value: thrown.type}}});
   const maximum = template ? null : objectMaximumRule(document);
   if ( maximum ) rules.push(maximum);
   return rules;
@@ -7003,11 +7019,12 @@ export function spellbookTable(documents) {
 
 /**
  * The effects an Item gives its holder while it is had: its enabled transfer effects, but not one a summon applies to
- * the creature it summons (an Onyx Dog's "Mastiff Figurine" is the mastiff's Intellect, Common and Blindsight).
+ * the creature it summons (an Onyx Dog's "Mastiff Figurine" is the mastiff's Intellect, Common and Blindsight), nor one
+ * its own Action switches on (Boots of Speed's double Speed, had by clicking its heels).
  */
 function passiveEffects(document, {riders=false}={}) {
   const activities = Object.values(document.system?.activities ?? {}).filter(activity => activity?.type);
-  const summoned = new Set(activities.filter(activity => activity.type === "summon")
+  const applied = new Set(activities.filter(activity => (activity.type === "summon") || ACTIVATION_COST[activity.activation?.type])
     .flatMap(activity => (activity.effects ?? []).map(effect => effect._id)));
   // An enchantment's riders (Armor of Resistance's ten Resistances) come with the enchantment its Action applies, not
   // all at once on the gear. One with no rules of its own stays the gear's (Demon Armor's Abyssal); `riders` keeps them
@@ -7015,8 +7032,21 @@ function passiveEffects(document, {riders=false}={}) {
   const ridden = riders ? new Set() : new Set(activities.filter(activity => (activity.type === "enchant")
     && (ACTIVATION_COST[activity.activation?.type] || templateEnchant(document, activities)))
     .flatMap(activity => (activity.effects ?? []).flatMap(ref => ref.riders?.effect ?? [])));
-  return (document.effects ?? []).filter(effect => effect.transfer && !effect.disabled && !summoned.has(effect._id)
+  return (document.effects ?? []).filter(effect => effect.transfer && !effect.disabled && !applied.has(effect._id)
     && !(ridden.has(effect._id) && effectRules(effect, []).length));
+}
+
+/**
+ * An activity switching on its Item's own effect (an enabled transfer one: Boots of Speed's Click Heels) with no target or
+ * range of its own: on its bearer, and for a Bonus Action when its text says so. Any other activity as it is.
+ */
+function switchingOn(document, activity) {
+  const own = new Set((document.effects ?? []).filter(effect => effect.transfer && !effect.disabled).map(effect => effect._id));
+  if ( (activity.type !== "utility") || activity.target?.affects?.type || activity.range?.units
+    || !(activity.effects ?? []).some(effect => own.has(effect._id)) ) return activity;
+  const bonus = (activity.activation?.type === "action") && /\byou can take a Bonus Action to\b/iu.test(plainText(document));
+  return {...activity, range: {override: true, units: "self"}, target: {override: true, template: {}, affects: {type: "self"}},
+    ...(bonus ? {activation: {...activity.activation, type: "bonus"}} : {})};
 }
 
 /**
@@ -10610,6 +10640,13 @@ export function damageTakenRider(document, ownText) {
       action: {schemaVersion: 1, id: `action:${slug}`, label: document.name, costs: {allOf: []}, range: {type: "self"},
         targeting: {type: "self"}, damage: [{id: "extra", expression: {type: "constant", value: Number(amount)}, damageType: extra,
           provenance: "additional"}]}}}};
+}
+
+/** The type its text gives a damage part dnd5e leaves without one, beside the same dice ("10d6 Cold damage": Freezing Sphere), when it gives only one. */
+function saidDamageType(document, part) {
+  if ( !number(part.number) || !number(part.denomination) ) return null;
+  const said = [...rolledText(document).matchAll(new RegExp(`\\b${number(part.number)}d${number(part.denomination)}\\)? (\\w+) damage\\b`, "giu"))].map(match => match[1].toLowerCase());
+  return ((new Set(said).size === 1) && DAMAGE_TYPES.includes(said[0])) ? said[0] : null;
 }
 
 /**
@@ -15737,8 +15774,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const spendId = spending ? targetPoolId(spending, pool, names) : null;
   const perUse = part => (spendId ? /^\(\s*@scaling\s*\)\s*d\s*(\d+)$/iu.exec(String(part?.custom?.enabled ? part.custom.formula : "").trim()) : null);
   let spent = null;
+  const atRange = (definition.attack?.type === "melee") ? rangedHitDamage(document) : null;
   const saveAbility = (!spell && (activity.type === "save")) ? (ABILITY_MAP[saveModAbility(activity)] ?? null) : null;
   for ( const [index, part] of (activity.damage?.parts ?? []).entries() ) {
+    if ( atRange && (number(part.number) === atRange.number) && (number(part.denomination) === atRange.faces) && (part.types?.[0] === atRange.damageType) ) continue;
     const faces = perUse(part)?.[1];
     if ( faces ) spent = {id: `damage-${index + 1}`, faces: Number(faces), collection: "damage"};
     const cantrip = spell && !level && (part.scaling?.mode === "whole");
@@ -15761,7 +15800,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     else if ( (part.types ?? []).length > 1 ) notes.push(`damage ${index + 1}: a choice of ${part.types.join("/")} uses ${part.types[0]}`);
     const scale = leveled ? (leveled.dice ? {dice: leveled.dice} : null) : slotScaling(part, {spell, level});
     if ( scale?.byHand ) notes.push(`upcast: damage ${index + 1} ${scale.byHand} (by hand)`);
-    damage.push({id: `damage-${index + 1}`, expression: cantrip ? cantripTable(expression) : expression, damageType: part.types?.[0] ?? "untyped",
+    damage.push({id: `damage-${index + 1}`, expression: cantrip ? cantripTable(expression) : expression, damageType: part.types?.[0] ?? saidDamageType(document, part) ?? "untyped",
       provenance: spell ? "spell-base" : "additional", ...(scale?.dice ? {scaleDice: scale.dice} : {}), ...(scale?.bonus ? {scaleBonus: scale.bonus} : {}),
       ...(explode ? {explode} : {})});
   }
@@ -15943,11 +15982,21 @@ function convertActivity({document, activity, system, spell, level, scales, note
     const marked = statuses.includes("marked") && !byHand?.slug;
     if ( marked ) rules.push({schemaVersion: 1, id: "marked", type: "RollMode", data: {domains: ["attacked"], mode: "advantage"}});
     const nextAttack = marked && /\bnext attack roll[^.]*against/i.test(plainText(document));
-    // Holy Aura: "other creatures have Disadvantage on attack rolls against them", unless its rules already set attacks on it.
+    // Holy Aura: "other creatures have Disadvantage on attack rolls against them" (Foresight: "it"), unless its rules already set attacks on it.
     // A ward it gives, not what a failed save puts on someone (its Fiend/Undead Save's Blinded).
-    if ( effect && !definition.save && /\bother creatures have Disadvantage on attack rolls against them\b/u.test(plainText(document))
+    if ( effect && !definition.save && /\bother creatures have Disadvantage on attack rolls against (?:them|it)\b/u.test(plainText(document))
       && !rules.some(rule => (rule.type === "RollMode") && rule.data?.domains?.includes("attacked")) ) {
       rules.push(rollModeRule("attacked-disadvantage", ["attacked"], "disadvantage"));
+    }
+    // Boots of Speed: "any creature that makes an Opportunity Attack against you has Disadvantage on the attack roll".
+    if ( effect && !definition.save && /\bany creature that makes an Opportunity Attack against you has Disadvantage on the attack roll\b/iu.test(plainText(document)) ) {
+      rules.push(rollModeRule("opportunity-disadvantage", ["attacked"], "disadvantage", {equals: {path: "attack.opportunity", value: true}}));
+    }
+    const budget = /\bused [\w' ]+? for a total of (\d+ (?:minute|hour)s?)\b/iu.exec(plainText(document))?.[1];
+    if ( budget ) notes.push(`uses: its ${budget} of use in all are counted by hand`);
+    // Foresight: "the target has Advantage on D20 Tests": its attack rolls and death saves too, beside dnd5e's saves and checks.
+    if ( effect && !definition.save && /\bthe target has Advantage on D20 Tests\b/u.test(plainText(document)) ) {
+      rules.push(rollModeRule("d20-advantage", ["attack", "save.death"], "advantage"));
     }
     // Beacon of Hope: "regains the maximum number of Hit Points possible from any healing" (maximumHealingRule).
     const most = (effect && !definition.save) ? maximumHealingRule(plainText(document)) : null;
@@ -18059,7 +18108,8 @@ export function effectRules(effect, notes=[], {scales={}, text=""}={}) {
       // gives 6); upgrade when a Modifier can raise a statistic to at least a value.
       rule("Modifier", {domains: ["attunement.max"], modifierType: "upgrade", value: number - ATTUNEMENT_SLOTS});
     } else if ( (key === "system.attributes.ac.bonus") && (type === "add") && value ) {
-      modifier(["defense.ac"], value);
+      // Bracers of Defense: "a +2 bonus to Armor Class if you are wearing no armor and using no Shield".
+      modifier(["defense.ac"], value, /\bbonus to (?:Armor Class|AC) if you are wearing no armor and using no Shield\b/iu.test(text) ? structuredClone(UNARMORED) : null);
     } else if ( (key === "system.attributes.ac.calc") && UNARMORED_AC[change.value] ) {
       // Mage Armor, Unarmored Defense, Draconic Resilience: a way to work out AC while wearing no armor.
       // A monk's or a dancing bard's without a Shield too; the others' beside one.

@@ -172,6 +172,29 @@
                 ],
                 "mode": "advantage"
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "attacked-disadvantage",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "attacked"
+                ],
+                "mode": "disadvantage"
+              }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "d20-advantage",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "attack",
+                  "save.death"
+                ],
+                "mode": "advantage"
+              }
             }
           ],
           "duration": {

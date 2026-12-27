@@ -58,16 +58,6 @@
           },
           "damageType": "bludgeoning",
           "provenance": "weapon-base"
-        },
-        {
-          "id": "damage-1",
-          "expression": {
-            "type": "dice",
-            "number": 1,
-            "faces": 8
-          },
-          "damageType": "force",
-          "provenance": "additional"
         }
       ],
       "label": "Dwarven Thrower (Attack)"

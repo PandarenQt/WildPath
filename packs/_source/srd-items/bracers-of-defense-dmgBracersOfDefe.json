@@ -15,6 +15,12 @@
         "schemaVersion": 1,
         "id": "bonus-ac-unarmored-1",
         "type": "Modifier",
+        "predicate": {
+          "wearing": {
+            "armor": false,
+            "shield": false
+          }
+        },
         "data": {
           "domains": [
             "defense.ac"

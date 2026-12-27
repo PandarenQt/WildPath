@@ -1497,6 +1497,17 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Power Word Stun has no save before its repeated one: `saveOutOf` puts that save's ability and DC on the Stunned row
     (`metadata.repeatSave`).
   - "Each creature of your choice in range makes" is several targets, not one.
+- **Text over dnd5e's data (2026-12-27).**
+  - An enabled transfer effect the Item's own Action applies is that Action's only, not had by wearing it (`passiveEffects`).
+    A utility that applies one with no target or range is on its user, for a Bonus Action when the text says "you can take a
+    Bonus Action to" (`switchingOn`: Boots of Speed, the only SRD Item). The Boots' Opportunity Attack Disadvantage is a RollMode on
+    `attacked`; "for a total of 10 minutes" is by hand, noted.
+  - An AC bonus "if you are wearing no armor and using no Shield" gets that `wearing` predicate (Bracers of Defense).
+  - "When you hit with a ranged attack using this weapon" (`rangedHitDamage`, Dwarven Thrower): that damage is left off the
+    melee Actions, and what a Giant takes more is an ExtraDamage on the ranged one.
+  - "the target has Advantage on D20 Tests" adds `attack` and `save.death` to dnd5e's saves and checks (Foresight).
+  - A damage part with no type takes the one the text gives beside the same dice, when it gives only one (`saidDamageType`:
+    Freezing Sphere).
 - **Spells a class learns (2026-12-27).** `spellcasting.cantrips` is the "Cantrips Known" scale (`preparedTable`), and
   `spellcasting.spellbook` is read from a granted feature's "It starts with six level 1 ... spells" and "Whenever you gain a ...
   level after 1, add two ... to your spellbook" (`spellbookTable`). Each is left out when the class has none.

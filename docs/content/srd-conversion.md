@@ -209,7 +209,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Boon of Truesight | feats24 | Boon of Truesight (feature) | — |
 | Boots of Elvenkind | equipment24 | Boots of Elvenkind (gear) | — |
 | Boots of Levitation | equipment24 | Boots of Levitation (gear), Boots of Levitation: Levitate (automated) | effect: "Levitating" marks its creature (narrative) |
-| Boots of Speed | equipment24 | Boots of Speed (gear), Boots of Speed (automated) | — |
+| Boots of Speed | equipment24 | Boots of Speed (gear), Boots of Speed (automated) | uses: its 10 minutes of use in all are counted by hand |
 | Boots of Striding and Springing | equipment24 | Boots of Striding and Springing (gear) | — |
 | Boots of the Winterlands | equipment24 | Boots of the Winterlands (gear) | — |
 | Bottle, Glass | equipment24 | Bottle, Glass (gear) | — |

@@ -10,68 +10,7 @@
     "quantity": 1,
     "weight": 0,
     "slot": "",
-    "ruleElements": [
-      {
-        "schemaVersion": 1,
-        "id": "boots-of-speed-active-1",
-        "type": "Modifier",
-        "data": {
-          "domains": [
-            "speed.walk.multiplier"
-          ],
-          "modifierType": "untyped",
-          "value": 2
-        }
-      },
-      {
-        "schemaVersion": 1,
-        "id": "boots-of-speed-active-2",
-        "type": "Modifier",
-        "data": {
-          "domains": [
-            "speed.fly.multiplier"
-          ],
-          "modifierType": "untyped",
-          "value": 2
-        }
-      },
-      {
-        "schemaVersion": 1,
-        "id": "boots-of-speed-active-3",
-        "type": "Modifier",
-        "data": {
-          "domains": [
-            "speed.climb.multiplier"
-          ],
-          "modifierType": "untyped",
-          "value": 2
-        }
-      },
-      {
-        "schemaVersion": 1,
-        "id": "boots-of-speed-active-4",
-        "type": "Modifier",
-        "data": {
-          "domains": [
-            "speed.burrow.multiplier"
-          ],
-          "modifierType": "untyped",
-          "value": 2
-        }
-      },
-      {
-        "schemaVersion": 1,
-        "id": "boots-of-speed-active-5",
-        "type": "Modifier",
-        "data": {
-          "domains": [
-            "speed.swim.multiplier"
-          ],
-          "modifierType": "untyped",
-          "value": 2
-        }
-      }
-    ],
+    "ruleElements": [],
     "attunement": "required",
     "armor": "",
     "price": 4000,
@@ -91,7 +30,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "uses: its 10 minutes of use in all are counted by hand"
+        ]
       },
       "grants": [
         "dmgBootsOfSpeed0"

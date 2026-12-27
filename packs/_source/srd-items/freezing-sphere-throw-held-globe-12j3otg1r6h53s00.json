@@ -14,7 +14,7 @@
         "spell",
         "school:evocation",
         "spell:freezing-sphere",
-        "damage:untyped",
+        "damage:cold",
         "component:none"
       ],
       "costs": {
@@ -74,7 +74,7 @@
             "number": 10,
             "faces": 6
           },
-          "damageType": "untyped",
+          "damageType": "cold",
           "provenance": "spell-base",
           "saveOutcomePolicy": {
             "success": "half",

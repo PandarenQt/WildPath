@@ -129,6 +129,9 @@
   "Book [phbagBook0000000]": [
     "\"Book\" is passive or triggered (narrative): not automated"
   ],
+  "Boots of Speed [dmgBootsOfSpeed0]": [
+    "uses: its 10 minutes of use in all are counted by hand"
+  ],
   "Broom of Flying [dmgBroomOfFlying]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],

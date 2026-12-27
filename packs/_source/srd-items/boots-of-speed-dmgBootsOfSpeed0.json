@@ -16,15 +16,16 @@
       "costs": {
         "allOf": [
           {
-            "capability": "action",
+            "capability": "bonus-action",
             "amount": 1
           }
         ]
       },
+      "range": {
+        "type": "self"
+      },
       "targeting": {
-        "type": "single",
-        "required": true,
-        "count": 1
+        "type": "self"
       },
       "effects": [
         {
@@ -92,6 +93,23 @@
                 "modifierType": "untyped",
                 "value": 2
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "opportunity-disadvantage",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "attacked"
+                ],
+                "mode": "disadvantage"
+              },
+              "predicate": {
+                "equals": {
+                  "path": "attack.opportunity",
+                  "value": true
+                }
+              }
             }
           ],
           "duration": {
@@ -134,7 +152,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "uses: its 10 minutes of use in all are counted by hand"
+        ]
       },
       "price": 4000,
       "rarity": "rare"
