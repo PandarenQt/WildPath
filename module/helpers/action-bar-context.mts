@@ -67,7 +67,7 @@ const GROUP_LABELS: Record<string, string> = {
 export const EXTRA_GROUPS: readonly string[] = [...Array.from({length: 10}, (_, level) => `spell-${level}`), "items"];
 const definitionOf = actionDefinitionFromAction as (item: unknown, options: Data) => {ok: boolean; definition?: Data | null};
 const discover = discoverActionConfigurationChoices as (options: Data) => {ok: boolean; requests?: Array<{id: string; type: string;
-  options?: Array<{id: string; label?: string; paymentOptionId?: string; labelData?: Data; metadata?: {castingLevel?: number};
+  options?: Array<{id: string; label?: string; paymentOptionId?: string; labelData?: Data; metadata?: {castingLevel?: number; freeCastAs?: {name?: string}};
     resources?: Array<{resourceId?: string}>}>}>};
 
 /**
@@ -105,6 +105,8 @@ function slotChoices(item: unknown, actorSystem: unknown, cost: readonly string[
   if ( !request ) return {slots: null, cheapest: []};
   return {cheapest: resourceIds(request.options![0]), slots: (requests.length > 1) ? null : request.options!.map(option => ({choiceId: request.id,
     optionId: option.paymentOptionId ?? option.id, level: option.metadata?.castingLevel ?? null, label: option.label ?? option.id,
+    // Its button's text in place of its level (a Ritual).
+    ...(option.metadata?.freeCastAs?.name ? {name: option.metadata.freeCastAs.name} : {}),
     labelData: option.labelData, spends: [...cost, ...resourceIds(option)].join(" ")}))};
 }
 
@@ -249,7 +251,8 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
     const forbid = forbidden(action);
     if ( forbid ) return {key: forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", name: actor.name ?? "", by: forbid.name ?? ""};
     if ( tooLongForCombat(rawDefinition(action), actor) ) return {key: "WILDPATH.REFUSAL.LongUse", name: action.label};
-    if ( !requiresMet(action) ) return {key: "WILDPATH.ACTIONBAR.Reason.Requires", name: ""};
+    if ( !requiresMet(action) ) return {
+      key: String((rawDefinition(action)?.metadata as Data | undefined)?.requiresReason ?? "WILDPATH.ACTIONBAR.Reason.Requires"), name: ""};
     const failures: Data[] = [...(action.payment?.failures ?? []), ...controllerShort(action)];
     const spent = [...new Set(failures.filter(failure => failure.code === "INSUFFICIENT_RESOURCE")
       .map(failure => resourceLabels.get(String(failure.resourceId)) ?? localize(ECONOMY_LABELS[String(failure.resourceId)] ?? String(failure.resourceId))))];

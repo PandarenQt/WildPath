@@ -257,6 +257,9 @@
               }
             }
           ],
+          "metadata": {
+            "requiresReason": "WILDPATH.ACTIONBAR.Reason.HidingPlace"
+          },
           "requires": {
             "any": [
               {

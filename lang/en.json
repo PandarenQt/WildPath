@@ -376,6 +376,8 @@
       "No": "No",
       "NoResource": "No resource",
       "FreeAtLevel": "Free, at level {level}",
+      "Ritual": "Ritual",
+      "RitualAtLevel": "Ritual: no spell slot, at level {level}",
       "LevelForUses": "Level {level} (uses {uses})",
       "Choice": "Choice",
       "Targets": "Targets",
@@ -1077,7 +1079,10 @@
         "NoResource": "No {name} to spend",
         "CantPay": "Nothing to pay its cost with",
         "ItemNotReady": "{name} must be equipped, and attuned if it needs it",
-        "Requires": "Can't be used now"
+        "Requires": "Can't be used now",
+        "HidingPlace": "Needs a Heavily Obscured place, or Three-Quarters or Total Cover from every foe",
+        "OwnTurn": "Only on its own turn",
+        "NotMoved": "Only before moving this turn"
       },
       "Group": {
         "action": "Actions",

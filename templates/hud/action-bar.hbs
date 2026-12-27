@@ -62,7 +62,7 @@
               <span class="bar-slots">
                 {{#each action.slots as |slot|}}
                   <button type="button" class="bar-slot" name="slot:{{group.id}}:{{action.id}}:{{slot.optionId}}" data-action="useSlot" data-item-id="{{action.id}}" data-spends="{{slot.spends}}" data-choice-id="{{slot.choiceId}}"
-                          data-option-id="{{slot.optionId}}" data-tooltip="{{localize slot.label level=slot.labelData.level}}" aria-label="{{action.label}}: {{localize slot.label level=slot.labelData.level}}">{{slot.level}}</button>
+                          data-option-id="{{slot.optionId}}" data-tooltip="{{localize slot.label level=slot.labelData.level}}" aria-label="{{action.label}}: {{localize slot.label level=slot.labelData.level}}">{{#if slot.name}}{{localize slot.name}}{{else}}{{slot.level}}{{/if}}</button>
                 {{/each}}
               </span>
             {{/if}}

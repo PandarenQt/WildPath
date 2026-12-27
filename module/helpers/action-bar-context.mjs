@@ -71,6 +71,8 @@ function slotChoices(item, actorSystem, cost) {
         return { slots: null, cheapest: [] };
     return { cheapest: resourceIds(request.options[0]), slots: (requests.length > 1) ? null : request.options.map(option => ({ choiceId: request.id,
             optionId: option.paymentOptionId ?? option.id, level: option.metadata?.castingLevel ?? null, label: option.label ?? option.id,
+            // Its button's text in place of its level (a Ritual).
+            ...(option.metadata?.freeCastAs?.name ? { name: option.metadata.freeCastAs.name } : {}),
             labelData: option.labelData, spends: [...cost, ...resourceIds(option)].join(" ") })) };
 }
 const signed = (value) => (value < 0 ? `${value}` : `+${value}`);
@@ -204,7 +206,9 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         if (tooLongForCombat(rawDefinition(action), actor))
             return { key: "WILDPATH.REFUSAL.LongUse", name: action.label };
         if (!requiresMet(action))
-            return { key: "WILDPATH.ACTIONBAR.Reason.Requires", name: "" };
+            return {
+                key: String(rawDefinition(action)?.metadata?.requiresReason ?? "WILDPATH.ACTIONBAR.Reason.Requires"), name: ""
+            };
         const failures = [...(action.payment?.failures ?? []), ...controllerShort(action)];
         const spent = [...new Set(failures.filter(failure => failure.code === "INSUFFICIENT_RESOURCE")
                 .map(failure => resourceLabels.get(String(failure.resourceId)) ?? localize(ECONOMY_LABELS[String(failure.resourceId)] ?? String(failure.resourceId))))];

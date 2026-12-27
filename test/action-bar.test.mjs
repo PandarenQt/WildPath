@@ -225,6 +225,26 @@ test("spells go by level with a button per slot they can use; magic items' Actio
     [["fireball", false, undefined], ["wand-fireball", false, undefined]]);
 });
 
+test("a Ritual's slot button is named as one, unless its creature casts it free anyway (Spell Mastery)", async () => {
+  const {readdirSync, readFileSync} = await import("node:fs");
+  const detect = {...JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
+    .find(file => file.startsWith("detect-magic-"))}`, "utf8")), id: "detect"};
+  detect.system.getActivationCost = () => detect.system.definition.costs;
+  const actor = {name: "Mage", items: [detect], effects: [], flags: {}, system: {resources: {action: {value: 1, max: 1}, bonus: {value: 1, max: 1},
+    reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}}, pools: [{id: "spell-slot.1", label: "1st-level slot", value: 1, max: 2}]}};
+  detect.actor = actor;
+  const buttons = () => actionBarContext({actor}).groups[0].actions[0].slots.map(slot => [slot.name, slot.level, slot.label, slot.labelData]);
+  assert.deepEqual(buttons(), [["WILDPATH.PROMPT.Ritual", 1, "WILDPATH.PROMPT.RitualAtLevel", {level: 1}],
+    [undefined, 1, "1st-level slot", undefined]]);
+  actor.items.push({id: "mastery", type: "feature", name: "Mastery", system: {active: true},
+    flags: {wildpath: {spellChoice: {flag: "mastered", levels: [1]}}}});
+  detect.flags.wildpath.mastered = true;
+  assert.deepEqual(buttons()[0], [undefined, 1, "WILDPATH.PROMPT.FreeAtLevel", {level: 1}]);
+  delete detect.flags.wildpath.mastered;
+  actor.items.push({id: "free", type: "feature", name: "Free", system: {active: true}, flags: {wildpath: {castOption: {slot: true}}}});
+  assert.deepEqual(buttons()[0], [undefined, 1, "WILDPATH.PROMPT.FreeAtLevel", {level: 1}], "a feature's own free cast");
+});
+
 test("a spell's bar level is its metadata.spellLevel, else its spell-slot choice's lowest, else 0", async () => {
   const {readdirSync, readFileSync} = await import("node:fs");
   const read = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
@@ -257,7 +277,9 @@ test("Steady Aim (SRD) is greyed once its creature has moved this turn (`require
   const entry = () => actionBarContext({actor}).groups.flatMap(group => group.actions).find(action => action.id === "aim");
   assert.equal(entry().enabled, true);
   actor.system.resources.movement = {value: 25, max: 30, spent: 5};
-  assert.deepEqual([entry().enabled, entry().disabledCode, entry().reason.key], [false, "REQUIRES_NOT_MET", "WILDPATH.ACTIONBAR.Reason.Requires"]);
+  assert.deepEqual([entry().enabled, entry().disabledCode, entry().reason.key], [false, "REQUIRES_NOT_MET", "WILDPATH.ACTIONBAR.Reason.NotMoved"]);
+  delete aim.system.definition.metadata.requiresReason;
+  assert.equal(entry().reason.key, "WILDPATH.ACTIONBAR.Reason.Requires", "one that names no reason keeps the general text");
 });
 
 test("an Action requiring where its creature stands (not in Bright Light) reads the place its caller gives", () => {
@@ -565,6 +587,7 @@ test("a common action's own `requires` greys it out on the bar as the authority 
   const hide = commonAction(hero, "hide");
   const entry = place => actionBarContext({actor: hero, common: [hide], place}).groups.find(group => group.id === "common").actions[0];
   assert.deepEqual([entry({coverFromFoes: "half"}).enabled, entry({coverFromFoes: "half"}).disabledCode], [false, "REQUIRES_NOT_MET"]);
+  assert.equal(entry({coverFromFoes: "half"}).reason.key, "WILDPATH.ACTIONBAR.Reason.HidingPlace", "and says what it needs");
   assert.deepEqual([entry({coverFromFoes: "threeQuarters"}).enabled, entry({coverFromFoes: "none", obscured: "heavily"}).enabled,
     entry({}).enabled], [true, true, true], "behind Three-Quarters Cover, Heavily Obscured, or with no foe or Token");
 });

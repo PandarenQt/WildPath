@@ -163,9 +163,9 @@ export function spellBaseLevel(definition) {
  * 2024 Ritual (Rules Glossary): "If you have a spell prepared that has the Ritual tag, you can cast that spell as a
  * Ritual", 10 minutes longer and without a slot, so not at a higher level. Every creature's cast option (cast-options.mts):
  * its slot choice may be left unpaid. shortcut: no casting time is modelled, so it is offered only outside combat and its
- * 10 minutes are by hand; upgrade when a casting time is.
+ * 10 minutes are by hand; upgrade when a casting time is. `name` and `label` are its slot button's text and its choice's.
  */
-export const RITUAL_CAST = Object.freeze({ slot: true, when: { all: [{ tagsAll: ["ritual"] }, { equals: { path: "inCombat", value: false } }] } });
+export const RITUAL_CAST = Object.freeze({ slot: true, name: "WILDPATH.PROMPT.Ritual", label: "WILDPATH.PROMPT.RitualAtLevel", when: { all: [{ tagsAll: ["ritual"] }, { equals: { path: "inCombat", value: false } }] } });
 /**
  * A spell cast free at `level` (a stored cast released: Contingency's spell at the level it was stored at): its slot choice
  * offers only the free option at that level (`metadata.freeCastLevel`). It keeps `levelByResourceId`, so spellBaseLevel
@@ -176,8 +176,13 @@ export function atCastLevel(definition, level) {
     const configuration = definition?.configuration;
     if (!configuration?.some(choice => choice?.id === "spell-slot"))
         return definition;
-    return { ...definition, configuration: configuration.map(choice => ((choice?.id === "spell-slot")
-            ? { ...choice, cost: { anyOf: [[]] }, metadata: { ...(choice.metadata ?? {}), freeCastLevel: level } } : choice)) };
+    return { ...definition, configuration: configuration.map(choice => {
+            if (choice?.id !== "spell-slot")
+                return choice;
+            // Not a Ritual any more, whatever its own slot choice offered.
+            const { freeCastAs: _named, ...metadata } = choice.metadata ?? {};
+            return { ...choice, cost: { anyOf: [[]] }, metadata: { ...metadata, freeCastLevel: level } };
+        }) };
 }
 /**
  * `flags.wildpath` keys the system writes or reads on an Item itself: a spell choice may not mark spells with one, or

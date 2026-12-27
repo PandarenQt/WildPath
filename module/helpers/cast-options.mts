@@ -139,7 +139,9 @@ export function withCastOptions(raw: Data | null, actor: Data | null | undefined
     // Its creature too, so `hasFeature` can name an Item it holds (a focus option's tool).
     .filter(({option}) => evaluatePredicate(option.when ?? null, {...facts, actor}).ok)
     .sort((a, b) => (Number(a.option.order) || 0) - (Number(b.option.order) || 0));
-  let definition = offered.some(({option}) => option.slot && !option.cost) ? withFreeSlot(raw, spellBaseLevel(raw)) : raw;
+  // Named by its option's `label` (a Ritual), but not when a plain free cast is offered too, as that one is the better.
+  const free = offered.filter(({option}) => option.slot && !option.cost).map(({option}) => option);
+  let definition = free.length ? withFreeSlot(raw, spellBaseLevel(raw), free.every(option => option.label) ? free[0]! : null) : raw;
   for ( const {option} of offered.filter(entry => entry.option.slot && entry.option.cost) ) {
     definition = withPaidSlot(definition, option, costAmount(option, facts)!, facts.castLevel ?? spellBaseLevel(raw), actor, pools);
   }
@@ -202,11 +204,17 @@ function heldDiceChoices(raw: Data, actor: Data | null | undefined): Data[] {
   });
 }
 
-/** Its slot choice with a branch that spends nothing, once, cast at the spell's own level (freeSlotBranch). */
-function withFreeSlot(raw: Data, level: number | null): Data {
+/**
+ * Its slot choice with a branch that spends nothing, once, cast at the spell's own level (freeSlotBranch), and named as
+ * `named` (an option's `name` and `label`; `metadata.freeCastAs`) when this adds it.
+ */
+function withFreeSlot(raw: Data, level: number | null, named: Data | null): Data {
   const slot = (raw.configuration ?? []).find((entry: Data) => entry?.id === "spell-slot");
   if ( !slot || !level ) return raw;
-  return {...raw, configuration: raw.configuration.map((entry: Data) => ((entry !== slot) ? entry : freeSlotBranch(entry, level)))};
+  const opened = freeSlotBranch(slot, level);
+  const shown = (named && (opened !== slot))
+    ? {...opened, metadata: {...opened.metadata, freeCastAs: {name: named.name ?? named.label, label: named.label}}} : opened;
+  return {...raw, configuration: raw.configuration.map((entry: Data) => ((entry !== slot) ? entry : shown))};
 }
 
 /**

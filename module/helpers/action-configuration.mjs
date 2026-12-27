@@ -617,14 +617,14 @@ function createPaymentChoiceOption(option, choiceDefinition, resourceById) {
   });
 
   // A spell cast free (a stored spell released, Spell Mastery) says so with its level; a cantrip's free option (level 0)
-  // keeps "No resource".
+  // keeps "No resource". A Ritual's says it is one (`metadata.freeCastAs`).
   const free = !resources.length && (inferred.castingLevel > 0);
   const effects = valueByResourceId(choiceDefinition.effectsByResourceId, firstResource?.resourceId);
   return {
     id: option.id,
     label: resources.length
       ? resources.map(resource => resource.label).join(" + ")
-      : free ? "WILDPATH.PROMPT.FreeAtLevel" : "WILDPATH.PROMPT.NoResource",
+      : free ? (inferred.freeCastAs?.label ?? "WILDPATH.PROMPT.FreeAtLevel") : "WILDPATH.PROMPT.NoResource",
     ...(free ? {labelData: {level: inferred.castingLevel}} : {}),
     value: option.id,
     paymentOptionId: option.id,
@@ -660,6 +660,7 @@ function inferResourceOptionMetadata({resources, choiceDefinition, selectedResou
   // A cast that spends nothing (Spell Mastery) is at the level its choice names.
   if ( !resources.length && (metadata.castingLevel == null) && (finiteNumber(choiceDefinition.metadata?.freeCastLevel) != null) ) {
     metadata.castingLevel = finiteNumber(choiceDefinition.metadata.freeCastLevel);
+    if ( choiceDefinition.metadata.freeCastAs ) metadata.freeCastAs = clonePlain(choiceDefinition.metadata.freeCastAs);
   }
   return metadata;
 }

@@ -5427,7 +5427,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( selfEffects || USED_AT_TURN_START.has(identifierOf(document)) ) {
       definition = {...definition, range: {type: "self"}, targeting: {type: "self"},
         ...(selfEffects ? {effects: structuredClone(selfEffects)} : {}),
-        ...((identifierOf(document) === "steady-aim") ? {requires: NOT_MOVED} : {})};
+        ...((identifierOf(document) === "steady-aim") ? {requires: NOT_MOVED,
+          metadata: {...(definition.metadata ?? {}), requiresReason: "WILDPATH.ACTIONBAR.Reason.NotMoved"}} : {})};
       // The dnd5e effects its own replace (Steady Aim's) leave no notes of theirs.
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated") && !(selfEffects && note.startsWith("effect: "))));
     }
@@ -13397,8 +13398,12 @@ function commonActivity({document, activity, system, spell, level, pool, notes=[
   // Action that is Hide alone, not a move it ends (a Weretiger's Prowl).
   const rules = (ids ?? taken.ids).map(commonRules);
   const own = (rules.length === 1) ? rules[0].requires ?? null : null;
-  return {...manualDefinition({document, activity, system, spell, level, notes: [], pool}),
-    ...Object.assign({}, ...rules.map(({requires: _requires, ...rule}) => rule)), effects: rules.flatMap(rule => rule.effects ?? []),
+  // Its reason says why its own requirement alone does not hold, not one its feature adds or changes.
+  const reason = (own && !taken?.requires) ? rules[0].metadata?.requiresReason : null;
+  const manual = manualDefinition({document, activity, system, spell, level, notes: [], pool});
+  return {...manual, ...Object.assign({}, ...rules.map(({requires: _requires, metadata: _metadata, ...rule}) => rule)),
+    effects: rules.flatMap(rule => rule.effects ?? []),
+    ...(reason ? {metadata: {...(manual.metadata ?? {}), requiresReason: reason}} : {}),
     ...withCommonRequires(own, taken?.requires ?? null, taken?.relaxes)};
 }
 

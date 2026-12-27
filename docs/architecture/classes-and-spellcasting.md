@@ -1408,7 +1408,10 @@ attuned when it needs it.
   `flags.wildpath.quickenedTurn`, barring its creature's spells of level 1+ for the rest of that turn. No engine code
   names an option's id or value.
 - **A slot option** (`slot: true`) is no choice: its spell's slot choice gets a branch spending nothing, once, cast at
-  the spell's own level (`metadata.freeCastLevel`, `freeSlotBranch`, which Spell Mastery's free branch shares). With a
+  the spell's own level (`metadata.freeCastLevel`, `freeSlotBranch`, which Spell Mastery's free branch shares). One with
+  a `label` (a Ritual's, 2026-12-27) names that branch: `metadata.freeCastAs: {name, label}`, `name` the text of its
+  button on the action bar and `label` (with `{level}`) its tooltip and its choice in the dialog; not when another
+  feature casts the spell free, or it is released from storage (`atCastLevel`), which read "Free, at level N". With a
   `cost` (2026-12-06) the branch pays `cost.amount` (worked out) of that pool instead, cast at `castLevel`
   (`levelByResourceId[<pool>]`, as withSpellChoices' pools), so the pool is spent at commit like any payment; its
   effects, worked out as above, go to `effectsByResourceId[<pool>]` (action-configuration.md), applied only when that

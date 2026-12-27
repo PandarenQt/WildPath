@@ -876,7 +876,12 @@ function withSpellChoices(raw, item) {
     const mark = spellChoiceMark(spellChoice, item);
     if ( (mark === null) || !fitsSpellChoice(spellChoice, raw) ) continue;
     const capability = spellChoicePool(spellChoice, mark, level);
-    if ( !capability ) slot = freeSlotBranch(slot, level);
+    if ( !capability ) {
+      // Free without being a Ritual, so not named as one.
+      const {metadata, ...opened} = freeSlotBranch(slot, level);
+      const {freeCastAs: _named, ...plain} = metadata ?? {};
+      slot = {...opened, metadata: plain};
+    }
     else if ( pools.has(capability) ) slot = {...slot, cost: {anyOf: [...(slot.cost?.anyOf ?? []), [{capability, amount: 1}]]},
       levelByResourceId: {...(slot.levelByResourceId ?? {}), [capability]: level}};
   }

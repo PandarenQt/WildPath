@@ -472,7 +472,9 @@ in combat too.
 
 `requires` is a predicate on its creature, seen as `{actorSystem, tags}`: what must hold for the Action to be used. The
 authority refuses the intent otherwise ("can't be used now"), and the action bar greys it (`REQUIRES_NOT_MET`, reason
-`WILDPATH.ACTIONBAR.Reason.Requires`). Steady Aim requires that it hasn't moved this turn:
+`WILDPATH.ACTIONBAR.Reason.Requires`). `metadata.requiresReason` (2026-12-27, optional) is a lang key both show in its
+place: Hide's place, "Only on its own turn" for Ready and Stand Up, Steady Aim's "Only before moving this turn". The
+converter gives a Hide its reason only while Hide's own requirement is all it has (not a Shadow's Shadow Stealth). Steady Aim requires that it hasn't moved this turn:
 `{equals: {path: "actorSystem.resources.movement.spent", value: 0}}`; outside combat that always holds (movement-paths.md).
 It also sees its creature's statuses (2026-11-01, `hasCondition`, `requiresContext`): Expeditious Retreat's Bonus Action
 Dash requires `{hasCondition: "expeditious-retreat"}`, the marker its cast puts on its caster. Telekinesis (2026-11-14)

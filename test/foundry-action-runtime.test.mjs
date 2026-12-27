@@ -7048,12 +7048,15 @@ test("an Action's `requires` reads where its user's Token stands: its light (Sha
 
   // 2024 Hide (Q118 (b) default): only while Heavily Obscured, or behind Three-Quarters or Total Cover from every foe.
   const {commonAction} = await import("../module/helpers/common-actions.mjs");
-  const hide = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), requires: commonAction({}, "hide").system.definition.requires});
-  const hides = async () => (await foundryActionIntentToStagedOptions({intent: hide.intent, senderUserId: "player-a", game: hide.game})).ok;
+  const hide = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), requires: commonAction({}, "hide").system.definition.requires,
+    metadata: commonAction({}, "hide").system.definition.metadata});
+  const hiding = () => foundryActionIntentToStagedOptions({intent: hide.intent, senderUserId: "player-a", game: hide.game});
+  const hides = async () => (await hiding()).ok;
   assert.equal(await hides(), true, "no foe on the Scene sees it");
   hide.scene.tokens.push(fakeTokenDocument({id: "foe-token", actor: fakeActor("foe", {system: actorSystem()}), scene: hide.scene,
     offset: {i: 0, j: 1}, disposition: 1}));
   assert.equal(await hides(), false, "a foe beside it in Bright Light, with no cover");
+  assert.equal((await hiding()).reason, "WILDPATH.ACTIONBAR.Reason.HidingPlace", "refused in its own words");
   hide.scene.walls = [{c: [-1000, 50, 1000, 50], sight: 20}];
   assert.equal(await hides(), true, "a wall that blocks sight between them: Total Cover");
   hide.scene.walls = [];

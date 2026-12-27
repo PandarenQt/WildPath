@@ -87,6 +87,9 @@
           "value": 0
         }
       },
+      "metadata": {
+        "requiresReason": "WILDPATH.ACTIONBAR.Reason.NotMoved"
+      },
       "label": "Steady Aim"
     },
     "ruleElements": []

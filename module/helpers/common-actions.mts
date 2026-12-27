@@ -43,6 +43,7 @@ const ABLE_TO_DODGE = ["incapacitated", "stunned", "paralyzed", "petrified", "un
 /** Where 2024 Hide may be taken: Heavily Obscured, or no foe with a line to it at less than Three-Quarters Cover. */
 const HIDDEN_PLACE = {any: [{equals: {path: "obscured", value: "heavily"}}, {not: {oneOf: {path: "coverFromFoes", values: ["none", "half"]}}}]};
 const OWN_TURN = {equals: {path: "movementTurn", value: true}};
+const OWN_TURN_REASON = "WILDPATH.ACTIONBAR.Reason.OwnTurn";
 const UNTIL_NEXT_TURN = {value: 1, units: "rounds", expiry: "sourceTurnStart"};
 /** An Unarmed Strike's save DC: 8 + Might modifier + Proficiency Bonus. */
 const STRIKE_DC = {valueExpression: {type: "add", terms: [{type: "constant", value: 8}, {type: "ability-modifier", ability: "might"},
@@ -96,6 +97,7 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   // each of its Actions costs its Reaction instead (withReadiedCost, action-definitions.mjs), and using one ends Readied.
   // shortcut: moving as the response, and holding a readied spell (its slot and Concentration), are by hand.
   ready: {name: "WILDPATH.COMMON.Ready", img: "icons/svg/clockwork.svg", definition: {costs: ACTION, ...SELF, requires: OWN_TURN,
+    metadata: {requiresReason: OWN_TURN_REASON},
     effects: [{id: "readied", type: "effect", name: "WILDPATH.COMMON.Readied", slug: "readied", img: "icons/svg/clockwork.svg",
       duration: UNTIL_NEXT_TURN, endsWhen: {when: "acts", actions: {tagsAll: ["readied", "cost:reaction"]}}, ruleElements: []}]}},
   // 2024 Help, assisting an attack: "the first attack roll that the ally makes against the enemy" beside you has
@@ -123,6 +125,7 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   // "The condition ends on you immediately after ... you make an attack roll, ... or you cast a spell with a Verbal
   // component" (endsWhen); a sound louder than a whisper stays by hand.
   hide: {name: "WILDPATH.COMMON.Hide", img: "icons/svg/cowled.svg", definition: {costs: ACTION, ...SELF, requires: HIDDEN_PLACE,
+    metadata: {requiresReason: "WILDPATH.ACTIONBAR.Reason.HidingPlace"},
     check: {ability: "agility", skill: "stealth", dc: {value: 15}},
     effects: [{id: "hidden", type: "condition", conditionId: "invisible", checkOutcomePolicy: "success", metadata: {foundDC: "check",
       endsWhen: ["attacks", {when: "acts", actions: {tagsAll: ["cast", "component:verbal"]}}]}}]}},
@@ -152,7 +155,7 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   // Standing up from Prone: half its Speed, spent as movement (commonAction). Offered only while Prone, and not on
   // another's turn: the movement left then is last turn's, so standing up would cost nothing.
   stand: {name: "WILDPATH.COMMON.Stand", img: "icons/svg/up.svg", definition: {costs: {allOf: []}, ...SELF,
-    requires: OWN_TURN}},
+    requires: OWN_TURN, metadata: {requiresReason: OWN_TURN_REASON}}},
   // 2024 Utilize: using an object that takes an action (a lever, a door's lock); the card says it was used.
   utilize: {name: "WILDPATH.COMMON.Utilize", img: "icons/svg/lever.svg", definition: {costs: ACTION, ...SELF}}
 };
@@ -397,7 +400,7 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   // `escapeAdds.slip` rows apply (a corpse's exit, Prone).
   if ( slipped ) {
     definition.costs = {allOf: [{capability: "movement", amount: slipped.feet}]};
-    definition.metadata = {endsEffects: slipped.endsEffects};
+    definition.metadata = {...(definition.metadata as Data | undefined), endsEffects: slipped.endsEffects};
     definition.effects = Array.isArray(slipped.adds?.effects) ? structuredClone(slipped.adds.effects as Data[]) : [];
     if ( Array.isArray(slipped.adds?.sourceDamage) ) definition.sourceDamage = structuredClone(slipped.adds.sourceDamage as Data[]);
   }
