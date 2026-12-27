@@ -991,6 +991,9 @@ amounts of the Action it runs:
   A Trigger on `damage.applied` never answers damage its own Action deals, nor damage that Action brings back, so "when you
   deal damage, 1 Fire damage" deals it once and two creatures' thorns answer each other once.
 - `damage.taken`: what the creature took, after defenses.
+- `damage.subjected` (2026-12-27): what it was dealt before its defenses, so a creature Immune to it answers too, sent only
+  to one with a Trigger on it. `event.data.becameBloodied` is true on the hit that brought it to half its Hit Points. An
+  ooze's Split answers it, by its `size` (an automatic Trigger's predicate reads its Token's: `{oneOf: {path: "size", ...}}`).
 - `creature.dropped`: all the damage the Action dealt the creature, more than it had left included.
 
 A formula in what a Trigger does writes it `damage` (`floor(damage / 2)`), stored as `{type: "context", path:

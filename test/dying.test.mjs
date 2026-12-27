@@ -411,6 +411,30 @@ test("an Action's drop to 0 that only its commit's rebase made (zeroHpUnchecked)
   assert.ok(planned.effects.some(effect => effect.system.type === "dead"), "an NPC at 0 dies");
 });
 
+test("damage.subjected: what a creature was dealt before its defenses, Immune or not, and the hit that made it Bloodied", async () => {
+  const dispatched = [];
+  const previous = globalThis.game;
+  globalThis.game = {wildpath: {automation: {dispatch: async (type, data) => dispatched.push([type, data.data])}}};
+  try {
+    const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []}, coordinator: {},
+      resolveAction: async () => ({ok: false})});
+    const hit = (from, dealt, took) => ({type: "durabilityDamage", plan: {...damage(from, Object.values(took).reduce((sum, n) => sum + n, 0), 68),
+      metadata: {originalDamageResult: {byDamageType: dealt}, damageResult: {byDamageType: took}}}});
+    const ooze = creature({type: "npc", health: 68});
+    ooze.items = [{system: {active: true, ruleElements: [{type: "Trigger", data: {event: "damage.subjected"}}]}}];
+    await dying.afterPlans(ooze, [hit(68, {slashing: 7}, {slashing: 0}), hit(40, {fire: 6}, {fire: 6}), hit(34, {fire: 6}, {fire: 6}), hit(28, {}, {})]);
+    assert.deepEqual(dispatched, [
+      ["damage.subjected", {damage: 7, damageByType: {slashing: 7}, becameBloodied: false}],
+      ["damage.subjected", {damage: 6, damageByType: {fire: 6}, becameBloodied: true}],
+      ["damage.subjected", {damage: 6, damageByType: {fire: 6}, becameBloodied: false}]], "nothing dealt says nothing");
+    ooze.items[0].system.active = false;
+    await dying.afterPlans(ooze, [hit(28, {slashing: 7}, {})]);
+    assert.equal(dispatched.length, 3, "nor to one that listens no more");
+  } finally {
+    globalThis.game = previous;
+  }
+});
+
 test("a creature with a damage.taken trigger (Aversion to Fire) is dispatched what it took, by type; others are not", async () => {
   const dispatched = [];
   const previous = globalThis.game;

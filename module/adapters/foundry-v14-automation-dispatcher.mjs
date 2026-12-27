@@ -528,9 +528,9 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         const states = [];
         // The effects it had as this damage came: one a Trigger below gives for it repeats no save against that same damage.
         const hadEffects = (type === "damage.taken") ? new Set([...(actor.effects ?? [])].map(effect => effect.id)) : null;
-        // Predicates see its conditions too ("unless the azer has the Incapacitated condition"), and how far a possession's
+        // Predicates see its size as it stands (`size`: "while Large or Medium"), its conditions too ("unless the azer has the Incapacitated condition"), and how far a possession's
         // Token stands from its body's (`form.distance`: WildPathActor#formDistance).
-        const contextOf = () => ({ ...sunlightContext(token), ...environmentContext(token), conditions: [...(actor.statuses ?? [])],
+        const contextOf = () => ({ ...(token ? { size: foundryTokenCreatureSize(token) } : {}), ...sunlightContext(token), ...environmentContext(token), conditions: [...(actor.statuses ?? [])],
             enemiesWithin: enemiesWithin(token), form: { distance: actor.formDistance ?? null },
             // Its first turn of this combat: a turn event tells its own round, as the combat has gone on from one that ended.
             firstTurn: type.startsWith("turn.") ? (data.round === 1) : firstTurnOf(token, game) });

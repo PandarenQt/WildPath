@@ -178,14 +178,21 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
     `flags.wildpath.leavesAtDeath`, so its death's settle dismisses them (dying-and-death.md "What ends with a death"); without
     it its corpse stays. Any summon may carry it: a Simulacrum's copy, and later the 2024 summons that "disappear when
     reduced to 0 Hit Points" (Q137 (d), held for the converter). A copy's prototype Token carries it too.
+  - `summon.replacesSource: true | {sizeSteps: -1}` (2026-12-27, unset by default): the creatures take their source's place
+    (an ooze's Split). They may stand in its space, are `sizeSteps` sizes from it, and have its disposition, elevation,
+    hidden state and controllers. They are not its summons (no `summon` flag but one the source had itself). The source's
+    Token leaves last, with its Combatant; with `initiative: "summoner"` they stand where it stood in the turn order.
+    With no room for all of them nothing happens and the GM is told. A Small creature fills one square as a Medium one
+    does, so its Token says so in `flags.wildpath.size`, which `foundryTokenCreatureSize` reads. `flags.wildpath.replaced`
+    marks them, so their world import goes with the last of them, as a summon's does.
+    shortcut: they come fresh from `actorRef`, so conditions on the source and a GM's edits to it are not carried over.
 - **What it gains with the spell's level (2026-10-15).** `summon.bonuses: {hp, ac, attackDamage, saveDamage}` are
   ValueExpressions of `castLevel`, the slot it was cast with (else `summon.spellLevel`).
   - Each summoned Token's own Actor gains the Hit Points and the AC.
   - The context also carries `summon.hp`, the placed creature's own current Hit Points, and a bonus may read its
     summoner's current ones (`resource-current` of `health`). The `hp` bonus is added to both its maximum and current Hit
     Points, so `X - summon.hp` sets them to X (2026-12-05): the SRD Black Pudding's and Ochre Jelly's Split give each copy
-    half the original's current Hit Points, rounded down. When it may split (its trigger), the original staying and the
-    copies' smaller size are by hand.
+    half the original's current Hit Points, rounded down.
   - Its damage bonuses become a feature, "Summoned at level N": a Modifier for a number, or an ExtraDamage for dice.
     `attackDamage` is on its attacks (`melee`, `ranged`), `saveDamage` on its other damage.
   - `healing` (2026-11-01) is a Modifier on its healing (`healing` domain): a Find Steed steed's Healing Touch heals the

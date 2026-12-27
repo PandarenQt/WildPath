@@ -944,7 +944,7 @@ export function removeRule(rules, index, path = []) {
 const CONTEXT_FREE = new Set(["Modifier", "RollMode", "GrantResistance", "GrantImmunity", "GrantVulnerability", "ConditionImmunity",
     "Reveal", "Proficiency", "ExtraDamage", "Aura", "RollOutcome", "Forbid", "Allow", "Unaffected", "Suppress", "TestOffer", "AttunementRequirement"]);
 /** The events that tell the damage (`event.data.damage`, `event.data.damageByType`). */
-const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "creature.dropped", "action.completed"]);
+const DAMAGE_EVENTS = new Set(["damage.applied", "damage.taken", "damage.subjected", "creature.dropped", "action.completed"]);
 /**
  * What is wrong with a list of RuleElements, one message per rule: its shape, an unknown type, or what the rule's
  * own handler refuses (a Modifier without domains), tried without its predicate.

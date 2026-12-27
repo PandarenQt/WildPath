@@ -293,6 +293,53 @@ test("a summon's Hit Points set from its own and its summoner's (Split: half the
   assert.deepEqual(updates, [1, 2].map(() => ({"system.resources.health.base": 25, "system.resources.health.value": 25})), "each copy at 25");
 });
 
+test("an ooze that splits: two of the next size down take its place on its Initiative, with its side and height, and it leaves last", async () => {
+  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
+  const run = async ({width=2, size=null, wall=false}={}) => {
+    const tokens = new Map(), log = [], combatants = [];
+    const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
+      dimensions: {sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0) && (!wall || ((x < 100) && (y < 100)))}},
+      grid: {sizeX: 100, sizeY: 100, getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getAdjacentOffsets: square,
+        getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100})},
+      createEmbeddedDocuments: async (type, data) => data.map((entry, i) => {
+        const token = {...entry, id: `copy${i}`, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: entry.y / 100, j: entry.x / 100}],
+          actor: {uuid: `Actor.copy${i}`, system: {resources: {health: {base: 68, value: 68}}}, update: async () => log.push("health")}};
+        tokens.set(token.id, token);
+        return token;
+      }),
+      deleteEmbeddedDocuments: async (type, ids) => { log.push(["gone", ...ids]); for ( const id of ids ) tokens.delete(id); }};
+    const ooze = {id: "ooze", x: 0, y: 0, width, height: width, disposition: -1, elevation: 10, hidden: true, parent: scene,
+      flags: size ? {wildpath: {size}} : {}, actor: {uuid: "Actor.ooze", system: {companion: {kind: "companion", controllers: ["Actor.druid"]}}},
+      getOccupiedGridSpaceOffsets: () => [...Array(width * width).keys()].map(at => ({i: Math.floor(at / width), j: at % width}))};
+    tokens.set("ooze", ooze);
+    const combat = {id: "c", scene, combatants: [{id: "co", tokenId: "ooze", sceneId: "s", initiative: 12}],
+      createEmbeddedDocuments: async (type, data) => { combatants.push(...data.map(entry => entry.initiative)); log.push("turn"); return data; },
+      deleteEmbeddedDocuments: async () => log.push("turn gone")};
+    const controllers = [], warnings = [];
+    const pudding = {uuid: "Actor.pudding", getTokenDocument: async data => ({...data, toObject: () => ({...data})})};
+    const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene], combats: [combat], combat},
+      logger: {warn: message => warnings.push(message)}, companions: {setControllers: async (actor, options) => controllers.push(options)},
+      fromUuid: uuid => ({"Scene.s.Token.ooze": ooze, "Actor.pudding": pudding})[uuid] ?? null});
+    const made = await summons.afterResolution({options: {actor: {uuid: "Actor.ooze", system: {resources: {health: {value: 40, max: 68}}}}},
+      state: {source: {tokenRef: "Scene.s.Token.ooze"}, actionDefinition: {label: "Split", summon: {actorRef: "Actor.pudding", count: 2,
+        replacesSource: {sizeSteps: -1}, initiative: "summoner", bonuses: {hp: {type: "constant", value: -48}}}}}});
+    return {made, log, combatants, controllers, warnings, left: [...tokens.keys()]};
+  };
+  const large = await run();
+  assert.deepEqual(large.made.map(({width, height, disposition, elevation, hidden, flags}) => ({width, height, disposition, elevation, hidden, flags})),
+    [1, 2].map(() => ({width: 1, height: 1, disposition: -1, elevation: 10, hidden: true, flags: {wildpath: {size: "medium", replaced: true}}})), "no summon of it");
+  assert.ok(large.made.some(({x, y}) => (x < 200) && (y < 200)), "in its own space");
+  assert.deepEqual(large.log, ["health", "health", "turn", "turn gone", ["gone", "ooze"]], "it leaves last");
+  assert.ok(large.combatants.every(initiative => (initiative < 12) && (initiative > 11.9)), "right where it stood in the order");
+  assert.deepEqual(large.controllers, [1, 2].map(() => ({controllers: ["Actor.druid"], kind: "companion"})), "whoever commanded it");
+  assert.deepEqual(large.left, ["copy0", "copy1"]);
+  const medium = await run({width: 1});
+  assert.deepEqual(medium.made.map(token => token.flags.wildpath.size), ["small", "small"]);
+  // No room for both: it stays whole.
+  const boxed = await run({width: 1, wall: true});
+  assert.deepEqual([boxed.made, boxed.left, boxed.warnings.length], [[], ["ooze"], 1]);
+});
+
 test("an artificer's summon: its bonuses from its summoner, its attacks its summoner's, its creature by level", async () => {
   const {summonBonusesAt, matchedAttacks} = await import("../module/adapters/foundry-v14-summons.mjs");
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");

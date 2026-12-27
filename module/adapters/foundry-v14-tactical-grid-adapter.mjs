@@ -1269,6 +1269,7 @@ function defaultTokenSizeResolver(tokenDocument) {
   const dimensionSize = creatureSizeFromTokenDimensions(tokenDocument);
   return (dimensionSize && dimensionSize !== CREATURE_SIZES.MEDIUM ? dimensionSize : null)
     ?? tokenDocument?.wildpathSize
+    ?? tokenDocument?.flags?.wildpath?.size
     ?? tokenDocument?.actor?.system?.traits?.size
     ?? tokenDocument?.actor?.system?.details?.size
     ?? tokenDocument?.actor?.system?.size

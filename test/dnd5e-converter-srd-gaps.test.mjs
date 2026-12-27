@@ -805,10 +805,12 @@ test("a summon's Hit Points set from its summoner's current ones (Split: half th
   const converted = split("-@summon.attributes.hp.value + floor(@attributes.hp.value / 2)");
   valid(actions(converted)[0]);
   assert.deepEqual(realGapNotes(converted.notes), [], "no \"what it gains\" note");
-  // What the bonus leaves undone stays an honest note: the original is not removed nor the copies shrunk.
+  // Its copies take its place, one size smaller; a trigger its text does not tell stays an honest note.
   const splitting = split("-@summon.attributes.hp.value + floor(@attributes.hp.value / 2)",
     "<p>The ooze splits into two new oozes, each a size smaller, sharing its Hit Points.</p>");
-  assert.deepEqual(realGapNotes(splitting.notes), ["summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand"]);
+  assert.deepEqual(realGapNotes(splitting.notes), ["summon: when it may split (its trigger's size, Hit Points and damage) is by hand"]);
+  assert.deepEqual([actions(splitting)[0].system.definition.summon.replacesSource, actions(splitting)[0].system.definition.summon.initiative], [true, "summoner"]);
+  valid(actions(splitting)[0]);
 });
 
 test("Fire Opal Flames enchant a weapon and leave the helm's other uses; a Dagger of Venom's coating; an Oathbow's sworn enemy", () => {

@@ -12284,9 +12284,9 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
   }
   if ( lost.includes("hd") ) notes.push("summon: its Hit Dice by the spell's level are not added (spent only on a rest)");
   if ( lost.some(name => name !== "hd") ) notes.push(`summon: what it gains with the spell's level (${lost.filter(name => name !== "hd").join(", ")}) is not added`);
-  // A creature splitting into copies (Split): the copies come with their Hit Points (`summon.hp`), but nothing removes
-  // the original, shrinks them or checks its trigger.
-  if ( /\bsplits into\b/iu.test(plainText(document)) ) notes.push("summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand");
+  // A creature splitting into copies (Split) with their Hit Points (`summon.hp`): they take its place, on its Initiative.
+  const splits = /\bsplits into\b/iu.test(plainText(document));
+  if ( splits && !splitTrigger(`${plainText(document)} ${activity.activation?.condition ?? ""}`) ) notes.push("summon: when it may split (its trigger's size, Hit Points and damage) is by hand");
   if ( COMMANDED_SUMMON.test(plainText(document)) ) notes.push("summon: its common actions (Dash, Help) need no command, and any other way "
     + "to command it (in place of an attack, while you are Incapacitated) is by hand");
   const rules = SUMMON_RULES[identifierOf(document)] ?? {};
@@ -12300,13 +12300,14 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
     ...(((activity.match?.attacks || activity.match?.saves) && (spell || (document.type === "feat")))
       ? {match: {...(activity.match.attacks ? {attacks: true} : {}), ...(activity.match.saves ? {saves: true} : {})}} : {}),
     ...(limit ? {limit} : {}),
+    ...(splits ? {replacesSource: /\bone size smaller\b/iu.test(plainText(document)) ? {sizeSteps: -1} : true} : {}),
     ...(variant ? {variantChoiceId: variant.id} : {}),
     ...(rules.endsWithSummoner ? {endsWithSummoner: true} : {}),
     // A controlled mount keeps its rider's turn (Find Steed: "functions as a controlled mount"); every other summon that
     // acts rolls its own Initiative (Q32's scope), a creature that "acts during your turn" (Primal Companion) too, though
     // its summoner pays for its commanded Actions (`controllerCosts`). Set outright, so its turn never depends on the
     // Actions of the world Actor summonInitiative reads (`controllerCosts` marks only its placed Tokens' copies).
-    ...(/\bcontrolled mount\b/iu.test(plainText(document)) ? {initiative: "summoner"}
+    ...((splits || /\bcontrolled mount\b/iu.test(plainText(document))) ? {initiative: "summoner"}
       : (/\bacts during your turn\b/iu.test(plainText(document)) ? {initiative: "own"} : {})),
     // Its Actions cost its summoner's Bonus Action too (COMMANDED_SUMMON).
     ...(COMMANDED_SUMMON.test(plainText(document)) ? {controllerCosts: {allOf: [{capability: "bonus-action", amount: 1}]}} : {})};
@@ -14097,6 +14098,23 @@ const oneLess = (from, by) => ({type: "subtract", terms: [from, by]});
 /** A feature's own Reactions beyond its creature's one (`id`), as a pool that pays a Reaction too. */
 const extraReactionPool = (id, label, data) => ({schemaVersion: 1, id, type: "GrantResource", data: {resourceId: id, label, recovery: "none",
   pays: ["reaction"], ...data}});
+
+/**
+ * When a creature splits, by its text (2024 Black Pudding: "While [it] is Large or Medium and has 10+ Hit Points, it becomes
+ * Bloodied or is subjected to Lightning or Slashing damage"): a `damage.subjected` Trigger on its own Action, which its
+ * Immunity to that damage does not stop. Null for any other text.
+ */
+function splitTrigger(text) {
+  const match = /\bis (\w+)(?: or (\w+))? and has (\d+)\+ Hit Points, it becomes Bloodied or is subjected to (\w+)(?: or (\w+))? damage\b/iu
+    .exec(text.replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"));
+  const [sizes, types] = match ? [[match[1], match[2]], [match[4], match[5]]].map(words => words.filter(Boolean).map(word => word.toLowerCase())) : [[], []];
+  if ( !match || !sizes.every(size => CREATURE_SIZES.includes(size)) || !types.every(type => DAMAGE_TYPES.includes(type)) ) return null;
+  return {schemaVersion: 1, id: "splits", type: "Trigger", data: {kind: "automation", event: "damage.subjected", predicate: {all: [
+    {oneOf: {path: "size", values: sizes}}, {atLeast: {path: "actor.system.resources.health.value", value: Number(match[3])}},
+    {missingCondition: "incapacitated"},
+    {any: [{equals: {path: "event.data.becameBloodied", value: true}},
+      ...types.map(type => ({atLeast: {path: `event.data.damageByType.${type}`, value: 1}}))]}]}}};
+}
 
 /** One Reaction on every turn: as anyone's turn starts its pool holds one, or none while the creature's own is left. */
 const everyTurnReaction = document => (REACTION_EVERY_TURN.test(plainText(document))
@@ -16049,6 +16067,12 @@ export function convertActor(document, options={}) {
 
   multiattack(items, notes);
   partReactions(items, notes);
+  // An Action that splits its creature answers what splits it.
+  for ( const item of items ) {
+    const trigger = item.system?.definition?.summon?.replacesSource
+      ? splitTrigger(plainText({system: {description: {value: item.system.description}}})) : null;
+    if ( trigger ) item.system.ruleElements = [...(item.system.ruleElements ?? []), trigger];
+  }
   moveThenAttack(items, notes);
   reactionUses(items, notes);
   pullers(items);

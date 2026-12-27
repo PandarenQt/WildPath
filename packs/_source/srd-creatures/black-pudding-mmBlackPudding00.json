@@ -240,11 +240,69 @@
                   }
                 ]
               }
-            }
+            },
+            "replacesSource": {
+              "sizeSteps": -1
+            },
+            "initiative": "summoner"
           },
           "label": "Split"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "splits",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "damage.subjected",
+              "predicate": {
+                "all": [
+                  {
+                    "oneOf": {
+                      "path": "size",
+                      "values": [
+                        "large",
+                        "medium"
+                      ]
+                    }
+                  },
+                  {
+                    "atLeast": {
+                      "path": "actor.system.resources.health.value",
+                      "value": 10
+                    }
+                  },
+                  {
+                    "missingCondition": "incapacitated"
+                  },
+                  {
+                    "any": [
+                      {
+                        "equals": {
+                          "path": "event.data.becameBloodied",
+                          "value": true
+                        }
+                      },
+                      {
+                        "atLeast": {
+                          "path": "event.data.damageByType.lightning",
+                          "value": 1
+                        }
+                      },
+                      {
+                        "atLeast": {
+                          "path": "event.data.damageByType.slashing",
+                          "value": 1
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -260,9 +318,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -452,9 +508,7 @@
         "challenge": 4
       },
       "conversion": {
-        "notes": [
-          "Split: summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand"
-        ]
+        "notes": []
       }
     }
   }

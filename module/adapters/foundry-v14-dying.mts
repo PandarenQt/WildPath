@@ -39,6 +39,9 @@ const STABLE: DeathSaves = Object.freeze({successes: 3, failures: 0});
 const DAMAGE = new Set(["damage", "durabilityDamage"]);
 /** A plan's damage after its creature's defenses, more than its Hit Points included. */
 const damageResultOf = (entry: Data) => (entry.plan as {metadata?: {damageResult?: {byDamageType?: Record<string, number>}}} | undefined)?.metadata?.damageResult;
+interface Listener {disabled?: boolean; system?: {active?: boolean; ruleElements?: Data[]}}
+const carriesTrigger = ({disabled, system}: Listener, event="damage.taken") => !disabled && (system?.active !== false)
+  && (system?.ruleElements ?? []).some(rule => (rule.type === "Trigger") && ((rule.data as Data | undefined)?.event === event));
 const factsOf = damageFacts as unknown as (results: unknown[]) => DamageFacts;
 // The untyped lookup helpers; these are the only places their shapes are asserted.
 const lookupActor = resolveTargetLookupValue as unknown as (lookup: unknown, target: Data, payload: unknown,
@@ -372,9 +375,23 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * repeat its save at once (repeatSaveGroups).
    */
   async function dispatchDamageTaken(actor: DyingActor, entry: Data, resolutionId: string | null = null) {
-    const carriesTrigger = (owner: {system?: {ruleElements?: Data[]}}) => (owner.system?.ruleElements ?? [])
-      .some(rule => (rule.type === "Trigger") && ((rule.data as Data | undefined)?.event === "damage.taken"));
-    const listens = (summonedOwners(actor) as Array<{system: {ruleElements?: Data[]}}>).some(carriesTrigger) || [...((actor as unknown as {items?: Iterable<{system?: {active?: boolean; ruleElements?: Data[]}}>}).items ?? [])]
+    await dispatchTaken(actor, entry, resolutionId);
+    // `damage.subjected`: what it was dealt before its defenses, so one Immune to it answers too (an ooze that splits), and
+    // whether this brought it to half its Hit Points (`becameBloodied`).
+    if ( ![...summonedOwners(actor), ...((actor as unknown as {items?: Iterable<Listener>}).items ?? []),
+      ...((actor as unknown as {effects?: Iterable<Listener>}).effects ?? [])].some(owner => carriesTrigger(owner as Listener, "damage.subjected")) ) return;
+    const change = ((entry.plan as DurabilityChange | undefined) ?? entry) as DurabilityChange & {max?: number};
+    const dealt = (entry.plan as {metadata?: {originalDamageResult?: unknown}} | undefined)?.metadata?.originalDamageResult ?? damageResultOf(entry);
+    const facts = factsOf([dealt]);
+    const half = (Number(change.max) || 0) / 2;
+    const becameBloodied = ((Number(change.from) || 0) > half) && ((Number(change.to) || 0) <= half);
+    if ( !facts.damage && !becameBloodied ) return;
+    await raise("damage.subjected", actor, {...facts, becameBloodied, ...(resolutionId ? {resolutionId} : {})}, "Wild Path | A damage trigger failed");
+  }
+
+  /** `damage.taken` alone, after its defenses. */
+  async function dispatchTaken(actor: DyingActor, entry: Data, resolutionId: string | null = null) {
+    const listens = (summonedOwners(actor) as Array<{system: {ruleElements?: Data[]}}>).some(owner => carriesTrigger(owner)) || [...((actor as unknown as {items?: Iterable<{system?: {active?: boolean; ruleElements?: Data[]}}>}).items ?? [])]
       .some(item => (item.system?.active !== false) && carriesTrigger(item))
       // An effect whose save its creature repeats as it takes damage (Dominate Person), or whose own Trigger answers it
       // (Oil's burning): the automation dispatcher runs both.

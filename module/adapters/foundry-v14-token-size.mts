@@ -29,6 +29,12 @@ export function resizedSquares(squares: number, steps: number, size: string | nu
   return SQUARES[Math.min(Math.max(from + steps, 0), 5)];
 }
 
+/** The size `steps` from `size`, never past Tiny or Gargantuan, and its squares (an ooze split from a Large one is Medium). */
+export function steppedSize(size: string, steps: number) {
+  const at = Math.min(Math.max(SIZES.indexOf(size) + steps, 0), SIZES.length - 1);
+  return {size: SIZES[at]!, squares: SQUARES[at]!};
+}
+
 export function createFoundryTokenSize({game}: {game: {users?: {activeGM?: {id?: string} | null}; user?: {id?: string}}}) {
   const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
 

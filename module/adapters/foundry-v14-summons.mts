@@ -10,6 +10,8 @@ import {actionTags} from "../helpers/rule-elements.mjs";
 import {effectEndings, endsOn, itemEndings} from "../helpers/effect-sources.mjs";
 import {parseEntityRef} from "../helpers/entity-refs.mjs";
 import {tokenDistance} from "./foundry-v14-auras.mjs";
+import {foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
+import {steppedSize} from "./foundry-v14-token-size.mjs";
 import {combatantOf, combatOf, combatStart, creatureToken, deadCreature, liesOnCreature, planeOf, roundsPassed} from "./foundry-v14-creature-tokens.mjs";
 import type {CombatStart} from "./foundry-v14-creature-tokens.mjs";
 
@@ -30,13 +32,13 @@ interface Grid {
   sizeX?: number; sizeY?: number;
 }
 interface SummonToken {
-  id: string; uuid: string; x: number; y: number; width?: number; height?: number; disposition?: number; hidden?: boolean;
+  id: string; uuid: string; x: number; y: number; width?: number; height?: number; disposition?: number; hidden?: boolean; elevation?: number;
   actorId?: string | null; name?: string; texture?: {src?: string | null};
   parent?: SummonScene | null;
   actor?: {uuid: string; statuses?: Iterable<string>; update?(data: Data, options?: Data): Promise<unknown>; createEmbeddedDocuments?(type: string, data: Data[]): Promise<unknown>;
     setFlag?(scope: string, key: string, value: unknown): Promise<unknown>; syncItemRecords?(): Promise<unknown>;
-    system?: {resources?: {health?: {base?: number; value?: number}}; defenses?: {ac?: {value?: number}}; details?: {type?: string}}} | null;
-  flags?: {wildpath?: {summon?: SummonFlag; risen?: boolean}};
+    system?: {resources?: {health?: {base?: number; value?: number}}; defenses?: {ac?: {value?: number}}; details?: {type?: string}; companion?: {kind?: string; controllers?: string[]}}} | null;
+  flags?: {wildpath?: {summon?: SummonFlag; risen?: boolean; replaced?: boolean}};
   update?(data: Data): Promise<unknown>;
   getOccupiedGridSpaceOffsets?(data?: {x: number; y: number}): Offset[];
   object?: {checkCollision?(destination: {x: number; y: number}, options: {type: string; mode: string}): boolean} | null;
@@ -566,7 +568,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     state?: Data; killed?: readonly string[]}, used: {actorId?: string} = {}) {
     const definition = state?.actionDefinition as {label?: string; tags?: string[]; summon?: {actorRef?: string; choiceId?: string; variantChoiceId?: string; count?: number;
       counts?: Array<{actorRef?: string; count?: unknown}>; rounds?: number; concentration?: boolean; bonuses?: Data; spellLevel?: number; dispellable?: boolean;
-      limit?: number | Data; endsWhen?: unknown; metadata?: {fromItem?: string}; endsWithSummoner?: boolean; uncontrolled?: boolean; initiative?: string; controllerCosts?: Data; match?: {attacks?: boolean | number; saves?: boolean | number; modifier?: number}; fromKilled?: {types?: string[]; inArea?: boolean}} & CopySpec;
+      limit?: number | Data; replacesSource?: boolean | {sizeSteps?: number}; endsWhen?: unknown; metadata?: {fromItem?: string}; endsWithSummoner?: boolean; uncontrolled?: boolean; initiative?: string; controllerCosts?: Data; match?: {attacks?: boolean | number; saves?: boolean | number; modifier?: number}; fromKilled?: {types?: string[]; inArea?: boolean}} & CopySpec;
       metadata?: {spellLevel?: number | null}; range?: {normal?: {value?: number}; distance?: {value?: number}} | null} | undefined;
     const spec = definition?.summon;
     const caster = options?.actor;
@@ -612,10 +614,15 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     if ( base.id && !copied ) used.actorId = base.id;
     // A corpse it rises from is no obstacle, nor a creature on another plane than the summon's (planeOf; a copy has no
     // statuses), nor a hold's body (liesOnCreature).
-    const occupied = new Set([...scene.tokens].filter(token => !killed?.includes(token) && !liesOnCreature(token) && (planeOf(token.actor) === planeOf(copied ? null : base))).flatMap(token => (token.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
+    // Nor the creature it takes the place of (`replacesSource`: an ooze that splits).
+    const occupied = new Set([...scene.tokens].filter(token => !killed?.includes(token) && !(spec.replacesSource && (token.id === casterToken.id)) && !liesOnCreature(token) && (planeOf(token.actor) === planeOf(copied ? null : base))).flatMap(token => (token.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
     const start = scene.grid.getOffset({x: casterToken.x, y: casterToken.y});
     // The summon's own size and shape on this Scene's grid, and (2024) a space its caster can see.
-    const shape = await base.getTokenDocument({actorLink: false}, {parent: scene});
+    // One that takes its source's place may be so many sizes from it (`sizeSteps`), a Small one told by its Token's flag.
+    const steps = (typeof spec.replacesSource === "object") ? Number(spec.replacesSource.sizeSteps) || 0 : 0;
+    const sized = steps ? steppedSize(foundryTokenCreatureSize(casterToken as never) as string, steps) : null;
+    const squares = sized ? {width: sized.squares, height: sized.squares} : {};
+    const shape = await base.getTokenDocument({actorLink: false, ...squares}, {parent: scene});
     const footprint = (offset: Offset) => {
       const cells = shape.getOccupiedGridSpaceOffsets?.(scene.grid.getTopLeftPoint(offset)) ?? [];
       return cells.length ? cells : [offset];
@@ -662,6 +669,11 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     const points = killed ? killed.map(token => ({x: token.x, y: token.y})) : (options?.summonPoints ?? []);
     const offsets = points.slice(0, count).flatMap(point => place(scene.grid.getOffset(point), 1));
     offsets.push(...place(start, count - offsets.length));
+    // One that takes its source's place brings all of them or stays whole: its Hit Points are shared among them.
+    if ( spec.replacesSource && (offsets.length < count) ) {
+      gmNotice("WILDPATH.NOTICE.SummonNoRoom", {name: definition?.label ?? ""}, undefined, {logger});
+      return [];
+    }
     // Its caster's combat, not the one the GM's tracker shows: its rounds pass, and the summons join, there.
     // shortcut: a caster that is no Combatant counts rounds in the tracker's combat; upgrade with the turn-clock question.
     const combat = combatOf(casterToken, game) ?? game.combat ?? null;
@@ -680,14 +692,16 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
       : Number(spec.limit);
     if ( limit > 0 ) await dismissPastLimit(caster.uuid, actionId, Math.max(limit - count, 0));
     const disposition = spec.uncontrolled ? null : (casterToken.disposition ?? 0);
-    const flag: SummonFlag = copied ? {...summon, of: copied.actor!.uuid} : summon;
-    const creature = copied ? await copyActor(copied, flag, {spec, disposition, label: definition?.label ?? base.name ?? ""}) : base;
+    // What takes its source's place is no summon of it: it is whatever its source was, its own summoner's or nobody's.
+    const flag: SummonFlag | undefined = copied ? {...summon, of: copied.actor!.uuid} : spec.replacesSource ? casterToken.flags?.wildpath?.summon : summon;
+    const creature = copied ? await copyActor(copied, flag!, {spec, disposition, label: definition?.label ?? base.name ?? ""}) : base;
     let tokens: SummonToken[];
     try {
       // `leavesAtDeath`: the dying adapter's settle dismisses it once it dies (dying-and-death.md).
       const data = await Promise.all(offsets.map(async offset => (await creature.getTokenDocument({...scene.grid.getTopLeftPoint(offset),
         actorLink: Boolean(copied), ...((disposition === null) ? {} : {disposition}),
-        flags: {wildpath: {summon: flag, ...(spec.leavesAtDeath ? {leavesAtDeath: true} : {})}}},
+        ...squares, ...(spec.replacesSource ? {hidden: casterToken.hidden ?? false, elevation: Number(casterToken.elevation) || 0} : {}),
+        flags: {wildpath: {...(flag ? {summon: flag} : {}), ...(sized ? {size: sized.size} : {}), ...(spec.replacesSource ? {replaced: true} : {}), ...(spec.leavesAtDeath ? {leavesAtDeath: true} : {})}}},
         {parent: scene})).toObject()));
       tokens = await scene.createEmbeddedDocuments("Token", data);
     } catch ( error ) {
@@ -697,7 +711,12 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     }
     // Each summon is its caster's: every Player who owns the caster commands it. One `uncontrolled` (Pipes of the Sewers'
     // called swarms) is no one's: its own disposition and no controller, the GM's to run until something takes control.
-    if ( !spec.uncontrolled ) for ( const token of tokens ) if ( token.actor ) await companions.setControllers(token.actor, {controllers: [caster.uuid], kind: "summon"});
+    // One in its source's place has its source's controllers.
+    const kept = spec.replacesSource ? casterToken.actor?.system?.companion : null;
+    if ( kept?.controllers?.length ) for ( const token of tokens ) {
+      if ( token.actor ) await companions.setControllers(token.actor, {controllers: kept.controllers, kind: kept.kind ?? "companion"});
+    }
+    if ( !spec.uncontrolled && !spec.replacesSource ) for ( const token of tokens ) if ( token.actor ) await companions.setControllers(token.actor, {controllers: [caster.uuid], kind: "summon"});
     // What it gains: a spell's by its level, a feature's by its caster (an artificer's level and Intelligence). A copy gains
     // nothing here and keeps its own summonLevel (a copied Giant Insect's), its changes being its rules and system data.
     if ( !copied && (spec.bonuses || spec.match?.attacks || spec.match?.saves) ) for ( const token of tokens ) {
@@ -749,6 +768,8 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
         conditionEffect: {concentration: {sourceRef: `token:${casterToken.id}`}}}}}]);
     if ( killed ) for ( const corpse of killed.slice(0, count) ) await corpse.update!({"flags.wildpath.risen": true});
     await joinCombat(combat, casterToken, tokens, summonInitiative(spec, base));
+    // Last: its Hit Points and its place in the turn order are read above.
+    if ( spec.replacesSource ) await removeTokens(scene, [casterToken.id]);
     return tokens;
   }
 
@@ -903,7 +924,8 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
   async function onTokenDeleted(token: Pick<SummonToken, "actorId" | "flags">) {
     // Every way it leaves ends here: dismissed, its time up, or deleted by hand. One at 0 Hit Points was already told.
     if ( Number((token as EndedSummon).actor?.system?.resources?.health?.value) > 0 ) summonEnded(token as EndedSummon, "left", {game, logger});
-    if ( token.actorId && token.flags?.wildpath?.summon ) await removeUnusedImport(token.actorId);
+    // A summon's, or what an ooze split into (`replaced`): never one the GM placed of the import by hand.
+    if ( token.actorId && (token.flags?.wildpath?.summon || token.flags?.wildpath?.replaced) ) await removeUnusedImport(token.actorId);
   }
 
   /**

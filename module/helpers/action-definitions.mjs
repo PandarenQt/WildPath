@@ -1619,6 +1619,11 @@ function validateSummon(summon, errors) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `summon.${key}`, `A summon's ${key} is true or false.`));
     }
   }
+  // Its creatures take their source's place, which leaves (an ooze that splits): true, or {sizeSteps: -1}, so many sizes from it.
+  const place = summon.replacesSource;
+  if ( (place != null) && (typeof place !== "boolean") && !(isPlainObject(place) && Number.isInteger(place.sizeSteps)) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "summon.replacesSource", "A summon's replacesSource is true, false or {sizeSteps: a whole number}."));
+  }
   // What sends it away early, as an effect's endsWhen, its summoner being its giver.
   if ( summon.endsWhen != null ) {
     const endings = [summon.endsWhen].flat();

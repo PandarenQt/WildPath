@@ -44,6 +44,7 @@
 - The GM's own damage and falling no longer use the hurt creature's own damage bonuses, penalties or ignored Resistances.
 - Fire from a reaction or a burning weapon burns webs too.
 - Feather Fall catches up to five allies who fall together. Falls that happen at once are resolved one after another.
+- A Black Pudding or an Ochre Jelly splits by itself when Slashing or Lightning damage hits it, or when it becomes Bloodied.
 
 ## 0.10.0 (2026-12-27)
 

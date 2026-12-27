@@ -117,9 +117,6 @@
   "Belt of Dwarvenkind [dmgBeltOfDwarven]": [
     "text: Advantage on Persuasion checks with dwarves and duergar (by hand)"
   ],
-  "Black Pudding [mmBlackPudding00]": [
-    "Split: summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand"
-  ],
   "Blanket [1NwTdI5LHEH5WThq]": [
     "\"Blanket\" is passive or triggered (narrative): not automated"
   ],
@@ -693,9 +690,6 @@
   ],
   "Oathbow [dmgOathbow000000]": [
     "Swear Oath: one sworn enemy at a time (a new one only after it dies) and Disadvantage with other weapons are by hand"
-  ],
-  "Ochre Jelly [mmOchreJelly0000]": [
-    "Split: summon: when it may split (its trigger's size, Hit Points and damage), the original leaving and its copies' smaller size are by hand"
   ],
   "Octopus [mmOctopus0000000]": [
     "Ink Cloud: not automated (utility): its area obscures; the rest of its description is by hand"

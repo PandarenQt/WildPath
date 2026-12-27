@@ -19,6 +19,8 @@ const STABLE = Object.freeze({ successes: 3, failures: 0 });
 const DAMAGE = new Set(["damage", "durabilityDamage"]);
 /** A plan's damage after its creature's defenses, more than its Hit Points included. */
 const damageResultOf = (entry) => entry.plan?.metadata?.damageResult;
+const carriesTrigger = ({ disabled, system }, event = "damage.taken") => !disabled && (system?.active !== false)
+    && (system?.ruleElements ?? []).some(rule => (rule.type === "Trigger") && (rule.data?.event === event));
 const factsOf = damageFacts;
 // The untyped lookup helpers; these are the only places their shapes are asserted.
 const lookupActor = resolveTargetLookupValue;
@@ -308,9 +310,24 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
      * repeat its save at once (repeatSaveGroups).
      */
     async function dispatchDamageTaken(actor, entry, resolutionId = null) {
-        const carriesTrigger = (owner) => (owner.system?.ruleElements ?? [])
-            .some(rule => (rule.type === "Trigger") && (rule.data?.event === "damage.taken"));
-        const listens = summonedOwners(actor).some(carriesTrigger) || [...(actor.items ?? [])]
+        await dispatchTaken(actor, entry, resolutionId);
+        // `damage.subjected`: what it was dealt before its defenses, so one Immune to it answers too (an ooze that splits), and
+        // whether this brought it to half its Hit Points (`becameBloodied`).
+        if (![...summonedOwners(actor), ...(actor.items ?? []),
+            ...(actor.effects ?? [])].some(owner => carriesTrigger(owner, "damage.subjected")))
+            return;
+        const change = (entry.plan ?? entry);
+        const dealt = entry.plan?.metadata?.originalDamageResult ?? damageResultOf(entry);
+        const facts = factsOf([dealt]);
+        const half = (Number(change.max) || 0) / 2;
+        const becameBloodied = ((Number(change.from) || 0) > half) && ((Number(change.to) || 0) <= half);
+        if (!facts.damage && !becameBloodied)
+            return;
+        await raise("damage.subjected", actor, { ...facts, becameBloodied, ...(resolutionId ? { resolutionId } : {}) }, "Wild Path | A damage trigger failed");
+    }
+    /** `damage.taken` alone, after its defenses. */
+    async function dispatchTaken(actor, entry, resolutionId = null) {
+        const listens = summonedOwners(actor).some(owner => carriesTrigger(owner)) || [...(actor.items ?? [])]
             .some(item => (item.system?.active !== false) && carriesTrigger(item))
             // An effect whose save its creature repeats as it takes damage (Dominate Person), or whose own Trigger answers it
             // (Oil's burning): the automation dispatcher runs both.
