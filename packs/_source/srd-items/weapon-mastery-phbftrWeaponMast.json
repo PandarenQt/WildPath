@@ -24,6 +24,12 @@
       },
       "conversion": {
         "notes": []
+      },
+      "restSwap": {
+        "pool": [
+          "masteries:*"
+        ],
+        "count": 1
       }
     }
   }

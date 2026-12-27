@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Magical Discoveries, Evocation Savant and Pact of the Tome ask which spells you choose as you take them. Before, you had to know to add them by hand. One you already have doesn't ask. Evocation Savant's one more spell at each new slot level, and later changes of a choice, are still by hand.
+- A Barbarian's Weapon Mastery offers only Melee weapons, as its text says. Before, it offered Longbows and Darts too. Use Refresh items on Barbarians you already have.
 - Abjure Foes works: it refused every target. The same goes for your own Actions whose number of targets comes from an ability modifier.
 - End Turn is on the action bar too, at the end of its first row, while the creature shown has its turn and you may end it. It asks about an unspent Action as the one in the turn order does. A double click ends one turn, not the next creature's too.
 - On the action bar, your Action, Bonus Action, Reaction and movement have a row of their own in bold. Spell slots are one entry below it (L1 4/4, L2 3/3), with the other pools. The bar takes at most 45% of the screen's height, also with a larger Interface Scale; its Actions scroll when they need more.

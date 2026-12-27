@@ -500,6 +500,10 @@ test("Weapon Mastery offers only weapons its creature is proficient with, counti
   assert.deepEqual(new Set(await offered("Rogue", {level: 1})), new Set([...WEAPONS.simple, "hand-crossbow", "rapier", "scimitar", "shortsword", "whip"]));
   assert.equal(new Set(await offered("Fighter", {level: 1})).size, WEAPONS.simple.length + WEAPONS.martial.length);
   assert.ok((await offered("Rogue", {level: 1, training: {weapons: ["martial"]}})).includes("greataxe"), "trained by something else");
+  for ( const level of [1, 4, 10] ) {
+    const barbarian = await offered("Barbarian", {level, training: {weapons: ["simple", "martial"]}});
+    assert.deepEqual([barbarian.includes("greataxe"), barbarian.includes("longbow"), barbarian.includes("dart")], [true, false, false], `Barbarian ${level}: Melee weapons only`);
+  }
 });
 
 test("a pool of Melee weapons' masteries, and one of spells with cantrips or by tag", async () => {
@@ -521,7 +525,7 @@ test("a pool of Melee weapons' masteries, and one of spells with cantrips or by 
   assert.ok(fields.includes("system.definition.tags"));
 });
 
-test("the SRD features that give two cantrips or an Origin feat ask for them (Blessed Warrior, Druidic Warrior, Lessons of the First Ones)", async () => {
+test("the SRD features that say to choose spells or an Origin feat ask for them (Blessed Warrior, Magical Discoveries, Pact of the Tome, Evocation Savant)", async () => {
   const fs = await import("node:fs");
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
   const {advancementProblems} = await import("../module/helpers/level-up.mjs");
@@ -543,8 +547,8 @@ test("the SRD features that give two cantrips or an Origin feat ask for them (Bl
   globalThis.fromUuidSync = id => entries.find(entry => entry.uuid === id) ?? null;
   globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {arcana: {label: "Arcana"}, stealth: {label: "Stealth"}, history: {label: "History"}}}};
   const {levelUp} = await import("../module/applications/level-up.mjs");
-  /** What taking `name` and picking `picks` (then answering `more`) asks and adds. */
-  const take = async (name, picks, more=[]) => {
+  /** What taking `name` and picking `picks` (`second` in its second step; then answering `more`) asks and adds. */
+  const take = async (name, picks, more=[], second=[]) => {
     asked.length = 0;
     const feature = {...entries.find(entry => entry.name === name), id: "feature", update: async () => {}};
     assert.deepEqual(advancementProblems(feature.system.advancement, {abilities: [], skills: []}), []);
@@ -557,7 +561,9 @@ test("the SRD features that give two cantrips or an Origin feat ask for them (Bl
         return items;
       }};
     const form = new FormData();
-    for ( const pick of picks ) form.append("s0", entries.filter(entry => entry.name === pick).map(entry => entry.uuid).join());
+    for ( const [step, names] of [["s0", picks], ["s1", second]] ) {
+      for ( const pick of names ) form.append(step, entries.filter(entry => entry.name === pick).map(entry => entry.uuid).join());
+    }
     answers.push(form, ...more);
     assert.equal(await levelUp(actor, feature, {level: 0}), true);
     return {created, feature, content: asked[0], asked: asked.length};
@@ -574,4 +580,23 @@ test("the SRD features that give two cantrips or an Origin feat ask for them (Bl
   const lessons = await take("Lessons of the First Ones", ["Skilled"], [new FormData()]);
   for ( const feat of ["Alert", "Magic Initiate", "Savage Attacker", "Skilled"] ) assert.ok(lessons.content.includes(feat), feat);
   assert.deepEqual([lessons.created.map(item => item.name), lessons.asked], [["Skilled"], 2], "then the feat's own three skills or tools");
+  const offers = (content, names) => names.filter(entry => content.includes(`"> ${entry}</label>`));
+  const given = ({created}) => created.map(item => [item.name, item.flags.wildpath.grantedBy ?? null]);
+  const lore = await take("Magical Discoveries", ["Guidance", "Fireball"]);
+  assert.match(lore.content, /data-count="2"/u);
+  assert.deepEqual(offers(lore.content, ["Guidance", "Fireball", "Bless", "Entangle", "Vicious Mockery", "Eldritch Blast", "Polymorph"]),
+    ["Guidance", "Fireball", "Bless", "Entangle"], "Cleric, Druid or Wizard, cantrips to level 3");
+  assert.deepEqual(given(lore), [["Guidance", "feature"], ["Fireball", "feature"]], "always prepared");
+  assert.equal(actionDefinitionFromItem({...lore.created[1], actor: {items: [lore.feature], system: {abilities}}}).definition.save.dc.valueExpression.terms.at(-1).ability,
+    "presence", "as Bard spells");
+  const tome = await take("Pact of the Tome", ["Guidance", "Vicious Mockery", "Fire Bolt"], [], ["Identify", "Speak with Animals"]);
+  const [cantrips, rituals] = tome.content.split("</fieldset>");
+  assert.deepEqual([cantrips.match(/data-count="(\d)"/u)[1], rituals.match(/data-count="(\d)"/u)[1]], ["3", "2"]);
+  assert.deepEqual([offers(cantrips, ["Guidance", "Vicious Mockery", "Identify"]), offers(rituals, ["Identify", "Speak with Animals", "Bless", "Augury", "Guidance"])],
+    [["Guidance", "Vicious Mockery"], ["Identify", "Speak with Animals"]], "level 1 rituals of any class");
+  assert.deepEqual(new Set(given(tome).map(([, by]) => by)), new Set(["feature"]));
+  const savant = await take("Evocation Savant", ["Magic Missile", "Shatter"]);
+  assert.match(savant.content, /data-count="2"/u);
+  assert.deepEqual(offers(savant.content, ["Magic Missile", "Shatter", "Fireball", "Fire Bolt", "Shield", "Guiding Bolt"]), ["Magic Missile", "Shatter"]);
+  assert.deepEqual(given(savant), [["Magic Missile", null], ["Shatter", null]], "in the spellbook, prepared like any other");
 });

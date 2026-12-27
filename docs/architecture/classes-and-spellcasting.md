@@ -205,7 +205,8 @@ only what one level asks, and adds what it grants:
   Points is filled anyway.
 - **Masteries offered (2026-12-27).** A mastery choice leaves out weapons its creature is not proficient with
   (`canMaster`, by `attackProficient`), counting the weapon training the same level grants: a new Rogue's comes in the
-  same window. `masteries:melee:*` is every Melee weapon. Changing a mastery later is by hand, on the sheet's training.
+  same window. `masteries:melee:*` is every Melee weapon, which the converter gives a class whose Weapon Mastery text says
+  so (the Barbarian; `restSwapOf`). Changing a mastery later is by hand, on the sheet's training.
 - Shortcuts: removing a class does not take back its hit points or ability increases; a subclass dropped directly gets no dialog.
 - **Cantrips and spells (2026-12-27).** A class with a spellcasting progression brings up to two more steps
   (`spellSteps`): `cantrips`, the rise of `spellcasting.cantrips` at that level, and `spells`, the rise of
@@ -316,6 +317,11 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
 - **Blessed Warrior, Druidic Warrior and Lessons of the First Ones (2026-12-27):** two Cleric cantrips cast with Presence,
   two Druid cantrips cast with Wits, and one Origin feat (`pool: {subtype: "origin"}`), whose own choices are then asked.
   One already on a sheet asks nothing afterwards. shortcut: swapping a cantrip at a later level is by hand.
+- **Magical Discoveries, Pact of the Tome and the Savants (2026-12-27):** two Cleric, Druid or Wizard spells, cantrips to
+  level 3; three cantrips and two level 1 rituals of any class; both always prepared and cast with Presence. A Savant's
+  two Wizard spells of its school, to level 2, are a `spells` step: they join the spellbook, prepared like any other, and
+  stay when the feature goes. shortcut: each is asked once, as it is taken; a later swap, the Savant's spell at each new
+  slot level and another Book of Shadows after a rest are by hand.
 - **Other free casts (FREE_CASTS, 2026-12-06):** Misty Wanderer, Telepathic and Star Map cast their spells from a pool of
   their own (`maximum` a value expression: Wisdom modifier, proficiency bonus; a row's `maximum2014` for a document not
   marked 2024, Tasha's Star Map's proficiency bonus); Shadow Arts and War God's Blessing from a

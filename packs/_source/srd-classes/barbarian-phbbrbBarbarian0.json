@@ -303,7 +303,7 @@
           {
             "count": 2,
             "pool": [
-              "masteries:*"
+              "masteries:melee:*"
             ]
           }
         ]
@@ -317,7 +317,7 @@
           {
             "count": 1,
             "pool": [
-              "masteries:*"
+              "masteries:melee:*"
             ]
           }
         ]
@@ -331,7 +331,7 @@
           {
             "count": 1,
             "pool": [
-              "masteries:*"
+              "masteries:melee:*"
             ]
           }
         ]

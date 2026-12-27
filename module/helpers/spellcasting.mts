@@ -218,7 +218,7 @@ export function atCastLevel<D extends {configuration?: Array<{id?: string; metad
  */
 export const RESERVED_SPELL_FLAGS: readonly string[] = Object.freeze(["grantedBy", "grantedByEffect", "source", "training", "freeCast", "conversion", "replaced",
   "reactionPolicy", "buildCost", "spellChoice", "damageTwice", "ignoresResistance", "slotRecall", "choiceFor", "summonSource", "onceUsed",
-  "grants", "grantedActions", "castingAbilities", "metamagic", "castOption", "trainingPermanent", "prerequisites", "price", "rarity", "scrollLevel"]);
+  "grants", "grantedActions", "castingAbilities", "metamagic", "castOption", "trainingPermanent", "prerequisites", "price", "rarity", "scrollLevel", "restSwap"]);
 
 /**
  * A feature's spell choice (`flags.wildpath.spellChoice`): the spells its creature may mark, by the spell's own

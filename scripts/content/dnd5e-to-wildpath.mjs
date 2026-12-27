@@ -6375,6 +6375,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     // A mastery used instead of the weapon's own is a choice on its creature's attacks, not dnd5e's bonus masteries.
     const masterySwaps = masterySwapsOf(plainText(document));
+    const restSwap = restSwapOf(plainText(document));
     if ( masterySwaps ) allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !/change system\.traits\.weaponProf\.mastery\.bonus/.test(note)));
     items.push({_id: document._id, _key: `!items!${document._id}`, name: document.name, type: "feature", img,
       // Portent's and Infuse Item's dnd5e use counts are no pool: its dice are (portentDice), and its limit is the
@@ -6401,7 +6402,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...(featSteps(document).length ? {advancement: featSteps(document)} : {})},
       flags: {wildpath: {source, conversion: {notes: [...new Set(allNotes)]}, ...(metamagic ? {metamagic} : {}),
         ...(castOption ? {castOption} : {}),
-        ...(masterySwaps ? {choiceFor: masteryChoiceFor(document, masterySwaps)} : {}), ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {}),
+        ...(masterySwaps ? {choiceFor: masteryChoiceFor(document, masterySwaps)} : {}), ...(restSwap ? {restSwap} : {}), ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {}),
         ...(trainingKeys(document).length ? {training: trainingKeys(document)} : {}),
         ...(IGNORES_RESISTANCE[identifierOf(document)] ? {ignoresResistance: [...IGNORES_RESISTANCE[identifierOf(document)]]} : {}),
         ...((identifierOf(document) === "savage-attacker") ? {damageTwice: true} : {}),
@@ -8294,6 +8295,11 @@ export function convertProgression(document, {uuidOf=() => [], documentOf=() => 
       ? `grant: ${id} is not in the source (left out)` : `grant: ${id} was not converted`);
     return found;
   });
+  // The features its levels grant, whose texts say what its data does not.
+  const granted = Object.values(system.advancement ?? {}).filter(entry => entry.type === "ItemGrant")
+    .flatMap(entry => entry.configuration?.items ?? []).map(entry => documentOf(entry.uuid)).filter(Boolean);
+  // A mastery choice of any weapon keeps to the kinds its Weapon Mastery names (the Barbarian's Melee weapons).
+  const masteries = granted.map(entry => restSwapOf(plainText(entry))?.pool).find(Boolean) ?? ["masteries:*"];
   const advancement = Object.values(system.advancement ?? {}).flatMap(entry => {
     const config = entry.configuration ?? {};
     const base = {level: Number(entry.level) || 0, title: entry.title || null,
@@ -8313,6 +8319,7 @@ export function convertProgression(document, {uuidOf=() => [], documentOf=() => 
       }
       case "Trait": {
         const {grants, choices} = traitsOf(config);
+        for ( const choice of choices ) choice.pool = choice.pool.flatMap(key => (key === "masteries:*") ? masteries : [key]);
         return (grants.length || choices.length) ? [{...base, type: "trait", grants, choices}] : [];
       }
       case "AbilityScoreImprovement": {
@@ -8346,8 +8353,7 @@ export function convertProgression(document, {uuidOf=() => [], documentOf=() => 
   if ( !["none", "full", "half", "third", "pact", "artificer"].includes(progression) ) notes.push(`spellcasting: ${progression} is treated as ${mapped}`);
   const spellcasting = {progression: mapped, ability: ABILITY_MAP[system.spellcasting?.ability] ?? "", prepared: preparedTable(system)};
   const cantrips = preparedTable(system, "cantrips-known");
-  const spellbook = spellbookTable(Object.values(system.advancement ?? {}).filter(entry => entry.type === "ItemGrant")
-    .flatMap(entry => entry.configuration?.items ?? []).map(entry => documentOf(entry.uuid)).filter(Boolean));
+  const spellbook = spellbookTable(granted);
   if ( cantrips.length ) spellcasting.cantrips = cantrips;
   if ( spellbook.length ) spellcasting.spellbook = spellbook;
   if ( type === "class" ) {
@@ -9430,6 +9436,17 @@ export function areaWardTrigger(raw, chosen, definition, label=definition.label)
   return rules.length ? {on: ["area.entered"], action: {schemaVersion: 1, id: `${definition.id}:ward`, label,
     costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}),
     effects: [{id: "ward", type: "effect", name: label, ruleElements: rules, metadata: {endsWhen: "leavesArea"}}]}} : null;
+}
+
+/**
+ * What a Weapon Mastery feature lets its creature change after a Long Rest (`flags.wildpath.restSwap`): "the mastery
+ * properties of two kinds of Simple or Martial Melee weapons", "change one of those weapon choices" (`count` 1) or "change
+ * the kinds of weapons you chose" (all of them, no `count`). Null for any other text.
+ */
+export function restSwapOf(text) {
+  const kinds = /\bmastery propert(?:y|ies) of \w+ kinds? of ([\w ]*?)weapons?\b/iu.exec(text);
+  const change = /\bfinish a Long Rest, you can (?:[\w ]+ and )?change (?:(one) of those weapon choices|the kinds? of weapons?)\b/iu.exec(text);
+  return (kinds && change) ? {pool: [/\bMelee\b/iu.test(kinds[1]) ? "masteries:melee:*" : "masteries:*"], ...(change[1] ? {count: 1} : {})} : null;
 }
 
 /**
@@ -18100,6 +18117,8 @@ function featSteps(document) {
       fixed: Object.fromEntries(Object.entries(config.fixed ?? {}).filter(([, value]) => Number(value)).map(([key, value]) => [ABILITY_MAP[key], Number(value)]))};
   }).filter(step => step.points || Object.keys(step.fixed).length)];
 }
+/** The classes with a spell list of their own. */
+const SPELL_CLASSES = ["artificer", "bard", "cleric", "druid", "paladin", "ranger", "sorcerer", "warlock", "wizard"];
 const FEAT_ADVANCEMENT = Object.freeze({
   "eldritch-adept": {advancement: [{level: 0, type: "choice", title: "Eldritch Invocation", count: 1, pool: {subtype: "eldritchInvocation"}}]},
   "fighting-initiate": {advancement: [{level: 0, type: "choice", title: "Fighting Style", count: 1, pool: {subtype: "fightingStyle"}}]},
@@ -18130,6 +18149,17 @@ const FEAT_ADVANCEMENT = Object.freeze({
     castingAbilities: ["presence"]},
   "druidic-warrior": {advancement: [{level: 0, type: "choice", title: "Cantrips", count: 2, pool: {spellLists: ["druid"], spellLevel: 0}}],
     castingAbilities: ["wits"]},
+  // Magical Discoveries: "two spells of your choice" from three lists, cantrips or of the slots a level 6 Bard has. Pact of
+  // the Tome: "three cantrips" and "two level 1 spells that have the Ritual tag" of any class. shortcut: chosen once: another
+  // spell at a later level, or another book after a rest, is by hand.
+  "magical-discoveries": {advancement: [{level: 0, type: "choice", title: null, count: 2,
+    pool: {spellLists: ["cleric", "druid", "wizard"], minSpellLevel: 0, maxSpellLevel: 3}}], castingAbilities: ["presence"]},
+  "pact-of-the-tome": {advancement: [["Cantrips", 3, {spellLevel: 0}], ["Rituals", 2, {spellLevel: 1, tagsAll: ["ritual"]}]].map(([title, count, pool]) =>
+    ({level: 0, type: "choice", title, count, pool: {spellLists: SPELL_CLASSES, ...pool}})), castingAbilities: ["presence"]},
+  // A Savant's "two Wizard spells" of its school, "no higher than level 2", join the spellbook as a level's own do (type
+  // `spells`: not always prepared). shortcut: its one more spell with each new slot level is by hand.
+  ...Object.fromEntries(["abjuration", "divination", "evocation", "illusion"].map(school => [`${school}-savant`, {advancement: [{level: 0,
+    type: "spells", title: null, count: 2, pool: {spellLists: ["wizard"], maxSpellLevel: 2, tagsAll: [`school:${school}`]}}]}])),
   "lessons-of-the-first-ones": {advancement: [{level: 0, type: "choice", title: "Origin Feat", count: 1, pool: {subtype: "origin"}}]},
   "metamagic-adept": {advancement: [{level: 0, type: "choice", title: "Metamagic", count: 2, pool: {subtype: "metamagic"}}],
     rules: [{schemaVersion: 1, id: "metamagic-adept-points", type: "GrantResource", data: {resourceId: "font-of-magic", label: "Sorcery Points",
