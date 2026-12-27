@@ -22,8 +22,8 @@ for ( const shape of ["object", "FormData"] ) {
       assert.deepEqual(view.controls[0].options.map(option => option.value), request.payload.options.map(option => option.value));
       const adapter = createFoundryV14PromptAdapter({DialogV2: {async input({content, ok, buttons}) {
         assert.doesNotMatch(content, /<select|<option/);
-        assert.deepEqual([ok, ...buttons].map(button => [button.label, button.default]), [["QA reaction Action", false], ["Decline", true]],
-          "one button per option, declining last and focused");
+        assert.deepEqual([ok, ...buttons].map(button => [button.label, button.default]), [["Decline", true], ["QA reaction Action", false]],
+          "one button per option; declining has the focus, and Tab goes on to the reactions");
         return shape === "object" ? {"choice:choice": selection} : new Map([["choice:choice", selection]]);
       }}});
       const result = await adapter.request(request);
@@ -60,16 +60,17 @@ test("a reaction's button answers at once and says what it costs, a pool by its 
   const slotted = {...option, id: "candidate:A:2", resources: [{resourceId: "economy.reaction", amount: 1}],
     metadata: {...option.metadata, slot: {label: "2nd-level slot", labelData: null}},
     value: {decision: "use", candidateId: "candidate:A", configuration: {choices: {slot: {paymentOptionId: "2"}}}}};
-  // Whatever the order offered, declining stays last.
+  // Whatever the order offered, declining comes first.
   request.payload.options = [decline, option, slotted];
   const answer = pick => createFoundryV14PromptAdapter({DialogV2: {async input({ok, buttons}) {
     const all = [ok, ...buttons];
-    assert.deepEqual(all.map(button => button.label), ["Shield (Reaction, 1st-level slot ×2)", "Shield (Reaction, 2nd-level slot)", "Decline"]);
+    assert.deepEqual(all.map(button => button.label), ["Decline", "Shield (Reaction, 1st-level slot ×2)", "Shield (Reaction, 2nd-level slot)"]);
+    assert.deepEqual(all.map(button => button.class), ["decline", "", ""], "the style puts it below them");
     return all[pick].callback();
   }}}).request(request);
-  assert.deepEqual((await answer(0)).value, {decision: "use", candidateId: "candidate:A"});
-  assert.deepEqual((await answer(1)).value, slotted.value, "the slot goes with it");
-  assert.deepEqual((await answer(2)).value, {decision: "decline"});
+  assert.deepEqual((await answer(1)).value, {decision: "use", candidateId: "candidate:A"});
+  assert.deepEqual((await answer(2)).value, slotted.value, "the slot goes with it");
+  assert.deepEqual((await answer(0)).value, {decision: "decline"});
 });
 
 test("Foundry reaction prompt uses the offered value even when presentation ID and label differ", async () => {

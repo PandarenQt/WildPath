@@ -207,7 +207,8 @@ order back to Maintain, each one as soon as it is carried out; a second click wh
   until events are automated one by one.
 - **The Bastion Map** (`applications/bastion-map.mjs`, opened from the sheet's Bastion section). Its owner lays out the
   facilities on a grid of 5-foot squares sized by level (12 at 5th, 16 at 9th, 20 at 13th, 24 at 17th): pick a
-  facility, then click or drag; right-click clears. A facility covers at most its space (Cramped 4, Roomy 16, Vast 36
+  facility, then click or drag; right-click clears. The squares are one Tab stop: arrow keys move, Space gives, Delete
+  clears. A facility covers at most its space (Cramped 4, Roomy 16, Vast 36
   squares) in any shape, as the DMG lets players configure it. Saved as `system.bastion.map.cells` (`{x, y,
   facilityId}`). The GM's "Make a Scene" builds a Scene of it: a coloured Drawing per square, each facility's name, and a
   Wall on every square edge where the facility meets another or nothing, one per 5 feet, so any can be made a door.

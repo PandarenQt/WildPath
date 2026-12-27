@@ -25,8 +25,10 @@
     {{/if}}
     {{#if isGM}}<button type="button" data-action="makeScene">{{localize "WILDPATH.BASTION.MakeScene"}}</button>{{/if}}
   </aside>
-  <div class="bastion-grid" style="grid-template-columns: repeat({{size}}, 1fr);" role="grid" aria-label="{{localize "WILDPATH.BASTION.MapTitle" name=""}}">
-    {{#each rows as |row|}}{{#each row as |cell|}}<div class="bastion-cell{{#if cell.readonly}} readonly{{/if}}" data-x="{{cell.x}}" data-y="{{cell.y}}"
-      title="{{cell.title}}" style="{{#if cell.color}}background-color: {{cell.color}}{{/if}}"></div>{{/each}}{{/each}}
+  <div class="bastion-grid" style="grid-template-columns: repeat({{size}}, 1fr);" role="grid" aria-label="{{title}}">
+    {{#each rows as |row|}}<div class="bastion-row" role="row">{{#each row as |cell|}}<div class="bastion-cell{{#if cell.readonly}} readonly{{/if}}" data-x="{{cell.x}}" data-y="{{cell.y}}"
+      id="{{@root.mapId}}-{{cell.x}}-{{cell.y}}" role="gridcell" tabindex="{{#if cell.stop}}0{{else}}-1{{/if}}" data-keyboard-focus="true"
+      aria-label="{{#if cell.title}}{{cell.title}}{{else}}{{localize "WILDPATH.BASTION.MapFree"}}{{/if}}" {{#if cell.readonly}}aria-readonly="true"{{/if}}
+      title="{{cell.title}}" style="{{#if cell.color}}background-color: {{cell.color}}{{/if}}"></div>{{/each}}</div>{{/each}}
   </div>
 </div>

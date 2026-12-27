@@ -29,7 +29,7 @@ export function showTooltipOnFocus(element: HTMLElement) {
   let byKeyboard = false;
   element.addEventListener("focusin", event => {
     const button = (event.target as Element).closest<HTMLElement>("[data-tooltip]");
-    byKeyboard = Boolean(button?.matches(":focus-visible"));
+    byKeyboard = Boolean(button?.matches(":focus-visible, [data-keyboard-focus]"));
     if ( button && byKeyboard ) game.tooltip?.activate(button);
   });
   // Only what that opened: a click on an unavailable Action says why, and then loses the focus.
@@ -39,12 +39,37 @@ export function showTooltipOnFocus(element: HTMLElement) {
   });
 }
 
+/** Focus a HUD button as the keyboard does: a browser need not take a shortcut with Ctrl or Alt for the keyboard's focus. */
+function focusByKeyboard(button: HTMLElement | null) {
+  if ( !button ) return false;
+  button.dataset.keyboardFocus = "true";
+  button.focus();
+  if ( button.matches(":focus") ) return true;
+  // Not shown now, so it took no focus.
+  delete button.dataset.keyboardFocus;
+  return false;
+}
+
 /** Give the action bar's first Action in an open group the focus, or its first group's name when all are folded. False when no bar is shown. */
 export function focusActionBar(root: ParentNode = document) {
-  const button = root.querySelector<HTMLElement>("#wildpath-action-bar [open] .bar-action")
-    ?? root.querySelector<HTMLElement>("#wildpath-action-bar summary");
-  button?.focus();
-  return Boolean(button);
+  return focusByKeyboard(root.querySelector<HTMLElement>("#wildpath-action-bar [open] .bar-action")
+    ?? root.querySelector<HTMLElement>("#wildpath-action-bar summary"));
+}
+
+/** Give the turn order's creature whose turn it is the focus. False when no turn order is shown. */
+export function focusTurnOrder(root: ParentNode = document) {
+  return focusByKeyboard(root.querySelector<HTMLElement>("#wildpath-combat-carousel .carousel-turn.active button")
+    ?? root.querySelector<HTMLElement>("#wildpath-combat-carousel button"));
+}
+
+let hotbar: ResizeObserver | null = null;
+
+/** Keep the bar and the landing page above Foundry's hotbar, which has one row or two: 36px is its margin and a gap. */
+export function followHotbar(element: HTMLElement) {
+  hotbar ??= new ResizeObserver(entries => {
+    for ( const {target} of entries ) document.body.style.setProperty("--wp-hud-bottom", `${(target as HTMLElement).offsetHeight + 36}px`);
+  });
+  hotbar.observe(element);
 }
 
 /** Press the turn order's End Turn, which may ask first. False when this user can't end the turn. */

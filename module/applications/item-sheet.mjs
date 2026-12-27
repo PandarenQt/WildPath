@@ -13,7 +13,7 @@ import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
-import {KeepsTyping, restoreBlankNumbers} from "./sheet-form.mjs";
+import {KeepsTyping, nameInnerControls, restoreBlankNumbers} from "./sheet-form.mjs";
 import {previewAction} from "../helpers/action-preview.mjs";
 import {actionCombatStatistics, resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
@@ -92,6 +92,7 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   /** Its Builder, Rules and Advanced tabs are read-only for a player, with a line saying why. @override */
   _onRender(context, options) {
     super._onRender(context, options);
+    nameInnerControls(this.element);
     // Foundry keeps a part it no longer renders: a sheet open while its Item is hidden would go on showing it.
     for ( const id of this.#withoutTabs ) this.element.querySelector(`[data-application-part=${id}]`)?.remove();
     if ( !this.isEditable || this.#mechanicsEditable ) return;
@@ -411,8 +412,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
   static async #payFor(item, text, plan) {
     const characters = partyMembers(game.actors);
     if ( !characters.length ) return;
-    const answer = await foundry.applications.api.DialogV2.input({window: {title: text("Title", {name: item.name})},
-      content: `<p>${text("Plan", plan)}</p><select name="actor">${characters.map(actor =>
+    const answer = await foundry.applications.api.DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: text("Title", {name: item.name})},
+      content: `<p>${text("Plan", plan)}</p><select name="actor" aria-label="${game.i18n.localize("WILDPATH.COMMON.Payer")}">${characters.map(actor =>
         `<option value="${actor.id}">${foundry.utils.escapeHTML(actor.name)}</option>`).join("")}</select>`, rejectClose: false});
     const actor = game.actors.get(answer?.actor ?? "");
     if ( !actor ) return;

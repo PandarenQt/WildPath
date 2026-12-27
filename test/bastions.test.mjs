@@ -239,6 +239,61 @@ test("a Bastion map open since before another's save keeps both: its own edits g
   }
 });
 
+test("a Bastion map is laid out from the keyboard: arrows move, Space gives a square, Delete clears it, and Tab comes back to it", async t => {
+  const saved = {foundry: globalThis.foundry, game: globalThis.game};
+  t.after(() => Object.assign(globalThis, saved));
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base,
+    ApplicationV2: class { constructor(options) { this.options = options; } get id() { return this.options.id; } render() { this.renders = (this.renders ?? 0) + 1; } _onRender() {} }}}};
+  const {WildPathBastionMap} = await import("../module/applications/bastion-map.mjs?keyboard");
+  const items = [{id: "f1", type: "facility", name: "Study", system: {size: "cramped"}}];
+  Object.assign(items, {get: id => items.find(item => item.id === id), has: id => items.some(item => item.id === id)});
+  const ann = {id: "ann", name: "ann", type: "character", isOwner: true, items, system: {details: {level: 5}, bastion: {map: {cells: []}}}};
+  globalThis.game = {actors: [ann], user: {isGM: false}, i18n: {format: key => key, localize: key => key}};
+  const map = new WildPathBastionMap(ann);
+  const [on, cells] = [{}, new Map()];
+  let focused;
+  const cell = (x, y) => cells.get(`${x},${y}`) ?? cells.set(`${x},${y}`, {dataset: {x: `${x}`, y: `${y}`}, setAttribute(name, value) { this[name] = value; },
+    closest() { return this; }, focus() { focused = this; on.focusin({target: this}); }}).get(`${x},${y}`);
+  const grid = {addEventListener: (type, listener) => { on[type] = listener; }, querySelector: selector => {
+    if ( selector === '[tabindex="0"]' ) return [...cells.values()].find(entry => entry.tabindex === "0") ?? null;
+    const [x, y] = selector.match(/-?\d+/gu).map(Number);
+    return ((x >= 0) && (y >= 0)) ? cell(x, y) : null;
+  }};
+  map.element = {querySelector: () => grid};
+  map._onRender({}, {});
+  let kept = 0;
+  const press = (key, modifiers={}) => on.keydown({target: focused, key, preventDefault: () => { kept++; }, ...modifiers});
+  const owned = async () => (await map._prepareContext()).rows.flat().filter(entry => entry.title).map(({x, y}) => [x, y]);
+  cell(0, 0).focus();
+  press("ArrowLeft");
+  assert.equal(focused, cell(0, 0), "the edge holds");
+  press("ArrowRight");
+  press("ArrowDown");
+  press(" ");
+  assert.deepEqual(await owned(), [], "no facility picked yet");
+  map.selected = "ann.f1";
+  press(" ");
+  assert.deepEqual([await owned(), map.renders], [[[1, 1]], 1]);
+  const stops = (await map._prepareContext()).rows.flat().filter(entry => entry.stop).map(({x, y}) => [x, y]);
+  assert.deepEqual(stops, [[1, 1]], "one stop for Tab: where it was left");
+  assert.deepEqual([...cells.values()].filter(entry => entry.tabindex === "0"), [cell(1, 1)]);
+  kept = 0;
+  press("Tab");
+  press("z", {ctrlKey: true});
+  assert.equal(kept, 0, "other keys are the browser's and Foundry's");
+  press("Delete");
+  assert.deepEqual(await owned(), []);
+  ann.isOwner = false;
+  press(" ");
+  press("ArrowUp");
+  assert.deepEqual([await owned(), focused], [[], cell(1, 0)], "who only looks can move over it");
+  // Foundry reads the keys of a focused div as the Scene's: Delete would delete the selected Tokens.
+  const {readFileSync} = await import("node:fs");
+  const template = readFileSync(new URL("../templates/apps/bastion-map.hbs", import.meta.url), "utf8");
+  assert.match(template, /<div class="bastion-cell[^]*?data-keyboard-focus="true"/u);
+  assert.match(template, /role="grid"[^]*role="row"[^]*role="gridcell"/u);
+});
+
 test("covering an ally's losses: one at a time from the member with the most defenders, the earlier on a tie", async () => {
   const {coverLosses} = await import("../module/helpers/bastions.mjs");
   assert.deepEqual(coverLosses(5, [{id: "a", defenders: 3}, {id: "b", defenders: 3}, {id: "c", defenders: 1}]),

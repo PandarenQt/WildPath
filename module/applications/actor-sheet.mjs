@@ -18,7 +18,7 @@ import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {LANGUAGES, TOOLS, toolKey} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
-import {keepEdited, KeepsTyping, restoreBlankNumbers} from "./sheet-form.mjs";
+import {keepEdited, KeepsTyping, nameInnerControls, restoreBlankNumbers} from "./sheet-form.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {fitsSpellChoice, preparedSpellCount, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
   spellChoiceProblem, spellChoices} from "../helpers/spellcasting.mjs";
@@ -378,6 +378,7 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
    */
   async _onRender(context, options) {
     await super._onRender(context, options);
+    nameInnerControls(this.element);
     for ( const input of this.element.querySelectorAll("input[data-item-field]") ) {
       input.addEventListener("change", event => {
         event.stopPropagation();

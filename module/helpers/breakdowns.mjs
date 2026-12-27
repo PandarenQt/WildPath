@@ -2,6 +2,7 @@ import { actorAbilityModifier, actorProficiencyBonus, bestArmorClass, checkRollM
 import { contributionName } from "./contribution-names.mjs";
 import { modifierDice } from "./modifiers.mjs";
 import { combineRollModes } from "./rolls.mjs";
+import { COVER_BONUS } from "../adapters/foundry-v14-cover.mjs";
 import { WILDPATH } from "../config.mjs";
 const dice = modifierDice;
 export const signed = (value) => (value < 0 ? `${value}` : `+${value}`);
@@ -21,6 +22,28 @@ function testBreakdown(statistic, ability) {
             ...(statistic.proficiency ? [{ name: "WILDPATH.SHEET.SkillProficiency.Label", value: signed(statistic.proficiency) }] : []),
             ...modifierParts(statistic.trace)
         ] };
+}
+/** What the parts leave out of a recorded `total`, as one more part, so they always add up; dice are rolled, not added. */
+function withRest(parts, total) {
+    const rest = (total ?? NaN) - parts.reduce((sum, part) => sum + (Number(part.value) || 0), 0);
+    return rest ? [...parts, { name: "WILDPATH.REASONS.Other", value: signed(rest) }] : parts;
+}
+/** An attack roll's bonus, from the statistic its roll request recorded (`resolveActorAttackStatistic`). */
+export function recordedAttackParts(statistic, total = null) {
+    if (typeof statistic?.totalModifier !== "number")
+        return [];
+    const { parts } = testBreakdown({ ...statistic, trace: statistic.source?.statistic ?? null }, statistic.ability ?? null);
+    return withRest([...parts], total ?? statistic.totalModifier);
+}
+/** The Armor Class an attack was judged against, as its record holds it: its base, its bonuses and the target's cover; none for a base alone. */
+export function recordedDefenseParts(defense, coverBonus = 0) {
+    const { base, statistic } = defense?.source ?? {};
+    if (base == null)
+        return [];
+    const cover = Object.entries(COVER_BONUS).find(([, value]) => value === coverBonus)?.[0];
+    const parts = withRest([{ name: "WILDPATH.REASONS.Base", value: `${base}` }, ...modifierParts(statistic),
+        ...(coverBonus ? [{ name: cover ? `WILDPATH.COVER.${cover}` : "WILDPATH.REASONS.Other", value: signed(coverBonus) }] : [])], defense?.value);
+    return (parts.length > 1) ? parts : [];
 }
 /** A check's bonus: an ability's, or a skill's with its own ability. */
 export function checkBreakdown(actor, { ability = null, skill = null }) {

@@ -253,7 +253,7 @@
     <label class="checkbox"><input type="checkbox" name="wildpath.builder.targets.seen" {{checked b.values.targets.seen}}>
       {{localize "WILDPATH.BUILDER.Targets.Seen"}}</label>
     <label class="multi">{{localize "WILDPATH.BUILDER.Targets.CreatureTypes"}}
-      <multi-select name="wildpath.builder.targets.creatureTypes">{{selectOptions b.choices.creatureTypes selected=b.values.targets.creatureTypes localize=true}}</multi-select></label>
+      <multi-select name="wildpath.builder.targets.creatureTypes" aria-label="{{localize "WILDPATH.BUILDER.Targets.CreatureTypes"}}">{{selectOptions b.choices.creatureTypes selected=b.values.targets.creatureTypes localize=true}}</multi-select></label>
     {{/if}}
     <label>{{localize "WILDPATH.BUILDER.Push.MaxSize"}}
       <select name="wildpath.builder.targets.maxSize">{{selectOptions b.choices.targetSizes selected=b.values.targets.maxSize localize=true}}</select></label>
@@ -295,7 +295,7 @@
     <label>{{localize "WILDPATH.BUILDER.Area.Beyond"}}
       <input type="number" name="wildpath.builder.area.beyond" value="{{b.values.area.beyond}}" min="5" step="5"></label>
     <label class="multi">{{localize "WILDPATH.BUILDER.Area.Blocks"}}
-      <multi-select name="wildpath.builder.area.blocks">{{selectOptions b.choices.areaBlocks selected=b.values.area.blocks localize=true}}</multi-select></label>
+      <multi-select name="wildpath.builder.area.blocks" aria-label="{{localize "WILDPATH.BUILDER.Area.Blocks"}}">{{selectOptions b.choices.areaBlocks selected=b.values.area.blocks localize=true}}</multi-select></label>
     {{#if b.values.endedByReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
     <label>{{localize "WILDPATH.BUILDER.Area.EndedBy"}}
       <input type="text" name="wildpath.builder.area.endedBy" value="{{b.values.area.endedBy}}" placeholder="wind"></label>
@@ -305,7 +305,7 @@
       {{#each b.triggers as |row|}}
       <li>
         <label class="multi">{{localize "WILDPATH.BUILDER.Area.When"}}
-          <multi-select name="wildpath.builder.triggers.{{@index}}.events">{{selectOptions ../b.choices.areaEvents selected=row.events localize=true}}</multi-select></label>
+          <multi-select name="wildpath.builder.triggers.{{@index}}.events" aria-label="{{localize "WILDPATH.BUILDER.Area.When"}}">{{selectOptions ../b.choices.areaEvents selected=row.events localize=true}}</multi-select></label>
         <select name="wildpath.builder.triggers.{{@index}}.once" aria-label="{{localize "WILDPATH.BUILDER.Area.HowOften"}}">
           {{selectOptions ../b.choices.areaOnce selected=row.once localize=true}}</select>
         {{#if row.moves}}<label>{{localize "WILDPATH.BUILDER.Area.Per"}}
@@ -509,7 +509,7 @@
             {{localize "WILDPATH.BUILDER.Effects.OnUser"}}</label>
           {{#if row.endsWhenReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
           <label class="multi">{{localize "WILDPATH.BUILDER.Effects.EndsWhen"}}
-            <multi-select name="wildpath.builder.effects.{{@index}}.endsWhen">{{selectOptions ../b.choices.endings selected=row.endsWhen localize=true}}</multi-select></label>
+            <multi-select name="wildpath.builder.effects.{{@index}}.endsWhen" aria-label="{{localize "WILDPATH.BUILDER.Effects.EndsWhen"}}">{{selectOptions ../b.choices.endings selected=row.endsWhen localize=true}}</multi-select></label>
           {{/if}}
           {{#if ../b.rollIsSave}}
           <label class="checkbox"><input type="checkbox" name="wildpath.builder.effects.{{@index}}.repeatOnDamage" {{checked row.repeatOnDamage}}>

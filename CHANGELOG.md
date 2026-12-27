@@ -3,6 +3,22 @@
 ## Unreleased
 
 - Abjure Foes works: it refused every target. The same goes for your own Actions whose number of targets comes from an ability modifier.
+- End Turn is on the action bar too, at the end of its first row, while the creature shown has its turn and you may end it. It asks about an unspent Action as the one in the turn order does.
+- On the action bar, your Action, Bonus Action, Reaction and movement have a row of their own in bold. Spell slots are one entry below it (L1 4/4, L2 3/3), with the other pools. The bar takes at most 45% of the screen's height, also with a larger Interface Scale; its Actions scroll when they need more.
+- Actions, Bonus Actions, Reactions and free Actions come in that order on every creature's action bar and sheet. Before, the order followed the creature's items.
+- A sheet shows the bonus of each ability check and saving throw on its button. Before, only its tooltip did.
+- The Rules Inspector starts with whether an attack hit or a save succeeded, and says what an attack's bonus and the target's Armor Class are made of, cover included. A spent Action or movement reads "1 spent" instead of "0 → 1", statuses are in words, and the engine's stages are folded away at the bottom.
+- The action bar and the landing page stand above Foundry's hotbar when it has two rows, as on most laptop screens or with a larger Interface Scale. Before, they covered macros 1 to 5.
+- The turn order can be reached from the keyboard: Shift+O goes to the creature whose turn it is. The key can be changed in Configure Controls.
+- In a reaction prompt, one press of Tab reaches the first reaction. Before, Tab left the prompt. Enter still declines.
+- The Bastion Map can be drawn from the keyboard: Tab to its squares, move with the arrow keys, Space adds a square to the picked facility and Delete clears it.
+- With a screen reader, every field on the sheets has a name, and Use, Delete, Equipped and the other buttons on each row say which item or effect they act on. The action bar and turn order have names too. The value box of an item's modifiers says what it is.
+- The reason an Action can't be used is easy to read on the sheet: it shows whole, in plain sentence case and full strength. Before, it was faded, Written Like This, and cut off on a narrow sheet.
+- A switched-off effect looks switched off on the sheet, with a dashed border and a faded picture. An Equipped, Attuned or Prepared button is tinted while it is on.
+- A sheet's Health, spell slots and other resources keep their names at every width, and their boxes no longer stick out of their frame. The chips under a character's name keep their size beside the experience box.
+- On the item and effect sheets each rule, damage and effect row has its own frame, with its bin in the top right corner, so it is clear which one a click removes. The kind of rule shows in full, and the open tab is marked.
+- Recovering ammunition, awarding experience, choosing who pays for gear, and Party Rest open in the Wild Path look. They were black.
+- Foundry's orange glows and doubled letters are gone from Wild Path's windows, headings are the same size in all of them, and the scrollbars of the action bar and turn order can be seen.
 - The section links at the top of a character's or creature's sheet scroll to their section. Before, each click opened the game again in a new browser tab, and with two tabs of the GM open an attack was resolved twice.
 - The item sheet, the Refresh items window and an effect's long list of rules scroll, so every field and button can be reached. The Refresh button could sit below the window's edge.
 - A sheet, the Rules Inspector and the Bastion Map stay where you scrolled when they redraw, such as when the creature takes damage.

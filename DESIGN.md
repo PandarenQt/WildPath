@@ -174,10 +174,10 @@ Warm, low-saturation parchment and ink, with one cool accent for the page and on
 
 ### Primary
 - **Verdigris** ({colors.verdigris}): links, content links, the hover and pressed border on every button, the
-  Rules Inspector's selected entry, the actor's type pill, and the effective ability scores the engine works out. On
-  a filled control, its text is {colors.verdigris-contrast}.
-- **Verdigris Tint** ({colors.verdigris-tint}): the fill for a hovered sheet tab, a pressed button and a selected
-  entry. Text on it stays Ink, because Verdigris text on its own tint falls under 4.5:1.
+  Rules Inspector's selected entry, the actor's type pill, a ticked checkbox or radio button, and the effective ability scores the engine
+  works out. On a filled control, its text or tick is {colors.verdigris-contrast}.
+- **Verdigris Tint** ({colors.verdigris-tint}): the fill for a hovered sheet tab, the open tab of a window, a
+  pressed button, a toggle that is on and a selected entry. Text on it stays Ink, because Verdigris text on its own tint falls under 4.5:1.
 
 ### Secondary
 - **Lantern Gold** ({colors.lantern-gold}): HUD only. Today it marks the active turn in the combat carousel (a
@@ -231,11 +231,12 @@ uppercase labels, not from a second family.
 
 ### Hierarchy
 - **Headline** (700, 1.45rem): the actor's name in the sheet header.
-- **Title** (800, 1rem): sheet section headings and chat card titles.
+- **Title** (800, 1rem): section headings (`h3`) in every window, and chat card titles.
 - **Body** (400, Foundry's base window size): running text and field values. Wild Path doesn't set this size.
 - **Row Name** (700, body size): the name in a sheet row, sheet tabs, and outcome badges.
-- **Label** (800, 0.78rem, uppercase, Faded Ink): sub-headings inside a section.
-- **Detail** (400, 0.75rem, Faded Ink): the second line of a row and the summary pills.
+- **Label** (800, 0.78rem, uppercase, Faded Ink): sub-headings (`h4`) inside a section, in every window.
+- **Detail** (400, 0.75rem, Faded Ink): the second line of a row and the summary pills. Written as the text is, never
+  capitalized by the style.
 - **HUD** (0.85rem on the action bar, 0.75rem on the carousel): smaller than the page, because the HUD floats over
   the scene.
 
@@ -252,7 +253,9 @@ Windows are Foundry ApplicationV2 sheets: a vertical stack with a 0.75rem gap an
   sections use 0.75rem.
 - **Actor sheet:** a 72px portrait beside the name and summary pills. Below it is a sticky five-tab nav, then
   bordered sections. The overview fits as many 240px columns as the sheet has room for (two on a
-  normal sheet, one on a narrow one); Features and Gear sit side by side only from 32rem each. Ability and resource cells use an auto-fit grid (140px and 160px minimums).
+  normal sheet, one on a narrow one). An ability cell has the name and score on its first line; the save checkbox and the two
+  roll buttons, each with its total, on its second. Features and Gear sit side by side only from 32rem each. Ability and resource cells use an auto-fit grid (140px and 230px
+  minimums); a resource's name wraps rather than being cut.
 - **Rows:** a three-part grid of icon, name and detail, then the commands as one group. Long names truncate with an
   ellipsis rather than wrapping. The commands wrap as a group before a name gets less than 9rem; at 30rem or less they
   sit below it.
@@ -261,17 +264,19 @@ Windows are Foundry ApplicationV2 sheets: a vertical stack with a 0.75rem gap an
 - **Touch:** sizes follow the pointer, never the screen width, so mouse users keep today's density.
   - Any touch screen (`any-pointer: coarse`), touchscreen laptops included: every target reaches 24px (WCAG 2.5.8).
   - A touch-first device (`pointer: coarse`, a tablet): action-bar buttons, sheet buttons, tabs, inputs and chat
-    targets reach 44px. In the dense ability cells, roll buttons are 36px and checkboxes 32px, and the cells widen
+    targets reach 44px. In the dense ability cells, roll buttons are at least 36px and checkboxes 32px, and the cells widen
     to 190px.
   - Nothing works only on hover. A tooltip that explains a state also opens on a click or tap.
-- **HUD:** the action bar is fixed and centred 96px from the bottom, above the hotbar, at most 70vw wide. The
-  carousel is fixed at top centre, at most 60vw wide, and scrolls sideways when turns overflow.
+- **HUD:** the action bar is fixed and centred 20px above Foundry's hotbar, whether that has one row or two
+  (`--wp-hud-bottom`), at most 70vw wide. The landing page stands on the same line. The carousel is fixed at top
+  centre, at most 60vw wide, and scrolls sideways when turns overflow.
 - **Rules Inspector:** a 220px list beside the detail pane. The Bastion Map is a 15rem facility list beside a
   square grid.
 
 ## Elevation & Depth
 
-Wild Path is flat. There are no shadows anywhere. Depth comes from tonal layering: Parchment for the page, Parchment
+Wild Path is flat. There are no shadows anywhere: one rule removes every box and text shadow Foundry gives a window's
+content. Depth comes from tonal layering: Parchment for the page, Parchment
 Light for raised surfaces, and Vellum for inputs and the sticky nav. Ink Rule borders separate the layers.
 Sections sit on a 38% white wash over the page. The HUD is set apart by material rather than height: translucent
 dark ink over the canvas.
@@ -301,7 +306,10 @@ Tactile and confident: a control you press.
 - **Hover:** a Vellum fill and a Verdigris border (enabled buttons only), with a 120ms ease-out on colour.
 - **Pressed:** a Verdigris Tint fill, a Verdigris border, and a 1px drop.
 - **Focus:** a 2px Focus Brass outline, offset 1px.
+- **Name:** a control repeated on every row carries its row's name for a screen reader ("Delete: Shield").
 - **Disabled:** 55% opacity and a not-allowed cursor.
+- **On:** a toggle that is on (Equipped, Attuned, Prepared) keeps the Verdigris Tint fill and Verdigris border; its label
+  says the state too.
 - **Text buttons:** a name that opens its Item, or a skill name, is a real button styled as bold text that
   underlines on hover or focus, so it stays keyboard-reachable.
 - **HUD buttons** keep Foundry's dark core button and take a Lantern Gold focus outline.
@@ -315,11 +323,15 @@ Tactile and confident: a control you press.
 ### Navigation (sheet tabs)
 - A sticky Vellum bar with 8px corners and five equal tabs in bold text.
 - Hover and focus give a Verdigris Tint fill, and the text stays Ink.
+- The item and effect sheets use Foundry's own tab bar. The open tab has a Verdigris Tint fill, a 1px Verdigris border
+  and bold text.
 
 ### Rules Inspector
 - A list of resolutions beside the detail. The selected entry has a Verdigris Tint fill, a 1px Verdigris edge and a
   bold label, so the selection never rests on colour alone. Statuses are in Faded Ink.
-- Stage names are small Vellum chips with an Ink Rule border.
+- The outcome comes first: attacks and saves, then the rolls, then what changed. What a number is made of is one line of Faded
+  Ink under it.
+- Stage names are small Vellum chips with an Ink Rule border, in a closed disclosure at the end.
 
 ### Pills
 - Summary chips under the actor name: full pill radius, Parchment Light, Detail type in Faded Ink. The actor's type
@@ -329,12 +341,24 @@ Tactile and confident: a control you press.
 - **Section:** an 8px-cornered bordered panel on a light wash, with a Title heading over a ruled line.
 - **Row:** a Parchment Light row 2.6rem tall, with an icon, a name over a detail line, and its command buttons.
   Delete is the narrowest (2.75rem).
-- **Unavailable action:** a dashed border, 72% opacity and a Faded Ink name. The engine's reason is in its tooltip.
+- **Unavailable action, switched-off effect:** a dashed border, a Faded Ink name and a picture at 55% opacity. The text
+  and buttons never fade. The engine's reason is the row's detail line, which wraps so it shows whole. Gear that isn't
+  equipped keeps its plain row: most of a pack isn't, so the Equipped toggle is what stands out.
+- **Builder row** (a rule, damage or effect on the item and effect sheets): the row's look around fields that wrap, with
+  its bin in the top right corner. Rules inside a rule have a line between them instead of a panel of their own.
 - **Empty list:** a dashed-border row with the empty message in Faded Ink.
 
 ### Conditions
 - 2.25rem icon tiles. An inactive condition sits at 42% opacity. An active one is fully opaque with an Ochre border
   and fill. A stack count sits in a small dark tab on the corner.
+
+### Reaction Prompt
+- One full-width button per option, stacked: the reactions, then declining, then the GM's "give it back". Declining has the
+  focus and comes first in Tab order, so Enter spends nothing and one Tab reaches the first reaction.
+
+### Bastion Map
+- A grid of squares in the facilities' colours; another member's squares are hatched. The square with the keyboard's focus
+  has a 2px Ink ring inside a Vellum edge, because Focus Brass doesn't stand out on every facility's colour.
 
 ### Chat Resolution Card
 - A Parchment Light card with 4px corners: a 32px icon and the title, then one line per target.
@@ -345,13 +369,19 @@ Tactile and confident: a control you press.
 
 ### Action Bar (signature)
 - A translucent HUD Ink panel, 6px corners, above the hotbar. It shows the creature, its Hit Points (its death
-  saves too at 0), its condition icons, and the action-economy counters, then action groups labelled in HUD Faded text.
+  saves too at 0) and its condition icons, then the counters, then action groups labelled in HUD Faded text.
+- **Counters:** what each turn gives (Action, Bonus Action, Reaction, Movement) leads on a row of its own, in bold HUD
+  Parchment. What lasts the day sits below it in HUD Faded: the spell slots as one entry with a count per level, then the pools.
+- **Height:** at most 45% of the screen, at any Interface Scale. The action groups scroll; the counters stay.
+- **End Turn** ends the first row, with a Lantern Gold border, only while the shown creature has its turn and the user may
+  end it: that it is there says whose turn it is. Its question is bold.
+- The scrollbars of the bar and the carousel are HUD Faded.
 - Common actions are icons only, named in their tooltips. A spent resource shows at 50% opacity with a
-  strikethrough. An unaffordable action is at 45% opacity, and its tooltip gives the engine's reason. Clicking or
+  strikethrough, dimmed from full HUD Parchment also among the pools. An unaffordable action is at 45% opacity, and its tooltip gives the engine's reason. Clicking or
   tapping it opens that tooltip and spends nothing.
 - The bar is centred at `left: 50%`, so it can never be wider than half the viewport. On touch it wraps into more
   rows rather than spreading under the sidebar.
-- A toggle for the creature itself (Knock out) ends the counters row, tinted Lantern Gold while pressed.
+- A toggle for the creature itself (Knock out) follows the turn's counters, tinted Lantern Gold while pressed.
 - Spell slot buttons sit beside a spell, and odds chips are small dark badges.
 - Each reaction policy has its own icon. "Always" is tinted Lantern Gold, and "never" is dimmed.
 
@@ -370,7 +400,8 @@ Tactile and confident: a control you press.
   HUD.
 - **Do** show every state in a second form besides colour: a dashed border (unavailable or empty), strikethrough
   (spent), opacity (disabled or defeated), italic (concealed), or text (a tooltip reason).
-- **Do** use the 2px Focus Brass outline for keyboard focus on every interactive element (Lantern Gold on the HUD).
+- **Do** use the 2px Focus Brass outline for keyboard focus on every interactive element (Lantern Gold on the HUD, Ink on the
+  Bastion Map's squares).
 - **Do** read the interface font from `var(--font-body, sans-serif)`.
 - **Do** dim secondary text with Faded Ink, not with opacity, which drops it under 4.5:1.
 - **Do** truncate long names with an ellipsis in rows and carousel tiles rather than letting them wrap.

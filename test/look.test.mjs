@@ -1,0 +1,44 @@
+import assert from "node:assert/strict";
+import {readFileSync, readdirSync} from "node:fs";
+import test from "node:test";
+
+const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const css = read("styles/wildpath.css").replace(/\/\*[\s\S]*?\*\//gu, "");
+/** Every rule as [selector, body]; a rule inside an at-rule counts too. */
+const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map(([, selector, body]) => [selector.trim(), body]);
+const bodyOf = part => rules.filter(([selector]) => selector.includes(part)).map(([, body]) => body).join("\n");
+
+test("every dialog has the Wild Path look", () => {
+  let calls = 0;
+  for ( const file of readdirSync(new URL("../module", import.meta.url), {recursive: true}).filter(name => name.endsWith(".mjs")) ) {
+    for ( const [call] of read(`module/${file}`).matchAll(/DialogV2\??\.(?:confirm|input|prompt|wait)(?:\?\.)?\(\{.{0,80}/gsu) ) {
+      calls++;
+      assert.match(call, /\(\{\s*classes: \["wildpath", "themed", "theme-light"/u, file);
+    }
+  }
+  assert.ok(calls >= 20, `${calls} calls found`);
+});
+
+test("windows are flat: Foundry's shadows are reset and none is added", () => {
+  assert.match(bodyOf(".window-content *"), /box-shadow: none;\s*text-shadow: none;/u);
+  assert.doesNotMatch(css, /(?:box|text)-shadow: (?!none)/u);
+});
+
+test("a row that can't be used fades its picture only, and its reason shows whole", () => {
+  const faded = rules.filter(([selector, body]) => selector.includes(".unavailable") && /opacity/u.test(body)).map(([selector]) => selector);
+  assert.deepEqual(faded, [".wildpath.actor-sheet .sheet-row.unavailable .row-image"]);
+  assert.match(bodyOf(".unavailable .row-detail"), /white-space: normal/u);
+  assert.doesNotMatch(bodyOf(".row-detail"), /capitalize/u);
+});
+
+test("the action bar has a height limit, and its groups scroll before the rest", () => {
+  const own = selector => rules.find(([entry]) => entry === selector)?.[1] ?? "";
+  assert.match(own("#wildpath-action-bar .wildpath-action-bar"), /max-height: calc\(45vh \/ var\(--ui-scale, 1\)\); overflow-y: auto/u);
+  assert.match(own("#wildpath-action-bar .bar-groups"), /min-height: 2\.25rem; overflow-y: auto/u);
+  assert.match(bodyOf("> :not(.bar-groups)"), /flex: none/u);
+});
+
+test("a check's and a save's total show on the sheet itself, not only in the tooltip", () => {
+  const sheet = read("templates/actor/actor-sheet.hbs");
+  for ( const kind of ["check", "save"] ) assert.match(sheet, new RegExp(`<i class="[^"]+" inert></i> \\{\\{ability\\.${kind}\\.total\\}\\}</button>`, "u"));
+});

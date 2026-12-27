@@ -61,8 +61,9 @@ function passBackButton(context) {
 }
 
 /**
- * A reaction's options as the dialog's own buttons, so one click answers: each with what it costs, declining last and
- * focused, so a stray Enter spends nothing. Each answers as the form's field would. Null for any other request.
+ * A reaction's options as the dialog's own buttons, so one click answers: each with what it costs. Declining has the
+ * focus, so a stray Enter spends nothing, and comes first, so Tab reaches the reactions; the style shows it below them.
+ * Each answers as the form's field would. Null for any other request.
  */
 function reactionButtons(viewModel) {
   const control = viewModel.controls[0];
@@ -78,8 +79,8 @@ function reactionButtons(viewModel) {
     const spent = cost(option);
     return spent ? localize("WILDPATH.PROMPT.OptionCost", {name: option.label, cost: spent}) : option.label;
   };
-  return [...control.options.filter(option => !declines(option)), ...control.options.filter(declines)].map((option, index) => ({
-    action: `option-${index}`, label: text(option), icon: null, default: declines(option),
+  return [...control.options.filter(declines), ...control.options.filter(option => !declines(option))].map((option, index) => ({
+    action: `option-${index}`, label: text(option), icon: null, default: declines(option), class: declines(option) ? "decline" : "",
     callback: () => ({[`choice:${control.choiceId ?? control.id}`]: option.id})}));
 }
 

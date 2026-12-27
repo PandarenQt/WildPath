@@ -12,7 +12,7 @@
   <header class="sheet-header actor-header">
     <img class="profile-img" src="{{document.img}}" data-edit="img" data-action="editImage" alt="{{document.name}}">
     <div class="actor-title">
-      <input class="actor-name" type="text" name="name" value="{{document.name}}">
+      <input class="actor-name" type="text" name="name" value="{{document.name}}" aria-label="{{localize "WILDPATH.SHEET.Name"}}">
       <div class="actor-summary">
         <span class="actor-pill">{{localize "TYPES.Actor.vehicle"}}</span>
         <span>{{localize "WILDPATH.SHEET.Health" value=system.resources.health.value max=system.resources.health.max}}</span>
@@ -26,12 +26,12 @@
       <div class="resource-grid">
         <label class="resource"><span class="label">{{localize "WILDPATH.SHEET.ArmorClass"}}</span>
           <span class="resource-values"><input type="number" name="system.defenses.ac.value" value="{{system.defenses.ac.value}}" min="0"></span></label>
-        <label class="resource wide"><span class="label">{{localize "WILDPATH.VEHICLE.HitPoints"}}</span>
+        <label class="resource"><span class="label">{{localize "WILDPATH.VEHICLE.HitPoints"}}</span>
           <span class="resource-values">
             <input type="number" name="system.resources.health.value" value="{{system.resources.health.value}}" min="0">
             <span class="sep">/</span>
             <input class="base" type="number" name="system.resources.health.base" value="{{system.resources.health.base}}"
-                   title="{{localize "WILDPATH.SHEET.Base"}}">
+                   title="{{localize "WILDPATH.SHEET.Base"}}" aria-label="{{localize "WILDPATH.VEHICLE.HitPoints"}}: {{localize "WILDPATH.SHEET.Base"}}">
           </span></label>
         <label class="resource"><span class="label">{{localize "WILDPATH.VEHICLE.DamageThreshold"}}</span>
           <span class="resource-values"><input type="number" name="system.resources.health.damageThreshold"
@@ -60,9 +60,9 @@
         {{#each aboard as |entry|}}
           <li class="sheet-row" data-aboard-index="{{entry.index}}">
             <div class="row-main"><span class="row-name">{{entry.name}}</span></div>
-            <select data-aboard-index="{{entry.index}}" aria-label="{{localize "WILDPATH.VEHICLE.RoleLabel"}}">
+            <select data-aboard-index="{{entry.index}}" aria-label="{{localize "WILDPATH.VEHICLE.RoleLabel"}}: {{entry.name}}">
               {{selectOptions @root.roles selected=entry.role localize=true}}</select>
-            <button type="button" class="row-command" data-action="leave">{{localize "WILDPATH.VEHICLE.Leave"}}</button>
+            <button type="button" class="row-command" data-action="leave" aria-label="{{localize "WILDPATH.VEHICLE.Leave"}}: {{entry.name}}">{{localize "WILDPATH.VEHICLE.Leave"}}</button>
           </li>
         {{else}}
           <li class="empty-row">{{localize "WILDPATH.VEHICLE.NobodyAboard"}}</li>
@@ -78,9 +78,9 @@
             <img class="row-image" src="{{item.img}}" width="32" height="32" alt="{{item.name}}">
             <div class="row-main"><button type="button" class="row-name" data-action="openItem">{{item.name}}</button></div>
             <div class="row-commands">
-              <button type="button" class="row-command" data-action="useItem">{{localize "WILDPATH.SHEET.Use"}}</button>
+              <button type="button" class="row-command" data-action="useItem" aria-label="{{localize "WILDPATH.SHEET.Use"}}: {{item.name}}">{{localize "WILDPATH.SHEET.Use"}}</button>
               <button type="button" class="row-command" data-action="deleteItem" title="{{localize "WILDPATH.SHEET.Delete"}}"
-                      aria-label="{{localize "WILDPATH.SHEET.Delete"}}">✕</button>
+                      aria-label="{{localize "WILDPATH.SHEET.Delete"}}: {{item.name}}">✕</button>
             </div>
           </li>
         {{else}}
@@ -101,7 +101,7 @@
             </div>
             <div class="row-commands">
               <button type="button" class="row-command" data-action="deleteItem" title="{{localize "WILDPATH.SHEET.Delete"}}"
-                      aria-label="{{localize "WILDPATH.SHEET.Delete"}}">✕</button>
+                      aria-label="{{localize "WILDPATH.SHEET.Delete"}}: {{item.name}}">✕</button>
             </div>
           </li>
         {{else}}

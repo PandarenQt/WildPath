@@ -174,8 +174,8 @@ for ( const foundrySystems of [false, true] ) for ( const cancel of [false, true
   const candidateId = pending.payload.request.payload.options[0].id;
   const answered = await answerPendingRequestLocally({request: pending.payload.request,
     context: {currentUserId: PLAYER.id},
-    promptPorts: [createFoundryV14PromptAdapter({DialogV2: {async input({ok}) {
-      assert.match(ok.label, /^Test event action/);
+    promptPorts: [createFoundryV14PromptAdapter({DialogV2: {async input({buttons}) {
+      assert.match(buttons[0].label, /^Test event action/);
       assert.equal(fixture.token.movement.state, "paused");
       assert.equal(fixture.token.x, 50);
       assert.equal(fixture.actor.system.resources.movement.value, 25);

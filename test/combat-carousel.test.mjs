@@ -104,8 +104,10 @@ test("the turn order comes to a new turn's creature, and otherwise stays where t
   assert.equal(strip.scrollLeft, 40, "the same turn, drawn again");
   // Closed (a Scene with no combat) and opened again in the same turn: a new strip, at its start.
   strip.scrollLeft = 0;
-  carousel.element = Object.assign(carousel.element, {addEventListener() {}});
+  carousel.element = Object.assign(carousel.element, {addEventListener() {}, setAttribute(name, value) { this[name] = value; }});
+  globalThis.game.i18n = {localize: key => key};
   await carousel._onFirstRender({}, {});
+  assert.equal(carousel.element["aria-label"], "WILDPATH.CAROUSEL.Label");
   await carousel._onRender({}, {});
   assert.equal(strip.scrollLeft, 500, "opened again");
   strip.scrollLeft = 40;
@@ -134,6 +136,40 @@ test("a HUD button the keyboard focused keeps the canvas's keys away until it lo
   assert.equal(clicked.blurred, 1, "a mouse click gives the focus up, Enter keeps it");
   on.focusout({target: tabbed});
   assert.deepEqual(tabbed.dataset, {});
+});
+
+test("a shortcut gives the HUD the keyboard's focus, whatever its keys, and leaves no mark on a strip that is not shown", async () => {
+  const {focusActionBar, focusTurnOrder} = await import("../module/applications/hud-focus.mjs");
+  const button = shown => ({dataset: {}, focus() { this.focused = shown; this.marked = this.dataset.keyboardFocus; }, matches(selector) { return (selector === ":focus") && this.focused; }});
+  const root = found => ({asked: [], querySelector(selector) { this.asked.push(selector); return found[selector] ?? null; }});
+  for ( const [focus, selectors] of [[focusActionBar, ["#wildpath-action-bar [open] .bar-action", "#wildpath-action-bar summary"]],
+    [focusTurnOrder, ["#wildpath-combat-carousel .carousel-turn.active button", "#wildpath-combat-carousel button"]]] ) {
+    for ( const selector of selectors ) {
+      const [shown, hidden] = [button(true), button(false)];
+      assert.equal(focus(root({[selector]: shown})), true, selector);
+      assert.deepEqual([shown.marked, shown.dataset], ["true", {keyboardFocus: "true"}], "marked before it takes the focus, for its tooltip");
+      assert.equal(focus(root({[selector]: hidden})), false);
+      assert.deepEqual(hidden.dataset, {});
+    }
+    assert.equal(focus(root({})), false, "nothing shown: the key is Foundry's");
+  }
+});
+
+test("the HUD stands above the hotbar, one row high or two", async t => {
+  const saved = {ResizeObserver: globalThis.ResizeObserver, document: globalThis.document};
+  t.after(() => Object.assign(globalThis, saved));
+  const [style, seen] = [{}, []];
+  let resized;
+  globalThis.document = {body: {style: {setProperty: (name, value) => { style[name] = value; }}}};
+  globalThis.ResizeObserver = class { constructor(callback) { resized = callback; } observe(element) { seen.push(element); } };
+  const {followHotbar} = await import("../module/applications/hud-focus.mjs?hotbar");
+  const hotbar = {offsetHeight: 60};
+  followHotbar(hotbar);
+  resized([{target: hotbar}]);
+  assert.deepEqual([seen, style], [[hotbar], {"--wp-hud-bottom": "96px"}]);
+  hotbar.offsetHeight = 128;
+  resized([{target: hotbar}]);
+  assert.equal(style["--wp-hud-bottom"], "164px");
 });
 
 test("every HUD button has a name or an id, by which Foundry gives it the focus back when it is drawn again", async () => {

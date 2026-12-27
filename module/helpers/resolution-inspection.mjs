@@ -1,12 +1,15 @@
 import { damageTypeKey, damageTypeLabel } from "./damage-type-label.mjs";
 import { rollLabel } from "./multiplayer-authority.mjs";
 import { countedRollTotal, rollFormulaForRequest } from "./rolls.mjs";
+import { recordedAttackParts, recordedDefenseParts, signed } from "./breakdowns.mjs";
+import { RESOLUTION_STATE_STATUS } from "./resolution-state.mjs";
 import { WILDPATH } from "../config.mjs";
 const formulaOf = rollFormulaForRequest;
 const refsOf = (target) => [target?.id, target?.uuid, target?.actorRef, target?.actorId, target?.tokenId].filter(Boolean);
 const DURABILITY = new Set(["durabilityDamage", "durabilityHealing", "durabilityAbsorption"]);
 // The engine values with words in lang/en.json (WILDPATH.INSPECTOR.<group>.<value>); any other shows as it is.
 const WORDS = {
+    Status: Object.values(RESOLUTION_STATE_STATUS),
     Mode: ["normal", "advantage", "disadvantage"],
     Method: ["digital", "natural", "total", "structured"],
     Outcome: ["hit", "criticalHit", "miss", "criticalMiss", "success", "criticalSuccess", "failure", "criticalFailure"],
@@ -49,7 +52,7 @@ export function inspectResolution(record) {
     return {
         id: record.resolutionId ?? state.id ?? null,
         label: state.actionDefinition?.label ?? record.options?.action?.name ?? record.resolutionId ?? "",
-        status: state.status ?? null,
+        status: state.status ?? null, statusLabel: words("Status", state.status) ?? "",
         initiatorUserId: record.initiatorUserId ?? null,
         stages: [...(state.completedStageIds ?? [])],
         rolls: (state.rollResults ?? []).map(entry => {
@@ -59,6 +62,8 @@ export function inspectResolution(record) {
             return {
                 kind, ...kindWords(entry.rollRequest, kind),
                 formula: entry.rollRequest ? formulaOf(entry.rollRequest).formula ?? null : null,
+                // What its bonus is made of, where the request recorded it: an attack's.
+                parts: recordedAttackParts(entry.rollRequest?.metadata?.statistic, entry.rollRequest?.definition?.modifierTotal),
                 // An entry with no request (a d20 set, a number added) is no roll, so it has no mode.
                 mode, modeLabel: entry.rollRequest ? words("Mode", mode) : null,
                 natural: entry.rollResult?.natural ?? entry.rollResult?.die ?? null,
@@ -67,10 +72,18 @@ export function inspectResolution(record) {
                 method, methodLabel: words("Method", method)
             };
         }),
-        attacks: (state.results?.attackResolution?.results ?? []).filter(result => result.outcome).map(result => ({
-            target: nameOf(result.target), total: result.roll?.total ?? null, defense: result.defense?.value ?? null, outcome: result.outcome,
-            outcomeLabel: words("Outcome", result.outcome)
-        })),
+        attacks: (state.results?.attackResolution?.results ?? []).filter(result => result.outcome).map(result => {
+            const added = (type) => (result.targetContext?.overrides ?? []).filter(override => override?.type === type)
+                .reduce((sum, override) => sum + (Number(override.value) || 0), 0);
+            const against = added("attack-bonus");
+            return {
+                target: nameOf(result.target), total: result.roll?.total ?? null, defense: result.defense?.value ?? null, outcome: result.outcome,
+                outcomeLabel: words("Outcome", result.outcome),
+                defenseParts: recordedDefenseParts(result.defense, added("defense-bonus")),
+                // High ground, or what the target's own effects give attacks against it: in the total, not in the roll.
+                against: against ? signed(against) : null
+            };
+        }),
         saves: (state.results?.saveResolution?.results ?? []).filter(result => result.outcome).map(result => ({
             // The total it was judged at (its floor counted), else its roll's.
             target: nameOf(result.target), total: result.total ?? result.roll?.total ?? null, dc: result.dc?.value ?? null, outcome: result.outcome,
@@ -94,9 +107,13 @@ export function inspectResolution(record) {
             const other = plan.payerRef && !refsOf(state.source ?? undefined).includes(plan.payerRef) ? plan.payerRef : null;
             const payerLabel = (other ? knownName({ actorRef: other, uuid: other }) : knownName(state.source ?? undefined))
                 ?? `WILDPATH.INSPECTOR.Payer.${other ? "Other" : "Source"}`;
-            return (plan.plan?.payments ?? []).map(payment => ({ payerLabel,
-                resource: payment.resourceId ?? "", resourceLabel: resourceLabel(payment.resourceId ?? ""),
-                from: payment.from ?? null, to: payment.to ?? null }));
+            return (plan.plan?.payments ?? []).map(payment => {
+                // A counted resource (an Action, movement) records what is spent, so 0 to 1 is a cost: say so.
+                const change = payment.path?.endsWith(".spent") ? (Number(payment.to) || 0) - (Number(payment.from) || 0) : null;
+                return { payerLabel, resource: payment.resourceId ?? "", resourceLabel: resourceLabel(payment.resourceId ?? ""),
+                    from: payment.from ?? null, to: payment.to ?? null,
+                    ...(change === null ? {} : { change: Math.abs(change), changeLabel: `WILDPATH.INSPECTOR.${change < 0 ? "Regained" : "Spent"}` }) };
+            });
         }),
         errors: (state.errors ?? []).map(error => error.reason ?? error.code ?? "")
     };

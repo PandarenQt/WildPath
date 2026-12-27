@@ -13,9 +13,10 @@
 
   <section class="definition-editor">
     <h3>{{localize "WILDPATH.ITEMSHEET.Definition"}}</h3>
-    <textarea name="wildpath.definitionJson" class="json-editor" rows="14" spellcheck="false">{{definitionJson}}</textarea>
+    <textarea name="wildpath.definitionJson" class="json-editor" rows="14" spellcheck="false" aria-label="{{localize "WILDPATH.ITEMSHEET.Definition"}}"
+      {{#if definitionErrors.length}}aria-invalid="true" aria-describedby="wildpath-{{item.id}}-definition-error"{{/if}}>{{definitionJson}}</textarea>
     {{#if definitionErrors.length}}
-      <ul class="json-errors">
+      <ul class="json-errors" id="wildpath-{{item.id}}-definition-error">
         <li>{{localize "WILDPATH.ITEMSHEET.NotSaved"}}</li>
         {{#each definitionErrors as |error|}}<li>{{error}}</li>{{/each}}
       </ul>
@@ -27,9 +28,10 @@
   <section class="rule-element-editor">
     <h3>{{localize "WILDPATH.ITEMSHEET.Advancement.Label"}}</h3>
     <p class="hint">{{localize "WILDPATH.ITEMSHEET.Advancement.Hint"}}</p>
-    <textarea name="wildpath.advancementJson" class="json-editor" rows="8" spellcheck="false" aria-label="{{localize "WILDPATH.ITEMSHEET.Advancement.Label"}}">{{advancementJson}}</textarea>
+    <textarea name="wildpath.advancementJson" class="json-editor" rows="8" spellcheck="false" aria-label="{{localize "WILDPATH.ITEMSHEET.Advancement.Label"}}"
+      {{#if advancementErrors.length}}aria-invalid="true" aria-describedby="wildpath-{{item.id}}-advancement-error"{{/if}}>{{advancementJson}}</textarea>
     {{#if advancementErrors.length}}
-      <ul class="json-errors">
+      <ul class="json-errors" id="wildpath-{{item.id}}-advancement-error">
         <li>{{localize "WILDPATH.ITEMSHEET.NotSaved"}}</li>
         {{#each advancementErrors as |error|}}<li>{{error}}</li>{{/each}}
       </ul>
@@ -39,9 +41,10 @@
 
   <section class="rule-element-editor">
     <h3>{{localize "WILDPATH.ITEMSHEET.RuleElements"}}</h3>
-    <textarea name="wildpath.ruleElementsJson" class="json-editor" rows="8" spellcheck="false">{{ruleElementsJson}}</textarea>
+    <textarea name="wildpath.ruleElementsJson" class="json-editor" rows="8" spellcheck="false" aria-label="{{localize "WILDPATH.ITEMSHEET.RuleElements"}}"
+      {{#if ruleElementErrors.length}}aria-invalid="true" aria-describedby="wildpath-{{item.id}}-ruleElements-error"{{/if}}>{{ruleElementsJson}}</textarea>
     {{#if ruleElementErrors.length}}
-      <ul class="json-errors">
+      <ul class="json-errors" id="wildpath-{{item.id}}-ruleElements-error">
         <li>{{localize "WILDPATH.ITEMSHEET.NotSaved"}}</li>
         {{#each ruleElementErrors as |error|}}<li>{{error}}</li>{{/each}}
       </ul>
@@ -54,12 +57,13 @@
       {{#each modifiers as |modifier|}}
         <li class="modifier">
           <input type="text" name="system.modifiers.{{modifier.index}}.domains" value="{{modifier.domainsText}}"
-                 placeholder="{{localize "WILDPATH.ITEMSHEET.DomainsPlaceholder"}}">
+                 placeholder="{{localize "WILDPATH.ITEMSHEET.DomainsPlaceholder"}}" aria-label="{{localize "WILDPATH.ITEMSHEET.DomainsPlaceholder"}}">
           <input type="text" name="system.modifiers.{{modifier.index}}.label" value="{{modifier.label}}"
-                 placeholder="{{localize "WILDPATH.ITEMSHEET.LabelPlaceholder"}}">
+                 placeholder="{{localize "WILDPATH.ITEMSHEET.LabelPlaceholder"}}" aria-label="{{localize "WILDPATH.ITEMSHEET.LabelPlaceholder"}}">
           <input type="text" name="system.modifiers.{{modifier.index}}.type" value="{{modifier.type}}"
-                 placeholder="{{localize "WILDPATH.ITEMSHEET.TypePlaceholder"}}">
-          <input type="number" name="system.modifiers.{{modifier.index}}.value" value="{{modifier.value}}">
+                 placeholder="{{localize "WILDPATH.ITEMSHEET.TypePlaceholder"}}" aria-label="{{localize "WILDPATH.ITEMSHEET.TypePlaceholder"}}">
+          <input type="number" name="system.modifiers.{{modifier.index}}.value" value="{{modifier.value}}"
+                 placeholder="{{localize "WILDPATH.ITEMSHEET.ValuePlaceholder"}}" aria-label="{{localize "WILDPATH.ITEMSHEET.ValuePlaceholder"}}">
         </li>
       {{/each}}
     </ol>

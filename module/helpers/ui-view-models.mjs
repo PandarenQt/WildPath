@@ -356,6 +356,9 @@ function summarizePaymentFailure(failure) {
   };
 }
 
+const GROUP_ORDER = ["action", "bonus-action", "reaction", "free"];
+
+/** The Actions by cost, each group in the same place for every creature; other costs follow in the creature's own order. */
 function groupActionEntries(actions) {
   const groups = new Map();
   for ( const action of actions ) {
@@ -364,7 +367,8 @@ function groupActionEntries(actions) {
     entry.actions.push(action.ref);
     groups.set(group, entry);
   }
-  return [...groups.values()];
+  const place = ({id}) => (GROUP_ORDER.includes(id) ? GROUP_ORDER.indexOf(id) : GROUP_ORDER.length);
+  return [...groups.values()].sort((a, b) => place(a) - place(b));
 }
 
 function primaryCostCapability(cost) {

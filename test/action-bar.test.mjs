@@ -821,7 +821,7 @@ test("a group folded in this browser stays folded over a redraw, and unfolding i
   const isFolded = async () => (await bar._prepareContext()).groups.find(group => group.id === "common").folded;
   assert.equal(await isFolded(), false);
   const listeners = {};
-  bar.element = {addEventListener: (type, listener) => { (listeners[type] ??= []).push(listener); }, querySelector: () => null};
+  bar.element = {addEventListener: (type, listener) => { (listeners[type] ??= []).push(listener); }, querySelector: () => null, setAttribute() {}};
   Object.getPrototypeOf(WildPathActionBar.prototype)._onFirstRender ??= async () => {};
   await bar._onFirstRender({}, {});
   const toggle = open => { for ( const listener of listeners.toggle ) listener({target: {open, dataset: {group: "common"}}}); };
@@ -872,4 +872,70 @@ test("Knock out is off until its button is pressed, for that creature only, and 
   await actions.knockOut.call(bar);
   await actions.use.call(bar, {}, button);
   assert.deepEqual(used.map(options => options.knockOut ?? false), [false, true, true, false, false]);
+});
+
+test("the groups by cost come in one order for every creature, whatever order its items have", () => {
+  const costs = ["ki", "free", "reaction", "bonus-action", "luck", "action"];
+  const items = costs.map(cost => ({id: cost, type: "action", name: cost, system: {
+    getActivationCost: () => ({allOf: (cost === "free") ? [] : [{capability: cost, amount: 1}]}), definition: {}}}));
+  const groups = list => actionBarContext({actor: {...creature(), items: list}, conditions}).groups.map(group => group.id);
+  assert.deepEqual(groups(items), ["action", "bonus-action", "reaction", "free", "ki", "luck"]);
+  assert.deepEqual(groups([...items].reverse()), ["action", "bonus-action", "reaction", "free", "luck", "ki"], "other costs keep the creature's order");
+});
+
+test("the counters: what each turn gives first, the spell slots as one entry by level, then the other pools", () => {
+  const caster = creature();
+  caster.system.pools = [{id: "ki", label: "Ki", value: 2, max: 2}, {id: "spell-slot.1", label: "Level 1 spell slots", value: 0, max: 4},
+    {id: "spell-slot.2", label: "Level 2 spell slots", value: 3, max: 3}, {id: "pact-slot", label: "Pact Magic", value: 1, max: 1}];
+  const {counters, resources} = actionBarContext({actor: caster, conditions});
+  assert.deepEqual(counters.turn.map(entry => entry.id), ["economy.action", "economy.bonus-action", "economy.reaction", "economy.movement"]);
+  assert.deepEqual(counters.slots.map(entry => [entry.id, entry.level, entry.current, entry.maximum, entry.depleted]),
+    [["spell-slot.1", "1", 0, 4, true], ["spell-slot.2", "2", 3, 3, false]], "each keeps its id, so what an Action spends is marked");
+  assert.deepEqual(counters.pools.map(entry => entry.id), ["ki", "pact-slot"]);
+  assert.equal(counters.turn.length + counters.slots.length + counters.pools.length, resources.length, "none is lost");
+});
+
+test("the bar has End Turn on its creature's own turn only, and it is the turn order's button, question and all", async t => {
+  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG", "document"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  let bar = null;
+  let draws = 0;
+  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
+    ApplicationV2: class { rendered = false; async render() { bar = this; draws++; this.shown = await this._prepareContext(); } async close() {} }}}};
+  const hooks = {};
+  globalThis.Hooks = {on: (name, callback) => { (hooks[name] ??= []).push(callback); }};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  const hero = {...creature(), uuid: "Actor.hero", isOwner: true, items: Object.assign([], {get: () => undefined})};
+  const mine = {isOwner: true, actor: hero};
+  globalThis.game = {user: {isGM: false, character: hero, targets: []}, combat: {id: "c", started: true, combatant: mine},
+    i18n: {localize: key => key, format: key => key}};
+  const {WildPathActionBar, registerActionBar} = await import("../module/applications/action-bar.mjs?end-turn");
+  registerActionBar();
+  const drawn = async () => { t.mock.timers.tick(60); await new Promise(resolve => setImmediate(resolve)); return bar.shown.endTurn; };
+  assert.deepEqual(await drawn(), {asking: false});
+  // The turn order asks: the bar asks too, drawn anew only when what it shows changes.
+  const carousel = context => { for ( const callback of hooks.renderWildPathCombatCarousel ) callback({}, {}, context, {}); };
+  carousel({asking: true});
+  assert.deepEqual(await drawn(), {asking: true});
+  const before = draws;
+  carousel({asking: true});
+  assert.deepEqual([await drawn(), draws], [{asking: true}, before], "a redraw of the turn order alone draws no bar");
+  carousel({asking: false});
+  assert.deepEqual(await drawn(), {asking: false});
+  // Another creature's turn, one this user can't end, and no fight: no button.
+  const endTurn = async combat => { game.combat = combat; return (await bar._prepareContext()).endTurn; };
+  assert.equal(await endTurn({id: "c", started: true, combatant: {isOwner: true, actor: {uuid: "Actor.goblin"}}}), null);
+  assert.equal(await endTurn({id: "c", started: true, combatant: {isOwner: false, actor: hero}}), null);
+  assert.equal(await endTurn({id: "c", started: false, combatant: mine}), null);
+  assert.equal(await endTurn(null), null);
+  game.user.isGM = true;
+  assert.deepEqual(await endTurn({id: "c", started: true, combatant: {isOwner: false, actor: hero}}), {asking: false}, "a GM ends any turn");
+  // It presses the turn order's own button.
+  const pressed = [];
+  globalThis.document = {querySelector: selector => ({click: () => pressed.push(selector)})};
+  WildPathActionBar.DEFAULT_OPTIONS.actions.endTurn.call(bar);
+  assert.deepEqual(pressed, ["#wildpath-end-turn"]);
 });
