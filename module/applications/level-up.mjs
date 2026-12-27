@@ -251,13 +251,25 @@ async function compendiumOptions(item, totalLevel, actor) {
     return { feats: [...feats.values()].filter(feat => allows(feat.uuid, totalLevel)).sort(byName), subclasses: [...subclasses.values()].sort(byName),
         entries, allows };
 }
-/** Compendium Items onto the creature, with `changes`: by default, as given by `item` (they go when it goes). */
-async function addItems(actor, uuids, item, changes = { "flags.wildpath.grantedBy": item.id }) {
+/**
+ * Compendium Items onto the creature, with `changes`: by default, as given by `item` (they go when it goes). A spell its
+ * player picked before (given by nothing) becomes the given one, always prepared, so it is not on the creature twice.
+ */
+async function addItems(actor, uuids, item, changes) {
     const { foundry: { utils }, game } = globals();
-    const documents = (await Promise.all(uuids.map(uuid => globals().fromUuid(uuid)))).filter(Boolean);
+    const given = { "flags.wildpath.grantedBy": item.id };
+    const picked = changes ? [] : actor.items.filter(entry => {
+        const { type, system, flags, _stats } = entry;
+        return (type === "action") && (system.active !== false) && !!system.definition?.tags?.includes("spell")
+            && !flags?.wildpath?.grantedBy && uuids.includes(_stats?.compendiumSource ?? "");
+    });
+    for (const spell of picked)
+        await spell.update({ ...given, "system.prepared": true });
+    const held = new Set(picked.map(spell => spell._stats?.compendiumSource));
+    const documents = (await Promise.all(uuids.filter(uuid => !held.has(uuid)).map(uuid => globals().fromUuid(uuid)))).filter(Boolean);
     if (!documents.length)
         return [];
-    return actor.createEmbeddedDocuments("Item", documents.map(document => utils.mergeObject(game.items.fromCompendium(document), { ...changes })));
+    return actor.createEmbeddedDocuments("Item", documents.map(document => utils.mergeObject(game.items.fromCompendium(document), { ...(changes ?? given) })));
 }
 /**
  * Apply `level` of a class (with its subclass's steps), or a species or background (level 0), to a creature: ask what

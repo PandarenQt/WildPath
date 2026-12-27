@@ -288,13 +288,27 @@ async function compendiumOptions(item: LevelItem, totalLevel: number, actor: Lev
     entries, allows};
 }
 
-/** Compendium Items onto the creature, with `changes`: by default, as given by `item` (they go when it goes). */
-async function addItems(actor: LevelActor, uuids: string[], item: LevelItem, changes: Data = {"flags.wildpath.grantedBy": item.id}) {
+type HeldItem = LevelItem & {_stats?: {compendiumSource?: string}; flags?: {wildpath?: {grantedBy?: string}};
+  system: {active?: boolean; definition?: {tags?: string[]}}};
+
+/**
+ * Compendium Items onto the creature, with `changes`: by default, as given by `item` (they go when it goes). A spell its
+ * player picked before (given by nothing) becomes the given one, always prepared, so it is not on the creature twice.
+ */
+async function addItems(actor: LevelActor, uuids: string[], item: LevelItem, changes?: Data) {
   const {foundry: {utils}, game} = globals();
-  const documents = (await Promise.all(uuids.map(uuid => globals().fromUuid(uuid)))).filter(Boolean);
+  const given = {"flags.wildpath.grantedBy": item.id};
+  const picked = changes ? [] : actor.items.filter(entry => {
+    const {type, system, flags, _stats} = entry as HeldItem;
+    return (type === "action") && (system.active !== false) && !!system.definition?.tags?.includes("spell")
+      && !flags?.wildpath?.grantedBy && uuids.includes(_stats?.compendiumSource ?? "");
+  }) as HeldItem[];
+  for ( const spell of picked ) await spell.update({...given, "system.prepared": true});
+  const held = new Set(picked.map(spell => spell._stats?.compendiumSource));
+  const documents = (await Promise.all(uuids.filter(uuid => !held.has(uuid)).map(uuid => globals().fromUuid(uuid)))).filter(Boolean);
   if ( !documents.length ) return [];
   return actor.createEmbeddedDocuments("Item", documents.map(document => utils.mergeObject(game.items.fromCompendium(document),
-    {...changes})));
+    {...(changes ?? given)})));
 }
 
 /**

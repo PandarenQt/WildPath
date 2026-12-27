@@ -182,6 +182,9 @@ only what one level asks, and adds what it grants:
   - The picks are not `grantedBy` the class, since a granted spell is always prepared. So they stay when the class goes.
     Those past what the creature can prepare arrive with `system.prepared` false. Prepared spells are counted one per
     spell, not per Item (`preparedSpellCount`, the sheet's count too).
+  - A picked spell that a class, subclass, species or feature gives later (Paladin's Smite at 2, Life Domain at 3) is not
+    added again (`addItems`): that Item becomes the given one (`grantedBy`, prepared), so it no longer counts against the
+    prepared spells, and it goes when its giver goes. The pick it frees is not offered again.
   - Shortcuts: swapping a known spell at level-up is not offered. A Bard's Magical Secrets lists and a third caster's
     spells (its subclass is no spell list) are not either. A class dropped at a higher level asks that level only. Not
     yet seen live.

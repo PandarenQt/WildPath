@@ -290,6 +290,57 @@ test("spells picked at level-up are the creature's own; those past what it prepa
   assert.deepEqual(offered, ["s1:spark", "s2:a", "s2:b", "s2:c"], "not the spell this level grants, nor one above its slots");
 });
 
+/** A creature with an SRD class and the SRD Items `held` it picked itself, leveled up to `level`: its Items by name, given by whom. */
+async function srdLevelUp(name, {level, held=[], picks={}}) {
+  await casterLevelUp(new FormData());
+  const {readdirSync, readFileSync} = await import("node:fs");
+  const documents = new Map(["srd-items", "srd-classes"].flatMap(pack => readdirSync(`packs/_source/${pack}`).map(file => {
+    const data = JSON.parse(readFileSync(`packs/_source/${pack}/${file}`, "utf8"));
+    return [`Compendium.wildpath.${pack}.Item.${data._id}`, data];
+  })));
+  const uuidOf = wanted => [...documents].find(([, data]) => data.name === wanted)[0];
+  const items = [];
+  const own = data => {
+    const item = {...structuredClone(data), id: `${data.name}-${items.length}`};
+    item.update = async changes => Object.assign(item, globalThis.foundry.utils.mergeObject({...item, update: undefined}, changes), {update: item.update});
+    items.push(item);
+    return item;
+  };
+  globalThis.game.settings.get = () => false;
+  globalThis.game.items.fromCompendium = data => ({...structuredClone(data), _stats: {compendiumSource: `Compendium.wildpath.${
+    ["class", "subclass"].includes(data.type) ? "srd-classes" : "srd-items"}.Item.${data._id}`}});
+  globalThis.game.packs = [{documentName: "Item", metadata: {packageName: "wildpath"}, getIndex: async () => [...documents].map(([uuid, data]) => ({uuid, ...data}))}];
+  globalThis.fromUuid = async uuid => documents.get(uuid);
+  const classItem = own({...documents.get(uuidOf(name)), system: {...documents.get(uuidOf(name)).system, levels: level - 1}});
+  for ( const wanted of held ) own(globalThis.game.items.fromCompendium(documents.get(uuidOf(wanted))));
+  const form = new FormData();
+  for ( const [kind, wanted] of Object.entries(picks) ) form.append(`s${stepsForLevel(classItem, level).findIndex(step => step.kind === kind)}`, uuidOf(wanted));
+  const answers = [form];
+  globalThis.foundry.applications.api.DialogV2.wait = async () => answers.shift() ?? new FormData();
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  const {preparedSpellCount} = await import("../module/helpers/spellcasting.mjs");
+  const actor = {name: "Hero", items: {filter: fn => items.filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
+    update: async () => {}, system: {abilities: {}, resources: {health: {base: 0, value: 0}}},
+    createEmbeddedDocuments: async (_type, data) => data.map(own)};
+  assert.equal(await levelUp(actor, classItem, {level}), true);
+  return {copies: wanted => items.filter(item => item.name === wanted).map(item => [items.find(({id}) => id === item.flags?.wildpath?.grantedBy)?.name ?? null,
+    item.system.prepared !== false]), prepared: preparedSpellCount(items)};
+}
+
+test("a picked spell the class gives later becomes the given one, no longer counted as prepared; a feature is still added", async () => {
+  const {copies, prepared} = await srdLevelUp("Paladin", {level: 2, held: ["Divine Smite", "Divine Smite (Undead or Fiend)", "Fighting Style", "Bless"]});
+  assert.deepEqual([copies("Divine Smite"), copies("Divine Smite (Undead or Fiend)"), copies("Bless")],
+    [[["Paladin", true]], [["Paladin", true]], [[null, true]]]);
+  assert.equal(prepared, 1, "Bless alone");
+  assert.deepEqual(copies("Fighting Style"), [[null, true], ["Paladin", true]], "only spells are taken over");
+});
+
+test("a spell picked in the dialog that chooses the subclass giving it is not given twice", async () => {
+  const {copies, prepared} = await srdLevelUp("Cleric", {level: 3, held: ["Bless"], picks: {subclass: "Life Domain", spells: "Aid"}});
+  assert.deepEqual(["Aid", "Bless", "Cure Wounds"].map(copies), Array(3).fill([["Life Domain", true]]));
+  assert.equal(prepared, 0);
+});
+
 test("the spell steps of a level-up can be left open", async () => {
   const {content, created} = await casterLevelUp(new FormData());
   assert.deepEqual(created, [["given", "mage", null]]);
