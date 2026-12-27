@@ -29,6 +29,20 @@ test("a weapon's forms are the Actions of its own copy: the second Longsword's g
   assert.deepEqual(ids(weaponForms(granted, [one, granted])), ["both1"], "one gear grants: the gear is the weapon");
 });
 
+test("a sword from before two-handed attacks does not take a newer sword's, and a bonus on the newer one reaches both its attacks", () => {
+  const [old] = longsword(0);
+  const [fresh, freshBoth] = longsword(1);
+  const forms = items => Object.fromEntries(items.map(item => [item.id, ids(weaponForms(item, items))]));
+  const expected = {sword0: ["sword0"], sword1: ["sword1", "both1"], both1: ["both1", "sword1"]};
+  assert.deepEqual(forms([old, fresh, freshBoth]), expected);
+  assert.deepEqual(forms([fresh, freshBoth, old]), expected);
+  assert.deepEqual(forms([...longsword(1), ...longsword(2)].sort((a, b) => a.name.localeCompare(b.name))),
+    {sword1: ["sword1", "both1"], both1: ["both1", "sword1"], sword2: ["sword2", "both2"], both2: ["both2", "sword2"]}, "complete ones pair by place in any order");
+  const actor = actorOf([old, fresh, freshBoth]);
+  assert.ok(tagsOf(actor, freshBoth).includes("weapon:sword1"));
+  assert.ok(!tagsOf(actor, freshBoth).includes("weapon:sword0"));
+});
+
 test("Weapon +1 on a Longsword reaches both its attacks and neither of a second one's; put on again it replaces the first", async () => {
   const [one, oneBoth] = longsword(1);
   const [two, twoBoth] = longsword(2);

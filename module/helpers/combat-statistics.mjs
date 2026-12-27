@@ -254,7 +254,9 @@ export function attackForcedOutcome(target, options={}) {
 /**
  * A weapon's Actions among its holder's `items`, `item` first: the top-level weapon Actions converted from the same source
  * (Spear, Spear (Thrown) and Spear (Two-Handed)) are one object. Of two Spears the first has the first of each form (by
- * definition id, which a renamed one keeps), the second the second. `item` alone when gear grants it: the gear is the weapon.
+ * definition id, which a renamed one keeps), the second the second. When one lacks a form (made before its two-handed attack
+ * was one), each starts where a form comes again: a weapon's attacks are created together. `item` alone when gear grants
+ * it: the gear is the weapon.
  */
 export function weaponForms(item, items) {
   const source = item?.flags?.wildpath?.source?.id;
@@ -262,11 +264,23 @@ export function weaponForms(item, items) {
     && each.system?.definition?.attack?.weapon?.category;
   if ( !source || !isMode(item) ) return [item];
   const formOf = each => each.system.definition.id ?? each.name;
-  const copies = new Map();
-  for ( const each of items ?? [] ) if ( isMode(each) ) copies.set(formOf(each), [...(copies.get(formOf(each)) ?? []), each]);
-  const place = (copies.get(formOf(item)) ?? []).findIndex(each => each.id === item.id);
-  copies.delete(formOf(item));
-  return [item, ...[...copies.values()].map(entries => entries[place]).filter(Boolean)];
+  const modes = [...(items ?? [])].filter(isMode);
+  const copies = Object.values(Object.groupBy(modes, formOf));
+  let weapon;
+  if ( copies.every(entries => entries.length === copies[0].length) ) {
+    const place = copies.find(entries => formOf(entries[0]) === formOf(item))?.findIndex(each => each.id === item.id);
+    weapon = copies.map(entries => entries[place]);
+  } else {
+    // shortcut: a one-form weapon before one that lost that form reads as one weapon; link a weapon's attacks when made if that
+    // comes up.
+    const weapons = [];
+    for ( const each of modes ) {
+      if ( !weapons.length || weapons.at(-1).some(other => formOf(other) === formOf(each)) ) weapons.push([]);
+      weapons.at(-1).push(each);
+    }
+    weapon = weapons.find(entries => entries.some(each => each.id === item.id));
+  }
+  return [item, ...(weapon ?? []).filter(each => each && (each.id !== item.id))];
 }
 
 /**
