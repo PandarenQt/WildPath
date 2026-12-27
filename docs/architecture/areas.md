@@ -1353,7 +1353,13 @@ A 2024 trap's tiers ("Trigger (1-4)" to "Trigger (17-20)", by the characters' le
 - a lasting 5-foot square (`area.persistence` with no duration), placed anywhere (`range: {type: "special"}`) from the
   Token of the creature holding the trap;
 - setting it does nothing else; its one trigger, `area.entered`, springs the trap's save or attack, damage and effects
-  on each creature that enters it.
+  on each creature that enters it;
+- a pit's Bludgeoning damage "from the fall" is `fall: {feet}` in its place, 10 feet for each d6 (`withPitFall`): the
+  creature drops that deep, and the falling adapter's own Action (Falling, below) deals the damage, gives Prone and is
+  what Feather Fall and Slow Fall answer. A Spiked Pit's Piercing damage stays the sprung Action's.
+  shortcut: the spikes are dealt before the fall, as an Action of their own, so a character they drop to 0 Hit Points also
+  fails a death save from the fall; upgrade with damage a fall deals where it lands. Climbing out in the pit's own square
+  enters the area again, and nobody falls once the Token that set the pit is gone.
 
 shortcut: finding it (Wisdom (Perception)), disarming it, and a trap that springs only once are by hand: the GM deletes
 its Region. Upgrade with hazard Regions that hold their DCs (Phase 7). A trap that springs once has its part since wave E

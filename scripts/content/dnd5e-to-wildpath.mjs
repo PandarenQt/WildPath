@@ -5026,7 +5026,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? `${slugify(document.name)}-affected` : null;
     if ( marked ) definition = {...definition, effects: definition.effects.map(effect => ((effect.type === "effect")
       ? {...effect, statuses: [...(effect.statuses ?? []), marked]} : effect))};
-    if ( definition && trapTier ) definition = trapDefinition(definition, itemName, {...hazard?.at, ...(marked ? {eligible: {missingCondition: marked}} : {})});
+    if ( definition && trapTier ) definition = trapDefinition(withPitFall(definition, plainText(document)), itemName, {...hazard?.at, ...(marked ? {eligible: {missingCondition: marked}} : {})});
     // Set within its user's reach (no range is written: adjacent), it springs on the first creature only. Setting it spends
     // the trap itself (its own use, which nothing else spends), so one trap is set once until taken up again.
     if ( definition && setTrap ) {
@@ -12063,6 +12063,16 @@ function coatDefinition(definition, document, img, choices=null) {
 }
 
 /**
+ * A pit's damage "from the fall" as the fall itself (`fall`: its d6s, one per 10 feet, say how deep), which deals that
+ * damage, gives Prone and is what Feather Fall and Slow Fall answer; what else is at the bottom stays its damage.
+ */
+function withPitFall(definition, text) {
+  const row = /\bBludgeoning damage from the fall\b/iu.test(text) ? (definition.damage ?? []).find(part =>
+    (part.damageType === "bludgeoning") && (part.expression?.type === "dice") && (part.expression.faces === 6)) : null;
+  return row ? {...definition, damage: definition.damage.filter(part => part !== row), fall: {feet: 10 * row.expression.number}} : definition;
+}
+
+/**
  * A trap's tier (2024 DMG: "Trigger (5-10)", by the characters' levels) as the Action its GM sets it with: a lasting
  * 5-foot square placed anywhere, with no duration, that springs on each creature entering it: its save or attack, and
  * its damage and effects. Setting it does nothing else. A trap its user sets (gearTrap: a Hunting Trap) costs that
@@ -12074,7 +12084,7 @@ function trapDefinition(definition, name, {on=["area.entered"], area={shape: "cu
   costs={allOf: []}, range={type: "special"}, once=null, eligible=null}={}) {
   const sprung = {schemaVersion: 1, id: `${definition.id}:sprung`, label: name, costs: {allOf: []},
     ...(eligible ? {targeting: {type: "single", eligible}} : {}),
-    ...Object.fromEntries(["tags", "save", "attack", "damage", "effects"].filter(key => definition[key] && !(Array.isArray(definition[key])
+    ...Object.fromEntries(["tags", "save", "attack", "damage", "fall", "effects"].filter(key => definition[key] && !(Array.isArray(definition[key])
       && !definition[key].length)).map(key => [key, definition[key]]))};
   return {schemaVersion: 1, id: definition.id, ...(definition.label ? {label: definition.label} : {}), costs,
     range, targeting: {type: "area"}, area: {...area,

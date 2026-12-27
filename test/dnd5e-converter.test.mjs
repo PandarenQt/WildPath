@@ -2807,6 +2807,23 @@ test("a trap's tier is an Action that sets it: a lasting 5-foot square anywhere 
   assert.deepEqual(tier.flags.wildpath.conversion.notes, []);
 });
 
+test("a pit's damage from the fall is a fall as deep as its dice say; its spikes and other traps' damage stay", () => {
+  const pit = (parts, text) => {
+    const tier = convertItem({_id: "testTrapPit00001", name: "Test Pit", type: "equipment", effects: [], system: {source: SRD,
+      description: {value: `<p>${text}</p>`}, activities: {a: activity("damage", {name: "Trigger (5-10)", activation: {type: "", override: false},
+        damage: {parts}})}}}).items.find(item => item.type === "action");
+    assert.equal(validateActionDefinition(tier.system.definition).ok, true);
+    const {fall, damage} = tier.system.definition.area.persistence.triggers[0].action;
+    return [fall, damage?.map(part => part.damageType)];
+  };
+  const stones = {number: 3, denomination: 6, types: ["bludgeoning"], bonus: ""};
+  const spikes = {number: 3, denomination: 8, types: ["piercing"], bonus: ""};
+  assert.deepEqual(pit([stones], "A creature that falls into the pit takes 3 (1d6) Bludgeoning damage from the fall."), [{feet: 30}, undefined]);
+  assert.deepEqual(pit([stones, spikes], "It takes 3 (1d6) Bludgeoning damage from the fall plus 9 (2d8) Piercing damage from the spikes."),
+    [{feet: 30}, ["piercing"]]);
+  assert.deepEqual(pit([stones], "It takes 3 (1d6) Bludgeoning damage from the falling stones."), [undefined, ["bludgeoning"]]);
+});
+
 test("a RollTable keeps its results, naming WildPath's documents where converted, else their text", () => {
   const table = {_id: "dmgGrayBagOfTric", name: "Gray Bag of Tricks", img: "modules/book/bag.webp", formula: "1d8", description: "",
     results: [{_id: "r1", type: "document", range: [1, 1], weight: 1, name: "Weasel", img: "modules/book/weasel.webp",
