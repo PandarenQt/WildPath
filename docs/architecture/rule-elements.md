@@ -2656,7 +2656,7 @@ lasting area holding the same effect); a worn "Null Ring" carrying it turns off 
     Armor of Invulnerability's Resistance and Sentinel Shield's initiative Advantage stay until the magic is rules of
     its own); and the tags of the Item that granted it (`flags.wildpath.grantedBy`: Ring of Evasion's feature, a wand's
     Action, Dwarven Plate's reaction, the armor shortcut not covering a granted Item);
-  - an effect: its `metadata.tags` (its Action's tags, stamped as it is committed: `withSourceTags`); `spell` when it has a
+  - an effect: its `metadata.tags` (its Action's tags, stamped as it is committed: `landedEffects`); `spell` when it has a
     `metadata.spellLevel` (a spell's effect committed before the stamp); an enchantment binding's `tags` (its Action's
     and the granting gear's, stamped as it is bound; one bound before them is `spell` with a `spellLevel`, else
     `magical`); and, for an effect on an Item, that Item's tags. An entry lowering a condition's level (Greater

@@ -538,15 +538,14 @@ export function getResolutionResponse(state, {
   type=null,
   stageId=null
 }={}) {
-  const current = createResolutionState(state);
-  const entries = Object.values(current.requestResponses ?? {});
-  return entries.find(entry => {
+  const found = Object.values(state?.requestResponses ?? {}).find(entry => {
     const request = entry?.request ?? {};
     if ( requestId != null && request.id !== requestId ) return false;
     if ( type != null && request.type !== type ) return false;
     if ( stageId != null && request.stageId !== stageId ) return false;
     return true;
-  }) ?? null;
+  });
+  return cloneSerializable(found, "requestResponses") ?? null;
 }
 
 /* -------------------------------------------- */

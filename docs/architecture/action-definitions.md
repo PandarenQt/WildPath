@@ -285,7 +285,7 @@ debuff with its own rules.
   (`endReplacedEffects`) ends every other enabled copy that the Action's user gave, on any creature in the world: its
   Actors and each Scene's Token Actors. A copy is the same status: the effect's `slug`, or else its Action's and effect's
   ids. So effects with one slug on several Actions are one thing to replace (the talisman). The new copy is known by its
-  `metadata.resolutionIds` (`withResolutionIds` stamps them for this key). A copy refreshed in place on the same creature
+  `metadata.resolutionIds` (`landedEffects` stamps them for this key). A copy refreshed in place on the same creature
   is therefore the new one. A use that gave none (its target saved) ends nothing, and another giver's copies are never
   touched: given to a creature holding another giver's copy, it is a second copy beside that one, not that one taken over
   (the commit refreshes in place only its own giver's). The giver is read from the effect (`givenEffects`). Blessing of the Trickster ("or they use this feature again", Q64) and the talisman's Give Talisman (Q34) use
@@ -390,7 +390,7 @@ debuff with its own rules.
   is worked out on the Action's user as its own save DC is and stored as a number, frozen as the effect lands, so the
   repeat never reads its giver again (Searing Smite's Seared, whose Action has no save; a homebrew Brand of Embers
   weapon's "Con save at the wielder's DC" each turn). Each row keeps what it has and takes what it leaves out from the
-  Action's save (`withRepeatSaves`, per row: before, an Action save overwrote every row's own ability and DC). Validation
+  Action's save (`landedEffects`, per row: before, an Action save overwrote every row's own ability and DC). Validation
   refuses another `dc`. A spell's expression DC gets its caster's `dc.spell` bonus (Innate Sorcery) as the spell's own
   save DC does, even with no save (the runtime's `effects.dcBonus`); a fixed own DC is not raised. Rows of one Action and
   source with different saves repeat as separate saves (`repeatSaveGroups` keys on the save too).
@@ -969,8 +969,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   rolled Perception, 1d20 + 5. Its card comes just before the Action's own.
 - **Finding the hidden (2026-11-21, Q18.2; Q91 (a), (b) and (d) defaults).** Three parts, each usable alone:
   - `effects[].metadata.foundDC` on any condition row: the DC a search must meet to end that instance. A number, or
-    `"check"`: the pipeline's effect stage writes the total its Action's check was judged at (`withFoundDCs`, beside
-    `withEscapeDCs`). 2024 Hide's Invisible carries `"check"` ("make note of your check's total, which is the DC for a
+    `"check"`: the pipeline's effect stage writes the total its Action's check was judged at (`landedEffects`, beside
+    the escape DC). 2024 Hide's Invisible carries `"check"` ("make note of your check's total, which is the DC for a
     creature to find you"), so its converted copies (Cunning Action's Hide) do too. A spell's Invisible has none, so no
     search ends it.
   - `metadata.test.finds: [<skill>]` on a test Action: a check of one of those skills also finds. Search's is
@@ -1056,13 +1056,13 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     row; `endsOn(effect, when)` gives the matching entry or null. Every ending reader asks it: the runtime's
     `endEffectsWhenAttacked`, `endEffectsWhenSaved`, `endEffectsWhenChecked`, `endEffectsWhenDamaged` and the
     rays' `attackSpentSource`, the sheet check's used-up help (documents/actor.mjs), the dying adapter's `sourceDies`
-    and the pipeline's `withResolutionIds`. So an ending is honoured in either place (a custom effect's own
+    and the pipeline's `landedEffects`. So an ending is honoured in either place (a custom effect's own
     `endsWhen: "damaged"` too).
   - **Validation.** Both places are checked against the list (`metadata.endsWhen` for the first time; every value in
     shipped data is on it), each list entry at `<path>.<index>`. An object's keys other than `when` are refused until
     an ending reads them (wave E's later slices add `actions`, `status`, `of`, `feet` and `willing`). The
     normalizers keep a list or object whole (it was turned into a string).
-  - **Resolutions remembered.** `withResolutionIds` now stamps `metadata.resolutionIds` on every effect with an ending
+  - **Resolutions remembered.** `landedEffects` now stamps `metadata.resolutionIds` on every effect with an ending
     in either place (it was a `"damaged"` metadata ending or a custom effect's own `endsWhen`), so an Action never ends
     what it has just applied, whichever place holds the ending. A `leavesArea` or `sourceDies` row now carries the
     stamp too, which nothing reads for them.
@@ -1270,7 +1270,7 @@ Restrained, a required choice (`hold`) asks which, the higher DC preselected, th
   - `escapeSkills: ["athletics"]`: the only skills Escape may roll, its better one (Web, Entangle, Iron Bands:
     "a Strength (Athletics) check"). Without it, the better of Athletics and Acrobatics, as before.
   - `escapeDC: "save"`: the DC of the save that applied it ("against your spell save DC"). The pipeline's effect
-    stage writes the number that save resolved to (`withEscapeDCs`). One never resolved is no escape.
+    stage writes the number that save resolved to (`landedEffects`). One never resolved is no escape.
   - `escapeEndsAll: true` ("On a success, the spell ends": Ensnaring Strike): a successful Escape also ends the
     creature's other effects from the same Action and source (`effectGroupKey`, as repeatSaveGroups). Escape names their ids in
     `check.endsEffects`, and the runtime deletes them once its check succeeds (`endEffectsWhenEscaped`).
@@ -1746,7 +1746,7 @@ finished Action Configuration HUD is not; the action bar and the generic prompts
 `ends` (optional) names what an Action ends on its targets once it completes (`endEffectsOnTargets`, run by the GM):
 - `{tags: ["curse"]}`: effects whose metadata carries one of the tags (Remove Curse). The converter tags as `curse` what
   dnd5e's `cursed` status became (Bestow Curse, a lycanthrope's bite) and Hex. Since wave D B11 every committed effect's
-  `metadata.tags` also holds its Action's own tags (`withSourceTags`, a union with the effect row's: a spell's `spell`
+  `metadata.tags` also holds its Action's own tags (`landedEffects`, a union with the effect row's: a spell's `spell`
   and `school:`, a potion's `magical`; not on an entry lowering a condition's level), which a `Suppress` rule reads
   (rule-elements.md); no SRD Action is tagged `curse`,
   so Remove Curse ends nothing new, and `{tags: ["magical"]}` ends magic items' effects.

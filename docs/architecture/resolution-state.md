@@ -273,9 +273,7 @@ mechanic. Direct `ActionResolver` callers can still use the compatibility planni
 and some presentation, document-lifecycle, and generic ActiveEffect responsibilities remain outside
 the staged resolver.
 
-The `ACTION_PIPELINE_STAGE_IDS.LEGACY_RESOLUTION` constant remains only as audit vocabulary for
-older tests/docs. The default action pipeline no longer includes an `action.legacy-resolution`
-stage.
+The default action pipeline no longer includes an `action.legacy-resolution` stage.
 
 The Roll abstraction is now implemented. `module/helpers/rolls.mjs` defines the serializable
 RollRequest/RollResult contracts, `module/resolvers/roll-provider-resolver.mjs` provides provider

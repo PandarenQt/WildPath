@@ -1880,7 +1880,7 @@ function summarizeSelection(selection) {
   };
 }
 
-function createPreviewFromConfiguration(configuration) {
+export function createPreviewFromConfiguration(configuration) {
   const base = configuration.baseDefinition;
   const effective = configuration.effectiveDefinition;
   const deltas = createConfigurationDeltas(base, effective);
