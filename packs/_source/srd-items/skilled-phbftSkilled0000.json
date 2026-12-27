@@ -7,7 +7,24 @@
   "system": {
     "active": true,
     "description": "<p>You gain proficiency in any combination of three skills or tools of your choice.</p><p><strong>Repeatable.</strong> You can take this feat more than once.</p>",
-    "ruleElements": []
+    "ruleElements": [],
+    "advancement": [
+      {
+        "level": 0,
+        "type": "trait",
+        "title": null,
+        "grants": [],
+        "choices": [
+          {
+            "count": 3,
+            "pool": [
+              "skills:*",
+              "tools:*"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "flags": {
     "wildpath": {

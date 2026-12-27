@@ -142,6 +142,26 @@ test("a weapon dropped from the compendium comes with all its attacks, once each
   const hero = creature("hero");
   await hero.take(inPack(gear));
   assert.deepEqual(hero.actor.items.map(item => item.name).sort(), blade);
+  const healing = ["Staff of Healing (attack)", "Staff of Healing (attack) (Two-Handed)", "Staff of Healing: Cure Wounds",
+    "Staff of Healing: Lesser Restoration", "Staff of Healing: Mass Cure Wounds"];
+  assert.deepEqual(await drop("Staff of Healing (attack)"), healing, "with the spells it casts");
+  assert.deepEqual(await drop("Staff of Healing: Cure Wounds"), healing, "whichever is taken");
+  const fire = ["Staff of Fire", "Staff of Fire (attack)", "Staff of Fire (attack) (Two-Handed)", "Staff of Fire: Burning Hands", "Staff of Fire: Fireball",
+    "Staff of Fire: Wall of Fire", "Staff of Fire: Wall of Fire (Create Ring)"];
+  for ( const name of ["Staff of Fire (attack)", "Staff of Fire: Fireball"] ) assert.deepEqual(await drop(name), fire, "its gear brings its spells, once each");
+  assert.deepEqual(await drop("Potion of Speed: Haste"), ["Potion of Speed: Haste"], "cast by no weapon");
   assert.deepEqual(await drop("Dagger", {inCompendium: false, pack: null}), ["Dagger"], "from the Items directory: that Item");
   assert.deepEqual(await drop("Dagger", {parent: {documentName: "Actor", pack: "srd"}}), ["Dagger"], "from a compendium's creature: its own");
+});
+
+test("weapons made from copies of one weapon, kept in one compendium, are each their own", async () => {
+  const copies = ["Frost Brand Longsword", "Longsword +2", "Longsword +2 (Two-Handed)"].map((name, index) => ({...named("Longsword"), _id: `copy${index}`, name}));
+  globalThis.game.packs = {get: () => ({getIndex: async () => copies, getDocument: async id => inPack(copies.find(copy => copy._id === id))})};
+  const taken = async copy => {
+    const hero = creature("hero");
+    await hero.take(inPack(copy));
+    return hero.actor.items.map(item => item.name);
+  };
+  assert.deepEqual(await taken(copies[0]), ["Frost Brand Longsword"]);
+  assert.deepEqual(await taken(copies[1]), ["Longsword +2", "Longsword +2 (Two-Handed)"]);
 });

@@ -440,7 +440,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     const from = item.parent;
     const given = !moved && (from?.documentName === "Actor") && !from.pack && from.isOwner
       && (isObject(item) || [...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment));
-    // A weapon from a compendium comes with all its attacks.
+    // A weapon from a compendium comes with all its attacks and spells.
     const [first, ...forms] = given ? [item, ...otherForms(item)] : await wholeObject(item);
     const receive = async dropped => {
       const copy = await super._onDropItem(event, dropped);

@@ -291,6 +291,9 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
   proficiency (`saves:<ability>`). Elemental Adept's is its Energy Mastery type, recorded as `adept:<type>`, a plain
   recorded choice its own rules read (`{training:adept}`, rule-elements.md "Recorded choices in rules"): its spells' dice
   of that type count a 1 as a 2 (`DamageDieMinimum`) and ignore Resistance to it (an `ignore-resistance` RollOutcome).
+- **A feat's proficiencies (2026-12-27):** a dnd5e Trait advancement of a feat with no `FEAT_ADVANCEMENT` row is its own
+  `trait` step at level 0 (`featSteps`): Skilled asks for three skills or tools (`skills:*`, `tools:*`). One already on a
+  sheet asks nothing afterwards.
 - **A feat's ability increase (2026-12-27):** its own `improvement` step at level 0 (`featSteps`), beside its other steps:
   `{type: "improvement", points, cap, abilities, fixed, max?}`, `max` the score it may reach (20, an Epic Boon's 30). A
   feat of Actions alone gets a feature of its own to carry the step. shortcut: Resilient's ability and its save are picked

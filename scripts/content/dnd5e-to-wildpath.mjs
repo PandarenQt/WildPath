@@ -7864,6 +7864,17 @@ export function traitKey(key, {mastery=false}={}) {
   }
 }
 
+/** What a dnd5e Trait advancement gives and lets its creature choose, as WildPath trait keys. */
+function traitsOf(config) {
+  const mastery = config.mode === "mastery";
+  // An Expertise step (Rogue, Bard, Ranger): its skills become Expertise (`expertise:<skill>`).
+  const expertise = ["expertise", "forcedExpertise"].includes(config.mode);
+  const keys = list => list.map(key => traitKey(key, {mastery})).filter(Boolean)
+    .map(key => (expertise ? key.replace(/^skills:/, "expertise:") : key));
+  return {grants: keys(config.grants ?? []),
+    choices: (config.choices ?? []).map(choice => ({count: Number(choice.count) || 1, pool: keys(choice.pool ?? [])})).filter(choice => choice.pool.length)};
+}
+
 /**
  * The spells a species grants (an ItemGrant's `spell`: an elf's or a forest gnome's lineage, a tiefling's legacy): the
  * abilities they may be cast with (withGrantedCastingAbility takes the best), and a pool of each spell it lets its creature
@@ -7934,14 +7945,7 @@ export function convertProgression(document, {uuidOf=() => [], documentOf=() => 
           replacement: (choice.replacement === true) || (infusions && (level >= 3)), items: uuids(config.pool ?? [])}));
       }
       case "Trait": {
-        const mastery = config.mode === "mastery";
-        // An Expertise step (Rogue, Bard, Ranger): its skills become Expertise (`expertise:<skill>`).
-        const expertise = ["expertise", "forcedExpertise"].includes(config.mode);
-        const keys = list => list.map(key => traitKey(key, {mastery})).filter(Boolean)
-          .map(key => (expertise ? key.replace(/^skills:/, "expertise:") : key));
-        const grants = keys(config.grants ?? []);
-        const choices = (config.choices ?? []).map(choice => ({count: Number(choice.count) || 1, pool: keys(choice.pool ?? [])}))
-          .filter(choice => choice.pool.length);
+        const {grants, choices} = traitsOf(config);
         return (grants.length || choices.length) ? [{...base, type: "trait", grants, choices}] : [];
       }
       case "AbilityScoreImprovement": {
@@ -17175,13 +17179,17 @@ export function prerequisitesOf(system) {
  * spell and tool are taken by hand.
  */
 /**
- * What a feat asks as it is taken, its own level 0: its FEAT_ADVANCEMENT steps and its ability increase ("Increase your
+ * What a feat asks as it is taken, its own level 0: its FEAT_ADVANCEMENT steps, else the proficiencies its data offers
+ * (Skilled's three skills or tools), and its ability increase ("Increase your
  * Strength or Dexterity score by 1, to a maximum of 20"; an Epic Boon's 30). Not the Ability Score Improvement feat, which is a class's step.
  */
 function featSteps(document) {
-  const increases = ((document.type === "feat") && (document.system?.type?.value === "feat") && (identifierOf(document) !== "ability-score-improvement"))
-    ? Object.values(document.system.advancement ?? {}).filter(entry => entry?.type === "AbilityScoreImprovement") : [];
-  return [...structuredClone(FEAT_ADVANCEMENT[identifierOf(document)]?.advancement ?? []), ...increases.map(({configuration: config={}}) => {
+  const entries = ((document.type === "feat") && (document.system?.type?.value === "feat") && (identifierOf(document) !== "ability-score-improvement"))
+    ? Object.values(document.system.advancement ?? {}) : [];
+  const increases = entries.filter(entry => entry?.type === "AbilityScoreImprovement");
+  const traits = entries.filter(entry => entry?.type === "Trait").map(entry => ({level: 0, type: "trait", title: entry.title || null,
+    ...traitsOf(entry.configuration ?? {})})).filter(step => step.grants.length || step.choices.length);
+  return [...structuredClone(FEAT_ADVANCEMENT[identifierOf(document)]?.advancement ?? traits), ...increases.map(({configuration: config={}}) => {
     const locked = new Set(config.locked ?? []);
     return {level: 0, type: "improvement", title: "Ability Score Increase", points: Number(config.points) || 0, cap: Number(config.cap) || 1,
       ...((Number(config.max) > 20) ? {max: Number(config.max)} : {}),

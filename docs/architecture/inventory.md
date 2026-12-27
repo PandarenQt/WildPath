@@ -190,8 +190,11 @@ shortcut: only ammunition is sold by its stack (20 Arrows); anything else one at
 
 **A weapon comes with all its attacks (2026-12-27).** A weapon is often several Items in its compendium (Dagger and Dagger
 (Thrown), Spear's three), each with the full price. Dropped on a sheet, bought or crafted, one brings the others for one
-price (`wholeObject`): the Items of its pack with the same `flags.wildpath.source.id` whose source type is `weapon`. Those
-its gear brings (`flags.wildpath.grants`: a Sun Blade's attacks) are left to it, so taking one of them gives the gear.
+price (`wholeObject`): the Items of its pack with the same `flags.wildpath.source.id` whose source type is `weapon` and
+whose name is the same without its brackets, as a renamed copy (a Frost Brand made from the Longsword) keeps the source id
+but is another weapon. The spells it casts (`source.castBy`, that name: a Staff of Healing's) come too, and taking one of
+them brings the weapon. Those its gear brings (`flags.wildpath.grants`: a Sun Blade's attacks, a Staff of Fire's spells) are
+left to it, so taking one of them gives the gear.
 Other kinds stay one Item, as variants share a source (Elemental Gems). A weapon in the Items directory, not a compendium,
 comes alone.
 

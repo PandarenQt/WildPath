@@ -107,13 +107,14 @@
 - An Opportunity Attack or another reaction ends what an attack or damage should end: a turned or charmed creature it hurts is free, an Invisible attacker shows itself, and a Mirror Image duplicate it hits is gone.
 - Making a character works in any order. Closing the choices of a class, species, background or feat you dropped takes it off the sheet again, so you can drop it later. A background dropped before the ability scores are set asks for them first. A new character starts at full Hit Points, and one at full Hit Points stays full when it levels up or its Fortitude rises. The guide has a section on making a character.
 - A wand, staff or other item with charges keeps what it has left when you hand it to another character. Before, it arrived full. Someone who already has the same item keeps their own count.
-- A weapon taken, bought or crafted from the compendium comes with all its attacks, for one price: a Dagger can be thrown, a Longsword held in two hands. Weapons already on a sheet keep the attacks they have; drop the weapon again and delete the old one to get them all.
+- A weapon taken, bought or crafted from the compendium comes with all its attacks and the spells it casts, for one price: a Dagger can be thrown, a Longsword held in two hands, a Staff of Healing casts its spells. Renamed copies of one weapon stay separate weapons. Weapons already on a sheet keep the attacks they have; drop the weapon again and delete the old one to get them all.
 - A creature dropped to 0 Hit Points by an Opportunity Attack, Hellish Rebuke or another reaction is treated as by any other attack: Death Ward, Relentless Endurance, Relentless Rage and Undead Fortitude keep it up, otherwise a character falls Unconscious and makes death saves, and a monster dies. Dark One's Blessing counts there too, and a reaction that heals a dying creature wakes it. Before, it only stood at 0.
 - Of two Potions of Healing, one drunk, the one you hand over can still be drunk.
 - Damage taken while a Level Up or Ability Scores window is open is no longer undone when the window closes.
 - A creature knocked out by Devious Strikes is not woken by other extra damage of the same hit, such as Ammunition of Slaying.
 - A Bard, Monk or Soldier picks its instruments, tools or gaming set by name when it is made. Before, the choice was one box that gave nothing. A character made earlier types its tools on its sheet, or adds the class again.
 - Tool proficiency counts: a trained character adds its Proficiency Bonus to the check of a tool's Action. Refresh items to update tools already on a sheet.
+- The Skilled feat asks for its three skills or tools when you take it. Before, it gave nothing. If a character already has it, delete it and add it again.
 - A Life Domain cleric's Supreme Healing works: the dice of its healing spells and of Divine Spark count as their highest number, with no roll.
 
 ## 0.10.0 (2026-12-27)

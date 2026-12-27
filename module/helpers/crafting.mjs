@@ -80,17 +80,27 @@ export function otherForms(item) {
   return [...family].slice(1);
 }
 
+/** An object's name without what tells its Items apart ("Dagger (Thrown)", "Staff of Healing (attack) (Two-Handed)"). */
+const objectName = name => String(name).replace(/(?:\s*\([^()]*\))+$/, "");
+
 /**
- * What taking `item` from a compendium gives: every Item of its pack converted from the same weapon (a Dagger and its
- * thrown attack), `item` first, but none its gear brings along itself (a Sun Blade's attacks: the gear alone, whichever
- * was taken). Anything else is `item` alone, as variants share a source too (Elemental Gems).
+ * What taking `item` from a compendium gives: every Item of its pack that is the same weapon, `item` first: those
+ * converted from it under its name (a Dagger and its thrown attack; a renamed copy keeps the source but is another weapon)
+ * and the spells it casts (a Staff of Healing's), whichever was taken. None its gear brings along itself (a Sun Blade's
+ * attacks: the gear alone). Anything else is `item` alone, as variants share a source too (Elemental Gems).
  */
 export async function wholeObject(item) {
   const source = item.flags?.wildpath?.source;
   const pack = (item.inCompendium && !item.parent) ? globalThis.game.packs.get(item.pack) : null;
-  if ( !pack || (source?.type !== "weapon") || !source.id ) return [item];
+  if ( !pack || !(source?.castBy || ((source?.type === "weapon") && source.id)) ) return [item];
+  const object = source.castBy ?? objectName(item.name);
   const index = await pack.getIndex({fields: ["flags.wildpath.source", "flags.wildpath.grants"]});
-  const family = index.filter(entry => (entry.flags?.wildpath?.source?.id === source.id) && (entry.flags.wildpath.source.type === "weapon"));
+  const sourceOf = entry => entry.flags?.wildpath?.source ?? {};
+  const weapons = index.filter(entry => (sourceOf(entry).type === "weapon") && (objectName(entry.name) === object));
+  const id = source.castBy ? sourceOf(weapons[0] ?? {}).id : source.id;
+  // Cast by something else (a potion, a feature).
+  if ( !id ) return [item];
+  const family = [...weapons.filter(entry => sourceOf(entry).id === id), ...index.filter(entry => sourceOf(entry).castBy === object)];
   const brought = new Set(family.flatMap(entry => entry.flags.wildpath.grants ?? []));
   const others = await Promise.all(family.filter(entry => (entry._id !== item.id) && !brought.has(entry._id))
     .map(entry => pack.getDocument(entry._id)));
