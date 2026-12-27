@@ -70,6 +70,7 @@ export function walkWithin({token, target, feet, most, clear=() => true}: {token
       return (transitionPolicy?.(step)?.ok === false) ? null : (stepCostPolicy?.(step)?.amount ?? grid.distance);
     },
     arrives: point => (distance(point) <= feet) && free(point, true) && clear(point),
-    toGo: point => Math.max(distance(point) - feet, 0)});
+    toGo: point => Math.max(distance(point) - feet, 0),
+    tie: point => Math.hypot(point.x - target.document._source.x, point.y - target.document._source.y)});
   return found && {points: found.places, cost: found.cost};
 }

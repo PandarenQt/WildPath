@@ -176,6 +176,10 @@ test("the way to an enemy: the cheapest one within the movement left, around wal
   walks(me); walks(foe);
   const way = (most=30) => walkWithin({token: me, target: foe, feet: 5, most});
   assert.deepEqual([way().cost, way().points.length], [15, 4]);
+  const {grid} = me.document.parent, order = grid.getAdjacentOffsets;
+  grid.getAdjacentOffsets = ({i, j}) => [[1, -1], [1, 1], [1, 0]].map(([di, dj]) => ({i: i + di, j: j + dj}));
+  assert.ok(way().points.every(({y}) => y === 0), "straight ahead when a zigzag costs the same");
+  grid.getAdjacentOffsets = order;
   assert.equal(way(10), null, "too far for what is left");
   // A wall across the lane, open two fields down.
   const wall = ["2,-6", "2,-5", "2,-4", "2,-3", "2,-2", "2,-1", "2,0", "2,1"];
