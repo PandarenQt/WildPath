@@ -207,6 +207,10 @@ test("who makes death saves: characters, and companions or sidekicks a Player co
   assert.equal(makesDeathSaves({type: "npc", companion, playerControlled: false}), false, "a GM's companion dies");
   assert.equal(makesDeathSaves({type: "npc", dyingMode: "deathSaves"}), true, "an important NPC");
   assert.equal(makesDeathSaves({type: "character", dyingMode: "dies"}), false);
+  // A Shield Guardian as converted, its amulet's wearer (a player's character) its controller.
+  const {type, system: {dyingMode}} = JSON.parse(readFileSync("packs/_source/srd-creatures/shield-guardian-mmShieldGuardian.json", "utf8"));
+  assert.equal(makesDeathSaves({type, dyingMode, companion, playerControlled: true}), true);
+  assert.equal(makesDeathSaves({type, dyingMode: "dies", companion, playerControlled: true}), false, "unless the GM sets it to die");
 });
 
 test("a Player's companion dropped to 0 falls Unconscious instead of dying", async () => {

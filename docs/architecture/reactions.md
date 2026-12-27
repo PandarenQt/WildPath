@@ -1053,8 +1053,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     and lasts as its effect's duration says. "The wearer" is a creature controlling it (`toTarget.{self}.controlledBy`,
     below: the amulet's wearer commands the guardian, set as its controller in `system.companion.controllers`,
     companions.md), "an ally" one not hostile to it. The converter's `protectedHitAnswer` writes it (a Shield
-    Guardian's Protection). shortcut: no sheet control sets a controller yet (companions.md "Not yet"); the GM sets it
-    through `actor.setCompanion`, or the reaction is never offered. Being controlled makes the guardian its wearer's
+    Guardian's Protection). The GM ticks the wearer in the guardian's Companion window (companions.md "Not yet"), or the
+    reaction is never offered. Being controlled makes the guardian its wearer's
     companion in every other way too: the wearer's Player owns it, under `dyingMode: "auto"` it makes death saves at 0
     as a Player-controlled companion does (dying-and-death.md; set its `dyingMode` to `dies` for it to be destroyed),
     and a target rule refusing a creature "under another creature's control" refuses it.
