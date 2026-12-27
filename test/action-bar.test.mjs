@@ -667,6 +667,27 @@ test("a spell barred only by its components stays on the bar while Subtle Spell 
   assert.equal(entry(caster(0)).reason.by, "Silenced");
 });
 
+test("a second Action spell after Action Surge stays on the bar while Quickened Spell can cast it as a Bonus Action", async () => {
+  const {readdirSync, readFileSync} = await import("node:fs");
+  const {forbiddingRule} = await import("../module/helpers/rule-elements.mjs");
+  const read = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
+    .find(file => file.startsWith(prefix))}`, "utf8"));
+  const surged = [{ruleElements: read("action-surge-7i7o0v1dci9zx000").system.definition.effects[0].ruleElements, source: {name: "Action Surge"}}];
+  const caster = points => {
+    const fireball = {...read("fireball-phb"), id: "fireball"};
+    const actor = {name: "Sorcerer", items: [fireball, read("quickened-spell-phbmmo")], effects: [], system: {resources: {action: {value: 1, max: 1},
+      bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}},
+      pools: [{id: "font-of-magic", value: points, max: 5}, {id: "spell-slot.3", label: "3rd-level slot", value: 1, max: 1}]},
+      forbiddingRule: definition => forbiddingRule(surged, definition, {magicActionThisTurn: true})};
+    fireball.actor = actor;
+    return actor;
+  };
+  const entry = actor => actionBarContext({actor}).groups.flatMap(group => group.actions).find(action => action.id === "fireball");
+  assert.equal(entry(caster(5)).enabled, true, "Quickened, it is no second Magic action");
+  assert.equal(entry(caster(0)).enabled, false, "no Sorcery Points: no Quickened Spell");
+  assert.equal(entry(caster(0)).reason.by, "Action Surge");
+});
+
 test("an Action that takes a minute or longer is greyed in a started combat, saying why", t => {
   const previous = globalThis.game;
   t.after(() => { globalThis.game = previous; });

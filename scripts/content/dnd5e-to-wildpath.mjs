@@ -6641,8 +6641,7 @@ export const exceptsMagicAction = text => /\badditional action, except the Magic
 /**
  * With an extra Action that can't be a Magic action, one spell cast with an Action is this turn's last: whichever Action
  * paid for it, the other is the extra one. No pool (`pays`) as Haste's: that would never start Extra Attack.
- * shortcut: a magic item's Magic action is not recorded (recordMagicTurn), and a spell Quickened to a Bonus Action is still
- * tagged by its own cost; upgrade when the turn record or a Forbid reads those.
+ * shortcut: a magic item's Magic action is not recorded (recordMagicTurn); upgrade when the turn record reads it.
  */
 const ONE_MAGIC_ACTION = Object.freeze({schemaVersion: 1, id: "one-magic-action", type: "Forbid",
   predicate: {equals: {path: "magicActionThisTurn", value: true}}, data: {actions: {tagsAll: ["spell", "cost:action"]}}});

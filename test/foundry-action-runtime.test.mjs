@@ -7374,6 +7374,23 @@ test("a component Forbid (Silenced, a hold's bar) reads the cast as configured: 
   assert.equal(cast.ok, true, JSON.stringify(cast.reason));
 });
 
+test("a cost Forbid (Action Surge's one Magic action) reads the cast as configured: a Quickened cast is not refused", async t => {
+  const surged = {name: "Action Surge", disabled: false, isSuppressed: false, system: {ruleElements: [{schemaVersion: 1, id: "one-magic-action",
+    type: "Forbid", data: {actions: {tagsAll: ["spell", "cost:action"]}}}]}};
+  const spell = {...meleeStrikeDefinition(), tags: ["spell"], costs: {allOf: [{capability: "action", amount: 1}]}, configuration: [{id: "metamagic",
+    type: "select-one", label: "Metamagic", required: false, options: [{id: "quickened", value: "quickened", label: "Quickened",
+      effects: [{type: "replace-cost", from: "action", to: "bonus-action"}]}, {id: "plain", value: "plain", label: "Plain", effects: []}]}]};
+  const cast = async choice => {
+    const fixture = syntheticRuntimeFixture(t, spell);
+    fixture.sourceActor.effects = [surged];
+    const intent = {...fixture.intent, configuration: {...(fixture.intent.configuration ?? {}), choices: choice ? {metamagic: choice} : {}}};
+    return foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game: fixture.game});
+  };
+  for ( const choice of [null, "plain"] ) assert.equal((await cast(choice)).code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED, String(choice));
+  const quickened = await cast("quickened");
+  assert.equal(quickened.ok, true, JSON.stringify(quickened.reason));
+});
+
 test("ownUse: an Action the authority runs as its creature's own use is checked for Forbid, its gear, ammunition and Charmed; without it, or sent in an intent, it is not", async t => {
   const cases = {
     forbid: ({sourceActor}) => { sourceActor.effects = [{name: "Spell Taxed", disabled: false, isSuppressed: false,
