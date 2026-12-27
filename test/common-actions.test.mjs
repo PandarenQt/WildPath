@@ -656,6 +656,20 @@ test("Stand: a Prone creature pays half its Speed and every source's Prone ends;
     ["shoved", "tripped"]);
 });
 
+test("Stand only on the turn whose movement it spends: the creature's own, or its controller's when it has no turn", async () => {
+  const {requires} = commonAction({...holder("Actor.hero", [conditionHold("shoved", "prone")]), system: {walkingSpeed: 30}}, "stand").system.definition;
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const {requiresContext} = await import("../module/helpers/combat.mjs");
+  const [hero, wolf, eye] = [{uuid: "Actor.hero"}, {uuid: "Actor.wolf"}, {uuid: "Actor.eye", system: {companion: {controllers: ["Actor.hero"]}}}];
+  const may = (actor, running, {started=true, listed=[hero, wolf]}={}) => evaluatePredicate(requires, requiresContext(actor, {game: {combats: [
+    {started: true, combatants: [{actor: {uuid: "Actor.elsewhere"}}], combatant: {actor: {uuid: "Actor.elsewhere"}}},
+    {started, combatants: listed.map(actor => ({actor})), combatant: {actor: running}}]}})).ok;
+  assert.deepEqual([may(hero, hero), may(hero, wolf)], [true, false]);
+  assert.deepEqual([may(eye, hero), may(eye, wolf)], [true, false], "with no turn of its own, its controller's");
+  assert.deepEqual([may(eye, hero, {listed: [hero, wolf, eye]}), may(eye, eye, {listed: [hero, wolf, eye]})], [false, true], "with its own, that one");
+  assert.deepEqual([may(hero, wolf, {started: false}), may({uuid: "Actor.bystander"}, wolf)], [true, true], "outside an encounter any time");
+});
+
 test("escapeMove and escapeAdds.slip are validated on an effect row", () => {
   const action = metadata => ({schemaVersion: 1, id: "action:swallow", label: "Swallow", costs: {allOf: []}, range: {type: "self"},
     targeting: {type: "self"}, effects: [{id: "inside", type: "condition", conditionId: "coverTotal", metadata}]});

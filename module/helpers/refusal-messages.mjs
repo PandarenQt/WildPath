@@ -54,6 +54,7 @@ const MOVEMENT_PATTERNS = Object.freeze([
   [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],
   [/MOVEMENT_BUDGET_EXCEEDED|MOVEMENT_UNAFFORDABLE|not enough movement|budget/i, "WILDPATH.REFUSAL.NoMovement"],
   [/MOVEMENT_MODE_NOT_SUPPORTED/, "WILDPATH.REFUSAL.MovementMode"],
+  [/MOVEMENT_PRONE/, "WILDPATH.REFUSAL.MovementProne"],
   [/reaction stopped|reaction-stopped/i, "WILDPATH.REFUSAL.ReactionStopped"],
   [/displaced during a reaction/i, "WILDPATH.REFUSAL.Displaced"],
   // Creatures' spaces (foundry-v14-occupancy): said as such, before any other block.

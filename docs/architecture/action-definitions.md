@@ -514,6 +514,10 @@ only off it in combat. `controller.ownTurn` is the running-turn fact for a vehic
 outside a started combat (Q33). A Trigger's own
 `ownTurn` key (reactions.md) is separate and gates an offer, not `requires`, with the same meaning outside combat.
 
+`movementTurn` (2026-12-27; helpers/combat.mjs) is the turn its movement belongs to: its own turn in its own started combat,
+whichever combat is viewed, or its controller's when it has no Combatant there; true where movement isn't tracked. The common
+Stand requires it; so may a homebrew Action that costs movement.
+
 It also sees where its user's Token stands (2026-11-14): `inBrightLight`, `inSunlight` and `environment.<tag>`, the
 keys a creature's own roll predicates already read (`sunlightContext`, `environmentContext`). The SRD Shadow's Shadow
 Stealth ("While in Dim Light or Darkness") requires `{not: {equals: {path: "inBrightLight", value: true}}}`. The
@@ -932,7 +936,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Escape | Only while held: an enabled effect (a Grappled, a Restrained, any condition or a custom effect) with a numeric escape DC. The better of Athletics and Acrobatics (or of its `escapeSkills`) against it; a success ends that hold (a condition by its removal row, a custom effect by its id in `check.endsEffects`) (2026-10-19; any effect, ESC P1) |
 | Free | While its user targets a creature within 5 ft whose hold (as for Escape) has `escapeByOthers`: that hold's check (its skills, the helper's better one) against its escape DC; a success ends it, and with `escapeEndsAll` the rest of that Action's effects on the held creature (2026-11-07) |
 | Slip | Only while held by an effect with `metadata.escapeMove` (with `sourceDead`, once its giver is dead), or by a condition its own `metadata.slipHolds` names: its feet of movement, no check; it ends that hold and, with `escapeEndsAll`, its group, and applies its `escapeAdds.slip` (2026-11-29) |
-| Stand | "Stand Up", only while Prone, with a Speed above 0 and no `locked` Prone: half its Speed of movement, rounded down (`system.walkingSpeed`: its Speed without a Dash's extra), no check; every source's Prone ends (`metadata.endsEffects`, as Slip) (2026-12-27) |
+| Stand | "Stand Up", only while Prone, with a Speed above 0 and no `locked` Prone: half its Speed of movement, rounded down (`system.walkingSpeed`: its Speed without a Dash's extra), no check; every source's Prone ends (`metadata.endsEffects`, as Slip). In a started encounter only on its own turn, or its controller's when it has no Combatant (`requires` `movementTurn`), as movement left on another's turn is last turn's (2026-12-27) |
 | Opportunity Attack | A reaction: the creature's first melee weapon attack Action (else its Unarmed Strike), for its Reaction, against a creature it can see (reactions.md) |
 
 - **Built by the authority.** An intent names one as `actionRef: "common:<id>"`. The authority builds the Action
@@ -982,7 +986,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 - **Dash:** a ×2 factor on every Speed, so Exhaustion, Slow and Haste count.
   A flat number of extra feet for each Dash is a Modifier on `speed.dash.feet` (2026-12-25), added to every Speed above 0
   after its factors; a share of the Speed is `speed.dash` itself (0.5: half its Speed more until the effect ends).
-- **Standing up (2026-12-27):** the common Stand (above). Until then a willing walk or jump is a crawl at 2 per foot
+- **Standing up (2026-12-27):** the common Stand (above). Until then a willing move is a crawl at 2 per foot
   (movement-paths.md "Movement modes"). In a started encounter `refuseLockedEnding` (rule-guard.mjs) refuses a player's
   own ending of Prone (the Token HUD, the sheet) and names Stand Up; the GM's toggle, and anyone's outside an encounter,
   stay free. shortcut: with no active GM connected it is not refused, as an Action's own commit then runs on the player's
@@ -990,6 +994,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   An Item that makes standing cost something else is an Action
   with `costs: {allOf: [{capability: "movement", amount: 5}]}`, targets self, and the effect row `{type: "condition",
   conditionId: "prone", levels: -1}`.
+  By hand for now: Power Word Heal's "it can use its Reaction to stand up" is on no Item, so in an encounter the GM takes
+  Prone off and marks the Reaction spent. A converter reader for that wording should give the target that choice.
 - **Help:** its Distracted gives Advantage only to an ally of the helper (`attack.helpedByAlly`), and ends with that
   ally's attack (`endsWhen: "attackedByAllyOfSource"`).
 - **Assist:** its Advantage ends when the ally makes a check with that skill, from an Action or the sheet

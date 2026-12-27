@@ -123,8 +123,10 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   free: {name: "WILDPATH.COMMON.Free", img: "icons/svg/net.svg", definition: {...ESCAPE, ...TOUCH}},
   // A hold left by spending movement instead (`metadata.escapeMove`: a dead swallower's corpse); its cost is the hold's feet.
   slip: {name: "WILDPATH.COMMON.Slip", img: "icons/svg/wingfoot.svg", definition: {costs: {allOf: []}, ...SELF}},
-  // Standing up from Prone: half its Speed, spent as movement (commonAction). Offered only while Prone.
-  stand: {name: "WILDPATH.COMMON.Stand", img: "icons/svg/up.svg", definition: {costs: {allOf: []}, ...SELF}},
+  // Standing up from Prone: half its Speed, spent as movement (commonAction). Offered only while Prone, and not on
+  // another's turn: the movement left then is last turn's, so standing up would cost nothing.
+  stand: {name: "WILDPATH.COMMON.Stand", img: "icons/svg/up.svg", definition: {costs: {allOf: []}, ...SELF,
+    requires: {equals: {path: "movementTurn", value: true}}}},
   // 2024 Utilize: using an object that takes an action (a lever, a door's lock); the card says it was used.
   utilize: {name: "WILDPATH.COMMON.Utilize", img: "icons/svg/lever.svg", definition: {costs: ACTION, ...SELF}}
 };

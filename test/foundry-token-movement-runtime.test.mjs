@@ -924,6 +924,46 @@ test("the authority charges a Prone creature's walk as a crawl, and refuses one 
   assert.equal((await approve(4, "prone"))[0], false, "20 feet of crawling costs 40 of 30");
 });
 
+test("Difficult Terrain and a mode's extra cost add up: 3 feet a foot for a Prone creature, in feet or in fields", async () => {
+  const approve = async (steps, {statuses=[], mode="distance", action="walk", speed=30}={}) => {
+    const fixture = createMovementRuntimeFixture({measurementMode: mode});
+    fixture.actor.statuses = new Set(statuses);
+    fixture.actor.system.resources.movement = {value: speed, max: speed, spent: 0};
+    // Rubble on the first two fields.
+    fixture.scene.regions = [{behaviors: [{type: "modifyMovementCost", system: {difficulties: {walk: 2}}}], testPoint: ({x}) => (x > 50) && (x < 150)}];
+    const movement = movementOperation(fixture.token, {mode: action, offsets: Array.from({length: steps}, (_, index) => ({i: index + 1, j: 0}))});
+    const {intent} = buildFoundryMovementIntent({tokenDocument: fixture.token, user: PLAYER, game: fixture.playerGame, movement});
+    const {approved, payment} = await fixture.playerAuthority.requestMovementApproval(intent);
+    return [approved, payment?.actorResourceAmount];
+  };
+  for ( const mode of ["distance", "fields"] ) {
+    assert.deepEqual(await approve(1, {mode}), [true, 10]);
+    assert.deepEqual(await approve(1, {mode, statuses: ["prone"]}), [true, 15], mode);
+    assert.deepEqual(await approve(2, {mode, statuses: ["prone"]}), [true, 30], mode);
+    assert.equal((await approve(3, {mode, statuses: ["prone"]}))[0], false, mode);
+    assert.deepEqual(await approve(1, {mode, action: "climb"}), [true, 15], "climbing with no climb Speed too");
+    assert.deepEqual(await approve(1, {mode, statuses: ["prone"], speed: 15}), [true, 15], "an odd number of fields is spent whole");
+  }
+});
+
+test("in an encounter a Prone creature can't fly or burrow, and its swim or climb is a crawl; outside one it moves freely", async t => {
+  const previous = globalThis.game;
+  t.after(() => { globalThis.game = previous; });
+  const approve = async (action, {started=true}={}) => {
+    const fixture = createMovementRuntimeFixture();
+    Object.assign(fixture.actor, {statuses: new Set(["prone"])});
+    fixture.actor.system.speeds = {walk: 30, fly: 60, swim: 60, climb: 60, burrow: 60};
+    globalThis.game = {combats: [{started, combatants: [{actor: fixture.actor}]}]};
+    const movement = movementOperation(fixture.token, {mode: action, offsets: [{i: 1, j: 0}]});
+    const {intent} = buildFoundryMovementIntent({tokenDocument: fixture.token, user: PLAYER, game: fixture.playerGame, movement});
+    const {approved, code, payment} = await fixture.playerAuthority.requestMovementApproval(intent);
+    return approved ? payment.actorResourceAmount : code;
+  };
+  assert.deepEqual([await approve("fly"), await approve("burrow"), await approve("swim"), await approve("climb")],
+    ["MOVEMENT_PRONE", "MOVEMENT_PRONE", 10, 10]);
+  assert.notEqual(await approve("fly", {started: false}), "MOVEMENT_PRONE");
+});
+
 test("the runtime supplies area bars: a ward refuses a creature's walk into it, the GM's drag too", async () => {
   const approve = async ({user=PLAYER, bars={}, to=2}={}) => {
     const fixture = createMovementRuntimeFixture();

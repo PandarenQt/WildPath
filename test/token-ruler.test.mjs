@@ -30,11 +30,15 @@ test("the ruler warns of an Opportunity Attack, but not from a creature that can
   assert.deepEqual(warned(), ["ogre"], "Blindsight finds it");
 });
 
-test("the ruler's own cost of a walk or a jump doubles for a Prone creature, which crawls", () => {
-  const actions = {walk: {}, jump: {}, fly: {}};
+test("the ruler's own cost of a move is the authority's: a mode's extra feet, a Prone creature's crawl, beside the terrain's", () => {
+  const actions = {walk: {}, jump: {}, crawl: {}, swim: {}, climb: {}, fly: {}};
   globalThis.foundry.canvas = {placeables: {tokens: {TokenRuler: class {}}}};
   globalThis.CONFIG = {Token: {movement: {actions}}};
   registerTokenRuler();
-  const cost = (mode, ...statuses) => actions[mode].getCostFunction({actor: {statuses: new Set(statuses)}})(5);
+  const paid = (mode, terrainCost, statuses, speeds={walk: 30}) =>
+    actions[mode].getCostFunction({actor: {statuses: new Set(statuses), system: {speeds}}})(terrainCost, {}, {}, 5);
+  const cost = (mode, ...statuses) => paid(mode, 5, statuses);
   assert.deepEqual([cost("walk"), cost("walk", "prone"), cost("jump", "prone"), actions.fly.getCostFunction], [5, 10, 10, undefined]);
+  assert.deepEqual([paid("walk", 10, []), paid("walk", 10, ["prone"]), paid("crawl", 10, [])], [10, 15, 15], "in Difficult Terrain");
+  assert.deepEqual([cost("climb"), paid("climb", 5, [], {walk: 30, climb: 30}), paid("swim", 5, ["prone"], {walk: 30, swim: 30})], [10, 5, 10]);
 });

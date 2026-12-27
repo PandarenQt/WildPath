@@ -42,7 +42,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **From the keyboard.** Shift+B goes to the action bar. Tab moves from button to button, Enter uses the Action, and Escape leaves the bar. Shift+N presses End Turn. Change both keys in Foundry's Configure Controls.
 
-**Common actions** are in the Common group: Dash, Disengage, Dodge, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. Target a dying creature within 5 feet and Stabilize appears there too: a DC 10 Medicine check. While you are Prone, Stand Up appears: it spends half your Speed, and until you use it every foot you walk costs double. In combat you can't take Prone off by hand; the GM can. To Hide, you make a Stealth check against DC 15; on a success you become Invisible.
+**Common actions** are in the Common group: Dash, Disengage, Dodge, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. Target a dying creature within 5 feet and Stabilize appears there too: a DC 10 Medicine check. While you are Prone, Stand Up appears: on your turn it spends half your Speed. Until you use it you can only crawl: every foot costs 1 extra foot, and in combat you can't fly or burrow. In combat you can't take Prone off by hand; the GM can. To Hide, you make a Stealth check against DC 15; on a success you become Invisible.
 
 ## Reactions
 

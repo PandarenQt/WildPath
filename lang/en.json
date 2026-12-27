@@ -1464,7 +1464,7 @@
       },
       "Refused": "{name} was not changed. {problems}",
       "Locked": "Only the GM can end {name}.",
-      "StandUp": "In combat, standing up costs half your Speed. Use Stand Up in the Common group on the action bar. It is not offered while your Speed is 0.",
+      "StandUp": "In combat, standing up costs half your Speed. On your turn, use Stand Up in the Common group on the action bar. It is not offered while your Speed is 0.",
       "ResourceLabelExample": "Spirit Points"
     },
     "BUILDER": {
@@ -2219,6 +2219,7 @@
       "MovementGeneric": "That move can't be made. The GM can see why.",
       "NoMovement": "Not enough movement left for that.",
       "MovementMode": "This creature can't move that way.",
+      "MovementProne": "A Prone creature can only crawl. To move this way, first use Stand Up in the Common group on the action bar.",
       "ReactionStopped": "A reaction stopped the move.",
       "Displaced": "A reaction moved the creature; its move ends there.",
       "Blocked": "Something blocks that path.",

@@ -6,7 +6,7 @@
  * costs double, and flying or burrowing needs its Speed. Foundry's own actions name the modes.
  */
 
-export const MOVEMENT_MODE_CODES = Object.freeze({NOT_SUPPORTED: "MOVEMENT_MODE_NOT_SUPPORTED"});
+export const MOVEMENT_MODE_CODES = Object.freeze({NOT_SUPPORTED: "MOVEMENT_MODE_NOT_SUPPORTED", PRONE: "MOVEMENT_PRONE"});
 
 interface ModeRule {readonly speed: string; readonly fallback?: string; readonly costMultiplier?: number}
 const MODE_RULES: Readonly<Record<string, ModeRule>> = Object.freeze({
@@ -19,9 +19,20 @@ const MODE_RULES: Readonly<Record<string, ModeRule>> = Object.freeze({
   burrow: {speed: "burrow"}
 });
 
-/** The mode a willing move is made in: a Prone creature crawls where it would walk or jump (2024). */
-export function willingMode(mode: string, actor: {statuses?: {has(status: string): boolean}} | null | undefined) {
-  return (["walk", "jump"].includes(mode) && actor?.statuses?.has("prone")) ? "crawl" : mode;
+interface Mover {statuses?: {has(status: string): boolean}; system?: {speeds?: Readonly<Record<string, number>>}}
+
+/**
+ * The mode a willing move is made in: a Prone creature can only crawl (2024), so it crawls where it would walk, jump, swim or
+ * climb. It keeps flying and burrowing, which no crawl stands in for: in an encounter the authority refuses those.
+ */
+export function willingMode(mode: string, actor: Mover | null | undefined) {
+  return (actor?.statuses?.has("prone") && !["fly", "burrow"].includes(mode)) ? "crawl" : mode;
+}
+
+/** What each foot of `actor`'s willing move in `mode` costs, before terrain, which adds to it (2024: 1 extra foot each). */
+export function willingCostMultiplier(mode: string, actor: Mover | null | undefined) {
+  const allowance = movementAllowance(willingMode(mode, actor), actor?.system?.speeds ?? {});
+  return allowance.ok ? allowance.costMultiplier : 1;
 }
 
 /** A creature's Speeds: its walking Speed, and the fastest grant for each mode (a walk grant can raise walking). */

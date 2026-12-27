@@ -13,7 +13,7 @@ import {
   createMovementCapability,
   deriveMovementBudget
 } from "../helpers/movement.mjs";
-import {movementAllowance, willingMode} from "../helpers/movement-modes.mjs";
+import {MOVEMENT_MODE_CODES, movementAllowance, willingCostMultiplier, willingMode} from "../helpers/movement-modes.mjs";
 import {movementTracked} from "../helpers/combat.mjs";
 import {directedMovementPolicy} from "./foundry-v14-fear.mjs";
 import {difficultTerrainPolicy} from "./foundry-v14-terrain.mjs";
@@ -468,12 +468,18 @@ export function voluntaryMovementPolicies(token, {game=globalThis.game, elevatio
   // refusal wins.
   const bars = areaBarPolicy(token, {elevation});
   const policies = [directedMovementPolicy(token), bars].filter(Boolean);
+  const terrain = creatureSpaceTerrainPolicy(token, difficultTerrainPolicy(token),
+    {always: setting("creatureSpaceDifficultTerrain") === true, elevation, seen});
   return {bars,
     transitionPolicy: policies.length ? step => policies.map(policy => policy(step)).find(result => result?.ok === false) ?? {ok: true} : null,
     // 2024 Difficult Terrain: a step into it costs 1 extra foot per foot (foundry-v14-terrain.mts); another creature's
-    // space too, with the world's optional rule on (foundry-v14-occupancy.mts).
-    stepCostPolicy: creatureSpaceTerrainPolicy(token, difficultTerrainPolicy(token),
-      {always: setting("creatureSpaceDifficultTerrain") === true, elevation, seen}),
+    // space too, with the world's optional rule on (foundry-v14-occupancy.mts). The payment multiplies a step by its mode's
+    // cost, so the extra is divided by it here: a crawl's extra foot and terrain's add up, 3 per foot.
+    stepCostPolicy: terrain && (step => {
+      const cost = terrain(step);
+      return cost && {...cost, amount: step.defaultAmount
+        + ((cost.amount - step.defaultAmount) / willingCostMultiplier(step.movementMode ?? "walk", token.actor))};
+    }),
     // 2024 creatures' spaces: not through a hostile one, never ending in one. The world may turn it off; the GM's own
     // drags place a Token anywhere.
     occupancyPolicy: (!byGM && (setting("creaturesBlockMovement") !== false)) ? creatureOccupancyPolicy(token, {elevation, seen}) : null};
@@ -1218,14 +1224,18 @@ function movementBudgetForActor({actor=null, movementMode="walk", movementKind=M
 
   // 2024 rules: the mode's Speed minus what was already spent this turn, at that mode's cost per foot.
   const walk = Math.max(Number(resource.max ?? resource.value ?? 0) || 0, 0);
-  const allowance = movementAllowance((movementKind === MOVEMENT_KINDS.VOLUNTARY) ? willingMode(movementMode, actor) : movementMode,
-    actor.system.speeds ?? {walk});
+  const voluntary = movementKind === MOVEMENT_KINDS.VOLUNTARY;
+  const mode = voluntary ? willingMode(movementMode, actor) : movementMode;
+  // Outside an encounter a move is not limited by Speed (exploration): a budget no move reaches.
+  const free = voluntary && !movementTracked(actor);
+  if ( voluntary && !free && actor.statuses?.has("prone") && (mode !== "crawl") ) {
+    return failure(MOVEMENT_MODE_CODES.PRONE, "A Prone creature can only crawl or stand up.");
+  }
+  const allowance = movementAllowance(mode, actor.system.speeds ?? {walk});
   if ( !allowance.ok ) return failure(allowance.code, allowance.reason);
   const spent = Number.isFinite(resource.spent) ? resource.spent : Math.max(walk - (Number(resource.value) || 0), 0);
-  // Outside an encounter a move is not limited by Speed (exploration): a budget no move reaches.
-  const free = (movementKind === MOVEMENT_KINDS.VOLUNTARY) && !movementTracked(actor);
   // Feet of this one move that spend no Speed (`movement.free`; a wildcard `all` bonus is none), none for a creature that can't move.
-  const freeFeet = ((movementKind === MOVEMENT_KINDS.VOLUNTARY) && !free && (allowance.speed > 0))
+  const freeFeet = (voluntary && !free && (allowance.speed > 0))
     ? Math.max((actor.getStatistic?.("movement.free")?.applied ?? []).filter(({domains}) => [...(domains ?? [])].includes("movement.free"))
       .reduce((sum, {value}) => sum + (Number(value) || 0), 0), 0) : 0;
   const maximum = free ? UNTRACKED_DISTANCE : (allowance.speed + freeFeet) / allowance.costMultiplier;
@@ -1253,8 +1263,10 @@ function movementBudgetForActor({actor=null, movementMode="walk", movementKind=M
   budget.metadata.costMultiplier = allowance.costMultiplier;
   if ( freeFeet ) budget.metadata.freeFeet = freeFeet;
   if ( measurementMode === MOVEMENT_MEASUREMENT_MODES.FIELDS ) {
-    const fields = Math.floor(current / Number(grid?.distance ?? 1));
-    budget.current = Math.min(fields, budget.maximum);
+    // Whole fields of movement, then what the mode makes of them: a crawl of 5 fields' movement goes 2.5.
+    const fields = distance => Math.floor((distance * allowance.costMultiplier) / Number(grid?.distance ?? 1)) / allowance.costMultiplier;
+    budget.maximum = fields(maximum);
+    budget.current = Math.min(fields(current), budget.maximum);
     budget.metadata.actorResourceCurrent = current;
     budget.metadata.actorResourceMax = maximum;
     budget.metadata.actorResourceUnit = grid?.units || "ft";

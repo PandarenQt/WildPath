@@ -34,11 +34,25 @@ export const TURN_RECOVERY_CODES = Object.freeze({
 export function movementTracked(actor, {game=globalThis.game}={}) {
   if ( !game?.combats ) return true;
   if ( !actor ) return false;
-  const controllers = actor.system?.companion?.controllers ?? [];
-  return [...(game?.combats ?? [])].some(combat => combat?.started && [...(combat.combatants ?? [])].some(combatant =>
-    (combatant.actor === actor) || (actor.uuid && (combatant.actor?.uuid === actor.uuid))
-    || (actor.isToken && actor.token?.id && (combatant.tokenId === actor.token.id))
-    || (combatant.actor?.uuid && controllers.includes(combatant.actor.uuid))));
+  return [...game.combats].some(combat => combat?.started && [...(combat.combatants ?? [])].some(combatant =>
+    isCombatantOf(combatant, actor) || controls(combatant, actor)));
+}
+
+const isCombatantOf = (combatant, actor) => (combatant?.actor === actor) || Boolean(actor.uuid && (combatant?.actor?.uuid === actor.uuid))
+  || Boolean(actor.isToken && actor.token?.id && (combatant?.tokenId === actor.token.id));
+
+const controls = (combatant, actor) => Boolean(combatant?.actor?.uuid
+  && (actor.system?.companion?.controllers ?? []).includes(combatant.actor.uuid));
+
+/**
+ * Whether the running turn is the one whose movement a creature spends: its own in its started combat, or its controller's
+ * when it has no Combatant there (it has its movement back then). Any time is, where movement isn't tracked.
+ */
+export function movementTurn(actor, {game=globalThis.game}={}) {
+  if ( !game?.combats || !movementTracked(actor, {game}) ) return true;
+  const started = [...game.combats].filter(combat => combat?.started);
+  const own = started.filter(combat => [...(combat.combatants ?? [])].some(combatant => isCombatantOf(combatant, actor)));
+  return own.length ? own.some(combat => isCombatantOf(combat.combatant, actor)) : started.some(combat => controls(combat.combatant, actor));
 }
 
 /** This combat turn's key (combat, round, turn) while a combat is started, else null. */
@@ -90,6 +104,8 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
     // Whether its turn is the running one in a started combat (`ownTurn`): "on your turn", such as a phantasm's damage
     // dealt only on its caster's turns. Outside a started combat any time is its turn, as for a Trigger's `ownTurn`.
     ownTurn: !game?.combat?.started || runningTurnOf(actor, game),
+    // Whether it may spend its movement now other than by moving (`movementTurn`: standing up).
+    movementTurn: movementTurn(actor, {game}),
     // ... and whether that is its first turn of this combat (round 1). False outside a started combat.
     firstTurn: runningTurnOf(actor, game) && (game.combat.round === 1),
     // Its `controller`'s, the creature taking its Action for it: its data and whether its turn is the running one

@@ -3,7 +3,7 @@ import { observersLeftBehind } from "../helpers/movement-transition.mjs";
 import { areaCovers, sceneAreas } from "../adapters/foundry-v14-persistent-areas.mjs";
 import { rulesVersion } from "../documents/actor.mjs";
 import { economyResourcesFromActorResources, resolvePaymentOptions } from "../helpers/action-economy.mjs";
-import { movementAllowance, willingMode } from "../helpers/movement-modes.mjs";
+import { willingCostMultiplier } from "../helpers/movement-modes.mjs";
 import { onGround, perceives } from "../helpers/senses.mjs";
 ;
 const globals = globalThis;
@@ -104,13 +104,13 @@ export function registerTokenRuler() {
         }
     }
     globals.CONFIG.Token.rulerClass = WildPathTokenRuler;
-    // Foundry's own cost of a walk or a jump, on the ruler: what the authority charges a Prone creature, which crawls.
-    for (const mode of ["walk", "jump"]) {
+    // Foundry's own cost of these moves, on the ruler: what the authority charges, the mode's extra feet beside the terrain's.
+    for (const mode of ["walk", "jump", "crawl", "swim", "climb"]) {
         const action = globals.CONFIG.Token.movement.actions[mode];
         if (action)
             action.getCostFunction = token => {
-                const allowance = movementAllowance(willingMode(mode, token.actor), {});
-                return cost => cost * (allowance.ok ? allowance.costMultiplier : 1);
+                const extra = willingCostMultiplier(mode, token.actor) - 1;
+                return (cost, _from, _to, distance) => cost + (distance * extra);
             };
     }
 }

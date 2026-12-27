@@ -4,7 +4,7 @@ import test from "node:test";
 import {ACTION_CONFIGURATION_CODES} from "../module/helpers/action-configuration.mjs";
 import {ACTION_DEFINITION_CODES} from "../module/helpers/action-definitions.mjs";
 import {ACTION_RESULT_CODES} from "../module/helpers/action-resolution.mjs";
-import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
+import {movementMessage, refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {RESOLUTION_PIPELINE_CODES} from "../module/helpers/resolution-state.mjs";
 
 const root = new URL("../", import.meta.url);
@@ -42,6 +42,11 @@ test("a fault its user can't fix reaches the GM as its code; a known wrapper cod
   assert.equal(refusalMessage({code: "SAVE_FAILED", reason: "INVALID_STAGE_RESULT"}, gm), "RAW INVALID_STAGE_RESULT");
   // The payment stage wraps the resource resolver's COMMIT_FAILED (the chosen resource is short), not a failed write.
   assert.equal(refusalMessage({code: "PAYMENT_UNAVAILABLE", reason: "COMMIT_FAILED"}, gm), lang.WILDPATH.NOTIFY.PaymentUnavailable);
+});
+
+test("a Prone creature's refused flight tells its player to stand up", () => {
+  const refused = {code: "MOVEMENT_PRONE", reason: "A Prone creature can only crawl or stand up."};
+  assert.equal(movementMessage(refused, {...gm, user: {isGM: false}}), lang.WILDPATH.REFUSAL.MovementProne);
 });
 
 test("an Action used with no creature targeted tells its player to target first", () => {

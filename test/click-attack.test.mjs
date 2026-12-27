@@ -210,9 +210,9 @@ test("the feet left are those of the mode the Token moves in, as the authority b
   try {
     const feet = movementMode => movementLeft({actor, movementMode, grid: {distance: 5, units: "ft"}});
     assert.deepEqual([feet("fly"), feet("walk")], [55, 0]);
-    // A Prone creature crawls where it would walk or jump: half as far; free again outside an encounter.
-    Object.assign(actor, {statuses: new Set(["prone"]), system: {resources: {movement: {value: 30, max: 30, spent: 0}}, speeds: {walk: 30, swim: 30}}});
-    assert.deepEqual([feet("walk"), feet("jump"), feet("crawl"), feet("swim")], [15, 15, 15, 30]);
+    // A Prone creature crawls where it would walk, jump or swim, and can't fly: half as far; free again outside an encounter.
+    Object.assign(actor, {statuses: new Set(["prone"]), system: {resources: {movement: {value: 30, max: 30, spent: 0}}, speeds: {walk: 30, swim: 40, fly: 60}}});
+    assert.deepEqual([feet("walk"), feet("jump"), feet("crawl"), feet("swim"), feet("fly")], [15, 15, 15, 15, 0]);
     actor.system.resources.movement = {value: 15, max: 30, spent: 15};
     assert.equal(feet("walk"), 7.5);
     actor.statuses = new Set();
