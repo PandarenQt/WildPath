@@ -376,6 +376,12 @@
               "saveOutcomePolicy": {
                 "success": "none",
                 "failure": "full"
+              },
+              "predicate": {
+                "atLeast": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 101
+                }
               }
             },
             {
@@ -390,6 +396,12 @@
               "saveOutcomePolicy": {
                 "success": "none",
                 "failure": "full"
+              },
+              "predicate": {
+                "atLeast": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 101
+                }
               }
             }
           ],

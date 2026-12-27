@@ -916,7 +916,7 @@ export function dealsDamageOnMiss(damage) {
 const missDamaging = component => (component?.missOutcomePolicy != null)
   && (normalizeDamageOutcomePolicy(component.missOutcomePolicy).multiplier > 0);
 
-export function resolveActionDamage({damage, targetResolution, attackResolution, saveResolution, actionContext}) {
+export function resolveActionDamage({damage, targetResolution, attackResolution, saveResolution, actionContext, stateOf=null}) {
   if ( attackResolution && !attackResolution.hits.length && !dealsDamageOnMiss(damage) ) {
     return emptyDamageResolutionFromMisses(attackResolution, {
       action: actionContext.action,
@@ -946,7 +946,8 @@ export function resolveActionDamage({damage, targetResolution, attackResolution,
     componentsForTarget: componentsForTargetFromDamage({
       damage,
       saveResolution,
-      attackResolution
+      attackResolution,
+      stateOf
     })
   });
   return preparedDamage.weaponDamageScaling ? {
@@ -1481,10 +1482,11 @@ function normalizeDamageDurabilityOptions(options) {
 
 /**
  * Each target's components: those meant for it alone (`metadata.targetRefs`: its own Hunter's Mark on one of several
- * targets) only on it, those gated on the d20 (`metadata.natural`) only where its own hit showed it, then its save's
- * outcome on the rest.
+ * targets) only on it, those gated on the d20 (`metadata.natural`) only where its own hit showed it, one whose `predicate`
+ * the creature fails (`stateOf`, as an effect row's: Power Word Kill's damage above 100 Hit Points) dealing 0, then its
+ * save's outcome on the rest.
  */
-function componentsForTargetFromDamage({damage, saveResolution, attackResolution}) {
+function componentsForTargetFromDamage({damage, saveResolution, attackResolution, stateOf}) {
   const saved = componentsForTargetFromSaveOutcomePolicy({damage, saveResolution});
   return (targetContext, components) => {
     const refs = targetLookupRefs(targetContext.target ?? targetContext);
@@ -1494,7 +1496,11 @@ function componentsForTargetFromDamage({damage, saveResolution, attackResolution
     const hits = (attackResolution?.hits ?? []).filter(mine);
     // A further hit of a repeatable attack deals its own roll (Scorching Ray's second ray: `damage.byInstance`).
     const own = (damage.byInstance?.[targetContext.instance]?.components ?? components).filter(component => (!Array.isArray(component.metadata?.targetRefs)
-      || sameTargetRefs(component.metadata.targetRefs, refs)) && gateShown(component, hits));
+      || sameTargetRefs(component.metadata.targetRefs, refs)) && gateShown(component, hits)).map(component => {
+      const skip = effectEntrySkip({id: component.id, predicate: component.predicate}, {target: targetContext.target ?? targetContext, targetContext}, null, stateOf);
+      // One it can't judge has no amount, which fails the damage (MISSING_AMOUNT) rather than guess.
+      return skip ? {...component, amount: skip.code ? null : 0, rolled: null} : component;
+    });
     // Missed: only what its damage deals on a miss (damageTargetContextsFromAttack lists a miss only then).
     if ( !hits.length && (attackResolution?.misses ?? []).some(mine) ) return missedDamageComponents(own);
     return saved ? saved(targetContext, own) : own;

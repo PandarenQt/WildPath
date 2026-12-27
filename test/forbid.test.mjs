@@ -90,6 +90,8 @@ test("states forbid by rule: Gaseous Form attacks and spells, a transformation s
   const shaped = creature({effects: [{...effect("Wild Shape", []), flags: {wildpath: {transformation: {formRef: "Actor.bear"}}}}]});
   assert.equal(shaped.forbiddingRule(spell("verbal"))?.reason, "WILDPATH.REFUSAL.Transformed");
   assert.equal(shaped.forbiddingRule(strike), null);
+  const potion = {id: "action:potion", tags: ["spell", "spell-effect"]};
+  assert.equal(shaped.forbiddingRule(potion), null, "a potion's spell effect is no casting");
 
   // Command's Flee: an Action or Bonus Action only to Dash or Disengage; what costs neither is free.
   const fleeing = creature({statuses: ["commanded-flee"]});
@@ -110,6 +112,7 @@ test("states forbid by rule: Gaseous Form attacks and spells, a transformation s
   const untrained = creature({items: [plate], system: {training: {armor: ["light"]}}});
   assert.deepEqual([untrained.forbiddingRule(spell("verbal"))?.reason, untrained.forbiddingRule(spell("verbal"))?.name],
     ["WILDPATH.REFUSAL.ArmorCasting", "Plate Armor"], "named after the armor");
+  assert.equal(untrained.forbiddingRule(potion), null, "a potion");
   assert.equal(creature({items: [plate], system: {training: {armor: ["heavy"]}}}).forbiddingRule(spell("verbal")), null, "trained");
   assert.equal(creature({items: [shield], system: {training: {armor: ["light"]}}}).forbiddingRule(spell("verbal")), null,
     "an untrained Shield doesn't stop casting");

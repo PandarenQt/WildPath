@@ -192,6 +192,10 @@ reads it, and no dispatcher runs it.
     payer's pools still cover, counting what earlier rescues in it spent (a second ray on one creature too). Gift of
     the Protectors: Write Name gives the named creature this rule, paid from its warlock's once-a-Long-Rest Protect
     use; Erase Name ends it (`ends: {tags, fromSource}`).
+  - `instantDeath: true` (2026-12-27, Death Ward): it also negates an effect that kills its creature with no damage. The
+    runtime gives such rules as `durability.deathWardsByTarget`; the effects stage drops the Dead row on that creature
+    (`withDeathWards`) and records the rule as kept, so its effect ends and the card shows it. Not when the Action's own
+    damage already used it. shortcut: such a rule with a `pool` or a save is passed over there.
   - `endsEffect: false`: an effect's rule does not end its effect once it kept its creature up (Death Ward's does, the
     default).
 - **`Phase`** (2026-11-01, vehicles-and-mythic.md): `{type: "Phase", data: {on: "zero-hp", restore: <ValueExpression>,

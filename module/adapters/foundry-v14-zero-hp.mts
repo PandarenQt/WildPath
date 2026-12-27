@@ -26,10 +26,12 @@ function payerOf(spec: Data, effect: Data | null, actor: Data, actorSystem: Data
  * and roll mode, and the use it pays). Null when it has none that applies. A use another creature pays (`poolOf:
  * "source"`) names it as `payerRef`, and `register` is given that Actor, so an Action's commit can pay on it. A rule
  * whose `notOn` lists `killed` is passed over when `definition`, the damaging Action, kills this creature outright at 0
- * (killsAtZeroFor: Relentless Endurance's "but not killed outright" against Disintegrate).
+ * (killsAtZeroFor: Relentless Endurance's "but not killed outright" against Disintegrate). With `instantDeath`, only a rule
+ * that also stops an effect killing its creature with no damage (`zeroHp.instantDeath`: Death Ward).
+ * shortcut: such a rule paying a pool or asking for a save is passed over there; upgrade when one exists.
  */
 export function zeroHpFor(actor: Data | null | undefined, actorSystem: Data | null | undefined,
-  {register, definition}: {register?: (payer: Data) => void; definition?: Data | null} = {}): Data | null {
+  {register, definition, instantDeath=false}: {register?: (payer: Data) => void; definition?: Data | null; instantDeath?: boolean} = {}): Data | null {
   if ( !actor ) return null;
   // Its features' rules, and its effects' (2024 Death Ward: "the target instead drops to 1 Hit Point, and the spell
   // ends"): a Trigger from an effect names it (`effectUuid`), which ends once it is used unless its spec
@@ -44,6 +46,7 @@ export function zeroHpFor(actor: Data | null | undefined, actorSystem: Data | nu
         : ((rule?.type === "Phase") && (rule.data?.on === "zero-hp")) ? phaseSpec(actor, rule.data) : null;
       if ( !spec || (spec.whileStatus && !actor.statuses?.has?.(spec.whileStatus)) ) continue;
       if ( spec.notOn?.includes?.("killed") && killsAtZeroFor(definition, actor) ) continue;
+      if ( instantDeath && ((spec.instantDeath !== true) || spec.pool || (spec.mode === "save")) ) continue;
       const paying = payerOf(spec, effect, actor, actorSystem);
       if ( !paying ) continue;
       const poolId = spec.pool ?? spec.dc?.usesPool ?? null;

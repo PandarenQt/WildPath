@@ -1784,7 +1784,13 @@
                 "faces": 12
               },
               "damageType": "psychic",
-              "provenance": "spell-base"
+              "provenance": "spell-base",
+              "predicate": {
+                "atLeast": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 101
+                }
+              }
             }
           ],
           "effects": [

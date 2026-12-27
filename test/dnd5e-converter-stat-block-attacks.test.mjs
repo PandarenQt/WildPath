@@ -49,7 +49,8 @@ test("an area dnd5e left at another creature's template is the SRD's, in its tex
 
 test("a stat block's Melee or Ranged attack is one Action at its reach and one at its range, both paid by its Multiattack", () => {
   const {action} = creature([multiattack("The beast makes three Test Spear attacks."), strike("Test Spear", {range: {reach: 5, value: 30, long: 120}})]);
-  const [near, far] = [action("Test Spear"), action("Test Spear (Ranged)")];
+  // Its own Item stays the ranged attack it was, so a refreshed creature keeps it.
+  const [near, far] = [action("Test Spear (Melee)"), action("Test Spear")];
   assert.deepEqual([near.definition.attack.type, near.definition.range], ["melee", {type: "reach", distance: {value: 5, unit: "ft"}}]);
   assert.deepEqual([far.definition.attack.type, far.definition.range],
     ["ranged", {type: "ranged", normal: {value: 30, unit: "ft"}, long: {value: 120, unit: "ft"}}]);
@@ -59,9 +60,10 @@ test("a stat block's Melee or Ranged attack is one Action at its reach and one a
 
   const burst = creature([strike("Test Burst", {range: {reach: 5, value: 150, long: null}, attack: {ability: "int"}})]).action("Test Burst (Ranged)");
   assert.deepEqual([burst.definition.attack.ability, burst.definition.range], ["intellect", {type: "ranged", normal: {value: 150, unit: "ft"}}]);
-  // Thrown, with no reach of its own (a Salamander's Flame Spear): 5 feet, and named as any thrown weapon.
+  // Thrown, with no reach of its own (a Salamander's Flame Spear): 5 feet.
   const flame = creature([strike("Test Flame", {range: {reach: null, value: 20, long: 60}, properties: ["thr"]})]);
-  assert.deepEqual([flame.action("Test Flame").definition.range.distance.value, flame.action("Test Flame (Thrown)").definition.attack.ability], [5, "might"]);
+  assert.deepEqual([flame.action("Test Flame (Melee)").definition.range.distance.value, flame.action("Test Flame").definition.attack.ability,
+    flame.action("Test Flame").definition.range.normal.value], [5, "might", 20]);
   const tail = creature([strike("Test Tail"), strike("Test Spike", {range: {reach: null, value: 100, long: 200}, attack: {type: {value: "ranged"}}})]);
   assert.deepEqual(["Test Tail (Ranged)", "Test Spike (Ranged)"].map(tail.action), [undefined, undefined], "only a reach, only a range");
 });

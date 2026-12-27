@@ -30,9 +30,11 @@ function payerOf(spec, effect, actor, actorSystem) {
  * and roll mode, and the use it pays). Null when it has none that applies. A use another creature pays (`poolOf:
  * "source"`) names it as `payerRef`, and `register` is given that Actor, so an Action's commit can pay on it. A rule
  * whose `notOn` lists `killed` is passed over when `definition`, the damaging Action, kills this creature outright at 0
- * (killsAtZeroFor: Relentless Endurance's "but not killed outright" against Disintegrate).
+ * (killsAtZeroFor: Relentless Endurance's "but not killed outright" against Disintegrate). With `instantDeath`, only a rule
+ * that also stops an effect killing its creature with no damage (`zeroHp.instantDeath`: Death Ward).
+ * shortcut: such a rule paying a pool or asking for a save is passed over there; upgrade when one exists.
  */
-export function zeroHpFor(actor, actorSystem, { register, definition } = {}) {
+export function zeroHpFor(actor, actorSystem, { register, definition, instantDeath = false } = {}) {
     if (!actor)
         return null;
     // Its features' rules, and its effects' (2024 Death Ward: "the target instead drops to 1 Hit Point, and the spell
@@ -49,6 +51,8 @@ export function zeroHpFor(actor, actorSystem, { register, definition } = {}) {
             if (!spec || (spec.whileStatus && !actor.statuses?.has?.(spec.whileStatus)))
                 continue;
             if (spec.notOn?.includes?.("killed") && killsAtZeroFor(definition, actor))
+                continue;
+            if (instantDeath && ((spec.instantDeath !== true) || spec.pool || (spec.mode === "save")))
                 continue;
             const paying = payerOf(spec, effect, actor, actorSystem);
             if (!paying)

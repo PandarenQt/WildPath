@@ -318,7 +318,7 @@ test("the check tells what does nothing, what is there twice and what is still b
     [bound({save: {ability: "wits", dc: {value: "{{charges}}"}}}), /here its \{\{/, bound({})],
     [spend(), /poolLeft/, spend(null, 0)],
     [reduce({phase: "before", tagsAny: ["damage:fire"]}), /whole hit/, reduce({phase: "before", tagsAny: ["damage:fire"], notTagsAny: others})],
-    [use({...ward, damage: [{expression: dice(1, 4), damageType: "fire", predicate: poisoned}]}), /row's predicate is never read/, use({...ward, damage: [{expression: dice(1, 4), damageType: "fire", ignoreResistance: true, ignoreImmunity: true}]})],
+    [use({...ward, sourceDamage: [{expression: dice(1, 4), damageType: "fire", predicate: poisoned}]}), /row's predicate is never read/, use({...ward, damage: [{expression: dice(1, 4), damageType: "fire", predicate: poisoned, ignoreResistance: true, ignoreImmunity: true}]})],
     [optioned([{type: "add-healing", healing: [{expression: dice(1, 4), predicate: poisoned}]}]), /row's predicate is never read/, optioned([{type: "add-healing", healing: [{id: "more", expression: dice(1, 4), healingType: "temporary"}]}])],
     [reaction("attack.hit", {match: {notTargetTokenId: "{self}"}}), /match reads only/, reaction("attack.hit", {predicate: {not: {equals: {path: "toTarget.{self}.self", value: true}}}})],
     [reaction("attack.hit", {endsEffect: true}), /only an automatic Trigger reads/, automatic({endsEffect: true})],

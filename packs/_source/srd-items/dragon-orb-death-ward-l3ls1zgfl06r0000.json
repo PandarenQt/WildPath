@@ -57,7 +57,8 @@
                 "event": "health.zero",
                 "zeroHp": {
                   "mode": "set",
-                  "hitPoints": 1
+                  "hitPoints": 1,
+                  "instantDeath": true
                 }
               }
             }

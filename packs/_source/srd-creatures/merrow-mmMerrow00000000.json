@@ -361,15 +361,20 @@
             ]
           },
           "attack": {
-            "type": "melee",
+            "type": "ranged",
             "statistic": "weapon",
             "defenseKey": "ac",
-            "proficient": true
+            "proficient": true,
+            "ability": "might"
           },
           "range": {
-            "type": "reach",
-            "distance": {
-              "value": 5,
+            "type": "ranged",
+            "normal": {
+              "value": 20,
+              "unit": "ft"
+            },
+            "long": {
+              "value": 60,
               "unit": "ft"
             }
           },
@@ -419,9 +424,9 @@
       }
     },
     {
-      "_id": "1bgvkn71mw6x3n00",
-      "_key": "!actors.items!mmMerrow00000000.1bgvkn71mw6x3n00",
-      "name": "Harpoon (Ranged)",
+      "_id": "m9vpoc14zzb8k000",
+      "_key": "!actors.items!mmMerrow00000000.m9vpoc14zzb8k000",
+      "name": "Harpoon (Melee)",
       "type": "action",
       "img": "icons/weapons/polearms/spear-barbed-silver.webp",
       "system": {
@@ -429,7 +434,7 @@
         "description": "<p class=\"feature\">Melee or Ranged Attack Roll: +6, reach 5 ft or range 20/60 ft. Hit: 11 (2d6 + 4) Piercing damage. If the target is a Large or smaller creature, the merrow pulls the target up to 15 feet straight toward itself.</p>",
         "definition": {
           "schemaVersion": 1,
-          "id": "action:srd-harpoon-ranged",
+          "id": "action:srd-harpoon-melee",
           "costs": {
             "anyOf": [
               [
@@ -447,20 +452,15 @@
             ]
           },
           "attack": {
-            "type": "ranged",
+            "type": "melee",
             "statistic": "weapon",
             "defenseKey": "ac",
-            "proficient": true,
-            "ability": "might"
+            "proficient": true
           },
           "range": {
-            "type": "ranged",
-            "normal": {
-              "value": 20,
-              "unit": "ft"
-            },
-            "long": {
-              "value": 60,
+            "type": "reach",
+            "distance": {
+              "value": 5,
               "unit": "ft"
             }
           },
@@ -486,7 +486,7 @@
             "toward": true,
             "maxSize": "large"
           },
-          "label": "Harpoon (Ranged)"
+          "label": "Harpoon (Melee)"
         },
         "ruleElements": []
       },

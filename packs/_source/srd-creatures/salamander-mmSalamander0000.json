@@ -154,7 +154,7 @@
             ]
           },
           "attack": {
-            "type": "melee",
+            "type": "ranged",
             "statistic": "weapon",
             "defenseKey": "ac",
             "proficient": true,
@@ -164,9 +164,13 @@
             "ability": "might"
           },
           "range": {
-            "type": "reach",
-            "distance": {
-              "value": 5,
+            "type": "ranged",
+            "normal": {
+              "value": 20,
+              "unit": "ft"
+            },
+            "long": {
+              "value": 60,
               "unit": "ft"
             }
           },
@@ -221,9 +225,9 @@
       }
     },
     {
-      "_id": "1nk5m5xqpl6mf000",
-      "_key": "!actors.items!mmSalamander0000.1nk5m5xqpl6mf000",
-      "name": "Flame Spear (Thrown)",
+      "_id": "1ffss7d1r7g3kr00",
+      "_key": "!actors.items!mmSalamander0000.1ffss7d1r7g3kr00",
+      "name": "Flame Spear (Melee)",
       "type": "action",
       "img": "icons/magic/fire/projectile-arrow-fire-orange.webp",
       "system": {
@@ -231,7 +235,7 @@
         "description": "<p class=\"feature\">Melee or Ranged Attack Roll: +7, reach 5 ft or range 20/60 ft. Hit: 13 (2d8 + 4) Piercing plus 7 (2d6) Fire damage. <em>Hit or Miss:</em> The spear magically returns to the salamander's hand immediately after a ranged attack.</p>",
         "definition": {
           "schemaVersion": 1,
-          "id": "action:srd-flame-spear-thrown",
+          "id": "action:srd-flame-spear-melee",
           "costs": {
             "anyOf": [
               [
@@ -249,7 +253,7 @@
             ]
           },
           "attack": {
-            "type": "ranged",
+            "type": "melee",
             "statistic": "weapon",
             "defenseKey": "ac",
             "proficient": true,
@@ -259,13 +263,9 @@
             "ability": "might"
           },
           "range": {
-            "type": "ranged",
-            "normal": {
-              "value": 20,
-              "unit": "ft"
-            },
-            "long": {
-              "value": 60,
+            "type": "reach",
+            "distance": {
+              "value": 5,
               "unit": "ft"
             }
           },
@@ -296,7 +296,7 @@
               "provenance": "additional"
             }
           ],
-          "label": "Flame Spear (Thrown)"
+          "label": "Flame Spear (Melee)"
         },
         "ruleElements": []
       },

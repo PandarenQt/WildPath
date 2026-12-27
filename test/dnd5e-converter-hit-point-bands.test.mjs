@@ -45,19 +45,30 @@ test("Power Word Kill's wording kills at 100 Hit Points and only damages at 101"
   const {definition} = convert(document("spell", KILL, activity("damage", [], PARTS)));
   assert.deepEqual([100, 101].map(value => landing(definition, value)), [["dead"], []]);
   assert.equal(definition.effects[0].saveOutcomePolicy, undefined);
-  const used = async value => {
+  const ward = {name: "Death Ward", mode: "set", hitPoints: 1, effectUuid: "Actor.orc.ActiveEffect.ward"};
+  let records;
+  const used = async (value, {durability=true, dealt=5, own: change={}}={}) => {
     const actor = {id: "orc", uuid: "Actor.orc", name: "Orc", type: "npc", system: {resources: {health: {value, max: 200}}, pools: []}, effects: [], statuses: new Set()};
     const source = {id: "mage", uuid: "Actor.mage", name: "Mage", type: "npc", system: {resources: {action: {value: 1, max: 1}}, pools: []}, effects: []};
     const {configuration: _slot, range: _range, ...own} = definition;
-    const bare = {...own, damage: [{...definition.damage[0], expression: {type: "constant", value: 5}}]};
+    const bare = {...own, damage: [{...definition.damage[0], expression: {type: "constant", value: dealt}}], ...change};
     const result = await executeStagedActionResolution({id: `resolution:kill-${value}`, actor: source, action: {id: bare.id, type: "action", name: "Kill",
       system: {definition: {...bare, targeting: {type: "single", required: true, count: 1}}}}, source: {actorId: "mage"},
-    targets: [{id: "orc", actorId: "orc", disposition: "enemy"}], durability: true, targetActors: {"actor:orc": actor}, authority: true,
+    targets: [{id: "orc", actorId: "orc", disposition: "enemy"}], durability, targetActors: {"actor:orc": actor}, authority: true,
     persistencePort: createTestDocumentPersistenceAdapter()});
     assert.equal(result.ok, true, JSON.stringify(result.state?.errors ?? result));
+    records = result.state.results.zeroHp;
     return [actor.system.resources.health.value, actor.effects.map(entry => entry.system.type)];
   };
-  assert.deepEqual([await used(100), await used(101)], [[95, ["dead"]], [96, []]], "judged before its own damage");
+  assert.deepEqual([await used(100), await used(101)], [[100, ["dead"]], [96, []]], "either, never both");
+  // Death Ward: the death is negated, no damage is dealt, and the ward ends with its line on the card.
+  const wards = {durability: {deathWardsByTarget: {orc: ward}, zeroHpByTarget: {orc: ward}}, dealt: 78};
+  assert.deepEqual(await used(60, wards), [60, []]);
+  assert.deepEqual(records.map(({name, kept, effectUuid}) => [name, kept, effectUuid]), [["Death Ward", true, ward.effectUuid]]);
+  // One its Action's own damage spends first stops no death after it; one its damage does not spend is still used.
+  const both = {own: {damage: [{...definition.damage[0], predicate: undefined, expression: {type: "constant", value: 20}}]}};
+  assert.deepEqual([await used(15, {...wards, ...both}), records.length], [[1, ["dead"]], 1]);
+  assert.deepEqual([await used(60, {...wards, ...both}), records.map(entry => entry.kept)], [[40, []], [true]]);
   const bow = convert(document("feat", KILL, activity("save", [], {...SAVE, ...PARTS})));
   assert.deepEqual([bow.definition.effects[0].saveOutcomePolicy, bow.notes], ["failure", []]);
 });
@@ -90,12 +101,12 @@ test("Divine Word's table: each row on its own Hit Points at both edges, on any 
   assert.deepEqual(notes, ["save: sending a Celestial, Fey, or Fiend that fails to its plane of origin is by hand"]);
 });
 
-test("a condition at 20 Hit Points or fewer keeps its damage's exception by hand, as does dropping to 0", () => {
+test("a condition at 20 Hit Points or fewer comes with no damage, dealt from 21 up; dropping to 0 is by hand", () => {
   const asleep = [effect("asleepEffect0001", "Asleep", ["unconscious"])];
   const night = convert(document("feat", "Failure: If the target has 20 Hit Points or fewer, it has the Unconscious condition for 1 hour. Otherwise, the target takes 18 damage.",
     activity("save", asleep, {...SAVE, ...PARTS}), asleep));
   assert.deepEqual([20, 21].map(value => landing(night.definition, value)), [["unconscious"], []]);
-  assert.deepEqual(night.notes, ["damage: none on a target with 20 Hit Points or fewer is by hand"]);
+  assert.deepEqual([night.notes, night.definition.damage[0].predicate], [[], {atLeast: {path: "actorSystem.resources.health.value", value: 21}}]);
   const glare = convert(document("feat", "Failure: If the target has 20 Hit Points or fewer, it drops to 0 Hit Points. Otherwise, the target takes 13 damage.",
     activity("save", [], {...SAVE, ...PARTS})));
   assert.deepEqual([glare.definition.effects, glare.notes], [undefined, ["save: a target with 20 Hit Points or fewer dropping to 0 is by hand"]]);

@@ -1211,6 +1211,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const rollModeOfferByTarget = {};
   // What keeps each target up at 0 Hit Points, and which are hostile to this creature (Dark One's Blessing).
   const zeroHpByTarget = {};
+  const deathWardsByTarget = {};
   const hostileKeys = [];
   const maximumByTarget = {};
   // Player characters who may pay for a monster's reroll (Heroic Inspiration), found once when first asked.
@@ -1318,6 +1319,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         register: payer => { allyPayers.push(payer); }});
       if ( modeOffer ) rollModeOfferByTarget[key] = modeOffer;
     }
+    // What keeps it from an effect that kills with no damage (Death Ward), for this Action's Dead rows.
+    const deathWard = definition?.effects?.length ? zeroHpFor(targetActor, systemSnapshots.get(targetActor), {instantDeath: true}) : null;
+    if ( deathWard ) deathWardsByTarget[target.tokenId ?? target.id] = deathWard;
     if ( definition?.damage?.length ) {
       const key = target.tokenId ?? target.id;
       // A use its effect's giver pays (Gift of the Protectors' warlock) commits on that giver, a payer like an ally offer's.
@@ -1675,6 +1679,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       durability: {targetSystems, ...(multipliers.length ? {multipliersByTarget: Object.fromEntries(multipliers)} : {}), ...(Object.keys(targetProfiles).length ? {adjustmentProfiles: targetProfiles} : {}),
         ...(ignored ? {adjustments: ignored} : {}),
         ...(Object.keys(zeroHpByTarget).length ? {zeroHpByTarget} : {}),
+        ...(Object.keys(deathWardsByTarget).length ? {deathWardsByTarget} : {}),
         ...(onReduce ? {onReduce: {...onReduce, hostileKeys}} : {}), ...(onHeal ? {onHeal} : {}), ...(lifeBonds.length ? {lifeBonds} : {})},
       configuration: clonePlainData(intent.configuration ?? null, "intent.configuration"),
       // Boon of Spell Recall: its d4 for a spell's slot (the pipeline judges which payments roll).

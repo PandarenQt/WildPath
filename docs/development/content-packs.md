@@ -430,7 +430,7 @@ What the readers leave by hand, because each item says it in its own words, some
   where the engine writes none (an enchantment's rules, what the choice's own options add).
 - **Shapes that do nothing.** `authored-lints.mjs` is the check's table of shapes the engine takes and ignores where they
   stand (a reaction's `data.predicate`, a Trigger on an event nothing answers, a RollMode domain nobody reads, dice as an area's
-  duration, a Modifier asking for a fact of the roll, a damage row's `predicate`, a `match` key no event is matched by,
+  duration, a Modifier asking for a fact of the roll, a healing row's `predicate`, a `match` key no event is matched by,
   `around.affects` "allies", an area in a reaction, a fact its event does not tell, a component no part of the Action is named by,
   keys the normalizer drops, a Modifier on `speed` without `resources.movement.max`, which leaves walking Speed as it is, `lostOnHit`
   on a choice that lists weapons and no ammunition, `id:`, `attack:`, `cost:` and `range:` tags on a reaction's event, a pool only
@@ -1465,7 +1465,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
   ending: Rage, Superior Defense, Draconic Flight, Divine Sense, Animated Shield). "You can't maintain Concentration, and you
   can't cast spells" (`NO_CONCENTRATION_OR_SPELLS`: Rage) forbids spells while it lasts and ends its user's concentration as
   it starts (`ends.concentration`). A potion or oil that gives "the effect of" a spell is not cast: its Actions carry the tag
-  `spell-effect` beside `spell`, which that rule lets through. Persistent Rage's exception (only Unconscious ends the Rage) is noted by hand, and so is
+  `spell-effect` beside `spell`, which that rule lets through, as do untrained armor's and a transformation's. Persistent Rage's exception (only Unconscious ends the Rage) is noted by hand, and so is
   Wild Shape's end, which nothing reads.
 - **Grapples (2026-12-27).** Each Grappled row ends with its grappler Incapacitated, or beyond the Action's own reach
   (`giveGrappleEndings`; no reach for one with no range in feet: Water Elemental's Whelm, Invisible Stalker's Vortex).
@@ -1476,8 +1476,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
 - **Attacks as the stat block says (2026-12-27).**
   - A natural weapon with a range beside its reach (or Thrown) and no attack type of its own is "Melee or Ranged Attack Roll"
     (`meleeOrRanged`): one melee Action at its reach, one "(Ranged)" or "(Thrown)" Action at its range, both with its melee
-    ability, as the stat block's one attack bonus says (Arcane Burst, Eldritch Burst, Flying Sword, Ice Spear, Flame Spear,
-    Harpoon, Ocean Spear).
+    ability, as the stat block's one attack bonus says (Arcane Burst, Eldritch Burst, Flying Sword). One with a long range,
+    converted as ranged only before (Ice Spear, Flame Spear, Harpoon, Ocean Spear), keeps its Item at range and gets a
+    "(Melee)" one, as Refresh items rewrites an Item but adds none.
   - A Multiattack pays for every Action of a weapon it names: thrown, two-handed and at range. "Multiattack (Vampire Form
     Only)" is read as any Multiattack. What a Bite's victim rises as (its `summon`) is not one of the attacks.
   - A `recharge` with no number in dnd5e's data is Recharge 5-6, and `SOURCE_AREA` corrects six breaths dnd5e left at
@@ -1489,8 +1490,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
   condition", "Otherwise, its Speed is 0", and Divine Word's table are read by `hitPointBands`: each effect row gets a
   `predicate` on its target's current Hit Points, a Dead row is added where dnd5e has none, and the rows are no longer a choice
   (Power Word Kill and Stun, also the Lich's and the Glabrezu's, Divine Word, Slaying Bow, the Incubus's Nightmare).
-  - By hand, each noted: Nightmare's damage is dealt at 20 or fewer too (no damage part reads its target's Hit Points), the
-    Sea Hag's Death Glare dropping its target to 0, and Divine Word's banishment.
+  - "Otherwise, it takes" gives each damage part the `predicate` above that limit, so what dies or sleeps takes none. Its
+    dice are still rolled.
+  - By hand, each noted: the Sea Hag's Death Glare dropping its target to 0, and Divine Word's banishment.
   - Power Word Stun has no save before its repeated one: `saveOutOf` puts that save's ability and DC on the Stunned row
     (`metadata.repeatSave`).
   - "Each creature of your choice in range makes" is several targets, not one.

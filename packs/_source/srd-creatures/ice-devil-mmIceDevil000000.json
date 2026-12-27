@@ -752,15 +752,20 @@
             ]
           },
           "attack": {
-            "type": "melee",
+            "type": "ranged",
             "statistic": "weapon",
             "defenseKey": "ac",
-            "proficient": true
+            "proficient": true,
+            "ability": "might"
           },
           "range": {
-            "type": "reach",
-            "distance": {
-              "value": 5,
+            "type": "ranged",
+            "normal": {
+              "value": 30,
+              "unit": "ft"
+            },
+            "long": {
+              "value": 120,
               "unit": "ft"
             }
           },
@@ -842,9 +847,9 @@
       }
     },
     {
-      "_id": "1t665i8s81px8000",
-      "_key": "!actors.items!mmIceDevil000000.1t665i8s81px8000",
-      "name": "Ice Spear (Ranged)",
+      "_id": "tjkv351ku7pan000",
+      "_key": "!actors.items!mmIceDevil000000.tjkv351ku7pan000",
+      "name": "Ice Spear (Melee)",
       "type": "action",
       "img": "icons/magic/water/projectile-arrow-water-ice-blue.webp",
       "system": {
@@ -852,7 +857,7 @@
         "description": "<p class=\"feature\">Melee or Ranged Attack Roll: +10, reach 5 ft or range 30/120 ft.</p><p class=\"feature\"><em>Hit:</em> 14 (2d8 + 5) Piercing plus 10 (3d6) Cold damage. Until the end of its next turn, the target can't take a Bonus Action or Reaction, its Speed decreases by 10 feet, and it can move or take one action on its turn, not both.</p><p class=\"feature\"><em>Hit or Miss:</em> The spear magically returns to the ice devil's hand immediately after a ranged attack.</p>",
         "definition": {
           "schemaVersion": 1,
-          "id": "action:srd-ice-spear-ranged",
+          "id": "action:srd-ice-spear-melee",
           "costs": {
             "anyOf": [
               [
@@ -870,20 +875,15 @@
             ]
           },
           "attack": {
-            "type": "ranged",
+            "type": "melee",
             "statistic": "weapon",
             "defenseKey": "ac",
-            "proficient": true,
-            "ability": "might"
+            "proficient": true
           },
           "range": {
-            "type": "ranged",
-            "normal": {
-              "value": 30,
-              "unit": "ft"
-            },
-            "long": {
-              "value": 120,
+            "type": "reach",
+            "distance": {
+              "value": 5,
               "unit": "ft"
             }
           },
@@ -941,7 +941,7 @@
               }
             }
           ],
-          "label": "Ice Spear (Ranged)"
+          "label": "Ice Spear (Melee)"
         },
         "ruleElements": []
       },

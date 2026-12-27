@@ -1070,9 +1070,10 @@ export function hitPointBands(text) {
 
 /**
  * Puts each of an Action's effect rows its text gives by its target's Hit Points (hitPointBands) on those Hit Points, read
- * before its damage (effectEntrySkip), with a Dead row where dnd5e has none. The rows are then no option of its user's.
+ * before its damage (effectEntrySkip), with a Dead row where dnd5e has none, and its damage on those above ("Otherwise, it
+ * takes"). The rows are then no option of its user's.
  */
-function gateByHitPoints(document, definition, effects, groups, damage, notes) {
+function gateByHitPoints(document, definition, effects, groups, notes) {
   const text = describedText(document);
   const path = "actorSystem.resources.health.value";
   const conditionsOf = group => effects.filter(effect => group.ids.includes(effect.id) && (effect.type === "condition")).map(effect => effect.conditionId);
@@ -1083,8 +1084,9 @@ function gateByHitPoints(document, definition, effects, groups, damage, notes) {
     for ( const effect of effects.filter(entry => own.some(group => group.ids.includes(entry.id))) ) effect.predicate = structuredClone(predicate);
     if ( !own.length && conditions.includes("dead") ) effects.push({id: `effect-${effects.length + 1}`, type: "condition", conditionId: "dead",
       ...(definition.save ? {saveOutcomePolicy: "failure"} : {}), predicate});
-    // shortcut: no damage part reads its target's Hit Points; upgrade when one's `predicate` is judged.
-    if ( max && damage.length && !conditions.includes("dead") ) notes.push(`damage: none on a target with ${max} Hit Points or fewer is by hand`);
+    if ( max && /\b(?:Otherwise, (?:it|the (?:target|creature)) takes|It otherwise takes)\b/iu.test(text) ) {
+      for ( const part of definition.damage ?? [] ) part.predicate = {atLeast: {path, value: max + 1}};
+    }
     groups.splice(0, groups.length, ...groups.filter(group => !own.includes(group)));
   }
   const drops = /\bIf the target has (\d+) Hit Points or fewer, it drops to 0 Hit Points\b/iu.exec(text);
@@ -5952,7 +5954,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // Thrown, or a stat block's "Melee or Ranged Attack Roll": the weapon at its range is its own Action, a ranged attack.
     const thrown = thrownDefinition({document, system, definition});
     const far = (system.properties ?? []).includes("thr") ? "Thrown" : "Ranged";
-    if ( thrown ) items.push(action(stableId(`${id}:${far.toLowerCase()}`), `${document.name}${suffix} (${far})`, thrown));
+    // One dnd5e reads as ranged (a long range, no attack type) keeps its own Item at range, so refreshing a creature made
+    // before it had both never takes its only ranged attack; the melee one is the new Item.
+    if ( thrown && meleeOrRanged(document) && number(system.range?.long) && !activity.attack?.type?.value ) {
+      reacting.system.definition = {...reacting.system.definition, attack: thrown.attack, range: thrown.range};
+      items.push(action(stableId(`${id}:melee`), `${document.name}${suffix} (Melee)`, {...definition, id: `${definition.id}-melee`}));
+    } else if ( thrown ) items.push(action(stableId(`${id}:${far.toLowerCase()}`), `${document.name}${suffix} (${far})`, thrown));
     // 2024 Versatile: the weapon with both hands is its own Action, rolling its larger die.
     const twoHanded = versatileDefinition({document, system, definition});
     if ( twoHanded ) items.push(action(stableId(`${id}:two-handed`), `${document.name}${suffix} (Two-Handed)`, twoHanded));
@@ -13502,9 +13509,10 @@ const EFFECTS_BY_NAME = Object.freeze({
       save: {ability: "wits", dc: {fromSource: true, valueExpression: {type: "add", terms: [{type: "constant", value: 8},
         {type: "proficiency-bonus"}, {type: "spellcasting-modifier"}]}}}}}}]},
   // Death Ward (2024): "The first time the target would drop to 0 Hit Points before the spell ends, the target instead drops
-  // to 1 Hit Point, and the spell ends" (zeroHpFor reads it from the effect, which then ends).
+  // to 1 Hit Point, and the spell ends" (zeroHpFor reads it from the effect, which then ends); so it does for an effect that
+  // "would kill it instantly without dealing damage" (`instantDeath`).
   "Protection from Death": {ruleElements: [{schemaVersion: 1, id: "death-ward", type: "Trigger",
-    data: {kind: "zero-hp", event: "health.zero", zeroHp: {mode: "set", hitPoints: 1}}}]},
+    data: {kind: "zero-hp", event: "health.zero", zeroHp: {mode: "set", hitPoints: 1, instantDeath: true}}}]},
   // Chill Touch, a Death Cultist's scythe: "can't regain Hit Points" (WildPathActor#_preUpdate keeps them where they are).
   "Blocked Healing": {duration: {value: 1, units: "rounds", expiry: "sourceTurnEnd"},
     ruleElements: [{schemaVersion: 1, id: "no-healing", type: "ResourceCap", data: {resources: ["healing"], maximum: 0}}]},
@@ -15546,7 +15554,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
 
   const attackData = activity.type === "attack" ? activity.attack ?? {} : null;
   // An attack dnd5e leaves untyped is its weapon's: melee for a Melee weapon, whatever range it is thrown at (a Javelin), and
-  // for one that is both (an Ice Devil's Ice Spear), whose ranged attack is an Action of its own (thrownDefinition).
+  // for one that is both (an Ice Devil's Ice Spear), which is an Action of each (thrownDefinition).
   const attack = attackData ? {type: attackData.type?.value
     || ((document.system?.range?.long && !weaponOf(document)?.melee && !meleeOrRanged(document)) ? "ranged" : "melee"),
     statistic: (spell || attackData.type?.classification === "spell") ? "spell" : "weapon", defenseKey: "ac",
@@ -16064,7 +16072,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
       notes.splice(0, notes.length, ...notes.filter(note => note !== `effect: "${effect.name}" marks its creature only; its rules are by hand`));
     }
   }
-  gateByHitPoints(document, definition, effects, groups, damage, notes);
+  gateByHitPoints(document, definition, effects, groups, notes);
   const twoStages = definition.save ? stagesOf(ownText) : null;
   // "At the end of each of its turns, the target repeats the save, ending the spell on itself on a success" (Hold
   // Person): each effect a failed save gives is saved against again then, or as its creature takes damage.

@@ -1415,6 +1415,7 @@ function damageComponentForResolver({component, index, runtimeComponents, evalua
     ...(component.ignoreResistance ? {ignoreResistance: true} : {}),
     ...(component.ignoreImmunity ? {ignoreImmunity: true} : {}),
     ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {}),
+    ...(component.predicate ? {predicate: clonePlain(component.predicate)} : {}),
     // Its most extra dice worked out for this creature (a spellcasting modifier), as the damage roll stage reads it.
     ...(component.explode ? {explode: {on: component.explode.on,
       max: Math.max(Math.floor(evaluateComponentExpression(component.explode.max, evaluationContext) ?? 0), 0)}} : {}),

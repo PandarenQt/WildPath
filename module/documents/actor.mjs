@@ -1806,9 +1806,9 @@ const UNSEEN = Object.freeze([
 /** 2024: armor worn without training gives Disadvantage on D20 Tests with Might or Agility. */
 const UNTRAINED_ARMOR = Object.freeze({schemaVersion: 1, id: "untrained-armor", type: "RollMode", data: {mode: "disadvantage",
   domains: ["attack.might", "attack.agility", "save.might", "save.agility", "check.might", "check.agility"]}});
-/** What a state forbids (`Forbid`). 2024: a creature in armor it isn't trained with can't cast spells. */
+/** What a state forbids (`Forbid`). 2024: a creature in armor it isn't trained with can't cast spells (a potion's `spell-effect` is no casting). */
 const UNTRAINED_CASTING = Object.freeze({schemaVersion: 1, id: "untrained-armor-casting", type: "Forbid",
-  data: {actions: {tagsAny: ["spell"]}, reason: "WILDPATH.REFUSAL.ArmorCasting"}});
+  data: {actions: {tagsAny: ["spell"], notTagsAny: ["spell-effect"]}, reason: "WILDPATH.REFUSAL.ArmorCasting"}});
 /** 2024 Gaseous Form (and Wind Walk's cloud form): "the target can't attack or cast spells". */
 const GASEOUS = Object.freeze({schemaVersion: 1, id: "gaseous", type: "Forbid",
   data: {actions: {tagsAny: ["spell", "attack"]}, reason: "WILDPATH.REFUSAL.Gaseous"}});
@@ -1828,7 +1828,7 @@ const STATUS_FORBIDS = Object.freeze({
  * rule its creature keeps can lift it for some spells (`{type: "Allow", data: {lifts: "transformed", actions}}`: Beast Spells).
  */
 const TRANSFORMED = Object.freeze({schemaVersion: 1, id: "transformed", type: "Forbid",
-  data: {actions: {tagsAny: ["spell"]}, reason: "WILDPATH.REFUSAL.Transformed"}});
+  data: {actions: {tagsAny: ["spell"], notTagsAny: ["spell-effect"]}, reason: "WILDPATH.REFUSAL.Transformed"}});
 /**
  * 2024 Quickened Spell: "nor can you cast a level 1+ spell on the same turn after modifying a spell with this option".
  * Its turn is `flags.wildpath.quickenedTurn` (requiresContext).

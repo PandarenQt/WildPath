@@ -584,7 +584,7 @@ function siblingReoffer(state, window, services) {
     || (used.has(candidate.payload?.once?.key) && (used.get(candidate.payload.once.key) < (Number(candidate.payload.once.uses) || 1)))));
   const [stageId, select] = REACTION_STAGE_BY_TIMING[window.timing] ?? [];
   if ( !siblings.length || !stageId ) return null;
-  const event = select(state);
+  const event = select(state, services);
   if ( !event || (event.id !== window.event?.id) ) return null;
   const discovery = actionReactionDiscoveryOptions({state, services, event, timing: window.timing});
   if ( !discovery ) return null;
@@ -655,7 +655,7 @@ function createBeforeDamageReactionStage() {
  * the creatures it will damage (any Action: an attack, a save, an area, a fall), its source the creature dealing it.
  * A reaction to it may still change that damage (Stone's Endurance's reduction). Null when nobody takes any.
  */
-function damageComingReactionEvent(state) {
+function damageComingReactionEvent(state, services={}) {
   const input = preparedResolverInput(state);
   if ( !shouldResolveDamage(input.damage) ) return null;
   // Damage already moved to another creature (Superior Hunter's Prey's `retarget`) is coming to that creature.
@@ -665,7 +665,8 @@ function damageComingReactionEvent(state) {
     attackResolution: state.results?.attackResolution ?? null,
     saveResolution: state.results?.saveResolution ?? null,
     actionContext: {action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
-      source: state.actionContext?.source ?? input.source ?? state.source ?? null, targets: input.targets ?? []}
+      source: state.actionContext?.source ?? input.source ?? state.source ?? null, targets: input.targets ?? []},
+    stateOf: targetStateOf(services)
   }), input.durability?.redirectsByTarget, state.results?.attackResolution ?? null,
   {...(input.policies?.attack ?? {}), ...(input.attack?.policy ?? {})});
   const dealt = (damageResolution?.results ?? []).filter(result => result.ok && ((Number(result.total) || 0) > 0));
@@ -3521,7 +3522,8 @@ function createDamageStage() {
         targetResolution: state.results?.targetResolution ?? null,
         attackResolution: state.results?.attackResolution ?? null,
         saveResolution: state.results?.saveResolution ?? null,
-        actionContext
+        actionContext,
+        stateOf: targetStateOf(services)
       }), input.durability?.redirectsByTarget, state.results?.attackResolution ?? null,
       {...(input.policies?.attack ?? {}), ...(input.attack?.policy ?? {})}) : null, input, actionContext);
       if ( !damageResolution.ok ) {
@@ -3985,6 +3987,40 @@ function effectDurations(state, input, drawn, missing, unread) {
   };
 }
 
+/** What a row's or a damage part's `predicate` reads of its creature, null when no Actor stands for it. */
+function targetStateOf(services) {
+  return target => {
+    // Its lookup refs (a user's scene-less Token ref) first, else its Actor's own keys (`actor:<id>`).
+    const actor = (services.targetActors ? resolveTargetLookupValue(services.targetActors, target) : null)
+      ?? actorForTarget(services.targetActors, target);
+    return actor ? relatedContext(actor) : null;
+  };
+}
+
+/**
+ * Its Dead rows without those on a creature warded from instant death (`durability.deathWardsByTarget`, the runtime's:
+ * Death Ward), and the zeroHp record of each ward used, which ends it and shows it on the card as one that kept its
+ * creature up. A ward this Action's own damage already used stops nothing. A Dead that needs its damage's drop to 0
+ * (`whenDropped`) is not a death without damage.
+ */
+function withDeathWards(state, input, resolution) {
+  const wards = input.durability?.deathWardsByTarget ?? {};
+  const used = new Map();
+  const warded = plan => {
+    if ( (plan?.type !== "conditionEffect") || (plan.conditionId !== "dead") || !(Number(plan.levels) > 0) || plan.whenDropped ) return false;
+    const key = rollModeTargetKey(plan.target);
+    const ward = wards[key];
+    if ( !ward || (state.results?.zeroHp ?? []).some(record => record.kept && (record.targetKey === key) && (record.effectUuid === ward.effectUuid)) ) return false;
+    used.set(key, {targetKey: key, target: clonePlain(plan.target), name: ward.name, kept: true, instantDeath: true,
+      ...(ward.effectUuid ? {effectUuid: ward.effectUuid} : {})});
+    return true;
+  };
+  const mutationPlans = resolution.mutationPlans.filter(plan => !warded(plan));
+  return {records: [...used.values()], effectResolution: used.size ? {...resolution, mutationPlans,
+    conditionPlans: resolution.conditionPlans.filter(entry => !warded(entry.mutationPlan)),
+    skipped: [...resolution.skipped, ...[...used.values()].map(({target, name}) => ({reason: `kept from death by ${name}`, target}))]} : resolution};
+}
+
 function createEffectStage() {
   return createResolutionPipelineStage({
     id: ACTION_PIPELINE_STAGE_IDS.EFFECTS,
@@ -4022,12 +4058,7 @@ function createEffectStage() {
         amountOf,
         durationOf,
         // A row's predicate reads its creature as it is now: nothing this Action does is committed before this stage ends.
-        stateOf: target => {
-          // Its lookup refs (a user's scene-less Token ref) first, else its Actor's own keys (`actor:<id>`).
-          const actor = (services.targetActors ? resolveTargetLookupValue(services.targetActors, target) : null)
-            ?? actorForTarget(services.targetActors, target);
-          return actor ? relatedContext(actor) : null;
-        }
+        stateOf: targetStateOf(services)
       });
       let effectResolution = resolve();
       // A duration its creature or cast can't give (a Monk level on a creature with none), or a roll of 0 or less, fails
@@ -4058,6 +4089,8 @@ function createEffectStage() {
           data: {effectResolution}
         });
       }
+      const warded = withDeathWards(state, input, effectResolution);
+      effectResolution = warded.effectResolution;
 
       actionResult = addResolutionStep(actionResult, {
         stage: ACTION_RESOLUTION_STAGES.EFFECTS,
@@ -4073,7 +4106,8 @@ function createEffectStage() {
         state: stateWithActionResult(current, {
           input: {...input, drawn},
           actionResult,
-          results: {effectResolution, ...(effectResolution.itemOutcomes?.length ? {itemOutcomes: effectResolution.itemOutcomes} : {})}
+          results: {effectResolution, ...(effectResolution.itemOutcomes?.length ? {itemOutcomes: effectResolution.itemOutcomes} : {}),
+            ...(warded.records.length ? {zeroHp: [...(state.results?.zeroHp ?? []), ...warded.records]} : {})}
         }),
         data: {
           mutationPlanCount: effectResolution.mutationPlans.length
@@ -4462,7 +4496,8 @@ function committedZeroHp(records, mutationPlans) {
   const rewarded = plans.some(entry => (entry?.type === "durabilityHealing") && entry.whenDropped);
   return records.flatMap(record => {
     if ( Object.hasOwn(record, "temporaryHitPoints") ) return rewarded ? [record] : [];
-    if ( record.kept !== true ) return [record];
+    // A ward against instant death answered no damage.
+    if ( (record.kept !== true) || record.instantDeath ) return [record];
     const own = plans.filter(entry => (entry?.type === "durabilityDamage") && entry.plan && (rollModeTargetKey(entry.target) === record.targetKey));
     const kept = !own.length || own.some(({plan}) => keptUp(plan));
     return [kept ? record : {...record, kept: false, hitPoints: 0}];

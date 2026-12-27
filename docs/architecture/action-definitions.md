@@ -1524,6 +1524,9 @@ Damage components preserve:
 - `damageTypeFrom: "event"`, optional and kept only when written (wave E B10): on an Action's own damage, its type is
   the first type the event its reaction answers dealt (its `data.damageTypes`), `damageType` without one (reactions.md "After a
   reduction")
+- `predicate`, optional (read since 2026-12-27): judged on each creature as an effect row's is, before anything commits; a
+  creature that fails it takes 0 from that part (Power Word Kill's damage above 100 Hit Points). The dice are rolled anyway.
+  One no Actor can be read for fails the damage.
 - `missOutcomePolicy`, optional and kept only when written (2026-11-29): what a creature its attack missed takes of it,
   `"half"`, `"none"`, `"full"` or a multiplier of 0 or more, rounded down; absent or `"none"`, nothing (validated;
   rule-elements.md `half-on-success`)

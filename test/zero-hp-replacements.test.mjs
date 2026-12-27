@@ -78,6 +78,14 @@ test("a 'not killed outright' rule (notOn killed) gives way to an Action that ki
   }
 });
 
+test("instant death: only a rule that says so (the SRD's Death Ward) answers it", () => {
+  const ward = {uuid: "Actor.ally.ActiveEffect.ward", name: "Protection from Death", system: {ruleElements: pack("death-ward").system.definition.effects[0].ruleElements}};
+  const ally = effects => ({uuid: "Actor.ally", items: [pack("relentless-endurance")], effects});
+  const system = {pools: [{id: "relentless-endurance", value: 1, max: 1}]};
+  assert.equal(zeroHpFor(ally([]), system, {instantDeath: true}), null, "Relentless Endurance: killed outright");
+  assert.equal(zeroHpFor(ally([ward]), system, {instantDeath: true}).effectUuid, ward.uuid);
+});
+
 test("outside an Action, a giver-paid rescue commits its use on the giver", async () => {
   const giver = warlock();
   const ally = {uuid: "Actor.ally", id: "ally", type: "character", items: [], effects: [named()], calls: [], flags: {},

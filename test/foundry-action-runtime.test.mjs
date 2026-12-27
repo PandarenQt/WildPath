@@ -11870,6 +11870,12 @@ test("a giver-paid zero-HP rule (Gift of the Protectors) registers its giver to 
   assert.equal(killing.ok, true, killing.reason);
   assert.equal(killing.options.durability.zeroHpByTarget, undefined, "killed outright: not kept up");
   assert.equal(killing.options.targetActors[warlock.uuid], undefined);
+  assert.equal(killing.options.durability.deathWardsByTarget, undefined);
+  // Death Ward answers an effect that kills with no damage too.
+  ally.effects.push({uuid: `${ally.uuid}.ActiveEffect.ward`, name: "Death Ward", system: {ruleElements: [{type: "Trigger",
+    data: {event: "health.zero", zeroHp: {mode: "set", hitPoints: 1, instantDeath: true}}}]}});
+  const dying = await resolve({effects: [{id: "effect-1", type: "condition", conditionId: "dead"}], label: "Kill", tags: ["spell"]});
+  assert.equal(dying.options.durability.deathWardsByTarget?.[allyToken.id]?.effectUuid, `${ally.uuid}.ActiveEffect.ward`);
 });
 
 test("a saver's d20 floor (Trance of Order: minimum-natural on save) rides its save input by Token, beside its bonus", () => {
