@@ -231,7 +231,22 @@
           ]
         }
       ],
-      "label": "Heat Metal (Reheat)"
+      "label": "Heat Metal (Reheat)",
+      "requires": {
+        "all": [
+          {
+            "hasCondition": "heat-metal"
+          },
+          {
+            "not": {
+              "equals": {
+                "path": "startedThisTurn.heat-metal",
+                "value": true
+              }
+            }
+          }
+        ]
+      }
     },
     "ruleElements": []
   },

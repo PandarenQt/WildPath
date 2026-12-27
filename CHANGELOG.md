@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Later uses of a concentration spell need the spell running: moving Hunter's Mark or Hex, and the later turns of Flame Blade, Heat Metal, Sunbeam, Eyebite, Alter Self, Dispel Evil and Good and Conjure Woodland Beings. Moving a mark clears the first creature's mark. Hex and Heat Metal wait for the turn after the cast. Use Refresh items on characters that have these spells.
+- Sunbeam and Call Lightning can be used again on later turns when their first use caught nobody.
 - Ctrl+Z takes back a player's own last move and, in a fight, gives its movement back. It is refused once an Action, a reaction, an area or a new turn has followed the move, and for a move that dragged or carried another creature. The GM can always undo a move, and also gets its movement back in the same turn.
 - Pressing Next Turn twice quickly no longer loses the start of the turn in between: its death save, its Reaction and effects that end then. The second press waits until the first turn change is done, prompts to players included, and a notice says so. Shift+I lets the GM answer for a player or cancel the Action.
 - A trap the GM sets is hidden: players see its square once it springs, and the card of setting it goes to GMs only. Hazards and a player's Hunting Trap stay visible. Import the trap again to get this, or use Refresh items; a trap already on a map stays visible.

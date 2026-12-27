@@ -446,6 +446,20 @@
               "curse"
             ]
           }
+        },
+        {
+          "id": "effect-7",
+          "type": "effect",
+          "name": "Hex",
+          "slug": "hex-caster",
+          "img": "icons/magic/symbols/star-yellow.webp",
+          "appliesTo": "source",
+          "duration": {
+            "value": 1,
+            "units": "hours"
+          },
+          "concentration": true,
+          "ruleElements": []
         }
       ],
       "configuration": [

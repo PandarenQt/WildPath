@@ -98,6 +98,20 @@
             "expiry": "turnStart"
           },
           "concentration": true
+        },
+        {
+          "id": "effect-2",
+          "type": "effect",
+          "name": "Hunter's Mark",
+          "slug": "hunters-mark-caster",
+          "img": "icons/skills/targeting/crosshair-scope-sniper-green.webp",
+          "appliesTo": "source",
+          "duration": {
+            "value": 1,
+            "units": "hours"
+          },
+          "concentration": true,
+          "ruleElements": []
         }
       ],
       "configuration": [

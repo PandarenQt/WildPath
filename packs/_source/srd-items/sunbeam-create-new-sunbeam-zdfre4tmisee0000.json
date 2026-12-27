@@ -102,7 +102,10 @@
           "wizard"
         ]
       },
-      "label": "Sunbeam (Create New Sunbeam)"
+      "label": "Sunbeam (Create New Sunbeam)",
+      "requires": {
+        "hasCondition": "sunbeam"
+      }
     },
     "ruleElements": []
   },

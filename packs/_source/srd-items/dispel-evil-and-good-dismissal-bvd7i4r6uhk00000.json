@@ -81,7 +81,10 @@
           "concentration": true
         }
       ],
-      "label": "Dispel Evil and Good (Dismissal)"
+      "label": "Dispel Evil and Good (Dismissal)",
+      "requires": {
+        "hasCondition": "dispel-evil-and-good"
+      }
     },
     "ruleElements": []
   },

@@ -67,7 +67,8 @@
             "value": 10,
             "units": "rounds"
           },
-          "concentration": true
+          "concentration": true,
+          "slug": "dispel-evil-and-good"
         }
       ],
       "configuration": [

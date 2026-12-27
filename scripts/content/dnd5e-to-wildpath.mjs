@@ -6037,7 +6037,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   numberedDraw({document, activities: usable, items, itemName, system, notes: allNotes, made, rows: tableUse?.rows});
   // The Actions its spell's effect gives its holder (wave E C12): a follow-up its target takes, berries it conjures.
   if ( spell ) withEffectGrants({document, activities, items, made, folded, allNotes, system, level});
-  if ( spell ) gateUnpaidFollowUps(document, items);
+  if ( spell ) gateFollowUps(document, items);
   markSafeDescent(document, items);
   // Its damage every so often, skipped above, is passive after all when its save carried no effect for it (the save left
   // by hand, or giving no condition).
@@ -11460,13 +11460,14 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   // So do those its cast's marker allows while the spell lasts (Telekinesis again on later turns, Detect Thoughts' Probe
   // Deeper (laterTurnUse): the marker in an `all`), its later uses at their own timing and cost (`metadata.followUp`: Dispel
   // Evil and Good's Dismissal, Hunter's Mark's Move Mark), and those that move an area one of its Actions leaves (Moonbeam (Move): none without it).
-  // shortcut: a later use nothing of its cast gates is offered without the cast, as the spell's own is; upgrade when its
-  // cast leaves a marker it can require, as Telekinesis (Again) does.
-  const requiresMarker = requires => [requires, ...(requires?.all ?? [])].some(part => part?.hasCondition === identifierOf(spellDocument));
+  // shortcut: a later use of a spell with no concentration (Create Undead's command, Faithful Hound's move) is offered without
+  // the cast, as the spell's own is; upgrade when its cast leaves a marker for its duration, as gateFollowUps' do.
+  const markers = casterMarkers(identifierOf(spellDocument));
+  const requiresMarker = requires => [requires, ...(requires?.all ?? [])].some(part => markers.includes(part?.hasCondition));
   const castIdOf = spellAction => `${base.id}-${slugify((spellAction === action) ? spellDocument.name : spellAction.name)}`;
   const spellActions = new Map(converted.items.filter(item => item.type === "action").map(item => [item.system.definition?.id, item]));
   // A later use with no cost of its own would be free and unlimited: by hand, unless its cast's marker gates it
-  // (gateUnpaidFollowUps: Control Weather's 10-minute Change Conditions).
+  // (gateFollowUps: Control Weather's 10-minute Change Conditions).
   const later = item => !effectOf && item.system.definition?.metadata?.followUp;
   const unpaid = converted.items.filter(item => (item !== action) && (item.type === "action") && later(item)
     && !requiresMarker(item.system.definition.requires) && !Object.values(item.system.definition.costs ?? {}).some(list => list?.length));
@@ -12027,22 +12028,43 @@ function markSafeDescent(document, items) {
   }
 }
 
+/** The statuses a spell's cast leaves on its caster for its later uses (gateFollowUps): its identifier, or this where what it gives a target has that one. */
+const casterMarkers = identifier => [identifier, `${identifier}-caster`];
+
 /**
- * A concentration spell sustaining nothing whose later use has no cost of its own (Control Weather's 10-minute Change
- * Conditions) would give that use free and unlimited: its cast leaves its marker instead of bare concentration
- * (laterTurnMarker, held by the same concentration), and the use requires it, so it is offered only while the spell lasts,
- * as the cast of a creature or item carries it (castOf's requiresMarker).
+ * A concentration spell's later uses that nothing gates yet (Hunter's Mark's Move Mark, Sunbeam's Create New Sunbeam, Control
+ * Weather's Change Conditions) are offered only while the spell runs: its cast leaves a marker on its caster
+ * (laterTurnMarker, held by the same concentration) and they require it, "on a later turn" not on the one it began. A cast
+ * whose own effect is on its caster (Flame Blade) is marked by that effect. Of several casts, those whose paragraph names
+ * the later use's thing leave it (Alter Self's Natural Weapons: "claws"). A later use giving the mark its cast gave moves
+ * it (`replacesEarlier`). One a pool or a target's mark already gates (Phantasmal Force's damage) stays as it is.
  */
-function gateUnpaidFollowUps(document, items) {
+function gateFollowUps(document, items) {
   const actions = items.filter(item => item.type === "action");
-  const cast = actions.find(item => !item.system.definition.metadata?.followUp);
-  const {concentration, ...rest} = cast?.system.definition ?? {};
-  if ( !concentration || rest.effects?.length ) return;
-  const unpaid = actions.filter(item => item.system.definition.metadata?.followUp && !item.system.definition.requires
-    && !Object.values(item.system.definition.costs ?? {}).some(list => list?.length));
-  if ( !unpaid.length ) return;
-  cast.system.definition = {...rest, effects: [{id: "effect-1", ...laterTurnMarker(document, concentration.duration)}]};
-  for ( const item of unpaid ) item.system.definition = {...item.system.definition, requires: {hasCondition: identifierOf(document)}};
+  const later = actions.filter(({system: {definition}}) => definition.metadata?.followUp && !definition.requires
+    && !definition.targeting?.sourceCondition
+    && (definition.costs?.allOf ?? []).every(cost => Object.values(ACTIVATION_COST).includes(cost.capability)));
+  const casts = actions.filter(({system: {definition}}) => !definition.metadata?.followUp && (definition.concentration || sustainsConcentration(definition)));
+  if ( !later.length || !casts.length ) return;
+  const activityName = item => item.name.slice(document.name.length + 2, -1);
+  const things = later.map(item => new RegExp(`\\b${(/[\p{L}]+$/u.exec(activityName(item)) ?? [""])[0]}\\b`, "iu"));
+  const named = (casts.length > 1) ? casts.filter(item => things.some(thing => thing.test(activityParagraph(document, {name: activityName(item)}) ?? ""))) : [];
+  const slugs = new Set(casts.flatMap(item => (item.system.definition.effects ?? []).map(effect => effect.slug)).filter(Boolean));
+  const marker = casterMarkers(identifierOf(document)).find(slug => !slugs.has(slug));
+  const marking = named.length ? named : casts;
+  for ( const {system} of marking ) {
+    const {concentration, ...rest} = system.definition;
+    const effects = rest.effects ?? [];
+    const own = ((marking.length === 1) && (rest.targeting?.type === "self"))
+      ? effects.find(effect => (effect.type === "effect") && effect.concentration && !effect.slug) : null;
+    system.definition = {...rest, effects: own ? effects.map(effect => ((effect === own) ? {...effect, slug: marker} : effect))
+      : [...effects, {id: `effect-${effects.length + 1}`, ...laterTurnMarker(document, concentration?.duration
+        ?? lastingDuration(document.system?.duration)), slug: marker}]};
+  }
+  const waits = /\bon (?:an?|each of your) (?:later|subsequent) turns?\b/iu.test(plainText(document));
+  for ( const {system} of later ) system.definition = {...system.definition,
+    requires: waits ? {all: laterTurnRequires(marker)} : {hasCondition: marker},
+    ...(system.definition.effects ? {effects: system.definition.effects.map(effect => (slugs.has(effect.slug) ? {...effect, replacesEarlier: true} : effect))} : {})};
 }
 const laterTurnRequires = marker => [{hasCondition: marker}, {not: {equals: {path: `startedThisTurn.${marker}`, value: true}}}];
 

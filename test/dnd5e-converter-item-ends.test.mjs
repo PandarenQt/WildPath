@@ -259,7 +259,8 @@ test("the SRD's last charges, Retributive Strikes, overfill, Horn, Iron Bands, F
   }
   for ( const prefix of ["heat-metal-cast-and-heat", "heat-metal-reheat"] ) {
     const definition = read(prefix).system.definition;
-    assert.deepEqual([definition.save.ability, definition.effects.map(effect => effect.id)], ["fortitude", ["heated-held", "heated-worn"]], prefix);
+    assert.deepEqual([definition.save.ability, definition.effects.filter(effect => effect.appliesTo !== "source").map(effect => effect.id)],
+      ["fortitude", ["heated-held", "heated-worn"]], prefix);
     valid(definition);
   }
 });

@@ -136,7 +136,10 @@
           "sorcerer"
         ]
       },
-      "label": "Flame Blade (attack)"
+      "label": "Flame Blade (attack)",
+      "requires": {
+        "hasCondition": "flame-blade"
+      }
     },
     "ruleElements": []
   },

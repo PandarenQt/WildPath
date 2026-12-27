@@ -98,7 +98,8 @@
             "tags": [
               "curse"
             ]
-          }
+          },
+          "replacesEarlier": true
         },
         {
           "id": "effect-2",
@@ -165,7 +166,8 @@
             "tags": [
               "curse"
             ]
-          }
+          },
+          "replacesEarlier": true
         },
         {
           "id": "effect-3",
@@ -232,7 +234,8 @@
             "tags": [
               "curse"
             ]
-          }
+          },
+          "replacesEarlier": true
         },
         {
           "id": "effect-4",
@@ -299,7 +302,8 @@
             "tags": [
               "curse"
             ]
-          }
+          },
+          "replacesEarlier": true
         },
         {
           "id": "effect-5",
@@ -366,7 +370,8 @@
             "tags": [
               "curse"
             ]
-          }
+          },
+          "replacesEarlier": true
         },
         {
           "id": "effect-6",
@@ -433,7 +438,8 @@
             "tags": [
               "curse"
             ]
-          }
+          },
+          "replacesEarlier": true
         }
       ],
       "configuration": [
@@ -599,7 +605,22 @@
           "warlock"
         ]
       },
-      "label": "Hex (Curse New Creature)"
+      "label": "Hex (Curse New Creature)",
+      "requires": {
+        "all": [
+          {
+            "hasCondition": "hex-caster"
+          },
+          {
+            "not": {
+              "equals": {
+                "path": "startedThisTurn.hex-caster",
+                "value": true
+              }
+            }
+          }
+        ]
+      }
     },
     "ruleElements": []
   },
