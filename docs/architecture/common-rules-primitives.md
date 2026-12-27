@@ -50,7 +50,7 @@ ValueExpressions are serializable rules data. They can represent:
 - context numeric paths
 - ability scores and ability modifiers
 - proficiency bonus
-- character level
+- character level (a creature without one: its Challenge Rating, at least 1)
 - class level
 - spellcasting modifier
 - resource current and max values

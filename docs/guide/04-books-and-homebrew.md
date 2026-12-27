@@ -33,7 +33,7 @@ Only the GM changes what an item or effect does. Players see the Builder, Rules 
 A creature's sheet has these beside its Threat (its Challenge Rating):
 
 - **Creature type** and **Subtype**: what Turn Undead, Charm Person and other rules about a kind of creature read.
-- **Spellcasting ability**: what its spells use for their save DC, attacks and healing. A class on the creature with its own ability is used instead.
+- **Spellcasting ability**: what its spells use for their save DC, attacks and healing. A class on the creature with its own ability is used instead. Its cantrips' dice grow with its Threat, as a character's do with level.
 
 A creature without a class has no spell slots. To give it a spell that uses one, open the spell's Builder on its sheet and answer "Does it use a spell slot?" with "No".
 

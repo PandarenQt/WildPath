@@ -308,9 +308,7 @@ function evaluateProficiencyBonus(context) {
   ]);
   if ( explicit != null ) return ok(explicit);
 
-  // A creature without a character level uses its threat (Challenge Rating).
-  const level = resolveCharacterLevel(context)
-    ?? firstNumeric([context.actor?.system?.details?.threat, context.actorSystem?.details?.threat]);
+  const level = resolveCharacterLevel(context);
   return level == null
     ? fail(VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH, "No proficiency bonus or character level found.")
     : ok(2 + Math.floor((Math.max(level, 1) - 1) / 4));
@@ -448,7 +446,11 @@ function resolveCharacterLevel(context) {
     context.actorSystem?.details?.level,
     context.actorSystem?.level
   ]);
-  return stored ?? (classTotal > 0 ? classTotal : null);
+  if ( stored != null ) return stored;
+  if ( classTotal > 0 ) return classTotal;
+  // A creature without a level uses its threat (Challenge Rating), a fraction as 1: a monster's cantrip dice.
+  const threat = firstNumeric([context.actor?.system?.details?.threat, context.actorSystem?.details?.threat]);
+  return threat == null ? null : Math.max(Math.floor(threat), 1);
 }
 
 /**

@@ -53,6 +53,21 @@ test("an NPC with no class casts with the ability its sheet names: a compendium 
   assert.equal(actionCombatStatistics(actor, {attack: {type: "ranged", statistic: "spell"}, tags: ["spell"]}).attack.modifierTotal, 3, "its Intellect");
 });
 
+test("a cantrip's dice go by an NPC's Challenge Rating when it has no level, a fraction as 1", async () => {
+  const damage = async (file, threat, options={}) => {
+    const {definition} = JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${file}.json`, import.meta.url), "utf8")).system;
+    const actorSystem = source("intellect");
+    actorSystem.details.threat = threat;
+    const result = await previewAction(definition, {actorSystem, ...options});
+    assert.deepEqual(result.errors, []);
+    return result.rolls.find(roll => roll.kind === "damage")?.formula;
+  };
+  assert.equal(await damage("sacred-flame-phbsplSacredFlam", 5, {d20: 1}), "2d8");
+  assert.equal(await damage("ray-of-frost-phbsplRayofFrost", 5, {d20: 19}), "2d8");
+  assert.equal(await damage("sacred-flame-phbsplSacredFlam", 0.5, {d20: 1}), "1d8");
+  assert.equal(await damage("sacred-flame-phbsplSacredFlam", 11.5, {d20: 1}), "3d8");
+});
+
 test("the NPC sheet sets a creature type, a subtype in the lower case rules compare, and a spellcasting ability", () => {
   const sheet = Object.create(WildPathActorSheet.prototype);
   assert.deepEqual(sheet._processFormData(null, null, {system: {details: {type: "undead", subtype: " Goblinoid "}}}).system.details,
