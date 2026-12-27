@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, effectRules, hitsWithItself, lengthensSense, namedWeaponTags, rangedHitDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {readdirSync, readFileSync} from "node:fs";
+import {convertItem, effectRules, hitsWithItself, lengthensSense, namedWeaponTags, rangedHitDamage, withLimitsInText} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {attackTags, resolveActorAttackStatistic} from "../module/helpers/combat-statistics.mjs";
@@ -127,6 +128,39 @@ test("a power on a hit \"with a melee attack using the staff\" answers only that
   };
   assert.deepEqual(split("When you hit with a melee attack using it, the target takes an extra 1d6 Force damage."), [["hit:test-thing", "melee"], [true, true]]);
   assert.deepEqual(split("When you hit with a melee attack, the target takes an extra 1d6 Force damage."), [[], [false, false]]);
+});
+
+test("a limit only an item's text gives: a single use returns on a Long Rest or after that many, each spell it casts has its own", () => {
+  const uses = (text, own={max: "1", recovery: []}, type="equipment") => {
+    const {system} = withLimitsInText({type, system: {description: {value: `<p>${text}</p>`}, uses: own, activities: {a: {type: "utility", consumption: {targets: [{type: "itemUses", value: "1"}]}}}}});
+    return [system.uses.max, system.uses.recovery.map(entry => entry.type).join(), system.activities.a.consumption.targets[0].value].join();
+  };
+  assertReads(text => { const read = uses(text); return (read === "1,,1") ? null : read; }, {
+    reads: [{text: "After the djinni departs, it can't be summoned again for 24 hours.", expected: "1,recoverAll,1"},
+      {text: "When the wings disappear, you can't use them again for [[/r 1d12]] hours.", expected: "1,recoverAll,1"},
+      {text: "Once it has opened a portal, it can't do so again for [[/r 1d8 # Hours]] hours.", expected: "1,recoverAll,1"},
+      {text: "Once used, this property can't be used again until 10 days have passed.", expected: "10,formula,@item.uses.max"}],
+    misses: [{text: "A creature that saves can't be affected again for 24 hours."}, {text: "You can't use this action again until you finish a rest."},
+      {text: "Once used, this property can't be used again for 1 hour."}, {text: "The potion lasts for 24 hours."}]});
+  const daily = "it can't be used again for 24 hours.";
+  assert.equal(uses(daily, {max: "3", recovery: []}), "3,,1", "several uses keep their own data");
+  assert.equal(uses(daily, {max: "1", recovery: [{period: "dawn", type: "formula", formula: "1"}]}), "1,formula,1", "so does a recovery it has");
+  assert.equal(uses(daily, undefined, "spell"), "1,,1");
+
+  const rod = convert("equipment", "Once used, this property can't be used again until 10 days have passed.",
+    [activity("utility", {consumption: {targets: [{type: "itemUses", value: "1"}]}})], {system: {type: {value: "rod"}, uses: {max: "1", recovery: []}}}).actions[0].system;
+  assert.deepEqual(rod.definition.costs.allOf.at(-1), {capability: "test-thing", amount: 10});
+  assert.deepEqual(rod.ruleElements[0].data, {resourceId: "test-thing", label: "Test Thing", maximum: {type: "constant", value: 10}, recovery: "none", regain: {longRest: 1}});
+});
+
+test("the Helm of Telepathy casts each of its spells once a day; probing deeper is free, as the spell goes on", () => {
+  const helm = Object.fromEntries(readdirSync("packs/_source/srd-items").filter(file => file.startsWith("helm-of-telepathy-") && !file.includes("dmgHelm")).map(file => {
+    const {name, system} = JSON.parse(readFileSync(`packs/_source/srd-items/${file}`, "utf8"));
+    return [name.replace("Helm of Telepathy: ", ""), [system.definition.costs.allOf.slice(1), system.ruleElements.map(({data}) => [data.resourceId, data.maximum.value, data.recovery])]];
+  }));
+  const once = id => [[{capability: id, amount: 1}], [[id, 1, "longRest"]]];
+  assert.deepEqual(helm, {"Detect Thoughts": once("helm-of-telepathy-phbspldetectthou"), "Detect Thoughts (Probe Deeper)": [[], []],
+    Suggestion: once("helm-of-telepathy-phbsplsuggestion")});
 });
 
 test("Foresight's wording: Advantage on attack rolls and death saves too, and attacks against it have Disadvantage", () => {

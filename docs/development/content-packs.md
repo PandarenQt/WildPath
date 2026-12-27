@@ -582,6 +582,11 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
     cast is its only activity spends one of the item's uses on it though dnd5e's activity spends nothing (Cape of the
     Mountebank's 1/dawn Dimension Door, a Succubus's Recharge 5-6 Charm). Other uses of the same read: a homebrew
     wand of a spell with two shapes, a creature's 1/Day Wall of Fire cast as a ring.
+- **Limits only the text gives (2026-12-27, `withLimitsInText`).** dnd5e leaves some items' limits to the table. A single use
+  with no recovery comes back on a Long Rest when its text says "again for 24 hours" or "for 1d12 hours" (Ring of Djinni
+  Summoning, Wings of Flying, Well of Many Worlds). "Until 10 days have passed" (Rod of Security) is 10 uses, all spent at once,
+  one back on each Long Rest, as dnd5e counts an Onyx Dog's 7 days. "Once either spell is cast ..., that spell can't be cast from
+  it again until the next dawn" (Helm of Telepathy) gives each spell a use of its own.
 - **Uses.**
   - Each activity with uses has a pool of its own.
   - "Day" and "dawn" recover on a long rest.

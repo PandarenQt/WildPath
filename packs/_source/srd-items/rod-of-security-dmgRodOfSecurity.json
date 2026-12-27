@@ -21,7 +21,7 @@
           },
           {
             "capability": "rod-of-security",
-            "amount": 1
+            "amount": 10
           }
         ]
       },
@@ -37,9 +37,12 @@
           "label": "Rod of Security",
           "maximum": {
             "type": "constant",
-            "value": 1
+            "value": 10
           },
-          "recovery": "none"
+          "recovery": "none",
+          "regain": {
+            "longRest": 1
+          }
         }
       }
     ]

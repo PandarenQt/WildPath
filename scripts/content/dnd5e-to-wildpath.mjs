@@ -3590,6 +3590,35 @@ const REGAINS_ALL = /\bregains? all (?:of )?(?:your |its |their )?expended\b[^.]
 /** A use its text gives back on a rest ("you can't do so again until you finish a Long Rest": 2024 Rend Mind's free use). */
 const AGAIN_AFTER_REST = /\bcan(?:not|[’']?t) (?:use [^.]{0,30}?|do so) again until (?:you|it) finish(?:es)? a (short or long|long|short) rest\b/iu;
 const REST_IN_TEXT = Object.freeze({"short or long": "sr", short: "sr", long: "lr"});
+/** How long until a single use comes back ("it can't be summoned again for 24 hours", "can't use them again for 1d12 hours",
+ *  "can't be used again until 10 days have passed"). */
+const HOURS_UNTIL_AGAIN = /\bcan(?:not|[’']?t) (?:be (?:used|summoned)|use (?:it|them)|do so) again for (?:\[\[\/r )?(?:24|1d\d+)(?: # hours)?(?:\]\])? hours\b/iu;
+const DAYS_UNTIL_AGAIN = /\bcan(?:not|[’']?t) be used again until (\d+) days have passed\b/iu;
+/** Each spell an item casts, once a day (2024 Helm of Telepathy). */
+const EACH_SPELL_DAILY = /\bonce (?:either|any|a) spell is cast from [^.]{0,40}, that spell can(?:not|[’']?t) be cast from it again until the next dawn\b/iu;
+
+/**
+ * An item whose data leaves out a limit its text gives, with that limit:
+ * - a single use with no way back returns on a Long Rest, or takes that many of them (as an Onyx Dog's 7 uses, all spent
+ *   at once, one regained a day). shortcut: 1d12 hours or 24 are one Long Rest, as dawn is; upgrade with a pool refilled by time;
+ * - each spell it casts has one use of its own.
+ */
+export function withLimitsInText(document) {
+  const {uses, activities} = document.system ?? {};
+  if ( (document.type === "spell") || !activities ) return document;
+  const text = plainText(document);
+  const single = (number(uses?.max) === 1) && !uses.recovery?.length && !uses.per;
+  const days = single ? DAYS_UNTIL_AGAIN.exec(text)?.[1] : null;
+  const changed = change => Object.fromEntries(Object.entries(activities).map(([id, activity]) => [id, change(activity)]));
+  if ( days ) return {...document, system: {...document.system, uses: {...uses, max: days, recovery: [{period: "day", type: "formula", formula: "1"}]},
+    activities: changed(activity => ({...activity, consumption: {...activity.consumption, targets: (activity.consumption?.targets ?? [])
+      .map(target => (((target.type === "itemUses") && !target.target) ? {...target, value: "@item.uses.max"} : target))}}))}};
+  if ( single && HOURS_UNTIL_AGAIN.test(text) ) return {...document, system: {...document.system, uses: {...uses, recovery: [{period: "day", type: "recoverAll"}]}}};
+  if ( EACH_SPELL_DAILY.test(text) ) return {...document, system: {...document.system, activities: changed(activity => (((activity?.type === "cast")
+    && !activity.uses?.max && !activity.consumption?.targets?.length) ? {...activity, uses: {max: "1", recovery: [{period: "dawn", type: "recoverAll"}]},
+      consumption: {...activity.consumption, targets: [{type: "activityUses", value: "1"}]}} : activity))}};
+  return document;
+}
 const ACTIVITIES = new Set(["attack", "save", "check", "damage", "heal", "utility"]);
 const SPELL_DC = {type: "add", terms: [{type: "constant", value: 8}, {type: "proficiency-bonus"}, {type: "spellcasting-modifier"}]};
 const SLOT_MODES = new Set(["prepared", "always", "spell", "pact", "ritual"]);
@@ -4549,7 +4578,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const upgraded = upgradeLegacy(document);
   // Older (2014) text writes its rule words in lower case ("has advantage"), so the silent check below reads any case.
   const silentMechanics = (upgraded === document) ? SILENT_MECHANICS : SILENT_MECHANICS_ANY_CASE;
-  document = foldAppliedEnchantments(upgraded);
+  document = foldAppliedEnchantments(withLimitsInText(upgraded));
   scales = textScales(document, scales);
   // A magic weapon dnd5e leaves without damage of its own (an Energy Bow): its base weapon's, as dnd5e fills it when used.
   const baseWeapon = ((document.type === "weapon") && !number(document.system?.damage?.base?.denomination))

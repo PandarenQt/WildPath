@@ -21,6 +21,10 @@
           {
             "capability": "action",
             "amount": 1
+          },
+          {
+            "capability": "helm-of-telepathy-phbspldetectthou",
+            "amount": 1
           }
         ]
       },
@@ -45,7 +49,22 @@
       },
       "label": "Helm of Telepathy: Detect Thoughts"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "helm-of-telepathy-phbspldetectthou-uses",
+        "type": "GrantResource",
+        "data": {
+          "resourceId": "helm-of-telepathy-phbspldetectthou",
+          "label": "Helm of Telepathy (Detect Thoughts)",
+          "maximum": {
+            "type": "constant",
+            "value": 1
+          },
+          "recovery": "longRest"
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {
