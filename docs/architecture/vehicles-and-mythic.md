@@ -69,8 +69,8 @@ creature. Mythic traits are from Mythic Odysseys of Theros (2014). Build the sea
    lists stowed Actions and every non-Action Item under Cargo, and hides the Actions a stowed Item brought. A weapon or potion
    Action taken off is active again; gear stays unequipped. An Action turned active by the GM is the vehicle's own (a mounted
    weapon). The rows of both sheets are `.draggable` (what V14's ActorSheetV2 binds) for owners only, and not for an Item
-   another brought. shortcut: the load is not weighed against `capacity.cargo`, and a crew member's action bar still lists a
-   stowed Action, refused when used.
+   another brought. shortcut: the load is not weighed against `capacity.cargo`. A crew member's action bar leaves out
+   stowed Actions and those a stowed Item brought.
 5. **Converter.** dnd5e `vehicle` Actors with a CC-BY-4.0 2024 source become `vehicle` Actors: numbers from
    `system.attributes` (`ac.flat`, `hp.max`, `hp.dt`, `capacity`), immunities from `traits`, items as Actions.
    **Built 2026-11-01** (`convertVehicle`): the 8 SRD vehicles are in the creature pack. dnd5e keeps a ship's travel Speed,

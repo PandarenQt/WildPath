@@ -207,7 +207,9 @@ An object dropped on a creature's sheet from another creature the user owns is m
 (`receiveItem`, `applications/hand-over.mjs`, a vehicle's sheet too): the copy is made first, and the original deleted only once it exists, with
 `{wildpath: {ended: false}}` (no ending of its enchantments). A stack moves whole. An object (`isObject`,
 `helpers/crafting.mjs`; it also decides which sheets offer Craft and Buy) is gear, or an Action with a price in its
-flags (a Longsword, a Potion of Healing). Anything else (a feature, a spell, an Action its gear brought) is copied as
+flags (a Longsword, a Potion of Healing) or a weapon category in its attack (a weapon made by hand, a stat block's Pact
+Blade), but not one gear or an effect brought. Anything else (a feature, a spell, a natural attack, an Action its gear
+brought) is copied as
 before, as is what comes from a compendium or the Items directory (a weapon with its other attacks, above).
 - One object may be several Items (Longsword and Longsword (Two-Handed), a Staff of Healing's attacks and spells): the
   giver's others go too, one of each (`otherForms`): those converted from the same source Item
@@ -218,7 +220,8 @@ before, as is what comes from a compendium or the Items directory (a weapon with
   (`carriedPools`): the giver's stored pools that the moved Items and the Actions they brought grant (`ownPools`) are
   stored on the receiver before the first Item is made (`WildPathActor#addPools`), so nothing starts full or is rolled
   again. They are dropped again when nothing is made. A pool nothing refills (a potion's one use) stays with the giver
-  while it keeps another Item granting it, so of two Potions of Healing, one drunk, the one handed over is fresh.
+  while it keeps another Item granting it, active or not (a ship's cargo), so of two Potions of Healing, one drunk, the
+  one handed over is fresh.
   shortcut: a pool is the creature's, not the Item's, so two wands of one kind share their charges: a receiver that
   already has that pool keeps its own count. Upgrade when Items carry their pools.
 - shortcut: a player can't give to a creature they don't own; the GM drags it. Upgrade: a Give button through the GM.

@@ -598,6 +598,33 @@ test("a controller's bar lists the Actions its summons take at its cost; a summo
   assert.ok(own.includes("look") && !own.includes("move"), "the eye's own bar keeps Look and leaves its caster's Move out");
 });
 
+test("a crew member's bar lists the vehicle's own Actions, not its cargo or what cargo brought", async t => {
+  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
+    ApplicationV2: class { rendered = false; async render() {} async close() {} }}}};
+  globalThis.Hooks = {on: () => {}};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  globalThis.game = {user: {targets: []}, i18n: {localize: key => key, format: key => key}};
+  const withGet = items => Object.assign(items, {get: id => items.find(item => item.id === id)});
+  const action = (id, active, flags={}) => ({id, type: "action", name: id, flags: {wildpath: flags},
+    system: {active, getActivationCost: () => ({allOf: []}), definition: {costs: {allOf: []}}}});
+  const {system} = creature();
+  const hero = {uuid: "Actor.hero", name: "Hero", isOwner: true, items: withGet([]), effects: [], system};
+  const boat = {uuid: "Actor.boat", name: "Boat", isOwner: true, effects: [], system: {aboard: [{actorUuid: "Actor.hero", role: "crew"}]},
+    items: withGet([action("ram", true), action("longsword", false), {id: "wand", type: "gear", name: "Wand", system: {active: false}},
+      action("fireball", true, {grantedBy: "wand"})])};
+  globalThis.canvas = {tokens: {controlled: [], placeables: [{document: {id: "boat"}, actor: boat}]}};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
+  const bar = new WildPathActionBar();
+  bar.actor = hero;
+  const crew = async () => (await bar._prepareContext()).groups.find(group => group.id === "vehicle-Actor.boat")?.actions.map(entry => entry.id);
+  assert.deepEqual(await crew(), ["ram"]);
+  boat.items.get("ram").system.active = false;
+  assert.equal(await crew(), undefined, "only cargo: no group");
+});
+
 test("known defenses show on an Action that deals damage or applies a condition, not on one that does neither", async t => {
   const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
   const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));

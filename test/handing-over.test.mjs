@@ -8,6 +8,7 @@ const named = name => [...srd.values()].find(item => item.name === name);
 let refuses = false;
 class ActorBase {
   _onCreateDescendantDocuments() {}
+  _onUpdateDescendantDocuments() {}
   _onDeleteDescendantDocuments() {}
 }
 class SheetBase {
@@ -53,7 +54,8 @@ function creature(id, {type="character", Sheet=WildPathActorSheet, isOwner=true}
     item.update = async changes => { for ( const [path, value] of Object.entries(changes) ) {
       const keys = path.split("."), last = keys.pop();
       keys.reduce((object, key) => object[key] ??= {}, item)[last] = value;
-    } };
+    }
+    actor._onUpdateDescendantDocuments(actor, "items", [item], [changes], {}, "me"); };
     items.push(item);
     actor._onCreateDescendantDocuments(actor, "items", [item], [data], {}, "me");
     for ( const granted of data.flags?.wildpath?.grants ?? [] ) void Promise.resolve().then(() => {
@@ -115,6 +117,21 @@ test("of two potions, one drunk, the one handed over is fresh; the last goes as 
   assert.deepEqual([cleric.pools(), fighter.pools()], [{[potion]: 1, [charges]: 2}, {[potion]: 0, [charges]: 2}]);
   await wizard.take(fighter.item("Potion of Healing"));
   assert.deepEqual(wizard.pools(), {[potion]: 0});
+});
+
+test("of two potions stowed on a ship, one drunk, the one unloaded is fresh; the last goes as it is", async () => {
+  const [fighter, cleric, vessel, wizard, bard] = [creature("fighter"), creature("cleric"), ship(), creature("wizard"), creature("bard")];
+  const potion = poolOf("Potion of Healing");
+  for ( const holder of [fighter, cleric] ) holder.actor.add(named("Potion of Healing"));
+  await Promise.all([fighter.settled(), cleric.settled()]);
+  await fighter.actor.updatePools({[potion]: 0});
+  await vessel.take(fighter.item("Potion of Healing"));
+  await vessel.take(cleric.item("Potion of Healing"));
+  await wizard.take(vessel.item("Potion of Healing"));
+  await vessel.settled();
+  assert.deepEqual([wizard.pools(), vessel.pools()], [{[potion]: 1}, {[potion]: 0}]);
+  await bard.take(vessel.item("Potion of Healing"));
+  assert.deepEqual(bard.pools(), {[potion]: 0});
 });
 
 test("a drop that makes nothing leaves no pool", async () => {
@@ -210,6 +227,18 @@ test("a stowed weapon, potion or wand is cargo and none of the ship's Actions, g
   await vessel.item("Longsword").update({"system.active": false});
   await hero.take(vessel.item("Longsword"));
   assert.deepEqual(hero.actor.items.map(item => [item.name, item.system.active]), [["Longsword", true], ["Longsword (Two-Handed)", true]]);
+});
+
+test("a weapon made by hand moves to another sheet or a ship's cargo; a natural attack is copied", async () => {
+  const [hero, vessel] = [creature("hero"), ship()];
+  const attack = {type: "melee", statistic: "weapon"};
+  hero.actor.add({name: "Club", type: "action", system: {active: true, definition: {attack: {...attack, weapon: {category: "simple"}}}}, flags: {}});
+  hero.actor.add({name: "Bite", type: "action", system: {active: true, definition: {attack}}, flags: {}});
+  for ( const name of ["Club", "Bite"] ) await vessel.take(hero.item(name));
+  assert.deepEqual(hero.actor.items.map(item => item.name), ["Bite"]);
+  assert.deepEqual(await lists(vessel), {actions: ["Bite"], cargo: [["Club", null]]});
+  await hero.take(vessel.item("Club"));
+  assert.deepEqual([vessel.item("Club"), hero.item("Club").system.active], [undefined, true]);
 });
 
 test("cargo that can't be loaded stays where it was: a failed copy, a player who doesn't own the ship", async () => {

@@ -83,11 +83,15 @@ test("buying costs the price, else what the rarity or scroll level does; an arti
   assert.equal(buyPrice({system: {price: 0, rarity: ""}}), 0);
 });
 
-test("an object is gear or an Action with a price, not one its gear brought", () => {
+test("an object is gear, or an Action with a price or a weapon category, not one its gear or an effect brought", () => {
   assert.equal(isObject({type: "gear"}), true);
   assert.equal(isObject({type: "action", flags: {wildpath: {price: 15}}}), true);
   assert.equal(isObject({type: "action", flags: {wildpath: {price: 4000, grantedBy: "wand"}}}), false);
   assert.equal(isObject({type: "action", flags: {}}), false);
+  const club = {type: "action", system: {definition: {attack: {type: "melee", weapon: {category: "simple", base: "club"}}}}};
+  assert.equal(isObject(club), true, "a weapon made by hand");
+  assert.equal(isObject({...club, flags: {wildpath: {grantedByEffect: "blade"}}}), false, "a weapon an effect gives for a while");
+  assert.equal(isObject({type: "action", system: {definition: {attack: {type: "melee", statistic: "weapon"}}}}), false, "a Bite");
 });
 
 /** The names of what goes with the `dragged` of a holder's Items, each `[name, source, {pool, from, price}]`. */

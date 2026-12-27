@@ -449,7 +449,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     context.facilityKinds = {basic: "WILDPATH.BASTION.Basic", special: "WILDPATH.BASTION.Special"};
     context.facilityOrders = Object.fromEntries(["", "craft", "empower", "harvest", "recruit", "research", "trade"]
       .map(order => [order, order ? `WILDPATH.BASTION.Orders.${order}` : "WILDPATH.BASTION.Orders.none"]));
-    context.canCraft = game.user.isGM && isObject(this.item);
+    // A weapon Action made by hand has no price to craft or buy it at.
+    context.canCraft = game.user.isGM && isObject(this.item) && (context.isGear || (this.item.flags?.wildpath?.price !== undefined));
     // A spell's Action can be written on a Spell Scroll (GM).
     context.canMakeScroll = game.user.isGM && (this.item.type === "action") && (this.item.system.definition?.tags ?? []).includes("spell")
       && !this.item.system.definition?.scroll;

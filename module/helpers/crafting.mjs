@@ -44,11 +44,14 @@ export function buyPrice(item) {
 
 /**
  * Whether an Item is an object that can be handed over, bought or crafted: gear, or an Action that stands for one (an SRD
- * Longbow or Potion of Healing: its price in its flags), not an Action its gear brings and takes along.
+ * Longbow or Potion of Healing: its price in its flags; a weapon made by hand: its weapon category, which a Bite has none
+ * of), not an Action its gear or an effect brings and takes along.
  */
 export function isObject(item) {
   const flags = item.flags?.wildpath;
-  return (item.type === "gear") || (Number.isFinite(Number(flags?.price)) && !flags.grantedBy);
+  if ( item.type === "gear" ) return true;
+  return !flags?.grantedBy && !flags?.grantedByEffect
+    && (Number.isFinite(Number(flags?.price)) || !!item.system?.definition?.attack?.weapon?.category);
 }
 
 /** Whether two Items were converted from one: one source Item, or, for spells an object casts, that object (`castBy`). */

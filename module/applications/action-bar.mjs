@@ -62,10 +62,13 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         // the creatures it controls take at its cost (a summon's: an Arcane Eye's Move, a Flaming Sphere's Roll), a group each.
         const vehicles = this.#aboard(actor);
         this.#hosts = [...vehicles, ...this.#commanded(actor).filter(creature => !vehicles.includes(creature))];
+        // Cargo (stowed, `active` false) and what it brought is no Action of the vehicle's, as on its sheet.
+        const stowed = (host, id) => host.items.get(id ?? "")?.system?.active === false;
+        const usable = (host, id) => !stowed(host, id) && !stowed(host, host.items.get(id ?? "")?.flags?.wildpath?.grantedBy);
         for (const host of this.#hosts) {
             const crew = actionBarContext({ actor: host, controller: actor, localize: (key) => globals.game.i18n.localize(key) });
             const actions = crew.groups.filter(group => group.id !== "common").flatMap(group => group.actions)
-                .filter(action => vehicles.includes(host) || paid(host, action.id));
+                .filter(action => vehicles.includes(host) ? usable(host, action.id) : paid(host, action.id));
             if (actions.length)
                 context.groups.push({ id: `${vehicles.includes(host) ? "vehicle" : "companion"}-${host.uuid}`, label: host.name ?? "",
                     actorUuid: host.uuid, actions });

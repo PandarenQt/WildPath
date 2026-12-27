@@ -1,21 +1,23 @@
 import {ownPools} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {isObject, otherForms, wholeObject} from "../helpers/crafting.mjs";
 import {unattunedOnArrival} from "../helpers/effect-sources.mjs";
+import {grantedResourcesFromRuleElements} from "../helpers/rule-elements.mjs";
 
 /**
  * The stored pools of `items` (a wand's charges, a drunk potion's use), to go with them to another creature. Not one named
  * by a brought Action's own id, as that Action is made anew there; nor what was added to a maximum by hand, which would
  * keep the pool after its Item has gone (stalePoolIds). A pool nothing refills stays behind with another Item that grants it
- * (a second Potion of Healing): the spent use was that one's.
+ * (a second Potion of Healing, stowed cargo too): the spent use was that one's.
  */
 function carriedPools(items) {
   const actor = items[0]?.parent;
   const ids = new Set(items.flatMap(ownPools));
   if ( !ids.size ) return [];
   const brought = [...actor.items].filter(other => items.some(item => other.flags?.wildpath?.grantedBy === item.id)).map(other => other.id);
-  const kept = new Set([...actor.items].filter(other => !items.includes(other) && !brought.includes(other.id)).flatMap(ownPools));
-  const stays = new Set(actor.getGrantedResources().filter(grant => kept.has(grant.id) && (grant.recovery === "none") && !grant.regain && !grant.recharge)
-    .map(grant => grant.id));
+  const kept = [...actor.items].filter(other => !items.includes(other) && !brought.includes(other.id))
+    .map(other => ({ruleElements: other.system?.ruleElements ?? [], source: {type: "item", id: other.id}}));
+  const stays = new Set(grantedResourcesFromRuleElements(kept, {actor, actorSystem: actor.system, conditions: [...(actor.statuses ?? [])]})
+    .filter(grant => (grant.recovery === "none") && !grant.regain && !grant.recharge).map(grant => grant.id));
   return actor.toObject(true).system.pools.filter(pool => ids.has(pool.id) && !stays.has(pool.id) && !brought.some(id => pool.id.includes(id)))
     .map(pool => ({...pool, base: 0, bonus: 0}));
 }

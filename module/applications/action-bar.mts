@@ -18,7 +18,7 @@ interface UseOptions {configuration?: unknown; controllerRef?: string; aim?: boo
 interface BarActor {
   uuid: string; name?: string; img?: string; isOwner?: boolean; system?: Data;
   items: {get(id: string): {use(options?: UseOptions): Promise<unknown>;
-    setFlag(scope: string, key: string, value: unknown): Promise<unknown>; system?: {definition?: unknown}} | undefined}
+    setFlag(scope: string, key: string, value: unknown): Promise<unknown>; system?: {definition?: unknown; active?: boolean}; flags?: {wildpath?: {grantedBy?: string}}} | undefined}
     & Iterable<{id?: string | null; flags?: Data}>;
   effects: Iterable<{system?: {type?: string; level?: number}; disabled?: boolean}>;
 }
@@ -98,10 +98,13 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     // the creatures it controls take at its cost (a summon's: an Arcane Eye's Move, a Flaming Sphere's Roll), a group each.
     const vehicles = this.#aboard(actor);
     this.#hosts = [...vehicles, ...this.#commanded(actor).filter(creature => !vehicles.includes(creature))];
+    // Cargo (stowed, `active` false) and what it brought is no Action of the vehicle's, as on its sheet.
+    const stowed = (host: BarActor, id: string | null | undefined) => host.items.get(id ?? "")?.system?.active === false;
+    const usable = (host: BarActor, id: string | null) => !stowed(host, id) && !stowed(host, host.items.get(id ?? "")?.flags?.wildpath?.grantedBy);
     for ( const host of this.#hosts ) {
       const crew = actionBarContext({actor: host, controller: actor, localize: (key: string) => globals.game.i18n.localize(key)});
       const actions = crew.groups.filter(group => group.id !== "common").flatMap(group => group.actions)
-        .filter(action => vehicles.includes(host) || paid(host, action.id));
+        .filter(action => vehicles.includes(host) ? usable(host, action.id) : paid(host, action.id));
       if ( actions.length ) context.groups.push({id: `${vehicles.includes(host) ? "vehicle" : "companion"}-${host.uuid}`, label: host.name ?? "",
         actorUuid: host.uuid, actions} as never);
     }
