@@ -13,7 +13,7 @@ export function followKeyboardFocus(strip: HTMLElement) {
   });
   strip.addEventListener("focusout", event => { delete (event.target as HTMLElement).dataset.keyboardFocus; });
   // A click made with Enter or Space has no detail.
-  strip.addEventListener("click", event => { if ( event.detail ) (event.target as HTMLElement).closest("button")?.blur(); });
+  strip.addEventListener("click", event => { if ( event.detail ) (event.target as HTMLElement).closest<HTMLElement>("button, summary")?.blur(); });
   strip.addEventListener("keydown", event => {
     const button = event.target as HTMLElement;
     if ( (event.key !== "Escape") || !button.dataset.keyboardFocus ) return;
@@ -23,9 +23,10 @@ export function followKeyboardFocus(strip: HTMLElement) {
   });
 }
 
-/** Give the action bar's first Action the focus. False when no bar is shown. */
+/** Give the action bar's first Action in an open group the focus, or its first group's name when all are folded. False when no bar is shown. */
 export function focusActionBar(root: ParentNode = document) {
-  const button = root.querySelector<HTMLElement>("#wildpath-action-bar .bar-action");
+  const button = root.querySelector<HTMLElement>("#wildpath-action-bar [open] .bar-action")
+    ?? root.querySelector<HTMLElement>("#wildpath-action-bar summary");
   button?.focus();
   return Boolean(button);
 }

@@ -32,8 +32,9 @@
     </div>
     <div class="bar-groups">
       {{#each groups as |group|}}
-        <div class="bar-group" data-group="{{group.id}}"{{#if group.actorUuid}} data-actor-uuid="{{group.actorUuid}}"{{/if}}>
-          <span class="bar-group-label">{{localize group.label}}</span>
+        <details class="bar-group" data-group="{{group.id}}"{{#if group.actorUuid}} data-actor-uuid="{{group.actorUuid}}"{{/if}}{{#unless group.folded}} open{{/unless}}>
+          <summary class="bar-group-label" id="wildpath-bar-{{group.id}}">{{localize group.label}} <span class="bar-group-count">({{group.actions.length}})</span></summary>
+          <div class="bar-group-actions">
           {{#each group.actions as |action|}}
             <button type="button" class="bar-action" name="use:{{group.id}}:{{action.id}}" data-action="use" data-item-id="{{action.id}}" data-spends="{{action.spends}}"
                     {{#unless action.enabled}}aria-disabled="true" data-tooltip="{{action.label}}<br>{{localize action.reason.key name=action.reason.name by=action.reason.by}}"{{else}}data-tooltip="{{action.label}}{{#if action.odds}}<br>{{action.odds.tooltip}}{{/if}}{{#if action.known}}<br>{{action.known}}{{/if}}{{#if action.ends}}<br>{{action.ends}}{{/if}}"{{/unless}}
@@ -56,7 +57,8 @@
                 <i class="fa-solid {{action.policy.icon}}" inert></i></button>
             {{/if}}
           {{/each}}
-        </div>
+          </div>
+        </details>
       {{else}}
         <span class="bar-empty">{{localize "WILDPATH.ACTIONBAR.NoActions"}}</span>
       {{/each}}

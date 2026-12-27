@@ -326,6 +326,9 @@ Hooks.once("init", () => {
     default: true
   });
 
+  // The action bar's groups this browser has folded, by id.
+  game.settings.register("wildpath", "foldedBarGroups", {scope: "client", config: false, type: Array, default: []});
+
   // Each player's own choice: whether End Turn asks while their Action is unspent (applications/combat-carousel.mts).
   game.settings.register("wildpath", "askEndTurn", {
     name: "WILDPATH.SETTINGS.AskEndTurn.Name",

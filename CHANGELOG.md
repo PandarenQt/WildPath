@@ -32,6 +32,7 @@
 - The sheet lists Actions in the bar's groups, spells by level, with a box to find one by name. It shows what the creature is immune, resistant and vulnerable to, and how long each effect has left.
 - An Action's tooltip on the action bar says what it does: range, area, save, damage, healing and duration. The keyboard shows it too.
 - A spell with a costly material names it in its tooltip, its choices and its chat card. Nothing is charged for it.
+- The action bar's groups fold: click a group's name, and this browser remembers it. A long bar scrolls instead of covering the Scene.
 - An item whose text has a rule WildPath does not run says so to the GM on its sheet.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 

@@ -33,7 +33,7 @@ interface Globals {
     DialogV2: {confirm(options: Data): Promise<boolean | null>}}};
     utils: {escapeHTML(text: string): string}};
   canvas?: {scene?: unknown; tokens?: {controlled?: BarToken[]; placeables?: BarToken[]}};
-  game: {user?: {character?: BarActor | null; isGM?: boolean; targets?: Iterable<BarToken>}; settings?: {get(scope: string, key: string): unknown};
+  game: {user?: {character?: BarActor | null; isGM?: boolean; targets?: Iterable<BarToken>}; settings?: {get(scope: string, key: string): unknown; set(scope: string, key: string, value: unknown): Promise<unknown>};
     i18n: {localize(key: string): string; format(key: string, data: Record<string, unknown>): string; has(key: string): boolean};
     tooltip?: {activate(element: HTMLElement): void; deactivate(): void}};
   CONFIG: {WILDPATH: {CONDITIONS: Record<string, {id: string; name: string; img: string; stacking?: boolean}>};
@@ -43,6 +43,8 @@ interface Globals {
 }
 
 const globals = globalThis as unknown as Globals;
+/** The ids of the groups this browser has folded. */
+const foldedGroups = () => (globals.game.settings?.get("wildpath", "foldedBarGroups") ?? []) as string[];
 const {ApplicationV2, HandlebarsApplicationMixin} = globals.foundry.applications.api;
 /** The creatures controlling it (a summon's caster, a companion's): those who pay its `controllerCosts` (companions.md). */
 const controllersOf = (creature: unknown): string[] =>
@@ -62,7 +64,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
       endConcentration: WildPathActionBar.#onEndConcentration}
   };
 
-  static PARTS = {bar: {template: "systems/wildpath/templates/hud/action-bar.hbs"}};
+  static PARTS = {bar: {template: "systems/wildpath/templates/hud/action-bar.hbs", scrollable: [".bar-groups"]}};
 
   /** The creature shown, when a test or caller sets it; otherwise it follows the controlled Token. */
   actor: BarActor | null = null;
@@ -125,6 +127,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         {damage?: readonly unknown[]; effects?: readonly {type?: string}[]} | undefined;
       if ( definition?.damage?.length || definition?.effects?.some(effect => effect.type === "condition") ) Object.assign(action, {known});
     }
+    const folded = foldedGroups();
+    for ( const group of context.groups ) Object.assign(group, {folded: folded.includes(group.id)});
     return {shown: true, ...context, concentration};
   }
 
@@ -137,6 +141,13 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
       this.#markSpent(event.target as Element);
     });
     for ( const type of ["pointerleave", "focusout"] ) this.element.addEventListener(type, () => this.#markSpent(null));
+    // A toggle does not bubble. One comes as an open group is drawn, too: only a change is kept.
+    this.element.addEventListener("toggle", event => {
+      const {open, dataset: {group = ""}} = event.target as HTMLDetailsElement;
+      const folded = foldedGroups();
+      if ( open !== folded.includes(group) ) return;
+      void globals.game.settings?.set("wildpath", "foldedBarGroups", open ? folded.filter(id => id !== group) : [...folded, group]);
+    }, {capture: true});
     // Foundry shows a tooltip under the pointer only; the keyboard's focus shows it too.
     this.element.addEventListener("focusin", event => {
       const button = (event.target as Element).closest<HTMLElement>("[data-tooltip]");

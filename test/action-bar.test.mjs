@@ -657,3 +657,35 @@ test("an Action that takes a minute or longer is greyed in a started combat, say
   globalThis.game = {combat: {id: "c", started: false}};
   assert.equal(strike().enabled, true);
 });
+
+test("a group folded in this browser stays folded over a redraw, and unfolding it is remembered too", async t => {
+  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG", "document"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
+    ApplicationV2: class {}}}};
+  let folded = [];
+  const writes = [];
+  const settings = {get: (_scope, key) => ((key === "foldedBarGroups") ? folded : null),
+    set: async (_scope, key, value) => { writes.push(value); folded = value; }};
+  globalThis.game = {user: {targets: []}, settings, i18n: {localize: key => key, format: key => key}};
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
+  const bar = new WildPathActionBar();
+  bar.actor = {uuid: "Actor.a", name: "A", isOwner: true, items: Object.assign([], {get: () => undefined}), effects: [],
+    system: {resources: {action: {value: 1, max: 1}}}};
+  const isFolded = async () => (await bar._prepareContext()).groups.find(group => group.id === "common").folded;
+  assert.equal(await isFolded(), false);
+  const listeners = {};
+  bar.element = {addEventListener: (type, listener) => { (listeners[type] ??= []).push(listener); }, querySelector: () => null};
+  Object.getPrototypeOf(WildPathActionBar.prototype)._onFirstRender ??= async () => {};
+  await bar._onFirstRender({}, {});
+  const toggle = open => { for ( const listener of listeners.toggle ) listener({target: {open, dataset: {group: "common"}}}); };
+  toggle(true);
+  assert.deepEqual(writes, [], "the toggle of an open group being drawn writes nothing");
+  toggle(false);
+  assert.equal(await isFolded(), true);
+  toggle(true);
+  assert.deepEqual([writes, await isFolded()], [[["common"], []], false]);
+});

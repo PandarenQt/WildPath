@@ -14,6 +14,7 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
 - **Concentration**: the spell you concentrate on, wherever its effects are, and the time it has left. **End** ends it, after asking.
   A spell that would end it says so when you hover its button, and in its choices.
 - **Groups**: Actions, Bonus Actions, Reactions, Common, Items, then your spells by level.
+  Click a group's name to fold it; this browser remembers it. A long bar scrolls.
 
 To use an Action, target the creatures you mean with Foundry's targeting, then click its button. Or click the button first: with nothing targeted, the next creatures you click are its targets.
 

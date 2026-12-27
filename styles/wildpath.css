@@ -640,21 +640,28 @@
   position: absolute; right: -2px; bottom: -2px; min-width: 0.9rem; padding: 0 2px; border-radius: 0.5rem;
   background: var(--wp-text); color: var(--wp-hud-text); font-size: 0.65rem; text-align: center;
 }
-#wildpath-action-bar button:focus-visible, #wildpath-combat-carousel button:focus-visible, #wildpath-landing button:focus-visible {
+#wildpath-action-bar :is(button, summary):focus-visible, #wildpath-combat-carousel button:focus-visible, #wildpath-landing button:focus-visible {
   outline: 2px solid var(--wp-hud-accent); outline-offset: 1px;
 }
 #wildpath-action-bar .bar-concentration {
   display: inline-flex; align-items: center; gap: 4px; padding: 0 0 0 4px; border: 1px solid var(--wp-hud-accent); border-radius: 4px;
 }
 #wildpath-action-bar .bar-concentration button { width: auto; min-height: 24px; height: auto; padding: 0 8px; }
-#wildpath-action-bar .bar-resources { display: flex; gap: 8px; flex-wrap: wrap; }
+#wildpath-action-bar .bar-resources { display: flex; align-items: center; gap: 2px 8px; flex-wrap: wrap; }
 #wildpath-action-bar .bar-resource.depleted { opacity: 0.5; text-decoration: line-through; }
 /* What the Action under the pointer or focus spends. The transparent edge keeps the counters still. */
-#wildpath-action-bar .bar-resource { padding: 0 4px; border: 1px solid transparent; border-radius: 3px; }
+#wildpath-action-bar .bar-resource { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 0 4px; border: 1px solid transparent; border-radius: 3px; }
 #wildpath-action-bar .bar-resource.would-spend { border-color: var(--wp-hud-accent); }
-#wildpath-action-bar .bar-groups { display: flex; gap: 10px; flex-wrap: wrap; }
-#wildpath-action-bar .bar-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-#wildpath-action-bar .bar-group-label { color: var(--wp-hud-muted); }
+/* A long list (a Lich, a high-level caster) scrolls instead of covering the Scene. The padding leaves room for focus rings. */
+#wildpath-action-bar .bar-groups { display: flex; gap: 6px 10px; flex-wrap: wrap; max-height: 30vh; overflow-y: auto; padding: 3px; }
+#wildpath-action-bar .bar-group, #wildpath-action-bar .bar-group-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+/* The group's name and its Actions on one line; a browser without this pseudo-element puts the name above them. */
+#wildpath-action-bar .bar-group::details-content { display: contents; }
+#wildpath-action-bar .bar-group:not([open])::details-content { display: none; }
+#wildpath-action-bar .bar-group-label { display: list-item; list-style-position: inside; min-height: 24px; align-content: center;
+  padding: 0 4px; border-radius: 3px; color: var(--wp-hud-muted); cursor: pointer; white-space: nowrap; }
+#wildpath-action-bar .bar-group-label:hover { color: var(--wp-hud-text); }
+#wildpath-action-bar .bar-group[open] .bar-group-count { display: none; }
 #wildpath-action-bar .bar-action { display: flex; align-items: center; gap: 4px; width: auto; flex: 0 0 auto; white-space: nowrap;
   padding: 2px 6px; }
 /* The actions every creature has show as icons, named in their tooltip (Baldur's Gate 3's common actions). */
@@ -884,7 +891,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 
 /* A touch-first device (a tablet): 44px targets where the layout has room, 36px in the dense ability cells. */
 @media (pointer: coarse) {
-  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button) { min-height: 44px; }
+  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label) { min-height: 44px; }
   #wildpath-action-bar :is(.bar-policy, .bar-slot),
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
   #wildpath-combat-carousel .carousel-next { min-height: 44px; }
