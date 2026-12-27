@@ -10,7 +10,20 @@
     "quantity": 1,
     "weight": 3,
     "slot": "",
-    "ruleElements": [],
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "rod-of-alertness-roll-modes",
+        "type": "RollMode",
+        "data": {
+          "domains": [
+            "check.perception",
+            "initiative"
+          ],
+          "mode": "advantage"
+        }
+      }
+    ],
     "attunement": "required",
     "armor": "",
     "price": 40000,

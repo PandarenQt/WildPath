@@ -700,9 +700,7 @@
             "spell",
             "school:transmutation",
             "spell:control-weather",
-            "component:verbal",
-            "component:somatic",
-            "component:material"
+            "component:none"
           ],
           "costs": {
             "allOf": []
@@ -1064,8 +1062,7 @@
             "spell",
             "school:transmutation",
             "spell:telekinesis",
-            "component:verbal",
-            "component:somatic"
+            "component:none"
           ],
           "costs": {
             "allOf": [

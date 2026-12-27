@@ -156,7 +156,14 @@
   type passes or fails a save (`typedSaveOutcomes`); an automatic result offers no reroll. SRD packs reconverted. Checked
   live.
 - Gap batch 6 (2026-12-27): the action bar and the turn order work from the keyboard (`hud-focus.mts`; Shift+B, Shift+N) and
-  the turn order scrolls to a new turn only. Checked live. Next: batch 7 (the gap census counts gear and plurals), then 8.
+  the turn order scrolls to a new turn only. Checked live.
+- Independent review of batches 4 to 6 (2026-12-27): five bugs found, all fixed: a repeat lost its spell's upcast level
+  (`recordCastLevel`), a follow-up of a spell counted as a casting (now `component:none`), a mouse click on a HUD button took
+  the keys after a redraw, Escape on the bar closed windows, and the turn order reopened at its start.
+- Gap batches 7 and 8 (2026-12-27): the census counts silent gear and inflected wording (`SILENT_NOTE`), and SRD gear goes
+  through the passive item-text readers, with new sentence shapes and rows for five items. Live: Displacement, Warmth,
+  Feather Falling, Brooch and Belt. Census: SRD's silent gaps now 14, honest ones. Next: batch 9 (Sculpt Spells, Survivor,
+  Boon of the Night Spirit).
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.

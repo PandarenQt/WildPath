@@ -14,9 +14,8 @@
         "spell",
         "school:conjuration",
         "spell:call-lightning",
-        "component:verbal",
-        "component:somatic",
-        "damage:lightning"
+        "damage:lightning",
+        "component:none"
       ],
       "costs": {
         "allOf": [

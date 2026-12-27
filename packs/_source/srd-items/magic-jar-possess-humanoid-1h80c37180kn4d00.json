@@ -15,9 +15,7 @@
         "possession",
         "school:necromancy",
         "spell:magic-jar",
-        "component:verbal",
-        "component:somatic",
-        "component:material"
+        "component:none"
       ],
       "costs": {
         "allOf": [

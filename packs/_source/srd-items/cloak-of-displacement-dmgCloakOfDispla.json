@@ -10,7 +10,71 @@
     "quantity": 1,
     "weight": 2,
     "slot": "",
-    "ruleElements": [],
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "cloak-of-displacement",
+        "type": "RollMode",
+        "predicate": {
+          "all": [
+            {
+              "not": {
+                "hasCondition": "displacement-suppressed"
+              }
+            },
+            {
+              "atLeast": {
+                "path": "actorSystem.resources.movement.max",
+                "value": 1
+              }
+            }
+          ]
+        },
+        "data": {
+          "domains": [
+            "attacked"
+          ],
+          "mode": "disadvantage"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "cloak-of-displacement-suppressed",
+        "type": "Trigger",
+        "data": {
+          "event": "damage.taken",
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-cloak-of-displacement-suppressed",
+            "label": "Cloak of Displacement",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-1",
+                "type": "effect",
+                "name": "Displacement Suppressed",
+                "slug": "displacement-suppressed",
+                "img": "icons/svg/eye.svg",
+                "duration": {
+                  "value": 1,
+                  "units": "rounds",
+                  "expiry": "targetTurnStart"
+                },
+                "ruleElements": []
+              }
+            ]
+          }
+        }
+      }
+    ],
     "attunement": "required",
     "armor": "",
     "price": 4000,

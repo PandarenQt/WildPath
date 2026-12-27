@@ -33,6 +33,17 @@
           ],
           "mode": "advantage"
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "sentinel-shield-roll-modes",
+        "type": "RollMode",
+        "data": {
+          "domains": [
+            "check.perception"
+          ],
+          "mode": "advantage"
+        }
       }
     ],
     "attunement": "",

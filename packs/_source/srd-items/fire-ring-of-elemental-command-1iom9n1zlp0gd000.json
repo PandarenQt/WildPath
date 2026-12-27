@@ -20,6 +20,40 @@
             "fire"
           ]
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "fire-ring-of-elemental-command-roll-modes",
+        "type": "RollMode",
+        "predicate": {
+          "equals": {
+            "path": "attack.targetType",
+            "value": "elemental"
+          }
+        },
+        "data": {
+          "domains": [
+            "attack"
+          ],
+          "mode": "advantage"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "fire-ring-of-elemental-command-roll-modes-2",
+        "type": "RollMode",
+        "predicate": {
+          "equals": {
+            "path": "attack.attackerType",
+            "value": "elemental"
+          }
+        },
+        "data": {
+          "domains": [
+            "attacked"
+          ],
+          "mode": "disadvantage"
+        }
       }
     ],
     "attunement": "required",

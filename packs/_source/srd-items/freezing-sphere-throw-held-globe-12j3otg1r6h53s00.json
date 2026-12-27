@@ -14,10 +14,8 @@
         "spell",
         "school:evocation",
         "spell:freezing-sphere",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
-        "damage:untyped"
+        "damage:untyped",
+        "component:none"
       ],
       "costs": {
         "allOf": [

@@ -29,7 +29,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "\"Book\" is passive or triggered (narrative): not automated"
+        ]
       }
     }
   }

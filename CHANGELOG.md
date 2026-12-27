@@ -18,6 +18,9 @@
 - Using an Action while the last one is still being resolved says so.
 - The action bar works from the keyboard: Shift+B goes to it, Tab moves, Enter uses an Action, Escape leaves. Shift+N ends the turn. Both keys can be changed in Configure Controls.
 - The turn order moves to the creature whose turn begins, and otherwise stays where you scrolled it.
+- Worn magic items that did nothing now work: Cloak of Displacement, Mantle of Spell Resistance, Robe of the Archmagi, Spellguard Shield, Belt of Dwarvenkind, Brooch of Shielding, Slippers of Spider Climbing, the Rings of Warmth, Feather Falling, Spell Turning and Elemental Command, and more.
+- Using a running spell again on a later turn (Vampiric Touch, Telekinesis, moving Hunter's Mark) is not a casting: Counterspell can't answer it and Silence doesn't stop it. It keeps the level of the slot you first spent.
+- An item whose text has a rule WildPath does not run says so to the GM on its sheet.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 
 ## 0.10.0 (2026-12-27)

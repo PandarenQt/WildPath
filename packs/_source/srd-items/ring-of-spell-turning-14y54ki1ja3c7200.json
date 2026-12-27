@@ -10,7 +10,24 @@
     "quantity": 1,
     "weight": 0,
     "slot": "",
-    "ruleElements": [],
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "ring-of-spell-turning-roll-modes",
+        "type": "RollMode",
+        "predicate": {
+          "tagsAny": [
+            "spell"
+          ]
+        },
+        "data": {
+          "domains": [
+            "save"
+          ],
+          "mode": "advantage"
+        }
+      }
+    ],
     "attunement": "required",
     "armor": "",
     "price": 200000,

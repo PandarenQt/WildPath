@@ -14,10 +14,8 @@
         "spell",
         "school:transmutation",
         "spell:heat-metal",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
-        "damage:fire"
+        "damage:fire",
+        "component:none"
       ],
       "costs": {
         "allOf": [

@@ -22,6 +22,19 @@
           "modifierType": "untyped",
           "value": 2
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "shield-of-missile-attraction-defenses",
+        "type": "GrantResistance",
+        "data": {
+          "from": [
+            "ranged"
+          ],
+          "notFrom": [
+            "spell"
+          ]
+        }
       }
     ],
     "attunement": "required",

@@ -480,7 +480,7 @@
           },
           "conversion": {
             "notes": [
-              "concentration: its caster concentrates; what it sustains is by hand"
+              "concentration: nothing it sustains was converted"
             ]
           }
         }
@@ -717,7 +717,7 @@
           },
           "conversion": {
             "notes": [
-              "concentration: its caster concentrates; what it sustains is by hand"
+              "concentration: nothing it sustains was converted"
             ]
           }
         }
@@ -934,7 +934,7 @@
       },
       "conversion": {
         "notes": [
-          "Ice Wall: concentration: its caster concentrates; what it sustains is by hand"
+          "Ice Wall: concentration: nothing it sustains was converted"
         ]
       }
     }

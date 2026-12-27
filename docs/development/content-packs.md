@@ -296,7 +296,9 @@ node scripts/content/convert-dnd5e-module.mjs the-griffons-saddlebag-book-three-
 ### Item text (2026-12-24)
 
 What an item's own sentences say beyond its converted data is read by `readItemText` (`scripts/content/item-text.mjs`),
-which `convert-dnd5e-module.mjs` runs on each item after `convertItem`. SRD documents never go through it.
+which `convert-dnd5e-module.mjs` runs on each item after `convertItem`. SRD gear goes through its passive readers only (`{passive: true}`,
+2026-12-27), as `convertItem` reads the SRD's own uses; what stays unread is noted only where nothing else of the item
+converted (`SILENT_NOTE`). Text in a `secret` section (dnd5e's "Foundry Note") is never read.
 
 1. The text is cut into clauses by property (`clausesOf`): `passive` (had while worn or held), `triggered` (when
    something happens) or `activated` (a use, with its cost, charges and limit). Flavour, curses and sentience, and what the

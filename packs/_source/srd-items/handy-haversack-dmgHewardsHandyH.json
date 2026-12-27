@@ -29,7 +29,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "\"Handy Haversack\" is passive or triggered (narrative): not automated"
+        ]
       }
     }
   }

@@ -14,10 +14,8 @@
         "spell",
         "school:illusion",
         "spell:phantasmal-force",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
-        "damage:psychic"
+        "damage:psychic",
+        "component:none"
       ],
       "costs": {
         "allOf": [

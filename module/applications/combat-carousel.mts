@@ -58,6 +58,8 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
   override async _onFirstRender(context: Data, options: Data) {
     await super._onFirstRender(context, options);
     followKeyboardFocus(this.element);
+    // Opened again in the same turn (another Scene viewed meanwhile), it starts at its beginning.
+    this.#scrolledTo = null;
   }
 
   /** The turn last scrolled to. */

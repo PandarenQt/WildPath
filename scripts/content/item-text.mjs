@@ -1,7 +1,7 @@
 import {validateActionDefinition} from "../../module/helpers/action-definitions.mjs";
 import {realGapNotes} from "../../module/helpers/conversion-notes.mjs";
 import {ruleIssues} from "../../module/helpers/rule-builder.mjs";
-import {gearOf, slugify, stableId} from "./dnd5e-to-wildpath.mjs";
+import {gearOf, SILENT_NOTE, slugify, stableId} from "./dnd5e-to-wildpath.mjs";
 import {nameKey, words} from "./saddlebag-to-dnd5e.mjs";
 import {ACTIVATED_READERS} from "./item-text/activated.mjs";
 import {activationOf, chargesOf, diceOf, isItself, plain, sentencesOf, useLimitOf, W} from "./item-text/parse.mjs";
@@ -213,6 +213,8 @@ function withOutcome(clause, name) {
 
 /* -------------------------------------------- */
 
+/** A text's own notes to its GM (dnd5e's "Foundry Note"): about its data, never its rules. */
+const GM_NOTES = /<section\b[^>]*\bclass="secret[^>]*>.*?<\/section>/gis;
 const notesOf = item => item.flags?.wildpath?.conversion?.notes ?? [];
 const poolsOf = items => new Map(items.flatMap(item => item.system?.ruleElements ?? []).filter(rule => rule.type === "GrantResource").map(rule => [rule.data.resourceId, rule.data]));
 /** The spells an Action casts, by its tags. */
@@ -388,9 +390,11 @@ function givenByHand(outcome, actions) {
 
 /**
  * Read what an item's text says beyond its converted data and fold it in, `result` being convertItem's (changed in place and
- * returned, with `clauses`: each clause and what became of it, for the census). `document`: its dnd5e source.
+ * returned, with `clauses`: each clause and what became of it, for the census). `document`: its dnd5e source. `passive`:
+ * only what its holder has always, for an SRD item, whose uses its converter reads; what stays unread is then noted only
+ * where nothing else of the item converted (SILENT_NOTE), as its converter may have read the rest its own way.
  */
-export function readItemText(document, result) {
+export function readItemText(document, result, {passive=false}={}) {
   const {items} = result;
   if ( !PHYSICAL.has(document.type) ) return result;
   let gear = items.find(item => item.type === "gear");
@@ -401,7 +405,7 @@ export function readItemText(document, result) {
   // A template's enchantment gives what its weapon has; that weapon's attacks are not these Items'.
   const template = actions.some(item => item.system.definition.enchant);
   const attacks = template ? [] : actions.filter(item => (item.system.definition.attack?.statistic === "weapon"));
-  const clauses = clausesOf(teller.system.description, {covered: coveredBy(items), name: document.name});
+  const clauses = clausesOf(teller.system.description.replace(GM_NOTES, ""), {covered: coveredBy(items), name: document.name});
   const picked = actionsFor(clauses, items, document.name);
   const pools = poolsOf(items), taken = new Set(items.flatMap(item => (item.system.ruleElements ?? []).map(rule => rule.id)));
   const ruled = (rules, suffix) => rules.map(rule => {
@@ -488,7 +492,7 @@ export function readItemText(document, result) {
     return true;
   };
 
-  const before = items.flatMap(notesOf);
+  const before = items.flatMap(notesOf), silent = before.includes(SILENT_NOTE);
   for ( const clause of clauses ) {
     const action = picked.get(clause);
     Object.assign(clause, {action: action?.name ?? null, actionId: action?._id ?? null});
@@ -496,6 +500,7 @@ export function readItemText(document, result) {
     clause.state = "unread";
     // A potion or a piece of ammunition gives nothing by being carried.
     if ( !clause.offered || clause.joined || ((clause.kind === "passive") && !gear && (document.type !== "weapon")) || ((clause.kind === "activated") && !clause.outcome) ) continue;
+    if ( passive && (clause.kind !== "passive") ) continue;
     for ( const reader of READERS[clause.kind] ) {
       const pieces = reader.read(clause, {...context, action: action ?? null});
       if ( !pieces ) continue;
@@ -504,6 +509,7 @@ export function readItemText(document, result) {
     }
   }
   result.clauses = clauses;
+  if ( passive && !silent ) return result;
   let kept = false;
   for ( const action of actions ) {
     if ( spellsOf(action).length || [...picked.values()].includes(action) || !notesOf(action).some(note => BY_HAND.test(note)) ) continue;
@@ -517,7 +523,7 @@ export function readItemText(document, result) {
   // The item's notes follow its Actions'; what its text still says by hand, once something of it was read, is noted once.
   const unread = clauses.filter(clause => clause.state === "unread");
   const after = items.filter(item => item !== gear).flatMap(notesOf);
-  const gone = note => BY_HAND.test(note) && before.includes(note) && !after.includes(note);
+  const gone = note => (note === SILENT_NOTE) || (BY_HAND.test(note) && before.includes(note) && !after.includes(note));
   const added = [...after.filter(note => note.startsWith("text: ")), ...clauses.filter(clause => clause.pieces?.rest).map(({pieces: {rest}}) => `text: ${rest.slice(0, 160)} (by hand)`),
     ...(unread.length ? [`text: also by hand: ${unread.map(({property, text}) => `${property ? `${property}: ` : ""}${text.slice(0, 80)}`).join(" | ")}`] : [])];
   const renoted = (notes, own=[]) => [...new Set([...notes.filter(note => !gone(note)), ...own, ...added])];

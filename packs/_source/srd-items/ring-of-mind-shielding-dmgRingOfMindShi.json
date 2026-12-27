@@ -30,7 +30,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "\"Ring of Mind Shielding\" is passive or triggered (narrative): not automated"
+        ]
       }
     }
   }

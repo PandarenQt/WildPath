@@ -88,7 +88,7 @@ test("the turn order comes to a new turn's creature, and otherwise stays where t
   const keys = ["foundry", "game", "CONFIG", "Hooks"];
   const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
   t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
-  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class { async _onRender() {} }}}};
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class { async _onRender() {} async _onFirstRender() {} }}}};
   const combat = {id: "c", started: true, round: 1, turn: 0};
   globalThis.game = {combat};
   const {WildPathCombatCarousel} = await import(`../module/applications/combat-carousel.mjs?scroll`);
@@ -102,6 +102,13 @@ test("the turn order comes to a new turn's creature, and otherwise stays where t
   strip.scrollLeft = 40;
   await carousel._onRender({}, {});
   assert.equal(strip.scrollLeft, 40, "the same turn, drawn again");
+  // Closed (a Scene with no combat) and opened again in the same turn: a new strip, at its start.
+  strip.scrollLeft = 0;
+  carousel.element = Object.assign(carousel.element, {addEventListener() {}});
+  await carousel._onFirstRender({}, {});
+  await carousel._onRender({}, {});
+  assert.equal(strip.scrollLeft, 500, "opened again");
+  strip.scrollLeft = 40;
   combat.turn = 1;
   await carousel._onRender({}, {});
   assert.equal(strip.scrollLeft, 500);
@@ -115,9 +122,16 @@ test("a HUD button the keyboard focused keeps the canvas's keys away until it lo
   const [tabbed, clicked] = [button(true), button(false)];
   for ( const target of [tabbed, clicked] ) on.focusin({target});
   assert.deepEqual([tabbed.dataset, clicked.dataset], [{keyboardFocus: "true"}, {}]);
-  on.keydown({target: tabbed, key: "Tab"});
-  on.keydown({target: tabbed, key: "Escape"});
-  assert.equal(tabbed.blurred, 1);
+  let stopped = 0;
+  const press = (target, key) => on.keydown({target, key, preventDefault() {}, stopPropagation() { stopped += 1; }});
+  press(tabbed, "Tab");
+  press(clicked, "Escape");
+  assert.deepEqual([stopped, clicked.blurred], [0, 0], "a clicked button's Escape is Foundry's");
+  press(tabbed, "Escape");
+  assert.deepEqual([stopped, tabbed.blurred], [1, 1], "leaving the strip closes no window");
+  // Kept, a mouse click's focus came back at the next redraw as the keyboard's.
+  for ( const detail of [1, 0] ) on.click({detail, target: {closest: () => clicked}});
+  assert.equal(clicked.blurred, 1, "a mouse click gives the focus up, Enter keeps it");
   on.focusout({target: tabbed});
   assert.deepEqual(tabbed.dataset, {});
 });

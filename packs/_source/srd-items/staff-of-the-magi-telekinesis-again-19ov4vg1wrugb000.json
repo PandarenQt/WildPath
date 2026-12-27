@@ -14,8 +14,7 @@
         "spell",
         "school:transmutation",
         "spell:telekinesis",
-        "component:verbal",
-        "component:somatic"
+        "component:none"
       ],
       "costs": {
         "allOf": [

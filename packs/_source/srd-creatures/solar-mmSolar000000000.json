@@ -772,9 +772,7 @@
             "spell",
             "school:transmutation",
             "spell:control-weather",
-            "component:verbal",
-            "component:somatic",
-            "component:material"
+            "component:none"
           ],
           "costs": {
             "allOf": []
@@ -950,9 +948,7 @@
             "spell",
             "school:abjuration",
             "spell:dispel-evil-and-good",
-            "component:verbal",
-            "component:somatic",
-            "component:material"
+            "component:none"
           ],
           "costs": {
             "allOf": [
@@ -1043,9 +1039,7 @@
             "spell",
             "school:abjuration",
             "spell:dispel-evil-and-good",
-            "component:verbal",
-            "component:somatic",
-            "component:material"
+            "component:none"
           ],
           "costs": {
             "allOf": [

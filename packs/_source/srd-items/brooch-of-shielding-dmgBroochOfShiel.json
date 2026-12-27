@@ -20,6 +20,18 @@
             "force"
           ]
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "brooch-of-shielding-defenses",
+        "type": "Unaffected",
+        "data": {
+          "actions": {
+            "tagsAny": [
+              "spell:magic-missile"
+            ]
+          }
+        }
       }
     ],
     "attunement": "required",

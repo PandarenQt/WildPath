@@ -30,7 +30,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "\"Spell Scroll, Cantrip\" is passive or triggered (narrative): not automated"
+        ]
       }
     }
   }

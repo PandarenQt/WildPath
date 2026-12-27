@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {ruleIssues} from "../module/helpers/rule-builder.mjs";
+import {SILENT_NOTE} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {READERS, readItemText} from "../scripts/content/item-text.mjs";
 
 // Made-up sentences and items.
@@ -141,4 +142,30 @@ test("a limit no rule can tell refuses the whole", () => {
     "while bloodied, you have resistance to fire damage, and you gain a +1 bonus to AC", "you gain a +1 bonus to AC. The bonus becomes +2 while you sing", "you have advantage on Dexterity (Stealth) checks while in dim light or darkness",
     "you have advantage on spell attack rolls", "you gain a +1 bonus to Dexterity (Stealth) checks and saving throws"] ) assert.equal(read(text, {attacks: [attack()]}), null, text);
   assert.equal(read("you gain a +1 bonus to AC", {description: "You gain a +1 bonus to AC. You don't gain this benefit if you're holding a drum."}), null);
+});
+
+test("damage from ranged weapons or one spell, spell attacks, and a creature type's attacks both ways", () => {
+  assert.deepEqual(rules("you have resistance to damage from attacks made with ranged weapons"), [["GrantResistance", {from: ["ranged"], notFrom: ["spell"]}]]);
+  assert.deepEqual(rules("you have immunity to damage from the Spark Rain spell"), [["Unaffected", {actions: {tagsAny: ["spell:spark-rain"]}}]]);
+  assert.deepEqual(rules("you have advantage on initiative rolls, and spell attack rolls have disadvantage against you"),
+    [["RollMode", {domains: ["initiative"], mode: "advantage"}], ["RollMode", {domains: ["attacked"], mode: "disadvantage"}, {tagsAny: ["spell"]}]]);
+  assert.deepEqual(rules("you have advantage on attack rolls against oozes and they have disadvantage on attack rolls against you"),
+    [["RollMode", {domains: ["attack"], mode: "advantage"}, {equals: {path: "attack.targetType", value: "ooze"}}],
+      ["RollMode", {domains: ["attacked"], mode: "disadvantage"}, {equals: {path: "attack.attackerType", value: "ooze"}}]]);
+  assert.equal(read("you have advantage on ability checks and they have disadvantage on attack rolls against you").rest,
+    "they have disadvantage on attack rolls against you", "they are no one named");
+});
+
+test("an SRD item: what its wearer always has, a gap noted only where nothing of it converted, no note to its GM read", () => {
+  const read = (text, notes=[]) => {
+    const gear = {_id: "gear000000000000", type: "gear", name: "Test Cloak", system: {description: text, ruleElements: []}, flags: {wildpath: {conversion: {notes: [...notes]}}}};
+    readItemText({_id: gear._id, name: gear.name, type: "equipment", system: {}}, {ok: true, items: [gear], notes: [...notes]}, {passive: true});
+    return [gear.system.ruleElements.map(({type}) => type), gear.flags.wildpath.conversion.notes];
+  };
+  const text = "<p>While wearing this cloak, you have Resistance to Cold damage.</p><p>When you hit with an attack, you can regain 1 Hit Point.</p>";
+  assert.deepEqual(read(text), [["GrantResistance"], []], "its converter may have read the rest");
+  const [given, notes] = read(text, [SILENT_NOTE]);
+  assert.deepEqual([given, notes.length, notes[0].startsWith("text: also by hand: When you hit")], [["GrantResistance"], 1, true]);
+  assert.deepEqual(read("<p>You can't be seen by owls.</p>", [SILENT_NOTE]), [[], [SILENT_NOTE]]);
+  assert.deepEqual(read("<p>It is blue.</p><section class=\"secret\" id=\"x\"><p>You have Resistance to Cold damage.</p></section>"), [[], []]);
 });

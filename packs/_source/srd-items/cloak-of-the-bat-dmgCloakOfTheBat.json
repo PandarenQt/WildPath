@@ -10,7 +10,19 @@
     "quantity": 1,
     "weight": 2,
     "slot": "",
-    "ruleElements": [],
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "cloak-of-the-bat-roll-modes",
+        "type": "RollMode",
+        "data": {
+          "domains": [
+            "check.stealth"
+          ],
+          "mode": "advantage"
+        }
+      }
+    ],
     "attunement": "required",
     "armor": "",
     "price": 4000,

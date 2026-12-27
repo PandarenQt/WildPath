@@ -82,6 +82,22 @@
           "modifierType": "untyped",
           "value": 2
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "robe-of-the-archmagi-roll-modes",
+        "type": "RollMode",
+        "predicate": {
+          "tagsAny": [
+            "magical"
+          ]
+        },
+        "data": {
+          "domains": [
+            "save"
+          ],
+          "mode": "advantage"
+        }
       }
     ],
     "attunement": "required",

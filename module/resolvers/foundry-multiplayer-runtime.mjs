@@ -2448,7 +2448,8 @@ const spellKey = action => action?.flags?.wildpath?.source?.id ?? null;
 export async function recordCastLevel({options, state}={}) {
   const actor = options?.actor ?? null;
   const key = spellKey(options?.action);
-  const level = Number(state?.configuration?.castingLevel);
+  // A follow-up is cast at no level: recorded as 0, it would lose its spell's (Vampiric Touch again, upcast).
+  const level = Number(state?.configuration?.castingLevel ?? NaN);
   if ( !key || !Number.isFinite(level) || configurationDeclined(state?.configuration) || !(state?.actionDefinition?.tags ?? []).includes("spell") || (typeof actor?.setFlag !== "function") ) return;
   if ( actor.flags?.wildpath?.castLevels?.[key] !== level ) await actor.setFlag("wildpath", `castLevels.${key}`, level);
 }

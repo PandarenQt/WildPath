@@ -5951,14 +5951,29 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // A feature that became nothing that acts (no rules, no Actions, nothing flagged for the engine) while its text names a
   // rule is said to be by hand, so the census counts it: 2024 Brave was one until its wording was read.
   const [only] = items;
-  if ( (items.length === 1) && (only.type === "feature") && !allNotes.length && !only.system.ruleElements.length
+  // Gear too (a Cloak of Displacement); plain equipment's bonus is its user's to claim, so its text is its rule.
+  if ( (items.length === 1) && ["feature", "gear"].includes(only.type) && !allNotes.length && !only.system.ruleElements.length
     && !only.system.advancement && !Object.keys(only.flags.wildpath).some(key => !["source", "conversion", "prerequisites"].includes(key))
     && !ENGINE_FEATURES.has(identifierOf(document)) && !OFFERED_BY_ENGINE.has(identifierOf(document)) && !carriedBy
     && silentMechanics.test(plainText(document)) ) {
-    const note = NARRATIVE_FEATURES.has(identifierOf(document)) ? `"${document.name}" is passive or triggered (narrative): not automated`
-      : "silent: its text names a rule that is not converted (by hand)";
+    const mundane = (only.type === "gear") && !system.rarity && !(system.properties ?? []).includes("mgc");
+    const note = (mundane || NARRATIVE_FEATURES.has(identifierOf(document))) ? `"${document.name}" is passive or triggered (narrative): not automated`
+      : SILENT_NOTE;
     allNotes.push(note);
     only.flags.wildpath.conversion.notes.push(note);
+  }
+  // A spell only its concentration note speaks of says nothing else of what is missing, so that is the gap (Aura of Life).
+  if ( allNotes.length && allNotes.every(note => note.startsWith("concentration: its caster concentrates")) ) {
+    const nothing = "concentration: nothing it sustains was converted";
+    allNotes.splice(0, allNotes.length, nothing);
+    for ( const item of items ) {
+      const own = item.flags.wildpath.conversion;
+      if ( own?.notes?.length ) own.notes = [nothing];
+    }
+  }
+  // A spell's later use (Vampiric Touch again) is no casting: Counterspell doesn't answer it, nor does Silence stop it.
+  for ( const {system: {definition}} of items ) if ( definition?.metadata?.followUp && definition.tags?.includes("spell") ) {
+    definition.tags = [...definition.tags.filter(tag => !tag.startsWith("component:")), UNCOUNTERABLE];
   }
   // The option an Action giving a STATUS_OPTIONS status asks (Starry Form's constellation).
   for ( const item of items.filter(entry => entry.type === "action") ) {
@@ -6014,10 +6029,12 @@ const SLOT_RECALL = Object.freeze({dice: {type: "dice", number: 1, faces: 4}, ma
  * choose the higher, so nothing is asked.
  */
 
+/** The note of a feature or gear whose text names a rule while nothing of it converted. */
+export const SILENT_NOTE = "silent: its text names a rule that is not converted (by hand)";
 /** Words that name a rule in a feature's text (silent features, above). */
 // Also what refills, rerolls or changes dice (Perfect Focus, Great Weapon Fighting were missed by the first list), and
 // "damage dice" (Savage Attacker's rolling them twice).
-const SILENT_MECHANICS = /\b(?:Advantage|Disadvantage|Resistance|Immunity|immune|Speed|bonus to|can't|Hit Point maximum|Armor Class|regain|reroll|roll Initiative|damage dice?|extra damage|Temporary Hit Points|saving throw)\b/u;
+const SILENT_MECHANICS = /\b(?:Advantage|Disadvantage|Resistance|Immunity|immune|Speeds?|bonus(?:es)? to|can't|Hit Point maximums?|Armor Class|regain(?:s|ed|ing)?|reroll(?:s|ed|ing)?|rolls? Initiative|damage (?:die|dice)|extra damage|Temporary Hit Points?|saving throws?)\b/u;
 const SILENT_MECHANICS_ANY_CASE = new RegExp(SILENT_MECHANICS.source, "iu");
 /**
  * Features whose rule is their class's or species' advancement, which the level-up dialog runs (`improvement`, `choice`),
@@ -6025,7 +6042,8 @@ const SILENT_MECHANICS_ANY_CASE = new RegExp(SILENT_MECHANICS.source, "iu");
  * its name and text.
  */
 const ENGINE_FEATURES = new Set(["ability-score-improvement", "divine-order", "primal-order", "eldritch-invocations", "giant-ancestry",
-  "druidic", "celestial-resistance", "elven-lineage", "fiendish-legacy", "infiltration-expertise",
+  // Slippery Mind: its class's own level 15 saves.
+  "slippery-mind", "druidic", "celestial-resistance", "elven-lineage", "fiendish-legacy", "infiltration-expertise",
   // A class's spellcasting and Pact Magic (its slots), a lineage's spells (its species' grants), Improved Brutal Strike's
   // second option and 2d10 (Brutal Strike's own level tables).
   "spellcasting", "pact-magic", "elven-lineage-drow", "elven-lineage-high-elf", "gnomish-lineage-forest", "improved-brutal-strike-2",
@@ -6059,7 +6077,11 @@ const MAGICAL_INSPIRATION = Object.freeze({related: {creature: "giver", predicat
  * those rules come. Crossbow Expert's firing with an enemy beside it is read first (TRAITS["crossbow-expert"]).
  */
 const NARRATIVE_FEATURES = new Set(["ephemeral", "shielded-mind", "inscrutable", "tunneler", "magic-rope", "soul-bag",
-  "undead-restoration", "soul-tome", "soul-gem", "forbiddance", "crossbow-expert", "mounted-combatant"]);
+  "undead-restoration", "soul-tome", "soul-gem", "forbiddance", "crossbow-expert", "mounted-combatant",
+  // Gear: a bag's rift, thoughts no one reads, and the pages of items that come in kinds, each kind its own Item (a
+  // Spell Scroll of each spell, a Ring of Elemental Command of each element).
+  "bag-of-holding", "handy-haversack", "ring-of-mind-shielding", "spell-scroll", "figurine-of-wondrous-power", "ioun-stone",
+  "ring-of-elemental-command"]);
 
 /**
  * A feat whose text says being within 5 feet of an enemy (2014: a hostile creature) doesn't impose Disadvantage: an
@@ -7755,6 +7777,31 @@ const TRAITS = Object.freeze({
     predicate: {tagsAny: ["spell"]}, data: {domains: ["save"], mode: "advantage"}}], notes: []}),
   // 2024 Mage Slayer: Guarded Mind is a test offer (TEST_OFFERS); a Concentration save has no imposed roll modes.
   "mage-slayer": () => ({rules: [], notes: ["Concentration Breaker: Disadvantage on the Concentration save of a creature it damages is by hand"]}),
+  // 2024 worn items whose sentences no item-text reader reads whole (item-text/passive.mjs reads the plainer ones).
+  // Attacks against its wearer have Disadvantage but at Speed 0, and from damage until its next turn starts.
+  "cloak-of-displacement": document => ({rules: [
+    {schemaVersion: 1, id: "cloak-of-displacement", type: "RollMode", predicate: {all: [{not: {hasCondition: "displacement-suppressed"}},
+      {atLeast: {path: "actorSystem.resources.movement.max", value: 1}}]}, data: {domains: ["attacked"], mode: "disadvantage"}},
+    {schemaVersion: 1, id: "cloak-of-displacement-suppressed", type: "Trigger", data: {event: "damage.taken",
+      action: {schemaVersion: 1, id: "action:srd-cloak-of-displacement-suppressed", label: document.name, costs: {allOf: []}, range: {type: "self"},
+        targeting: {type: "self"}, effects: [{id: "effect-1", type: "effect", name: "Displacement Suppressed", slug: "displacement-suppressed",
+          img: "icons/svg/eye.svg", duration: {value: 1, units: "rounds", expiry: "targetTurnStart"}, ruleElements: []}]}}}], notes: []}),
+  "slippers-of-spider-climbing": () => ({rules: [{schemaVersion: 1, id: "slippers-of-spider-climbing", type: "GrantMovement",
+    data: {mode: "climb", distance: {type: "context", path: "actorSystem.resources.movement.max"}}}],
+  notes: ["text: it can't climb a slippery surface this way (by hand)"]}),
+  // The ring's own 2d8 off the damage, rolled at once: no Reaction, and nothing its wearer would decline.
+  "ring-of-warmth": document => ({rules: [{schemaVersion: 1, id: "ring-of-warmth", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+    match: {phase: "before", targetTokenId: "{self}", tagsAll: ["damage:cold"]}, policy: "always",
+    action: {schemaVersion: 1, id: "action:srd-ring-of-warmth", label: document.name, tags: ["magical"], costs: {allOf: []}, range: {type: "self"},
+      targeting: {type: "self"}, rider: {reduceDamage: {types: ["cold"], dice: {type: "dice", number: 2, faces: 8}}}}}}], notes: []}),
+  "ring-of-feather-falling": () => ({rules: [{schemaVersion: 1, id: "ring-of-feather-falling", type: "GrantImmunity", data: {from: ["fall"]}}], notes: []}),
+  // What only one who is no dwarf gains, a dwarf has already (Dwarven Resilience, a longer Darkvision), so it isn't asked.
+  "belt-of-dwarvenkind": () => ({rules: [
+    {schemaVersion: 1, id: "belt-of-dwarvenkind-dwarvish", type: "GrantLanguage", data: {language: "dwarvish"}},
+    {schemaVersion: 1, id: "belt-of-dwarvenkind-toughness", type: "AbilityScore", data: {ability: "fortitude", mode: "add", value: 2, maximum: 20}},
+    {schemaVersion: 1, id: "belt-of-dwarvenkind-darkvision", type: "GrantSense", data: {sense: "darkvision", range: 60}},
+    {schemaVersion: 1, id: "belt-of-dwarvenkind-resilience", type: "GrantResistance", data: {damageTypes: ["poison"]}}],
+  notes: ["text: Advantage on Persuasion checks with dwarves and duergar (by hand)"]}),
   // Attacks against it have Disadvantage unless it is Incapacitated (a displacer beast's Displacement).
   displacement: () => ({rules: [{schemaVersion: 1, id: "displacement", type: "RollMode", predicate: NOT_INCAPACITATED,
     data: {domains: ["attacked"], mode: "disadvantage"}}], notes: []}),
@@ -12687,7 +12734,7 @@ function enteredSpaces(items, notes) {
     const held = "occupancy: how many creatures fit inside it is by hand";
     const own = item.flags.wildpath.conversion.notes;
     own.splice(0, own.length, ...own.filter(note => !note.startsWith("silent:")), held);
-    notes.splice(0, notes.length, ...notes.filter(note => note !== itemNote(item.name, "silent: its text names a rule that is not converted (by hand)")),
+    notes.splice(0, notes.length, ...notes.filter(note => note !== itemNote(item.name, SILENT_NOTE)),
       itemNote(item.name, held));
   }
 }
@@ -15870,9 +15917,8 @@ export function convertActor(document, options={}) {
     if ( !sense || !condition ) continue;
     sense.predicate = {not: {hasCondition: condition}};
     const item = items.find(entry => entry._id === source._id);
-    const silent = "silent: its text names a rule that is not converted (by hand)";
-    if ( item ) item.flags.wildpath.conversion.notes = item.flags.wildpath.conversion.notes.filter(note => note !== silent);
-    notes.splice(0, notes.length, ...notes.filter(note => note !== itemNote(source.name, silent)));
+    if ( item ) item.flags.wildpath.conversion.notes = item.flags.wildpath.conversion.notes.filter(note => note !== SILENT_NOTE);
+    notes.splice(0, notes.length, ...notes.filter(note => note !== itemNote(source.name, SILENT_NOTE)));
   }
   // Its initiative bonus beyond Agility (2024 stat blocks: proficiency once or twice, "@prof * 2"): an initiative Modifier.
   const initiative = formulaExpression(system.attributes?.init?.bonus);
@@ -16686,10 +16732,9 @@ function lairActions(document, items, traits, notes) {
     const {definition} = item.system;
     item.system.definition = {...definition, requires: structuredClone({all: [...(definition.requires ? [definition.requires] : []), ...gates]})};
   }
-  const silent = "silent: its text names a rule that is not converted (by hand)";
   const item = items.find(entry => entry._id === heading._id);
-  if ( item ) item.flags.wildpath.conversion.notes = item.flags.wildpath.conversion.notes.filter(note => note !== silent);
-  notes.splice(0, notes.length, ...notes.filter(note => note !== itemNote(heading.name, silent)));
+  if ( item ) item.flags.wildpath.conversion.notes = item.flags.wildpath.conversion.notes.filter(note => note !== SILENT_NOTE);
+  notes.splice(0, notes.length, ...notes.filter(note => note !== itemNote(heading.name, SILENT_NOTE)));
 }
 
 /* -------------------------------------------- */

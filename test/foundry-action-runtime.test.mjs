@@ -10323,6 +10323,9 @@ test("releaseStored: the GM's release casts the stored spell free at its level o
   const recorded = [];
   await recordCastLevel({options: {...cast.options, actor: {flags: {}, setFlag: async (...args) => recorded.push(args)}}, state: cast.state});
   assert.deepEqual(recorded, [["wildpath", "castLevels.srd-cure-wounds", 2]]);
+  await recordCastLevel({options: {...cast.options, actor: {flags: {}, setFlag: async (...args) => recorded.push(args)}},
+    state: {...cast.state, configuration: {...cast.state.configuration, castingLevel: null}}});
+  assert.equal(recorded.length, 1, "a follow-up, cast at no level, keeps the one its spell was cast at");
 
   // Its spell gone: the GM is told and the effect stays.
   const lost = holdCast(sourceActor, {action: "gone-item", level: 2}, {id: "lost"});

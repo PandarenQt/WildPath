@@ -14,10 +14,8 @@
         "spell",
         "school:evocation",
         "spell:sunbeam",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
-        "damage:radiant"
+        "damage:radiant",
+        "component:none"
       ],
       "costs": {
         "allOf": [

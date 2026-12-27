@@ -14,9 +14,8 @@
         "spell",
         "school:necromancy",
         "spell:vampiric-touch",
-        "component:verbal",
-        "component:somatic",
-        "damage:necrotic"
+        "damage:necrotic",
+        "component:none"
       ],
       "costs": {
         "allOf": [

@@ -10,7 +10,20 @@
     "quantity": 1,
     "weight": 0,
     "slot": "",
-    "ruleElements": [],
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "slippers-of-spider-climbing",
+        "type": "GrantMovement",
+        "data": {
+          "mode": "climb",
+          "distance": {
+            "type": "context",
+            "path": "actorSystem.resources.movement.max"
+          }
+        }
+      }
+    ],
     "attunement": "required",
     "armor": "",
     "price": 400,
@@ -30,7 +43,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "text: it can't climb a slippery surface this way (by hand)"
+        ]
       }
     }
   }

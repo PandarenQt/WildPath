@@ -10,7 +10,24 @@
     "quantity": 1,
     "weight": 0,
     "slot": "",
-    "ruleElements": [],
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "mantle-of-spell-resistance-roll-modes",
+        "type": "RollMode",
+        "predicate": {
+          "tagsAny": [
+            "spell"
+          ]
+        },
+        "data": {
+          "domains": [
+            "save"
+          ],
+          "mode": "advantage"
+        }
+      }
+    ],
     "attunement": "required",
     "armor": "",
     "price": 4000,

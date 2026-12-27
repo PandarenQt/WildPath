@@ -14,8 +14,7 @@
         "spell",
         "school:evocation",
         "spell:prismatic-spray",
-        "component:verbal",
-        "component:somatic"
+        "component:none"
       ],
       "costs": {
         "allOf": [

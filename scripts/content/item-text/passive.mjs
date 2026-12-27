@@ -1,4 +1,5 @@
 import {conditionsOf, creatureTypesOf, damageTypesOf, abilityOf, diceOf, isItself, sentencesOf, skillOf, W} from "./parse.mjs";
+import {slugify} from "../dnd5e-to-wildpath.mjs";
 import {LANGUAGES} from "../../../module/helpers/level-up.mjs";
 
 /**
@@ -27,6 +28,12 @@ const defenses = {
   read(clause) {
     const damage = whole(`${HAVE} (resistance|resistant|immunity|immune|vulnerability|vulnerable) to (${W.DAMAGES}) damage`, clause);
     const types = damage && damageTypesOf(damage[2]);
+    // "from attacks made with Ranged weapons", "from the Magic Missile spell".
+    if ( whole(`${HAVE} (?:resistance|resistant) to damage from attacks made with ranged weapons`, clause) ) {
+      return rules(rule("GrantResistance", {from: ["ranged"], notFrom: ["spell"]}));
+    }
+    const spell = whole(`${HAVE} (?:immunity|immune) to damage from the ([\\w' ]+) spell`, clause);
+    if ( spell ) return rules(rule("Unaffected", {actions: {tagsAny: [`spell:${slugify(spell[1])}`]}}));
     if ( types ) return rules(rule({r: "GrantResistance", i: "GrantImmunity", v: "GrantVulnerability"}[damage[1][0].toLowerCase()], {damageTypes: types}));
     if ( whole("you (?:also )?(?:can't|cannot) be surprised", clause) ) return rules(rule("ConditionImmunity", {conditions: ["surprised"]}));
     const against = whole(`${HAVE} (?:immunity|immune) to (?:being |the )?(${W.CONDITIONS})(?: conditions?)?`, clause) ?? whole(`you (?:also )?(?:can't|cannot) (?:be|become) (${W.CONDITIONS})`, clause);
@@ -97,7 +104,14 @@ const rollModes = {
     if ( !on ) return null;
     const give = (domains, predicate=null) => rules(rule("RollMode", {domains, mode: mode.toLowerCase()}, predicate));
     if ( /^Constitution saving throws(?: that)?(?: you make| made)? to maintain (?:your )?concentration(?: on (?:a spell|spells))?(?: when you take damage)?$/i.test(on) ) return give(["concentration"]);
-    const target = new RegExp(`^((?:melee |ranged )?attack rolls?)${MADE} against (${TYPES})$`, "i").exec(on);
+    // "... against Elementals and they have Disadvantage on attack rolls against you" (a Ring of Elemental Command).
+    const both = / and they have disadvantage on attack rolls against you$/i;
+    const target = new RegExp(`^((?:melee |ranged )?attack rolls?)${MADE} against (${TYPES})$`, "i").exec(on.replace(both, ""));
+    if ( both.test(on) ) {
+      const [own, theirs] = target ? ["attack.targetType", "attack.attackerType"].map(path => typesAt(path, target[2])) : [];
+      return (own && theirs) ? rules(rule("RollMode", {domains: domainsOf(target[1]), mode: mode.toLowerCase()}, own),
+        rule("RollMode", {domains: ["attacked"], mode: "disadvantage"}, theirs)) : null;
+    }
     const against = !target && new RegExp(`^(.*saving throws?)${MADE} (?:against|to (?:avoid|resist)(?: or (?:avoid|resist))?) (.+)$`, "i").exec(on);
     const domains = domainsOf(target?.[1] ?? (against ? against[1] : on));
     const predicate = target ? typesAt("attack.targetType", target[2]) : against ? againstOf(against[2]) : null;
@@ -191,6 +205,10 @@ const light = {
 const attackedModes = {
   id: "attacked-modes",
   read(clause) {
+    // By the attack's own tag, as no domain tells a spell's.
+    if ( whole("spell attack(?:s| rolls) (?:have disadvantage against you|against you have disadvantage)", clause) ) {
+      return rules(rule("RollMode", {domains: ["attacked"], mode: "disadvantage"}, {tagsAny: ["spell"]}));
+    }
     const [, types, kind] = whole(`(${TYPES}) have disadvantage on (melee |ranged )?attack rolls against you`, clause) ?? [];
     const by = types && typesAt("attack.attackerType", types);
     const all = !types && whole("(?:creatures have disadvantage on (melee |ranged )?attack rolls against you|(melee |ranged )?attack(?:s| rolls)(?: made)? against you (?:are made with|have) disadvantage)", clause);
@@ -279,8 +297,8 @@ const aura = {
 /** What reads one part on its own; `aura` and `several` read parts with these. */
 const SINGLE = [defenses, rollModes, movement, bonuses, abilityScore, senses, terrain, light, attackedModes, hitPoints, holderAttacks, ownDamage, ownBonus];
 
-/** An item's whole text, its own words, its flavour left out. */
-const textOf = context => String(context?.items?.[0]?.system?.description ?? "").replace(/<(?:strong|b)>(?:<[^>]*>|\s)*Flavou?r\b.*$/is, "").replace(/<[^>]*>/g, " ").replace(/[’]/g, "'");
+/** An item's whole text, its own words, its flavour and its notes to its GM left out. */
+const textOf = context => String(context?.items?.[0]?.system?.description ?? "").replace(/<section\b[^>]*\bclass="secret[^>]*>.*?<\/section>/gis, " ").replace(/<(?:strong|b)>(?:<[^>]*>|\s)*Flavou?r\b.*$/is, "").replace(/<[^>]*>/g, " ").replace(/[’]/g, "'");
 /** The whole item works only sometimes: "The cloak doesn't work underwater", "Its magic is dormant by day". */
 const WORKS_NOT = /(?:^\s*|[.!?]\s+|However, )(?:It|Its magic|(?:[Tt]his|[Tt]he) (?!property|effect|benefit|spell)[\w'-]+(?: magic)?) (?:(?:doesn't|does not|only|no longer|never|can't|cannot) (?:work|function)s?|(?:stops|ceases to) (?:work|function)(?:ing)?|(?:works|functions) only|has no (?:power|magic)|is (?:inert|dormant|powerless|suppressed)|sleeps)\b/;
 /** Another sentence takes the benefit away again: what gives it reads as if it were always had. */
@@ -319,7 +337,7 @@ const ofRarity = (text, rarity) => text.replace(new RegExp(`${BY_RARITY}(?:(?:,?
 });
 
 const SECOND = "\\+\\d|advantage on|disadvantage on|resistance to|immunity to|vulnerability to|darkvision|blindsight|tremorsense|truesight";
-const JOINT = new RegExp(`(?:,? (?:and|as well as) |, )(?=(?:you|your|it|they|have|gain|are|can(?! hover)|can't|when(?:ever)?|the first time|any|targets|creatures)\\b|(?:an? )?(?:${SECOND}))`, "i");
+const JOINT = new RegExp(`(?:,? (?:and|as well as) |, )(?=(?:you|your|it|they|have|gain|are|can(?! hover)|can't|when(?:ever)?|the first time|any|targets|creatures|spell attack)\\b|(?:an? )?(?:${SECOND}))`, "i");
 /** A part not read may only be named when it says nothing about the others: no limit, or an event of its own. */
 const LIMITED = /\b(?:if|while|when(?:ever)?|until|for (?:up to )?(?:\d|one)|unless|during|as long as|once|only|provided|except|but|instead|otherwise|suppressed|no longer|ends?|lose|benefits?|becomes?|doubled|maximized)\b|,? both\b|, each\b|\b(?:(?<!daily )at (?:night|day|dawn|dusk|noon|midnight|sea)|by (?:day|night)|between|in (?:dim|bright|sun|moon|star|day|dark|total|direct|the)\w*)\b/i;
 /** ... nor may a benefit in words of its own be one, unless they say what its roll or its danger is: "A and B in the rain" may mean both. */
@@ -342,7 +360,7 @@ const several = {
     const [first, ...later] = sentencesOf(text).map(sentence => sentence.replace(/\.$/, ""));
     const joined = partsOf(first);
     if ( predicate && (later.length || (alone && (joined.length > 1))) ) return null;
-    const parts = [...joined.map((part, index) => (!index || /^(?:you|your|it|they|when(?:ever)?|the first time|any|targets|creatures)\b/i.test(part)) ? part
+    const parts = [...joined.map((part, index) => (!index || /^(?:you|your|it|they|when(?:ever)?|the first time|any|targets|creatures|spell attack)\b/i.test(part)) ? part
       : `you ${/^(?:have|gain|are|can|can't)\b/i.test(part) ? "" : "have "}${part}`), ...later];
     const one = part => SINGLE.concat(aura).map(reader => reader.read({...clause, text: part}, context)).find(Boolean) ?? null;
     const read = parts.map(one);

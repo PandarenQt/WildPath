@@ -22,6 +22,38 @@
           "modifierType": "untyped",
           "value": 2
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "spellguard-shield-several",
+        "type": "RollMode",
+        "predicate": {
+          "tagsAny": [
+            "magical"
+          ]
+        },
+        "data": {
+          "domains": [
+            "save"
+          ],
+          "mode": "advantage"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "spellguard-shield-several-2",
+        "type": "RollMode",
+        "predicate": {
+          "tagsAny": [
+            "spell"
+          ]
+        },
+        "data": {
+          "domains": [
+            "attacked"
+          ],
+          "mode": "disadvantage"
+        }
       }
     ],
     "attunement": "required",

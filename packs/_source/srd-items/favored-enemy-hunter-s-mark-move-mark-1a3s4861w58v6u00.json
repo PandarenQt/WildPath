@@ -14,7 +14,7 @@
         "spell",
         "school:divination",
         "spell:hunters-mark",
-        "component:verbal"
+        "component:none"
       ],
       "costs": {
         "allOf": [

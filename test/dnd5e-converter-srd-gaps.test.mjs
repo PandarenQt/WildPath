@@ -1,11 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {barredComponentsOf, censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf, ignoredResistanceOf, maximizesAgainstObjects, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {barredComponentsOf, censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf, ignoredResistanceOf, maximizesAgainstObjects, SILENT_NOTE, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {conditionImmunitiesFromRuleElements, forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {ruleIssues} from "../module/helpers/rule-builder.mjs";
 import {noteReason, realGapNotes} from "../module/helpers/conversion-notes.mjs";
 
 // Synthetic documents in dnd5e 6.x's shape (mechanics only), not copies of its compendium. Identifiers name the converter
@@ -2182,4 +2183,30 @@ test("each-creature wording with a one-creature rider stays every creature, and 
     .system.definition.targeting;
   assert.deepEqual(parry("The knight takes the damage instead and has Resistance to it."), {type: "self"});
   assert.deepEqual(parry("The ally gains a +2 bonus to AC against the attack.").type, "single");
+});
+
+test("gear and plural wording count as gaps; plain equipment and a kind's page are narrative; a lone concentration note is the gap", () => {
+  const notes = (type, name, text, system={}) => convertItem(doc(type, name, name.toLowerCase().replace(/ /g, "-"), {description: {value: `<p>${text}</p>`}, ...system})).notes;
+  assert.deepEqual(notes("equipment", "Test Mirror Cloak", "Any creature has Disadvantage on attack rolls against you.", {rarity: "rare"}), [SILENT_NOTE]);
+  assert.deepEqual(notes("feat", "Test Shaping", "The chosen creatures succeed on their saving throws."), [SILENT_NOTE], "plural");
+  assert.deepEqual(notes("feat", "Test Drinking", "It regains a number of Hit Points."), [SILENT_NOTE], "inflected");
+  assert.deepEqual(notes("loot", "Test Quilt", "You have Advantage on saving throws against cold."), ["\"Test Quilt\" is passive or triggered (narrative): not automated"]);
+  assert.deepEqual(notes("equipment", "Test Hat", "It is blue.", {rarity: "rare"}), []);
+});
+
+test("2024 worn items: Displacement off after damage and at Speed 0, Warmth's 2d8, no harm from a fall", () => {
+  const rulesOf = (name, identifier) => {
+    const result = convertItem(doc("equipment", name, identifier, {rarity: "rare", description: {value: "<p>You have Disadvantage.</p>"}}));
+    assert.deepEqual(ruleIssues(result.items[0].system.ruleElements), [], name);
+    return result.items[0].system.ruleElements;
+  };
+  const [mode, trigger] = rulesOf("Test Cloak", "cloak-of-displacement");
+  const holds = (max, conditions=[]) => evaluatePredicate(mode.predicate, {conditions, actorSystem: {resources: {movement: {max}}}}).ok;
+  assert.deepEqual([holds(30), holds(0), holds(30, ["displacement-suppressed"])], [true, false, false]);
+  assert.deepEqual([trigger.data.event, trigger.data.action.effects[0].slug, trigger.data.action.effects[0].duration.expiry],
+    ["damage.taken", "displacement-suppressed", "targetTurnStart"]);
+  assert.equal(validateActionDefinition(trigger.data.action).ok, true);
+  const [warmth] = rulesOf("Test Ring", "ring-of-warmth");
+  assert.deepEqual([warmth.data.policy, warmth.data.match.tagsAll, warmth.data.action.rider.reduceDamage.dice], ["always", ["damage:cold"], {type: "dice", number: 2, faces: 8}]);
+  assert.deepEqual(rulesOf("Test Band", "ring-of-feather-falling").map(({type, data}) => [type, data]), [["GrantImmunity", {from: ["fall"]}]]);
 });

@@ -44,6 +44,22 @@
           "modifierType": "untyped",
           "value": 2
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "staff-of-the-magi-roll-modes",
+        "type": "RollMode",
+        "predicate": {
+          "tagsAny": [
+            "spell"
+          ]
+        },
+        "data": {
+          "domains": [
+            "save"
+          ],
+          "mode": "advantage"
+        }
       }
     ],
     "attunement": "required",

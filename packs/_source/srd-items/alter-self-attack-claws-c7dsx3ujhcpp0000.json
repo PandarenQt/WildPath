@@ -14,9 +14,8 @@
         "spell",
         "school:transmutation",
         "spell:alter-self",
-        "component:verbal",
-        "component:somatic",
-        "damage:slashing"
+        "damage:slashing",
+        "component:none"
       ],
       "costs": {
         "allOf": [

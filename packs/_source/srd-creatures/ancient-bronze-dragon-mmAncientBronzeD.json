@@ -1586,9 +1586,7 @@
             "spell",
             "school:divination",
             "spell:detect-thoughts",
-            "component:verbal",
-            "component:somatic",
-            "component:material"
+            "component:none"
           ],
           "costs": {
             "allOf": [

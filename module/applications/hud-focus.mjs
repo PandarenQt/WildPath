@@ -2,7 +2,8 @@
  * The keyboard on a HUD strip (the action bar, the turn order), which has no form. Foundry reads keys as the canvas's
  * unless the focused element says otherwise (`data-keyboard-focus`), so Tab on a bar button chose another Token. The
  * button the keyboard focused says so while it has the focus; one the mouse clicked does not, so canvas keys go on
- * working after a click. Escape leaves the strip.
+ * working after a click: a click gives the focus up at once, or a redraw would give it back as if the keyboard had.
+ * Escape leaves the strip, and does nothing else (Foundry's own closes every open window).
  * Its buttons need a `name`, unique in the strip: Foundry puts the focus back on it when the strip is drawn anew.
  */
 export function followKeyboardFocus(strip) {
@@ -12,8 +13,17 @@ export function followKeyboardFocus(strip) {
             button.dataset.keyboardFocus = "true";
     });
     strip.addEventListener("focusout", event => { delete event.target.dataset.keyboardFocus; });
-    strip.addEventListener("keydown", event => { if (event.key === "Escape")
-        event.target.blur(); });
+    // A click made with Enter or Space has no detail.
+    strip.addEventListener("click", event => { if (event.detail)
+        event.target.closest("button")?.blur(); });
+    strip.addEventListener("keydown", event => {
+        const button = event.target;
+        if ((event.key !== "Escape") || !button.dataset.keyboardFocus)
+            return;
+        event.preventDefault();
+        event.stopPropagation();
+        button.blur();
+    });
 }
 /** Give the action bar's first Action the focus. False when no bar is shown. */
 export function focusActionBar(root = document) {

@@ -10,7 +10,54 @@
     "quantity": 1,
     "weight": 0,
     "slot": "",
-    "ruleElements": [],
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "ring-of-warmth",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}",
+            "tagsAll": [
+              "damage:cold"
+            ]
+          },
+          "policy": "always",
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-ring-of-warmth",
+            "label": "Ring of Warmth",
+            "tags": [
+              "magical"
+            ],
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "rider": {
+              "reduceDamage": {
+                "types": [
+                  "cold"
+                ],
+                "dice": {
+                  "type": "dice",
+                  "number": 2,
+                  "faces": 8
+                }
+              }
+            }
+          }
+        }
+      }
+    ],
     "attunement": "required",
     "armor": "",
     "price": 400,

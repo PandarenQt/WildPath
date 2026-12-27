@@ -13,6 +13,44 @@
     "ruleElements": [
       {
         "schemaVersion": 1,
+        "id": "belt-of-dwarvenkind-dwarvish",
+        "type": "GrantLanguage",
+        "data": {
+          "language": "dwarvish"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "belt-of-dwarvenkind-toughness",
+        "type": "AbilityScore",
+        "data": {
+          "ability": "fortitude",
+          "mode": "add",
+          "value": 2,
+          "maximum": 20
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "belt-of-dwarvenkind-darkvision",
+        "type": "GrantSense",
+        "data": {
+          "sense": "darkvision",
+          "range": 60
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "belt-of-dwarvenkind-resilience",
+        "type": "GrantResistance",
+        "data": {
+          "damageTypes": [
+            "poison"
+          ]
+        }
+      },
+      {
+        "schemaVersion": 1,
         "id": "belt-of-dwarvenkind-against-poisoned",
         "type": "RollMode",
         "predicate": {
@@ -47,7 +85,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "text: Advantage on Persuasion checks with dwarves and duergar (by hand)"
+        ]
       }
     }
   }

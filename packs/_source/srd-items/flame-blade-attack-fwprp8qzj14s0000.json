@@ -14,10 +14,8 @@
         "spell",
         "school:evocation",
         "spell:flame-blade",
-        "component:verbal",
-        "component:somatic",
-        "component:material",
-        "damage:fire"
+        "damage:fire",
+        "component:none"
       ],
       "costs": {
         "allOf": [

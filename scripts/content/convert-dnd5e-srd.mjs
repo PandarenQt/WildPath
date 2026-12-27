@@ -3,6 +3,7 @@ import {contentStamp} from "./content-stamp.mjs";
 import {join} from "node:path";
 import {spellListsOf, PROGRESSION_TYPES, baseWeapons, censusNotes, creatureFormsOf, convertActor, convertItem, convertProgression, convertTable, isSrd2024, mapGrantItems,
   nameIndex, scaleTables, slugify, withRedirects} from "./dnd5e-to-wildpath.mjs";
+import {readItemText} from "./item-text.mjs";
 import {readPack} from "./packs.mjs";
 import {censusDocuments} from "../../module/helpers/conversion-notes.mjs";
 
@@ -84,7 +85,8 @@ const convertedIds = new Map();
 for ( const pack of ITEM_PACKS ) {
   for ( const document of readPack(from, pack).filter(wanted) ) {
     if ( !["spell", "weapon", "feat", "equipment", "consumable", "tool", "loot", "container"].includes(document.type) ) continue;
-    const result = convertItem(document, {scales, pack, names, creatures, spells, forms, tables, spellLists, weapons, rollTables});
+    const result = readItemText(document, convertItem(document, {scales, pack, names, creatures, spells, forms, tables, spellLists, weapons, rollTables}),
+      {passive: true});
     items.push(...result.items);
     const gear = result.items.filter(item => item.type === "gear");
     const granting = result.items.filter(item => item.flags?.wildpath?.grants?.length);

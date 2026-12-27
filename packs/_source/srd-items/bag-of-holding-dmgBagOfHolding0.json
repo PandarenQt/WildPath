@@ -30,7 +30,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "\"Bag of Holding\" is passive or triggered (narrative): not automated"
+        ]
       }
     }
   }

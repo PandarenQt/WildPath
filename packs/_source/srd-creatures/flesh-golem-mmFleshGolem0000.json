@@ -415,7 +415,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "silent: its text names a rule that is not converted (by hand)"
+            ]
           }
         }
       }
@@ -695,7 +697,8 @@
       "conversion": {
         "notes": [
           "Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand",
-          "Berserk: \"Calm Check\" is passive or triggered: not automated"
+          "Berserk: \"Calm Check\" is passive or triggered: not automated",
+          "Lightning Absorption: silent: its text names a rule that is not converted (by hand)"
         ]
       }
     }

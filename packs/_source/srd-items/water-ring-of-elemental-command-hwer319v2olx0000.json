@@ -19,6 +19,40 @@
           "mode": "swim",
           "distance": 60
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "water-ring-of-elemental-command-roll-modes",
+        "type": "RollMode",
+        "predicate": {
+          "equals": {
+            "path": "attack.targetType",
+            "value": "elemental"
+          }
+        },
+        "data": {
+          "domains": [
+            "attack"
+          ],
+          "mode": "advantage"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "water-ring-of-elemental-command-roll-modes-2",
+        "type": "RollMode",
+        "predicate": {
+          "equals": {
+            "path": "attack.attackerType",
+            "value": "elemental"
+          }
+        },
+        "data": {
+          "domains": [
+            "attacked"
+          ],
+          "mode": "disadvantage"
+        }
       }
     ],
     "attunement": "required",
@@ -44,7 +78,7 @@
           "not automated (utility, narrative): using it spends its cost; its description says the rest",
           "activation: 1 minute is not an action-economy cost",
           "area: what else its description says is by hand",
-          "concentration: its caster concentrates; what it sustains is by hand",
+          "concentration: nothing it sustains was converted",
           "effect: \"Water Walking\" marks its creature (narrative)"
         ]
       },

@@ -29,7 +29,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "\"Bedroll\" is passive or triggered (narrative): not automated"
+        ]
       }
     }
   }

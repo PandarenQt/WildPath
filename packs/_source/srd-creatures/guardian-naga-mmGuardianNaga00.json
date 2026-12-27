@@ -102,7 +102,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "silent: its text names a rule that is not converted (by hand)"
+            ]
           }
         }
       }
@@ -1242,6 +1244,7 @@
       },
       "conversion": {
         "notes": [
+          "Celestial Restoration: silent: its text names a rule that is not converted (by hand)",
           "Spellcasting: activation: 10 minute is not an action-economy cost",
           "Spellcasting: activation: 1 minute is not an action-economy cost"
         ]

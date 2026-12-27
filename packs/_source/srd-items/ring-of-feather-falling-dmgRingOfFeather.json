@@ -10,7 +10,18 @@
     "quantity": 1,
     "weight": 0,
     "slot": "",
-    "ruleElements": [],
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "ring-of-feather-falling",
+        "type": "GrantImmunity",
+        "data": {
+          "from": [
+            "fall"
+          ]
+        }
+      }
+    ],
     "attunement": "required",
     "armor": "",
     "price": 4000,

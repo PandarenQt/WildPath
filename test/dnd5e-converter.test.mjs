@@ -1988,6 +1988,7 @@ test("a spell its caster makes again on later turns gets that repeat, at the lev
   assert.deepEqual([cast.area.size.value, again.area.size.value], [5, 5], "the point's 5 feet, not the cloud's 60");
   assert.deepEqual([cast, again].map(definition => definition.configuration.map(choice => choice.id)), [["spell-slot", "storm"], ["cast-level", "storm"]]);
   assert.equal(again.metadata.followUp, true);
+  assert.deepEqual([cast, again].map(({tags}) => tags.includes("component:none")), [false, true], "a later use is no casting to counter or silence");
   assert.deepEqual(again.requires.all[0], {hasCondition: "test-storm"});
   assert.deepEqual(cast.effects.map(effect => [effect.slug, effect.appliesTo, effect.concentration]), [["test-storm", "source", true]]);
   const damageWith = value => resolveActionConfiguration({definition: again, actorSystem: {resources: {action: {value: 1, max: 1}}},
