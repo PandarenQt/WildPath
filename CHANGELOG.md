@@ -10,6 +10,7 @@
 - The Rules Inspector starts with whether an attack hit or a save succeeded, and says what an attack's bonus and the target's Armor Class are made of, cover included. A spent Action or movement reads "1 spent" instead of "0 → 1", statuses are in words, and the engine's stages are folded away at the bottom.
 - The action bar and the landing page stand above Foundry's hotbar when it has two rows, as on most laptop screens or with a larger Interface Scale. Before, they covered macros 1 to 5.
 - The turn order can be reached from the keyboard: Shift+O goes to the creature whose turn it is. The key can be changed in Configure Controls.
+- A reaction prompt's title names the creature that may react, for a player or GM with more than one.
 - In a reaction prompt, one press of Tab reaches the first reaction. Before, Tab left the prompt. Enter still declines.
 - A button used from the keyboard in a sheet or window keeps the focus when the window redraws, so Tab goes on from there.
 - The Bastion Map can be drawn from the keyboard: Tab to its squares, move with the arrow keys, Space adds a square to the picked facility and Delete clears it.

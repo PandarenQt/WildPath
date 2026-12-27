@@ -51,8 +51,8 @@ test("a reaction's button answers at once and says what it costs, a pool by its 
   const saved = {game: globalThis.game, CONFIG: globalThis.CONFIG};
   t.after(() => Object.assign(globalThis, saved));
   globalThis.CONFIG = {WILDPATH: {ECONOMY_RESOURCES: {"economy.reaction": {label: "Reaction"}}}};
-  globalThis.game = {i18n: {localize: key => key, format: (_key, data) => `${data.name} (${data.cost})`},
-    actors: new Map([["hero", {system: {pools: [{id: "spell-slot.1", label: "1st-level slot"}]}}]])};
+  globalThis.game = {i18n: {localize: key => key, format: (_key, data) => data.cost ? `${data.name} (${data.cost})` : `${data.name}'s reaction`},
+    actors: new Map([["hero", {name: "Hero", system: {pools: [{id: "spell-slot.1", label: "1st-level slot"}]}}]])};
   const request = reactionRequest();
   const [option, decline] = request.payload.options;
   Object.assign(option, {label: "Shield", metadata: {reactor: {actorId: "hero"}}, resources: [{resourceId: "economy.reaction", amount: 1},
@@ -62,8 +62,9 @@ test("a reaction's button answers at once and says what it costs, a pool by its 
     value: {decision: "use", candidateId: "candidate:A", configuration: {choices: {slot: {paymentOptionId: "2"}}}}};
   // Whatever the order offered, declining comes first.
   request.payload.options = [decline, option, slotted];
-  const answer = pick => createFoundryV14PromptAdapter({DialogV2: {async input({ok, buttons}) {
+  const answer = pick => createFoundryV14PromptAdapter({DialogV2: {async input({ok, buttons, window}) {
     const all = [ok, ...buttons];
+    assert.equal(window.title, "Hero's reaction", "a user with two creatures knows whose it is");
     assert.deepEqual(all.map(button => button.label), ["Decline", "Shield (Reaction, 1st-level slot ×2)", "Shield (Reaction, 2nd-level slot)"]);
     assert.deepEqual(all.map(button => button.class), ["decline", "", ""], "the style puts it below them");
     return all[pick].callback();

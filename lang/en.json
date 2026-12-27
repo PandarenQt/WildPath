@@ -411,7 +411,8 @@
         "TargetSelection": "Choose targets",
         "TargetRefinement": "Adjust targets",
         "ReactionChoice": "Reaction",
-        "ReactionAvailable": "Reaction available"
+        "ReactionAvailable": "Reaction available",
+        "ReactionOf": "{name}'s reaction"
       },
       "CastLevel": "Cast at level",
       "UpcastDamage": "Higher slot adds damage to",

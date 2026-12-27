@@ -84,6 +84,13 @@ function reactionButtons(viewModel) {
     callback: () => ({[`choice:${control.choiceId ?? control.id}`]: option.id})}));
 }
 
+/** Whose reaction it is, for a user with several creatures: a prompt offers one creature's reactions (`nextOfferGroup`). */
+function reactionTitle(viewModel) {
+  const reactor = viewModel.controls[0]?.options.find(option => option.metadata?.reactor)?.metadata.reactor;
+  const name = globalThis.canvas?.scene?.tokens?.get(reactor?.tokenId)?.name ?? globalThis.game?.actors?.get(reactor?.actorId)?.name;
+  return name ? localize("WILDPATH.PROMPT.Title.ReactionOf", {name}) : viewModel.title;
+}
+
 export function createFoundryV14PromptAdapter({
   id="foundry-v14-prompt",
   label="Foundry V14 Prompt Adapter",
@@ -124,7 +131,7 @@ export function createFoundryV14PromptAdapter({
         render: (_event, dialog) => { openPrompts.set(key, dialog); applyPassBack(dialog); },
         buttons: [...(reaction?.slice(1) ?? []), ...(passBack ? [passBack] : [])],
         window: {
-          title: shown.title
+          title: reaction ? reactionTitle(shown) : shown.title
         },
         content: renderPromptContent(shown),
         // DialogV2.input puts its ok button first: a reaction's first option.

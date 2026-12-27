@@ -353,6 +353,7 @@ Tactile and confident: a control you press.
   and fill. A stack count sits in a small dark tab on the corner.
 
 ### Reaction Prompt
+- Its title names the creature that may react.
 - One full-width button per option, stacked: the reactions, then declining, then the GM's "give it back". Declining has the
   focus and comes first in Tab order, so Enter spends nothing and one Tab reaches the first reaction.
 
