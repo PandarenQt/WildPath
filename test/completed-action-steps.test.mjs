@@ -4,7 +4,7 @@ import test from "node:test";
 import {COMPLETION_STEPS, afterActionCompleted, afterReactionCompleted} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 
 const REPORTS = ["reportDropped", "reportTests", "raiseActionPoolChanges"];
-const ADAPTERS = {areas: ["reach", "create", "afterResolution", "carry", "move"], dying: ["afterResolution", "droppedBy", "settleDeaths"],
+const ADAPTERS = {areas: ["reach", "create", "carry", "move"], dying: ["afterResolution", "droppedBy", "settleDeaths"],
   falling: ["onReaction", "afterResolution"], pushes: ["afterResolution"], summons: ["afterResolution"], enchantments: ["afterResolution"],
   teleports: ["afterResolution"], masteries: ["afterResolution"], gmPrompts: ["afterResolution"]};
 const RETURNS = {"dying.afterResolution": ["Actor.killed"], "dying.droppedBy": ["dropped"], "summons.afterResolution": ["summoned"],
@@ -36,10 +36,10 @@ function recording() {
     ports: {game: {}, logger: {warn: (_text, error) => warned.push(error.message)}, automation: {}, endings: {}, ...adapters, steps}};
 }
 
-const ACTION_STEPS = ["actionCompletedFollowUps", "afterChaseAction", "applyActionTransformation", "applyItemOutcomes", "areas.afterResolution",
+const ACTION_STEPS = ["actionCompletedFollowUps", "afterChaseAction", "applyActionTransformation", "applyItemOutcomes",
   "areas.carry", "areas.create", "areas.move", "areas.reach", "consumeScrollOf", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
   "enchantments.afterResolution", "endBrokenConcentration", "endEarlierConcentration", "endEffectsAfterAction", "endEffectsOnTargets",
-  "endEffectsWhenChecked", "endEffectsWhenEscaped", "endLostConcentration", "endReplacedEffects", "falling.afterResolution",
+  "endEffectsWhenChecked", "endEffectsWhenEscaped", "endFailedConcentration", "endLostConcentration", "endReplacedEffects", "falling.afterResolution",
   "gmPrompts.afterResolution", "grantChosenItems", "markCasterConcentration", "masteries.afterResolution", "pushes.afterResolution",
   "recordAttackHostility", "recordAttackTurn", "recordCastLevel", "recordDrawnTurn", "recordFreeOption", "recordMagicTurn", "recordQuickened",
   "recordSlotSpell", "releaseHeldSpell", "reportDropped", "reportTests", "spendAmmunition", "storeHeldSpell", "summons.afterResolution",
@@ -56,7 +56,7 @@ test("a completed Action runs every step once, each finished before the next", a
   assert.deepEqual(run.warned.sort(), ["reportDropped", "reportTests"], "a failed Trigger is told, and stops nothing");
 
   assert.equal(run.calls[0][0], "endEarlierConcentration", "so what the Action leaves is not among what it ends");
-  run.inOrder("areas.reach", "areas.create");
+  run.inOrder("areas.reach", "areas.create", "endFailedConcentration", "dying.afterResolution");
   run.inOrder("dying.afterResolution", "dying.droppedBy", "dying.settleDeaths");
   run.inOrder("pushes.afterResolution", "falling.afterResolution", "dying.settleDeaths");
   for ( const made of ["areas.create", "summons.afterResolution", "enchantments.afterResolution"] ) run.inOrder(made, "endLostConcentration");
@@ -85,7 +85,7 @@ test("a completed reaction runs every step of its own once, each finished before
   const state = {sourceEvent, actionDefinition: {tags: ["spell"]}};
   await afterReactionCompleted({resolutionId: "r", state, actor: "guard", initiatorUserId: "ana"}, run.ports);
   assert.deepEqual(run.names(), ["applyItemOutcomes", "areas.reach", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
-    "endEffectsAfterAction", "endEffectsOnTargets", "endReplacedEffects", "falling.onReaction", "pushes.afterResolution",
+    "endEffectsAfterAction", "endEffectsOnTargets", "endFailedConcentration", "endReplacedEffects", "falling.onReaction", "pushes.afterResolution",
     "raiseActionPoolChanges", "releaseHeldSpell", "reportDropped", "reportTests"]);
   assert.deepEqual(run.early, []);
   assert.deepEqual(run.warned.sort(), [...REPORTS].sort());

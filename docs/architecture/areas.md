@@ -816,7 +816,8 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   end the area a turn early; an area made before that field keeps its recorded index.
 - **Concentration.** A `concentration: true` area puts a "Concentrating: …" marker on its caster. The
   marker names the caster as its concentration source, so the existing concentration checks see the
-  caster concentrating. A broken check ends every concentration area that caster sustains. The Region and
+  caster concentrating. A broken check ends every concentration area that caster sustains, through its marker
+  (`endFailedConcentration`), also after the Token it was cast from is gone (concentration-resolver.md). The Region and
   its marker end together: removing either one removes the other (active GM).
 - **Its caster's rules while it lasts: `sourceRules` (2026-11-29, gap-analysis p-own-emanation).**
   `persistence.sourceRules: [RuleElement...]` (additive; absent means none) are rules its caster has for exactly as long

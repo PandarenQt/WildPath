@@ -152,7 +152,7 @@ test("Shapechange: a form that keeps spellcasting forbids no spell, and its crea
     const action = (name, summon) => ({type: "action", system: {definition: {summon}}, toObject: () => ({name, type: "action"})});
     const bear = {uuid: "Actor.bear", name: "Bear", img: "bear.webp", toObject: () => ({system: {}}), items: [action("Split", {replacesSource: true}), action("Bite")]};
     await druid.transform(bear, {temporaryHealth: 34, untilTemporaryHealthLost: false, concentrationRef: "token:caster-token",
-      keepsSpellcasting: true, duration: {value: 1, units: "hours"}});
+      concentrationOrigin: "Actor.caster.Item.shapechange", keepsSpellcasting: true, duration: {value: 1, units: "hours"}});
     assert.deepEqual(druid.copied, ["Bite"], "never an Action that would replace its Token (Split)");
     const [form] = druid.effects;
     assert.deepEqual([form.flags.wildpath.transformation.keepsSpellcasting, form.flags.wildpath.transformation.temporaryHealthVanishes,
@@ -168,6 +168,7 @@ test("Shapechange: a form that keeps spellcasting forbids no spell, and its crea
     scene.tokens[0].parent = scene;
     const world = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [druid], scenes: [scene]};
     assert.deepEqual(sustainedEffects(druid, world).map(({effect}) => effect.id), [form.id], "the form is what it concentrates on");
+    assert.deepEqual(sustainedEffects(druid, {...world, scenes: []}).map(({effect}) => effect.id), [form.id], "still, once that Token is gone");
     await endConcentrationOnIncapacitation({system: {type: "stunned"}, parent: druid}, world);
     assert.deepEqual(druid.deleted, [form.id], "Incapacitated: its concentration and the form end");
   } finally {

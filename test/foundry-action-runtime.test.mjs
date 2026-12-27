@@ -6987,17 +6987,21 @@ test("an expired area is gone before anyone starts a turn in it, its rounds coun
 });
 
 test("a concentration area marks its caster, and ends when that concentration ends", async t => {
-  const {scene, sourceActor, player, areas, intent} = lastingAreaFixture(t, {concentration: true});
+  const {scene, sourceActor, targetActor, game, player, areas, intent} = lastingAreaFixture(t, {concentration: true});
   await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
   const [region] = scene.regions;
   const [marker] = sourceActor.effects;
   assert.deepEqual(marker.flags.wildpath.conditionEffect.concentration, {sourceRef: "token:source-token"},
     "the existing concentration checks see the caster as concentrating");
   assert.equal(region.flags.wildpath.area.concentrationEffect, marker.uuid);
-  // A check broken on someone else leaves the area; one broken on the caster ends it.
-  await areas.afterResolution({state: {results: {concentrationResolution: {checks: {breakEvents: [{sourceRef: "token:other"}]}}}}});
+  // A check broken on someone else leaves the area; one broken on the caster ends its marker, and the area with it.
+  const {endFailedConcentration} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  sourceActor.deleteEmbeddedDocuments = async () => { await areas.onEffectDeleted(sourceActor.effects.pop()); };
+  const broken = actor => endFailedConcentration({state: {results: {concentrationResolution: {checks: {breakEvents: [{actorRef: actor.uuid}]}}}}},
+    {game, fromUuid: async uuid => [sourceActor, targetActor].find(entry => entry.uuid === uuid) ?? null});
+  await broken(targetActor);
   assert.equal(scene.regions.length, 1);
-  await areas.afterResolution({state: {results: {concentrationResolution: {checks: {breakEvents: [{sourceRef: "token:source-token"}]}}}}});
+  await broken(sourceActor);
   assert.equal(scene.regions.length, 0, "a broken concentration ends the area");
   // Removing the marker by hand ends the area too (a fresh cast; the first one spent the caster's action).
   sourceActor.system.resources.action.value = 1;
@@ -8541,10 +8545,14 @@ test("addConcentrationHolders keeps an ambiguous base-Actor key dropped, across 
   assert.equal(once[g3.uuid], g3);
 });
 
-test("a reaction's damage makes its concentrating target's Concentration check (Hellish Rebuke, a Riposte): a failure ends what it sustains on another creature", async t => {
+test("a reaction's damage makes its concentrating target's Concentration check (Hellish Rebuke, a Riposte): a failure ends what it sustains, cast from this Token or one since deleted", async t => {
+  const {endFailedConcentration} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   // The attack's 18 (22), then the rebuke's save (a failed 9: 10 Fire) or none (the riposte's 3), then the attacker's check.
-  for ( const [spell, roll, kept] of [[true, 2, false], [true, 15, true], [false, 2, false]] ) {
-    const fixture = counterattackFixture(t, {...(spell ? {holderItems: [reactionSaveSpell("agility")]} : {}),
+  for ( const [spell, roll, kept, cast="source-token"] of [[true, 2, false], [true, 15, true], [false, 2, false], [true, 2, false, "old-token"]] ) {
+    const fixture = counterattackFixture(t, {afterChild: event => endFailedConcentration(event, {
+      game: {actors: [...fixture.game.actors.values()], scenes: [...fixture.game.scenes.values()]},
+      fromUuid: async uuid => (uuid === fixture.sourceActor.uuid) ? fixture.sourceActor : null}),
+    ...(spell ? {holderItems: [reactionSaveSpell("agility")]} : {}),
       queue: [{natural: 18, total: 22}, ...(spell ? [{natural: 9, total: 9}] : []), {natural: roll, total: roll}]});
     const {sourceActor, gm, player, intent, playerRollRequests, game} = fixture;
     // A creature off the Scene holds the condition the attacker concentrates on (its Hold Person): only the check's commit
@@ -8552,7 +8560,11 @@ test("a reaction's damage makes its concentrating target's Concentration check (
     const held = fakeActor("held", {system: targetActorSystem(), owners: []});
     const paralyzed = {id: "paralyzed", type: "condition", name: "Paralyzed", system: {type: "paralyzed", level: null},
       flags: {wildpath: {conditionEffect: {conditionId: "paralyzed", sourceRef: "token:source-token",
-        concentration: {required: true, sourceRef: "token:source-token", breakRemovesEffect: true}}}}};
+        concentration: {required: true, sourceRef: `token:${cast}`, originRef: `uuid:${sourceActor.uuid}.Item.hold`, breakRemovesEffect: true}}}}};
+    // Its lasting area's marker, which no condition's commit reads.
+    const marker = {id: "marker", uuid: "Effect.marker", flags: {wildpath: {areaRegion: {}, conditionEffect: {concentration: {sourceRef: `token:${cast}`}}}}};
+    sourceActor.effects = [marker];
+    sourceActor.deleteEmbeddedDocuments = async (_type, ids) => { sourceActor.effects = sourceActor.effects.filter(effect => !ids.includes(effect.id)); };
     held.effects = [{...paralyzed, parent: held, toObject: () => structuredClone(paralyzed)}];
     game.actors.set(held.id, held);
     const record = gm.getRecord((await player.declareActionIntent(intent)).resolutionId);
@@ -8561,6 +8573,7 @@ test("a reaction's damage makes its concentrating target's Concentration check (
     assert.equal(playerRollRequests.filter(request => request.metadata?.rollKind === "concentration").length, 1,
       "the attacker's player rolls its check");
     assert.equal(held.effects.length, kept ? 1 : 0, kept ? "a 15 keeps it" : "a 2 against DC 10 ends it");
+    assert.equal(sourceActor.effects.length, kept ? 1 : 0, "its marker with it");
   }
 });
 

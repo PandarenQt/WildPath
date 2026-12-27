@@ -5,11 +5,12 @@
  * that the server-attested sender owns the creature.
  */
 import { endSustained, sustainedEffects } from "../resolvers/foundry-multiplayer-runtime.mjs";
+import { CONCENTRATION_MARKERS } from "../helpers/effect-sources.mjs";
 import { remainingOf } from "../helpers/effect-views.mjs";
 export const END_CONCENTRATION_QUERY = "wildpath.endConcentration";
 const globals = () => globalThis;
 /** An area's, a summons' or an unautomated spell's marker on its caster: nothing but the concentration itself. */
-const isMarker = (effect) => ["concentrationMarker", "areaRegion", "summonTokens"].some(flag => effect.flags?.wildpath?.[flag]);
+const isMarker = (effect) => CONCENTRATION_MARKERS.some(flag => effect.flags?.wildpath?.[flag]);
 /** The spell a sustained effect belongs to: its casting Item's name, a marker's name without its "Concentrating:", else its own. */
 function nameOf(effect, i18n) {
     const { originRef, sourceRef } = effect.flags?.wildpath?.conditionEffect?.concentration ?? {};

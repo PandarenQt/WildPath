@@ -9,7 +9,7 @@ import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-e
 import {readFileSync} from "node:fs";
 import {creatureRefs} from "../module/helpers/effect-sources.mjs";
 import {controllersOfToken} from "../module/helpers/related-creatures.mjs";
-import {endBrokenConcentration, endConcentrationOnIncapacitation, endEarlierConcentration, endEffectsWhenSaved, endLostConcentration, endReplacedEffects, markCasterConcentration,
+import {endBrokenConcentration, endConcentrationOnIncapacitation, endEarlierConcentration, endEffectsWhenSaved, endFailedConcentration, endLostConcentration, endReplacedEffects, foundryConcentrationContext, markCasterConcentration,
   sustainedEffects}
   from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 
@@ -124,6 +124,35 @@ test("a caster that failed the check to keep the concentration its Action starte
   assert.deepEqual([caster.deleted, enemy.deleted], [[], []]);
   assert.deepEqual((await endLostConcentration(event(true), {game})).sort(), ["Effect.burning", "Effect.wall-marker"]);
   assert.deepEqual([caster.deleted, enemy.deleted], [["wall-marker"], ["burning"]]);
+});
+
+test("a caster whose old Token is gone still sustains its markers and its spells' effects on others, and nothing of anyone else's", async () => {
+  const marked = (id, sourceRef) => { const effect = sustained(id, sourceRef); effect.flags.wildpath.areaRegion = {sceneId: "old", regionId: "web"}; return effect; };
+  const from = (id, sourceRef, originRef) => { const effect = sustained(id, sourceRef);
+    effect.flags.wildpath.conditionEffect.concentration.originRef = originRef; return effect; };
+  // An ally's Bless on the caster, cast from a Token since deleted too.
+  const caster = holder("caster", [marked("web", "token:old-token"), from("ally-bless", "token:gone", "uuid:Actor.ally.Item.bless")]);
+  const ally = holder("ally", [from("bless", "token:old-token", "uuid:Actor.caster.Item.bless"), from("other", "token:gone", "uuid:Actor.casterly.Item.bless")]);
+  // A copy of the caster made while its Token stands carries its marker too.
+  const [original, copy] = [holder("original"), holder("copy", [marked("copied-web", "token:original-token")])];
+  const token = (id, actor) => ({id, uuid: `Scene.new.Token.${id}`, actorLink: true, actorId: actor.id, actor, parent: {id: "new"}});
+  const scene = {id: "new", tokens: [token("new-token", caster), token("ally-token", ally), token("copy-token", copy), token("original-token", original)]};
+  const game = {actors: [caster, ally, original, copy], scenes: [scene]};
+  const ids = actor => sustainedEffects(actor, game).map(({effect}) => effect.id).sort();
+  assert.deepEqual([ids(caster), ids(ally), ids(copy)], [["bless", "web"], ["ally-bless"], []]);
+
+  const {input} = foundryConcentrationContext({targetEntries: [{actor: caster, hint: {sceneId: "new", tokenId: "new-token"}}], game: {...game,
+    scenes: Object.assign([scene], {get: () => scene})}});
+  assert.equal(input.states["Actor.caster"]?.sourceRef, "token:old-token", "damage calls for its check, by the ref its effects hold");
+  assert.deepEqual(input.dependents.flatMap(entry => entry.effects.map(effect => effect.id)).sort(), ["bless", "web"]);
+
+  const state = {results: {concentrationResolution: {checks: {breakEvents: [{sourceRef: "token:old-token", actorRef: "Actor.caster"}]}}}};
+  const fromUuid = async uuid => game.actors.find(actor => actor.uuid === uuid) ?? null;
+  // Knocked out by the same blow: what one ending is deleting, the other leaves.
+  await Promise.all([endFailedConcentration({state}, {fromUuid, game}),
+    endConcentrationOnIncapacitation({system: {type: "unconscious"}, parent: caster}, {...game, user: {id: "gm"}, users: {activeGM: {id: "gm"}}})]);
+  assert.deepEqual([caster.deleted, ally.deleted, copy.deleted], [["web"], ["bless"], []], "a failed check ends both, once");
+  assert.deepEqual(await endFailedConcentration({state: {results: {}}}, {fromUuid, game}), []);
 });
 
 test("ends.concentration breaks its targets' concentration (with on, only failed saves), after the caster's own marker is made", async () => {

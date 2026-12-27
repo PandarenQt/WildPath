@@ -1288,25 +1288,10 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         if (effect)
             await region.update({ "flags.wildpath.area.concentrationEffect": effect.uuid });
     }
-    /**
-     * After any Action: a concentration check it broke ends every concentration area that caster sustains
-     * (the Region's deletion then removes the caster's marker).
-     */
     /** The creatures (`token:<id>`) whose concentration a resolved Action's checks broke. */
     function brokenConcentration(state) {
         const checks = state?.results?.concentrationResolution?.checks;
         return new Set((checks?.breakEvents ?? []).map(event => event.sourceRef ?? event.ref).filter(Boolean));
-    }
-    async function afterResolution({ state }) {
-        const broken = brokenConcentration(state);
-        if (!broken.size)
-            return;
-        for (const scene of game.scenes ?? []) {
-            for (const { region, flag } of sceneAreas(scene)) {
-                if (flag.persistence.concentration && broken.has(`token:${flag.sourceTokenId}`))
-                    await region.delete();
-            }
-        }
     }
     /** The active GM keeps a concentration area and its marker together: either one ending ends the other. */
     async function onEffectDeleted(effect) {
@@ -1677,7 +1662,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const areas = sceneAreas(scene).filter(({ region, flag }) => (flag.sourceTokenId === caster.id) && (!only || (region.id === only.id))
             && flag.persistence.triggers.some(trigger => (trigger.turnOf === "source") && trigger.on.includes(event)));
         // Ended: deleted, or a concentration area whose caster's concentration a trigger here broke. A resolved Action returns
-        // before its follow-ups (afterResolution) delete the area, so its Region is still on the Scene then.
+        // before its follow-ups (endFailedConcentration) delete the area, so its Region is still on the Scene then.
         let broken = false;
         const ended = (region, flag) => (broken && flag.persistence.concentration)
             || ![...(scene.regions ?? [])].some(entry => entry.id === region.id);
@@ -2115,6 +2100,6 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         return fields.length ? relocate(region, fields, { drawn: true }) : [];
     }
     return { create, carry, end, endOwn, endWithSource, reach, apply, onTurn, entered, exited, moved, swept, pressed: pressedAreas, press, rammed,
-        hasCrossingAreas, afterResolution, onEffectDeleted,
+        hasCrossingAreas, onEffectDeleted,
         onRegionDeleted, onTokenDeleted, move, onRegionUpdated, rollOpenings, openOpenings, onWorldTime, ownAreas, endBeyond };
 }

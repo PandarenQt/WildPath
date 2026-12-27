@@ -40,6 +40,27 @@ export function effectsFrom(holder, source, game=globalThis.game, {disabled=fals
   });
 }
 
+/** The flags of the effects that stand on a caster for its own concentration: an unautomated spell's, a lasting area's, its summons'. */
+export const CONCENTRATION_MARKERS = Object.freeze(["concentrationMarker", "areaRegion", "summonTokens"]);
+
+/**
+ * Whether `actor` (known by `refs`, its creatureRefs) sustains `effect`, on `holder`, by concentration: the effect's
+ * concentration source is the creature, one of its Tokens or one of its Items. Once the Token it was cast from is gone (the
+ * party's new Tokens on the next Scene), a marker is its bearer's, and any other effect its casting Item's owner's. While
+ * that Token stands, a copy of its creature carrying the same marker sustains nothing.
+ */
+export function sustainsEffect(actor, effect, holder, refs, game=globalThis.game) {
+  const flags = effect?.flags?.wildpath ?? {};
+  const {sourceRef, originRef} = flags.conditionEffect?.concentration ?? {};
+  const names = value => {
+    const ref = String(value ?? "").replace(/^uuid:/, "");
+    return !!ref && (refs.has(ref) || [...refs].some(owner => ref.startsWith(`${owner}.`)));
+  };
+  if ( !sourceRef || names(sourceRef) ) return !!sourceRef;
+  const own = (holder?.uuid === actor.uuid) && CONCENTRATION_MARKERS.some(flag => flags[flag]);
+  return (own || names(originRef)) && !sourceRefDocument(sourceRef, {game});
+}
+
 /**
  * `value` with each save DC worked out from the creature that gave it (`dc: {valueExpression, fromSource: true}`) as the
  * number `dcOf` makes of it; one it can't work out stays as written, for effectActionDefinition to read.

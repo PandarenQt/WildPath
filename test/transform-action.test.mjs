@@ -58,11 +58,11 @@ test("Polymorph turns each creature that failed its save into the Beast chosen, 
   const bear = {name: "Bear", system: {details: {threat: 1}, resources: {health: {max: 34}}}};
   const results = [{ok: true, success: false, target: {tokenId: "failed"}}, {ok: true, success: true, target: {tokenId: "saved"}},
     {ok: true, success: false, target: {tokenId: "weak"}}];
-  await applyActionTransformation({options: {actor: shifter()}, state: {actionDefinition: definition, configuration,
+  await applyActionTransformation({options: {actor: shifter(), action: {uuid: "Actor.mage.Item.polymorph"}}, state: {actionDefinition: definition, configuration,
     source: {tokenRef: "Scene.s.Token.caster"}, results: {saveResolution: {results}}}},
   {fromUuid: async uuid => (uuid === "Actor.bear" ? bear : (uuid === "Scene.s.Token.caster" ? caster : null)), logger: {warn() {}}});
   assert.deepEqual(failed.calls, [["transform", "Bear", {keepItemTypes: [], temporaryHealth: 34, untilTemporaryHealthLost: true,
-    concentrationRef: "token:caster"}]]);
+    concentrationRef: "token:caster", concentrationOrigin: "Actor.mage.Item.polymorph"}]]);
   assert.deepEqual(saved.calls, [], "a save keeps its shape");
   assert.deepEqual(mightier.calls, [], "a Bear (CR 1) is beyond a CR 0 creature");
 });

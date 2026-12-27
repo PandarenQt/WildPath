@@ -110,7 +110,7 @@ import {damageFacts} from "../helpers/damage-facts.mjs";
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
-import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, itemEndings, revealedTo, shownName, sourceSuppressed, summonedOwners} from "../helpers/effect-sources.mjs";
+import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, itemEndings, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
@@ -2064,6 +2064,7 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
   const actor = options?.actor ?? null;
   if ( !spec || (typeof actor?.transform !== "function") ) return null;
   if ( spec.revert ) return actor.revertTransformation();
+  const origin = options?.action?.uuid ? {concentrationOrigin: options.action.uuid} : {};
   const formRef = chosenFormRef(spec, state.configuration?.choices);
   const [host] = (spec.formFrom === "target") ? outcomeTargets(state, state.actionDefinition, "failure") : [];
   // A possession whose every target made its save does nothing.
@@ -2089,7 +2090,7 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
     return actor.transform(form, {...policy, ...((spec.temporaryHealth === "form")
       ? {temporaryHealth: Number(form.system?.resources?.health?.max) || 0, untilTemporaryHealthLost: spec.untilTemporaryHealthLost !== false} : {}),
     ...(duration ? {duration} : {}),
-    ...((spec.concentration && tokenId) ? {concentrationRef: `token:${tokenId}`} : {}),
+    ...((spec.concentration && tokenId) ? {concentrationRef: `token:${tokenId}`, ...origin} : {}),
     ...((spec.inPlace && hostToken) ? {inPlace: await inPlaceRecord(state, hostToken, actor, fromUuid)} : {})});
   }
   // Polymorph: each creature that failed its save (an attack's: each it hit; with neither, each target: Animal Shapes'
@@ -2119,7 +2120,7 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
       temporaryHealth: (spec.temporaryHealth === "form") ? (Number(form.system?.resources?.health?.max) || 0) : 0,
       untilTemporaryHealthLost: (spec.temporaryHealth === "form") && (spec.untilTemporaryHealthLost !== false),
       ...(duration ? {duration} : {}),
-      concentrationRef: (spec.concentration && source?.id) ? `token:${source.id}` : null}));
+      concentrationRef: (spec.concentration && source?.id) ? `token:${source.id}` : null, ...(spec.concentration ? origin : {})}));
   }
   return transformed;
 }
@@ -2228,7 +2229,7 @@ export const COMPLETION_STEPS = Object.freeze({
   afterChaseAction, consumeScrollOf, storeHeldSpell, releaseHeldSpell, endEffectsOnTargets, endEffectsAfterAction,
   endEffectsWhenChecked, endEffectsWhenEscaped, recordSlotSpell, recordCastLevel, recordAttackTurn,
   recordAttackHostility, recordDrawnTurn, recordMagicTurn, recordQuickened, recordFreeOption,
-  markCasterConcentration, endLostConcentration, endBrokenConcentration, applyItemOutcomes, reportDropped,
+  markCasterConcentration, endFailedConcentration, endLostConcentration, endBrokenConcentration, applyItemOutcomes, reportDropped,
   reportTests, actionCompletedFollowUps, raiseActionPoolChanges
 });
 
@@ -2242,6 +2243,8 @@ export async function afterReactionCompleted({resolutionId, state, actor, initia
   falling.onReaction({state});
   // The lasting areas under those it struck (Hellish Rebuke at a webbed creature), before a push moves them.
   await areas.reach({state});
+  // What each creature whose Concentration check it broke sustained.
+  await steps.endFailedConcentration({state}, {fromUuid, game});
   // Who its damage, healing, conditions or `deathSaves` dropped, woke or killed, by the dying rules of a declared Action.
   const killed = await dying.afterResolution({state});
   const dropped = await dying.droppedBy({state});
@@ -2282,7 +2285,7 @@ export async function afterActionCompleted(completed, {game, logger, automation,
   // What its area reaches that a lasting area is ended by (fire burning Web), before its own area is made.
   await areas.reach(event);
   await areas.create(event);
-  await areas.afterResolution(event);
+  await steps.endFailedConcentration(event, {fromUuid, game});
   const killed = await dying.afterResolution(event);
   // Who it dropped to 0 Hit Points, any rescue settled; read now, as a dead creature's Token may leave below.
   const dropped = await dying.droppedBy(event);
@@ -2925,6 +2928,20 @@ export async function endLostConcentration({options, state}={}, {game=globalThis
 }
 
 /**
+ * Each creature whose Concentration check this Action's damage broke loses all it sustains: the check's own commit ends
+ * the conditions, and this the markers (a lasting area's, its summons', an unautomated spell's) and the forms it gave.
+ */
+export async function endFailedConcentration({state}={}, {fromUuid=globalThis.fromUuid, game=globalThis.game}={}) {
+  const broken = state?.results?.concentrationResolution?.checks?.breakEvents ?? [];
+  const ended = [];
+  for ( const ref of uniqueStrings(broken.map(event => event.actorRef)) ) {
+    const actor = await fromUuid?.(ref);
+    if ( actor?.uuid ) ended.push(...await endSustained(actor, game));
+  }
+  return ended;
+}
+
+/**
  * An Action that breaks its targets' concentration (`ends.concentration`; with `ends.on`, only those whose save had that
  * outcome: Earthquake's failed saves) ends what each sustains, once it completes. It runs after markCasterConcentration,
  * so a caster that fails its own save loses the concentration this Action just started too.
@@ -2941,14 +2958,24 @@ export async function endBrokenConcentration({state}={}, {fromUuid=globalThis.fr
   return ended;
 }
 
+/** The uuids of sustained effects being deleted: a blow that breaks concentration may also knock its creature out, which ends it too. */
+const endingSustained = new Set();
+
 /** Ends every effect `actor` sustains; their uuids. */
 export async function endSustained(actor, game) {
   const sustained = sustainedEffects(actor, game);
   for ( const holder of new Set(sustained.map(entry => entry.holder)) ) {
     // Read again: an earlier holder's ending may have ended these too (an inPlace possession ends its body's group).
     const present = collectionContents(holder.effects);
-    const ids = sustained.filter(entry => (entry.holder === holder) && present.includes(entry.effect)).map(entry => entry.effect.id);
-    if ( ids.length ) await holder.deleteEmbeddedDocuments("ActiveEffect", ids);
+    const effects = sustained.filter(entry => (entry.holder === holder) && present.includes(entry.effect) && !endingSustained.has(entry.effect.uuid))
+      .map(entry => entry.effect);
+    if ( !effects.length ) continue;
+    for ( const effect of effects ) endingSustained.add(effect.uuid);
+    try {
+      await holder.deleteEmbeddedDocuments("ActiveEffect", effects.map(effect => effect.id));
+    } finally {
+      for ( const effect of effects ) endingSustained.delete(effect.uuid);
+    }
   }
   return sustained.map(entry => entry.effect.uuid);
 }
@@ -2960,12 +2987,8 @@ export async function endSustained(actor, game) {
 export function sustainedEffects(actor, game=globalThis.game) {
   if ( !actor?.uuid ) return [];
   const refs = creatureRefs(actor, game);
-  // A spell's effect names its casting Item (`uuid:Actor.<id>.Item.<id>`); a marker names the caster's Token.
-  const sustains = effect => {
-    const ref = String(effect?.flags?.wildpath?.conditionEffect?.concentration?.sourceRef ?? "").replace(/^uuid:/, "");
-    return Boolean(ref) && (refs.has(ref) || [...refs].some(owner => ref.startsWith(`${owner}.`)));
-  };
-  return creaturesWithEffects(game).flatMap(holder => collectionContents(holder.effects).filter(sustains).map(effect => ({holder, effect})));
+  return creaturesWithEffects(game).flatMap(holder => collectionContents(holder.effects)
+    .filter(effect => sustainsEffect(actor, effect, holder, refs, game)).map(effect => ({holder, effect})));
 }
 
 /**
@@ -4707,10 +4730,10 @@ function saveOffers(saver, system, saverToken, game, {payers, target, context, d
 }
 
 /**
- * Concentration is derived, not stored: a creature concentrates while some effect names it as its
- * concentration source (`flags.wildpath.conditionEffect.concentration.sourceRef`, a `token:<id>` or uuid
- * ref). Scans the Scene's Token Actors and the world's Actors for those effects and returns, for the
- * targeted creatures that sustain any, the pipeline's `concentration` input plus the holders to commit on. `starting`, a
+ * Concentration is derived, not stored: a creature concentrates while it sustains some effect (sustainsEffect, as
+ * sustainedEffects reads it: `flags.wildpath.conditionEffect.concentration.sourceRef`, a `token:<id>` or uuid ref).
+ * Scans the Scene's Token Actors and the world's Actors for those effects and returns, for the targeted creatures that
+ * sustain any, the pipeline's `concentration` input plus the holders to commit on. `starting`, a
  * source the Action damages that starts a concentration with it, gets a state either way: its check keeps that one.
  * A reaction's child builds its own the same way (foundry-v14-reaction-services). `offers(actor, token)`, the runtime's
  * concentrationOffer, gives each checking creature's offers (`offersBySource`, by its source ref).
@@ -4722,31 +4745,32 @@ export function foundryConcentrationContext({targetEntries=[], game=globalThis.g
     ...collectionContents(scene?.tokens).map(token => token?.actor).filter(Boolean),
     ...collectionContents(game?.actors)
   ])];
-  const sustained = new Map();
-  for ( const holder of holders ) for ( const effect of collectionContents(holder.effects) ) {
-    const sourceRef = effect?.flags?.wildpath?.conditionEffect?.concentration?.sourceRef;
-    if ( !sourceRef || effect.disabled ) continue;
-    if ( !sustained.has(sourceRef) ) sustained.set(sourceRef, []);
-    sustained.get(sourceRef).push({holder, effect});
-  }
-  if ( !sustained.size && !starting ) return null;
+  const sourceRefOf = ({effect}) => effect.flags.wildpath.conditionEffect.concentration.sourceRef;
+  const sustained = holders.flatMap(holder => collectionContents(holder.effects)
+    .filter(effect => effect?.flags?.wildpath?.conditionEffect?.concentration?.sourceRef && !effect.disabled).map(effect => ({holder, effect})));
+  if ( !sustained.length && !starting ) return null;
 
   const states = {};
   const dependents = [];
   const usedHolders = new Set();
+  const planned = new Set();
   // The targets, then every other concentrating creature on the Scene: a reaction may move the damage to one (Cloud Rune,
   // Protective Bond), and it makes its check like a target. Only a creature that takes damage is checked.
   const targeted = new Set(targetEntries.map(entry => entry.actor));
   const others = collectionContents(scene?.tokens).filter(token => token?.actor && !targeted.has(token.actor)
-    && (token.id !== sourceToken?.id) && sustained.has(`token:${token.id}`)).map(token => ({actor: token.actor, hint: {tokenId: token.id, sceneId: scene.id}}));
+    && (token.id !== sourceToken?.id)).map(token => ({actor: token.actor, hint: {tokenId: token.id, sceneId: scene.id}}));
   for ( const {actor, hint} of [...targetEntries, ...others] ) {
     const token = targetTokenFor(actor, hint, game);
     const refs = uniqueStrings([token?.id ? `token:${token.id}` : null, ...targetControllerKeys(actor, hint, game)]);
-    const sourceRef = refs.find(ref => sustained.has(ref)) ?? ((actor === starting) ? refs[0] : null);
+    const known = new Set([...refs, ...creatureRefs(actor, game)]);
+    const own = sustained.filter(({holder, effect}) => sustainsEffect(actor, effect, holder, known, game));
+    // As its effects store it, so the check's commit finds them by it; what another ref names ends once the Action completes.
+    const stored = own.map(sourceRefOf);
+    const sourceRef = refs.find(ref => stored.includes(ref)) ?? stored[0] ?? ((actor === starting) ? refs[0] : null);
     if ( !sourceRef ) continue;
     // 2024 Relentless Hunter: damage can't break its concentration on what a rule names (`automatic-success` on
     // `concentration`, whose predicate sees the statuses of what it sustains: `concentration.sustains.hunters-mark`).
-    const sustains = Object.fromEntries((sustained.get(sourceRef) ?? []).flatMap(({effect}) => [...(effect.statuses ?? [])]).map(id => [id, true]));
+    const sustains = Object.fromEntries(own.flatMap(({effect}) => [...(effect.statuses ?? [])]).map(id => [id, true]));
     if ( (actor.getRollOutcomes?.(["concentration"], {context: {concentration: {sustains}}}) ?? [])
       .some(entry => entry.outcome === "automatic-success") ) continue;
     // Its concentration save adds its Fortitude save bonus (ability modifier and Modifiers) and its Modifiers on
@@ -4762,7 +4786,8 @@ export function foundryConcentrationContext({targetEntries=[], game=globalThis.g
     const offer = offers?.(actor, token);
     if ( offer ) offersBySource[sourceRef] = offer;
     for ( const key of refs ) states[key] = state;
-    for ( const {holder, effect} of sustained.get(sourceRef) ?? [] ) {
+    for ( const {holder, effect} of own.filter(entry => !planned.has(entry.effect)) ) {
+      planned.add(effect);
       usedHolders.add(holder);
       dependents.push({
         target: {id: holder.token?.uuid ?? holder.uuid, actorId: holder.id, actorRef: holder.uuid, uuid: holder.uuid},

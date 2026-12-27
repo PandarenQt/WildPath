@@ -906,7 +906,8 @@ export default class WildPathActor extends Actor {
    * speed by default) and gains copies of its features and Actions, while keeping its own features and the
    * Item types it keeps (features and gear by default). Any earlier transformation ends first.
    * 2024 Polymorph: `temporaryHealth` Temporary Hit Points (the form's Hit Points), the transformation ending once
-   * they are gone (`untilTemporaryHealthLost`), and with its caster's concentration (`concentrationRef`).
+   * they are gone (`untilTemporaryHealthLost`), and with its caster's concentration (`concentrationRef`, and
+   * `concentrationOrigin`, the Item that cast it, which still names the caster once that Token is gone).
    * @param {Actor} form
    * A `duration` (`{value, units}`: Wild Shape's hours) ends it when it runs out, as V14 expires effects.
    * 2024 Shapechange keeps its spellcasting (`keepsSpellcasting`), and its Temporary Hit Points vanish when it ends
@@ -920,14 +921,14 @@ export default class WildPathActor extends Actor {
    * `inPlace` (a possession whose creature stands in its body's place: `{tokenUuid, formTokenUuid, formEffectGroup,
    * from}`) is stored as it is, for the ending to trade the two Tokens back and end that group (`releasePlace`).
    * @param {{takes?: string[], keepItemTypes?: string[], temporaryHealth?: number, untilTemporaryHealthLost?: boolean,
-   *   concentrationRef?: string, duration?: {value: number, units: string}|null, keepsSpellcasting?: boolean,
+   *   concentrationRef?: string, concentrationOrigin?: string|null, duration?: {value: number, units: string}|null, keepsSpellcasting?: boolean,
    *   status?: string|null, copies?: string[], hitPoints?: "form"|null,
    *   inPlace?: {tokenUuid: string|null, formTokenUuid: string|null, formEffectGroup: string|null,
    *     from: {x: number, y: number}|null}|null}} [policy]
    * @returns {Promise<ActiveEffect>}
    */
   async transform(form, {takes=DEFAULT_FORM_STATISTICS, keepItemTypes=DEFAULT_KEPT_ITEM_TYPES, temporaryHealth=0,
-    untilTemporaryHealthLost=false, concentrationRef=null, duration=null, keepsSpellcasting=false, status=null,
+    untilTemporaryHealthLost=false, concentrationRef=null, concentrationOrigin=null, duration=null, keepsSpellcasting=false, status=null,
     copies: copiedTypes=DEFAULT_COPIED_ITEM_TYPES, hitPoints=null, inPlace=null}={}) {
     if ( this.transformation ) await this.revertTransformation();
     // The creature's Tokens take the form's size; each one's own is kept to restore on revert.
@@ -952,7 +953,8 @@ export default class WildPathActor extends Actor {
           max: Number(body?.max) || 0}} : {}),
         ...(inPlace ? {inPlace: {...inPlace}} : {})},
       // It ends with its caster's concentration (sustainedEffects), as a lasting area's marker does.
-      ...(concentrationRef ? {conditionEffect: {concentration: {sourceRef: concentrationRef}}} : {})}},
+      ...(concentrationRef ? {conditionEffect: {concentration: {sourceRef: concentrationRef,
+        ...(concentrationOrigin ? {originRef: concentrationOrigin} : {})}}} : {})}},
       ...(duration ? {duration: {value: duration.value, units: duration.units}} : {})
     }]);
     if ( temporaryHealth > 0 ) await this.update({"system.resources.health.temp": Math.max(existingTemporaryHealth, temporaryHealth)});

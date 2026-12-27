@@ -94,7 +94,19 @@ on every damaging Action:
 Concentration is derived, not stored: the Foundry runtime scans the Scene's Token Actors and the world's
 Actors for effects whose `flags.wildpath.conditionEffect.concentration.sourceRef` names a targeted
 creature (`token:<id>` or uuid). It passes the states and dependents, and registers the holders for the
-commit. Live: a 100-damage hit (DC 50) broke a caster's concentration, and the Stun it sustained on a
+commit. `sustainsEffect` (effect-sources.mjs) is the one test for it, shared with `sustainedEffects`:
+- the `sourceRef` names the creature, one of its Tokens or one of its Items;
+- or, once the Token it names is gone (new Tokens for the party on the next Scene), the effect is a marker
+  (`CONCENTRATION_MARKERS`) on the creature itself, or its concentration `originRef` (the casting Item) is the creature's.
+  While that Token stands, a copy of its creature that carries the same marker sustains nothing.
+- shortcut: an unlinked creature's effects on others are lost with its Token, as its Items' uuids go with it.
+
+The commit ends what the check finds by its `sourceRef` and can plan as a condition. The rest (the markers of areas,
+summons and unautomated spells, a form from Polymorph) ends right after the Action or reaction completes:
+`endFailedConcentration` runs `endSustained` for each creature whose check broke (2026-12-27; it replaced the areas adapter's
+`afterResolution`). An effect already being deleted is skipped, as the same blow may leave the creature Unconscious.
+
+Live: a 100-damage hit (DC 50) broke a caster's concentration, and the Stun it sustained on a
 third creature ended in the same commit (`wildpath.representative-actions`).
 
 ## One concentration at a time (2026-10-19)
