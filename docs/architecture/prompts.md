@@ -73,9 +73,14 @@ targeting legality remains in the Targeting domain. Full canvas/battlefield inte
 the TacticalGrid/Target adapter milestone.
 
 Reaction prompts keep the canonical `reaction-choice` options, including their plain semantic
-`value`, in the view model. Decline is explicitly selected by default; candidate order and labels
-remain as offered. On submit, the Foundry adapter looks up the selected HTML option ID in the
-offered control and clones its value: `{decision: "use", candidateId}` or `{decision: "decline"}`.
+`value`, in the view model. The Foundry adapter shows each option as a dialog button with
+its cost (`reactionButtons`, 2026-12-27), so one click answers; declining is last and focused, and
+closing the prompt declines. A button returns its option's ID, which the adapter looks up in the
+offered control, cloning its value: `{decision: "use", candidateId}` or `{decision: "decline"}`.
+When the slot is the only choice a reaction's Action asks, `reaction-resolver` offers an option for
+each slot it can use, whose value also carries `configuration: {choices}` (`slotOptions`). The child
+resolution takes it as its Action's configuration and validates it like any answer. A response
+without it (the Always setting) is still asked for the slot.
 Missing, unknown, or ambiguous IDs fail at the prompt boundary and leave the request unconsumed.
 The form cannot provide its own semantic JSON or derive candidate identity from a label.
 Generic `choice` responses retain their existing shape. ReactionResolver's conservative handling

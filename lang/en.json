@@ -290,6 +290,7 @@
     "PROMPT": {
       "Confirm": "Confirm",
       "PassBack": "Pass back to {name}",
+      "OptionCost": "{name} ({cost})",
       "PickFor": "For {name}",
       "Configure": {
         "Title": "Use {name}",
@@ -2014,7 +2015,7 @@
       "WornEffect": "Worn down (-{penalty})"
     },
     "REACTIONS": {
-      "Decline": "Decline",
+      "Decline": "No reaction",
       "Event": {
         "Default": "Use a reaction?",
         "Someone": "A creature",

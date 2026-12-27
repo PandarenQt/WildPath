@@ -185,7 +185,8 @@ test("a reaction prompt says what happened above its options, after the chooser 
   const answer = await adapter.request(request, {isGM: true});
   assert.deepEqual(answer.value, {decision: "decline"});
   assert.equal(shown.window.title, "Reaction available");
-  assert.match(shown.content, /<div class="form-group stacked">\s*<label [^>]*>QA8 Archer's attack hit QA8 Ward\.<\/label>/u);
+  assert.match(shown.content, /<p>QA8 Archer's attack hit QA8 Ward\.<\/p>/u);
+  assert.deepEqual([shown.ok, ...shown.buttons].map(button => button.label), ["Arrow-Catching Shield", "No reaction"]);
   assert.doesNotMatch(shown.content, />Choice</u);
 });
 

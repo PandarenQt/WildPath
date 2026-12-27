@@ -4,6 +4,7 @@ import {
   AUTOMATION_EVENT_TYPES,
   collectReactionWindows
 } from "../helpers/automation-events.mjs";
+import {ACTION_CHOICE_TYPES, discoverActionConfigurationChoices} from "../helpers/action-configuration.mjs";
 import {withEventNumbers} from "../helpers/value-expressions.mjs";
 import {
   RESOLUTION_PIPELINE_CODES,
@@ -369,7 +370,8 @@ export function planReactionWindow({
     parentState: parent,
     window: waitingWindow,
     stageId,
-    candidates: offeredCandidates
+    candidates: offeredCandidates,
+    systemOf: context?.systemOf
   });
   const nextState = appendReactionTrace(updateResolutionState(putReactionWindow(parent, waitingWindow), {
     status: RESOLUTION_STATE_STATUS.AWAITING_CHOICE,
@@ -513,6 +515,9 @@ export function resolveReactionChoiceResponse({
   const point = normalized.value?.point;
   if ( aim && Number.isFinite(Number(point?.x)) && Number.isFinite(Number(point?.y)) ) child.state = updateResolutionState(child.state, {
     input: {...child.state.input, pushTo: {tokenId: aim.tokenId, x: Number(point.x), y: Number(point.y)}}});
+  // The slot its chooser picked with it (slotOptions): checked as an answer to its Action's own question is.
+  const choices = normalized.value?.configuration?.choices;
+  if ( choices ) child.state = updateResolutionState(child.state, {input: {...child.state.input, configuration: {choices: clonePlain(choices)}}});
 
   const resolvingWindow = createReactionWindowState({
     ...window,
@@ -927,7 +932,24 @@ function createReactionWindowState({
   });
 }
 
-function createReactionChoiceRequest({parentState, window, stageId=null, candidates=[]}) {
+/**
+ * The slots a reaction can be cast with, when the slot is its Action's only choice: an answer for each, so choosing the
+ * reaction and its slot is one step. One empty entry otherwise (its Action asks its own choices once it is chosen).
+ */
+function slotOptions(candidate, systemOf) {
+  const definition = candidate.actionDefinition;
+  const actorSystem = definition?.configuration?.length ? systemOf?.(candidate.reactor?.tokenId) : null;
+  const discovery = actorSystem ? discoverActionConfigurationChoices({definition, actorSystem}) : null;
+  const [request, ...others] = discovery?.ok ? discovery.requests : [];
+  if ( !request || others.length || (request.type !== ACTION_CHOICE_TYPES.RESOURCE) || !request.options?.length ) return [{}];
+  return request.options.map(option => {
+    const paymentOptionId = option.paymentOptionId ?? option.id;
+    return {id: `${candidate.id}:${paymentOptionId}`, configuration: {choices: {[request.id]: {paymentOptionId}}},
+      slot: {label: option.label ?? option.id, labelData: option.labelData ?? null}};
+  });
+}
+
+function createReactionChoiceRequest({parentState, window, stageId=null, candidates=[], systemOf=null}) {
   const chooser = candidates[0]?.chooser ?? null;
   const offerSequence = Math.max(1, window.trace.filter(entry => {
     return Array.isArray(entry?.offeredCandidateIds) && entry.offeredCandidateIds.length > 0;
@@ -955,21 +977,23 @@ function createReactionChoiceRequest({parentState, window, stageId=null, candida
       ...reactionEventLine(window.event),
       candidates: candidates.map(candidate => requestSafeCandidate(candidate, window.event)),
       options: [
-        ...candidates.map(candidate => ({
-          id: candidate.id,
+        ...candidates.flatMap(candidate => slotOptions(candidate, systemOf).map(({id, configuration, slot}) => ({
+          id: id ?? candidate.id,
           label: candidate.action?.label ?? candidate.action?.name ?? candidate.actionId ?? candidate.id,
           value: {
             decision: REACTION_CHOICE_DECISIONS.USE,
-            candidateId: candidate.id
+            candidateId: candidate.id,
+            ...(configuration ? {configuration} : {})
           },
           resources: candidate.selectedPaymentOption?.resources ?? [],
           paymentPlan: candidate.selectedPaymentOption ?? null,
           source: candidate.provenance?.source ?? null,
           metadata: {
             triggerId: candidate.triggerId,
-            reactor: candidate.reactor
+            reactor: candidate.reactor,
+            ...(slot ? {slot} : {})
           }
-        })),
+        }))),
         {
           id: "decline",
           label: "WILDPATH.REACTIONS.Decline",

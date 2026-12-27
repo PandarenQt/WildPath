@@ -57,6 +57,29 @@ function passBackButton(context) {
     label: localize("WILDPATH.PROMPT.PassBack", {name: user.label})};
 }
 
+/**
+ * A reaction's options as the dialog's own buttons, so one click answers: each with what it costs, declining last and
+ * focused, so a stray Enter spends nothing. Each answers as the form's field would. Null for any other request.
+ */
+function reactionButtons(viewModel) {
+  const control = viewModel.controls[0];
+  if ( (viewModel.requestType !== RESOLUTION_REQUEST_TYPES.REACTION_CHOICE) || !control?.options.length ) return null;
+  const declines = option => option.value?.decision === "decline";
+  const pools = option => globalThis.game?.actors?.get(option.metadata?.reactor?.actorId)?.system?.pools ?? [];
+  const cost = option => [...option.resources.map(({resourceId, amount}) => {
+    const label = globalThis.CONFIG?.WILDPATH?.ECONOMY_RESOURCES?.[resourceId]?.label
+      ?? pools(option).find(pool => pool.id === resourceId)?.label;
+    return label ? `${localize(label)}${amount > 1 ? ` ×${amount}` : ""}` : null;
+  }), option.metadata?.slot ? localize(option.metadata.slot.label, option.metadata.slot.labelData) : null].filter(Boolean).join(", ");
+  const text = option => {
+    const spent = cost(option);
+    return spent ? localize("WILDPATH.PROMPT.OptionCost", {name: option.label, cost: spent}) : option.label;
+  };
+  return [...control.options.filter(option => !declines(option)), ...control.options.filter(declines)].map((option, index) => ({
+    action: `option-${index}`, label: text(option), icon: null, default: declines(option),
+    callback: () => ({[`choice:${control.choiceId ?? control.id}`]: option.id})}));
+}
+
 export function createFoundryV14PromptAdapter({
   id="foundry-v14-prompt",
   label="Foundry V14 Prompt Adapter",
@@ -91,15 +114,17 @@ export function createFoundryV14PromptAdapter({
       const shown = localizeViewModel(viewModel);
       const key = promptKey(request.resolutionId, request.id);
       const passBack = passBackButton(context);
-      const response = await Dialog.input({classes: ["wildpath", "themed", "theme-light"],
+      const reaction = reactionButtons(shown);
+      const response = await Dialog.input({classes: ["wildpath", "themed", "theme-light", ...(reaction ? ["reaction-prompt"] : [])],
         // Its button from the live state: a Player ready between building it and this render still counts.
         render: (_event, dialog) => { openPrompts.set(key, dialog); applyPassBack(dialog); },
-        buttons: passBack ? [passBack] : [],
+        buttons: [...(reaction?.slice(1) ?? []), ...(passBack ? [passBack] : [])],
         window: {
           title: shown.title
         },
         content: renderPromptContent(shown),
-        ok: {
+        // DialogV2.input puts its ok button first: a reaction's first option.
+        ok: reaction?.[0] ?? {
           label: localize("WILDPATH.PROMPT.Confirm")
         },
         rejectClose: false,
@@ -328,10 +353,13 @@ function localize(key, data=null) {
 }
 
 function renderPromptContent(viewModel) {
-  // A choice asks a question (an offer's "Hero's attack roll of 17 missed.", a reaction's "Archer's attack hit Ward."): the
+  // A choice asks a question (an offer's "Hero's attack roll of 17 missed."): the
   // question above its options, full width, instead of a narrow label column it wraps in.
-  const stacked = [RESOLUTION_REQUEST_TYPES.CHOICE, RESOLUTION_REQUEST_TYPES.REACTION_CHOICE].includes(viewModel.requestType);
-  const controls = viewModel.controls.map(control => renderControl({...control, stacked})).join("");
+  const stacked = viewModel.requestType === RESOLUTION_REQUEST_TYPES.CHOICE;
+  const controls = (viewModel.requestType === RESOLUTION_REQUEST_TYPES.REACTION_CHOICE)
+    // A reaction's options are the dialog's buttons (reactionButtons): only its question here.
+    ? viewModel.controls.map(control => `<p>${escapeHtml(control.label)}</p>`).join("")
+    : viewModel.controls.map(control => renderControl({...control, stacked})).join("");
   return `
     <section class="wildpath-prompt" data-resolution-id="${escapeHtml(viewModel.resolutionId)}" data-request-id="${escapeHtml(viewModel.requestId)}">
       ${controls}

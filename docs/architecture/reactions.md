@@ -64,7 +64,8 @@ This is intentionally simple until the combat/timeline layer provides richer ord
 - closes immediately when no candidates are eligible, or
 - creates one `reaction-choice` pending request for the next reactor's candidate group.
 
-Multiple options for the same reactor are presented in one request with a Decline option. Multiple
+Multiple options for the same reactor are presented in one request with a Decline option (one option for each
+slot of a reaction spell whose only choice is its slot: `slotOptions`, see `prompts.md`). Multiple
 reactors are offered in deterministic order; declining the current group advances to the next group.
 
 **What happened, in one line (2026-11-16).** The request's question (`payload.label`, `labelData`, lang

@@ -1836,6 +1836,8 @@ function counterattackFixture(t, {decision="use", reactor="target", event="attac
         return {choices: Object.fromEntries(request.payload.requests.map(entry => [entry.id, choose ?? entry.defaultValue]))};
       }
       offers.push(request);
+      // An offered option, by its place ("option-1").
+      if ( decision.startsWith("option-") ) return request.payload.options[Number(decision.slice(7))].value;
       return decision === "use" ? {decision, candidateId: request.payload.candidates[0].id} : {decision};
     })})],
     rollProviders: [gmRolls],
@@ -7591,6 +7593,27 @@ test("a reaction's save is prepared for its target (Hellish Rebuke): the attacke
   const save = playerRollRequests.find(request => request.type === "saving-throw");
   assert.deepEqual([save?.source?.tokenId, save?.expected?.modifierTotal, save?.rollMode], ["source-token", 5, "disadvantage"]);
   assert.equal(sourceActor.system.resources.health.value, 10, "14 fails against 13 + 2: the full 10");
+});
+
+test("a reaction spell is offered once for each slot it can use, and the slot picked with it is not asked for again", async t => {
+  const slot = {configuration: [{id: "spell-slot", type: "resource", label: "Spell slot", required: true,
+    cost: {anyOf: [[{capability: "spell-slot.1", amount: 1}], [{capability: "spell-slot.2", amount: 1}], [{capability: "spell-slot.3", amount: 1}]]},
+    levelByResourceId: {"spell-slot.1": 1, "spell-slot.2": 2, "spell-slot.3": 3}, effects: []}]};
+  const cast = async decision => {
+    const fixture = counterattackFixture(t, {holderItems: [reactionSaveSpell("agility", slot)], decision});
+    for ( const system of [fixture.targetActor.system, fixture.targetSource] ) system.pools = [1, 2, 3].map(level =>
+      ({id: `spell-slot.${level}`, label: `Level ${level} slots`, value: level === 3 ? 0 : 1, max: 1}));
+    const declared = await fixture.player.declareActionIntent(fixture.intent);
+    assert.equal(declared.ok, true, JSON.stringify(declared).slice(0, 1500));
+    return {...fixture, pools: fixture.targetActor.system.pools.map(pool => pool.value)};
+  };
+  const second = await cast("option-1");
+  assert.deepEqual(second.offers[0].payload.options.map(option => [option.value.decision, option.metadata.slot?.label ?? null]),
+    [["use", "Level 1 slots"], ["use", "Level 2 slots"], ["decline", null]], "no spent slot");
+  assert.deepEqual([second.pools, second.asked.length], [[1, 0, 0], 0], "the slot picked, no question");
+  assert.ok(second.sourceActor.system.resources.health.value < 20, "and it strikes");
+  // An answer that names no slot (the Always setting) is still asked for it.
+  assert.equal((await cast("use")).asked.length, 1);
 });
 
 test("a save is prepared again once an option changes it (set-save rollModes): a reaction's, and an Action's", async t => {

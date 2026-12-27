@@ -20,10 +20,10 @@ for ( const shape of ["object", "FormData"] ) {
       const view = createPromptViewModel(request);
       assert.deepEqual(JSON.parse(JSON.stringify(view)), view);
       assert.deepEqual(view.controls[0].options.map(option => option.value), request.payload.options.map(option => option.value));
-      const adapter = createFoundryV14PromptAdapter({DialogV2: {async input({content}) {
-        assert.match(content, /<option value="candidate:A">QA reaction Action<\/option>/);
-        assert.match(content, /<option value="decline" selected>Decline<\/option>/);
-        assert.equal((content.match(/ selected/g) ?? []).length, 1);
+      const adapter = createFoundryV14PromptAdapter({DialogV2: {async input({content, ok, buttons}) {
+        assert.doesNotMatch(content, /<select|<option/);
+        assert.deepEqual([ok, ...buttons].map(button => [button.label, button.default]), [["QA reaction Action", false], ["Decline", true]],
+          "one button per option, declining last and focused");
         return shape === "object" ? {"choice:choice": selection} : new Map([["choice:choice", selection]]);
       }}});
       const result = await adapter.request(request);
@@ -45,6 +45,31 @@ test("Foundry reaction prompt rejects missing, unoffered, and JSON form selectio
     }}});
     await assert.rejects(adapter.request(reactionRequest()), /offered reaction option/);
   }
+});
+
+test("a reaction's button answers at once and says what it costs, a pool by its creature's name for it; an unknown one is left out", async t => {
+  const saved = {game: globalThis.game, CONFIG: globalThis.CONFIG};
+  t.after(() => Object.assign(globalThis, saved));
+  globalThis.CONFIG = {WILDPATH: {ECONOMY_RESOURCES: {"economy.reaction": {label: "Reaction"}}}};
+  globalThis.game = {i18n: {localize: key => key, format: (_key, data) => `${data.name} (${data.cost})`},
+    actors: new Map([["hero", {system: {pools: [{id: "spell-slot.1", label: "1st-level slot"}]}}]])};
+  const request = reactionRequest();
+  const [option, decline] = request.payload.options;
+  Object.assign(option, {label: "Shield", metadata: {reactor: {actorId: "hero"}}, resources: [{resourceId: "economy.reaction", amount: 1},
+    {resourceId: "spell-slot.1", amount: 2}, {resourceId: "unknown", amount: 1}]});
+  const slotted = {...option, id: "candidate:A:2", resources: [{resourceId: "economy.reaction", amount: 1}],
+    metadata: {...option.metadata, slot: {label: "2nd-level slot", labelData: null}},
+    value: {decision: "use", candidateId: "candidate:A", configuration: {choices: {slot: {paymentOptionId: "2"}}}}};
+  // Whatever the order offered, declining stays last.
+  request.payload.options = [decline, option, slotted];
+  const answer = pick => createFoundryV14PromptAdapter({DialogV2: {async input({ok, buttons}) {
+    const all = [ok, ...buttons];
+    assert.deepEqual(all.map(button => button.label), ["Shield (Reaction, 1st-level slot ×2)", "Shield (Reaction, 2nd-level slot)", "Decline"]);
+    return all[pick].callback();
+  }}}).request(request);
+  assert.deepEqual((await answer(0)).value, {decision: "use", candidateId: "candidate:A"});
+  assert.deepEqual((await answer(1)).value, slotted.value, "the slot goes with it");
+  assert.deepEqual((await answer(2)).value, {decision: "decline"});
 });
 
 test("Foundry reaction prompt uses the offered value even when presentation ID and label differ", async () => {
