@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertActor, convertItem, outcomesOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertActor, convertItem, outcomesOf, sizeStopOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
@@ -282,4 +282,31 @@ test("a stat block's hit gives the condition its text names, once, and times the
   assert.deepEqual(roper.effects.find(effect => effect.conditionId === "poisoned").metadata.endsWhen, {when: "statusEnds", status: "grappled"});
   valid(roper);
   assert.equal(beast(`${HIT}.`, {a: attack()}).effects, undefined);
+});
+
+test("sizeStopOf: the size a stat block's hit or failure stops at, and the conditions any size takes", () => {
+  assertReads(sizeStopOf, {reads: [
+    {name: "a plain rider", text: "Hit: 5 damage. If the target is a Medium or smaller creature, it has the Prone condition.", expected: {maxSize: "medium", before: []}},
+    {name: "a charge", text: "Hit: 5 damage. If the target is a Large or smaller creature and the beast moved 20+ feet straight toward it immediately before the hit, "
+      + "the target has the Prone condition.", expected: {maxSize: "large", before: []}},
+    {name: "after what any size takes", text: "Hit: 5 damage, and the target has the Poisoned condition. If the target is Large or smaller, it has the Grappled condition.",
+      expected: {maxSize: "large", before: ["poisoned"]}},
+    {name: "stuck to it", text: "A Huge or smaller creature adhered to the beast has the Grappled condition.", expected: {maxSize: "huge", before: []}},
+    {name: "swallowed", text: "The beast swallows a Small or smaller target it is grappling.", expected: {maxSize: "small", before: []}}
+  ], misses: [
+    {name: "an object", text: "You touch one Large or smaller object that isn't being worn or carried."},
+    {name: "whom the save is on", text: "Strength Saving Throw: DC 12, one Medium or smaller creature the beast can see within 5 feet."},
+    {name: "whose space it enters", text: "The beast can move through the spaces of Medium or smaller creatures."}
+  ]});
+});
+
+test("a stat block's hit puts what hangs on its size limit only on a creature that small", () => {
+  const wolf = beast(`${HIT}. If the target is a Medium or smaller creature, it has the Prone condition.`,
+    {a: attack({effects: [{_id: "effectprone00000"}]})}, [{_id: "effectprone00000", name: "Prone", statuses: ["prone"]}]);
+  assert.deepEqual(wolf.effects.map(effect => [effect.conditionId, effect.maxSize]), [["prone", "medium"]]);
+  const crab = beast(`${HIT}, and the target has the Poisoned condition. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 11), `
+    + "and it has the Restrained condition until the grapple ends.", {a: attack({effects: [{_id: "effectall0000000"}]})},
+  [{_id: "effectall0000000", name: "Held", statuses: ["poisoned", "grappled", "restrained"]}]);
+  assert.deepEqual(crab.effects.map(effect => [effect.conditionId, effect.maxSize]), [["poisoned", undefined], ["grappled", "large"], ["restrained", "large"]]);
+  valid(crab);
 });

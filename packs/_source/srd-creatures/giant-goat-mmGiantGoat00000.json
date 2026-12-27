@@ -200,7 +200,8 @@
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "prone"
+              "conditionId": "prone",
+              "maxSize": "large"
             }
           ],
           "label": "Ram (Moving Attack)"

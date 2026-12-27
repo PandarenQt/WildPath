@@ -150,7 +150,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 13
-              }
+              },
+              "maxSize": "medium"
             },
             {
               "id": "effect-2",
@@ -158,7 +159,8 @@
               "conditionId": "restrained",
               "metadata": {
                 "escapeDC": 13
-              }
+              },
+              "maxSize": "medium"
             }
           ],
           "label": "Tentacles (attack)"

@@ -191,7 +191,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 14
-              }
+              },
+              "maxSize": "medium"
             }
           ],
           "label": "Rend (attack)"

@@ -1389,8 +1389,14 @@ equipped. Equipping it (`system.active`) turns its rules on.
   says its hit or failed save gives, the text adds it: a condition with its size limit and its time (Wyvern, Water
   Elemental, Giant Ape, Gibbering Mouther), one ending with the grapple beside it (`statusEnds`: Roper), `burning`
   (Magmin), or Advantage on the next attack against the target (Worg). One already given but with no end takes the time its
-  text says (Lion, Merrow, Oni, Quasit). Sentences with any other "if", "while" or "when" are not read, nor are spells. A
-  size limit is not added to a condition dnd5e already gives (a Wolf's Prone).
+  text says (Lion, Merrow, Oni, Quasit). Sentences with any other "if", "while" or "when" are not read, nor are spells.
+- **The size an ability stops at (2026-12-27).** "If the target is a Medium or smaller creature, ..." puts that `maxSize` on
+  every row its Action gives from there on, the ones "until the grapple ends" too (`sizeStopOf`: a Wolf's Prone, a Roc's
+  Grappled and Restrained); a condition named before it lands on any size. A save on "one Large or smaller creature", on
+  "each Medium or smaller creature in" a space or on whoever it runs through has it as `targeting.maxSize`, and one on a
+  creature "Grappled by" its user has `sourceCondition` (`targetLimitsOf`: Constrict, Swallow, a Glabrezu's Pummel). By hand
+  still: an area whose text only implies a size (a Bulette's Deadly Leap), and a Kraken's Swallow needing a creature it has
+  Grappled, whose text dnd5e leaves incomplete.
 - **No damage on a success (2026-12-27, `textOnSave`).** dnd5e's `onSave: "half"` is read as none where the text gives the
   damage to a failure alone ("must succeed on ... or take", "On a failed save, it takes", "Failure: 5 (2d4) Poison
   damage"). Any halving word, `[[lookup @damage.onSave]]` or a table in the text keeps dnd5e's half (Prismatic Spray). A

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {convertItem, oneCreatureSave, turnedCreatures} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, oneCreatureSave, targetLimitsOf, turnedCreatures} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
@@ -318,4 +318,30 @@ test("the committed Aboleth, Chuul and Bugbear Stalker each aim at the one creat
   assert.deepEqual(targetingOf("aboleth-mmAboleth0000000", "Dominate Mind"), {...one, ...seen});
   assert.deepEqual(targetingOf("chuul-mmChuul000000000", "Paralyzing Tentacles"), {...one, sourceCondition: "grappled"});
   assert.deepEqual(targetingOf("bugbear-stalker-mmBugbearStalker", "Quick Grapple"), {...one, maxSize: "medium", ...seen});
+});
+
+test("a save dnd5e aims at one creature takes the size and hold its text asks of it", () => {
+  assertReads(targetLimitsOf, {reads: [
+    {name: "seen in range", text: "Strength Saving Throw: DC 12, one Medium or smaller creature the snake can see within 5 feet.", expected: {maxSize: "medium"}},
+    {name: "held, with a limit of its own", text: "Strength Saving Throw: DC 19, one Large or smaller creature Grappled by the worm (it can have up to three creatures swallowed at a time).",
+      expected: {maxSize: "large", sourceCondition: "grappled"}},
+    {name: "in its space", text: "Constitution Saving Throw: DC 14, one Large or smaller creature in the stalker's space.", expected: {maxSize: "large"}},
+    {name: "each in its space", text: "Strength Saving Throw: DC 13, each Medium or smaller creature in the elemental's space.", expected: {maxSize: "medium"}},
+    {name: "run through", text: "The rider can move through the spaces of Medium or smaller creatures. Strength Saving Throw: DC 14.", expected: {maxSize: "medium"}}
+  ], misses: [
+    {name: "any creature", text: "Dexterity Saving Throw: DC 13, one creature the crab can see within 30 feet."},
+    {name: "each creature", text: "Dexterity Saving Throw: DC 13, each creature in a 10-foot Emanation originating from the crab."},
+    {name: "a hit", text: "If the target is a Medium or smaller creature, it has the Prone condition."}
+  ]});
+  const pummel = feat("Test Pummel", "<p><em>Dexterity Saving Throw:</em> DC 17, one creature Grappled by the crab.</p><p><em>Failure:</em> 10 (3d6) damage.</p>",
+    {a: activity("save", {activation: {type: "action", override: false}, save: {ability: ["dex"], dc: {calculation: "", formula: "17"}},
+      target: {override: false, template: {}, affects: {type: "creature", count: "1"}}})}).items[0].system.definition;
+  assert.deepEqual(pummel.targeting, {type: "single", required: true, count: 1, sourceCondition: "grappled"});
+});
+
+test("a swallow with no save dnd5e leaves at self is on the creature its user grapples", () => {
+  const {definition} = feat("Test Swallow", "<p>The frog swallows a Small or smaller target it is grappling. While swallowed, the target has the Blinded and Restrained "
+    + "conditions, and it has Total Cover against effects outside the frog.</p>", {a: activity("utility", {activation: {type: "action", override: false},
+    effects: [{_id: "swallowed0000000"}]})}, [{_id: "swallowed0000000", name: "Swallowed", statuses: ["coverTotal", "blinded", "restrained"]}]).items[0].system;
+  assert.deepEqual([definition.range.type, definition.targeting], ["touch", {type: "single", required: true, count: 1, sourceCondition: "grappled"}]);
 });

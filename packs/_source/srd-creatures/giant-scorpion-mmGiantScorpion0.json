@@ -204,7 +204,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 13
-              }
+              },
+              "maxSize": "large"
             }
           ],
           "label": "Claw (attack)"

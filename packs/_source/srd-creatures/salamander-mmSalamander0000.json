@@ -351,6 +351,7 @@
             "type": "single",
             "required": true,
             "count": 1,
+            "maxSize": "large",
             "eligible": {
               "equals": {
                 "path": "seenBySource",

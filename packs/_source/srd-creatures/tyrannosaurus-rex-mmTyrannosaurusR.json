@@ -210,7 +210,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 17
-              }
+              },
+              "maxSize": "large"
             },
             {
               "id": "effect-2",
@@ -218,7 +219,8 @@
               "conditionId": "restrained",
               "metadata": {
                 "escapeDC": 17
-              }
+              },
+              "maxSize": "large"
             }
           ],
           "label": "Bite (attack)"
@@ -306,7 +308,8 @@
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "prone"
+              "conditionId": "prone",
+              "maxSize": "huge"
             }
           ],
           "label": "Tail"

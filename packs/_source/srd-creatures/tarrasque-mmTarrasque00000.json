@@ -547,7 +547,8 @@
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "prone"
+              "conditionId": "prone",
+              "maxSize": "huge"
             }
           ],
           "label": "Tail"
@@ -735,7 +736,9 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "maxSize": "large",
+            "sourceCondition": "grappled"
           },
           "save": {
             "ability": "might",

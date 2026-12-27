@@ -369,7 +369,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 14
-              }
+              },
+              "maxSize": "large"
             }
           ],
           "label": "Pincer (attack)"

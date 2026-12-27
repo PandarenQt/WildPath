@@ -148,7 +148,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 12
-              }
+              },
+              "maxSize": "medium"
             },
             {
               "id": "effect-2",
@@ -156,7 +157,8 @@
               "conditionId": "restrained",
               "metadata": {
                 "escapeDC": 12
-              }
+              },
+              "maxSize": "medium"
             }
           ],
           "label": "Bite (attack)"

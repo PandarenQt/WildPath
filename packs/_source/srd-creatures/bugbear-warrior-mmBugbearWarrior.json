@@ -328,7 +328,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 12
-              }
+              },
+              "maxSize": "medium"
             }
           ],
           "label": "Grab (attack)"

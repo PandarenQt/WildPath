@@ -425,7 +425,8 @@
               "saveOutcomePolicy": "failure",
               "metadata": {
                 "escapeDC": 14
-              }
+              },
+              "maxSize": "large"
             },
             {
               "id": "effect-2",
@@ -434,7 +435,8 @@
               "saveOutcomePolicy": "failure",
               "metadata": {
                 "escapeDC": 14
-              }
+              },
+              "maxSize": "large"
             }
           ],
           "label": "Whelm (Save)"

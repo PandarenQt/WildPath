@@ -993,9 +993,11 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   client and looks the same; mark the commit's deletions if GM-less play needs it.
   An Item that makes standing cost something else is an Action
   with `costs: {allOf: [{capability: "movement", amount: 5}]}`, targets self, and the effect row `{type: "condition",
-  conditionId: "prone", levels: -1}`.
+  conditionId: "prone", levels: -1}`. Athlete's is one (`FEATURE_ACTIONS`, 5 feet), beside the common Stand; it `requires`
+  Prone, `movementTurn` and not being Incapacitated, as a predicate can't read a `locked` Prone.
   By hand for now: Power Word Heal's "it can use its Reaction to stand up" is on no Item, so in an encounter the GM takes
-  Prone off and marks the Reaction spent. A converter reader for that wording should give the target that choice.
+  Prone off and marks the Reaction spent. No existing part fits: a reaction is offered from an Item or effect its
+  creature already has, and healing raises no reaction event. Add one for the healed creature when a second text needs it.
 - **Help:** its Distracted gives Advantage only to an ally of the helper (`attack.helpedByAlly`), and ends with that
   ally's attack (`endsWhen: "attackedByAllyOfSource"`).
 - **Assist:** its Advantage ends when the ally makes a check with that skill, from an Action or the sheet

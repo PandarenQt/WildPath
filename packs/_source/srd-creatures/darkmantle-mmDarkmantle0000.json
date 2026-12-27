@@ -121,14 +121,16 @@
                   "athletics"
                 ],
                 "escapeEndsAll": true
-              }
+              },
+              "maxSize": "medium"
             },
             {
               "id": "effect-2",
               "type": "effect",
               "name": "Suffocating",
               "slug": "suffocating",
-              "ruleElements": []
+              "ruleElements": [],
+              "maxSize": "medium"
             },
             {
               "id": "effect-3",
@@ -159,7 +161,8 @@
                     "value": 0
                   }
                 }
-              ]
+              ],
+              "maxSize": "medium"
             }
           ],
           "configuration": [

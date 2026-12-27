@@ -155,7 +155,8 @@
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "prone"
+              "conditionId": "prone",
+              "maxSize": "medium"
             }
           ],
           "label": "Gore (Attack)"
@@ -245,7 +246,8 @@
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "prone"
+              "conditionId": "prone",
+              "maxSize": "medium"
             }
           ],
           "label": "Gore (Moving Attack)"

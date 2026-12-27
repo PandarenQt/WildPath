@@ -93,7 +93,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 13
-              }
+              },
+              "maxSize": "huge"
             }
           ],
           "label": "Adhesive (Object Form Only) (Expend Use)"
@@ -352,7 +353,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 13
-              }
+              },
+              "maxSize": "large"
             }
           ],
           "label": "Pseudopod (attack)"

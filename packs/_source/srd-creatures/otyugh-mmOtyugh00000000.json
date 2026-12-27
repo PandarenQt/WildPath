@@ -390,7 +390,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 13
-              }
+              },
+              "maxSize": "medium"
             }
           ],
           "label": "Tentacle (attack)"

@@ -7721,3 +7721,14 @@ test("a summon of more than 20 creatures, more than an Action may bring, is by h
   assert.equal(grove("24").system.definition.summon, undefined);
   assert.ok(grove("24").flags.wildpath.conversion.notes.includes('summon: a count of "24" is not converted'));
 });
+
+test("Athlete stands up for 5 feet of movement, on its own turn while Prone", async () => {
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const {items} = convertItem({_id: "athlete000000000", name: "Athlete", type: "feat", img: "icons/svg/item-bag.svg", effects: [],
+    system: {source: SRD, identifier: "athlete", activities: {}, description: {value: "<p>Rule text.</p>"}}});
+  const {definition} = items.find(item => item.type === "action").system;
+  assert.deepEqual([definition.costs, definition.targeting, definition.effects.map(({conditionId, levels}) => [conditionId, levels])],
+    [{allOf: [{capability: "movement", amount: 5}]}, {type: "self"}, [["prone", -1]]]);
+  const may = (conditions, movementTurn=true) => evaluatePredicate(definition.requires, {conditions, movementTurn}).ok;
+  assert.deepEqual([may(["prone"]), may([]), may(["prone"], false), may(["prone", "incapacitated"])], [true, false, false, false]);
+});

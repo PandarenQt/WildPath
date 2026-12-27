@@ -267,7 +267,8 @@
                 ],
                 "escapeEndsAll": true,
                 "escapeByOthers": true
-              }
+              },
+              "maxSize": "large"
             }
           ],
           "label": "Attach (attack)"

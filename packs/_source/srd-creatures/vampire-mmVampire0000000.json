@@ -296,7 +296,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 14
-              }
+              },
+              "maxSize": "large"
             }
           ],
           "label": "Grave Strike (Vampire Form Only) (attack)"

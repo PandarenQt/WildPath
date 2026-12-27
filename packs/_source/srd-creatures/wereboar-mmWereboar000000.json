@@ -657,7 +657,8 @@
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "prone"
+              "conditionId": "prone",
+              "maxSize": "medium"
             }
           ],
           "label": "Tusk (Boar or Hybrid Form Only) (Attack)"
@@ -747,7 +748,8 @@
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "prone"
+              "conditionId": "prone",
+              "maxSize": "medium"
             }
           ],
           "label": "Tusk (Boar or Hybrid Form Only) (Moving Attack)"

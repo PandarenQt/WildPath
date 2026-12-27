@@ -178,7 +178,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 11
-              }
+              },
+              "maxSize": "medium"
             }
           ],
           "label": "Bite (attack)"
@@ -225,10 +226,17 @@
             ]
           },
           "range": {
-            "type": "self"
+            "type": "touch",
+            "distance": {
+              "value": 5,
+              "unit": "ft"
+            }
           },
           "targeting": {
-            "type": "self"
+            "type": "single",
+            "required": true,
+            "count": 1,
+            "sourceCondition": "grappled"
           },
           "effects": [
             {
@@ -252,12 +260,14 @@
                     ]
                   }
                 }
-              }
+              },
+              "maxSize": "small"
             },
             {
               "id": "effect-2",
               "type": "condition",
-              "conditionId": "blinded"
+              "conditionId": "blinded",
+              "maxSize": "small"
             },
             {
               "id": "effect-3",
@@ -265,7 +275,8 @@
               "conditionId": "restrained",
               "metadata": {
                 "endsWhen": "sourceDies"
-              }
+              },
+              "maxSize": "small"
             }
           ],
           "label": "Swallow (Swallowed)"

@@ -297,7 +297,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 15
-              }
+              },
+              "maxSize": "medium"
             }
           ],
           "label": "Pincer (attack)"
@@ -357,7 +358,8 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "sourceCondition": "grappled"
           },
           "save": {
             "ability": "agility",

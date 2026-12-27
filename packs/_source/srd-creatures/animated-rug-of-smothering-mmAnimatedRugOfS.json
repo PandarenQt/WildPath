@@ -111,24 +111,28 @@
             {
               "id": "effect-1",
               "type": "condition",
-              "conditionId": "grappled"
+              "conditionId": "grappled",
+              "maxSize": "medium"
             },
             {
               "id": "effect-2",
               "type": "condition",
-              "conditionId": "blinded"
+              "conditionId": "blinded",
+              "maxSize": "medium"
             },
             {
               "id": "effect-3",
               "type": "condition",
-              "conditionId": "restrained"
+              "conditionId": "restrained",
+              "maxSize": "medium"
             },
             {
               "id": "effect-4",
               "type": "effect",
               "name": "Suffocating",
               "slug": "suffocating",
-              "ruleElements": []
+              "ruleElements": [],
+              "maxSize": "medium"
             }
           ],
           "label": "Smother (attack)"

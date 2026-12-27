@@ -526,7 +526,8 @@
               "conditionId": "grappled",
               "metadata": {
                 "escapeDC": 14
-              }
+              },
+              "maxSize": "large"
             },
             {
               "id": "effect-2",
@@ -534,7 +535,8 @@
               "conditionId": "restrained",
               "metadata": {
                 "escapeDC": 14
-              }
+              },
+              "maxSize": "large"
             }
           ],
           "label": "Chain (attack)"

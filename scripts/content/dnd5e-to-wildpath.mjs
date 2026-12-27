@@ -3515,13 +3515,27 @@ export function firstTargetWithin(text) {
  * A 2024 stat block's save its one creature makes ("Saving Throw: DC 12, one Medium or smaller creature the bugbear stalker can
  * see within 10 ft.", "one creature Grappled by the chuul"), its lookups resolved (describe): the largest it takes
  * (`maxSize`), the condition it must have from its user (`sourceCondition`) and how near it is (`feet`), each when said.
+ * A bracketed limit of its own may follow ("(it can have up to three creatures swallowed at a time)").
  * Null for any other save, "each creature in" an area among them. A DC worked out from its creature may still be missing.
  */
 export function oneCreatureSave(text) {
-  const read = /\bSaving Throw\s*:\s*DC\b[^,.]*, one (?:(Tiny|Small|Medium|Large|Huge) or smaller )?creature(?: (Grappled|Restrained) by the [\w' -]+?| the [\w' -]+? can see)?(?: within (\d+) (?:feet|ft))?\s*\./u
+  const read = /\bSaving Throw\s*:\s*DC\b[^,.]*, one (?:(Tiny|Small|Medium|Large|Huge) or smaller )?creature(?: (Grappled|Restrained) by the [\w' -]+?| the [\w' -]+? can see| in the [\w' -]+?'s space)?(?: within (\d+) (?:feet|ft))?(?: \([^).]*\))?\s*\./u
     .exec(String(text ?? "").replace(/’/gu, "'"));
   return read ? {...(read[1] ? {maxSize: read[1].toLowerCase()} : {}), ...(read[2] ? {sourceCondition: read[2].toLowerCase()} : {}),
     ...(read[3] ? {feet: Number(read[3])} : {})} : null;
+}
+
+/**
+ * What a stat block's save says of each creature it is on: the largest it takes and the condition it must have from its
+ * user, read from its one creature (oneCreatureSave), from "each Medium or smaller creature in the air elemental's space",
+ * or from the spaces its user moves into ("can move through the spaces of Large or smaller creatures"). Null without either.
+ */
+export function targetLimitsOf(text) {
+  const {feet: _feet, ...one} = oneCreatureSave(text) ?? {};
+  const entered = /\bSaving Throw\s*:\s*DC\b[^,.]*, each (Tiny|Small|Medium|Large|Huge) or smaller creature\b/u.exec(String(text ?? ""))?.[1]
+    ?? /\bthrough the spaces of (Tiny|Small|Medium|Large|Huge) or smaller creatures\b/u.exec(String(text ?? ""))?.[1];
+  const limits = {...(entered ? {maxSize: entered.toLowerCase()} : {}), ...one};
+  return Object.keys(limits).length ? limits : null;
 }
 
 /**
@@ -4799,6 +4813,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ?? otherFormDefinition({document, activity, system, spell, level, pool, names, scales, img})
       ?? acBonusDefinition({document, activity, system, spell, level, notes, pool, names, scales, img})
       ?? swallowDefinition({document, activity, system, spell, level, pool, names, scales});
+    // One dnd5e gives its effect but leaves at "self" (a Giant Frog's): on the creature it swallows, not on itself.
+    if ( (definition?.targeting?.type === "self") && definition.effects?.some(effect => effect.conditionId === "coverTotal")
+      && /\bswallows an? [^.]*\bgrappl/iu.test(describe(document)) ) definition = {...definition, ...structuredClone(SWALLOWED_TARGET)};
     // "If the toad dies, a swallowed creature is no longer Restrained": its Restrained ends with its giver (`sourceDies`).
     if ( definition?.effects?.length && SWALLOWER_DIES.test(lookupsRead(plainText(document))) ) definition = {...definition,
       effects: definition.effects.map(effect => ((effect.conditionId === "restrained")
@@ -6225,6 +6242,11 @@ const FEATURE_ACTIONS = Object.freeze({
   "pipes-of-the-sewers": {name: "Play the Pipes", beside: true, tags: ["magical"], costs: [{capability: "action", amount: 1}],
     effects: [{id: "effect-1", type: "effect", name: "Playing the Pipes", slug: PIPES_PLAYING, img: "icons/svg/sound.svg",
       duration: {value: 1, units: "rounds", expiry: "sourceTurnStart"}, ruleElements: []}]},
+  // 2024 Athlete: "When you have the Prone condition, you can right yourself with only 5 feet of movement." Not while
+  // Incapacitated: what holds a creature Prone against its will (Hideous Laughter's) does that too, and the common Stand
+  // refuses it.
+  athlete: {name: "Stand Up", costs: [{capability: "movement", amount: 5}], effects: [{id: "effect-1", type: "condition", conditionId: "prone", levels: -1}],
+    requires: {all: [{hasCondition: "prone"}, {missingCondition: "incapacitated"}, {equals: {path: "movementTurn", value: true}}]}},
   "action-surge": {effects: [{id: "effect-1", type: "effect", name: "Action Surge", duration: {value: 0, units: "turns", expiry: "turnEnd"},
     ruleElements: [{schemaVersion: 1, id: "action-surge", type: "Modifier", data: {domains: ["resources.action.max"], modifierType: "untyped", value: 1}}]}]},
   // Slasher: once a turn its Slashing damage on a hit takes 10 feet off the creature's Speed until the start of its next
@@ -6513,6 +6535,10 @@ function acBonusDefinition({document, activity, system, spell, level, notes, poo
         value: Number(TARGET_AC_BONUS.exec(sentence)[1])}}]}]};
 }
 
+/** Whom a swallow with no save is on: "a target it is grappling". */
+const SWALLOWED_TARGET = Object.freeze({range: {type: "touch", distance: {value: 5, unit: "ft"}},
+  targeting: {type: "single", required: true, count: 1, sourceCondition: "grappled"}});
+
 /**
  * A swallow with no save ("swallows a Medium or smaller target it is grappling. While swallowed, the target ... has the
  * Blinded and Restrained conditions, and it has Total Cover": a Giant Toad's): those conditions on the creature it
@@ -6526,7 +6552,7 @@ function swallowDefinition({document, activity, system, spell, level, pool, name
   const maxSize = CREATURE_SIZES.find(size => size === swallows?.[1].toLowerCase());
   if ( !maxSize || !/\bBlinded\b/u.test(text) || !/\bRestrained\b/u.test(text) || !/\bTotal Cover\b/u.test(text) ) return null;
   return {...manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales}),
-    range: {type: "touch", distance: {value: 5, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    ...structuredClone(SWALLOWED_TARGET),
     effects: ["coverTotal", "blinded", "restrained"].map((conditionId, index) => ({id: `effect-${index + 1}`, type: "condition", conditionId, maxSize}))};
 }
 
@@ -7855,7 +7881,7 @@ const TRAITS = Object.freeze({
   // (a Two-Handed weapon, or a Versatile one's two-handed Action).
   "great-weapon-fighting": () => ({rules: [{schemaVersion: 1, id: "great-weapon-fighting", type: "DamageDieMinimum",
     predicate: {tagsAll: ["melee", "two-handed"]}, data: {domains: ["damage.weapon"], minimum: 3}}], notes: []}),
-  // A Climb or Swim Speed equal to its Speed: Athlete (standing up and running jumps cost nothing extra here anyway),
+  // A Climb or Swim Speed equal to its Speed: Athlete (its cheaper standing up is its own Action, FEATURE_ACTIONS; running jumps cost nothing extra here anyway),
   // Aquatic Affinity, a thief's Second-Story Work (unless its effect gives it already, as the SRD copy's does).
   athlete: () => ({rules: [movementEqualToSpeed("athlete-climb", "climb")], notes: []}),
   "aquatic-affinity": () => ({rules: [movementEqualToSpeed("aquatic-affinity-swim", "swim")], notes: []}),
@@ -15127,6 +15153,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( (definition.targeting?.type === "self") && (CREATURE_TARGETS.has(affected) || afterHit) && !["utility", "summon", "transform"].includes(activity.type)
     && ((activity.type !== "heal") || spell) )
     Object.assign(definition, {range: {type: "special"}, targeting: {type: "single", required: true, count: 1}});
+  // So is the one creature of a save dnd5e aims already (a Behir's Constrict, "one creature Grappled by the glabrezu").
+  const saver = ((activity.type === "save") && !one && (definition.targeting?.type === "single")) ? targetLimitsOf(describe(document).replace(/<[^>]+>/g, " ")) : null;
+  if ( saver ) definition.targeting = {...definition.targeting, ...saver};
   if ( one ) Object.assign(definition, {range: {type: "ranged", normal: {value: one.feet ?? number(aimedAt.template.size), unit: "ft"}},
     targeting: {type: "single", required: true, count: 1, ...(one.maxSize ? {maxSize: one.maxSize} : {}),
       ...(one.sourceCondition ? {sourceCondition: one.sourceCondition} : {})}});
@@ -16100,6 +16129,33 @@ export function outcomesOf(text) {
 }
 
 /**
+ * The size a stat block's hit or failure stops at ("If the target is a Large or smaller creature and the boar moved ...",
+ * "If the target is Large or smaller, it is swallowed"; "A Huge or smaller creature adhered to the mimic has the Grappled
+ * condition"; "swallows a Small or smaller target"): `{maxSize, before}`, `before` the conditions named ahead of it in the
+ * same part, which any size takes. Everything after it hangs on it ("... until the grapple ends"). Null without one.
+ */
+export function sizeStopOf(text) {
+  const plain = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  const found = /\b(?:If the target is (?:an? )?|An? (?=\w+ or smaller creature adhered )|swallows an? )(Tiny|Small|Medium|Large|Huge) or smaller\b/u.exec(plain);
+  if ( !found ) return null;
+  const ahead = plain.slice(0, found.index);
+  return {maxSize: found[1].toLowerCase(), before: [...ahead.slice(Math.max(ahead.lastIndexOf("Hit:"), ahead.lastIndexOf("Failure:"), 0))
+    .matchAll(/\b(\w+) condition\b/gu)].map(match => CONDITION_MAP[match[1].toLowerCase()]).filter(Boolean)};
+}
+
+/** Gives a stat block item's Actions (`items`) the size its hit or failure stops at (sizeStopOf), on what they put on a creature. */
+function giveSizes(document, items) {
+  // Its lookups resolved: dnd5e keeps some sizes in one ("[[lookup @target.affects.special]]").
+  const stop = sizeStopOf(describe(document).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+  if ( stop ) for ( const {system: {definition}} of items ) for ( const effect of definition?.effects ?? [] ) {
+    // Not what ends or lands on its user, nor what a successful save gives.
+    if ( effect.maxSize || (effect.appliesTo === "source") || (effect.levels < 0) || !["condition", "effect"].includes(effect.type)
+      || !(definition.attack || definition.save || !definition.damage) || (effect.saveOutcomePolicy === "success") || stop.before.includes(effect.conditionId) ) continue;
+    effect.maxSize = stop.maxSize;
+  }
+}
+
+/**
  * Gives a stat block item's Actions (`items`) what its text says its hit or failure does and none of them has
  * (outcomesOf), and a time to one they have without an end.
  */
@@ -16192,7 +16248,7 @@ export function convertActor(document, options={}) {
       notes.push(itemNote(item.name, result.reason));
       continue;
     }
-    if ( item.type !== "spell" ) giveOutcomes(item, result.items);
+    if ( item.type !== "spell" ) { giveOutcomes(item, result.items); giveSizes(item, result.items); }
     notes.push(...result.notes.map(note => itemNote(item.name, note)));
     castNotes.push(...result.castNotes.map(note => itemNote(item.name, note)));
     for ( const converted of result.items ) {
