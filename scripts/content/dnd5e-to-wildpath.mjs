@@ -4049,20 +4049,17 @@ export function targetingOf({activity, system, notes, level=0, scales={}}) {
   const affects = target.affects ?? {};
   // A size that grows with the spell's level (Fog Cloud's "20 * @item.level"): its size at the spell's own level, and
   // what each level above adds (`areaPerLevel`, a slot choice's scaleArea).
-  const sizeAt = castLevel => {
-    const expression = formulaExpression(template.size, {scales, castLevel});
+  const worth = (formula, options) => {
+    const expression = formulaExpression(formula, {scales, ...options});
     const value = expression ? evaluateValueExpression(expression, {}) : null;
-    return value?.ok ? Number(value.value) : null;
+    return value?.ok ? value.value : null;
   };
+  const sizeAt = castLevel => worth(template.size, {castLevel});
   const leveled = /@item\.level/.test(String(template.size ?? "")) && (sizeAt(level) > 0) && (sizeAt(level + 1) != null);
   // One its user scales when using it (an Eversmoking Bottle's "50 + @scaling * 10": 60 to 120 feet): its size at a
   // scaling of 1, and what each step adds (`areaScaling`, a number choice's scaleArea, scalingChoice).
   const steps = activity.consumption?.scaling?.allowed ? (number(activity.consumption.scaling.max) || 0) : 0;
-  const scaledAt = step => {
-    const expression = formulaExpression(String(template.size ?? "").replaceAll("@scaling", String(step)), {scales});
-    const value = expression ? evaluateValueExpression(expression, {}) : null;
-    return value?.ok ? Number(value.value) : null;
-  };
+  const scaledAt = step => worth(String(template.size ?? "").replaceAll("@scaling", String(step)));
   const scaled = !leveled && (steps > 1) && /@scaling\b/.test(String(template.size ?? "")) && (scaledAt(1) > 0) && (scaledAt(2) != null);
   // One growing with its creature (Wrath of the Sea's Emanation, a scale on its druid level: 5 feet, then 10): the
   // expression, worked out for its creature whenever the Action is read (withAreaSize). Not a wall, whose length is its
@@ -4134,11 +4131,7 @@ export function targetingOf({activity, system, notes, level=0, scales={}}) {
   }
   // A count may be a formula, and grow with the spell's level ("@item.level - 1"): its value at the spell's own level,
   // and what each level above adds.
-  const at = castLevel => {
-    const expression = formulaExpression(affects.count, {scales, castLevel});
-    const value = expression ? evaluateValueExpression(expression, {}) : null;
-    return value?.ok ? value.value : (expression ?? null);
-  };
+  const at = castLevel => worth(affects.count, {castLevel}) ?? formulaExpression(affects.count, {scales, castLevel});
   const count = number(affects.count) ?? (affects.count ? at(level) : null);
   const fromCount = (typeof count === "number") && String(affects.count).includes("@item.level") && (typeof at(level + 1) === "number")
     ? at(level + 1) - count : 0;
@@ -4707,11 +4700,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // A die rerolled on a 1 beyond its own formulas (rerollsAOne: Tavern Brawler), unless it is its spells' healing dice
   // (healingRerollRule: Healer), a passive rule.
   if ( rerollsAOne(plainText(document)) && !healingRerollRule(plainText(document)) ) allNotes.push("reroll: a die rerolled on a 1 beyond this item's own formulas is by hand");
+  // What every reader of its activities is given.
+  const scope = {document, activities, system, spell, level, scales, pool, saveDC, spellDC, creature, beasts, names};
   // A spell without activities is still cast: it spends its slot like any other.
   // A summon's second roll its creature carries (carriedArea: Flaming Sphere's save) is the summon's area, not a second cast.
   const carriedRoll = carriedArea(document, activities);
-  const rolled = carriedRoll ? convertActivity({document, activity: carriedRoll.activity, system, spell, level, scales, notes: [], pool, saveDC,
-    spellDC, creature, beasts, names}) : null;
+  const rolled = carriedRoll ? convertActivity({...scope, activity: carriedRoll.activity, notes: []}) : null;
   const summonArea = rolled ? {...carriedRoll, rolled} : null;
   // A summon its caster commands "as a Bonus Action on your later turns" acts on its own turn with its own Action (Q32):
   // the spell's own Bonus Action use for it (Conjure Fey's Teleport and Attack) is its creature's Command, not a second cast
@@ -4756,12 +4750,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     ?? activities.find(entry => entry.type === "attack") ?? null;
   const typedHit = typeHit(document);
   const raised = raisedFromKilled(document, activities, creatures, system);
-  let carried = carriedRetaliation({document, activities, system, spell, level, scales, saveDC, spellDC, creature, beasts, names});
+  let carried = carriedRetaliation(scope);
   // What its effect gives while it lasts and when it ends (Haste's extra action and lethargy): on the first effect it applies.
-  let ended = effectEndedTrigger({document, activities, system, spell, level, scales, saveDC, spellDC, creature, beasts, names});
+  let ended = effectEndedTrigger(scope);
   let extra = extraActionGrant(document);
   // Its effect's damage and repeated save at the start of each of its creature's turns (Searing Smite's Seared).
-  let turnSave = turnSaveRepeat({document, activities, system, spell, level, scales, saveDC, spellDC, creature, beasts, names});
+  let turnSave = turnSaveRepeat(scope);
   // Kept apart from turnSave, which is cleared once its effect carries the rule, so the save is skipped in any activity order.
   const turnSaveActivity = turnSave?.activity;
   // Its damage dealt on its user's later turns to the creature it marked (Phantasmal Force's Phantasm Damage).
@@ -4866,7 +4860,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // A template's enchantment is an Action even with no activation (null when it changes nothing).
     // Only its enchantment: a made-from item's other activities are its own.
     const template = (activity.type === "enchant") && templateEnchant(document, activities)
-      ? itemEnchantDefinition({document, activity, activities, system, spell, level, pool, usesOf, scales, notes}) : null;
+      ? itemEnchantDefinition({...scope, activity, usesOf, notes}) : null;
     // A template makes one Item that magic item: using it again moves the enchantment (its older one ends).
     if ( template?.enchant ) template.enchant.limit ??= {type: "constant", value: 1};
     // Wall of Fire's later damage is its lasting area's repeat (lastingArea).
@@ -4948,7 +4942,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // A slot given back by level for its stored energy (a Rod of Absorption's Restore Slots: below) is one too.
     const forEnergy = Boolean(energy && (activity.consumption?.targets ?? [])
       .some(target => (target.type === "spellSlots") && givesBack(target.value) && (target.scaling?.mode === "level")));
-    const trades = tradesPools({document, activity, pool, names, scales}) || forEnergy;
+    const trades = tradesPools({...scope, activity}) || forEnergy;
     // A trap's tier ("Trigger (5-10)", 2024 DMG) is set by the GM as a lasting area (trapDefinition), and so is a hazard's
     // (hazardOf), whose placing utility is that area.
     if ( listed === hazard?.placer ) continue;
@@ -4962,8 +4956,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? retaliationDamageOf(plainText(document)) : null;
     if ( hitDamage ) {
       activity = {...activity, type: "damage", damage: {parts: [hitDamage]}};
-      const beside = besideRetaliation({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC,
-        creature, beasts});
+      const beside = besideRetaliation({...scope, activity, notes});
       initiativeRules.push(...beside.triggers);
       retaliationTraits.push(...beside.traits);
     }
@@ -4997,12 +4990,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // and a stat block's aura whose text opens with its own turns (a Remorhaz's Heat Aura, "action" too).
     const automaticNotes = [];
     const automatic = ((activity.type === "damage") && !["", "none", "special", "turnStart", "turnEnd"].includes(activation))
-      ? turnAreaTrigger({document, activity, system, spell, level, scales, notes: automaticNotes, pool, names, saveDC, spellDC, creature, beasts})
+      ? turnAreaTrigger({...scope, activity, notes: automaticNotes})
       : null;
     const onOwnTurns = automatic?.data?.around?.swallowed
       || (automatic?.data?.around?.radius && !spell && OPENS_ON_OWN_TURNS.test(lookupsRead(plainText(document))));
-    const turnStart = onOwnTurns ? automatic : (["turnStart", "turnEnd"].includes(activation) ? turnAreaTrigger({document, activity, system,
-      spell, level, scales, notes, pool, names, saveDC, spellDC, creature, beasts}) : null);
+    const turnStart = onOwnTurns ? automatic : (["turnStart", "turnEnd"].includes(activation) ? turnAreaTrigger({...scope, activity, notes}) : null);
     if ( turnStart && (turnStart === automatic) ) notes.push(...automaticNotes);
     if ( turnStart ) {
       initiativeRules.push(turnStart);
@@ -5011,101 +5003,52 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     if ( ["", "none", "special"].includes(activation) && !onHit && !enchant && !template && !trades && !trapTier && !setTrap && !retaliates
       && !lights && !crafted && !listed.activation?.free && !USED_AT_TURN_START.has(identifierOf(document)) && (activity !== followUp?.activity) ) {
-      // A recharge when its creature rolls Initiative (Persistent Rage, Uncanny Metabolism, Archdruid): automatic.
-      const recharge = initiativeTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
-        beasts}) ?? restTrigger(document, activity);
-      if ( recharge ) {
-        initiativeRules.push(recharge);
-        continue;
-      }
-      // Dropping to 1 Hit Point instead of 0, with healing (Undying Sentinel, Last Stand): a drop-to-0 rule.
-      const keptUp = zeroHpHeal({document, activity, scales, pool})
-        ?? turnHealAtZero({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature, beasts});
-      if ( keptUp ) {
-        initiativeRules.push(...keptUp);
-        allNotes.push(...notes);
-        continue;
-      }
-      // A state it may fall into as its turn starts Bloodied (a golem's Berserk): automatic.
-      const bloodied = bloodiedRoll(document, activity);
-      if ( bloodied ) {
-        initiativeRules.push(bloodied.rule);
-        allNotes.push(...bloodied.notes);
-        continue;
-      }
-      // Healing as world time passes (Ring of Regeneration's "every 10 minutes"): a time.elapsed Trigger.
-      const interval = intervalTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
-        beasts});
-      if ( interval ) {
-        initiativeRules.push(interval);
-        allNotes.push(...notes);
-        continue;
-      }
-      // A swallower's regurgitating save (a Purple Worm's): the dispatcher's, after a turn that cost it enough.
-      const regurgitation = regurgitateTrigger({document, activity, system, spell, level, scales, pool, names, saveDC, spellDC, creature,
-        beasts});
-      if ( regurgitation ) {
-        initiativeRules.push(regurgitation);
-        continue;
-      }
-      // A save on the hit that brings a turn's damage to a threshold (Jagged Sliver of Tarrasque Tooth): automatic.
-      const thresholdSave = damageThresholdTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC,
-        creature, beasts});
-      if ( thresholdSave ) {
-        initiativeRules.push(thresholdSave);
-        allNotes.push(...notes);
-        continue;
-      }
-      // A rider on its creature's own cast (Beguiling Magic, Protective Verses): automatic once that cast completes.
-      const afterCast = castTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
-        beasts});
-      if ( afterCast ) {
-        initiativeRules.push(afterCast);
-        allNotes.push(...notes);
-        continue;
-      }
-      // A floor on the checks and saves its text names (abilityFloorRule: Starry Form's Dragon), only while its option's
-      // status is on (optionGate). Its description as converted, whose check links (Tasha's "[[/check ability=int]]") are words.
-      const abilityFloor = (activity.type === "utility")
-        ? abilityFloorRule(activityText({...document, system: {...system, description: {value: description}}}, activity)) : null;
-      if ( abilityFloor ) {
-        const gate = optionGate(document, activity);
-        floorRules.push({...abilityFloor, ...(gate ? {predicate: gate} : {})});
-        continue;
-      }
-      // A burst around its own attack's target, hit or miss (Ice Knife's shard): automatic once that attack completes.
-      const burst = targetBurstTrigger({document, activity, activities, system, spell, level, scales, notes, pool, names, saveDC, spellDC,
-        creature, beasts});
-      if ( burst ) {
-        initiativeRules.push(burst);
-        allNotes.push(...notes);
-        continue;
-      }
-      // Advantage it gives those around it (Aura of Authority): an Aura of roll modes.
-      const aura = rollModeAura(document, activity);
-      if ( aura ) {
-        initiativeRules.push(aura);
-        continue;
-      }
-      // Damage it takes as its turn starts or ends somewhere (a Vampire's Running Water): automatic where so tagged.
-      const environment = environmentTurnTrigger({document, activity, system, spell, level, scales, pool, names, saveDC, spellDC, creature,
-        beasts});
-      if ( environment ) {
-        initiativeRules.push(environment);
-        continue;
-      }
-      // A lasting area its creature carries around or on itself (Aberrant Ground, Fire Form): automatic. Before a turn aura,
-      // so a 2014 terrain's turn save (its template on the activity or the item) keeps its Difficult Terrain.
-      const carriedArea = ownCarriedArea({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
-        beasts});
-      if ( carriedArea ) {
-        initiativeRules.push(carriedArea);
-        allNotes.push(...notes);
+      // What is automatic rather than an Action, in reading order: its rules, and whether its notes are its document's too.
+      const own = {...scope, activity, notes};
+      let bloodied = null;
+      const readers = [
+        // A recharge when its creature rolls Initiative (Persistent Rage, Uncanny Metabolism, Archdruid).
+        [() => initiativeTrigger(own) ?? restTrigger(document, activity), false],
+        // Dropping to 1 Hit Point instead of 0, with healing (Undying Sentinel, Last Stand): a drop-to-0 rule.
+        [() => zeroHpHeal(own) ?? turnHealAtZero(own), true],
+        // A state it may fall into as its turn starts Bloodied (a golem's Berserk).
+        [() => (bloodied = bloodiedRoll(document, activity))?.rule, false],
+        // Healing as world time passes (Ring of Regeneration's "every 10 minutes"): a time.elapsed Trigger.
+        [() => intervalTrigger(own), true],
+        // A swallower's regurgitating save (a Purple Worm's): the dispatcher's, after a turn that cost it enough.
+        [() => regurgitateTrigger(own), false],
+        // A save on the hit that brings a turn's damage to a threshold (Jagged Sliver of Tarrasque Tooth).
+        [() => damageThresholdTrigger(own), true],
+        // A rider on its creature's own cast (Beguiling Magic, Protective Verses): once that cast completes.
+        [() => castTrigger(own), true],
+        // A floor on the checks and saves its text names (abilityFloorRule: Starry Form's Dragon), only while its option's
+        // status is on (optionGate). Its description as converted, whose check links (Tasha's "[[/check ability=int]]") are words.
+        [() => {
+          const floor = (activity.type === "utility")
+            ? abilityFloorRule(activityText({...document, system: {...system, description: {value: description}}}, activity)) : null;
+          const gate = floor ? optionGate(document, activity) : null;
+          if ( floor ) floorRules.push({...floor, ...(gate ? {predicate: gate} : {})});
+          return floor ? [] : null;
+        }, false],
+        // A burst around its own attack's target, hit or miss (Ice Knife's shard): once that attack completes.
+        [() => targetBurstTrigger(own), true],
+        // Advantage it gives those around it (Aura of Authority): an Aura of roll modes.
+        [() => rollModeAura(document, activity), false],
+        // Damage it takes as its turn starts or ends somewhere (a Vampire's Running Water): where so tagged.
+        [() => environmentTurnTrigger(own), false],
+        // A lasting area its creature carries around or on itself (Aberrant Ground, Fire Form). Before a turn aura, so a 2014
+        // terrain's turn save (its template on the activity or the item) keeps its Difficult Terrain.
+        [() => ownCarriedArea(own), true]
+      ];
+      let automaticRules = null;
+      const reader = readers.find(([read]) => (automaticRules = read()));
+      if ( reader ) {
+        initiativeRules.push(...[automaticRules].flat());
+        allNotes.push(...(bloodied?.notes ?? []), ...(reader[1] ? notes : []));
         continue;
       }
       // What it does to those around it when its own turn starts or ends (an Azer Sentinel's Fire Aura): automatic.
-      const turnArea = turnAreaTrigger({document, activity, system, spell, level, scales, notes, pool, names, saveDC, spellDC, creature,
-        beasts});
+      const turnArea = turnAreaTrigger({...scope, activity, notes});
       if ( turnArea ) {
         initiativeRules.push(turnArea);
         // "When the spirit drops to 0 Hit Points or the spell ends" (Death Throes): the same burst as it is dismissed.
@@ -5120,8 +5063,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         continue;
       }
       // What its own reaction bringing a hit's damage to 0 lets it do (Deflect Attacks' Redirect): reaction Triggers.
-      const zero = zeroOutcomeTriggers({document, activity, activities, system, spell, level, scales, notes, pool, names, saveDC, spellDC,
-        creature, beasts});
+      const zero = zeroOutcomeTriggers({...scope, activity, notes});
       if ( zero.length ) {
         initiativeRules.push(...zero);
         allNotes.push(...notes);
@@ -5158,31 +5100,27 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     const ownTeleport = utilityTeleport(document, activity, system);
     let definition = ((activity === weaponUsed?.activity)
-      ? weaponUseDefinition({document, activity, folds: weaponUsed.folds, system, spell, level, pool, notes}) : null)
-      ?? poolDieAttackDefinition({document, activity, system, spell, level, notes, scales})
-      ?? selfTransformDefinition({document, activity, system, spell, level, notes, pool, forms})
-      ?? targetsTransformDefinition({document, activity, system, spell, level, notes, pool, forms})
-      ?? ((trades && (activity.type === "utility")) ? {...manualDefinition({document, activity, system, spell, level, notes,
-      pool, names, scales}), range: {type: "self"}, targeting: {type: "self"}} : null)
-      ?? (ownTeleport ? teleportDefinition({document, activity: ownTeleport, system, spell, level, notes, pool}) : null)
-      ?? commonActivity({document, activity, system, spell, level, pool, notes}) ?? (ACTIVITIES.has(activity.type)
-      ? convertActivity({document, activity, system, spell, level, scales, notes, pool, saveDC, spellDC, creature, beasts, forms, names})
-      : ((activity.type === "summon") ? summonDefinition({document, activity, system, spell, level, notes, pool, creatures, names, beasts, scales,
-        tables})
-        : ((activity.type === "teleport") ? teleportDefinition({document, activity, system, spell, level, notes, pool})
-          : ((activity.type === "transform") ? wildShapeDefinition({document, activity, system, spell, level, notes, pool, beasts})
-            : (enchant ? enchantDefinition({document, activity, system, spell, level, pool, enchant})
+      ? weaponUseDefinition({...scope, activity, folds: weaponUsed.folds, notes}) : null)
+      ?? poolDieAttackDefinition({...scope, activity, notes})
+      ?? selfTransformDefinition({...scope, activity, notes, forms})
+      ?? targetsTransformDefinition({...scope, activity, notes, forms})
+      ?? ((trades && (activity.type === "utility")) ? {...manualDefinition({...scope, activity, notes}), range: {type: "self"}, targeting: {type: "self"}} : null)
+      ?? (ownTeleport ? teleportDefinition({...scope, activity: ownTeleport, notes}) : null)
+      ?? commonActivity({...scope, activity, notes}) ?? (ACTIVITIES.has(activity.type)
+      ? convertActivity({...scope, activity, notes, forms})
+      : ((activity.type === "summon") ? summonDefinition({...scope, activity, notes, creatures, tables})
+        : ((activity.type === "teleport") ? teleportDefinition({...scope, activity, notes})
+          : ((activity.type === "transform") ? wildShapeDefinition({...scope, activity, notes})
+            : (enchant ? enchantDefinition({...scope, activity, enchant})
               : ((activity.type === "enchant")
-                ? (template ?? itemEnchantDefinition({document, activity, activities, system, spell, level, pool, usesOf, scales, notes,
-                  riders: pieceRiders, riderDefinition: entry => convertActivity({document, activity: entry, system, spell, level, scales,
-                    notes, pool, saveDC, spellDC, creature, beasts, names})}))
+                ? (template ?? itemEnchantDefinition({...scope, activity, usesOf, notes, riders: pieceRiders,
+                  riderDefinition: entry => convertActivity({...scope, activity: entry, notes})}))
                 : null))))))
-      ?? moveUse({document, activity, system, spell, level, pool}) ?? commonAgainDefinition({document, activity, system, spell, level, pool, img});
+      ?? moveUse({...scope, activity}) ?? commonAgainDefinition({...scope, activity, img});
     // An own teleport's dnd5e effects land on its user as it arrives (Moonlight Step's Advantage on its next attack roll).
     if ( ownTeleport && definition?.teleport && activity.effects?.length ) {
       const effectNotes = [];
-      const {effects} = convertActivity({document, activity, system, spell, level, scales, notes: effectNotes, pool, saveDC, spellDC, creature,
-        beasts, names});
+      const {effects} = convertActivity({...scope, activity, notes: effectNotes});
       if ( effects?.length ) definition = {...definition, effects};
       notes.push(...effectNotes.filter(note => note.startsWith("effect:")));
     }
@@ -5287,7 +5225,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( summonArea && definition?.summon ) definition = withCarriedArea(definition, summonArea, document, notes);
     const byHand = ACTIONS_BY_HAND[`${identifierOf(document)}/${activity.name}`];
     if ( byHand ) {
-      definition = byHand.definition(definition ?? manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales}));
+      definition = byHand.definition(definition ?? manualDefinition({...scope, activity, notes: []}));
       for ( const entry of activities.filter(entry => byHand.folds.includes(entry.name || entry.type)) ) folded.add(entry);
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated") && !byHand.dropNotes?.test(note)),
         ...(byHand.notes ?? []));
@@ -5300,7 +5238,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // A spell holding another of its caster's spells for its GM to release (storedSpellDefinition: Contingency).
     const storedNotes = [];
     const stored = (!definition && spell && level && (activity.consumption?.spellSlot !== false))
-      ? storedSpellDefinition(manualDefinition({document, activity, system, spell, level, notes: storedNotes, pool, names, scales}), document, system, img)
+      ? storedSpellDefinition(manualDefinition({...scope, activity, notes: storedNotes}), document, system, img)
       : null;
     if ( stored ) {
       definition = stored;
@@ -5308,7 +5246,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     const light = lightActivity(activity) ? LIGHT_SOURCES[knownIdentifier(document)] : null;
     if ( light ) {
-      definition ??= manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales});
+      definition ??= manualDefinition({...scope, activity, notes: []});
       definition = lightDefinition({...definition, ...(["", "none", "special"].includes(activation)
         ? {costs: {allOf: [{capability: "bonus-action", amount: 1}, ...(definition.costs?.allOf ?? []).filter(cost => cost.capability !== "action")]}}
         : {})}, light, document, img);
@@ -5317,7 +5255,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // A Manual or Tome read by the hour (studiedScore): how many hours is asked, and the last one raises the score (lastChargeEnd).
     const studied = pool?.rule ? studiedScore(plainText(document)) : null;
     if ( studied && (number(system.uses?.max) === studied.hours) && activity.consumption?.scaling?.allowed ) {
-      const own = manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales});
+      const own = manualDefinition({...scope, activity, notes: []});
       definition = {...own, costs: {allOf: own.costs.allOf.filter(cost => cost.capability !== pool.id)}, requires: {poolLeft: pool.id},
         configuration: [{id: "hours", type: "number", label: "WILDPATH.PROMPT.HoursRead", required: true, min: 1, max: studied.hours,
           effects: [{type: "spendAmount", resourceId: pool.id}]}]};
@@ -5332,10 +5270,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // with any weapon of its creature's spends it, not only this one's; upgrade when a hit's event names its weapon.
     // Several saves (one per enchantment option) are a choice of coat as it is used.
     const coated = (!definition && (activity.type === "enchant")) ? coatingSaves(document, activities) : [];
-    const poisons = coated.map(save => convertActivity({document, activity: save, system, spell, level, scales, notes: [], pool, saveDC, spellDC,
-      creature, beasts, names}));
+    const poisons = coated.map(save => convertActivity({...scope, activity: save, notes: []}));
     if ( poisons.length && poisons.every(Boolean) ) {
-      const own = manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales});
+      const own = manualDefinition({...scope, activity, notes: []});
       // A coat spends one of its document's uses though dnd5e's enchantment spends none: they are its doses (a feat's,
       // brewed by its other use), else applying it would be free and unlimited.
       const costs = (pool && !own.costs.allOf.some(cost => cost.capability === pool.id))
@@ -5347,16 +5284,16 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         notes.push("coat: picking the save DC of the ability this feat increased is by hand");
       }
     }
-    const speedGrant = definition ? null : speedGrantDefinition({document, activity, system, spell, level, notes, pool, names, scales, img});
+    const speedGrant = definition ? null : speedGrantDefinition({...scope, activity, notes, img});
     // "unless you expend a Psionic Energy die to take it again": another way to pay for it, which its cost does not offer.
     if ( speedGrant && /\bunless you (?:expend|spend)\b/iu.test(plainText(document)) ) {
       notes.push("cost: taking it again by spending what its text names instead of its use is by hand");
     }
-    definition ??= speedGrant ?? shedsLightDefinition({document, activity, system, spell, level, pool, names, scales, img})
-      ?? etherealDefinition({document, activity, system, spell, level, pool, names, scales})
-      ?? otherFormDefinition({document, activity, system, spell, level, pool, names, scales, img})
-      ?? acBonusDefinition({document, activity, system, spell, level, notes, pool, names, scales, img})
-      ?? swallowDefinition({document, activity, system, spell, level, pool, names, scales});
+    definition ??= speedGrant ?? shedsLightDefinition({...scope, activity, img})
+      ?? etherealDefinition({...scope, activity})
+      ?? otherFormDefinition({...scope, activity, img})
+      ?? acBonusDefinition({...scope, activity, notes, img})
+      ?? swallowDefinition({...scope, activity});
     // One dnd5e gives its effect but leaves at "self" (a Giant Frog's): on the creature it swallows, not on itself.
     if ( (definition?.targeting?.type === "self") && definition.effects?.some(effect => effect.conditionId === "coverTotal")
       && /\bswallows an? [^.]*\bgrappl/iu.test(describe(document)) ) definition = {...definition, ...structuredClone(SWALLOWED_TARGET)};
@@ -5379,7 +5316,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       // all there is to automate.
       // So is a Spellcasting feature's own heading beside the spells it casts (its cast activities are the rules).
       const casts = Object.values(system.activities ?? {}).some(entry => entry.type === "cast");
-      definition = manualDefinition({document, activity, system, spell, level, notes, pool, names, scales});
+      definition = manualDefinition({...scope, activity, notes});
       // So is a teleport off the Scene (Teleport, Plane Shift, Word of Recall: miles, another plane): its creature leaves.
       // So is a spell's use that fills its own pool for its other Actions (Freezing Sphere's Cast and Hold), and any use that
       // only refills the uses another of its activities spends (gathering up Ball Bearings to spill them): that is all it
@@ -5419,8 +5356,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       folded.add(raised.activity);
     }
     // A utility area raising the corpses lying in it (corpsesRise) is that area's Action, its passive summon folded in.
-    const rising = ((activity.type === "utility") && !definition.targeting) ? corpsesRise({document, activity, activities, creatures, system,
-      level, scales}) : null;
+    const rising = ((activity.type === "utility") && !definition.targeting) ? corpsesRise({...scope, activity, creatures}) : null;
     if ( rising && !folded.has(rising.activity) ) {
       definition = {...definition, ...rising.definition};
       folded.add(rising.activity);
@@ -5434,8 +5370,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( stable ) definition = {...definition, stableAtZero: true, effects: (definition.effects ?? []).map(effect => ((effect.type === "condition")
       && stable.includes(effect.conditionId)) ? {...effect, whenDropped: true} : effect)};
     // Healing its passive heal activity gives its user, or one creature it picks, from what it does (sharedHealing).
-    const healed = sharedHealing({document, activity, activities, definition, system, spell, level, scales, pool, saveDC, spellDC, creature,
-      beasts, names});
+    const healed = sharedHealing({...scope, activity, definition});
     if ( healed && !folded.has(healed.activity) ) {
       definition = {...definition, healing: [...(definition.healing ?? []), {...healed.entry, id: `healing-${(definition.healing?.length ?? 0) + 1}`}]};
       folded.add(healed.activity);
@@ -5454,7 +5389,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     // Healing with its user's Hit Point Dice (hitDiceHealing): its heal activities fold into this Action, which then does more
     // than spend its cost.
-    const hitDice = hitDiceHealing({document, activity, activities, definition, system, spell, level, scales});
+    const hitDice = hitDiceHealing({...scope, activity, definition});
     if ( hitDice && !hitDice.folds.some(entry => folded.has(entry)) ) {
       definition = hitDice.definition;
       for ( const entry of hitDice.folds ) folded.add(entry);
@@ -5580,8 +5515,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // Several, each on its own turn boundary (Hunger of Hadar's start and end of turn), are each a trigger of its area,
     // which its user places as its dnd5e template says even when the cast itself is a utility.
     const repeats = areaRepeats(document, system, activity)?.map(found => ({on: found.on, activity: found.activity,
-      definition: convertActivity({document, activity: found.activity, system, spell, level, scales, notes: [], pool, saveDC, spellDC, creature,
-        beasts, names})})) ?? null;
+      definition: convertActivity({...scope, activity: found.activity, notes: []})})) ?? null;
     // So is a utility spell's area holding what it gives those inside (Silence: heldEffects) or a wall pushing aside what it
     // appears in (Wall of Stone's Panels: sectionedWall).
     const placesUtility = Boolean(spell) && (activity.type === "utility")
@@ -5593,8 +5527,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // Or a utility's Difficult Terrain until a later round's initiative count 20 (a 2014 Lair Action's slimy ground), at
     // the area dnd5e gives it, for those rounds (lastingArea).
     const timedTerrain = (activity.type === "utility") && LATER_ROUND.test(plainText(document)) && Boolean(difficultTerrainOf(document, activity));
-    const convert = entry => convertActivity({document, activity: entry, system, spell, level, scales, notes: [], pool, saveDC, spellDC, creature,
-      beasts, names});
+    const convert = entry => convertActivity({...scope, activity: entry, notes: []});
     // Its life (lastingArea): its stages by its age (Storm of Vengeance's later turns), and what it does as it ends (Delayed
     // Blast Fireball's explosion), whose activity's template is where the cast places it.
     const stages = turnStages(document, system, activity)?.map(stage => ({...stage, definition: convert(stage.activity)})) ?? null;
@@ -5607,8 +5540,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // Or several pieces its user places at once, each springing once (a Ring of Shooting Stars' spheres), a spell's or an item's.
     const built = ((activity.type === "utility") && (definition.targeting?.type !== "area"))
       ? ((spell ? (springingArea({document, system, activity, definition, convert})
-        ?? layeredArea({document, system, activity, definition, rollTables, convert, level, scales})
-        ?? pickedArea({document, system, activity, definition, convert, level, scales})) : null)
+        ?? layeredArea({...scope, activity, definition, rollTables, convert})
+        ?? pickedArea({...scope, activity, definition, convert})) : null)
         ?? piecesArea({document, system, activity, definition, convert})) : null;
     if ( built ) {
       definition = built.definition;
@@ -5622,8 +5555,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const written = ((placed?.targeting?.type !== "area") && (definition.targeting?.type !== "area")
       && !activities.some(entry => pick(entry, system, "target").template?.type)) ? textArea(plainText(document)) : null;
     const repeatActivity = repeats ? null : areaRepeat(system, activity);
-    const repeat = repeatActivity ? convertActivity({document, activity: repeatActivity, system, spell, level, scales, notes: [], pool, saveDC,
-      spellDC, creature, beasts, names}) : null;
+    const repeat = repeatActivity ? convertActivity({...scope, activity: repeatActivity, notes: []}) : null;
     const shedding = sheddingArea({document, activity, system, definition, scales, spell: Boolean(spell), repeat});
     if ( shedding ) {
       definition = {...definition, ...shedding.definition};
@@ -6248,23 +6180,17 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   numberedDraw({document, activities: usable, items, itemName, system, notes: allNotes, made, rows: tableUse?.rows});
   // The Actions its spell's effect gives its holder (wave E C12): a follow-up its target takes, berries it conjures.
-  if ( spell ) withEffectGrants({document, activities, items, made, folded, allNotes, system, level});
+  if ( spell ) withEffectGrants({...scope, items, made, folded, allNotes});
   if ( spell ) gateFollowUps(document, items);
   markSafeDescent(document, items);
-  // Its damage every so often, skipped above, is passive after all when its save carried no effect for it (the save left
-  // by hand, or giving no condition).
-  const interval = activities.find(entry => intervalDamage(document, entry));
-  if ( interval && !JSON.stringify([items, initiativeRules]).includes(`"${slugify(document.name)}-interval-damage"`) ) {
-    allNotes.push(`"${interval.name || interval.type}" is passive or triggered: not automated`);
-  }
-  const drainRoll = activities.find(entry => drainRollOf(document, entry));
-  if ( drainRoll && !["interval-drain", "elapsed-save"].some(slug => JSON.stringify(items).includes(`"${slugify(document.name)}-${slug}"`)) ) {
-    allNotes.push(`"${drainRoll.name || drainRoll.type}" is passive or triggered: not automated`);
-  }
-  // So is its held creature's death heal when no condition its save gives carried it (heldDeathHealEffects).
-  const deathHeal = activities.find(entry => heldDeathHeal(document, entry));
-  if ( deathHeal && !JSON.stringify(items).includes(`"${slugify(document.name)}-held-death"`) ) {
-    allNotes.push(`"${deathHeal.name || deathHeal.type}" is passive or triggered: not automated`);
+  // Its damage or drain every so often and its held creature's death heal (heldDeathHealEffects), skipped above, are passive
+  // after all when no effect its Actions give carried them (the save left by hand, or giving no condition).
+  for ( const [reads, slugs, where] of [[intervalDamage, ["interval-damage"], [items, initiativeRules]],
+    [drainRollOf, ["interval-drain", "elapsed-save"], items], [heldDeathHeal, ["held-death"], items]] ) {
+    const entry = activities.find(each => reads(document, each));
+    if ( entry && !slugs.some(slug => JSON.stringify(where).includes(`"${slugify(document.name)}-${slug}"`)) ) {
+      allNotes.push(`"${entry.name || entry.type}" is passive or triggered: not automated`);
+    }
   }
   // A passive save one of its effects asks with a Trigger (Sanctuary's Save on Target: its Warded effect's ward), and a
   // passive transformation one of its Actions carries (2024 Polymorph's, on its save), are those Actions'.
@@ -6299,17 +6225,17 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // Only while its creature wears what its text allows (Unarmored Movement: no armor or Shield; Fast Movement: no Heavy armor).
     .map(rule => (WEARING_GATES[identifierOf(document)] ? {...rule, predicate: rule.predicate
       ? {all: [rule.predicate, {wearing: WEARING_GATES[identifierOf(document)]}]} : {wearing: WEARING_GATES[identifierOf(document)]}} : rule));
+  const addPassive = (...rules) => {
+    for ( const rule of rules ) if ( rule && !passive.some(entry => entry.id === rule.id) ) passive.push(rule);
+  };
   // What its 2024 wording gives that dnd5e leaves out (Dwarven Resilience's Advantage on saves against Poisoned), unless
   // its Action's effect already carries it (a vial of Antitoxin, for its hour).
   const onEffect = items.some(item => (item.system?.definition?.effects ?? []).some(effect => (effect.ruleElements ?? [])
     .some(rule => rule.predicate?.tagsAny?.some(tag => String(tag).startsWith("against:")))));
   if ( !onEffect ) {
     // A trait's own "can't regain Hit Points" too (a swarm's), only a feature's: a weapon's text speaks of its target.
-    const phrased = [...savesAgainstRules(plainText(document), identifierOf(document)),
-      ...((document.type === "feat") ? bearerHealingRules(plainText(document), identifierOf(document)) : [])];
-    for ( const rule of phrased ) {
-      if ( !passive.some(entry => entry.id === rule.id) ) passive.push(rule);
-    }
+    addPassive(...savesAgainstRules(plainText(document), identifierOf(document)),
+      ...((document.type === "feat") ? bearerHealingRules(plainText(document), identifierOf(document)) : []));
   }
   // An AC its text raises only in some armor at some score replaces dnd5e's ungated bonus and its unread change (Medium
   // Armor Master's +1 effect, "Disable it if your Dexterity is 15 or lower").
@@ -6318,28 +6244,21 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       || (rule.data?.domains?.join() !== "defense.ac")));
     allNotes.splice(0, allNotes.length, ...allNotes.filter(note => !/change system\.attributes\.(?:ac\.)?bonus \(/u.test(note)));
   }
-  for ( const rule of factRules ) if ( !passive.some(entry => entry.id === rule.id) ) passive.push(rule);
+  addPassive(...factRules);
   // What its spent Hit Point Dice heal (Periapt of Wound Closure's double), unless an Action's effect already gives it for
   // a while (Potion of Vitality's 24 hours): the Item itself would then give it just by being carried.
   const effectRuleIds = new Set(items.flatMap(item => item.system?.definition?.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
     .map(rule => rule.id));
-  for ( const rule of hitDieOutcomeRules(plainText(document), identifierOf(document)) ) {
-    if ( !effectRuleIds.has(rule.id) && !passive.some(entry => entry.id === rule.id) ) passive.push(rule);
-  }
-  const healingReroll = healingRerollRule(plainText(document));
-  if ( healingReroll && !passive.some(entry => entry.id === healingReroll.id) ) passive.push(healingReroll);
-  const highestHealing = highestHealingRule(plainText(document));
-  if ( highestHealing && !passive.some(entry => entry.id === highestHealing.id) ) passive.push(highestHealing);
+  addPassive(...hitDieOutcomeRules(plainText(document), identifierOf(document)).filter(rule => !effectRuleIds.has(rule.id)));
+  addPassive(healingRerollRule(plainText(document)), highestHealingRule(plainText(document)));
   const deathFloor = deathSaveFloorRule(plainText(document), identifierOf(document));
-  if ( deathFloor && !passive.some(entry => entry.id === deathFloor.id) ) passive.push(deathFloor);
-  else if ( !deathFloor && /\bDeath Saving Throw, you can change a roll\b/u.test(plainText(document)) ) {
+  addPassive(deathFloor);
+  if ( !deathFloor && /\bDeath Saving Throw, you can change a roll\b/u.test(plainText(document)) ) {
     allNotes.push("death save: changing its roll is by hand");
   }
   // A trait that moves through or shares other creatures' spaces (a swarm's, Incorporeal Movement).
   if ( document.type === "feat" ) {
-    for ( const rule of occupancyRules(plainText(document), identifierOf(document)) ) {
-      if ( !passive.some(entry => entry.id === rule.id) ) passive.push(rule);
-    }
+    addPassive(...occupancyRules(plainText(document), identifierOf(document)));
     // Its own sentence naming a common rule (Keen Senses, Sure-Footed), unless it is a common trait read already (TRAITS).
     const told = trait ? {rules: [], notes: []} : creatureTraitRules(plainText(document), identifierOf(document));
     passive.push(...told.rules.filter(rule => !passive.some(entry => entry.id === rule.id)));
@@ -6516,26 +6435,15 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( identifierOf(document) === "paladins-smite" ) items.push(...paladinsSmiteActions(document, img, source));
     if ( identifierOf(document) === "brutal-strike" ) items.push(...brutalStrikeActions(document, img, source, scales));
     if ( identifierOf(document) === "improved-brutal-strike" ) items.push(...improvedBrutalStrikeActions(document, img, source));
-    // Elemental Affinity brings the Action choosing its type.
-    // So does Genie's Wrath.
-    if ( ["elemental-affinity", "genies-wrath"].includes(identifierOf(document)) ) {
-      const choose = ((identifierOf(document) === "genies-wrath") ? geniesWrathAction : elementalAffinityAction)(document, img, source);
-      items[0].flags.wildpath.grants = [choose._id];
-      items.push(choose);
-    }
-    // Fiendish Resilience too, once per Short or Long Rest (its feature's pool).
-    if ( identifierOf(document) === "fiendish-resilience" ) {
-      const choose = fiendishResilienceAction(document, img, source);
-      items[0].system.ruleElements.push({schemaVersion: 1, id: "fiendish-resilience-uses", type: "GrantResource",
-        data: {resourceId: "fiendish-resilience", label: "Fiendish Resilience", maximum: 1, recovery: "shortRest"}});
-      items[0].flags.wildpath.grants = [choose._id];
-      items.push(choose);
-    }
-    // Defensive Tactics too: one of its two options, changed on a rest.
-    if ( identifierOf(document) === "defensive-tactics" ) {
-      const choose = defensiveTacticsAction(document, img, source);
-      items[0].system.ruleElements.push({schemaVersion: 1, id: "defensive-tactics-uses", type: "GrantResource",
-        data: {resourceId: "defensive-tactics", label: "Defensive Tactics", maximum: 1, recovery: "shortRest"}});
+    // Its Action choosing one of its options: Elemental Affinity's and Genie's Wrath's type; once per Short or Long Rest (its
+    // feature's pool) Fiendish Resilience's type and Defensive Tactics' option.
+    const chooses = {"elemental-affinity": elementalAffinityAction, "genies-wrath": geniesWrathAction,
+      "fiendish-resilience": fiendishResilienceAction, "defensive-tactics": defensiveTacticsAction}[identifierOf(document)];
+    if ( chooses ) {
+      const choose = chooses(document, img, source);
+      const label = {"fiendish-resilience": "Fiendish Resilience", "defensive-tactics": "Defensive Tactics"}[identifierOf(document)];
+      if ( label ) items[0].system.ruleElements.push({schemaVersion: 1, id: `${identifierOf(document)}-uses`, type: "GrantResource",
+        data: {resourceId: identifierOf(document), label, maximum: 1, recovery: "shortRest"}});
       items[0].flags.wildpath.grants = [choose._id];
       items.push(choose);
     }
@@ -6575,14 +6483,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       costs: {allOf: featureAction.costs ?? (featureAction.free ? [] : [{capability: pool.id, amount: 1}])},
       range: structuredClone(featureAction.range ?? {type: "self"}), targeting: structuredClone(featureAction.targeting ?? {type: "self"}),
       effects: structuredClone(featureAction.effects ?? []),
-      ...(featureAction.damage ? {damage: structuredClone(featureAction.damage)} : {}),
-      ...(featureAction.retarget ? {retarget: structuredClone(featureAction.retarget)} : {}),
-      ...(featureAction.healing ? {healing: structuredClone(featureAction.healing)} : {}),
-      ...(featureAction.targetChoice ? {targetChoice: structuredClone(featureAction.targetChoice)} : {}),
-      ...(featureAction.configuration ? {configuration: structuredClone(featureAction.configuration)} : {}),
-      ...(featureAction.teleport ? {teleport: structuredClone(featureAction.teleport)} : {}),
-      ...(featureAction.requires ? {requires: structuredClone(featureAction.requires)} : {}),
-      ...(featureAction.restores ? {restores: structuredClone(featureAction.restores)} : {})};
+      ...Object.fromEntries(["damage", "retarget", "healing", "targetChoice", "configuration", "teleport", "requires", "restores"]
+        .filter(key => featureAction[key]).map(key => [key, structuredClone(featureAction[key])]))};
     if ( exceptsMagicAction(plainText(document)) ) for ( const effect of definition.effects ) {
       if ( effect.ruleElements?.some(rule => rule.data?.domains?.includes("resources.action.max")) ) effect.ruleElements.push(structuredClone(ONE_MAGIC_ACTION));
     }
