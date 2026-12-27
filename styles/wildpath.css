@@ -400,6 +400,13 @@
 .wildpath.actor-sheet .action-filter { margin-bottom: 0.35rem; }
 .wildpath.actor-sheet .sheet-row[hidden] { display: none; }
 
+/* Foundry's own icons are drawn white, for its dark interface. */
+.wildpath.actor-sheet :is(.condition img, .row-image)[src*="icons/svg/"] { filter: brightness(0); }
+
+.wildpath.actor-sheet .wp-coins { display: flex; flex-wrap: wrap; gap: 0.25rem 0.5rem; margin: 0.25rem 0; }
+.wildpath.actor-sheet .wp-coins label { display: flex; align-items: center; gap: 0.25rem; }
+.wildpath.actor-sheet .wp-coins input { width: 4.5rem; }
+
 /* The commands share the name's line, and wrap as a group before they leave the name less than 9rem. */
 .wildpath.actor-sheet :is(.action-row, .gear-row, .effect-row) {
   grid-template-columns: auto minmax(9rem, 1fr) auto;
