@@ -104,3 +104,34 @@ test("the SRD documents carry their endings, as reconverted", () => {
   for ( const [name, attack] of [["bearded-devil-mmBeardedDevil00", "Infernal Glaive (save)"], ["horned-devil-mmHornedDevil000",
     "Infernal Tail (Save)"]] ) assert.deepEqual(own("srd-creatures", name, attack).metadata.endsWhen, [{when: "healed", actions: {tagsAny: ["spell"]}}]);
 });
+
+// dnd5e's "until the start of your next turn" (the Shield spell's): an expiry with no value beside it.
+const until = (expiry, value=null) => item("spell", "Test Barrier", "<p>A barrier protects you.</p>",
+  {a: activity("actcast000000000", "utility", {effects: [{_id: "effbarrier000000"}]})},
+  [{_id: "effbarrier000000", name: "Barrier", statuses: ["poisoned"], description: "", changes: [], transfer: false,
+    duration: {value, units: "seconds", expiry}}]).items[0].system.definition.effects[0].duration;
+
+test("an effect dnd5e times by a turn alone lasts until that turn, its caster's or its creature's", () => {
+  assert.deepEqual(["sourceStart", "sourceEnd", "targetStart", "targetEnd"].map(expiry => until(expiry)),
+    ["sourceTurnStart", "sourceTurnEnd", "targetTurnStart", "targetTurnEnd"].map(expiry => ({value: 1, units: "rounds", expiry})));
+  assert.equal(until(null), undefined, "no time at all is none");
+  assert.equal(until("turnStart"), undefined, "a turn that is no one's is none");
+});
+
+test("the committed SRD: Shield and the rays end on their turn, and Power Word Stun's Stunned waits for its save", () => {
+  const named = (name, find) => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8"))
+    .system.definition.effects.find(find ?? (() => true));
+  for ( const [name, expiry] of [["shield-phbsplShield0000", "sourceTurnStart"], ["ray-of-frost-phbsplRayofFrost", "sourceTurnStart"],
+    ["ray-of-sickness-phbsplRayofSickn", "sourceTurnEnd"], ["blink-phbsplBlink00000", "sourceTurnStart"]] ) {
+    assert.deepEqual(named(name).duration, {value: 1, units: "rounds", expiry}, name);
+  }
+  assert.equal(named("power-word-stun-phbsplPowerWordS", effect => effect.conditionId === "stunned").duration, undefined);
+});
+
+test("an effect that starts on a die rolled each turn (Blink's) says so by hand", () => {
+  const cast = text => item("spell", "Test Flicker", `<p>${text}</p>`, {a: activity("actcast000000000", "utility",
+    {effects: [{_id: "effinvisible0000"}]})}, [effect("effinvisible0000", "Gone", ["invisible"])]).notes.filter(note => note.startsWith("roll:"));
+  assert.deepEqual(cast("[[/r 1d6]]{Roll 1d6} at the end of each of your turns for the duration."),
+    ["roll: \"Roll 1d6 at the end of each of your turns\" is by hand; its effect starts when it is used"]);
+  assert.deepEqual(cast("You flicker for the duration."), []);
+});

@@ -76,6 +76,11 @@
               }
             }
           ],
+          "duration": {
+            "value": 1,
+            "units": "rounds",
+            "expiry": "sourceTurnStart"
+          },
           "endsWhen": "attacks",
           "saveOutcomePolicy": "failure",
           "concentration": true,

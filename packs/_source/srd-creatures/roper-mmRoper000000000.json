@@ -328,6 +328,17 @@
               "metadata": {
                 "escapeDC": 14
               }
+            },
+            {
+              "id": "effect-2",
+              "type": "condition",
+              "conditionId": "poisoned",
+              "metadata": {
+                "endsWhen": {
+                  "when": "statusEnds",
+                  "status": "grappled"
+                }
+              }
             }
           ],
           "label": "Tentacle (attack)"

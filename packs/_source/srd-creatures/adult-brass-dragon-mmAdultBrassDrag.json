@@ -2078,7 +2078,12 @@
                   }
                 }
               ],
-              "saveOutcomePolicy": "failure"
+              "saveOutcomePolicy": "failure",
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "targetTurnEnd"
+              }
             }
           ],
           "label": "Scorching Sands"

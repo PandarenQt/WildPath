@@ -318,7 +318,15 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Slam"
+          "label": "Slam",
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "condition",
+              "conditionId": "prone",
+              "maxSize": "medium"
+            }
+          ]
         },
         "ruleElements": []
       },

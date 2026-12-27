@@ -451,7 +451,20 @@
               }
             }
           ],
-          "label": "Blinding Spittle"
+          "label": "Blinding Spittle",
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "condition",
+              "conditionId": "blinded",
+              "saveOutcomePolicy": "failure",
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "sourceTurnEnd"
+              }
+            }
+          ]
         },
         "ruleElements": [
           {

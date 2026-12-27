@@ -185,7 +185,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Blessed Warrior | classes24 | Blessed Warrior (feature) | — |
 | Blight | spells24 | Blight (automated) | — |
 | Blindness/Deafness | spells24 | Blindness/Deafness (automated) | — |
-| Blink | spells24 | Blink (automated) | — |
+| Blink | spells24 | Blink (automated) | roll: "Roll 1d6 at the end of each of your turns" is by hand; its effect starts when it is used |
 | Blink Dog | actors24 | Blink Dog (3 items) | — |
 | Block and Tackle | equipment24 | Block and Tackle (gear) | — |
 | Blood Hawk | actors24 | Blood Hawk (4 items) | — |

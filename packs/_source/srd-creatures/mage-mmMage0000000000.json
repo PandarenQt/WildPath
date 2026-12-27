@@ -1349,7 +1349,12 @@
                     "value": 5
                   }
                 }
-              ]
+              ],
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "sourceTurnStart"
+              }
             }
           ],
           "metadata": {

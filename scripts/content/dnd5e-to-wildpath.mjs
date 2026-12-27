@@ -15644,6 +15644,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
       if ( (effect.type === "condition") && (effect.saveOutcomePolicy === "failure") && !effect.duration && !effect.metadata?.repeatSave?.failures ) effect.duration = {...told};
     }
   }
+  // "Roll 1d6 at the end of each of your turns for the duration. On a roll of 4-6, ..." (Blink): its effect starts as it is used.
+  const rolledLater = effects.length ? /(?<=\{)Roll \d*d\d+(?=\} at the end of each of your turns\b)/u.exec(plainText(document))?.[0] : null;
+  if ( rolledLater ) notes.push(`roll: "${rolledLater} at the end of each of your turns" is by hand; its effect starts when it is used`);
   // "it can't regain Hit Points unless it is underwater" (Mucus Cloud's curse): a cap is worked out as its Actor is
   // prepared, not where its Token stands, so one that depends on more than a condition is by hand.
   const healsOnlyIf = (activity.type === "save") ? /\bcan[’']t regain Hit Points unless\b[^.]*/u.exec(plainText(document))?.[0] : null;
@@ -15978,6 +15981,66 @@ const SOURCE_TEXT = Object.freeze({
     + "with a use of (A) [[/item Spellcasting]] to cast <em>Guiding Bolt</em> (level 4 version) or (B) [[/item Weakening Breath]].</p>"
 });
 
+/**
+ * What a 2024 stat block's text says its hit (`on: "hit"`) or its failed save (`"failure"`) gives, which dnd5e's data may
+ * lack: "the target has the Poisoned condition until the start of the wyvern's next turn", "If the target is a Medium or
+ * smaller creature, it has the Prone condition", "it starts burning", "the next attack roll made against the target before
+ * the start of the worg's next turn has Advantage" (`attacked`), "the target's Speed is halved until ..." (`halved`). Each
+ * with its `duration`, `maxSize` and the condition it ends with (`endsWith`). A sentence with any other "if", "while" or
+ * "when" is none, nor is a staged failure's.
+ */
+export function outcomesOf(text) {
+  const plain = lookupsRead(String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"));
+  const parts = {hit: /(?:\bHit:|\[\[\/damage[^\]]*\]\])(.*)/su.exec(plain.split(/\bSaving Throw\s*:/u)[0])?.[1],
+    failure: /(?<!\b(?:First|Second) )\bFailure\s*:(.*?)(?=\b(?:Success|Failure or Success|Failure by [^:.]*)\s*:|$)/su.exec(plain)?.[1]};
+  const read = [];
+  for ( const [on, part] of Object.entries(parts) ) for ( const said of (part ?? "").split(/(?<=[.!?])\s+/u) ) {
+    const maxSize = /\bIf the target is an? (Tiny|Small|Medium|Large|Huge) or smaller creature, /u.exec(said)?.[1].toLowerCase();
+    const sentence = said.replace(/\bIf the target is an? (?:\w+ or smaller creature|creature(?: or [^,]*)?), /u, "");
+    if ( /\b(?:if|unless|while|when)\b/iu.test(sentence) ) continue;
+    const row = (what, until) => {
+      const duration = nextTurnDuration(until ?? "");
+      read.push({on, ...what, ...(maxSize ? {maxSize} : {}), ...(duration ? {duration} : {}),
+        ...(/\buntil the grapple ends\b/u.test(until ?? "") ? {endsWith: "grappled"} : {})});
+    };
+    for ( const [, name, until] of sentence.matchAll(/\b(?:the target|it) has the (\w+) condition( until [^.,]*)?/giu) ) {
+      if ( CONDITION_MAP[name.toLowerCase()] ) row({conditionId: CONDITION_MAP[name.toLowerCase()]}, until);
+    }
+    if ( /\bit starts burning\b/iu.test(sentence) ) row({conditionId: "burning"});
+    const halved = /\bthe target's Speed is halved( until [^.,]*)/iu.exec(sentence);
+    if ( halved ) row({halved: true}, halved[1]);
+    const next = /\bthe next attack roll made against the target before (the (?:start|end) of [^.,]*? next turn) has (Advantage|Disadvantage)\b/iu.exec(sentence);
+    if ( next ) row({attacked: next[2].toLowerCase()}, next[1]);
+  }
+  return read;
+}
+
+/**
+ * Gives a stat block item's Actions (`items`) what its text says its hit or failure does and none of them has
+ * (outcomesOf), and a time to one they have without an end.
+ */
+function giveOutcomes(document, items) {
+  const definitions = items.map(item => item.system?.definition).filter(Boolean);
+  for ( const read of outcomesOf(plainText(document)) ) {
+    const definition = definitions.find(entry => ((read.on === "hit") ? entry.attack : (entry.save && !entry.attack)));
+    if ( !definition ) continue;
+    const rule = (effect, test) => (effect.ruleElements ?? []).some(({data}) => (data?.domains ?? []).some(test));
+    const gives = effect => (read.conditionId ? (effect.conditionId === read.conditionId)
+      : rule(effect, domain => (read.attacked ? (domain === "attacked") : /^speed\.(?:\w+\.)?multiplier$/u.test(domain))));
+    const given = definitions.flatMap(entry => entry.effects ?? []).filter(gives);
+    for ( const effect of given ) {
+      if ( read.duration && !effect.duration && !effect.repeatSave && !effect.metadata?.endsWhen ) effect.duration = {...read.duration};
+    }
+    if ( given.length || read.halved ) continue;
+    definition.effects = [...(definition.effects ?? []), {id: `effect-${(definition.effects?.length ?? 0) + 1}`,
+      ...(read.conditionId ? {type: "condition", conditionId: read.conditionId} : {type: "effect", name: document.name,
+        ruleElements: [rollModeRule("next-attacked", ["attacked"], read.attacked)], endsWhen: "attacked"}),
+      ...((read.on === "failure") ? {saveOutcomePolicy: "failure"} : {}), ...(read.maxSize ? {maxSize: read.maxSize} : {}),
+      ...(read.duration ? {duration: read.duration} : {}),
+      ...(read.endsWith ? {metadata: {endsWhen: {when: "statusEnds", status: read.endsWith}}} : {})}];
+  }
+}
+
 /** An item's note on its creature, under the item's name unless the note already starts with it. */
 const itemNote = (name, note) => (note.startsWith(`${name}: `) ? note : `${name}: ${note}`);
 
@@ -16045,6 +16108,7 @@ export function convertActor(document, options={}) {
       notes.push(itemNote(item.name, result.reason));
       continue;
     }
+    if ( item.type !== "spell" ) giveOutcomes(item, result.items);
     notes.push(...result.notes.map(note => itemNote(item.name, note)));
     castNotes.push(...result.castNotes.map(note => itemNote(item.name, note)));
     for ( const converted of result.items ) {
@@ -16936,6 +17000,8 @@ const CHANGE_MODES = Object.freeze({0: "custom", 1: "multiply", 2: "add", 3: "do
 const DAMAGE_BONUS_KEY = /^system\.(?:bonuses\.(mwak|rwak|msak|rsak)\.damage|rolls\.damage\.(mwak|rwak|msak|rsak)\.bonus)$/;
 const ATTACK_KEYS = Object.freeze({mwak: ["weapon", "melee"], rwak: ["weapon", "ranged"], msak: ["spell", "melee"], rsak: ["spell", "ranged"]});
 const DURATION_UNITS = new Set(["years", "months", "days", "hours", "minutes", "seconds", "rounds", "turns"]);
+/** dnd5e's "until the start of your next turn", an expiry with no value beside it, as this system's. */
+const NEXT_TURN_EXPIRY = Object.freeze({sourceStart: "sourceTurnStart", sourceEnd: "sourceTurnEnd", targetStart: "targetTurnStart", targetEnd: "targetTurnEnd"});
 const EXPIRY_EVENTS = new Set(["combatStart", "roundStart", "turnStart", "combatEnd", "roundEnd", "turnEnd"]);
 
 /** A change's value as a ValueExpression: a dnd5e formula, "+2", or a penalty die ("-1d4" is 0 - 1d4). */
@@ -17008,6 +17074,7 @@ export function textBoundExpiry(duration, text) {
 function effectDuration(duration) {
   const legacy = ["rounds", "turns", "seconds"].find(units => Number(duration?.[units]) > 0);
   if ( (duration?.value == null) && legacy ) return {value: Number(duration[legacy]), units: legacy};
+  if ( (duration?.value == null) && NEXT_TURN_EXPIRY[duration?.expiry] ) return {value: 1, units: "rounds", expiry: NEXT_TURN_EXPIRY[duration.expiry]};
   const value = Number(duration?.value);
   if ( !(value > 0) || !DURATION_UNITS.has(duration.units) ) return null;
   return {value, units: duration.units, ...(EXPIRY_EVENTS.has(duration.expiry) ? {expiry: duration.expiry} : {})};

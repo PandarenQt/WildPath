@@ -116,7 +116,33 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Bite"
+          "label": "Bite",
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Bite",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "next-attacked",
+                  "type": "RollMode",
+                  "data": {
+                    "domains": [
+                      "attacked"
+                    ],
+                    "mode": "advantage"
+                  }
+                }
+              ],
+              "endsWhen": "attacked",
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "sourceTurnStart"
+              }
+            }
+          ]
         },
         "ruleElements": []
       },

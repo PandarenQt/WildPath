@@ -1379,6 +1379,15 @@ equipped. Equipping it (`system.active`) turns its rules on.
   `@skills.ath.passive` (the creature's passive Athletics: 10 + its modifier and proficiency), or an ability's
   8 + proficiency + modifier. Without that activity, "escape DC 13" in its text is used. In the SRD: 38 creatures
   and the Rope of Entanglement. The DCs are dnd5e's data, not checked against the printed stat blocks.
+- **Effects that last until a next turn (2026-12-27).** dnd5e times "until the start of your next turn" by an expiry with
+  no value (`sourceStart`, `sourceEnd`, `targetStart`, `targetEnd`): one round to that turn (`effectDuration`: Shield, Ray
+  of Frost). Blink's Ethereal ends so too, but still starts as it is cast; its d6 each turn is noted as by hand.
+- **What a stat block's hit or failure gives (2026-12-27, `outcomesOf`).** Where dnd5e's data lacks what a creature's text
+  says its hit or failed save gives, the text adds it: a condition with its size limit and its time (Wyvern, Water
+  Elemental, Giant Ape, Gibbering Mouther), one ending with the grapple beside it (`statusEnds`: Roper), `burning`
+  (Magmin), or Advantage on the next attack against the target (Worg). One already given but with no end takes the time its
+  text says (Lion, Merrow, Oni, Quasit). Sentences with any other "if", "while" or "when" are not read, nor are spells. A
+  size limit is not added to a condition dnd5e already gives (a Wolf's Prone).
 - **What a lasting area gives only while in it (2026-11-14, `areaEffects`).** A lasting area's trigger effect gets
   `metadata.endsWhen: "leavesArea"` when its text holds it only while in the area ("while in the radius", "while within
   the Emanation", "halved in the area"): a custom effect by its own dnd5e description, else the spell's text; a

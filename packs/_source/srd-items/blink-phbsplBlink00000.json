@@ -35,7 +35,12 @@
         {
           "id": "effect-1",
           "type": "condition",
-          "conditionId": "ethereal"
+          "conditionId": "ethereal",
+          "duration": {
+            "value": 1,
+            "units": "rounds",
+            "expiry": "sourceTurnStart"
+          }
         }
       ],
       "configuration": [
@@ -127,7 +132,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "roll: \"Roll 1d6 at the end of each of your turns\" is by hand; its effect starts when it is used"
+        ]
       }
     }
   }

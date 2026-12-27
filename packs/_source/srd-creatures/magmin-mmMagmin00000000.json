@@ -186,7 +186,14 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Touch"
+          "label": "Touch",
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "condition",
+              "conditionId": "burning"
+            }
+          ]
         },
         "ruleElements": []
       },

@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertActor, convertItem, outcomesOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 
@@ -221,4 +222,64 @@ test("Vorpal Sword: a 20 offers two options sharing one key, cut off a head or t
   assert.deepEqual(instead.data.action.rider, {damage: [{id: "instead", expression: {type: "constant", value: 30}, damageType: "slashing"}]});
   assert.equal(vorpal.notes.some(note => note.startsWith("damage: dnd5e's extra")), false);
   assert.ok(vorpal.notes.some(note => note.startsWith("hit rider: whether a creature has a head")));
+});
+
+const HIT = "[[/attack extended]]. [[/damage average extended]]";
+const SAVE = "Dexterity Saving Throw: DC [[lookup @save.dc.value]], each creature in a 10-foot-radius Sphere.";
+const untilTurn = expiry => ({value: 1, units: "rounds", expiry});
+
+test("outcomesOf: what a stat block's hit or failed save gives, with its size limit, time and end", () => {
+  assertReads(text => outcomesOf(text), {none: [], reads: [
+    {name: "timed by its giver", text: `${HIT}, and the target has the &amp;Reference[Poisoned apply=false] condition until the start of the wyvern's next turn.`,
+      expected: [{on: "hit", conditionId: "poisoned", duration: untilTurn("sourceTurnStart")}]},
+    {name: "timed by its creature", text: `${HIT}, and the target has the Deafened condition until the end of its next turn.`,
+      expected: [{on: "hit", conditionId: "deafened", duration: untilTurn("targetTurnEnd")}]},
+    {name: "a size limit", text: `${HIT}. If the target is a Medium or smaller creature, it has the &amp;Reference[Prone] condition.`,
+      expected: [{on: "hit", conditionId: "prone", maxSize: "medium"}]},
+    {name: "a failure", text: `${SAVE} Failure: [[/damage average]]. If the target is a Large or smaller creature, it has the Prone condition. Success: Half damage only.`,
+      expected: [{on: "failure", conditionId: "prone", maxSize: "large"}]},
+    {name: "a space before the colon", text: "Wisdom Saving Throw: DC 11, one creature. Failure : The target has the Frightened condition until the start of the [[lookup @name lowercase]]{monster}'s next turn.",
+      expected: [{on: "failure", conditionId: "frightened", duration: untilTurn("sourceTurnStart")}]},
+    {name: "ending with a grapple", text: "[[/attack extended]]. Hit: The target has the Grappled condition (escape DC 14), and the target has the Poisoned condition until the grapple ends.",
+      expected: [{on: "hit", conditionId: "grappled"}, {on: "hit", conditionId: "poisoned", endsWith: "grappled"}]},
+    {name: "burning", text: `${HIT}. If the target is a creature or a flammable object that isn't being worn or carried, it starts burning.`,
+      expected: [{on: "hit", conditionId: "burning"}]},
+    {name: "the next attack against it", text: `${HIT}, and the next attack roll made against the target before the start of the worg's next turn has Advantage.`,
+      expected: [{on: "hit", attacked: "advantage", duration: untilTurn("sourceTurnStart")}]},
+    {name: "a halved Speed", text: `${SAVE} Failure: [[/damage average]] damage, and the target's Speed is halved until the end of its next turn.`,
+      expected: [{on: "failure", halved: true, duration: untilTurn("targetTurnEnd")}]}
+  ], misses: [
+    {name: "an object only", text: `${HIT}. If the target is a flammable object that isn't being worn or carried, it starts burning.`},
+    {name: "another condition on it", text: `${HIT}. If this damage reduces the target to 0 Hit Points, it has the Poisoned condition.`},
+    {name: "a creature type", text: `${HIT}. If the target is a Humanoid, it has the Paralyzed condition.`},
+    {name: "whom it reaches", text: "Dexterity Saving Throw: DC 16, one creature within 5 feet that has the Prone condition. Failure: 17 (2d10 + 6) Bludgeoning damage."},
+    {name: "a stage", text: "Constitution Saving Throw: DC 13, each creature in a Cone. First Failure: The target has the Incapacitated condition. Second Failure: The target has the Paralyzed condition."},
+    {name: "a success", text: `${SAVE} Failure: [[/damage average]] damage. Success: The target has the Prone condition.`}
+  ]});
+});
+
+const beast = (text, activities, effects=[]) => convertActor({_id: "testBeast0000000", name: "Test Beast", type: "npc", items: [{_id: "testBite00000000",
+  name: "Bite", type: "weapon", img: "icons/svg/sword.svg", effects, system: {source: SRD, identifier: "bite", description: {value: `<p>${text}</p>`},
+    properties: [], type: {value: "natural"}, damage: {base: {number: 1, denomination: 6, types: ["piercing"]}}, activities}}],
+system: {source: SRD, details: {cr: 1, biography: {value: ""}}, abilities: {}, attributes: {hp: {max: 9}, movement: {walk: "30"}, ac: {flat: 12}},
+  traits: {size: "med"}}}).actor.items.find(entry => entry.name === "Bite").system.definition;
+
+test("a stat block's hit gives the condition its text names, once, and times the one it had", () => {
+  const poison = `${HIT}, and the target has the Poisoned condition until the start of the beast's next turn.`;
+  const given = {id: "effect-1", type: "condition", conditionId: "poisoned", duration: untilTurn("sourceTurnStart")};
+  const missing = beast(poison, {a: attack()});
+  assert.deepEqual(missing.effects, [given]);
+  valid(missing);
+  const untimed = {_id: "effpoison0000000", name: "Poisoned", statuses: ["poisoned"], changes: [], transfer: false,
+    duration: {value: null, units: "seconds", expiry: null}};
+  assert.deepEqual(beast(poison, {a: attack({effects: [{_id: "effpoison0000000"}]})}, [untimed]).effects, [given], "not twice");
+  const worg = beast(`${HIT}, and the next attack roll made against the target before the start of the beast's next turn has Advantage.`, {a: attack()});
+  assert.deepEqual([worg.effects[0].endsWhen, worg.effects[0].ruleElements[0].data, worg.effects[0].duration],
+    ["attacked", {domains: ["attacked"], mode: "advantage"}, untilTurn("sourceTurnStart")]);
+  valid(worg);
+  const roper = beast("[[/attack extended]]. Hit: The target has the Grappled condition (escape DC 14), and the target has the Poisoned condition until the grapple ends.",
+    {a: attack()});
+  assert.deepEqual(roper.effects.find(effect => effect.conditionId === "poisoned").metadata.endsWhen, {when: "statusEnds", status: "grappled"});
+  valid(roper);
+  assert.equal(beast(`${HIT}.`, {a: attack()}).effects, undefined);
 });

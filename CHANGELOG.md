@@ -53,6 +53,8 @@
 - An attack, push, teleport or area right after a move works from where the creature arrived, even while the GM's screen is still showing the move or is in the background.
 - What an Opportunity Attack does to a creature now counts: it stops a troll's Regeneration, splits an ooze, and sets off what happens when a creature drops.
 - A creature that can't act has no extra Reaction (a Stunned Marilith). A pit that drops several creatures at once can be answered by one Feather Fall.
+- Shield's +5 Armor Class, Ray of Frost's slowed Speed, Ray of Sickness's Poisoned and other effects that last until a next turn now end on it. Before, they never ended.
+- More monster attacks do what their text says: a Wyvern's sting poisons, a Water Elemental and a Giant Ape knock creatures Prone, a Gibbering Mouther blinds, a Magmin sets its target burning, and a Worg's bite gives the next attack Advantage.
 
 ## 0.10.0 (2026-12-27)
 

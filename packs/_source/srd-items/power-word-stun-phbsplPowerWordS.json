@@ -65,7 +65,12 @@
                 "maximum": 0
               }
             }
-          ]
+          ],
+          "duration": {
+            "value": 1,
+            "units": "rounds",
+            "expiry": "sourceTurnStart"
+          }
         }
       ],
       "configuration": [

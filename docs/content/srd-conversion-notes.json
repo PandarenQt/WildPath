@@ -120,6 +120,9 @@
   "Blanket [1NwTdI5LHEH5WThq]": [
     "\"Blanket\" is passive or triggered (narrative): not automated"
   ],
+  "Blink [phbsplBlink00000]": [
+    "roll: \"Roll 1d6 at the end of each of your turns\" is by hand; its effect starts when it is used"
+  ],
   "Book [phbagBook0000000]": [
     "\"Book\" is passive or triggered (narrative): not automated"
   ],

@@ -100,7 +100,12 @@
                 "value": -10
               }
             }
-          ]
+          ],
+          "duration": {
+            "value": 1,
+            "units": "rounds",
+            "expiry": "sourceTurnStart"
+          }
         }
       ],
       "metadata": {
