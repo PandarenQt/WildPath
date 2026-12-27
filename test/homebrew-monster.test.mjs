@@ -75,3 +75,14 @@ test("the NPC sheet sets a creature type, a subtype in the lower case rules comp
   const template = readFileSync(new URL("../templates/actor/actor-sheet.hbs", import.meta.url), "utf8");
   for ( const key of ["type", "subtype", "spellcastingAbility"] ) assert.ok(template.includes(`name="system.details.${key}"`), key);
 });
+
+test("a character's sheet stores only an experience someone typed, never the least its level needs", () => {
+  const sheet = Object.create(WildPathActorSheet.prototype);
+  const post = (stored, xp) => {
+    Object.defineProperty(sheet, "actor", {configurable: true, value: {type: "character", system: {details: {level: 5, xp: stored}}}});
+    return sheet._processFormData(null, null, {name: "Ana", system: {details: {xp}}}).system.details;
+  };
+  assert.deepEqual(post(0, 6500), {}, "another field was edited: 0 stays stored");
+  assert.deepEqual(post(9000, 9000), {});
+  assert.deepEqual([post(0, 7000), post(9000, 6500)], [{xp: 7000}, {xp: 6500}]);
+});

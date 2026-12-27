@@ -526,6 +526,8 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     // Rules compare a subtype with lower-case words ("goblinoid").
     const details = data.system?.details;
     if ( typeof details?.subtype === "string" ) details.subtype = details.subtype.trim().toLowerCase();
+    // The field shows at least what the level needs: only a number someone typed is stored, so that minimum stays derived.
+    if ( details && (details.xp === experienceOf(this.actor)) ) delete details.xp;
     const pools = data.system?.pools;
     if ( pools && !Array.isArray(pools) ) {
       const stored = this.actor.toObject(true).system.pools;

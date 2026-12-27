@@ -449,6 +449,17 @@ test("a Bastion turn asks first: closed it does nothing, and 0 days carries the 
     assert.deepEqual([facility.system.current.progress, advanced], [14, [3 * 86400]], "a turn is 7 days' work however far the clock moves");
     await askBastionTurn({...world, game: {...world.game, user: {id: "gm2"}}});
     assert.equal(asked.length, 3, "only the active GM is asked");
+    // A double click: one window, one turn.
+    await Promise.all([askBastionTurn(world), askBastionTurn(world)]);
+    assert.deepEqual([asked.length, advanced.length, messages.length], [4, 2, 3]);
+    // A window that fails to open doesn't block the next.
+    const {DialogV2} = globalThis.foundry.applications.api;
+    const input = DialogV2.input;
+    DialogV2.input = async () => { throw new Error("no window"); };
+    await assert.rejects(askBastionTurn(world), /no window/);
+    DialogV2.input = input;
+    await askBastionTurn(world);
+    assert.equal(asked.length, 5);
   } finally { [globalThis.fromUuid, globalThis.foundry, globalThis.game] = previous; }
 });
 

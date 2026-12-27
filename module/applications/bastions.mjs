@@ -142,6 +142,8 @@ async function bastionEvent(actor, game, group=[actor]) {
 
 /** A Bastion turn in progress on this client: a second click while it runs does nothing. */
 let running = false;
+/** The Bastion Turn window is open on this client: a second click opens no other, which would run a second turn. */
+let asking = false;
 const mayRun = game => !running && !!game?.user?.id && (game.users?.activeGM?.id === game.user.id);
 
 /**
@@ -279,7 +281,7 @@ export async function shareBastion(actor, id, {game=globalThis.game, ChatMessage
 
 /** Ask the GM first, naming who has orders and who only maintains, and how many days pass; closed, nothing happens. */
 export async function askBastionTurn({game=globalThis.game, ChatMessage=globalThis.ChatMessage}={}) {
-  if ( !mayRun(game) ) return;
+  if ( asking || !mayRun(game) ) return;
   const {applications: {api: {DialogV2}}, utils: {escapeHTML}} = globalThis.foundry;
   const lines = partyMembers(game.actors).flatMap(actor => {
     const {special, orders} = bastionTurn(actor);
@@ -287,11 +289,12 @@ export async function askBastionTurn({game=globalThis.game, ChatMessage=globalTh
     const issued = orders.map(({facility, order}) => `${facility.name} (${localize(`WILDPATH.BASTION.Orders.${order}`)})`).join(", ");
     return [`<li>${escapeHTML(format(issued ? "WILDPATH.BASTION.AskOrders" : "WILDPATH.BASTION.AskMaintains", {name: actor.name, orders: issued}))}</li>`];
   });
+  asking = true;
   const answer = await DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: localize("WILDPATH.BASTION.Turn")},
     content: `<p>${localize("WILDPATH.BASTION.AskHint")}</p>${lines.length ? `<ul>${lines.join("")}</ul>` : `<p>${localize("WILDPATH.BASTION.AskNone")}</p>`}
       <div class="form-group"><label for="wildpath-bastion-days">${localize("WILDPATH.BASTION.AskDays")}</label>
         <div class="form-fields"><input id="wildpath-bastion-days" type="number" name="days" value="7" min="0" step="1" required></div></div>`,
-    ok: {label: localize("WILDPATH.BASTION.AskRun")}, rejectClose: false});
+    ok: {label: localize("WILDPATH.BASTION.AskRun")}, rejectClose: false}).finally(() => { asking = false; });
   if ( !answer ) return;
   await runBastionTurn({game, ChatMessage, days: Math.max(Math.floor(Number(answer.days ?? 7)) || 0, 0)});
 }
