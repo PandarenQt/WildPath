@@ -16,7 +16,8 @@ export interface CollisionOptions {type?: "move" | "sight" | "light" | "sound"; 
 export type Collides = (origin: Point, destination: Point, options?: CollisionOptions) => unknown;
 interface WallLike {c?: number[]; move?: number; sight?: number; light?: number; sound?: number; dir?: number; door?: number; ds?: number;
   levels?: Iterable<string> | null}
-interface SceneLike {walls?: Iterable<WallLike> | null}
+interface SceneLike {walls?: Iterable<WallLike> | null; levels?: {get?(id: string): unknown} | null}
+interface LevelToken {level?: string | null; _source?: {level?: string | null}}
 
 const NONE = 0;
 const LIMITED = 10;
@@ -65,12 +66,17 @@ export function wallsBlock(scene: SceneLike | null | undefined, origin: Point, d
   return false;
 }
 
-/** The wall test for lines on `scene`: Foundry's own while the canvas shows it, else its wall documents (`wallsBlock`). */
+/**
+ * The wall test for lines on `scene`: Foundry's own while the canvas shows it, else its wall documents (`wallsBlock`).
+ * `token`: walls are read on its Level unless a call names one; Foundry's own test would take the Level being viewed.
+ */
 export function sceneCollision(scene: SceneLike | null | undefined,
-  {canvas=(globalThis as {canvas?: {scene?: unknown}}).canvas,
+  {token=null, canvas=(globalThis as {canvas?: {scene?: unknown}}).canvas,
     backends=(globalThis as {CONFIG?: {Canvas?: {polygonBackends?: Record<string, {testCollision?: Collides}>}}}).CONFIG?.Canvas?.polygonBackends}:
-  {canvas?: {scene?: unknown} | undefined; backends?: Record<string, {testCollision?: Collides}> | undefined} = {}): Collides {
-  return (origin, destination, options = {}) => {
+  {token?: LevelToken | null; canvas?: {scene?: unknown} | undefined; backends?: Record<string, {testCollision?: Collides}> | undefined} = {}): Collides {
+  return (origin, destination, given = {}) => {
+    const level = given.level ?? scene?.levels?.get?.(String(token?._source?.level ?? token?.level ?? ""));
+    const options = {...given, ...(level ? {level} : {})};
     const type = options.type ?? "move";
     const backend = (canvas?.scene === scene) ? backends?.[type] : null;
     if ( backend?.testCollision ) return backend.testCollision.call(backend, origin, destination, {mode: "any", ...options, type} as Data);

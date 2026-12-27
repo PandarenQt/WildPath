@@ -637,7 +637,7 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
     };
     // The summon's centre and each of its fields must be in its caster's sight, so it never straddles a wall.
     // Walls count on any Scene, viewed or not (foundry-v14-walls.mts), seen from the caster's centre.
-    const collision = sceneCollision(scene as never);
+    const collision = sceneCollision(scene as never, {token: casterToken as never});
     const eye = {x: (Number(casterToken.x) || 0) + (((Number(casterToken.width) || 1) * (scene.grid.sizeX ?? 0)) / 2),
       y: (Number(casterToken.y) || 0) + (((Number(casterToken.height) || 1) * (scene.grid.sizeY ?? 0)) / 2)};
     const collides = (point: {x: number; y: number}) => Boolean(collision(eye, point, {type: "sight"}));

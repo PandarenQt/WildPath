@@ -295,9 +295,12 @@ test("a summon's Hit Points set from its own and its summoner's (Split: half the
 
 test("an ooze that splits: two of the next size down take its place on its Initiative, with its side and height, and it leaves last", async () => {
   const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
-  const run = async ({width=2, size=null, wall=false}={}) => {
+  const run = async ({width=2, size=null, wall=false, wallLevel=null}={}) => {
     const tokens = new Map(), log = [], combatants = [];
     const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
+      levels: new Map([["ground", {id: "ground"}], ["upper", {id: "upper"}]]),
+      // Walls right around its field, on one floor.
+      walls: wallLevel ? [[100, 0, 100, 100], [0, 100, 100, 100]].map(c => ({c, sight: 20, levels: [wallLevel]})) : [],
       dimensions: {sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0) && (!wall || ((x < 100) && (y < 100)))}},
       grid: {sizeX: 100, sizeY: 100, getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getAdjacentOffsets: square,
         getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100})},
@@ -308,7 +311,7 @@ test("an ooze that splits: two of the next size down take its place on its Initi
         return token;
       }),
       deleteEmbeddedDocuments: async (type, ids) => { log.push(["gone", ...ids]); for ( const id of ids ) tokens.delete(id); }};
-    const ooze = {id: "ooze", x: 0, y: 0, width, height: width, disposition: -1, elevation: 10, hidden: true, parent: scene,
+    const ooze = {id: "ooze", x: 0, y: 0, level: "ground", width, height: width, disposition: -1, elevation: 10, hidden: true, parent: scene,
       flags: size ? {wildpath: {size}} : {}, actor: {uuid: "Actor.ooze", system: {companion: {kind: "companion", controllers: ["Actor.druid"]}}},
       getOccupiedGridSpaceOffsets: () => [...Array(width * width).keys()].map(at => ({i: Math.floor(at / width), j: at % width}))};
     tokens.set("ooze", ooze);
@@ -338,6 +341,9 @@ test("an ooze that splits: two of the next size down take its place on its Initi
   // No room for both: it stays whole.
   const boxed = await run({width: 1, wall: true});
   assert.deepEqual([boxed.made, boxed.left, boxed.warnings.length], [[], ["ooze"], 1]);
+  // Walls count on its own floor only.
+  assert.equal((await run({width: 1, wallLevel: "ground"})).made.length, 0);
+  assert.equal((await run({width: 1, wallLevel: "upper"})).made.length, 2);
 });
 
 test("an artificer's summon: its bonuses from its summoner, its attacks its summoner's, its creature by level", async () => {

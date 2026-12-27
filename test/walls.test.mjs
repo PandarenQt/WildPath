@@ -41,6 +41,23 @@ test("on the Scene the canvas shows, Foundry's own backend decides", () => {
   assert.equal(sceneCollision(scene, {canvas: {scene: {}}, backends})(east[0], east[1], {type: "sight"}), true, "another Scene: its walls");
 });
 
+test("a Token's Level is the one its walls are read on, unless the call names another; none when the Scene has no such Level", () => {
+  const [ground, upper] = [{id: "ground"}, {id: "upper"}];
+  const scene = {walls: [wall({levels: ["upper"]})], levels: new Map([["ground", ground], ["upper", upper]])};
+  const asked = [];
+  const backends = {move: {testCollision: (origin, destination, options) => { asked.push(options); return false; }}};
+  const viewed = token => sceneCollision(scene, {token, canvas: {scene}, backends});
+  viewed({level: "upper", _source: {level: "ground"}})(...east);
+  viewed({level: "ground"})(...east, {level: upper});
+  viewed({level: "gone"})(...east);
+  viewed(null)(...east);
+  assert.deepEqual(asked.map(options => options.level), [ground, upper, undefined, undefined]);
+  assert.equal("level" in asked[2], false, "Foundry then picks its own");
+  const unviewed = token => sceneCollision(scene, {token, canvas: {scene: {}}, backends})(...east);
+  assert.equal(unviewed({level: "ground"}), false, "a wall upstairs stops nobody downstairs");
+  assert.equal(unviewed({level: "upper"}), true);
+});
+
 // A square 100-px grid as Foundry's: a field {x, y} is the offset {i: x, j: y}, i the row.
 const grid = {isSquare: true, getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: (j + 1) * 100, y: i * 100},
   {x: (j + 1) * 100, y: (i + 1) * 100}, {x: j * 100, y: (i + 1) * 100}]};

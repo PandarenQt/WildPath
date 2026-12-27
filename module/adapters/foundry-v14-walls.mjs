@@ -59,9 +59,14 @@ export function wallsBlock(scene, origin, destination, { type = "move", level = 
     }
     return false;
 }
-/** The wall test for lines on `scene`: Foundry's own while the canvas shows it, else its wall documents (`wallsBlock`). */
-export function sceneCollision(scene, { canvas = globalThis.canvas, backends = globalThis.CONFIG?.Canvas?.polygonBackends } = {}) {
-    return (origin, destination, options = {}) => {
+/**
+ * The wall test for lines on `scene`: Foundry's own while the canvas shows it, else its wall documents (`wallsBlock`).
+ * `token`: walls are read on its Level unless a call names one; Foundry's own test would take the Level being viewed.
+ */
+export function sceneCollision(scene, { token = null, canvas = globalThis.canvas, backends = globalThis.CONFIG?.Canvas?.polygonBackends } = {}) {
+    return (origin, destination, given = {}) => {
+        const level = given.level ?? scene?.levels?.get?.(String(token?._source?.level ?? token?.level ?? ""));
+        const options = { ...given, ...(level ? { level } : {}) };
         const type = options.type ?? "move";
         const backend = (canvas?.scene === scene) ? backends?.[type] : null;
         if (backend?.testCollision)

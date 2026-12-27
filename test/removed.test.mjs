@@ -117,6 +117,16 @@ test("returns: \"source\" brings it back beside its giver as a Blink, on the giv
   assert.equal(move.operation.movement.prisoner.waypoints[0].action, "blink");
   assert.equal(token.updates.indexOf(move), 1, "moved before it is shown and unmarked");
   assert.deepEqual([token.hidden, token.flags.wildpath.removed], [false, null]);
+  // The same wall on another floor than the mirror's: the nearest field is the one past it.
+  const upstairs = fixture({positions: [["prisoner", 1300, 500], ["mirror", 900, 500]], walls: [[1000, 0, 1000, 2000]]});
+  upstairs.where.levels = new Map([["ground", {id: "ground"}], ["upper", {id: "upper"}]]);
+  upstairs.where.walls[0].levels = ["upper"];
+  upstairs.where.tokens.find(entry => entry.id === "mirror").level = "ground";
+  upstairs.prisoner.statuses.add("trapped");
+  await upstairs.removed.onEffectChanged(upstairs.effect());
+  upstairs.prisoner.statuses.delete("trapped");
+  await upstairs.removed.onEffectChanged(upstairs.effect({returns: "source"}));
+  assert.equal(upstairs.token.updates.find(entry => entry.operation?.movement).data.x, 1000);
   // Every field west of the wall beside the mirror taken: it stays where it was.
   const full = fixture({positions: [["prisoner", 200, 200], ["mirror", 900, 500], ["a", 800, 400], ["b", 800, 500], ["c", 800, 600],
     ["d", 900, 400], ["e", 900, 600]], walls: [[1000, 0, 1000, 2000]]});

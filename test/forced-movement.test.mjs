@@ -673,3 +673,41 @@ test("push.distanceExpression is a ValueExpression on a straight push only", asy
   assert.deepEqual(paths({distance: 5, distanceExpression: expression, choose: "space"}), ["push.distanceExpression"]);
   assert.deepEqual(paths({distanceExpression: expression}), ["push.distance"], "its distance stays the fallback");
 });
+
+test("a push, its landing and a step out read the walls of each moved creature's own Level", async () => {
+  // A wall upstairs only, at x = 1390; one creature on each floor, 5 feet apart from it.
+  const world = scene([["caster", 1000, 1000], ["below", 1200, 1000], ["above", 1200, 1200]], {wallX: 1390});
+  world.levels = new Map([["ground", {id: "ground"}], ["upper", {id: "upper"}]]);
+  world.walls[0].levels = ["upper"];
+  const token = id => world.tokens.get(id);
+  Object.assign(token("caster"), {level: "ground"});
+  Object.assign(token("below"), {level: "ground"});
+  Object.assign(token("above"), {level: "upper"});
+  const land = id => pushLanding({token: token(id), sourceToken: token("caster"), point: {x: 1450, y: token(id).y + 50},
+    push: {distance: 10, choose: "space"}, definition: {}});
+  assert.equal(land("below").ok, true);
+  assert.equal(land("above").ok, false, "its own floor's wall");
+  const seen = () => pushLanding({token: token("above"), sourceToken: token("caster"), point: {x: 1450, y: 1050},
+    push: {distance: 60, thrown: true, seen: true}, definition: {}}).ok;
+  assert.equal(seen(), true, "sight is its thrower's, whose floor has no wall there");
+  token("caster").level = "upper";
+  assert.equal(seen(), false);
+  token("caster").level = "ground";
+  const pushes = createFoundryForcedMovement({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, fromUuid: () => token("caster")});
+  await pushes.afterResolution({state: {source: {tokenRef: "caster"}, actionDefinition: {save: {ability: "fortitude"}, push: {distance: 15}},
+    results: {saveResolution: {results: ["below", "above"].map(tokenId => ({ok: true, success: false, target: {tokenId}}))}}}});
+  assert.equal(token("below").x, 1500, "past where the wall stands upstairs");
+  assert.equal(token("above").x, 1300, "stopped by it");
+  const stepped = async level => {
+    Object.assign(token("above"), {x: 1300, y: 1000, level});
+    // Fields {x: row, y: column}: all around it but the one past the wall.
+    const fields = [9, 10, 11].flatMap(x => [12, 13, 14].map(y => ({x, y}))).filter(({x, y}) => (x !== 10) || (y !== 14));
+    return stepOut(token("above"), fields, "forced");
+  };
+  const notifications = globalThis.ui;
+  globalThis.ui = {notifications: {warn() {}, info() {}}};
+  try {
+    assert.equal(await stepped("upper"), null);
+    assert.deepEqual(await stepped("ground"), {x: 1400, y: 1000});
+  } finally { globalThis.ui = notifications; }
+});
