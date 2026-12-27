@@ -1626,58 +1626,36 @@ export interface EffectLifecycleResult {
 }
 
 export interface ConcentrationDecisionResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly resolver: "ConcentrationResolver";
   readonly breakEvents: readonly unknown[];
   readonly maintained: readonly unknown[];
-  readonly ignored: readonly unknown[];
-  readonly failures: readonly unknown[];
-  readonly metadata: Readonly<Record<string, unknown>>;
 }
 
 export interface ConcentrationCheckRequest {
   readonly id: string;
-  readonly type: "damage" | string;
+  readonly type: "damage";
   readonly actorId: string | null;
   readonly actorRef: EntityRef | string | null;
   readonly sourceRef: EntityRef | string | null;
   readonly originRef: EntityRef | string | null;
-  readonly itemRef: EntityRef | string | null;
   readonly target: unknown;
   readonly targetRef: EntityRef | string | null;
   readonly damageTaken: number;
   readonly dc: number;
   readonly saveKey: string;
   readonly ability: string;
-  readonly damageResult: unknown;
-  readonly metadata: Readonly<Record<string, unknown>>;
+  readonly saveBonus: number | null;
+  readonly saveDice: readonly unknown[];
+  readonly naturalMinimum?: number;
+  readonly rollMode: string | null;
 }
 
 export interface ConcentrationCheckPlanningResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly resolver: "ConcentrationResolver";
   readonly checkRequests: readonly ConcentrationCheckRequest[];
-  readonly skipped: readonly unknown[];
-  readonly failures: readonly unknown[];
-  readonly policy: Readonly<Record<string, unknown>>;
-  readonly metadata: Readonly<Record<string, unknown>>;
 }
 
 export interface ConcentrationCheckResolutionResult {
-  readonly ok: boolean;
-  readonly code: string;
-  readonly resolver: "ConcentrationResolver";
-  readonly decisionEvents: readonly unknown[];
   readonly decisions: readonly unknown[];
   readonly breakEvents: readonly unknown[];
-  readonly maintained: readonly unknown[];
-  readonly ignored: readonly unknown[];
-  readonly missing: readonly unknown[];
-  readonly failures: readonly unknown[];
-  readonly policy: Readonly<Record<string, unknown>>;
-  readonly metadata: Readonly<Record<string, unknown>>;
 }
 
 export interface EffectLifecycleCommitResult {

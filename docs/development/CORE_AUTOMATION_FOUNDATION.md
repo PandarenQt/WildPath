@@ -159,10 +159,8 @@ This document records the current automation foundation. The finished game syste
   condition ticks are translated into synthetic Trigger RuleElements only when no persisted
   RuleElements exist.
 - `module/resolvers/concentration-resolver.mjs` plans concentration check requests from adjusted
-  damage, resolves supplied digital/physical check results through `SaveResolver`, accepts
-  already-resolved concentration save decisions or semantic decision events, classifies
-  maintained/broken/ignored results, and turns failures into lifecycle break events without
-  rolling dice or mutating documents.
+  damage, resolves supplied digital/physical check results through `SaveResolver` as maintained or
+  broken, and turns failures into lifecycle break events without rolling dice or mutating documents.
 - `wildpath.mjs` adapts `combatStart`, `combatTurn`, and combat deletion/end into semantic
   timeline events on the active GM client, resets the incoming combatant's turn resources, and
   commits due condition lifecycle removals for combatant Actors.

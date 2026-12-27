@@ -1,60 +1,36 @@
 # Concentration Resolver
 
-`module/resolvers/concentration-resolver.mjs` is the pure concentration planning and
-decision-normalization layer. It does not roll dice and does not mutate Actors or ActiveEffects.
+`module/resolvers/concentration-resolver.mjs` plans the Concentration saves damage calls for and judges their
+results. It is pure: it does not roll dice and does not mutate Actors or ActiveEffects.
 
 ## Current Flow
-
-```text
-already-resolved concentration save decision
-or concentration.saveResolved event
--> maintained / broken / ignored classification
--> concentration.broken lifecycle event on failure
--> EffectLifecycleCommitResolver
--> condition removal transaction path
-```
 
 ```text
 adjusted damage result
 + supplied concentration state
 -> concentration check request
--> supplied digital/physical roll result
--> concentration.saveResolved decision event
--> maintained / broken / ignored classification
+-> its roll (digital or physical), or kept outright
+-> maintained / broken decision
+-> concentration.broken lifecycle event on failure
 ```
 
 ## What It Does Now
 
-`planConcentrationChecks()`:
+`planConcentrationChecks({damageResolution, durabilityResolution, concentrationStates, policy})`:
 
-- accepts adjusted damage results from `DamageDurabilityResolver`
-- uses final damage taken after resistance, reduction, and absorption
-- requires supplied concentration state snapshots or target-system concentration state
-- computes the default concentration DC as `max(10, floor(damageTaken / 2))`
-- supports custom minimum DC, maximum DC, damage divisor, rounding, minimum damage, save key, and ability
-- returns check request data without rolling or mutating documents
+- uses final damage taken after resistance, reduction, and absorption (`DamageDurabilityResolver`'s adjusted results)
+- asks one check per damage result of 1 or more on a creature that has a state, looked up by its refs
+- computes the DC as `max(10, floor(damageTaken / 2))`, at most `policy.maximumDC`
+- returns `{checkRequests}` without rolling or mutating documents
 
-`resolveConcentrationDecisions()`:
+`resolveConcentrationCheckResults({checkRequests, results})`:
 
-- accepts plain decision objects or semantic `concentration.saveResolved` events
-- treats failed decisions as `concentration.broken` lifecycle events
-- records maintained decisions without producing mutation events
-- ignores undecidable entries instead of guessing
-- preserves source/origin/actor/item refs as opaque strings
-- leaves all document mutation to `EffectLifecycleCommitResolver`
+- matches each result (`{requestId, total, natural, maintained?}`) to its check by request id
+- compares its total with the check's DC through `SaveResolver`; `maintained` keeps the concentration whatever it rolled
+- returns `{decisions, breakEvents}`: a check without a rolled total gets no decision, never a guess
 
-`resolveConcentrationCheckResults()`:
-
-- accepts concentration check requests from `planConcentrationChecks()`
-- matches supplied results by request id, actor ref/id, source ref, or target ref
-- resolves numeric totals against the request DC through `SaveResolver`
-- also accepts explicit GM-entered maintained/failed outcomes for physical dice workflows
-- returns `concentration.saveResolved` events plus the derived break events
-- reports missing or malformed results explicitly instead of assuming success or failure
-
-This lets a later dice adapter, physical-dice prompt, or GM-entered result provide only the roll
-total or explicit outcome. The concentration resolver still owns the save comparison and lifecycle
-signal shape.
+`resolveConcentrationDecisions({events})` turns `concentration.saveResolved` events (saves decided elsewhere) into break
+events for `EffectLifecycleCommitResolver`. Nothing in WildPath sends one.
 
 ## Live Action integration
 
@@ -157,6 +133,5 @@ ConcentrationResolver does not:
 - decide advantage/disadvantage or bonuses
 - emit chat output
 
-Those belong in future action/damage/concentration adapter slices. This module only plans required
-checks from already-adjusted damage, resolves supplied check results, and turns known decisions into
-stable lifecycle signals.
+The action pipeline's stage and the Foundry runtime do these (above). This module only plans required checks from
+already-adjusted damage and turns their results into decisions and break events.
