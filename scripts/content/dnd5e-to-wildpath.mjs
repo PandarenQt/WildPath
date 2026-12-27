@@ -155,6 +155,8 @@ const SEES_ITS_USER = /\bIf the target can see (?:the|it|you)\b/iu;
  * mummy can see within 60 feet" (read through lookupsRead: "one it the it can see"); not "a point the dragon can see".
  */
 const SEEN_BY_SOURCE = Object.freeze({equals: Object.freeze({path: "seenBySource", value: true})});
+/** An enemy of its user (`targeting.eligible`): "each enemy in a 20-foot-radius Sphere". */
+const HOSTILE = Object.freeze({equals: Object.freeze({path: "hostile", value: true})});
 /** A creature at 0 Hit Points still alive (`targeting.eligible`). */
 const AT_ZERO_ALIVE = Object.freeze({all: [{equals: {path: "actor.system.resources.health.value", value: 0}}, {not: {hasCondition: "dead"}}]});
 const SEEN_BY_ITS_USER = /\b(?:Saving Throw|Attack Roll)\s*:[^.]*?\b(?:it|creatures?|targets?)(?: within it (?:feet|it))? the it can see\b/u;
@@ -197,10 +199,11 @@ const SEES_LIT_SOURCE = Object.freeze({equals: Object.freeze({path: "seesLitSour
  * Who a 2014 "Each creature within 10 feet of it that can hear it and that isn't a demon must" reaches (a Vrock's Stunning
  * Screech, Q74): its qualifiers (`qualifiers`, the words between "of it" and "must") as an eligibility predicate. "that can
  * hear it": not Deafened (Q126 default; a Silence area counts once Silence's area deafens); "that can see it": it sees its
- * user; "that isn't a demon": neither its creature type nor its subtype. Null for none; undefined when one isn't read.
+ * user; "that isn't a demon": neither its creature type nor its subtype. "that can see the ghost and isn't an Undead" is
+ * both. Null for none; undefined when one isn't read.
  */
 function aroundEligible(qualifiers) {
-  const parts = String(qualifiers ?? "").split(/\s*,?\s*(?:\band\s+)?\bthat\s+/iu).map(part => part.trim()).filter(Boolean);
+  const parts = String(qualifiers ?? "").split(/\s*,?\s*(?:\band\s+(?:that\s+)?|\bthat\s+)/iu).map(part => part.trim()).filter(Boolean);
   const read = parts.map(part => {
     if ( /^can hear (?:it|the \w+)$/iu.test(part) ) return {missingCondition: "deafened"};
     if ( /^can see (?:it|the \w+)$/iu.test(part) ) return SEES_SOURCE;
@@ -3864,16 +3867,17 @@ export function firstTargetWithin(text) {
 
 /**
  * A 2024 stat block's save its one creature makes ("Saving Throw: DC 12, one Medium or smaller creature the bugbear stalker can
- * see within 10 ft.", "one creature Grappled by the chuul"), its lookups resolved (describe): the largest it takes
- * (`maxSize`), the condition it must have from its user (`sourceCondition`) and how near it is (`feet`), each when said.
+ * see within 10 ft.", "one creature Grappled by the chuul", "one Frightened creature the sea hag can see"), its lookups
+ * resolved (describe): the largest it takes (`maxSize`), the condition it must have from its user (`sourceCondition`) or
+ * from anyone (`eligible`) and how near it is (`feet`), each when said.
  * A bracketed limit of its own may follow ("(it can have up to three creatures swallowed at a time)").
  * Null for any other save, "each creature in" an area among them. A DC worked out from its creature may still be missing.
  */
 export function oneCreatureSave(text) {
-  const read = /\bSaving Throw\s*:\s*DC\b[^,.]*, one (?:(Tiny|Small|Medium|Large|Huge) or smaller )?creature(?: (Grappled|Restrained) by the [\w' -]+?| the [\w' -]+? can see| in the [\w' -]+?'s space)?(?: within (\d+) (?:feet|ft))?(?: \([^).]*\))?\s*\./u
+  const read = /\bSaving Throw\s*:\s*DC\b[^,.]*, one (?:(Tiny|Small|Medium|Large|Huge) or smaller |(Charmed|Frightened) )?creature(?: (Charmed|Grappled|Restrained) by the [\w' -]+?| the [\w' -]+? can see| in the [\w' -]+?'s space)?(?: within (\d+) (?:feet|ft))?(?: \([^).]*\))?\s*\./u
     .exec(String(text ?? "").replace(/’/gu, "'"));
-  return read ? {...(read[1] ? {maxSize: read[1].toLowerCase()} : {}), ...(read[2] ? {sourceCondition: read[2].toLowerCase()} : {}),
-    ...(read[3] ? {feet: Number(read[3])} : {})} : null;
+  return read ? {...(read[1] ? {maxSize: read[1].toLowerCase()} : {}), ...(read[2] ? {eligible: {hasCondition: read[2].toLowerCase()}} : {}),
+    ...(read[3] ? {sourceCondition: read[3].toLowerCase()} : {}), ...(read[4] ? {feet: Number(read[4])} : {})} : null;
 }
 
 /**
@@ -3896,6 +3900,24 @@ export function targetLimitsOf(text) {
     ...(held?.[1] ? {type: "multiple", count: 20, ...UP_TO} : {}), ...(held ? {sourceCondition: held[2].toLowerCase()} : {}),
     ...(borne.length ? {eligible: (borne.length > 1) ? {any: borne} : borne[0]} : {})};
   return Object.keys(limits).length ? limits : null;
+}
+
+/**
+ * Whom a stat block's area takes ("Saving Throw: DC 20, each enemy in a 20-foot-radius Sphere", "each creature that isn't an
+ * Undead in a 20-foot Emanation", "each creature in a 60-foot Cone that can see the ghost and isn't an Undead", "each
+ * Humanoid and Giant in a 300-foot Emanation"), as `targeting.eligible`. Null for every creature, for a qualifier not read,
+ * and for a text whose saves differ.
+ */
+export function areaCreaturesOf(text) {
+  const reads = [...String(text ?? "").replace(/’/gu, "'")
+    .matchAll(/\bSaving Throw\s*:\s*DC\b[^,.]*, each ([\w, ]+?)( that [^.]*?)? in an? \d+-foot(?:-\w+)*(?: \w+( that [^.]*))?/gu)]
+    .map(([, whom, before, after]) => {
+      const kinds = creatureTypesIn(whom);
+      const parts = [(whom === "enemy") ? HOSTILE : null, kinds ? {oneOf: {path: "actor.system.details.type", values: kinds}} : null,
+        aroundEligible(before ?? after)].filter(Boolean);
+      return (parts.length > 1) ? {all: parts} : (parts[0] ?? null);
+    });
+  return (new Set(reads.map(read => JSON.stringify(read))).size === 1) ? structuredClone(reads[0]) : null;
 }
 
 /**
@@ -16212,13 +16234,12 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // So is the one creature of a save dnd5e aims already (a Behir's Constrict, "one creature Grappled by the glabrezu").
   const saver = ((activity.type === "save") && !one && (definition.targeting?.type === "single")) ? targetLimitsOf(describe(document).replace(/<[^>]+>/g, " ")) : null;
   if ( saver ) definition.targeting = {...definition.targeting, ...saver};
-  // "Saving Throw: DC 11, each Humanoid and Giant in a 300-foot Emanation" (a Harpy's song): only those creature types.
-  const kinds = ((activity.type === "save") && (definition.targeting?.type === "area"))
-    ? creatureTypesIn(/\bSaving Throw\s*:\s*DC\b[^,.]*, each ([\w, ]+?) in an? \d+-foot\b/u.exec(describe(document).replace(/<[^>]+>/g, " "))?.[1] ?? "") : null;
-  if ( kinds ) definition.targeting = {...definition.targeting, eligible: {oneOf: {path: "actor.system.details.type", values: kinds}}};
+  // Only whom its text takes ("each Humanoid and Giant in", a Harpy's song; "each enemy in"): the area leaves the others out.
+  const whom = ((activity.type === "save") && (definition.targeting?.type === "area")) ? areaCreaturesOf(describedText(document)) : null;
+  if ( whom ) definition.targeting = {...definition.targeting, eligible: whom};
   if ( one ) Object.assign(definition, {range: {type: "ranged", normal: {value: one.feet ?? number(aimedAt.template.size), unit: "ft"}},
     targeting: {type: "single", required: true, count: 1, ...(one.maxSize ? {maxSize: one.maxSize} : {}),
-      ...(one.sourceCondition ? {sourceCondition: one.sourceCondition} : {})}});
+      ...(one.sourceCondition ? {sourceCondition: one.sourceCondition} : {}), ...(one.eligible ? {eligible: one.eligible} : {})}});
   // A reaction for another creature hit near it that dnd5e leaves at "self" (a Shield Guardian's Protection: "An attack
   // roll hits the wearer of the guardian's amulet while the wearer is within 5 feet of the guardian"): that creature,
   // within those feet. Its Trigger (protectedHitAnswer) offers it on that hit and acts on that creature; the attack is
@@ -17366,7 +17387,8 @@ function spendsRecharge(item) {
  * the start of the worg's next turn has Advantage" (`attacked`), "the pirate captain has Advantage on the next attack roll
  * it makes before the end of this turn" (`attacks`), "the target's Speed is halved until ..." (`halved`), "the target rolls 1d8
  * whenever it makes an ability check or attack roll and subtracts the number rolled" (`subtracts`), "until the end of its next
- * turn, the target can't take a Bonus Action or Reaction" (`barred`, with `moveOrAct`: Ice Spear). Each
+ * turn, the target can't take a Bonus Action or Reaction" (`barred`, with `moveOrAct`: Ice Spear), "the target can't take
+ * Reactions until the start of the balor's next turn" (`barred`). Each
  * with its `duration`, `maxSize` and the condition it ends with (`endsWith`). A sentence with any other "if", "while" or
  * "when" is none, nor is a staged failure's.
  */
@@ -17397,6 +17419,8 @@ export function outcomesOf(text) {
     // An Ice Spear's: "... and it can move or take one action on its turn, not both" is Daze's caps besides.
     const barred = NO_BONUS_OR_REACTION.test(sentence) && /\b(until the end of its next turn), the target can/iu.exec(sentence);
     if ( barred ) row({barred: ["bonus", "reaction"], ...(/\bit can move or take one action on its turn, not both\b/iu.test(sentence) ? {moveOrAct: true} : {})}, barred[1]);
+    const unready = /\b(?:the target|it) can(?:not|[’']t) take (?:a )?Reactions? (until the (?:start|end) of [^.,]*? next turn)\b/iu.exec(sentence);
+    if ( unready ) row({barred: ["reaction"]}, unready[1]);
     const own = (on === "hit") && /\b(?:it|the [^.,]*?) has (Advantage|Disadvantage) on the next attack roll it makes before the end of this turn\b/iu.exec(sentence);
     if ( own ) read.push({on, attacks: own[1].toLowerCase(), duration: {value: 0, units: "turns", expiry: "turnEnd"}});
   }
@@ -17462,8 +17486,12 @@ function giveOutcomes(document, items) {
       continue;
     }
     if ( read.barred ) {
+      // Not where an effect dnd5e gives already caps them.
+      const capped = definitions.flatMap(entry => entry.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
+        .flatMap(({type, data}) => (((type === "ResourceCap") && (data.maximum === 0)) ? data.resources : []));
+      if ( read.barred.every(resource => capped.includes(resource)) ) continue;
       // On each form of the attack (a thrown Ice Spear and its melee one).
-      const rules = [{schemaVersion: 1, id: "no-bonus-or-reaction", type: "ResourceCap", data: {resources: read.barred, maximum: 0}},
+      const rules = [{schemaVersion: 1, id: (read.barred.length > 1) ? "no-bonus-or-reaction" : "no-reaction", type: "ResourceCap", data: {resources: read.barred, maximum: 0}},
         ...(read.moveOrAct ? structuredClone(DAZED).filter(({id}) => id !== "dazed-bonus") : [])];
       for ( const entry of definitions.filter(entry => (read.on === "hit") ? entry.attack : (entry.save && !entry.attack)) ) {
         entry.effects = [...(entry.effects ?? []), {id: `effect-${(entry.effects?.length ?? 0) + 1}`, type: "effect", name: document.name,

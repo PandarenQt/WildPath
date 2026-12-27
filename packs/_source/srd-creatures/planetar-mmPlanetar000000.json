@@ -443,7 +443,13 @@
             }
           },
           "targeting": {
-            "type": "area"
+            "type": "area",
+            "eligible": {
+              "equals": {
+                "path": "hostile",
+                "value": true
+              }
+            }
           },
           "area": {
             "shape": "radial",

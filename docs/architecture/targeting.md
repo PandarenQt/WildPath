@@ -147,7 +147,9 @@ above:
 - `eligible` also reads (2026-12-25) `largerBy`, how many sizes larger than its user the creature is (`{atLeast: {path:
   "largerBy", value: 1}}`: at least one size larger), `actor.system.abilities.<ability>.value`, and (2026-12-27)
   `fromSource.<condition>`, a condition the creature has from the Action's user ("Charmed or Grappled by the aboleth"), where
-  `sourceCondition` names only one.
+  `sourceCondition` names only one. And (2026-12-27) `hostile`, true for an enemy of the Action's user (`tokensHostile`:
+  opposite sides, a neutral creature only once it has turned hostile). shortcut: a lasting area's `persistence.affects:
+  "enemies"` still takes neutral creatures (areas.md).
 - `eligible: <predicate>` (2026-11-20, Q75, Q74): each target must pass this predicate (helpers/predicates.mjs) over
   what the Scene says of it: `seesSource` (it sees the Action's source), `seesLitSource` (the same, the source counted
   in its own light: one that lights itself as it acts) and `seenBySource` (the source sees it), all `tokenSees`
@@ -182,6 +184,11 @@ above:
     "The mummy targets one creature it can see" both directions (`all`).
   - A 2024 stat block's "Saving Throw: DC 11, one creature the mummy can see within 60 feet" (Dreadful Glare, a Giant
     Spider's Web, a dragon's Banish): `seenBySource`; not "a point the dragon can see", which names no target.
+  - A 2024 stat block's area "each enemy in" (Holy Burst, Baleful Command, the Sphinxes' Roars): `hostile`; "each creature
+    that isn't an Undead in" (Disrupt Life) and "that can see the ghost and isn't an Undead" (Horrific Visage): the type
+    and sight they say (`areaCreaturesOf`). "Each creature" is everyone in it, allies too (Q74).
+  - "one Frightened creature the sea hag can see" (Death Glare): `hasCondition` beside `seenBySource`. "one creature Charmed by
+    the succubus" (Draining Kiss) is `sourceCondition: "charmed"`.
   - The Robe of Scintillating Colors' "each creature in the Bright Light that can see you": `seesLitSource` on its
     area, as its own light is not on the Scene yet when its targets are judged.
   - A 2014 "Each creature within 10 feet of it that can hear it and that isn't a demon must" (a Vrock's Stunning

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {convertItem, oneCreatureSave, severalAreas, targetLimitsOf, turnedCreatures, typedSaveModes} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {areaCreaturesOf, convertItem, oneCreatureSave, severalAreas, targetLimitsOf, turnedCreatures, typedSaveModes} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
@@ -276,8 +276,13 @@ test("a stat block's save its one creature makes is that creature, with its size
     {name: "seen in range", text: "Wisdom Saving Throw: DC 16, one creature the test eel can see within 30 feet. Failure: It is held.", expected: {feet: 30}},
     {name: "a size, its DC missing", text: "Dexterity Saving Throw:  DC , one Medium or smaller creature the monster can see within 10 ft. Failure: Held.",
       expected: {maxSize: "medium", feet: 10}},
-    {name: "held", text: "Constitution Saving Throw: DC 13, one creature Grappled by the test crab.", expected: {sourceCondition: "grappled"}}
+    {name: "held", text: "Constitution Saving Throw: DC 13, one creature Grappled by the test crab.", expected: {sourceCondition: "grappled"}},
+    {name: "charmed by its user", text: "Constitution Saving Throw: DC 13, one creature Charmed by the test eel within 5 feet.",
+      expected: {sourceCondition: "charmed", feet: 5}},
+    {name: "under a condition from anyone", text: "Wisdom Saving Throw: DC 13, one Frightened creature the test eel can see within 30 feet.",
+      expected: {eligible: {hasCondition: "frightened"}, feet: 30}}
   ], misses: [
+    {name: "a condition it can't name", text: "Wisdom Saving Throw: DC 13, one Willing creature the test eel can see within 30 feet."},
     {name: "each creature", text: "Dexterity Saving Throw: DC 13, each creature in a 10-foot Emanation originating from the crab."},
     {name: "one of several clauses", text: "Constitution Saving Throw: DC 13, one creature within 5 feet that is willing or that is held."},
     {name: "no save", text: "The crab holds one creature within 10 feet."}
@@ -289,8 +294,47 @@ test("a stat block's save its one creature makes is that creature, with its size
   assert.deepEqual([held.range, held.targeting, held.area], [{type: "ranged", normal: {value: 10, unit: "ft"}},
     {type: "single", required: true, count: 1, sourceCondition: "grappled"}, undefined], "its template's size, when no range is said");
   assert.equal(validateActionDefinition(held).ok, true);
+  assert.deepEqual(save("1", "one Frightened creature the [[lookup @name lowercase]]{monster} can see.").targeting, {type: "single", required: true, count: 1,
+    eligible: {all: [{hasCondition: "frightened"}, {equals: {path: "seenBySource", value: true}}]}}, "its condition and its sight, both");
   const each = save("", "each creature in a 10-foot Emanation originating from the crab.");
-  assert.deepEqual([each.targeting.type, each.area.shape], ["area", "emanation"], "an area save stays one");
+  assert.deepEqual([each.targeting, each.area.shape], [{type: "area"}, "emanation"], "an area save stays one, on allies too (Q74)");
+  assert.deepEqual(save("", "each enemy in a 10-foot Emanation originating from the crab.").targeting, {type: "area", eligible: HOSTILE});
+});
+
+const HOSTILE = {equals: {path: "hostile", value: true}};
+const not = type => ({not: {any: [{equals: {path: "actor.system.details.type", value: type}}, {equals: {path: "actor.system.details.subtype", value: type}}]}});
+test("whom a stat block's area takes: its enemies, not a creature type, only those that see it", () => {
+  const dc = "Wisdom Saving Throw: DC 14, each";
+  assertReads(areaCreaturesOf, {reads: [
+    {name: "enemies", text: `${dc} enemy in a 20-foot-radius Sphere centered on a point the test eel can see within 120 feet.`, expected: HOSTILE},
+    {name: "enemies in every one of its saves", text: `${dc} enemy in a 60-foot Emanation. Failure: It falls. ${dc} enemy in a 60-foot Emanation.`, expected: HOSTILE},
+    {name: "not a type, before its shape", text: `${dc} creature that isn't a Construct in a 20-foot Emanation originating from the eel.`, expected: not("construct")},
+    {name: "what it sees and not a type, after its shape", text: `${dc} creature in a 60-foot Cone that can see the eel and isn’t a Construct.`,
+      expected: {all: [{equals: {path: "seesSource", value: true}}, not("construct")]}},
+    {name: "two types", text: `${dc} Beast and Giant in a 300-foot Emanation originating from the eel.`,
+      expected: {oneOf: {path: "actor.system.details.type", values: ["beast", "giant"]}}}
+  ], misses: [
+    {name: "every creature", text: `${dc} creature in a 60-foot Cone.`},
+    {name: "a qualifier not read", text: `${dc} creature in a 60-foot Cone that is holding its breath.`},
+    {name: "two saves that differ", text: `${dc} enemy in a 60-foot Emanation. Failure: It falls. ${dc} creature in a 60-foot Emanation.`},
+    {name: "one creature", text: "Wisdom Saving Throw: DC 14, one creature the eel can see within 60 feet."},
+    {name: "no save", text: "The eel pushes each enemy in a 20-foot Emanation."}
+  ]});
+  const targetingOf = (file, item) => committed(`srd-creatures/${file}`).items.filter(entry => entry.name.startsWith(item)).map(entry => {
+    assert.equal(validateActionDefinition(entry.system.definition).ok, true, file);
+    return entry.system.definition.targeting;
+  });
+  const enemies = {type: "area", eligible: HOSTILE};
+  assert.deepEqual(targetingOf("planetar-mmPlanetar000000", "Holy Burst"), [enemies]);
+  assert.deepEqual(targetingOf("rakshasa-mmRakshasa000000", "Baleful Command"), [enemies]);
+  assert.deepEqual(targetingOf("sphinx-of-lore-mmSphinxOfLore00", "Mind-Rending Roar"), [enemies]);
+  assert.deepEqual(targetingOf("sphinx-of-valor-mmSphinxOfValor0", "Roar"), [enemies, enemies, enemies]);
+  assert.deepEqual(targetingOf("lich-mmLich0000000000", "Disrupt Life"), [{type: "area", eligible: not("undead")}]);
+  assert.deepEqual(targetingOf("ghost-mmGhost000000000", "Horrific Visage"),
+    [{type: "area", eligible: {all: [{equals: {path: "seesSource", value: true}}, not("undead")]}}]);
+  assert.deepEqual(targetingOf("succubus-mmSuccubus000000", "Draining Kiss"), [{type: "single", required: true, count: 1, sourceCondition: "charmed"}]);
+  assert.deepEqual(targetingOf("sea-hag-mmSeaHag00000000", "Death Glare"), [{type: "single", required: true, count: 1,
+    eligible: {all: [{hasCondition: "frightened"}, {equals: {path: "seenBySource", value: true}}]}}]);
 });
 
 const committed = name => JSON.parse(readFileSync(new URL(`../packs/_source/${name}.json`, import.meta.url), "utf8"));

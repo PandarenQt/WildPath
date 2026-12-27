@@ -1473,7 +1473,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   (the Copper Dragons' Giggling Magic, whose effect dnd5e attaches to nothing; the die is the text's).
   "Until the end of its next turn, the target can't take a Bonus Action or Reaction ... and it can move or take one action on its
   turn, not both" (2026-12-27, `barred` and `moveOrAct`: Ice Spear, thrown and in melee) is an effect capping both at 0, with
-  Daze's caps for the rest.
+  Daze's caps for the rest. "The target can't take Reactions until the start of the balor's next turn" (Lightning Blade) caps
+  Reactions alone, unless an effect of its own already does (Slowing Breath).
 - **What a failed save does beyond its condition (2026-12-27).**
   - "Disadvantage on Strength-based D20 Tests and subtracts 3 (1d6) from its damage rolls" (`abilityTestRules`: Weakening
     Breath, Ray of Enfeeblement) is Disadvantage on that ability's attacks, checks and saves, and the die off damage. dnd5e's own
@@ -1558,7 +1559,10 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - What its text asks of that creature is checked too (`targetLimitsOf`): "that has the Prone condition" (Trample), "Grappled
     by the kraken" (Swallow), "each creature Grappled by the otyugh" (Tentacle Slam: up to all it holds), "Charmed or Grappled
     by the aboleth" (Consume Memories: `fromSource.<condition>`). The Vampires' Bite is not: a willing creature carries no
-    condition to check.
+    condition to check. "Charmed by the succubus" (Draining Kiss) and "one Frightened creature" (Death Glare) are checked
+    likewise.
+  - Whom an area takes (`areaCreaturesOf`): "each enemy in", "each creature that isn't an Undead in", "each Humanoid and Giant
+    in", as `targeting.eligible` (targeting.md). shortcut: a text whose saves name different creatures is not read.
 - **A saver's type or size (2026-12-27, `typedSaveModes`).** "A Construct has Disadvantage on the save" (Shatter), "If the target
   is a Fiend or an Undead, it has ..." (the Talismans) and "A Large or larger creature has Advantage" (Ensnaring Strike)
   are the save's `rollModes`, beside its fighting one, which also reads "If you are fighting the creature" (Modify Memory).

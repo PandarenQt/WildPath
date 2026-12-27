@@ -613,7 +613,33 @@
               "provenance": "additional"
             }
           ],
-          "label": "Lightning Blade"
+          "label": "Lightning Blade",
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Lightning Blade",
+              "img": "icons/weapons/swords/sword-flanged-lightning.webp",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "no-reaction",
+                  "type": "ResourceCap",
+                  "data": {
+                    "resources": [
+                      "reaction"
+                    ],
+                    "maximum": 0
+                  }
+                }
+              ],
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "sourceTurnStart"
+              }
+            }
+          ]
         },
         "ruleElements": []
       },

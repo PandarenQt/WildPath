@@ -1885,10 +1885,17 @@
             "required": true,
             "count": 1,
             "eligible": {
-              "equals": {
-                "path": "seenBySource",
-                "value": true
-              }
+              "all": [
+                {
+                  "hasCondition": "frightened"
+                },
+                {
+                  "equals": {
+                    "path": "seenBySource",
+                    "value": true
+                  }
+                }
+              ]
             }
           },
           "save": {

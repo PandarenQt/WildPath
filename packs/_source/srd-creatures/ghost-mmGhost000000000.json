@@ -391,7 +391,35 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
+            "type": "area",
+            "eligible": {
+              "all": [
+                {
+                  "equals": {
+                    "path": "seesSource",
+                    "value": true
+                  }
+                },
+                {
+                  "not": {
+                    "any": [
+                      {
+                        "equals": {
+                          "path": "actor.system.details.type",
+                          "value": "undead"
+                        }
+                      },
+                      {
+                        "equals": {
+                          "path": "actor.system.details.subtype",
+                          "value": "undead"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
           },
           "area": {
             "shape": "cone",

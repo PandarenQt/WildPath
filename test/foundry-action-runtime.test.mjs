@@ -11799,7 +11799,7 @@ test("targeting.eligible reads a target's stat block name and its controllers: a
 });
 
 test("an area leaves out a creature its targeting.eligible doesn't admit (a 2014 Vrock's screech: one that can hear it and isn't a demon, Q74)", async t => {
-  const {game, intent, action, targetActor, far, scene} = areaFixture(t, {size: 30, self: true, shape: "emanation"});
+  const {game, intent, action, sourceToken, targetToken, targetActor, far, farToken, scene} = areaFixture(t, {size: 30, self: true, shape: "emanation"});
   const screech = {all: [{missingCondition: "deafened"}, {not: {any: [{equals: {path: "actor.system.details.type", value: "demon"}},
     {equals: {path: "actor.system.details.subtype", value: "demon"}}]}}]};
   action.system.definition.targeting = {type: "area", eligible: screech};
@@ -11815,6 +11815,15 @@ test("an area leaves out a creature its targeting.eligible doesn't admit (a 2014
   far.system.details = {type: "fiend", subtype: "demon"};
   assert.deepEqual(await caught(), ["target-token"], "a demon is left out");
   far.system.details = {};
+  // "Each enemy in" a Planetar's Holy Burst: not its own side, nor a neutral creature before it turns hostile.
+  action.system.definition.targeting = {type: "area", eligible: {equals: {path: "hostile", value: true}}};
+  const sides = async (...dispositions) => {
+    [sourceToken.disposition, targetToken.disposition, farToken.disposition] = dispositions;
+    return caught();
+  };
+  assert.deepEqual(await sides(1, 1, -1), ["far-token"], "its ally is left out");
+  assert.deepEqual(await sides(-1, 1, -1), ["target-token"], "the same from the other side");
+  assert.deepEqual(await sides(1, 0, -1), ["far-token"], "a neutral creature is no enemy yet");
   // The Robe of Scintillating Colors in a dark room (Q75): its own Bright Light isn't on the Scene yet as its targets are
   // judged, so `seesSource` would leave out all without Darkvision; `seesLitSource` counts its wearer lit.
   scene.tokenVision = true;

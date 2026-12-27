@@ -256,9 +256,12 @@ test("outcomesOf: what a stat block's hit or failed save gives, with its size li
     {name: "no Bonus Action or Reaction", text: `${HIT}. Until the end of its next turn, the target can't take a &amp;Reference[Bonus Action] or &amp;Reference[Reaction].`,
       expected: [{on: "hit", barred: ["bonus", "reaction"], duration: untilTurn("targetTurnEnd")}]},
     {name: "and one of a move and an action", text: `${HIT}. Until the end of its next turn, the target can't take a Bonus Action or Reaction, its Speed decreases by 10 feet, and it can move or take one action on its turn, not both.`,
-      expected: [{on: "hit", barred: ["bonus", "reaction"], moveOrAct: true, duration: untilTurn("targetTurnEnd")}]}
+      expected: [{on: "hit", barred: ["bonus", "reaction"], moveOrAct: true, duration: untilTurn("targetTurnEnd")}]},
+    {name: "no Reaction, timed by its giver", text: `${HIT}, and the target can't take &amp;Reference[Reaction] until the start of the [[lookup @name lowercase]]{monster}'s next turn.`,
+      expected: [{on: "hit", barred: ["reaction"], duration: untilTurn("sourceTurnStart")}]}
   ], misses: [
     {name: "Reactions alone", text: `${HIT}. Until the end of its next turn, the target can't take Reactions.`},
+    {name: "Reactions with no time", text: `${HIT}, and the target can't take Reactions.`},
     {name: "only under a condition", text: `${HIT}. Until the end of its next turn, the target can't take a Bonus Action or Reaction if it is Frightened.`},
     {name: "an object only", text: `${HIT}. If the target is a flammable object that isn't being worn or carried, it starts burning.`},
     {name: "another condition on it", text: `${HIT}. If this damage reduces the target to 0 Hit Points, it has the Poisoned condition.`},
@@ -316,6 +319,19 @@ test("an Ice Spear, thrown or not, takes the Bonus Action and Reaction of whom i
       ["ResourceCap", ["action", "bonus"], 0, "actorSystem.resources.movement.spent"],
       ["ResourceCap", ["movement", "bonus"], 0, "actorSystem.resources.action.spent"]]);
   }
+});
+
+test("a hit that bars Reactions until its attacker's next turn caps them (a Balor's Lightning Blade), once", () => {
+  const cap = {schemaVersion: 1, id: "no-reaction", type: "ResourceCap", data: {resources: ["reaction"], maximum: 0}};
+  const {items} = JSON.parse(readFileSync(new URL("../packs/_source/srd-creatures/balor-mmBalor000000000.json", import.meta.url), "utf8"));
+  const {definition} = items.find(entry => entry.name === "Lightning Blade").system;
+  valid(definition);
+  assert.deepEqual(definition.effects.map(({ruleElements, duration}) => [ruleElements, duration]), [[[cap], untilTurn("sourceTurnStart")]]);
+  // An effect of its own that says it already is not doubled.
+  const text = `${HIT}, and the target can't take Reactions until the start of the beast's next turn.`;
+  const own = beast(text, {a: attack({effects: [{_id: "effslowed0000000"}]})}, [{_id: "effslowed0000000", name: "Slowed", statuses: [], changes: [],
+    transfer: false, description: "<p>The target can't take Reactions.</p>", duration: {value: 1, units: "rounds"}}]);
+  assert.deepEqual(own.effects.flatMap(effect => effect.ruleElements ?? []).map(rule => rule.data.resources), [["reaction"]]);
 });
 
 test("the committed grapples end beyond their own reach, and what lasts until the grapple ends with them", () => {

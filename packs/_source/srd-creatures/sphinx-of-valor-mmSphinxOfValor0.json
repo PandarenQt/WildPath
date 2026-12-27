@@ -371,7 +371,13 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
+            "type": "area",
+            "eligible": {
+              "equals": {
+                "path": "hostile",
+                "value": true
+              }
+            }
           },
           "area": {
             "shape": "emanation",
@@ -477,7 +483,13 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
+            "type": "area",
+            "eligible": {
+              "equals": {
+                "path": "hostile",
+                "value": true
+              }
+            }
           },
           "area": {
             "shape": "emanation",
@@ -584,7 +596,13 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
+            "type": "area",
+            "eligible": {
+              "equals": {
+                "path": "hostile",
+                "value": true
+              }
+            }
           },
           "area": {
             "shape": "emanation",
