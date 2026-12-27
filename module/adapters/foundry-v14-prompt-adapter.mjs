@@ -3,6 +3,7 @@ import {ACTION_CHOICE_TYPES, createResolvedActionPreview, discoverActionConfigur
 import {RESOLUTION_REQUEST_TYPES} from "../helpers/resolution-state.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
+import {refusalMessage} from "../helpers/refusal-messages.mjs";
 import {signed} from "../helpers/breakdowns.mjs";
 import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 import {reactionChoiceValueFromForm} from "./foundry-v14-reaction-choice-adapter.mjs";
@@ -277,10 +278,13 @@ async function askChoices({definition, actorSystem, name, concentration, request
   return response == null ? null : actionConfigurationChoicesFromForm(viewModel, response);
 }
 
-/** What the chosen configuration makes, in a few plain lines. */
+/** What the chosen configuration makes, in a few plain lines, or why it can't be used. */
 export function renderConfigurationPreview({definition, actorSystem, choices, concentration=null}) {
   const configured = configuredAction({definition, actorSystem, choices});
-  if ( !configured ) return `<p class="notes">${escapeHtml(localize("WILDPATH.PROMPT.Configure.Invalid"))}</p>`;
+  if ( !configured ) {
+    const {code, errors} = createResolvedActionPreview({definition, actorSystem, choices});
+    return `<p class="notes">${escapeHtml(refusalMessage({code, reason: errors[0]?.reason}))}</p>`;
+  }
   return `<dl>${previewLines(configured).map(([label, text]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>${
     (concentration && startsConcentration(configured.definition)) ? `<p>${escapeHtml(localize("WILDPATH.CONCENTRATION.Ends", {name: concentration}))}</p>` : ""}`;
 }

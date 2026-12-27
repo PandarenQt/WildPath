@@ -30,6 +30,15 @@ test("the preview shows what a choice makes: the slot it spends and the scaled d
   assert.match(first, /2d6 fire/u);
 });
 
+test("the preview says why the choices can't be used: the Action is already spent", t => {
+  const {game} = globalThis;
+  t.after(() => { globalThis.game = game; });
+  globalThis.game = {user: {isGM: false}, i18n: {localize: key => key, format: key => key}};
+  const html = renderConfigurationPreview({definition, actorSystem: {...actorSystem, resources: {action: {value: 0, max: 1}}},
+    choices: {"casting-resource": {resourceId: "spell-slot.1"}}});
+  assert.match(html, /WILDPATH\.NOTIFY\.PaymentUnavailable/u);
+});
+
 test("the preview shows the chosen damage type and a table's dice at the creature's own level (a Breath Weapon's 2d10 fire)", () => {
   const breath = {schemaVersion: 1, id: "action:breath", label: "Breath Weapon", costs: {allOf: [{capability: "action", amount: 1}]},
     targeting: {type: "area"}, area: {shape: "cone", size: {value: 15, unit: "ft"}}, save: {ability: "agility", dc: {value: 13}},
