@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {buyPrice, coinsInCopper, craftingPlan, craftingPlanOf, isObject, newItemData, otherForms, spendGold} from "../module/helpers/crafting.mjs";
+import {buyPrice, coinsInCopper, craftingPlan, craftingPlanOf, isObject, newItemData, otherForms, spendGold, splitCoins} from "../module/helpers/crafting.mjs";
 
 test("2024 crafting: mundane by price, magic by rarity (half for consumables), a scroll by its spell's level", () => {
   assert.deepEqual(craftingPlan({price: 50}), {days: 5, cost: 25}, "a Longbow");
@@ -24,6 +24,19 @@ test("spending gold makes change from a character's coins, or refuses when it ha
   assert.deepEqual(spendGold({gp: 30}, 25), {pp: 0, gp: 5, sp: 0, cp: 0, ep: 0});
   assert.deepEqual(spendGold({pp: 1}, 0.5), {pp: 0, gp: 9, sp: 5, cp: 0, ep: 0});
   assert.equal(spendGold({gp: 1}, 2), null);
+});
+
+test("coins split evenly, what is over carried down as smaller coins, and only copper is left", () => {
+  assert.deepEqual(splitCoins({gp: 340, sp: 75}, 4), {share: {pp: 0, gp: 85, ep: 0, sp: 18, cp: 7}, left: 2});
+  assert.deepEqual(splitCoins({pp: 1, ep: 1}, 3), {share: {pp: 0, gp: 3, ep: 0, sp: 5, cp: 0}, left: 0}, "1 PP is 3 GP each and 10 SP over; with 5 SP of electrum, 5 SP each");
+  assert.deepEqual(splitCoins({pp: 2, gp: 3, ep: 4, sp: 5, cp: 6}, 1), {share: {pp: 2, gp: 3, ep: 4, sp: 5, cp: 6}, left: 0}, "one character: as found");
+  assert.deepEqual(splitCoins({cp: 3, gp: -5, sp: null}, 4), {share: {pp: 0, gp: 0, ep: 0, sp: 0, cp: 0}, left: 3});
+  for ( const count of [1, 2, 3, 5, 6, 7] ) {
+    const found = {pp: 13, gp: 341, ep: 7, sp: 75, cp: 9};
+    const {share, left} = splitCoins(found, count);
+    assert.equal((coinsInCopper(share) * count) + left, coinsInCopper(found), `${count}: no coin made or lost`);
+    assert.ok(left < count);
+  }
 });
 
 test("crafting from an item sheet gives back the coins when its item is refused, and posts no chat card", async t => {

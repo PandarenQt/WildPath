@@ -12,7 +12,7 @@ The sheet's gear list shows what you carry against your capacity, and what the l
 
 ## Coins
 
-Your coins (PP, GP, EP, SP, CP) are with your gear on the sheet. Crafting and buying pay from them and make change.
+Your coins (PP, GP, EP, SP, CP) are with your gear on the sheet. Crafting and buying pay from them and make change. When the party finds coins, the GM can split them with **Share Coins**, among the Token controls. To give coins to another player's character, change both sheets.
 
 ## Handing gear over
 

@@ -2509,6 +2509,18 @@
       "sp": "SP",
       "cp": "CP"
     },
+    "SHARE": {
+      "Title": "Share Coins",
+      "Hint": "Enter the coins found. They are split evenly among the characters ticked, and added to their purses.",
+      "Among": "Share among",
+      "Share": "Share",
+      "NoOne": "No player owns a character.",
+      "Nothing": "Nothing was shared. Tick at least one character, and enter enough coins for each to get one.",
+      "Done": "Coins found, for each: {coins}. Shared by {names}.",
+      "Left": "Left over: {coins}.",
+      "Failed": "The coins couldn't be shared (see the console). Nobody got any.",
+      "FailedUndo": "Sharing the coins failed partway and couldn't be undone (see the console). The GM must check each purse."
+    },
     "CRAFT": {
       "Button": "Craft for a character",
       "Title": "Craft {name}",

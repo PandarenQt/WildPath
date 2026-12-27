@@ -11,7 +11,8 @@ import {kinOf} from "../adapters/foundry-v14-item-outcomes.mjs";
 
 const MAGIC = Object.freeze({common: [5, 50], uncommon: [10, 200], rare: [50, 2000], veryRare: [125, 20000], legendary: [250, 100000]});
 const SCROLLS = Object.freeze([[1, 15], [1, 25], [3, 100], [5, 150], [10, 1000], [25, 1500], [40, 10000], [50, 12500], [60, 15000], [120, 50000]]);
-const COINS = Object.freeze({pp: 1000, gp: 100, ep: 50, sp: 10, cp: 1});
+/** Each coin's worth in copper, the largest first. */
+export const COINS = Object.freeze({pp: 1000, gp: 100, ep: 50, sp: 10, cp: 1});
 
 /** What crafting `item` takes: `{days, cost}` (gold). `scrollLevel` for a Spell Scroll. */
 export function craftingPlan({price=0, rarity="", consumable=false, scrollLevel=null}={}) {
@@ -127,6 +128,22 @@ export function spendGold(currency={}, gold=0) {
     rest -= result[coin] * value;
   }
   return {...result, ep: 0};
+}
+
+/**
+ * What each of `count` gets of the coins `found`: every kind split evenly, what is over carried down as smaller coins
+ * (no electrum is made), and the copper no one gets (`left`, fewer than `count`).
+ */
+export function splitCoins(found={}, count=1) {
+  const share = {};
+  let left = 0;
+  for ( const [coin, value] of Object.entries(COINS) ) {
+    const carried = (coin === "ep") ? 0 : left;
+    const worth = (Math.max(Math.floor(Number(found[coin]) || 0), 0) * value) + carried;
+    share[coin] = (count > 0) ? Math.floor(worth / (value * count)) : 0;
+    left += worth - carried - (share[coin] * value * count);
+  }
+  return {share, left};
 }
 
 /**

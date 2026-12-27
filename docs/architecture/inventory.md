@@ -170,7 +170,10 @@ Live (14.369): a Might 10 character carried up to 150 lb; a 200 lb anvil made it
 
 A character has coins (`system.currency`: pp, gp, ep, sp, cp; shown with its gear), and gear a price in gold and a
 rarity (`system.price`, `system.rarity`; the converter's from dnd5e, also kept in the flags of an Action standing for an
-item with no gear, as an SRD Longbow or a Potion of Healing does). `helpers/crafting.mjs` holds the 2024 rules:
+item with no gear, as an SRD Longbow or a Potion of Healing does). The GM's "Share Coins" tool among the Token controls
+(`applications/share-coins.mjs`, 2026-12-27) splits a find among the player characters ticked (`splitCoins`: each kind
+evenly, the rest carried down as smaller coins) and adds it to each purse, all or none (`writeInOrder`).
+`helpers/crafting.mjs` holds the 2024 rules:
 - a mundane item takes raw materials worth half its price and a day's work for each 10 GP of it;
 - a magic item its rarity's days and gold (Common 5 days, 50 GP; Uncommon 10, 200; Rare 50, 2,000; Very Rare 125,
   20,000; Legendary 250, 100,000), half of each for a consumable; a Spell Scroll its spell level's (1 day and 15 GP for

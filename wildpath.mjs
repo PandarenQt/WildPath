@@ -19,6 +19,7 @@ import {registerConcentration} from "./module/adapters/foundry-v14-concentration
 import {registerRollRequests} from "./module/applications/roll-request.mjs";
 import {registerEncounters} from "./module/applications/encounters.mjs";
 import {registerJourney} from "./module/applications/journey.mjs";
+import {registerShareCoins} from "./module/applications/share-coins.mjs";
 import {registerChases} from "./module/applications/chases.mjs";
 import {registerBastions} from "./module/applications/bastions.mjs";
 import {registerChatCardInteractions} from "./module/adapters/foundry-v14-chat-card-interactions.mjs";
@@ -145,6 +146,7 @@ Hooks.once("init", () => {
   registerConcentration();
   registerEncounters();
   registerJourney();
+  registerShareCoins();
   registerChases();
   registerBastions();
 

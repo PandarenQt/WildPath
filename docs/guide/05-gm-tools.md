@@ -80,6 +80,10 @@ The party travels some hours at a pace:
 
 On arrival each player character has the pace's effect for 1 hour, for what the party meets there. Every hour past 8 is a forced march: each character makes a Fortitude save, DC 10 + 1 for each hour past 8, and gains 1 Exhaustion level on a failure. Time moves on, and the chat says how far the party went. Navigation, foraging and terrain are yours to judge.
 
+## Share Coins
+
+Splits the coins the party found. Enter them, tick the characters who share, and each one's coins go up by an even part. What doesn't divide is changed into smaller coins: 340 GP and 75 SP among four gives each 85 GP, 18 SP and 7 CP. The chat says what each got, and the few copper left over, which you hand out yourself.
+
 ## Chase
 
 Turns the running combat into a chase; press it again to end the chase.
