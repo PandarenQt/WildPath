@@ -10,23 +10,8 @@
 import { formatFormula, parseFormula } from "./formula.mjs";
 import { AREA_PERSISTENCE_EVENTS, AREA_TURN_UNITS, AREA_WALL_SENSES, EFFECT_ENDS_WHEN, REPEAT_SAVE_TIMINGS, validateActionDefinition } from "./action-definitions.mjs";
 import { ruleGaps, rowsToRules, rulesToRows } from "./rule-builder.mjs";
+import { clone, loose, nextRowId, number, rowsOf } from "./builder-rows.mjs";
 const ROW_SECTIONS = ["costs", "restores", "triggers", "damage", "healing", "effects"];
-/** `{0: {...}, 1: {...}}` (a form's rows) or an array, as an array in index order. */
-function rowsOf(value) {
-    if (Array.isArray(value))
-        return value;
-    if (!value || (typeof value !== "object"))
-        return [];
-    return Object.keys(value).filter(key => /^\d+$/.test(key)).sort((a, b) => Number(a) - Number(b)).map(key => value[key]);
-}
-/** A form value as compared: "", null and undefined are all empty, and numeric text is its number. */
-function loose(value) {
-    if ((value === undefined) || (value === null) || (value === ""))
-        return null;
-    if ((typeof value === "string") && value.trim() && Number.isFinite(Number(value)))
-        return Number(value);
-    return value;
-}
 /** Whether a submitted value differs from the builder's own value; only fields the form sent are compared. */
 function differs(submitted, model) {
     if (Array.isArray(model)) {
@@ -41,8 +26,6 @@ function differs(submitted, model) {
     }
     return loose(submitted) !== loose(model);
 }
-const number = (value) => (loose(value) === null || !Number.isFinite(Number(value)) ? null : Number(value));
-const clone = (value) => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
 /** Comma-separated text as its list, and back. */
 const listOf = (text) => String(text ?? "").split(",").map(entry => entry.trim()).filter(Boolean);
 const textOf = (list) => (Array.isArray(list) ? list : []).join(", ");
@@ -1377,14 +1360,6 @@ function triggerAction({ next, view, value, changed, options, action: stored, fa
     for (const error of errors)
         fail(error.field === "roll.dc" ? "dc" : error.field, error);
     return action;
-}
-/** A row id not yet used in `rows`: `<prefix>-<n>`. */
-export function nextRowId(rows, prefix) {
-    const used = new Set(rows.map(row => row?.id));
-    let index = rows.length + 1;
-    while (used.has(`${prefix}-${index}`))
-        index += 1;
-    return `${prefix}-${index}`;
 }
 /** The definition with one more row in `section`, filled with a valid default. */
 export function addBuilderRow(definition, section, { conditions = null, alternative = false } = {}) {

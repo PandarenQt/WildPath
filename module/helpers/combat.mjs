@@ -3,6 +3,8 @@ import {
   TIMELINE_EVENT_TYPES
 } from "./combat-timeline.mjs";
 import {workingEnchantmentKeys} from "./effect-sources.mjs";
+import {uniqueStrings} from "./values.mjs";
+import {collectionContents} from "./collections.mjs";
 
 export const TURN_RECOVERY_CODES = Object.freeze({
   OK: "OK",
@@ -341,16 +343,6 @@ function turnRecoveryFailure(code, reason) {
   return {ok: false, code, reason};
 }
 
-function collectionContents(collection) {
-  if ( collection == null ) return [];
-  if ( Array.isArray(collection) ) return collection;
-  if ( Array.isArray(collection.contents) ) return collection.contents;
-  if ( collection instanceof Map ) return [...collection.values()];
-  if ( typeof collection.values === "function" ) return [...collection.values()];
-  if ( typeof collection === "object" ) return Object.values(collection);
-  return [];
-}
-
 function normalizePositiveInteger(value, fallback) {
   const number = Number(value);
   return Number.isFinite(number) && number >= 1 ? Math.floor(number) : fallback;
@@ -359,8 +351,4 @@ function normalizePositiveInteger(value, fallback) {
 function normalizeNonNegativeInteger(value, fallback) {
   const number = Number(value);
   return Number.isFinite(number) && number >= 0 ? Math.floor(number) : fallback;
-}
-
-function uniqueStrings(values) {
-  return [...new Set(values.filter(value => value != null && value !== "").map(String))];
 }

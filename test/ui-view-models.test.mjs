@@ -96,12 +96,10 @@ test("action bar can derive action entries from actor item collections", () => {
     actor: {
       id: "actor-a",
       system: actorSystem(),
-      items: {
-        contents: [
-          {id: "strike", type: "action", name: "Strike", activationCost: {allOf: []}},
-          {id: "rope", type: "gear", name: "Rope"}
-        ]
-      }
+      items: new Map([
+        ["strike", {id: "strike", type: "action", name: "Strike", activationCost: {allOf: []}}],
+        ["rope", {id: "rope", type: "gear", name: "Rope"}]
+      ])
     }
   });
 

@@ -6,7 +6,7 @@ import {
   tokenRef,
   uuidRef
 } from "./entity-refs.mjs";
-import {clonePlain} from "./values.mjs";
+import {clonePlain, uniqueStrings} from "./values.mjs";
 
 /* -------------------------------------------- */
 
@@ -94,8 +94,4 @@ function resolveTargetLookupValueFromArray(entries, refs, selectValue) {
 
 function defaultSelectValue(entry) {
   return entry ?? null;
-}
-
-function uniqueStrings(values) {
-  return [...new Set(values.filter(value => value != null && value !== "").map(String))];
 }

@@ -2,7 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {ACTION_TEMPLATES, EFFECT_ENDINGS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition, definitionToBuilder,
-  nextRowId, removeBuilderRow} from "../module/helpers/action-builder.mjs";
+  removeBuilderRow} from "../module/helpers/action-builder.mjs";
+import {nextRowId} from "../module/helpers/builder-rows.mjs";
 import {previewAction} from "../module/helpers/action-preview.mjs";
 import {AREA_PERSISTENCE_EVENTS, normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 

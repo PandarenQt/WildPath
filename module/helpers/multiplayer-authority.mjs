@@ -11,7 +11,7 @@ import {MAX_AREA_PLACEMENTS} from "./action-definitions.mjs";
 import {mutationTargetIdentity} from "./mutation-target.mjs";
 import {chatVisibilityForMode} from "./chat-card-view-model.mjs";
 import {CONCENTRATION_OUTCOMES} from "../resolvers/concentration-resolver.mjs";
-import {normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
+import {clonePlainData, findNonPlainData, normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
 
 export const MULTIPLAYER_PROTOCOL_VERSION = 1;
 
@@ -930,14 +930,10 @@ export function pushBounded(list, entry, limit=200) {
 
 /* -------------------------------------------- */
 
-export function clonePlainData(value, path="value") {
-  const issue = firstNonPlainData(value, path, new WeakSet());
-  if ( issue ) throw new TypeError(issue.reason);
-  return clonePlainDataUnchecked(value);
-}
+export {clonePlainData};
 
 export function isPlainSerializableData(value) {
-  return firstNonPlainData(value, "value", new WeakSet()) == null;
+  return findNonPlainData(value, "value") == null;
 }
 
 /* -------------------------------------------- */
@@ -1085,44 +1081,6 @@ function failure(code, reason, data={}) {
 function createMessageId(type=null) {
   const token = String(type ?? "message").toLowerCase().replace(/[^a-z0-9-]+/g, "-") || "message";
   return `resolution-message:${token}:${Date.now()}:${nextMessageSequence++}`;
-}
-
-function clonePlainDataUnchecked(value) {
-  if ( value == null || typeof value !== "object" ) return value;
-  if ( Array.isArray(value) ) return value.map(clonePlainDataUnchecked);
-  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, clonePlainDataUnchecked(entry)]));
-}
-
-function firstNonPlainData(value, path, seen) {
-  if ( value == null ) return null;
-  const type = typeof value;
-  if ( type === "string" || type === "boolean" ) return null;
-  if ( type === "number" ) return Number.isFinite(value)
-    ? null
-    : {path, reason: `${path} must contain only finite numbers.`};
-  if ( type === "function" || type === "symbol" || type === "bigint" || type === "undefined" ) {
-    return {path, reason: `${path} must be plain serializable data, not ${type}.`};
-  }
-  if ( seen.has(value) ) return {path, reason: `${path} must not contain circular references.`};
-  seen.add(value);
-  if ( Array.isArray(value) ) {
-    for ( const [index, entry] of value.entries() ) {
-      const issue = firstNonPlainData(entry, `${path}.${index}`, seen);
-      if ( issue ) return issue;
-    }
-    seen.delete(value);
-    return null;
-  }
-  if ( Object.getPrototypeOf(value) !== Object.prototype ) {
-    seen.delete(value);
-    return {path, reason: `${path} must be plain serializable data.`};
-  }
-  for ( const [key, entry] of Object.entries(value) ) {
-    const issue = firstNonPlainData(entry, `${path}.${key}`, seen);
-    if ( issue ) return issue;
-  }
-  seen.delete(value);
-  return null;
 }
 
 function finiteInteger(value) {

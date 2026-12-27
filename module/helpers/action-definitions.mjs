@@ -18,7 +18,7 @@ import {movementTurn} from "./combat.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
 import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
-import {clonePlain, finiteNumber, stringOrNull} from "./values.mjs";
+import {clonePlain, findNonPlainData, finiteNumber, stringOrDefault, stringOrNull} from "./values.mjs";
 
 /**
  * When an effect ends early (a custom effect's `endsWhen`, any row's `metadata.endsWhen`; effectEndings reads both): its
@@ -299,7 +299,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     return validationFailure(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "ActionDefinition must be a plain object.", "definition");
   }
 
-  const serializableIssue = findNonSerializable(rawDefinition, "definition");
+  const serializableIssue = findNonPlainData(rawDefinition, "definition", {data: "plain JSON data", nullPrototype: true});
   if ( serializableIssue ) {
     return validationFailure(ACTION_DEFINITION_CODES.NON_SERIALIZABLE, serializableIssue.reason, serializableIssue.path);
   }
@@ -3623,42 +3623,8 @@ function normalizeStrings(value) {
   return [...new Set(normalizeArray(value).filter(entry => entry != null && entry !== "").map(String))];
 }
 
-function stringOrDefault(value, fallback) {
-  return stringOrNull(value) ?? fallback;
-}
-
 function firstDefined(values) {
   return values.find(value => value != null);
-}
-
-function findNonSerializable(value, path="value", seen=new Set()) {
-  const type = typeof value;
-  if ( type === "function" || type === "symbol" || type === "bigint" ) {
-    return {path, reason: `${path} contains non-serializable ${type}.`};
-  }
-  if ( type === "number" && !Number.isFinite(value) ) {
-    return {path, reason: `${path} contains a non-finite number.`};
-  }
-  if ( value == null || type !== "object" ) return null;
-  if ( seen.has(value) ) return {path, reason: `${path} contains a circular reference.`};
-  seen.add(value);
-  if ( Array.isArray(value) ) {
-    for ( let index = 0; index < value.length; index++ ) {
-      const issue = findNonSerializable(value[index], `${path}.${index}`, seen);
-      if ( issue ) return issue;
-    }
-    seen.delete(value);
-    return null;
-  }
-  if ( !isPlainObject(value) ) {
-    return {path, reason: `${path} must contain plain JSON data.`};
-  }
-  for ( const [key, entry] of Object.entries(value) ) {
-    const issue = findNonSerializable(entry, `${path}.${key}`, seen);
-    if ( issue ) return issue;
-  }
-  seen.delete(value);
-  return null;
 }
 
 function isPlainObject(value) {

@@ -18,7 +18,8 @@ import {createCombatTimeline} from "./combat-timeline.mjs";
 import {unpaidRequiredChoice} from "./automation-events.mjs";
 import {actionDefinitionFromItem} from "./action-definitions.mjs";
 import {actionTags} from "./rule-elements.mjs";
-import {clonePlain} from "./values.mjs";
+import {clonePlain, labelFromId, uniqueStrings} from "./values.mjs";
+import {collectionContents} from "./collections.mjs";
 
 export const UI_COMMAND_TYPES = Object.freeze({
   USE_ACTION: "action.use",
@@ -50,7 +51,7 @@ export function createActionBarViewModel({
   const resourceViews = resources.map(resource => createEconomyResourceView(resource,
     {cap: system.resourceCaps?.[resource.source?.slug]}));
   const selectedRef = selectedActionRef ? normalizeActionRef({ref: selectedActionRef}) : null;
-  const actionInputs = (actions ?? collectionContents(actor?.items) ?? []).filter(isActionBarAction);
+  const actionInputs = (actions ?? collectionContents(actor?.items)).filter(isActionBarAction);
   const actionViews = actionInputs.map(action => createActionBarEntry({
     action,
     actorRef: sourceRef,
@@ -367,14 +368,6 @@ function prepareCombatants(combatants, combat=null) {
   }));
 }
 
-function collectionContents(collection) {
-  if ( !collection ) return null;
-  if ( Array.isArray(collection) ) return collection;
-  if ( Array.isArray(collection.contents) ) return collection.contents;
-  if ( typeof collection.values === "function" ) return [...collection.values()];
-  return null;
-}
-
 function isActionBarAction(action) {
   if ( typeof action === "string" ) return true;
   return action?.type === "action"
@@ -463,15 +456,3 @@ function relativeTurnDistance(index, activeIndex, count) {
 }
 
 /* -------------------------------------------- */
-
-function labelFromId(id) {
-  return String(id ?? "unknown")
-    .split(/[.\-_]/)
-    .filter(Boolean)
-    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
-function uniqueStrings(values) {
-  return [...new Set(values.filter(value => value != null).map(String))];
-}

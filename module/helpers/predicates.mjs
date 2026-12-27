@@ -8,6 +8,7 @@
 import {RELATED_CREATURES, relatedContext, relatedCreature} from "./related-creatures.mjs";
 import {activeIdentifiers, evaluateValueExpression} from "./value-expressions.mjs";
 import {toolKey} from "./level-up.mjs";
+import {resolvePath} from "./values.mjs";
 
 export const PREDICATE_CODES = Object.freeze({
   OK: "OK",
@@ -51,7 +52,7 @@ const PREDICATE_KEYS = new Set([
  */
 export function evaluatePredicate(predicate, context={}) {
   if ( !predicate ) return pass();
-  if ( !isPredicateObject(predicate) ) return invalid("Predicate must be a structured object.");
+  if ( !isPlainObject(predicate) ) return invalid("Predicate must be a structured object.");
 
   const unknownKeys = Object.keys(predicate).filter(key => !PREDICATE_KEYS.has(key));
   if ( unknownKeys.length ) return invalid(`Unknown predicate key(s): ${unknownKeys.join(", ")}`);
@@ -65,7 +66,7 @@ export function evaluatePredicate(predicate, context={}) {
     return evaluateAny(predicate.any, context);
   }
   if ( "not" in predicate ) {
-    if ( !isPredicateObject(predicate.not) ) return invalid("Predicate 'not' must contain a structured predicate.");
+    if ( !isPlainObject(predicate.not) ) return invalid("Predicate 'not' must contain a structured predicate.");
     const result = evaluatePredicate(predicate.not, context);
     if ( result.code === PREDICATE_CODES.INVALID ) return result;
     return result.ok ? fail("negated predicate matched") : pass();
@@ -77,8 +78,8 @@ export function evaluatePredicate(predicate, context={}) {
     evaluateConditions(predicate, context),
     evaluateEquals(predicate, context),
     evaluateOneOf(predicate, context),
-    evaluateAtMost(predicate, context),
-    evaluateAtLeast(predicate, context),
+    evaluateLimit("atMost", "at most", (value, limit) => value <= limit, predicate, context),
+    evaluateLimit("atLeast", "at least", (value, limit) => value >= limit, predicate, context),
     evaluatePools(predicate, context),
     evaluateBloodied(predicate, context),
     evaluateWearing(predicate, context),
@@ -118,7 +119,7 @@ function evaluateAny(predicates, context) {
  * a malformed inner predicate is invalid either way. Like `all`, `any` and `not`, it stands alone in its object.
  */
 function evaluateRelated(related, context) {
-  if ( !isPlainObject(related) || !RELATED_CREATURES.includes(related.creature) || !isPredicateObject(related.predicate) ) {
+  if ( !isPlainObject(related) || !RELATED_CREATURES.includes(related.creature) || !isPlainObject(related.predicate) ) {
     return invalid(`Predicate 'related' must name a creature (${RELATED_CREATURES.join(", ")}) and a structured predicate.`);
   }
   const actor = relatedCreature(related.creature, context);
@@ -195,26 +196,18 @@ function evaluateEquals(predicate, context) {
   return value === predicate.equals.value ? pass() : fail(`${predicate.equals.path} did not equal ${predicate.equals.value}`);
 }
 
-/** `atMost: {path, value}`: the number at `path` is at most `value` (Retaliation: the damager within 5 ft). */
-function evaluateAtMost(predicate, context) {
-  if ( !("atMost" in predicate) ) return pass();
-  if ( !isPlainObject(predicate.atMost) || !("path" in predicate.atMost) || !Number.isFinite(Number(predicate.atMost.value)) ) {
-    return invalid("Predicate 'atMost' must include a path and a numeric value.");
+/**
+ * `atMost: {path, value}`: the number at `path` is at most `value` (Retaliation: the damager within 5 ft); `atLeast`: at
+ * least (Daze: once it has moved, `movement.spent` >= 1).
+ */
+function evaluateLimit(key, words, holds, predicate, context) {
+  if ( !(key in predicate) ) return pass();
+  const limit = predicate[key];
+  if ( !isPlainObject(limit) || !("path" in limit) || !Number.isFinite(Number(limit.value)) ) {
+    return invalid(`Predicate '${key}' must include a path and a numeric value.`);
   }
-  const value = resolvePath(context, predicate.atMost.path);
-  return (Number.isFinite(value) && (value <= Number(predicate.atMost.value))) ? pass()
-    : fail(`${predicate.atMost.path} was not at most ${predicate.atMost.value}`);
-}
-
-/** `atLeast: {path, value}`: the number at `path` is at least `value` (Daze: once it has moved, `movement.spent` >= 1). */
-function evaluateAtLeast(predicate, context) {
-  if ( !("atLeast" in predicate) ) return pass();
-  if ( !isPlainObject(predicate.atLeast) || !("path" in predicate.atLeast) || !Number.isFinite(Number(predicate.atLeast.value)) ) {
-    return invalid("Predicate 'atLeast' must include a path and a numeric value.");
-  }
-  const value = resolvePath(context, predicate.atLeast.path);
-  return (Number.isFinite(value) && (value >= Number(predicate.atLeast.value))) ? pass()
-    : fail(`${predicate.atLeast.path} was not at least ${predicate.atLeast.value}`);
+  const value = resolvePath(context, limit.path);
+  return (Number.isFinite(value) && holds(value, Number(limit.value))) ? pass() : fail(`${limit.path} was not ${words} ${limit.value}`);
 }
 
 /**
@@ -401,11 +394,6 @@ function evaluateBloodied(predicate, context) {
   return (bloodied === Boolean(predicate.bloodied)) ? pass() : fail(`bloodied is not ${predicate.bloodied}`);
 }
 
-function resolvePath(object, path) {
-  return String(path ?? "").split(".").filter(Boolean)
-    .reduce((value, key) => value?.[key], object);
-}
-
 function pass() {
   return {ok: true, code: PREDICATE_CODES.OK};
 }
@@ -416,10 +404,6 @@ function fail(reason) {
 
 function invalid(reason) {
   return {ok: false, code: PREDICATE_CODES.INVALID, reason};
-}
-
-function isPredicateObject(value) {
-  return isPlainObject(value);
 }
 
 function isPlainObject(value) {

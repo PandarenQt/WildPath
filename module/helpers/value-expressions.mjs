@@ -7,6 +7,7 @@
  */
 import {deriveClassData} from "./spellcasting.mjs";
 import {relatedContext, relatedCreature} from "./related-creatures.mjs";
+import {resolvePath} from "./values.mjs";
 
 export const VALUE_EXPRESSION_CODES = Object.freeze({
   OK: "OK",
@@ -110,9 +111,7 @@ export function selectTableRows(expression, context={}) {
     // A key it can't read (a class its creature lacks: a non-ranger's Hunter's Mark) is its `default`, when it has one.
     if ( !key.ok ) return (expression.default === undefined) ? expression
       : selectTableRows(typeof expression.default === "number" ? {type: "constant", value: expression.default} : expression.default, context);
-    const thresholds = Object.keys(expression.rows ?? {}).map(Number).filter(Number.isFinite).sort((a, b) => b - a);
-    const row = thresholds.find(threshold => threshold <= key.value);
-    const chosen = row === undefined ? expression.default : (expression.rows[String(row)] ?? expression.rows[row]);
+    const chosen = tableRow(expression, key.value);
     if ( chosen === undefined ) return expression;
     return selectTableRows(typeof chosen === "number" ? {type: "constant", value: chosen} : chosen, context);
   }
@@ -214,14 +213,15 @@ export function evaluateValueExpressionNumber(expression, context={}, fallback=0
 function evaluateTable(expression, context) {
   const key = evaluateValueExpression(expression.key, context);
   if ( !key.ok ) return (expression.default === undefined) ? key : evaluateValueExpression(expression.default, context);
-  const thresholds = Object.keys(expression.rows ?? {}).map(Number).filter(Number.isFinite).sort((a, b) => b - a);
-  const row = thresholds.find(threshold => threshold <= key.value);
-  if ( row === undefined ) {
-    return expression.default === undefined
-      ? fail(VALUE_EXPRESSION_CODES.INVALID_EXPRESSION, `No table row at or below ${key.value}.`)
-      : evaluateValueExpression(expression.default, context);
-  }
-  return evaluateValueExpression(expression.rows[String(row)] ?? expression.rows[row], context);
+  const chosen = tableRow(expression, key.value);
+  return (chosen === undefined) ? fail(VALUE_EXPRESSION_CODES.INVALID_EXPRESSION, `No table row at or below ${key.value}.`)
+    : evaluateValueExpression(chosen, context);
+}
+
+/** A table's row with the highest threshold at or below `key`, else its `default`; undefined without either. */
+function tableRow({rows, default: fallback}, key) {
+  const row = Object.keys(rows ?? {}).map(Number).filter(threshold => threshold <= key).sort((a, b) => b - a)[0];
+  return (row === undefined) ? fallback : rows[row];
 }
 
 function evaluateTerms(terms, context, reducer) {
@@ -243,17 +243,7 @@ function evaluateConstant(value) {
 
 function evaluateSubtraction(expression, context) {
   if ( Array.isArray(expression.terms) ) {
-    if ( !expression.terms.length ) return ok(0);
-    const [first, ...rest] = expression.terms;
-    const initial = evaluateValueExpression(first, context);
-    if ( !initial.ok ) return initial;
-    const values = [];
-    for ( const term of rest ) {
-      const result = evaluateValueExpression(term, context);
-      if ( !result.ok ) return result;
-      values.push(result.value);
-    }
-    return ok(values.reduce((difference, value) => difference - value, initial.value));
+    return evaluateTerms(expression.terms, context, values => values.reduce((difference, value) => difference - value));
   }
 
   const left = evaluateValueExpression(expression.left ?? expression.value ?? 0, context);
@@ -411,11 +401,6 @@ function evaluateDiceExpression(expression, context) {
     VALUE_EXPRESSION_CODES.INVALID_EXPRESSION,
     "Dice ValueExpression requires a numeric total or average evaluation mode."
   );
-}
-
-function resolvePath(object, path) {
-  return String(path ?? "").split(".").filter(Boolean)
-    .reduce((value, key) => value?.[key], object);
 }
 
 function resolveAbilityScore(ability, context) {

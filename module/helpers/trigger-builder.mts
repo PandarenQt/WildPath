@@ -10,7 +10,8 @@
  * A moment is offered only when the engine raises it to the Trigger's own creature: reactions by the reaction provider,
  * the rest by the automation dispatcher (rule-elements.md, "Reaction triggers" and "Automatic triggers").
  */
-import {builderGaps, builderToDefinition, definitionToBuilder, nextRowId} from "./action-builder.mjs";
+import {builderGaps, builderToDefinition, definitionToBuilder} from "./action-builder.mjs";
+import {clone, loose, nextRowId} from "./builder-rows.mjs";
 import type {RuleError, RuleOptions} from "./rule-builder.mjs";
 
 type Data = Record<string, any>;
@@ -79,7 +80,6 @@ const THIS_ITEM = "item:{item}";
 const HEAD_FIELDS = ["when", "own", "attack", "withThis", "damageTypes", "damageAtLeast", "pool", "every", "everyUnits", "while", "ask", "oncePerTurn", "who", "radius"] as const;
 const ROW_SECTIONS = ["costs", "damage", "healing", "effects"] as const;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const clone = <T,>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
 const listOf = (value: unknown): any[] => (Array.isArray(value) ? value : []);
 const text = (value: unknown) => String(value ?? "").trim();
 const typesOf = (value: unknown) => text(value).split(",").map(type => type.trim().toLowerCase()).filter(Boolean);
@@ -309,8 +309,6 @@ const defaultAction = (id: string, label: string | null): Data => ({schemaVersio
 
 /** A form's list, by posted index. */
 const posted = (rows: unknown, index: number): Data | undefined => (rows as Data | null | undefined)?.[index];
-const loose = (value: unknown) => (((value === null) || (value === undefined) || (value === "")) ? null
-  : ((typeof value === "string") && value.trim() && Number.isFinite(Number(value))) ? Number(value) : value);
 
 /** `stored` with a submitted Trigger row (of the row `model`) folded in; mistakes in its formulas are added to `errors`. */
 export function writeTrigger(stored: Data, row: Data, model: Data, field: string, errors: RuleError[], options: RuleOptions={}): Data {

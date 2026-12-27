@@ -11,6 +11,7 @@ import { modifierDice } from "./modifiers.mjs";
 import { WILDPATH } from "../config.mjs";
 import { DEFAULT_RULE_ELEMENT_REGISTRY, SITUATIONAL_DOMAINS, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition } from "./rule-elements.mjs";
 import { defaultTriggerData, triggerGaps, triggerToRow, writeTrigger } from "./trigger-builder.mjs";
+import { clone, loose, nextRowId, number, rowsOf } from "./builder-rows.mjs";
 const TYPE_OF_KIND = { bonus: "Modifier", rollMode: "RollMode", resistance: "GrantResistance",
     immunity: "GrantImmunity", vulnerability: "GrantVulnerability", conditionImmunity: "ConditionImmunity", reveal: "Reveal",
     speed: "GrantMovement", sense: "GrantSense", language: "GrantLanguage", resource: "GrantResource", extraDamage: "ExtraDamage", abilityScore: "AbilityScore",
@@ -179,21 +180,6 @@ const whileOf = (predicate) => (predicate ? (Object.entries(WHILE_PREDICATES)
 /** Keys a RuleElement keeps at its root; every other key is rule data. */
 const ROOT_KEYS = new Set(["schemaVersion", "id", "slug", "type", "key", "rule", "label", "name", "predicate", "priority", "order",
     "enabled", "suppressed", "source", "metadata", "data"]);
-const clone = (value) => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
-const rowsOf = (value) => {
-    if (Array.isArray(value))
-        return value;
-    if (!value || (typeof value !== "object"))
-        return [];
-    return Object.keys(value).filter(key => /^\d+$/.test(key)).sort((a, b) => Number(a) - Number(b)).map(key => value[key]);
-};
-const loose = (value) => {
-    if ((value === undefined) || (value === null) || (value === ""))
-        return null;
-    if ((typeof value === "string") && value.trim() && Number.isFinite(Number(value)))
-        return Number(value);
-    return value;
-};
 function differs(submitted, model) {
     if (Array.isArray(model)) {
         const rows = rowsOf(submitted);
@@ -204,7 +190,6 @@ function differs(submitted, model) {
     }
     return loose(submitted) !== loose(model);
 }
-const number = (value) => (loose(value) === null || !Number.isFinite(Number(value)) ? null : Number(value));
 const listText = (value) => (Array.isArray(value) ? value : (value == null ? [] : [value])).join(", ");
 const listOf = (text) => String(text ?? "").split(",").map(entry => entry.trim().toLowerCase()).filter(Boolean);
 /** A number or formula as row text; null when only Advanced can show it. */
@@ -451,19 +436,11 @@ function outcomeData(outcome) {
     return { outcome: outcome === "critical-widen" ? "critical-range" : outcome, ...(key ? { [key]: initial } : {}),
         ...((types && !key) ? { damageTypes: ["fire"] } : {}) };
 }
-/** A rule id not yet used in `rules`. */
-function nextRuleId(rules, prefix = "rule") {
-    const used = new Set(rules.map(rule => rule?.id));
-    let index = rules.length + 1;
-    while (used.has(`${prefix}-${index}`))
-        index += 1;
-    return `${prefix}-${index}`;
-}
 /** Fold one submitted row into its stored rule. */
 function writeRule(stored, row, model, field, errors, options, index, siblings) {
     const changed = (key) => (row[key] !== undefined) && (!model || differs(row[key], model[key]));
     if (!stored || !model || changed("kind")) {
-        const id = stored?.id ?? nextRuleId(siblings);
+        const id = stored?.id ?? nextRowId(siblings, "rule");
         const fresh = defaultRule(String(row.kind || "bonus"), id);
         // A Trigger's condition is part of its data: the engine reads none at its root.
         if (fresh.type === "Trigger")
@@ -937,7 +914,7 @@ export function addRule(rules, kind, path = []) {
     const next = clone(Array.isArray(rules) ? rules : []);
     const list = nestedList(next, path);
     if (list)
-        list.push(defaultRule(kind, nextRuleId(list, path.length ? "aura-rule" : "rule")));
+        list.push(defaultRule(kind, nextRowId(list, path.length ? "aura-rule" : "rule")));
     return next;
 }
 /** `rules` without rule `index` of the list `path` points at. */

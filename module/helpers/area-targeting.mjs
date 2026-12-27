@@ -1,6 +1,7 @@
 import {
   createTargetCandidate,
   createTargetSet,
+  fieldKey,
   refineTargetSet,
   resolveTargetEligibility
 } from "./targeting.mjs";
@@ -99,9 +100,4 @@ export function resolveAreaTargetSet({
 
 function normalizeFields(fields) {
   return fields.map(field => typeof field === "string" ? {id: field} : {...field});
-}
-
-function fieldKey(value) {
-  if ( typeof value === "string" ) return value;
-  return value?.id ?? `${value?.q ?? value?.x ?? 0},${value?.r ?? value?.y ?? 0},${value?.s ?? ""}`;
 }

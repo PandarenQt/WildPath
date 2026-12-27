@@ -1,4 +1,4 @@
-import {clonePlain, finiteNumber} from "../helpers/values.mjs";
+import {clonePlain, finiteNumber, uniqueStrings} from "../helpers/values.mjs";
 
 export const DAMAGE_RESOLVER_CODES = Object.freeze({
   OK: "OK",
@@ -277,8 +277,4 @@ function normalizeTargetRef(target={}) {
     name: target.target?.name ?? target.name ?? target.actor?.name ?? target.token?.name ?? null,
     type: target.target?.type ?? target.type ?? target.kind ?? null
   };
-}
-
-function uniqueStrings(values) {
-  return [...new Set(values.filter(value => value != null).map(String))];
 }

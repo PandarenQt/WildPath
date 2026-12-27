@@ -367,7 +367,8 @@ function uniqueByKey(values) {
   return [...map.values()];
 }
 
-function fieldKey(value) {
+/** What tells one field from another: its id, else its coordinates. */
+export function fieldKey(value) {
   if ( typeof value === "string" ) return value;
   return value?.id ?? `${value?.q ?? value?.x ?? 0},${value?.r ?? value?.y ?? 0},${value?.s ?? ""}`;
 }

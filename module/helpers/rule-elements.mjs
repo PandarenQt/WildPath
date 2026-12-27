@@ -6,7 +6,7 @@ import {VALUE_EXPRESSION_CODES, evaluateValueExpression, selectTableRows} from "
 import {collectionContents} from "./collections.mjs";
 import {ACTING_CREATURES} from "./related-creatures.mjs";
 import {WILDPATH} from "../config.mjs";
-import {clonePlain, finiteNumber} from "./values.mjs";
+import {clonePlain, findNonPlainData, finiteNumber} from "./values.mjs";
 
 export const RULE_ELEMENT_TYPES = Object.freeze({
   MODIFIER: "Modifier",
@@ -195,10 +195,10 @@ function validateDefinition(definition, source, normalize) {
     return validationFailure("RuleElement definition must be a plain object.", "ruleElement");
   }
 
-  const definitionIssue = findNonSerializable(definition, "ruleElement");
+  const definitionIssue = findNonPlainData(definition, "ruleElement", {nullPrototype: true});
   if ( definitionIssue ) return validationFailure(definitionIssue.reason, definitionIssue.path);
 
-  const sourceIssue = findNonSerializable(source, "source");
+  const sourceIssue = findNonPlainData(source, "source", {nullPrototype: true});
   if ( sourceIssue ) return validationFailure(sourceIssue.reason, sourceIssue.path);
 
   const rawSchemaVersion = definition.schemaVersion ?? definition.data?.schemaVersion;
@@ -1886,37 +1886,4 @@ function predicateCandidates(ruleElement) {
   ]
     .filter(([, value]) => value != null)
     .map(([path, value]) => ({path, value}));
-}
-
-function findNonSerializable(value, path, seen=new Set()) {
-  const type = typeof value;
-  if ( value == null || type === "string" || type === "boolean" ) return null;
-  if ( type === "number" ) {
-    return Number.isFinite(value) ? null : {path, reason: `${path} must be a finite JSON number.`};
-  }
-  if ( type === "function" || type === "symbol" || type === "bigint" || type === "undefined" ) {
-    return {path, reason: `${path} must be JSON-serializable data, not ${type}.`};
-  }
-  if ( seen.has(value) ) return {path, reason: `${path} must not contain circular references.`};
-  seen.add(value);
-
-  if ( Array.isArray(value) ) {
-    for ( const [index, entry] of value.entries() ) {
-      const issue = findNonSerializable(entry, `${path}.${index}`, seen);
-      if ( issue ) return issue;
-    }
-    seen.delete(value);
-    return null;
-  }
-
-  if ( !isPlainObject(value) ) {
-    return {path, reason: `${path} must be plain JSON-serializable data.`};
-  }
-
-  for ( const [key, entry] of Object.entries(value) ) {
-    const issue = findNonSerializable(entry, `${path}.${key}`, seen);
-    if ( issue ) return issue;
-  }
-  seen.delete(value);
-  return null;
 }
