@@ -140,8 +140,7 @@ unrelated concurrent Actor updates, native ruler integration, animation, and Reg
 for intermediate logical positions remain deferred. The six-case semantic gate is live-confirmed in
 V14.367 through the `wildpath.staged-movement` Quench batch on a single active-GM client, and the
 three paired GM/player Level-5 sentinel cases (ordinary, decline, Large-hex decline) passed in two
-real browser sessions on 2026-09-20 with canonical exports committed under `evidence/`; see
-[the QA runbook](../development/staged-movement-qa.md). The confidentiality hardening milestone
+real browser sessions on 2026-09-20. The confidentiality hardening milestone
 reclassified the transport (reaction prompts and answers now travel by targeted `User#query`, see
 [multiplayer-confidentiality.md](multiplayer-confidentiality.md)); the sentinel was rerun and passed
-with schema-2 evidence on Foundry 14.369 on 2026-10-13.
+on Foundry 14.369 on 2026-10-13.

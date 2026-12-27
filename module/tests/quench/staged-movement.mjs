@@ -1,8 +1,6 @@
 import {useQuenchFixtures} from "./fixtures.mjs";
-import {QA_FOUNDRY_BUILD, qaActionData, verifyDigitalRoll} from "../../../docs/development/action-runtime-live-qa.mjs";
-import {largeHexLayout} from "../../../docs/development/staged-movement-qa.mjs";
-import {captureMovementQA, verifyPendingMovementQA, verifyMovementQA, footprintSnapshot}
-  from "../../../docs/development/staged-movement-qa-proof.mjs";
+import {QA_FOUNDRY_BUILD, captureMovementQA, footprintSnapshot, largeHexLayout, qaActionData, verifyDigitalRoll,
+  verifyMovementQA, verifyPendingMovementQA} from "./qa-helpers.mjs";
 import {createReactionTrigger} from "../../helpers/automation-events.mjs";
 import {actionDefinitionFromAction} from "../../helpers/action-definitions.mjs";
 import {fieldDistance, footprintDistance} from "../../helpers/grid-footprints.mjs";

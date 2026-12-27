@@ -22,8 +22,7 @@ finished game system name is **WildPath**.
   `game.wildpath.executeActionIntent()` to the active-GM staged pipeline. Node integration covers
   representative targeting, rolls, outcomes, mutation plans, and authoritative commit. The
   player-facing path is live-accepted: melee Hit/Miss on 14.367 and 14.369
-  ([action-runtime-live-qa.md](docs/development/action-runtime-live-qa.md)) and the representative set
-  on 14.369 ([representative-live-qa.md](docs/development/representative-live-qa.md)). Every completed
+  and the representative set on 14.369. Every completed
   Action posts one public chat card.
 - `WildPathActor#getStatistic(domain)` and `WildPathStatistic` are the current calculation engine.
   New mechanics should build on that domain/modifier model rather than creating one-off math.
@@ -55,8 +54,7 @@ finished game system name is **WildPath**.
   and completion observations, with deterministic IDs and duplicate suppression. Same-subpath
   continuation preserves one root route, events, and cumulative payment. The maintainer confirmed
   terminal interruption and final warning-free pause/continuation QA, including normalized event
-  observation, on the movement-semantics milestone. See the
-  [accepted live result](docs/development/movement-pause-diagnostic-qa.md).
+  observation, on the movement-semantics milestone.
   Generic movement-triggered reaction composition now has automated coverage through the
   triggered-event host, existing ReactionResolver, and multiplayer Action coordinator. Initiator
   checkpoint holds preserve completed-prefix payment and one semantic root; the GM revalidates
@@ -64,9 +62,7 @@ finished game system name is **WildPath**.
   accepted nested Action commit, and `cancel-parent` termination on a Large hex footprint with a
   player-owned synthetic Token Actor. The live run exercised repair commit
   `ddb26f6591c95db9b5dc21a856d3bfa5f15f90e4`, where the automated suite passed 729/729;
-  documentation closure merged at `bf1a9fd417416f88fc913db26c31511d76aff091`. Keep
-  [the complete console procedure](docs/development/movement-reaction-qa.md) as the regression
-  runbook.
+  documentation closure merged at `bf1a9fd417416f88fc913db26c31511d76aff091`.
 - Tactical grid and area topology are implemented as pure domain foundations: gridded AoE resolves
   to authoritative `GridFootprint` field sets rather than Euclidean templates pretending to be
   tactical geometry. `module/adapters/foundry-v14-tactical-grid-adapter.mjs` now provides the first
@@ -252,8 +248,8 @@ RollProvider results, TacticalGrid adapter output, mutation plans, transaction, 
 ports. The production Foundry Action-use entry path is also covered in Node with Actor-derived
 attack/defense statistics, real TacticalGrid adapter footprints, hit/miss outcomes, transactional
 damage, and resource payment. Live Foundry QA covers the representative set: one GM client through
-the `wildpath.representative-actions` Quench batch, and five two-browser routing cases through the
-real `Item.use()` (`docs/development/representative-live-qa.md`).
+the `wildpath.representative-actions` Quench batch, and two-browser routing cases through the
+real `Item.use()`.
 
 See `module/resolvers/README.md` for the concrete file-path map.
 
@@ -340,8 +336,7 @@ routing, duplicate/stale rejection, and the current Foundry socket adapter. See
 
 1. ~~Live-verify the normal player-facing Foundry Action runtime with representative persisted Item
    Actions, targeting, digital roll routing, attack/save resolution, damage/healing/effect mutation,
-   authoritative commit, and structured results.~~ Done 2026-10-13 (Stage D closed; see
-   `docs/development/representative-live-qa.md`). Area Actions move to step 3.
+   authoritative commit, and structured results.~~ Done 2026-10-13 (Stage D closed). Area Actions move to step 3.
 2. Close production request/roll integration gaps exposed by that gate while preserving convergence
    between physical/manual and digital RollProviders.
 3. Build the remaining persistent spatial mechanics: observer-relative predicates, leave/enter

@@ -24,7 +24,7 @@ Implemented:
   correlation, and live-verified movement/reaction synchronization.
 - an explicit [staged movement intent](staged-movement.md) with before-transition reaction windows,
   logical footprints for nested attacks, suffix revalidation, and final position/payment transaction.
-  This entry point is live-confirmed (the six-case Quench gate and the Level-5 sentinels; see
+  This entry point is live-confirmed (the six-case Quench gate and three two-browser cases; see
   [staged-movement.md](staged-movement.md)).
 - [before-step reactions in native drags](#before-step-reactions-in-native-drags): each step's
   `movement.transition-proposed` reactions resolve inside that step's checkpoint approval, with Foundry's
@@ -561,17 +561,14 @@ paid cost 10, and exactly three unique GM events. Resume completed prefix 3/3 wi
 paid cost 15, and exactly five unique GM events: started, transitions 0/1/2, completed. The root and
 subpath remained stable across two operations, the first three event IDs were retained, the player
 authored no events, neither client warned, and the unlinked Token's base world Actor stayed unchanged.
-The [accepted live result](../development/movement-pause-diagnostic-qa.md) closes the movement-semantics
-live-QA gate. The subsequent milestone was MovementEvent -> Trigger/Predicate -> ReactionResolver
+That result closed the movement-semantics live-QA gate. The subsequent milestone was MovementEvent -> Trigger/Predicate -> ReactionResolver
 composition; that baseline handoff recorded acceptance before the live-verified composition described
 below.
-Follow [the exact checkpoint console procedure](../development/movement-interruption-qa.md).
 
 ## Generic movement/reaction synchronization
 
 Implemented with automated coverage and **live-verified in Foundry V14.367** on
-`ddb26f6591c95db9b5dc21a856d3bfa5f15f90e4`. See the accepted result and retained regression
-procedure in [movement/reaction live QA](../development/movement-reaction-qa.md).
+`ddb26f6591c95db9b5dc21a856d3bfa5f15f90e4`.
 
 The proven generic composition is:
 

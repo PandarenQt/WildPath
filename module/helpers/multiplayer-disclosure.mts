@@ -60,11 +60,6 @@ export const DEFAULT_DISCLOSURE_BY_MESSAGE_TYPE: Readonly<Record<string, Disclos
   CLIENT_READY: DISCLOSURE_CLASSIFICATIONS.BROADCAST_SAFE
 });
 
-/** Message types whose contents are never allowed on the broadcast bus. Used by evidence checks. */
-export const PRIVATE_MESSAGE_TYPES: readonly string[] = Object.freeze(Object.entries(DEFAULT_DISCLOSURE_BY_MESSAGE_TYPE)
-  .filter(([, classification]) => isPrivateDisclosure(classification))
-  .map(([messageType]) => messageType));
-
 /** The envelope fields this module reads. Envelopes are plain data; every field may be absent. */
 export interface DisclosureEnvelope {
   readonly disclosure?: unknown;

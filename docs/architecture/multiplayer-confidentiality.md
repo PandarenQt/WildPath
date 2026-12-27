@@ -260,10 +260,10 @@ reaction chosen in GM-only mode posts a GM-only card while the triggering Action
   Hit/Miss QA passed through the real `Item.use()` with each player `PENDING_REQUEST` payload reduced
   to `{rollRequest}` and no `"defense":`/`"defenses":`/`"dc":` anywhere in it; a player acting
   through an Actor they do not own was refused with `WRONG_USER` and nothing changed.
-- **Level 5** (`docs/development/staged-movement-qa.md`, evidence schema 2): the three sentinels
-  record which message types crossed the bus, the targeted envelopes with sender/recipient, and the
-  captured envelopes with private payloads omitted. The reaction sentinels use the GM as mover and a
-  player as reactor controller so the reaction prompt and answer really cross the targeted transport
+- **Level 5** (two browsers; the kit that ran it and its saved output are in git history): the three sentinels
+  recorded which message types crossed the bus, the targeted envelopes with sender/recipient, and the
+  captured envelopes with private payloads omitted. The reaction sentinels used the GM as mover and a
+  player as reactor controller so the reaction prompt and answer really crossed the targeted transport
   between two browsers. **All three pairs passed** on 2026-10-13 (Foundry 14.369, build `c1f0079`,
   two isolated Chrome profiles driven by the agent): no private message type crossed the bus, the
   reaction request and answer appear only as targeted envelopes, and the stored GM envelopes omit

@@ -1,11 +1,11 @@
 import {useQuenchFixtures} from "./fixtures.mjs";
-import {qaActionData} from "../../../docs/development/action-runtime-live-qa.mjs";
+import {qaActionData} from "./qa-helpers.mjs";
 import {buildFoundryActionUseIntent} from "../../resolvers/foundry-multiplayer-runtime.mjs";
 
 /**
  * Real-Foundry proof that a completed Action posts exactly one chat card, authored and whispered per the
  * initiator's `core.messageMode`, with public rolls attached. A single GM client is initiator and
- * authority; cross-client visibility is the Level-5 Action gate in docs/development/action-runtime-live-qa.md.
+ * authority; what another client sees needs a check in two browsers (foundry-testing-strategy.md).
  */
 export function registerActionResultTests(quench) {
   quench.registerBatch("wildpath.action-results", context => {

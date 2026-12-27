@@ -584,8 +584,7 @@ The existing no-GM policy still supports ordinary movement. The new triggered-ev
 currently requires an active GM; a configured reaction without one fails closed. Reload, disconnect,
 GM handoff, or transport failure can leave a hold requiring the initiator to stop movement. There is
 no automatic timeout release, durable recovery, or claim of distributed exactly-once processing.
-See [synchronization details](movement-paths.md#generic-movementreaction-synchronization) and
-[live QA](../development/movement-reaction-qa.md). The movement/reaction composition passed its real
+See [synchronization details](movement-paths.md#generic-movementreaction-synchronization). The movement/reaction composition passed its real
 Foundry V14.367 multiplayer gate on `ddb26f6591c95db9b5dc21a856d3bfa5f15f90e4`.
 
 This is not yet a full authority server or failover system.

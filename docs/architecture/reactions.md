@@ -1140,6 +1140,5 @@ Not yet implemented:
 
 Automated verification was 729/729 at repair commit
 `ddb26f6591c95db9b5dc21a856d3bfa5f15f90e4`. The generic movement-event path also passed the full
-real Foundry V14.367 multiplayer Decline/Accept/Terminate gate. See the
-[accepted live result and regression runbook](../development/movement-reaction-qa.md). Broader
+real Foundry V14.367 multiplayer Decline/Accept/Terminate gate. Broader
 semantic timings remain driven by actual gameplay consumers.

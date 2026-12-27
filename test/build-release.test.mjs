@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {readdirSync, readFileSync} from "node:fs";
 import {manifestPaths, RELEASE_PATHS, ships} from "../scripts/build-release.mjs";
 
 const system = JSON.parse(readFileSync("system.json", "utf8"));
@@ -16,6 +16,17 @@ test("a release leaves out the sources and the development files", () => {
   assert.equal(ships("module/types/contracts.d.ts"), false);
   assert.equal(ships("packs\\_source\\actions\\a.json"), false);
   assert.equal(RELEASE_PATHS.some(path => /development|CLAUDE|DESIGN|PRODUCT|impeccable|evidence/u.test(path)), false);
+});
+
+test("no module of the system imports a file a release leaves out", () => {
+  const shipped = path => RELEASE_PATHS.some(root => (path === root) || path.startsWith(`${root}/`)) && ships(path);
+  const files = ["wildpath.mjs", ...readdirSync("module", {recursive: true}).map(file => `module/${file.replaceAll("\\", "/")}`)]
+    .filter(file => file.endsWith(".mjs"));
+  const left = files.flatMap(file => [...readFileSync(file, "utf8").matchAll(/(?:from|import)\s*\(?\s*"(\.[^"]+)"/gu)]
+    .map(([, target]) => new URL(target, `file:///${file}`).pathname.slice(1))
+    .filter(path => !shipped(path)).map(path => `${file}: ${path}`));
+  assert.ok(files.length > 100);
+  assert.deepEqual(left, []);
 });
 
 test("system.json's download is its own version's, and its manifest the latest release's", () => {

@@ -136,12 +136,7 @@ browser behavior. The nine other tests in that file run without an installation.
 Audit result: with the V14.367 application path above, all **11 tests passed, 0 failed, 0 skipped**, including
 both optional checks. The portable full-suite baseline is recorded in [project-state.md](project-state.md).
 
-The QA route tests execute all three fresh guide route generators with square and both hex
-orientations. They verify decreasing X, deterministic tie-breaking, adjacency, and Large-hex
-three-field footprints with two left, two entered, and one retained.
-
-The complete [GM/Player Decline, Accept, and Terminate blocks](movement-reaction-qa.md) passed after
-both clients refreshed onto the repair commit. They remain the repeatable regression runbook.
+The GM/Player Decline, Accept, and Terminate runs passed after both clients refreshed onto the repair commit.
 
 ## Verification on the repair
 

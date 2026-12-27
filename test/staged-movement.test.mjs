@@ -19,8 +19,7 @@ import {isStagedMovementWrite, movementUpdatesMatch, stagedMovementPersistence} 
 import {createFoundryV14DocumentPersistenceAdapter} from "../module/adapters/foundry-v14-persistence-adapter.mjs";
 import {onFoundryV14MoveToken} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {createFoundryV14TacticalGridAdapter} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {largeHexLayout} from "../docs/development/staged-movement-qa.mjs";
-import {captureMovementQA, verifyPendingMovementQA, verifyMovementQA} from "../docs/development/staged-movement-qa-proof.mjs";
+import {captureMovementQA, largeHexLayout, verifyMovementQA, verifyPendingMovementQA} from "../module/tests/quench/qa-helpers.mjs";
 
 const users = [{id: "gm", isGM: true, active: true}, {id: "mover-user", active: true}, {id: "reactor-user", active: true}];
 function actor(id, owner) {

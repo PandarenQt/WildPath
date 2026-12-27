@@ -52,10 +52,6 @@ export const DEFAULT_DISCLOSURE_BY_MESSAGE_TYPE = Object.freeze({
     // It carries nothing but who is ready.
     CLIENT_READY: DISCLOSURE_CLASSIFICATIONS.BROADCAST_SAFE
 });
-/** Message types whose contents are never allowed on the broadcast bus. Used by evidence checks. */
-export const PRIVATE_MESSAGE_TYPES = Object.freeze(Object.entries(DEFAULT_DISCLOSURE_BY_MESSAGE_TYPE)
-    .filter(([, classification]) => isPrivateDisclosure(classification))
-    .map(([messageType]) => messageType));
 /* -------------------------------------------- */
 export function normalizeDisclosure(value) {
     if (value == null)

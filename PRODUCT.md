@@ -71,7 +71,7 @@ One rules engine runs everything, instead of an item-by-item automation layer bo
 - SRD 5.2 content in `packs/` (CC-BY-4.0, attributed in `README.md` and per document in `flags.wildpath.source`).
 - Premium books (PHB, DMG, MM and others) are converted into the local world only and are never committed or
   shown in shipped material.
-- Live-play evidence and QA captures in `evidence/` and `docs/development/project-state.md`.
+- Live-play results in `docs/development/project-state.md`.
 - There are no users outside the maintainer's table, no testimonials and no public release. Do not invent them.
 
 ## Product Principles

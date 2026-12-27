@@ -11,8 +11,7 @@
 | 5. Live multiplayer QA | GM/player sockets, remote prompts, authority, timing, and visual movement |
 
 A lower-layer pass does not prove a higher layer. A higher-layer pass does not replace deterministic
-coverage. The six-case staged movement **semantic regression gate is now Quench-driven**, using the
-same assertions as the [staged movement live QA](staged-movement-qa.md). The maintainer ran the
+coverage. The six-case staged movement **semantic regression gate is Quench-driven**. The maintainer ran the
 batch in **Foundry V14.367**: the first run passed five cases and failed `Large-hex reaction decline`
 at `movement.commit` with `COMMIT_FAILED — Foundry did not persist the planned movement position`,
 because the staged-movement commit adapter compared the hex-derived planned `y = 260.00000000000006`
@@ -22,15 +21,12 @@ the maintainer reported **6/6 PASS**. The live-confirmed Quench total is therefo
 (Q1 17, Q2 17, Combat 6, staged movement 6). As with every batch this is maintainer-reported
 evidence without an exported Quench report. Node results alone never established this Level-3 evidence.
 
-Level-5 multiplayer QA is a thin sentinel of exactly three paired GM/player cases —
-`ordinary` (square), `decline` (square), and `large-hex-decline` — exported only through the helper's
-canonical `exportEvidence`/`exportPlayerEvidence` wrapper (see [staged-movement-qa.md](staged-movement-qa.md)).
-**All three pairs passed on 2026-09-20** in two real browser sessions on Foundry V14.367 and are
-committed under `evidence/`; the staged movement milestone is closed on that evidence. The
-confidentiality hardening milestone (2026-09-21) changes transport, request routing and prompt
-delivery, so the sentinel was reopened and rerun with the schema-2 export (transport evidence, GM
-mover with a player reactor controller for the reaction cases). **All three pairs passed again**
-on 2026-10-13, Foundry **14.369**, served build `c1f0079`, run by the agent in two isolated Chrome profiles (GM and Player1) through the real Foundry server; the maintainer accepted automated two-browser runs as closure evidence. Ongoing policy:
+Level-5 multiplayer QA of staged movement was three paired GM/player cases: `ordinary` (square), `decline`
+(square) and `large-hex-decline`. All three passed on 2026-09-20 (Foundry V14.367) and again on 2026-10-13
+(**14.369**, build `c1f0079`, two isolated Chrome profiles) after the confidentiality hardening changed transport,
+request routing and prompt delivery; both milestones are closed on that evidence. The hand-run kit and its saved
+browser output were deleted on 2026-12-27 and stay in git history. The maintainer accepts automated two-browser runs
+("Live checks through two browsers" below) as closure evidence. Ongoing policy:
 
 ```text
 Pure movement/mechanical changes:
@@ -40,15 +36,14 @@ Pure movement/mechanical changes:
 
 Changes touching socket transport, authority, request routing, prompt ownership,
 multiplayer orchestration, or disclosure/confidentiality transport:
-  -> rerun the appropriate Level-5 multiplayer sentinel(s)
+  -> check in two browsers: a player's own move and Action, and a GM's move that a player's
+     creature may react to
 ```
 
-Rerun the sentinel when multiplayer, socket, authority, or prompt transport behavior changes, rather
+Repeat that check when multiplayer, socket, authority, or prompt transport behavior changes, rather
 than for every purely mechanical movement change.
 Quench does **not** prove real GM/player browser socket delivery, active-GM failover, network timing,
-remote prompt UX, or visual animation timing. Those still require real browser evidence; no new
-Level-5 pass is claimed by this batch or its portable tests. The paired-client procedure remains
-available in `staged-movement-qa.md` for that sentinel.
+remote prompt UX, or visual animation timing. Those still require real browser evidence.
 
 The maintainer live-ran the expanded Q1 batches with Quench **v0.10.0** in **Foundry V14.367**:
 
@@ -100,6 +95,8 @@ Node tests:
   - notifications are lang keys.
 - `test/mts-sync.test.mjs` compiles the `.mts` files into a temporary folder and fails when a committed `.mjs` differs
   (run `npm run build`).
+- `test/build-release.test.mjs` fails when a module imports a file the release leaves out, such as one under
+  `docs/development`.
 - `test/start-file.test.mjs` imports `wildpath.mjs` and every module under `module/` with Foundry stubbed, so a name one
   file imports and another no longer exports fails there. It proves that the modules load, not that they work.
 - `test/completed-action-steps.test.mjs` runs what follows a completed Action and a completed reaction
@@ -142,8 +139,7 @@ that the runtime wires the disclosure-routed transport over the real socket adap
 real broadcast adapter refuses private and unclassified envelopes without emitting on
 `system.wildpath`, that a real `User#query` relay through the server acknowledges with a receipt and
 never touches the bus, and that the handler rejects a forged sender and a misaddressed recipient. It
-uses no fixtures and mutates nothing. One client cannot prove cross-browser privacy; that is the
-Level-5 sentinel's job.
+uses no fixtures and mutates nothing. One client cannot prove cross-browser privacy; that takes two browsers.
 
 `wildpath.action-results` — **WILDPATH: Action Results** — declares the persisted QA melee Action
 through the real runtime on a marked Scene with two unlinked Tokens, with the intent built by
@@ -530,7 +526,7 @@ The child proof requires both `provider.id === "foundry-digital"` and
 `provenance.type === "foundry-digital"`, plus real serialized Foundry Roll terms.
 
 The suite imports `captureMovementQA`, `verifyPendingMovementQA`, `verifyMovementQA`, and
-`footprintSnapshot` directly from `docs/development/staged-movement-qa-proof.mjs`. It does not
+`footprintSnapshot` from `module/tests/quench/qa-helpers.mjs`. It does not
 duplicate or relax their definition of success. The scripted PromptPort is awaited by the real
 coordinator at the pending reaction choice: capture the state, run the pending verifier, then
 return decline/use. A failed proof releases no response. No DOM clicking, dialog operation, polling,
@@ -550,8 +546,7 @@ completed child transaction and persisted resources/effects while the Token rema
 movement remains 30. The final proof checks that the parent retained the completed child status,
 paid only its completed prefix, and left the successful child mutations intact. Additional checks
 read synthetic Actor source and ActorDelta source and require the base Actors to remain unchanged.
-The stop fixture uses the same `stagedMovementRun` metadata and Prone condition/effect path as the
-live helper; its continuation validator stops only after that real effect exists.
+The stop fixture marks its Prone effect with `stagedMovementRun` metadata; its continuation validator stops only after that real effect exists.
 
 Both route layouts are proven with the installed tactical adapter: footprint-distance progression
 `1,1,2,3`, adjacent anchors, and full occupancy at origin plus three waypoints. The hex Scene uses

@@ -307,6 +307,7 @@
 - Rage adds its damage to thrown weapons that use Strength, such as a Handaxe or Javelin. The 2014 Rage still counts melee attacks only.
 - After Action Surge you can cast only one spell with an Action that turn; the other Action is for something else. Use Refresh items to update Rage, Action Surge and Patient Defense on characters you already have.
 - Code that nothing used is gone, such as an unfinished inventory model and an older way of resolving Actions. Nothing changes in play.
+- For those who run the Quench module: Wild Path's test groups load in a released install. Before, none of them did.
 
 ## 0.10.0 (2026-12-27)
 

@@ -181,8 +181,7 @@ delivery and observer-failure isolation. Listeners neither own the hold nor supp
 results. Final-transition windows have no suffix to hold or resume and retain completion semantics.
 
 This composition has automated coverage and passed real Foundry V14.367 multiplayer verification
-on `ddb26f6591c95db9b5dc21a856d3bfa5f15f90e4`. The accepted Decline, Accept, and Terminate results
-and retained regression procedure are in [movement/reaction live QA](../development/movement-reaction-qa.md).
+on `ddb26f6591c95db9b5dc21a856d3bfa5f15f90e4` (Decline, Accept and Terminate).
 
 Reaction triggers are normal triggers with a reaction payload and a payment requirement. The helper
 uses the existing action-economy primitives to determine whether a reaction resource can pay the
