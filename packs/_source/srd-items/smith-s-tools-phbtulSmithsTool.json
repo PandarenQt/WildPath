@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "might",
+        "tool": "smith",
         "dc": {
           "value": 20
         }

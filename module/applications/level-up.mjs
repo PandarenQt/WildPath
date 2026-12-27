@@ -2,7 +2,7 @@
  * The level-up dialog (G8, BG3-style): one form for what a class level (with its subclass's), a species or a
  * background asks; what it grants is added without asking. The rules are helpers/level-up.mts.
  */
-import { choiceOptions, groupedOptions, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, stepsForLevel, unmetPrerequisites } from "../helpers/level-up.mjs";
+import { choiceOptions, groupedOptions, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey, stepsForLevel, unmetPrerequisites } from "../helpers/level-up.mjs";
 import { hitDiePoolId, preparedSpellCount, preparedSpellLimit } from "../helpers/spellcasting.mjs";
 import { actorAbilityModifier } from "../helpers/combat-statistics.mjs";
 import { classRecordsFromItems } from "../documents/actor.mjs";
@@ -31,6 +31,10 @@ function traitLabel(key, { kindless = false } = {}) {
         const language = localize(`WILDPATH.LANGUAGES.${value}`);
         return kindless ? language : `${localize("WILDPATH.SHEET.Training.languages")}: ${language}`;
     }
+    if ((kind === "tools") && Object.hasOwn(TOOLS, value)) {
+        const tool = localize(`WILDPATH.TOOLS.${value}`);
+        return kindless ? tool : `${localize("WILDPATH.SHEET.Training.tools")}: ${tool}`;
+    }
     const name = value.split(/[-:]/u).map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
     return kindless ? name : `${localize(`WILDPATH.SHEET.Training.${kind}`)}: ${name}`;
 }
@@ -45,6 +49,9 @@ function hasTrait(key, system) {
         return (system.skills?.[value]?.proficiency ?? 0) >= 2;
     if (kind === "saves")
         return system.abilities?.[value]?.saveProficient === true;
+    // A tool typed on the sheet by its name is the one a choice offers by its key.
+    if (kind === "tools")
+        return (system.training?.tools ?? []).some(tool => toolKey(tool) === value);
     return (system.training?.[kind] ?? []).includes(value);
 }
 const checkbox = (name, value, label, checked = false, needs = "") => `<label class="level-up-option"><input type="checkbox" name="${name}" value="${escape(value)}"${checked ? " checked" : ""}${needs ? ` data-needs="${escape(needs)}"` : ""}> ${escape(label)}</label>`;

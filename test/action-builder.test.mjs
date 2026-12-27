@@ -251,6 +251,9 @@ test("what the sheet's selects post for a skill-only check and a Cube changes no
   const named = {...chain, check: {ability: "might", skill: "athletics", dc: {value: 20}}};
   assert.equal(submit(named, {roll: {checkAbility: ""}}).definition.check.ability, undefined,
     "choosing \"the skill's own\" clears a named ability");
+  const picked = submit(chain, {roll: {checkAbility: "agility", checkSkill: "", checkTool: "thief"}}).definition;
+  assert.deepEqual(picked.check, {ability: "agility", tool: "thief", dc: {value: 20}});
+  assert.equal(submit(picked, {roll: {checkTool: ""}}).definition.check.tool, undefined);
   const web = {schemaVersion: 1, id: "action:web", label: "Web", costs: {allOf: [{capability: "action", amount: 1}]},
     targeting: {type: "area"}, area: {shape: "cube", size: {value: 20, unit: "ft"}}};
   const renamed = submit(web, {basics: {label: "Webbing"}, area: {shape: "cube"}});

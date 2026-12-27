@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "might",
+        "tool": "carpenter",
         "dc": {
           "value": 20
         }

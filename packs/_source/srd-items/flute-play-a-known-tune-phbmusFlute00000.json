@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "presence",
+        "tool": "flute",
         "dc": {
           "value": 10
         }

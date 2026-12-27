@@ -312,7 +312,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       const normalized = this.item.system.getActionDefinition().definition ?? definition;
       Object.assign(statistics, actionCombatStatistics(actor, normalized, {item: this.item}));
       if ( normalized.check ) {
-        const bonus = resolveActorCheckStatistic(actor, {ability: normalized.check.ability ?? null, skill: normalized.check.skill ?? null});
+        const bonus = resolveActorCheckStatistic(actor, {ability: normalized.check.ability ?? null, skill: normalized.check.skill ?? null, tool: normalized.check.tool ?? null});
         statistics.check = bonus ? {modifier: bonus.totalModifier} : {};
       }
     }

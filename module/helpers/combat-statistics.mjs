@@ -3,6 +3,7 @@ import {WILDPATH} from "../config.mjs";
 import {evaluateValueExpression, selectTableRows, warnUnknownAbility} from "./value-expressions.mjs";
 import {PROFICIENCY_LEVELS} from "./rule-elements.mjs";
 import {itemCounts, workingEnchantmentKeys} from "./effect-sources.mjs";
+import {toolProficiencyLevels} from "./predicates.mjs";
 import {firedAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
 
 /**
@@ -533,6 +534,16 @@ export function skillProficiency(actor, skill) {
   return skill ? proficiencyLevel(actor, [`check.${skill}`], Number(actor?.system?.skills?.[skill]?.proficiency) || 0) : 0;
 }
 
+/** Its proficiency with a tool, by its key or name: its training's (`training.tools`) or its rules' (`tool.<name>`), the highest. */
+export function toolProficiency(actor, tool) {
+  return Math.max(0, ...toolProficiencyLevels(actor, tool).map(level => PROFICIENCY_LEVELS[level] ?? 0));
+}
+
+/** Its proficiency in a check: the higher of its skill's and its tool's, so having both adds the bonus once. */
+export function checkProficiency(actor, {skill=null, tool=null}={}) {
+  return Math.max(skillProficiency(actor, skill), toolProficiency(actor, tool));
+}
+
 /** Its proficiency in an ability's saves: its training's (`abilities.<ability>.saveProficient`) or its rules'. */
 export function saveProficiency(actor, ability) {
   return ability ? proficiencyLevel(actor, [`save.${ability}`, "save"], (actor?.system?.abilities?.[ability]?.saveProficient === true) ? 1 : 0) : 0;
@@ -623,25 +634,25 @@ export function slotRecallFor(actor) {
 
 /**
  * The domains a check's Advantage and Disadvantage are read in: `check`, its ability's and its skill's, and
- * `check.proficient` for a skill it is proficient in (a Commoner's Training: Advantage with its chosen skill).
+ * `check.proficient` for a skill or tool it is proficient in (a Commoner's Training: Advantage with its chosen skill).
  */
-export function checkRollModeDomains(actor, {ability=null, skill=null}={}) {
+export function checkRollModeDomains(actor, {ability=null, skill=null, tool=null}={}) {
   const used = ability ?? WILDPATH.SKILLS?.[skill]?.ability ?? null;
-  const proficient = skillProficiency(actor, skill) >= 1;
+  const proficient = checkProficiency(actor, {skill, tool}) >= 1;
   return ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null, proficient ? "check.proficient" : null].filter(Boolean);
 }
 
 /**
  * A creature's check bonus: its ability modifier (the skill's own ability when the check names none), every Modifier
- * on `check.<skill>`, `check.<ability>` and `check`, and its proficiency bonus once for a proficient skill or twice
- * for expertise (skillProficiency); half of it, rounded down, for half proficiency. `context`: what else its rules see
+ * on `check.<skill>`, `check.<ability>` and `check`, and its proficiency bonus once for a proficient skill or tool or
+ * twice for expertise (checkProficiency); half of it, rounded down, for half proficiency. `context`: what else its rules see
  * (`situations`, those its roller said hold).
  */
-export function resolveActorCheckStatistic(actor, {ability=null, skill=null}={}, context={}) {
+export function resolveActorCheckStatistic(actor, {ability=null, skill=null, tool=null}={}, context={}) {
   const used = ability ?? WILDPATH.SKILLS?.[skill]?.ability ?? null;
   // A save's ability may be no score at all (a death save's "death"); a check's always names one.
   warnUnknownAbility(used, actor?.system?.abilities);
-  const level = skillProficiency(actor, skill);
+  const level = checkProficiency(actor, {skill, tool});
   // A skill check without its proficiency also reads `check.unproficient` (Jack of All Trades: half the Proficiency Bonus).
   const check = withAbilityModifier(resolveActorStatisticModifier(actor, [skill ? `check.${skill}` : null,
     used ? `check.${used}` : null, (skill && !level) ? "check.unproficient" : null, "check"].filter(Boolean),

@@ -7,6 +7,7 @@
  */
 import {RELATED_CREATURES, relatedContext, relatedCreature} from "./related-creatures.mjs";
 import {activeIdentifiers, evaluateValueExpression} from "./value-expressions.mjs";
+import {toolKey} from "./level-up.mjs";
 
 export const PREDICATE_CODES = Object.freeze({
   OK: "OK",
@@ -293,27 +294,38 @@ function evaluateClassLevel(predicate, context) {
 const ASKING_TOOLS = new WeakMap();
 
 /**
- * Whether its creature is proficient with a tool, by its name in any case (`proficientTool: "smith's tools"`): by its own
- * training (`training.tools`) or a rule's `Proficiency` on `tool.<name>`. Half proficiency is none; no creature to read fails.
+ * How proficient a creature is with a tool, by its key or its name: a level for its own training (`training.tools`, always
+ * `proficient`) and one for each rule's `Proficiency` on `tool.<name>`. Empty for none.
+ * @param {object|null} actor
+ * @param {string|null} tool
+ * @param {object} [system]
+ * @returns {string[]}
+ */
+export function toolProficiencyLevels(actor, tool, system=actor?.system) {
+  const wanted = toolKey(tool);
+  if ( !wanted ) return [];
+  const levels = (system?.training?.tools ?? []).some(entry => toolKey(entry) === wanted) ? ["proficient"] : [];
+  const asking = ASKING_TOOLS.get(actor) ?? new Set();
+  if ( (typeof actor?.getProficiencies !== "function") || asking.has(wanted) ) return levels;
+  ASKING_TOOLS.set(actor, asking.add(wanted));
+  try {
+    return [...levels, ...actor.getProficiencies().filter(entry => entry.domains.some(domain => domain.startsWith("tool.")
+      && (toolKey(domain.slice("tool.".length)) === wanted))).map(entry => entry.level)];
+  } finally {
+    asking.delete(wanted);
+  }
+}
+
+/**
+ * Whether its creature is proficient with a tool, by its key or its name in any case (`proficientTool: "smith's tools"`): by its own
+ * training or a rule (toolProficiencyLevels). Half proficiency is none; no creature to read fails.
  */
 function evaluateProficientTool(predicate, context) {
   if ( !("proficientTool" in predicate) ) return pass();
   const wanted = predicate.proficientTool;
   if ( (typeof wanted !== "string") || !wanted.trim() ) return invalid("Predicate 'proficientTool' must be a tool's name.");
-  const name = wanted.trim().toLowerCase();
-  const actor = context.actor;
-  const same = tool => String(tool).trim().toLowerCase() === name;
-  if ( ((context.actorSystem ?? actor?.system)?.training?.tools ?? []).some(same) ) return pass();
-  if ( typeof actor?.getProficiencies !== "function" ) return fail(`not proficient with ${name}`);
-  const asking = ASKING_TOOLS.get(actor) ?? new Set();
-  if ( asking.has(name) ) return fail(`not proficient with ${name}`);
-  ASKING_TOOLS.set(actor, asking.add(name));
-  try {
-    return actor.getProficiencies().some(entry => (entry.level !== "half")
-      && entry.domains.some(domain => domain.startsWith("tool.") && same(domain.slice("tool.".length)))) ? pass() : fail(`not proficient with ${name}`);
-  } finally {
-    asking.delete(name);
-  }
+  return toolProficiencyLevels(context.actor, wanted, context.actorSystem ?? context.actor?.system).some(level => level !== "half")
+    ? pass() : fail(`not proficient with ${wanted.trim()}`);
 }
 
 /**

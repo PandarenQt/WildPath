@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "presence",
+        "tool": "lyre",
         "dc": {
           "value": 15
         }

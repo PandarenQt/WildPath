@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "wits",
+        "tool": "dice",
         "dc": {
           "value": 20
         }

@@ -10919,6 +10919,15 @@ test("the runtime forces a check's outcome and tells a save its distance, and an
   pick.sourceActor.getRollOutcomes = domains => (domains.includes("check.agility") ? [{outcome: "automatic-failure"}] : []);
   const own = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: pick.game, intent: {...pick.intent, targetRefs: []}});
   assert.equal(own.options.check.outcome, "automatic-failure");
+  // Its tool's proficiency joins the check's bonus.
+  const bonus = async tools => {
+    const lock = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:runtime-lock", label: "Lock", costs: {allOf: []}, targeting: {type: "self"},
+      check: {ability: "agility", tool: "thief", dc: {value: 15}}});
+    Object.assign(lock.sourceActor.system, {abilities: {agility: {value: 16}}, details: {level: 1}, training: {tools}});
+    const {options} = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: lock.game, intent: {...lock.intent, targetRefs: []}});
+    return options.check.modifier;
+  };
+  assert.deepEqual([await bonus([]), await bonus(["thief"])], [3, 5]);
 
   const frost = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:runtime-frost", label: "Frost", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
     range: {type: "reach", distance: {value: 5, unit: "ft"}}, save: {ability: "wits", dc: {value: 13}}});

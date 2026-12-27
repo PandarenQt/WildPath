@@ -638,7 +638,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   becomes its user's own check (`definition.check`, `checkOf`): its ability, or the first skill it names, and its DC.
   The card shows success or failure. A spell's check stays by hand, because it is its target's (Maze's is its target's
   escape, read as a `banished` hold since wave E C7).
-  - shortcut: a tool's proficiency bonus is not added yet.
+  - A tool Item's check names its tool (`check.tool`, from its `baseItem`, else its name; 2026-12-27), so its proficiency
+    counts. A tool choice keeps its category (`tools:music:*`).
   - The census row fell from 179 to 10; automated SRD Items went from 522 to 607, and the Player's Handbook's from
     400 to 475.
 - **Saves and attacks with nothing else converted (2026-10-18)** still roll: Command, Counterspell, Zone of Truth, a

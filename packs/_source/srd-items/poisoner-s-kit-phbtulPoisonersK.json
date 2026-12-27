@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "intellect",
+        "tool": "pois",
         "dc": {
           "value": 10
         }

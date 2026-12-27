@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "wits",
+        "tool": "card",
         "dc": {
           "value": 10
         }

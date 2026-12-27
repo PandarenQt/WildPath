@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "agility",
+        "tool": "forg",
         "dc": {
           "value": 20
         }

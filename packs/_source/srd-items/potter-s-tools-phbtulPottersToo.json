@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "intellect",
+        "tool": "potter",
         "dc": {
           "value": 15
         }

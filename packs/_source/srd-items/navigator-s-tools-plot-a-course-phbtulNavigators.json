@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "wits",
+        "tool": "navg",
         "dc": {
           "value": 10
         }

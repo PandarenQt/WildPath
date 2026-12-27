@@ -1495,9 +1495,15 @@ test("weapons (G7): a Versatile weapon's two-handed Action, and a magic weapon's
 });
 
 test("classes, subclasses, species and backgrounds (G8): their fields and what each level gives", async () => {
-  const {convertProgression, traitKey} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+  const {checkOf, convertProgression, traitKey} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
   assert.deepEqual(["skills:ath", "skills:*", "saves:con", "armor:hvy", "weapon:mar", "tool:art:calligrapher", "languages:standard:*"]
     .map(key => traitKey(key)), ["skills:athletics", "skills:*", "saves:fortitude", "armor:heavy", "weapons:martial", "tools:calligrapher", "languages:standard:*"]);
+  assert.deepEqual(["tool:*", "tool:music:*", "tool:thief"].map(key => traitKey(key)), ["tools:*", "tools:music:*", "tools:thief"], "a choice keeps its category");
+  const dc = {calculation: "", formula: "15"};
+  assert.equal(checkOf({ability: "dex", associated: [], dc}, {type: "tool", tool: "thief"}).tool, "thief");
+  assert.equal(checkOf({ability: "wis", associated: [], dc}, {type: "tool", tool: "Three-dragon ante"}).tool, "three-dragon-ante", "by its name");
+  assert.equal(checkOf({ability: "str", associated: ["smith"], dc}).tool, "smith", "the tool the check names");
+  assert.ok(!("tool" in checkOf({ability: "str", associated: ["ath"], dc}, {tool: "Odd Box"})));
   assert.deepEqual(["languages:standard:elvish", "languages:exotic:primordial:aquan", "languages:exotic:*", "languages:*"]
     .map(key => traitKey(key)), ["languages:elvish", "languages:aquan", "languages:rare:*", "languages:*"]);
   assert.equal(traitKey("weapon:mar:*", {mastery: true}), "masteries:martial:*");

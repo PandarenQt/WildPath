@@ -4,7 +4,6 @@
  * choice changes on the creature. Pure data: the dialog (applications/level-up.mts) asks and applies.
  */
 import { casterLevel, pactMagic, spellSlots, SPELLCASTING_PROGRESSIONS } from "./spellcasting.mjs";
-/** The 2024 weapons by category, for a Weapon Mastery choice ("masteries:martial:*"). */
 /**
  * The 2024 languages (dnd5e's keys): the standard ones a character may pick at creation, and the rare ones (Primordial
  * with its four dialects). A creature's languages are its `training.languages`; "standard" stands for every standard
@@ -15,6 +14,7 @@ export const LANGUAGES = Object.freeze({
     rare: Object.freeze(["abyssal", "celestial", "deep", "druidic", "infernal", "primordial", "aquan", "auran", "ignan", "terran",
         "sylvan", "cant", "undercommon", "aarakocra", "gith", "gnoll"])
 });
+/** The 2024 weapons by category, for a Weapon Mastery choice ("masteries:martial:*"). */
 export const WEAPONS = Object.freeze({
     simple: ["club", "dagger", "greatclub", "handaxe", "javelin", "light-hammer", "mace", "quarterstaff", "sickle", "spear", "dart",
         "light-crossbow", "shortbow", "sling"],
@@ -22,6 +22,25 @@ export const WEAPONS = Object.freeze({
         "rapier", "scimitar", "shortsword", "trident", "warhammer", "war-pick", "whip", "blowgun", "hand-crossbow", "heavy-crossbow",
         "longbow", "musket", "pistol"]
 });
+/**
+ * The 2024 tools by key (dnd5e's): `category` as a choice names it ("tools:music:*"; the kits and the rest are `other`), and
+ * the `name` rules call it by (`tool.smith's tools`, `proficientTool`). The sheets' names are `WILDPATH.TOOLS.<key>`.
+ */
+export const TOOLS = Object.freeze(Object.fromEntries(Object.entries({
+    art: { alchemist: "alchemist's supplies", brewer: "brewer's supplies", calligrapher: "calligrapher's supplies", carpenter: "carpenter's tools",
+        cartographer: "cartographer's tools", cobbler: "cobbler's tools", cook: "cook's utensils", glassblower: "glassblower's tools",
+        jeweler: "jeweler's tools", leatherworker: "leatherworker's tools", mason: "mason's tools", painter: "painter's supplies",
+        potter: "potter's tools", smith: "smith's tools", tinker: "tinker's tools", weaver: "weaver's tools", woodcarver: "woodcarver's tools" },
+    game: { dice: "dice", chess: "dragonchess", card: "playing cards", "three-dragon-ante": "three-dragon ante" },
+    music: { bagpipes: "bagpipes", drum: "drum", dulcimer: "dulcimer", flute: "flute", horn: "horn", lute: "lute", lyre: "lyre",
+        panflute: "pan flute", shawm: "shawm", viol: "viol" },
+    other: { disg: "disguise kit", forg: "forgery kit", herb: "herbalism kit", navg: "navigator's tools", pois: "poisoner's kit", thief: "thieves' tools" }
+}).flatMap(([category, tools]) => Object.entries(tools).map(([key, name]) => [key, { category, name }]))));
+/** A tool's key from its key or its name, in any case; one not in TOOLS (a homebrew tool) is its own name, in lower case. */
+export function toolKey(tool) {
+    const text = String(tool ?? "").trim().toLowerCase().replace(/’/gu, "'");
+    return Object.hasOwn(TOOLS, text) ? text : (Object.keys(TOOLS).find(key => TOOLS[key].name === text) ?? text);
+}
 /**
  * The steps of reaching `level` (0: a species or background at creation): its entries, without those for the other
  * kind of class (an original class's `primary` entries, a multiclass's `secondary` ones).
@@ -174,7 +193,7 @@ export function hitPointsForLevel({ hitDie, first, fortitude }) {
 }
 /**
  * The keys a choice offers: `skills:*` (or `expertise:*`) is every skill, `masteries:martial:*` every martial weapon,
- * `masteries:*` every weapon, the rest as they are.
+ * `masteries:*` every weapon, `tools:*` every tool, `tools:music:*` every instrument, the rest as they are.
  */
 export function poolOptions(pool, { skills }) {
     return [...new Set(pool.flatMap(key => {
@@ -189,6 +208,9 @@ export function poolOptions(pool, { skills }) {
                 return pick.map(language => `languages:${language}`);
             if (key === "masteries:*")
                 return [...(WEAPONS.simple ?? []), ...(WEAPONS.martial ?? [])].map(weapon => `masteries:${weapon}`);
+            const tools = /^tools:(?:(\w+):)?\*$/.exec(key);
+            if (tools)
+                return Object.keys(TOOLS).filter(tool => !tools[1] || (TOOLS[tool].category === tools[1])).map(tool => `tools:${tool}`);
             const match = /^(masteries|weapons):(simple|martial):\*$/.exec(key);
             if (match)
                 return (WEAPONS[match[2]] ?? []).map(weapon => `${match[1]}:${weapon}`);

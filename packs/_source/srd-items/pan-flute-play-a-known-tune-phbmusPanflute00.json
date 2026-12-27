@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "presence",
+        "tool": "panflute",
         "dc": {
           "value": 10
         }

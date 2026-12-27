@@ -129,7 +129,7 @@ import {
   resolveActorCheckStatistic,
   resolveActorSaveStatistic,
   resolveActorDefense,
-  skillProficiency,
+  checkProficiency,
   slotRecallFor
 } from "../helpers/combat-statistics.mjs";
 import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
@@ -981,12 +981,12 @@ function notifyMultiplayerMovementFailure(event={}, {logger=globalThis.console}=
  * The acting creature's own check: its bonus, and its advantage or disadvantage on the same domains. `situations`: those
  * its roller said hold; without, those its rules ask about are listed as its own `situations` (situationChoices).
  */
-function actionCheckInput(actor, {ability=null, skill=null, escapes=null}={}, sourceToken=null, situations=null) {
-  const bonus = resolveActorCheckStatistic(actor, {ability, skill}, {situations});
+function actionCheckInput(actor, {ability=null, skill=null, tool=null, escapes=null}={}, sourceToken=null, situations=null) {
+  const bonus = resolveActorCheckStatistic(actor, {ability, skill, tool}, {situations});
   // A skill check uses its skill's ability unless it names another (`check.might` reaches an Athletics check).
-  const domains = checkRollModeDomains(actor, {ability, skill});
+  const domains = checkRollModeDomains(actor, {ability, skill, tool});
   // What it escapes (Powerful Build: Advantage to end Grappled).
-  const context = {check: {ability, skill, ...(escapes ? {escapes} : {})}, ...sunlightContext(sourceToken), ...environmentContext(sourceToken),
+  const context = {check: {ability, skill, ...(tool ? {tool} : {}), ...(escapes ? {escapes} : {})}, ...sunlightContext(sourceToken), ...environmentContext(sourceToken),
     ...fearContext(sourceToken), situations};
   const asked = situations ? [] : (actor.getSituations?.([...domains, "check.unproficient"], {context: {...context,
     tags: [ability ?? globalThis.CONFIG?.WILDPATH?.SKILLS?.[skill]?.ability, skill].filter(Boolean)}}) ?? []);
@@ -3652,12 +3652,12 @@ export function bestSaveAbility({definition, targetActor, saverToken, cover="non
 
 /**
  * What a test offer's predicate sees of a check, an Action's or a sheet roll's alike (test-offer-card): `ability` (its
- * skill's when not named), `skill` and `proficient` (a skill it is proficient in, as resolveActorCheckStatistic counts it:
+ * skill's when not named), `skill` and `proficient` (a skill or `tool` it is proficient in, as resolveActorCheckStatistic counts it:
  * Psi-Bolstered Knack).
  */
-export function checkContext(actor, {ability=null, skill=null}={}) {
+export function checkContext(actor, {ability=null, skill=null, tool=null}={}) {
   return {ability: ability ?? globalThis.CONFIG?.WILDPATH?.SKILLS?.[skill]?.ability ?? null, skill,
-    proficient: skillProficiency(actor, skill) >= 1};
+    ...(tool ? {tool} : {}), proficient: checkProficiency(actor, {skill, tool}) >= 1};
 }
 
 /**

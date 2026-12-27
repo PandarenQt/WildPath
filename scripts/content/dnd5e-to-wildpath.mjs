@@ -18,6 +18,7 @@ import {assistedEffect, commonAction} from "../../module/helpers/common-actions.
 import {isKeepEffect, runsUnaimed} from "../../module/helpers/action-definitions.mjs";
 import {applyKeepEffectEffect, withDuration} from "../../module/helpers/action-configuration.mjs";
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
+import {TOOLS, toolKey} from "../../module/helpers/level-up.mjs";
 import {ATTUNEMENT_SLOTS, endsOn} from "../../module/helpers/effect-sources.mjs";
 import {LEGACY_METAMAGIC} from "../../module/helpers/cast-options.mjs";
 import {VARIANT_PATH} from "../../module/helpers/variants.mjs";
@@ -2493,8 +2494,7 @@ const TEST_OFFERS = Object.freeze({
   // Energy Die, spent only if it then hits.
   "soul-blades/Homing Strikes": PSYCHIC_BLADE_MISS, "homing-strikes": PSYCHIC_BLADE_MISS,
   // Psi-Bolstered Knack (2024 Soulknife's Psionic Power's; Tasha's own feature): a failed check with a skill it is
-  // proficient in adds a Psionic Energy Die, spent only if it then succeeds. shortcut: tool checks are not Actions, so
-  // "or tool" is never matched; upgrade when an Action rolls a tool check.
+  // proficient in adds a Psionic Energy Die, spent only if it then succeeds (or a tool: `check.proficient` counts both).
   "psionic-power/Psi-Bolstered Knack": PROFICIENT_CHECK, "psi-bolstered-knack": PROFICIENT_CHECK,
   // Tasha's Magical Guidance: a failed ability check rerolled for 1 Sorcery Point (its activity's).
   "magical-guidance": {tests: ["check"], reroll: true},
@@ -7825,7 +7825,7 @@ const WEAPON_TRAINING = Object.freeze({sim: "simple", mar: "martial"});
 /**
  * A dnd5e trait key as WildPath's (G8): `skills:ath` is `skills:athletics`, `saves:str` `saves:might`, `armor:lgt`
  * `armor:light`, `weapon:mar` `weapons:martial` (or `masteries:martial` for Weapon Mastery), `tool:art:calligrapher`
- * `tools:calligrapher`. Languages are not tracked: null.
+ * `tools:calligrapher` (a choice keeps its category: `tools:music:*`).
  */
 export function traitKey(key, {mastery=false}={}) {
   const [kind, ...rest] = String(key).split(":");
@@ -7838,7 +7838,7 @@ export function traitKey(key, {mastery=false}={}) {
     // attack names it (`hand-crossbow`).
     case "weapon": return `${mastery ? "masteries" : "weapons"}:${((rest.length === 2) && (rest[1] !== "*"))
       ? (WEAPON_BASES[rest[1]] ?? rest[1]) : rest.map(part => WEAPON_TRAINING[part] ?? part).join(":")}`;
-    case "tool": return `tools:${rest.at(-1)}`;
+    case "tool": return `tools:${(rest.at(-1) === "*") ? tail : rest.at(-1)}`;
     // A language (`languages:standard:elvish`, `languages:exotic:primordial:aquan`) is its own key; a choice of any
     // standard or rare (dnd5e's exotic) language keeps its pool.
     case "languages": {
@@ -15683,7 +15683,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
     // One whose DC the GM sets (Fast Hands' Sleight of Hand): its skill, chosen and checked when it is used, the GM judging
     // it (Search's shape: `metadata.test`).
     const judged = judgedCheck(activity.check ?? {});
-    const check = judged ? null : checkOf(activity.check ?? {}, {spell, scales, notes, type: document.type});
+    const check = judged ? null : checkOf(activity.check ?? {}, {spell, scales, notes, type: document.type,
+      tool: (document.type === "tool") ? (document.system?.type?.baseItem || document.name) : null});
     if ( !check && !judged ) return null;
     if ( check ) definition.check = check;
     else definition.metadata = {...(definition.metadata ?? {}), test: judged};
@@ -16466,10 +16467,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
 
 /**
  * A dnd5e check activity as a WildPath check (G8): its ability, its skill (the first of `associated` that is a skill),
- * and its DC. Null, with a note, when either is missing.
- * shortcut: a tool's proficiency bonus is not added; add it when tool training feeds checks.
+ * its tool (`associated`'s, else `tool`: the tool Item it is made with) and its DC. Null, with a note, without an ability
+ * or skill, or a DC.
  */
-export function checkOf(check, {spell=false, scales={}, notes=[], type=null}={}) {
+export function checkOf(check, {spell=false, scales={}, notes=[], type=null, tool=null}={}) {
   const skills = [].concat(check.associated ?? []).filter(key => DND_SKILLS[key]);
   if ( skills.length > 1 ) notes.push(`check: a choice of ${skills.join("/")} uses ${skills[0]}`);
   const skill = skills[0] ? slugify(DND_SKILLS[skills[0]]) : null;
@@ -16479,7 +16480,8 @@ export function checkOf(check, {spell=false, scales={}, notes=[], type=null}={})
     if ( !blankCheck(check, type) ) notes.push(`check: ${check.ability || skills.join("/") || "?"} DC (${check.dc?.formula || check.dc?.calculation || "?"}) not converted`);
     return null;
   }
-  return {...(ability ? {ability} : {}), ...(skill ? {skill} : {}), dc: dc.type === "constant" ? {value: dc.value} : {valueExpression: dc}};
+  const used = [...[].concat(check.associated ?? []), tool].filter(Boolean).map(toolKey).find(key => Object.hasOwn(TOOLS, key));
+  return {...(ability ? {ability} : {}), ...(skill ? {skill} : {}), ...(used ? {tool: used} : {}), dc: dc.type === "constant" ? {value: dc.value} : {valueExpression: dc}};
 }
 
 /**
@@ -16489,8 +16491,8 @@ export function checkOf(check, {spell=false, scales={}, notes=[], type=null}={})
 const blankCheck = (check, type) => (type !== "tool") && !check?.ability && ![].concat(check?.associated ?? []).length && !check?.dc?.formula && !check?.dc?.calculation;
 
 /**
- * Tools whose check stands in as a skill's. shortcut: Thieves' Tools is checked as Sleight of Hand; upgrade when tool
- * checks exist.
+ * Tools whose check stands in as a skill's where the GM judges it. shortcut: Thieves' Tools is checked as Sleight of Hand;
+ * upgrade when a judged check (`metadata.test`) takes a tool.
  */
 const TOOL_SKILLS = Object.freeze({thief: "sleight-of-hand"});
 

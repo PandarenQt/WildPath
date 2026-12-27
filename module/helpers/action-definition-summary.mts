@@ -3,6 +3,7 @@
  * the definition as the engine reads it.
  */
 import {formatFormula} from "./formula.mjs";
+import {TOOLS, toolKey} from "./level-up.mjs";
 
 type Data = Record<string, unknown>;
 interface Requirement {capability?: string; resource?: string; amount?: number}
@@ -35,7 +36,7 @@ export function summarizeActionDefinition(definition: Data | null | undefined,
     targeting?: {type?: string; count?: number | DiceLike}; range?: {type?: string; distance?: {value?: number}; normal?: {value?: number};
       long?: {value?: number}}; area?: {shape?: string; size?: {value?: number}; persistence?: unknown};
     attack?: {type?: string; defenseKey?: string; properties?: string[]; proficient?: boolean}; save?: {ability?: string; dc?: {value?: number}};
-    check?: {ability?: string; skill?: string; dc?: {value?: number}};
+    check?: {ability?: string; skill?: string; tool?: string; dc?: {value?: number}};
     damage?: Array<{expression?: DiceLike; damageType?: string}>; healing?: Array<{expression?: DiceLike}>;
     effects?: Array<{type?: string; conditionId?: string; name?: string}>; transform?: {formRef?: string; choiceId?: string; formFrom?: string; revert?: boolean};
     summon?: {actorRef?: string; choiceId?: string; copyTarget?: unknown; count?: number; concentration?: boolean}; configuration?: unknown[];
@@ -57,7 +58,7 @@ export function summarizeActionDefinition(definition: Data | null | undefined,
       ? ` (${d.attack.properties.join(", ")})` : ""}${d.attack.proficient ? ", proficient" : ""}` : null],
     ["WILDPATH.BUILDER.Summary.Save", d.save ? `${d.save.ability ?? "?"} DC ${d.save.dc?.value ?? "?"}` : null],
     ["WILDPATH.BUILDER.Summary.Check", d.check
-      ? `${[d.check.ability, d.check.skill && `(${d.check.skill})`].filter(Boolean).join(" ")} DC ${d.check.dc?.value ?? "?"}` : null],
+      ? `${[d.check.ability, d.check.skill && `(${d.check.skill})`, d.check.tool && `(${TOOLS[toolKey(d.check.tool)]?.name ?? d.check.tool})`].filter(Boolean).join(" ")} DC ${d.check.dc?.value ?? "?"}` : null],
     ["WILDPATH.BUILDER.Section.damage", d.damage?.length
       ? d.damage.map(entry => `${amountText(entry.expression)} ${entry.damageType ?? ""}`.trim()).join(", ") : null],
     ["WILDPATH.BUILDER.Section.healing", d.healing?.length ? d.healing.map(entry => amountText(entry.expression)).join(", ") : null],

@@ -2754,10 +2754,10 @@ It is a level, not a bonus: the highest of the creature's own training and its r
 `saveProficiency` in combat-statistics.mjs), so an item never adds to a proficiency its bearer already has. A `Modifier` of
 `prof` would. `proficient` and above also make `check.proficient` rules apply; any level turns off `check.unproficient`.
 Since 2026-12-25 also `weapon.<simple|martial>` and `weapon.<weapon>`, which attacks count (`attackProficient`). The predicate
-`{proficientTool: "<name>"}` (any case; half counts as none) holds for a creature proficient with that tool, by its training
+`{proficientTool: "<key or name>"}` (any case; half counts as none) holds for a creature proficient with that tool, by its training
 or by such a rule, so a bonus, a grant or `targeting.eligible` can ask for one.
-No roll in the engine uses a tool, so a `tool.<name>` only shows among the creature's tools on its sheet. An aura grants
-none.
+A `tool.<key or name>` counts in an Action's check that names that tool (`check.tool`, classes-and-spellcasting.md "Tools";
+2026-12-27) and shows among the creature's tools on its sheet. An aura grants none.
 
 ## AttunementRequirement (2026-12-25)
 

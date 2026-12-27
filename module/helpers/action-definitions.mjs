@@ -1071,7 +1071,7 @@ export function actionDefinitionToResolverInput(definition, {
     attack: resolverRequestFromAttackDefinition(normalized.attack, attack),
     save: resolverRequestFromSaveDefinition(normalized.save, save, evaluationContext),
     check: normalized.check ? mergeResolverRequest({ability: normalized.check.ability ?? null, skill: normalized.check.skill ?? null,
-      dc: resolveSaveDCDefinition(normalized.check.dc, evaluationContext), policy: normalized.check.policy ?? {}}, check) : check ?? null,
+      ...(normalized.check.tool ? {tool: normalized.check.tool} : {}), dc: resolveSaveDCDefinition(normalized.check.dc, evaluationContext), policy: normalized.check.policy ?? {}}, check) : check ?? null,
     damage: resolverRequestFromDamageDefinition(normalized, damage, evaluationContext, attack?.magical === true),
     healing: resolverRequestFromHealingDefinition(normalized, healing, evaluationContext),
     effects: resolverRequestFromEffectsDefinition(normalized, effects, evaluationContext),
@@ -2564,7 +2564,7 @@ function validateSave(save, errors) {
   });
 }
 
-/** The acting creature's own ability check against a DC (2024: stabilizing, hiding, escaping a grapple). */
+/** The acting creature's own ability check against a DC (2024: stabilizing, hiding, escaping a grapple), with a `tool` or not. */
 function validateCheck(check, errors) {
   if ( !check ) return;
   if ( !check.ability && !check.skill ) {

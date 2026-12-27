@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "intellect",
+        "tool": "brewer",
         "dc": {
           "value": 15
         }

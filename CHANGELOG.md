@@ -112,6 +112,8 @@
 - Of two Potions of Healing, one drunk, the one you hand over can still be drunk.
 - Damage taken while a Level Up or Ability Scores window is open is no longer undone when the window closes.
 - A creature knocked out by Devious Strikes is not woken by other extra damage of the same hit, such as Ammunition of Slaying.
+- A Bard, Monk or Soldier picks its instruments, tools or gaming set by name when it is made. Before, the choice was one box that gave nothing. A character made earlier types its tools on its sheet, or adds the class again.
+- Tool proficiency counts: a trained character adds its Proficiency Bonus to the check of a tool's Action. Refresh items to update tools already on a sheet.
 
 ## 0.10.0 (2026-12-27)
 

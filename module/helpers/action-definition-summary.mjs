@@ -3,6 +3,7 @@
  * the definition as the engine reads it.
  */
 import { formatFormula } from "./formula.mjs";
+import { TOOLS, toolKey } from "./level-up.mjs";
 const requirementText = (requirement) => `${requirement.amount ?? 1} ${requirement.capability ?? requirement.resource ?? "?"}`;
 function costText(costs) {
     if (costs?.anyOf?.length)
@@ -41,7 +42,7 @@ export function summarizeActionDefinition(definition, localize = key => key) {
                 ? ` (${d.attack.properties.join(", ")})` : ""}${d.attack.proficient ? ", proficient" : ""}` : null],
         ["WILDPATH.BUILDER.Summary.Save", d.save ? `${d.save.ability ?? "?"} DC ${d.save.dc?.value ?? "?"}` : null],
         ["WILDPATH.BUILDER.Summary.Check", d.check
-                ? `${[d.check.ability, d.check.skill && `(${d.check.skill})`].filter(Boolean).join(" ")} DC ${d.check.dc?.value ?? "?"}` : null],
+                ? `${[d.check.ability, d.check.skill && `(${d.check.skill})`, d.check.tool && `(${TOOLS[toolKey(d.check.tool)]?.name ?? d.check.tool})`].filter(Boolean).join(" ")} DC ${d.check.dc?.value ?? "?"}` : null],
         ["WILDPATH.BUILDER.Section.damage", d.damage?.length
                 ? d.damage.map(entry => `${amountText(entry.expression)} ${entry.damageType ?? ""}`.trim()).join(", ") : null],
         ["WILDPATH.BUILDER.Section.healing", d.healing?.length ? d.healing.map(entry => amountText(entry.expression)).join(", ") : null],

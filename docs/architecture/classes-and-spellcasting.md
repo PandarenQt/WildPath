@@ -30,6 +30,13 @@ is made of, beside its class records:
   ability each uses are `CONFIG.WILDPATH.SKILLS` (ids are the check domains': `stealth`, `sleight-of-hand`). A
   skill check adds the proficiency bonus once or twice, and uses the skill's own ability unless the check names
   another (`resolveActorCheckStatistic`).
+- **Tools (2026-12-27).** A check may name a tool (`check: {ability, tool, dc}`, a key or a name): `toolProficiency` reads the
+  creature's `training.tools` and its rules' `tool.<name>`, and the check adds the bonus once, at the higher of its skill's
+  and its tool's level (`checkProficiency`), which also opens `check.proficient`. The tools are `TOOLS` in
+  helpers/level-up.mts (key, category, English name; `toolKey` reads either), shown as `WILDPATH.TOOLS.<key>`; a tool not in it
+  is its own name. A choice is `tools:*`, `tools:art:*`, `tools:game:*` or `tools:music:*` (`poolOptions`). The sheet stores a tool
+  typed by name as its key. The converter writes `check.tool` from the tool Item. shortcut: Advantage for proficiency in both
+  the skill and the tool is not given; add it when an Action's check names both.
 - **Training.** `system.training`: `armor`, `weapons`, `tools`, `masteries` (the weapons whose mastery it uses) and
   `languages` (below),
   lists of names typed on the sheet. Weapon training decides weapon proficiency (`attackProficient`): a weapon
@@ -1004,7 +1011,7 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
     `save.ability` "fortitude" and `save.concentration: true`, and no Action's tags.
 - **A Psychic Blade's miss, a proficient check, help at a Reaction's cost (2026-11-14):**
   - An own attack or check Action's offer `predicate` also reads `identifier`, the source identifier of the Item the
-    Action came from (`flags.wildpath.source.identifier`), and, on a check, `check: {ability, skill, proficient}`.
+    Action came from (`flags.wildpath.source.identifier`), and, on a check, `check: {ability, skill, tool?, proficient}`.
     `proficient` is true when the skill's proficiency is above 0, as `resolveActorCheckStatistic` counts it.
   - `reaction: "others"`, on an offer with a `range` (`withAllyTestOffers`), costs its bearer's Reaction only on another
     creature's roll. Its own roll costs only its pool. `true` costs it on every roll, as before.
@@ -1023,7 +1030,7 @@ offer on a failed test of a listed kind (`check`, `attack`, `save`), paid with a
     - Homing Strikes (Soul Blades' activity in the PHB and Tasha's, and Tasha's own feature): a Psionic Energy Die on a
       missed attack whose Item is `psychic-blade` or `psychic-blades`, kept unless it hits (`refundOnFail`).
     - Psi-Bolstered Knack (the Soulknife's Psionic Power activity, and Tasha's feature): the die on a failed check with
-      a proficient skill, kept unless it succeeds. shortcut: tool checks are not Actions, so "or tool" never matches.
+      a proficient skill or tool, kept unless it succeeds.
     - Magical Guidance: a reroll of a failed check for a Sorcery Point.
     - Pact and Protection of the Talisman: 1d4 on a failed check or save of the talisman's wearer, from its warlock's
       uses (`givenStatus: "talisman"` with `heldUntilGiven`, above; Q34). Pact of the Talisman's Give Talisman Action,
