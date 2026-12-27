@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- After a Long Rest, a character with Weapon Mastery is asked whether to change the weapons it masters: one for a Barbarian or Fighter, any number for a Paladin, Ranger or Rogue. After a Party Rest, each connected player is asked on their own screen. Use Refresh items on characters you already have.
 - Magical Discoveries, Evocation Savant and Pact of the Tome ask which spells you choose as you take them. Before, you had to know to add them by hand. One you already have doesn't ask. Evocation Savant's one more spell at each new slot level, and later changes of a choice, are still by hand.
 - A Barbarian's Weapon Mastery offers only Melee weapons, as its text says. Before, it offered Longbows and Darts too. Use Refresh items on Barbarians you already have.
 - Abjure Foes works: it refused every target. The same goes for your own Actions whose number of targets comes from an ability modifier.

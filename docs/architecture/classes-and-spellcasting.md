@@ -206,7 +206,18 @@ only what one level asks, and adds what it grants:
 - **Masteries offered (2026-12-27).** A mastery choice leaves out weapons its creature is not proficient with
   (`canMaster`, by `attackProficient`), counting the weapon training the same level grants: a new Rogue's comes in the
   same window. `masteries:melee:*` is every Melee weapon, which the converter gives a class whose Weapon Mastery text says
-  so (the Barbarian; `restSwapOf`). Changing a mastery later is by hand, on the sheet's training.
+  so (the Barbarian; `restSwapOf`).
+- **Changed after a Long Rest (2026-12-27).** A feature's `flags.wildpath.restSwap` `{pool, count?}` (additive, optional; any
+  trait keys, `{pool: ["masteries:melee:*"], count: 1}`) lets its creature change `count` of its picks (all without one)
+  after a Long Rest that gave a benefit. The picks are those of the pool's kind in the training of the feature itself or
+  else of the Item that gave it (`grantedBy`: a class; `restSwapsOf`), so the change is written there. The window
+  (`changeRestPicks`) offers what the level-up window would, the present picks ticked; Keep them is the default.
+  - Who is asked (`offerRestPicks`, party-rest.mjs): a player who took the rest; on a GM's client the creature's connected
+    player, through the user query `wildpath.restPicks {actorUuid}`, which answers at once and is refused from anyone
+    but a GM. With no player connected, the GM is asked for a creature rested from its own sheet, and no one in a
+    Party Rest.
+  - A character made before this needs Refresh items for its feature's flag. Masteries typed on the sheet are not on a
+    class, so they are changed there.
 - Shortcuts: removing a class does not take back its hit points or ability increases; a subclass dropped directly gets no dialog.
 - **Cantrips and spells (2026-12-27).** A class with a spellcasting progression brings up to two more steps
   (`spellSteps`): `cantrips`, the rise of `spellcasting.cantrips` at that level, and `spells`, the rise of

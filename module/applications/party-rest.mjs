@@ -2,9 +2,13 @@
  * Party rest (2026-10-21): a GM tool among the Token controls that rests every player character at once, a Short Rest
  * (1 hour) or a Long Rest (8 hours), and moves the world's time on by that much, so what lasts hours runs out. Each
  * creature rests by its own rules (`Actor#rest`: 2024, a rest at 0 Hit Points gives no benefit); its player spends
- * its Hit Dice from its sheet (Spend Hit Dice, which does not rest again). An interrupted rest is the GM's call: resting again, or not at all.
+ * its Hit Dice from its sheet (Spend Hit Dice, which does not rest again). After a Long Rest its player is asked what its
+ * features let it change (offerRestPicks). An interrupted rest is the GM's call: resting again, or not at all.
  */
+import {playerOf} from "../adapters/foundry-v14-automation-dispatcher.mjs";
+import {restSwapsOf} from "../helpers/level-up.mjs";
 
+export const REST_PICKS_QUERY = "wildpath.restPicks";
 const HOURS = Object.freeze({shortRest: 1, longRest: 8});
 const localize = key => globalThis.game?.i18n?.localize?.(key) ?? key;
 
@@ -16,13 +20,36 @@ export function partyMembers(actors=[]) {
   return [...actors].filter(actor => (actor?.type === "character") && actor.hasPlayerOwner && (actor.system?.companion?.kind !== "summon"));
 }
 
+/** The window for what a creature may change after a Long Rest (loaded here: it reaches the Actor classes). */
+const askRestPicks = async actor => (await import("./level-up.mjs")).changeRestPicks(actor);
+
 /**
- * One creature's rest (`Actor#rest`, with its `options`); a Long Rest also ends its day of travel (journey.mjs). False when
- * a Forbid barred it.
+ * After a Long Rest, ask what its features let it change (`flags.wildpath.restSwap`: a Weapon Mastery), if any: a player who
+ * took the rest here, or on a GM's client its player, on theirs. With no player of its connected, the GM is asked for the one
+ * creature rested from its sheet, and no one in a Party Rest (`party`).
  */
-export async function restActor(kind, actor, options) {
-  if ( (await actor.rest(kind, options)) === false ) return false;
+export async function offerRestPicks(actor, {party=false, ask=askRestPicks}={}) {
+  if ( !restSwapsOf(actor.items ?? [], {skills: []}).length ) return;
+  const {game} = globalThis;
+  const users = [...(game.users?.values?.() ?? [])];
+  const player = !game.user.isGM ? game.user : (users.find(user => user.active && !user.isGM && (user.character?.id === actor.id))
+    ?? users.find(user => user.id === playerOf(game, actor)));
+  if ( player && (player !== game.user) ) await player.query(REST_PICKS_QUERY, {actorUuid: actor.uuid});
+  else if ( player || !party ) await ask(actor);
+}
+
+/**
+ * One creature's rest (`Actor#rest`); a Long Rest also ends its day of travel (journey.mjs) and offers what it may change
+ * (offerRestPicks; not waited for). In a `party` rest the world's clock counts the hours for a stable creature, so its rest
+ * counts none. False when a Forbid barred it.
+ */
+export async function restActor(kind, actor, {party=false}={}) {
+  // Read before it: a rest that gave no benefit (at 0 Hit Points) changes nothing.
+  const benefits = actor.restBenefits?.(kind) !== false;
+  if ( (await actor.rest(kind, party ? {hours: 0} : undefined)) === false ) return false;
   if ( (kind === "longRest") && actor.flags?.wildpath?.travelled ) await actor.unsetFlag("wildpath", "travelled");
+  if ( (kind === "longRest") && benefits ) void offerRestPicks(actor, {party})
+    .catch(error => console.warn(`Wild Path | ${actor.name} was not asked what it changes after its Long Rest`, error));
   return true;
 }
 
@@ -33,8 +60,7 @@ export async function restActor(kind, actor, options) {
 export async function restParty(kind, {actors=partyMembers(globalThis.game?.actors ?? []), time=globalThis.game?.time}={}) {
   if ( !HOURS[kind] ) return [];
   const rested = [];
-  // The world's clock below counts these hours for a stable creature, so its rest counts none.
-  for ( const actor of actors ) if ( await restActor(kind, actor, {hours: 0}) ) rested.push(actor);
+  for ( const actor of actors ) if ( await restActor(kind, actor, {party: true}) ) rested.push(actor);
   await time?.advance?.(HOURS[kind] * 3600);
   return rested;
 }
@@ -60,7 +86,16 @@ async function askAndRest() {
   if ( rested.length ) await announceRest(kind, rested);
 }
 
+/** The Party Rest tool, and a GM's question to a creature's player after its Long Rest. Called at `init`. */
 export function registerPartyRest() {
+  const queries = globalThis.CONFIG?.queries;
+  // Answered at once: the player may take longer than a query lives.
+  if ( queries ) queries[REST_PICKS_QUERY] = ({actorUuid}={}, {user}={}) => {
+    const actor = globalThis.fromUuidSync(actorUuid);
+    if ( !user?.isGM || !actor?.isOwner ) return {ok: false};
+    void askRestPicks(actor);
+    return {ok: true};
+  };
   globalThis.Hooks?.on?.("getSceneControlButtons", controls => {
     const tokens = controls?.tokens;
     if ( !tokens?.tools || !globalThis.game?.user?.isGM ) return;
