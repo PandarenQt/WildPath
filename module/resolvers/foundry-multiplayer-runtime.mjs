@@ -346,7 +346,14 @@ export function registerFoundryV14MultiplayerResolution({
     if ( connected ) return void coordinator.yieldAuthority();
     setPassBackAvailable(user.id, false);
     void coordinator.releaseRequestsOf(user.id);
+    if ( user.isGM ) tellCutTurns();
   });
+  // A turn start or end that the last active GM's page was in the middle of went with it.
+  const tellCutTurns = () => {
+    if ( game.users?.activeGM?.id !== game.user?.id ) return;
+    for ( const combat of game.combats?.contents ?? [] ) void combat.tellCutTurns?.()?.catch(error => logger?.warn?.("Wild Path | A cut-off turn could not be told", error));
+  };
+  tellCutTurns();
   // This client listens now: the active GM is told (it sends what it waits on from this user again), or tells everyone.
   void coordinator.announceReady();
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => areas.onEffectDeleted(effect));

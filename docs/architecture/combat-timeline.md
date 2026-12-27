@@ -49,6 +49,14 @@ already passed (`actor.startTurn` refuses it) is not kept as run. A fight begun 
 a combatant moved later in the order after its turn gets no second one that round, and one that began dying or burning
 only after its first start waits for the next round's.
 
+**A turn cut off is told (2026-12-27).** With each of the two goes a flag that is true while its work runs
+(`turnStartedOpen`, `turnEndedOpen`; optional, so a combat saved before has none and tells nothing). The work is on the
+active GM's page only, so a reload during one of its prompts leaves the flag true. The next active GM's client, as it
+becomes ready or takes over, whispers the GMs which turn was cut off and what may be missing
+(`WildPathCombat#tellCutTurns`), and clears it. shortcut: nothing is run again. Which areas and Triggers had already
+answered is not recorded, so finishing the rest could deal their damage twice. After a cut end the next creature's start never began, so the message
+has the GM step back and forward: the end that ran does nothing, and the missed start runs whole.
+
 **An advance waits for the last one (2026-12-27).** Foundry does not wait for its turn events, and a turn end can wait on a
 prompt. An advance pressed meanwhile would pass the next creature's turn before its start ran, and `actor.startTurn` would
 refuse that start. `WildPathCombat#_manageTurnEvents` therefore keeps its running work, and `nextTurn` and `nextRound` wait

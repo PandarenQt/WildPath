@@ -360,6 +360,79 @@ test("stepping the turn back and forward runs nothing twice; the next round, a m
   }
 });
 
+test("a turn start or end cut off by a reload is told once, and nothing of it runs again; a finished one and an old combat are not", async () => {
+  const actor = fakeActor("actor-a");
+  const {combat, combatantA, combatantB} = managedTurnContext({actorA: actor, actorB: fakeActor("actor-b"), turn: 0});
+  for ( const [combatant, name] of [[combatantA, "Ana"], [combatantB, "Bo"]] ) Object.assign(combatant, {name, flags: {},
+    async update(changes) { for ( const [path, value] of Object.entries(changes) ) (this.flags.wildpath ??= {})[path.split(".").at(-1)] = value; }});
+  Object.assign(combat, {started: true, combatants: [combatantA, combatantB]});
+  const told = [];
+  const ran = [];
+  let prompt = null; // the area's save prompt, while one is open
+  const previous = {game: globalThis.game, ChatMessage: globalThis.ChatMessage, escape: globalThis.foundry.utils.escapeHTML};
+  globalThis.foundry.utils.escapeHTML = text => text;
+  globalThis.ChatMessage = {getWhisperRecipients: () => [{id: "gm"}], create: async data => { told.push([data.content, data.whisper]); }};
+  globalThis.game = {i18n: {format: (key, {name}) => `${key} ${name}`}, wildpath: {areas: {onTurn: async event => { ran.push(event); await prompt; }},
+    automation: {dispatch: async () => {}}, dying: {onTurnStart: async () => { ran.push("death save"); }, onTurnEnd: async () => {}}}};
+  const start = round => { combat.round = round; return combat._onStartTurn(combatantA, {round, turn: 0, skipped: false}); };
+  try {
+    combatantA.flags = {wildpath: {turnStarted: 1, turnEnded: 1}};
+    await combat.tellCutTurns();
+    assert.deepEqual(told, [], "one saved before this has nothing to tell");
+    await start(2);
+    await combat._onEndTurn(combatantA, {round: 2, turn: 0});
+    assert.deepEqual(combatantA.flags.wildpath, {turnStarted: 2, turnStartedOpen: false, turnEnded: 2, turnEndedOpen: false});
+    await combat.tellCutTurns();
+    assert.deepEqual(told, []);
+    prompt = new Promise(() => {}); // never answered: the page reloads
+    void start(3);
+    void combat._onEndTurn(combatantB, {round: 3, turn: 1});
+    await new Promise(resolve => setTimeout(resolve, 5));
+    ran.length = 0;
+    prompt = null;
+    combat.started = false;
+    await combat.tellCutTurns();
+    assert.deepEqual(told, [], "not in a combat that is over");
+    combat.started = true;
+    await combat.tellCutTurns();
+    await combat.tellCutTurns();
+    assert.deepEqual(told, [["<p>WILDPATH.COMBAT.CutTurnStart Ana</p><p>WILDPATH.COMBAT.CutTurnEnd Bo</p>", ["gm"]]]);
+    assert.deepEqual([ran, combatantA.flags.wildpath.turnStarted], [[], 3], "it stays run");
+    // Stepped back and forward after the cut end: that end stays run, and the next creature's missed start runs.
+    combat.round = 4;
+    await combat._onEndTurn(combatantB, {round: 3, turn: 1});
+    await start(4);
+    assert.deepEqual(ran, ["turn.started", "death save"]);
+    globalThis.game.wildpath.areas.onTurn = async () => { throw new Error("broken"); };
+    await start(5);
+    assert.equal(combatantA.flags.wildpath.turnStartedOpen, false, "one that failed is logged, not cut off");
+  } finally {
+    Object.assign(globalThis, {game: previous.game, ChatMessage: previous.ChatMessage});
+    globalThis.foundry.utils.escapeHTML = previous.escape;
+  }
+});
+
+test("cut-off turns are told by the active GM's client as it is ready, and by the one that takes over", async () => {
+  const {registerFoundryV14MultiplayerResolution} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const previous = globalThis.Hooks;
+  try {
+    for ( const [user, activeAfter, expected] of [["gm", "gm", [1, 1]], ["gm2", "gm2", [0, 1]], ["player", "gm2", [0, 0]]] ) {
+      const handlers = [];
+      let told = 0;
+      globalThis.Hooks = {callAll() { return false; }, on(name, fn) { if ( name === "userConnected" ) handlers.push(fn); }};
+      const game = {user: {id: user, isGM: user !== "player"}, users: {activeGM: {id: "gm"}}, socket: {on() {}, emit() {}},
+        i18n: {localize: key => key}, combats: {contents: [{combatants: [], tellCutTurns: async () => { told += 1; }}]}};
+      assert.equal(registerFoundryV14MultiplayerResolution({game}).ok, true);
+      const ready = told;
+      game.users.activeGM = {id: activeAfter};
+      if ( user !== "gm" ) for ( const handler of handlers ) handler({id: "gm", isGM: true}, false);
+      assert.deepEqual([ready, told], expected, user);
+    }
+  } finally {
+    globalThis.Hooks = previous;
+  }
+});
+
 test("a start stepped back to and forward again refills what was spent since, and ends what lasts until it, without its dice", async () => {
   const actor = fakeActor("actor-a");
   // Spent and recharging: a second Recharge roll would reach for the dice, which this fixture has none of.

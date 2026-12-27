@@ -135,6 +135,10 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
   - Its picture and its dice are not hidden. Change the picture on its sheet if it gives the item away.
   - An Action you built yourself has the box only if it is a weapon attack. For anything else, make a gear item that brings the Action.
 
+## If your page reloads during a turn change
+
+A reload while a creature's turn starts or ends, such as during a prompt for a save, stops the rest of it. A chat message to the GMs names the creature and what may be missing. Nothing is run again, so finish those parts by hand. If a turn's end was cut off, the next creature's turn has not started: press Previous Turn, then Next Turn.
+
 ## Traps, poisons and contagions
 
 - **Traps.** Each trap tier is an Action. Give it to a creature you control (a "Dungeon" NPC with a Token works) and use it to set the trap: a lasting 5-foot square anywhere. Only GMs see the square and the chat card of setting it. It springs its save or attack on each creature entering it, and players see the square from then on. When it is found, set its Region's Visibility to "Always for Anyone"; when it is disarmed, delete the Region. A hazard, such as Brown Mold, is visible from the start. A pit drops the creature to its bottom: keep the Token that set it on the Scene, and move a creature that climbs out to a neighbouring square, or delete the Region, so the pit does not spring again.
