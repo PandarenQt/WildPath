@@ -4,7 +4,7 @@
       <li class="inspector-entry {{#if entry.active}}active{{/if}}">
         <button type="button" class="row-name" data-action="select" data-resolution-id="{{entry.id}}" aria-pressed="{{#if entry.active}}true{{else}}false{{/if}}">
           <span class="entry-label">{{entry.label}}</span>
-          <span class="entry-status">{{entry.status}}</span>
+          <span class="entry-status">{{localize entry.statusLabel}}</span>
         </button>
       </li>
     {{else}}
@@ -16,8 +16,7 @@
   {{/if}}
   {{#if selected}}
     <section class="inspector-detail">
-      <h3>{{selected.label}} <span class="entry-status">{{selected.status}}</span></h3>
-      <p class="inspector-stages">{{#each selected.stages as |stage|}}<span>{{stage}}</span>{{/each}}</p>
+      <h3>{{selected.label}} <span class="entry-status">{{localize selected.statusLabel}}</span></h3>
       {{#if running}}
         <div class="inspector-waiting">
           <ul>{{#each waiting as |entry|}}<li>{{localize "WILDPATH.INSPECTOR.WaitingOn" user=entry.user type=entry.type}}</li>{{/each}}</ul>
@@ -26,6 +25,12 @@
         </div>
       {{/if}}
       {{> "systems/wildpath/templates/apps/resolution-detail.hbs" selected=selected}}
+      {{#if selected.stages.length}}
+        <details class="inspector-stages" data-sync="stages">
+          <summary>{{localize "WILDPATH.INSPECTOR.Stages" count=selected.stages.length}}</summary>
+          {{#each selected.stages as |stage|}}<span>{{stage}}</span>{{/each}}
+        </details>
+      {{/if}}
     </section>
   {{/if}}
 </div>

@@ -253,7 +253,8 @@ Windows are Foundry ApplicationV2 sheets: a vertical stack with a 0.75rem gap an
   sections use 0.75rem.
 - **Actor sheet:** a 72px portrait beside the name and summary pills. Below it is a sticky five-tab nav, then
   bordered sections. The overview fits as many 240px columns as the sheet has room for (two on a
-  normal sheet, one on a narrow one); Features and Gear sit side by side only from 32rem each. Ability and resource cells use an auto-fit grid (140px and 230px
+  normal sheet, one on a narrow one). An ability cell has the name and score on its first line; the save checkbox and the two
+  roll buttons, each with its total, on its second. Features and Gear sit side by side only from 32rem each. Ability and resource cells use an auto-fit grid (140px and 230px
   minimums); a resource's name wraps rather than being cut.
 - **Rows:** a three-part grid of icon, name and detail, then the commands as one group. Long names truncate with an
   ellipsis rather than wrapping. The commands wrap as a group before a name gets less than 9rem; at 30rem or less they
@@ -263,7 +264,7 @@ Windows are Foundry ApplicationV2 sheets: a vertical stack with a 0.75rem gap an
 - **Touch:** sizes follow the pointer, never the screen width, so mouse users keep today's density.
   - Any touch screen (`any-pointer: coarse`), touchscreen laptops included: every target reaches 24px (WCAG 2.5.8).
   - A touch-first device (`pointer: coarse`, a tablet): action-bar buttons, sheet buttons, tabs, inputs and chat
-    targets reach 44px. In the dense ability cells, roll buttons are 36px and checkboxes 32px, and the cells widen
+    targets reach 44px. In the dense ability cells, roll buttons are at least 36px and checkboxes 32px, and the cells widen
     to 190px.
   - Nothing works only on hover. A tooltip that explains a state also opens on a click or tap.
 - **HUD:** the action bar is fixed and centred 20px above Foundry's hotbar, whether that has one row or two
@@ -328,7 +329,9 @@ Tactile and confident: a control you press.
 ### Rules Inspector
 - A list of resolutions beside the detail. The selected entry has a Verdigris Tint fill, a 1px Verdigris edge and a
   bold label, so the selection never rests on colour alone. Statuses are in Faded Ink.
-- Stage names are small Vellum chips with an Ink Rule border.
+- The outcome comes first: attacks and saves, then the rolls, then what changed. What a number is made of is one line of Faded
+  Ink under it.
+- Stage names are small Vellum chips with an Ink Rule border, in a closed disclosure at the end.
 
 ### Pills
 - Summary chips under the actor name: full pill radius, Parchment Light, Detail type in Faded Ink. The actor's type
@@ -366,14 +369,19 @@ Tactile and confident: a control you press.
 
 ### Action Bar (signature)
 - A translucent HUD Ink panel, 6px corners, above the hotbar. It shows the creature, its Hit Points (its death
-  saves too at 0), its condition icons, and the action-economy counters, then action groups labelled in HUD Faded text.
+  saves too at 0) and its condition icons, then the counters, then action groups labelled in HUD Faded text.
+- **Counters:** what each turn gives (Action, Bonus Action, Reaction, Movement) leads on a row of its own, in bold HUD
+  Parchment. What lasts the day sits below it in HUD Faded: the spell slots as one entry with a count per level, then the pools.
+- **Height:** at most 45% of the screen, at any Interface Scale. The action groups scroll; the counters stay.
+- **End Turn** ends the first row, with a Lantern Gold border, only while the shown creature has its turn and the user may
+  end it: that it is there says whose turn it is. Its question is bold.
 - The scrollbars of the bar and the carousel are HUD Faded.
 - Common actions are icons only, named in their tooltips. A spent resource shows at 50% opacity with a
-  strikethrough. An unaffordable action is at 45% opacity, and its tooltip gives the engine's reason. Clicking or
+  strikethrough, dimmed from full HUD Parchment also among the pools. An unaffordable action is at 45% opacity, and its tooltip gives the engine's reason. Clicking or
   tapping it opens that tooltip and spends nothing.
 - The bar is centred at `left: 50%`, so it can never be wider than half the viewport. On touch it wraps into more
   rows rather than spreading under the sidebar.
-- A toggle for the creature itself (Knock out) ends the counters row, tinted Lantern Gold while pressed.
+- A toggle for the creature itself (Knock out) follows the turn's counters, tinted Lantern Gold while pressed.
 - Spell slot buttons sit beside a spell, and odds chips are small dark badges.
 - Each reaction policy has its own icon. "Always" is tinted Lantern Gold, and "never" is dimmed.
 

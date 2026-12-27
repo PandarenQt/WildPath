@@ -6,7 +6,7 @@ globalThis.Actor = class {};
 globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
 Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
-const {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, saveBreakdown, spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
+const {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, recordedAttackParts, recordedDefenseParts, saveBreakdown, spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
 
 const gear = (name, ruleElements=[], modifiers=[]) => ({id: name, uuid: `Actor.hero.Item.${name}`, name, type: "gear",
   system: {active: true, modifiers, ruleElements: ruleElements.map((entry, index) => ({schemaVersion: 1, id: `${name}.${index}`, ...entry}))}});
@@ -66,4 +66,21 @@ test("a breakdown's tooltip escapes the names in it", () => {
   const escape = text => text.replaceAll("<", "&lt;");
   assert.equal(breakdownTooltip({total: 3, parts: [{name: "<b>Ring", value: "+1"}, {name: "KEY", value: "+2"}]},
     {localize: key => (key === "KEY" ? "Proficiency" : key), escape}), "&lt;b>Ring +1<br>Proficiency +2");
+});
+
+test("a recorded attack's bonus and Armor Class name their parts from the record alone, and always add up", async () => {
+  const {resolveActorAttackStatistic, resolveActorDefense} = await import("../module/helpers/combat-statistics.mjs");
+  const recorded = value => JSON.parse(JSON.stringify(value));
+  const words = list => list.map(part => `${part.name} ${part.value}`);
+  const actor = hero([gear("Bracers", [bonus(["attack"], 1), bonus(["attack"], {type: "dice", number: 1, faces: 4})]), gear("Shield", [bonus(["defense.ac"], 2)]),
+    gear("Chain Mail", [armor(16, {armor: true})])]);
+  const statistic = recorded(resolveActorAttackStatistic(actor, {statistic: "weapon", type: "melee", ability: "agility", proficient: true}));
+  assert.deepEqual(words(recordedAttackParts(statistic)).slice(1), ["WILDPATH.SHEET.SkillProficiency.Label +3", "Bracers +1", "Bracers +1d4"]);
+  assert.equal(recordedAttackParts(statistic)[0].value, "+3", "its ability");
+  assert.deepEqual(words(recordedAttackParts(statistic, 9)).at(-1), "WILDPATH.REASONS.Other +2", "what the record doesn't name");
+  assert.deepEqual(recordedAttackParts(null), []);
+  const defense = recorded(resolveActorDefense(actor, "ac"));
+  assert.deepEqual(words(recordedDefenseParts({...defense, value: 20}, 2)), ["WILDPATH.REASONS.Base 16", "Shield +2", "WILDPATH.COVER.half +2"]);
+  assert.deepEqual(recordedDefenseParts({value: 16, source: {base: 16}}), [], "a base alone explains nothing");
+  assert.deepEqual(recordedDefenseParts({value: 14}), [], "nor does a number with no record");
 });

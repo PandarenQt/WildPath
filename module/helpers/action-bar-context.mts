@@ -47,6 +47,8 @@ const POLICY_VIEWS = {
   always: {icon: "fa-bolt", label: "WILDPATH.ACTIONBAR.Policy.Always"},
   never: {icon: "fa-ban", label: "WILDPATH.ACTIONBAR.Policy.Never"}
 };
+/** A level's slots (spellSlotPoolId); Pact Magic's are a pool of their own. */
+const SLOT_POOL = /^spell-slot\.(\d+)$/u;
 // The counters the bar always shows first, in this order; pools follow.
 const ECONOMY_ORDER = ["economy.action", "economy.bonus-action", "economy.reaction", "economy.movement"];
 /** The built-in economy's names (lang keys), from its one definition in config.mjs. */
@@ -291,16 +293,27 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   };
   // The actions every creature has come last, in their own group (Baldur's Gate 3's common actions).
   const commonActions = common.length ? viewModel({actor, actions: common}).actions : [];
+  const resources = [...bar.resources].sort((a, b) => order(a) - order(b)).map(resource => ({id: resource.id, label: resource.label,
+    current: resource.current, maximum: resource.maximum, depleted: resource.depleted, capped: resource.capped,
+    // Legendary Resistance has a setting like a reaction's: the creature's own, as a common reaction's is.
+    ...(resource.id === "legendary-resistance" ? {policy: legendaryPolicy(actor)} : {})}));
+  const ofTurn = (id: string) => ECONOMY_ORDER.includes(id);
   const health = (actor.system?.resources as {health?: {value?: number; max?: number; temp?: number}} | undefined)?.health;
   return {
     name: actor.name ?? bar.actorName ?? "",
     img: actor.img ?? null,
     health: health ? {value: Number(health.value) || 0, max: Number(health.max) || 0, temp: Number(health.temp) || 0} : null,
     deathSaves: health && !((Number(health.value) || 0) > 0) && savesForDeath(actor) ? deathSavesView(actor.system) : null,
-    resources: [...bar.resources].sort((a, b) => order(a) - order(b)).map(resource => ({id: resource.id, label: resource.label,
-      current: resource.current, maximum: resource.maximum, depleted: resource.depleted, capped: resource.capped,
-      // Legendary Resistance has a setting like a reaction's: the creature's own, as a common reaction's is.
-      ...(resource.id === "legendary-resistance" ? {policy: legendaryPolicy(actor)} : {})})),
+    resources,
+    // As the bar lays them out: what each turn gives, the spell slots as one entry, and the other pools.
+    counters: {
+      turn: resources.filter(({id}) => ofTurn(id)),
+      slots: resources.flatMap(resource => {
+        const level = SLOT_POOL.exec(resource.id)?.[1];
+        return level ? [{...resource, level}] : [];
+      }),
+      pools: resources.filter(({id}) => !ofTurn(id) && !SLOT_POOL.test(id))
+    },
     groups: [...[...bar.groups.map(group => group.id), ...EXTRA_GROUPS].flatMap(groupId => {
       // An unprepared spell is not on the bar (Baldur's Gate 3) unless it can be cast so (Ritual Adept); the sheet prepares it.
       const actions = bar.groups.flatMap(group => group.actions.flatMap(ref => byRef.get(ref) ?? [])

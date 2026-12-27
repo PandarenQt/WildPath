@@ -1,17 +1,11 @@
+{{!-- What a number is made of, on one line. --}}
+{{#*inline "parts"}}<span class="roll-parts">{{#if label}}{{localize label}} {{/if}}{{#each parts as |part|}}{{localize part.name}} {{part.value}}{{#unless @last}}, {{/unless}}{{/each}}</span>{{/inline}}
 {{!-- One resolution's rolls, outcomes and changes: the Rules Inspector's detail and the item sheet's Test tab. --}}
-{{#if selected.rolls.length}}
-  <h4>{{localize "WILDPATH.INSPECTOR.Rolls"}}</h4>
-  <table><tbody>
-    {{#each selected.rolls as |roll|}}
-      <tr><td>{{#if roll.kindType}}{{localize roll.kindLabel type=(localize roll.kindType)}}{{else if roll.kindLabel}}{{localize roll.kindLabel}}{{/if}}</td><td>{{roll.formula}}</td><td>{{#if roll.modeLabel}}{{localize roll.modeLabel}}{{/if}}</td><td>{{roll.natural}} → {{roll.total}}</td><td>{{#if roll.methodLabel}}{{localize roll.methodLabel}}{{/if}}</td></tr>
-    {{/each}}
-  </tbody></table>
-{{/if}}
 {{#if selected.attacks.length}}
   <h4>{{localize "WILDPATH.INSPECTOR.Attacks"}}</h4>
   <table><tbody>
     {{#each selected.attacks as |attack|}}
-      <tr><td>{{attack.target}}</td><td>{{localize "WILDPATH.INSPECTOR.AgainstAC" total=attack.total defense=attack.defense}}</td><td>{{localize attack.outcomeLabel}}</td></tr>
+      <tr><td>{{attack.target}}</td><td>{{localize "WILDPATH.INSPECTOR.AgainstAC" total=attack.total defense=attack.defense}}{{#if attack.against}}<span class="roll-parts">{{localize "WILDPATH.INSPECTOR.AgainstTarget" value=attack.against}}</span>{{/if}}{{#if attack.defenseParts.length}}{{> parts label="WILDPATH.INSPECTOR.ArmorClassParts" parts=attack.defenseParts}}{{/if}}</td><td>{{localize attack.outcomeLabel}}</td></tr>
     {{/each}}
   </tbody></table>
 {{/if}}
@@ -20,6 +14,14 @@
   <table><tbody>
     {{#each selected.saves as |save|}}
       <tr><td>{{save.target}}</td><td>{{#if save.automatic}}{{localize "WILDPATH.INSPECTOR.Automatic"}}{{else}}{{save.total}}{{/if}} {{localize "WILDPATH.INSPECTOR.AgainstDC" dc=save.dc}}</td><td>{{localize save.outcomeLabel}}</td></tr>
+    {{/each}}
+  </tbody></table>
+{{/if}}
+{{#if selected.rolls.length}}
+  <h4>{{localize "WILDPATH.INSPECTOR.Rolls"}}</h4>
+  <table><tbody>
+    {{#each selected.rolls as |roll|}}
+      <tr><td>{{#if roll.kindType}}{{localize roll.kindLabel type=(localize roll.kindType)}}{{else if roll.kindLabel}}{{localize roll.kindLabel}}{{/if}}</td><td>{{roll.formula}}{{#if roll.parts.length}}{{> parts parts=roll.parts}}{{/if}}</td><td>{{#if roll.modeLabel}}{{localize roll.modeLabel}}{{/if}}</td><td class="roll-result">{{roll.natural}} → {{roll.total}}</td><td>{{#if roll.methodLabel}}{{localize roll.methodLabel}}{{/if}}</td></tr>
     {{/each}}
   </tbody></table>
 {{/if}}
@@ -43,7 +45,7 @@
   <h4>{{localize "WILDPATH.INSPECTOR.Payments"}}</h4>
   <table><tbody>
     {{#each selected.payments as |payment|}}
-      <tr><td>{{localize payment.payerLabel}}</td><td>{{localize payment.resourceLabel}}</td><td>{{payment.from}} → {{payment.to}}</td></tr>
+      <tr><td>{{localize payment.payerLabel}}</td><td>{{localize payment.resourceLabel}}</td><td>{{#if payment.changeLabel}}{{localize payment.changeLabel amount=payment.change}}{{else}}{{payment.from}} → {{payment.to}}{{/if}}</td></tr>
     {{/each}}
   </tbody></table>
 {{/if}}

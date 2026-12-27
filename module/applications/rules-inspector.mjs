@@ -40,7 +40,7 @@ export class WildPathRulesInspector extends HandlebarsApplicationMixin(Applicati
         this.#shownId = selected?.id ?? null;
         const waiting = (coordinator?.waitingRequests?.() ?? []).filter(entry => entry.resolutionId === selected?.id)
             .map(entry => ({ type: entry.type, user: globals.game.users?.get(entry.userId)?.name ?? entry.userId }));
-        return { entries: entries.map(entry => ({ id: entry.id, label: entry.label, status: entry.status,
+        return { entries: entries.map(entry => ({ id: entry.id, label: entry.label, statusLabel: entry.statusLabel,
                 active: entry.id === selected?.id })), selected, waiting, unavailable,
             running: !!selected && !["completed", "failed", "cancelled"].includes(String(selected.status)) };
     }

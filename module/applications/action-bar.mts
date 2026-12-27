@@ -11,7 +11,7 @@ import {concentrationView, endConcentration} from "../adapters/foundry-v14-conce
 import type {Sustained} from "../adapters/foundry-v14-concentration.mjs";
 import {actionLines} from "../adapters/foundry-v14-prompt-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
-import {followKeyboardFocus, showTooltipOnFocus} from "./hud-focus.mjs";
+import {followKeyboardFocus, pressEndTurn, showTooltipOnFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
 interface UseOptions {configuration?: unknown; controllerRef?: string; aim?: boolean; knockOut?: boolean}
@@ -34,7 +34,8 @@ interface Globals {
     DialogV2: {confirm(options: Data): Promise<boolean | null>}}};
     utils: {escapeHTML(text: string): string}};
   canvas?: {scene?: unknown; tokens?: {controlled?: BarToken[]; placeables?: BarToken[]}};
-  game: {user?: {character?: BarActor | null; isGM?: boolean; targets?: Iterable<BarToken>}; settings?: {get(scope: string, key: string): unknown; set(scope: string, key: string, value: unknown): Promise<unknown>};
+  game: {combat?: {started?: boolean; combatant?: {isOwner?: boolean; actor?: {uuid?: string} | null} | null} | null;
+    user?: {character?: BarActor | null; isGM?: boolean; targets?: Iterable<BarToken>}; settings?: {get(scope: string, key: string): unknown; set(scope: string, key: string, value: unknown): Promise<unknown>};
     i18n: {localize(key: string): string; format(key: string, data: Record<string, unknown>): string; has(key: string): boolean};
     tooltip?: {activate(element: HTMLElement): void; deactivate(): void}};
   CONFIG: {WILDPATH: {CONDITIONS: Record<string, {id: string; name: string; img: string; stacking?: boolean}>};
@@ -51,6 +52,17 @@ const {ApplicationV2, HandlebarsApplicationMixin} = globals.foundry.applications
 const controllersOf = (creature: unknown): string[] =>
   (creature as {system?: {companion?: {controllers?: string[]}}} | null)?.system?.companion?.controllers ?? [];
 
+/** Whether the turn order's End Turn waits for its second click. */
+let endTurnAsks = false;
+
+/** The bar's End Turn: only on the shown creature's own turn, for a user who may end it (as the turn order's); null for none. */
+function endTurnOf(actor: BarActor | null) {
+  const {combat, user} = globals.game;
+  const combatant = combat?.started ? combat.combatant : null;
+  if ( !actor || !combatant || (combatant.actor?.uuid !== actor.uuid) || !(user?.isGM || combatant.isOwner) ) return null;
+  return endTurnAsks ? "asking" : "ready";
+}
+
 /**
  * The in-play action bar (M6): the controlled Token's creature, or the user's character when no Token is
  * controlled. Clicking an Action uses it through the real `Item.use()`, so the authority decides everything.
@@ -62,10 +74,10 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     tag: "aside",
     window: {frame: false, positioned: false},
     actions: {use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy,
-      endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut}
+      endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut, endTurn: () => { pressEndTurn(); }}
   };
 
-  static PARTS = {bar: {template: "systems/wildpath/templates/hud/action-bar.hbs", scrollable: [".bar-groups"]}};
+  static PARTS = {bar: {template: "systems/wildpath/templates/hud/action-bar.hbs", scrollable: ["", ".bar-groups"]}};
 
   /** The creature shown, when a test or caller sets it; otherwise it follows the controlled Token. */
   actor: BarActor | null = null;
@@ -75,8 +87,12 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     return this.actor ?? globals.canvas?.tokens?.controlled?.[0]?.actor ?? globals.game.user?.character ?? null;
   }
 
+  /** End Turn as last drawn (endTurnOf). */
+  endTurn: ReturnType<typeof endTurnOf> = null;
+
   async _prepareContext() {
     const actor = this.shownActor;
+    this.endTurn = endTurnOf(actor);
     if ( !actor ) return {shown: false};
     const common = this.#common(actor);
     // Where its Token stands, for what its Actions require of it (Shadow Stealth: not in Bright Light; Hide: obscured or in cover).
@@ -133,7 +149,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     }
     const folded = foldedGroups();
     for ( const group of context.groups ) Object.assign(group, {folded: folded.includes(group.id)});
-    return {shown: true, ...context, concentration, knockOut: knocksOut(actor.uuid)};
+    return {shown: true, ...context, concentration, knockOut: knocksOut(actor.uuid),
+      endTurn: this.endTurn && {asking: this.endTurn === "asking"}};
   }
 
   /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
@@ -349,6 +366,13 @@ export function registerActionBar() {
     return !!shown && [shown.uuid, ...targets].some(uuid => uuid && ((owner?.uuid === uuid) || (owner?.parent?.uuid === uuid)));
   };
   globals.Hooks.on("controlToken", () => refreshActionBar());
+  // End Turn is the turn order's: the bar's follows its question, and whose turn it shows.
+  for ( const hook of ["renderWildPathCombatCarousel", "closeWildPathCombatCarousel"] ) {
+    globals.Hooks.on(hook, (_app: unknown, _element: unknown, context: unknown) => {
+      endTurnAsks = (context as {asking?: boolean} | null)?.asking === true;
+      if ( bar?.shownActor && (endTurnOf(bar.shownActor) !== bar.endTurn) ) refreshActionBar();
+    });
+  }
   // First, so the redraws below read it anew. A concentration's effect may be on any creature, as one a creature holds
   // another by may (`holding`, placeContext).
   for ( const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "createToken", "deleteToken"] ) {

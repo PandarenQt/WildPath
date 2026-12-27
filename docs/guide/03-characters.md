@@ -32,7 +32,7 @@ Confirm stays disabled until every choice but the spells is made, and closing th
 
 **Finding things.** Your Actions are listed as on the action bar, spells by level; type in the box above them to find one by name. The top of the sheet says what you are immune, resistant or vulnerable to, and each effect says how long it has left.
 
-**Where a number comes from.** On your sheet, hover your Armor Class, spell DC, a skill's bonus, or an ability's check or save button to see what adds up to it. You can also click the Armor Class, spell DC or skill bonus. Your Passive Perception is under the Perception skill.
+**Where a number comes from.** On your sheet, an ability's check and save buttons show their bonus. Hover one, your Armor Class, spell DC or a skill's bonus to see what adds up to it. You can also click the Armor Class, spell DC or skill bonus. Your Passive Perception is under the Perception skill.
 
 **Checks about a creature.** Target a creature before you roll an Insight check about it, and what it does to such checks counts: a sphinx gives Disadvantage.
 

@@ -1234,6 +1234,7 @@ test("a player's Action use reaches the staged pipeline through the production m
   assert.equal(record.options.context.spatial.sourceFootprint.fields.length >= 1, true);
   assert.equal(record.options.attack.modifierTotal, 4);
   assert.equal(record.state.results.attackResolution.results[0].defense.value, 14);
+  assert.deepEqual(inspectResolution(record).rolls[0].parts, [{name: "WILDPATH.REASONS.Other", value: "+4"}], "the real record says what the bonus is made of");
   assert.equal(record.state.results.attackResolution.hits.length, 1);
   assert.equal(isPlainSerializableData(sourceActor.system), false);
   assert.equal(isPlainSerializableData(targetActor.system), false);

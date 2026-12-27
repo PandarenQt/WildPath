@@ -1,4 +1,13 @@
 <div class="wildpath-action-bar">
+{{#*inline "counter"}}
+  <span class="bar-resource {{#if resource.depleted}}depleted{{/if}}" data-resource-id="{{resource.id}}"{{#if resource.capped}} data-tooltip="{{localize "WILDPATH.ACTIONBAR.Capped"}}"{{/if}}>{{resource.label}} {{resource.current}}/{{resource.maximum}}
+    {{#if resource.policy}}
+      <button type="button" class="bar-policy policy-{{resource.policy.id}}" name="policy:resource:{{resource.id}}" data-action="reactionPolicy" data-item-id="{{resource.id}}"
+              data-tooltip="{{resource.policy.label}}" aria-label="{{localize resource.policy.label}}">
+        <i class="fa-solid {{resource.policy.icon}}" inert></i></button>
+    {{/if}}
+  </span>
+{{/inline}}
   {{#if shown}}
     <header class="bar-header">
       {{#if img}}<img src="{{img}}" alt="{{name}}" width="32" height="32">{{/if}}
@@ -33,18 +42,25 @@
       {{/if}}
     </header>
     <div class="bar-resources">
-      {{#each resources as |resource|}}
-        <span class="bar-resource {{#if resource.depleted}}depleted{{/if}}" data-resource-id="{{resource.id}}"{{#if resource.capped}} data-tooltip="{{localize "WILDPATH.ACTIONBAR.Capped"}}"{{/if}}>{{resource.label}} {{resource.current}}/{{resource.maximum}}
-          {{#if resource.policy}}
-            <button type="button" class="bar-policy policy-{{resource.policy.id}}" name="policy:resource:{{resource.id}}" data-action="reactionPolicy" data-item-id="{{resource.id}}"
-                    data-tooltip="{{resource.policy.label}}" aria-label="{{localize resource.policy.label}}">
-              <i class="fa-solid {{resource.policy.icon}}" inert></i></button>
-          {{/if}}
-        </span>
-      {{/each}}
+      {{#each counters.turn as |resource|}}{{> counter resource=resource}}{{/each}}
       <button type="button" class="bar-knock-out" name="knockOut" data-action="knockOut" aria-pressed="{{#if knockOut}}true{{else}}false{{/if}}"
               data-tooltip="{{localize "WILDPATH.ACTIONBAR.KnockOutHint"}}">{{localize "WILDPATH.ACTIONBAR.KnockOut"}}</button>
+      {{#if endTurn}}
+        <button type="button" class="bar-end-turn {{#if endTurn.asking}}asking{{/if}}" name="endTurn" data-action="endTurn">{{#if endTurn.asking}}{{localize "WILDPATH.CAROUSEL.EndTurnAsk"}}{{else}}{{localize "WILDPATH.CAROUSEL.EndTurn"}}{{/if}}</button>
+      {{/if}}
     </div>
+    {{#if (or counters.slots.length counters.pools.length)}}
+      <div class="bar-resources bar-pools">
+        {{#if counters.slots.length}}
+          <span class="bar-spell-slots">{{localize "WILDPATH.ACTIONBAR.SpellSlots"}}
+            {{#each counters.slots as |slot|}}
+              <span class="bar-resource {{#if slot.depleted}}depleted{{/if}}" data-resource-id="{{slot.id}}" data-tooltip="{{slot.label}}">{{localize "WILDPATH.ACTIONBAR.SlotLevel" level=slot.level}} {{slot.current}}/{{slot.maximum}}</span>
+            {{/each}}
+          </span>
+        {{/if}}
+        {{#each counters.pools as |resource|}}{{> counter resource=resource}}{{/each}}
+      </div>
+    {{/if}}
     <div class="bar-groups">
       {{#each groups as |group|}}
         <details class="bar-group" data-group="{{group.id}}"{{#if group.actorUuid}} data-actor-uuid="{{group.actorUuid}}"{{/if}}{{#unless group.folded}} open{{/unless}}>

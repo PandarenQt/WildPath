@@ -123,9 +123,9 @@ A boss's rules are rows on a feature's **Rules** tab:
 
 Press **Shift+I**, or **Inspect** on a chat card, to see how the 25 most recent Actions resolved:
 
-- each stage they ran;
-- each roll, with its formula, Advantage or Disadvantage, natural result and total, and whether the dice were digital or physical;
-- attacks against AC and saves against DC;
-- health changes, payments, effects and errors.
+- attacks against AC, with what the AC is made of, and saves against DC;
+- each roll, with its formula, Advantage or Disadvantage, natural result and total, and whether the dice were digital or physical. An attack also shows what its bonus is made of;
+- health changes, effects, payments and errors;
+- the engine's stages, under **Stages**.
 
 It also shows whom an Action is waiting on, with **Answer for them**. When a player has not answered for 20 seconds, a notice tells you who it is. **Cancel Action** ends a running Action without applying it, if one is stuck: nothing is spent, and its creature can act again.

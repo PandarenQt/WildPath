@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- End Turn is on the action bar too, at the end of its first row, while the creature shown has its turn and you may end it. It asks about an unspent Action as the one in the turn order does.
+- On the action bar, your Action, Bonus Action, Reaction and movement have a row of their own in bold. Spell slots are one entry below it (L1 4/4, L2 3/3), with the other pools. The bar takes at most 45% of the screen's height, also with a larger Interface Scale; its Actions scroll when they need more.
+- Actions, Bonus Actions, Reactions and free Actions come in that order on every creature's action bar and sheet. Before, the order followed the creature's items.
+- A sheet shows the bonus of each ability check and saving throw on its button. Before, only its tooltip did.
+- The Rules Inspector starts with whether an attack hit or a save succeeded, and says what an attack's bonus and the target's Armor Class are made of, cover included. A spent Action or movement reads "1 spent" instead of "0 → 1", statuses are in words, and the engine's stages are folded away at the bottom.
 - The action bar and the landing page stand above Foundry's hotbar when it has two rows, as on most laptop screens or with a larger Interface Scale. Before, they covered macros 1 to 5.
 - The turn order can be reached from the keyboard: Shift+O goes to the creature whose turn it is. The key can be changed in Configure Controls.
 - In a reaction prompt, one press of Tab reaches the first reaction. Before, Tab left the prompt. Enter still declines.

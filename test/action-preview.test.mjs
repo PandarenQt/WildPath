@@ -89,6 +89,32 @@ test("the Rules Inspector names a change type, an economy resource, a pool and e
   assert.deepEqual(keys.filter(key => !known(key)), [], "every label is a lang key");
 });
 
+test("the Rules Inspector says what was spent of a counted resource, what an attack and its AC are made of, and its status in words", async () => {
+  const {inspectResolution} = await import("../module/helpers/resolution-inspection.mjs");
+  const {RESOLUTION_STATE_STATUS} = await import("../module/helpers/resolution-state.mjs");
+  const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
+  assert.deepEqual(Object.values(RESOLUTION_STATE_STATUS).map(status => lang.WILDPATH.INSPECTOR.Status[status] ?? status)
+    .filter(word => Object.values(RESOLUTION_STATE_STATUS).includes(word)), [], "every status has a word");
+  const statistic = {ability: "might", abilityModifier: 4, proficiency: 3, totalModifier: 7, source: {statistic: {applied: []}}};
+  const inspected = inspectResolution({state: {status: "completed",
+    rollResults: [{rollRequest: {type: "attack", definition: {dice: [{number: 1, faces: 20}], modifierTotal: 7}, metadata: {statistic}}, rollResult: {natural: 8, total: 15}}],
+    results: {attackResolution: {results: [{target: {name: "Goblin"}, roll: {total: 17}, outcome: "miss", defense: {value: 19, source: {base: 17}},
+      targetContext: {overrides: [{type: "defense-bonus", value: 2}, {type: "attack-bonus", value: 2}]}}]}},
+    mutationPlans: [{type: "resourcePayment", plan: {payments: [
+      {resourceId: "economy.action", path: "system.resources.action.spent", from: 0, to: 1},
+      {resourceId: "economy.movement", path: "system.resources.movement.spent", from: 30, to: 15},
+      {resourceId: "ki", path: "system.pools.0.value", from: 3, to: 2}]}}]}});
+  assert.equal(inspected.statusLabel, "WILDPATH.INSPECTOR.Status.completed");
+  assert.deepEqual(inspected.rolls[0].parts.map(part => part.value), ["+4", "+3"]);
+  assert.deepEqual([inspected.attacks[0].against, inspected.attacks[0].defenseParts.map(part => `${part.name} ${part.value}`)],
+    ["+2", ["WILDPATH.REASONS.Base 17", "WILDPATH.COVER.half +2"]]);
+  assert.deepEqual(inspected.payments.map(payment => [payment.changeLabel ?? null, payment.change ?? null, payment.from, payment.to]),
+    [["WILDPATH.INSPECTOR.Spent", 1, 0, 1], ["WILDPATH.INSPECTOR.Regained", 15, 30, 15], [null, null, 3, 2]], "a pool keeps what it held and holds");
+  const detail = readFileSync(new URL("../templates/apps/resolution-detail.hbs", import.meta.url), "utf8");
+  assert.ok(["attacks", "saves", "rolls", "changes"].map(part => detail.indexOf(`{{#if selected.${part}.length}}`))
+    .every((at, index, all) => (at > 0) && (at > (all[index - 1] ?? 0))), "the outcome comes first");
+});
+
 test("the Rules Inspector names a homebrew damage type in words, as the chat card does, and a known one by its lang key", async t => {
   const {inspectResolution} = await import("../module/helpers/resolution-inspection.mjs");
   const lang = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));

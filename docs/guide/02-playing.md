@@ -5,7 +5,7 @@
 The action bar sits above Foundry's hotbar. It shows the creature whose Token you control, or else your assigned character.
 
 - **Hit Points**: beside the name, with your Temporary Hit Points. At 0, your death saves show there too.
-- **Counters**: your Action, Bonus Action, Reaction and movement, then pools such as Heroic Inspiration and Hit Dice.
+- **Counters**: your Action, Bonus Action, Reaction and movement in the first row. Below it, your spell slots by level (L1 4/4), then pools such as Heroic Inspiration and Hit Dice.
   Hover an Action or a spell slot button and the counters it would spend are outlined.
   Its tooltip says what it does: range or area, your attack bonus or save DC, damage or healing, and how long it lasts. A choice is shown at its first option,
   a spell at the lowest slot you have. The keyboard's focus shows it too.
@@ -15,7 +15,7 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
 - **Conditions**: shown with their stacks. Hover one for its rules and the time it has left.
 - **Concentration**: the spell you concentrate on, wherever its effects are, and the time it has left. **End** ends it, after asking.
   A spell that would end it says so when you hover its button, and in its choices.
-- **Groups**: Actions, Bonus Actions, Reactions, Common, Items, then your spells by level.
+- **Groups**: Actions, Bonus Actions, Reactions and free Actions, always in that order, then your spells by level, Items, and Common.
   Click a group's name to fold it; this browser remembers it. A long bar scrolls.
 - **Knock out**: off at first. While it is on, this creature's melee attacks knock out whoever they drop instead of killing.
   In 2024 it has 1 Hit Point and is Unconscious until it regains any, an hour passes, it rests, or a creature beside it uses Free (a DC 10 Medicine check).
@@ -44,7 +44,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
   - Escape or right-click cancels, and nothing is spent.
 - **Greyed out.** Hover a greyed-out button to see why: no slot left, an item not equipped or attuned, or it can't be used now. Spells you haven't prepared don't appear at all, except Rituals outside combat for a creature with Ritual Adept.
 
-**End Turn** is in the turn order at the top of the screen. Hover it to see what you haven't spent. If you still have your Action, the first click asks and a second click ends the turn. Turn the question off with **Ask before ending a turn with an Action left** in the settings.
+**End Turn** is on the action bar while it is your turn, and in the turn order at the top of the screen. Hover the one in the turn order to see what you haven't spent. If you still have your Action, the first click asks and a second click ends the turn. Turn the question off with **Ask before ending a turn with an Action left** in the settings.
 
 **Other creatures in your way.** You can move through the space of any creature that isn't hostile. You can move through a hostile creature's space only if it is Tiny, two or more sizes larger or smaller than you, or Incapacitated. You can't end your move in another creature's space. The GM's own drags are not checked, and the GM can turn the rule off with **Creatures block movement** in the settings.
 

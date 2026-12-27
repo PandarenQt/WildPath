@@ -3,6 +3,7 @@ import {actorAbilityModifier, actorProficiencyBonus, bestArmorClass, checkRollMo
 import {contributionName, type Contribution} from "./contribution-names.mjs";
 import {modifierDice} from "./modifiers.mjs";
 import {combineRollModes} from "./rolls.mjs";
+import {COVER_BONUS} from "../adapters/foundry-v14-cover.mjs";
 import {WILDPATH} from "../config.mjs";
 
 /**
@@ -16,6 +17,8 @@ interface Creature {system?: {classes?: readonly {spellcasting?: {ability?: stri
   getArmorClasses?(): readonly (Contribution & {value: number; minimum?: boolean})[];
   getRollModes?(domains: readonly string[], options: Record<string, unknown>): readonly unknown[];
   getStatistic?(domain: string, options: Record<string, unknown>): {totalModifier: number; trace: Statistic["trace"]}}
+export interface RecordedAttack extends Statistic {ability?: string | null; source?: {statistic?: Statistic["trace"]} | null}
+export interface RecordedDefense {value?: number | null; source?: {base?: number | null; statistic?: Statistic["trace"]} | null}
 export interface Part {readonly name: string; readonly value: string}
 export interface Breakdown {readonly total: number; readonly parts: readonly Part[]}
 
@@ -36,6 +39,29 @@ function testBreakdown(statistic: Statistic | null, ability: string | null): Bre
     ...((ability && (statistic.abilityModifier != null)) ? [{name: abilityName(ability), value: signed(statistic.abilityModifier)}] : []),
     ...(statistic.proficiency ? [{name: "WILDPATH.SHEET.SkillProficiency.Label", value: signed(statistic.proficiency)}] : []),
     ...modifierParts(statistic.trace)]};
+}
+
+/** What the parts leave out of a recorded `total`, as one more part, so they always add up; dice are rolled, not added. */
+function withRest(parts: Part[], total: number | null | undefined): Part[] {
+  const rest = (total ?? NaN) - parts.reduce((sum, part) => sum + (Number(part.value) || 0), 0);
+  return rest ? [...parts, {name: "WILDPATH.REASONS.Other", value: signed(rest)}] : parts;
+}
+
+/** An attack roll's bonus, from the statistic its roll request recorded (`resolveActorAttackStatistic`). */
+export function recordedAttackParts(statistic: RecordedAttack | null | undefined, total: number | null = null): Part[] {
+  if ( typeof statistic?.totalModifier !== "number" ) return [];
+  const {parts} = testBreakdown({...statistic, trace: statistic.source?.statistic ?? null}, statistic.ability ?? null);
+  return withRest([...parts], total ?? statistic.totalModifier);
+}
+
+/** The Armor Class an attack was judged against, as its record holds it: its base, its bonuses and the target's cover; none for a base alone. */
+export function recordedDefenseParts(defense: RecordedDefense | null | undefined, coverBonus = 0): Part[] {
+  const {base, statistic} = defense?.source ?? {};
+  if ( base == null ) return [];
+  const cover = Object.entries(COVER_BONUS).find(([, value]) => value === coverBonus)?.[0];
+  const parts = withRest([{name: "WILDPATH.REASONS.Base", value: `${base}`}, ...modifierParts(statistic),
+    ...(coverBonus ? [{name: cover ? `WILDPATH.COVER.${cover}` : "WILDPATH.REASONS.Other", value: signed(coverBonus)}] : [])], defense?.value);
+  return (parts.length > 1) ? parts : [];
 }
 
 /** A check's bonus: an ability's, or a skill's with its own ability. */

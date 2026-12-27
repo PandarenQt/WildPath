@@ -30,3 +30,15 @@ test("a row that can't be used fades its picture only, and its reason shows whol
   assert.match(bodyOf(".unavailable .row-detail"), /white-space: normal/u);
   assert.doesNotMatch(bodyOf(".row-detail"), /capitalize/u);
 });
+
+test("the action bar has a height limit, and its groups scroll before the rest", () => {
+  const own = selector => rules.find(([entry]) => entry === selector)?.[1] ?? "";
+  assert.match(own("#wildpath-action-bar .wildpath-action-bar"), /max-height: calc\(45vh \/ var\(--ui-scale, 1\)\); overflow-y: auto/u);
+  assert.match(own("#wildpath-action-bar .bar-groups"), /min-height: 2\.25rem; overflow-y: auto/u);
+  assert.match(bodyOf("> :not(.bar-groups)"), /flex: none/u);
+});
+
+test("a check's and a save's total show on the sheet itself, not only in the tooltip", () => {
+  const sheet = read("templates/actor/actor-sheet.hbs");
+  for ( const kind of ["check", "save"] ) assert.match(sheet, new RegExp(`<i class="[^"]+" inert></i> \\{\\{ability\\.${kind}\\.total\\}\\}</button>`, "u"));
+});

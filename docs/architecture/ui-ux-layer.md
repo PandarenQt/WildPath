@@ -28,8 +28,12 @@ model through `actionBarContext` (`helpers/action-bar-context.mts`).
   an owner, and hides when there is none.
 - **Contents:**
   - its Hit Points and Temporary Hit Points, and at 0 the death saves of a creature that makes them (`savesForDeath`);
-  - the Action, Bonus Action, Reaction and movement counters, then pools;
-  - the creature's Actions grouped by their cost; an unaffordable one is greyed, and its tooltip says why
+  - the Action, Bonus Action, Reaction and movement counters, then the spell slots as one entry and the other pools
+    (`counters`: `turn`, `slots`, `pools`);
+  - **End Turn**, while the creature shown is the viewed combat's current one and the user may advance. It presses the
+    carousel's button, so one handler asks and advances; the bar learns of the question from the carousel's render hook;
+  - the creature's Actions grouped by their cost, in one order for every creature (Actions, Bonus Actions, Reactions, free,
+    then other costs in the order of its Items); an unaffordable one is greyed, and its tooltip says why
     ("Fireball: no 3rd-level slot left", or that its magic item must be equipped and attuned);
   - its active conditions, with stack levels.
 - **Use:** a click calls the real `Item.use()`, so the authority decides everything.
@@ -301,14 +305,19 @@ The GM's view of why a resolution came out as it did: `WildPathRulesInspector`
 (`module/applications/rules-inspector.mts`) over `inspectResolution` (`helpers/resolution-inspection.mts`).
 - **Source:** the authority's own records on the GM's client, the 25 most recent. Nothing is sent over the
   network, so the Inspector may show defenses, DCs and every roll (GM-facing, per the disclosure model).
-- **Shown for each resolution:**
-  - the stages it ran;
+- **Shown for each resolution, the outcome first:**
+  - attacks against their defense, and saves against their DC, automatic failures included;
   - each roll: its kind, formula, mode (advantage or disadvantage), natural and total, and digital or
     physical;
-  - attacks against their defense, and saves against their DC, automatic failures included;
   - health changes from and to;
-  - every payment, the source's and a companion controller's;
-  - errors.
+  - every payment, the source's and a companion controller's: a counted resource (`….spent`) as what was spent or regained,
+    a pool from and to;
+  - errors;
+  - the stages it ran, folded.
+- **What a number is made of (2026-12-27):** an attack's bonus from the statistic its roll request records
+  (`recordedAttackParts`, `helpers/breakdowns.mts`), and the AC from the defense its result records plus the target's cover
+  (`recordedDefenseParts`). What no part names shows as "Other rules", so the parts add up. A save's bonus, a DC and a damage
+  modifier are recorded as totals only, so they show no parts; an AC's base shows as one number, without its armor's name.
 - **In words (2026-11-13):** a change type, an effect's action, a payer and a resource show through lang/en.json, not
   as ids: a built-in resource by its `CONFIG.WILDPATH.ECONOMY_RESOURCES` label, a pool by the user's or controller's
   pool name, a payer by its name when it is a named target, else as the acting or another creature. An unknown

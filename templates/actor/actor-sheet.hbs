@@ -125,9 +125,9 @@
                   {{#if ability.saveGranted}}<i class="fa-solid fa-link granted" data-tooltip="WILDPATH.SHEET.GrantedSave"
                     aria-label="{{localize "WILDPATH.SHEET.GrantedSave"}}"></i>{{/if}}
                   <button type="button" class="icon-roll" data-action="rollTest" data-ability="{{ability.key}}"
-                          data-tooltip="{{localize "WILDPATH.SHEET.RollCheck"}} {{ability.check.total}}<br>{{ability.check.parts}}" aria-label="{{localize ability.label}}: {{localize "WILDPATH.SHEET.RollCheck"}} {{ability.check.total}}"><i class="fa-solid fa-dice-d20"></i></button>
+                          data-tooltip="{{localize "WILDPATH.SHEET.RollCheck"}} {{ability.check.total}}<br>{{ability.check.parts}}" aria-label="{{localize ability.label}}: {{localize "WILDPATH.SHEET.RollCheck"}} {{ability.check.total}}"><i class="fa-solid fa-dice-d20" inert></i> {{ability.check.total}}</button>
                   <button type="button" class="icon-roll" data-action="rollTest" data-save="{{ability.key}}"
-                          data-tooltip="{{localize "WILDPATH.SHEET.RollSave"}} {{ability.save.total}}<br>{{ability.save.parts}}" aria-label="{{localize ability.label}}: {{localize "WILDPATH.SHEET.RollSave"}} {{ability.save.total}}"><i class="fa-solid fa-shield-halved"></i></button>
+                          data-tooltip="{{localize "WILDPATH.SHEET.RollSave"}} {{ability.save.total}}<br>{{ability.save.parts}}" aria-label="{{localize ability.label}}: {{localize "WILDPATH.SHEET.RollSave"}} {{ability.save.total}}"><i class="fa-solid fa-shield-halved" inert></i> {{ability.save.total}}</button>
                 </span>
               </label>
             {{/each}}

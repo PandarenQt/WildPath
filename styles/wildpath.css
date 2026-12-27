@@ -644,11 +644,14 @@
 .wildpath.actor .actor-commands { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
 .wildpath.level-up { max-height: 70vh; overflow-y: auto; }
 .wildpath .unsaved-text { max-height: 50vh; overflow-y: auto; padding: 6px; border: 1px solid var(--wp-muted); user-select: text; }
-.wildpath.actor-sheet .ability > span:first-child { grid-column: 1 / -1; }
 .wildpath.actor-sheet .ability input[type="checkbox"] { width: auto; min-width: 0; }
 .wildpath.actor-sheet .ability .ability-effective { font-weight: 400; color: var(--wp-accent, inherit); }
-.wildpath.actor-sheet .ability .ability-rolls { display: inline-flex; align-items: center; gap: 0.125rem; overflow: visible; justify-self: end; font-weight: 400; }
-.wildpath.actor .icon-roll { flex: 0 0 auto; width: 1.5rem; height: 1.5rem; padding: 0; line-height: 1; }
+.wildpath.actor-sheet .ability .ability-rolls { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.15rem; overflow: visible; font-weight: 400; }
+.wildpath.actor-sheet .ability { padding-inline: 0.35rem; }
+.wildpath.actor-sheet .ability > input { width: 2.75rem; min-width: 2.75rem; }
+.wildpath.actor-sheet .ability .ability-rolls button:first-of-type { margin-left: auto; }
+.wildpath.actor .icon-roll { flex: 0 0 auto; gap: 0.15rem; width: auto; min-width: 1.5rem; height: 1.5rem; padding: 0 0.15rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.wildpath.actor .icon-roll i { font-size: 0.85em; }
 .wildpath.actor button.skill-name { all: unset; cursor: pointer; flex: 1; }
 .wildpath.actor button.skill-name:hover, .wildpath.actor button.skill-name:focus-visible { text-decoration: underline; }
 /* A number whose tooltip says where it comes from. */
@@ -709,7 +712,10 @@
 #wildpath-action-bar .wildpath-action-bar {
   display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 6px;
   background: var(--wp-hud-bg); color: var(--wp-hud-text); font-size: 0.85rem;
+  /* A long bar scrolls instead of covering the Scene: its groups first, all of it only when what is above them fills it. */
+  max-height: calc(45vh / var(--ui-scale, 1)); overflow-y: auto; scrollbar-color: var(--wp-hud-muted) transparent;
 }
+#wildpath-action-bar .wildpath-action-bar > :not(.bar-groups) { flex: none; }
 #wildpath-action-bar .bar-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #wildpath-action-bar .bar-header img { border: none; }
 #wildpath-action-bar .bar-name { font-weight: bold; }
@@ -728,12 +734,18 @@
 }
 #wildpath-action-bar .bar-concentration button { width: auto; min-height: 24px; height: auto; padding: 0 8px; }
 #wildpath-action-bar .bar-resources { display: flex; align-items: center; gap: 2px 8px; flex-wrap: wrap; }
+/* What each turn gives leads; what lasts the day is quieter below it. A spent one is dimmed from full strength. */
+#wildpath-action-bar .bar-resource { font-weight: bold; font-variant-numeric: tabular-nums; }
+#wildpath-action-bar .bar-pools, #wildpath-action-bar .bar-pools .bar-resource { font-weight: normal; }
+#wildpath-action-bar .bar-pools { color: var(--wp-hud-muted); }
+#wildpath-action-bar .bar-pools .bar-resource:is(.depleted, .would-spend) { color: var(--wp-hud-text); }
+#wildpath-action-bar .bar-spell-slots { display: inline-flex; flex-wrap: wrap; align-items: center; padding-left: 4px; }
 #wildpath-action-bar .bar-resource.depleted { opacity: 0.5; text-decoration: line-through; }
 /* What the Action under the pointer or focus spends. The transparent edge keeps the counters still. */
 #wildpath-action-bar .bar-resource { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; padding: 0 4px; border: 1px solid transparent; border-radius: 3px; }
 #wildpath-action-bar .bar-resource.would-spend { border-color: var(--wp-hud-accent); }
-/* A long list (a Lich, a high-level caster) scrolls instead of covering the Scene. The padding leaves room for focus rings. */
-#wildpath-action-bar .bar-groups { display: flex; gap: 6px 10px; flex-wrap: wrap; max-height: calc(30vh / var(--ui-scale, 1)); overflow-y: auto; padding: 3px;
+/* The padding leaves room for focus rings. */
+#wildpath-action-bar .bar-groups { display: flex; gap: 6px 10px; flex-wrap: wrap; min-height: 2.25rem; overflow-y: auto; padding: 3px;
   scrollbar-color: var(--wp-hud-muted) transparent; }
 #wildpath-action-bar .bar-group, #wildpath-action-bar .bar-group-actions { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 /* The group's name and its Actions on one line; a browser without this pseudo-element puts the name above them. */
@@ -758,7 +770,10 @@
 #wildpath-action-bar .bar-policy { width: auto; min-width: 0; padding: 2px 4px; line-height: 1; }
 #wildpath-action-bar .bar-policy.policy-always { color: var(--wp-hud-accent); }
 #wildpath-action-bar .bar-policy.policy-never { opacity: 0.6; }
-#wildpath-action-bar .bar-knock-out { width: auto; min-height: 24px; height: auto; padding: 0 8px; }
+#wildpath-action-bar :is(.bar-knock-out, .bar-end-turn) { width: auto; min-height: 24px; height: auto; padding: 0 8px; }
+/* Its presence says whose turn it is. */
+#wildpath-action-bar .bar-end-turn { margin-left: auto; border-color: var(--wp-hud-accent); }
+#wildpath-action-bar .bar-end-turn.asking { font-weight: bold; }
 #wildpath-action-bar .bar-knock-out[aria-pressed="true"] { border-color: var(--wp-hud-accent); color: var(--wp-hud-accent); }
 
 /* What a click on the hovered enemy does (applications/click-attack.mts): over its Token, never in the pointer's way. */
@@ -782,6 +797,9 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 .wildpath.rules-inspector .inspector-entry.active .entry-label { font-weight: 700; }
 .wildpath.rules-inspector .entry-status { color: var(--wp-muted); font-size: 0.8em; }
 .wildpath.rules-inspector .inspector-detail { overflow-y: auto; }
+.wildpath.rules-inspector .inspector-stages summary { width: fit-content; margin: 0.5rem 0 0.25rem; color: var(--wp-muted); cursor: pointer; }
+.wildpath .roll-parts { display: block; color: var(--wp-muted); }
+.wildpath .roll-result { white-space: nowrap; }
 .wildpath.rules-inspector .inspector-stages span { display: inline-block; margin: 0 4px 2px 0; padding: 0 4px; border-radius: 3px;
   border: 1px solid var(--wp-border); background: var(--wp-surface-strong); font-size: 0.75em; }
 .wildpath.rules-inspector table { width: 100%; font-size: 0.85em; }
@@ -996,16 +1014,16 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 
 /* A touch-first device (a tablet): 44px targets where the layout has room, 36px in the dense ability cells. */
 @media (pointer: coarse) {
-  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out) { min-height: 44px; }
+  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button, .bar-group-label, .bar-knock-out, .bar-end-turn) { min-height: 44px; }
   #wildpath-action-bar :is(.bar-policy, .bar-slot),
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
   #wildpath-combat-carousel .carousel-next { min-height: 44px; }
   .wildpath.actor-sheet :is(button, .row-command):not(.condition):not(.icon-roll),
   .wildpath.actor-sheet .sheet-nav .section-link,
   .wildpath.actor-sheet :is(input:not([type="checkbox"]):not([type="radio"]), select) { min-height: 44px; }
-  .wildpath.actor .icon-roll { width: 36px; height: 36px; }
+  .wildpath.actor .icon-roll { min-width: 36px; height: 36px; }
   .wildpath.actor-sheet input[type="checkbox"] { --checkbox-size: 32px; }
-  /* Room for the score, the save checkbox and both roll buttons at touch size. */
+  /* Room for the save checkbox and both roll buttons at touch size. */
   .wildpath.actor-sheet .ability-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
   .wildpath.resolution-card .card-target[data-target-uuid] { min-height: 44px; }
 }
