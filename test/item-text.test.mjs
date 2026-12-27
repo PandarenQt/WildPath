@@ -5,7 +5,7 @@ import {noteReason} from "../module/helpers/conversion-notes.mjs";
 import {ruleIssues} from "../module/helpers/rule-builder.mjs";
 import {convertItem, nameIndex} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {clausesOf, READERS, readItemText} from "../scripts/content/item-text.mjs";
-import {areaOf, conditionsOf, damageTypesOf, durationOf, saveOf} from "../scripts/content/item-text/parse.mjs";
+import {conditionsOf, damageTypesOf, durationOf, saveOf} from "../scripts/content/item-text/parse.mjs";
 
 // Made-up items and sentences.
 const use = (id, name, type="action", {spend=0, own=null}={}) => ({_id: id, name, type: "utility", sort: 0, activation: {type, value: 1},
@@ -64,8 +64,6 @@ test("the shared phrases are read whole or not at all", () => {
   assert.equal(durationOf("until it rains"), null);
   assert.deepEqual(saveOf("must make a DC 15 Wisdom saving throw").save, {ability: "wits", dc: {value: 15}});
   assert.equal(saveOf("a DC 15 Strength or Dexterity saving throw"), null);
-  assert.equal(areaOf("each creature in a 20-foot-radius sphere centered on a point within 60 feet of you").targeting.type, "area");
-  assert.equal(areaOf("a nice view"), null);
 });
 
 test("defenses, roll modes and movement become the gear's rules", () => {

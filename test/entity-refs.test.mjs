@@ -7,7 +7,6 @@ import {
   normalizeEntityRef,
   parseEntityRef,
   requireEntityRefString,
-  sameEntityRef,
   tokenRef,
   uuidRef
 } from "../module/helpers/entity-refs.mjs";
@@ -47,11 +46,10 @@ test("entity ref normalization accepts Foundry-shaped data only at the boundary"
   assert.equal(input.token.id, "changed");
 });
 
-test("explicit ref strings are canonical and comparable", () => {
+test("explicit ref strings are canonical", () => {
   assert.equal(normalizeEntityRef(" actor:actor-a "), "actor:actor-a");
   assert.equal(normalizeEntityRef({ref: "actor:actor-a", actorId: "other"}), "actor:actor-a");
   assert.equal(entityRefId("token:scene-a.token-a"), "token-a");
-  assert.equal(sameEntityRef("actor:actor-a", {actorId: "actor-a"}), true);
 });
 
 test("domain guards reject rich object references", () => {

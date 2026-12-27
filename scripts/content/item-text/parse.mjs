@@ -1,6 +1,5 @@
-import {ABILITY_MAP, CONDITION_MAP, CREATURE_TYPES, DAMAGE_TYPES, DND_SKILLS, creatureTypeOf, formulaExpression, nextTurnDuration, slugify,
-  targetingOf} from "../dnd5e-to-wildpath.mjs";
-import {chargesSpent, costOf, count, limitOf, reach, USE, USED_BY_OTHERS, words} from "../saddlebag-to-dnd5e.mjs";
+import {ABILITY_MAP, CONDITION_MAP, CREATURE_TYPES, DAMAGE_TYPES, DND_SKILLS, creatureTypeOf, formulaExpression, nextTurnDuration, slugify} from "../dnd5e-to-wildpath.mjs";
+import {chargesSpent, costOf, count, limitOf, USE, USED_BY_OTHERS, words} from "../saddlebag-to-dnd5e.mjs";
 
 /**
  * What the item-text readers share: regex sources for the things rules sentences name (`W`), and what each phrase is in
@@ -93,20 +92,6 @@ export function saveOf(text) {
 /** An Action's damage component. `on`: with a save, what a success leaves ("half" or "none"). */
 export const damagePart = (dice, type, {id="damage-1", on=null}={}) => ({id, expression: diceOf(dice), damageType: type.toLowerCase(), provenance: "additional",
   ...(on ? {saveOutcomePolicy: {success: on, failure: "full"}} : {})});
-
-/**
- * Where a use's words reach, in an Action's keys: `{range?, targeting, area?}`, or null when they give neither an area nor a
- * distance. An area is every creature in it, unless "of your choice".
- */
-export function areaOf(text) {
-  const notes = [], {target, range} = reach(text);
-  if ( !target.template.type && !Number(range.value) && (range.units !== "touch") ) return null;
-  const {targeting, area} = targetingOf({activity: {target, range}, system: {description: {value: text}}, notes});
-  if ( notes.length ) return null;
-  const distance = Number(range.value);
-  return {...(distance ? {range: {type: "ranged", normal: {value: distance, unit: "ft"}}} : (range.units === "touch") ? {range: {type: "reach", distance: {value: 5, unit: "ft"}}}
-    : (range.units === "self") ? {range: {type: "self"}} : {}), targeting, ...(area ? {area} : {})};
-}
 
 /** What a use costs of the turn, where its words say it: `{cost: "action"|"bonus-action"|"reaction", index, text}`, or null (another creature's too). */
 export function activationOf(text) {

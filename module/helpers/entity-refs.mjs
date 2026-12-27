@@ -124,12 +124,6 @@ export function entityRefId(value) {
   return ref ? parseEntityRef(ref).id : null;
 }
 
-export function sameEntityRef(a, b) {
-  const left = normalizeEntityRef(a);
-  const right = normalizeEntityRef(b);
-  return Boolean(left && right && left === right);
-}
-
 /**
  * A Token's public name, as `{name}` to spread into a ref (else `{}`): the Token's, which players see (a synthetic
  * Actor's base name a renamed Token may conceal), never a hidden Token's, since results and prompts are public.
