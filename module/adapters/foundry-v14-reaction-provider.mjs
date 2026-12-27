@@ -34,6 +34,16 @@ const MOVEMENT_EVENT = "movement.transition-proposed";
 const reactionTrigger = createReactionTrigger;
 const policyOf = reactionPolicyOf;
 const common = commonAction;
+const reactionTarget = reactionTargetTokenId;
+const localize = (key) => globalThis.game?.i18n?.localize(key) ?? key;
+const tokenById = (scene, id) => [...scene.tokens].find(token => token.id === id) ?? null;
+/** `object[key]`, worked out by `make` when first read. */
+function lazy(object, key, make) {
+    let memo = null;
+    Object.defineProperty(object, key, { enumerable: true, get: () => (memo ??= make()) });
+}
+/** `trigger` offered only while `gate` holds too. */
+const withGate = (trigger, gate) => ({ ...trigger, predicate: trigger.predicate ? { all: [trigger.predicate, gate] } : gate });
 /** An Opportunity Attack's trigger: a hostile creature this reactor can see leaves its reach. */
 // 2024: only a creature's own movement provokes; being pushed or teleported does not. A native move holds the Token where
 // its step starts, so sight is judged there. shortcut: a staged move (executeMovementIntent) keeps its Token at its origin
@@ -123,14 +133,13 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
             triggers.forEach((trigger, index) => {
                 const definition = trigger.reaction?.action;
                 const from = definition?.targetChoice?.from;
-                const owner = [...scene.tokens].find(token => token.id === trigger.owner?.tokenId);
+                const owner = tokenById(scene, trigger.owner?.tokenId);
                 if (!definition || !owner || ["self", "area"].includes(String(definition.targeting?.type))
                     || ["self", "creatures", "around"].includes(String(from)))
                     return;
                 const key = String(trigger.id).replace(/\./g, "_");
                 reachGates.push({ key, token: owner, definition });
-                const gate = { not: { equals: { path: `reachBarred.${key}`, value: true } } };
-                triggers[index] = { ...trigger, predicate: trigger.predicate ? { all: [trigger.predicate, gate] } : gate };
+                triggers[index] = withGate(trigger, { not: { equals: { path: `reachBarred.${key}`, value: true } } });
             });
         // Its Action's `targeting.eligible`, judged on the creature the event fixes as its target, as a declared target is: not
         // offered while that creature fails it (`eligible.<key>`, worked out when read). A picked one is judged by its pick.
@@ -138,14 +147,13 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
         triggers.forEach((trigger, index) => {
             const definition = trigger.reaction?.action;
             const predicate = definition?.targeting?.eligible;
-            const owner = predicate ? [...scene.tokens].find(token => token.id === trigger.owner?.tokenId) : null;
+            const owner = predicate ? tokenById(scene, trigger.owner?.tokenId) : null;
             if (!definition || !owner || (definition.targeting.type === "area")
                 || ["creatures", "around"].includes(String(definition.targetChoice?.from)))
                 return;
             const key = String(trigger.id).replace(/\./g, "_");
             eligibleGates.push({ key, token: owner, definition, predicate });
-            const gate = { equals: { path: `eligible.${key}`, value: true } };
-            triggers[index] = { ...trigger, predicate: trigger.predicate ? { all: [trigger.predicate, gate] } : gate };
+            triggers[index] = withGate(trigger, { equals: { path: `eligible.${key}`, value: true } });
         });
         // Each reactor's relation to the event's source (`toSource`), and to the first creature it damages or targets
         // (`toTarget`, that creature itself as `self`: Interception, Cloud Rune), and to the area its Action placed (`toArea`:
@@ -155,13 +163,12 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
         // (`targetFrom.{self}.<status>`: Superior Hunter's Prey's own Hunter's Mark), worked out only when a predicate reads them.
         return triggers.length ? { reactions: { triggers, context: ({ event }) => {
                     const targetId = (event?.targets?.[0]?.tokenId ?? null);
-                    const target = targetId ? [...scene.tokens].find(token => token.id === targetId) ?? null : null;
+                    const target = targetId ? tokenById(scene, targetId) : null;
                     const targetFrom = {};
                     for (const token of scene.tokens) {
-                        let memo = null;
                         if (token.actor)
-                            Object.defineProperty(targetFrom, token.id, { enumerable: true, get: () => (memo ??= target?.actor
-                                    ? conditionsFrom(target.actor, token.actor) : {}) });
+                            lazy(targetFrom, token.id, () => (target?.actor
+                                ? conditionsFrom(target.actor, token.actor) : {}));
                     }
                     // Each gated pick: whether a creature around it qualifies, other than the event's source, its first target and the
                     // reactor (redirectChoice's own exclusions). A retarget's is around the creature its child acts on: the event's
@@ -169,31 +176,25 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                     const sourceId = event?.source?.tokenId;
                     const redirectable = {};
                     for (const { key, spec, token } of gates) {
-                        let memo = null;
                         const around = (spec.aroundTarget ? ((sourceId === token.id) ? targetId : sourceId) : (spec.around ?? token.id)) ?? null;
-                        Object.defineProperty(redirectable, key, { enumerable: true, get: () => (memo ??= redirectTokens(scene, { around, viewer: token.id,
-                                range: Number(spec.range) || 5, notHostile: spec.notHostile === true, notAllied: spec.notAllied === true, eligible: spec.eligible ?? null, turns,
-                                exclude: spec.exclude ?? [sourceId, targetId, token.id].filter((id) => !!id) }).length > 0) });
+                        lazy(redirectable, key, () => redirectTokens(scene, { around, viewer: token.id,
+                            range: Number(spec.range) || 5, notHostile: spec.notHostile === true, notAllied: spec.notAllied === true, eligible: spec.eligible ?? null, turns,
+                            exclude: spec.exclude ?? [sourceId, targetId, token.id].filter((id) => !!id) }).length > 0);
                     }
                     const reachBarred = {};
-                    for (const { key, token, definition } of reachGates) {
-                        let memo = null;
-                        Object.defineProperty(reachBarred, key, { enumerable: true, get: () => (memo ??= reachBarredFor(scene, token, definition, event)) });
-                    }
+                    for (const { key, token, definition } of reachGates)
+                        lazy(reachBarred, key, () => reachBarredFor(scene, token, definition, event));
                     const eligible = {};
                     for (const { key, token, definition, predicate } of eligibleGates) {
-                        Object.defineProperty(eligible, key, { enumerable: true, get: () => {
-                                const id = reactionTargetTokenId(definition, token.id, event);
-                                return !ineligibleTarget(predicate, [...scene.tokens].find(entry => entry.id === id), token);
-                            } });
+                        Object.defineProperty(eligible, key, { enumerable: true, get: () => !ineligibleTarget(predicate, tokenById(scene, reactionTarget(definition, token.id, event)), token) });
                     }
                     const subtypeOf = (token) => token?.actor?.system?.details?.subtype || null;
-                    const sourceToken = [...scene.tokens].find(token => token.id === sourceId) ?? null;
+                    const sourceToken = tokenById(scene, sourceId);
                     const combat = combatOf(sourceToken);
                     return {
                         // A reactor's system data, for a cost worked out from its own pools (collectReactionWindows).
                         systemOf: (tokenId) => {
-                            const reactor = [...scene.tokens].find(token => token.id === tokenId)?.actor;
+                            const reactor = tokenById(scene, tokenId)?.actor;
                             return reactor ? foundryActorSystemSnapshot(reactor) : null;
                         },
                         targetSubtype: subtypeOf(target), sourceSubtype: subtypeOf(sourceToken),
@@ -209,7 +210,7 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                         // that has fewer than 100 Hit Points"), null with no creature, so a number check on it fails.
                         targetHealth: healthOf(target?.actor?.system),
                         // The creature type of the event's source (`sourceType`: Holy Aura's Fiend or Undead attacker).
-                        sourceType: [...scene.tokens].find(token => token.id === event?.source?.tokenId)?.actor?.system?.details?.type || null
+                        sourceType: sourceToken?.actor?.system?.details?.type || null
                     };
                 } },
             ...(observers.length ? { movement: { observers } } : {}) } : {};
@@ -220,8 +221,8 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
  * judged where a moving creature's step starts (`event.data.previous`), not where its Token is.
  */
 function reachBarredFor(scene, token, definition, event) {
-    const targetId = reactionTargetTokenId(definition, token.id, event);
-    const target = targetId ? [...scene.tokens].find(entry => entry.id === targetId) ?? null : null;
+    const targetId = reactionTarget(definition, token.id, event);
+    const target = targetId ? tokenById(scene, targetId) : null;
     const step = (targetId === event?.source?.tokenId)
         ? (event?.data?.previous?.fields ?? null) : null;
     return !!target && !!areaBarsReach(token, target, definition, { targetFields: step });
@@ -302,7 +303,6 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
             // the Item itself or the Action it names. `eachAction` (a predicate over each Action's `actionTags` and the Action
             // itself, `action.targeting.count`): one option for every usable Action Item of its creature that matches (War Caster's
             // one-action spells at one creature), each its own trigger.
-            const localize = (key) => globalThis.game?.i18n?.localize(key) ?? key;
             const actionId = data.reaction?.actionId;
             const named = actionId ? items.find(entry => (entry.type === "action") && (entry.system?.definition?.id === actionId)) : undefined;
             // An Action Item whose Trigger names another Action of its creature answers with that one (Reflexive Antennae: its
@@ -489,7 +489,6 @@ function opportunityPredicate({ movementModes = [], steps = 0 }) {
 }
 /** The common Opportunity Attack Action of `token`'s creature and that Action, or null. */
 function opportunityDefinition(token) {
-    const localize = (key) => globalThis.game?.i18n?.localize(key) ?? key;
     const action = common(token.actor, "opportunity", { localize, meets: requiresChecker(token) });
     const definition = action ? definitionFor(action) : null;
     return action && definition?.ok && definition.definition ? { action, definition: definition.definition } : null;
