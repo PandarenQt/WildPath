@@ -239,9 +239,10 @@
   of the Ram ask how many charges to spend, and healing features count only a spent slot (`spentSlotLevel`); a class at
   level 1 and a background offer starting equipment (advancement type `equipment`, an optional field). 4,137 Node tests pass.
   Checked live: a Fighter's equipment and gold, Meteor Swarm, Fire Storm, three charges of a Wand of Fireballs.
-- Next: the fourth gap round, 20 batches (vault `Planning/Gap Batches 4 2026-12-27`), first Refresh items copying a
-  monster's first attack form over its others: until that is in, do not run Refresh items on creatures. A11 (identical
-  monsters share an initiative roll) waits for the owner. 0.11.0 is not published yet.
+- Fourth gap round (vault `Planning/Gap Batches 4 2026-12-27`): A1-A6 and B1-B6 are in (`9c7b22c99`; 4,156 tests, 0
+  failures) and checked live, except A4 (prompts open for the user who acted: tests only). Refresh items keeps each of a
+  monster's forms and repairs those an earlier refresh overwrote. Next: A7-A10 and B7-B9; A11 (identical monsters share one
+  initiative roll) waits for the owner.
 
 ## State as of 2026-10-31 (history)
 
