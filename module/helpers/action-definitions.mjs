@@ -32,12 +32,13 @@ import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMa
  * apart once either has moved (`sourceFar`: "ends if you are more than 60 feet apart"); its creature finished a
  * move of at least `feet` along its route, a willing one only with `willing: true` (`moves`: Booming Blade's "willingly
  * moves 5 feet or more"); the gear it came from is unequipped, unattuned or no longer carried (`itemGone`), or only
- * unattuned or no longer carried (`itemLost`); or its creature's move ended where `where` holds (`place`: `inSunlight`,
- * `inBrightLight`, `environment.<tag>`).
+ * unattuned or no longer carried (`itemLost`); its creature's move ended where `where` holds (`place`: `inSunlight`,
+ * `inBrightLight`, `environment.<tag>`); or its creature, or its giver (`of: "source"`), gets a condition that includes
+ * Incapacitated or dies (`incapacitated`: a 2024 Rage's, Turn Undead's).
  */
 export const EFFECT_ENDS_WHEN = Object.freeze(["attacked", "attackedBySource", "attackedByOther", "attackedByAllyOfSource", "attacks",
   "hits", "saves", "savedBySource", "checks", "damaged", "leavesArea", "sourceDies", "damages", "forcesSave", "acts", "healed",
-  "temporaryHealthGone", "statusEnds", "sourceAway", "moves", "sourceFar", "itemGone", "itemLost", "place"]);
+  "temporaryHealthGone", "statusEnds", "sourceAway", "moves", "sourceFar", "itemGone", "itemLost", "place", "incapacitated"]);
 
 /**
  * The endings an Action brings about, which an ending object may narrow to some Actions (`actions`: a predicate on that
@@ -2168,8 +2169,7 @@ export const AREA_PERSISTENCE_EVENTS = Object.freeze(["area.created", "area.ente
 /**
  * When a lasting area ends early (`persistence.endsWhen`): its caster dies (`sourceDies`), or gets a condition that ends
  * concentration (`sourceIncapacitated`: Incapacitated, Stunned, Paralyzed, Petrified, Unconscious or Dead), concentration or not.
- * shortcut: an effect (EFFECT_ENDS_WHEN) has no such ending yet (Draconic Flight's, a 2024 Rage's are by hand); add it there,
- * read in the same createActiveEffect hook (endConcentrationOnIncapacitation), when a document's effect is converted to it.
+ * An effect's own such ending is `incapacitated` (EFFECT_ENDS_WHEN).
  */
 export const AREA_ENDS_WHEN = Object.freeze(["sourceDies", "sourceIncapacitated"]);
 
@@ -2950,7 +2950,7 @@ function validateGrantedActions(grantedActions, path, errors) {
 /**
  * An effect's endings (a custom effect's `endsWhen`, any row's `metadata.endsWhen`): a string on EFFECT_ENDS_WHEN, a
  * `{when, actions?}` object, or a list of them; `actions` (a predicate on the acting Action's tags) only on an
- * ACTION_ENDINGS value; `status` (required) and `of` only on `statusEnds`; `feet` (0 or more) and `willing` (a boolean)
+ * ACTION_ENDINGS value; `status` (required) only on `statusEnds`; `of` on it and on `incapacitated`; `feet` (0 or more) and `willing` (a boolean)
  * only on `moves`; `feet` (above 0, required) on `sourceFar`; `where` (a predicate, required) on `place`. An object's other keys are refused until an ending reads them.
  */
 function validateEndsWhen(endsWhen, path, errors) {
@@ -2965,16 +2965,21 @@ function validateEndsWhen(endsWhen, path, errors) {
     const moves = when === "moves";
     const far = when === "sourceFar";
     const place = when === "place";
+    const incapacitated = when === "incapacitated";
     if ( !(EFFECT_ENDS_WHEN.includes(when) && keys.every(key => (key === "when") || ((key === "actions") && filtered)
-      || (["status", "of"].includes(key) && watched) || (["feet", "willing"].includes(key) && moves)
+      || (["status", "of"].includes(key) && watched) || ((key === "of") && incapacitated) || (["feet", "willing"].includes(key) && moves)
       || ((key === "feet") && far) || ((key === "where") && place))) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at,
-        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status and of only on statusEnds; feet and willing only on moves; feet on sourceFar; where on place).`));
+        `An effect ends early only when: ${EFFECT_ENDS_WHEN.join(", ")} (a string, {when, actions?}, or a list of them; actions only on ${ACTION_ENDINGS.join(", ")}; status only on statusEnds; of on statusEnds and incapacitated; feet and willing only on moves; feet on sourceFar; where on place).`));
       return;
     }
     if ( moves && !(((ending?.feet === undefined) || (Number.isFinite(ending.feet) && (ending.feet >= 0)))
       && [undefined, true, false].includes(ending?.willing)) ) {
       errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "moves is {when: \"moves\", feet?: a number of 0 or more, willing?: a boolean}."));
+      return;
+    }
+    if ( incapacitated && ![undefined, "self", "source"].includes(ending?.of) ) {
+      errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, at, "incapacitated is {when: \"incapacitated\", of?: \"self\" | \"source\"}."));
       return;
     }
     if ( far && !(Number.isFinite(ending.feet) && (ending.feet > 0)) ) {

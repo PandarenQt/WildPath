@@ -105,14 +105,14 @@ function requirement(predicate) {
 /** The early endings the Builder offers, by key: the engine's own that need nothing more, and casting a spell. */
 const CASTS = { when: "acts", actions: { tagsAny: ["cast"] } };
 const CASTS_ALOUD = { when: "acts", actions: { tagsAll: ["cast", "component:verbal"] } };
-export const EFFECT_ENDINGS = Object.freeze([...EFFECT_ENDS_WHEN.filter((ending) => !["statusEnds", "sourceFar", "place"].includes(ending)), "casts", "castsAloud", "brightLight", "sunlight", "leavesWater"]);
+export const EFFECT_ENDINGS = Object.freeze([...EFFECT_ENDS_WHEN.filter((ending) => !["statusEnds", "sourceFar", "place"].includes(ending)), "sourceIncapacitated", "casts", "castsAloud", "brightLight", "sunlight", "leavesWater"]);
 /** Endings by where its creature's move ends (`place`). */
 const PLACE_ENDINGS = {
     brightLight: { when: "place", where: { equals: { path: "inBrightLight", value: true } } },
     sunlight: { when: "place", where: { equals: { path: "inSunlight", value: true } } },
     leavesWater: { when: "place", where: { not: { equals: { path: "environment.water", value: true } } } }
 };
-const endingOf = (key) => ({ casts: clone(CASTS), castsAloud: clone(CASTS_ALOUD), ...clone(PLACE_ENDINGS) }[key] ?? key);
+const endingOf = (key) => ({ sourceIncapacitated: { when: "incapacitated", of: "source" }, casts: clone(CASTS), castsAloud: clone(CASTS_ALOUD), ...clone(PLACE_ENDINGS) }[key] ?? key);
 /** An effect's early endings as keys in the offered order; null when one has no key. */
 function endingKeys(endsWhen) {
     const keys = (endsWhen == null ? [] : [endsWhen].flat()).map(ending => EFFECT_ENDINGS.find(key => same(endingOf(key), ending)) ?? null);

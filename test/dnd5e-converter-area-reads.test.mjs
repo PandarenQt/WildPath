@@ -292,7 +292,7 @@ test("a stat block's save its one creature makes is that creature, with its size
 
 const committed = name => JSON.parse(readFileSync(new URL(`../packs/_source/${name}.json`, import.meta.url), "utf8"));
 
-test("turning reaches each creature of its type its user chooses around it, and ends on damage or its user's death", () => {
+test("turning reaches each creature of its type its user chooses around it, and ends on damage or its user's Incapacitated or death", () => {
   assertReads(turnedCreatures, {reads: [
     {name: "of your choice", text: "Each Undead of your choice within 30 feet of you must make a Wisdom saving throw.", expected: {type: "undead", feet: 30}},
     {name: "another feature's turning", text: "Each Undead that fails its saving throw against that use of Turn Undead takes Radiant damage.", expected: {type: "undead"}}
@@ -304,8 +304,9 @@ test("turning reaches each creature of its type its user chooses around it, and 
     const {definition} = committed(`srd-items/${name}`).system;
     assert.deepEqual([definition.range, definition.targeting, definition.area], [{type: "self"}, {type: "area", refinementPolicy: {requiresSelection: true},
       eligible: {equals: {path: "actor.system.details.type", value: "undead"}}}, {shape: "emanation", size: {value: 30, unit: "ft"}}], name);
+    const endings = ["damaged", {when: "incapacitated", of: "source"}];
     assert.deepEqual(definition.effects.map(effect => [effect.conditionId, effect.metadata.endsWhen]),
-      [["frightened", ["damaged", "sourceDies"]], ["incapacitated", ["damaged", "sourceDies"]]], name);
+      [["frightened", endings], ["incapacitated", endings]], name);
     assert.equal(validateActionDefinition(definition).ok, true, name);
   }
   assert.equal(committed("srd-items/channel-divinity-divine-spark-save-1sxm1g41rx00ra00").system.definition.targeting.type, "single", "its other uses as before");

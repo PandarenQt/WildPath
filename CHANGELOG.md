@@ -89,6 +89,7 @@
 - A Silver Dragon's Paralyzing Breath and a Brass Dragon's Sleep Breath leave a creature Incapacitated on its first failed save, and roll the second save by themselves at the end of its next turn. Before, the GM picked the condition or pressed a second Action.
 - A Mummy Lord hit by an attack is offered Whirlwind of Sand: +2 AC against that attack, then a free teleport and Blinded around where it lands. Before, the AC went to the creatures around it.
 - A Pirate Captain that hits with its Rapier has Advantage on its next attack roll that turn.
+- Rage stops you from casting spells, ends your Concentration as it starts, and ends when you are Incapacitated or drop to 0 Hit Points. Superior Defense, Draconic Flight and Divine Sense end then too, and Turn Undead ends when the cleric is Incapacitated.
 
 ## 0.10.0 (2026-12-27)
 

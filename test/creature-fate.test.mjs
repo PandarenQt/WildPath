@@ -256,8 +256,9 @@ test("place: an effect ends as its creature's own move ends in sunlight, Bright 
   assert.deepEqual(ending(["place", {when: "place"}, {when: "attacks", where: {}}]).length, 3);
   // The sheet offers the three by name; another place is kept as JSON.
   const veil = endsWhen => action({effects: [{id: "veil", type: "effect", name: "Veil", ruleElements: [], endsWhen}]});
-  assert.ok(["brightLight", "sunlight", "leavesWater", "itemLost"].every(key => EFFECT_ENDINGS.includes(key)) && !EFFECT_ENDINGS.includes("place"));
+  assert.ok(["brightLight", "sunlight", "leavesWater", "itemLost", "incapacitated", "sourceIncapacitated"].every(key => EFFECT_ENDINGS.includes(key)) && !EFFECT_ENDINGS.includes("place"));
   assert.deepEqual(definitionToBuilder(normalizeActionDefinition(veil([{when: "place", where: {equals: {path: "inSunlight", value: true}}}]))).effects[0].endsWhen, ["sunlight"]);
+  assert.deepEqual(definitionToBuilder(normalizeActionDefinition(veil([{when: "incapacitated", of: "source"}, "incapacitated"]))).effects[0].endsWhen, ["incapacitated", "sourceIncapacitated"]);
   assert.deepEqual(builderGaps(veil({when: "place", where: {equals: {path: "environment.lava", value: true}}})), ["effects.endsWhen"]);
 });
 

@@ -269,7 +269,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Chain Mail | equipment24 | Chain Mail (gear) | — |
 | Chain Shirt | equipment24 | Chain Shirt (gear) | — |
 | Champion | classes24 | Champion (subclass) | grant: phbfstBlindFight is not in the source (left out); grant: phbfstDueling000 is not in the source (left out); grant: phbfstIntercepti is not in the source (left out); grant: phbfstProtection is not in the source (left out); grant: phbfstThrownWeap is not in the source (left out); grant: phbfstUnarmedFig is not in the source (left out) |
-| Channel Divinity | classes24 | Channel Divinity (Divine Spark: Heal) (automated), Channel Divinity (Divine Spark: Save) (automated), Channel Divinity (Turn Undead) (automated) | effect: ending it when its user is Incapacitated is by hand |
+| Channel Divinity | classes24 | Channel Divinity (Divine Spark: Heal) (automated), Channel Divinity (Divine Spark: Save) (automated), Channel Divinity (Turn Undead) (automated) | — |
 | Channel Divinity | classes24 | Channel Divinity (automated) | effect: "Divine Sense" marks its creature (narrative) |
 | Charm Monster | spells24 | Charm Monster (automated) | effect: it ends on any damage; only its user's or their allies' damage ending it is by hand |
 | Charm Person | spells24 | Charm Person (automated) | effect: it ends on any damage; only its user's or their allies' damage ending it is by hand |
@@ -1104,7 +1104,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Periapt of Health | equipment24 | Periapt of Health (gear), Periapt of Health (automated) | — |
 | Periapt of Proof against Poison | equipment24 | Periapt of Proof against Poison (gear) | — |
 | Periapt of Wound Closure | equipment24 | Periapt of Wound Closure (gear) | — |
-| Persistent Rage | classes24 | Persistent Rage (feature) | — |
+| Persistent Rage | classes24 | Persistent Rage (feature) | rage: lasting through being Incapacitated, until Unconscious, is by hand |
 | Phantasmal Force | spells24 | Phantasmal Force (Cast) (automated), Phantasmal Force (Phantasm Damage) (automated) | effect: "Seeing Illusions" marks its creature only; its rules are by hand; follow-up: where its target must be ("if it is in the phantasm's area or within 5 feet of the phantasm") is by hand |
 | Phantasmal Killer | spells24 | Phantasmal Killer (automated) | — |
 | Phantom Steed | spells24 | Phantom Steed (automated) | activation: 1 minute is not an action-economy cost |
@@ -1332,7 +1332,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Sculpt Spells | classes24 | Sculpt Spells (feature) | — |
 | Sea Hag | actors24 | Sea Hag (20 items) | Coven Magic: not automated (utility, narrative): using it spends its cost; its description says the rest; Coven Magic: activation: 1 minute is not an action-economy cost; Coven Magic: activation: 1 hour is not an action-economy cost; Coven Magic: concentration: its caster concentrates; what it sustains is by hand; Coven Magic: activation: 10 minute is not an action-economy cost; Coven Magic: save: a failure marks its creature (narrative); Coven Magic: "Create Sensor" is passive or triggered (narrative): not automated; Illusory Appearance: effect: "Disguised" marks its creature (narrative) |
 | Seahorse | actors24 | Seahorse (3 items) | — |
-| Sear Undead | classes24 | Sear Undead (automated) | effect: ending it when its user is Incapacitated is by hand |
+| Sear Undead | classes24 | Sear Undead (automated) | — |
 | Searing Smite | spells24 | Searing Smite (Damage) (automated) | — |
 | Second Wind | classes24 | Second Wind (automated) | — |
 | Second-Story Work | classes24 | Second-Story Work (feature) | — |

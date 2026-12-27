@@ -81,7 +81,10 @@
           "metadata": {
             "endsWhen": [
               "damaged",
-              "sourceDies"
+              {
+                "when": "incapacitated",
+                "of": "source"
+              }
             ]
           }
         },
@@ -98,7 +101,10 @@
           "metadata": {
             "endsWhen": [
               "damaged",
-              "sourceDies"
+              {
+                "when": "incapacitated",
+                "of": "source"
+              }
             ]
           }
         }
@@ -147,9 +153,7 @@
         "subtype": "channelDivinity"
       },
       "conversion": {
-        "notes": [
-          "effect: ending it when its user is Incapacitated is by hand"
-        ]
+        "notes": []
       }
     }
   }

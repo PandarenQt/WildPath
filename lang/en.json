@@ -1946,6 +1946,8 @@
         "brightLight": "It moves into Bright Light",
         "sunlight": "It moves into sunlight",
         "leavesWater": "It ends a move out of water",
+        "incapacitated": "It is Incapacitated or dies",
+        "sourceIncapacitated": "The giver is Incapacitated or dies",
         "casts": "It casts a spell",
         "castsAloud": "It casts a spell with a Verbal component"
       }

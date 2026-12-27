@@ -147,9 +147,6 @@
     "grant: phbfstThrownWeap is not in the source (left out)",
     "grant: phbfstUnarmedFig is not in the source (left out)"
   ],
-  "Channel Divinity [phbclcChannelDiv]": [
-    "effect: ending it when its user is Incapacitated is by hand"
-  ],
   "Channel Divinity [phbpdnChannelDiv]": [
     "effect: \"Divine Sense\" marks its creature (narrative)"
   ],
@@ -737,6 +734,9 @@
   "Perfume [phbagPerfume0000]": [
     "\"Perfume\" is passive or triggered (narrative): not automated"
   ],
+  "Persistent Rage [phbbrbPersistent]": [
+    "rage: lasting through being Incapacitated, until Unconscious, is by hand"
+  ],
   "Phantasmal Force [phbPhantasmalFor]": [
     "effect: \"Seeing Illusions\" marks its creature only; its rules are by hand",
     "follow-up: where its target must be (\"if it is in the phantasm's area or within 5 feet of the phantasm\") is by hand"
@@ -903,9 +903,6 @@
     "activation: 10 minute is not an action-economy cost",
     "save: a failure marks its creature (narrative)",
     "\"Create Sensor\" is passive or triggered (narrative): not automated"
-  ],
-  "Sear Undead [phbclcSearUndead]": [
-    "effect: ending it when its user is Incapacitated is by hand"
   ],
   "Secret Chest [phbsplLeomundsSe]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

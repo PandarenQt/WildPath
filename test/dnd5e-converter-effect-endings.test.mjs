@@ -1,7 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, endsWhenIncapacitated} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 
@@ -246,4 +247,26 @@ test("the committed SRD: what damage ends, and what it does not", () => {
   assert.deepEqual(damaged("eyebite-initial-cast-phbsplEyebite000"), ["unconscious"], "not Panicked nor Sickened");
   assert.deepEqual(damaged("calm-emotions-phbsplCalmEmotio"), ["Indifference"], "not Calmed");
   assert.deepEqual(damaged("essence-of-ether-dmgEssenceOfEthe"), ["unconscious"], "the Poisoned stays");
+});
+
+test("what its user gets ends once it is Incapacitated, and a Rage bars spells and concentration", () => {
+  assertReads(endsWhenIncapacitated, {reads: [
+    {name: "a time or", text: "for 1 minute or until you have the Incapacitated condition.", expected: true},
+    {name: "after another end", text: "it ends early if you don Heavy armor or have the Incapacitated condition.", expected: true},
+    {name: "a reference", text: "until you die or have the &amp;Reference[Incapacitated apply=false] condition", expected: true}
+  ], misses: [
+    {name: "only Unconscious", text: "Your Rage ends early if you have the Unconscious condition (not just the Incapacitated condition)."},
+    {name: "a turned creature's", text: "This effect ends early on the creature if it takes any damage, if you have the Incapacitated condition, or if you die."},
+    {name: "given, not an end", text: "On a failed save, you take 6d6 Psychic damage and have the Incapacitated condition until you finish a Long Rest."}
+  ]});
+  const committed = name => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8"));
+  const rage = committed("rage-phbbrbRage000000").system.definition;
+  assert.deepEqual([rage.ends, rage.effects[0].metadata.endsWhen, rage.effects[0].ruleElements.at(-1).data],
+    [{concentration: true}, ["incapacitated"], {actions: {tagsAny: ["spell"]}}]);
+  valid(rage);
+  for ( const name of ["superior-defense-phbmnkSuperiorDe", "draconic-flight-phbsptDraconicFl"] ) {
+    const {definition} = committed(name).system;
+    assert.deepEqual([definition.ends, definition.effects[0].metadata.endsWhen], [undefined, ["incapacitated"]], name);
+  }
+  assert.match(committed("persistent-rage-phbbrbPersistent").flags.wildpath.conversion.notes.join(), /until Unconscious/u);
 });

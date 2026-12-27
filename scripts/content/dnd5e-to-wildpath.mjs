@@ -4418,6 +4418,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // only by a larger creature; 2014 Mask of the Wild, Skulker: Lightly Obscured). shortcut: no part relaxes the common
   // Hide's `requires` from a feature its creature has; upgrade when one is wanted.
   if ( HIDES_ELSEWHERE.test(plainText(document)) ) allNotes.push("common action: Hide where its text allows it, beyond Hide's own place requirement, is by hand");
+  // Persistent Rage. shortcut: a Rage's `incapacitated` ending has no exception; upgrade when one is wanted.
+  if ( /\bRage ends early if you have the [^.]*?\bUnconscious\b[^.]*?\(not just the\b/iu.test(plainText(document)) ) {
+    allNotes.push("rage: lasting through being Incapacitated, until Unconscious, is by hand");
+  }
   // A die rerolled on a 1 beyond its own formulas (rerollsAOne: Tavern Brawler), unless it is its spells' healing dice
   // (healingRerollRule: Healer), a passive rule.
   if ( rerollsAOne(plainText(document)) && !healingRerollRule(plainText(document)) ) allNotes.push("reroll: a die rerolled on a 1 beyond this item's own formulas is by hand");
@@ -9688,6 +9692,19 @@ export function sourceIncapacitatedEnding(text) {
   return /\buntil you have the Incapacitated condition\b/iu.test(text) ? "sourceIncapacitated" : null;
 }
 
+/**
+ * Whether what its user gets ends once it is Incapacitated: "for 1 minute or until you have the Incapacitated condition"
+ * (Superior Defense), "last for 10 minutes or until you retract the wings (...) or have the Incapacitated condition"
+ * (Draconic Flight), "it ends early if you don Heavy armor or have the Incapacitated condition" (Rage). Not "if you have the
+ * Unconscious condition (not just the Incapacitated condition)" (Persistent Rage). True, or null.
+ */
+export function endsWhenIncapacitated(text) {
+  return /\b(?:until|ends early if) you (?:[^.]*? )?have the (?:&(?:amp;)?Reference\[)?Incapacitated\b/iu.test(text ?? "") || null;
+}
+
+/** "You can't maintain Concentration, and you can't cast spells" (2024 Rage), "you can't cast them or concentrate on them" (2014). */
+const NO_CONCENTRATION_OR_SPELLS = /\byou can[’']t (?:maintain Concentration, and you can[’']t cast spells|cast them or concentrate on them)\b/iu;
+
 /** The Difficult Terrain an area makes: dnd5e's region behavior on its activity (Web's `web`), else its text's; or null. */
 function difficultTerrainOf(document, activity) {
   const behaviors = (activity?.behaviors ?? []).filter(behavior => behavior?.type === "difficultTerrain");
@@ -13427,7 +13444,7 @@ const EFFECTS_BY_NAME = Object.freeze({
   "Glib": {ruleElements: [{schemaVersion: 1, id: "glib", type: "RollOutcome", data: {domains: ["check.presence"], outcome: "minimum-natural",
     threshold: 15}}]},
   "Riding Broom (High Weight)": {ruleElements: [{schemaVersion: 1, id: "broom", type: "GrantMovement", data: {mode: "fly", distance: 30, hover: true}}]},
-  // Draconic Flight: "a Fly Speed equal to your Speed". shortcut: its end on the Incapacitated condition is by hand.
+  // Draconic Flight: "a Fly Speed equal to your Speed".
   "Draconic Flight": {ruleElements: [{schemaVersion: 1, id: "draconic-flight", type: "GrantMovement",
     data: {mode: "fly", distance: {type: "context", path: "actorSystem.resources.movement.max"}}}]},
   // Befuddlement: "can't cast spells or take the Magic action" (a magic item's Actions are tagged `magical`). shortcut:
@@ -15368,7 +15385,8 @@ const succeeding = text => text.split(/(?<=[.!?])\s+/u).filter(sentence => /\bsu
  * saving throw or its Concentration is broken": a Thunderous Greatclub's second save, by hand), nor a sentence naming a
  * save at all for an Action with none (a repeat with no save of its own would end it on everyone), nor "your
  * Concentration", "you lose" or "can't (cannot, doesn't, does not) lose", nor an attack's (`ends` without `on` would reach
- * a miss). Null when its text says none of that.
+ * a miss). Its user's own, as what it gets lets it keep none (NO_CONCENTRATION_OR_SPELLS: Rage). Null when its text says
+ * none of that.
  */
 // A save whose failure possesses its target ("Failure: The target is possessed", "must succeed ... or be possessed"), and a
 // ward's words against it ("can't be possessed").
@@ -15384,6 +15402,7 @@ function concentrationEnds(document, activity, definition) {
   const breaks = text.split(/(?<=\.)\s/u).some(sentence => BREAKS_CONCENTRATION.test(sentence)
     && (!/\b(?:saves?|saving throws?)\b/iu.test(sentence)
       || (definition.save && (!/\bsaving throw\b/iu.test(sentence) || namesActivity(sentence, {save: activity.save})))));
+  if ( (definition.targeting?.type === "self") && NO_CONCENTRATION_OR_SPELLS.test(text) ) return {concentration: true};
   return breaks ? {concentration: true, ...(definition.save ? {on: "failure"} : {})} : null;
 }
 
@@ -16103,10 +16122,15 @@ function convertActivity({document, activity, system, spell, level, scales, note
   }
   const sleepless = definition.save ? /\bCreatures that don[’']t sleep\b[^.]*\bautomatically succeed\b/iu.exec(plainText(document))?.[0] : null;
   if ( sleepless ) notes.push(`save: "${sleepless}" is by hand`);
-  // A turned creature's conditions end as it takes damage (not that of the use that turned it) or the one who turned it dies.
-  if ( turned ) {
-    for ( const effect of effects ) withEndings(effect, ["damaged", "sourceDies"]);
-    notes.push("effect: ending it when its user is Incapacitated is by hand");
+  // A turned creature's conditions end as it takes damage (not that of the use that turned it) or the one who turned it is
+  // Incapacitated (or dies, which that includes).
+  if ( turned ) for ( const effect of effects ) withEndings(effect, ["damaged", {when: "incapacitated", of: "source"}]);
+  // What its user gets: until it is Incapacitated, and no spells meanwhile (Rage).
+  if ( definition.targeting?.type === "self" ) {
+    const own = effects.filter(effect => (effect.type === "effect") && !effect.saveOutcomePolicy);
+    if ( endsWhenIncapacitated(plainText(document)) ) for ( const effect of own ) withEndings(effect, ["incapacitated"]);
+    if ( own.length && NO_CONCENTRATION_OR_SPELLS.test(plainText(document)) ) own[0].ruleElements = [...(own[0].ruleElements ?? []),
+      {schemaVersion: 1, id: `${slugify(document.name)}-no-spells`, type: "Forbid", data: {actions: {tagsAny: ["spell"]}}}];
   }
   // A numbered result's "for 1 hour" or "After 1 minute, it succeeds automatically" (PLAIN_RESULT reads both) its dnd5e
   // effect leaves untimed: its condition rows last that long; its activity's duration where the text looks it up.

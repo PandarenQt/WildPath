@@ -2720,7 +2720,9 @@ export function formBeyondLimits(limits, actor, form) {
  * When a condition that ends concentration (Incapacitated: Stunned, Unconscious, Dead) reaches a creature, every
  * effect it sustains ends, its lasting concentration areas included (their marker's deletion removes the
  * Region), and so do its lasting areas that end when it is Incapacitated (`persistence.endsWhen: "sourceIncapacitated"`,
- * through the areas adapter's endWithSource). A sustained effect names its source by Actor or Token ref.
+ * through the areas adapter's endWithSource). A sustained effect names its source by Actor or Token ref. Last, its own
+ * effects that end when it is Incapacitated (`incapacitated`: a Rage), and those it gave that end so (`of: "source"`: Turn
+ * Undead's). Returns the uuids ended.
  */
 export async function endConcentrationOnIncapacitation(effect, game=globalThis.game, areas=null) {
   if ( !WILDPATH.CONDITIONS[effect?.system?.type]?.endsConcentration ) return [];
@@ -2735,6 +2737,23 @@ export async function endConcentrationOnIncapacitation(effect, game=globalThis.g
     failure = error;
   }
   const ended = await endSustained(actor, game);
+  const endsWith = (entry, of) => effectEndings(entry).some(ending => (ending.when === "incapacitated") && ((ending.of ?? "self") === of));
+  for ( const holder of new Set([actor, ...worldCreatures(game)]) ) {
+    const given = new Set(collectionContents(holder.effects).some(entry => endsWith(entry, "source"))
+      ? effectsFrom(holder, actor, game, {disabled: true}).map(entry => entry.id) : []);
+    // One blow brings several such conditions, each with its own hook (Unconscious, then Dead).
+    const ending = collectionContents(holder.effects).filter(entry => !statusEndingsPending.has(`${holder.uuid}.${entry.id}`)
+      && (((holder === actor) && endsWith(entry, "self")) || (given.has(entry.id) && endsWith(entry, "source"))));
+    if ( !ending.length ) continue;
+    const keys = ending.map(entry => `${holder.uuid}.${entry.id}`);
+    for ( const key of keys ) statusEndingsPending.add(key);
+    try {
+      await endEffects(holder, ending.map(entry => ({effect: entry, when: "incapacitated"})));
+      ended.push(...ending.map(entry => entry.uuid));
+    } finally {
+      for ( const key of keys ) statusEndingsPending.delete(key);
+    }
+  }
   if ( failure ) throw failure;
   return ended;
 }

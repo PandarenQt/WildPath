@@ -28,6 +28,9 @@
       "targeting": {
         "type": "self"
       },
+      "ends": {
+        "concentration": true
+      },
       "effects": [
         {
           "id": "effect-1",
@@ -98,12 +101,29 @@
                   "bludgeoning"
                 ]
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "rage-no-spells",
+              "type": "Forbid",
+              "data": {
+                "actions": {
+                  "tagsAny": [
+                    "spell"
+                  ]
+                }
+              }
             }
           ],
           "duration": {
             "value": 600,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              "incapacitated"
+            ]
           }
         }
       ],

@@ -1145,6 +1145,12 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   written. shortcut: a light carried up to a creature that stands still does not end it, nor does landing already there.
 - **Ending only when its item is lost (2026-12-25).** `"itemLost"` is `itemGone` without the unequipping: it ends once the
   item needs an attunement it no longer has or leaves its creature. Its Builder ending is beside `itemGone`'s.
+- **Ending when Incapacitated (2026-12-27).** `"incapacitated"`, or `{when: "incapacitated", of?}`: its creature (`of: "self"`,
+  the default) or its giver (`of: "source"`) gets a condition that ends concentration (`endsConcentration`: Incapacitated and
+  those that include it, Dead too, so no `sourceDies` is needed beside it). Read on the active GM as that condition is
+  created (`endConcentrationOnIncapacitation`), after what the creature sustains ends. Not judged as the effect lands. The
+  Builder offers both. A Rage is `endsWhen: "incapacitated"`; Turn Undead's conditions are `of: "source"`; a homebrew
+  puppeteer's strings would be too.
 - **Ending on a move, and an ending's cause (2026-11-28, wave E B20).**
   - **`{when: "moves", feet?, willing?}`**: its creature moved. With `feet` above 0 (2026-12-25), it ends at the step that
     brings the feet its creature walked with it this turn to that many, inside a long move too, so two 5-foot moves end a

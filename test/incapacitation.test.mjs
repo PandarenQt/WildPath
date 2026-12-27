@@ -64,6 +64,43 @@ test("an Incapacitated creature's lasting areas that end so end with it, on the 
   assert.match(runtime, /"createActiveEffect", effect => void endConcentrationOnIncapacitation\(effect, game, areas\)/u);
 });
 
+test("an effect ends once its creature, or its giver, is Incapacitated or dies (endsWhen: incapacitated)", async () => {
+  const ends = (id, sourceRef, endsWhen, own=false) => ({id, uuid: `Effect.${id}`, flags: {wildpath: {conditionEffect: {sourceRef,
+    ...(own ? {definition: {endsWhen}} : {metadata: {endsWhen}})}}}});
+  const creatures = () => {
+    const made = ["cleric", "zombie"].map(name => holder(name));
+    made[0].effects = [ends("rage", "Actor.cleric", "incapacitated", true), ends("bless", "Actor.cleric", "damaged")];
+    made[1].effects = [ends("turned", "Actor.cleric", ["damaged", {when: "incapacitated", of: "source"}]),
+      ends("other-turned", "Actor.priest", {when: "incapacitated", of: "source"}), ends("own", "Actor.cleric", {when: "incapacitated", of: "self"})];
+    // Foundry removes the effect only once the server answers.
+    for ( const actor of made ) actor.deleteEmbeddedDocuments = async function(_type, ids, options) {
+      this.deleted.push(...ids, options.wildpath.endedBy);
+      await null;
+      this.effects = this.effects.filter(effect => !ids.includes(effect.id));
+    };
+    return {made, game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: made, scenes: []}};
+  };
+  for ( const type of ["unconscious", "stunned", "dead"] ) {
+    const {made: [cleric, zombie], game} = creatures();
+    assert.deepEqual(await endConcentrationOnIncapacitation({system: {type}, parent: cleric}, game), ["Effect.rage", "Effect.turned"], type);
+    assert.deepEqual([cleric.deleted, zombie.deleted], [["rage", "incapacitated"], ["turned", "incapacitated"]], type);
+  }
+  const {made: [cleric, zombie], game} = creatures();
+  await endConcentrationOnIncapacitation({system: {type: "prone"}, parent: cleric}, game);
+  await endConcentrationOnIncapacitation({system: {type: "stunned"}, parent: cleric}, {...game, user: {id: "player"}});
+  assert.deepEqual([cleric.deleted, zombie.deleted], [[], []], "Prone, or another client");
+  await Promise.all(["unconscious", "dead"].map(type => endConcentrationOnIncapacitation({system: {type}, parent: cleric}, game)));
+  assert.deepEqual([cleric.deleted, zombie.deleted], [["rage", "incapacitated"], ["turned", "incapacitated"]], "two at once end each once");
+});
+
+test("the incapacitated ending is its creature's or its giver's, nothing else", () => {
+  const errors = endsWhen => validateActionDefinition({schemaVersion: 1, id: "action:x", label: "X", costs: {allOf: []}, range: {type: "self"},
+    targeting: {type: "self"}, effects: [{id: "e", type: "effect", name: "E", ruleElements: [], endsWhen}]}).errors.map(entry => entry.path);
+  assert.deepEqual(errors(["incapacitated", {when: "incapacitated"}, {when: "incapacitated", of: "self"}, {when: "incapacitated", of: "source"}]), []);
+  assert.deepEqual(errors([{when: "incapacitated", of: "ally"}, {when: "incapacitated", status: "raging"}, {when: "sourceDies", of: "source"}]),
+    ["effects.0.endsWhen.0", "effects.0.endsWhen.1", "effects.0.endsWhen.2"]);
+});
+
 test("an area that fails to end still lets an Incapacitated creature's sustained effects end, then reports the failure", async () => {
   const caster = holder("caster", [sustained("marker", "Actor.caster")]);
   const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [caster], scenes: []};

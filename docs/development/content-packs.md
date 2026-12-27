@@ -1455,8 +1455,14 @@ equipped. Equipping it (`system.active`) turns its rules on.
 - **The creatures an ability names (2026-12-27).** A stat block's save "one creature" makes is that creature, not dnd5e's
   template (`oneCreatureSave`: Aboleth, Chuul, Bugbear Stalker), with its size limit, the condition it must have from its
   user, and its range (the template's size when none is said). A feature that turns creatures reaches those of its type its
-  user chooses in its Emanation (`turnedCreatures`: Turn Undead, Sear Undead) and ends on damage or its user's death; its
-  user's own Incapacitated condition ending it is by hand.
+  user chooses in its Emanation (`turnedCreatures`: Turn Undead, Sear Undead) and ends on damage or once its user is
+  Incapacitated or dies.
+- **Until its user is Incapacitated (2026-12-27).** "until you ... have the Incapacitated condition" and "ends early if you ...
+  have the Incapacitated condition" end what a self Action gives its user (`endsWhenIncapacitated`, the `incapacitated`
+  ending: Rage, Superior Defense, Draconic Flight, Divine Sense, Animated Shield). "You can't maintain Concentration, and you
+  can't cast spells" (`NO_CONCENTRATION_OR_SPELLS`: Rage) forbids spells while it lasts and ends its user's concentration as
+  it starts (`ends.concentration`). Persistent Rage's exception (only Unconscious ends the Rage) is noted by hand, and so is
+  Wild Shape's end, which nothing reads.
 - **Class and species features (2026-12-27).** A save its text puts in an attack's place ("When you take the Attack action, you
   can replace one of your attacks with ...") costing one Action gets `replacesAttack` (`replacesAnAttack`: Breath Weapon, and
   thrown Acid, Alchemist's Fire, Holy Water, Net and Oil; not Oil poured on the ground). A Dash that gives Temporary Hit Points
