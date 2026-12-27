@@ -4864,6 +4864,8 @@ function buildFoundryActionSpatialContext({sourceToken=null, targetEntries=[], g
   const adapter = createFoundryV14TacticalGridAdapter({scene: sourceToken.parent});
   const sceneContext = adapter.getSceneContext();
   if ( !sceneContext.ok ) return null;
+  // No footprints without a grid: the range stage says so (RANGE_NEEDS_GRID).
+  if ( sceneContext.context.grid.gridless ) return {targetFootprints: [], context: {sceneContext: sceneContext.context, targetFootprints: []}};
   const sourceFootprintResult = adapter.tokenToFootprint(sourceToken);
   if ( !sourceFootprintResult.ok || !sourceFootprintResult.footprint ) return null;
 

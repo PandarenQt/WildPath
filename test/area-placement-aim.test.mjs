@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {foundryAreaFootprint} from "../module/adapters/foundry-v14-area-placement.mjs";
 import {GRID_TOPOLOGIES} from "../module/helpers/grid-footprints.mjs";
+import {refusalMessage} from "../module/helpers/refusal-messages.mjs";
 import {resolveTacticalDirection} from "../module/helpers/tactical-areas.mjs";
 
 /** A 100-px, 5-ft square Scene with a 1x1 caster at its top-left square. */
@@ -67,4 +68,14 @@ test("a direction from two vertices is the grid direction nearest its angle, on 
   assert.deepEqual(hex(3, -1), {q: 1, r: 0}, "19 degrees off the q axis, not its sign (1, -1) 60 degrees away");
   assert.deepEqual(hex(1, -1), {q: 1, r: -1});
   assert.equal(resolveTacticalDirection({originVertex: {x: 1, y: 1}, directionVertex: {x: 1, y: 1}}).ok, false, "no direction");
+});
+
+test("a gridless Scene refuses every area for its missing grid, an Emanation too", () => {
+  const {scene, caster} = world();
+  Object.assign(scene.grid, {type: FOUNDRY_GRID_TYPES.GRIDLESS, isSquare: false, isGridless: true});
+  for ( const [shape, points] of [["radial", [{x: 500, y: 500}]], ["emanation", []]] ) {
+    const placed = foundryAreaFootprint({definition: {area: {shape, size: {value: 10}}, targeting: {type: "area"}}, sourceToken: caster, points});
+    assert.equal(placed.code, "NoGrid", shape);
+    assert.equal(refusalMessage(placed, {i18n: {localize: key => key}}), "WILDPATH.AREA.NoGrid", shape);
+  }
 });

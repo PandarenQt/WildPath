@@ -701,6 +701,16 @@ back on its controller's turn; companions.md, 2026-11-20). Outside one:
 Steady Aim's "hasn't moved this turn" always holds outside combat. Without a Foundry world to tell (tests),
 movement is tracked.
 
+## Gridless Scenes (2026-12-27)
+
+A gridless Scene has no fields, so a move there has no path to judge or pay for (`authorizeGridlessMovement`). A GM's move,
+resize or both, and any move that isn't tracked (no encounter), is approved with `path`, `evaluation` and `payment` null
+(`approvedWithoutRoute`); its completion is committed at once, for nothing, with no movement events. The next step of a route
+with checkpoints is approved by itself. A Player's move in an encounter is refused with `GRIDLESS_UNSUPPORTED`, as is an
+Action at another creature (`RANGE_NEEDS_GRID`) and an area (`NoGrid`).
+shortcuts: directed movement and creatures' spaces are not judged there, nothing is carried, and a Player's own Ctrl+Z is
+refused, as it needs a recorded route; upgrade with measured movement on gridless Scenes.
+
 ## Frightened and Commands: directed movement (2026-10-20)
 
 2024 Frightened: Disadvantage on ability checks and attack rolls "while the source of fear is within line of sight",

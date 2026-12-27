@@ -54,9 +54,10 @@ export function foundryPointInRange({ definition, sourceToken, point }) {
 export function foundryAreaFootprint({ definition, sourceToken, points }) {
     const adapter = createFoundryV14TacticalGridAdapter({ scene: sourceToken.parent });
     const scene = adapter.getSceneContext();
-    if (!scene.ok || !("context" in scene))
+    const grid = (scene.ok && ("context" in scene)) ? scene.context.grid : null;
+    if (!grid || grid.gridless)
         return { ok: false, code: "NoGrid", reason: "Areas need a square or hex grid." };
-    const { topology, distance: gridDistance } = scene.context.grid;
+    const { topology, distance: gridDistance } = grid;
     const sourceResult = adapter.tokenToFootprint(sourceToken);
     if (!sourceResult.ok || !("footprint" in sourceResult) || !sourceResult.footprint)
         return { ok: false, code: "NoFootprint", reason: "The caster's Token has no footprint." };

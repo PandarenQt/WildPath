@@ -29,6 +29,7 @@ import {
 } from "./resource-resolver.mjs";
 import {resolveFoundryMovementDocuments,
   FOUNDRY_MOVEMENT_CODES,
+  approvedWithoutRoute,
   authorizeFoundryMovementIntent,
   createMovementPaymentPlan,
   currentTokenAnchor,
@@ -536,11 +537,15 @@ export function createMultiplayerMovementAuthority({
       return {approved: true, ok: true, movementId: intent.movementId, resolutionId: intent.resolutionId,
         reactionCheckpoints: needsMovementReactionCheckpoints(triggers) || beforeStepReactions || entryAreas, beforeStepReactions};
     }
-    const chain = intent.foundry?.chain === undefined ? [] : intent.foundry.chain;
+    let chain = intent.foundry?.chain === undefined ? [] : intent.foundry.chain;
     if ( !Array.isArray(chain) || chain.some(id => typeof id !== "string" || !id) ) {
       return rejectedContinuation(intent, "Foundry movement chain must contain movement IDs.");
     }
-    const key = movementKey({...intent, movementId: chain[0] ?? intent.movementId});
+    const root = movementKey({...intent, movementId: chain[0] ?? intent.movementId});
+    // A gridless Scene's move has no approved route for its next step to follow: each step is approved by itself.
+    const alone = chain.length && approvedWithoutRoute(approvedMovements.get(root)?.approval);
+    if ( alone ) chain = [];
+    const key = alone ? movementKey(intent) : root;
     return serializeMovement(key, () => authorizeOperation(intent, {initiatorUserId, localCommitAllowed, chain, key}));
   }
 
@@ -820,6 +825,7 @@ export function createMultiplayerMovementAuthority({
   async function verifyMovementCompletion({record, completion, tokenDocument=null, sourcePosition=null}) {
     const documents = await resolveMovementCompletionDocuments({completion, game, tokenDocument});
     if ( !documents.ok ) return documents;
+    if ( approvedWithoutRoute(record.approval) ) return {ok: true, documents};
 
     const destination = currentTokenAnchor({
       tokenDocument: documents.token,

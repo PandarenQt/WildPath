@@ -534,6 +534,9 @@ export async function authorizeFoundryMovementIntent({
     intent: sanitizeMovementIntent(intent)
   });
 
+  const gridless = authorizeGridlessMovement({documents, game});
+  if ( gridless ) return gridless;
+
   const operationType = foundryTokenOperationTypeFromIntent(documents.intent);
   if ( operationType === FOUNDRY_TOKEN_OPERATION_TYPES.RESIZE ) {
     return authorizeFoundryTokenResizeIntent({
@@ -634,6 +637,26 @@ export async function authorizeFoundryMovementIntent({
     foundryOriginState: translated.originState,
     payment: movementPaymentFromEvaluation(evaluation)
   });
+}
+
+/**
+ * A gridless Scene has no fields to judge or measure a move by. A GM's, or one that isn't tracked (no encounter), is
+ * approved without a path or a cost; a tracked one is refused as before. Null on a gridded Scene.
+ * shortcut: a route's rules (Frightened, creatures' spaces, a mode without a Speed) aren't judged there; upgrade when
+ * tracked movement is measured on gridless Scenes.
+ */
+function authorizeGridlessMovement({documents, game}) {
+  const {scene, actor, intent} = documents;
+  const sceneContext = createFoundryV14TacticalGridAdapter({scene}).getSceneContext();
+  if ( !sceneContext.context?.grid.gridless ) return null;
+  const free = (game?.users?.get?.(intent.sourceUserId)?.isGM === true) || !movementTracked(actor, {game});
+  return movementApproval(free, {intent, ...(free ? {code: FOUNDRY_MOVEMENT_CODES.OK} : {
+    code: FOUNDRY_TACTICAL_GRID_CODES.GRIDLESS_UNSUPPORTED, reason: "Movement in combat needs a square or hex grid."})});
+}
+
+/** Whether a move was approved without a route to follow (authorizeGridlessMovement). */
+export function approvedWithoutRoute(approval) {
+  return (approval?.approved === true) && !approval.path && !approval.evaluation;
 }
 
 function authorizeFoundryTokenResizeIntent({documents={}}={}) {

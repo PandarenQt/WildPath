@@ -375,6 +375,18 @@ test("a linked Actor's Action names its Token on its user's canvas, so the autho
   assert.equal(buildFoundryActionUseIntent({actor: sourceActor, action, game: {}}).intent.source.tokenId, null);
 });
 
+test("an Action at another creature on a gridless Scene is refused for the missing grid, not for a missing Token", async t => {
+  const {scene, game, intent} = syntheticRuntimeFixture(t);
+  Object.assign(scene.grid, {type: FOUNDRY_GRID_TYPES.GRIDLESS, isSquare: false, isGridless: true});
+  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent, game,
+    persistencePort: createTestDocumentPersistenceAdapter()});
+  assert.equal(resolved.ok, true, resolved.reason);
+  const planned = planStagedActionResolution({id: "resolution:gridless", ...resolved.options});
+  assert.equal(planned.ok, false);
+  assert.equal(refusalMessage({code: planned.code, reason: planned.state.errors.at(-1).reason}, {i18n: {localize: key => key}}),
+    "WILDPATH.REFUSAL.GridlessRange");
+});
+
 /* -------------------------------------------- */
 /*  TacticalGrid production wiring                */
 /* -------------------------------------------- */

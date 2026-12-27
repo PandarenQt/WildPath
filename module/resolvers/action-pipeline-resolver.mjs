@@ -162,6 +162,7 @@ export const ACTION_PIPELINE_CODES = Object.freeze({
   ACTION_DEFINITION_INVALID: "ACTION_DEFINITION_INVALID",
   ACTION_CONFIGURATION_INVALID: "ACTION_CONFIGURATION_INVALID",
   RANGE_UNAVAILABLE: "RANGE_UNAVAILABLE",
+  RANGE_NEEDS_GRID: "RANGE_NEEDS_GRID",
   TARGET_OUT_OF_RANGE: "TARGET_OUT_OF_RANGE",
   ACTION_PLANNING_FAILED: "ACTION_PLANNING_FAILED",
   ACTION_COMMIT_FAILED: "ACTION_COMMIT_FAILED"
@@ -1316,13 +1317,15 @@ function createRangeStage() {
       const sourceFootprint = sourceFootprintFromInput(input);
       const gridDistance = gridDistanceFromInput(input);
       if ( !sourceFootprint || !gridDistance ) {
+        const code = spatialInput(input)?.sceneContext?.grid?.gridless ? ACTION_PIPELINE_CODES.RANGE_NEEDS_GRID
+          : ACTION_PIPELINE_CODES.RANGE_UNAVAILABLE;
         return failActionPlanningStage({
           state,
           input,
           stage: ACTION_RESOLUTION_STAGES.TARGETING,
-          code: ACTION_PIPELINE_CODES.RANGE_UNAVAILABLE,
+          code,
           // The code as the reason, as for a target with no footprint below: refusalMessage puts it in words.
-          reason: ACTION_PIPELINE_CODES.RANGE_UNAVAILABLE,
+          reason: code,
           data: {range, spatial: spatialSummary(input)}
         });
       }

@@ -49,6 +49,7 @@ import {updateResolutionState} from "../module/helpers/resolution-state.mjs";
 import {createFoundryV14ReactionPauseAdapter} from "../module/adapters/foundry-v14-reaction-pause-adapter.mjs";
 import {createFoundryCarry} from "../module/adapters/foundry-v14-carry.mjs";
 import {registerUndoQueue} from "../module/adapters/foundry-v14-undo-queue.mjs";
+import {movementMessage} from "../module/helpers/refusal-messages.mjs";
 import {prepareFoundryReactionCheckpoints} from "../module/adapters/foundry-v14-reaction-checkpoint-adapter.mjs";
 
 function movementReactionFixture({count=1, cancel=false, match=true, grid, size="medium", kind=null, largeHex=false,
@@ -4195,4 +4196,54 @@ test("whose turn it is never makes an unlinked Token's Actor that isn't there ye
   assert.deepEqual(["a", "b"].map(id => requiresContext(goblin(id), {game}).ownTurn), [true, false]);
   const pet = {...goblin("pet"), system: {companion: {controllers: [goblin("a").uuid]}}};
   assert.deepEqual([movementTracked(pet, {game}), movementTurn(pet, {game})], [true, true], "its controller's turn");
+});
+
+/** A Token on a gridless Scene, its creature in a started combat when `fighting`. */
+function gridlessFixture({fighting=false}={}) {
+  const fixture = createMovementRuntimeFixture({grid: Object.assign(new FakeSquareGrid(),
+    {type: FOUNDRY_GRID_TYPES.GRIDLESS, isSquare: false, isGridless: true})});
+  fixture.playerGame.combats = fixture.gmGame.combats = fighting
+    ? [{id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}]}] : [];
+  const drag = async (movement, user=PLAYER) => {
+    const game = user.isGM ? fixture.gmGame : fixture.playerGame;
+    if ( await withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(movement, {}), {game}) === false ) return null;
+    fixture.token.setSourceOffset({i: 3, j: 2});
+    return fireMoveTokenHook(fixture, {movement, user});
+  };
+  return {...fixture, drag};
+}
+
+test("on a gridless Scene a Token moves outside combat, or as the GM moves it, and pays nothing", async () => {
+  for ( const [label, options, user] of [["a player exploring", {}, PLAYER], ["the GM in combat", {fighting: true}, GM]] ) {
+    const fixture = gridlessFixture(options);
+    const result = await fixture.drag(movementOperation(fixture.token, {offsets: [{i: 1, j: 1}, {i: 3, j: 2}]}), user);
+    assert.equal(result?.ok, true, `${label}: ${result?.reason ?? fixture.warnings.at(-1)}`);
+    assert.equal(result.spent, false, label);
+    assert.deepEqual(fixture.warnings, [], label);
+    assert.deepEqual(fixture.gmAuthority.errors, [], label);
+    assert.equal(fixture.actor.system.resources.movement.value, 30, label);
+  }
+});
+
+test("on a gridless Scene a route with waypoints goes on after each, and a Token may be resized", async () => {
+  const fixture = gridlessFixture();
+  const first = checkpointOperation(fixture.token, {offsets: [{i: 1, j: 0}, {i: 3, j: 2}], passedCount: 1});
+  assert.equal((await fixture.drag(first))?.ok, true, fixture.warnings.at(-1));
+  const second = checkpointOperation(fixture.token, {id: "checkpoint-next", offsets: [{i: 3, j: 2}], passedCount: 1, chain: [first.id]});
+  assert.equal((await fixture.drag(second))?.ok, true, fixture.warnings.at(-1));
+
+  const resized = gridlessFixture({fighting: true});
+  const operation = resizeOperation(resized.token);
+  assert.notEqual(await withFoundryGlobals(resized, () => resized.token._preUpdateMovement(operation, {}), {game: resized.gmGame}), false, resized.warnings.at(-1));
+});
+
+test("on a gridless Scene a player's move in combat is refused with its reason, and so is another player's Token", async () => {
+  const fixture = gridlessFixture({fighting: true});
+  assert.equal(await fixture.drag(movementOperation(fixture.token, {offsets: [{i: 3, j: 2}]})), null);
+  const [{error}] = fixture.playerAuthority.errors;
+  assert.equal(movementMessage(error, {i18n: {localize: key => key}}), "WILDPATH.REFUSAL.GridlessMove");
+
+  const theirs = gridlessFixture();
+  theirs.actor.testUserPermission = user => user?.isGM === true;
+  assert.equal(await theirs.drag(movementOperation(theirs.token, {offsets: [{i: 3, j: 2}]})), null, "the owner's alone, as on a grid");
 });

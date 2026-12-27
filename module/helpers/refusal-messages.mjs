@@ -20,6 +20,7 @@ const ACTION_PATTERNS = Object.freeze([
   [/target is not willing/i, "WILDPATH.REFUSAL.NotWilling"],
   [/out of range|beyond (?:its )?range/i, "WILDPATH.REFUSAL.OutOfRange"],
   [/more than one canvas Token/i, "WILDPATH.REFUSAL.SeveralTokens"],
+  [/^Areas need a square or hex grid/, "WILDPATH.AREA.NoGrid"],
   [/^Dependency .* was not satisfied|is required\.?$/i, "WILDPATH.REFUSAL.ChoiceMissing"]
 ]);
 
@@ -38,6 +39,7 @@ const ACTION_FAILURE_KEYS = Object.freeze(Object.fromEntries(Object.entries({
     "NO_HEALABLE_TARGETS", "TARGETING_FAILED"],
   "WILDPATH.REFUSAL.OutOfRange": ["TARGET_OUT_OF_RANGE"],
   "WILDPATH.REFUSAL.NoRange": ["RANGE_UNAVAILABLE"],
+  "WILDPATH.REFUSAL.GridlessRange": ["RANGE_NEEDS_GRID"],
   "WILDPATH.NOTIFY.PaymentUnavailable": ["PAYMENT_UNAVAILABLE", "INSUFFICIENT_RESOURCE", "RESOURCE_UNAVAILABLE",
     "PAYMENT_OPTION_NOT_FOUND", "RESOURCE_NOT_FOUND"],
   "WILDPATH.REFUSAL.OptionUnavailable": ["OPTION_NOT_AVAILABLE"],
@@ -54,6 +56,7 @@ const ACTION_FAILURE_KEYS = Object.freeze(Object.fromEntries(Object.entries({
 
 /** The same for a move: out of movement, a mode it lacks, stopped or displaced by a reaction, blocked. */
 const MOVEMENT_PATTERNS = Object.freeze([
+  [/GRIDLESS_UNSUPPORTED/, "WILDPATH.REFUSAL.GridlessMove"],
   [/no longer be undone/, "WILDPATH.REFUSAL.MoveUndo"],
   [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],
   [/MOVEMENT_BUDGET_EXCEEDED|MOVEMENT_UNAFFORDABLE|not enough movement|budget/i, "WILDPATH.REFUSAL.NoMovement"],
