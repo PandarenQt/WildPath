@@ -62,6 +62,22 @@ test("an Action or Reaction paid outside a started combat is there again; in one
   assert.deepEqual(left(cleric), [0, 1, 0, 5]);
 });
 
+test("Hit Points raised from 0 by hand start the death saves over, but not over death saves the same write sets", async () => {
+  const saves = async (changes, value=0) => {
+    const cleric = creature("cleric");
+    cleric.system.resources.health = {value, max: 20};
+    cleric.system.deathSaves = {successes: 1, failures: 2};
+    const write = structuredClone(changes);
+    await cleric.system._preUpdate(write, {}, {});
+    return write.system.deathSaves ?? null;
+  };
+  const health = value => ({resources: {health: {value}}});
+  assert.deepEqual(await saves({system: health(7)}), {successes: 0, failures: 0});
+  assert.equal(await saves({system: health(0)}), null);
+  assert.equal(await saves({system: health(9)}, 3), null);
+  assert.deepEqual(await saves({system: {...health(7), deathSaves: {failures: 1}}}), {failures: 1});
+});
+
 test("outside a fight a once-a-turn pool is never used up, a daily one is, and a Multiattack's keeps only the attacks it has", async t => {
   t.after(() => { delete globalThis.game; });
   const monk = creature("monk", {pools: [ONCE, {id: "daily", value: 2, max: 2, recovery: "longRest"}, ATTACKS], grants: EMPTIES});

@@ -155,6 +155,12 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       const pools = this.#withClassPools(classes, foundry.utils.getProperty(changes, "system.pools") ?? this.parent.toObject(true).system.pools);
       if ( pools ) foundry.utils.setProperty(changes, "system.pools", pools);
     }
+    // Hit Points set by hand (the sheet, a Token's bar) start the death saves over as healing does, so none count at its next drop.
+    const health = foundry.utils.getProperty(changes, "system.resources.health.value") ?? changes["system.resources.health.value"];
+    const saves = foundry.utils.getProperty(changes, "system.deathSaves") ?? Object.keys(changes).find(path => path.startsWith("system.deathSaves"));
+    if ( (health > 0) && (this.resources.health?.value === 0) && !saves && (this.deathSaves?.successes || this.deathSaves?.failures) ) {
+      foundry.utils.setProperty(changes, "system.deathSaves", {successes: 0, failures: 0});
+    }
     // Outside an encounter no turn starts to give anything back: whatever spends a counter or a once-a-turn pool, it stays full.
     const counted = COUNTED_RESOURCES.map(id => ({id, paths: [`system.resources.${id}.spent`, `system.resources.${id}.value`]}))
       .filter(({paths}) => paths.some(path => (foundry.utils.getProperty(changes, path) ?? changes[path]) != null));

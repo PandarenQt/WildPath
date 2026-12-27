@@ -67,7 +67,8 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   start of a turn, while damage at 0 still gives failures. A Trigger answers a save by `deathSave.resolved`
   (rule-elements.md). Before this date the Item's data model had no field for `killsAtZero`, `stableAtZero` and
   `grantItems`, so Foundry pruned them from stored Items; it has now, and no stored value changes.
-- **Healing at 0** wakes the creature, and its death saves reset.
+- **Healing at 0** wakes the creature, and its death saves reset. Hit Points raised from 0 by hand (the sheet, a Token's bar) reset them too,
+  in the same write, but wake nobody.
 - **Exhaustion 6** is death.
 - **A borrowed body at 0 (2026-11-22, wave D B15).** A creature whose Hit Points are its form's (`transform.hitPoints:
   "form"`, a possession: classes-and-spellcasting.md) is not put through its own dying rule when damage drops it to
