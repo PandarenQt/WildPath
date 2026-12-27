@@ -80,7 +80,8 @@
       "metadata": {
         "spellLevel": 5
       },
-      "label": "Crystal Ball: Scrying"
+      "label": "Crystal Ball: Scrying",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

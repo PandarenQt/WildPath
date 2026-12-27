@@ -71,7 +71,8 @@
       "metadata": {
         "spellLevel": 2
       },
-      "label": "Helm of Telepathy: Suggestion"
+      "label": "Helm of Telepathy: Suggestion",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

@@ -75,7 +75,8 @@
       "metadata": {
         "spellLevel": 5
       },
-      "label": "Crystal Ball: Scrying (Extensive and Garment)"
+      "label": "Crystal Ball: Scrying (Extensive and Garment)",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

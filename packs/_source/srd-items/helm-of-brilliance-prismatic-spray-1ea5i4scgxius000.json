@@ -280,7 +280,8 @@
       "metadata": {
         "spellLevel": 7
       },
-      "label": "Helm of Brilliance: Prismatic Spray"
+      "label": "Helm of Brilliance: Prismatic Spray",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

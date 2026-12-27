@@ -42,7 +42,8 @@
         "followUp": true,
         "spellLevel": 7
       },
-      "label": "Prismatic Spray (Violet Save (Wis))"
+      "label": "Prismatic Spray (Violet Save (Wis))",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

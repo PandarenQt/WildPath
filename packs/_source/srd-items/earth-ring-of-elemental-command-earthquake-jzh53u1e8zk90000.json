@@ -155,7 +155,8 @@
                                 "fall": {}
                               }
                             }
-                          ]
+                          ],
+                          "spellDcBonus": 0
                         }
                       }
                     ]
@@ -250,7 +251,8 @@
                           "conditionId": "prone",
                           "saveOutcomePolicy": "failure"
                         }
-                      ]
+                      ],
+                      "spellDcBonus": 0
                     }
                   }
                 ]
@@ -290,7 +292,8 @@
                     "conditionId": "prone",
                     "saveOutcomePolicy": "failure"
                   }
-                ]
+                ],
+                "spellDcBonus": 0
               }
             }
           ]
@@ -381,14 +384,16 @@
                 "conditionId": "prone",
                 "saveOutcomePolicy": "failure"
               }
-            ]
+            ],
+            "spellDcBonus": 0
           }
         }
       ],
       "metadata": {
         "spellLevel": 8
       },
-      "label": "Earth Ring of Elemental Command: Earthquake"
+      "label": "Earth Ring of Elemental Command: Earthquake",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

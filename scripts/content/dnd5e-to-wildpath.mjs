@@ -11319,6 +11319,18 @@ function chargeLevels(activity, id, uses, at) {
 }
 
 /**
+ * `value` with every spell Action in it whose save, or whose effects' save, is at a DC its magic item states ("save DC
+ * 15"): the item's, so its user's `dc.spell` bonus (a Robe of the Archmagi) adds nothing, as with a Spell Scroll.
+ */
+function withoutDcBonus(value) {
+  if ( Array.isArray(value) ) return value.map(withoutDcBonus);
+  if ( !value || (typeof value !== "object") ) return value;
+  const made = Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withoutDcBonus(entry)]));
+  const saves = value.save || /"(?:repeatSave|dc)":/u.test(JSON.stringify(value.effects ?? []));
+  return (saves && Array.isArray(value.tags) && value.tags.includes("spell")) ? {...made, spellDcBonus: 0} : made;
+}
+
+/**
  * A cast activity (a monster's Spellcasting, an item's spell) as its spell's Action: the spell converted with the
  * creature's own save DC and casting ability, at the activity's cost and uses, with no spell slot. Null when the
  * spell is not among `spells`, so the activity stays a manual Action.
@@ -11424,6 +11436,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     : new RegExp(`@UUID\\[[^\\]]*\\.Item\\.${linked}\\]\\{[^}]*\\}(?:</em>)?\\s*\\(([^)]+)\\)`).exec(String(document.system?.description?.value ?? ""))?.[1];
   const charged = chargeLevels(activity, itemPool?.id, number(system.uses?.max), Math.max(castLevel || 0, Number(spellDocument.system?.level) || 0));
   // One of the spell's Actions as this cast's: its cost, uses, DC and level are the cast's. `sink` takes its notes.
+  const atItemDC = value => ((fixedDC != null) ? withoutDcBonus(value) : value);
   const castOf = (spellAction, id, label, sink) => {
     const {gained, gains} = gainOf(spellAction);
     // A reaction spell (a ring's Feather Fall) is still cast with its Reaction, whatever the item's cast activity says.
@@ -11500,7 +11513,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     if ( definition.attack && casting ) definition.attack = {...definition.attack, ability: casting};
     // An item's own DC is also the one its spell's effects ask at their caster's (`fromSource`: Sanctuary's Warded ward).
     if ( (fixedDC != null) && definition.effects ) definition.effects = withSourceDC(definition.effects, () => fixedDC);
-    return definition;
+    return atItemDC(definition);
   };
   const definition = castOf(action, `${base.id}-${slugify(spellDocument.name)}`, name, notes);
   // Cast at its own level, nothing is upcast by hand.
@@ -11544,7 +11557,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const atCast = rule => ((above && rule.data?.action?.configuration) ? {...rule, data: {...rule.data, action: {...rule.data.action,
     configuration: rule.data.action.configuration.map(choice => (choice.fromCast
       ? {...choice, options: (choice.options ?? []).filter(option => option.value === castAt)} : choice))}}} : rule);
-  const triggers = spellAction => (spellAction.system.ruleElements ?? []).filter(rule => rule.type === "Trigger").map(atCast);
+  const triggers = spellAction => (spellAction.system.ruleElements ?? []).filter(rule => rule.type === "Trigger").map(atCast).map(atItemDC);
   // Cast as a rest completes: its spell's one Action as an automatic Trigger on that rest, among the item's automatic rules
   // (options.restRules), its pools beside it. A spell with other Actions or Triggers, or one aimed at a creature or a place
   // (an automatic Trigger runs on its own creature), stays by hand, with nothing in its stead.
@@ -11578,6 +11591,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     const followUpId = stableId(`${id}:${item._id}`);
     const clone = structuredClone(item);
     if ( effectOf ) clone.system.definition.tags = tagsOf(item);
+    clone.system.definition = atItemDC(clone.system.definition);
     // The area it moves is the one this cast leaves, under this cast's id.
     const moved = spellActions.get(clone.system.definition.moveArea?.of);
     if ( moved ) clone.system.definition.moveArea.of = castIdOf(moved);

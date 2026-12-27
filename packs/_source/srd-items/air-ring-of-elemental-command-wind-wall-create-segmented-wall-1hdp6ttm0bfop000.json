@@ -85,7 +85,8 @@
       "metadata": {
         "spellLevel": 3
       },
-      "label": "Air Ring of Elemental Command: Wind Wall (Create Segmented Wall)"
+      "label": "Air Ring of Elemental Command: Wind Wall (Create Segmented Wall)",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

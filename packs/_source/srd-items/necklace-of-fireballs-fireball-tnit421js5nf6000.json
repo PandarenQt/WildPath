@@ -222,7 +222,8 @@
       "metadata": {
         "spellLevel": 3
       },
-      "label": "Necklace of Fireballs: Fireball"
+      "label": "Necklace of Fireballs: Fireball",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

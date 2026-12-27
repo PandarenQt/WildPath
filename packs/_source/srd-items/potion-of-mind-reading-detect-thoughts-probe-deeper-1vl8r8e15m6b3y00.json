@@ -77,7 +77,8 @@
           }
         ]
       },
-      "label": "Detect Thoughts (Probe Deeper)"
+      "label": "Detect Thoughts (Probe Deeper)",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

@@ -79,7 +79,8 @@
       "metadata": {
         "spellLevel": 3
       },
-      "label": "Ring of Animal Influence: Fear (Affects Beasts Only)"
+      "label": "Ring of Animal Influence: Fear (Affects Beasts Only)",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

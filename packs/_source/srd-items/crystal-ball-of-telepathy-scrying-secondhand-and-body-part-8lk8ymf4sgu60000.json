@@ -80,7 +80,8 @@
       "metadata": {
         "spellLevel": 5
       },
-      "label": "Crystal Ball of Telepathy: Scrying (Secondhand and Body Part)"
+      "label": "Crystal Ball of Telepathy: Scrying (Secondhand and Body Part)",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

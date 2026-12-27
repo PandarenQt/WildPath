@@ -97,7 +97,8 @@
                       "endsWhen": "leavesArea"
                     }
                   }
-                ]
+                ],
+                "spellDcBonus": 0
               }
             },
             {
@@ -136,7 +137,8 @@
                       "endsWhen": "leavesArea"
                     }
                   }
-                ]
+                ],
+                "spellDcBonus": 0
               }
             }
           ],

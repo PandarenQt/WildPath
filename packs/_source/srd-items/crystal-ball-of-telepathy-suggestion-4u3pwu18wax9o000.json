@@ -75,7 +75,8 @@
       "metadata": {
         "spellLevel": 2
       },
-      "label": "Crystal Ball of Telepathy: Suggestion"
+      "label": "Crystal Ball of Telepathy: Suggestion",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

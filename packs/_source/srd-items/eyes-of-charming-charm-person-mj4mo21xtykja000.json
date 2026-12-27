@@ -186,7 +186,8 @@
       "metadata": {
         "spellLevel": 1
       },
-      "label": "Eyes of Charming: Charm Person"
+      "label": "Eyes of Charming: Charm Person",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

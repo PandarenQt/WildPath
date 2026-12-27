@@ -92,7 +92,8 @@
       "metadata": {
         "spellLevel": 4
       },
-      "label": "Water Ring of Elemental Command: Ice Storm"
+      "label": "Water Ring of Elemental Command: Ice Storm",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

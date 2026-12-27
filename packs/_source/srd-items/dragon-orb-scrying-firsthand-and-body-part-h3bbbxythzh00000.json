@@ -84,7 +84,8 @@
       "metadata": {
         "spellLevel": 5
       },
-      "label": "Dragon Orb: Scrying (Firsthand and Body Part)"
+      "label": "Dragon Orb: Scrying (Firsthand and Body Part)",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

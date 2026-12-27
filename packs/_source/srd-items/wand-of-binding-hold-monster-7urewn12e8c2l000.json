@@ -72,7 +72,8 @@
       "metadata": {
         "spellLevel": 5
       },
-      "label": "Wand of Binding: Hold Monster"
+      "label": "Wand of Binding: Hold Monster",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

@@ -84,7 +84,8 @@
       "metadata": {
         "spellLevel": 5
       },
-      "label": "Dragon Orb: Scrying"
+      "label": "Dragon Orb: Scrying",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {
