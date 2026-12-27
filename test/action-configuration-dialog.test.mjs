@@ -34,7 +34,7 @@ test("the preview says why the choices can't be used: the Action is already spen
   const {game} = globalThis;
   t.after(() => { globalThis.game = game; });
   globalThis.game = {user: {isGM: false}, i18n: {localize: key => key, format: key => key}};
-  const html = renderConfigurationPreview({definition, actorSystem: {...actorSystem, resources: {action: {value: 0, max: 1}}},
+  const html = renderConfigurationPreview({definition: {...definition, costs: {allOf: [{capability: "action", amount: 1}]}}, actorSystem: {...actorSystem, resources: {action: {value: 0, max: 1}}},
     choices: {"casting-resource": {resourceId: "spell-slot.1"}}});
   assert.match(html, /WILDPATH\.NOTIFY\.PaymentUnavailable/u);
 });
