@@ -174,13 +174,15 @@ itself is `dnd5e-to-wildpath.mjs`.
   - conditions WildPath lacks (Paralyzed, Grappled, Frightened...);
   - Recharge (the pool is refilled by hand).
 - **Save DCs of stat blocks (2026-12-27).** A DC written as a formula ("8 + @mod + @prof") takes `@mod` from its save's
-  ability (`saveModAbility`), in the Action and in its text. A creature with spells gets `details.spellcastingAbility`: dnd5e's
+  ability (`saveModAbility`), in the Action and in its text. A check's DC is written there too (`@check.dc.value`: the
+  Cloaker). A creature with spells gets `details.spellcastingAbility`: dnd5e's
   own ability, unless its text names only others (`spellcastingAbilities`: dnd5e keeps "str" on an Imp that casts with Charisma).
 - **Numbers of stat blocks (2026-12-27).**
   - A flat attack with a number (Violet Fungus, Floating Whip) has it as `attack.fixedBonus`: no ability in its damage.
     One flat with no number (Spiritual Weapon) uses its caster's bonus. shortcut: Bless or Bane on such a creature
     doesn't change its attack roll.
   - A stat block's attack that overrides its range has that reach (Bugbear Stalker's 10 feet); a magic item's doesn't.
+    A weapon that names no reach has 10 feet with the Reach property, in its text too (Centaur Trooper).
   - Speeds are read from `movement` and `movement.speeds` (`speedsOf`: the Steeds, Giant Insect).
   - A creature's own effects that are on: `invisible` only (Arcane Eye), and an AC set to "mage" or "mage + N" (Mage,
     Archmage). Its other statuses are not read: an Invisible Sensor's are the senses its caster picks between.

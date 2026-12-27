@@ -375,14 +375,25 @@ export default class WildPathActor extends Actor {
    * The extra damage this creature's features, gear and effects, plus the acting Action's own rules, add in
    * `domains` (`ExtraDamage`). Predicates see the roll's tags and the creature's conditions.
    */
-  getExtraDamage(domains, {item=null, tags=[], context={}}={}) {
+  getExtraDamage(domains, {item=null, tags=[], context={}, attacker=null}={}) {
     // The auras around it too, as its roll modes.
     const owners = [...grantOwners(this), ...this.auraOwners()];
     if ( item?.system?.ruleElements?.length && !sourceSuppressed(item, this) ) owners.push({ruleElements: item.system.ruleElements, source: documentRuleElementSource(item, "item")});
     // An effect's whose dice are its giver's (`metadata.fromSource`: Inspiring Help's by its sidekick's level), as that
     // creature works them out, the way its added die is (withAddedDice).
-    return extraDamageFromRuleElements(owners, {domains, context: {actor: this, actorSystem: this.system, item, tags,
-      conditions: [...(this.statuses ?? [])], ...context}}).map(entry => {
+    // Two creatures' marks on it bear the same status, so each mark's `fromAttacker` says whether `attacker` gave that one.
+    const fromAttacker = context.attack?.fromAttacker ?? {};
+    const given = (attacker && Object.keys(fromAttacker).length) ? new Set(effectsFrom(this, attacker).map(effect => effect.id)) : null;
+    const contextFor = ({source}) => {
+      const other = (given && (source?.type === "effect") && !given.has(source.id))
+        ? [...(this.effects ?? [])].find(effect => effect.id === source.id) : null;
+      if ( !other ) return context;
+      const statuses = new Set(other.statuses ?? []);
+      return {...context, attack: {...context.attack,
+        fromAttacker: Object.fromEntries(Object.entries(fromAttacker).filter(([id]) => !statuses.has(id)))}};
+    };
+    return owners.flatMap(owner => extraDamageFromRuleElements([owner], {domains, context: {actor: this, actorSystem: this.system,
+      item, tags, conditions: [...(this.statuses ?? [])], ...contextFor(owner)}})).map(entry => {
       const effectId = (entry.metadata?.fromSource && (entry.source?.parent?.type === "effect")) ? entry.source.parent.id : null;
       const giver = effectId ? effectGiverActor([...(this.effects ?? [])].find(effect => effect.id === effectId)) : null;
       return giver ? {...entry, expression: selectTableRows(entry.expression, {actor: giver, actorSystem: giver.system})} : entry;

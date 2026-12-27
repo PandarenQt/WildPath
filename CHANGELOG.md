@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When two casters mark the same creature with Hunter's Mark or Hex, each adds only their own extra die.
+- The Centaur Trooper's Pike text says its 10-foot reach, and the Cloaker's Attach text names the DC to pull it off.
 - Later uses of a concentration spell need the spell running: moving Hunter's Mark or Hex, and the later turns of Flame Blade, Heat Metal, Sunbeam, Eyebite, Alter Self, Dispel Evil and Good and Conjure Woodland Beings. Moving a mark clears the first creature's mark. Hex and Heat Metal wait for the turn after the cast. Use Refresh items on characters that have these spells.
 - Sunbeam and Call Lightning can be used again on later turns when their first use caught nobody.
 - Stat blocks match their text: a Mage has AC 15 and an Archmage AC 17, a Violet Fungus and a Floating Whip hit with their own bonus, a Bugbear Stalker's Morningstar reaches 10 feet, an Adult Silver Dragon's Cold Gale pushes 30 feet, and an Ettin has no weaker two-handed Battleaxe.

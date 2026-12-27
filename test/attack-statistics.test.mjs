@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 
 // Only the globals needed to import the real Actor class; no Foundry schema emulation.
 globalThis.Actor = class {};
@@ -325,6 +326,25 @@ test("Hunter's Mark: the target's mark adds its caster's extra damage on that ca
     save: {ability: "agility"}};
   assert.equal(actionCombatStatistics(ranger, fireBolt, {target: wolf, context: {attack: {fromAttacker: {"hunters-mark": true}}}})
     .damage?.extraComponents?.length ?? 0, 0, "only an attack roll");
+});
+
+test("two casters' marks on one creature: each adds only their own die (Hunter's Mark moved to it, Hex)", async () => {
+  const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
+  const {conditionsFrom} = await import("../module/helpers/effect-sources.mjs");
+  const bow = {attack: {type: "ranged", statistic: "weapon"},
+    damage: [{id: "arrow", expression: {type: "dice", number: 1, faces: 8}, damageType: "piercing", provenance: "weapon-base"}]};
+  for ( const [file, slug] of [["hunter-s-mark-move-mark-19luilffux18v000", "hunters-mark"], ["hex-curse-new-creature-sv2c511z0x3eb000", "hex"]] ) {
+    const {ruleElements} = JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${file}.json`, import.meta.url), "utf8"))
+      .system.definition.effects.find(effect => effect.slug === slug);
+    const creature = (id, givers=[]) => Object.assign(Object.create(WildPathActor.prototype), {id, uuid: `Actor.${id}`, flags: {},
+      system: {}, items: [], statuses: new Set(givers.length ? [slug] : []), effects: givers.map(giver => ({id: `by-${giver}`, type: "effect",
+        statuses: new Set([slug]), system: {ruleElements}, flags: {wildpath: {conditionEffect: {sourceRef: `Actor.${giver}`}}}}))});
+    const dice = (attacker, goblin) => (actionCombatStatistics(attacker, bow, {target: goblin,
+      context: {attack: {type: "ranged", fromAttacker: conditionsFrom(goblin, attacker)}}}).damage?.extraComponents ?? [])
+      .map(entry => entry.metadata.effectId);
+    const goblin = creature("goblin", ["first", "second"]);
+    assert.deepEqual(["first", "second", "other"].map(id => dice(creature(id), goblin)), [["by-first"], ["by-second"], []], slug);
+  }
 });
 
 test("extra damage from unidentified gear, or an effect on it, is not named by its real name (its card row)", async () => {

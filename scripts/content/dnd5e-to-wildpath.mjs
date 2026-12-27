@@ -3776,6 +3776,9 @@ const says = value => Boolean(value?.units || value?.type || value?.value || val
 const pick = (activity, system, key) => ((activity?.[key]?.override || !says(system?.[key])
   || ((key === "activation") && (system[key]?.type === "none") && activity?.[key]?.type)) ? activity?.[key] : system[key]) ?? {};
 
+/** The reach of a weapon that names none: 10 feet with the Reach property, else 5. */
+const defaultReach = system => ((system.properties ?? []).includes("rch") ? 10 : 5);
+
 function rangeOf({activity, system, document, attack, creature=null}) {
   const range = pick(activity, system, "range");
   const units = range.units || system.range?.units || "";
@@ -3785,7 +3788,7 @@ function rangeOf({activity, system, document, attack, creature=null}) {
     // A stat block's attack may name its own reach (a Bugbear Stalker's Morningstar: 10 feet). Not a magic item's, where
     // that range is how far one of its forms is thrown (Rod of Lordly Might's spear).
     const own = (creature && activity.range?.override && (activity.range.units === "ft")) ? number(activity.range.value) : null;
-    const reach = own ?? number(system.range?.reach) ?? ((system.properties ?? []).includes("rch") ? 10 : 5);
+    const reach = own ?? number(system.range?.reach) ?? defaultReach(system);
     return {type: "reach", distance: {value: reach, unit: "ft"}};
   }
   const feet = {ft: 1, mi: 5280}[units];
@@ -18753,7 +18756,7 @@ export function describe(document, {names={}, creature=null}={}) {
     const modifier = attackModifier(activity);
     const range = pick(activity, system, "range");
     // A weapon's range is how far it is thrown or shot, never its reach.
-    const reach = number(system.range?.reach) ?? (types.includes("Ranged") ? null : number(range.value)) ?? 5;
+    const reach = number(system.range?.reach) ?? (types.includes("Ranged") ? null : number(range.value)) ?? defaultReach(system);
     // The source text supplies the sentence's own period.
     const where = types.map(type => (type === "Melee" ? `reach ${reach} ft`
       : `range ${number(system.range?.value) ?? number(range.value) ?? 0}${number(system.range?.long) ? `/${system.range.long}` : ""} ft`));
@@ -18854,6 +18857,7 @@ export function describe(document, {names={}, creature=null}={}) {
         if ( path === "@roll.formula" ) return source?.roll?.formula || label || "";
         if ( String(path).startsWith("@scale.") ) return label ?? "(by class level)";
         if ( path === "@save.dc.value" ) return String(saveValue(source) ?? label ?? "");
+        if ( path === "@check.dc.value" ) return String(dcValue(source?.check?.dc) ?? label ?? "");
         // "(escape DC [[lookup @skills.ath.passive]])": its creature's number.
         if ( dcOf(path) != null ) return String(dcOf(path));
         // Regeneration's "regains [[lookup @healing.formula]] Hit Points": its dice and bonus, which dnd5e prepares.

@@ -2285,6 +2285,8 @@ can change it before the d20.
   Hunter's Mark is an effect with slug `hunters-mark` whose rule is
   `{domains: ["attacked"], expression: 1d6, damageType: "force"}` with predicate
   `{equals: {path: "attack.fromAttacker.hunters-mark", value: true}}`. Only its own caster's attacks see it.
+- With marks of two casters on one creature, each mark's rule reads its own status there as "this effect is the
+  attacker's" (`getExtraDamage` with `attacker`), so each caster adds only their own die (2026-12-27).
 - A save or a damage-only Action does not count: it is attack rolls only.
 - shortcut: an attack on several targets counts no target's mark; upgrade with per-target damage components.
 
