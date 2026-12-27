@@ -4,7 +4,6 @@ import {projectPendingRequestPayloadForChooser, projectResolutionResultForDisclo
 import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
 import assert from "node:assert/strict";
 import {ECONOMY_CAPABILITIES} from "../module/helpers/action-economy.mjs";
-import {ACTION_CHOICE_TYPES} from "../module/helpers/action-configuration.mjs";
 import {
   RESOLUTION_PIPELINE_CODES,
   RESOLUTION_REQUEST_TYPES,
@@ -25,28 +24,9 @@ import {
   planStagedActionResolution,
   resumeStagedActionResolution
 } from "../module/resolvers/action-pipeline-resolver.mjs";
+import {actorSystem as baseSystem, targetActorSystem, actionItem, configurableDefinition, target} from "./fixtures/action-pipeline.mjs";
 
-function actorSystem(actionValue=1, overrides={}) {
-  return {
-    resources: {
-      action: {value: actionValue, max: 1},
-      bonus: {value: 1, max: 1},
-      reaction: {value: 1, max: 1},
-      movement: {value: 30, max: 30},
-      ...(overrides.resources ?? {})
-    },
-    pools: overrides.pools ?? []
-  };
-}
-
-function targetActorSystem(value=14, max=20) {
-  return {
-    resources: {
-      health: {value, max}
-    },
-    pools: []
-  };
-}
+const actorSystem = (value=1, {resources, pools}={}) => baseSystem({resources: {action: {value, max: 1}, ...resources}, pools});
 
 function statistic(domain, totalModifier) {
   return {
@@ -84,17 +64,6 @@ function legacyAction(cost={allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, am
   };
 }
 
-function definitionAction(definition) {
-  return {
-    id: definition.id,
-    type: "action",
-    name: definition.label,
-    system: {
-      definition
-    }
-  };
-}
-
 function attackDefinition() {
   return {
     schemaVersion: 1,
@@ -109,21 +78,6 @@ function attackDefinition() {
   };
 }
 
-function configurableDefinition() {
-  return {
-    schemaVersion: 1,
-    id: "action:focused-stance",
-    label: "Focused Stance",
-    costs: {allOf: []},
-    configuration: [{
-      id: "stance",
-      type: ACTION_CHOICE_TYPES.BOOLEAN,
-      label: "Stance",
-      required: true
-    }]
-  };
-}
-
 function targetedDefinition() {
   return {
     schemaVersion: 1,
@@ -135,16 +89,6 @@ function targetedDefinition() {
       required: true,
       count: 1
     }
-  };
-}
-
-function target(id, data={}) {
-  return {
-    id,
-    actorId: `actor-${id}`,
-    tokenId: `token-${id}`,
-    disposition: "enemy",
-    ...data
   };
 }
 
@@ -185,7 +129,7 @@ test("ActionPipeline pauses for required configuration and resumes with the reso
   const waiting = planStagedActionResolution({
     id: "resolution:configuration",
     actorSystem: actorSystem(1),
-    action: definitionAction(configurableDefinition()),
+    action: actionItem(configurableDefinition()),
     source: {actorId: "actor-source"}
   });
   const resumed = resumeStagedActionResolution({
@@ -217,7 +161,7 @@ test("ActionPipeline reads only choices from a configuration answer, never the c
   const waiting = planStagedActionResolution({
     id: "resolution:forged-answer",
     actorSystem: actorSystem(1),
-    action: definitionAction(configurableDefinition()),
+    action: actionItem(configurableDefinition()),
     source: {actorId: "actor-source"}
   });
   const resumed = resumeStagedActionResolution({
@@ -238,7 +182,7 @@ test("ActionPipeline refuses a required target with nothing targeted or offered"
   const waiting = planStagedActionResolution({
     id: "resolution:targets",
     actorSystem: actorSystem(1),
-    action: definitionAction(targetedDefinition()),
+    action: actionItem(targetedDefinition()),
     source: {actorId: "actor-source"}
   });
 
@@ -253,7 +197,7 @@ test("ActionPipeline target refinement accepts only decisions about the authorit
   const plan = id => planStagedActionResolution({
     id,
     actorSystem: actorSystem(1),
-    action: definitionAction(targetedDefinition()),
+    action: actionItem(targetedDefinition()),
     source: {actorId: "actor-source"},
     targeting: {
       required: true,
@@ -286,7 +230,7 @@ test("a refinement prompt starts from the authority's default selection, so keep
   const waiting = planStagedActionResolution({
     id: "resolution:keep-one",
     actorSystem: actorSystem(1),
-    action: definitionAction(targetedDefinition()),
+    action: actionItem(targetedDefinition()),
     source: {actorId: "actor-source"},
     targeting: {
       required: true,
@@ -319,7 +263,7 @@ test("ActionPipeline requests an attack RollResult and resumes without rerunning
   const waiting = planStagedActionResolution({
     id: "resolution:roll",
     actorSystem: actorSystem(1),
-    action: definitionAction(attackDefinition()),
+    action: actionItem(attackDefinition()),
     source: {actorId: "actor-source"},
     targeting: {
       required: true,
@@ -370,7 +314,7 @@ test("ActionPipeline attack outcome snapshots target defense from targetActors b
   const waiting = planStagedActionResolution({
     id: "resolution:actor-defense",
     actorSystem: actorSystem(1),
-    action: definitionAction(attackDefinition()),
+    action: actionItem(attackDefinition()),
     source: {actorId: "actor-source"},
     targeting: {
       required: true,
@@ -409,7 +353,7 @@ test("ActionPipeline resumes an attack from a physical RollResult and commits th
   const sourceCalls = [];
   const targetCalls = [];
   const actor = actorWithCalls("actor-source", sourceCalls, {system: actorSystem(1)});
-  const action = definitionAction(attackDefinition());
+  const action = actionItem(attackDefinition());
   const targetActor = actorWithCalls("actor-orc", targetCalls, {
     system: targetActorSystem(14, 20)
   });
@@ -699,7 +643,7 @@ test("ActionPipeline can create a child action state with parent provenance", ()
     ancestry: [{id: parent.id, parentId: parent.parentId, relationship: parent.relationship, sourceEvent: parent.sourceEvent, depth: parent.depth}],
     triggerIdentities: ["trigger:after-hit"],
     actorSystem: actorSystem(1),
-    action: definitionAction(attackDefinition()),
+    action: actionItem(attackDefinition()),
     source: {actorId: "actor-source"}
   });
 
@@ -722,7 +666,7 @@ test("an Action's own check is rolled by its controller, and its outcome picks t
   const waiting = planStagedActionResolution({
     id: "resolution:check",
     actorSystem: actorSystem(1),
-    action: definitionAction(definition),
+    action: actionItem(definition),
     source: {actorId: "actor-source"},
     check: {modifier: 2},
     targeting: {required: true, candidates: [{id: "ally", target: target("ally", {disposition: "friendly"}),
@@ -748,7 +692,7 @@ test("an Action's own check is rolled by its controller, and its outcome picks t
 test("an Action's check with a minimum d20 (Reliable Talent) rolls min10, and a typed 3 at +2 succeeds against DC 12", () => {
   const definition = {schemaVersion: 1, id: "action:sneak", label: "Sneak", costs: {allOf: []}, targeting: {type: "self"},
     check: {skill: "stealth", ability: "agility", dc: {value: 12}}};
-  const waiting = planStagedActionResolution({id: "resolution:reliable", actorSystem: actorSystem(1), action: definitionAction(definition),
+  const waiting = planStagedActionResolution({id: "resolution:reliable", actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, check: {modifier: 2, naturalMinimum: 10}});
   const request = waiting.state.pendingRequests[0];
   assert.equal(request.payload.rollRequest.definition.dice[0].modifiers[0], "min10");
@@ -786,7 +730,7 @@ test("weapon damage adds the attack's ability modifier once: after the dice, kep
   const strike = (damage, id) => planStagedActionResolution({
     id,
     actorSystem: actorSystem(1),
-    action: definitionAction({...attackDefinition(), damage: [damage]}),
+    action: actionItem({...attackDefinition(), damage: [damage]}),
     source: {actorId: "actor-source"},
     damage: {modifierTotal: 3},
     targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
@@ -809,7 +753,7 @@ test("each damage component is its own roll: a Flaming Longsword rolls 1d8 + 3 a
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"},
       {id: "flame", expression: {type: "dice", number: 1, faces: 6}, damageType: "fire", provenance: "additional"}]};
-  const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+  const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage: {modifierTotal: 3},
     targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 10}}}),
       actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]},
@@ -841,7 +785,7 @@ test("a critical hit forced on one of several targets doubles the dice for that 
     targeting: {type: "multiple", required: true, count: 2}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
     damage: [{id: "blade", expression: {type: "add", terms: [{type: "dice", number: 1, faces: 8}, {type: "constant", value: 1}]},
       damageType: "slashing", provenance: "weapon-base"}]};
-  const strike = (id, outcomesByTarget, ids=["orc", "goblin"], extra={}) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+  const strike = (id, outcomesByTarget, ids=["orc", "goblin"], extra={}) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage: {modifierTotal: 3}, attack: {outcomesByTarget},
     targeting: {required: true, candidates: ids.map(id => ({id, target: target(id, {defenses: {ac: {value: 10}}, ...extra}),
       actor: {id: extra.actorId ?? `actor-${id}`}, disposition: "enemy", kind: "creature"}))}});
@@ -881,7 +825,7 @@ test("damage meant for one of two unlinked Tokens of one Actor reaches it alone,
   // Its own mark on goblin A (Hunter's Mark), by the refs the runtime gives a target: B shares A's actor refs.
   const mark = {id: "extra:mark", expression: {type: "dice", number: 1, faces: 6}, damageType: "force", provenance: "additional",
     metadata: {targetRefs: targetLookupRefs(goblin("a"))}};
-  let state = planStagedActionResolution({id: "resolution:sweep-marked", actorSystem: actorSystem(1), action: definitionAction(definition),
+  let state = planStagedActionResolution({id: "resolution:sweep-marked", actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage: {extraComponents: [mark]}, attack: {outcomesByTarget: {"token-b": "critical-on-hit"}},
     targeting: {required: true, candidates: ["a", "b"].map(id => ({id, target: goblin(id), actor: {id: "actor-goblin"},
       disposition: "enemy", kind: "creature"}))}}).state;
@@ -902,7 +846,7 @@ test("damage meant for one of two unlinked Tokens of one Actor reaches it alone,
 
 test("a rolled formula's flat part rolls with its dice, and healing dice are rolled too", () => {
   const rolled = (definition, extra={}) => planStagedActionResolution({id: `resolution:${definition.id}`,
-    actorSystem: {...actorSystem(1), abilities: {wits: {value: 14}}}, action: definitionAction(definition),
+    actorSystem: {...actorSystem(1), abilities: {wits: {value: 14}}}, action: actionItem(definition),
     source: {actorId: "actor-source"}, targets: [target("ally", {disposition: "friendly"})], ...extra});
   const base = {schemaVersion: 1, costs: {allOf: []}, targeting: {type: "single", required: true, count: 1}};
   const formula = result => rollFormulaForRequest(result.state.pendingRequests[0].payload.rollRequest).formula;
@@ -926,7 +870,7 @@ test("damage and healing are planned on the targets as they are when they apply,
   const ally = {id: "actor-ally", now: {resources: {health: {value: 20, max: 30, temp: 0}}}};
   const services = {targetActors: {"actor:actor-ally": ally}, snapshotActor: actor => actor.now};
   const cure = planStagedActionResolution({id: "resolution:cure-later", actorSystem: actorSystem(1), source: {actorId: "actor-source"},
-    action: definitionAction({schemaVersion: 1, id: "action:cure", label: "Cure", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    action: actionItem({schemaVersion: 1, id: "action:cure", label: "Cure", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
       healing: [{id: "cure", healingType: "healing", expression: {type: "dice", number: 1, faces: 8}}]}),
     targets: [target("ally", {disposition: "friendly"})], services,
     durability: {targetSystems: {"actor:actor-ally": {resources: {health: {value: 3, max: 30}}}}}});
@@ -941,7 +885,7 @@ test("extra damage is its own roll, doubled on a critical, and a hit records its
   const definition = {schemaVersion: 1, id: "action:dagger", label: "Dagger", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 4}, damageType: "piercing", provenance: "weapon-base"}]};
-  const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+  const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage: {extraComponents: [{id: "extra:feat-sneak", expression: {type: "dice", number: 1, faces: 6},
       damageType: "fire", provenance: "additional", once: {key: "feat-sneak", turn: "c:1:0"}}]},
     targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
@@ -971,7 +915,7 @@ test("Inspiring Help: a die added to the missed attack spends its effect, so the
     target: {id: "fighter"}};
   const offer = {own: true, chooser: "source-controller", label: "x",
     options: [{value: "add:helped", addDice: {number: 2, faces: 6}, label: "Add Inspiring Help (2d6)", payment: ending}]};
-  const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+  const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, attack: {inspiration: offer},
     damage: {extraComponents: [{id: "extra:inspiring-help-damage", expression: {type: "dice", number: 2, faces: 6}, damageType: "piercing",
       provenance: "additional", metadata: {ruleId: "inspiring-help-damage", effectId: "helped"}}]},
@@ -1014,7 +958,7 @@ test("a die or number an offer adds to a missed attack is named on the card by i
   };
   const roll = (total, die=total) => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id,
     type: request.payload.rollRequest.type, total, die});
-  const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+  const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, attack: {inspiration: offer},
     targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
       actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}}).state;
@@ -1043,7 +987,7 @@ test("an offer's question says what the roll came to with its total, the AC only
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"}]};
   const precision = {value: "test-offer:pa", addDice: {number: 1, faces: 8}, name: "Precision Attack", label: "Add Precision Attack (d8)"};
   const asked = (offer, total, metadata={}, attack={}) => {
-    let state = planStagedActionResolution({id: `resolution:outcome-${total}`, actorSystem: actorSystem(1), action: definitionAction(definition),
+    let state = planStagedActionResolution({id: `resolution:outcome-${total}`, actorSystem: actorSystem(1), action: actionItem(definition),
       source: {actorId: "actor-source"}, attack: {inspiration: offer, ...attack},
       targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
         actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}}).state;
@@ -1096,7 +1040,7 @@ test("a foe's offer on a hit: its dice taken off (named on the card), its critic
   const roll = (total, die=total) => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id,
     type: request.payload.rollRequest.type, total, die});
   const strike = (id, options, outcomesByTarget=null) => planStagedActionResolution({id, actorSystem: actorSystem(1),
-    action: definitionAction(definition), source: {actorId: "actor-source"},
+    action: actionItem(definition), source: {actorId: "actor-source"},
     attack: {inspiration: {own: true, chooser: "source-controller", label: "x", options}, ...(outcomesByTarget ? {outcomesByTarget} : {})},
     targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
       actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}}).state;
@@ -1166,7 +1110,7 @@ test("a roll-mode offer before the d20 (Restore Balance, Q72): asked first, the 
   };
   const roll = total => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type,
     natural: total, total});
-  const strike = (id, attack) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+  const strike = (id, attack) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-orc"}, attack, targeting: {required: true, candidates: [{id: "hero", target: target("hero",
       {defenses: {ac: {value: 15}}}), actor: {id: "actor-hero"}, disposition: "enemy", kind: "creature"}]}}).state;
   const offer = options => ({chooser: "source-controller", rollerName: "Orc", options});
@@ -1226,7 +1170,7 @@ test("a roll-mode offer before a check's d20 and before each saver's, a bearer p
   // A check: the creature's own option, asked of the roll's own chooser.
   const sneak = {schemaVersion: 1, id: "action:sneak", label: "Sneak", costs: {allOf: []}, targeting: {type: "self"},
     check: {skill: "stealth", ability: "agility", dc: {value: 12}}};
-  state = planStagedActionResolution({id: "resolution:balance-check", actorSystem: actorSystem(1), action: definitionAction(sneak),
+  state = planStagedActionResolution({id: "resolution:balance-check", actorSystem: actorSystem(1), action: actionItem(sneak),
     source: {actorId: "actor-sorcerer"}, check: {modifier: 2, rollMode: "disadvantage", rollModeOffer: {chooser: "source-controller",
       rollerName: "Sorcerer", options: [balance]}}}).state;
   const asked = answer(balance.value);
@@ -1241,7 +1185,7 @@ test("a roll-mode offer before a check's d20 and before each saver's, a bearer p
     save: {ability: "agility", dc: {value: 13}}};
   const offer = name => ({chooser: "target-controller", rollerName: name, options: [{...balance, authority: {kind: "gm"}}]});
   const run = (id, choice) => {
-    state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(blast), source: {actorId: "actor-source"},
+    state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(blast), source: {actorId: "actor-source"},
       targets: ["orc", "goblin"].map(name => target(name, {disposition: "friendly"})),
       save: {rollModesByTarget: {"token-orc": "disadvantage", "token-goblin": "disadvantage"},
         rollModeOfferByTarget: {"token-orc": offer("Orc"), "token-goblin": offer("Goblin")}}}).state;
@@ -1279,7 +1223,7 @@ test("a roll-mode offer taken on an Action's attack is not asked again on its sa
     natural: total, total});
   const offer = {chooser: "source-controller", rollerName: "x", options: [balance]};
   const run = (id, choice) => {
-    state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(bite), source: {actorId: "actor-wolf"},
+    state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(bite), source: {actorId: "actor-wolf"},
       attack: {rollMode: "advantage", rollModeOffer: offer},
       save: {rollModesByTarget: {"token-hero": "disadvantage"}, rollModeOfferByTarget: {"token-hero": {...offer, chooser: "target-controller"}}},
       targeting: {required: true, candidates: [{id: "hero", target: target("hero", {defenses: {ac: {value: 10}}}), actor: {id: "actor-hero"},
@@ -1324,7 +1268,7 @@ test("a roll-mode offer that adds a mode (Lucky, Storm Rune): asked on any roll 
   };
   const roll = total => request => ({requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type,
     natural: total, total});
-  const strike = (id, attack) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+  const strike = (id, attack) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-orc"}, attack, targeting: {required: true, candidates: [{id: "hero", target: target("hero",
       {defenses: {ac: {value: 15}}}), actor: {id: "actor-hero"}, disposition: "enemy", kind: "creature"}]}}).state;
   const offer = options => ({chooser: "source-controller", rollerName: "Orc", options});
@@ -1374,7 +1318,7 @@ test("a roll-mode offer that adds a mode (Lucky, Storm Rune): asked on any roll 
   // A saver's: Storm Rune gives a foe's save Disadvantage before its d20.
   const blast = {schemaVersion: 1, id: "action:blast", label: "Blast", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
     save: {ability: "agility", dc: {value: 13}}};
-  state = planStagedActionResolution({id: "resolution:rune-save", actorSystem: actorSystem(1), action: definitionAction(blast),
+  state = planStagedActionResolution({id: "resolution:rune-save", actorSystem: actorSystem(1), action: actionItem(blast),
     source: {actorId: "actor-source"}, targets: [target("orc", {disposition: "hostile"})],
     save: {rollModeOfferByTarget: {"token-orc": {chooser: "target-controller", rollerName: "Orc", options: [hinder]}}}}).state;
   assert.equal(answer(hinder.value).payload.label, "WILDPATH.ROLLMODEOFFER.Normal");
@@ -1385,7 +1329,7 @@ test("Savage Attacker: a hit's weapon dice are rolled twice, the higher kept, do
   const definition = {schemaVersion: 1, id: "action:axe", label: "Axe", costs: {allOf: []}, tags: ["weapon"],
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"}]};
-  const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+  const strike = id => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage: {modifierTotal: 3, bestOfTwo: {once: {key: "savage-attacker", turn: "c:1:0"}}},
     targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
       actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}});
@@ -1408,7 +1352,7 @@ test("Piercer: a critical piercing hit rolls one more die; a hit's lowest die be
   const definition = {schemaVersion: 1, id: "action:spear", label: "Spear", costs: {allOf: []}, tags: ["weapon"],
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
     damage: [{id: "point", expression: {type: "dice", number: 1, faces: 8}, damageType: "piercing", provenance: "weapon-base"}]};
-  const strike = (id, damage) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+  const strike = (id, damage) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage, targeting: {required: true, candidates: [{id: "orc",
       target: target("orc", {defenses: {ac: {value: 12}}}), actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}});
   const answer = (result, value) => {
@@ -1441,7 +1385,7 @@ test("Piercer: a critical piercing hit rolls one more die; a hit's lowest die be
 
 test("explode (a damage component's: Sorcerous Burst): each die showing its face rolls one more, up to max extra dice", async () => {
   const burst = (id, explode, number=1) => planStagedActionResolution({id, actorSystem: actorSystem(1), source: {actorId: "actor-source"},
-    action: definitionAction({schemaVersion: 1, id: "action:burst", label: "Burst", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    action: actionItem({schemaVersion: 1, id: "action:burst", label: "Burst", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
       damage: [{id: "burst", expression: {type: "dice", number, faces: 8}, damageType: "acid", provenance: "spell-base", ...(explode ? {explode} : {})}]}),
     targets: [target("orc")]}).state;
   const answer = (state, value) => resumeStagedActionResolution({state, response: {resolutionId: state.id,
@@ -1465,7 +1409,7 @@ test("explode (a damage component's: Sorcerous Burst): each die showing its face
   assert.deepEqual(amount(answer(burst("resolution:burst-off", null), dice([8]))), [8, undefined], "without explode an 8 is just 8");
   // The extra die keeps the damage roll's visibility: a GM's private damage roll does not show its 8 publicly.
   const hidden = planStagedActionResolution({id: "resolution:burst-gm", actorSystem: actorSystem(1), source: {actorId: "actor-source"},
-    context: {messageMode: "gm"}, action: definitionAction({schemaVersion: 1, id: "action:burst", label: "Burst", costs: {allOf: []},
+    context: {messageMode: "gm"}, action: actionItem({schemaVersion: 1, id: "action:burst", label: "Burst", costs: {allOf: []},
       targeting: {type: "single", required: true, count: 1}, damage: [{id: "burst", expression: {type: "dice", number: 1, faces: 8},
         damageType: "acid", provenance: "spell-base", explode: {on: 8, max: 2}}]}), targets: [target("orc")]}).state;
   const firstVisibility = hidden.pendingRequests[0].payload.rollRequest.visibility;
@@ -1499,7 +1443,7 @@ test("maximumDice (a RollOutcome maximum on damage: Sword of Sharpness against a
   const definition = {schemaVersion: 1, id: "action:sword", label: "Sword", costs: {allOf: []}, tags: ["weapon"],
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"}]};
-  const strike = (id, damage) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+  const strike = (id, damage) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage: {modifierTotal: 2, extraComponents: [{id: "extra:fire", expression: {type: "dice", number: 1,
       faces: 6}, damageType: "fire", provenance: "additional"}], ...damage},
     targeting: {required: true, candidates: [{id: "door", target: target("door", {defenses: {ac: {value: 12}}}),
@@ -1520,7 +1464,7 @@ test("damageTypeOptions (a RollOutcome damage-types: Exceptional Training's Forc
   const definition = {schemaVersion: 1, id: "action:bite", label: "Bite", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
     damage: [{id: "bite", expression: {type: "dice", number: 1, faces: 8}, damageType: "piercing", provenance: "weapon-base"}]};
-  const bite = (id, damage) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+  const bite = (id, damage) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage,
     targeting: {required: true, candidates: [{id: "golem", target: target("golem", {defenses: {ac: {value: 10}}}),
       actor: {id: "actor-golem"}, disposition: "enemy", kind: "creature"}]},
@@ -1545,7 +1489,7 @@ test("extra damage gated on the d20 (natural: Mace of Smiting's 20) counts only 
     const events = [];
     const services = {reactions: {discover: ({event}) => { events.push(event); return {}; }}};
     let state = planStagedActionResolution({id, actorSystem: {...actorSystem(1), abilities: {might: {value: 18}, agility: {value: 14}}},
-      action: definitionAction(definition), source: {actorId: "actor-source"}, attack: {policy},
+      action: actionItem(definition), source: {actorId: "actor-source"}, attack: {policy},
       damage: {extraComponents: [{id: "extra:smiting", expression, damageType: "bludgeoning",
         provenance: "additional", metadata: {ruleId: "smiting", natural}, once: {key: "smiting", turn: "c:1:0"}}]},
       targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
@@ -1581,7 +1525,7 @@ test("extra damage gated on the roll mode (rollModes: Sneak Attack's Advantage) 
     const events = [];
     const services = {reactions: {discover: ({event}) => { events.push(event); return {}; }}};
     let state = planStagedActionResolution({id, actorSystem: {...actorSystem(1), abilities: {might: {value: 10}, agility: {value: 10}}},
-      action: definitionAction(definition), source: {actorId: "actor-source"}, attack: {rollMode},
+      action: actionItem(definition), source: {actorId: "actor-source"}, attack: {rollMode},
       damage: {extraComponents: [{id: "extra:sneak", expression: {type: "constant", value: 7}, damageType: "piercing",
         provenance: "additional", metadata: {ruleId: "sneak-attack", rollModes}, once: {key: "sneak", turn: "c:1:0"}}]},
       targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
@@ -1616,7 +1560,7 @@ test("damage dealt with no roll has its own card row, after the damage roll and 
         : {attack: {type: "melee", statistic: "weapon", defenseKey: "ac"}}),
       damage: [{id: "head", expression: head, damageType: "bludgeoning", provenance: "weapon-base",
         ...(save ? {saveOutcomePolicy: "half"} : {})}]};
-    let state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+    let state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
       source: {actorId: "actor-source"}, damage: {extraComponents: [
         {id: "extra:smiting", expression: {type: "constant", value: 7}, damageType: "bludgeoning", provenance: "additional",
           metadata: {ruleId: "smiting", natural: 20, sourceName: "Mace of Smiting"}},
@@ -1665,7 +1609,7 @@ test("damage dealt with no roll has its own card row, after the damage roll and 
 
 test("healing given with no roll has its own card row (Heal's 70), a rolled one none", () => {
   const heal = (id, expression) => planStagedActionResolution({id, actorSystem: actorSystem(1), source: {actorId: "actor-source"},
-    action: definitionAction({schemaVersion: 1, id: "action:heal", label: "Heal", costs: {allOf: []},
+    action: actionItem({schemaVersion: 1, id: "action:heal", label: "Heal", costs: {allOf: []},
       targeting: {type: "single", required: true, count: 1}, healing: [{id: "heal", healingType: "healing", expression}]}),
     targets: [target("ally", {disposition: "friendly"})],
     durability: {targetSystems: {"actor:actor-ally": {resources: {health: {value: 3, max: 100}}}}}}).state;
@@ -1684,7 +1628,7 @@ test("a penalty die is rolled once even on a critical, then taken off the hit's 
   const definition = {schemaVersion: 1, id: "action:dagger", label: "Dagger", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 4}, damageType: "piercing", provenance: "weapon-base"}]};
-  const strike = (id, minimum) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+  const strike = (id, minimum) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, damage: {extraComponents: [{id: "extra:reduced", expression: {type: "dice", number: 1, faces: 4},
       damageType: "piercing", provenance: "additional", metadata: {ruleId: "reduced", subtract: true, ...(minimum ? {minimum} : {})}}]},
     targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}),
@@ -1716,7 +1660,7 @@ test("a penalty die is rolled once even on a critical, then taken off the hit's 
 test("a rider's dice may keep only their highest (Mirror Image's d6 per duplicate): the roll asked is 2d6kh", () => {
   const images = {schemaVersion: 1, id: "action:images", label: "Mirror Image", costs: {allOf: []}, targeting: {type: "self"},
     rider: {missChance: {dice: {type: "dice", number: 2, faces: 6}, keep: "highest", atLeast: 3}}};
-  const plan = planStagedActionResolution({id: "resolution:images", actorSystem: actorSystem(1), action: definitionAction(images),
+  const plan = planStagedActionResolution({id: "resolution:images", actorSystem: actorSystem(1), action: actionItem(images),
     source: {actorId: "actor-source"}});
   const request = plan.state.pendingRequests[0];
   assert.equal(rollFormulaForRequest(request.payload.rollRequest).formula, "2d6kh");
@@ -1734,7 +1678,7 @@ function recalledCast(id, {cost="spell-slot.2", pool=cost, tags=["spell"], class
   const bolt = {schemaVersion: 1, id: "action:bolt", label: "Bolt", tags, targeting: {type: "self"},
     costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}, {capability: cost, amount: 1}]}};
   return planStagedActionResolution({id, actorSystem: {...actorSystem(1, {pools: [{id: pool, value: 1, max: 2}]}), classes},
-    action: definitionAction(bolt), source: {actorId: "actor-source"}, slotRecall: recall});
+    action: actionItem(bolt), source: {actorId: "actor-source"}, slotRecall: recall});
 }
 
 function answerRoll(plan, value) {
@@ -1791,7 +1735,7 @@ test("Boon of Spell Recall: 2024 Wild Companion casts Find Familiar with its slo
     .system.definition;
   assert.ok(companion.tags.includes("component:verbal") && !companion.tags.includes("component:material"), "Counterspell sees it; no Material");
   const plan = planStagedActionResolution({id: "resolution:wild-companion", actorSystem: actorSystem(1, {pools: [{id: "spell-slot.1", value: 1, max: 2}]}),
-    action: definitionAction(companion), source: {actorId: "actor-source"}, slotRecall: {dice: {type: "dice", number: 1, faces: 4}, maxLevel: 4}});
+    action: actionItem(companion), source: {actorId: "actor-source"}, slotRecall: {dice: {type: "dice", number: 1, faces: 4}, maxLevel: 4}});
   const configured = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: plan.state.pendingRequests[0].id,
     type: RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION,
     value: {choices: {slot: "spell-slot.1", "summon-creature": companion.configuration[1].options[0].id}}}});
@@ -1822,7 +1766,7 @@ test("a reaction that counters (Counterspell): its target's failed save asks the
   const counterspell = {schemaVersion: 1, id: "action:counterspell", label: "Counterspell", costs: {allOf: []}, counters: true,
     targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 15}}};
   const cast = (id, natural) => {
-    const plan = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(counterspell),
+    const plan = planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(counterspell),
       source: {actorId: "actor-source"}, targets: [target("caster")]});
     const request = plan.state.pendingRequests[0];
     return resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
@@ -1843,7 +1787,7 @@ test("a rider gated on its save (saveOutcomePolicy: a Jinx's certain miss) chang
     targeting: {type: "single", required: true, count: 1}, save: {ability: "wits", dc: {value: 13}},
     rider: {missChance: {dice: {type: "constant", value: 1}, atLeast: 1}, saveOutcomePolicy: "failure"}};
   const use = (id, natural, definition=jinx) => {
-    const plan = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(definition),
+    const plan = planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(definition),
       source: {actorId: "actor-source"}, targets: [target("attacker")]});
     const request = plan.state.pendingRequests[0];
     return resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
@@ -1872,7 +1816,7 @@ test("a rider gated on its save (saveOutcomePolicy: a Jinx's certain miss) chang
 test("a counter with no save but a check cancels only when its check succeeds, as the check gates stabilize", () => {
   const definition = {schemaVersion: 1, id: "action:dispel", label: "Dispel", costs: {allOf: []}, counters: true,
     targeting: {type: "single", required: true, count: 1}, check: {ability: "wits", dc: {value: 10}}};
-  const waiting = planStagedActionResolution({id: "resolution:check-counter", actorSystem: actorSystem(1), action: definitionAction(definition),
+  const waiting = planStagedActionResolution({id: "resolution:check-counter", actorSystem: actorSystem(1), action: actionItem(definition),
     source: {actorId: "actor-source"}, targets: [target("caster")], sourceEvent: {type: "action.declared", data: {castLevel: 3}}});
   const request = waiting.state.pendingRequests[0];
   assert.equal(request.payload.rollRequest.type, ROLL_TYPES.ABILITY_CHECK);
@@ -1888,7 +1832,7 @@ test("a counter with no save (Ioun Stone of Absorption) cancels once paid, spend
       amountExpression: {type: "context", path: "event.data.castLevel"}}]},
     targeting: {type: "single", required: true, count: 1}};
   const use = (id, sourceEvent, definition=stone) => planStagedActionResolution({id, actorSystem: actorSystem(1, {pools: [{id: "stone", value: 20, max: 20}]}),
-    action: definitionAction(definition), source: {actorId: "actor-source"}, targets: [target("caster")], sourceEvent});
+    action: actionItem(definition), source: {actorId: "actor-source"}, targets: [target("caster")], sourceEvent});
   const third = use("resolution:stone-3", {type: "action.declared", data: {castLevel: 3}});
   assert.equal(third.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(third.state.errors));
   assert.deepEqual(third.state.results.parentDirective, {type: "cancel-parent", code: "COUNTERED", reason: "Ioun Stone stopped it.",
@@ -1912,7 +1856,7 @@ test("a restore worked out from the event it answers (Staff of the Magi's Spell 
     targeting: {type: "single", required: true, count: 1},
     restores: [{resourceId: "staff", amount: 1, amountExpression: {type: "context", path: "event.data.castLevel"}}]};
   const absorbed = (charges, castLevel) => paidUpdates(planStagedActionResolution({id: `resolution:staff-${charges}-${castLevel}`,
-    actorSystem: actorSystem(1, {pools: [{id: "staff", value: charges, max: 50}]}), action: definitionAction(staff),
+    actorSystem: actorSystem(1, {pools: [{id: "staff", value: charges, max: 50}]}), action: actionItem(staff),
     source: {actorId: "actor-source"}, targets: [target("caster")], sourceEvent: {type: "action.declared", data: {castLevel}}}).state)["system.pools.0.value"];
   assert.equal(absorbed(10, 4), 14);
   assert.equal(absorbed(48, 5), 50, "clamped: its explosion is by hand");
@@ -1920,7 +1864,7 @@ test("a restore worked out from the event it answers (Staff of the Magi's Spell 
 
 test("a restore's dice are rolled once it is paid for, physical or digital, and refill by what they show", async () => {
   const use = (id, amountExpression, {pools=[{id: "embers", value: 1, max: 9}], ...entry}={}) => planStagedActionResolution({id,
-    actorSystem: {...actorSystem(1, {pools}), details: {level: 3}}, action: definitionAction({schemaVersion: 1, id: "action:rekindle", label: "Rekindle",
+    actorSystem: {...actorSystem(1, {pools}), details: {level: 3}}, action: actionItem({schemaVersion: 1, id: "action:rekindle", label: "Rekindle",
       targeting: {type: "self"}, costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
       restores: [{resourceId: "embers", amount: 1, amountExpression, ...entry}]}), source: {actorId: "actor-source"}});
   const d4 = {type: "dice", number: 1, faces: 4};
@@ -1962,7 +1906,7 @@ test("damageTypeFrom: \"event\" deals the first damage type its event carries, e
       {id: "own", expression: {type: "constant", value: 1}, damageType: "psychic"}]};
   const types = sourceEvent => {
     const planned = planStagedActionResolution({id: `resolution:redirect-${sourceEvent?.tags?.length ?? 0}`, actorSystem: actorSystem(1),
-      action: definitionAction(redirect), source: {actorId: "actor-source"}, targets: [target("orc")], sourceEvent,
+      action: actionItem(redirect), source: {actorId: "actor-source"}, targets: [target("orc")], sourceEvent,
       durability: {targetSystems: {"actor:actor-orc": {resources: {health: {value: 30, max: 30}}}}}});
     assert.equal(planned.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(planned.state.errors));
     return planned.state.mutationPlans.find(entry => entry.type === "durabilityDamage").plan.metadata.damageResult.byDamageType;
@@ -1977,7 +1921,7 @@ test("damageTypeFrom: \"event\" deals the first damage type its event carries, e
 test("a target's save floor (Indomitable Might) rides its save request: a typed 2 at +1 counts as 18 against DC 15", () => {
   const shove = {schemaVersion: 1, id: "action:shove", label: "Shove", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: 15}}};
-  const plan = planStagedActionResolution({id: "resolution:might", actorSystem: actorSystem(1), action: definitionAction(shove),
+  const plan = planStagedActionResolution({id: "resolution:might", actorSystem: actorSystem(1), action: actionItem(shove),
     source: {actorId: "actor-source"}, targets: [target("barbarian")],
     save: {modifiersByTarget: {"token-barbarian": 1}, totalMinimumByTarget: {"token-barbarian": 18}}});
   const request = plan.state.pendingRequests[0];
@@ -1991,7 +1935,7 @@ test("a target's save floor (Indomitable Might) rides its save request: a typed 
 test("a target's d20 floor (Trance of Order) rides its save request: min10, and a typed 1 at +2 counts as 12 against DC 12", () => {
   const shove = {schemaVersion: 1, id: "action:shove", label: "Shove", costs: {allOf: []},
     targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: 12}}};
-  const saving = (id, key) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(shove),
+  const saving = (id, key) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(shove),
     source: {actorId: "actor-source"}, targets: [target("sorcerer")],
     save: {modifiersByTarget: {"token-sorcerer": 2}, naturalMinimumByTarget: {[key]: 10}}});
   const plan = saving("resolution:floored-save", "token-sorcerer");
@@ -2014,7 +1958,7 @@ test("a Portent on a floored save (Trance of Order) counts its die at the floor 
     targeting: {type: "single", required: true, count: 1}, save: {ability: "might", dc: {value: 20}}};
   const total = (setNatural, id) => {
     const offer = {own: true, chooser: "target-controller", label: "x", options: [{value: "use:0", setNatural, label: "Portent"}]};
-    let state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(shove),
+    let state = planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(shove),
       source: {actorId: "actor-source"}, targets: [target("sorcerer")], save: {modifiersByTarget: {"token-sorcerer": 2},
         naturalMinimumByTarget: {"token-sorcerer": 10}, inspirationByTarget: {"token-sorcerer": offer}}}).state;
     const answer = value => {
@@ -2030,7 +1974,7 @@ test("a Portent on a floored save (Trance of Order) counts its die at the floor 
 });
 
 test("an attack's d20 floor (Trance of Order) rolls min10, and a typed natural 1 at +5 counts as 15: a hit on AC 14, no miss", () => {
-  const strike = (attack, id) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: definitionAction(attackDefinition()),
+  const strike = (attack, id) => planStagedActionResolution({id, actorSystem: actorSystem(1), action: actionItem(attackDefinition()),
     source: {actorId: "actor-source"}, attack, targeting: {required: true, candidates: [{id: "orc",
       target: target("orc", {defenses: {ac: {value: 14}}}), actor: {id: "actor-orc", name: "Orc"}, disposition: "enemy", kind: "creature"}]}});
   const floored = strike({modifierTotal: 5, naturalMinimum: 10}, "resolution:floored-attack");
@@ -2052,7 +1996,7 @@ test("an Action its creature cannot pay for is refused before anything is rolled
   const strike = {schemaVersion: 1, id: "action:strike", label: "Strike", costs: {allOf: [{capability: "action", amount: 1}]},
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"}]};
-  const plan = planStagedActionResolution({id: "resolution:halted", actorSystem: actorSystem(0), action: definitionAction(strike),
+  const plan = planStagedActionResolution({id: "resolution:halted", actorSystem: actorSystem(0), action: actionItem(strike),
     source: {actorId: "actor-source"}, targets: [target("orc")]});
   assert.equal(plan.state.status, RESOLUTION_STATE_STATUS.FAILED);
   assert.equal(plan.state.errors.at(-1).code, "PAYMENT_UNAVAILABLE");
@@ -2065,13 +2009,13 @@ test("an extra action given for listed Actions (Haste's) pays them by the tags a
   const strike = {schemaVersion: 1, id: "action:strike", label: "Strike", costs: {allOf: [{capability: "action", amount: 1}]},
     targeting: {type: "single", required: true, count: 1}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
     damage: [{id: "blade", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "weapon-base"}]};
-  const attack = planStagedActionResolution({id: "resolution:hasted-strike", actorSystem: hasted, action: definitionAction(strike),
+  const attack = planStagedActionResolution({id: "resolution:hasted-strike", actorSystem: hasted, action: actionItem(strike),
     source: {actorId: "actor-source"}, targets: [target("orc")]});
   assert.notEqual(attack.state.status, RESOLUTION_STATE_STATUS.FAILED, JSON.stringify(attack.state.errors));
   // The payment stage pays it from the extra action too.
   const dash = {schemaVersion: 1, id: "common:dash", label: "Dash", costs: {allOf: [{capability: "action", amount: 1}]},
     targeting: {type: "self"}};
-  const dashed = planStagedActionResolution({id: "resolution:hasted-dash", actorSystem: hasted, action: definitionAction(dash),
+  const dashed = planStagedActionResolution({id: "resolution:hasted-dash", actorSystem: hasted, action: actionItem(dash),
     source: {actorId: "actor-source"}});
   assert.equal(dashed.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(dashed.state.errors));
   assert.deepEqual(paidUpdates(dashed.state), {"system.pools.0.value": 0});
@@ -2082,7 +2026,7 @@ test("drop to 0: Relentless Endurance keeps 1 HP for a use; a save keeps it up (
     targeting: {type: "single", required: true, count: 1},
     damage: [{id: "blast", expression: {type: "constant", value: amount}, damageType}]});
   const run = (definition, zeroHp, extra={}) => planStagedActionResolution({id: `resolution:${definition.id}:${zeroHp?.mode ?? "none"}`,
-    actorSystem: actorSystem(1), action: definitionAction(definition), source: {actorId: "actor-source"},
+    actorSystem: actorSystem(1), action: actionItem(definition), source: {actorId: "actor-source"},
     targets: [target("orc")], durability: {targetSystems: {"actor:actor-orc": {resources: {health: {value: 3, max: 30}}}},
       ...(zeroHp ? {zeroHpByTarget: {"token-orc": zeroHp}} : {}), ...extra}});
   const health = state => state.mutationPlans.find(entry => entry.type === "durabilityDamage")?.plan.to;
@@ -2122,7 +2066,7 @@ test("drop to 0 at commit: a creature healed after it was kept up was not kept, 
     const services = {targetActors, snapshotActor: actor => structuredClone(actor.now)};
     const payment = {plan: {ok: true, updates: {"system.pools.0.value": 0},
       payments: [{resourceId: "relentless", path: "system.pools.0.value", from: 1, to: 0, amount: 1}]}, payerRef: "Actor.orc"};
-    const planned = planStagedActionResolution({id: `resolution:kept-${healedTo}`, actorSystem: actorSystem(1), action: definitionAction(blast),
+    const planned = planStagedActionResolution({id: `resolution:kept-${healedTo}`, actorSystem: actorSystem(1), action: actionItem(blast),
       source: {actorId: "actor-source"}, targets: [target("orc")], services,
       durability: {targetSystems: {"actor:actor-orc": {resources: {health: {value: 3, max: 30}}}},
         zeroHpByTarget: {"token-orc": {name: "Relentless Endurance", mode: "set", hitPoints: 1, payment}}}});
@@ -2151,7 +2095,7 @@ test("Blessed Healer: healing another creature with a spell heals its caster 2 +
     tags: ["spell"], healing: [{id: "cure", healingType: "healing", expression: {type: "constant", value: 4}}]});
   const run = (targets, allyHealth=3, casterHealth=10, caster={resources: {health: {value: casterHealth, max: 30, temp: 0}}}) =>
     planStagedActionResolution({id: `resolution:healer-${targets.length}-${allyHealth}-${casterHealth}`,
-    actorSystem: actorSystem(1, caster), action: definitionAction(definition(targets.length)), source: {actorId: "actor-source", tokenId: "token-source"},
+    actorSystem: actorSystem(1, caster), action: actionItem(definition(targets.length)), source: {actorId: "actor-source", tokenId: "token-source"},
     targets, durability: {targetSystems: {"actor:actor-ally": {resources: {health: {value: allyHealth, max: 30}}},
       "actor:actor-source": caster}, onHeal: {name: "Blessed Healer", hitPoints: 5, sourceRef: "Actor.source"}}});
   const ownPlans = state => state.mutationPlans.filter(entry => (entry.type === "durabilityHealing") && ((entry.targetRef === "Actor.source")
@@ -2174,7 +2118,7 @@ test("Life Bond: a bonded steed regains what its summoner regained from the spel
     healing: [{id: "cure", healingType: "healing", expression: {type: "constant", value: 4}}]});
   const steed = {...target("steed"), tokenId: "token-steed"};
   const run = (targets, riderHealth) => planStagedActionResolution({id: `resolution:bond-${targets.length}-${riderHealth}`,
-    actorSystem: actorSystem(1), action: definitionAction(definition(targets.length)), source: {actorId: "actor-source"}, targets,
+    actorSystem: actorSystem(1), action: actionItem(definition(targets.length)), source: {actorId: "actor-source"}, targets,
     durability: {targetSystems: {"actor:actor-rider": {resources: {health: {value: riderHealth, max: 30}}},
       "actor:actor-steed": {resources: {health: {value: 5, max: 20}}}},
     lifeBonds: [{casterTokenId: "token-rider", sourceRef: "Actor.steed", target: steed,
@@ -2189,7 +2133,7 @@ test("Life Bond: a bonded steed regains what its summoner regained from the spel
     "its amount counts the bond's 4");
   // A Blessed Healer healing only itself gains nothing for its steed's Life Bond healing.
   const healer = planStagedActionResolution({id: "resolution:bond-healer", actorSystem: actorSystem(1, {resources: {health: {value: 10, max: 30}}}),
-    action: definitionAction(definition(1)), source: {actorId: "actor-rider", tokenId: "token-rider"}, targets: [target("rider")],
+    action: actionItem(definition(1)), source: {actorId: "actor-rider", tokenId: "token-rider"}, targets: [target("rider")],
     durability: {targetSystems: {"actor:actor-rider": {resources: {health: {value: 10, max: 30}}}},
       onHeal: {name: "Blessed Healer", hitPoints: 5, sourceRef: "Actor.rider"},
       lifeBonds: [{casterTokenId: "token-rider", sourceRef: "Actor.steed", target: steed, actorSystem: {resources: {health: {value: 5, max: 20}}}}]}});
@@ -2202,7 +2146,7 @@ test("drop to 0: Dark One's Blessing gives its source Temporary Hit Points for a
     damage: [{id: "blast", expression: {type: "constant", value: 10}, damageType: "force"}]};
   const run = hostileKeys => planStagedActionResolution({id: `resolution:blessing-${hostileKeys.length}`,
     actorSystem: actorSystem(1, {resources: {health: {value: 10, max: 10, temp: 0}}}),
-    action: definitionAction(definition), source: {actorId: "actor-source"}, targets: [target("orc")],
+    action: actionItem(definition), source: {actorId: "actor-source"}, targets: [target("orc")],
     durability: {targetSystems: {"actor:actor-orc": {resources: {health: {value: 3, max: 30}}}},
       onReduce: {name: "Dark One's Blessing", temporaryHitPoints: 7, hostileOnly: true, hostileKeys, sourceRef: "Actor.source"}}});
   const reward = state => state.mutationPlans.find(entry => (entry.type === "durabilityHealing") && (entry.targetRef === "Actor.source"));
@@ -2212,7 +2156,7 @@ test("drop to 0: Dark One's Blessing gives its source Temporary Hit Points for a
 
 test("source damage (Overchannel's backlash): rolled after the maximized damage, ignoring Resistance and Immunity, checks the caster's Concentration", () => {
   const plan = (id, backlashDice) => planStagedActionResolution({id, actorSystem: actorSystem(1),
-    action: definitionAction({schemaVersion: 1, id: "action:bolt", label: "Bolt", tags: ["spell"], costs: {allOf: []},
+    action: actionItem({schemaVersion: 1, id: "action:bolt", label: "Bolt", tags: ["spell"], costs: {allOf: []},
       targeting: {type: "single", required: true, count: 1}, metadata: {maximized: true},
       damage: [{id: "fire", expression: {type: "dice", number: 3, faces: 6}, damageType: "fire"}],
       sourceDamage: [{id: "backlash", expression: {type: "dice", number: backlashDice, faces: 12}, damageType: "necrotic",
@@ -2247,7 +2191,7 @@ test("source damage (Overchannel's backlash): rolled after the maximized damage,
 
 test("source damage threatens the concentration its Action starts: a failed check keeps none of it, though the caster held none before", () => {
   const plan = id => planStagedActionResolution({id, actorSystem: actorSystem(1),
-    action: definitionAction({schemaVersion: 1, id: "action:wall", label: "Wall", tags: ["spell"], costs: {allOf: []},
+    action: actionItem({schemaVersion: 1, id: "action:wall", label: "Wall", tags: ["spell"], costs: {allOf: []},
       targeting: {type: "single", required: true, count: 1},
       damage: [{id: "fire", expression: {type: "constant", value: 5}, damageType: "fire"}],
       effects: [{id: "blind", type: "condition", conditionId: "blinded", concentration: true}],
@@ -2289,7 +2233,7 @@ const healingPlansOn = (state, tokenId) => state.mutationPlans.filter(entry => (
 
 test("healing its own user on a failed save (Consume Life): rolled after the save, only on a failure, its dice once", () => {
   const plan = id => planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource, targets: [target("orc")],
-    action: definitionAction({schemaVersion: 1, id: "action:consume", label: "Consume Life", costs: {allOf: []},
+    action: actionItem({schemaVersion: 1, id: "action:consume", label: "Consume Life", costs: {allOf: []},
       targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 15}},
       healing: [{id: "wisp", healingType: "healing", expression: {type: "dice", number: 3, faces: 6}, appliesTo: "source",
         saveOutcomePolicy: "failure"}]}),
@@ -2311,7 +2255,7 @@ test("healing its own user on a failed save (Consume Life): rolled after the sav
 
 test("an effect on its Action's own user lands with a saveOutcomePolicy only once a creature's save matches it", () => {
   const landed = (policy, natural) => answerFirst(planStagedActionResolution({id: `resolution:own-${policy}-${natural}`, actorSystem: userAt(10), source: ownHealingSource,
-    targets: [target("orc")], action: definitionAction({schemaVersion: 1, id: "action:feed", label: "Feed", costs: {allOf: []},
+    targets: [target("orc")], action: actionItem({schemaVersion: 1, id: "action:feed", label: "Feed", costs: {allOf: []},
       targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 15}},
       effects: [{id: "fed", type: "effect", name: "Fed", ruleElements: [], appliesTo: "source", saveOutcomePolicy: policy}]})}).state, {natural, total: natural})
     .state.mutationPlans.filter(plan => plan.type === "conditionEffect").length;
@@ -2320,7 +2264,7 @@ test("an effect on its Action's own user lands with a saveOutcomePolicy only onc
 
 test("healing its own user by the damage dealt (a vampire's Bite): only the types counted, Temporary Hit Points lost too, halved on request", () => {
   const plan = (id, natural, healing, temp=0) => answerFirst(planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
-    targets: [target("orc")], action: definitionAction({schemaVersion: 1, id: "action:bite", label: "Bite", costs: {allOf: []},
+    targets: [target("orc")], action: actionItem({schemaVersion: 1, id: "action:bite", label: "Bite", costs: {allOf: []},
       targeting: {type: "single", required: true, count: 1}, save: {ability: "fortitude", dc: {value: 15}},
       damage: [{id: "fangs", expression: {type: "constant", value: 4}, damageType: "piercing", saveOutcomePolicy: {failure: "full", success: "none"}},
         {id: "drain", expression: {type: "constant", value: 7}, damageType: "necrotic", saveOutcomePolicy: {failure: "full", success: "none"}}],
@@ -2342,14 +2286,14 @@ test("healing its own user on a hit (Vampiric Touch): nothing on a miss; beside 
     damage: [{id: "necrotic", expression: {type: "constant", value: 8}, damageType: "necrotic"}],
     healing: [{id: "share", healingType: "healing", appliesTo: "source", amount: {damage: ["necrotic"]}}], ...extra});
   const strike = (id, natural) => answerFirst(planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
-    action: definitionAction(touch()), durability: {targetSystems: {"actor:actor-orc": targetActorSystem(30, 30)}},
+    action: actionItem(touch()), durability: {targetSystems: {"actor:actor-orc": targetActorSystem(30, 30)}},
     targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}), actor: {id: "actor-orc"},
       disposition: "enemy", kind: "creature"}]}}).state, {natural, total: natural}).state;
   assert.deepEqual(healingPlansOn(strike("resolution:touch-hit", 15), "token-source"), [[10, 18]]);
   assert.deepEqual(healingPlansOn(strike("resolution:touch-miss", 2), "token-source"), [], "a miss earns nothing");
 
   const both = planStagedActionResolution({id: "resolution:both", actorSystem: userAt(10), source: ownHealingSource, targets: [target("ally")],
-    action: definitionAction({schemaVersion: 1, id: "action:both", label: "Both", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    action: actionItem({schemaVersion: 1, id: "action:both", label: "Both", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
       healing: [{id: "theirs", healingType: "healing", expression: {type: "constant", value: 5}},
         {id: "mine", healingType: "healing", expression: {type: "constant", value: 3}, appliesTo: "source"}]}),
     durability: {targetSystems: {"token-ally": targetActorSystem(10, 30)}}}).state;
@@ -2358,7 +2302,7 @@ test("healing its own user on a hit (Vampiric Touch): nothing on a miss; beside 
 
 test("healing its own user resumes cleanly: two dice entries keep their request ids, and a failed check heals nothing", () => {
   const twice = planStagedActionResolution({id: "resolution:twice", actorSystem: userAt(10), source: ownHealingSource, targets: [target("ally")],
-    action: definitionAction({schemaVersion: 1, id: "action:twice", label: "Twice", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    action: actionItem({schemaVersion: 1, id: "action:twice", label: "Twice", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
       healing: [{id: "mine", healingType: "healing", expression: {type: "dice", number: 1, faces: 6}, appliesTo: "source"},
         {id: "more", healingType: "temporary", expression: {type: "dice", number: 1, faces: 4}, appliesTo: "source"}]}),
     durability: {targetSystems: {"token-ally": targetActorSystem(10, 30)}}}).state;
@@ -2370,7 +2314,7 @@ test("healing its own user resumes cleanly: two dice entries keep their request 
 
   const checked = total => answerFirst(planStagedActionResolution({id: `resolution:check-${total}`, actorSystem: userAt(10), source: ownHealingSource,
     targets: [target("ally")], check: {modifier: 0}, durability: {targetSystems: {"token-ally": targetActorSystem(5, 30)}},
-    action: definitionAction({schemaVersion: 1, id: "action:tend", label: "Tend", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    action: actionItem({schemaVersion: 1, id: "action:tend", label: "Tend", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
       check: {ability: "wits", skill: "medicine", dc: {value: 10}},
       healing: [{id: "mine", healingType: "healing", expression: {type: "constant", value: 3}, appliesTo: "source"}]})}).state,
   {natural: total, total}).state;
@@ -2382,7 +2326,7 @@ test("healing paid with Hit Point Dice (metadata.hitDie) reads context.hitDie: u
   let n = 0;
   const vigor = ({hitDie={count: 3}, context=null, dice=[[1, 10], [2, 8]], flat=3, appliesTo=null, extra=[], damage=null}={}) => planStagedActionResolution({
     id: `resolution:vigor-${n++}`, actorSystem: userAt(10), source: ownHealingSource, targets: [target("ally")], ...(context ? {context} : {}),
-    action: definitionAction({schemaVersion: 1, id: "action:vigor", label: "Vigor", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+    action: actionItem({schemaVersion: 1, id: "action:vigor", label: "Vigor", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
       ...(damage ? {damage} : {}),
       healing: [{id: "dice", healingType: "healing", ...(appliesTo ? {appliesTo} : {}), metadata: {hitDie},
         expression: {type: "add", terms: [...dice.map(([number, faces]) => ({type: "dice", number, faces})), {type: "constant", value: flat}]}},
@@ -2442,7 +2386,7 @@ test("healing one creature its user picks: within range of the creature it hit (
     healing: [{id: "boon", healingType: "temporary", expression: {type: "dice", number: 1, faces: 10},
       appliesTo: {from: "target", range: 10, includeSelf: true}}]};
   const swing = (id, natural, others) => {
-    const run = planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource, action: definitionAction(mace),
+    const run = planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource, action: actionItem(mace),
       services: services(others), durability: {targetSystems: {"actor:actor-orc": targetActorSystem(30, 30)}},
       targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 12}}}), actor: {id: "actor-orc"},
         disposition: "enemy", kind: "creature"}]}});
@@ -2472,7 +2416,7 @@ test("healing one creature its user picks: within range of the creature it hit (
       {id: "boon", healingType: "healing", expression: {type: "constant", value: 3}, appliesTo: {from: "target", range: 10, includeSelf: true}}]};
   const others = services([candidate("ally", {value: 5, max: 20, temp: 0})]);
   let blessed = planStagedActionResolution({id: "resolution:blessing", actorSystem: userAt(10), source: ownHealingSource, targets: [target("friend")],
-    action: definitionAction(blessing), services: others, durability: {targetSystems: {"token-friend": targetActorSystem(5, 30)}}}).state;
+    action: actionItem(blessing), services: others, durability: {targetSystems: {"token-friend": targetActorSystem(5, 30)}}}).state;
   blessed = answerFirst(blessed, {total: 2}, others).state;
   assert.equal(blessed.pendingRequests[0]?.payload.id, "healing-choice");
   blessed = answerFirst(blessed, {choices: {"healing-choice": "token-ally"}}, others).state;
@@ -2484,7 +2428,7 @@ test("healing one creature its user picks: within range of the creature it hit (
   const area = services([candidate("ally", {value: 4, max: 20, temp: 0}), candidate("orc", {value: 30, max: 30})], false);
   const aid = planStagedActionResolution({id: "resolution:aid", actorSystem: userAt(10), source: ownHealingSource,
     targets: [target("orc"), target("ally")], services: area,
-    action: definitionAction({schemaVersion: 1, id: "action:aid", label: "Aid", costs: {allOf: []}, targeting: {type: "multiple", required: true, count: 2},
+    action: actionItem({schemaVersion: 1, id: "action:aid", label: "Aid", costs: {allOf: []}, targeting: {type: "multiple", required: true, count: 2},
       save: {ability: "fortitude", dc: {value: 15}},
       damage: [{id: "thorns", expression: {type: "constant", value: 6}, damageType: "necrotic", saveOutcomePolicy: {failure: "full", success: "half"}}],
       healing: [{id: "flowers", healingType: "healing", expression: {type: "constant", value: 5}, appliesTo: {from: "area"}}]}),
@@ -2506,7 +2450,7 @@ test("divided healing: its rolled total is split as its user chooses among the c
     source: {...ownHealingSource, disposition: "friendly"},
     targets: targets.map(name => target(name, {name, disposition: (name === "orc") ? "enemy" : "friendly", ...extra.targets?.[name]})),
     ...(extra.healing ? {healing: extra.healing} : {}),
-    action: definitionAction({schemaVersion: 1, id: "action:share", label: "Share", costs: {allOf: []},
+    action: actionItem({schemaVersion: 1, id: "action:share", label: "Share", costs: {allOf: []},
       targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}},
       healing: [{id: "pool", healingType, expression: {type: "dice", number: 2, faces: 8}, divided: true}]}),
     durability: {targetSystems: Object.fromEntries(targets.map(name => [`token-${name}`, {...targetActorSystem(2, 30),
@@ -2571,7 +2515,7 @@ test("a part one creature gets (metadata.oneTarget: a held die on a spell) goes 
   const held = {id: "held-die:inspired", expression: {type: "constant", value: 3}, metadata: {oneTarget: true, sourceName: "Inspired"}};
   const plan = (id, names, kind="damage", extra={}) => planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
     targets: names.map(name => target(name, {name, ...extra[name]})),
-    action: definitionAction({schemaVersion: 1, id: `action:${kind}`, label: "Burst", tags: ["spell"], costs: {allOf: []},
+    action: actionItem({schemaVersion: 1, id: `action:${kind}`, label: "Burst", tags: ["spell"], costs: {allOf: []},
       targeting: {type: "multiple", required: true, count: 2, refinementPolicy: {minSelections: 1}},
       ...((kind === "damage") ? {damage: [{id: "fire", expression: {type: "constant", value: 6}, damageType: "fire"},
         {...held, damageType: "fire", provenance: "additional"}]}
@@ -2610,7 +2554,7 @@ test("a part one creature gets goes only to a creature its other parts reach, as
   const ray = (id, type, name) => ({id, expression: {type: "constant", value: 6}, damageType: type, metadata: {targetRefs: [`token:token-${name}`]}});
   const plan = (id, names, parts) => planStagedActionResolution({id, actorSystem: userAt(10), source: ownHealingSource,
     targets: names.map(name => target(name, {name})),
-    action: definitionAction({schemaVersion: 1, id: "action:rays", label: "Rays", tags: ["spell"], costs: {allOf: []},
+    action: actionItem({schemaVersion: 1, id: "action:rays", label: "Rays", tags: ["spell"], costs: {allOf: []},
       targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}}, damage: [...parts, held]}),
     durability: {targetSystems: Object.fromEntries(names.map(name => [`token-${name}`, targetActorSystem(10, 30)]))}}).state;
   const heldOn = state => (state.results?.damageResolution?.results ?? []).flatMap(result => (result.components ?? [])
@@ -2633,7 +2577,7 @@ test("a part one creature gets keeps its critical dice for the creature picked, 
       {id: "held-die:inspired", expression: {type: "dice", number: 1, faces: 8}, damageType: "slashing", provenance: "additional",
         metadata: {oneTarget: true, sourceName: "Inspired"}}]};
   const run = pick => {
-    let state = planStagedActionResolution({id: `resolution:sweep-held-${pick}`, actorSystem: actorSystem(1), action: definitionAction(definition),
+    let state = planStagedActionResolution({id: `resolution:sweep-held-${pick}`, actorSystem: actorSystem(1), action: actionItem(definition),
       source: {actorId: "actor-source"}, attack: {outcomesByTarget: {"token-b": "critical-on-hit"}},
       targeting: {required: true, candidates: ["a", "b"].map(id => ({id, target: target(id, {name: id, defenses: {ac: {value: 10}}}),
         actor: {id: `actor-${id}`}, disposition: "enemy", kind: "creature"}))}}).state;
@@ -2659,7 +2603,7 @@ test("one roll, two creatures: one that regains the most any healing gives (Beac
   const plan = (id, {healing={maximumByTarget: {"token-ally": true}}, component={}}={}) => planStagedActionResolution({id, actorSystem: userAt(10),
     source: {...ownHealingSource, disposition: "friendly"}, targets: ["ally", "friend"].map(name => target(name, {name, disposition: "friendly"})),
     ...(healing ? {healing} : {}),
-    action: definitionAction({schemaVersion: 1, id: "action:cure", label: "Cure", costs: {allOf: []}, tags: ["spell"],
+    action: actionItem({schemaVersion: 1, id: "action:cure", label: "Cure", costs: {allOf: []}, tags: ["spell"],
       targeting: {type: "multiple", required: true, count: 2},
       healing: [{id: "cure", healingType: "healing", expression: {type: "add", terms: [{type: "dice", number: 2, faces: 8},
         {type: "constant", value: 3}]}, ...component}]}),
@@ -2699,7 +2643,7 @@ test("divided healing's cap clips each creature's share, and an effect whenHeale
     "token-high": targetActorSystem(20, 30)};
   const plan = (id, names) => planStagedActionResolution({id, actorSystem: userAt(10), source: {...ownHealingSource, disposition: "friendly"},
     targets: names.map(name => target(name, {name, disposition: "friendly"})),
-    action: definitionAction({schemaVersion: 1, id: "action:preserve", label: "Preserve", costs: {allOf: []},
+    action: actionItem({schemaVersion: 1, id: "action:preserve", label: "Preserve", costs: {allOf: []},
       targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}},
       healing: [{id: "pool", healingType: "healing", expression: {type: "constant", value: 30}, divided: true, cap: halfLeft}],
       effects: [{id: "mark", type: "condition", conditionId: "blinded", whenHealed: true}]}),
@@ -2728,7 +2672,7 @@ test("whenHealed reads only the Action's own healing: a caster's Blessed Healer 
   const health = value => ({resources: {health: {value, max: 30, temp: 0}}});
   const asked = planStagedActionResolution({id: "resolution:mass-heal-reward", actorSystem: actorSystem(1, health(10)),
     source: {...ownHealingSource, disposition: "friendly"}, targets: [self, target("ally", {disposition: "friendly"}), steed],
-    action: definitionAction({schemaVersion: 1, id: "action:mass", label: "Mass", costs: {allOf: []}, tags: ["spell"],
+    action: actionItem({schemaVersion: 1, id: "action:mass", label: "Mass", costs: {allOf: []}, tags: ["spell"],
       targeting: {type: "multiple", required: true, count: 3, refinementPolicy: {minSelections: 1}},
       healing: [{id: "pool", healingType: "healing", expression: {type: "constant", value: 30}, divided: true}],
       effects: [{id: "unblind", type: "condition", conditionId: "blinded", whenHealed: true}]}),
@@ -2753,7 +2697,7 @@ test("a worked-out number of dice: a critical hit doubles it, none stays none, a
       attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
       damage: [{id: "swing", expression: {type: "add", terms: [lit, {type: "dice", number: 1, faces: 4}]}, damageType: "fire"}]};
     const start = planStagedActionResolution({id: "resolution:swing", actorSystem: {...actorSystem(1), abilities: {might: {value: 10 + (might * 2), mod: might}}},
-      action: definitionAction(definition), source: {actorId: "actor-source"}, attack: {},
+      action: actionItem(definition), source: {actorId: "actor-source"}, attack: {},
       targeting: {required: true, candidates: [{id: "orc", target: target("orc", {defenses: {ac: {value: 10}}}), actor: {id: "actor-orc"}, disposition: "enemy", kind: "creature"}]}});
     const request = start.state.pendingRequests[0];
     const next = resumeStagedActionResolution({state: start.state, response: {resolutionId: start.state.id, requestId: request.id,

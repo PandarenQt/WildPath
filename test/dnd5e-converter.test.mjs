@@ -9,6 +9,7 @@ import {repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispat
 import * as valueExpressions from "../module/helpers/value-expressions.mjs";
 import {conditionImmunitiesFromRuleElements, rollModesFromRuleElements, unaffectingRule} from "../module/helpers/rule-elements.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {packed, srdItem} from "./fixtures/packed.mjs";
 
 // Synthetic documents in dnd5e 6.x's shape (mechanics only), not copies of its compendium.
 const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
@@ -116,8 +117,7 @@ test("a melee weapon thrown keeps Might (SRD 5.2 Thrown, weapon.melee); a ranged
 
   // A Monk (Might 10, Agility 18) throwing a Javelin: a Monk weapon still, so Martial Arts' Dexterity applies; a Dart is not one.
   const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
-  const feature = JSON.parse((await import("node:fs")).readFileSync(`packs/_source/srd-items/${(await import("node:fs"))
-    .readdirSync("packs/_source/srd-items").find(file => file.startsWith("martial-arts-phbmnkMartialArt"))}`, "utf8"));
+  const feature = srdItem("martial-arts-phbmnkMartialArt");
   const dexterity = feature.system.ruleElements.find(rule => rule.id === "martial-arts-dexterity-attack");
   const seen = [];
   const monk = {system: {abilities: {might: {value: 10}, agility: {value: 18}}}, getStatistic: () => ({totalModifier: 0}),
@@ -2729,7 +2729,6 @@ test("a weapon enchantment adds its damage dice on each hit (Flame Tongue's 2d6 
 });
 
 test("a stat block attack's save happens on its hit (a Ghoul's Claw: \"it is subjected to the following effect\")", async () => {
-  const fs = await import("node:fs");
   const claw = condition => ({_id: "testGhoulClaw001", name: "Claw", type: "weapon", img: "icons/svg/item-bag.svg", system: {source: SRD,
     identifier: "claw", type: {value: "natural"}, properties: [], range: {value: null, long: null, units: "ft", reach: 5},
     damage: {base: {number: 1, denomination: 4, types: ["slashing"], bonus: ""}},
@@ -2751,16 +2750,14 @@ test("a stat block attack's save happens on its hit (a Ghoul's Claw: \"it is sub
   assert.equal(rider.flags.wildpath.conversion.notes.some(note => /passive or triggered/.test(note)), false);
   const after = convertItem(claw("Whenever the Poisoned target finishes a Long Rest"));
   assert.ok(after.notes.some(note => /passive or triggered/.test(note)), "a save with its own condition stays passive");
-  const ghoul = JSON.parse(fs.readFileSync(`packs/_source/srd-creatures/${fs.readdirSync("packs/_source/srd-creatures")
-    .find(file => file.startsWith("ghoul-"))}`, "utf8"));
+  const ghoul = packed("srd-creatures", "ghoul-");
   assert.equal(ghoul.flags.wildpath.conversion.notes.some(note => note.startsWith('Claw: "save" is passive')), false);
   // dnd5e leaves a save's ability empty: its stat block's "Constitution Saving Throw" names it (a Pit Fiend's Bite).
   const unnamed = claw("");
   unnamed.system.activities.b.save.ability = [];
   const named = convertItem(unnamed).items.find(item => item.system?.definition?.save);
   assert.equal(named?.system.definition.save.ability, "fortitude");
-  const fiend = JSON.parse(fs.readFileSync(`packs/_source/srd-creatures/${fs.readdirSync("packs/_source/srd-creatures")
-    .find(file => file.startsWith("pit-fiend-"))}`, "utf8"));
+  const fiend = packed("srd-creatures", "pit-fiend-");
   const bite = fiend.items.find(item => item.name === "Bite (save)")?.system.definition.effects ?? [];
   assert.deepEqual(bite.filter(effect => effect.type === "condition").map(effect => effect.conditionId), ["poisoned"],
     "the Pit Fiend's Bite poisons on a hit");
@@ -2781,7 +2778,6 @@ test("a weapon with the Ammunition property names the ammunition its attack spen
 });
 
 test("\"Advantage on saving throws to avoid or end\" a condition is a RollMode on saves against it, from the 2024 wording", async () => {
-  const fs = await import("node:fs");
   const trait = (name, text) => convertItem({_id: `test${name}`.padEnd(16, "0").slice(0, 16), name, type: "feat", img: "icons/svg/item-bag.svg",
     system: {source: SRD, identifier: name.toLowerCase().replaceAll(" ", "-"), type: {value: "race"}, description: {value: `<p>${text}</p>`}, activities: {}}, effects: []});
   const [brave] = trait("Brave", "You have Advantage on saving throws you make to avoid or end the &amp;Reference[Frightened] condition.").items;
@@ -2804,11 +2800,9 @@ test("\"Advantage on saving throws to avoid or end\" a condition is a RollMode o
     "a target's, while poisoned, is its effect's");
   const [asi] = trait("Ability Score Improvement", "You gain a +2 bonus to one ability score.").items;
   assert.deepEqual(asi.flags.wildpath.conversion.notes, [], "its class's advancement is its rule (the level-up dialog)");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  assert.deepEqual(read("antitoxin-").system.definition.effects[0].ruleElements.map(rule => rule.predicate), [{tagsAny: ["against:poisoned"]}],
+  assert.deepEqual(srdItem("antitoxin-").system.definition.effects[0].ruleElements.map(rule => rule.predicate), [{tagsAny: ["against:poisoned"]}],
     "a vial of Antitoxin: on its effect, for its hour");
-  assert.equal(read("antitoxin-").system.ruleElements.some(rule => rule.predicate?.tagsAny), false, "not on the vial itself");
+  assert.equal(srdItem("antitoxin-").system.ruleElements.some(rule => rule.predicate?.tagsAny), false, "not on the vial itself");
 });
 
 test("a light source is lit by an Action that sheds its light from its user for its hours (a Torch: a Bonus Action)", () => {
@@ -5170,9 +5164,7 @@ test("consumption targets: a pool traded for another is an Action spending one a
 
 test("monk: Martial Arts brings three Unarmed Strikes, Flurry of Blows fills its strikes, Open Hand answers a Flurry hit", async () => {
   const fs = await import("node:fs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const feature = read("martial-arts-phbmnkMartialArt");
+  const feature = srdItem("martial-arts-phbmnkMartialArt");
   assert.equal(feature.flags.wildpath.grants.length, 3);
   // Monk weapons: the Martial Arts die in place of their own when larger, Dexterity in place of Strength.
   const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
@@ -5182,28 +5174,28 @@ test("monk: Martial Arts brings three Unarmed Strikes, Flurry of Blows fills its
   assert.deepEqual([monkWeapon(["melee", "category:martial", "light"]), monkWeapon(["melee", "category:simple"]),
     monkWeapon(["melee", "category:martial"]), monkWeapon(["ranged", "category:simple"]), monkWeapon(["ranged", "category:simple", "melee-weapon"])],
   [true, true, false, false, true], "a shortsword, a quarterstaff and a thrown javelin are Monk weapons; a longsword and a dart are not");
-  const flurryStrike = read("martial-arts-flurry-of-blows-strike");
+  const flurryStrike = srdItem("martial-arts-flurry-of-blows-strike");
   const definition = flurryStrike.system.definition;
   assert.deepEqual([definition.costs.allOf[0].capability, definition.tags, definition.attack.properties],
     ["flurry-of-blows", ["unarmed", "flurry"], ["finesse"]], "still an Unarmed Strike (Hand of Harm answers it)");
   // Grappler's Punch and Grab answers an Unarmed Strike of the Attack action, not a Flurry strike.
-  assert.deepEqual(read("grappler").system.ruleElements.find(rule => rule.id === "punch-and-grab").data.match.notTagsAny, ["flurry"]);
+  assert.deepEqual(srdItem("grappler").system.ruleElements.find(rule => rule.id === "punch-and-grab").data.match.notTagsAny, ["flurry"]);
   assert.deepEqual(definition.damage[0].expression.rows["5"], {type: "dice", number: 1, faces: 8}, "the Martial Arts die");
-  assert.equal(read("martial-arts-unarmed-strike").system.definition.costs.allOf[0].capability, "action", "Extra Attack pays it");
-  const flurry = read("monk-s-focus-flurry-of-blows").system.definition;
+  assert.equal(srdItem("martial-arts-unarmed-strike").system.definition.costs.allOf[0].capability, "action", "Extra Attack pays it");
+  const flurry = srdItem("monk-s-focus-flurry-of-blows").system.definition;
   assert.deepEqual(flurry.restores.map(entry => entry.resourceId), ["flurry-of-blows"]);
   assert.deepEqual(flurry.restores[0].amountExpression.rows, {1: 2, 10: 3}, "Heightened Focus: three strikes from level 10");
-  assert.deepEqual([feature.flags.wildpath.conversion.notes, read("heightened-focus-phbmnk").flags.wildpath.conversion.notes], [[], []],
+  assert.deepEqual([feature.flags.wildpath.conversion.notes, srdItem("heightened-focus-phbmnk").flags.wildpath.conversion.notes], [[], []],
     "Martial Arts' Monk weapons and Heightened Focus are rules, not passive notes");
   // Heightened Focus: Patient Defense with a Focus Point gives Temporary Hit Points of two Martial Arts dice from level 10.
   const {selectTableRows} = await import("../module/helpers/value-expressions.mjs");
-  const [shield] = read("monk-s-focus-patient-defense-focus-point").system.definition.healing;
+  const [shield] = srdItem("monk-s-focus-patient-defense-focus-point").system.definition.healing;
   const at = level => selectTableRows(shield.expression, {actorSystem: {classes: {monk: {levels: level}}, details: {level}}});
   assert.equal(shield.healingType, "temporary");
   assert.deepEqual([at(9), at(10), at(17)].map(expression => [expression.type, expression.number ?? expression.value, expression.faces ?? null]),
     [["constant", 0, null], ["dice", 2, 8], ["dice", 2, 12]]);
   // Heightened Focus: Step of the Wind with a Focus Point can take a willing creature along (Carried, until the monk's turn ends).
-  const carry = read("heightened-focus-step-of-the-wind").system.definition;
+  const carry = srdItem("heightened-focus-step-of-the-wind").system.definition;
   assert.deepEqual(carry.costs.allOf, [{capability: "bonus-action", amount: 1}, {capability: "monk-s-focus", amount: 1}]);
   assert.deepEqual([carry.range, carry.targeting], [{type: "touch", distance: {value: 5, unit: "ft"}},
     {type: "single", required: true, count: 1, notHostile: true}], "a willing creature: never one hostile to the monk");
@@ -5213,9 +5205,9 @@ test("monk: Martial Arts brings three Unarmed Strikes, Flurry of Blows fills its
   assert.deepEqual([carried.maxSize, carried.duration], ["large", {value: 0, units: "turns", expiry: "turnEnd"}],
     "Large or smaller, until the end of the monk's turn (a custom effect's duration starts on its source's Combatant)");
   assert.equal(validateActionDefinition(carry).ok, true);
-  assert.deepEqual(read("monk-s-focus-step-of-the-wind").system.definition.targeting, {type: "self"}, "the plain one stays the monk's own");
-  const push = read("open-hand-technique-push").system;
-  const topple = read("open-hand-technique-topple").system;
+  assert.deepEqual(srdItem("monk-s-focus-step-of-the-wind").system.definition.targeting, {type: "self"}, "the plain one stays the monk's own");
+  const push = srdItem("open-hand-technique-push").system;
+  const topple = srdItem("open-hand-technique-topple").system;
   assert.deepEqual(push.ruleElements[0].data.match.tagsAll, ["flurry"]);
   assert.deepEqual([push.definition.push?.distance, push.definition.effects.length], [15, 0]);
   assert.deepEqual([topple.definition.push, topple.definition.effects.map(effect => effect.conditionId)], [undefined, ["prone"]]);
@@ -5259,9 +5251,7 @@ test("weapon hit extras: Divine Strike's type choice, Primal Strike's choice and
 });
 
 test("gaps: Nature's Ward, Second-Story Work, Sear Undead's (Wis)d8, Steady Aim and Superior Defense convert", async () => {
-  const fs = await import("node:fs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8")).system;
+  const read = prefix => srdItem(prefix).system;
   assert.deepEqual(read("nature-s-ward-").ruleElements.find(rule => rule.type === "ConditionImmunity").data.conditions, ["poisoned"]);
   assert.equal(read("second-story-work-").ruleElements.find(rule => rule.type === "GrantMovement").data.mode, "climb");
   assert.deepEqual(read("sear-undead-").definition.damage[0].expression.number, {type: "ability-modifier", ability: "wits"});
@@ -5272,42 +5262,34 @@ test("gaps: Nature's Ward, Second-Story Work, Sear Undead's (Wis)d8, Steady Aim 
 });
 
 test("Divine Order: Protector and Primal Order: Warden carry the training they give, added as a trait step adds it", async () => {
-  const fs = await import("node:fs");
   const {traitUpdates} = await import("../module/helpers/level-up.mjs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const protector = read("divine-order-protector-").flags.wildpath.training;
+  const protector = srdItem("divine-order-protector-").flags.wildpath.training;
   assert.deepEqual(protector, ["weapons:martial", "armor:heavy"]);
-  assert.deepEqual(read("primal-order-warden-").flags.wildpath.training, ["armor:medium", "weapons:martial"]);
+  assert.deepEqual(srdItem("primal-order-warden-").flags.wildpath.training, ["armor:medium", "weapons:martial"]);
   assert.deepEqual(traitUpdates(protector, {training: {armor: ["light", "medium"], weapons: ["simple"]}}),
     {"system.training.weapons": ["simple", "martial"], "system.training.armor": ["light", "medium", "heavy"]});
 });
 
 test("warlock: Pact Magic classes, Magical Cunning's slots back (all at level 20), Mystic Arcanum pools", async () => {
-  const fs = await import("node:fs");
   const {withResourceRestores} = await import("../module/resolvers/resource-resolver.mjs");
-  const read = (dir, prefix) => JSON.parse(fs.readFileSync(`packs/_source/${dir}/${fs.readdirSync(`packs/_source/${dir}`)
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  assert.equal(read("srd-classes", "warlock-").system.spellcasting.progression, "pact");
-  const {restores} = read("srd-items", "magical-cunning-").system.definition;
+  assert.equal(packed("srd-classes", "warlock-").system.spellcasting.progression, "pact");
+  const {restores} = packed("srd-items", "magical-cunning-").system.definition;
   const regained = (level, max) => {
     const actorSystem = {classes: [{id: "warlock", level, spellcasting: {progression: "pact"}}],
       pools: [{id: "spell-slot.pact", value: 0, max}]};
     return withResourceRestores(actorSystem, {ok: true, updates: {}, payments: []}, restores).updates["system.pools.0.value"];
   };
   assert.deepEqual([regained(11, 3), regained(5, 2), regained(20, 4)], [2, 1, 4]);
-  const arcanum = read("srd-items", "mystic-arcanum-").system.ruleElements.map(rule => [rule.data.resourceId, Object.keys(rule.data.maximum.rows)[0]]);
+  const arcanum = packed("srd-items", "mystic-arcanum-").system.ruleElements.map(rule => [rule.data.resourceId, Object.keys(rule.data.maximum.rows)[0]]);
   assert.deepEqual(arcanum, [["mystic-arcanum.6", "11"], ["mystic-arcanum.7", "13"], ["mystic-arcanum.8", "15"], ["mystic-arcanum.9", "17"]]);
   const slot = item => item.system.definition.configuration.find(choice => choice.id === "spell-slot");
-  assert.equal(JSON.stringify(slot(read("srd-items", "disintegrate-")).cost).includes("mystic-arcanum"), false,
+  assert.equal(JSON.stringify(slot(packed("srd-items", "disintegrate-")).cost).includes("mystic-arcanum"), false,
     "no spell offers an arcanum by itself: only the one its warlock marks (withSpellChoices)");
 });
 
 test("on-hit features: Devious Strikes, Eldritch Smite (a Pact Magic slot), Hurl Through Hell and Giant Ancestry answer a hit", async () => {
-  const fs = await import("node:fs");
   const {createResolvedActionPreview} = await import("../module/helpers/action-configuration.mjs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8")).system;
+  const read = prefix => srdItem(prefix).system;
   const trigger = system => system.ruleElements.find(rule => rule.type === "Trigger").data;
   for ( const [prefix, dice, condition, repeat] of [["devious-strikes-daze", 2, undefined, undefined],
     ["devious-strikes-knock-out", 6, "unconscious", "turnEnd"], ["devious-strikes-obscure", 3, "blinded", undefined]] ) {
@@ -5334,40 +5316,37 @@ test("on-hit features: Devious Strikes, Eldritch Smite (a Pact Magic slot), Hurl
 });
 
 test("reactions: Retaliation's common attack, Countercharm's ally reroll, Stone's Endurance's reduction; Indomitable is a test offer", async () => {
-  const fs = await import("node:fs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
   const trigger = item => item.system.ruleElements.find(rule => rule.type === "Trigger")?.data;
-  const retaliation = read("retaliation-");
+  const retaliation = srdItem("retaliation-");
   assert.deepEqual([trigger(retaliation).event, trigger(retaliation).commonAction, trigger(retaliation).match.notSourceTokenId],
     ["damage.applied", "opportunity", "{self}"]);
-  const countercharm = read("countercharm-");
+  const countercharm = srdItem("countercharm-");
   assert.deepEqual([countercharm.type, countercharm.flags.wildpath.testOffer], ["feature", {tests: ["save"], pool: "reaction",
     rollMode: "advantage", range: 30, against: ["charmed", "frightened"]}]);
-  const stone = read("stone-s-endurance-");
+  const stone = srdItem("stone-s-endurance-");
   assert.deepEqual([trigger(stone).event, trigger(stone).match.targetTokenId, stone.system.definition.healing,
     stone.system.definition.rider.reduceDamage.dice.faces], ["damage.applied", "{self}", undefined, 12]);
   assert.equal(trigger(stone).match.phase, "before", "before its damage is planned, from anything");
   // Deflect Attacks: a hit with bludgeoning, piercing or slashing damage, reduced by 1d10 + Dex + monk level (no longer a heal).
-  const deflect = read("deflect-attacks-reduce-");
+  const deflect = srdItem("deflect-attacks-reduce-");
   assert.deepEqual([trigger(deflect).match.tagsAll, trigger(deflect).match.tagsAny.length, deflect.system.definition.healing,
     deflect.system.definition.rider.reduceDamage.dice.faces], [["hit"], 3, undefined, 10]);
-  assert.equal(trigger(read("deflect-energy-reduce-")).match.tagsAny, undefined, "Deflect Energy: any damage type");
+  assert.equal(trigger(srdItem("deflect-energy-reduce-")).match.tagsAny, undefined, "Deflect Energy: any damage type");
   assert.equal(validateActionDefinition(stone.system.definition).ok, true);
   // Dwarven Plate: as a push or pull is about to move its wearer, 10 feet off it.
-  const plate = read("dwarven-plate-reduce-");
+  const plate = srdItem("dwarven-plate-reduce-");
   assert.deepEqual([trigger(plate).event, trigger(plate).match, plate.system.definition.rider, plate.system.definition.targeting],
     ["push.applied", {phase: "before", targetTokenId: "{self}"}, {reducePush: 10}, {type: "self"}]);
   assert.equal(plate.flags.wildpath.conversion.notes.some(note => note.startsWith("not automated")), false);
   assert.equal(validateActionDefinition(plate.system.definition).ok, true);
-  const indomitable = read("indomitable-phbftr");
+  const indomitable = srdItem("indomitable-phbftr");
   assert.deepEqual([indomitable.type, indomitable.system.ruleElements.map(rule => rule.data.resourceId)], ["feature", ["indomitable"]],
     "no Action that does nothing; its pool pays its reroll");
   // Its reroll is a test offer whose bonus is its activity's roll (its fighter level), paid from its own pool.
   assert.deepEqual(indomitable.flags.wildpath.testOffer, {tests: ["save"], reroll: true, pool: "indomitable",
     bonus: {type: "class-level", class: "fighter"}});
   // Tactical Mind's die is one too, paid from the Second Wind its activity spends.
-  assert.deepEqual(read("tactical-mind-phbftr").flags.wildpath.testOffer, {tests: ["check"], refundOnFail: true, pool: "second-wind",
+  assert.deepEqual(srdItem("tactical-mind-phbftr").flags.wildpath.testOffer, {tests: ["check"], refundOnFail: true, pool: "second-wind",
     faces: {type: "constant", value: 10}});
 });
 
@@ -5589,36 +5568,34 @@ test("Restore Balance is a roll-mode offer before the d20 (`rollModeOffer`, Q72)
 
 test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerful Build", async () => {
   const fs = await import("node:fs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  assert.deepEqual(read("alert-phbft").system.ruleElements.map(rule => [rule.data.domains, rule.data.valueExpression]),
+  assert.deepEqual(srdItem("alert-phbft").system.ruleElements.map(rule => [rule.data.domains, rule.data.valueExpression]),
     [[["initiative"], {type: "proficiency-bonus"}]]);
-  const innate = read("innate-sorcery-").system.definition.effects[0].ruleElements;
+  const innate = srdItem("innate-sorcery-").system.definition.effects[0].ruleElements;
   assert.deepEqual(innate.map(rule => [rule.type, rule.data.domains, rule.predicate ?? null]),
     [["Modifier", ["dc.spell"], null], ["RollMode", ["attack"], {tagsAny: ["spell"]}]]);
-  const survivor = read("disciplined-survivor-").flags.wildpath;
+  const survivor = srdItem("disciplined-survivor-").flags.wildpath;
   assert.deepEqual([survivor.testOffer, survivor.training.length], [{tests: ["save"], reroll: true, pool: "monk-s-focus"}, 6]);
-  assert.deepEqual(read("luck-phbspt").flags.wildpath.testOffer, {tests: ["check", "save", "attack"], reroll: true, natural: 1});
-  const build = read("powerful-build-").system.ruleElements[0];
+  assert.deepEqual(srdItem("luck-phbspt").flags.wildpath.testOffer, {tests: ["check", "save", "attack"], reroll: true, natural: 1});
+  const build = srdItem("powerful-build-").system.ruleElements[0];
   assert.deepEqual([build.type, build.data.domains, build.predicate], ["RollMode", ["check"], {equals: {path: "check.escapes", value: "grappled"}}]);
-  assert.deepEqual(read("powerful-build-").system.ruleElements[1].data, {domains: ["carrying.size"], modifierType: "untyped", valueExpression: 1},
+  assert.deepEqual(srdItem("powerful-build-").system.ruleElements[1].data, {domains: ["carrying.size"], modifierType: "untyped", valueExpression: 1},
     "one size larger for carrying");
-  const sizes = read("enlarge-reduce-phbspl").system.definition.effects.map(effect => effect.ruleElements
+  const sizes = srdItem("enlarge-reduce-phbspl").system.definition.effects.map(effect => effect.ruleElements
     .find(rule => rule.data.domains?.includes("size"))?.data.value);
   assert.deepEqual(sizes, [1, -1], "Enlarged one size larger, Reduced one smaller");
-  const gaseous = read("gaseous-form-phbspl");
+  const gaseous = srdItem("gaseous-form-phbspl");
   assert.deepEqual([gaseous.system.definition.effects[0].slug, gaseous.flags.wildpath.conversion.notes.some(note => /transformed/.test(note))],
     ["gaseous", false], "a misty cloud: it can't attack or cast spells (the runtime's refusal)");
-  const later = prefix => read(prefix).system.definition.effects[0].ruleElements[0].data.action.damage[0].expression.number;
+  const later = prefix => srdItem(prefix).system.definition.effects[0].ruleElements[0].data.action.damage[0].expression.number;
   assert.deepEqual([later("vitriolic-sphere-"), later("acid-arrow-")], [5, 2], "each spell's own Lingering Acid damage");
-  assert.deepEqual(read("raise-dead-phbspl").system.definition.effects.filter(effect => effect.type === "effect").map(effect => effect.restsLeft), [1, 2, 3, 4],
+  assert.deepEqual(srdItem("raise-dead-phbspl").system.definition.effects.filter(effect => effect.type === "effect").map(effect => effect.restsLeft), [1, 2, 3, 4],
     "Resurrection Sickness: each Long Rest lifts 1 of the -4");
-  const taxed = read("resurrection-taxing-cast-").system.definition.effects.find(effect => effect.name === "Spell Taxed");
+  const taxed = srdItem("resurrection-taxing-cast-").system.definition.effects.find(effect => effect.name === "Spell Taxed");
   assert.deepEqual([taxed.appliesTo, taxed.restsLeft, taxed.duration, taxed.ruleElements.map(rule => rule.type)],
     ["source", 1, undefined, ["RollMode", "Forbid"]], "on its caster until a Long Rest: no spells, Disadvantage on D20 Tests");
-  assert.deepEqual(read("magic-jar-cast-").system.definition.effects.map(effect => effect.conditionId ?? effect.name), ["Magic Jar"],
+  assert.deepEqual(srdItem("magic-jar-cast-").system.definition.effects.map(effect => effect.conditionId ?? effect.name), ["Magic Jar"],
     "Magic Jar's row gives its own state, not dnd5e's catatonic Silenced (wave D MJ1)");
-  const confused = read("confusion-phbspl");
+  const confused = srdItem("confusion-phbspl");
   const rolls = item => item.system.definition.effects[0].ruleElements.filter(rule => rule.type === "Trigger")
     .map(rule => [rule.data.event, rule.data.action.draw.formula]);
   const byHand = ["draw: what else its result's text says is by hand"];
@@ -5627,7 +5604,7 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   const cast = glabrezu.items.find(item => item.name === "Confusion");
   assert.deepEqual([rolls(cast), cast.flags.wildpath.conversion.notes], [[["turn.started", "1d10"]], byHand], "a creature's Confusion rolls it too");
   const hag = JSON.parse(fs.readFileSync("packs/_source/srd-creatures/green-hag-mmGreenHag000000.json", "utf8"));
-  assert.deepEqual([read("dancing-lights-move-lights-"), hag.items.find(item => item.name === "Dancing Lights")]
+  assert.deepEqual([srdItem("dancing-lights-move-lights-"), hag.items.find(item => item.name === "Dancing Lights")]
     .map(item => item.flags.wildpath.conversion.notes.some(note => note.startsWith("concentration: nothing"))), [false, false],
     "a cantrip's later activity goes on with its first's concentration");
   const cube = JSON.parse(fs.readFileSync("packs/_source/srd-creatures/gelatinous-cube-mmGelatinousCube.json", "utf8"));
@@ -5635,27 +5612,27 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.deepEqual([engulf.targeting.type, engulf.range.type], ["single", "special"], "the engulfed creature saves, not the cube");
   assert.deepEqual(engulf.effects.map(effect => effect.conditionId ?? effect.slug), ["coverTotal", "restrained", "suffocating", "engulf-barred-components"],
     "an engulfed creature can't breathe, nor cast a Verbal spell");
-  assert.deepEqual(["raise-dead-phbspl", "shining-smite-phbspl", "potion-of-healing-dmg"].map(prefix => read(prefix).system.definition)
+  assert.deepEqual(["raise-dead-phbspl", "shining-smite-phbspl", "potion-of-healing-dmg"].map(prefix => srdItem(prefix).system.definition)
     .map(({targeting, range}) => [targeting.type, range.type]), [["single", "special"], ["single", "special"], ["single", "touch"]],
   "Raise Dead's dead creature, a smite's creature hit; a potion is drunk or given within 5 feet, never healing one anywhere");
   // Scrying's save (dnd5e's "any" target at self range) is its target's, wherever it is, on the spell, an item's and a creature's cast.
-  assert.deepEqual([read("scrying-secondhand-and-picture-phbspl").system.definition, read("crystal-ball-scrying-1").system.definition,
+  assert.deepEqual([srdItem("scrying-secondhand-and-picture-phbspl").system.definition, srdItem("crystal-ball-scrying-1").system.definition,
     hag.items.find(item => item.name === "Scrying").system.definition].map(({targeting, range}) => [targeting.type, range.type]),
   [["single", "special"], ["single", "special"], ["single", "special"]], "the scried creature saves, not its caster");
-  assert.deepEqual(read("energy-bow-attack-").system.definition.damage[0].expression, {type: "dice", number: 1, faces: 8},
+  assert.deepEqual(srdItem("energy-bow-attack-").system.definition.damage[0].expression, {type: "dice", number: 1, faces: 8},
     "a magic weapon with no damage of its own has its base weapon's (a longbow)");
-  const burst = read("sorcerous-burst-").system.definition;
+  const burst = srdItem("sorcerous-burst-").system.definition;
   assert.deepEqual([burst.damage[0].expression.rows[1], burst.configuration[0].type], [{type: "dice", number: 1, faces: 8}, "damage-type"],
     "Sorcerous Burst: its 1d8 of a chosen type (its dice don't explode)");
   // Difficult Terrain: dnd5e's region behavior (Web's webs), the text's (Grease), not an optional one (Speak with Plants).
-  const terrain = prefix => read(prefix).system.definition.area?.persistence?.difficultTerrain ?? null;
+  const terrain = prefix => srdItem(prefix).system.definition.area?.persistence?.difficultTerrain ?? null;
   assert.deepEqual([terrain("web-phbspl"), terrain("grease-phbspl"), terrain("speak-with-plants-phbspl")],
     [{types: ["web"]}, {types: []}, null]);
-  assert.deepEqual(read("entangle-phbspl").system.definition.area.persistence.triggers, [], "Entangle lasts for its terrain alone");
+  assert.deepEqual(srdItem("entangle-phbspl").system.definition.area.persistence.triggers, [], "Entangle lasts for its terrain alone");
   // Earthquake and the Earth Ring's copy: the save again as its caster's turn ends, on the ground only; its Prone outlasts it.
   // Its fissures first (once in the area's life), then the structures' GM card, then the save (wave D EQ3).
   for ( const prefix of ["earthquake-cast-phbspl", "earth-ring-of-elemental-command-earthquake-"] ) {
-    const {area: {persistence}, effects, gmPrompt} = read(prefix).system.definition;
+    const {area: {persistence}, effects, gmPrompt} = srdItem(prefix).system.definition;
     assert.deepEqual([persistence.elevation, persistence.triggers.map(trigger => [trigger.on, trigger.turnOf, trigger.once,
       trigger.action.effects?.[0].conditionId ?? Object.keys(trigger.action).find(key => ["opens", "gmPrompt"].includes(key))]),
     effects.map(effect => effect.concentration)], [{bottom: 0, top: 0}, [[["turn.ended"], "source", "area", "opens"],
@@ -5668,11 +5645,11 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
       [["picked", true, {type: "constant", value: 50}], ["picked", true, {type: "dice", number: 12, faces: 6}]], prefix);
     assert.deepEqual(persistence.triggers[1].action.gmPrompt, gmPrompt, prefix);
     assert.equal(persistence.oncePerTurn, undefined, prefix);
-    assert.ok(read(prefix).flags.wildpath.conversion.notes.includes("collapse: what else its sentence says is by hand"), prefix);
+    assert.ok(srdItem(prefix).flags.wildpath.conversion.notes.includes("collapse: what else its sentence says is by hand"), prefix);
   }
-  assert.ok(!read("earth-ring-of-elemental-command-earthquake-").flags.wildpath.conversion.notes.some(note => note.includes("passive")));
+  assert.ok(!srdItem("earth-ring-of-elemental-command-earthquake-").flags.wildpath.conversion.notes.some(note => note.includes("passive")));
   // The Thunderous Greatclub's Earthquake is an instant area: no openings and no structures read (by hand).
-  const club = read("thunderous-greatclub-earthquake-save-").system.definition;
+  const club = srdItem("thunderous-greatclub-earthquake-save-").system.definition;
   assert.deepEqual([club.gmPrompt, club.area.persistence], [undefined, undefined]);
   // What breaks concentration: Earthquake, its copy and Sleet Storm on a failed save (Sleet Storm's triggers only); the
   // Tarrasque's World-Shaking Movement on every creature in it; not the Greatclub's Earthquake, whose second save does it.
@@ -5680,7 +5657,7 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   const ends = definition => [definition.ends, definition.area?.persistence?.triggers?.map(trigger => trigger.action.ends)];
   const tarrasque = JSON.parse(fs.readFileSync("packs/_source/srd-creatures/tarrasque-mmTarrasque00000.json", "utf8"));
   assert.deepEqual(["earthquake-cast-phbspl", "earth-ring-of-elemental-command-earthquake-", "sleet-storm-phbspl",
-    "thunderous-greatclub-earthquake-save-"].map(prefix => ends(read(prefix).system.definition)),
+    "thunderous-greatclub-earthquake-save-"].map(prefix => ends(srdItem(prefix).system.definition)),
   // Earthquake's openings and structures triggers end nothing; its save's does.
   [[failed, [undefined, undefined, failed]], [failed, [undefined, undefined, failed]], [undefined, [failed, failed]], [undefined, undefined]]);
   const shaking = tarrasque.items.find(item => item.name === "World-Shaking Movement").system.definition;
@@ -5689,7 +5666,7 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   // Wall of Ice's Panels: a lasting wall of 10-foot sections (AC 12, 30 Hit Points, Cold, Poison and Psychic immune, Fire
   // vulnerable), each leaving Frigid Air, a crossing a Constitution save once a turn whose 5d6 grows 1d6 a slot (wave D WI1).
   // Its Globe, and the item and creature casts that keep only the Globe, have none (Q143).
-  const panels = read("wall-of-ice-create-panels-");
+  const panels = srdItem("wall-of-ice-create-panels-");
   const {blocks, sections} = panels.system.definition.area.persistence;
   const [frigid] = sections.leaves.triggers;
   assert.deepEqual([blocks, sections.size, sections.ac, sections.hp, sections.ruleElements.map(rule => [rule.type, rule.data.damageTypes]),
@@ -5702,10 +5679,10 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.equal(validateActionDefinition(panels.system.definition).ok, true);
   // (By file id: each cast's Panels file shares its name's start.)
   assert.deepEqual(["wall-of-ice-create-globe-", "staff-of-frost-wall-of-ice-98mq", "water-ring-of-elemental-command-wall-of-ice-igwh"]
-    .map(prefix => read(prefix).system.definition.area), Array(3).fill({shape: "radial", size: {value: 10, unit: "ft"}}));
+    .map(prefix => srdItem(prefix).system.definition.area), Array(3).fill({shape: "radial", size: {value: 10, unit: "ft"}}));
   // Those casts keep the Panels too, as another cast of the spell spending the same charges.
   for ( const [prefix, id] of [["staff-of-frost-wall-of-ice-", "98mq"], ["water-ring-of-elemental-command-wall-of-ice-", "igwh"]] ) {
-    const [globe, castPanels] = [read(`${prefix}${id}`), read(`${prefix}create-panels-`)];
+    const [globe, castPanels] = [srdItem(`${prefix}${id}`), srdItem(`${prefix}create-panels-`)];
     assert.deepEqual(castPanels.system.definition.costs, globe.system.definition.costs, prefix);
     assert.deepEqual(castPanels.system.definition.area.persistence.sections.size, 10, prefix);
     assert.ok(![globe, castPanels].some(item => item.flags.wildpath.conversion.notes.some(note => note.startsWith("cast: only"))), prefix);
@@ -5720,13 +5697,13 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.deepEqual(lich.find(item => item.name === "Dimension Door (damage)").system.definition.costs,
     lich.find(item => item.name === "Dimension Door").system.definition.costs);
   assert.deepEqual(["helm-of-brilliance-prismatic-spray-violet-save-wis-", "helm-of-brilliance-wall-of-fire-create-ring-"].map(prefix =>
-    read(prefix).system.definition.costs.allOf.at(-1).capability), ["action", "helm-of-brilliance-ruby"]);
+    srdItem(prefix).system.definition.costs.allOf.at(-1).capability), ["action", "helm-of-brilliance-ruby"]);
   const druid = creature("druid-mmDruid000000000");
   const [moonbeam, move] = ["Moonbeam", "Moonbeam (Move)"].map(name => druid.find(item => item.name === name).system.definition);
   assert.deepEqual([move.moveArea.of, move.costs], [moonbeam.id, {allOf: [{capability: "action", amount: 1}]}], "no use of its own");
   // A potion's drinker probes deeper too, only while the potion's Detect Thoughts marker lasts.
-  assert.deepEqual(read("potion-of-mind-reading-detect-thoughts-8c00").flags.wildpath.conversion.notes.filter(note => note.startsWith("cast: only")), []);
-  assert.deepEqual(read("potion-of-mind-reading-detect-thoughts-probe-deeper").system.definition.requires.all[0], {hasCondition: "detect-thoughts"});
+  assert.deepEqual(srdItem("potion-of-mind-reading-detect-thoughts-8c00").flags.wildpath.conversion.notes.filter(note => note.startsWith("cast: only")), []);
+  assert.deepEqual(srdItem("potion-of-mind-reading-detect-thoughts-probe-deeper").system.definition.requires.all[0], {hasCondition: "detect-thoughts"});
   // A Brass Dragon's 1/day Detect Thoughts probes deeper on a later turn without spending another (its text's "on your next turn").
   const probe = creature("adult-brass-dragon-mmAdultBrassDrag").find(item => item.name === "Detect Thoughts (Probe Deeper)").system.definition;
   assert.deepEqual([probe.costs, probe.metadata.followUp, probe.requires.all[0]], [{allOf: [{capability: "action", amount: 1}]}, true,
@@ -5737,39 +5714,37 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.deepEqual([weather.effects[0].slug, weather.concentration, change.requires], ["control-weather", undefined, {hasCondition: "control-weather"}]);
   assert.ok(!giant.flags.wildpath.conversion.notes.some(note => note.includes("with no cost of its own")));
   // Escapes the text names: Web's hold ends on leaving its webs; Iron Bands' passive Break Check is its Restrained's DC 20.
-  assert.deepEqual(read("web-phbspl").system.definition.area.persistence.triggers[0].action.effects[0].metadata,
+  assert.deepEqual(srdItem("web-phbspl").system.definition.area.persistence.triggers[0].action.effects[0].metadata,
     {escapeDC: "save", escapeSkills: ["athletics"], endsWhen: "leavesArea"});
-  assert.deepEqual(read("entangle-phbspl").system.definition.effects[0].metadata, {escapeDC: "save", escapeSkills: ["athletics"]});
-  const bands = read("iron-bands-throw-bands-").system.definition.effects[0].metadata;
+  assert.deepEqual(srdItem("entangle-phbspl").system.definition.effects[0].metadata, {escapeDC: "save", escapeSkills: ["athletics"]});
+  const bands = srdItem("iron-bands-throw-bands-").system.definition.effects[0].metadata;
   assert.deepEqual([bands.escapeDC, bands.escapeSkills, bands.escapeByOthers], [20, ["athletics"], true],
     "a creature that can touch the bands may break them (Free)");
   assert.deepEqual(Object.keys(bands.escapeAdds), ["escape", "free"], "a failed try locks its attempter out (wave E C7)");
-  assert.deepEqual([read("iron-bands-1j4").flags.wildpath.conversion.notes, bands.escapeItem], [[], "destroy"],
+  assert.deepEqual([srdItem("iron-bands-1j4").flags.wildpath.conversion.notes, bands.escapeItem], [[], "destroy"],
     "its item destroyed once its creature escapes (wave E C9)");
-  const sprung = read("falling-net-trigger-1-4-");
+  const sprung = srdItem("falling-net-trigger-1-4-");
   assert.ok(!sprung.flags.wildpath.conversion.notes.includes("escape: destroying what holds it is by hand"),
     "reducing the Net to 0 Hit Points is its body's (wave E C7)");
   assert.deepEqual(sprung.system.definition.area.persistence.triggers[0].action.effects[0].metadata.holder,
     {name: "Net", ac: 10, hp: 5, ruleElements: [{schemaVersion: 1, id: "holder-immunity", type: "GrantImmunity",
       data: {damageTypes: ["bludgeoning", "poison", "psychic"]}}]});
-  assert.deepEqual(read("freedom-of-movement-phbspl").system.definition.effects[0].ruleElements
+  assert.deepEqual(srdItem("freedom-of-movement-phbspl").system.definition.effects[0].ruleElements
     .filter(rule => rule.data.domains?.[0]?.startsWith("terrain")).map(rule => rule.data), [{domains: ["terrain.ignore"],
     modifierType: "untyped", value: 1}], "it ignores all Difficult Terrain");
-  const torch = read("torch-phbagTorch").system.definition;
+  const torch = srdItem("torch-phbagTorch").system.definition;
   assert.deepEqual([torch.targeting.type, torch.range, torch.area], ["single", {type: "reach", distance: {value: 5, unit: "ft"}}, undefined],
     "a Torch hits one creature in reach; its 40-foot template is its light");
-  assert.equal(read("vampiric-touch-phbspl").system.definition.targeting.type, "single", "a melee spell attack at \"self\" range");
-  const wall = read("wall-of-fire-create-wall-").system.definition;
+  assert.equal(srdItem("vampiric-touch-phbspl").system.definition.targeting.type, "single", "a melee spell attack at \"self\" range");
+  const wall = srdItem("wall-of-fire-create-wall-").system.definition;
   const repeat = wall.area.persistence.triggers[0].action;
   assert.deepEqual([Boolean(wall.save), repeat.save, repeat.damage[0].saveOutcomePolicy], [true, undefined, undefined],
     "Wall of Fire: a save when it appears, none for entering it or ending a turn there");
 });
 
 test("size and range limits on offers: Hill's Tumble, Trip and Repelling Blast Large or smaller; Retaliation within 5 ft", async () => {
-  const fs = await import("node:fs");
   const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8")).system;
+  const read = prefix => srdItem(prefix).system;
   const predicate = prefix => read(prefix).ruleElements.find(rule => rule.type === "Trigger").data.triggerPredicate;
   const sized = (prefix, size) => evaluatePredicate(predicate(prefix), {event: {data: {targetSize: size}}}).ok;
   for ( const prefix of ["hill-s-tumble", "cunning-strike-trip", "repelling-blast"] ) {
@@ -5783,17 +5758,14 @@ test("size and range limits on offers: Hill's Tumble, Trip and Repelling Blast L
 });
 
 test("senses: creatures', species' and effects' Darkvision, Blindsight, Tremorsense and Truesight become GrantSense", async () => {
-  const fs = await import("node:fs");
   const {senseRules} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
   assert.deepEqual(senseRules({ranges: {darkvision: 120, blindsight: null}}).map(rule => rule.data), [{sense: "darkvision", range: 120}]);
   assert.deepEqual(senseRules({darkvision: 60, trueseight: 30}).map(rule => rule.data), [{sense: "darkvision", range: 60},
     {sense: "truesight", range: 30}], "older keys, and the SRD's misspelling");
-  const read = (dir, prefix) => JSON.parse(fs.readFileSync(`packs/_source/${dir}/${fs.readdirSync(`packs/_source/${dir}`)
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  assert.deepEqual(read("srd-classes", "dwarf-").system.ruleElements.map(rule => rule.data), [{sense: "darkvision", range: 120}]);
-  assert.deepEqual(read("srd-items", "witch-sight-").system.ruleElements.map(rule => [rule.type, rule.data.sense, rule.data.range]),
+  assert.deepEqual(packed("srd-classes", "dwarf-").system.ruleElements.map(rule => rule.data), [{sense: "darkvision", range: 120}]);
+  assert.deepEqual(packed("srd-items", "witch-sight-").system.ruleElements.map(rule => [rule.type, rule.data.sense, rule.data.range]),
     [["GrantSense", "truesight", 30]]);
-  assert.deepEqual(read("srd-items", "devil-s-sight-").system.ruleElements.map(rule => rule.data), [{sense: "devilsSight", range: 120}],
+  assert.deepEqual(packed("srd-items", "devil-s-sight-").system.ruleElements.map(rule => rule.data), [{sense: "devilsSight", range: 120}],
     "Devil's Sight is its own sense (it sees through magical Darkness), not Darkvision");
 });
 
@@ -5818,27 +5790,24 @@ test("senses: \"blind beyond this radius\" becomes a blindBeyond limit at its Bl
 });
 
 test("languages convert: a background's choices and a creature's own, with its free text and Telepathy", async () => {
-  const fs = await import("node:fs");
-  const read = (dir, prefix) => JSON.parse(fs.readFileSync(`packs/_source/${dir}/${fs.readdirSync(`packs/_source/${dir}`)
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const acolyte = read("srd-classes", "acolyte-");
+  const acolyte = packed("srd-classes", "acolyte-");
   assert.ok(JSON.stringify(acolyte.system.advancement).includes("languages:"), "its language step");
   assert.equal(JSON.stringify(acolyte.flags.wildpath.conversion.notes).includes("languages are not tracked"), false);
-  const aboleth = read("srd-creatures", "aboleth-");
+  const aboleth = packed("srd-creatures", "aboleth-");
   assert.deepEqual(aboleth.system.training.languages, ["deep"]);
   assert.deepEqual(aboleth.items.flatMap(item => item.system.ruleElements ?? []).filter(rule => rule.type === "GrantLanguage")
     .map(rule => rule.data), [{language: "telepathy", range: 120}], "its Telepathy is a rule with its range");
   // Gear's Telepathy is its rule while worn (30 feet), no longer a note.
-  const helm = read("srd-items", "helm-of-telepathy-dmg");
+  const helm = packed("srd-items", "helm-of-telepathy-dmg");
   assert.deepEqual(helm.system.ruleElements.filter(rule => rule.type === "GrantLanguage").map(rule => rule.data), [{language: "telepathy", range: 30}]);
   assert.equal(JSON.stringify(helm.flags.wildpath.conversion.notes).includes("traits.languages"), false);
   // The language spells: their understanding as rules.
-  const understood = prefix => read("srd-items", prefix).system.definition.effects.flatMap(effect => effect.ruleElements).map(rule => rule.data);
+  const understood = prefix => packed("srd-items", prefix).system.definition.effects.flatMap(effect => effect.ruleElements).map(rule => rule.data);
   assert.deepEqual([understood("comprehend-languages-"), understood("tongues-"), understood("speak-with-animals-"), understood("telepathic-bond-")],
     [[{language: "any"}], [{language: "any", spokenOnly: true, understood: true}], [{language: "beasts", spokenOnly: true}],
       [{language: "telepathy", bond: true}]]);
   // An effect a summon applies is the summoned creature's: the Onyx Dog's holder gets no Common, Blindsight or Intellect.
-  const onyx = read("srd-items", "onyx-dog-");
+  const onyx = packed("srd-items", "onyx-dog-");
   assert.deepEqual([onyx.system.ruleElements, onyx.flags.wildpath.training], [[], undefined]);
 });
 
@@ -6105,15 +6074,12 @@ test("a uses-spent choice whose dnd5e maximum is a formula (Healing Light's @abi
 });
 
 test("Scimitar of Speed attacks with the Action or the Bonus Action; Archdruid's Nature Magician turns Wild Shape into a slot", async () => {
-  const fs = await import("node:fs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const [action, bonus] = [read("scimitar-of-speed-dmg"), read("scimitar-of-speed-bonus-action")].map(item => item.system.definition);
+  const [action, bonus] = [srdItem("scimitar-of-speed-dmg"), srdItem("scimitar-of-speed-bonus-action")].map(item => item.system.definition);
   assert.deepEqual([action.costs.allOf, bonus.costs.allOf], [[{capability: "action", amount: 1}], [{capability: "bonus-action", amount: 1}]]);
   assert.deepEqual(bonus.attack, action.attack, "the same attack, +2 and all");
-  assert.equal(read("scimitar-of-speed-dmg").flags.wildpath.conversion.notes.some(note => /passive or triggered/u.test(note)), false);
+  assert.equal(srdItem("scimitar-of-speed-dmg").flags.wildpath.conversion.notes.some(note => /passive or triggered/u.test(note)), false);
   const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
-  const magician = read("archdruid-1555").system.definition;
+  const magician = srdItem("archdruid-1555").system.definition;
   const resolved = (wildShape, value) => resolveActionConfiguration({definition: magician, actorSystem: {resources: {},
     pools: [{id: "archdruid", value: 1, max: 1}, {id: "wild-shape", value: wildShape, max: 4}, {id: "spell-slot.4", value: 0, max: 3}]},
     choices: {"slot-level": value}});
@@ -6121,7 +6087,7 @@ test("Scimitar of Speed attacks with the Action or the Bonus Action; Archdruid's
   assert.equal(four.ok, true, JSON.stringify(four.errors));
   assert.deepEqual([four.configuration.effectiveDefinition.costs.allOf.map(cost => [cost.capability, cost.amount]),
     four.configuration.effectiveDefinition.restores], [[["archdruid", 1], ["wild-shape", 2]], [{resourceId: "spell-slot.4", amount: 1}]]);
-  assert.equal(read("archdruid-phbdrd").flags.wildpath.conversion.notes.length, 0);
+  assert.equal(srdItem("archdruid-phbdrd").flags.wildpath.conversion.notes.length, 0);
 });
 
 test("a magic item that is only a template enchants an Item with no activation (Armor +1/+2/+3); its riders come with the enchantment", () => {
@@ -6317,16 +6283,13 @@ test("Improved Blessed Strikes: its Potent Spellcasting heal is its feature's re
 });
 
 test("review fixes: Sentinel's attacks are Opportunity Attacks on any Disengage; a Flurry strike needs no unarmored monk; a Dagger is thrown", async () => {
-  const fs = await import("node:fs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
   const sentinel = convertItem({_id: "sentinelfeat0000", name: "Sentinel", type: "feat", img: "icons/svg/item-bag.svg", effects: [],
     system: {source: SRD, identifier: "sentinel", type: {value: "feat"}, activities: {}, description: {value: "<p>Rule text.</p>"}}}).items[0];
   assert.deepEqual(sentinel.system.ruleElements.filter(rule => rule.data.commonAction).map(rule => rule.data.opportunity), [true, true]);
   assert.deepEqual(sentinel.system.ruleElements[0].data.triggerPredicate.all[0], {equals: {path: "event.data.disengages", value: true}});
-  assert.deepEqual([read("martial-arts-flurry-of-blows-strike").system.definition.requires, read("martial-arts-bonus-unarmed-strike").system.definition.requires],
+  assert.deepEqual([srdItem("martial-arts-flurry-of-blows-strike").system.definition.requires, srdItem("martial-arts-bonus-unarmed-strike").system.definition.requires],
     [undefined, {wearing: {armor: false, shield: false}}]);
-  const thrown = read("dagger-thrown").system.definition;
+  const thrown = srdItem("dagger-thrown").system.definition;
   assert.deepEqual([thrown.attack.type, thrown.attack.properties, thrown.range.normal.value], ["ranged", ["finesse", "light", "thrown"], 20]);
   const slasher = convertItem({_id: "slasherfeat00000", name: "Slasher", type: "feat", img: "icons/svg/item-bag.svg", effects: [],
     system: {source: SRD, identifier: "slasher", type: {value: "feat"}, activities: {}, description: {value: "<p>Rule text.</p>"}}}).items[0];
@@ -6536,9 +6499,7 @@ test("costs dnd5e gives that spend nothing, a potion's single use, an item's poo
 test("SRD gaps closed: Multiattack counts, casts and names; escapes; effects by name; refilled pools; a staff's Retributive Strike", async () => {
   const fs = await import("node:fs");
   const {realGapNotes} = await import("../module/helpers/conversion-notes.mjs");
-  const read = (folder, prefix) => JSON.parse(fs.readFileSync(`packs/_source/${folder}/${fs.readdirSync(`packs/_source/${folder}`)
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const actions = creature => Object.fromEntries(read("srd-creatures", creature).items.filter(entry => entry.type === "action")
+  const actions = creature => Object.fromEntries(packed("srd-creatures", creature).items.filter(entry => entry.type === "action")
     .map(entry => [entry.name, entry]));
   const anyOf = entry => entry.system.definition.costs.anyOf.map(option => option.map(cost => cost.capability));
   // "Makes three Rend." and a text dnd5e left as a template (Ancient Gold): three Rend, and the replacement.
@@ -6573,7 +6534,7 @@ test("SRD gaps closed: Multiattack counts, casts and names; escapes; effects by 
   // Retributive Strike: one Magic action, the others' save in a 30-foot Emanation at 4 times the staff's charges. Its
   // dnd5e save half is no free Action of its own; its user's damage (or escape) and the staff's destruction stay noted.
   for ( const staff of ["staff-of-power", "staff-of-the-magi"] ) {
-    const item = read("srd-items", `${staff}-retributive-strike-1`);
+    const item = packed("srd-items", `${staff}-retributive-strike-1`);
     const strike = item.system.definition;
     assert.deepEqual([strike.costs, strike.area, strike.save, strike.damage[0].saveOutcomePolicy, strike.damage[0].expression.terms[1]],
       [{allOf: [{capability: "action", amount: 1}]}, {shape: "emanation", size: {value: 30, unit: "ft"}}, {ability: "agility", dc: {value: 17}},
@@ -6583,21 +6544,21 @@ test("SRD gaps closed: Multiattack counts, casts and names; escapes; effects by 
       "no free Action of its own");
   }
   // A custom AC formula while unarmored (Robe of the Archmagi); an extra cantrip as a choice.
-  assert.deepEqual(read("srd-items", "robe-of-the-archmagi").system.ruleElements.find(rule => rule.type === "ArmorClass").data.value,
+  assert.deepEqual(packed("srd-items", "robe-of-the-archmagi").system.ruleElements.find(rule => rule.type === "ArmorClass").data.value,
     {type: "add", terms: [{type: "constant", value: 15}, {type: "ability-modifier", ability: "agility"}]});
-  assert.deepEqual(read("srd-items", "divine-order-thaumaturge").system.advancement[0].pool, {spellLists: ["cleric"], spellLevel: 0});
+  assert.deepEqual(packed("srd-items", "divine-order-thaumaturge").system.advancement[0].pool, {spellLists: ["cleric"], spellLevel: 0});
   // Effects by name.
-  const effect = (prefix, name) => read("srd-items", prefix).system.definition.effects.find(entry => entry.name === name);
+  const effect = (prefix, name) => packed("srd-items", prefix).system.definition.effects.find(entry => entry.name === name);
   assert.deepEqual(effect("befuddlement", "Befuddled").ruleElements[0].data, {actions: {tagsAny: ["spell", "magical"]}});
   assert.deepEqual(effect("resilient-sphere", "Enclosed in Sphere").ruleElements.map(rule => rule.type), ["Unaffected", "Forbid"]);
   assert.deepEqual(effect("imprisonment", "Burial").ruleElements.map(rule => [rule.type, rule.data.actions]), [["Unaffected", {}], ["Forbid", {}]]);
   assert.equal(effect("irresistible-dance", "Short Dance").saveOutcomePolicy, "success");
   assert.equal(effect("draconic-flight", "Draconic Flight").ruleElements[0].data.mode, "fly");
   assert.equal(effect("feather-token-anchor", "Anchor").ruleElements[0].type, "ResourceCap");
-  assert.deepEqual(read("srd-items", "manacles-bind").system.definition.targeting, {type: "single", required: true, count: 1});
-  assert.ok(read("srd-items", "unarmed-strike-grapple-shove").system.definition.save.abilities.includes("agility"));
+  assert.deepEqual(packed("srd-items", "manacles-bind").system.definition.targeting, {type: "single", required: true, count: 1});
+  assert.ok(packed("srd-items", "unarmed-strike-grapple-shove").system.definition.save.abilities.includes("agility"));
   for ( const prefix of ["staff-of-power-retributive-strike-1", "manacles-bind", "feather-token-anchor", "potion-of-mind-reading-detect",
-    "freezing-sphere-cast-and-hold", "ivory-goats-goat-of-traveling"] ) valid(read("srd-items", prefix));
+    "freezing-sphere-cast-and-hold", "ivory-goats-goat-of-traveling"] ) valid(packed("srd-items", prefix));
   // None of them keeps a note naming its gap (the creatures' other features aside).
   for ( const [folder, prefix] of [["srd-creatures", "ancient-bronze-dragon"], ["srd-creatures", "ancient-gold-dragon"],
     ["srd-creatures", "adult-brass-dragon"], ["srd-creatures", "dretch"], ["srd-creatures", "avatar-of-death"], ["srd-creatures", "succubus"],
@@ -6613,13 +6574,13 @@ test("SRD gaps closed: Multiattack counts, casts and names; escapes; effects by 
     ["srd-items", "feather-token-anchor"], ["srd-items", "feather-token-fan"],
     ["srd-items", "irresistible-dance"], ["srd-items", "manacles-bind"], ["srd-items", "unarmed-strike-grapple"],
     ["srd-items", "staff-of-power-retributive-strike-1"], ["srd-items", "staff-of-the-magi-retributive-strike-1"]] ) {
-    const document = read(folder, prefix);
+    const document = packed(folder, prefix);
     const notes = [document, ...(document.items ?? [])].flatMap(entry => entry.flags?.wildpath?.conversion?.notes ?? []);
     const named = /^(?:Multiattack|Grapple Attack|Fetid Cloud|Misty Step): |consumption: |a choice of |area: |change system\.(?:scale|attributes\.ac)|custom formula|(?:^|: )effect: "[^"]*" marks its creature only/u;
     assert.deepEqual(realGapNotes(notes).filter(note => named.test(note)), [], document.name);
   }
   // Phantasmal Force's phantasm damage is by hand, so its marker stays a gap, not narrative.
-  assert.equal(realGapNotes(read("srd-items", "phantasmal-force-cast").flags.wildpath.conversion.notes).length, 1);
+  assert.equal(realGapNotes(packed("srd-items", "phantasmal-force-cast").flags.wildpath.conversion.notes).length, 1);
   // A listed cast dnd5e leaves without uses ("1/Day Each: ... Zone of Truth", Adult Silver Dragon) has its list's.
   assert.ok(actions("adult-silver-dragon")["Zone of Truth"].system.definition.costs.allOf
     .some(cost => cost.capability === "spellcasting-phbsplzoneoftrut"));
@@ -6634,17 +6595,17 @@ test("SRD gaps closed: Multiattack counts, casts and names; escapes; effects by 
   assert.ok(actions("dryad").Multiattack.system.definition.restores.some(entry => entry.resourceId === "multiattack-charm-monster"),
     "\"to cast\" a linked activity: its spell, not any spell");
   // A consumable's cast that dnd5e leaves spending nothing uses the item up; its area lasts the 8 hours its text gives.
-  const oil = read("srd-items", "oil-of-slipperiness-grease");
+  const oil = packed("srd-items", "oil-of-slipperiness-grease");
   assert.ok(oil.system.definition.costs.allOf.some(cost => cost.capability === "oil-of-slipperiness"));
   assert.deepEqual(oil.system.definition.area.persistence.duration, {value: 4800, unit: "round"});
   assert.deepEqual(oil.flags.wildpath.conversion.notes, []);
   // A cast's length its text or activity gives is the cast's: Potion of Mind Reading's 10 minutes, a Vampire's Charm 24 hours.
-  assert.deepEqual(read("srd-items", "potion-of-mind-reading-detect-thoughts").system.definition.effects[0].duration,
+  assert.deepEqual(packed("srd-items", "potion-of-mind-reading-detect-thoughts").system.definition.effects[0].duration,
     {value: 600, units: "seconds"});
   assert.equal(actions("vampire-mmVampire")["Charm Person"].system.definition.effects[0].duration.value, 86400);
   assert.equal(actions("sea-hag-mm")["Disguise Self"].system.definition.effects[0].duration.value, 86400);
   // Web's burning (2d4 Fire to a creature starting its turn in the fire) is not its save's: a failure Restrains.
-  const web = read("srd-items", "web-phbsplWeb").system.definition.area.persistence.triggers[0].action;
+  const web = packed("srd-items", "web-phbsplWeb").system.definition.area.persistence.triggers[0].action;
   assert.deepEqual([web.damage, web.effects.map(effect => effect.conditionId)], [undefined, ["restrained"]]);
 });
 
@@ -7696,16 +7657,14 @@ test("A capturing object's passive save is a lasting emanation that traps, and i
     ['"save" is passive or triggered: not automated']);
 
   // The SRD Mirror of Life Trapping, reconverted.
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const mirror = read("mirror-of-life-trapping-activate-").system.definition;
+  const mirror = srdItem("mirror-of-life-trapping-activate-").system.definition;
   assert.deepEqual([mirror.costs, mirror.area.size.value, mirror.area.persistence.endsWhen], [{allOf: []}, 30, "sourceDies"]);
-  assert.equal(read("mirror-of-life-trapping-1bsx5q21rxcth800").flags.wildpath.grants, undefined);
+  assert.equal(srdItem("mirror-of-life-trapping-1bsx5q21rxcth800").flags.wildpath.grants, undefined);
   const sprung = mirror.area.persistence.triggers[0].action;
   assert.deepEqual([sprung.save, sprung.targeting.eligible, sprung.effects[0].metadata], [{ability: "presence", dc: {value: 15}},
     {all: [{equals: {path: "seesSource", value: true}}, {not: {oneOf: {path: "actor.system.details.type", values: ["construct"]}}}]},
     {returns: "source", endsWhen: "sourceDies"}]);
-  assert.equal(read("mirror-of-life-trapping-free-trapped-creature-").system.definition.targeting.sourceCondition, "trapped");
+  assert.equal(srdItem("mirror-of-life-trapping-free-trapped-creature-").system.definition.targeting.sourceCondition, "trapped");
   assert.equal(fs.readdirSync("packs/_source/srd-items").some(file => file.startsWith("mirror-of-life-trapping-add-")), false);
 });
 

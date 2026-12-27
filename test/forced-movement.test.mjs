@@ -1,22 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createFoundryForcedMovement, forcedDestination, pushLanding, stepOut} from "../module/adapters/foundry-v14-forced-movement.mjs";
-import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {brokenConcentrationTargets, outcomeTargets, pushable, pushedTargets} from "../module/helpers/forced-movement.mjs";
+import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
 
 /** A square 100-px, 5-ft grid Scene of 1x1 Tokens (`[id, x, y, width]`), and a wall document along `wallX` if given. */
 function scene(tokens, {wallX=null}={}) {
-  const world = {grid: {isSquare: true, size: 100, sizeX: 100, sizeY: 100, distance: 5, units: "ft", type: FOUNDRY_GRID_TYPES.SQUARE,
-    isHexagonal: false, isGridless: false,
-    // As Foundry's square grid (offset i the row, j the column), for a chosen landing's checks (pushLanding).
-    getOffset: point => ({i: Math.floor(point.y / 100), j: Math.floor(point.x / 100)}),
-    getTopLeftPoint: offset => ({x: offset.j * 100, y: offset.i * 100}),
-    getCenterPoint: offset => ({x: (offset.j * 100) + 50, y: (offset.i * 100) + 50}),
-    getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: (j + 1) * 100, y: i * 100}, {x: (j + 1) * 100, y: (i + 1) * 100}, {x: j * 100, y: (i + 1) * 100}],
-    getAdjacentOffsets: ({i, j}) => [{i: i - 1, j}, {i, j: j + 1}, {i: i + 1, j}, {i, j: j - 1}],
-    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 100 * 5})},
-    dimensions: {distance: 5, units: "ft", size: 100, sceneX: 0, sceneY: 0, sceneWidth: 3000, sceneHeight: 3000, columns: 30, rows: 30,
-      sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0) && (x < 3000) && (y < 3000)}}, tokens: null,
+  const world = {grid: v14SquareGrid(),
+    dimensions: v14Dimensions(), tokens: null,
     walls: (wallX == null) ? [] : [{c: [wallX, 0, wallX, 3000], move: 20, sight: 20, light: 20, dir: 0, door: 0, ds: 0}]};
   const list = tokens.map(([id, x, y, width=1]) => {
     const token = {id, x, y, width, height: width, parent: world, updates: [],

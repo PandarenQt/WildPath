@@ -9,19 +9,7 @@ import {
   resolveActorResourcePayment,
   withResourceRestores
 } from "../module/resolvers/resource-resolver.mjs";
-
-function actorSystem(overrides={}) {
-  return {
-    resources: {
-      action: {value: 1, max: 1},
-      bonus: {value: 1, max: 1},
-      reaction: {value: 1, max: 1},
-      movement: {value: 30, max: 30},
-      ...(overrides.resources ?? {})
-    },
-    pools: overrides.pools ?? []
-  };
-}
+import {actorSystem} from "./fixtures/action-pipeline.mjs";
 
 test("resource resolver maps Action payment to Actor update paths without mutation", () => {
   const system = actorSystem();

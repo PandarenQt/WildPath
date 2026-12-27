@@ -1,16 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
+import {dataModelStubs} from "./fixtures/data-model-stubs.mjs";
 
 // Only the globals needed to import the real Item, Actor and their data models.
-class Field { constructor(options) { this.options = options; } }
-class Container { constructor(fields, options) { Object.assign(this, {fields, options}); } }
 globalThis.Actor = class {};
 globalThis.Item = class { constructor(data) { Object.assign(this, data); } prepareDerivedData() {} _onUpdate() {} };
 globalThis.foundry = {
-  abstract: {TypeDataModel: class { static defineSchema() { return {}; } prepareBaseData() {} prepareDerivedData() {} }},
-  data: {fields: {SchemaField: Container, ArrayField: Container, SetField: Container, NumberField: Field, StringField: Field,
-    BooleanField: Field, HTMLField: Field, ObjectField: Field, AnyField: Field}, ActiveEffectTypeDataModel: class {}},
+  ...dataModelStubs,
   utils: {randomID: () => "abc"}
 };
 const {default: WildPathItem} = await import("../module/documents/item.mjs");

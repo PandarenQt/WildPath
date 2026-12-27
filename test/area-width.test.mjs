@@ -1,9 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {foundryAreaFootprint} from "../module/adapters/foundry-v14-area-placement.mjs";
 import {areaOfFlag, persistentAreaRegionData} from "../module/adapters/foundry-v14-persistent-areas.mjs";
+import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
 
 /** The validation errors' paths of an area Action of this shape, size (feet), width (feet) and persistence. */
 const reasons = (shape, size, width, persistence=null) => validateActionDefinition({schemaVersion: 1, id: "action:ring", label: "Ring",
@@ -30,14 +30,8 @@ test("an area's width is validated: a ring below its size, a wall above 0, refus
 
 /** A 100-px, 5-ft square Scene with a 1x1 caster at its top-left square. */
 function world() {
-  const scene = {id: "scene", grid: {isSquare: true, size: 100, sizeX: 100, sizeY: 100, distance: 5, units: "ft",
-    type: FOUNDRY_GRID_TYPES.SQUARE, isHexagonal: false, isGridless: false,
-    getOffset: point => ({i: Math.floor(point.y / 100), j: Math.floor(point.x / 100)}),
-    getTopLeftPoint: offset => ({x: offset.j * 100, y: offset.i * 100}),
-    getCenterPoint: offset => ({x: (offset.j * 100) + 50, y: (offset.i * 100) + 50}),
-    getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: (j + 1) * 100, y: i * 100}, {x: (j + 1) * 100, y: (i + 1) * 100}, {x: j * 100, y: (i + 1) * 100}],
-    getAdjacentOffsets: ({i, j}) => [{i: i - 1, j}, {i, j: j + 1}, {i: i + 1, j}, {i, j: j - 1}]},
-  dimensions: {distance: 5, units: "ft", size: 100, sceneX: 0, sceneY: 0, sceneWidth: 3000, sceneHeight: 3000, columns: 30, rows: 30}};
+  const scene = {id: "scene", grid: v14SquareGrid(),
+  dimensions: v14Dimensions()};
   const caster = {id: "caster", x: 0, y: 0, width: 1, height: 1, elevation: 0, parent: scene, actor: {uuid: "Actor.caster", statuses: new Set()},
     getCenterPoint: (p=caster) => ({x: p.x + 50, y: p.y + 50}),
     getOccupiedGridSpaceOffsets: (p=caster) => [{i: p.y / 100, j: p.x / 100}]};

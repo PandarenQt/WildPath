@@ -5,26 +5,18 @@ import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {applyItemOutcomes} from "../module/adapters/foundry-v14-item-outcomes.mjs";
 import {createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reaction-provider.mjs";
-import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {collectReactionWindows, createAutomationEvent} from "../module/helpers/automation-events.mjs";
 import {summonRulesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {pickEligible} from "../module/resolvers/reaction-resolver.mjs";
 import {redirectCandidates} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {withEventNumbers} from "../module/helpers/value-expressions.mjs";
+import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
 
 /** A square 100-px, 5-ft grid Scene of 1x1 creature Tokens, `[id, column, {disposition, size, ...actor}]`, in one row. */
 function scene(creatures) {
-  const place = {id: "scene", regions: [], walls: [], grid: {isSquare: true, size: 100, sizeX: 100, sizeY: 100, distance: 5, units: "ft",
-    type: FOUNDRY_GRID_TYPES.SQUARE, isHexagonal: false, isGridless: false,
-    getOffset: point => ({i: Math.floor(point.y / 100), j: Math.floor(point.x / 100)}),
-    getTopLeftPoint: offset => ({x: offset.j * 100, y: offset.i * 100}),
-    getCenterPoint: offset => ({x: (offset.j * 100) + 50, y: (offset.i * 100) + 50}),
-    getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: (j + 1) * 100, y: i * 100}, {x: (j + 1) * 100, y: (i + 1) * 100}, {x: j * 100, y: (i + 1) * 100}],
-    getAdjacentOffsets: ({i, j}) => [{i: i - 1, j}, {i, j: j + 1}, {i: i + 1, j}, {i, j: j - 1}],
-    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 100 * 5})},
-  dimensions: {distance: 5, units: "ft", size: 100, sceneX: 0, sceneY: 0, sceneWidth: 3000, sceneHeight: 3000, columns: 30, rows: 30,
-    sceneRect: {contains: () => true}}};
+  const place = {id: "scene", regions: [], walls: [], grid: v14SquareGrid(),
+  dimensions: {...v14Dimensions(), sceneRect: {contains: () => true}}};
   const list = creatures.map(([id, column, {disposition=1, size="medium", system={}, ...extra}={}]) => {
     const actor = {id, uuid: `Actor.${id}`, documentName: "Actor", statuses: new Set(), items: [], effects: [], ...extra,
       system: {...system, traits: {size}, details: {size}, size}};

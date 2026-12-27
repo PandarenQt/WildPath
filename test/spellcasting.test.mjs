@@ -29,6 +29,7 @@ test("Hit Die outcomes: maximum gives the unrolled total, a factor doubles the f
   assert.equal(hitDiceSpend(1, 10, 1, {maximum: true, factor: 2}).healing(10), 22, "both: (10 + 1) x 2");
 });
 import {evaluateValueExpression} from "../module/helpers/value-expressions.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 const wizard = level => ({id: "wizard", level, spellcasting: {progression: "full", ability: "int"}});
 const paladin = level => ({id: "paladin", level, spellcasting: {progression: "half", ability: "cha"}});
@@ -116,14 +117,11 @@ test("Mystic Arcanum: only the spell marked as its level's arcanum may spend tha
 });
 
 test("Spell Mastery casts a marked level 1 or 2 Action spell free at its level; Signature Spells casts a marked level 3 one from its pool", async () => {
-  const fs = await import("node:fs");
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
   const {discoverActionConfigurationChoices, resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
   const {preparesSpell} = await import("../module/helpers/spellcasting.mjs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const [mastery, signatures] = [read("spell-mastery-phbwzd"), read("signature-spells-phbwzd")];
-  const [missile, misty, fireball] = [read("magic-missile-phb"), read("misty-step-phb"), read("fireball-phb")];
+  const [mastery, signatures] = [srdItem("spell-mastery-phbwzd"), srdItem("signature-spells-phbwzd")];
+  const [missile, misty, fireball] = [srdItem("magic-missile-phb"), srdItem("misty-step-phb"), srdItem("fireball-phb")];
   const pools = [{id: "spell-slot.1", value: 0, max: 4}, {id: "signature-spell.1", value: 1, max: 1}];
   const owner = (features=[mastery, signatures]) => ({items: features, system: {pools}});
   const slot = (spell, flags, actor=owner()) => actionDefinitionFromItem({...spell, flags: {wildpath: flags}, actor}).definition
@@ -153,12 +151,9 @@ test("Spell Mastery casts a marked level 1 or 2 Action spell free at its level; 
 });
 
 test("a spell choice is data (flags.wildpath.spellChoice): a homebrew feature's marks, its pools by {n}, the sheet's toggle", async () => {
-  const fs = await import("node:fs");
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
   const {spellChoiceProblem, spellChoices, spellChoiceToggle, preparesSpell} = await import("../module/helpers/spellcasting.mjs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const [misty, fireball] = [read("misty-step-phb"), read("fireball-phb")];
+  const [misty, fireball] = [srdItem("misty-step-phb"), srdItem("fireball-phb")];
   // Homebrew "Arcane Reserve": three level 2 spells, each from its own pool.
   const reserve = {id: "reserve", name: "Arcane Reserve", type: "feature", system: {active: true},
     flags: {wildpath: {spellChoice: {flag: "reserve", levels: [2], count: 3, resourceId: "reserve.{n}"}}}};
@@ -217,22 +212,19 @@ test("a malformed spell choice is skipped where spells are read, named by its pr
 });
 
 test("Faithful Steed: Find Steed may spend its once-per-Long-Rest pool instead of a slot, at level 2; another spell may not", async () => {
-  const fs = await import("node:fs");
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const faithful = read("faithful-steed-phbpdn");
+  const faithful = srdItem("faithful-steed-phbpdn");
   const [rule] = faithful.system.ruleElements;
   assert.deepEqual([rule.data.resourceId, rule.data.maximum, rule.data.recovery, faithful.flags.wildpath.freeCast, faithful.flags.wildpath.conversion.notes],
     ["free-cast.faithful-steed", 1, "longRest", {spells: ["find-steed"], resourceId: "free-cast.faithful-steed"}, []]);
   const paladin = (pools=[{id: "free-cast.faithful-steed", value: 1, max: 1}]) => ({items: [faithful], system: {pools}});
   const slot = (spell, actor) => actionDefinitionFromItem({...spell, actor}).definition.configuration.find(choice => choice.id === "spell-slot");
-  const steed = slot(read("find-steed-summon-steed-phb"), paladin());
+  const steed = slot(srdItem("find-steed-summon-steed-phb"), paladin());
   assert.deepEqual([steed.cost.anyOf.some(branch => branch[0]?.capability === "free-cast.faithful-steed"), steed.levelByResourceId["free-cast.faithful-steed"]],
     [true, 2]);
   const has = choice => choice.cost.anyOf.some(branch => branch[0]?.capability === "free-cast.faithful-steed");
-  assert.equal(has(slot(read("find-steed-summon-steed-phb"), paladin([]))), false, "no pool");
-  assert.equal(has(slot(read("aid-phb"), paladin())), false, "another spell");
+  assert.equal(has(slot(srdItem("find-steed-summon-steed-phb"), paladin([]))), false, "no pool");
+  assert.equal(has(slot(srdItem("aid-phb"), paladin())), false, "another spell");
   // The PHB's Favored Enemy (a bare feature there): Hunter's Mark from a pool of 2 to 6 by ranger level.
   const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
   const [enemy] = convertItem({_id: "phbrgrFavoredEne", name: "Favored Enemy", type: "feat", system: {identifier: "favored-enemy",
@@ -243,11 +235,8 @@ test("Faithful Steed: Find Steed may spend its once-per-Long-Rest pool instead o
 });
 
 test("Magic Initiate: the level 1 spell it gave casts free from its pool; its spells use the best of Intelligence, Wisdom and Charisma", async () => {
-  const fs = await import("node:fs");
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const feat = {...read("magic-initiate-phbft"), id: "initiate"};
+  const feat = {...srdItem("magic-initiate-phbft"), id: "initiate"};
   assert.deepEqual([feat.system.advancement.map(entry => [entry.count, entry.pool.spellLevel]), feat.flags.wildpath.conversion.notes], [[[2, 0], [1, 1]], []]);
   const {grantedResourcesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
   assert.deepEqual(grantedResourcesFromRuleElements([{ruleElements: feat.system.ruleElements, source: {type: "item", id: "initiate"}}])
@@ -259,17 +248,17 @@ test("Magic Initiate: the level 1 spell it gave casts free from its pool; its sp
     abilities: {intellect: {value: 10}, wits: {value: 16}, presence: {value: 12}}}};
   const given = (spell, grantedBy="initiate") => actionDefinitionFromItem({...spell, flags: {...spell.flags, wildpath: {...spell.flags.wildpath, grantedBy}},
     actor: fighter}).definition;
-  const bless = given(read("bless-phb")).configuration.find(choice => choice.id === "spell-slot");
+  const bless = given(srdItem("bless-phb")).configuration.find(choice => choice.id === "spell-slot");
   assert.equal(bless.levelByResourceId["free-cast.magic-initiate.initiate"], 1, "free, at level 1");
-  assert.deepEqual(Object.keys(given(read("bless-phb"), "initiate2").configuration.find(choice => choice.id === "spell-slot").levelByResourceId)
+  assert.deepEqual(Object.keys(given(srdItem("bless-phb"), "initiate2").configuration.find(choice => choice.id === "spell-slot").levelByResourceId)
     .filter(key => key.startsWith("free-cast")), ["free-cast.magic-initiate.initiate2"], "the second copy's spell, the second's pool");
-  assert.equal(given(read("bless-phb"), null).configuration.find(choice => choice.id === "spell-slot").levelByResourceId["free-cast.magic-initiate.initiate"],
+  assert.equal(given(srdItem("bless-phb"), null).configuration.find(choice => choice.id === "spell-slot").levelByResourceId["free-cast.magic-initiate.initiate"],
     undefined, "not one it gave");
-  const flame = given(read("sacred-flame-phb"));
+  const flame = given(srdItem("sacred-flame-phb"));
   assert.deepEqual(flame.save.dc.valueExpression.terms.at(-1), {type: "spellcasting-modifier", ability: "wits"}, "Wisdom, its best");
-  const bolt = given(read("fire-bolt-phb"));
+  const bolt = given(srdItem("fire-bolt-phb"));
   assert.equal(bolt.attack.ability, "wits");
-  assert.equal(given(read("fire-bolt-phb"), null).attack.ability, undefined, "a class's own spell keeps its class's ability");
+  assert.equal(given(srdItem("fire-bolt-phb"), null).attack.ability, undefined, "a class's own spell keeps its class's ability");
 });
 
 test("third casters: their own table alone (a third of the level, rounded up, from 3rd), a third rounded down beside others", () => {
@@ -320,11 +309,10 @@ test("Circle of the Land: the land chosen at a Long Rest gives its spells to the
   const {grantChosenItems, grantItemsFor} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const {preparesSpell} = await import("../module/helpers/spellcasting.mjs");
   const files = fs.readdirSync("packs/_source/srd-items");
-  const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${files.find(file => file.startsWith(prefix))}`, "utf8"));
   const byId = id => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${files.find(file => file.endsWith(`-${id}.json`))}`, "utf8"));
-  const land = {...read("circle-of-the-land-spells-phb"), id: "land",
+  const land = {...srdItem("circle-of-the-land-spells-phb"), id: "land",
     async update(data) { for ( const [path, value] of Object.entries(data) ) this.flags.wildpath.grantChoice = {[path.split(".").pop()]: value}; }};
-  const recovery = {...read("natural-recovery-phb"), id: "recovery"};
+  const recovery = {...srdItem("natural-recovery-phb"), id: "recovery"};
   const [trigger] = land.system.ruleElements;
   assert.deepEqual([trigger.data.event, trigger.data.predicate.equals.value], ["rest.completed", "longRest"]);
   const definition = trigger.data.action;

@@ -7,9 +7,7 @@ import {
   discoverActionConfigurationChoices
 } from "../module/helpers/action-configuration.mjs";
 import {
-  RESOLUTION_PIPELINE_CODES,
   RESOLUTION_REQUEST_TYPES,
-  RESOLUTION_STAGE_RESULT,
   RESOLUTION_STATE_STATUS,
   completeResolutionStage,
   continueResolutionStage,
@@ -18,14 +16,13 @@ import {
   createResolutionState,
   failResolutionStage,
   getResolutionResponse,
-  resumeResolutionPipeline,
   runResolutionPipeline,
   updateResolutionState,
   waitResolutionStage,
   validateResolutionStateSerializable
 } from "../module/helpers/resolution-state.mjs";
 import {PROMPT_CONTROL_TYPES, createPromptViewModel} from "../module/helpers/prompt-view-models.mjs";
-import {ROLL_CODES, ROLL_TYPES} from "../module/helpers/rolls.mjs";
+import {ROLL_CODES} from "../module/helpers/rolls.mjs";
 import {createFoundryV14PromptAdapter, setPassBackAvailable} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
 import {createTestPromptAdapter} from "../module/adapters/test-prompt-adapter.mjs";
 import {
@@ -34,53 +31,8 @@ import {
   coordinateResolutionPrompt,
   createChoiceCoordinator
 } from "../module/resolvers/choice-coordinator.mjs";
-import {
-  createActionResolutionState,
-  planStagedActionResolution,
-  resumeStagedActionResolution
-} from "../module/resolvers/action-pipeline-resolver.mjs";
-
-function actorSystem(overrides={}) {
-  return {
-    resources: {
-      action: {value: 1, max: 1},
-      bonus: {value: 1, max: 1},
-      reaction: {value: 1, max: 1},
-      movement: {value: 30, max: 30},
-      ...(overrides.resources ?? {})
-    },
-    pools: overrides.pools ?? [
-      {id: "spell-slot.3", label: "3rd-level Spell Slot", value: 1, max: 1},
-      {id: "spell-slot.4", label: "4th-level Spell Slot", value: 1, max: 1},
-      {id: "spell-slot.5", label: "5th-level Spell Slot", value: 1, max: 1},
-      {id: "sorcery-point", label: "Sorcery Point", value: 2, max: 2}
-    ]
-  };
-}
-
-function definitionAction(definition) {
-  return {
-    id: definition.id,
-    type: "action",
-    name: definition.label,
-    system: {definition}
-  };
-}
-
-function configurableDefinition() {
-  return {
-    schemaVersion: 1,
-    id: "action:focused-stance",
-    label: "Focused Stance",
-    costs: {allOf: []},
-    configuration: [{
-      id: "stance",
-      type: ACTION_CHOICE_TYPES.BOOLEAN,
-      label: "Stance",
-      required: true
-    }]
-  };
-}
+import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {casterSystem, actionItem, configurableDefinition, target} from "./fixtures/action-pipeline.mjs";
 
 function scalableSpellDefinition() {
   return {
@@ -184,21 +136,11 @@ function attackDefinition() {
   };
 }
 
-function target(id, data={}) {
-  return {
-    id,
-    actorId: `actor-${id}`,
-    tokenId: `token-${id}`,
-    disposition: "enemy",
-    ...data
-  };
-}
-
 function actionPipelineResume({state, response, services}) {
   return resumeStagedActionResolution({state, response, services});
 }
 
-function configurationState({id="resolution:configuration", definition, system=actorSystem(), contributions=[]}={}) {
+function configurationState({id="resolution:configuration", definition, system=casterSystem(), contributions=[]}={}) {
   return createResolutionState({
     id,
     actionDefinition: definition,
@@ -336,8 +278,8 @@ function choiceStages({requestId="request:choice", required=false, resultKey="ch
 test("ChoiceCoordinator routes existing ActionChoiceRequest payloads through PromptPort and staged resume", async () => {
   const waiting = planStagedActionResolution({
     id: "resolution:choice-config",
-    actorSystem: actorSystem(),
-    action: definitionAction(configurableDefinition()),
+    actorSystem: casterSystem(),
+    action: actionItem(configurableDefinition()),
     source: {actorId: "actor-source"}
   });
   const coordinator = createChoiceCoordinator({
@@ -493,8 +435,8 @@ test("required prompt cancellation cancels before commit-like stages run", async
 test("manual d20 prompt input becomes a RollResult and resumes the action pipeline", async () => {
   const waiting = planStagedActionResolution({
     id: "resolution:manual-roll",
-    actorSystem: actorSystem(),
-    action: definitionAction(attackDefinition()),
+    actorSystem: casterSystem(),
+    action: actionItem(attackDefinition()),
     source: {actorId: "actor-source"},
     attack: {modifierTotal: 5},
     targeting: {
@@ -533,8 +475,8 @@ test("manual d20 prompt input becomes a RollResult and resumes the action pipeli
 test("invalid manual roll prompt values are rejected by Roll validation before resume", async () => {
   const waiting = planStagedActionResolution({
     id: "resolution:invalid-roll",
-    actorSystem: actorSystem(),
-    action: definitionAction(attackDefinition()),
+    actorSystem: casterSystem(),
+    action: actionItem(attackDefinition()),
     source: {actorId: "actor-source"},
     targeting: {
       required: true,
@@ -672,7 +614,7 @@ test("stale configuration payment responses are revalidated by existing configur
     }),
     stages
   });
-  const staleSystem = actorSystem({
+  const staleSystem = casterSystem({
     pools: [
       {id: "spell-slot.3", label: "3rd-level Spell Slot", value: 1, max: 1},
       {id: "spell-slot.4", label: "4th-level Spell Slot", value: 1, max: 1},
@@ -784,7 +726,7 @@ test("PromptPort failures produce structured outcomes without clearing pending r
 });
 
 test("prompt interaction does not mutate actor resources or produce mutation plans", async () => {
-  const system = actorSystem();
+  const system = casterSystem();
   const before = structuredClone(system);
   const stages = configurationStages();
   const waiting = runResolutionPipeline({

@@ -1,14 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {dataModelStubs} from "./fixtures/data-model-stubs.mjs";
 
 // Only the globals needed to import the real Actor class and the vehicle model; a field records what it holds.
-class Field { constructor(options) { this.options = options; } }
-class Container { constructor(fields, options) { Object.assign(this, {fields, options}); } }
 globalThis.Actor = class {};
 globalThis.foundry = {
-  abstract: {TypeDataModel: class {static defineSchema() { return {}; } prepareBaseData() {} prepareDerivedData() {}}},
-  data: {fields: {SchemaField: Container, ArrayField: Container, SetField: Container, NumberField: Field, StringField: Field,
-    BooleanField: Field, HTMLField: Field, ObjectField: Field, AnyField: Field}, ActiveEffectTypeDataModel: class {}},
+  ...dataModelStubs,
   utils: {isEmpty: value => Object.keys(value).length === 0}
 };
 Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);

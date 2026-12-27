@@ -2,44 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createResolvedActionPreview} from "../module/helpers/action-configuration.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../module/helpers/automation-events.mjs";
-import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
-
-/** What the staged pipeline planned: its ActionResult, with the outcome's own ok, code and state. */
-function plan(options) {
-  const {ok, code, state} = planStagedActionResolution(options);
-  return {...state.results.actionResult, ok, code, state};
-}
-
-function actorSystem(overrides={}) {
-  return {
-    resources: {
-      action: {value: 1, max: 1},
-      bonus: {value: 1, max: 1},
-      reaction: {value: 1, max: 1},
-      movement: {value: 30, max: 30},
-      ...(overrides.resources ?? {})
-    },
-    pools: overrides.pools ?? [
-      {id: "spell-slot.3", label: "3rd-level Spell Slot", value: 1, max: 1},
-      {id: "spell-slot.4", label: "4th-level Spell Slot", value: 1, max: 1},
-      {id: "spell-slot.5", label: "5th-level Spell Slot", value: 1, max: 1},
-      {id: "sorcery-point", label: "Sorcery Point", value: 2, max: 2}
-    ]
-  };
-}
-
-function actionItem(definition) {
-  return {
-    id: "item-action",
-    uuid: "Item.item-action",
-    type: "action",
-    name: definition.label ?? "Action",
-    system: {
-      definition,
-      cost: {action: 0, bonus: 0, reaction: 0, movement: 0, custom: []}
-    }
-  };
-}
+import {casterSystem, costedActionItem, plan} from "./fixtures/action-pipeline.mjs";
 
 function configurableActionDefinition() {
   return {
@@ -112,8 +75,8 @@ function conversionFeature() {
 
 test("ActionResolver consumes configured ActionDefinitions for damage and payment planning", () => {
   const result = plan({
-    actorSystem: actorSystem(),
-    action: actionItem(configurableActionDefinition()),
+    actorSystem: casterSystem(),
+    action: costedActionItem(configurableActionDefinition()),
     source: {actorId: "caster"},
     targets: [{id: "orc", actorId: "actor-orc", disposition: "enemy"}],
     configuration: {
@@ -153,18 +116,18 @@ test("ActionResolver consumes configured ActionDefinitions for damage and paymen
 test("ActionResolver revalidates resolved configurations and fails before payment when resources change", () => {
   const preview = createResolvedActionPreview({
     definition: configurableActionDefinition(),
-    actorSystem: actorSystem(),
+    actorSystem: casterSystem(),
     choices: {
       "casting-resource": {resourceId: "spell-slot.5"}
     }
   });
   const result = plan({
-    actorSystem: actorSystem({
+    actorSystem: casterSystem({
       pools: [
         {id: "spell-slot.3", label: "3rd-level Spell Slot", value: 1, max: 1}
       ]
     }),
-    action: actionItem(configurableActionDefinition()),
+    action: costedActionItem(configurableActionDefinition()),
     source: {actorId: "caster"},
     targets: [{id: "orc", actorId: "actor-orc", disposition: "enemy"}],
     configuration: preview.configuration,

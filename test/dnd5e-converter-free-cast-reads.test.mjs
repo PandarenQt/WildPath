@@ -5,6 +5,7 @@ import {convertItem, speciesSpells} from "../scripts/content/dnd5e-to-wildpath.m
 import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
 import {grantedResourcesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Gap-analysis G2 read-freecast: spells a feat or feature lets its creature cast without a slot (FREE_CASTS). Synthetic
 // documents in dnd5e's shape; all wording is our own.
@@ -16,8 +17,6 @@ const feature = (identifier, text, activities={}, source=SOURCE) => ({_id: `i${i
   name: identifier.replace(/-/g, " "), type: "feat", effects: [],
   system: {identifier, source, type: {value: "feat", subtype: ""}, description: {value: `<p>${text}</p>`}, activities}});
 const converted = document => convertItem(document, {licensed: () => true, names: {}}).items;
-const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-  .find(file => file.startsWith(prefix))}`, "utf8"));
 
 test("a free cast's feature: its spells, its pool (its own, or one its class has) and the spell it lets its creature mark", () => {
   // The one feature it becomes: its free cast, its pools' ids and maximums, its spell choice; null when it is no free cast.
@@ -105,7 +104,7 @@ test("an Infernal tiefling with no spell slots casts each legacy spell free from
       .map(grant => ({id: grant.id, value: grant.current, max: grant.maximum}));
     return actor;
   };
-  const cast = (actor, spell) => actionDefinitionFromItem({...read(spell), flags: {wildpath: {...read(spell).flags.wildpath, grantedBy: "species"}}, actor}).definition;
+  const cast = (actor, spell) => actionDefinitionFromItem({...srdItem(spell), flags: {wildpath: {...srdItem(spell).flags.wildpath, grantedBy: "species"}}, actor}).definition;
   const free = (actor, spell) => cast(actor, spell).configuration.find(choice => choice.id === "spell-slot").cost.anyOf
     .flat().map(cost => cost.capability).filter(id => id.startsWith("free-cast"));
   const infernal = species("tiefling-infernal-phbspInfernalTie.json");
@@ -150,17 +149,17 @@ test("a free cast in play: its spell may spend its pool, the marked spell of its
   const levels = (spell, flags={}) => actionDefinitionFromItem({...spell, flags: {...spell.flags, wildpath: {...spell.flags.wildpath, ...flags}}, actor})
     .definition.configuration.find(choice => choice.id === "spell-slot").levelByResourceId;
   const free = spell => Object.entries(levels(spell.item, spell.flags)).filter(([id]) => !id.startsWith("spell-slot."));
-  assert.deepEqual(free({item: read("misty-step-phb")}), [["free-cast.fey-touched", 2]]);
-  assert.deepEqual(free({item: read("darkness-phb")}), [["monk-s-focus", 2]], "a Focus Point instead of a slot");
-  assert.deepEqual(free({item: read("charm-person-phb"), flags: {feyTouched: true}}), [["free-cast.fey-touched.chosen", 1]]);
-  assert.deepEqual(free({item: read("charm-person-phb")}), [], "not marked");
-  assert.deepEqual(free({item: read("magic-missile-phb"), flags: {feyTouched: true}}), [], "an evocation does not fit its schools");
+  assert.deepEqual(free({item: srdItem("misty-step-phb")}), [["free-cast.fey-touched", 2]]);
+  assert.deepEqual(free({item: srdItem("darkness-phb")}), [["monk-s-focus", 2]], "a Focus Point instead of a slot");
+  assert.deepEqual(free({item: srdItem("charm-person-phb"), flags: {feyTouched: true}}), [["free-cast.fey-touched.chosen", 1]]);
+  assert.deepEqual(free({item: srdItem("charm-person-phb")}), [], "not marked");
+  assert.deepEqual(free({item: srdItem("magic-missile-phb"), flags: {feyTouched: true}}), [], "an evocation does not fit its schools");
 });
 
 test("a spell choice's tagsAny: only a spell with one of its tags may be marked", async () => {
   const {fitsSpellChoice, spellChoices} = await import("../module/helpers/spellcasting.mjs");
   const choice = tagsAny => spellChoices({items: [{name: "Homebrew", flags: {wildpath: {spellChoice: {flag: "mark", levels: [1], tagsAny}}}}]})[0];
-  const [charm, missile] = [read("charm-person-phb"), read("magic-missile-phb")].map(spell => spell.system.definition);
+  const [charm, missile] = [srdItem("charm-person-phb"), srdItem("magic-missile-phb")].map(spell => spell.system.definition);
   assert.deepEqual([fitsSpellChoice(choice(["school:enchantment"]), charm), fitsSpellChoice(choice(["school:enchantment"]), missile)], [true, false]);
   assert.deepEqual([fitsSpellChoice(choice(undefined), missile), choice(undefined).tagsAny], [true, []], "without tagsAny any spell of its level");
 });

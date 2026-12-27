@@ -1,6 +1,5 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {ECONOMY_CAPABILITIES} from "../module/helpers/action-economy.mjs";
 import {ACTION_CHOICE_TYPES} from "../module/helpers/action-configuration.mjs";
 import {
   MULTIPLAYER_AUTHORITY_CODES,
@@ -25,64 +24,9 @@ import {
   createTestRollProvider,
   executeRollRequest
 } from "../module/resolvers/roll-provider-resolver.mjs";
+import {actorSystem, spellcastingActorSystem, targetActorSystem, actorDocument, actionItem as plainActionItem, actionCost, conversionChoices} from "./fixtures/action-pipeline.mjs";
 
-function actorSystem(overrides={}) {
-  return {
-    resources: {
-      action: {value: 1, max: 1},
-      bonus: {value: 1, max: 1},
-      reaction: {value: 1, max: 1},
-      movement: {value: 30, max: 30},
-      ...(overrides.resources ?? {})
-    },
-    pools: overrides.pools ?? []
-  };
-}
-
-function spellcastingActorSystem() {
-  return actorSystem({
-    pools: [
-      {id: "spell-slot.1", label: "1st-level Slot", value: 1, max: 1},
-      {id: "spell-slot.2", label: "2nd-level Slot", value: 1, max: 1},
-      {id: "spell-slot.3", label: "3rd-level Slot", value: 1, max: 1},
-      {id: "sorcery-point", label: "Sorcery Point", value: 1, max: 1}
-    ]
-  });
-}
-
-function targetActorSystem(value=20, max=20) {
-  return {
-    resources: {
-      health: {value, max}
-    },
-    pools: []
-  };
-}
-
-function actorDocument(id, {system=actorSystem(), effects=[]}={}) {
-  return {
-    id,
-    uuid: `Actor.${id}`,
-    name: id,
-    type: "character",
-    system,
-    effects
-  };
-}
-
-function actionItem(definition) {
-  return {
-    id: definition.id,
-    uuid: `Item.${definition.id}`,
-    type: "action",
-    name: definition.label,
-    system: {definition}
-  };
-}
-
-function actionCost() {
-  return {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]};
-}
+const actionItem = definition => ({...plainActionItem(definition), uuid: `Item.${definition.id}`});
 
 function attackDefinition({damage=9}={}) {
   return {
@@ -141,35 +85,6 @@ function scalingDefinition() {
       }]
     }]
   };
-}
-
-function conversionChoices() {
-  return [
-    {
-      id: "enable-conversion",
-      type: ACTION_CHOICE_TYPES.BOOLEAN,
-      label: "Elemental Conversion",
-      source: {type: "feature", slug: "elemental-conversion"},
-      effects: [{
-        type: "addCost",
-        cost: {allOf: [{capability: "sorcery-point", amount: 1}]}
-      }]
-    },
-    {
-      id: "conversion-type",
-      type: ACTION_CHOICE_TYPES.DAMAGE_TYPE,
-      label: "Replacement Damage Type",
-      required: true,
-      dependsOn: {choiceId: "enable-conversion", equals: true},
-      allowedDamageTypes: ["cold", "lightning"],
-      source: {type: "feature", slug: "elemental-conversion"},
-      effects: [{
-        type: "replaceDamageType",
-        componentIds: ["burst"],
-        damageTypeChoiceId: "conversion-type"
-      }]
-    }
-  ];
 }
 
 function attackFixture({sourceSystem=actorSystem(), targetHp=20, persistencePort=null}={}) {

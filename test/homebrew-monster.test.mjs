@@ -1,17 +1,14 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {dataModelStubs} from "./fixtures/data-model-stubs.mjs";
 
 // Only the globals needed to import the real NPC model and its sheet; a schema field records what it holds.
-class Field { constructor(options) { this.options = options; } }
-class Container { constructor(fields, options) { Object.assign(this, {fields, options}); } }
 globalThis.Actor = class {};
 globalThis.foundry = {
-  abstract: {TypeDataModel: class {static defineSchema() { return {}; } prepareBaseData() {} prepareDerivedData() {}}},
+  ...dataModelStubs,
   applications: {api: {HandlebarsApplicationMixin: Base => class extends Base {}, ApplicationV2: class {}, DialogV2: class {}},
     sheets: {ActorSheetV2: class { _processFormData(event, form, {object}) { return object; } }, ItemSheetV2: class {}}},
-  data: {fields: {SchemaField: Container, ArrayField: Container, SetField: Container, NumberField: Field, StringField: Field,
-    BooleanField: Field, HTMLField: Field, ObjectField: Field, AnyField: Field}, ActiveEffectTypeDataModel: class {}},
   utils: {isEmpty: value => Object.keys(value).length === 0}
 };
 Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
