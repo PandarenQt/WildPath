@@ -197,7 +197,7 @@ test("Suppress: a feature's rule flag granted by a magic item is suppressed with
   assert.equal(slotRecallFor({items: [ring, recall], suppressingRules: () => suppressions}), null);
 });
 
-test("withSourceTags: a committed effect carries its Action's tags beside its own, so a Suppress finds it and a curse is still a curse", () => {
+test("landedEffects: a committed effect carries its Action's tags beside its own, so a Suppress finds it and a curse is still a curse", () => {
   const definition = {schemaVersion: 1, id: "action:hex", label: "Bestow", tags: ["spell", "school:necromancy"], costs: {allOf: []},
     metadata: {spellLevel: 3}, targeting: {type: "single", required: true, count: 1},
     effects: [{id: "curse", type: "condition", conditionId: "prone", metadata: {tags: ["curse"]}}, {id: "mark", type: "effect", name: "Marked", slug: "marked"}]};

@@ -978,7 +978,9 @@ function createConfigurationStage() {
 
       // The event an automatic Trigger answers (`event.data.castLevel`), which a choice's bound may read (`maxValue`).
       const context = state.sourceEvent ? {...(input.context ?? {}), event: state.sourceEvent} : (input.context ?? {});
-      const choices = choiceResponsesFrom(configurationFromInput(input.configuration ?? accepted?.response?.value));
+      const given = input.configuration ?? accepted?.response?.value;
+      const configured = given?.configuration || given || {};
+      const choices = configured.choices ?? configured.responses ?? (configured.effectiveDefinition ? {} : configured);
       const request = {
         definition,
         actorSystem: input.actorSystem,
@@ -996,7 +998,7 @@ function createConfigurationStage() {
         data: {discovery}
       });
 
-      const missingRequired = discovery.requests.filter(request => request.required && !hasChoiceResponse(choices, request.id));
+      const missingRequired = discovery.requests.filter(request => request.required && !Object.hasOwn(discovery.choices, request.id));
       if ( missingRequired.length ) {
         return waitResolutionStage({
           state,
@@ -1231,10 +1233,11 @@ function createRangeStage() {
         state: updateResolutionState(state, {input})
       });
 
-      const sourceFootprint = sourceFootprintFromInput(input);
-      const gridDistance = gridDistanceFromInput(input);
+      const spatial = input.context?.spatial;
+      const sourceFootprint = spatial?.sourceFootprint;
+      const gridDistance = finiteNumber(spatial?.gridDistance);
       if ( !sourceFootprint || !gridDistance ) {
-        const code = spatialInput(input)?.sceneContext?.grid?.gridless ? ACTION_PIPELINE_CODES.RANGE_NEEDS_GRID
+        const code = spatial?.sceneContext?.grid?.gridless ? ACTION_PIPELINE_CODES.RANGE_NEEDS_GRID
           : ACTION_PIPELINE_CODES.RANGE_UNAVAILABLE;
         return failActionPlanningStage({
           state,
@@ -3538,97 +3541,59 @@ function createHealingStage() {
 }
 
 /**
- * Effects whose save is repeated (Hold Person) carry the save they repeat, so the creature rolls the same save at the end
- * of each of its turns (foundry-v14-automation-dispatcher.mts). Each entry keeps its own ability and DC (the Robe of
- * Eyes' DC 11, a DC its user's statistics gave as it lands: repeatSaveMetadata) and takes what it leaves out from its
- * Action's save, the ability and the DC that save resolved to. One still without an ability or a DC is left as it is.
+ * An Action's effects as they land, each with what later rules read of the Action (`metadata`; an entry none of these
+ * concerns stays as it is):
+ * - `repeatSave`: an effect whose save is repeated (Hold Person) carries the save it repeats, so the creature rolls the
+ *   same save at the end of each of its turns (foundry-v14-automation-dispatcher.mts). It keeps its own ability and DC
+ *   (the Robe of Eyes' DC 11, a DC its user's statistics gave as it lands: repeatSaveMetadata) and takes what it leaves
+ *   out from its Action's save; still without either, it is left as it is. The Action's tags too, so the repeated save is
+ *   still against a spell (Magic Resistance) or a magical effect.
+ * - `escapeDC: "save"` (Web's "check against your spell save DC"): the DC that save resolved to, which the common Escape
+ *   rolls against (common-actions.mts).
+ * - `foundDC: "check"` (2024 Hide's "make note of your check's total, which is the DC for a creature to find you"): that
+ *   check's judged total, which a search must meet (foundry-v14-search.mts).
+ * - `spellLevel`: the level a spell was cast at (its slot's, else its own), for what ends spells by level (Dispel Magic).
+ * - `tags`: its Action's tags beside its own (a union: a converter's `curse` stays): what a `Suppress` rule matches it by
+ *   (a spell's `spell`, a magic item's `magical`) and what `ends: {tags}` ends.
+ * - `resolutionIds`: an effect with an ending (effectEndings: its own `endsWhen` or its `metadata.endsWhen`) remembers the
+ *   resolutions that applied it (this one and its ancestors), so the Action that brought it does not end it: the damage of
+ *   the very hit that brought Knock Out's Unconscious (`damaged`, endEffectsWhenDamaged), or the very attack Stunning
+ *   Strike's success answers (`attacked`, endEffectsWhenAttacked). So does one whose save repeats on damage, which that
+ *   same hit's damage does not repeat (repeatSaveGroups), and one sustained by concentration: casting it again refreshes
+ *   it in place, and the caster's earlier concentration, ending once this Action completes, must not end it
+ *   (endEarlierConcentration).
+ * An entry lowering a condition's level (Greater Restoration's Exhaustion -1) ends part of an effect it did not make, so
+ * it takes no `spellLevel` or `tags`: they would make the levels left its own.
  */
-function withRepeatSaves(effects, save, saveResolution, tags=[]) {
-  if ( !effects?.conditions?.some(entry => entry?.metadata?.repeatSave) ) return effects;
-  const actionAbility = save?.ability ?? save?.saveKey ?? null;
-  const actionDC = finiteNumber(save?.dc?.value ?? saveResolution?.results?.[0]?.dc?.value);
-  // Its Action's tags too, so the repeated save is still against a spell (Magic Resistance) or a magical effect.
-  const kept = uniqueStrings(normalizeArray(tags).filter(tag => typeof tag === "string"));
-  return {...effects, conditions: effects.conditions.map(entry => {
-    const repeat = entry?.metadata?.repeatSave;
-    const ability = repeat?.ability ?? actionAbility;
-    const dc = finiteNumber(repeat?.dc) ?? actionDC;
-    return (repeat && ability && (dc != null))
-      ? {...entry, metadata: {...entry.metadata, repeatSave: {...repeat, ability, dc, ...(kept.length ? {tags: kept} : {})}}} : entry;
-  })};
-}
-
-/**
- * A hold escaped against the DC of the save that let it in (`metadata.escapeDC: "save"`: Web's "check against your spell
- * save DC") keeps the DC that save resolved to, which the common Escape rolls against (common-actions.mts).
- */
-function withEscapeDCs(effects, save, saveResolution) {
-  const dc = finiteNumber(save?.dc?.value ?? saveResolution?.results?.[0]?.dc?.value);
-  if ( !effects?.conditions?.some(entry => entry?.metadata?.escapeDC === "save") || (dc == null) ) return effects;
-  return {...effects, conditions: effects.conditions.map(entry => ((entry?.metadata?.escapeDC === "save")
-    ? {...entry, metadata: {...entry.metadata, escapeDC: dc}} : entry))};
-}
-
-/**
- * A condition found against the check that gave it (`metadata.foundDC: "check"`: 2024 Hide's "make note of your check's
- * total, which is the DC for a creature to find you") keeps that check's judged total, which a search must meet
- * (foundry-v14-search.mts).
- */
-function withFoundDCs(effects, checkResolution) {
-  // A check that succeeded without a roll (`automatic-success`) has no total: its own DC, the least a success shows.
-  const total = finiteNumber(checkResolution?.total) ?? (checkResolution?.success ? finiteNumber(checkResolution.dc?.value ?? checkResolution.dc) : null);
-  if ( !effects?.conditions?.some(entry => entry?.metadata?.foundDC === "check") || (total == null) ) return effects;
-  return {...effects, conditions: effects.conditions.map(entry => ((entry?.metadata?.foundDC === "check")
-    ? {...entry, metadata: {...entry.metadata, foundDC: total}} : entry))};
-}
-
-/** An entry lowering a condition's level (Greater Restoration's Exhaustion -1) ends part of an effect it did not make. */
-const reducesCondition = entry => Number(entry?.levels) < 0;
-
-/**
- * A spell's effects carry the level it was cast at (`metadata.spellLevel`), for what ends spells by level (Dispel
- * Magic): its slot's, else the spell's own. Not a reduction's, which would make the levels left its own.
- */
-function withSpellLevel(effects, state) {
+function landedEffects(effects, {save}, state) {
   if ( !effects?.conditions?.length ) return effects;
-  const level = castLevelOf(state);
-  if ( level == null ) return effects;
-  return {...effects, conditions: effects.conditions.map(entry => (reducesCondition(entry) ? entry
-    : {...entry, metadata: {...(entry?.metadata ?? {}), spellLevel: level}}))};
-}
-
-/**
- * Every effect an Action commits carries that Action's tags beside its own (`metadata.tags`, a union: a converter's
- * `curse` stays): what a `Suppress` rule matches it by (a spell's `spell`, a magic item's `magical`) and what
- * `ends: {tags}` ends. Not a reduction's (withSpellLevel).
- */
-function withSourceTags(effects, tags) {
-  const own = uniqueStrings(normalizeArray(tags).filter(tag => typeof tag === "string"));
-  if ( !effects?.conditions?.length || !own.length ) return effects;
-  return {...effects, conditions: effects.conditions.map(entry => (reducesCondition(entry) ? entry : {...entry,
-    metadata: {...(entry?.metadata ?? {}),
-      tags: uniqueStrings([...normalizeArray(entry?.metadata?.tags).filter(tag => typeof tag === "string"), ...own])}}))};
-}
-
-/**
- * An effect with an ending (effectEndings: its own `endsWhen` or its `metadata.endsWhen`) remembers the resolutions
- * that applied it (`metadata.resolutionIds`: this one and its ancestors), so the Action that brought it does not end it:
- * the damage of the very hit that brought Knock Out's Unconscious (`damaged`, endEffectsWhenDamaged), or the very attack
- * Stunning Strike's success answers (`attacked`, endEffectsWhenAttacked).
- * So does one whose save repeats on damage, which that same hit's damage does not repeat (repeatSaveGroups).
- * So does one sustained by concentration: casting it again refreshes it in place, and the caster's earlier concentration,
- * ending once this Action completes, must not end it (endEarlierConcentration).
- */
-function withResolutionIds(effects, state) {
-  const remembers = entry => {
+  const {saveResolution, checkResolution: check} = state.results ?? {};
+  const saveDC = finiteNumber(save?.dc?.value ?? saveResolution?.results?.[0]?.dc?.value);
+  // A check that succeeded without a roll (`automatic-success`) has no total: its own DC, the least a success shows.
+  const checkTotal = finiteNumber(check?.total) ?? (check?.success ? finiteNumber(check.dc?.value ?? check.dc) : null);
+  const spellLevel = castLevelOf(state);
+  const strings = values => normalizeArray(values).filter(value => typeof value === "string");
+  const tags = uniqueStrings(strings(state.actionDefinition?.tags));
+  const resolutionIds = [state.id, ...normalizeArray(state.ancestry).map(entry => entry?.id)].filter(Boolean);
+  return {...effects, conditions: effects.conditions.map(entry => {
+    const metadata = entry?.metadata;
+    const repeat = metadata?.repeatSave;
+    const ability = repeat?.ability ?? save?.ability ?? save?.saveKey;
+    const dc = finiteNumber(repeat?.dc) ?? saveDC;
     const definition = entry?.definition ?? entry?.conditionDefinitions?.[entry?.conditionId];
-    return Boolean(entry?.concentration) || Boolean(definition?.replacesEarlier)
-      || (entry?.metadata?.repeatSave?.onDamage === true) || (effectEndings({definition, metadata: entry?.metadata}).length > 0);
-  };
-  if ( !effects?.conditions?.some(remembers) ) return effects;
-  const ids = [state.id, ...normalizeArray(state.ancestry).map(entry => entry?.id)].filter(Boolean);
-  return {...effects, conditions: effects.conditions.map(entry => (remembers(entry)
-    ? {...entry, metadata: {...(entry.metadata ?? {}), resolutionIds: ids}} : entry))};
+    const landed = {
+      ...((repeat && ability && (dc != null)) ? {repeatSave: {...repeat, ability, dc, ...(tags.length ? {tags} : {})}} : {}),
+      ...(((metadata?.escapeDC === "save") && (saveDC != null)) ? {escapeDC: saveDC} : {}),
+      ...(((metadata?.foundDC === "check") && (checkTotal != null)) ? {foundDC: checkTotal} : {}),
+      ...((Number(entry?.levels) < 0) ? {} : {
+        ...((spellLevel != null) ? {spellLevel} : {}),
+        ...(tags.length ? {tags: uniqueStrings([...strings(metadata?.tags), ...tags])} : {})
+      }),
+      ...((entry?.concentration || definition?.replacesEarlier || (repeat?.onDamage === true)
+        || effectEndings({definition, metadata}).length) ? {resolutionIds} : {})
+    };
+    return Object.keys(landed).length ? {...entry, metadata: {...metadata, ...landed}} : entry;
+  })};
 }
 
 /**
@@ -3728,9 +3693,7 @@ function createEffectStage() {
       const unread = [];
       const durationOf = effectDurations(state, input, drawn, missing, unread);
       const resolve = () => resolveActionEffects({
-        effects: withResolutionIds(withSourceTags(withSpellLevel(withFoundDCs(withEscapeDCs(withRepeatSaves(effects, input.save,
-          state.results?.saveResolution ?? null, state.actionDefinition?.tags), input.save, state.results?.saveResolution ?? null),
-          state.results?.checkResolution ?? null), state), state.actionDefinition?.tags), state),
+        effects: landedEffects(effects, input, state),
         targetResolution: state.results?.targetResolution ?? null,
         attackResolution: state.results?.attackResolution ?? null,
         saveResolution: state.results?.saveResolution ?? null,
@@ -4161,8 +4124,7 @@ function committedZeroHp(records, mutationPlans) {
 
 /**
  * Its caster's reward for healing another creature (`durability.onHeal`, the runtime's: Blessed Healer's 2 + the slot's
- * level), once, when some creature other than it regained Hit Points. A caster the same spell heals gets it on top of
- * that healing: two plans from the same starting Hit Points would overwrite each other.
+ * level), once, when some creature other than it regained Hit Points.
  */
 function healerReward(input, plans) {
   const onHeal = input.durability?.onHeal ?? null;
@@ -4172,39 +4134,37 @@ function healerReward(input, plans) {
   const healed = entry => (Number(entry?.plan?.to) || 0) > (Number(entry?.plan?.from) || 0);
   // A steed's Life Bond healing is its own feature's, not this spell's healing of another creature.
   if ( !plans.some(entry => !own(entry) && !entry?.lifeBond && healed(entry)) ) return {plans, record: null};
-  const record = {name: onHeal.name ?? "", hitPoints: amount};
-  const mine = plans.find(own);
-  if ( mine?.plan?.path ) {
-    const to = Math.min(Number(mine.plan.max) || Infinity, (Number(mine.plan.to) || 0) + amount);
-    return {plans: plans.map(entry => ((entry !== mine) ? entry : {...entry, plan: {...entry.plan, to,
-      amount: entry.plan.amount + amount, updates: {...entry.plan.updates, [entry.plan.path]: to}}})), record};
+  const rewarded = withMoreHealing(plans, amount, {target: input.source, system: input.actorSystem, sourceRef: onHeal.sourceRef});
+  return {plans: rewarded, record: (rewarded === plans) ? null : {name: onHeal.name ?? "", hitPoints: amount}};
+}
+
+/**
+ * `plans` with `amount` more Hit Points for `target`: on top of its own healing plan when it has one (two plans from the
+ * same starting Hit Points would overwrite each other), else a plan of its own (`extra` its marks). The same list when
+ * it can't be healed.
+ */
+function withMoreHealing(plans, amount, {target, system, sourceRef}, extra={}) {
+  const own = plans.find(entry => sameCreature(entry?.target, target));
+  if ( own?.plan?.path ) {
+    const to = Math.min(Number(own.plan.max) || Infinity, (Number(own.plan.to) || 0) + amount);
+    return plans.map(entry => ((entry !== own) ? entry : {...entry, plan: {...entry.plan, to, amount: entry.plan.amount + amount,
+      updates: {...entry.plan.updates, [entry.plan.path]: to}}}));
   }
-  const plan = createActorHealingMutationPlan(input.actorSystem ?? {}, {healingResult: {total: amount, byHealingType: {healing: amount}},
-    target: input.source});
-  return plan?.ok ? {plans: [...plans, {type: "durabilityHealing", resolver: "DurabilityResolver", targetRef: onHeal.sourceRef,
-    target: clonePlain(input.source), plan}], record} : {plans, record: null};
+  const plan = createActorHealingMutationPlan(system ?? {}, {healingResult: {total: amount, byHealingType: {healing: amount}}, target});
+  return plan?.ok ? [...plans, {type: "durabilityHealing", resolver: "DurabilityResolver", targetRef: sourceRef,
+    target: clonePlain(target), plan, ...extra}] : plans;
 }
 
 /**
  * Life Bond (`durability.lifeBonds`, the runtime's: a Find Steed steed within 5 feet of its summoner): each bonded steed
- * regains the Hit Points its summoner regained from this spell, on top of any it regains itself (two plans from the same
- * starting Hit Points would overwrite each other).
+ * regains the Hit Points its summoner regained from this spell, on top of any it regains itself.
  */
 function lifeBondHealing(input, plans) {
   return (input.durability?.lifeBonds ?? []).reduce((result, bond) => {
     const caster = result.find(entry => entry?.plan && (entry.target?.tokenId === bond.casterTokenId));
     const amount = caster ? (Number(caster.plan.to) || 0) - (Number(caster.plan.from) || 0) : 0;
-    if ( !(amount > 0) ) return result;
-    const own = result.find(entry => sameCreature(entry?.target, bond.target));
-    if ( own?.plan?.path ) {
-      const to = Math.min(Number(own.plan.max) || Infinity, (Number(own.plan.to) || 0) + amount);
-      return result.map(entry => ((entry !== own) ? entry : {...entry, plan: {...entry.plan, to, amount: entry.plan.amount + amount,
-        updates: {...entry.plan.updates, [entry.plan.path]: to}}}));
-    }
-    const plan = createActorHealingMutationPlan(bond.actorSystem ?? {}, {healingResult: {total: amount, byHealingType: {healing: amount}},
-      target: bond.target});
-    return plan?.ok ? [...result, {type: "durabilityHealing", resolver: "DurabilityResolver", targetRef: bond.sourceRef,
-      target: clonePlain(bond.target), plan, lifeBond: true}] : result;
+    return (amount > 0) ? withMoreHealing(result, amount, {target: bond.target, system: bond.actorSystem, sourceRef: bond.sourceRef},
+      {lifeBond: true}) : result;
   }, plans);
 }
 
@@ -4576,22 +4536,13 @@ function rangeDefinitionFromInput(input) {
     ?? null;
 }
 
-function sourceFootprintFromInput(input) {
-  const spatial = spatialInput(input);
-  return spatial?.sourceFootprint
-    ?? spatial?.source?.footprint
-    ?? input.source?.footprint
-    ?? input.source?.tokenFootprint
-    ?? null;
-}
-
 /**
  * Its targets' sizes and distances from its source in feet, by Token id (`relations.<tokenId>`: Retaliation's "within 5
  * feet of you"), and the first target's size (`targetSize`: Eldritch Smite's "Huge or smaller"). Empty without a grid.
  */
 function targetRelations(input, targets) {
-  const source = sourceFootprintFromInput(input);
-  const gridDistance = gridDistanceFromInput(input);
+  const source = input.context?.spatial?.sourceFootprint;
+  const gridDistance = finiteNumber(input.context?.spatial?.gridDistance);
   const relations = {};
   for ( const target of targets ) {
     const key = target?.tokenId ?? target?.id;
@@ -4618,54 +4569,25 @@ function targetFootprintForContext(input, targetContext) {
       return footprint;
     }
   }
-  const occupiedFields = targetContext?.occupiedFields ?? target?.occupiedFields ?? null;
-  const sourceFootprint = sourceFootprintFromInput(input);
-  if ( occupiedFields?.length && sourceFootprint?.topology ) {
-    return {
-      type: "GridFootprint",
-      topology: sourceFootprint.topology,
-      fields: occupiedFields
-    };
-  }
   return null;
 }
 
 function targetFootprintEntries(input) {
-  const spatial = spatialInput(input);
   return [
-    ...normalizeArray(spatial?.targetFootprints),
-    ...normalizeArray(spatial?.tokenFootprints),
-    ...normalizeArray(spatial?.targets),
+    ...normalizeArray(input.context?.spatial?.targetFootprints),
     ...normalizeArray(input.targeting?.candidates),
     ...normalizeArray(input.targeting?.targetSet?.candidates),
     ...normalizeArray(input.targets)
   ];
 }
 
-function spatialInput(input) {
-  return input.spatial
-    ?? input.context?.spatial
-    ?? input.context?.tactical
-    ?? null;
-}
-
 function spatialSummary(input) {
-  const spatial = spatialInput(input);
+  const spatial = input.context?.spatial;
   return {
-    hasSourceFootprint: !!sourceFootprintFromInput(input),
+    hasSourceFootprint: !!spatial?.sourceFootprint,
     targetFootprintCount: targetFootprintEntries(input).filter(entry => entry?.footprint || entry?.fields).length,
-    gridDistance: gridDistanceFromInput(input),
-    metadata: clonePlain(spatial?.metadata ?? {})
+    gridDistance: finiteNumber(spatial?.gridDistance)
   };
-}
-
-function gridDistanceFromInput(input) {
-  const spatial = spatialInput(input);
-  return finiteNumber(spatial?.gridDistance)
-    ?? finiteNumber(spatial?.sceneContext?.grid?.distance)
-    ?? finiteNumber(input.context?.sceneContext?.grid?.distance)
-    ?? finiteNumber(input.context?.rangeDefinition?.distance?.gridDistance)
-    ?? null;
 }
 
 /**
@@ -4806,11 +4728,7 @@ function onceUsePlans(damage, damageResolution, attackResolution) {
   // And its weapon's dice rolled twice (Savage Attacker), and its dice rerolled (Piercer's Puncture).
   return [...(damage?.extraComponents ?? []).filter(component => gateShown(component, hitsRidden(component, attackResolution?.hits ?? []))),
     damage?.bestOfTwo ?? null, ...normalizeArray(damage?.rerollDice)]
-    .filter(component => component?.once?.key && component.once?.turn)
-    .map(component => {
-    const path = `flags.wildpath.onceUsed.${component.once.key}`;
-    return {type: "sourceUpdate", resolver: "ActionPipeline", updates: {[path]: component.once.turn}, rollbackUpdates: {[path]: null}};
-  });
+    .flatMap(component => oncePerTurnPlans(component?.once));
 }
 
 /**
@@ -4927,8 +4845,7 @@ function preparePlanningDurabilityOptions(durability, targetActors, snapshotActo
   // Its targets as they are now, not as declared (`snapshotActor`, the runtime's): while it waited on a prompt or a
   // reaction, another Action may have hurt or healed them, and planning on the old health would undo that. Their
   // resistances too (`damageProfileOf`): Uncanny Dodge's, taken as a reaction to this very attack.
-  if ( options.targetSystems && (typeof snapshotActor === "function") && targetActors && (typeof targetActors === "object")
-    && !(targetActors instanceof Map) && !Array.isArray(targetActors) ) {
+  if ( options.targetSystems && (typeof snapshotActor === "function") ) {
     const fresh = new Map();
     const profiles = {...(options.adjustmentProfiles ?? {})};
     const targetSystems = Object.fromEntries(Object.entries(options.targetSystems).map(([key, system]) => {
@@ -4944,7 +4861,7 @@ function preparePlanningDurabilityOptions(durability, targetActors, snapshotActo
   if ( options.targetSystems ) return durability;
   return {
     ...options,
-    targetSystems: targetActorSystemsFromActors(targetActors)
+    targetSystems: Object.fromEntries(Object.entries(targetActors).map(([ref, actor]) => [ref, actor?.system ?? actor?.actorSystem ?? actor]))
   };
 }
 
@@ -4960,23 +4877,6 @@ function zeroHpRulesNow(durability, definition, zeroHpOf) {
     return current ? [[key, current]] : [];
   }))} : {};
   return durability && {...durability, ...refreshed("zeroHpByTarget", "zeroHp"), ...refreshed("deathWardsByTarget", "deathWard")};
-}
-
-function targetActorSystemsFromActors(targetActors) {
-  if ( typeof targetActors === "function" ) {
-    return lookupContext => {
-      const actor = targetActors(lookupContext);
-      return actor?.system ?? actor?.actorSystem ?? actor ?? null;
-    };
-  }
-  if ( targetActors instanceof Map ) {
-    return new Map([...targetActors.entries()].map(([ref, actor]) => [ref, actor?.system ?? actor?.actorSystem ?? actor]));
-  }
-  if ( Array.isArray(targetActors) ) return targetActors;
-  if ( targetActors && typeof targetActors === "object" ) {
-    return Object.fromEntries(Object.entries(targetActors).map(([ref, actor]) => [ref, actor?.system ?? actor?.actorSystem ?? actor]));
-  }
-  return targetActors;
 }
 
 /* -------------------------------------------- */
@@ -5757,34 +5657,15 @@ function attackInputWithCurrentDefenses(attack, {targetActors=null, targetContex
   const defenseKey = attack?.defenseKey ?? "ac";
   const hasTargetContexts = attack?.targetContexts != null || normalizeArray(fallbackTargetContexts).length > 0;
   const hasTargets = attack?.targets != null || normalizeArray(fallbackTargets).length > 0;
-  const targetContexts = normalizeArray(attack?.targetContexts ?? fallbackTargetContexts).map(context => {
-    const actor = actorForTarget(targetActors, context?.target ?? context);
-    const defense = resolveActorDefense(actor, defenseKey);
-    if ( !defense ) return context;
-    return {
-      ...clonePlain(context),
-      defenses: {
-        ...(context?.defenses ?? {}),
-        [defenseKey]: defense
-      }
-    };
-  });
-  const targets = normalizeArray(attack?.targets ?? fallbackTargets).map(target => {
-    const actor = actorForTarget(targetActors, target);
-    const defense = resolveActorDefense(actor, defenseKey);
-    if ( !defense ) return target;
-    return {
-      ...clonePlain(target),
-      defenses: {
-        ...(target?.defenses ?? {}),
-        [defenseKey]: defense
-      }
-    };
-  });
+  // Its Actor's defense as it is now, not as declared.
+  const withDefense = entry => {
+    const defense = resolveActorDefense(actorForTarget(targetActors, entry), defenseKey);
+    return defense ? {...clonePlain(entry), defenses: {...(entry?.defenses ?? {}), [defenseKey]: defense}} : entry;
+  };
   return {
     ...(attack ?? {}),
-    ...(hasTargetContexts ? {targetContexts} : {}),
-    ...(hasTargets ? {targets} : {})
+    ...(hasTargetContexts ? {targetContexts: normalizeArray(attack?.targetContexts ?? fallbackTargetContexts).map(withDefense)} : {}),
+    ...(hasTargets ? {targets: normalizeArray(attack?.targets ?? fallbackTargets).map(withDefense)} : {})
   };
 }
 
@@ -5809,24 +5690,6 @@ function lookupActorMap(mapLike, target) {
       if ( found ) return found;
     }
     return null;
-  }
-  if ( mapLike instanceof Map ) {
-    for ( const key of keys ) {
-      if ( mapLike.has(key) ) return mapLike.get(key);
-    }
-    return null;
-  }
-  if ( Array.isArray(mapLike) ) {
-    return mapLike.find(actor => {
-      const actorKeys = uniqueStrings([
-        actor?.id,
-        actor?.uuid,
-        actor?.actorId,
-        actor?.id ? `actor:${actor.id}` : null,
-        actor?.id ? `Actor.${actor.id}` : null
-      ]);
-      return keys.some(key => actorKeys.includes(key));
-    }) ?? null;
   }
   for ( const key of keys ) {
     if ( mapLike?.[key] ) return mapLike[key];
@@ -5942,20 +5805,7 @@ function preparedResolverInput(state) {
 }
 
 function hasConfigurationWork(definition, configurationContributions) {
-  return !!definition?.configuration?.length || configurationContributionCount(configurationContributions) > 0;
-}
-
-function configurationContributionCount(contributions) {
-  if ( contributions == null ) return 0;
-  if ( Array.isArray(contributions) ) return contributions.length;
-  if ( contributions instanceof Set || contributions instanceof Map ) return contributions.size;
-  return 1;
-}
-
-function configurationFromInput(value) {
-  if ( value?.configuration ) return value.configuration;
-  if ( value?.choices || value?.responses ) return value;
-  return value ?? null;
+  return !!definition?.configuration?.length || normalizeArray(configurationContributions).length > 0;
 }
 
 function configurationWithValidatedPayment(configuration, validation) {
@@ -5970,17 +5820,6 @@ function configurationWithValidatedPayment(configuration, validation) {
     selectedPaymentOptionId: validation.payment.selectedPaymentOptionId,
     selectedPaymentPlan: validation.payment.selectedPaymentPlan
   };
-}
-
-function choiceResponsesFrom(configuration) {
-  if ( !configuration ) return {};
-  return configuration.choices ?? configuration.responses ?? (configuration.effectiveDefinition ? {} : configuration);
-}
-
-function hasChoiceResponse(responses, choiceId) {
-  if ( responses instanceof Map ) return responses.has(choiceId);
-  if ( Array.isArray(responses) ) return responses.some(response => (response?.choiceId ?? response?.id) === choiceId);
-  return Object.hasOwn(responses ?? {}, choiceId);
 }
 
 function needsTargetInput({targeting, targets}) {
@@ -6301,27 +6140,15 @@ function completedRollRequestIds(state) {
 function hasSaveRollInput(save, input) {
   if ( hasRollTotal(save.roll) ) return true;
   const saveKey = save.saveKey ?? save.ability ?? null;
-  return hasTargetSaveData(save.targetContexts, saveKey)
-    || hasTargetSaveData(save.targets, saveKey)
-    || hasTargetSaveData(input.targets, saveKey)
-    || hasTargetSaveData(input.targeting?.targets, saveKey)
-    || hasTargetSaveData(input.targeting?.candidates, saveKey)
-    || hasTargetSaveData(input.targeting?.targetSet?.candidates, saveKey);
+  return [save.targetContexts, save.targets, input.targets, input.targeting?.targets, input.targeting?.candidates,
+    input.targeting?.targetSet?.candidates].some(entries => hasTargetSaveData(entries, saveKey));
 }
 
 function hasTargetSaveData(entries, saveKey) {
   return normalizeArray(entries).some(entry => {
     const target = entry?.target ?? entry;
-    return hasRollTotal(entry?.roll)
-      || hasRollTotal(entry?.save)
-      || (saveKey && hasRollTotal(entry?.saves?.[saveKey]))
-      || hasRollTotal(target?.roll)
-      || hasRollTotal(target?.save)
-      || (saveKey && hasRollTotal(target?.saves?.[saveKey]))
-      || hasRollTotal(target?.target?.save)
-      || (saveKey && hasRollTotal(target?.target?.saves?.[saveKey]))
-      || hasRollTotal(target?.actor?.save)
-      || (saveKey && hasRollTotal(target?.actor?.saves?.[saveKey]));
+    return hasRollTotal(entry?.roll) || hasRollTotal(target?.roll) || [entry, target, target?.target, target?.actor]
+      .some(holder => hasRollTotal(holder?.save) || (saveKey && hasRollTotal(holder?.saves?.[saveKey])));
   });
 }
 

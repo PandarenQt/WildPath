@@ -1300,7 +1300,7 @@ function customEffectContent(effect) {
  * (Dominate Person); a failed repeat's damage (`damage`), as configured: a higher slot's dice reach it
  * (applyScaleDamageEffect). Its own `ability` and `dc` are kept, a `{valueExpression}` DC worked out on the Action's user
  * as its own save DC is, so it is a number frozen as the effect lands (Searing Smite's Seared, whose Action has no save);
- * the Action's save fills what it leaves out when it resolves (withRepeatSaves, action-pipeline-resolver.mjs). Its
+ * the Action's save fills what it leaves out when it resolves (landedEffects, action-pipeline-resolver.mjs). Its
  * creature's spell save DC bonus (`dcBonus`: Innate Sorcery's `dc.spell`, which the runtime works out for a spell) adds to
  * that expression, as to the Action's own save DC; a fixed DC (the Robe of Eyes' 11) is not raised.
  */
@@ -1336,7 +1336,7 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
         ...(effect.endsWhen ? {endsWhen: clonePlain(effect.endsWhen)} : {}),
         // Applied again, a new one beside it rather than the old one refreshed (a second Dash: `stack: "separate"`).
         ...((effect.stack === "separate") ? {separate: true} : {}),
-        // Its new copy is told from its giver's earlier ones by its resolution (withResolutionIds, endReplacedEffects).
+        // Its new copy is told from its giver's earlier ones by its resolution (landedEffects, endReplacedEffects).
         ...(effect.replacesEarlier ? {replacesEarlier: true} : {}),
         // Actor#rest reads it from the applied effect (Resurrection Sickness, a Hit Point drain).
         ...(effect.restsLeft ? {restsLeft: effect.restsLeft} : {}),

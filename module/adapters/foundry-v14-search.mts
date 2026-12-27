@@ -1,7 +1,7 @@
 /**
  * Finding the hidden (2024 Search, Q18.2): a check of a skill its Action `finds` (`metadata.test.finds`: Search's Wisdom
  * (Perception)) ends every condition instance with a numeric `metadata.foundDC` its total meets (Hide's Invisible keeps its
- * Stealth total: common-actions.mts and the pipeline's withFoundDCs) on each creature but the searcher's allies whose
+ * Stealth total: common-actions.mts and the pipeline's landedEffects) on each creature but the searcher's allies whose
  * space its Token sees (tokenSees `space`), a GM-hidden Token aside: Q91 (a) and (b) defaults, being found ending it for
  * everyone. A hidden creature's `perceived` roll modes (the Cloak of Elvenkind's Disadvantage) count against it alone,
  * beside the searcher's own: its d20 is the searcher's with fresh dice where the modes differ (perceivedRoll,
