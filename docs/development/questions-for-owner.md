@@ -1847,3 +1847,44 @@ Asked by the wave E srd-area-reads design.
 - (a) Who rolls Gibbering's d8 (compare Q99 (a))? (b) Is a creature slowed by the Difficult Terrain it carries? (c) Does
   "an enemy's space" let it stop only in a hostile creature's space (compare Q110)?
 - Default until answered: (a) the mouther's controller; (b) no; (c) yes, hostile only.
+
+### Q156. Combat sounds: where do the files come from? (2026-12-27)
+- May the system ship a free set (which one, under which licence), or does each GM pick files?
+- Default until answered (built): the GM picks files; none ship.
+
+### Q157. What players may see (2026-12-27)
+- (a) An enemy the GM hid within 5 ft gives a ranged attack Disadvantage while the player's odds leave it out: right?
+  (b) Do players see the DC on a roll the GM asks for? (c) May players open the Rules Inspector? (d) Should tables that do
+  not use token vision be able to turn off "a creature you can see"? (e) Does the damage card show damage before or after
+  Resistance?
+- Default until answered (built): (a) yes; (b) no, the GM only; (c) no; (d) no setting; (e) after.
+
+### Q158. Reactions and spells that choose for the player (2026-12-27)
+- (a) Feather Fall spares the next falling creatures that are not hostile, without asking which. (b) Call Lightning asks
+  about the storm again at each repeat. (c) Sculpt Spells offers only creatures that are not enemies, does not check that
+  the caster sees them, and asks again at each later save of a lasting area. (d) Ending concentration from its chip asks
+  first. Is each right?
+- Default until answered (built): as described.
+
+### Q159. Movement and falling (2026-12-27)
+- (a) A Feather Fall lands its creature at once, not 60 ft each round. (b) A dead flyer still takes falling damage.
+  (c) Does movement a feature grants provoke Opportunity Attacks? (d) Gust of Wind stays in place when its caster walks,
+  until it is aimed again, and the costly movement toward the caster is by hand.
+- Default until answered (built): (a), (b) and (d) as described; (c) yes, unless its text says otherwise.
+
+### Q160. Spells from items, and costly components (2026-12-27)
+- (a) A spell cast from an item keeps its component tags, so Silenced can stop it. (b) A scroll's DC gains its user's bonus
+  to spell save DC. (c) Can coins pay for a costly component, and does a missing one refuse the cast or only warn?
+  (d) Who picks the land for Nature's Ward?
+- Default until answered: (a) and (b) as described (built); (c) and (d) open.
+
+### Q161. Creatures, companions and gear (2026-12-27)
+- (a) Does another failed save against a Death Dog's bite start its Poisoned anew? (b) When several players control one
+  companion, whose Bonus Action pays for its command? (c) How should mounts and riders work beyond taking the same turn?
+  (d) How should improvised weapons work? (e) Should mundane gear give the bonuses its text names (a Crowbar's Advantage)?
+- Default until answered: open; nothing further is built.
+
+### Q162. An ooze that splits (2026-12-27)
+- (a) The Split runs by itself, with no question to the GM. (b) With no room for both halves it does not split.
+  (c) The halves start without the original's conditions. Is each right?
+- Default until answered (built): as described.
