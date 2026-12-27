@@ -207,6 +207,7 @@ test("an Opportunity Attack with a bound weapon carries its binding's key, as a 
     assert.equal(f.mover.system.resources.health.value, 14, "the attack hit");
     assert.deepEqual(attack?.enchantments, suppressed ? undefined : ["slayer"], suppressed ? "a suppressed binding: none" : "its key");
     assert.equal(attack?.weaponId, "sword", "its weapon, for its events' weapon:<id>");
+    assert.ok(attack.itemIds.includes("sword"), "and its item:<id>");
   }
 });
 

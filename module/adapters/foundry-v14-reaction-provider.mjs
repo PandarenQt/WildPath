@@ -287,6 +287,9 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
     return items.flatMap(item => {
         if (!usable(item))
             return [];
+        // `{item}` in a match: the gear that brought it, so any attack of that gear answers, else the Item itself.
+        const granter = items.find(entry => entry.id === item.flags?.wildpath?.grantedBy);
+        const itemId = String(((granter?.type === "gear") ? granter : item).id);
         return itemRules(item).flatMap(element => {
             const data = (element.data ?? {});
             if ((element.type !== "Trigger") || (element.enabled === false))
@@ -415,8 +418,8 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
                     id: `reaction:${token.id}:${item.id}:${String(element.id ?? "trigger")}${data.eachAction ? `:${actionItem.id}` : ""}`,
                     event,
                     // Damage dice are rolled again (`rider.rerollDamage`) before the damage is dealt, so never offered once it is.
-                    match: bindSelfValues({ ...(data.match ?? { phase: "interrupt" }),
-                        ...((definition.definition.rider?.rerollDamage && (event === "damage.applied")) ? { phase: "before" } : {}) }, token.id),
+                    match: bindMatch({ ...(data.match ?? { phase: "interrupt" }),
+                        ...((definition.definition.rider?.rerollDamage && (event === "damage.applied")) ? { phase: "before" } : {}) }, token.id, itemId),
                     actorId: actor.uuid,
                     tokenId: token.id,
                     action: definition.definition,
@@ -654,9 +657,10 @@ export function bindSelf(predicate, observerId) {
     return Object.fromEntries(Object.entries(predicate).map(([key, value]) => [key,
         (key === "path") && (typeof value === "string") ? value.replaceAll("{self}", observerId) : bindSelf(value, observerId)]));
 }
-/** Replace a `match` value of exactly `{self}` with this reactor's Token id. */
-function bindSelfValues(match, tokenId) {
-    return Object.fromEntries(Object.entries(match).map(([key, value]) => [key, value === "{self}" ? tokenId : value]));
+/** Replace a `match` value of exactly `{self}` with this reactor's Token id, and `{item}` in its listed tags with `itemId`. */
+function bindMatch(match, tokenId, itemId) {
+    return Object.fromEntries(Object.entries(match).map(([key, value]) => [key, value === "{self}" ? tokenId
+            : Array.isArray(value) ? value.map(tag => ((typeof tag === "string") ? tag.replaceAll("{item}", itemId) : tag)) : value]));
 }
 function defaultResolve(uuid) {
     const fromUuidSync = globalThis.fromUuidSync;

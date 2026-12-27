@@ -1468,6 +1468,7 @@
         "EveryLabel": "How often",
         "If": "If",
         "AskFirst": "Ask first",
+        "WithThis": "Only with this item",
         "Own": "Uses this Action itself",
         "Ask": "Use it?",
         "Use": "Use it",

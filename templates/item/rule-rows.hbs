@@ -230,6 +230,8 @@
           <select name="{{row.name}}.when">{{selectOptions row.t.moments selected=row.when localize=true}}</select></label>
         {{#if row.t.isAttack}}<select name="{{row.name}}.attack" aria-label="{{localize "WILDPATH.RULES.Trigger.AttackLabel"}}">
           {{selectOptions ../ctx.attackKinds selected=row.attack localize=true}}</select>{{/if}}
+        {{#if row.t.canNameThis}}<label class="checkbox"><input type="checkbox" name="{{row.name}}.withThis" {{checked row.withThis}}>
+          {{localize "WILDPATH.RULES.Trigger.WithThis"}}</label>{{/if}}
         {{#if row.t.takesTypes}}<label>{{localize "WILDPATH.RULES.DamageTypes"}}
           <input type="text" name="{{row.name}}.damageTypes" value="{{row.damageTypes}}" placeholder="{{localize "WILDPATH.RULES.Trigger.AnyType"}}"></label>{{/if}}
         {{#if row.t.takesDamage}}<label>{{localize "WILDPATH.RULES.Trigger.DamageAtLeast"}}

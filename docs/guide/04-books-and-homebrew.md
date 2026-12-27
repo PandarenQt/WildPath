@@ -83,6 +83,12 @@ To have the level-up dialog offer a spell you made:
 
 A spell made before **Spell lists** was on the Builder needs one change there, to its lists or its slot level, before it is offered.
 
+## Poison on a bite
+
+To make a hit do more, such as a spider's venom, open the **Rules** tab of its Bite and add a row **Something happens when...** *you hit with an attack*. Tick **Only with this item**, or its Claw does it too. Then choose the save, damage or condition.
+
+On a magic weapon made as gear, put the row on the gear's **Rules** tab: it counts for every attack the gear gives.
+
 ## Your own magic items
 
 Make the item, such as a wand, as gear, and what it does as an Action. Then open the item's sheet and drop the Action on it. It is listed under **Actions it gives**, where the button beside it removes it again.

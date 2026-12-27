@@ -17,8 +17,8 @@ const AT_ME = { phase: "interrupt", targetTokenId: "{self}" };
 const DAMAGE = "event.data.damage";
 /** The moments a Trigger row offers, in order. `who`: who its Action can act on then, the first its default. */
 export const TRIGGER_MOMENTS = Object.freeze({
-    hit: { event: "attack.hit", kind: "reaction", match: MINE, attack: true, who: ["target", "owner"] },
-    critical: { event: "attack.hit", kind: "reaction", match: MINE, attack: true, critical: true, who: ["target", "owner"] },
+    hit: { event: "attack.hit", kind: "reaction", match: MINE, attack: true, mine: true, who: ["target", "owner"] },
+    critical: { event: "attack.hit", kind: "reaction", match: MINE, attack: true, critical: true, mine: true, who: ["target", "owner"] },
     struck: { event: "attack.hit", kind: "reaction", match: AT_ME, attack: true, who: ["attacker", "owner"] },
     // Any damage of its own, an attack's or a save's: its Action's tags narrow it, as for `drops`.
     dealt: { event: "damage.applied", kind: "reaction", match: { ...MINE }, attack: true, damage: DAMAGE, who: ["target", "owner"] },
@@ -61,7 +61,9 @@ export const TRIGGER_PLACES = Object.freeze({
     "@inSunlight": { equals: { path: "inSunlight", value: true } },
     "@inBrightLight": { equals: { path: "inBrightLight", value: true } }
 });
-const HEAD_FIELDS = ["when", "own", "attack", "damageTypes", "damageAtLeast", "pool", "every", "everyUnits", "while", "ask", "oncePerTurn", "who", "radius"];
+/** On an attack made with the Trigger's own Item: the reaction provider binds `{item}`. */
+const THIS_ITEM = "item:{item}";
+const HEAD_FIELDS = ["when", "own", "attack", "withThis", "damageTypes", "damageAtLeast", "pool", "every", "everyUnits", "while", "ask", "oncePerTurn", "who", "radius"];
 const ROW_SECTIONS = ["costs", "damage", "healing", "effects"];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const clone = (value) => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
@@ -94,7 +96,8 @@ function readHead(rule) {
     if (phase && (phase !== (moment.match?.phase ?? "after")))
         return null;
     const attack = moment.attack ? tags.find(tag => ATTACK_KINDS.includes(tag)) ?? "" : "";
-    if (tags.some(tag => (tag !== attack) && !(moment.critical && (tag === "critical"))) || (listOf(tagsAny).length > 1)
+    const withThis = Boolean(moment.mine) && tags.includes(THIS_ITEM);
+    if (tags.some(tag => (tag !== attack) && !(withThis && (tag === THIS_ITEM)) && !(moment.critical && (tag === "critical"))) || (listOf(tagsAny).length > 1)
         || Object.keys(bound).some(key => bound[key] !== moment.match?.[key]))
         gaps.add("match");
     // What it waits for: every part of an `all`, each one the row knows taken out.
@@ -183,7 +186,7 @@ function readHead(rule) {
     for (const name of Object.keys(rest))
         if (rest[name] != null)
             gaps.add(name);
-    return { gaps: [...gaps], fields: { when, own, attack, pool: pool ?? "", damageTypes: (types ?? []).join(", "), damageAtLeast: least ?? "",
+    return { gaps: [...gaps], fields: { when, own, attack, withThis, pool: pool ?? "", damageTypes: (types ?? []).join(", "), damageAtLeast: least ?? "",
             every: moment.every ? Number(data.every?.value) || "" : "", everyUnits: units || "minutes", while: condition,
             ask: kind === "reaction" ? (data.policy !== "always") : listOf(action?.configuration).some(isAsk),
             oncePerTurn: (kind === "reaction") && (data.once === "turn"), who, radius: Number(around?.radius) || 10 } };
@@ -263,7 +266,8 @@ function writeHead(fields, action, was) {
     const reaction = moment.kind === "reaction";
     const data = { kind: moment.kind, event: moment.event };
     if (moment.match) {
-        const tags = [...(moment.critical ? ["critical"] : []), ...(ATTACK_KINDS.includes(fields.attack) && moment.attack ? [fields.attack] : [])];
+        const tags = [...(moment.critical ? ["critical"] : []), ...(ATTACK_KINDS.includes(fields.attack) && moment.attack ? [fields.attack] : []),
+            ...(moment.mine && fields.withThis ? [THIS_ITEM] : [])];
         data.match = { ...moment.match, ...(tags.length ? { tagsAll: tags } : {}) };
     }
     const place = TRIGGER_PLACES[fields.while];

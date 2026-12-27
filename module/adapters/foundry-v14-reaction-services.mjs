@@ -191,6 +191,7 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
                 ...(statistics.attack.weaponId ? { weaponId: statistics.attack.weaponId } : {}),
                 ...(statistics.attack.weaponFormIds ? { weaponFormIds: statistics.attack.weaponFormIds } : {}),
                 ...(statistics.attack.ammunitionId ? { ammunitionId: statistics.attack.ammunitionId } : {}),
+                ...(statistics.attack.itemIds ? { itemIds: statistics.attack.itemIds } : {}),
                 ...(statistics.attack.enchantments ? { enchantments: statistics.attack.enchantments } : {}),
                 ...(statistics.attack.magical ? { magical: true } : {}) } : {}),
             ...(attackedBonus ? { bonusByTarget: { [target.id]: attackedBonus } } : {}),

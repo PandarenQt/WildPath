@@ -66,6 +66,14 @@ test("a trigger row offers its moment's choices, a draft over them, and the endi
   assert.equal(row.t.damage[0].field, "wildpath.rules.0.action.damage.0");
   assert.deepEqual([row.t.damage[0].formula, row.t.damage[0].invalid, row.t.errors.length], ["1d6 +", true, 1]);
   assert.equal("ended" in row.t.moments, false);
+  // "Only with this item" where the Item attacks, on its creature's own hit; one already set is always shown.
+  const named = (more, rule=trigger) => shown("item", rule, more).rows[0].t.canNameThis;
+  const struck = {draft: {0: {when: "struck"}}};
+  const set = structuredClone(trigger);
+  set.data.match.tagsAll = ["item:{item}"];
+  assert.deepEqual([named({}), named({ownAttack: true}), named({ownAttack: true, ...struck}), named({}, set)], [false, true, false, true]);
+  assert.equal(typeof lookup("WILDPATH.RULES.Trigger.WithThis"), "string");
+  assert.match(readFileSync(new URL("../templates/item/rule-rows.hbs", import.meta.url), "utf8"), /#if row\.t\.canNameThis[^\n]*name="\{\{row\.name\}\}\.withThis"/u);
   const effect = shown("effect", trigger).rows[0].t;
   assert.deepEqual(Object.keys(effect.moments), Object.keys(TRIGGER_MOMENTS));
   assert.equal("trigger" in ctx.nestedKinds, false, "an aura grants none");

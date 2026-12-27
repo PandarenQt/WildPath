@@ -9,6 +9,8 @@ import {reactionTargetTokenId} from "../module/resolvers/reaction-resolver.mjs";
 import {createFoundryReactionProvider} from "../module/adapters/foundry-v14-reaction-provider.mjs";
 import {automationTriggers, createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {withEventNumbers} from "../module/helpers/value-expressions.mjs";
+import {attackTags} from "../module/helpers/combat-statistics.mjs";
+import {attackEventTags} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {readPack} from "../scripts/content/packs.mjs";
 
 const abilities = Object.keys(WILDPATH.ABILITIES);
@@ -66,6 +68,42 @@ test("a new Trigger row: each hit deals 1d6 more Fire damage, named for its Item
   const gated = edit([{...defaultRule("bonus", "a"), predicate: {hasCondition: "prone"}}], {kind: "trigger"});
   assert.equal(gated[0].predicate, undefined, "the engine reads no condition at a Trigger's root");
   assert.equal(gated[0].data.whileStatus, "prone");
+});
+
+test("a hit can be asked to be with the Trigger's own Item: a Bite's fires on the Bite, a two-attack dagger's on both its attacks", () => {
+  const rules = when("hit", {withThis: true, attack: "melee"});
+  assert.deepEqual(rules[0].data.match, {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["melee", "item:{item}"]});
+  const [row] = rulesToRows(rules, {abilities});
+  assert.deepEqual([row.withThis, row.attack, row.headReadOnly, row.partial], [true, "melee", false, false], "its timing stays editable");
+  assert.deepEqual(edit(rules, {withThis: false})[0].data.match.tagsAll, ["melee"]);
+  assert.deepEqual(edit(when("critical", {withThis: true}), {oncePerTurn: true})[0].data.match.tagsAll, ["critical", "item:{item}"]);
+  assert.equal(edit(rules, {when: "struck"})[0].data.match.tagsAll.includes("item:{item}"), false, "another's attack is not with it");
+  const dealt = {...rules[0], data: {...rules[0].data, event: "damage.applied"}};
+  assert.equal(rulesToRows([dealt], {abilities})[0].headReadOnly, true, "a save's damage names no Item, so only a hit is offered it");
+
+  // A stat block's Bite and Claw of no weapon kind, and gear bringing a dagger's stab and throw.
+  const any = when("hit");
+  const attack = (id, type, own=[], extra={}, weapon=null) => ({id, name: id, type: "action", ...extra,
+    system: {active: true, ruleElements: own, definition: {schemaVersion: 1, id: `action:${id}`, costs: {allOf: []}, attack: {type, statistic: "weapon", ...(weapon ? {weapon} : {})}}}});
+  const brought = {flags: {wildpath: {grantedBy: "dagger"}}};
+  const dagger = {category: "simple", base: "dagger"};
+  /** The Items whose Triggers answer a hit with `used`, as attackTags names it. */
+  const answers = (items, used) => {
+    const hero = token("hero", items);
+    const {itemIds} = attackTags(hero.actor, used.system.definition, {item: used});
+    const services = createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [hero, token("foe")]}, token: hero});
+    const hit = event("attack.hit", "hero", "foe", attackEventTags({actionDefinition: used.system.definition}, {attack: {itemIds}}));
+    return services.reactions.triggers.filter(trigger => evaluateTrigger(trigger, hit).ok).map(trigger => trigger.id.split(":")[2]);
+  };
+  const bite = attack("bite", "melee", rules), claw = attack("claw", "melee", any), sting = attack("sting", "melee");
+  assert.deepEqual([bite, claw, sting].map(used => answers([bite, claw, sting], used)), [["bite", "claw"], ["claw"], ["claw"]], "one without the tag as before");
+  const gear = {id: "dagger", name: "Venom Dagger", type: "gear", system: {active: true, ruleElements: when("hit", {withThis: true})}};
+  const stab = attack("stab", "melee", when("hit", {withThis: true}), brought, dagger), thrown = attack("thrown", "ranged", [], brought, dagger), bow = attack("bow", "ranged");
+  assert.deepEqual([stab, thrown, bow].map(used => answers([gear, stab, thrown, bow], used)), [["dagger", "stab"], ["dagger", "stab"], []]);
+  // A species' Bite and Claw are two attacks, though one Item gave both.
+  const given = {flags: {wildpath: {grantedBy: "species"}}};
+  const [fang, talon] = [attack("fang", "melee", rules, given), attack("talon", "melee", [], given)];
+  assert.deepEqual([fang, talon].map(used => answers([{id: "species", type: "species", system: {}}, fang, talon], used)), [["fang"], []]);
 });
 
 test("every moment writes a Trigger its row reads back whole, for each creature it can act on", () => {

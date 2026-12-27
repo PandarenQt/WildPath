@@ -554,7 +554,9 @@ ordinary Actions (`action.declared`, `attack.hit`, `attack.miss`, `check.succeed
 - Put the event predicate in `data.triggerPredicate`; `predicate` (or `data.predicate`) is the RuleElement's
   own activation predicate and is evaluated without the event. The event predicate also sees each reactor's relation
   to the event's source, `toSource.{self}.hostile|distance|sees` (reactions.md).
-- `{self}` in a predicate `path`, or as a whole `match` value, is bound to this reactor's Token id.
+- `{self}` in a predicate `path`, or as a whole `match` value, is bound to this reactor's Token id. `{item}` in a `match`
+  tag (`tagsAll: ["item:{item}"]`, 2026-12-27) is bound to the gear that brought the Trigger's Item, else that Item itself:
+  a Bite's own "on a hit". Only a reaction's `match` binds it, not an automatic Trigger's.
 - `asOpportunity: true` offers it exactly when its creature's Opportunity Attack could be, beside that attack;
   `eachAction` (a predicate over `{tags: actionTags, action}`) makes one option of each matching Action Item of its
   creature; `replaceCost: {from, to}` pays its Action's `from` capability as `to`. War Caster's reactive spell is the

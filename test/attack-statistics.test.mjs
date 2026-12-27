@@ -212,6 +212,12 @@ test("an attack with a bound weapon carries its weapon and enchanted:<key> for e
   const [stab, thrown] = [form("stab", [binding("slayer")]), form("thrown")];
   const {weaponId, weaponFormIds, enchantments, magical} = actionCombatStatistics(hero([stab, thrown]), sword, {item: thrown}).attack;
   assert.deepEqual({weaponId, weaponFormIds, enchantments, magical}, {weaponId: "thrown", weaponFormIds: ["stab"], enchantments: ["slayer"], magical: true});
+  // Each Item it is with, a weapon or not: its own, what brought it and its other forms (its events' `item:<id>`).
+  const itemsOf = (definition, item, items=[item]) => actionCombatStatistics(hero(items), definition, {item}).attack.itemIds;
+  assert.deepEqual(itemsOf(sword, thrown, [stab, thrown]), ["thrown", "stab"]);
+  assert.deepEqual(itemsOf(sword, granted), ["sword-strike", "sword"]);
+  assert.deepEqual(itemsOf({attack: {type: "melee", statistic: "weapon"}}, strike("bite")), ["bite"], "a Bite of no weapon kind");
+  assert.equal(itemsOf(sword, null, []), undefined);
 });
 
 test("2024 Armor Class: a typed AC wins; else worn armor, else the best unarmored way; a Shield adds", () => {

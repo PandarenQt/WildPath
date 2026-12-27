@@ -63,8 +63,9 @@ const keep = (map, value) => ((value && !(value in map)) ? {...map, [value]: val
  * What the rule-rows partial needs for a list of RuleElements: rows named `<prefix>.<index>.<field>`, with errors
  * found under `<field>.<index>.<field>`, and the shared choices. `list` tells the add and remove buttons which list
  * they edit; `draft` holds rows typed but not saved. `ownAction`: they are an Action Item's, which a reaction can use.
+ * `ownAttack`: they are an Item's that attacks, or gear's, which a hit can be asked to be with.
  */
-export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, errors=[], draft=null, editable=true, ownAction=false}) {
+export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, errors=[], draft=null, editable=true, ownAction=false, ownAttack=false}) {
   const abilities = Object.keys(CONFIG.WILDPATH.ABILITIES);
   const rows = rulesToRows(ruleElements, {abilities});
   if ( draft ) overlay(rows, draft);
@@ -90,6 +91,7 @@ export function ruleRowsContext(ruleElements, {prefix, field=prefix, list, error
       moments: options(moments, "WILDPATH.RULES.Trigger.When."), momentLabel: `WILDPATH.RULES.Trigger.When.${row.when}`,
       isAttack: moment.attack === true, takesTypes: moment.types === true, takesDamage: Boolean(moment.damage), isInterval: moment.every === true, isPool: moment.pool === true,
       canUseOwn: (moment.kind === "reaction") && (row.own || (ownAction && (at.length === 1))), isReaction: moment.kind === "reaction",
+      canNameThis: Boolean(moment.mine) && (row.withThis || (ownAttack && (at.length === 1))),
       while: keep({"": "WILDPATH.RULES.While.Always",
         ...(moment.kind === "reaction" ? {} : Object.fromEntries(Object.keys(TRIGGER_PLACES).map(place => [place, conditions[place]]))), ...conditionNames}, row.while),
       who: options(moment.who, "WILDPATH.RULES.Trigger.Who."), reaches: ["others", "enemies"].includes(row.who),

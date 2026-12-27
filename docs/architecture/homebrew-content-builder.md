@@ -177,6 +177,8 @@ A new one starts as "when you hit, 1d6 fire damage to the target".
   creature to 0 Hit Points (with any attack or one kind; "spell" is any spell there), a pool of yours is emptied, every N rounds,
   minutes, hours or days; you fail or succeed on a save or check an Action asked for, you roll a 1 or 20 on such a d20
   (`test.resolved`); and, on an effect, it ends. Each is an event the engine raises to the Trigger's own creature.
+- **Only with this item** (2026-12-27), when you hit or score a Critical Hit, on the Rules tab of an Action with an attack or
+  of gear: a match tag `item:{item}` (rule-elements.md). Not offered on "you deal damage": a save's damage names no Item.
 - **Only if:** the "while" select. A reaction can test only a status of its own (`whileStatus`).
 - **Ask first**, or always. **Once a turn** is offered on the attack and damage reactions, the only ones that read it.
 - **At least N damage** (2026-12-25), when you deal damage, a creature damages you, you take damage or you drop a creature.

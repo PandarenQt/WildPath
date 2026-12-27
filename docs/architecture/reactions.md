@@ -713,7 +713,9 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     tags a rider added (`riderTags`: `brutal-strike`), its weapon (`weapon:<id>`), the piece of ammunition it fires
     (`weapon:<piece id>`, `input.attack.ammunitionId`: inventory.md "Magic ammunition") and `enchanted:<key>` for each
     working binding on them (wave E B6: `input.attack.weaponId` and `input.attack.enchantments`, which the authority's
-    `actionCombatStatistics` gives a declared attack and a reaction's alike; rule-elements.md), so a binding's rider
+    `actionCombatStatistics` gives a declared attack and a reaction's alike; rule-elements.md), and `item:<id>` for each
+    Item the attack is with, a weapon or not (2026-12-27: its own, what brought it, its other forms and its ammunition;
+    `input.attack.itemIds`; on events only, as rolls read `weapon:<id>` as a real weapon), so a binding's rider
     answers "a hit with this weapon" whether or not it adds extra damage (`{tagsAll: ["hit", "weapon:{{host}}"]}`; not
     `enchanted:<key>`, which every binding sharing the key answers). The hit and miss events add their
     outcome, and the `before` phase its `damage:<type>` tags. Before, the after-damage (`interrupt`) phase carried only the kind, the `before` phase no
