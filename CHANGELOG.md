@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A summoned creature that only Dodges unless you command it always takes its own turn in combat, with its own Initiative. Before, one whose every Action costs your Bonus Action was left out of the turn order.
 - Failing another save against a Death Dog's bite starts its poison over as well as lowering the Hit Point maximum: the next daily save comes 24 hours after that bite. The same goes for any effect with a timer that a creature is given again, such as a Mummy's curse.
 - A spell cast from an item needs no components: a wand's, a staff's, a scroll's or one stored in a ring. Silenced, or being held inside a Gelatinous Cube, no longer stops it, it uses up no costly material, and Counterspell can't answer it. Casting one doesn't end Hide. A feature's or a creature's own spells are as before. Use Refresh items on characters with magic items; scrolls and stored spells need nothing.
 - A WildPath window taller than the screen can be scrolled. Before, its last rows and its button could be out of reach.

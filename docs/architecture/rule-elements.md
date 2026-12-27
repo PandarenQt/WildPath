@@ -1918,7 +1918,7 @@ Speed (`movementBudgetForActor`, `movementPaymentFromEvaluation`), beside what i
 `endsWhen: "moves"` makes it one move, a shorter one losing the rest, and its player drags the Token, off its turn too (`duration: {value: 1, units: "rounds",
 expiry: "turnStart"}`). N may be a `valueExpression`: half its Speed is a `divide` of `actorSystem.resources.movement.max` by 2. "Without provoking Opportunity Attacks"
 adds `AvoidOpportunityAttacks {feet: N}`: the first N feet of each of its moves provoke nothing (whole steps; `feet` is
-refused beside `movementModes`). Without a `movement.free` beside it, that is a Disengage of N feet; with `endsWhen: {when:
+refused beside `movementModes`); a granted move without those words provokes as any move does (the owner, 2026-12-06). Without a `movement.free` beside it, that is a Disengage of N feet; with `endsWhen: {when:
 "moves", feet: N}` for a turn's first N feet. shortcut: a move in several drags is several moves, and the drag label still names those it passes.
 
 Live (two browsers, 14.369): an SRD Owl flew out of the Bandit Captain's reach with no prompt; walking out, the GM was

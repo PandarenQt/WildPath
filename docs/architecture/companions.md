@@ -227,7 +227,9 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
       after it still goes before it.
     - `"none"`: no Combatant (Mage Hand, Arcane Eye, a sensor, an illusion, Flaming Sphere, Guardian of Faith).
     - Unset: `"own"` when its creature acts (an Action it pays for itself, or a Trigger on its own turn's start or end,
-      a Faithful Hound's bite), else `"none"`. An Action its summoner pays (`controllerCosts`) is not its own.
+      a Faithful Hound's bite), else `"none"`. An Action its summoner pays (`controllerCosts`) is not its own, but a
+      commanded creature (`summon.controllerCosts`) Dodges unless told otherwise, and its Dodge is acting, commanded or
+      not (the owner, 2026-12-06): `"own"`.
   - **Rounds** count from the turn it arrived on by the Combatant whose turn it was (`createdAt.combatantId`,
     `roundsPassed`, shared with lasting areas), so a summon rolling above that turn, or any Combatant joining or leaving
     ahead of it, does not end it a turn early. One created before `combatantId` existed keeps its recorded index.
@@ -262,7 +264,9 @@ by Player1.
 
 - No prompt asks which controller pays when a Player owns several. The first is used, and `controllerRef`
   chooses one through the API.
-- Sheet controls for controllers and controller costs.
+- Sheet controls for controller costs. An amulet that sets its wearer as controller (a Shield Guardian's): nothing links
+  worn gear to another creature, and the SRD has no such Item, so the GM ticks the wearer in the Companion window. Its
+  death saves then are any Player companion's (dying-and-death.md; the owner, 2026-12-06).
 - A companion's movement paid from its controller's.
 
 ## Carried areas and matched saves (2026-11-14)
