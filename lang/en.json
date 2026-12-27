@@ -475,6 +475,7 @@
       "Title": "Refresh items from compendiums",
       "Open": "Refresh items",
       "MenuHint": "Update world items and characters' items that came from a compendium to its current version.",
+      "Updated": "The compendiums this world uses have changed. Items to update, add or remove: {count}. Refresh items lists them, and changes nothing until you choose.",
       "Hint": "These items differ from the compendium they came from. Refreshing replaces their rules, Action, description and costs; names, images, uses, equipped and prepared stay as they are.",
       "Refresh": "Refresh {count} items",
       "Retyped": "Is now a different kind of item ({type}). All of its rules are replaced, with any changes made to them by hand.",

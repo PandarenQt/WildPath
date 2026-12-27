@@ -128,6 +128,32 @@ async function missingParts(game, load, indexOf) {
     }
     return missing;
 }
+/**
+ * After an update changed the converted content (`before`: the world's content stamp as this start found it, empty in a new
+ * world), whispers the GMs how many Items Refresh items lists, if any. Only the active GM's client, which ran the
+ * migrations, posts it.
+ * shortcut: Items in the world's own compendiums are not counted, as Refresh items does not reach them; count them when it does.
+ */
+export async function announceStale(game, before, { fromUuid, ChatMessage }) {
+    if (!before || (before === game.settings.get("wildpath", "contentStamp")) || (game.users.activeGM !== game.user))
+        return;
+    const { stale, removed, missing } = await staleItems(game, fromUuid);
+    const count = stale.length + removed.length + missing.length;
+    if (count)
+        await ChatMessage.create({ content: `<p>${game.i18n.format("WILDPATH.REFRESH.Updated", { count })}</p>`,
+            whisper: ChatMessage.getWhisperRecipients("GM").map(user => user.id), flags: { wildpath: { refreshItems: true } } });
+}
+/** Gives that card, as a GM's chat shows it, the button that opens Refresh items (`open`). */
+export function onRefreshCardRender(message, html, { game, open }) {
+    if (!message.flags?.wildpath?.refreshItems || !game.user?.isGM)
+        return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "wildpath-gm-prompt";
+    button.textContent = game.i18n.localize("WILDPATH.REFRESH.Open");
+    button.addEventListener("click", () => open());
+    (html.querySelector(".message-content") ?? html).append(button);
+}
 /** `items` grouped by their parent (null for world Items); a synthetic Actor's Items under it, which writes its delta. */
 function byParent(items, item) {
     const groups = new Map();

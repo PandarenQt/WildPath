@@ -19,6 +19,8 @@ Foundry's Compendium Packs sidebar tab.
   rebuild, a GM opens Settings, then **Refresh items** (`module/applications/refresh-items.mts`). It lists each
   world Item and world Actor's Item whose compendium copy (`_stats.compendiumSource`) now differs, then refreshes them
   on the GM's word.
+  - When a start finds another content stamp than the world's stored one, the active GM's client whispers the GMs a card
+    with the count and a button that opens the window (`announceStale`); a new world, or one with nothing to list, gets none.
   - Taken from the pack: `system.definition`, `ruleElements`, `modifiers`, `description`, `cost`, `advancement`,
     and the pack's own `flags.wildpath` keys (helpers/pack-refresh.mjs); a class's `spellcasting.cantrips` and
     `spellcasting.spellbook` only where its own are empty. Objects are replaced whole

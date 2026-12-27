@@ -1,5 +1,6 @@
 import {gmNotice} from "./module/helpers/gm-notice.mjs";
 import {runMigrations} from "./module/helpers/migrations.mjs";
+import {announceStale, onRefreshCardRender} from "./module/adapters/foundry-v14-pack-refresh.mjs";
 import {tokenFormCreatures} from "./module/helpers/transformations.mjs";
 import {WILDPATH} from "./module/config.mjs";
 import {registerFoundryV14ConditionStatuses} from "./module/adapters/foundry-v14-status-effects-adapter.mjs";
@@ -136,6 +137,11 @@ Hooks.once("init", () => {
   registerPartyRest();
   registerGmDamage();
   registerRollRequests();
+  // Before the chat first renders, so the card's button works after a reload too.
+  Hooks.on("renderChatMessageHTML", (message, html) => onRefreshCardRender(message, html, {game, open: async () => {
+    const {WildPathRefreshItems} = await import("./module/applications/refresh-items.mjs");
+    await new WildPathRefreshItems().render({force: true});
+  }}));
   registerConcentration();
   registerEncounters();
   registerJourney();
@@ -397,6 +403,7 @@ Hooks.once("init", () => {
 /* -------------------------------------------- */
 
 Hooks.once("ready", async () => {
+  const contentStamp = game.settings.get("wildpath", "contentStamp");
   await runMigrations();
   for ( const actor of tokenFormCreatures(game.actors ?? []) ) actor.reset();
   const registration = registerFoundryV14MultiplayerResolution();
@@ -420,6 +427,7 @@ Hooks.once("ready", async () => {
   const {WildPathRefreshItems} = await import("./module/applications/refresh-items.mjs");
   game.settings.registerMenu("wildpath", "refreshItems", {name: "WILDPATH.REFRESH.Title", label: "WILDPATH.REFRESH.Open",
     hint: "WILDPATH.REFRESH.MenuHint", icon: "fa-solid fa-rotate", type: WildPathRefreshItems, restricted: true});
+  await announceStale(game, contentStamp, {fromUuid, ChatMessage});
 });
 
 /* -------------------------------------------- */

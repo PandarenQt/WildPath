@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {packItemFor, refreshChanges} from "../module/helpers/pack-refresh.mjs";
 import {readFile} from "node:fs/promises";
-import {addParts, refreshItems, removeItems, staleItems} from "../module/adapters/foundry-v14-pack-refresh.mjs";
+import {addParts, announceStale, onRefreshCardRender, refreshItems, removeItems, staleItems} from "../module/adapters/foundry-v14-pack-refresh.mjs";
 
 const packed = {type: "action", name: "Fireball", system: {definition: {id: "fireball", damage: [{faces: 6}]}, ruleElements: [],
   description: "<p>new</p>", active: true}, flags: {wildpath: {source: {id: "f"}, reactionPolicy: "never"}}};
@@ -304,4 +304,38 @@ test("a compendium entry that fails to load is neither stale nor reported as rem
   const {stale, removed} = await staleItems({packs: new Map([["wildpath.srd-items", {}]]), items: [fromPack("w", oldSystem)]},
     async () => { throw new Error("socket closed"); });
   assert.deepEqual([stale, removed], [[], []]);
+});
+
+test("after an update the GMs are told once how many Items to refresh; a new world, the same content, nothing to list or another GM's client tells none", async () => {
+  const cards = async ({before="old", stamp="new", items=[fromPack("w", oldSystem), fromPack("current", packed.system)], active=true}={}) => {
+    const user = {id: "gm", isGM: true};
+    const created = [];
+    const game = {items, user, users: {activeGM: active ? user : {id: "gm2", isGM: true}}, settings: {get: () => stamp},
+      i18n: {format: (key, {count}) => `${key} ${count}`}};
+    await announceStale(game, before, {fromUuid: loadPacked, ChatMessage: {create: async data => created.push(data),
+      getWhisperRecipients: () => [{id: "gm"}, {id: "gm2"}]}});
+    return created;
+  };
+  assert.deepEqual(await cards(), [{content: "<p>WILDPATH.REFRESH.Updated 1</p>", whisper: ["gm", "gm2"], flags: {wildpath: {refreshItems: true}}}]);
+  for ( const none of [{before: ""}, {before: "new"}, {items: []}, {active: false}] ) assert.deepEqual(await cards(none), [], JSON.stringify(none));
+});
+
+test("that card's button opens Refresh items for a GM; other messages and players get no button", () => {
+  const previous = globalThis.document;
+  globalThis.document = {createElement: () => ({addEventListener(_type, listener) { this.click = listener; }})};
+  try {
+    let opened = 0;
+    const buttons = (flags, isGM) => {
+      const appended = [];
+      onRefreshCardRender({flags}, {querySelector: () => ({append: button => appended.push(button)})},
+        {game: {user: {isGM}, i18n: {localize: key => key}}, open: () => opened++});
+      return appended;
+    };
+    const [button] = buttons({wildpath: {refreshItems: true}}, true);
+    button.click();
+    assert.deepEqual([button.textContent, opened], ["WILDPATH.REFRESH.Open", 1]);
+    assert.deepEqual([buttons({wildpath: {refreshItems: true}}, false), buttons({}, true)], [[], []]);
+  } finally {
+    globalThis.document = previous;
+  }
 });
