@@ -94,19 +94,20 @@ function buttonKey(button: Element) {
  * button the keyboard was on gets it back here, found by its data. One a click focused does not: Space would press it again.
  */
 export function keepKeyboardFocus(root: Document = document) {
-  let last: {button: HTMLElement; key: string; index: number} | null = null;
+  let last: {button: HTMLElement; key: string; index: number; windowId: string} | null = null;
   const alike = (within: Element, key: string) => [...within.querySelectorAll<HTMLElement>("button")].filter(button => buttonKey(button) === key);
   root.addEventListener("focusin", event => {
     const button = event.target as HTMLElement;
     const window = button.matches("button:focus-visible") ? button.closest("form.application.wildpath") : null;
     if ( !window ) { last = null; return; }
     const key = buttonKey(button);
-    last = {button, key, index: alike(window, key).indexOf(button)};
+    last = {button, key, index: alike(window, key).indexOf(button), windowId: window.id};
   });
   root.addEventListener("pointerdown", () => { last = null; }, {capture: true});
   const {Hooks} = globalThis as unknown as {Hooks: {on(name: string, callback: (app: unknown, element: HTMLElement) => void): number}};
   Hooks.on("renderApplicationV2", (_app, element) => {
-    if ( !last || last.button.isConnected || (root.activeElement !== root.body) ) return;
+    // Another window's button can have the same data (every sheet's Long Rest, every window's Close).
+    if ( !last || (element.id !== last.windowId) || last.button.isConnected || (root.activeElement !== root.body) ) return;
     alike(element, last.key)[last.index]?.focus();
   });
 }

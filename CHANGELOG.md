@@ -17,6 +17,7 @@
 - A reaction prompt's title names the creature that may react, for a player or GM with more than one.
 - In a reaction prompt, one press of Tab reaches the first reaction. Before, Tab left the prompt. Enter still declines.
 - A button used from the keyboard in a sheet or window keeps the focus when the window redraws, so Tab goes on from there.
+- After you close a sheet from the keyboard, the focus no longer jumps to the same button of another open sheet when that one redraws. Before, the next Enter could close the other sheet too.
 - The Bastion Map can be drawn from the keyboard: Tab to its squares, move with the arrow keys, Space adds a square to the picked facility and Delete clears it.
 - The keyboard keeps its place on the buttons of the Bastion Map, the Rules Inspector and Refresh items when they redraw. Before, it went back to the Scene.
 - A name with angle brackets, such as `Flask <full>`, shows whole in the tooltips of the action bar and the turn order, also as an effect's name there and on the landing page.

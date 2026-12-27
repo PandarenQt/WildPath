@@ -30,15 +30,15 @@ test("a redraw gives the focus back to the button the keyboard was on, never to 
   const on = {}, body = {};
   const root = {body, activeElement: body, addEventListener: (type, listener) => { on[type] = listener; }};
   keepKeyboardFocus(root);
-  const draw = rows => {
-    const form = {matches: () => true, querySelectorAll: () => buttons};
+  const draw = (rows, id="ana") => {
+    const form = {id, matches: () => true, querySelectorAll: () => buttons};
     const buttons = rows.map(([itemId, action, tooltip]) => ({isConnected: true, dataset: {action, tooltip}, visible: true,
       parentElement: {dataset: {itemId}, matches: () => false, parentElement: form}, matches(selector) { return selector.includes("focus-visible") && this.visible; },
       closest: () => form, focus() { root.activeElement = this; on.focusin({target: this}); }}));
     return {form, buttons};
   };
-  const redraw = (old, rows) => { for ( const button of old.buttons ) button.isConnected = false; root.activeElement = body;
-    const next = draw(rows); redrawn(null, next.form); return next; };
+  const redraw = (old, rows, id) => { for ( const button of old.buttons ) button.isConnected = false; root.activeElement = body;
+    const next = draw(rows, id); redrawn(null, next.form); return next; };
   const rows = [["a", "equip", "Equip"], ["b", "equip", "Equip"], ["b", "use", "Use"]];
   let sheet = draw(rows);
   sheet.buttons[1].focus();
@@ -55,4 +55,8 @@ test("a redraw gives the focus back to the button the keyboard was on, never to 
   sheet.buttons[0].focus();
   redraw(sheet, rows);
   assert.equal(root.activeElement, body, "a click's focus is not the keyboard's");
+  sheet = draw(rows);
+  sheet.buttons[0].focus();
+  redraw(sheet, rows, "bo");
+  assert.equal(root.activeElement, body, "the same button of another window");
 });

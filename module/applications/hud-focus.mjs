@@ -103,12 +103,13 @@ export function keepKeyboardFocus(root = document) {
             return;
         }
         const key = buttonKey(button);
-        last = { button, key, index: alike(window, key).indexOf(button) };
+        last = { button, key, index: alike(window, key).indexOf(button), windowId: window.id };
     });
     root.addEventListener("pointerdown", () => { last = null; }, { capture: true });
     const { Hooks } = globalThis;
     Hooks.on("renderApplicationV2", (_app, element) => {
-        if (!last || last.button.isConnected || (root.activeElement !== root.body))
+        // Another window's button can have the same data (every sheet's Long Rest, every window's Close).
+        if (!last || (element.id !== last.windowId) || last.button.isConnected || (root.activeElement !== root.body))
             return;
         alike(element, last.key)[last.index]?.focus();
     });
