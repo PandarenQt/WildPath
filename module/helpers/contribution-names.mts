@@ -11,6 +11,7 @@ export interface ContributionSource {name?: string | null; bearerTokenId?: strin
 const RULE_NAMES: Readonly<Record<string, string>> = Object.freeze({
   "close-combat": "WILDPATH.REASONS.CloseCombat",
   "long-range": "WILDPATH.REASONS.LongRange",
+  underwater: "WILDPATH.REASONS.Underwater",
   "unseen.target": "WILDPATH.REASONS.TargetUnseen",
   "unseen.attacker": "WILDPATH.REASONS.AttackerUnseen",
   "untrained-armor": "WILDPATH.REASONS.UntrainedArmor",

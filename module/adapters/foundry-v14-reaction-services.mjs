@@ -12,7 +12,7 @@ import { combatTurnKey } from "../helpers/combat.mjs";
 import { alliesOf, allyNearTarget, enemiesWithin, helpedByAlly, inTheAir } from "./foundry-v14-auras.mjs";
 import { sunlightContext } from "./foundry-v14-sunlight.mjs";
 import { environmentContext } from "./foundry-v14-environment.mjs";
-import { attackSight, closeCombatContext, longRangeContext, targetFacts } from "./foundry-v14-senses.mjs";
+import { attackSight, closeCombatContext, longRangeContext, targetFacts, underwaterContext } from "./foundry-v14-senses.mjs";
 import { fearContext } from "./foundry-v14-fear.mjs";
 import { economyResourcesFromActorResources } from "../helpers/action-economy.mjs";
 import { createAutomationEvent } from "../helpers/automation-events.mjs";
@@ -72,9 +72,13 @@ function reactorFor(candidate, tokens) {
  * The reacting Action's own modifiers count for its attack (its Item is found on the reactor by definition id).
  */
 function reactionChildState({ args, game, reactor, target, targetFootprint, sourceFootprint, sceneContext, prepareSave, savers = [] }) {
-    const definition = args.candidate.actionDefinition ?? args.candidate.action;
+    let definition = args.candidate.actionDefinition ?? args.candidate.action;
     if (!definition)
         throw new Error("A reaction requires an ActionDefinition.");
+    const underwater = underwaterContext(reactor, definition);
+    // Beyond its normal range an underwater weapon can't hit, so its range check refuses that.
+    if (underwater.weaponUnderwater && definition.range?.long)
+        definition = { ...definition, range: { ...definition.range, long: null } };
     const actor = target.actor;
     const defenseKey = definition.attack?.defenseKey ?? "ac";
     const defense = resolveActorDefense(actor, defenseKey);
@@ -96,7 +100,7 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
             // A ranged one beside an enemy, as the runtime's own attacks see it, its target where it stands (a mover at its step).
             ...closeCombatContext(reactor, { item: reactionItem, definition,
                 footprints: { [target.id]: targetFootprint.footprint } }),
-            ...longRangeContext(definition, distance),
+            ...longRangeContext(definition, distance), ...underwater,
             fromTarget: conditionsFrom(reactor.actor, actor),
             fromAttacker: conditionsFrom(actor, reactor.actor),
             allyNearTarget: allyNearTarget(reactor, target, targetFootprint.footprint ?? null),

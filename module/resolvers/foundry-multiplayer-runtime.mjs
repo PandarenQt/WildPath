@@ -43,7 +43,7 @@ import {createFoundryTokenSize} from "../adapters/foundry-v14-token-size.mjs";
 import {createFoundryRemoved, removedFromScene} from "../adapters/foundry-v14-removed.mjs";
 import {createFoundryHolders} from "../adapters/foundry-v14-holders.mjs";
 import {createFoundryTurnDamage} from "../adapters/foundry-v14-turn-damage.mjs";
-import {attackSight, closeCombatContext, conditionImmunityFacts, ineligibleTarget, longRangeContext, placeContext, targetFacts} from "../adapters/foundry-v14-senses.mjs";
+import {attackSight, closeCombatContext, conditionImmunityFacts, ineligibleTarget, longRangeContext, placeContext, targetFacts, underwaterContext} from "../adapters/foundry-v14-senses.mjs";
 import {compelledAttackBarred, fearContext} from "../adapters/foundry-v14-fear.mjs";
 import {COVER_BONUS, COVER_ORDER, coverBetween, foundrySightCollision, heldCover} from "../adapters/foundry-v14-cover.mjs";
 
@@ -1506,6 +1506,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // A swap is a teleport for both creatures: refused when either would land across a teleport bar. Both move at once,
   // so an area attached to the other moves with it and is skipped (`along`).
   if ( swapping?.ok && swapBarred(sourceToken, swapPartner, swapping) ) return refused("WILDPATH.TELEPORT.Barred");
+  // 2024: underwater, a weapon's attack beyond its normal range misses by itself, so it is refused before it costs anything.
+  if ( underwaterContext(sourceToken, definition).weaponUnderwater && targetEntries.some(entry => longRangeContext(definition,
+    attackContext(definition.attack.type, spatial, entry, game, sourceToken, actor).attack.distance ?? null).longRange) ) return refused("WILDPATH.REFUSAL.UnderwaterRange");
   const attackRollModeSourceList = definition?.attack ? foundryAttackRollModeSources({actor, action, definition, targetEntries, spatial, game, sourceToken}) : null;
   const attackRollMode = attackRollModeSourceList ? combineRollModes(attackRollModeSourceList) : null;
   // Each target's own sources, for an Action whose hits each roll their own attack (Scorching Ray's rays), marking those an
@@ -2978,7 +2981,7 @@ function foundryAttackRollModeSources({actor, action, definition, targetEntries,
   // A ranged attack beside an enemy (close combat), unless its rules lift it for this attack; `counts` leaves out the foes
   // the odds' user may not be told of, while the roll itself counts a GM-hidden one.
   Object.assign(context.attack, closeCombatContext(sourceToken, {item: action, definition, counts}),
-    longRangeContext(definition, context.attack.distance ?? null));
+    longRangeContext(definition, context.attack.distance ?? null), underwaterContext(sourceToken, definition));
   return attackRollModeSources(actor, target?.actor, {type, statistic: definition.attack.statistic ?? null, item: action, ability, context});
 }
 

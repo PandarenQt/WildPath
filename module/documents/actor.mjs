@@ -1819,7 +1819,8 @@ function grantOwners(actor) {
     ...(actor.summonOwners?.() ?? []),
     {ruleElements: UNSEEN, source: {type: "rule", uuid: null, id: "unseen", name: "Unseen"}},
     {ruleElements: [CLOSE_COMBAT], source: {type: "rule", uuid: null, id: "close-combat", name: "Close Combat"}},
-    {ruleElements: [LONG_RANGE], source: {type: "rule", uuid: null, id: "long-range", name: "Long Range"}}];
+    {ruleElements: [LONG_RANGE], source: {type: "rule", uuid: null, id: "long-range", name: "Long Range"}},
+    {ruleElements: UNDERWATER, source: {type: "rule", uuid: null, id: "underwater", name: "Underwater"}}];
 }
 
 /**
@@ -1837,6 +1838,17 @@ export const CLOSE_COMBAT = Object.freeze({schemaVersion: 1, id: "close-combat",
  */
 export const LONG_RANGE = Object.freeze({schemaVersion: 1, id: "long-range", type: "RollMode", data: {mode: "disadvantage", domains: ["attack"]},
   predicate: {equals: {path: "attack.longRange", value: true}}});
+
+/**
+ * 2024 Underwater Combat, where its Token stands in an `underwater` place (adapters/foundry-v14-environment.mts): Resistance
+ * to Fire damage, and Disadvantage on the weapon attacks water hinders (`attack.hinderedUnderwater`: underwaterContext).
+ */
+export const UNDERWATER = Object.freeze([
+  Object.freeze({schemaVersion: 1, id: "underwater.fire", type: "GrantResistance", data: {damageTypes: ["fire"]},
+    predicate: {equals: {path: "environment.underwater", value: true}}}),
+  Object.freeze({schemaVersion: 1, id: "underwater", type: "RollMode", data: {mode: "disadvantage", domains: ["attack"]},
+    predicate: {equals: {path: "attack.hinderedUnderwater", value: true}}})
+]);
 
 /**
  * 2024 Unseen Attackers and Targets, where light hides a creature (darkness, magical Darkness: `attack.targetHidden`,

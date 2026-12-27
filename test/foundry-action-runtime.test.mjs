@@ -64,7 +64,7 @@ import {
 
 // The real Actor class, for what the authority asks of its Actor (its rules' Forbids). Only the globals importing it
 // needs, restored once it is loaded so the rest of this file runs without them.
-const {default: WildPathActor, CLOSE_COMBAT, LONG_RANGE} = await (async () => {
+const {default: WildPathActor, CLOSE_COMBAT, LONG_RANGE, UNDERWATER} = await (async () => {
   const saved = {Actor: globalThis.Actor, foundry: globalThis.foundry};
   globalThis.Actor = class {};
   globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => !Object.keys(value).length}};
@@ -485,9 +485,10 @@ async function firstRollRequest(definition, options={}) {
 /** The planned resolution of an Action between two conditioned creatures (`attackRoll` answers the attack). */
 async function plannedWithConditions(definition, {attacker=[], target=[], offset={i: 1, j: 0}, targetStatistics={}, attackRoll=null,
   allies=[], enemies=[], prepareTarget=null, prepareSource=null, extraActors=[], saveRoll=null, sunlit=false, actionFlags=null, configuration=null,
-  sourceTokenFlags=null, combat=null, services=false}={}) {
+  sourceTokenFlags=null, combat=null, services=false, environment=null, refused=false}={}) {
   const scene = fakeScene(new FakeSquareGrid(), {id: "scene-roll-modes"});
   if ( sunlit ) scene.flags = {wildpath: {sunlight: true}};
+  if ( environment ) scene.flags = {wildpath: {environment}};
   const sourceActor = withConditions(fakeActor("roll-source", {system: actorSystem(),
     statistics: {"attack.weapon": runtimeStatistic("attack.weapon", 4)}}), ...attacker);
   const targetActor = withConditions(fakeActor("roll-target", {system: targetActorSystem(20, 20, {ac: 14}),
@@ -519,6 +520,7 @@ async function plannedWithConditions(definition, {attacker=[], target=[], offset
   if ( combat ) game.combats = [combat({sourceToken, targetToken, scene})];
   const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent: {actorRef: sourceActor.uuid, actionRef: action.uuid,
     targetRefs: [{actorRef: targetActor.uuid, tokenId: targetToken.id, sceneId: scene.id}], ...(configuration ? {configuration} : {})}});
+  if ( refused ) return resolved;
   assert.equal(resolved.ok, true, resolved.reason);
   if ( attackRoll ) resolved.options.attack = {...resolved.options.attack, roll: attackRoll};
   if ( saveRoll ) resolved.options.save = {...resolved.options.save, roll: saveRoll};
@@ -587,6 +589,37 @@ test("2024 Range: an attack beyond its normal range has Disadvantage, which a ru
   const lift = {prepareSource: actor => { actor.getRollOutcomes = (_domains, {context={}}={}) => ((context.disadvantage?.id === "long-range")
     ? [{outcome: "no-disadvantage"}] : []); }};
   assert.equal(await at(5, lift), "normal");
+});
+
+test("2024 Underwater Combat: weapon attacks have Disadvantage and reach only their normal range; Water alone changes nothing", async () => {
+  const weapon = {category: "martial", base: "greatsword", melee: true};
+  const sword = {...meleeStrikeDefinition(), attack: {...meleeStrikeDefinition().attack, weapon}};
+  sword.damage = sword.damage.map(part => ({...part, damageType: "slashing"}));
+  const shot = {...sword, id: "action:runtime-shot", attack: {type: "ranged", statistic: "weapon", defenseKey: "ac", weapon: {category: "martial", base: "longbow"}},
+    range: {type: "ranged", normal: {value: 20, unit: "ft"}, long: {value: 60, unit: "ft"}}};
+  const own = {attacker: [UNDERWATER], environment: {underwater: true}};
+  const mode = async (definition, options={}) => (await firstRollRequest(definition, {...own, ...options})).rollMode;
+  const swims = {prepareSource: actor => { actor.getGrantedMovement = () => [{mode: "swim", distance: 30}]; }};
+  assert.equal(await mode(sword), "disadvantage");
+  assert.equal(await mode(sword, swims), "normal", "a Swim Speed");
+  assert.equal(await mode({...sword, damage: sword.damage.map(part => ({...part, damageType: "piercing"}))}), "normal", "a Piercing weapon");
+  assert.equal(await mode(shot, {offset: {i: 3, j: 0}, ...swims}), "disadvantage", "a ranged weapon within its normal range");
+  const far = {offset: {i: 5, j: 0}, refused: true};
+  const refused = await plannedWithConditions(shot, {...own, ...far});
+  assert.deepEqual([refused.ok, refused.code, refused.reason], [false, "ACTION_REFUSED", "WILDPATH.REFUSAL.UnderwaterRange"], "beyond it");
+  const wading = {environment: {water: true}};
+  assert.equal(await mode(sword, wading), "normal");
+  assert.equal((await plannedWithConditions(shot, {...own, ...far, ...wading})).ok, true);
+});
+
+test("underwater a creature has Resistance to Fire damage, by its real profile", () => {
+  const profile = environment => {
+    const actor = Object.assign(Object.create(WildPathActor.prototype), {system: {resources: {health: {}}}, items: [], effects: [], statuses: new Set(),
+      allApplicableEffects: () => [], auraOwners: () => []});
+    return actor.getDamageProfile({token: {x: 0, y: 0, width: 1, height: 1, elevation: 0, parent: {grid: {size: 100}, regions: [], flags: {wildpath: {environment}}}}});
+  };
+  assert.deepEqual(profile({underwater: true}).resistances.map(entry => entry.damageTypes), [["fire"]]);
+  assert.equal(profile({water: true}), null);
 });
 
 test("rays (repeatable attacks): each creature's roll-mode sources by its Token, one an attack uses up marked so one ray has it", async () => {

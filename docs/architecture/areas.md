@@ -1736,7 +1736,7 @@ and not QA Failer flying 30 feet up; aimed at QA Failer's field, it covered only
 
 ## Environment Regions (2026-11-13)
 
-A Region (or a whole Scene) tagged `flags.wildpath.environment` (`water`, `runningWater`, any homebrew key) tells rules
+A Region (or a whole Scene) tagged `flags.wildpath.environment` (`water`, `underwater`, `runningWater`, any homebrew key) tells rules
 what place a creature in it stands in: a river, a lake, an underwater Scene. The GM paints it and ticks its boxes on the
 Region sheet. `environmentContext` tests only tagged Regions, by the Token's center and elevation, and rules read the
 tags as `environment.<tag>` (rule-elements.md, "Water and other environment tags"). A lasting area's own Region is not

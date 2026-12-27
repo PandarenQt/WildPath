@@ -6,6 +6,7 @@
 const RULE_NAMES = Object.freeze({
     "close-combat": "WILDPATH.REASONS.CloseCombat",
     "long-range": "WILDPATH.REASONS.LongRange",
+    underwater: "WILDPATH.REASONS.Underwater",
     "unseen.target": "WILDPATH.REASONS.TargetUnseen",
     "unseen.attacker": "WILDPATH.REASONS.AttackerUnseen",
     "untrained-armor": "WILDPATH.REASONS.UntrainedArmor",

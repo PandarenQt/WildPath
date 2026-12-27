@@ -4,7 +4,7 @@ import { actionDefinitionFromAction } from "../helpers/action-definitions.mjs";
 import { commonAction } from "../helpers/common-actions.mjs";
 import { eligibleTargetInRange, tokenDistance } from "../adapters/foundry-v14-auras.mjs";
 import { deadCreature, ownTurnCombat } from "../adapters/foundry-v14-creature-tokens.mjs";
-import { placeContext } from "../adapters/foundry-v14-senses.mjs";
+import { placeContext, underwaterContext } from "../adapters/foundry-v14-senses.mjs";
 import { tokensHostile } from "../adapters/foundry-v14-hostility.mjs";
 import { rangeBandForDistance } from "../resolvers/action-pipeline-resolver.mjs";
 import { cancelPicking, isPicking } from "./area-placement.mjs";
@@ -61,6 +61,9 @@ export function clickAttackOn(target) {
             return [];
         const band = (distance === null) ? null : rangeBandForDistance(result.definition.range, distance);
         let inBand = band?.ok ? band.band : null;
+        // Underwater a weapon reaches no farther than its normal range.
+        if ((inBand === "long") && underwaterContext(source.document, result.definition).weaponUnderwater)
+            inBand = null;
         if (inBand && covered(source, target, result.definition)) {
             hidden = true;
             inBand = null;

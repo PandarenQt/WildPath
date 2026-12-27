@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {environmentContext} from "../module/adapters/foundry-v14-environment.mjs";
+import {underwaterContext} from "../module/adapters/foundry-v14-senses.mjs";
 
 /** A Region over x 1000-1199 whose band is `bottom` to `top` (open when unset), tagged `environment`. */
 const region = (environment, {bottom=-Infinity, top=Infinity}={}) => ({flags: {wildpath: {environment}},
@@ -22,6 +23,8 @@ test("environment: a Scene's tags, a tagged Region holding the Token at its elev
     {environment: {runningWater: true, water: true}}, "a river with Water unticked is still water");
   assert.deepEqual(environmentContext(token({flags: {wildpath: {environment: {runningWater: true}}}})),
     {environment: {runningWater: true, water: true}}, "a Scene tagged running water alone is water");
+  assert.deepEqual(environmentContext(token({regions: [region({water: false, underwater: true})]})),
+    {environment: {underwater: true, water: true}}, "underwater is water, and only it is underwater");
   assert.deepEqual(environmentContext(token({flags: {wildpath: {environment: {water: true}}}, regions: [region({water: false, lava: true})]})),
     {environment: {water: true, lava: true}}, "an unticked box does not untag the Scene; any tag works");
   assert.deepEqual(environmentContext(null), {});
@@ -37,4 +40,19 @@ test("environment: an untagged Region (a lasting area) is never tested", () => {
 test("environment: a Token mid-move is in the place it was moved to (its source), not where its animation has reached", () => {
   const moving = {...token({x: 2000, regions: [region({water: true})]}), _source: {x: 1000, y: 1000, width: 1, height: 1, elevation: 0}};
   assert.deepEqual(environmentContext(moving), {environment: {water: true}});
+});
+
+test("underwater: a weapon is held to its normal range, and hindered unless a melee one is Piercing or its creature swims", () => {
+  const attack = (type, damageType, weapon={category: "martial"}) => ({attack: {type, statistic: "weapon", ...(weapon ? {weapon} : {})}, damage: [{damageType}]});
+  const at = (tags, definition, grants=[]) => underwaterContext({...token({flags: {wildpath: {environment: tags}}}), actor: {getGrantedMovement: () => grants}}, definition);
+  const under = {underwater: true};
+  const hindered = {weaponUnderwater: true, hinderedUnderwater: true};
+  const swim = [{mode: "swim", distance: 30}];
+  assert.deepEqual(at(under, attack("melee", "slashing")), hindered, "a Greatsword");
+  assert.deepEqual(at(under, attack("melee", "piercing")), {weaponUnderwater: true}, "a Rapier");
+  assert.deepEqual(at(under, attack("melee", "slashing"), swim), {weaponUnderwater: true}, "a swimmer's Greatsword");
+  assert.deepEqual(at(under, attack("ranged", "piercing"), swim), hindered, "a Longbow or a thrown Javelin, even a swimmer's");
+  assert.deepEqual(at(under, attack("melee", "slashing", null)), {}, "claws, an Unarmed Strike or a spell are no weapon");
+  assert.deepEqual(at({water: true, runningWater: true}, attack("melee", "slashing")), {}, "wading");
+  assert.deepEqual(underwaterContext(null, attack("melee", "slashing")), {});
 });

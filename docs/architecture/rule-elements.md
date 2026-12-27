@@ -1411,20 +1411,30 @@ read by the existing predicates (`module/adapters/foundry-v14-environment.mts`, 
   elevation band (a river), by `region.testPoint` at the Token's center and elevation. Only tagged Regions are tested.
   Only tags set to `true` count, so an unticked box never untags the Scene. Additive, nothing migrated.
 - Tags in use: `water` and `runningWater`; `runningWater` always brings `water` with it, however it was saved, so "in
-  water" rules hold in a river. `lightlyObscured` (2026-11-21): fog or foliage, which `obscurityAt` reads (an Action's
+  water" rules hold in a river. `underwater` (2026-12-27) brings `water` the same way and is what the underwater fighting
+  rules below read; Water alone (waders, a boat) changes no fight. `lightlyObscured` (2026-11-21): fog or foliage, which `obscurityAt` reads (an Action's
   `obscured`, action-definitions.md). Any other key works for homebrew (`environment.lava`).
 - It is spread beside `sunlightContext` everywhere (automatic triggers, auras' bearers, reactions, checks, saves,
   initiative, damage profiles), so `{equals: {path: "environment.runningWater", value: true}}` or
   `{not: {equals: {path: "environment.water", value: true}}}` works on any rule.
-- The Region sheet (Appearance) and the Scene sheet (Environment) have "Water", "Running water" and "Lightly obscured" checkboxes
-  (`applications/environment-config.mts`); ticking Running water ticks Water, unticking Water unticks Running water.
+- The Region sheet (Appearance) and the Scene sheet (Environment) have "Water", "Underwater", "Running water" and "Lightly
+  obscured" checkboxes (`applications/environment-config.mts`); ticking Underwater or Running water ticks Water, unticking
+  Water unticks both.
+- 2024 Underwater Combat (2026-12-27): every creature has `UNDERWATER` (documents/actor.mjs): Resistance to Fire damage
+  while `environment.underwater` holds, and Disadvantage (`underwater`, lifted by that id like `long-range`) while
+  `attack.hinderedUnderwater` does. `underwaterContext` (adapters/foundry-v14-senses.mts) gives that fact to an Action's own
+  and a reaction's attack, from where the attacker stands: only an attack with a weapon (`attack.weapon`), any ranged or
+  thrown one, and a melee one without a Swim Speed and without a Piercing damage part. Such an attack beyond its normal range
+  would miss by itself, so it is refused (`WILDPATH.REFUSAL.UnderwaterRange`), a reaction's by its range check, and a click
+  counts it as out of range. Shortcuts: a stat block's weapon converted without `attack.weapon` (a Merfolk's Ocean Spear)
+  counts as none; a 2014 world gets the 2024 rule, not the 2014 weapon lists.
 - The converter reads three wordings into it: damage on ending or starting a turn somewhere (Vampire Weakness' Running
   Water: a `turn.ended` Trigger on itself, `environmentTurnTrigger`); an end-of-turn aura "While underwater" (Mucus
   Cloud: the aura's predicate gains `environment.water`, with `all` beside a not-Incapacitated one); damage every N
   minutes "outside a body of water" beside a save's condition (Mucus Cloud's curse: an effect beside the condition with a
   `time.elapsed` Trigger, predicate `{all: [{hasCondition}, {not: environment.water}]}`, `intervalDamageEffects`).
 - Shortcuts: a Token is in a Region by its center; there is no surface or depth model; the GM paints and tags the
-  water. The curse's interval keeps going for any copy of its condition. "Can't regain Hit Points unless underwater"
+  water and says which of it is Underwater. The curse's interval keeps going for any copy of its condition. "Can't regain Hit Points unless underwater"
   is by hand: a `ResourceCap` is worked out as the Actor is prepared, not where its Token stands.
 
 The 2024 conditions are authored this way in `WILDPATH.CONDITIONS` (rolls.md, "Advantage / Disadvantage and

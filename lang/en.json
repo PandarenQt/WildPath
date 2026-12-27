@@ -607,7 +607,9 @@
     },
     "ENVIRONMENT": {
       "Water": "Water",
-      "WaterHint": "Creatures standing here are in water, or underwater.",
+      "WaterHint": "Creatures standing here are in water, such as wading or swimming at the surface.",
+      "Underwater": "Underwater",
+      "UnderwaterHint": "Creatures here are fully underwater: Resistance to Fire damage, and Disadvantage on most weapon attacks. A ranged or thrown weapon can't hit beyond its normal range. A Swim Speed or a Piercing weapon lifts the Disadvantage on melee attacks. Underwater is also water.",
       "RunningWater": "Running water",
       "RunningWaterHint": "Creatures standing here are in running water, such as a river. Running water is also water.",
       "LightlyObscured": "Lightly obscured",
@@ -1008,6 +1010,7 @@
     "REASONS": {
       "CloseCombat": "Enemy within 5 ft",
       "LongRange": "Long range",
+      "Underwater": "Underwater",
       "TargetUnseen": "Target unseen",
       "AttackerUnseen": "Attacker unseen",
       "UntrainedArmor": "Untrained armor",
@@ -2326,6 +2329,7 @@
       "TooManyTargets": "Too many targets are chosen.",
       "NotWilling": "That creature isn't willing.",
       "OutOfRange": "That target is out of range.",
+      "UnderwaterRange": "Underwater, that weapon can't hit beyond its normal range.",
       "ChoiceMissing": "A choice this Action needs is missing.",
       "StillResolving": "This creature's last Action is still being resolved. The GM can finish or cancel it in the Rules Inspector.",
       "SeveralTokens": "This creature has several tokens on the scene. Select the one that acts.",
