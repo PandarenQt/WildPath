@@ -4641,7 +4641,7 @@ test("Divine Smite: the 2024 spell on its own melee hit; Paladin's Smite brings 
   assert.deepEqual(Object.keys(definition.configuration[0].levelByResourceId).slice(-2), ["spell-slot.9", "paladins-smite"]);
   const unholyType = {oneOf: {path: "targetType", values: ["undead", "fiend"]}};
   assert.deepEqual(plain.system.ruleElements.find(rule => rule.type === "Trigger").data, {kind: "reaction", event: "attack.hit",
-    match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["melee"], notTagsAny: ["spell"]}, triggerPredicate: {not: unholyType}});
+    match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["melee"], notTagsAny: ["spell"]}, triggerPredicate: {not: unholyType}, ownTurn: true});
   assert.deepEqual(unholy.system.ruleElements.find(rule => rule.type === "Trigger").data.triggerPredicate, unholyType,
     "the Undead or Fiend one only on such a creature");
   assert.equal(unholy.system.definition.damage[0].expression.number, 3);
@@ -4656,6 +4656,7 @@ test("Divine Smite: the 2024 spell on its own melee hit; Paladin's Smite brings 
   assert.deepEqual([free.system.definition.costs, free.system.definition.tags], [{allOf: []}, ["spell", "smite"]]);
   assert.deepEqual(Object.values(free.system.definition.configuration[0].levelByResourceId), [1, 2, 3, 4, 1], "5d8 at most");
   assert.equal(free.system.ruleElements[0].data.onlyWithoutOtherSlotSpell, true);
+  assert.equal(free.system.ruleElements[0].data.ownTurn, undefined, "it takes no action, so on any turn");
   assert.equal(freeUnholy.system.definition.damage[0].expression.number, 3);
   assert.equal(validateActionDefinition(free.system.definition).ok, true);
 });

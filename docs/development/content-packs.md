@@ -1532,7 +1532,6 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - shortcut: an effect dnd5e names for its user ("Self: ...", a Darkmantle's Crush) is an option that applies nothing,
     with a note (2026-12-27): on the target it would be wrong, and an `appliesTo: "source"` row lands on a miss too.
     Upgrade when such a row can ask for a hit and end with the hold.
-    A Mummy Lord's Whirlwind of Sand has no such name: its own "+2 AC" option still lands on the creatures around it.
   - Live: Player1's QA Caster cast Blindness/Deafness at QA Failer, chose Deafness, and only Deafened was applied.
 - **A follow-up spends no slot (2026-10-19).** An activity dnd5e marks as spending no spell slot
   (`consumption.spellSlot: false`) has no slot choice. Before, 26 SRD follow-ups spent a slot each time:
@@ -1623,7 +1622,7 @@ content including what i have in paper".
 
 - **Text not carried out (2026-12-27, gap batch 15).** Pass without Trace's +10 is one `Aura` on allies within its 30 feet
   (`sharedBonusAura`), its caster among them (also the Dryad's, the Unicorn's and a Staff of the Woodlands' casts). shortcut:
-  "each creature you choose" is every ally. Banishment and a gold dragon's Banish also give Banished (rule-elements.md).
+  "each creature you choose" is every ally. A caster with no Token still has it (`ownersFor`). Banishment and a gold dragon's Banish also give Banished (rule-elements.md).
   Adamantine Armor is an Action that makes a Medium or Heavy armor never critically hit.
 
 ## Source gating (2026-10-20)

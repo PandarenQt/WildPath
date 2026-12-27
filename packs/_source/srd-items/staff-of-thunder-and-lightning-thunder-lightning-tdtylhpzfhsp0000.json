@@ -106,7 +106,8 @@
             "phase": "interrupt",
             "sourceTokenId": "{self}",
             "tagsAll": []
-          }
+          },
+          "ownTurn": true
         }
       }
     ]

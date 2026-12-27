@@ -5782,13 +5782,16 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const trigger = seeing ?? attacked ?? reaction ?? smiting ?? casting ?? (onHit ? {...SMITE_TRIGGER, match: {...(onHit.spell ? anyHit : SMITE_TRIGGER.match),
       ...(onHit.tagsAll ? {tagsAll: onHit.tagsAll} : {})}, once: onHit.once, onceKey: onHit.onceKey, uses: onHit.uses,
       triggerPredicate: onHit.triggerPredicate, whileStatus: onHit.whileStatus, ownTurn: onHit.ownTurn} : null);
+    // A Bonus Action is taken on one's own turn only: no smite on an Opportunity Attack's hit.
+    const bonusOnHit = (trigger?.event === SMITE_TRIGGER.event) && (trigger.match?.sourceTokenId === "{self}")
+      && (reacting.system.definition.costs?.allOf ?? []).some(cost => cost.capability === "bonus-action");
     if ( trigger ) reacting.system.ruleElements.push({schemaVersion: 1, id: "reaction", type: "Trigger",
       data: {kind: "reaction", event: trigger.event, match: trigger.match, ...(trigger.commonAction ? {commonAction: trigger.commonAction} : {}),
         ...(trigger.eachAction ? {eachAction: structuredClone(trigger.eachAction), replaceCost: structuredClone(trigger.replaceCost)} : {}),
         ...(trigger.besideOpportunity ? {besideOpportunity: true} : {}),
         ...(trigger.triggerPredicate ? {triggerPredicate: structuredClone(trigger.triggerPredicate)} : {}),
         ...(trigger.once ? {once: trigger.once} : {}), ...(trigger.whileStatus ? {whileStatus: trigger.whileStatus} : {}),
-        ...(trigger.ownTurn ? {ownTurn: true} : {}),
+        ...((trigger.ownTurn || bonusOnHit) ? {ownTurn: true} : {}),
         ...(trigger.onceKey ? {onceKey: trigger.onceKey} : {}), ...(trigger.uses ? {uses: trigger.uses} : {})}});
     if ( away ) reacting.system.ruleElements.push(...away.pools);
     if ( charge ) reacting.system.ruleElements.push(chargeRider(charge, riderTag, reacting.system.definition));

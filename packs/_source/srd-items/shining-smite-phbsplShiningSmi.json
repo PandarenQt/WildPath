@@ -191,7 +191,8 @@
             "notTagsAny": [
               "spell"
             ]
-          }
+          },
+          "ownTurn": true
         }
       }
     ]

@@ -2305,6 +2305,8 @@ status is its `slug`, so an effect can name itself. Two forms, as data a homebre
 rules to the creatures within `radius` feet of its bearer.
 - **Who it covers.** Allies are the same Token disposition and enemies the opposite. `allies` and `all` include
   the bearer (2024 "you and friendly creatures"); `enemies` does not.
+- **Its bearer always (2026-12-27).** An aura for "allies" or "all" reaches its bearer whatever the bearer's disposition, and
+  a bearer with no Token too (played without a map). `bearerOnly` still needs a Token, as another creature must be near.
 - **Its bearer alone (2026-10-31).** With `bearerOnly: true` its rules are its bearer's alone, and only while another
   creature it `affects` stands within `radius` (Steadfast: `{radius: 30, affects: "allies", bearerOnly: true}` with a
   `ConditionImmunity` to Frightened). With `affects: "enemies"` it reads "while an enemy is near". shortcut: sight is

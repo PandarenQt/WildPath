@@ -122,7 +122,8 @@
             "notTagsAny": [
               "spell"
             ]
-          }
+          },
+          "ownTurn": true
         }
       }
     ]

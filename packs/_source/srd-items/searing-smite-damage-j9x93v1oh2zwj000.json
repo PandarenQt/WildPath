@@ -285,7 +285,8 @@
             "notTagsAny": [
               "spell"
             ]
-          }
+          },
+          "ownTurn": true
         }
       }
     ]

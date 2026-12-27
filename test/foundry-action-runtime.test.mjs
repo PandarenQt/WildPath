@@ -7372,6 +7372,11 @@ test("an aura grants its rules to allies within its radius and to its bearer, bu
   assert.deepEqual(granted(paladin), ["ward"], "the bearer itself");
   assert.deepEqual(granted(far), [], "an ally 15 ft away");
   assert.deepEqual(granted(enemy), [], "an enemy inside the aura");
+  const loner = creature("loner", {i: 15, j: 15}, 0, [{id: "own", radius: 10, affects: "allies", ruleElements: [ward]}]);
+  assert.deepEqual(granted(loner), ["ward"], "a neutral bearer itself, though it has no allies");
+  const named = (id, more={}) => ({id, radius: 10, affects: "allies", ruleElements: [{...ward, id}], ...more});
+  const offMap = {id: "off-map", getAuras: () => [named("mine"), named("foes", {affects: "enemies"}), named("beside", {bearerOnly: true})]};
+  assert.deepEqual(granted(offMap), ["mine"], "a bearer with no Token: its own aura, not one that needs another creature");
   // A creature on another plane (planeOf) is out of reach: no aura across it, and no ally by the target across it.
   const ghost = creature("ghost", {i: 6, j: 6}, 1);
   ghost.statuses = new Set(["ethereal"]);

@@ -194,10 +194,13 @@ export function inTheAir(token: Parameters<typeof onGround>[0] | null | undefine
 }
 
 export function createFoundryAuras() {
-  /** Rule owners (`{ruleElements, source}`) the auras around `actor`'s Tokens grant it. */
+  /** Rule owners (`{ruleElements, source}`) the auras around `actor`'s Tokens grant it; without a Token, its own that reach it. */
   function ownersFor(actor: AuraActor) {
     const tokens = creatureTokens(actor);
     const owners: Array<{ruleElements: Data[]; source: Data}> = [];
+    // Played without a map (its sheet alone), it still has its own aura; `bearerOnly` needs another creature near.
+    if ( !tokens.length ) return bestAuraCopies((actor.getAuras?.() ?? []).filter(aura => !aura.bearerOnly && (aura.affects !== "enemies"))
+      .map(aura => ({ruleElements: aura.ruleElements, source: {...(aura.source ?? {}), aura: aura.id, bearerTokenId: null}})));
     for ( const token of tokens ) {
       const scene = token.parent;
       if ( !scene ) continue;
@@ -210,8 +213,9 @@ export function createFoundryAuras() {
           const reaches = aura.bearerOnly
             ? (bearer.id === token.id) && [...scene.tokens].some(other => (other.id !== bearer.id) && !!other.actor && samePlane(bearer, other)
               && affectsToken(aura.affects, bearer, other) && within(adapter, topology, scene, bearer, other, aura.radius))
-            : affectsToken(aura.affects, bearer, token) && samePlane(bearer, token)
-              && ((bearer.id === token.id) ? (aura.affects !== "enemies") : within(adapter, topology, scene, bearer, token, aura.radius));
+            // Its bearer whatever its disposition: a neutral creature has no allies, but keeps its own aura.
+            : (bearer.id === token.id) ? (aura.affects !== "enemies")
+              : affectsToken(aura.affects, bearer, token) && samePlane(bearer, token) && within(adapter, topology, scene, bearer, token, aura.radius);
           if ( !reaches ) continue;
           owners.push({ruleElements: aura.ruleElements, source: {...(aura.source ?? {}), aura: aura.id, bearerTokenId: bearer.id}});
         }

@@ -366,7 +366,8 @@ Live (two browsers, 2026-10-19):
   (`event.targets[0]`), comes after the targets' own reactions (priority 200: a Parry may turn the hit into a miss
   first), and a critical hit doubles its dice too (`damage.critical` on its child state). A Trigger is now offered only
   when its Action's own costs can be paid (a Reaction for most; a Bonus Action for the 2024 Divine Smite; none for
-  Paladin's Smite's), not always a Reaction.
+  Paladin's Smite's), not always a Reaction. The converter writes `ownTurn` on every own-hit offer that costs a Bonus
+  Action (2026-12-27): in combat it is not offered on an Opportunity Attack's hit. Paladin's Smite costs none, so it is.
 - **Only without another slot spell (Paladin's Smite):** an own-hit Trigger with `onlyWithoutOtherSlotSpell: true` is
   offered only while its creature has cast no spell with a slot this combat turn other than one tagged `smite`
   (`recordSlotSpell` keeps the turn in `flags.wildpath.slotSpellTurn`; outside combat there is no turn, so nothing

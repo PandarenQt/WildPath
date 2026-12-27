@@ -92,7 +92,8 @@ test("a spell cast immediately after hitting is offered on that hit: a Melee wea
   const strike = spell("Ensnaring Strike", "<p>As you hit the target, grasping vines appear on it.</p>", {
     s: activity("actsave000000000", "save", {save: {ability: "str", dc: {calculation: "spellcasting", formula: ""}}, damage: d6(["piercing"])})},
   [], {activation: {type: "bonus", condition: "Immediately after hitting a creature with a weapon"}}).items[0].system;
-  assert.deepEqual(strike.ruleElements.find(rule => rule.type === "Trigger").data, {kind: "reaction", ...hit({tagsAll: ["weapon"], notTagsAny: ["unarmed"]})});
+  assert.deepEqual(strike.ruleElements.find(rule => rule.type === "Trigger").data, {kind: "reaction", ...hit({tagsAll: ["weapon"], notTagsAny: ["unarmed"]}), ownTurn: true},
+    "a Bonus Action, so not on an Opportunity Attack's hit");
   assert.ok(!strike.definition.tags.includes("smite"), "only Divine Smite takes Paladin's Smite's free cast");
 });
 
