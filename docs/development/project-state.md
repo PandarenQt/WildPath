@@ -228,7 +228,14 @@
   damage rows' `predicate`); `zeroHp.instantDeath` (Death Ward). 4,097 Node tests pass. Checked live: an Opportunity Attack
   freeing its target, Power Word Kill at 90 and 150, a Lich's Disrupt Life, potions under Rage, a spent wand handed over
   and back, a new character, a closed Fighter window, the Ability Scores before a background.
-- Next: the rest of the third round (A6, dying after a reaction, B5-B8, M1-M4). 0.11.0 is not published yet.
+- Third gap round, seven more batches and one outside the plan (2026-12-27, to `d4243278d`): a weapon from a compendium
+  brings all its attacks and spells (`wholeObject`); a reaction that drops a creature to 0 runs the whole dying path
+  (`zeroHpAgainst`); tools have names and count in checks (`TOOLS`, `check.tool`); Supreme Healing (`maximum` on `healing`);
+  corrected items (Boots of Speed, Bracers, Dwarven Thrower, Foresight, Freezing Sphere); level 20 Barbarian and Monk; the
+  Lich's and Solar's teleports; the Vampire's bat form (a form's statistics are stored on the transformation flag, so they
+  survive a reload); Flesh to Stone. 4,125 Node tests pass. Checked live, except the Solar, the level 20 classes, Foresight,
+  the Dwarven Thrower and Bracers.
+- Next: M3, M4a, M4b (being built), then a fourth round from a new search. 0.11.0 is not published yet.
 
 ## State as of 2026-10-31 (history)
 
