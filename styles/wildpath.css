@@ -45,17 +45,17 @@
   border: 1px solid var(--wp-border-strong);
 }
 /* Controls are things you press (DESIGN.md): a firm edge, a lighter fill on hover, a pressed state. No shadows. */
-.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name) {
+.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(.explained) {
   background: var(--wp-surface);
   color: var(--wp-text);
   border: 1px solid var(--wp-border-strong);
   transition: background-color 120ms ease-out, border-color 120ms ease-out;
 }
-.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(:disabled):hover {
+.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(.explained):not(:disabled):hover {
   border-color: var(--wp-accent);
   background: var(--wp-surface-strong);
 }
-.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(:disabled):active {
+.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(.explained):not(:disabled):active {
   border-color: var(--wp-accent);
   background: var(--wp-accent-tint);
   transform: translateY(1px);
@@ -579,6 +579,9 @@
 .wildpath.actor .icon-roll { flex: 0 0 auto; width: 1.5rem; height: 1.5rem; padding: 0; line-height: 1; }
 .wildpath.actor button.skill-name { all: unset; cursor: pointer; flex: 1; }
 .wildpath.actor button.skill-name:hover, .wildpath.actor button.skill-name:focus-visible { text-decoration: underline; }
+/* A number whose tooltip says where it comes from. */
+.wildpath.actor button.explained { all: unset; cursor: help; }
+.wildpath.actor button.explained:is(:hover, :focus-visible) { text-decoration: underline dotted; }
 .wildpath.actor .prepared-count.over-limit { color: var(--wp-danger); font-weight: bold; }
 .wildpath.ability-scores [hidden] { display: none !important; }
 .wildpath.ability-scores .ability-score-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.25rem 0.75rem; }

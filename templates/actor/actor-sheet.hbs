@@ -32,7 +32,10 @@
         {{#each header.speeds as |speed|}}
           <span>{{localize speed.label mode=speed.mode distance=speed.distance}}</span>
         {{/each}}
-        {{#if header.ac}}<span title="{{localize "WILDPATH.SHEET.EffectiveAc"}}">{{localize "WILDPATH.SHEET.AC"}} {{header.ac}}</span>{{/if}}
+        {{#if header.ac}}<span><button type="button" class="explained" data-action="explain" data-tooltip="{{acParts}}">{{localize "WILDPATH.SHEET.AC"}} {{header.ac}}</button></span>{{/if}}
+        {{#each spellDcs as |dc|}}
+          <span><button type="button" class="explained" data-action="explain" data-tooltip="{{dc.parts}}">{{localize "WILDPATH.SHEET.SpellDc"}} {{dc.total}}</button></span>
+        {{/each}}
         {{#if header.level}}<span>{{localize "WILDPATH.SHEET.Level"}} {{header.level}}</span>{{/if}}
         {{#if experience}}
           <label class="actor-xp">{{localize "WILDPATH.SHEET.Xp"}}
@@ -92,9 +95,9 @@
                   {{#if ability.saveGranted}}<i class="fa-solid fa-link granted" data-tooltip="WILDPATH.SHEET.GrantedSave"
                     aria-label="{{localize "WILDPATH.SHEET.GrantedSave"}}"></i>{{/if}}
                   <button type="button" class="icon-roll" data-action="rollTest" data-ability="{{ability.key}}"
-                          title="{{localize "WILDPATH.SHEET.RollCheck"}}" aria-label="{{localize "WILDPATH.SHEET.RollCheck"}}"><i class="fa-solid fa-dice-d20"></i></button>
+                          data-tooltip="{{localize "WILDPATH.SHEET.RollCheck"}} {{ability.check.total}}<br>{{ability.check.parts}}" aria-label="{{localize "WILDPATH.SHEET.RollCheck"}} {{ability.check.total}}"><i class="fa-solid fa-dice-d20"></i></button>
                   <button type="button" class="icon-roll" data-action="rollTest" data-save="{{ability.key}}"
-                          title="{{localize "WILDPATH.SHEET.RollSave"}}" aria-label="{{localize "WILDPATH.SHEET.RollSave"}}"><i class="fa-solid fa-shield-halved"></i></button>
+                          data-tooltip="{{localize "WILDPATH.SHEET.RollSave"}} {{ability.save.total}}<br>{{ability.save.parts}}" aria-label="{{localize "WILDPATH.SHEET.RollSave"}} {{ability.save.total}}"><i class="fa-solid fa-shield-halved"></i></button>
                 </span>
               </label>
             {{/each}}
@@ -107,7 +110,7 @@
             <label class="resource">
               <span class="label">{{localize "WILDPATH.SHEET.ArmorClass"}}</span>
               <span class="resource-values">
-                <span class="max" title="{{localize "WILDPATH.SHEET.EffectiveAc"}}">{{header.ac}}</span>
+                <span class="max" data-tooltip="{{acParts}}">{{header.ac}}</span>
                 <input class="base" type="number" name="system.defenses.ac.value" value="{{header.baseAc}}" min="0"
                        placeholder="{{localize "WILDPATH.SHEET.AcCalculated"}}" title="{{localize "WILDPATH.SHEET.AcTyped"}}">
               </span>
@@ -157,7 +160,7 @@
                 </select>
                 <button type="button" class="skill-name" data-action="rollTest" data-skill="{{skill.key}}"
                         title="{{localize "WILDPATH.SHEET.RollSkill"}}">{{localize skill.label}} <span class="skill-ability">({{localize skill.abilityLabel}})</span></button>
-                <span class="skill-modifier">{{skill.modifierText}}</span>
+                <button type="button" class="explained skill-modifier" data-action="explain" data-tooltip="{{skill.parts}}">{{skill.modifierText}}</button>
                 {{#if skill.granted}}<span class="granted">{{localize "WILDPATH.SHEET.Granted" list=(localize skill.granted)}}</span>{{/if}}
               </li>
             {{/each}}

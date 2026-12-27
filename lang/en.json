@@ -1853,7 +1853,7 @@
       "SpellChoiceHint": "{name}: also cast at level {level} without a spell slot",
       "SpellChoiceFull": "{name}: all {count} spells are already chosen.",
       "GrantedSave": "Proficient from its class or features",
-      "EffectiveAc": "Armor Class with gear, effects and auras",
+      "SpellDc": "Spell DC",
       "AcTyped": "A typed Armor Class replaces the one worked out from armor and Agility; bonuses still add. Leave it blank to work it out.",
       "AcCalculated": "Auto",
       "Equipped": "Equipped",

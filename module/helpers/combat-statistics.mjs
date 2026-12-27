@@ -36,7 +36,7 @@ export function resolveActorDefense(actor, defenseKey="ac") {
     key === "ac" ? actor.system?.ac : null
   ]);
   // A typed AC wins (maintainer, 2026-10-15); a blank one is the creature's best way of working it out (2024).
-  const ac = ((key === "ac") && (base == null)) ? bestArmorClass(actor) : base;
+  const ac = ((key === "ac") && (base == null)) ? (bestArmorClass(actor)?.value ?? null) : base;
   const statistic = resolveActorStatisticModifier(actor, [`defense.${key}`, key]);
   const modifier = statistic.known ? statistic.value : null;
   const total = ac == null && modifier == null ? null : (ac ?? 0) + (modifier ?? 0);
@@ -60,12 +60,12 @@ export function resolveActorDefense(actor, defenseKey="ac") {
   };
 }
 
-/** The best of a creature's ways to work out its AC: the armor it wears, else its unarmored ways. */
-function bestArmorClass(actor) {
+/** The best of a creature's ways to work out its AC (`getArmorClasses`): the armor it wears, else its unarmored ways; null for none. */
+export function bestArmorClass(actor) {
   const formulas = (actor.getArmorClasses?.() ?? []).filter(formula => !formula.minimum);
   const worn = formulas.filter(formula => formula.armor);
   const counted = worn.length ? worn : formulas;
-  return counted.length ? Math.max(...counted.map(formula => formula.value)) : null;
+  return counted.reduce((best, formula) => ((best && (best.value >= formula.value)) ? best : formula), null);
 }
 
 /* -------------------------------------------- */

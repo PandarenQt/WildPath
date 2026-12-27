@@ -3,7 +3,8 @@ import {ENLARGE_COST, bastionGroups, pooledSquares, sharedGrid, specialSlots} fr
 import {enlargeFacility, shareBastion} from "./bastions.mjs";
 import {WildPathBastionMap} from "./bastion-map.mjs";
 import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.mjs";
-import {actorProficiencyBonus, resolveActorCheckStatistic, resolveActorDefense, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
+import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
+import {armorClassBreakdown, breakdownTooltip, checkBreakdown, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
 import {levelUp} from "./level-up.mjs";
 import {restTags} from "../documents/actor.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
@@ -80,6 +81,8 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       togglePrepared: WildPathActorSheet.#onTogglePrepared,
       toggleSpellChoice: WildPathActorSheet.#onToggleSpellChoice,
       rollTest: WildPathActorSheet.#onRollTest,
+      // A touch screen never hovers: a tap on a number opens its tooltip.
+      explain: (_event, target) => game.tooltip.activate(target),
       deleteEffect: WildPathActorSheet.#onDeleteEffect,
       releaseEffect: WildPathActorSheet.#onReleaseEffect,
       enlargeFacility: WildPathActorSheet.#onEnlargeFacility,
@@ -100,17 +103,23 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
   /** @override */
   async _prepareContext(options) {
     const context = await super._prepareContext(options);
+    // Where a number comes from, a part a line.
+    const parts = breakdown => breakdownTooltip(breakdown, {localize: key => game.i18n.localize(key), escape: foundry.utils.escapeHTML});
+    const armorClass = armorClassBreakdown(this.actor);
     const sheet = createActorSheetViewModel({
       actor: this.actor,
       abilityLabels: CONFIG.WILDPATH.ABILITIES,
       resourceLabels: CONFIG.WILDPATH.RESOURCES,
       conditionDefinitions: Object.values(CONFIG.WILDPATH.CONDITIONS),
-      effectiveAc: resolveActorDefense(this.actor, "ac")?.value ?? null,
+      effectiveAc: armorClass?.total ?? null,
       proficiency: actorProficiencyBonus(this.actor),
       localize: key => game.i18n.localize(key)
     });
     context.sheet = sheet;
     Object.assign(context, sheet);
+    context.acParts = armorClass ? parts(armorClass) : "";
+    context.spellDcs = (this.actor.type === "character")
+      ? spellDcBreakdowns(this.actor).map(breakdown => ({total: breakdown.total, parts: parts(breakdown)})) : [];
     // Its Bastion's facilities, a special one with the orders it may be issued: its own, or maintain. A Craft order shows
     // what it makes (an Item dropped on the facility); a basic facility short of Vast can be enlarged.
     const facilities = this.actor.items.filter(item => item.type === "facility");
@@ -157,15 +166,18 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       const mine = own.abilities?.[ability.key]?.saveProficient === true;
       ability.saveGranted = !mine && (saveProficiency(this.actor, ability.key) > 0);
       ability.saveProficient = mine;
+      const [check, save] = [checkBreakdown(this.actor, {ability: ability.key}), saveBreakdown(this.actor, ability.key)];
+      ability.check = {total: signed(check.total), parts: parts(check)};
+      ability.save = {total: signed(save.total), parts: parts(save)};
     }
     // Each skill with its check bonus (ability, proficiency or expertise, Modifiers), and its proficiency to set.
-    const signed = value => (value < 0 ? `${value}` : `+${value}`);
     context.skills = Object.entries(CONFIG.WILDPATH.SKILLS ?? {}).map(([key, skill]) => ({key, label: skill.label,
+      breakdown: checkBreakdown(this.actor, {skill: key}),
       abilityLabel: CONFIG.WILDPATH.ABILITIES[skill.ability]?.label ?? skill.ability,
       proficiency: own.skills?.[key]?.proficiency ?? 0,
       granted: (skillProficiency(this.actor, key) > (own.skills?.[key]?.proficiency ?? 0))
         ? `WILDPATH.SHEET.SkillProficiency.${{0.5: "Half", 2: "Expertise"}[skillProficiency(this.actor, key)] ?? "Proficient"}` : null,
-      modifierText: signed(resolveActorCheckStatistic(this.actor, {skill: key})?.totalModifier ?? 0)}));
+    })).map(({breakdown, ...skill}) => ({...skill, modifierText: signed(breakdown.total), parts: parts(breakdown)}));
     context.proficiencyLevels = {0: "WILDPATH.SHEET.SkillProficiency.None", 1: "WILDPATH.SHEET.SkillProficiency.Proficient",
       2: "WILDPATH.SHEET.SkillProficiency.Expertise"};
     // Languages by their names; what its rules give beside them ("Telepathy 120 ft.", "Any language (spoken)").

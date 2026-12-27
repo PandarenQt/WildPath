@@ -1,0 +1,61 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+
+// Only the globals needed to import the real Actor class; no Foundry schema emulation.
+globalThis.Actor = class {};
+globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
+Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+const {default: WildPathActor} = await import("../module/documents/actor.mjs");
+const {armorClassBreakdown, breakdownTooltip, checkBreakdown, saveBreakdown, spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
+
+const gear = (name, ruleElements=[], modifiers=[]) => ({id: name, uuid: `Actor.hero.Item.${name}`, name, type: "gear",
+  system: {active: true, modifiers, ruleElements: ruleElements.map((entry, index) => ({schemaVersion: 1, id: `${name}.${index}`, ...entry}))}});
+const bonus = (domains, value) => ({type: "Modifier", data: {domains, ...((typeof value === "number") ? {value} : {valueExpression: value})}});
+const armor = (value, extra={}) => ({type: "ArmorClass", data: {value, ...extra}});
+const hero = (items=[], system={}) => Object.assign(Object.create(WildPathActor.prototype), {id: "hero", uuid: "Actor.hero", type: "character",
+  effects: [], items, statuses: new Set(), allApplicableEffects: () => [], auraOwners: () => [], system: {details: {level: 5}, defenses: {ac: {value: null}},
+    abilities: {agility: {value: 16}, wits: {value: 14}, might: {value: 8}}, skills: {stealth: {proficiency: 2}}, ...system}});
+const parts = breakdown => breakdown.parts.map(part => `${part.name} ${part.value}`);
+
+test("Armor Class: the armor, the typed number or the unarmored way, then each bonus by its item's name", () => {
+  const shield = gear("Shield", [bonus(["defense.ac"], 2)]);
+  const worn = armorClassBreakdown(hero([gear("Chain Mail", [armor(16, {armor: true})]), shield]));
+  assert.deepEqual([worn.total, parts(worn)], [18, ["Chain Mail 16", "Shield +2"]]);
+  const typed = armorClassBreakdown(hero([shield], {defenses: {ac: {value: 15}}}));
+  assert.deepEqual([typed.total, parts(typed)], [17, ["WILDPATH.REASONS.Typed 15", "Shield +2"]]);
+  const plain = armorClassBreakdown(hero());
+  assert.deepEqual([plain.total, plain.parts.length, plain.parts[0].value], [13, 1, "13"]);
+  const bark = armorClassBreakdown(hero([gear("Barkskin", [armor(17, {minimum: true})])]));
+  assert.deepEqual([bark.total, parts(bark).at(-1)], [17, "Barkskin ≥ 17"], "a floor that raises it");
+  const unneeded = armorClassBreakdown(hero([gear("Barkskin", [armor(17, {minimum: true})]), gear("Plate", [armor(18, {armor: true})])]));
+  assert.deepEqual([unneeded.total, parts(unneeded)], [18, ["Plate 18"]], "a floor below it is not a part");
+});
+
+test("a save, a check and a skill: ability, proficiency, then each bonus, dice as dice", () => {
+  const cloak = gear("Cloak", [bonus(["save"], 1), bonus(["save"], {type: "dice", number: 1, faces: 4})]);
+  const save = saveBreakdown(hero([cloak]), "wits");
+  assert.deepEqual([save.total, parts(save).slice(1)], [3, ["Cloak +1", "Cloak +1d4"]]);
+  assert.equal(save.parts[0].value, "+2");
+  const stealth = checkBreakdown(hero(), {skill: "stealth"});
+  assert.deepEqual([stealth.total, stealth.parts.map(part => part.value)], [9, ["+3", "+6"]], "its own ability, Expertise");
+  assert.deepEqual(checkBreakdown(hero(), {ability: "might"}).parts.map(part => part.value), ["-1"]);
+});
+
+test("the parts of every number add up to its total", () => {
+  const actor = hero([gear("Ring", [bonus(["save", "check", "defense.ac", "dc.spell"], 1)])], {classes: [{spellcasting: {ability: "wits"}}]});
+  for ( const breakdown of [armorClassBreakdown(actor), saveBreakdown(actor, "agility"), checkBreakdown(actor, {skill: "stealth"}), ...spellDcBreakdowns(actor)] ) {
+    assert.equal(breakdown.parts.reduce((sum, part) => sum + Number(part.value), 0), breakdown.total, parts(breakdown).join(", "));
+  }
+});
+
+test("a spell save DC for each ability a creature's classes cast with, and none without one", () => {
+  const caster = hero([], {classes: [{spellcasting: {ability: "wits"}}, {spellcasting: {ability: "wits"}}, {spellcasting: {ability: "agility"}}, {}]});
+  assert.deepEqual(spellDcBreakdowns(caster).map(entry => entry.total), [13, 14]);
+  assert.deepEqual(spellDcBreakdowns(hero()), []);
+});
+
+test("a breakdown's tooltip escapes the names in it", () => {
+  const escape = text => text.replaceAll("<", "&lt;");
+  assert.equal(breakdownTooltip({total: 3, parts: [{name: "<b>Ring", value: "+1"}, {name: "KEY", value: "+2"}]},
+    {localize: key => (key === "KEY" ? "Proficiency" : key), escape}), "&lt;b>Ring +1<br>Proficiency +2");
+});

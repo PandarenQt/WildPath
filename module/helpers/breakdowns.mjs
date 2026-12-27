@@ -1,0 +1,64 @@
+import { actorAbilityModifier, actorProficiencyBonus, bestArmorClass, resolveActorCheckStatistic, resolveActorDefense, resolveActorSaveStatistic } from "./combat-statistics.mjs";
+import { contributionName } from "./contribution-names.mjs";
+import { modifierDice } from "./modifiers.mjs";
+import { WILDPATH } from "../config.mjs";
+const dice = modifierDice;
+export const signed = (value) => (value < 0 ? `${value}` : `+${value}`);
+const abilityName = (ability) => WILDPATH.ABILITIES?.[ability]?.label ?? ability;
+/** The Modifiers that count, dice as dice (Bless's +1d4). One that adds nothing is left out. */
+const modifierParts = (trace) => (trace?.applied ?? []).flatMap(entry => {
+    const rolled = dice(entry.valueExpression);
+    if (!rolled && !entry.value)
+        return [];
+    return [{ name: contributionName(entry), value: rolled ? `${rolled.sign < 0 ? "-" : "+"}${rolled.number}d${rolled.faces}` : signed(entry.value) }];
+});
+function testBreakdown(statistic, ability) {
+    if (!statistic)
+        return { total: 0, parts: [] };
+    return { total: statistic.totalModifier, parts: [
+            ...((ability && (statistic.abilityModifier != null)) ? [{ name: abilityName(ability), value: signed(statistic.abilityModifier) }] : []),
+            ...(statistic.proficiency ? [{ name: "WILDPATH.SHEET.SkillProficiency.Label", value: signed(statistic.proficiency) }] : []),
+            ...modifierParts(statistic.trace)
+        ] };
+}
+/** A check's bonus: an ability's, or a skill's with its own ability. */
+export function checkBreakdown(actor, { ability = null, skill = null }) {
+    const used = ability ?? WILDPATH.SKILLS?.[skill ?? ""]?.ability ?? null;
+    return testBreakdown(resolveActorCheckStatistic(actor, { ability, skill }), used);
+}
+/** A save's bonus. */
+export function saveBreakdown(actor, ability) {
+    return testBreakdown(resolveActorSaveStatistic(actor, ability), ability);
+}
+/** The Armor Class attacks are rolled against: what it is worked out from (or typed), its bonuses, and a floor that raises it. */
+export function armorClassBreakdown(actor) {
+    const defense = resolveActorDefense(actor, "ac");
+    if (!defense)
+        return null;
+    const { base, modifier, statistic } = defense.source;
+    const typedAc = actor.system?.defenses?.ac?.value;
+    const typed = (typedAc != null) && (typedAc !== "");
+    const formula = typed ? null : bestArmorClass(actor);
+    const floor = (defense.value > ((base ?? 0) + (modifier ?? 0)))
+        ? (actor.getArmorClasses?.() ?? []).find(entry => entry.minimum && (entry.value === defense.value)) : null;
+    return { total: defense.value, parts: [
+            ...(base == null ? [] : [{ name: typed ? "WILDPATH.REASONS.Typed" : contributionName(formula ?? {}, formula?.label), value: `${base}` }]),
+            ...modifierParts(statistic),
+            ...(floor ? [{ name: contributionName(floor), value: `≥ ${floor.value}` }] : [])
+        ] };
+}
+/** A caster's spell save DC, one for each ability its classes cast with; none for a creature without a casting class. */
+export function spellDcBreakdowns(actor) {
+    const abilities = new Set((actor.system?.classes ?? []).flatMap(entry => entry.spellcasting?.ability || []));
+    const bonus = actor.getStatistic?.("dc.spell", { tags: ["spell"] });
+    return [...abilities].map(ability => {
+        const [modifier, proficiency] = [actorAbilityModifier(actor, ability) ?? 0, actorProficiencyBonus(actor)];
+        return { total: 8 + proficiency + modifier + (bonus?.totalModifier ?? 0), parts: [{ name: "WILDPATH.REASONS.Base", value: "8" },
+                { name: "WILDPATH.SHEET.SkillProficiency.Label", value: signed(proficiency) }, { name: abilityName(ability), value: signed(modifier) },
+                ...modifierParts(bonus?.trace)] };
+    });
+}
+/** A breakdown as the lines of a Foundry tooltip (HTML): one part a line. */
+export function breakdownTooltip({ parts }, { localize, escape }) {
+    return parts.map(part => `${escape(localize(part.name))} ${escape(part.value)}`).join("<br>");
+}
