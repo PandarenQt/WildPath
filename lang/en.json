@@ -418,7 +418,8 @@
       "UpcastDamage": "Higher slot adds damage to",
       "InStorm": "Outdoors in a storm",
       "CreatureTypes": "Creature types",
-      "HitPointDice": "Hit Point Dice"
+      "HitPointDice": "Hit Point Dice",
+      "HoursRead": "Hours read"
     },
     "CREATURE_TYPES": {
       "Aberration": "Aberration",

@@ -5314,6 +5314,15 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         : {})}, light, document, img);
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));
     }
+    // A Manual or Tome read by the hour (studiedScore): how many hours is asked, and the last one raises the score (lastChargeEnd).
+    const studied = pool?.rule ? studiedScore(plainText(document)) : null;
+    if ( studied && (number(system.uses?.max) === studied.hours) && activity.consumption?.scaling?.allowed ) {
+      const own = manualDefinition({document, activity, system, spell, level, notes: [], pool, names, scales});
+      definition = {...own, costs: {allOf: own.costs.allOf.filter(cost => cost.capability !== pool.id)}, requires: {poolLeft: pool.id},
+        configuration: [{id: "hours", type: "number", label: "WILDPATH.PROMPT.HoursRead", required: true, min: 1, max: studied.hours,
+          effects: [{type: "spendAmount", resourceId: pool.id}]}]};
+      notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")), "text: the days its hours may take, and its magic's return, are by hand");
+    }
     if ( definition && (((system.type?.value === "poison") && (system.type?.subtype === "injury") && (activity.name === "Use Poison"))
       || (definition.damage?.length && POISON_COATS_WEAPON.test(plainText(document)))) ) {
       definition = coatDefinition(definition, document, img);
@@ -14480,12 +14489,21 @@ const LAST_CHARGE_REGAINS = /\blast charge, roll [^.]*\.(?: On a 1, [^.]*\.)? On
 const nonmagicalOwn = keepAttack => ({id: "nonmagical", type: "item", item: "granting", outcome: "nonmagical", appliesTo: "source",
   ...(keepAttack ? {keepAttack: true} : {})});
 
+/** "If you spend 48 hours over a period of 6 days or fewer studying the book's contents and practicing its guidelines, your Constitution increases by 2, to a maximum of 30" (2024 Manuals and Tomes): `{hours, ability, value, maximum}`, or null. */
+const STUDIED = /\bIf you spend (\d+) hours over a period of \d+ days or fewer studying the book[’']s contents and practicing its guidelines, your (\w+) increases by (\d+), to a maximum of (\d+)\b/iu;
+export function studiedScore(text) {
+  const [, hours, name, value, maximum] = STUDIED.exec(text) ?? [];
+  const ability = ABILITY_NAMES[name?.toLowerCase()];
+  return ability ? {hours: Number(hours), ability, value: Number(value), maximum: Number(maximum)} : null;
+}
+
 /**
  * What its last charge spent does, by its text, as item rows: on a d20's 1 (`one`), destroyed ("is destroyed",
  * "destroys", "disappears", "vanishes", "lost forever": ten wands, five staves, the Rod of Resurrection) or nonmagical
  * ("becomes a nonmagical Quarterstaff", "loses all other properties": Striking, Woodlands, Power, which "retains its +2
  * bonus to attack rolls and damage rolls"); on its 20 (`twenty`), its charges regained (Power, the Magi); with no roll
- * (`always`), destroyed (the Scarab, both Talismans) or nonmagical (the Ring of Three Wishes). A 20 whose charges are not
+ * (`always`), destroyed (the Scarab, both Talismans) or nonmagical (the Ring of Three Wishes), or a book's last hour read
+ * raising its reader's score (studiedScore), an effect row. A 20 whose charges are not
  * read is noted by hand. `{one, twenty, always, notes}`.
  */
 function lastChargeEnd(document) {
@@ -14497,8 +14515,11 @@ function lastChargeEnd(document) {
       ? nonmagicalOwn(/\bretains its \+\d+ bonus to attack rolls and damage rolls\b/iu.test(rolled)) : null;
   const twenty = regains?.[1] ? {id: "recharged", type: "item", item: "granting", outcome: "recharge", appliesTo: "source",
     amount: {formula: regains[1].replace(/\s+/gu, "")}} : null;
+  const {hours, ...score} = studiedScore(text) ?? {};
   const always = ((rolled != null) || regains) ? null : LAST_CHARGE_GONE.test(text) ? destroysOwn()
-    : LAST_CHARGE_NONMAGICAL.test(text) ? nonmagicalOwn(false) : null;
+    : LAST_CHARGE_NONMAGICAL.test(text) ? nonmagicalOwn(false)
+      : (hours && (number(document.system?.uses?.max) === hours)) ? {id: "studied", type: "effect", name: document.name, ...(document.img ? {img: document.img} : {}),
+        ruleElements: [{schemaVersion: 1, id: "studied-score", type: "AbilityScore", data: {mode: "add", ...score}}]} : null;
   return {one, twenty, always, notes: (regains && !twenty) ? ["last charge: a 20 regaining charges is by hand"] : []};
 }
 

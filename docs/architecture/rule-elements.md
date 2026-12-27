@@ -869,7 +869,7 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   nothing (QE-d default). The converter writes them since wave E C9 (content-packs.md "What ends an item"): the
   last charge on 15 wands, staves and rods and on the Scarab and both Talismans, and the Staff of the Magi's overfill;
   since 2026-12-06 also the last charge's `nonmagical` and `recharge` rows (Staff of Power, the Magi, Striking, the
-  Woodlands, the Ring of Three Wishes).
+  Woodlands, the Ring of Three Wishes), and since 2026-12-27 a Manual's or Tome's lasting score increase.
 - `test.resolved` (2026-12-25) is raised on a creature for each d20 test an Action had it roll, once the Action completed,
   so with every reroll and offer settled: its own check and attack rolls, each target's save, and a save to keep
   Concentration. `event.data` is `{test: "check"|"save"|"attack", ability, skill, success, natural, total, margin}`, with

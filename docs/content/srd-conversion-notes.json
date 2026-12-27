@@ -637,18 +637,18 @@
     "\"Magnifying Glass\" is passive or triggered (narrative): not automated"
   ],
   "Manual of Bodily Health [dmgManualOfBodil]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
+    "text: the days its hours may take, and its magic's return, are by hand",
     "\"Reset Progress\" is passive or triggered (narrative): not automated"
   ],
   "Manual of Gainful Exercise [dmgManualOfGainf]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
+    "text: the days its hours may take, and its magic's return, are by hand",
     "\"Reset Progress\" is passive or triggered (narrative): not automated"
   ],
   "Manual of Golems [dmgManualOfGolem]": [
     "activation: special is not an action-economy cost"
   ],
   "Manual of Quickness of Action [dmgManualOfQuick]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
+    "text: the days its hours may take, and its magic's return, are by hand",
     "\"Reset Progress\" is passive or triggered (narrative): not automated"
   ],
   "Map [phbagMap00000000]": [
@@ -1062,13 +1062,15 @@
     "activation: 1 minute is not an action-economy cost"
   ],
   "Tome of Clear Thought [dmgTomeOfClearTh]": [
-    "not automated (utility, narrative): using it spends its cost; its description says the rest",
+    "text: the days its hours may take, and its magic's return, are by hand",
     "\"Reset Progress\" is passive or triggered (narrative): not automated"
   ],
   "Tome of Leadership and Influence [dmgTomeOfLeaders]": [
+    "text: the days its hours may take, and its magic's return, are by hand",
     "\"Reset Progress\" is passive or triggered (narrative): not automated"
   ],
   "Tome of Understanding [dmgTomeOfUnderst]": [
+    "text: the days its hours may take, and its magic's return, are by hand",
     "\"Reset Progress\" is passive or triggered (narrative): not automated"
   ],
   "Transport via Plants [phbsplTransportv]": [

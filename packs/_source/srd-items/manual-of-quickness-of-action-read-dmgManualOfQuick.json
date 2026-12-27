@@ -18,13 +18,28 @@
           {
             "capability": "action",
             "amount": 1
-          },
-          {
-            "capability": "manual-of-quickness-of-action",
-            "amount": 1
           }
         ]
       },
+      "requires": {
+        "poolLeft": "manual-of-quickness-of-action"
+      },
+      "configuration": [
+        {
+          "id": "hours",
+          "type": "number",
+          "label": "WILDPATH.PROMPT.HoursRead",
+          "required": true,
+          "min": 1,
+          "max": 48,
+          "effects": [
+            {
+              "type": "spendAmount",
+              "resourceId": "manual-of-quickness-of-action"
+            }
+          ]
+        }
+      ],
       "label": "Manual of Quickness of Action (Read)"
     },
     "ruleElements": [
@@ -40,6 +55,66 @@
             "value": 48
           },
           "recovery": "none"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "manual-of-quickness-of-action-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "manual-of-quickness-of-action"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:manual-of-quickness-of-action-last-charge",
+            "label": "Manual of Quickness of Action",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "studied",
+                "type": "effect",
+                "name": "Manual of Quickness of Action",
+                "img": "icons/sundries/books/book-symbol-lightning-silver-blue.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "studied-score",
+                    "type": "AbilityScore",
+                    "data": {
+                      "mode": "add",
+                      "ability": "agility",
+                      "value": 2,
+                      "maximum": 30
+                    }
+                  }
+                ]
+              }
+            ]
+          }
         }
       }
     ]
@@ -59,7 +134,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest"
+          "text: the days its hours may take, and its magic's return, are by hand"
         ]
       },
       "price": 0,

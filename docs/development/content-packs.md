@@ -1031,6 +1031,10 @@ equipped. Equipping it (`system.active`) turns its rules on.
     (`amount: {formula}`), the draw's options then 1, 2-19 and 20 as the text has them (2026-12-06: Staff of Power, the
     Magi, Striking, the Woodlands); "becomes nonmagical when you use the last charge" (the Ring of Three Wishes) is the
     `nonmagical` row with no draw. A 20 whose charges are not read stays noted by hand.
+    "If you spend 48 hours ... studying the book's contents and practicing its guidelines, your Constitution increases by 2, to
+    a maximum of 30" (2026-12-27, `studiedScore`: the six Manuals and Tomes) is the Trigger too, with a lasting `AbilityScore`
+    effect. Read asks for its hours (a `number` choice whose `spendAmount` names no component, so it is only a cost), and dnd5e's
+    own effect is not used. By hand: the 6 days, starting over, and the magic's return in a century.
   - "The staff is destroyed" in a split Action's paragraph (dnd5e's "X" and "X: Save": Retributive Strike) adds the
     destroy row; its note narrows to what it does to its user. Explosive Emanation (`ACTIONS_BY_HAND`) gains it too, its
     d20 on Fire damage still by hand (Q92 (c)).

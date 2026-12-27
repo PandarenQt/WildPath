@@ -18,13 +18,28 @@
           {
             "capability": "action",
             "amount": 1
-          },
-          {
-            "capability": "manual-of-bodily-health",
-            "amount": 1
           }
         ]
       },
+      "requires": {
+        "poolLeft": "manual-of-bodily-health"
+      },
+      "configuration": [
+        {
+          "id": "hours",
+          "type": "number",
+          "label": "WILDPATH.PROMPT.HoursRead",
+          "required": true,
+          "min": 1,
+          "max": 48,
+          "effects": [
+            {
+              "type": "spendAmount",
+              "resourceId": "manual-of-bodily-health"
+            }
+          ]
+        }
+      ],
       "label": "Manual of Bodily Health (Read)"
     },
     "ruleElements": [
@@ -40,6 +55,66 @@
             "value": 48
           },
           "recovery": "none"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "manual-of-bodily-health-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "manual-of-bodily-health"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:manual-of-bodily-health-last-charge",
+            "label": "Manual of Bodily Health",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "studied",
+                "type": "effect",
+                "name": "Manual of Bodily Health",
+                "img": "icons/sundries/books/book-red-square.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "studied-score",
+                    "type": "AbilityScore",
+                    "data": {
+                      "mode": "add",
+                      "ability": "fortitude",
+                      "value": 2,
+                      "maximum": 30
+                    }
+                  }
+                ]
+              }
+            ]
+          }
         }
       }
     ]
@@ -59,7 +134,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest"
+          "text: the days its hours may take, and its magic's return, are by hand"
         ]
       },
       "price": 0,

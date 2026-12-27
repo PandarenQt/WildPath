@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1161 automated, 165 manual, 231 features. Creatures: 383.
+Items: 1165 automated, 161 manual, 231 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -967,10 +967,10 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Manacles | equipment24 | Manacles (Bind) (automated), Manacles (Escape Check) (automated), Manacles (Burst Check) (automated) | — |
 | Manticore | actors24 | Manticore (4 items) | — |
 | Mantle of Spell Resistance | equipment24 | Mantle of Spell Resistance (gear) | — |
-| Manual of Bodily Health | equipment24 | Manual of Bodily Health (gear), Manual of Bodily Health (Read) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; "Reset Progress" is passive or triggered (narrative): not automated |
-| Manual of Gainful Exercise | equipment24 | Manual of Gainful Exercise (gear), Manual of Gainful Exercise (Read) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; "Reset Progress" is passive or triggered (narrative): not automated |
+| Manual of Bodily Health | equipment24 | Manual of Bodily Health (gear), Manual of Bodily Health (Read) (automated) | text: the days its hours may take, and its magic's return, are by hand; "Reset Progress" is passive or triggered (narrative): not automated |
+| Manual of Gainful Exercise | equipment24 | Manual of Gainful Exercise (gear), Manual of Gainful Exercise (Read) (automated) | text: the days its hours may take, and its magic's return, are by hand; "Reset Progress" is passive or triggered (narrative): not automated |
 | Manual of Golems | equipment24 | Manual of Golems (gear), Manual of Golems (Create Clay Golem) (automated), Manual of Golems (Create Flesh Golem) (automated), Manual of Golems (Create Iron Golem) (automated), Manual of Golems (Create Stone Golem) (automated) | activation: special is not an action-economy cost |
-| Manual of Quickness of Action | equipment24 | Manual of Quickness of Action (gear), Manual of Quickness of Action (Read) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; "Reset Progress" is passive or triggered (narrative): not automated |
+| Manual of Quickness of Action | equipment24 | Manual of Quickness of Action (gear), Manual of Quickness of Action (Read) (automated) | text: the days its hours may take, and its magic's return, are by hand; "Reset Progress" is passive or triggered (narrative): not automated |
 | Map | equipment24 | Map (gear) | "Map" is passive or triggered (narrative): not automated |
 | Marble Elephant | equipment24 | Marble Elephant (gear), Marble Elephant (automated) | — |
 | Marilith | actors24 | Marilith (10 items) | — |
@@ -1548,9 +1548,9 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Tiny Animated Object | actors24 | Tiny Animated Object (2 items) | — |
 | Tiny Hut | spells24 | Tiny Hut (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 minute is not an action-economy cost |
 | Tireless | classes24 | Tireless (Temporary Hit Points) (automated) | — |
-| Tome of Clear Thought | equipment24 | Tome of Clear Thought (gear), Tome of Clear Thought (Read) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; "Reset Progress" is passive or triggered (narrative): not automated |
-| Tome of Leadership and Influence | equipment24 | Tome of Leadership and Influence (gear), Tome of Leadership and Influence (Read) (automated) | "Reset Progress" is passive or triggered (narrative): not automated |
-| Tome of Understanding | equipment24 | Tome of Understanding (gear), Tome of Understanding (Read) (automated) | "Reset Progress" is passive or triggered (narrative): not automated |
+| Tome of Clear Thought | equipment24 | Tome of Clear Thought (gear), Tome of Clear Thought (Read) (automated) | text: the days its hours may take, and its magic's return, are by hand; "Reset Progress" is passive or triggered (narrative): not automated |
+| Tome of Leadership and Influence | equipment24 | Tome of Leadership and Influence (gear), Tome of Leadership and Influence (Read) (automated) | text: the days its hours may take, and its magic's return, are by hand; "Reset Progress" is passive or triggered (narrative): not automated |
+| Tome of Understanding | equipment24 | Tome of Understanding (gear), Tome of Understanding (Read) (automated) | text: the days its hours may take, and its magic's return, are by hand; "Reset Progress" is passive or triggered (narrative): not automated |
 | Tongues | spells24 | Tongues (automated) | — |
 | Torch | equipment24 | Torch (automated), Torch (Light) (automated) | — |
 | Torch | equipment24 | Torch (automated), Torch (Light) (automated) | — |

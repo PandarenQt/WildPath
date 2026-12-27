@@ -1,7 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
-import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, studiedScore} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {automationTriggers} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {abilityScoreAfter, abilityScoreChangesFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {poolChanges} from "../module/resolvers/resource-resolver.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
@@ -227,6 +231,43 @@ const PACKS = "packs/_source/srd-items";
 const files = readdirSync(PACKS);
 const read = prefix => JSON.parse(readFileSync(`${PACKS}/${files.find(file => file.startsWith(prefix))}`, "utf8"));
 const lastCharges = item => (item.system.ruleElements ?? []).filter(rule => rule.id?.endsWith("-last-charge"));
+
+test("a Manual or Tome read by the hour raises its score with its last hour, once, never above 30", () => {
+  const TEXT = "If you spend 48 hours over a period of 6 days or fewer studying the book's contents and practicing its guidelines, your Wisdom increases by 2, to a maximum of 30.";
+  assertReads(studiedScore, {reads: [{text: TEXT, expected: {hours: 48, ability: "wits", value: 2, maximum: 30}}],
+    misses: [{text: "If you spend 48 hours studying the book, you learn to build a golem."}, {text: TEXT.replace("Wisdom", "Speed")},
+      {text: "While this stone orbits your head, your Wisdom increases by 2, to a maximum of 20."}]});
+  assert.equal(equipment("Test Tome", TEXT, {a: activity("actread000000000", "utility", {name: "Read", consumption: {...spends(), scaling: {allowed: true}}})})
+    .items.some(item => lastCharges(item).length), false, "a pool of 7 is not its 48 hours");
+
+  for ( const [prefix, ability] of [["manual-of-bodily-health-read", "fortitude"], ["manual-of-gainful-exercise-read", "might"], ["manual-of-quickness-of-action-read", "agility"],
+    ["tome-of-clear-thought-read", "intellect"], ["tome-of-leadership-and-influence-read", "presence"], ["tome-of-understanding-read", "wits"]] ) {
+    const book = read(prefix);
+    const {definition, ruleElements: [{data: pool}]} = book.system;
+    valid(definition);
+    // Reading `hours` with `left` to go: the pool's change once it is paid, or null when it is refused.
+    const reading = (hours, left=48) => {
+      const planned = planStagedActionResolution({id: "read", actorSystem: {resources: {action: {value: 1, max: 1}}, pools: [{id: pool.resourceId, value: left, max: 48}]},
+        action: {id: definition.id, type: "action", name: book.name, system: {definition}}, source: {actorId: "reader"}}).state;
+      const {id: requestId, type} = planned.pendingRequests[0];
+      const {state} = resumeStagedActionResolution({state: planned, response: {resolutionId: "read", requestId, type, value: {choices: {hours}}}});
+      if ( state.status !== "ready-to-commit" ) return null;
+      assert.deepEqual(state.mutationPlans.map(plan => plan.type), ["resourcePayment"], "nothing else happens as it is read");
+      return poolChanges(state.mutationPlans[0].plan).find(entry => entry.resourceId === pool.resourceId).change;
+    };
+    assert.deepEqual([reading(1), reading(47), reading(48), reading(49), reading(2, 1)], [-1, -47, -48, null, null], prefix);
+
+    const answers = to => automationTriggers({id: "reader", uuid: "Actor.reader", items: [{...book, id: book._id}], effects: [], statuses: new Set(), system: {pools: []}},
+      {type: "pool.changed", data: {resourceId: pool.resourceId, from: 48, to, past: 0}});
+    assert.deepEqual([answers(1).length, answers(0).length], [0, 1], "47 hours give nothing");
+    const [{data: {action}}] = lastCharges(book);
+    valid(action);
+    const [row, ...others] = action.effects;
+    assert.deepEqual([row.type, row.duration, others], ["effect", undefined, []]);
+    const changes = abilityScoreChangesFromRuleElements([row]);
+    assert.deepEqual([changes[0].ability, ...[14, 29, 30].map(score => abilityScoreAfter(score, changes))], [ability, 16, 30, 30]);
+  }
+});
 
 test("the SRD's last charges, Retributive Strikes, overfill, Horn, Iron Bands, Fear and Heat Metal carry their reads", () => {
   // The d20 on every pool document of a wand or staff ending on a 1 or a 20.

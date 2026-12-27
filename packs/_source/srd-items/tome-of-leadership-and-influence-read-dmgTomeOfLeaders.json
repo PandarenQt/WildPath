@@ -18,36 +18,24 @@
           {
             "capability": "action",
             "amount": 1
-          },
-          {
-            "capability": "tome-of-leadership-and-influence",
-            "amount": 1
           }
         ]
       },
-      "range": {
-        "type": "self"
+      "requires": {
+        "poolLeft": "tome-of-leadership-and-influence"
       },
-      "targeting": {
-        "type": "self"
-      },
-      "effects": [
+      "configuration": [
         {
-          "id": "effect-1",
-          "type": "effect",
-          "name": "Leader",
-          "img": "icons/skills/social/diplomacy-unity-alliance.webp",
-          "ruleElements": [
+          "id": "hours",
+          "type": "number",
+          "label": "WILDPATH.PROMPT.HoursRead",
+          "required": true,
+          "min": 1,
+          "max": 48,
+          "effects": [
             {
-              "schemaVersion": 1,
-              "id": "leader-1",
-              "type": "AbilityScore",
-              "data": {
-                "ability": "presence",
-                "mode": "add",
-                "value": 2,
-                "maximum": 30
-              }
+              "type": "spendAmount",
+              "resourceId": "tome-of-leadership-and-influence"
             }
           ]
         }
@@ -68,6 +56,66 @@
           },
           "recovery": "none"
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "tome-of-leadership-and-influence-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "tome-of-leadership-and-influence"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:tome-of-leadership-and-influence-last-charge",
+            "label": "Tome of Leadership and Influence",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "studied",
+                "type": "effect",
+                "name": "Tome of Leadership and Influence",
+                "img": "icons/sundries/books/book-symbol-triangle-silver-purple.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "studied-score",
+                    "type": "AbilityScore",
+                    "data": {
+                      "mode": "add",
+                      "ability": "presence",
+                      "value": 2,
+                      "maximum": 30
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        }
       }
     ]
   },
@@ -85,7 +133,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "text: the days its hours may take, and its magic's return, are by hand"
+        ]
       },
       "price": 40000,
       "rarity": "veryRare"

@@ -18,13 +18,28 @@
           {
             "capability": "action",
             "amount": 1
-          },
-          {
-            "capability": "tome-of-clear-thought",
-            "amount": 1
           }
         ]
       },
+      "requires": {
+        "poolLeft": "tome-of-clear-thought"
+      },
+      "configuration": [
+        {
+          "id": "hours",
+          "type": "number",
+          "label": "WILDPATH.PROMPT.HoursRead",
+          "required": true,
+          "min": 1,
+          "max": 48,
+          "effects": [
+            {
+              "type": "spendAmount",
+              "resourceId": "tome-of-clear-thought"
+            }
+          ]
+        }
+      ],
       "label": "Tome of Clear Thought (Read)"
     },
     "ruleElements": [
@@ -40,6 +55,66 @@
             "value": 48
           },
           "recovery": "none"
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "tome-of-clear-thought-last-charge",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "pool.changed",
+          "triggerPredicate": {
+            "all": [
+              {
+                "equals": {
+                  "path": "event.data.resourceId",
+                  "value": "tome-of-clear-thought"
+                }
+              },
+              {
+                "equals": {
+                  "path": "event.data.to",
+                  "value": 0
+                }
+              }
+            ]
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:tome-of-clear-thought-last-charge",
+            "label": "Tome of Clear Thought",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "studied",
+                "type": "effect",
+                "name": "Tome of Clear Thought",
+                "img": "icons/sundries/books/book-symbol-triangle-silver-blue.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "studied-score",
+                    "type": "AbilityScore",
+                    "data": {
+                      "mode": "add",
+                      "ability": "intellect",
+                      "value": 2,
+                      "maximum": 30
+                    }
+                  }
+                ]
+              }
+            ]
+          }
         }
       }
     ]
@@ -59,7 +134,7 @@
       },
       "conversion": {
         "notes": [
-          "not automated (utility, narrative): using it spends its cost; its description says the rest"
+          "text: the days its hours may take, and its magic's return, are by hand"
         ]
       },
       "price": 40000,
