@@ -9,7 +9,7 @@ import {levelUp} from "./level-up.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {restTags} from "../documents/actor.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
-import {isObject, otherForms} from "../helpers/crafting.mjs";
+import {isObject, otherForms, wholeObject} from "../helpers/crafting.mjs";
 import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unattunedOnArrival, unmetAttunement} from "../helpers/effect-sources.mjs";
 import {ownPools} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
@@ -428,7 +428,8 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     const from = item.parent;
     const given = !moved && (from?.documentName === "Actor") && !from.pack && from.isOwner
       && (isObject(item) || [...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment));
-    const forms = given ? otherForms(item) : [];
+    // A weapon from a compendium comes with all its attacks.
+    const [first, ...forms] = given ? [item, ...otherForms(item)] : await wholeObject(item);
     const receive = async dropped => {
       const copy = await super._onDropItem(event, dropped);
       if ( !copy || moved ) return copy;
@@ -449,7 +450,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     // Stored before the Items come, so none of their pools starts full or is rolled again.
     const pools = (given && this.actor.isOwner) ? carriedPools([item, ...forms]) : [];
     if ( pools.length ) await this.actor.addPools(() => pools);
-    const created = await receive(item);
+    const created = await receive(first);
     if ( !created && pools.length ) await this.actor.syncItemRecords({prune: true});
     if ( created ) for ( const form of forms ) await receive(form);
     if ( !created || !asks ) return created;

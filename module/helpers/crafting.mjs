@@ -80,6 +80,23 @@ export function otherForms(item) {
   return [...family].slice(1);
 }
 
+/**
+ * What taking `item` from a compendium gives: every Item of its pack converted from the same weapon (a Dagger and its
+ * thrown attack), `item` first, but none its gear brings along itself (a Sun Blade's attacks: the gear alone, whichever
+ * was taken). Anything else is `item` alone, as variants share a source too (Elemental Gems).
+ */
+export async function wholeObject(item) {
+  const source = item.flags?.wildpath?.source;
+  const pack = (item.inCompendium && !item.parent) ? globalThis.game.packs.get(item.pack) : null;
+  if ( !pack || (source?.type !== "weapon") || !source.id ) return [item];
+  const index = await pack.getIndex({fields: ["flags.wildpath.source", "flags.wildpath.grants"]});
+  const family = index.filter(entry => (entry.flags?.wildpath?.source?.id === source.id) && (entry.flags.wildpath.source.type === "weapon"));
+  const brought = new Set(family.flatMap(entry => entry.flags.wildpath.grants ?? []));
+  const others = await Promise.all(family.filter(entry => (entry._id !== item.id) && !brought.has(entry._id))
+    .map(entry => pack.getDocument(entry._id)));
+  return brought.has(item.id) ? others : [item, ...others];
+}
+
 /** The data of a new copy of `item`; one from a compendium names it, as its granted Actions are found there. */
 export function newItemData(item, quantity=1) {
   const {_id, ...data} = item.inCompendium ? globalThis.game.items.fromCompendium(item, {clearFolder: true}) : item.toObject();
@@ -133,9 +150,12 @@ export async function writeInOrder(writes) {
   }
 }
 
-/** Gives `actor` the Item `data`, as writeInOrder's last step. */
-export async function giveItem(actor, data) {
-  // Foundry resolves a refused creation (a _preCreate or hook returning false, invalid data) with none made.
-  const created = await actor.createEmbeddedDocuments("Item", [data]);
-  if ( !created?.length ) throw new Error(`${data.name} could not be created on ${actor.name}.`);
+/** Gives `actor` a new copy of `item` and its other forms (wholeObject), as writeInOrder's last step. */
+export async function giveItem(actor, item, quantity=1) {
+  const data = (await wholeObject(item)).map(form => newItemData(form, quantity));
+  // Foundry leaves a refused creation (a _preCreate or hook returning false, invalid data) out of what it made.
+  const created = await actor.createEmbeddedDocuments("Item", data);
+  if ( created?.length === data.length ) return;
+  if ( created?.length ) await actor.deleteEmbeddedDocuments("Item", created.map(made => made.id));
+  throw new Error(`${item.name} could not be created on ${actor.name}.`);
 }

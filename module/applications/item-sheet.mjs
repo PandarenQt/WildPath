@@ -1,6 +1,6 @@
 import {scrollItemData} from "../helpers/spell-scrolls.mjs";
 import {realGapNotes} from "../helpers/conversion-notes.mjs";
-import {buyPrice, craftingPlanOf, giveItem, isObject, newItemData, spendGold, writeInOrder} from "../helpers/crafting.mjs";
+import {buyPrice, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} from "../helpers/crafting.mjs";
 import {partyMembers} from "./party-rest.mjs";
 import {DAMAGE_TYPES} from "../helpers/damage-type-label.mjs";
 import {AREA_PERSISTENCE_EVENTS, AREA_WALL_SENSES, CREATURE_SIZE_ORDER, CUSTOM_EFFECT_DURATION_UNITS, CUSTOM_EFFECT_EXPIRY_EVENTS, LONG_USE_UNITS, validateActionDefinition} from "../helpers/action-definitions.mjs";
@@ -362,7 +362,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     const coins = spendGold(actor.system.currency ?? {}, plan.cost);
     if ( !coins ) return ui.notifications.warn(text("TooPoor", {name: actor.name, cost: plan.cost}));
     try {
-      await writeInOrder([[actor, {"system.currency": coins}], () => giveItem(actor, newItemData(item, plan.quantity))]);
+      await writeInOrder([[actor, {"system.currency": coins}], () => giveItem(actor, item, plan.quantity)]);
     } catch (error) {
       console.error(`Wild Path | paying for ${item.name} for ${actor.name} failed`, error);
       return ui.notifications.error(text(error instanceof AggregateError ? "FailedUndo" : "Failed", {name: actor.name, item: item.name}));

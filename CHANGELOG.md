@@ -107,6 +107,7 @@
 - An Opportunity Attack or another reaction ends what an attack or damage should end: a turned or charmed creature it hurts is free, an Invisible attacker shows itself, and a Mirror Image duplicate it hits is gone.
 - Making a character works in any order. Closing the choices of a class, species, background or feat you dropped takes it off the sheet again, so you can drop it later. A background dropped before the ability scores are set asks for them first. A new character starts at full Hit Points, and one at full Hit Points stays full when it levels up or its Fortitude rises. The guide has a section on making a character.
 - A wand, staff or other item with charges keeps what it has left when you hand it to another character. Before, it arrived full. Someone who already has the same item keeps their own count.
+- A weapon taken, bought or crafted from the compendium comes with all its attacks, for one price: a Dagger can be thrown, a Longsword held in two hands. Weapons already on a sheet keep the attacks they have; drop the weapon again and delete the old one to get them all.
 - Of two Potions of Healing, one drunk, the one you hand over can still be drunk.
 - Damage taken while a Level Up or Ability Scores window is open is no longer undone when the window closes.
 - A creature knocked out by Devious Strikes is not woken by other extra damage of the same hit, such as Ammunition of Slaying.

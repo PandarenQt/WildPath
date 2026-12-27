@@ -104,7 +104,7 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
   - a mundane item takes half its price and a day for each 10 GP of it;
   - a magic item takes its rarity's days and gold (half for a consumable);
   - a Spell Scroll takes its spell level's.
-- **Buy for a character.** This button is beside it. The character you pick pays the item's price from its coins and gains one of it, or the whole bundle of ammunition. A magic item with no price costs what its rarity does. An item with neither can't be bought.
+- **Buy for a character.** This button is beside it. The character you pick pays the item's price from its coins and gains one of it (a weapon with all its attacks), or the whole bundle of ammunition. A magic item with no price costs what its rarity does. An item with neither can't be bought.
 - **Make Spell Scroll.** This button is on any spell's sheet. It puts a Spell Scroll of that spell in the Items directory.
   - Its reader casts the spell at its own level, with the scroll's save DC and attack bonus.
   - Only a character with the spell on one of their classes' spell lists can read it.

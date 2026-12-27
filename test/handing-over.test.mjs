@@ -119,3 +119,29 @@ test("a drop that makes nothing leaves no pool", async () => {
   assert.deepEqual(cleric.pools(), {});
   assert.ok(wizard.item("Wand of Fireballs"));
 });
+
+/** The SRD items as their compendium gives them. */
+const inPack = data => ({...structuredClone(data), id: data._id, uuid: `Compendium.srd.Item.${data._id}`, inCompendium: true, pack: "srd", parent: null,
+  effects: [], toObject: () => structuredClone(data)});
+const srdPack = {getIndex: async () => [...srd.values()], getDocument: async id => inPack(srd.get(id))};
+
+test("a weapon dropped from the compendium comes with all its attacks, once each, and nothing its gear brings itself", async () => {
+  globalThis.game.packs = {get: id => ((id === "srd") ? srdPack : undefined)};
+  const drop = async (name, changes={}) => {
+    const hero = creature("hero");
+    await hero.take({...inPack(named(name)), ...changes});
+    return hero.actor.items.map(item => item.name).sort();
+  };
+  assert.deepEqual(await drop("Dagger"), ["Dagger", "Dagger (Thrown)"]);
+  assert.deepEqual(await drop("Dagger (Thrown)"), ["Dagger", "Dagger (Thrown)"], "whichever is taken");
+  assert.deepEqual(await drop("Spear"), ["Spear", "Spear (Thrown)", "Spear (Two-Handed)"]);
+  assert.deepEqual(await drop("Elemental Gem (Emerald)"), ["Elemental Gem (Dismiss)", "Elemental Gem (Emerald)"], "a variant is another object; what it brings comes");
+  const blade = ["Sun Blade", "Sun Blade", "Sun Blade (Two-Handed)"];
+  assert.deepEqual(await drop("Sun Blade (Two-Handed)"), blade, "its gear, which brings its attacks");
+  const gear = [...srd.values()].find(item => (item.name === "Sun Blade") && (item.type === "gear"));
+  const hero = creature("hero");
+  await hero.take(inPack(gear));
+  assert.deepEqual(hero.actor.items.map(item => item.name).sort(), blade);
+  assert.deepEqual(await drop("Dagger", {inCompendium: false, pack: null}), ["Dagger"], "from the Items directory: that Item");
+  assert.deepEqual(await drop("Dagger", {parent: {documentName: "Actor", pack: "srd"}}), ["Dagger"], "from a compendium's creature: its own");
+});
