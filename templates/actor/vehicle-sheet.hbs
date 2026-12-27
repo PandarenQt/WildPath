@@ -68,9 +68,11 @@
           <li class="sheet-row action-row" data-item-id="{{item.id}}">
             <img class="row-image" src="{{item.img}}" width="32" height="32" alt="{{item.name}}">
             <div class="row-main"><button type="button" class="row-name" data-action="openItem">{{item.name}}</button></div>
-            <button type="button" class="row-command" data-action="useItem">{{localize "WILDPATH.SHEET.Use"}}</button>
-            <button type="button" class="row-command" data-action="deleteItem" title="{{localize "WILDPATH.SHEET.Delete"}}"
-                    aria-label="{{localize "WILDPATH.SHEET.Delete"}}">✕</button>
+            <div class="row-commands">
+              <button type="button" class="row-command" data-action="useItem">{{localize "WILDPATH.SHEET.Use"}}</button>
+              <button type="button" class="row-command" data-action="deleteItem" title="{{localize "WILDPATH.SHEET.Delete"}}"
+                      aria-label="{{localize "WILDPATH.SHEET.Delete"}}">✕</button>
+            </div>
           </li>
         {{else}}
           <li class="empty-row">{{localize "WILDPATH.SHEET.Empty.Actions"}}</li>

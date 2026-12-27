@@ -272,6 +272,11 @@
   gap: 0.75rem;
 }
 
+/* A gear row's name, quantity and commands fit on one line only in a wide column. */
+.wildpath.actor-sheet .inventory-columns {
+  grid-template-columns: repeat(auto-fit, minmax(min(32rem, 100%), 1fr));
+}
+
 .wildpath.actor-sheet .field-block {
   display: grid;
   align-content: start;
@@ -388,11 +393,17 @@
 .wildpath.actor-sheet .action-filter { margin-bottom: 0.35rem; }
 .wildpath.actor-sheet .sheet-row[hidden] { display: none; }
 
-/* Its commands (Release when it has one, Enable/Disable, Delete) each take their own column on the name's line. */
-.wildpath.actor-sheet .effect-row {
-  grid-template-columns: auto minmax(0, 1fr);
-  grid-auto-flow: column;
-  grid-auto-columns: auto;
+/* The commands share the name's line, and wrap as a group before they leave the name less than 9rem. */
+.wildpath.actor-sheet :is(.action-row, .gear-row, .effect-row) {
+  grid-template-columns: auto minmax(9rem, 1fr) auto;
+}
+
+.wildpath.actor-sheet .row-commands {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.25rem;
 }
 
 .wildpath.actor-sheet .row-image {
@@ -435,6 +446,10 @@
 
 .wildpath.actor-sheet .row-command {
   min-width: 4.25rem;
+}
+
+.wildpath.actor-sheet .row-command[data-action^="delete"] {
+  min-width: 2.75rem;
 }
 
 .wildpath.actor-sheet .action-row.unavailable {
@@ -484,6 +499,10 @@
 
   .wildpath.actor-sheet .sheet-nav {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wildpath.actor-sheet .row-commands {
+    grid-column: 1 / -1;
   }
 }
 
@@ -621,8 +640,9 @@
 .wildpath.actor .death-saves .pip.failure.marked { background: var(--wp-danger); }
 .wildpath.actor .dying-mode { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.25rem; }
 /* Names that open their Item or effect: buttons (keyboard-reachable) that read as text. */
+/* Not core's flex button, which centres the name and cuts a long one at both ends. */
 .wildpath.actor button.row-name {
-  background: none; border: none; padding: 0; margin: 0; width: auto; height: auto; line-height: inherit;
+  display: block; background: none; border: none; padding: 0; margin: 0; width: auto; height: auto; line-height: inherit;
   color: inherit; font: inherit; font-weight: 700; text-align: left; cursor: pointer;
 }
 .wildpath.actor button.row-name:focus-visible, .wildpath.actor button.condition:focus-visible { outline: 2px solid var(--wp-focus); }

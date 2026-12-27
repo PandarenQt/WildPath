@@ -251,10 +251,11 @@ Windows are Foundry ApplicationV2 sheets: a vertical stack with a 0.75rem gap an
 - **Spacing rhythm:** 0.25rem, 0.35rem, 0.5rem and 0.75rem. Tight groups (pills, rows, cells) use 0.35–0.4rem, and
   sections use 0.75rem.
 - **Actor sheet:** a 72px portrait beside the name and summary pills. Below it is a sticky five-tab nav, then
-  bordered sections. The overview and inventory fit as many 240px columns as the sheet has room for (two on a
-  normal sheet, one on a narrow one). Ability and resource cells use an auto-fit grid (140px and 160px minimums).
-- **Rows:** a three-part grid of icon, name and detail, then a command. Long names truncate with an ellipsis rather
-  than wrapping.
+  bordered sections. The overview fits as many 240px columns as the sheet has room for (two on a
+  normal sheet, one on a narrow one); Features and Gear sit side by side only from 32rem each. Ability and resource cells use an auto-fit grid (140px and 160px minimums).
+- **Rows:** a three-part grid of icon, name and detail, then the commands as one group. Long names truncate with an
+  ellipsis rather than wrapping. The commands wrap as a group before a name gets less than 9rem; at 30rem or less they
+  sit below it.
 - **Narrow sheets (30rem or less):** a 56px portrait and the nav on two columns. This is a container query on the
   sheet, not a media query: the sheet is a window, so its width has nothing to do with the screen's.
 - **Touch:** sizes follow the pointer, never the screen width, so mouse users keep today's density.
@@ -326,7 +327,8 @@ Tactile and confident: a control you press.
 
 ### Sheet Rows and Sections
 - **Section:** an 8px-cornered bordered panel on a light wash, with a Title heading over a ruled line.
-- **Row:** a Parchment Light row 2.6rem tall, with an icon, a name over a detail line, and a command button.
+- **Row:** a Parchment Light row 2.6rem tall, with an icon, a name over a detail line, and its command buttons.
+  Delete is the narrowest (2.75rem).
 - **Unavailable action:** a dashed border, 72% opacity and a Faded Ink name. The engine's reason is in its tooltip.
 - **Empty list:** a dashed-border row with the empty message in Faded Ink.
 
