@@ -1,4 +1,4 @@
-import {actionBarContext, knownDefensesLines} from "../helpers/action-bar-context.mjs";
+import {actionBarContext, knownDefensesLines, reasonLines} from "../helpers/action-bar-context.mjs";
 import type {KnownDefenses, OddsEntry} from "../helpers/action-bar-context.mjs";
 import {foundryActionOdds, foundryKnownDefenses} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
@@ -22,7 +22,8 @@ interface AppInstance {element: HTMLElement; rendered: boolean; render(options?:
 type AppClass = new (options?: Data) => AppInstance;
 interface BarToken {document: {id: string; actor?: unknown; parent?: unknown}; actor?: BarActor | null;
   setTarget(targeted: boolean, options: {releaseOthers: boolean}): void}
-interface OddsLine {key: string; mode: string | null; ability: string | null; data: Record<string, unknown>}
+interface OddsLine {key: string; mode: string | null; ability: string | null; data: Record<string, unknown>;
+  reasons?: OddsEntry["reasons"]}
 interface Globals {
   foundry: {applications: {api: {ApplicationV2: AppClass; HandlebarsApplicationMixin(base: AppClass): AppClass}};
     utils: {escapeHTML(text: string): string}};
@@ -94,11 +95,12 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     }
     // Each target's odds, one line each, in the button's tooltip.
     const {i18n} = globals.game;
+    const {escapeHTML} = globals.foundry.utils;
     for ( const action of context.groups.flatMap(group => group.actions) ) {
       if ( !action.odds ) continue;
-      Object.assign(action.odds, {tooltip: (action.odds.lines as OddsLine[]).map(line => i18n.format(line.key, {...line.data,
-        name: globals.foundry.utils.escapeHTML(String(line.data.name ?? "")), mode: line.mode ? i18n.localize(line.mode) : "",
-        ability: line.ability ? i18n.localize(line.ability) : ""})).join("<br>")});
+      Object.assign(action.odds, {tooltip: (action.odds.lines as OddsLine[]).flatMap(line => [i18n.format(line.key, {...line.data,
+        name: escapeHTML(String(line.data.name ?? "")), mode: line.mode ? i18n.localize(line.mode) : "",
+        ability: line.ability ? i18n.localize(line.ability) : ""}), ...reasonLines(line.reasons, i18n).map(escapeHTML)]).join("<br>")});
     }
     // What the user knows of its targets' defenses (a Reveal of `damage`), on each of its Actions that deals damage or
     // applies a condition (an immunity to it counts as much as one to its damage).

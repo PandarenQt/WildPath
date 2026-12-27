@@ -7351,6 +7351,40 @@ test("the odds of an attack and of a save use the authority's own numbers, and s
   }
 });
 
+test("the odds name what gives each Advantage and Disadvantage, but never a creature the player is not shown", () => {
+  const scene = fakeScene(new FakeSquareGrid(), {id: "scene-reasons"});
+  const attacker = fakeActor("reasons-source", {system: actorSystem(), statistics: {"attack.weapon": runtimeStatistic("attack.weapon", 4)}});
+  const target = fakeActor("reasons-target", {system: targetActorSystem(20, 20, {ac: 14}),
+    statistics: {"save.might": runtimeStatistic("save.might", 0)}});
+  const bearer = fakeActor("reasons-bearer", {system: actorSystem()});
+  const rule = (id, domain, mode) => ({schemaVersion: 1, id, type: "RollMode", data: {domains: [domain], mode}});
+  const owners = [{ruleElements: [rule("reckless.rule", "attack", "advantage"), rule("reckless.again", "attack", "advantage")], source: {name: "Reckless Attack"}},
+    {ruleElements: [rule("dread.rule", "attack", "disadvantage")], source: {parent: {name: "Dread Aura"}, aura: "dread", bearerTokenId: "reasons-bearer"}}];
+  attacker.getRollModes = (domains, {context={}}={}) => rollModesFromRuleElements(owners, {domains, context});
+  const tokens = [[attacker, "reasons-source", 0], [target, "reasons-target", 1], [bearer, "reasons-bearer", 5]].map(([actor, id, i]) => {
+    actor.tokens = [fakeTokenDocument({id, actor, scene, offset: {i, j: 0}})];
+    return actor.tokens[0];
+  });
+  scene.tokens = tokens;
+  const game = fakeGame({actors: [attacker, target, bearer], scenes: [scene]});
+  game.settings = {get: (scope, key) => key === "playersSeeOdds"};
+  const reasons = (isGM, definition=meleeStrikeDefinition()) => foundryActionOdds({actor: attacker, action: actionItem(definition, attacker),
+    sourceToken: tokens[0], targetTokens: [tokens[1]], user: {isGM}, game})[0].reasons;
+  const named = [{mode: "advantage", name: "Reckless Attack"}, {mode: "disadvantage", name: "Dread Aura"}];
+  assert.deepEqual(reasons(false), named, "each source once, though two of its rules say so");
+  const secret = [named[0], {mode: "disadvantage", name: "WILDPATH.REASONS.Unseen"}];
+  for ( const unseen of [{hidden: true}, {hidden: false, object: {visible: false}}] ) {
+    Object.assign(tokens[2], unseen);
+    assert.deepEqual(reasons(false), secret, JSON.stringify(unseen));
+    assert.deepEqual(reasons(true), named, "the GM is told");
+  }
+  scene.tokens = tokens.slice(0, 2);
+  assert.deepEqual(reasons(false), secret, "nor one that can't be found");
+  // A save that needs no roll has no reasons.
+  withConditions(target, "stunned");
+  assert.deepEqual(reasons(true, fortitudeBlast("might")), []);
+});
+
 test("the odds of a ranged attack show close combat's Disadvantage, but never of a foe the player may not be told of", () => {
   const scene = fakeScene(new FakeSquareGrid(), {id: "scene-close-odds"});
   const attacker = withConditions(fakeActor("close-source", {system: actorSystem(),

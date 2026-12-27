@@ -106,6 +106,7 @@ import {fieldDistance, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags, dealtDamageResults} from "./action-pipeline-resolver.mjs";
 import {damageFacts} from "../helpers/damage-facts.mjs";
+import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, itemEndings, revealedTo, sourceSuppressed, summonedOwners, unidentifiedName} from "../helpers/effect-sources.mjs";
@@ -3659,6 +3660,23 @@ function saverContext(saver, context) {
   return saver ? {actor: saver, actorSystem: saver.system, conditions: [...(saver.statuses ?? [])], ...context} : context;
 }
 
+/**
+ * Why a d20 has Advantage or Disadvantage, each `{mode, name}` once, `name` a name or a lang key. To a player, a rule
+ * from the aura of a creature it is not shown (seenBy) names nothing.
+ */
+function rollModeReasons(sources, {user, scene, action}) {
+  const reasons = new Map();
+  for ( const source of sources ) {
+    const bearer = contributionSource(source)?.bearerTokenId;
+    const token = bearer ? [...(scene?.tokens ?? [])].find(entry => entry.id === bearer) : null;
+    const name = (bearer && !user?.isGM && !(token && seenBy(user, token))) ? "WILDPATH.REASONS.Unseen"
+      // The Action's own rule for its saver (Charm Person's) is on no document.
+      : contributionName(source, action?.name);
+    reasons.set(`${source.mode}|${name}`, {mode: source.mode, name});
+  }
+  return [...reasons.values()];
+}
+
 /** Whether `user` may be told of `token`: a player not of one the GM hid or its canvas no longer shows, which stays targeted. */
 const seenBy = (user, token) => user?.isGM || (!token.hidden && (token.object?.visible !== false));
 
@@ -3668,7 +3686,7 @@ const seenBy = (user, token) => user?.isGM || (!token.hidden && (token.object?.v
  * for a save, the chance the target fails it (its save bonus against the DC, its own roll mode, automatic failure).
  * `user` sees the odds against a target when they are the GM, when the table's house rule shows odds to players
  * (`playersSeeOdds`), or when the target reveals its defenses to `actor`; a player never of a target it no longer sees
- * (seenBy). An area or a self Action has none.
+ * (seenBy). An area or a self Action has none. `reasons`: what gives each Advantage and Disadvantage (rollModeReasons).
  */
 export function foundryActionOdds({actor, action, sourceToken=null, targetTokens=[], user=null, game=globalThis.game}) {
   const definitionResult = actionDefinitionFromAction(action, {actorSystem: actor?.system ?? null});
@@ -3686,12 +3704,14 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     return entries.flatMap(entry => {
       const armor = resolveActorDefense(entry.actor, defenseKey)?.value;
       if ( !Number.isFinite(armor) ) return [];
-      const rollMode = combineRollModes(foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken,
-        counts: foe => seenBy(user, foe)}));
+      const sources = foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken,
+        counts: foe => seenBy(user, foe)});
+      const rollMode = combineRollModes(sources);
       // Its cover raises its AC, as the attack is judged (foundryAttackBonuses).
       const defense = armor + (COVER_BONUS[actionCover({definition, sourceToken, targetToken: entry.token, item: action})] ?? 0);
       const total = modifier + ((sourceToken && highGroundOn(game)) ? highGroundBonus(sourceToken.elevation, entry.token.elevation) : 0);
       return [{tokenId: entry.token.id, name: entry.token.name, kind: "attack", modifier: total, defense, rollMode,
+        reasons: rollModeReasons(sources, {user, scene: entry.token.parent, action}),
         chance: d20Chance({modifier: total, target: defense, rollMode, natural: true, dice: statistics.attack?.dice})}];
     });
   }
@@ -3699,7 +3719,8 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
   const ability = definition.save.ability ?? definition.save.saveKey ?? null;
   if ( !Number.isFinite(dc) ) return [];
   return entries.map(({token, actor: target}) => {
-    const rollMode = combineRollModes(saveRollModesFor({targetActor: target, actor, definition, ability, token, sourceToken, game}));
+    const sources = saveRollModesFor({targetActor: target, actor, definition, ability, token, sourceToken, game});
+    const rollMode = combineRollModes(sources);
     const statistic = resolveActorSaveStatistic(target, ability, [], saveContext(definition, ability, token, {saver: target, source: actor, sourceToken, game}).context);
     const modifier = (statistic?.totalModifier ?? 0) + ((ability === "agility")
       ? (COVER_BONUS[actionCover({definition, sourceToken, targetToken: token, item: action})] ?? 0) : 0);
@@ -3709,6 +3730,7 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     const fails = !passes && forced.includes("automatic-failure");
     const floored = !passes && !fails && (Number(statistic?.totalMinimum) >= dc);
     return {tokenId: token.id, name: token.name, kind: "save", ability, dc, modifier, rollMode, automatic: passes || fails,
+      reasons: (passes || fails) ? [] : rollModeReasons(sources, {user, scene: token.parent, action}),
       chance: (passes || floored) ? 0 : (fails ? 1 : 1 - d20Chance({modifier, target: dc, rollMode, dice: statistic?.dice}))};
   });
 }

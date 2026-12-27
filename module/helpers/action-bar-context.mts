@@ -27,7 +27,8 @@ interface BarView {actorName: string | null; resources: ResourceView[]; actions:
 interface ConditionDefinition {id: string; name: string; img: string; stacking?: boolean}
 /** The odds of an Action against one target (`foundryActionOdds`). */
 export interface OddsEntry {name: string; kind: "attack" | "save"; chance: number; modifier: number; rollMode: string;
-  defense?: number; dc?: number; ability?: string | null; automatic?: boolean}
+  defense?: number; dc?: number; ability?: string | null; automatic?: boolean;
+  reasons?: ReadonlyArray<{mode: string; name: string}>}
 interface BarActor {
   name?: string; img?: string; items?: Iterable<{id?: string | null; name?: string; flags?: Data; system?: {active?: boolean; attunement?: string}}>;
   effects?: Iterable<{system?: {type?: string; level?: number}; disabled?: boolean}>;
@@ -107,15 +108,24 @@ export function oddsView(entries: readonly OddsEntry[] = []) {
     badge: low === high ? `${low}%` : `${low}–${high}%`,
     lines: entries.map((entry, index) => {
       const mode = entry.rollMode === "normal" ? null : `WILDPATH.ODDS.Mode.${entry.rollMode}`;
-      if ( entry.kind === "attack" ) return {key: "WILDPATH.ODDS.Hit", mode, ability: null,
+      const reasons = entry.reasons?.length ? {reasons: entry.reasons} : {};
+      if ( entry.kind === "attack" ) return {key: "WILDPATH.ODDS.Hit", mode, ability: null, ...reasons,
         data: {name: entry.name, chance: percents[index], modifier: signed(entry.modifier), defense: entry.defense}};
       const ability = `WILDPATH.ABILITIES.${capitalize(String(entry.ability ?? ""))}`;
       // An automatic save that it fails (Stunned); one it can't fail shows its 0% like any other.
       return (entry.automatic && (entry.chance >= 1)) ? {key: "WILDPATH.ODDS.AlwaysFails", mode: null, ability, data: {name: entry.name}}
-        : {key: "WILDPATH.ODDS.Fails", mode, ability,
+        : {key: "WILDPATH.ODDS.Fails", mode, ability, ...reasons,
           data: {name: entry.name, chance: percents[index], dc: entry.dc, modifier: signed(entry.modifier)}};
     })
   };
+}
+
+/** Why a roll has Advantage and Disadvantage, a line for each: "Advantage: Prone, Reckless Attack". Plain text: escape it for HTML. */
+export function reasonLines(reasons: OddsEntry["reasons"], i18n: {localize(key: string): string; format(key: string, data: Record<string, unknown>): string}) {
+  return ["advantage", "disadvantage"].flatMap(mode => {
+    const names = (reasons ?? []).filter(reason => reason.mode === mode).map(reason => i18n.localize(reason.name));
+    return names.length ? [i18n.format(`WILDPATH.ODDS.Reason.${mode}`, {list: names.join(", ")})] : [];
+  });
 }
 
 /** What the user knows of one target's defenses (`foundryKnownDefenses`): damage types per entry (none: all), conditions. */

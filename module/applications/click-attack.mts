@@ -1,5 +1,5 @@
 import {chooseClickAttack, isPlainWeaponAttack, type ClickAttack} from "../helpers/click-attack.mjs";
-import {actionUnavailableReason, oddsView, type OddsEntry} from "../helpers/action-bar-context.mjs";
+import {actionUnavailableReason, oddsView, reasonLines, type OddsEntry} from "../helpers/action-bar-context.mjs";
 import {actionDefinitionFromAction} from "../helpers/action-definitions.mjs";
 import {commonAction} from "../helpers/common-actions.mjs";
 import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
@@ -144,7 +144,8 @@ function showCard(target: ClickToken) {
     if ( view && data ) {
       const mode = view.lines[0]!.mode;
       lines.push(line("attack-chance", game.i18n.format("WILDPATH.CLICKATTACK.Chance", {chance: view.badge})),
-        line("attack-detail", game.i18n.format("WILDPATH.CLICKATTACK.Versus", {...data, mode: mode ? game.i18n.localize(mode) : ""})));
+        line("attack-detail", game.i18n.format("WILDPATH.CLICKATTACK.Versus", {...data, mode: mode ? game.i18n.localize(mode) : ""})),
+        ...reasonLines(odds[0]?.reasons, game.i18n).map(text => line("attack-detail", text)));
     }
   }
   card.replaceChildren(...lines);

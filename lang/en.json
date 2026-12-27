@@ -847,7 +847,23 @@
       "Mode": {
         "advantage": ", advantage",
         "disadvantage": ", disadvantage"
+      },
+      "Reason": {
+        "advantage": "Advantage: {list}",
+        "disadvantage": "Disadvantage: {list}"
       }
+    },
+    "REASONS": {
+      "CloseCombat": "Enemy within 5 ft",
+      "LongRange": "Long range",
+      "TargetUnseen": "Target unseen",
+      "AttackerUnseen": "Attacker unseen",
+      "UntrainedArmor": "Untrained armor",
+      "Carrying": "Heavy load",
+      "Unseen": "Something unseen",
+      "Other": "Other rules",
+      "Typed": "Typed in",
+      "Base": "Base"
     },
     "CLICKATTACK": {
       "OutOfRange": "Out of range",

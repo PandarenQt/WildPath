@@ -102,6 +102,16 @@ test("odds show as a badge, a range over several targets, and one tooltip line p
     .lines[0].key, "WILDPATH.ODDS.Fails");
 });
 
+test("the odds' reasons read as one line for Advantage and one for Disadvantage", async () => {
+  const {oddsView, reasonLines} = await import("../module/helpers/action-bar-context.mjs");
+  const i18n = {localize: key => (key === "WILDPATH.REASONS.LongRange" ? "Long range" : key), format: (key, {list}) => `${key.split(".").at(-1)}: ${list}`};
+  const reasons = [{mode: "disadvantage", name: "WILDPATH.REASONS.LongRange"}, {mode: "advantage", name: "Prone"}, {mode: "advantage", name: "Reckless Attack"}];
+  assert.deepEqual(reasonLines(reasons, i18n), ["advantage: Prone, Reckless Attack", "disadvantage: Long range"]);
+  assert.deepEqual(reasonLines(undefined, i18n), []);
+  const entry = {name: "Goblin", kind: "attack", chance: 0.5, modifier: 4, defense: 14, rollMode: "normal", reasons};
+  assert.deepEqual(oddsView([entry]).lines[0].reasons, reasons, "shown even where they cancel out");
+});
+
 test("a magic item's Action is unavailable while its item is unequipped or not attuned", () => {
   const wand = {id: "wand", type: "gear", name: "Wand", system: {active: false, attunement: "required"}};
   const fireball = {id: "fireball", type: "action", name: "Wand: Fireball", flags: {wildpath: {grantedBy: "wand"}},
