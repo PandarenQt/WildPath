@@ -1,9 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {convertItem, endsWhenIncapacitated} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {abilityTestRules, convertItem, endsWhenIncapacitated, noOpportunityWhile} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
-import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
+import {forbiddingRule, resourceCapsFromRuleElements, rollModesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 
@@ -299,4 +299,79 @@ test("what its user gets ends once it is Incapacitated, and a Rage bars spells a
     assert.deepEqual([definition.ends, definition.effects[0].metadata.endsWhen], [undefined, ["incapacitated"]], name);
   }
   assert.match(committed("persistent-rage-phbbrbPersistent").flags.wildpath.conversion.notes.join(), /until Unconscious/u);
+});
+
+const srd = (pack, file, name=null) => {
+  const document = JSON.parse(readFileSync(new URL(`../packs/_source/${pack}/${file}.json`, import.meta.url), "utf8"));
+  const {definition} = (name ? document.items.find(item => item.name === name) : document).system;
+  assert.equal(validateActionDefinition(definition).ok, true, file);
+  return definition;
+};
+const modesOn = (effect, domain, {conditions=[], tags=[]}={}) => rollModesFromRuleElements([effect], {domains: [domain], context: {conditions, tags}})
+  .map(entry => entry.mode);
+
+test("a failed save weakens every Strength roll and every damage roll (Weakening Breath, Ray of Enfeeblement)", () => {
+  assertReads(words => (rules => (rules.length ? rules.flatMap(({data}) => data.domains) : null))(abilityTestRules(words, words)), {reads: [
+    {name: "with a die", text: "The target has Disadvantage on Dexterity-based D20 Tests and subtracts 3 (1d6) from its damage rolls.",
+      expected: ["attack.agility", "check.agility", "save.agility", "damage"]},
+    {name: "alone", text: "It has Disadvantage on Strength-based D20 Tests for the duration.", expected: ["attack.might", "check.might", "save.might"]}
+  ], misses: [
+    {name: "every test", text: "The target has Disadvantage on D20 Tests."},
+    {name: "checks only", text: "The target has Disadvantage on Strength checks and subtracts 1d6 from its damage rolls."}
+  ]});
+  for ( const [file, faces] of [["gold-dragon-wyrmling-mmGoldDragonWyrm", 4], ["young-gold-dragon-mmYoungGoldDrago", 6],
+    ["adult-gold-dragon-mmAdultGoldDrago", 6], ["ancient-gold-dragon-mmAncientGoldDra", 10]] ) {
+    const {effects: [weakened]} = srd("srd-creatures", file, "Weakening Breath");
+    assert.deepEqual(["attack.might", "check.might", "save.might", "attack.agility"].map(domain => modesOn(weakened, domain)),
+      [["disadvantage"], ["disadvantage"], ["disadvantage"], []], file);
+    assert.deepEqual(weakened.ruleElements.filter(rule => rule.type !== "RollMode").map(({type, data}) => [type, data.domains, data.expression, data.subtract]),
+      [["ExtraDamage", ["damage"], {type: "dice", number: 1, faces}, true]], `${file}: its text's die, and none off Strength checks`);
+  }
+  for ( const file of ["ray-of-enfeeblement-phbsplRayofEnfee", "staff-of-power-ray-of-enfeeblement-5qac8fa9bj4r0000"] ) {
+    const enervated = srd("srd-items", file).effects.find(effect => effect.name === "Enervated");
+    assert.deepEqual(["attack.might", "check.might", "save.might"].map(domain => modesOn(enervated, domain)), [["disadvantage"], ["disadvantage"], ["disadvantage"]]);
+    assert.equal(enervated.ruleElements.filter(rule => rule.type === "ExtraDamage").length, 1);
+  }
+});
+
+test("Confusion takes Bonus Actions and Reactions, on the spell and the Glabrezu", () => {
+  for ( const definition of [srd("srd-items", "confusion-phbsplConfusion0"), srd("srd-creatures", "glabrezu-mmGlabrezu000000", "Confusion")] ) {
+    const [confused] = definition.effects;
+    assert.deepEqual(resourceCapsFromRuleElements([confused], {}), {bonus: 0, reaction: 0});
+    assert.ok(confused.drawsAtTurnStart, "and still draws its behavior");
+  }
+});
+
+test("Protection from Poison gives Advantage on saves against Poisoned beside its Resistance", () => {
+  const {effects: [ward]} = srd("srd-items", "protection-from-poison-phbsplProtection");
+  assert.deepEqual([modesOn(ward, "save", {tags: ["against:poisoned"]}), modesOn(ward, "save"), ward.ruleElements[0].type], [["advantage"], [], "GrantResistance"]);
+});
+
+test("Giggling Magic takes its text's die off ability checks and attack rolls until the end of the target's next turn", () => {
+  for ( const [file, faces] of [["adult-copper-dragon-mmAdultCopperDra", 6], ["ancient-copper-dragon-mmAncientCopperD", 8]] ) {
+    const [giggling, ...others] = srd("srd-creatures", file, "Giggling Magic").effects;
+    assert.deepEqual([others, giggling.saveOutcomePolicy, giggling.duration], [[], "failure", {value: 1, units: "rounds", expiry: "targetTurnEnd"}]);
+    const [{data}] = giggling.ruleElements;
+    assert.deepEqual([data.domains, data.valueExpression.right], [["attack", "check"], {type: "dice", number: 1, faces}], file);
+  }
+});
+
+test("Cacophony gives Disadvantage on checks and attacks only while its target is Deafened", () => {
+  const {effects} = srd("srd-creatures", "swarm-of-ravens-mmSwarmOfRavens0", "Cacophony");
+  assert.deepEqual(effects.map(effect => [effect.conditionId, effect.saveOutcomePolicy, effect.duration.expiry]),
+    [["deafened", "failure", "sourceTurnStart"], [undefined, "failure", "sourceTurnStart"]]);
+  for ( const domain of ["attack", "check"] ) assert.deepEqual([modesOn(effects[1], domain, {conditions: ["deafened"]}), modesOn(effects[1], domain)], [["disadvantage"], []]);
+  assert.deepEqual(modesOn(effects[1], "save", {conditions: ["deafened"]}), []);
+});
+
+test("a Mace of Terror's Frightened creatures make no Opportunity Attacks, until Frightened ends", () => {
+  assertReads(noOpportunityWhile, {reads: [
+    {text: "While Charmed in this way, a creature stands still, and it can't make Opportunity Attacks.", expected: "charmed"}
+  ], misses: [
+    {name: "no condition", text: "The target can't make Opportunity Attacks until the start of its next turn."},
+    {name: "another sentence", text: "While Charmed in this way, a creature stands still. On a hit, it can't make Opportunity Attacks."}
+  ]});
+  const {effects} = srd("srd-items", "mace-of-terror-wave-of-terror-1uytjpj1jaeje100");
+  assert.deepEqual(effects.map(effect => [effect.conditionId ?? effect.slug, effect.saveOutcomePolicy, effect.repeatSave, effect.metadata?.endsWhen]),
+    [["frightened", "failure", "turnEnd", undefined], ["no-opportunity-attacks", "failure", "turnEnd", {when: "statusEnds", status: "frightened"}]]);
 });

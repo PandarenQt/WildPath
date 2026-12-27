@@ -1441,6 +1441,18 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Elemental, Giant Ape, Gibbering Mouther), one ending with the grapple beside it (`statusEnds`: Roper), `burning`
   (Magmin), or Advantage on the next attack against the target (Worg). One already given but with no end takes the time its
   text says (Lion, Merrow, Oni, Quasit). Sentences with any other "if", "while" or "when" are not read, nor are spells.
+  "The target rolls 1d8 whenever it makes an ability check or attack roll and subtracts the number rolled" is a die off both
+  (the Copper Dragons' Giggling Magic, whose effect dnd5e attaches to nothing; the die is the text's).
+- **What a failed save does beyond its condition (2026-12-27).**
+  - "Disadvantage on Strength-based D20 Tests and subtracts 3 (1d6) from its damage rolls" (`abilityTestRules`: Weakening
+    Breath, Ray of Enfeeblement) is Disadvantage on that ability's attacks, checks and saves, and the die off damage. dnd5e's own
+    change for the breath, a die off Strength checks, is left out. The repeated Strength save has the Disadvantage too.
+  - "can't take Bonus Actions or Reactions" (Confusion) caps both at 0. "While Deafened, the target also has Disadvantage on ..."
+    (Cacophony) is an effect beside the condition, holding only under it.
+  - "While Frightened in this way, ... it can't make Opportunity Attacks" (`noOpportunityWhile`: Mace of Terror) is the
+    `no-opportunity-attacks` effect, ending with Frightened. Fleeing with only the Dash action stays by hand (noted).
+  - An Adult Gold Dragon's Weakening Breath has DC 13 in dnd5e's data and text, the wyrmling's number: likely a source
+    error, kept as it is.
 - **The size an ability stops at (2026-12-27).** "If the target is a Medium or smaller creature, ..." puts that `maxSize` on
   every row its Action gives from there on, the ones "until the grapple ends" too (`sizeStopOf`: a Wolf's Prone, a Roc's
   Grappled and Restrained); a condition named before it lands on any size. A save on "one Large or smaller creature", on

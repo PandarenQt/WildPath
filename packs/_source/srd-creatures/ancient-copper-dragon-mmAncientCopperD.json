@@ -1685,7 +1685,46 @@
               }
             }
           ],
-          "label": "Giggling Magic"
+          "label": "Giggling Magic",
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Giggling Magic",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "subtracts",
+                  "type": "Modifier",
+                  "data": {
+                    "domains": [
+                      "attack",
+                      "check"
+                    ],
+                    "modifierType": "untyped",
+                    "valueExpression": {
+                      "type": "subtract",
+                      "left": {
+                        "type": "constant",
+                        "value": 0
+                      },
+                      "right": {
+                        "type": "dice",
+                        "number": 1,
+                        "faces": 8
+                      }
+                    }
+                  }
+                }
+              ],
+              "saveOutcomePolicy": "failure",
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "targetTurnEnd"
+              }
+            }
+          ]
         },
         "ruleElements": [
           {

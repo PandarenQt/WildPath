@@ -1149,7 +1149,9 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   make Opportunity Attacks" is the `no-opportunity-attacks` slug, "Speed is halved" a 0.5 `speed.multiplier` Modifier,
   "can't take Reactions" a reaction ResourceCap, and "has Disadvantage on ability checks and attack rolls [for the
   duration]" (2026-11-12, Phantasmal Killer) a RollMode on `check`, `attack` and/or `save`; not one that goes on to name
-  whose or which rolls ("against you", "that rely on sight") or one in a sentence with if, when or while.
+  whose or which rolls ("against you", "that rely on sight") or one in a sentence with if, when or while. Since 2026-12-27
+  a sentence beginning "While <condition>," is read, its RollMode holding only under that condition (Cacophony), and "can't
+  take Bonus Actions or Reactions" caps both (Confusion).
   Since 2026-11-14 (`rollsOf`) that reader takes Advantage too (id `advantage`, beside `disadvantage`), "has", "have",
   "gains" or "gaining", and named rolls: "Strength checks" `check.might`, "Charisma saving throws" `save.presence`,
   "Dexterity (Stealth) checks" `check.stealth`, a bare ability taking the next one's noun ("Intelligence, Wisdom, and

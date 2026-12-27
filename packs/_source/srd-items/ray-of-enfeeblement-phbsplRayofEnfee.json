@@ -127,6 +127,17 @@
                 ],
                 "mode": "disadvantage"
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "might-tests",
+              "type": "RollMode",
+              "data": {
+                "domains": [
+                  "attack.might"
+                ],
+                "mode": "disadvantage"
+              }
             }
           ],
           "duration": {

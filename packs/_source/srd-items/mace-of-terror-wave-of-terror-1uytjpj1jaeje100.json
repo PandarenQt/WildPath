@@ -56,6 +56,27 @@
             "expiry": "turnStart"
           },
           "repeatSave": "turnEnd"
+        },
+        {
+          "id": "effect-2",
+          "type": "effect",
+          "name": "No Opportunity Attacks",
+          "slug": "no-opportunity-attacks",
+          "img": "icons/svg/daze.svg",
+          "ruleElements": [],
+          "saveOutcomePolicy": "failure",
+          "duration": {
+            "value": 60,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": {
+              "when": "statusEnds",
+              "status": "frightened"
+            }
+          },
+          "repeatSave": "turnEnd"
         }
       ],
       "label": "Mace of Terror (Wave of Terror)"
@@ -98,7 +119,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "effect: moving away on its turns, with only Dash or an escape as its action, is by hand"
+        ]
       },
       "price": 0,
       "rarity": "rare"

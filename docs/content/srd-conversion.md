@@ -942,7 +942,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Mace | equipment24 | Mace (automated) | — |
 | Mace of Disruption | equipment24 | Mace of Disruption (attack) (automated) | — |
 | Mace of Smiting | equipment24 | Mace of Smiting (attack) (automated), Mace of Smiting (Attack Construct) (automated) | — |
-| Mace of Terror | equipment24 | Mace of Terror (attack) (automated), Mace of Terror (Wave of Terror) (automated) | — |
+| Mace of Terror | equipment24 | Mace of Terror (attack) (automated), Mace of Terror (Wave of Terror) (automated) | effect: moving away on its turns, with only Dash or an escape as its action, is by hand |
 | Mage | actors24 | Mage (15 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Mage Armor | spells24 | Mage Armor (automated) | — |
 | Mage Hand | spells24 | Mage Hand (automated) | — |

@@ -69,7 +69,20 @@
           "type": "effect",
           "name": "Confused",
           "img": "icons/magic/symbols/question-stone-yellow.webp",
-          "ruleElements": [],
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "no-bonus-or-reaction",
+              "type": "ResourceCap",
+              "data": {
+                "resources": [
+                  "bonus",
+                  "reaction"
+                ],
+                "maximum": 0
+              }
+            }
+          ],
           "duration": {
             "value": 60,
             "units": "seconds",

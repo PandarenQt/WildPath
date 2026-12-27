@@ -286,6 +286,35 @@
                 "units": "rounds",
                 "expiry": "sourceTurnStart"
               }
+            },
+            {
+              "id": "effect-2",
+              "type": "effect",
+              "name": "Deafened and Disadvantaged",
+              "img": "systems/dnd5e/icons/svg/statuses/deafened.svg",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "disadvantage-while-deafened",
+                  "type": "RollMode",
+                  "data": {
+                    "domains": [
+                      "check",
+                      "attack"
+                    ],
+                    "mode": "disadvantage"
+                  },
+                  "predicate": {
+                    "hasCondition": "deafened"
+                  }
+                }
+              ],
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "sourceTurnStart"
+              },
+              "saveOutcomePolicy": "failure"
             }
           ],
           "label": "Cacophony"

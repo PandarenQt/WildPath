@@ -53,6 +53,22 @@
                   "poison"
                 ]
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "poison-protection-against-poisoned",
+              "type": "RollMode",
+              "predicate": {
+                "tagsAny": [
+                  "against:poisoned"
+                ]
+              },
+              "data": {
+                "domains": [
+                  "save"
+                ],
+                "mode": "advantage"
+              }
             }
           ],
           "duration": {

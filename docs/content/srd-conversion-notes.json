@@ -607,6 +607,9 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "concentration: its caster concentrates; what it sustains is by hand"
   ],
+  "Mace of Terror [dmgMaceOfTerror0]": [
+    "effect: moving away on its turns, with only Dash or an escape as its action, is by hand"
+  ],
   "Magic Circle [phbsplMagicCircl]": [
     "activation: 1 minute is not an action-economy cost",
     "area: what else its description says is by hand"

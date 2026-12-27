@@ -5110,7 +5110,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( turnTable && definition?.effects?.length && /\bat the start of each of its turns to determine its behavior\b/iu.test(plainText(document)) ) {
       const marked = definition.effects.filter(effect => effect.type === "effect").map(effect => effect.name);
       definition = {...definition, effects: definition.effects.map(effect => ((effect.type === "effect") ? {...effect, drawsAtTurnStart: turnTable} : effect))};
-      notes.splice(0, notes.length, ...notes.filter(note => !marked.some(name => note === `effect: "${name}" marks its creature only; its rules are by hand`)));
+      notes.splice(0, notes.length, ...notes.filter(note => !marked.some(name => (note === `effect: "${name}" marks its creature only; its rules are by hand`)
+        || note.startsWith(`effect: "${name}" takes no-bonus-or-reaction `))));
     }
     definition = drawnOptions(definition, document, rollTables, notes);
     if ( summonArea && definition?.summon ) definition = withCarriedArea(definition, summonArea, document, notes);
@@ -7574,7 +7575,13 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
   const held = new Set(given.flatMap(kinds));
   // What each sentence says of its creature's own d20 rolls (rollsOf), by sentence. In a failed save's words "you" is the
   // Action's user, not the creature the effect lands on.
-  const readings = sentences.map(part => rollsOf(part)).map(reading => (reading && (own.trim() || itemWords || !reading.you)) ? reading : null);
+  // "While Deafened, the target also has Disadvantage on ..." (Cacophony) holds only under that condition.
+  const readings = sentences.map(part => {
+    const [, name, rest] = /^\s*While (\w+), (.*)$/su.exec(part) ?? [];
+    const under = CONDITION_MAP[name?.toLowerCase()];
+    const reading = rollsOf(under ? rest : part);
+    return (reading && under) ? {...reading, under} : reading;
+  }).map(reading => (reading && !(reading.under && reading.next) && (own.trim() || itemWords || !reading.you)) ? reading : null);
   const lists = readings.filter(reading => reading && !reading.next);
   const next = readings.find(reading => reading?.next);
   const others = sentences.find(part => OTHERS_THAN_SOURCE.test(part));
@@ -7591,6 +7598,7 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
     ...rule(SPEED_ZERO, {id: "speed-zero", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}),
     ...rule(NO_REACTION, {id: "no-reaction", type: "ResourceCap",
       data: {resources: ["reaction"], maximum: 0}}),
+    ...rule(NO_BONUS_OR_REACTION, {id: "no-bonus-or-reaction", type: "ResourceCap", data: {resources: ["bonus", "reaction"], maximum: 0}}),
     ...rule(NO_SPELLS_OR_MAGIC, {id: "no-spells-or-magic", type: "Forbid", data: {actions: structuredClone(SPELLS_OR_MAGIC)}}),
     ...((others && slug) ? [{schemaVersion: 1, id: "others-disadvantage", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"},
       predicate: {not: {equals: {path: `attack.fromTarget.${slug}`, value: true}}}}] : []),
@@ -7614,8 +7622,8 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
   const time = until ? {value: 1, units: "rounds", expiry: (until === "end") ? "sourceTurnEnd" : "sourceTurnStart"}
     : ((base.length || others) ? null : (lists[0]?.duration ?? null));
   const timed = lists.filter(reading => JSON.stringify(reading.duration ?? null) === JSON.stringify(time));
-  const read = [...base, ...["advantage", "disadvantage"].map(mode => timed.filter(reading => reading.mode === mode))
-    .filter(same => same.length).map(same => rollModeRule(same[0].mode, [...new Set(same.flatMap(reading => reading.domains))], same[0].mode))];
+  const read = [...base, ...[...Map.groupBy(timed, ({mode, under}) => `${mode}${under ? `-while-${under}` : ""}`)].sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([id, same]) => rollModeRule(id, [...new Set(same.flatMap(reading => reading.domains))], same[0].mode, same[0].under ? {hasCondition: same[0].under} : null))];
   const ruleElements = read.filter(made => !kinds(made).some(kind => held.has(kind)));
   // "the next attack roll": only alone, on an effect nothing else converts (textEffect), which then ends on that attack;
   // beside any other rule it would end that one too, so it is then left unread.
@@ -7760,6 +7768,8 @@ const OTHERS_THAN_SOURCE = /\bdisadvantage on attack rolls against (?:targets|cr
 // effect's duration, which textBoundExpiry takes from the same words).
 const NO_REACTION = /\bcan(?:not|[’']t) (?:use|take) (?:a )?reactions?\b/iu;
 const NO_REACTION_ONLY = sayingOnly(NO_REACTION, String.raw`(?: until the (?:start|end) of its next turn)?`);
+// "can't take Bonus Actions or Reactions" (effectTextRules: Confusion).
+const NO_BONUS_OR_REACTION = /\bcan(?:not|[’']t) take (?:a )?Bonus Actions? or Reactions?\b/iu;
 // "can't cast spells or take the Magic action" (effectTextRules: the River Styx's failure), Befuddled's Forbid.
 const NO_SPELLS_OR_MAGIC = /\bcan(?:not|[’']t) cast spells or take the Magic action\b/iu;
 // The Actions those words forbid, one filter for both (a magic item's Actions are tagged `magical`).
@@ -7834,6 +7844,28 @@ function rollsOf(sentence) {
   }
   return {mode: mode.toLowerCase(), domains: [...new Set(domains)], duration, plain, you, alsoUser};
 }
+
+/**
+ * An effect's `rules` with what "has Disadvantage on Strength-based D20 Tests" gives beyond them (Weakening Breath, Ray of
+ * Enfeeblement): Disadvantage on that ability's attack rolls, checks and saves, and "subtracts 3 (1d6) from its damage
+ * rolls". Its own words say it; the die is its item's (`text`), as dnd5e copies one creature's effect to the others.
+ * dnd5e writes the Weakening Breath's penalty as a die off Strength checks, which its text does not take: left out.
+ */
+export function abilityTestRules(words, text, rules=[]) {
+  const ability = ABILITY_NAMES[/\bhas Disadvantage on (\w+)-based D20 Tests\b/iu.exec(words ?? "")?.[1].toLowerCase()];
+  if ( !ability ) return rules;
+  const kept = rules.filter(({type, data}) => !((type === "Modifier") && data.domains.includes(`check.${ability}`)));
+  const given = kept.filter(({type, data}) => (type === "RollMode") && (data.mode === "disadvantage")).flatMap(({data}) => data.domains);
+  const domains = ["attack", "check", "save"].map(kind => `${kind}.${ability}`).filter(domain => !given.includes(domain));
+  const [, number, faces] = /\bsubtracts (?:\d+ \()?(\d+)d(\d+)\)? from (?:all )?its damage rolls\b/iu.exec(text ?? "") ?? [];
+  return [...kept, ...(domains.length ? [rollModeRule(`${ability}-tests`, domains, "disadvantage")] : []),
+    ...((faces && !kept.some(({type}) => type === "ExtraDamage")) ? [{schemaVersion: 1, id: "damage-penalty", type: "ExtraDamage",
+      data: {domains: ["damage"], expression: {type: "dice", number: Number(number), faces: Number(faces)}, subtract: true}}] : [])];
+}
+
+/** The condition under which a text bars Opportunity Attacks: "While Frightened in this way, ... it can't make Opportunity Attacks" (Mace of Terror). */
+export const noOpportunityWhile = text => CONDITION_MAP[/\bWhile (\w+) in this way, [^.]*\bit can[’']t make Opportunity Attacks\b/u
+  .exec(String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"))?.[1].toLowerCase()] ?? null;
 
 /**
  * The rules an effect with none of its own takes from its item's text (Antitoxin's Advantage on saves against Poisoned)
@@ -16328,7 +16360,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( named && !known.length && !EFFECTS_BY_NAME[effect.name] && (effect.name !== "Lingering Acid") && read.length && unread.length ) {
       notes.push(`effect: "${effect.name}" takes ${read.join(", ")} from its words; anything else they say is by hand`);
     }
-    const rules = [...(named?.ruleElements ?? [...converted, ...(hand ? [] : told.ruleElements)]), ...(byHand?.extraRules ?? []),
+    const rules = [...abilityTestRules(effect?.description, describedText(document), named?.ruleElements ?? [...converted, ...(hand ? [] : told.ruleElements)]), ...(byHand?.extraRules ?? []),
+      // "Advantage on saving throws to avoid or end the Poisoned condition" beside its changes (Protection from Poison).
+      ...((converted.length && !hand) ? savesAgainstRules(effect?.description, slugify(effect?.name)) : []),
       ...structuredClone(EFFECT_REACTIONS[`${identifierOf(document)}/${effect?.name}`] ?? []),
       // Each check's roll mode on that ability's saves as well, while `savesToo` holds (Eldritch Hex on Hex).
       ...(byHand?.savesToo ? converted.filter(rule => (rule.type === "RollMode") && rule.data.domains.some(domain => domain.startsWith("check.")))
@@ -16502,6 +16536,14 @@ function convertActivity({document, activity, system, spell, level, scales, note
       // Its die is its rule (effect-sources.mjs offers it), not a bare marker.
       notes.splice(0, notes.length, ...notes.filter(note => note !== `effect: "${effect.name}" marks its creature only; its rules are by hand`));
     }
+  }
+  // shortcut: a creature immune to that condition loses its Opportunity Attacks too; upgrade when a row's predicate reads immunities.
+  const unwatchful = definition.save ? effects.find(effect => (effect.type === "condition") && (effect.conditionId === noOpportunityWhile(plainText(document)))) : null;
+  if ( unwatchful ) {
+    effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "No Opportunity Attacks", slug: "no-opportunity-attacks", img: "icons/svg/daze.svg",
+      ruleElements: [], saveOutcomePolicy: "failure", ...(unwatchful.duration ? {duration: structuredClone(unwatchful.duration)} : {}),
+      metadata: {endsWhen: {when: "statusEnds", status: unwatchful.conditionId}}});
+    if ( /\bFor its action, it can use only the Dash action\b/u.test(plainText(document)) ) notes.push("effect: moving away on its turns, with only Dash or an escape as its action, is by hand");
   }
   gateByHitPoints(document, definition, effects, groups, notes);
   const twoStages = definition.save ? stagesOf(ownText) : null;
@@ -17078,7 +17120,8 @@ const withArea = (item, template) => ({...item, system: {...item.system,
  * lack: "the target has the Poisoned condition until the start of the wyvern's next turn", "If the target is a Medium or
  * smaller creature, it has the Prone condition", "it starts burning", "the next attack roll made against the target before
  * the start of the worg's next turn has Advantage" (`attacked`), "the pirate captain has Advantage on the next attack roll
- * it makes before the end of this turn" (`attacks`), "the target's Speed is halved until ..." (`halved`). Each
+ * it makes before the end of this turn" (`attacks`), "the target's Speed is halved until ..." (`halved`), "the target rolls 1d8
+ * whenever it makes an ability check or attack roll and subtracts the number rolled" (`subtracts`). Each
  * with its `duration`, `maxSize` and the condition it ends with (`endsWith`). A sentence with any other "if", "while" or
  * "when" is none, nor is a staged failure's.
  */
@@ -17104,6 +17147,8 @@ export function outcomesOf(text) {
     if ( halved ) row({halved: true}, halved[1]);
     const next = /\bthe next attack roll made against the target before (the (?:start|end) of [^.,]*? next turn) has (Advantage|Disadvantage)\b/iu.exec(sentence);
     if ( next ) row({attacked: next[2].toLowerCase()}, next[1]);
+    const less = /\b(until the end of its next turn), the target rolls (?:\[\[\/r )?(\d+)d(\d+)(?:\]\])? whenever it makes an ability check or attack roll and subtracts the number rolled from the D20 Test\b/iu.exec(sentence);
+    if ( less ) row({subtracts: {type: "dice", number: Number(less[2]), faces: Number(less[3])}}, less[1]);
     const own = (on === "hit") && /\b(?:it|the [^.,]*?) has (Advantage|Disadvantage) on the next attack roll it makes before the end of this turn\b/iu.exec(sentence);
     if ( own ) read.push({on, attacks: own[1].toLowerCase(), duration: {value: 0, units: "turns", expiry: "turnEnd"}});
   }
@@ -17170,14 +17215,16 @@ function giveOutcomes(document, items) {
     }
     const rule = (effect, test) => (effect.ruleElements ?? []).some(({data}) => (data?.domains ?? []).some(test));
     const gives = effect => (read.conditionId ? (effect.conditionId === read.conditionId)
-      : rule(effect, domain => (read.attacked ? (domain === "attacked") : /^speed\.(?:\w+\.)?multiplier$/u.test(domain))));
+      : read.subtracts ? rule(effect, domain => domain === "attack") : rule(effect, domain => (read.attacked ? (domain === "attacked") : /^speed\.(?:\w+\.)?multiplier$/u.test(domain))));
     const given = definitions.flatMap(entry => entry.effects ?? []).filter(gives);
     for ( const effect of given ) {
       if ( read.duration && !effect.duration && !effect.repeatSave && !effect.metadata?.endsWhen ) effect.duration = {...read.duration};
     }
     if ( given.length || read.halved ) continue;
     definition.effects = [...(definition.effects ?? []), {id: `effect-${(definition.effects?.length ?? 0) + 1}`,
-      ...(read.conditionId ? {type: "condition", conditionId: read.conditionId} : {type: "effect", name: document.name,
+      ...(read.conditionId ? {type: "condition", conditionId: read.conditionId} : read.subtracts ? {type: "effect", name: document.name,
+        ruleElements: [{schemaVersion: 1, id: "subtracts", type: "Modifier", data: {domains: ["attack", "check"], modifierType: "untyped",
+          valueExpression: {type: "subtract", left: {type: "constant", value: 0}, right: read.subtracts}}}]} : {type: "effect", name: document.name,
         ruleElements: [rollModeRule("next-attacked", ["attacked"], read.attacked)], endsWhen: "attacked"}),
       ...((read.on === "failure") ? {saveOutcomePolicy: "failure"} : {}), ...(read.maxSize ? {maxSize: read.maxSize} : {}),
       ...(read.duration ? {duration: read.duration} : {}),

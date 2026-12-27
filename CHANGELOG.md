@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A failed save now does all it says. A Gold Dragon's Weakening Breath and Ray of Enfeeblement give Disadvantage on every Strength check, save and attack, and the breath takes its die off each damage roll. A confused creature has no Bonus Action or Reaction. A Copper Dragon's Giggling Magic takes a die off ability checks and attack rolls, a Swarm of Ravens' Cacophony gives Disadvantage on both, and a Mace of Terror stops Opportunity Attacks.
+- Protection from Poison gives Advantage on saves against being Poisoned.
 - Trample needs a Prone target, a Kraken swallows and an Otyugh slams only creatures it has Grappled (the Otyugh all of them at once), and an Aboleth consumes the memories only of a creature it has Charmed or Grappled.
 - A Construct has Disadvantage on its save against Shatter, a Fiend or Undead against a Talisman of Pure Good, and a Celestial against a Talisman of Ultimate Evil. A Large or larger creature has Advantage against Ensnaring Strike, and a creature you are fighting against Modify Memory.
 - When two casters mark the same creature with Hunter's Mark or Hex, each adds only their own extra die.

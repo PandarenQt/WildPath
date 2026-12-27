@@ -250,7 +250,9 @@ test("outcomesOf: what a stat block's hit or failed save gives, with its size li
     {name: "its user's own next attack", text: `${HIT}, and the pirate captain has Advantage on the next attack roll it makes before the end of this turn.`,
       expected: [{on: "hit", attacks: "advantage", duration: {value: 0, units: "turns", expiry: "turnEnd"}}]},
     {name: "a halved Speed", text: `${SAVE} Failure: [[/damage average]] damage, and the target's Speed is halved until the end of its next turn.`,
-      expected: [{on: "failure", halved: true, duration: untilTurn("targetTurnEnd")}]}
+      expected: [{on: "failure", halved: true, duration: untilTurn("targetTurnEnd")}]},
+    {name: "a die off its rolls", text: `${SAVE} Failure: [[/damage average]] damage. Until the end of its next turn, the target rolls [[/r 1d8]] whenever it makes an ability check or attack roll and subtracts the number rolled from the D20 Test.`,
+      expected: [{on: "failure", subtracts: {type: "dice", number: 1, faces: 8}, duration: untilTurn("targetTurnEnd")}]}
   ], misses: [
     {name: "an object only", text: `${HIT}. If the target is a flammable object that isn't being worn or carried, it starts burning.`},
     {name: "another condition on it", text: `${HIT}. If this damage reduces the target to 0 Hit Points, it has the Poisoned condition.`},
