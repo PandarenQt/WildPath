@@ -1576,9 +1576,10 @@ test("the GM answers a save a connected Player leaves waiting; the Player is tol
 });
 
 /** A GM and a Player, the Player's client wired by `player`; the save of `saveDefinition` waits on the Player. */
-function strandedSaveFixture(t, {player=null, planResolution=undefined, afterCompleted=undefined, onWaiting=null}={}) {
+function strandedSaveFixture(t, {player=null, planResolution=undefined, afterCompleted=undefined, onWaiting=null, targeting={},
+  transport=endpoint => endpoint}={}) {
   const saveDefinition = {schemaVersion: 1, id: "action:routed-save", label: "Routed save",
-    costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "single", required: true, count: 1},
+    costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "single", required: true, count: 1, ...targeting},
     range: {type: "reach", distance: {value: 5, unit: "ft"}}, save: {ability: "fortitude", dc: {value: 100}},
     damage: [{id: "venom", expression: {type: "constant", value: 4}, damageType: "poison",
       saveOutcomePolicy: {success: "half", failure: "full"}}]};
@@ -1588,7 +1589,7 @@ function strandedSaveFixture(t, {player=null, planResolution=undefined, afterCom
     {id: "player-a", active: true, isGM: false}
   ]});
   const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
-    transport: hub.createEndpoint({userId: "gm-a"}), rollProviders: [createTestRollProvider({result: {natural: 5, total: 5}})],
+    transport: transport(hub.createEndpoint({userId: "gm-a"})), rollProviders: [createTestRollProvider({result: {natural: 5, total: 5}})],
     logger: {error() {}, warn() {}}, onWaiting, ...(planResolution ? {planResolution} : {}), ...(afterCompleted ? {afterCompleted} : {}),
     actionIntentResolver: ({intent, envelope}) => foundryActionIntentToStagedOptions({intent,
       senderUserId: envelope.senderUserId, game: fixture.game, persistencePort: createTestDocumentPersistenceAdapter()})});
@@ -1603,6 +1604,90 @@ function strandedSaveFixture(t, {player=null, planResolution=undefined, afterCom
     game: {user: {targets: new Set([{document: fixture.targetToken}])}}}).intent);
   return {...fixture, hub, gm, received, declare};
 }
+
+/** A GM's transport whose first request to each user of `held` waits for `settle[userId](result)`, as a query to a loading page does. */
+function holdingTransport(held, settle) {
+  return endpoint => Object.assign(Object.create(endpoint), {send: envelope => {
+    const userId = envelope.recipientUserId;
+    if ( (envelope.messageType !== "PENDING_REQUEST") || !held.delete(userId) ) return endpoint.send(envelope);
+    return new Promise(resolve => { settle[userId] = resolve; });
+  }});
+}
+const settled = () => new Promise(resolve => { setImmediate(resolve); });
+const TIMED_OUT = Object.freeze({ok: false, code: "TARGETED_TRANSPORT_TIMEOUT", reason: "The query timed out."});
+
+test("a request a loading Player never got does not cancel the Action once it was sent again, nor while they still load", async t => {
+  for ( const first of ["ready", "timeout"] ) {
+    const settle = {};
+    const {gm, received, declare, targetActor} = strandedSaveFixture(t, {transport: holdingTransport(new Set(["player-a"]), settle)});
+    const declaring = declare();
+    await settled();
+    const [record] = gm.records.values();
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.AWAITING_ROLL);
+    assert.equal(received.length, 0, "lost: their client does not listen yet");
+    const ready = () => gm.handleEnvelope(createResolutionSocketEnvelope({messageType: "CLIENT_READY", senderUserId: "player-a",
+      recipientUserId: "gm-a", resolutionId: "client-ready:player-a:1", payload: {}}));
+    const timeout = async () => { settle["player-a"](TIMED_OUT); await declaring; };
+    for ( const step of (first === "ready") ? [ready, timeout] : [timeout, ready] ) {
+      await step();
+      assert.equal(record.state.status, RESOLUTION_STATE_STATUS.AWAITING_ROLL, `${first} first: still waiting for the save`);
+    }
+    const [request] = received.filter(envelope => envelope.messageType === "PENDING_REQUEST");
+    await gm.handleEnvelope(createResolutionSocketEnvelope({messageType: "REQUEST_RESPONSE", senderUserId: "player-a",
+      recipientUserId: "gm-a", resolutionId: request.resolutionId, requestId: request.requestId,
+      payload: {response: {resolutionId: request.resolutionId, requestId: request.requestId, type: "roll", value: {natural: 1, total: 1}}}}));
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors));
+    assert.equal(targetActor.system.resources.health.value, 26, "the failed save's damage lands");
+  }
+});
+
+test("a request that can't be sent: a Player who left has the GM answer it, a refused one still ends the Action", async t => {
+  const sent = async (result, left) => {
+    const settle = {};
+    const {gm, hub, declare, targetActor} = strandedSaveFixture(t, {transport: holdingTransport(new Set(["player-a"]), settle)});
+    const declaring = declare();
+    await settled();
+    if ( left ) hub.setActive("player-a", false);
+    settle["player-a"](result);
+    await declaring;
+    const [record] = gm.records.values();
+    return [record.state.status, targetActor.system.resources.health.value];
+  };
+  for ( const left of [TIMED_OUT, {ok: false, code: "TARGETED_RECIPIENT_UNAVAILABLE"}] ) {
+    assert.deepEqual(await sent(left, true), [RESOLUTION_STATE_STATUS.COMPLETED, 26], "the GM's 5 failed against DC 100");
+  }
+  for ( const code of ["TARGETED_TRANSPORT_FORBIDDEN", "TARGETED_TRANSPORT_REJECTED"] ) {
+    assert.deepEqual(await sent({ok: false, code}, false), [RESOLUTION_STATE_STATUS.CANCELLED, 30], code);
+  }
+});
+
+test("one Player still loading holds up neither another Player's save nor the GM's own", async t => {
+  const settle = {};
+  const {gm, hub, scene, sourceActor, action, targetToken} = strandedSaveFixture(t, {targeting: {type: "multiple", count: 3},
+    transport: holdingTransport(new Set(["player-a"]), settle)});
+  const tokens = [["mia", "player-b", 1], ["ogre", null, 2]].map(([id, owner, row]) => {
+    const actor = withFoundryActorSystem(fakeActor(id, {system: targetActorSystem(20, 20), owners: owner ? [owner] : []}));
+    const token = fakeTokenDocument({id: `${id}-token`, actor, scene, offset: {i: row - 1, j: 1}});
+    Object.assign(actor, {uuid: `${token.uuid}.Actor.${id}`, isToken: true, token, tokens: [token]});
+    scene.tokens.push(token);
+    return token;
+  });
+  const found = globalThis.fromUuid;
+  globalThis.fromUuid = async ref => tokens.map(token => token.actor).find(actor => actor.uuid === ref) ?? found(ref);
+  hub.setActive("player-b", true);
+  const mia = createMultiplayerActionCoordinator({userId: "player-b", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
+    transport: hub.createEndpoint({userId: "player-b"}), rollProviders: [createTestRollProvider({result: {natural: 3, total: 3}})]});
+  mia.register();
+  const declaring = gm.declareActionIntent(buildFoundryActionUseIntent({actor: sourceActor, action,
+    game: {user: {targets: new Set([targetToken, ...tokens].map(document => ({document})))}}}).intent);
+  for ( let turn = 0; turn < 5; turn++ ) await settled();
+  assert.deepEqual(gm.waitingRequests().map(entry => entry.userId), ["player-a"], "the other two saves are in");
+  settle["player-a"](TIMED_OUT);
+  const {resolutionId} = await declaring;
+  await gm.answerForUsers(resolutionId);
+  assert.equal(gm.getRecord(resolutionId).state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+  assert.deepEqual(tokens.map(token => token.actor.system.resources.health.value), [16, 16], "neither answer was lost to the other");
+});
 
 test("the GM is told once whom an Action waits on; not once it was answered, released or cancelled", async t => {
   t.mock.timers.enable({apis: ["setTimeout"]});

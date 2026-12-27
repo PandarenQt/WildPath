@@ -26,7 +26,7 @@ import {
   selectResolutionAuthority,
   validateResolutionSocketEnvelope
 } from "../helpers/multiplayer-authority.mjs";
-import {DISCLOSURE_CLASSIFICATIONS, isPrivateDisclosure} from "../helpers/multiplayer-disclosure.mjs";
+import {DISCLOSURE_CLASSIFICATIONS, DISCLOSURE_CODES, isPrivateDisclosure} from "../helpers/multiplayer-disclosure.mjs";
 import {configurationDeclined} from "../helpers/action-configuration.mjs";
 import {REACTION_WINDOW_STATUS} from "./reaction-resolver.mjs";
 import {ROLL_CODES, ROLL_PROVENANCE_TYPES, ROLL_PROVIDER_OUTCOMES, ROLL_VISIBILITY, normalizeRollVisibility} from "../helpers/rolls.mjs";
@@ -605,7 +605,7 @@ export function createMultiplayerActionCoordinator({
   async function routePendingRequests(record, execution=activeResolutionExecution(record.state)) {
     const state = execution.state;
     const requests = state.pendingRequests ?? [];
-    // This client's own requests are answered after every other user's has gone out, so they roll side by side.
+    // Sent and answered side by side, so a user whose client does not answer yet holds nobody else up.
     const local = [];
     const remote = [];
     for ( const request of requests ) {
@@ -658,8 +658,6 @@ export function createMultiplayerActionCoordinator({
         local.push(request);
         continue;
       }
-      remote.push(record.requestExpectations.get(key));
-
       const envelope = createResolutionSocketEnvelope({
         messageType: MULTIPLAYER_MESSAGE_TYPES.PENDING_REQUEST,
         senderUserId: localUserId,
@@ -681,18 +679,41 @@ export function createMultiplayerActionCoordinator({
           parentResolutionId: execution.parent?.id ?? null
         }
       });
-      const sent = await sendEnvelope(envelope);
-      if ( record.cancelled ) return cancelledByGM(record);
-      if ( !sent.ok ) return sendAuthorityError(record, sent, {requestId: request.id, resolutionId: state.id});
+      remote.push({key, expectation: record.requestExpectations.get(key), envelope});
     }
-    noticeWhenWaiting(record, remote);
-    if ( local.length ) return answerLocalRequests(record, state, local);
-    return {
+    noticeWhenWaiting(record, remote.map(({expectation}) => expectation));
+    const outcomes = await Promise.all([...remote.map(sending => deliverRequest(record, sending)),
+      ...(local.length ? [answerLocalRequests(record, state, local)] : [])]);
+    if ( record.cancelled ) return cancelledByGM(record);
+    return outcomes.find(outcome => outcome?.ok === false) ?? outcomes.findLast(Boolean) ?? {
       ok: true,
       code: MULTIPLAYER_AUTHORITY_CODES.REQUEST_ROUTED,
       state,
       pendingRequests: requests.length
     };
+  }
+
+  /**
+   * Sends one routed request to its user; what its failure led to, else null. A user still loading (Foundry calls them
+   * active before their client listens) keeps it, as their CLIENT_READY has it sent again and the GM can answer it; one
+   * who left has theirs routed again without them. Any other failure ends the Action.
+   */
+  async function deliverRequest(record, {key, expectation, envelope}) {
+    const sent = await sendEnvelope(envelope);
+    // Too late to matter: the Action ended, or the request was answered or routed afresh meanwhile.
+    if ( sent.ok || record.cancelled || isTerminalState(record.state) || record.processedRequestIds.has(key)
+      || (record.requestExpectations.get(key) !== expectation) ) return null;
+    const timedOut = sent.code === DISCLOSURE_CODES.TARGETED_TRANSPORT_TIMEOUT;
+    const userId = expectation.expectedUserId;
+    if ( !userDirectory().some(user => (user.id === userId) && user.active)
+      && (timedOut || (sent.code === DISCLOSURE_CODES.TARGETED_RECIPIENT_UNAVAILABLE)) ) {
+      return (await api.releaseRequestsOf(userId)).find(outcome => outcome?.ok === false) ?? null;
+    }
+    // Only the GM's client is told of a CLIENT_READY; another authority would wait forever.
+    if ( timedOut && (activeGMId() === localUserId) ) return null;
+    // Cleared first, so a second request that fails as this one is reported does not report it again.
+    record.requestExpectations.clear();
+    return sendAuthorityError(record, sent, {requestId: envelope.requestId, resolutionId: envelope.resolutionId});
   }
 
   /** Answer this client's own pending requests in turn; two or more of its saves are asked for together. */
@@ -852,7 +873,15 @@ export function createMultiplayerActionCoordinator({
     return applyRequestResponse(record, envelope);
   }
 
+  /** Applies one answer and goes on. One at a time: two resumed at once would each start from the state before the other. */
   async function applyRequestResponse(record, envelope) {
+    const applied = Promise.resolve(record.applying).then(() => resumeWithResponse(record, envelope));
+    record.applying = applied.catch(() => null);
+    return (await applied) ?? advanceRecord(record);
+  }
+
+  /** Resumes a record with an answer: null once it is part of its state, else what refused it or ended the Action. */
+  async function resumeWithResponse(record, envelope) {
     const response = responseFromEnvelope(envelope);
     if ( isTerminalState(record.state) ) return {
       ok: true,
@@ -865,8 +894,8 @@ export function createMultiplayerActionCoordinator({
     };
     const execution = activeResolutionExecution(record.state, response.resolutionId ?? envelope.resolutionId);
     const validation = validateRequestResponse(record, envelope, response, execution);
+    if ( validation.duplicate ) return validation;
     if ( !validation.ok ) {
-      if ( validation.code === MULTIPLAYER_AUTHORITY_CODES.DUPLICATE_REQUEST_RESPONSE ) return validation;
       await sendError({
         resolutionId: record.resolutionId,
         requestId: envelope.requestId,
@@ -917,7 +946,7 @@ export function createMultiplayerActionCoordinator({
       return sendAuthorityError(record, resumed, {requestId: response.requestId, resolutionId: execution.state.id});
     }
     record.processedRequestIds.add(requestKey({id: response.requestId, resolutionId: execution.state.id}, execution.state));
-    return advanceRecord(record);
+    return null;
   }
 
   function validateRequestResponse(record, envelope, response, execution=null) {

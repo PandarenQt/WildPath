@@ -102,6 +102,12 @@ passing back is an option the GM may use, so nothing changes unless they do. No 
   still expects from them, so one lost during the reload is sent again (the first accepted answer still
   wins). The `userConnected` hook only handles a disconnect: it disables the button and releases the
   Player's requests. The prompt reads the ready state again when it renders.
+- **A send that fails.** Requests go out side by side, and the authority's own prompts open with them, so one
+  loading client delays nobody. A send that times out to a user who is still active leaves its request waiting:
+  their `CLIENT_READY` sends it again, or the GM answers it. One to a user who has left releases their requests.
+  A failure is ignored once its request was answered or sent again, or the Action ended. Any other failure
+  (permission, a rejected payload) ends the Action, as does a timeout when no GM hosts it. Answers are applied one
+  at a time per record (`applyRequestResponse`).
 - **Pressing it.** The prompt resolves `REQUEST_PASSED_BACK` instead of an answer. The coordinator
   (`passBack`) drops the GM's expectation and routes the request to that Player through a per-request
   override (chooser policy `passed-back`). The same `PENDING_REQUEST` goes to their client, and the GM's
