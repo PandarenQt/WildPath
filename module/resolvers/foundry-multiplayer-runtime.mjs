@@ -820,7 +820,7 @@ export function buildFoundryActionUseIntent({actor=null, action=null, game=globa
     reason: "An Actor and an Action Item are required to build an Action intent."
   };
   // A linked Actor's Token on this client's canvas, the Scene its user acts on: the authority may view another.
-  const onCanvas = actor.token ? [] : activeFoundryTokensForActor(actor, {linked: true});
+  const onCanvas = actor.token ? [] : activeTokens(actor, true);
   // Of several, the one its user selected; none is guessed.
   const candidates = (onCanvas.length > 1) ? onCanvas.filter(token => token.object?.controlled) : onCanvas;
   const sourceToken = actor.token ?? ((candidates.length === 1) ? candidates[0] : null);
@@ -1447,10 +1447,16 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // A swap is a teleport for both creatures: refused when either would land across a teleport bar. Both move at once,
   // so an area attached to the other moves with it and is skipped (`along`).
   if ( swapping?.ok && swapBarred(sourceToken, swapPartner, swapping) ) return refused("WILDPATH.TELEPORT.Barred");
+  // What the attack's rules see of each target, worked out once.
+  const seenBySource = new Map();
+  const seenOf = entry => {
+    if ( !seenBySource.has(entry) ) seenBySource.set(entry, attackContext(definition.attack?.type ?? null, spatial, entry, game, sourceToken, actor));
+    return seenBySource.get(entry);
+  };
   // 2024: underwater, a weapon's attack beyond its normal range misses by itself, so it is refused before it costs anything.
   if ( underwaterContext(sourceToken, definition).weaponUnderwater && targetEntries.some(entry => longRangeContext(definition,
-    attackContext(definition.attack.type, spatial, entry, game, sourceToken, actor).attack.distance ?? null).longRange) ) return refused("WILDPATH.REFUSAL.UnderwaterRange");
-  const attackRollModeSourceList = definition?.attack ? foundryAttackRollModeSources({actor, action, definition, targetEntries, spatial, game, sourceToken}) : null;
+    seenOf(entry).attack.distance ?? null).longRange) ) return refused("WILDPATH.REFUSAL.UnderwaterRange");
+  const attackRollModeSourceList = definition?.attack ? foundryAttackRollModeSources({actor, action, definition, targetEntries, sourceToken, seenOf}) : null;
   const attackRollMode = attackRollModeSourceList ? combineRollModes(attackRollModeSourceList) : null;
   // Each target's own sources, for an Action whose hits each roll their own attack (Scorching Ray's rays), marking those an
   // attack uses up (attackSpentSource) so only one ray has them, read against the tags its completion will carry (its
@@ -1460,22 +1466,21 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const spentTags = rays ? actionCompletedEvent({state: {actionDefinition: definition, configuration: configured}}).tags : [];
   const attackRollModeSourcesByTarget = rays
     ? Object.fromEntries(targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
-      foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken})
+      foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], sourceToken, seenOf})
         .map(source => ({mode: source?.mode ?? source, ...attackSpentSource(source, actor, entry.actor, spentTags)}))])) : null;
-  const attackOutcomes = definition?.attack ? foundryAttackOutcomes({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) : null;
-  const attackBonuses = definition?.attack ? foundryAttackBonuses({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) : {};
+  const attackOutcomes = definition?.attack ? foundryAttackOutcomes({actor, action, definition, targets, targetEntries, seenOf}) : null;
+  const attackBonuses = definition?.attack ? foundryAttackBonuses({actor, action, definition, targets, targetEntries, game, sourceToken, seenOf}) : {};
   // Extra damage that depends on this attack (Sneak Attack: Advantage, or an ally beside the target) sees it. A target's
   // own (Hunter's Mark, Hex) counts on it alone; with several targets, each one's on that one (its refs).
   // A die its effect adds to this attack sees it too (Inspiring Help's: an ally beside the target).
   // shortcut: with several targets the attacker's own extra damage reads the first target's facts (its attack.distance,
   // allyNearTarget) and counts on every target, so a ray at a far creature gets an own-Emanation hit's dice when the first is
   // near; upgrade by reading the attacker's own entries per target (as markedOn is) when content needs it.
-  const firstAttack = definition?.attack ? attackContext(definition.attack.type ?? null, spatial, targetEntries[0], game, sourceToken, actor) : null;
+  const firstAttack = definition?.attack ? seenOf(targetEntries[0]) : null;
   const ownAttackContext = firstAttack ? {...firstAttack, attack: {...firstAttack.attack, rollMode: attackRollMode}} : {};
   // The creatures its damage counts twice on (`double`), each judged by its own facts, an attack's or not.
   const multipliers = (definition && !sourceless) ? targetEntries.map((entry, index) => [targets[index].tokenId ?? targets[index].id,
-    damageMultiplier(actor, statisticsDefinition, {item: action,
-      contextOf: () => attackContext(definition.attack?.type ?? null, spatial, entry, game, sourceToken, actor)})]).filter(([, times]) => times > 1) : [];
+    damageMultiplier(actor, statisticsDefinition, {item: action, contextOf: () => seenOf(entry)})]).filter(([, times]) => times > 1) : [];
   const statistics = definition?.attack ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
     turn: combatTurnKey(actor, game), context: ownAttackContext,
     target: targetEntries.length === 1 ? targetEntries[0].actor : null,
@@ -2922,14 +2927,8 @@ async function endWhere(holders, endingOf) {
     const ending = collectionContents(holder.effects).filter(effect => !statusEndingsPending.has(`${holder.uuid}.${effect.id}`))
       .map(effect => ({effect, when: endingOf(effect, holder)})).filter(entry => entry.when);
     if ( !ending.length ) continue;
-    const keys = ending.map(({effect}) => `${holder.uuid}.${effect.id}`);
-    for ( const key of keys ) statusEndingsPending.add(key);
-    try {
-      await endEffects(holder, ending);
-      ended.push(...ending.map(({effect}) => effect.uuid));
-    } finally {
-      for ( const key of keys ) statusEndingsPending.delete(key);
-    }
+    await endOnce(holder, ending);
+    ended.push(...ending.map(({effect}) => effect.uuid));
   }
   return ended;
 }
@@ -3131,12 +3130,13 @@ export async function endEarlierConcentration({options, state}={}, {fromUuid=glo
  * each cancel. Predicates see `attack.type` and `attack.adjacent` (the attacker within 5 ft).
  */
 /** Each source of an attack's Advantage or Disadvantage against its first target (a reroll adds one more). */
-function foundryAttackRollModeSources({actor, action, definition, targetEntries, spatial, game, sourceToken, counts}) {
+function foundryAttackRollModeSources({actor, action, definition, targetEntries, sourceToken, counts, seenOf}) {
   const type = definition.attack.type ?? null;
   const target = targetEntries[0] ?? null;
   const ability = attackAbility(actor, definition.attack, {tags: definition.tags ?? []});
   // Its rules see all its damage rules do (attackTags: a spell attack, its weapon and the weapon's kind).
-  const context = {...attackContext(type, spatial, target, game, sourceToken, actor), tags: attackTags(actor, definition, {item: action, ability}).tags};
+  const seen = seenOf(target);
+  const context = {...seen, attack: {...seen.attack}, tags: attackTags(actor, definition, {item: action, ability}).tags};
   // A ranged attack beside an enemy (close combat), unless its rules lift it for this attack; `counts` leaves out the foes
   // the odds' user may not be told of, while the roll itself counts a GM-hidden one.
   Object.assign(context.attack, closeCombatContext(sourceToken, {item: action, definition, counts}),
@@ -3177,7 +3177,7 @@ function highGroundOn(game) {
  * Each target's bonuses, keyed by Token like the targets: to the attack roll against it (`bonusByTarget`: high ground,
  * its own Modifiers, which see the attack as its roll modes do) and to its AC (`defenseBonusByTarget`: its cover), each left out when none applies.
  */
-function foundryAttackBonuses({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) {
+function foundryAttackBonuses({actor, action, definition, targets, targetEntries, game, sourceToken, seenOf}) {
   if ( !sourceToken ) return {};
   const {tags} = attackTags(actor, definition, {item: action, ability: attackAbility(actor, definition.attack, {tags: definition.tags ?? []})});
   const high = highGroundOn(game);
@@ -3189,7 +3189,7 @@ function foundryAttackBonuses({actor, action, definition, targets, targetEntries
     // (`from:<status>`: not the barbarian's own attacks).
     const from = sourceToken.actor ? Object.keys(conditionsFrom(entry.actor, sourceToken.actor, game)).map(id => `from:${id}`) : [];
     const own = Number(entry.actor?.getStatistic?.("attacked", {tags: [...tags, ...from], auras: true,
-      context: attackContext(definition.attack.type ?? null, spatial, entry, game, sourceToken, actor)})?.totalModifier) || 0;
+      context: seenOf(entry)})?.totalModifier) || 0;
     const key = targets[index].tokenId ?? targets[index].id;
     const bonus = (token ? highGroundBonus(standingAt(sourceToken).elevation, standingAt(token).elevation) : 0) + own;
     if ( bonus ) bonuses[key] = bonus;
@@ -3202,12 +3202,12 @@ function foundryAttackBonuses({actor, action, definition, targets, targetEntries
 }
 
 /** The outcome forced on the attack against each target (attackForcedOutcome), keyed by Token like the targets. */
-function foundryAttackOutcomes({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) {
+function foundryAttackOutcomes({actor, action, definition, targets, targetEntries, seenOf}) {
   const type = definition.attack.type ?? null;
   const {tags} = attackTags(actor, definition, {item: action, ability: attackAbility(actor, definition.attack, {tags: definition.tags ?? []})});
   const outcomes = {};
   targetEntries.forEach((entry, index) => {
-    const judged = {type, attacker: actor, definition, item: action, context: {...attackContext(type, spatial, entry, game, sourceToken, actor), tags}};
+    const judged = {type, attacker: actor, definition, item: action, context: {...seenOf(entry), tags}};
     const forced = attackForcedOutcome(entry.actor, judged);
     if ( forced ) outcomes[targets[index].tokenId ?? targets[index].id] = forced;
   });
@@ -3330,7 +3330,7 @@ function joinOwnOptions(offer, options, {chooser, label, rollerName=null}) {
   if ( !options.length ) return offer;
   if ( !offer ) return {own: true, chooser, rollerName, label, options};
   return {...offer, options: [...offer.options, ...(offer.own ? options
-    : options.map(option => ({...option, failedOnly: true, offerLabel: label})))]};
+    : options.map(option => (option.succeededOnly ? option : {...option, failedOnly: true, offerLabel: label})))]};
 }
 
 /**
@@ -3701,9 +3701,7 @@ export function withAllyTestOffers(offer, saverToken, definition, game, test, {c
   const ownLabel = format((test === "save") ? "WILDPATH.INSPIRATION.OwnSave" : "WILDPATH.INSPIRATION.OwnTest",
     {name: saverToken.actor?.name ?? ""});
   const labeled = options.map(option => (option.succeededOnly ? option : {...option, offerLabel: ownLabel}));
-  return offer ? {...offer, options: [...offer.options, ...(offer.own ? labeled
-    : labeled.map(option => (option.succeededOnly ? option : {...option, failedOnly: true})))]}
-    : {own: true, chooser, rollerName: saverToken.actor?.name ?? null, label: ownLabel, options: labeled};
+  return joinOwnOptions(offer, labeled, {chooser, rollerName: saverToken.actor?.name ?? null, label: ownLabel});
 }
 
 /**
@@ -3744,10 +3742,8 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
       let system;
       try { system = foundryActorSystemSnapshot(bearer); } catch { continue; }
       const reacts = (spec.reaction === "others") ? !own : Boolean(spec.reaction);
-      const costs = [...(spec.pool ? [{capability: spec.pool, amount: Number(spec.amount) || 1}] : []),
-        ...((reacts && (spec.pool !== "reaction")) ? [{capability: "reaction", amount: 1}] : [])];
-      const payment = costs.length ? resolveActorResourcePayment({actorSystem: system, cost: {allOf: costs}}) : {ok: true, mutationPlan: null};
-      if ( !payment.ok ) continue;
+      const [payment] = offerPayments({pool: spec.pool, amount: spec.amount}, system, reacts);
+      if ( !payment ) continue;
       register(bearer);
       const deciders = own ? null : controllerAuthority(bearer, game);
       for ( const add of (spec.add ? [spec.add].flat() : [null]) ) {
@@ -3755,7 +3751,7 @@ export function withRollModeOffers(rollerToken, game, test, {chooser, register=(
         const listed = Array.isArray(item.flags.wildpath.rollModeOffer) ? `:${index}` : "";
         options.push({value: `roll-mode-offer:${bearer.uuid}:${item.id}${listed}${add ? `:${add}` : ""}`,
           name: item.name ?? "", payerRef: bearer.uuid, ...(add ? {add} : {}),
-          ...(payment.mutationPlan ? {plan: payment.mutationPlan} : {}),
+          ...(payment.plan ? {plan: payment.plan} : {}),
           ...(deciders ? {authority: deciders.userIds.length ? deciders : {kind: ROLL_AUTHORITY.GM}} : {}),
           label: format(`WILDPATH.ROLLMODEOFFER.${label}`, {name: bearer.name ?? "", feature: item.name ?? ""})});
       }
@@ -3795,26 +3791,24 @@ export function prepareTargetSave(save, key, {definition, targetActor, targetSys
   // A choice of saves (2024 Grapple: Might or Agility): the one it is likelier to pass.
   const ability = bestSaveAbility({definition, targetActor, saverToken, cover, actor, actorSystem, sourceToken, game});
   if ( (definition.save.abilities?.length ?? 0) > 1 ) (save.abilityByTarget ??= {})[key] = ability;
-  const modes = saveRollModesFor({targetActor, actor, definition, ability, token: saverToken, sourceToken, situations, game}).map(entry => entry?.mode ?? entry);
+  const {sources, statistic: bonus, forced} = saveNumbers({definition, ability, targetActor, actor, token: saverToken, sourceToken, situations, game, cover});
+  const modes = sources.map(entry => entry?.mode ?? entry);
   (save.rollModesByTarget ??= {})[key] = combineRollModes(modes);
   // Its sources too, so a reroll with a mode of its own (Countercharm's Advantage) cancels source for source.
   if ( modes.length ) (save.rollModeSourcesByTarget ??= {})[key] = modes;
   // Its own save bonus (Modifiers on save.<ability> and save).
-  const bonus = resolveActorSaveStatistic(targetActor, ability, [],
-    saveContext(definition, ability, saverToken, {saver: targetActor, source: actor, sourceToken, situations, game}).context);
   const covered = (ability === "agility") ? COVER_BONUS[cover] : 0;
   save.modifiersByTarget ??= {};
   if ( bonus || covered ) save.modifiersByTarget[key] = (bonus?.totalModifier ?? 0) + covered;
   if ( bonus?.dice?.length ) (save.diceByTarget ??= {})[key] = bonus.dice;
   if ( bonus?.naturalMinimum ) (save.naturalMinimumByTarget ??= {})[key] = bonus.naturalMinimum;
   if ( bonus?.totalMinimum ) (save.totalMinimumByTarget ??= {})[key] = bonus.totalMinimum;
-  const forced = saveRollOutcomesFor({targetActor, actor, definition, ability, token: saverToken, sourceToken, situations, game});
   save.outcomesByTarget ??= {};
-  if ( forced.some(entry => entry.outcome === "automatic-failure") ) save.outcomesByTarget[key] = "automatic-failure";
+  if ( forced.includes("automatic-failure") ) save.outcomesByTarget[key] = "automatic-failure";
   // A save it can't fail (Trance against sleep magic) wins over one it can't pass.
-  if ( forced.some(entry => entry.outcome === "automatic-success") ) save.outcomesByTarget[key] = "automatic-success";
+  if ( forced.includes("automatic-success") ) save.outcomesByTarget[key] = "automatic-success";
   // Evasion's halved failure wins over a success alone taking none (Circle of Power).
-  const evades = ["evasion", "none-on-success"].find(outcome => forced.some(entry => entry.outcome === outcome));
+  const evades = ["evasion", "none-on-success"].find(outcome => forced.includes(outcome));
   if ( evades ) (save.evasionByTarget ??= {})[key] = evades;
   const legendary = legendaryResistanceFor(targetActor, targetSystem, game);
   if ( legendary ) (save.legendaryByTarget ??= {})[key] = legendary;
@@ -3883,18 +3877,28 @@ export function bestSaveAbility({definition, targetActor, saverToken, cover="non
   const choices = save.abilities?.length ? save.abilities : [save.ability ?? save.saveKey ?? null];
   if ( choices.length < 2 ) return choices[0];
   const dc = Number(save.dc?.value ?? evaluateValueExpression(save.dc?.valueExpression, {actor, actorSystem}).value) || 10;
-  const chance = ability => {
-    const forced = saveRollOutcomesFor({targetActor, actor, definition, ability, token: saverToken, sourceToken, game}).map(entry => entry.outcome);
-    if ( forced.includes("automatic-success") ) return 1;
-    if ( forced.includes("automatic-failure") ) return 0;
-    const modes = saveRollModesFor({targetActor, actor, definition, ability, token: saverToken, sourceToken, game}).map(entry => entry?.mode ?? entry);
-    const bonus = resolveActorSaveStatistic(targetActor, ability, [], saveContext(definition, ability, saverToken, {saver: targetActor, source: actor, sourceToken, game}).context);
-    // A total floor at or above the DC can't fail (Indomitable Might).
-    if ( Number(bonus?.totalMinimum) >= dc ) return 1;
-    const modifier = (bonus?.totalModifier ?? 0) + ((ability === "agility") ? (COVER_BONUS[cover] ?? 0) : 0);
-    return d20Chance({modifier, target: dc, rollMode: combineRollModes(modes), naturalMinimum: bonus?.naturalMinimum, dice: bonus?.dice ?? []});
-  };
+  const chance = ability => passChance(saveNumbers({definition, ability, targetActor, actor, token: saverToken, sourceToken, game, cover}), dc);
   return choices.reduce((best, ability) => (chance(ability) > chance(best) ? ability : best));
+}
+
+/** A saver's numbers against `definition`: its roll-mode sources, its forced outcomes, its statistic, and its modifier with its `cover`. */
+function saveNumbers({definition, ability, targetActor, actor, token, sourceToken, situations=null, game, cover}) {
+  const context = saveContext(definition, ability, token, {saver: targetActor, source: actor, sourceToken, situations, game});
+  const shared = {targetActor, actor, definition, ability, context};
+  const statistic = resolveActorSaveStatistic(targetActor, ability, [], context.context);
+  return {sources: saveRollModesFor(shared), forced: saveRollOutcomesFor(shared).map(entry => entry.outcome), statistic,
+    modifier: (statistic?.totalModifier ?? 0) + ((ability === "agility") ? (COVER_BONUS[cover] ?? 0) : 0)};
+}
+
+/**
+ * The chance a save of these numbers (saveNumbers) passes: one it can't fail wins over one it can't pass (Trance), which
+ * wins over a total floor at the DC (Indomitable Might).
+ */
+function passChance({sources, forced, statistic, modifier}, dc) {
+  if ( forced.includes("automatic-success") ) return 1;
+  if ( forced.includes("automatic-failure") ) return 0;
+  if ( Number(statistic?.totalMinimum) >= dc ) return 1;
+  return d20Chance({modifier, target: dc, rollMode: combineRollModes(sources), naturalMinimum: statistic?.naturalMinimum, dice: statistic?.dice});
 }
 
 /**
@@ -3944,8 +3948,8 @@ export function saveContext(definition, ability, token=null, {saver=null, source
  * Magical Ambush while Invisible), and the Action's own for its saver (`save.rollModes`: Charm Person's Advantage while
  * fighting it). The target loop, the choice of save and the odds all read it, so they agree.
  */
-export function saveRollModesFor({targetActor, actor=null, definition, ability, token=null, sourceToken=null, situations=null, game=globalThis.game}) {
-  const context = saveContext(definition, ability, token, {saver: targetActor, source: actor, sourceToken, situations, game});
+export function saveRollModesFor({targetActor, actor=null, definition, ability, token=null, sourceToken=null, situations=null, game=globalThis.game,
+  context=saveContext(definition, ability, token, {saver: targetActor, source: actor, sourceToken, situations, game})}) {
   const domains = ["save", `save.${ability}`];
   return [...(targetActor?.getRollModes?.(domains, context) ?? []),
     ...(actor?.getRollModes?.(["imposed.save", `imposed.save.${ability}`], context) ?? []),
@@ -3957,8 +3961,8 @@ export function saveRollModesFor({targetActor, actor=null, definition, ability, 
  * (`save`, `save.<ability>`), and the Action's own for its saver (`save.rollOutcomes`: the 2024 Vrock's "demons succeed
  * automatically"). The target loop, the choice of save and the odds all read it, so they agree.
  */
-export function saveRollOutcomesFor({targetActor, actor=null, definition, ability, token=null, sourceToken=null, situations=null, game=globalThis.game}) {
-  const context = saveContext(definition, ability, token, {saver: targetActor, source: actor, sourceToken, situations, game});
+export function saveRollOutcomesFor({targetActor, actor=null, definition, ability, token=null, sourceToken=null, situations=null, game=globalThis.game,
+  context=saveContext(definition, ability, token, {saver: targetActor, source: actor, sourceToken, situations, game})}) {
   const domains = ["save", `save.${ability}`];
   return [...(targetActor?.getRollOutcomes?.(domains, context) ?? []),
     ...rollOutcomesFromRuleElements([{ruleElements: definition?.save?.rollOutcomes ?? []}], {domains, context: saverContext(targetActor, context.context)})];
@@ -4012,20 +4016,21 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     return entries.flatMap(entry => {
       const armor = resolveActorDefense(entry.actor, defenseKey)?.value;
       if ( !Number.isFinite(armor) ) return [];
-      const sources = foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], spatial, game, sourceToken,
+      const seen = attackContext(definition.attack.type ?? null, spatial, entry, game, sourceToken, actor);
+      const seenOf = () => seen;
+      const sources = foundryAttackRollModeSources({actor, action, definition, targetEntries: [entry], sourceToken, seenOf,
         counts: foe => seenBy(user, foe)});
       const rollMode = combineRollModes(sources);
       // As the attack itself is worked out against this target: the attacker's Modifiers that read it, high ground, the
       // target's own Modifiers on attacks against it, and its cover, which raises its AC.
-      const seen = attackContext(definition.attack.type ?? null, spatial, entry, game, sourceToken, actor);
       const statistics = actionCombatStatistics(actor, definition, {item: action, turn, target: entry.actor,
         context: {...seen, attack: {...seen.attack, rollMode}}});
       const cover = sourceToken ? actionCover({definition, sourceToken, targetToken: entry.token, item: action}) : "none";
       const bonuses = foundryAttackBonuses({actor, action, definition, targets: [{tokenId: entry.token.id}], targetEntries: [{...entry, cover}],
-        spatial, game, sourceToken});
+        game, sourceToken, seenOf});
       const defense = armor + (bonuses.defenseBonusByTarget?.[entry.token.id] ?? 0);
       const total = (statistics.attack?.modifierTotal ?? 0) + (bonuses.bonusByTarget?.[entry.token.id] ?? 0);
-      const forced = foundryAttackOutcomes({actor, action, definition, targets: [{tokenId: entry.token.id}], targetEntries: [entry], spatial, game, sourceToken});
+      const forced = foundryAttackOutcomes({actor, action, definition, targets: [{tokenId: entry.token.id}], targetEntries: [entry], seenOf});
       return [{tokenId: entry.token.id, name: entry.token.name, kind: "attack", modifier: total, defense, rollMode,
         reasons: rollModeReasons(sources, {user, scene: entry.token.parent, action}),
         chance: (forced?.[entry.token.id] === "automatic-miss") ? 0 : d20Chance({modifier: total, target: defense, rollMode, natural: true,
@@ -4039,19 +4044,11 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     const cover = actionCover({definition, sourceToken, targetToken: token, item: action});
     // The save it would choose, when its Action lets it (Grapple: Might or Agility).
     const ability = bestSaveAbility({definition, targetActor: target, saverToken: token, cover, actor, actorSystem, sourceToken, game});
-    const sources = saveRollModesFor({targetActor: target, actor, definition, ability, token, sourceToken, game});
-    const rollMode = combineRollModes(sources);
-    const statistic = resolveActorSaveStatistic(target, ability, [], saveContext(definition, ability, token, {saver: target, source: actor, sourceToken, game}).context);
-    const modifier = (statistic?.totalModifier ?? 0) + ((ability === "agility")
-      ? (COVER_BONUS[cover] ?? 0) : 0);
-    const forced = saveRollOutcomesFor({targetActor: target, actor, definition, ability, token, sourceToken, game}).map(outcome => outcome.outcome);
-    // A save it can't fail wins over one it can't pass (Trance), which wins over a total floor at the DC (Indomitable Might).
-    const passes = forced.includes("automatic-success");
-    const fails = !passes && forced.includes("automatic-failure");
-    const floored = !passes && !fails && (Number(statistic?.totalMinimum) >= dc);
-    return {tokenId: token.id, name: token.name, kind: "save", ability, dc, modifier, rollMode, automatic: passes || fails,
-      reasons: (passes || fails) ? [] : rollModeReasons(sources, {user, scene: token.parent, action}),
-      chance: (passes || floored) ? 0 : (fails ? 1 : 1 - d20Chance({modifier, target: dc, rollMode, naturalMinimum: statistic?.naturalMinimum, dice: statistic?.dice}))};
+    const numbers = saveNumbers({definition, ability, targetActor: target, actor, token, sourceToken, game, cover});
+    const {sources, forced, modifier} = numbers;
+    const automatic = forced.includes("automatic-success") || forced.includes("automatic-failure");
+    return {tokenId: token.id, name: token.name, kind: "save", ability, dc, modifier, rollMode: combineRollModes(sources), automatic,
+      reasons: automatic ? [] : rollModeReasons(sources, {user, scene: token.parent, action}), chance: 1 - passChance(numbers, dc)};
   });
 }
 
@@ -4346,13 +4343,7 @@ export async function endEffectsOnStatusChange(effect, options={}, {created=fals
         : ((away(entry) && given.has(entry.id) && (planeOf(holder) !== plane)) || (away(entry) && own && giverAway(entry))) ? "sourceAway"
           : null})).filter(entry => entry.when);
     if ( !ending.length ) continue;
-    const keys = ending.map(entry => `${holder.uuid}.${entry.effect.id}`);
-    for ( const key of keys ) statusEndingsPending.add(key);
-    try {
-      ended.push(...await endEffects(holder, ending));
-    } finally {
-      for ( const key of keys ) statusEndingsPending.delete(key);
-    }
+    ended.push(...await endOnce(holder, ending));
   }
   return ended;
 }
@@ -4369,16 +4360,10 @@ export async function endEffectsWithItem(item, {gone=false, game=globalThis.game
   const endingOf = effect => endings.find(when => endsOn(effect, when)) ?? null;
   const ended = [];
   for ( const holder of new Set([item.actor, ...creaturesWithEffects(game)]) ) {
-    const key = effect => `${holder.uuid}.${effect.id}`;
-    const ending = [...(holder.effects ?? [])].filter(effect => endingOf(effect) && !statusEndingsPending.has(key(effect))
+    const ending = [...(holder.effects ?? [])].filter(effect => endingOf(effect) && !statusEndingsPending.has(`${holder.uuid}.${effect.id}`)
       && (effect.flags?.wildpath?.conditionEffect?.metadata?.fromItem === item.uuid));
     if ( !ending.length ) continue;
-    for ( const effect of ending ) statusEndingsPending.add(key(effect));
-    try {
-      ended.push(...await endEffects(holder, ending.map(effect => ({effect, when: endingOf(effect)}))));
-    } finally {
-      for ( const effect of ending ) statusEndingsPending.delete(key(effect));
-    }
+    ended.push(...await endOnce(holder, ending.map(effect => ({effect, when: endingOf(effect)}))));
   }
   return ended;
 }
@@ -4400,6 +4385,17 @@ export async function endEffects(holder, ended) {
       {wildpath: {endedBy: when}});
   }
   return ended.map(entry => entry.effect.id);
+}
+
+/** Ends `ended` as endEffects does, marked as pending until they are gone, so another watcher does not end them again. */
+async function endOnce(holder, ended) {
+  const keys = ended.map(({effect}) => `${holder.uuid}.${effect.id}`);
+  for ( const key of keys ) statusEndingsPending.add(key);
+  try {
+    return await endEffects(holder, ended);
+  } finally {
+    for ( const key of keys ) statusEndingsPending.delete(key);
+  }
 }
 
 // The feet each `moves` effect has seen its creature walk, by move (movementId), counted as each step lands.
@@ -4468,13 +4464,8 @@ export async function endEffectsWhenMoved(event, {game=globalThis.game}={}) {
 /** Ends `effects` of `actor` its movement ends, each once: the next step must not delete one again. */
 async function endMoved(actor, effects) {
   if ( !effects.length ) return [];
-  const keys = effects.map(effect => `${actor.uuid}.${effect.id}`);
-  for ( const key of keys ) { statusEndingsPending.add(key); walkedDuring.delete(key); }
-  try {
-    return await endEffects(actor, effects.map(effect => ({effect, when: "moves"})));
-  } finally {
-    for ( const key of keys ) statusEndingsPending.delete(key);
-  }
+  for ( const effect of effects ) walkedDuring.delete(`${actor.uuid}.${effect.id}`);
+  return endOnce(actor, effects.map(effect => ({effect, when: "moves"})));
 }
 
 /**
@@ -4487,19 +4478,13 @@ export async function endEffectsByPlace(event, {game=globalThis.game}={}) {
     || (game?.users?.activeGM?.id !== game?.user?.id) ) return [];
   const ref = parseEntityRef(event.data?.tokenRef);
   const token = ref.ok ? game.scenes?.get?.(String(ref.scope))?.tokens?.get?.(String(ref.id)) : null;
-  const key = effect => `${token.actor.uuid}.${effect.id}`;
-  const watching = collectionContents(token?.actor?.effects).filter(effect => endsOn(effect, "place") && !statusEndingsPending.has(key(effect)));
+  const watching = collectionContents(token?.actor?.effects).filter(effect => endsOn(effect, "place") && !statusEndingsPending.has(`${token.actor.uuid}.${effect.id}`));
   if ( !watching.length ) return [];
   const place = {...sunlightContext(token), ...environmentContext(token)};
   const ending = watching.filter(effect => effectEndings(effect).some(({when, where}) => (when === "place") && evaluatePredicate(where, place).ok));
   if ( !ending.length ) return [];
   // Another ending of the same move (`sourceFar`) must not end it a second time.
-  for ( const effect of ending ) statusEndingsPending.add(key(effect));
-  try {
-    return await endEffects(token.actor, ending.map(effect => ({effect, when: "place"})));
-  } finally {
-    for ( const effect of ending ) statusEndingsPending.delete(key(effect));
-  }
+  return endOnce(token.actor, ending.map(effect => ({effect, when: "place"})));
 }
 
 /**
@@ -4603,13 +4588,7 @@ export async function endEffectsBeyondGiver(event, {game=globalThis.game, settle
       return (apart.length > 0) && (Math.min(...apart) > feet);
     });
     if ( !far.length ) continue;
-    const keys = far.map(effect => `${holder.uuid}.${effect.id}`);
-    for ( const key of keys ) statusEndingsPending.add(key);
-    try {
-      ended.push(...await endEffects(holder, far.map(effect => ({effect, when: "sourceFar"}))));
-    } finally {
-      for ( const key of keys ) statusEndingsPending.delete(key);
-    }
+    ended.push(...await endOnce(holder, far.map(effect => ({effect, when: "sourceFar"}))));
   }
   return ended;
 }
@@ -4972,41 +4951,15 @@ function withActorDefense(value, actor, defenseKey) {
   if ( !value || !defenseKey ) return value;
   const defense = resolveActorDefense(actor, defenseKey);
   if ( !defense ) return value;
-  const defenses = {
-    ...(value.defenses ?? {}),
-    [defenseKey]: defense
-  };
-  return {
-    ...value,
-    defense,
-    defenses,
-    target: value.target ? {
-      ...value.target,
-      defense,
-      defenses: {
-        ...(value.target.defenses ?? {}),
-        [defenseKey]: defense
-      }
-    } : value.target,
-    actor: value.actor ? {
-      ...value.actor,
-      defense,
-      defenses: {
-        ...(value.actor.defenses ?? {}),
-        [defenseKey]: defense
-      }
-    } : value.actor
-  };
+  const add = part => (part ? {...part, defense, defenses: {...(part.defenses ?? {}), [defenseKey]: defense}} : part);
+  return add({...value, target: add(value.target), actor: add(value.actor)});
 }
 
 function resolveFoundrySourceToken({actor, source={}, game=globalThis.game}={}) {
   if ( !actor ) return {ok: true, token: null};
-  const hinted = resolveHintedFoundryToken({actor, hint: source, game});
-  if ( hinted ) return {ok: true, token: hinted};
-  if ( actor.token ) return {ok: true, token: actor.token};
-  const active = activeFoundryTokensForActor(actor);
-  if ( !active.length ) return {ok: true, token: null};
-  if ( active.length === 1 ) return {ok: true, token: active[0]};
+  const known = resolveHintedFoundryToken({actor, hint: source, game}) ?? actor.token;
+  const active = known ? [known] : activeTokens(actor);
+  if ( active.length < 2 ) return {ok: true, token: active[0] ?? null};
   return {
     ok: false,
     code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED,
@@ -5016,16 +4969,10 @@ function resolveFoundrySourceToken({actor, source={}, game=globalThis.game}={}) 
 
 function resolveFoundryTargetToken({actor, hint={}, game=globalThis.game, preferredSceneId=null}={}) {
   if ( !actor ) return null;
-  const hinted = resolveHintedFoundryToken({actor, hint, game});
-  if ( hinted ) return hinted;
-  if ( actor.token ) return actor.token;
-  const active = activeFoundryTokensForActor(actor);
-  if ( !active.length ) return null;
-  if ( preferredSceneId ) {
-    const sameScene = active.find(token => (token.parent?.id ?? null) === preferredSceneId);
-    if ( sameScene ) return sameScene;
-  }
-  return active[0];
+  const known = resolveHintedFoundryToken({actor, hint, game}) ?? actor.token;
+  if ( known ) return known;
+  const active = activeTokens(actor);
+  return (preferredSceneId && active.find(token => (token.parent?.id ?? null) === preferredSceneId)) || (active[0] ?? null);
 }
 
 function resolveHintedFoundryToken({actor, hint={}, game=globalThis.game}={}) {
@@ -5046,15 +4993,7 @@ function tokenBelongsToActor(token, actor) {
 }
 
 /** `linked`: only Tokens linked to `actor`; an unlinked one is a separate creature. */
-function activeFoundryTokensForActor(actor, {linked=false}={}) {
-  if ( typeof actor.getActiveTokens !== "function" ) return [];
-  try {
-    const tokens = actor.getActiveTokens(linked, true);
-    return Array.isArray(tokens) ? tokens.filter(Boolean) : collectionContents(tokens);
-  } catch {
-    return [];
-  }
-}
+const activeTokens = (actor, linked=false) => actor.getActiveTokens?.(linked, true) ?? [];
 
 function foundryDispositionLabel(disposition) {
   const dispositions = globalThis.CONST?.TOKEN_DISPOSITIONS ?? {};
