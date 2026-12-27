@@ -26,6 +26,32 @@ import {creatureDefenses} from "../resolvers/foundry-multiplayer-runtime.mjs";
 /** Item types whose drop opens the level-up dialog (G8): a class's first level, a species or background. */
 const LEVELLED = new Set(["class", "species", "background"]);
 
+/** Whether a character's ability scores are still to be generated (2024: after the class, before the background's increases). */
+function scoresPending(actor) {
+  const items = [...actor.items];
+  return (actor.type === "character") && !items.some(item => item.type === "background")
+    && (items.reduce((sum, item) => sum + ((item.type === "class") ? (Number(item.system.levels) || 0) : 0), 0) <= 1);
+}
+
+/**
+ * Before a change to what a creature's Hit Point maximum counts (a level, its scores, a species): returns what to call
+ * once the change is made, which fills its Hit Points again if they were full, or it has its first class now.
+ */
+function keepingFull(actor) {
+  const health = () => actor.system.resources.health;
+  const hasClass = () => [...actor.items].some(item => item.type === "class");
+  const full = health().value >= health().max;
+  const classless = !hasClass();
+  return async () => {
+    // The maximum counts the class records, stored after the Items that make them.
+    await actor.recordsSettled();
+    const {value, max} = health();
+    if ( (full || (classless && hasClass())) && (value < max) ) {
+      await actor.update({"system.resources.health.value": max}, {wildpath: {notHealing: true}});
+    }
+  };
+}
+
 /** What the sheet's training fields list (comma-separated names). */
 const TRAINING = ["armor", "weapons", "tools", "masteries", "languages"];
 const LANGUAGE_KEYS = [...LANGUAGES.standard, ...LANGUAGES.rare, "telepathy"];
@@ -252,9 +278,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     const total = classes.reduce((sum, item) => sum + (Number(item.system.levels) || 0), 0);
     context.levelUps = this.isEditable && (total < 20) ? classes.map(item => ({id: item.id,
       label: game.i18n.format("WILDPATH.LEVELUP.Button", {name: item.name})})) : [];
-    // Ability scores are generated at creation (2024: after the class, before the background's increases).
-    context.canChooseAbilityScores = this.isEditable && (this.actor.type === "character") && (total <= 1)
-      && !this.actor.items.some(item => item.type === "background");
+    context.canChooseAbilityScores = this.isEditable && scoresPending(this.actor);
     // Spells of 1st level or higher are prepared (2024): a toggle on each, and the count against the classes' limit.
     const choices = spellChoices(this.actor);
     for ( const row of context.actionItems ?? [] ) {
@@ -361,7 +385,10 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     }
   }
 
-  /** A class, species or background dropped from elsewhere asks its level's choices (G8). */
+  /**
+   * A class, species or background dropped from elsewhere asks its level's choices (G8), and a feat its own; closed
+   * unanswered, it is not added.
+   */
   async _onDropItem(event, item) {
     // An Item dropped on a facility that crafts is what its next Craft orders make.
     const facility = this.actor.items.get(event.target?.closest?.("[data-item-id]")?.dataset.itemId);
@@ -391,15 +418,25 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       if ( unattuned.effects.length ) await copy.updateEmbeddedDocuments("ActiveEffect", unattuned.effects);
       return copy;
     };
+    // A feat's own choices (the ability it increases) are asked as when a level gives it.
+    const asks = !moved && (LEVELLED.has(item.type) || ((item.type === "feature") && !!item.system.advancement?.length));
+    const refill = asks ? keepingFull(this.actor) : null;
+    // A background raises the scores, so untouched ones are generated before it comes; closed, they can still be typed.
+    if ( asks && (item.type === "background") && this.isEditable && scoresPending(this.actor)
+      && Object.values(this.actor.system.abilities).every(ability => (ability.base ?? ability.value) === 10) ) await chooseAbilityScores(this.actor);
     const created = await receive(item);
     if ( created ) for ( const form of forms ) await receive(form);
-    if ( created && !moved && LEVELLED.has(created.type) ) {
-      await levelUp(this.actor, created, {level: created.type === "class" ? (Number(created.system.levels) || 1) : 0});
-    } else if ( created && !moved && (created.type === "feature") && created.system.advancement?.length ) {
-      // A feat's own choices (the ability it increases), as when a level gives it.
-      await levelUp(this.actor, created, {level: 0, confirm: false});
+    if ( !created || !asks ) return created;
+    const answered = await levelUp(this.actor, created, LEVELLED.has(created.type)
+      ? {level: created.type === "class" ? (Number(created.system.levels) || 1) : 0} : {level: 0, confirm: false});
+    // One moved here from another creature stays: its original is gone.
+    const refused = !answered && !given;
+    if ( refused ) {
+      await created.delete();
+      ui.notifications.info(game.i18n.format("WILDPATH.LEVELUP.Closed", {name: created.name}));
     }
-    return created;
+    await refill();
+    return refused ? null : created;
   }
 
   /**
@@ -511,14 +548,19 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
 
   /** @this {WildPathActorSheet} Generate the six ability scores (standard array, point buy or 4d6). */
   static async #onAbilityScores() {
+    const refill = keepingFull(this.actor);
     await chooseAbilityScores(this.actor);
+    await refill();
   }
 
   /** @this {WildPathActorSheet} The next level of a class. */
   static async #onLevelUp(event, target) {
     if ( this.actor.forbidsActivity(["level-up"]) ) return;
     const item = this.actor.items.get(target.dataset.itemId);
-    if ( item ) await levelUp(this.actor, item, {level: (Number(item.system.levels) || 1) + 1});
+    if ( !item ) return;
+    const refill = keepingFull(this.actor);
+    await levelUp(this.actor, item, {level: (Number(item.system.levels) || 1) + 1});
+    await refill();
   }
 
   /** @this {WildPathActorSheet} */

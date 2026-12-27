@@ -6,6 +6,10 @@ These are for the GM. Most sit among the Token controls on the left of the canva
 
 Paint a Region and give it the **Modify Movement Cost** behavior: a difficulty of 2 is Difficult Terrain, where each foot of movement costs 2. Spells that make Difficult Terrain (Web, Spike Growth, Grease) do the same with their area. Freedom of Movement and the like ignore it.
 
+## Characters
+
+Make each player **Owner** of their character (right-click the Actor, **Configure Ownership**). Party Rest, experience and **Buy** count only characters a player owns.
+
 ## Characters' Tokens
 
 A new character's Token is friendly and can see. For a character made before this, or a Token already on a Scene, open its Token configuration: set **Token Disposition** to Friendly on the **Identity** tab, and tick **Vision Enabled** on the **Vision** tab. Do it on the character's **Prototype Token** too, so its next Tokens have it.

@@ -801,6 +801,7 @@
       "Origin": "{name}",
       "Confirm": "Confirm",
       "Nothing": "Nothing to choose at this level.",
+      "Closed": "{name} was not added, because its choices were closed.",
       "Missing": "Still to choose: {steps}",
       "Choose": "Choose {count}.",
       "ChooseUpTo": "Choose up to {count}, or leave this for later.",

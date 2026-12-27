@@ -98,6 +98,7 @@
 - A new character's Token is friendly and can see. Before, it started hostile and blind, so clicking an enemy offered no attack and players saw a black map. Characters you already have keep their Token settings; the guide says how to change them.
 - A spell you picked at level-up that your class or subclass gives you later is no longer added twice. The one you have becomes the given one, and stops counting as prepared.
 - An Opportunity Attack or another reaction ends what an attack or damage should end: a turned or charmed creature it hurts is free, an Invisible attacker shows itself, and a Mirror Image duplicate it hits is gone.
+- Making a character works in any order. Closing the choices of a class, species, background or feat you dropped takes it off the sheet again, so you can drop it later. A background dropped before the ability scores are set asks for them first. A new character starts at full Hit Points, and one at full Hit Points stays full when it levels up or its Fortitude rises. The guide has a section on making a character.
 
 ## 0.10.0 (2026-12-27)
 
