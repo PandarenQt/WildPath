@@ -1,5 +1,6 @@
 import {countedRollTotal} from "../helpers/rolls.mjs";
 import {partyMembers} from "./party-rest.mjs";
+import {gmTool} from "./gm-tool.mjs";
 
 /**
  * Journeys (2024 DMG travel, 2026-10-22): a GM tool among the Token controls. The party travels some hours at a pace:
@@ -147,10 +148,5 @@ async function askAndTravel() {
 }
 
 export function registerJourney() {
-  globalThis.Hooks?.on?.("getSceneControlButtons", controls => {
-    const tokens = controls?.tokens;
-    if ( !tokens?.tools || !globalThis.game?.user?.isGM ) return;
-    tokens.tools.journey = {name: "journey", title: "WILDPATH.JOURNEY.Title", icon: "fa-solid fa-route", button: true,
-      order: Object.keys(tokens.tools).length + 1, onChange: () => void askAndTravel()};
-  });
+  gmTool({name: "journey", title: "WILDPATH.JOURNEY.Title", icon: "fa-solid fa-route", run: () => askAndTravel()});
 }

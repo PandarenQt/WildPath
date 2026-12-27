@@ -1,5 +1,6 @@
 import {PASSIVE_READERS} from "./passive.mjs";
-import {abilityOf, conditionsOf, damagePart, diceOf, durationOf, numberOf, sentencesOf, W} from "./parse.mjs";
+import {abilityOf, conditionsOf, damagePart, diceOf, durationOf, sentencesOf, W} from "./parse.mjs";
+import {count} from "../saddlebag-to-dnd5e.mjs";
 
 /**
  * Activated readers: what using it does, folded into the by-hand Action the clause belongs to. The clause's `outcome` is
@@ -68,11 +69,11 @@ function takeCreature(text) {
   const hit = own ?? near;
   if ( !hit || narrowedBy(text, hit) ) return null;
   const [, most, willing, size, notYou, range] = hit.found;
-  const count = most ? numberOf(most) : 1;
-  if ( !(count >= 1) ) return null;
+  const targets = most ? count(most) : 1;
+  if ( !(targets >= 1) ) return null;
   const seen = any(`${SEEN}\\b`).test(hit.found[0]);
   return {left: hit.left, keys: {range: own ? {type: "touch", distance: feet(5)} : {type: "ranged", normal: feet(range)},
-    targeting: {type: (count > 1) ? "multiple" : "single", required: true, count, ...((count > 1) ? {refinementPolicy: {minSelections: 1}} : {}),
+    targeting: {type: (targets > 1) ? "multiple" : "single", required: true, count: targets, ...((targets > 1) ? {refinementPolicy: {minSelections: 1}} : {}),
       ...(willing ? {notHostile: true} : {}), ...(size ? {maxSize: size.toLowerCase()} : {}), ...(notYou ? {notSelf: true} : {}), ...(seen ? {eligible: structuredClone(SEEN_BY_USER)} : {})}}};
 }
 

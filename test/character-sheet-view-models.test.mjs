@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createActorSheetViewModel} from "../module/helpers/character-sheet-view-models.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 function system({action=1, focus=2}={}) {
   return {
@@ -134,9 +135,7 @@ test("gear rows show equipped, quantity and weight; the header shows the effecti
 });
 
 test("an Action row is ready only when the action bar's button is: a spent slot, an unequipped item and a Forbid say why", async () => {
-  const {readdirSync, readFileSync} = await import("node:fs");
-  const fireball = {...JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith("fireball-phb"))}`, "utf8")), id: "fireball"};
+  const fireball = {...srdItem("fireball-phb"), id: "fireball"};
   const wand = {id: "wand", type: "gear", name: "Wand", system: {active: false}};
   const zap = {id: "zap", type: "action", name: "Zap", flags: {wildpath: {grantedBy: "wand"}},
     system: {definition: {schemaVersion: 1, id: "action:zap", label: "Zap", costs: {allOf: [{capability: "action", amount: 1}]}}}};

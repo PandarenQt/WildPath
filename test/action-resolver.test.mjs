@@ -10,15 +10,12 @@ import {WEAPON_SIZE_POLICY_IDS} from "../module/helpers/weapon-sizing.mjs";
 import {
   DAMAGE_SCALING_CATEGORIES
 } from "../module/resolvers/damage-resolver.mjs";
-import {executeStagedActionResolution, planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {executeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {ACTION_RESOLVER_CODES} from "../module/resolvers/action-resolver.mjs";
 import {planConcentrationChecks} from "../module/resolvers/concentration-resolver.mjs";
+import {actorSystem as baseSystem, plan, targetActorSystem} from "./fixtures/action-pipeline.mjs";
 
-/** What the staged pipeline planned: its ActionResult, with the outcome's own ok, code and state. */
-function plan(options) {
-  const {ok, code, state} = planStagedActionResolution(options);
-  return {...state.results.actionResult, ok, code, state};
-}
+const actorSystem = (value=1) => baseSystem({resources: {action: {value, max: 1}}});
 
 /** The staged pipeline, planned and committed. */
 async function planAndCommit({actor, targetActors=null, durability=null, ...options}) {
@@ -26,27 +23,6 @@ async function planAndCommit({actor, targetActors=null, durability=null, ...opti
   const {state} = await executeStagedActionResolution({actor, targetActors, ...options, durability: durability && targetSystems
     ? {...(durability === true ? {} : durability), targetSystems} : durability});
   return state.results.actionResult;
-}
-
-function actorSystem(actionValue=1) {
-  return {
-    resources: {
-      action: {value: actionValue, max: 1},
-      bonus: {value: 1, max: 1},
-      reaction: {value: 1, max: 1},
-      movement: {value: 30, max: 30}
-    },
-    pools: []
-  };
-}
-
-function targetActorSystem(value=14, max=20) {
-  return {
-    resources: {
-      health: {value, max}
-    },
-    pools: []
-  };
 }
 
 function action(cost={allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]}) {
@@ -1016,7 +992,7 @@ test("ActionResolver execution requires explicit authority for target durability
     },
     durability: true,
     targetActors: {
-      "actor:actor-orc": {id: "actor-orc", system: targetActorSystem()}
+      "actor:actor-orc": {id: "actor-orc", system: targetActorSystem(14)}
     }
   });
 

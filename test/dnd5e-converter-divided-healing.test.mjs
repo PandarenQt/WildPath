@@ -1,10 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync, readdirSync} from "node:fs";
 import {convertItem, dividedHealingLimits, dividedPool, dividesHealing, listedRemoval} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Gap cluster "divide": healing one total its user divides among the creatures it heals. The SRD rows read its own
 // wording; a book row is synthetic wording in the same shape.
@@ -47,8 +47,7 @@ test("a heal activity whose text divides its Hit Points heals one total divided 
 });
 
 test("the SRD's Mass Heal divides its 700 Hit Points among any number of creatures, and Preserve Life its pool among those in its Emanation", () => {
-  const pack = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8")).system.definition;
+  const pack = prefix => srdItem(prefix).system.definition;
   const massHeal = pack("mass-heal-");
   assert.deepEqual([massHeal.targeting, massHeal.healing[0].divided], [{type: "multiple", required: true, refinementPolicy: {minSelections: 1},
     eligible: {equals: {path: "seenBySource", value: true}}}, true], "dnd5e gives it no count: any number, at least one");

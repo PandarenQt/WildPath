@@ -9,6 +9,7 @@ import {
   DISCLOSURE_CODES,
   assertBroadcastSafe
 } from "../helpers/multiplayer-disclosure.mjs";
+import {logWarning, resolveGame} from "./foundry-v14-user-query-transport.mjs";
 
 /**
  * Broadcast adapter over the `system.wildpath` custom socket. Foundry relays every emission to every
@@ -19,18 +20,16 @@ import {
  */
 
 export function createFoundryV14ResolutionSocketAdapter({
-  id="foundry-v14-resolution-socket",
   game=null,
   systemId="wildpath",
-  namespace=null,
   logger=null
 }={}) {
-  const socketNamespace = namespace ?? `system.${systemId}`;
+  const socketNamespace = `system.${systemId}`;
   let registered = false;
   const handlers = new Set();
 
   const adapter = {
-    id,
+    id: "foundry-v14-resolution-socket",
     type: "foundry-v14-resolution-socket",
     namespace: socketNamespace,
     register(nextHandler) {
@@ -165,13 +164,4 @@ export function foundryUserRef(user) {
     isActiveGM: user.isActiveGM === true,
     label: user.name ?? user.id ?? null
   };
-}
-
-function resolveGame(game) {
-  return game ?? globalThis.game ?? null;
-}
-
-function logWarning(logger, ...args) {
-  const target = logger ?? globalThis.console;
-  if ( typeof target?.warn === "function" ) target.warn(...args);
 }

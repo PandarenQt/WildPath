@@ -1,3 +1,4 @@
+import {collectionContents} from "../helpers/collections.mjs";
 import {clonePlain} from "../helpers/values.mjs";
 
 export const FOUNDRY_PERSISTENCE_CODES = Object.freeze({
@@ -59,152 +60,73 @@ function setAtPath(object, path, value) {
   parent[keys.at(-1)] = value;
 }
 
-export function createFoundryV14DocumentPersistenceAdapter({
-  id="foundry-v14-document-persistence",
-  documentResolver=null
-}={}) {
+/** `documentResolver({ref})` finds a document handed over only by its ref; without one, a UUID is resolved by Foundry. */
+export function createFoundryV14DocumentPersistenceAdapter({documentResolver=null}={}) {
+  /**
+   * Finds the document and runs one supported operation on it; every outcome is a result object. `refKey` names the
+   * document's ref in that result, `data` stands in all of them, and `run` returns what only a success adds. Without
+   * a change in `updates` (when the operation has any) nothing is run.
+   */
+  async function operate({document, ref, refKey="actorRef", noun, missing, method, updates, data={}, metadata}, run) {
+    const resolved = document || await resolveDocument(ref, documentResolver);
+    if ( !resolved ) return persistenceFailure(FOUNDRY_PERSISTENCE_CODES.DOCUMENT_NOT_FOUND, {reason: missing, [refKey]: ref, ...data, metadata});
+    const ofActor = refKey === "actorRef";
+    const found = {[refKey]: ref ?? (ofActor ? documentRef : documentRefOf)(resolved), ...data, metadata};
+    if ( (updates !== undefined) && !Object.keys(updates ?? {}).length ) {
+      return persistenceSuccess(FOUNDRY_PERSISTENCE_CODES.NO_UPDATES, {...found, result: ofActor ? null : resolved});
+    }
+    if ( typeof resolved[method] !== "function" ) return persistenceFailure(FOUNDRY_PERSISTENCE_CODES.UNSUPPORTED_OPERATION, {
+      reason: `Resolved ${noun} does not support ${method}().`, ...found});
+    return persistenceSuccess(FOUNDRY_PERSISTENCE_CODES.OK, {...found, ...await run(resolved)});
+  }
+
   return {
-    id,
+    id: "foundry-v14-document-persistence",
     type: "foundry-v14-document-persistence",
     label: "Foundry V14 Document Persistence",
-    async updateActor({actor=null, actorRef=null, updates={}, operation={}, metadata={}}={}) {
-      const document = await resolveDocument({document: actor, ref: actorRef, kind: "actor", resolver: documentResolver});
-      if ( !document ) return persistenceFailure(FOUNDRY_PERSISTENCE_CODES.DOCUMENT_NOT_FOUND, {
-        reason: "Actor document could not be resolved.",
-        actorRef,
-        metadata
-      });
-      if ( !Object.keys(updates ?? {}).length ) return persistenceSuccess(FOUNDRY_PERSISTENCE_CODES.NO_UPDATES, {
-        actorRef: actorRef ?? documentRef(document),
-        updates: {},
-        result: null,
-        metadata
-      });
-      if ( typeof document.update !== "function" ) return persistenceFailure(FOUNDRY_PERSISTENCE_CODES.UNSUPPORTED_OPERATION, {
-        reason: "Resolved Actor document does not support update().",
-        actorRef: actorRef ?? documentRef(document),
-        metadata
-      });
-
-      // An Actor's record sync (a pool the effect this commit just created grants) may still be landing: fold onto the
-      // pools it stores, or this write puts back the array it replaced. Its indices still name what they were read against.
-      // Pool values alone join that queue (updatePools), so a refill started meanwhile reads this write.
-      const planned = Object.keys(updates).some(path => ELEMENT_PATH.test(path)) ? (document.toObject?.(true) ?? null) : null;
-      const pools = (planned && document.updatePools) ? poolValueUpdates(clonePlain(updates), planned) : null;
-      if ( planned && !pools ) await document.recordsSettled?.();
-      const result = pools ? await document.updatePools(pools.values, pools.rest, clonePlain(operation) ?? {})
-        : await document.update(foldArrayElementUpdates(document, clonePlain(updates), planned), clonePlain(operation) ?? {});
-      return persistenceSuccess(FOUNDRY_PERSISTENCE_CODES.OK, {
-        actorRef: actorRef ?? documentRef(document),
-        updates,
-        result,
-        metadata
+    updateActor({actor=null, actorRef=null, updates={}, operation={}, metadata={}}={}) {
+      return operate({document: actor, ref: actorRef, noun: "Actor document", missing: "Actor document could not be resolved.",
+        method: "update", updates, metadata}, async document => {
+        // An Actor's record sync (a pool the effect this commit just created grants) may still be landing: fold onto the
+        // pools it stores, or this write puts back the array it replaced. Its indices still name what they were read against.
+        // Pool values alone join that queue (updatePools), so a refill started meanwhile reads this write.
+        const planned = Object.keys(updates).some(path => ELEMENT_PATH.test(path)) ? (document.toObject?.(true) ?? null) : null;
+        const pools = (planned && document.updatePools) ? poolValueUpdates(clonePlain(updates), planned) : null;
+        if ( planned && !pools ) await document.recordsSettled?.();
+        const result = pools ? await document.updatePools(pools.values, pools.rest, clonePlain(operation) ?? {})
+          : await document.update(foldArrayElementUpdates(document, clonePlain(updates), planned), clonePlain(operation) ?? {});
+        return {updates, result};
       });
     },
 
-    async createEmbeddedDocuments({parent=null, actor=null, actorRef=null, embeddedName, documents=[], operation={}, metadata={}}={}) {
-      const document = await resolveDocument({document: parent ?? actor, ref: actorRef, kind: "actor", resolver: documentResolver});
-      if ( !document ) return persistenceFailure(FOUNDRY_PERSISTENCE_CODES.DOCUMENT_NOT_FOUND, {
-        reason: "Parent document could not be resolved for embedded document creation.",
-        actorRef,
-        embeddedName,
-        metadata
-      });
-      if ( typeof document.createEmbeddedDocuments !== "function" ) return persistenceFailure(FOUNDRY_PERSISTENCE_CODES.UNSUPPORTED_OPERATION, {
-        reason: "Resolved parent document does not support createEmbeddedDocuments().",
-        actorRef: actorRef ?? documentRef(document),
-        embeddedName,
-        metadata
-      });
-
-      const created = await document.createEmbeddedDocuments(
-        String(embeddedName),
-        clonePlain(documents) ?? [],
-        clonePlain(operation) ?? {}
-      );
-      return persistenceSuccess(FOUNDRY_PERSISTENCE_CODES.OK, {
-        actorRef: actorRef ?? documentRef(document),
-        embeddedName,
+    createEmbeddedDocuments({parent=null, actor=null, actorRef=null, embeddedName, documents=[], operation={}, metadata={}}={}) {
+      return operate({document: parent ?? actor, ref: actorRef, noun: "parent document",
+        missing: "Parent document could not be resolved for embedded document creation.",
+        method: "createEmbeddedDocuments", data: {embeddedName}, metadata}, async document => ({
         documents,
-        result: collectionContents(created),
-        metadata
-      });
+        result: collectionContents(await document.createEmbeddedDocuments(String(embeddedName), clonePlain(documents) ?? [],
+          clonePlain(operation) ?? {}))
+      }));
     },
 
-    async updateDocument({document=null, documentRef=null, updates={}, operation={}, metadata={}}={}) {
-      const resolved = await resolveDocument({document, ref: documentRef, kind: "document", resolver: documentResolver});
-      if ( !resolved ) return persistenceFailure(FOUNDRY_PERSISTENCE_CODES.DOCUMENT_NOT_FOUND, {
-        reason: "Document could not be resolved for update.",
-        documentRef,
-        metadata
-      });
-      if ( !Object.keys(updates ?? {}).length ) return persistenceSuccess(FOUNDRY_PERSISTENCE_CODES.NO_UPDATES, {
-        documentRef: documentRef ?? documentRefOf(resolved),
-        updates: {},
-        result: resolved,
-        metadata
-      });
-      if ( typeof resolved.update !== "function" ) return persistenceFailure(FOUNDRY_PERSISTENCE_CODES.UNSUPPORTED_OPERATION, {
-        reason: "Resolved document does not support update().",
-        documentRef: documentRef ?? documentRefOf(resolved),
-        metadata
-      });
-
-      const result = await resolved.update(clonePlain(updates), clonePlain(operation) ?? {});
-      return persistenceSuccess(FOUNDRY_PERSISTENCE_CODES.OK, {
-        documentRef: documentRef ?? documentRefOf(resolved),
+    updateDocument({document=null, documentRef=null, updates={}, operation={}, metadata={}}={}) {
+      return operate({document, ref: documentRef, refKey: "documentRef", noun: "document", missing: "Document could not be resolved for update.",
+        method: "update", updates, metadata}, async resolved => ({
         updates,
-        result,
-        metadata
-      });
+        result: await resolved.update(clonePlain(updates), clonePlain(operation) ?? {})
+      }));
     },
 
-    async deleteDocument({document=null, documentRef=null, operation={}, metadata={}}={}) {
-      const resolved = await resolveDocument({document, ref: documentRef, kind: "document", resolver: documentResolver});
-      if ( !resolved ) return persistenceFailure(FOUNDRY_PERSISTENCE_CODES.DOCUMENT_NOT_FOUND, {
-        reason: "Document could not be resolved for deletion.",
-        documentRef,
-        metadata
-      });
-      if ( typeof resolved.delete !== "function" ) return persistenceFailure(FOUNDRY_PERSISTENCE_CODES.UNSUPPORTED_OPERATION, {
-        reason: "Resolved document does not support delete().",
-        documentRef: documentRef ?? documentRefOf(resolved),
-        metadata
-      });
-
-      const result = await resolved.delete(clonePlain(operation) ?? {});
-      return persistenceSuccess(FOUNDRY_PERSISTENCE_CODES.OK, {
-        documentRef: documentRef ?? documentRefOf(resolved),
-        result,
-        metadata
-      });
+    deleteDocument({document=null, documentRef=null, operation={}, metadata={}}={}) {
+      return operate({document, ref: documentRef, refKey: "documentRef", noun: "document", missing: "Document could not be resolved for deletion.",
+        method: "delete", metadata}, async resolved => ({result: await resolved.delete(clonePlain(operation) ?? {})}));
     },
 
-    async toggleStatusEffect({actor=null, actorRef=null, statusId, active=true, operation={}, metadata={}}={}) {
-      const document = await resolveDocument({document: actor, ref: actorRef, kind: "actor", resolver: documentResolver});
-      if ( !document ) return persistenceFailure(FOUNDRY_PERSISTENCE_CODES.DOCUMENT_NOT_FOUND, {
-        reason: "Actor document could not be resolved for status toggle.",
-        actorRef,
-        statusId,
-        metadata
-      });
-      if ( typeof document.toggleStatusEffect !== "function" ) return persistenceFailure(FOUNDRY_PERSISTENCE_CODES.UNSUPPORTED_OPERATION, {
-        reason: "Resolved Actor document does not support toggleStatusEffect().",
-        actorRef: actorRef ?? documentRef(document),
-        statusId,
-        metadata
-      });
-
-      const result = await document.toggleStatusEffect(String(statusId), {
-        active: active === true,
-        ...(clonePlain(operation) ?? {})
-      });
-      return persistenceSuccess(FOUNDRY_PERSISTENCE_CODES.OK, {
-        actorRef: actorRef ?? documentRef(document),
-        statusId,
-        result,
-        metadata
-      });
+    toggleStatusEffect({actor=null, actorRef=null, statusId, active=true, operation={}, metadata={}}={}) {
+      return operate({document: actor, ref: actorRef, noun: "Actor document", missing: "Actor document could not be resolved for status toggle.",
+        method: "toggleStatusEffect", data: {statusId}, metadata}, async document => ({
+        result: await document.toggleStatusEffect(String(statusId), {active: active === true, ...(clonePlain(operation) ?? {})})
+      }));
     }
   };
 }
@@ -219,12 +141,9 @@ export function createFoundryV14EffectPersistenceAdapter(options={}) {
 
 /* -------------------------------------------- */
 
-async function resolveDocument({document=null, ref=null, kind="document", resolver=null}={}) {
-  if ( document ) return document;
+async function resolveDocument(ref, resolver) {
   if ( !ref ) return null;
-  if ( typeof resolver === "function" ) return await resolver({ref, kind});
-  if ( resolver instanceof Map ) return resolver.get(ref) ?? null;
-  if ( resolver && typeof resolver === "object" ) return resolver[ref] ?? null;
+  if ( resolver ) return await resolver({ref});
   if ( typeof globalThis.fromUuid === "function" && looksLikeUuid(ref) ) return await globalThis.fromUuid(ref);
   return null;
 }
@@ -252,15 +171,6 @@ function clonePersistenceData(data) {
     documents: clonePlain(data.documents ?? undefined),
     metadata: clonePlain(data.metadata ?? {})
   };
-}
-
-function collectionContents(value) {
-  if ( value == null ) return [];
-  if ( Array.isArray(value) ) return value;
-  if ( value instanceof Set ) return [...value];
-  if ( value instanceof Map ) return [...value.values()];
-  if ( typeof value.values === "function" ) return [...value.values()];
-  return [value];
 }
 
 function documentRef(document) {

@@ -1,11 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import {aroundTargetFeet, convertItem, firstTargetWithin} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluateRuleElement} from "../module/helpers/rule-elements.mjs";
 import {castLevelChoices} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {packed} from "./fixtures/packed.mjs";
 
 // Gap-analysis framework 5 (F5d), first slice: anchors. A burst centred on its Action's target (Ice Knife), targets measured
 // from the first target (Chain Lightning), a reaction measuring to a placed area (Robe of Eyes' Daylight, wave E B14).
@@ -87,22 +87,20 @@ test("a passive save bursting around its own attack's target is an action.comple
   assert.equal(onHit.items[0].system.ruleElements.some(rule => rule.type === "Trigger"), false);
 });
 
-const pack = (folder, prefix) => JSON.parse(fs.readFileSync(`packs/_source/${folder}/${fs.readdirSync(`packs/_source/${folder}`)
-  .find(file => file.startsWith(prefix))}`, "utf8"));
 
 test("the SRD packs: the silver dragons' Ice Knife bursts at their cast level, Chain Lightning leaps from its first target, and the Robe of Eyes answers Daylight", () => {
-  const knife = dragon => pack("srd-creatures", dragon).items.find(item => item.name === "Ice Knife");
+  const knife = dragon => packed("srd-creatures", dragon).items.find(item => item.name === "Ice Knife");
   const levels = dragon => knife(dragon).system.ruleElements.find(rule => rule.id === "burst-shard-explosion").data.action.configuration[0]
     .options.map(option => option.value);
   assert.deepEqual(levels("adult-silver-dragon-"), [1, 2, 3, 4, 5, 6, 7, 8, 9], "the adult's at the spell's own level, the lowest");
   assert.deepEqual(levels("ancient-silver-dragon-"), [2], "the ancient's level 2 version: 3d6");
   assert.equal(knife("ancient-silver-dragon-").flags.wildpath.conversion.notes.some(note => note.startsWith("upcast: its burst")), false);
   for ( const prefix of ["chain-lightning-", "air-ring-of-elemental-command-chain-lightning-"] ) {
-    assert.deepEqual(pack("srd-items", prefix).system.definition.targeting.within, {anchor: "first-target", feet: 30}, prefix);
+    assert.deepEqual(packed("srd-items", prefix).system.definition.targeting.within, {anchor: "first-target", feet: 30}, prefix);
   }
-  const robe = pack("srd-items", "robe-of-eyes-").system.ruleElements.find(rule => rule.id === "robe-of-eyes-daylight");
+  const robe = packed("srd-items", "robe-of-eyes-").system.ruleElements.find(rule => rule.id === "robe-of-eyes-daylight");
   assert.deepEqual([robe.data.match, robe.data.triggerPredicate, robe.data.action.effects[0].metadata.repeatSave.dc],
     [{phase: "interrupt", tagsAll: ["spell:daylight"]}, {atMost: {path: "toArea.{self}.distance", value: 5}}, 15]);
-  const own = pack("srd-items", "robe-of-eyes-").system.ruleElements.find(rule => rule.id === "robe-of-eyes-daylight-own");
+  const own = packed("srd-items", "robe-of-eyes-").system.ruleElements.find(rule => rule.id === "robe-of-eyes-daylight-own");
   assert.deepEqual(own.data.match, {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["spell:daylight"]}, "its wearer's own Daylight");
 });

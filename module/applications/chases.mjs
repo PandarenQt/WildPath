@@ -1,4 +1,5 @@
 import {countedRollTotal} from "../helpers/rolls.mjs";
+import {gmTool} from "./gm-tool.mjs";
 
 /**
  * Chases (2024 DMG, 2026-10-22). The GM turns the running combat into a chase (a Token control; `flags.wildpath.chase`
@@ -69,11 +70,6 @@ async function clearDashes(combat) {
 }
 
 export function registerChases() {
-  globalThis.Hooks?.on?.("getSceneControlButtons", controls => {
-    const tokens = controls?.tokens;
-    if ( !tokens?.tools || !globalThis.game?.user?.isGM ) return;
-    tokens.tools.chase = {name: "chase", title: "WILDPATH.CHASE.Title", icon: "fa-solid fa-person-running", button: true,
-      order: Object.keys(tokens.tools).length + 1, onChange: () => void toggleChase()};
-  });
+  gmTool({name: "chase", title: "WILDPATH.CHASE.Title", icon: "fa-solid fa-person-running", run: () => toggleChase()});
   globalThis.Hooks?.on?.("deleteCombat", combat => { if ( inChase(combat) && isActiveGM(globalThis.game) ) void clearDashes(combat); });
 }

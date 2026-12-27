@@ -12,11 +12,11 @@ import {createActionBarViewModel} from "../module/helpers/ui-view-models.mjs";
 import {commitPaymentPlan, economyResourcesFromActorResources} from "../module/helpers/action-economy.mjs";
 import {concentrationFreeCast, convertItem, metamagicWhileActive, paidCastOption, unpreparedRituals} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Gap-analysis framework 4 (wave G1): cast options as data. Metamagic, a homebrew option, Dragon Companion's cast without
 // Concentration and every creature's Ritual cast, all through flags.wildpath.castOption (cast-options.mts).
-const pack = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-  .find(file => file.startsWith(`${prefix}-`))}`, "utf8"));
+const pack = prefix => srdItem(`${prefix}-`);
 const spell = prefix => pack(prefix).system.definition;
 const caster = (items, pools=[]) => ({uuid: "Actor.caster", flags: {}, items,
   system: {resources: {action: {value: 1, max: 1}, bonus: {value: 1, max: 1}}, pools: [...pools, ...[1, 2, 3, 4, 5].map(level =>

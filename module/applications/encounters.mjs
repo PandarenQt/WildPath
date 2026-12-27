@@ -1,6 +1,7 @@
 import {encounterDifficulty, experienceOf, levelForXp, xpForThreat} from "../helpers/encounters.mjs";
 import {isKnockedOut} from "../helpers/death-saves.mjs";
 import {partyMembers} from "./party-rest.mjs";
+import {localize} from "./gm-tool.mjs";
 
 /**
  * Encounters in play (2026-10-22, helpers/encounters.mjs), for the GM:
@@ -11,7 +12,6 @@ import {partyMembers} from "./party-rest.mjs";
  *   that leaves its XP on the combat (`flags.wildpath.fallen`, by Token id).
  */
 
-const localize = key => globalThis.game?.i18n?.localize?.(key) ?? key;
 const hostile = combatant => (Number(combatant.token?.disposition) < 0) && (combatant.actor?.type === "npc");
 const down = combatant => combatant.defeated || combatant.actor?.statuses?.has?.("dead") || isKnockedOut(combatant.actor);
 const isActiveGM = game => Boolean(game?.user?.isGM) && (!game.users?.activeGM || (game.users.activeGM.id === game.user.id));

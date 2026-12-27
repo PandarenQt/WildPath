@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Only the globals needed to import the real Actor class; no Foundry schema emulation.
 globalThis.Actor = class {};
@@ -408,10 +409,7 @@ test("Colossus Slayer and Frenzy (SRD): extra weapon damage when the target is m
 });
 
 test("spell riders (SRD): Potent Spellcasting on a cantrip, Empowered Evocation, Elemental Affinity's type, Disciple of Life's 2 + level", async () => {
-  const fs = await import("node:fs");
   const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
-  const pack = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
   const caster = rules => {
     const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "caster", uuid: "Actor.caster", effects: [], statuses: new Set(),
       flags: {}, system: {abilities: {wits: {value: 16}, intellect: {value: 18}, presence: {value: 14}}},
@@ -419,22 +417,22 @@ test("spell riders (SRD): Potent Spellcasting on a cantrip, Empowered Evocation,
     actor.allApplicableEffects = () => [];
     return actor;
   };
-  const fireBolt = pack("fire-bolt-").system.definition;
-  const fireball = pack("fireball-").system.definition;
+  const fireBolt = srdItem("fire-bolt-").system.definition;
+  const fireball = srdItem("fireball-").system.definition;
   assert.deepEqual(fireBolt.tags, ["spell", "cantrip", "school:evocation", "spell:fire-bolt", "component:verbal", "component:somatic", "damage:fire"]);
-  const potent = caster(pack("blessed-strikes-potent-spellcasting").system.ruleElements);
+  const potent = caster(srdItem("blessed-strikes-potent-spellcasting").system.ruleElements);
   assert.equal(actionCombatStatistics(potent, fireBolt).damage?.modifierTotal, 3, "Wisdom 16 on a cantrip");
   assert.equal(actionCombatStatistics(potent, fireball).damage, null, "not on Fireball");
-  assert.equal(actionCombatStatistics(caster(pack("empowered-evocation").system.ruleElements), fireball).damage?.modifierTotal, 4);
+  assert.equal(actionCombatStatistics(caster(srdItem("empowered-evocation").system.ruleElements), fireball).damage?.modifierTotal, 4);
   // "one damage roll of that spell": all of it on one roll (`modifierOneRoll`), not each of Scorching Ray's rays.
-  assert.equal(actionCombatStatistics(caster(pack("empowered-evocation").system.ruleElements), fireball).damage?.modifierOneRoll, 4);
+  assert.equal(actionCombatStatistics(caster(srdItem("empowered-evocation").system.ruleElements), fireball).damage?.modifierOneRoll, 4);
   assert.equal(actionCombatStatistics(potent, fireBolt).damage?.modifierOneRoll, undefined, "Potent Spellcasting is on each roll");
-  const fire = pack("elemental-affinity-choose").system.definition.effects.find(effect => effect.id === "fire").ruleElements;
+  const fire = srdItem("elemental-affinity-choose").system.definition.effects.find(effect => effect.id === "fire").ruleElements;
   assert.equal(actionCombatStatistics(caster(fire), fireball).damage?.modifierTotal, 2, "Charisma 14 on fire");
   assert.equal(actionCombatStatistics(caster(fire), fireball).damage?.modifierOneRoll, 2);
-  assert.equal(actionCombatStatistics(caster(fire), pack("lightning-bolt-").system.definition).damage, null);
-  const life = caster(pack("disciple-of-life").system.ruleElements);
-  const cure = pack("cure-wounds-").system.definition;
+  assert.equal(actionCombatStatistics(caster(fire), srdItem("lightning-bolt-").system.definition).damage, null);
+  const life = caster(srdItem("disciple-of-life").system.ruleElements);
+  const cure = srdItem("cure-wounds-").system.definition;
   assert.deepEqual(actionCombatStatistics(life, cure, {context: {castLevel: 2}}).healing, {modifierTotal: 4}, "2 + level 2");
   assert.equal(actionCombatStatistics(life, cure, {context: {castLevel: null}}).healing, undefined, "no slot: nothing");
   // Healer's Healing Rerolls: a reroll of 1s on its spells' healing dice, the highest threshold that applies; not on other healing.
@@ -443,27 +441,24 @@ test("spell riders (SRD): Potent Spellcasting on a cantrip, Empowered Evocation,
   assert.deepEqual(actionCombatStatistics(rerolls, cure).healing, {modifierTotal: 0, reroll: 2});
   assert.equal(actionCombatStatistics(rerolls, {...cure, tags: []}).healing, undefined, "a heal that is no spell");
   // Supreme Healing: the dice of its spells and its Channel Divinity at their highest, not a potion's or another feature's.
-  const supreme = caster(pack("supreme-healing").system.ruleElements);
+  const supreme = caster(srdItem("supreme-healing").system.ruleElements);
   const highest = (who, definition) => actionCombatStatistics(who, definition).healing?.maximumDice ?? false;
   assert.deepEqual(["cure-wounds-", "staff-of-healing-mass-cure-wounds", "channel-divinity-divine-spark-heal", "second-wind", "potion-of-healing-p"]
-    .map(prefix => highest(supreme, pack(prefix).system.definition)), [true, true, true, false, false]);
+    .map(prefix => highest(supreme, srdItem(prefix).system.definition)), [true, true, true, false, false]);
   assert.equal(highest(supreme, {...cure, tags: [...cure.tags, "spell-effect"]}), false, "a potion's spell effect is not cast");
   assert.equal(highest(life, cure), false, "another healer rolls");
 });
 
 test("cantrip invocations (SRD, house rule): Agonizing Blast adds Charisma to every cantrip; Repelling Blast answers a cantrip's hit", async () => {
-  const fs = await import("node:fs");
   const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
-  const pack = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
   const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "warlock", uuid: "Actor.warlock", effects: [], statuses: new Set(),
     flags: {}, system: {abilities: {presence: {value: 16}}}, items: [{id: "f", uuid: "Actor.warlock.Item.f", type: "feature",
-      system: {active: true, modifiers: [], ruleElements: pack("agonizing-blast-").system.ruleElements}}]});
+      system: {active: true, modifiers: [], ruleElements: srdItem("agonizing-blast-").system.ruleElements}}]});
   actor.allApplicableEffects = () => [];
-  assert.equal(actionCombatStatistics(actor, pack("eldritch-blast-").system.definition).damage?.modifierTotal, 3);
-  assert.equal(actionCombatStatistics(actor, pack("fire-bolt-").system.definition).damage?.modifierTotal, 3, "every cantrip (house rule)");
-  assert.equal(actionCombatStatistics(actor, pack("fireball-").system.definition).damage, null, "not a leveled spell");
-  const repelling = pack("repelling-blast-").system;
+  assert.equal(actionCombatStatistics(actor, srdItem("eldritch-blast-").system.definition).damage?.modifierTotal, 3);
+  assert.equal(actionCombatStatistics(actor, srdItem("fire-bolt-").system.definition).damage?.modifierTotal, 3, "every cantrip (house rule)");
+  assert.equal(actionCombatStatistics(actor, srdItem("fireball-").system.definition).damage, null, "not a leveled spell");
+  const repelling = srdItem("repelling-blast-").system;
   const match = repelling.ruleElements.find(rule => rule.type === "Trigger").data.match;
   assert.deepEqual([match.tagsAll, match.notTagsAny, repelling.definition.rider], [["cantrip"], undefined, {push: {distance: 10, maxSize: "large"}}]);
 });

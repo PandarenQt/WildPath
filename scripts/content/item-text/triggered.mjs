@@ -1,5 +1,6 @@
 import {NATURAL_20_HIT} from "../dnd5e-to-wildpath.mjs";
-import {abilityOf, conditionsOf, creatureTypesOf, damagePart, damageTypesOf, diceOf, durationOf, firstOf, numberOf, saveOf, sentencesOf, W} from "./parse.mjs";
+import {abilityOf, conditionsOf, creatureTypesOf, damagePart, damageTypesOf, diceOf, durationOf, firstOf, saveOf, sentencesOf, W} from "./parse.mjs";
+import {count} from "../saddlebag-to-dnd5e.mjs";
 
 /**
  * Triggered readers: what the item does when something happens ("When you hit ...", "Whenever ..."). They read the
@@ -88,7 +89,7 @@ const BOONS = [
     ? {healing: [{expression: diceOf(amount), healingType: temporary ? "temporary" : "healing"}]} : null)],
   [`you (?:also |then |immediately )?(?:gain|regain) (?:a number of )?(temporary )?hit points equal to (half )?(?:of )?the (?:amount of )?(?:extra )?(${W.DAMAGE}) damage (?:dealt|taken|it takes|the (?:target|creature) takes)`, ([temporary, half, type], text) => ((/regain/i.test(text) === !temporary)
     ? {healing: [{amount: {damage: [type.toLowerCase()]}, healingType: temporary ? "temporary" : "healing", ...(half ? {expression: HALF} : {})}]} : null)],
-  [`(?:it|(?:the|this) [\\w-]+) regains (\\d+|one|an?) (?:of its )?(?:expended )?charges?`, ([amount]) => ({charges: numberOf(amount)})]
+  [`(?:it|(?:the|this) [\\w-]+) regains (\\d+|one|an?) (?:of its )?(?:expended )?charges?`, ([amount]) => ({charges: count(amount)})]
 ].map(([source, make]) => [new RegExp(`^(?:also )?${source}(?=$|,? and |, )`, "i"), make]);
 
 /**

@@ -100,7 +100,7 @@ test("the item sheet stores a valid advancement list, keeps an invalid one as a 
   const context = await sheet._prepareContext({});
   assert.equal(context.advancementJson, "");
   assert.equal(context.advancementErrors.length, 1);
-  const [, shown] = read("templates/item/advanced.hbs").match(/\{\{#if (\w+)\}\}\s*<section[^>]*>(?:(?!<\/section>)[\s\S])*wildpath\.advancementJson/u);
+  const [, shown] = read("templates/item/advanced.hbs").match(/\{\{#if (\w+)\}\}\s*<section[^>]*>(?:(?!<\/section>)[\s\S])*\{\{> jsonField field="advancement"/u);
   assert.ok(context[shown], `the box's section is shown by ${shown}`);
 });
 

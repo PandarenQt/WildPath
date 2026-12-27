@@ -91,14 +91,15 @@ export function portentPayment(actor: Data, die: PortentDie, game: Data) {
     ...(turn ? {path: turnPath, from: actor.flags?.wildpath?.portentTurn ?? null} : {})};
 }
 
-/** Spend a Diviner's die (its slot becomes 0) for this turn. */
-export async function spendPortent(actor: Data | null | undefined, slot: string, game: Data) {
-  if ( !actor ) return;
-  if ( !(Number(actor.flags?.wildpath?.portent?.[slot]) > 0) ) console.warn(`Wild Path | ${actor.name}'s foretelling roll ${slot} was already used`);
-  const turn = combatTurnKey(actor, game);
-  await actor.update({[`flags.wildpath.portent.${slot}`]: 0, ...(turn ? {"flags.wildpath.portentTurn": turn} : {})});
+/**
+ * Whether a card's d20 may still be changed: an unrerolled sheet roll or an initiative roll, recent, not changed yet. Not a
+ * Search card (`search`): the GM searches on its first total at once, so a changed total would find no one.
+ */
+export function offerable(message: Data): boolean {
+  const flags = message.flags ?? {};
+  return Boolean(((flags.wildpath?.rollTest && !flags.wildpath.rollTest.rerolled && !flags.wildpath.rollTest.search) || flags.core?.initiativeRoll)
+    && !flags.wildpath?.testOfferUsed && !flags.wildpath?.portentUsed && isRecentRoll(message));
 }
-
 
 /** After a Long Rest: its foretelling rolls, rolled anew (any unused ones are lost), shown to its owner and the GM. */
 export async function rollPortentDice(actor: Data, game: Data) {
@@ -151,18 +152,13 @@ async function applyClaimed(message: Data, {holderUuid, slot}: Data, user: Data,
   const rollerToken = rollerTokenOf(message, game);
   const allowed = portentHolders(rollerToken, game).find(entry => entry.actor.uuid === holder?.uuid);
   const die = allowed?.dice.find(entry => entry.slot === String(slot));
-  const flags = message?.flags ?? {};
-  // As the button allows: an unrerolled roll-test card (not a Search card, searched on its first total) or an
-  // initiative card, rolled just now.
-  const offered = message && ((flags.wildpath?.rollTest && !flags.wildpath.rollTest.rerolled && !flags.wildpath.rollTest.search)
-    || flags.core?.initiativeRoll) && isRecentRoll(message);
-  if ( !offered || !holder || !die || !holder.testUserPermission?.(user, "OWNER") || flags.wildpath?.portentUsed
-    || flags.wildpath?.testOfferUsed ) return {ok: false};
-  const total = replacedTotal(message.rolls?.[0], die.value, Number(flags.wildpath?.rollTest?.totalMinimum) || null);
+  if ( !offerable(message) || !holder || !die || !holder.testUserPermission?.(user, "OWNER") ) return {ok: false};
+  const total = replacedTotal(message.rolls?.[0], die.value, Number(message.flags?.wildpath?.rollTest?.totalMinimum) || null);
   if ( total === null ) return {ok: false};
   // The card is claimed before the die is spent: a second query for it finds it used.
   await message.update({"flags.wildpath.portentUsed": true, ...(message.flags?.wildpath?.rollTest ? {"flags.wildpath.rollTest.rerolled": true} : {})});
-  await spendPortent(holder, die.slot, game);
+  if ( !(Number(holder.flags?.wildpath?.portent?.[die.slot]) > 0) ) console.warn(`Wild Path | ${holder.name}'s foretelling roll ${die.slot} was already used`);
+  await holder.update(portentPayment(holder, die, game).updates);
   if ( message.flags?.core?.initiativeRoll ) {
     // Its Combatant in its own combat, started or not (initiative comes first), not the one the GM's tracker shows.
     const combatant = combatantOf(rollerToken, combatOf(rollerToken, game)) as Data | null;
@@ -192,10 +188,7 @@ export function registerPortent() {
   };
   Hooks.on("renderChatMessageHTML", (message: Data, html: HTMLElement) => {
     const game = (globalThis as unknown as Data).game;
-    const flags = message.flags ?? {};
-    if ( !((flags.wildpath?.rollTest && !flags.wildpath.rollTest.rerolled && !flags.wildpath.rollTest.search) || flags.core?.initiativeRoll)
-      || flags.wildpath?.portentUsed
-      || flags.wildpath?.testOfferUsed || !isRecentRoll(message) ) return;
+    if ( !offerable(message) ) return;
     // This user's own Diviners (a GM's: those no player owns).
     const mine = portentHolders(rollerTokenOf(message, game), game).filter(({actor}) => (game.user.isGM ? !actor.hasPlayerOwner : actor.isOwner));
     for ( const {actor, dice} of mine ) {

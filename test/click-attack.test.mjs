@@ -9,44 +9,7 @@ import {clickAttack, clickAttackOn, registerClickAttack} from "../module/applica
 import {movementLeft} from "../module/adapters/foundry-v14-movement-adapter.mjs";
 import {walkWithin} from "../module/adapters/foundry-v14-walk-path.mjs";
 import {pickFoundryTargets} from "../module/applications/area-placement.mjs";
-import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
-
-class FakeSquareGrid {
-  constructor({distance=5, units="ft", size=50}={}) {
-    this.type = FOUNDRY_GRID_TYPES.SQUARE;
-    this.isSquare = true;
-    this.isHexagonal = false;
-    this.isGridless = false;
-    this.distance = distance;
-    this.units = units;
-    this.size = size;
-    this.sizeX = size;
-    this.sizeY = size;
-  }
-
-  getOffset(point) {
-    return {i: Math.floor(Number(point.x) / this.sizeX), j: Math.floor(Number(point.y) / this.sizeY)};
-  }
-
-  getCenterPoint(offset) {
-    return {x: (Number(offset.i) + 0.5) * this.sizeX, y: (Number(offset.j) + 0.5) * this.sizeY};
-  }
-
-  getVertices(offset) {
-    const x = Number(offset.i) * this.sizeX;
-    const y = Number(offset.j) * this.sizeY;
-    return [{x, y}, {x: x + this.sizeX, y}, {x: x + this.sizeX, y: y + this.sizeY}, {x, y: y + this.sizeY}];
-  }
-
-  getAdjacentOffsets(offset) {
-    return [
-      {i: offset.i, j: offset.j - 1},
-      {i: offset.i + 1, j: offset.j},
-      {i: offset.i, j: offset.j + 1},
-      {i: offset.i - 1, j: offset.j}
-    ];
-  }
-}
+import {FakeSquareGrid} from "./fixtures/foundry-grids.mjs";
 
 const candidate = (action, type, band) => ({action, type, band});
 const choose = (attacks, {fallback=null, spent=[]}={}) => chooseClickAttack({attacks, fallback, usable: action => !spent.includes(action)});

@@ -22,75 +22,10 @@ import {
   createFoundryV14TacticalGridAdapter,
   sceneDistanceToGridFields
 } from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
-
-const HEX_DIRECTIONS = [
-  {q: 1, r: 0},
-  {q: 1, r: -1},
-  {q: 0, r: -1},
-  {q: -1, r: 0},
-  {q: -1, r: 1},
-  {q: 0, r: 1}
-];
-
-class FakeSquareGrid {
-  constructor({distance=5, units="ft", size=50}={}) {
-    this.type = FOUNDRY_GRID_TYPES.SQUARE;
-    this.isSquare = true;
-    this.isHexagonal = false;
-    this.isGridless = false;
-    this.distance = distance;
-    this.units = units;
-    this.size = size;
-    this.sizeX = size;
-    this.sizeY = size;
-  }
-
-  getOffset(point) {
-    const offset = {
-      i: Math.floor(Number(point.x) / this.sizeX),
-      j: Math.floor(Number(point.y) / this.sizeY)
-    };
-    if ( point.elevation != null ) offset.k = point.elevation;
-    return offset;
-  }
-
-  getCenterPoint(offset) {
-    return {
-      x: (Number(offset.i) + 0.5) * this.sizeX,
-      y: (Number(offset.j) + 0.5) * this.sizeY,
-      ...(offset.k != null ? {elevation: offset.k} : {})
-    };
-  }
-
-  getVertices(offset) {
-    const x = Number(offset.i) * this.sizeX;
-    const y = Number(offset.j) * this.sizeY;
-    return [
-      {x, y},
-      {x: x + this.sizeX, y},
-      {x: x + this.sizeX, y: y + this.sizeY},
-      {x, y: y + this.sizeY}
-    ];
-  }
-
-  getAdjacentOffsets(offset) {
-    return [
-      {i: offset.i, j: offset.j - 1},
-      {i: offset.i + 1, j: offset.j},
-      {i: offset.i, j: offset.j + 1},
-      {i: offset.i - 1, j: offset.j}
-    ];
-  }
-
-  getSnappedPoint(point) {
-    const offset = this.getOffset(point);
-    return this.getVertices(offset)
-      .sort((a, b) => squaredDistance(a, point) - squaredDistance(b, point))[0];
-  }
-}
+import {FakeHexGrid, SnappingSquareGrid, axialToOffset, fakeScene, offsetToAxial} from "./fixtures/foundry-grids.mjs";
 
 /** Foundry V14's own square convention: offset `i` is the row, `j` the column; vertices clockwise from top-left. */
-class FoundryOrderSquareGrid extends FakeSquareGrid {
+class FoundryOrderSquareGrid extends SnappingSquareGrid {
   getOffset(point) {
     return {i: Math.floor(Number(point.y) / this.sizeY), j: Math.floor(Number(point.x) / this.sizeX)};
   }
@@ -106,72 +41,6 @@ class FoundryOrderSquareGrid extends FakeSquareGrid {
   }
 }
 
-class FakeHexGrid {
-  constructor(type, {distance=5, units="ft", size=50, useCubeMethods=false}={}) {
-    this.type = type;
-    this.isSquare = false;
-    this.isHexagonal = true;
-    this.isGridless = false;
-    this.columns = type === FOUNDRY_GRID_TYPES.HEXODDQ || type === FOUNDRY_GRID_TYPES.HEXEVENQ;
-    this.even = type === FOUNDRY_GRID_TYPES.HEXEVENR || type === FOUNDRY_GRID_TYPES.HEXEVENQ;
-    this.distance = distance;
-    this.units = units;
-    this.size = size;
-    this.sizeX = size;
-    this.sizeY = size;
-    this.offsetToCubeCalls = 0;
-    this.cubeToOffsetCalls = 0;
-    if ( useCubeMethods ) {
-      this.offsetToCube = offset => {
-        this.offsetToCubeCalls += 1;
-        return {...offsetToAxial(offset, this.variant), s: null};
-      };
-      this.cubeToOffset = cube => {
-        this.cubeToOffsetCalls += 1;
-        return axialToOffset(cube, this.variant);
-      };
-    }
-  }
-
-  get variant() {
-    if ( this.columns ) return this.even ? FOUNDRY_HEX_OFFSET_VARIANTS.EVEN_Q : FOUNDRY_HEX_OFFSET_VARIANTS.ODD_Q;
-    return this.even ? FOUNDRY_HEX_OFFSET_VARIANTS.EVEN_R : FOUNDRY_HEX_OFFSET_VARIANTS.ODD_R;
-  }
-
-  getOffset(point) {
-    return {
-      i: Math.floor(Number(point.x) / this.sizeX),
-      j: Math.floor(Number(point.y) / this.sizeY)
-    };
-  }
-
-  getCenterPoint(offset) {
-    return {
-      x: (Number(offset.i) + 0.5) * this.sizeX,
-      y: (Number(offset.j) + 0.5) * this.sizeY
-    };
-  }
-
-  getVertices(offset) {
-    const center = this.getCenterPoint(offset);
-    return Array.from({length: 6}, (_, index) => {
-      const angle = (Math.PI / 3) * index;
-      return {
-        x: center.x + (Math.cos(angle) * this.sizeX * 0.5),
-        y: center.y + (Math.sin(angle) * this.sizeY * 0.5)
-      };
-    });
-  }
-
-  getAdjacentOffsets(offset) {
-    const field = offsetToAxial(offset, this.variant);
-    return HEX_DIRECTIONS.map(direction => axialToOffset({
-      q: field.q + direction.q,
-      r: field.r + direction.r
-    }, this.variant));
-  }
-}
-
 class FakeGridlessGrid {
   constructor({distance=0, units="", size=50}={}) {
     this.type = FOUNDRY_GRID_TYPES.GRIDLESS;
@@ -184,27 +53,6 @@ class FakeGridlessGrid {
     this.sizeX = size;
     this.sizeY = size;
   }
-}
-
-function fakeScene(grid, data={}) {
-  return {
-    id: data.id ?? "scene-a",
-    uuid: data.uuid ?? `Scene.${data.id ?? "scene-a"}`,
-    name: data.name ?? "Adapter Test Scene",
-    grid,
-    dimensions: {
-      distance: grid.distance,
-      units: grid.units,
-      size: grid.size,
-      sceneX: 0,
-      sceneY: 0,
-      sceneWidth: 1000,
-      sceneHeight: 1000,
-      columns: 20,
-      rows: 20
-    },
-    tokens: data.tokens ?? []
-  };
 }
 
 function fakeToken({id, scene, grid, offset={i: 0, j: 0}, size=CREATURE_SIZES.MEDIUM, representedFields=null, elevation=0, levelId=null, disposition=-1}) {
@@ -255,7 +103,7 @@ function sourceFromAdapter(id, footprintResult) {
 }
 
 test("scene context detects square, gridless, and all Foundry V14 hex offset variants", () => {
-  const square = createFoundryV14TacticalGridAdapter({scene: fakeScene(new FakeSquareGrid())}).getSceneContext();
+  const square = createFoundryV14TacticalGridAdapter({scene: fakeScene(new SnappingSquareGrid())}).getSceneContext();
   assert.equal(square.ok, true);
   assert.equal(square.context.grid.type, "square");
   assert.equal(square.context.grid.topology, GRID_TOPOLOGIES.SQUARE);
@@ -284,7 +132,7 @@ test("scene context detects square, gridless, and all Foundry V14 hex offset var
 });
 
 test("square offsets, fields, centers, vertices, and adjacency round-trip through stable WildPath identities", () => {
-  const grid = new FakeSquareGrid({size: 50});
+  const grid = new SnappingSquareGrid({size: 50});
   const scene = fakeScene(grid);
   const adapter = createFoundryV14TacticalGridAdapter({scene});
 
@@ -314,7 +162,7 @@ test("square offsets, fields, centers, vertices, and adjacency round-trip throug
 });
 
 test("square click mapping can return a normalized GridVertex without storing pixel identity as the vertex id", () => {
-  const grid = new FakeSquareGrid({size: 50});
+  const grid = new SnappingSquareGrid({size: 50});
   const adapter = createFoundryV14TacticalGridAdapter({scene: fakeScene(grid)});
   const vertex = adapter.pointToVertex({x: 49, y: 1});
 
@@ -360,7 +208,7 @@ test("hex conversion uses injected V14 HexagonalGrid cube/offset methods when th
 });
 
 test("square Token placement becomes full WildPath footprints for Medium through Gargantuan sizes", () => {
-  const grid = new FakeSquareGrid();
+  const grid = new SnappingSquareGrid();
   const scene = fakeScene(grid);
   const adapter = createFoundryV14TacticalGridAdapter({scene});
   const expectations = [
@@ -407,7 +255,7 @@ test("hex Token placement remains topology-aware across all Foundry offset varia
 });
 
 test("Foundry occupied-space mismatches are diagnostics and do not rewrite WildPath creature-size rules", () => {
-  const grid = new FakeSquareGrid();
+  const grid = new SnappingSquareGrid();
   const scene = fakeScene(grid);
   const adapter = createFoundryV14TacticalGridAdapter({scene});
   const representedAsLarge = createTokenGridFootprint({
@@ -436,7 +284,7 @@ test("Foundry occupied-space mismatches are diagnostics and do not rewrite WildP
 });
 
 test("explicit Token footprint position overrides stale prepared square position", () => {
-  const grid = new FakeSquareGrid();
+  const grid = new SnappingSquareGrid();
   const scene = fakeScene(grid);
   const adapter = createFoundryV14TacticalGridAdapter({scene});
   const token = fakeToken({
@@ -464,7 +312,7 @@ test("explicit Token footprint position overrides stale prepared square position
 });
 
 test("a Token whose move is still being animated stands where it was written to, not at the frame on screen", () => {
-  const grid = new FakeSquareGrid();
+  const grid = new SnappingSquareGrid();
   const scene = fakeScene(grid);
   const adapter = createFoundryV14TacticalGridAdapter({scene});
   const token = fakeToken({id: "mover", scene, grid, offset: {i: 1, j: 0}});
@@ -475,7 +323,7 @@ test("a Token whose move is still being animated stands where it was written to,
 });
 
 test("explicit Large square footprint uses B-based occupied spaces without a footprint mismatch", () => {
-  const grid = new FakeSquareGrid();
+  const grid = new SnappingSquareGrid();
   const scene = fakeScene(grid);
   const adapter = createFoundryV14TacticalGridAdapter({scene});
   const token = fakeToken({
@@ -508,15 +356,15 @@ test("explicit Large square footprint uses B-based occupied spaces without a foo
 });
 
 test("scene scale conversion centralizes physical distance to tactical fields", () => {
-  const fiveFoot = sceneDistanceToGridFields(30, {scene: fakeScene(new FakeSquareGrid({distance: 5}))});
-  const tenFoot = sceneDistanceToGridFields(30, {scene: fakeScene(new FakeSquareGrid({distance: 10}))});
+  const fiveFoot = sceneDistanceToGridFields(30, {scene: fakeScene(new SnappingSquareGrid({distance: 5}))});
+  const tenFoot = sceneDistanceToGridFields(30, {scene: fakeScene(new SnappingSquareGrid({distance: 10}))});
 
   assert.equal(fiveFoot.fields, 6);
   assert.equal(tenFoot.fields, 3);
 });
 
 test("adapter footprints compose with existing full-footprint range and reach on square and hex scenes", () => {
-  const squareGrid = new FakeSquareGrid();
+  const squareGrid = new SnappingSquareGrid();
   const squareScene = fakeScene(squareGrid);
   const squareAdapter = createFoundryV14TacticalGridAdapter({scene: squareScene});
   const squareSource = squareAdapter.tokenToFootprint(fakeToken({
@@ -570,7 +418,7 @@ test("adapter footprints compose with existing full-footprint range and reach on
 });
 
 test("area candidate discovery consumes mechanical GridFootprints and deduplicates multi-field targets", () => {
-  const grid = new FakeSquareGrid();
+  const grid = new SnappingSquareGrid();
   const scene = fakeScene(grid);
   const adapter = createFoundryV14TacticalGridAdapter({scene});
   const huge = createTokenGridFootprint({
@@ -601,7 +449,7 @@ test("area candidate discovery consumes mechanical GridFootprints and deduplicat
 });
 
 test("square vertical proof adapts source boundary line placement through existing area targeting", () => {
-  const grid = new FakeSquareGrid();
+  const grid = new SnappingSquareGrid();
   const scene = fakeScene(grid);
   const adapter = createFoundryV14TacticalGridAdapter({scene});
   const sourceExpected = createTokenGridFootprint({size: CREATURE_SIZES.LARGE, topology: GRID_TOPOLOGIES.SQUARE});
@@ -690,7 +538,7 @@ test("hex vertical proof adapts source boundary cone placement through existing 
 });
 
 test("level and elevation metadata reject unsupported cross-level targeting predictably", () => {
-  const grid = new FakeSquareGrid();
+  const grid = new SnappingSquareGrid();
   const scene = fakeScene(grid);
   const adapter = createFoundryV14TacticalGridAdapter({scene});
   const source = fakeToken({id: "source", scene, grid, levelId: "ground", elevation: 0});
@@ -704,7 +552,7 @@ test("level and elevation metadata reject unsupported cross-level targeting pred
 });
 
 test("target candidates keep Foundry disposition as metadata rather than automatic enemy eligibility", () => {
-  const grid = new FakeSquareGrid();
+  const grid = new SnappingSquareGrid();
   const scene = fakeScene(grid);
   const adapter = createFoundryV14TacticalGridAdapter({scene});
   const token = fakeToken({id: "hostile-looking", scene, grid, disposition: -1});
@@ -759,49 +607,6 @@ function tokenGridUnitsForSize(size) {
     default:
       return 1;
   }
-}
-
-function offsetToAxial(offset, variant) {
-  const col = Number(offset.i);
-  const row = Number(offset.j);
-  switch ( variant ) {
-    case FOUNDRY_HEX_OFFSET_VARIANTS.ODD_R:
-      return {q: col - ((row - parity(row)) / 2), r: row};
-    case FOUNDRY_HEX_OFFSET_VARIANTS.EVEN_R:
-      return {q: col - ((row + parity(row)) / 2), r: row};
-    case FOUNDRY_HEX_OFFSET_VARIANTS.ODD_Q:
-      return {q: col, r: row - ((col - parity(col)) / 2)};
-    case FOUNDRY_HEX_OFFSET_VARIANTS.EVEN_Q:
-      return {q: col, r: row - ((col + parity(col)) / 2)};
-    default:
-      throw new Error(`Unsupported hex variant: ${variant}`);
-  }
-}
-
-function axialToOffset(field, variant) {
-  const q = Number(field.q);
-  const r = Number(field.r);
-  switch ( variant ) {
-    case FOUNDRY_HEX_OFFSET_VARIANTS.ODD_R:
-      return {i: q + ((r - parity(r)) / 2), j: r};
-    case FOUNDRY_HEX_OFFSET_VARIANTS.EVEN_R:
-      return {i: q + ((r + parity(r)) / 2), j: r};
-    case FOUNDRY_HEX_OFFSET_VARIANTS.ODD_Q:
-      return {i: q, j: r + ((q - parity(q)) / 2)};
-    case FOUNDRY_HEX_OFFSET_VARIANTS.EVEN_Q:
-      return {i: q, j: r + ((q + parity(q)) / 2)};
-    default:
-      throw new Error(`Unsupported hex variant: ${variant}`);
-  }
-}
-
-function parity(value) {
-  return Math.abs(Number(value)) % 2;
-}
-
-function squaredDistance(a, b) {
-  return ((Number(a.x) || 0) - (Number(b.x) || 0)) ** 2
-    + (((Number(a.y) || 0) - (Number(b.y) || 0)) ** 2);
 }
 
 test("square vertices map to their own canvas corners when Foundry's offset i is the row (V14)", () => {

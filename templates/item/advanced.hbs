@@ -1,3 +1,14 @@
+{{!-- A JSON editor and what is wrong with what was typed in it. --}}
+{{#*inline "jsonField"}}
+    <textarea name="wildpath.{{field}}Json" class="json-editor" rows="{{rows}}" spellcheck="false" aria-label="{{localize label}}"
+      {{#if errors.length}}aria-invalid="true" aria-describedby="wildpath-{{item.id}}-{{field}}-error"{{/if}}>{{text}}</textarea>
+    {{#if errors.length}}
+      <ul class="json-errors" id="wildpath-{{item.id}}-{{field}}-error">
+        <li>{{localize "WILDPATH.ITEMSHEET.NotSaved"}}</li>
+        {{#each errors as |error|}}<li>{{error}}</li>{{/each}}
+      </ul>
+    {{/if}}
+{{/inline}}
 <section class="tab advanced {{tab.cssClass}}" data-group="sheet" data-tab="advanced">
 
   {{#if isAction}}
@@ -12,43 +23,19 @@
   </section>
 
   <section class="definition-editor">
-    <h3>{{localize "WILDPATH.ITEMSHEET.Definition"}}</h3>
-    <textarea name="wildpath.definitionJson" class="json-editor" rows="14" spellcheck="false" aria-label="{{localize "WILDPATH.ITEMSHEET.Definition"}}"
-      {{#if definitionErrors.length}}aria-invalid="true" aria-describedby="wildpath-{{item.id}}-definition-error"{{/if}}>{{definitionJson}}</textarea>
-    {{#if definitionErrors.length}}
-      <ul class="json-errors" id="wildpath-{{item.id}}-definition-error">
-        <li>{{localize "WILDPATH.ITEMSHEET.NotSaved"}}</li>
-        {{#each definitionErrors as |error|}}<li>{{error}}</li>{{/each}}
-      </ul>
-    {{/if}}
+    <h3>{{localize "WILDPATH.ITEMSHEET.Definition"}}</h3>{{> jsonField field="definition" rows=14 label="WILDPATH.ITEMSHEET.Definition" text=definitionJson errors=definitionErrors}}
   </section>
   {{/if}}
 
   {{#if hasAdvancement}}
   <section class="rule-element-editor">
     <h3>{{localize "WILDPATH.ITEMSHEET.Advancement.Label"}}</h3>
-    <p class="hint">{{localize "WILDPATH.ITEMSHEET.Advancement.Hint"}}</p>
-    <textarea name="wildpath.advancementJson" class="json-editor" rows="8" spellcheck="false" aria-label="{{localize "WILDPATH.ITEMSHEET.Advancement.Label"}}"
-      {{#if advancementErrors.length}}aria-invalid="true" aria-describedby="wildpath-{{item.id}}-advancement-error"{{/if}}>{{advancementJson}}</textarea>
-    {{#if advancementErrors.length}}
-      <ul class="json-errors" id="wildpath-{{item.id}}-advancement-error">
-        <li>{{localize "WILDPATH.ITEMSHEET.NotSaved"}}</li>
-        {{#each advancementErrors as |error|}}<li>{{error}}</li>{{/each}}
-      </ul>
-    {{/if}}
+    <p class="hint">{{localize "WILDPATH.ITEMSHEET.Advancement.Hint"}}</p>{{> jsonField field="advancement" rows=8 label="WILDPATH.ITEMSHEET.Advancement.Label" text=advancementJson errors=advancementErrors}}
   </section>
   {{/if}}
 
   <section class="rule-element-editor">
-    <h3>{{localize "WILDPATH.ITEMSHEET.RuleElements"}}</h3>
-    <textarea name="wildpath.ruleElementsJson" class="json-editor" rows="8" spellcheck="false" aria-label="{{localize "WILDPATH.ITEMSHEET.RuleElements"}}"
-      {{#if ruleElementErrors.length}}aria-invalid="true" aria-describedby="wildpath-{{item.id}}-ruleElements-error"{{/if}}>{{ruleElementsJson}}</textarea>
-    {{#if ruleElementErrors.length}}
-      <ul class="json-errors" id="wildpath-{{item.id}}-ruleElements-error">
-        <li>{{localize "WILDPATH.ITEMSHEET.NotSaved"}}</li>
-        {{#each ruleElementErrors as |error|}}<li>{{error}}</li>{{/each}}
-      </ul>
-    {{/if}}
+    <h3>{{localize "WILDPATH.ITEMSHEET.RuleElements"}}</h3>{{> jsonField field="ruleElements" rows=8 label="WILDPATH.ITEMSHEET.RuleElements" text=ruleElementsJson errors=ruleElementErrors}}
   </section>
 
   <section class="modifiers">

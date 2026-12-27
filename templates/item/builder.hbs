@@ -1,3 +1,35 @@
+{{!-- A row's remove button. --}}
+{{#*inline "rowRemove"}}<button type="button" class="icon" data-action="builderRemove" data-section="{{section}}" data-index="{{index}}"
+  data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}"><i class="fa-solid fa-trash" inert></i></button>{{/inline}}
+{{!-- What each spell slot level (key "slot") or each charge (key "charges") above the first adds. --}}
+{{#*inline "scaleFormula"}}
+    {{#if readOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
+    <label>{{localize label}}
+      <input type="text" class="formula" name="wildpath.builder.{{key}}.{{field}}" value="{{value}}" placeholder="1d6"
+             {{#if error}}aria-invalid="true"{{/if}}></label>
+    {{#if error}}<span class="field-error">{{error}}</span>{{/if}}
+    {{/if}}
+{{/inline}}
+{{#*inline "scaleFields"}}
+    {{#if b.showUpcast}}
+    {{> scaleFormula field="upcast" label="WILDPATH.BUILDER.Scale.upcast" value=values.upcast error=errors.upcast readOnly=upcastReadOnly}}
+    {{/if}}
+    {{#if b.showHealingScale}}
+    {{> scaleFormula field="healing" label="WILDPATH.BUILDER.Scale.healing" value=values.healing error=errors.healing readOnly=healingReadOnly}}
+    {{/if}}
+    {{#if b.showTargetScale}}
+    <label>{{localize "WILDPATH.BUILDER.Scale.targets"}}
+      <input type="number" name="wildpath.builder.{{key}}.targets" value="{{values.targets}}" min="0" step="1"></label>
+    {{/if}}
+    {{#if b.showArea}}
+    <label>{{localize "WILDPATH.BUILDER.Scale.area"}}
+      <input type="number" name="wildpath.builder.{{key}}.area" value="{{values.area}}" min="0" step="5"></label>
+    {{/if}}
+    {{#if b.values.push.distance}}
+    <label>{{localize "WILDPATH.BUILDER.Scale.push"}}
+      <input type="number" name="wildpath.builder.{{key}}.push" value="{{values.push}}" min="0" step="5"></label>
+    {{/if}}
+{{/inline}}
 <section class="tab builder {{tab.cssClass}}" data-group="sheet" data-tab="builder">
 
   {{#if b.summary.length}}
@@ -62,34 +94,7 @@
     <label>{{localize "WILDPATH.BUILDER.Slot.Fixed"}}
       <input type="number" name="wildpath.builder.slot.fixed" value="{{b.values.slot.fixed}}" min="1" max="9" step="1"></label>
     {{#if b.values.slot.level}}
-    {{#if b.showUpcast}}
-    {{#if b.values.upcastReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
-    <label>{{localize "WILDPATH.BUILDER.Scale.upcast"}}
-      <input type="text" class="formula" name="wildpath.builder.slot.upcast" value="{{b.values.slot.upcast}}" placeholder="1d6"
-             {{#if b.scaleErrors.slot.upcast}}aria-invalid="true"{{/if}}></label>
-    {{#if b.scaleErrors.slot.upcast}}<span class="field-error">{{b.scaleErrors.slot.upcast}}</span>{{/if}}
-    {{/if}}
-    {{/if}}
-    {{#if b.showHealingScale}}
-    {{#if b.values.healingScaleReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}
-    <label>{{localize "WILDPATH.BUILDER.Scale.healing"}}
-      <input type="text" class="formula" name="wildpath.builder.slot.healing" value="{{b.values.slot.healing}}" placeholder="1d6"
-             {{#if b.scaleErrors.slot.healing}}aria-invalid="true"{{/if}}></label>
-    {{#if b.scaleErrors.slot.healing}}<span class="field-error">{{b.scaleErrors.slot.healing}}</span>{{/if}}
-    {{/if}}
-    {{/if}}
-    {{#if b.showTargetScale}}
-    <label>{{localize "WILDPATH.BUILDER.Scale.targets"}}
-      <input type="number" name="wildpath.builder.slot.targets" value="{{b.values.slot.targets}}" min="0" step="1"></label>
-    {{/if}}
-    {{#if b.showArea}}
-    <label>{{localize "WILDPATH.BUILDER.Scale.area"}}
-      <input type="number" name="wildpath.builder.slot.area" value="{{b.values.slot.area}}" min="0" step="5"></label>
-    {{/if}}
-    {{#if b.values.push.distance}}
-    <label>{{localize "WILDPATH.BUILDER.Scale.push"}}
-      <input type="number" name="wildpath.builder.slot.push" value="{{b.values.slot.push}}" min="0" step="5"></label>
-    {{/if}}
+    {{> scaleFields key="slot" values=b.values.slot errors=b.scaleErrors.slot upcastReadOnly=b.values.upcastReadOnly healingReadOnly=b.values.healingScaleReadOnly}}
     {{/if}}
   </fieldset>
   {{/if}}
@@ -108,8 +113,7 @@
                  aria-label="{{localize "WILDPATH.BUILDER.Costs.Amount"}}">
           {{#if ../b.values.costOptions}}<label>{{localize "WILDPATH.BUILDER.Costs.Option"}}
             <input type="number" name="wildpath.builder.costs.{{@index}}.option" value="{{row.option}}" min="1" step="1"></label>{{/if}}
-          {{#if ../b.editable}}<button type="button" class="icon" data-action="builderRemove" data-section="costs" data-index="{{@index}}"
-            data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}"><i class="fa-solid fa-trash" inert></i></button>{{/if}}
+          {{#if ../b.editable}}{{> rowRemove section="costs" index=@index}}{{/if}}
         </li>
         {{else}}
         <li class="hint">{{localize "WILDPATH.BUILDER.Costs.Free"}}</li>
@@ -139,30 +143,7 @@
       <input type="number" name="wildpath.builder.charges.min" value="{{b.values.charges.min}}" min="1" max="20" step="1"></label>
     <label>{{localize "WILDPATH.BUILDER.Charges.Max"}}
       <input type="number" name="wildpath.builder.charges.max" value="{{b.values.charges.max}}" min="1" max="20" step="1"></label>
-    {{#if b.showUpcast}}
-    <label>{{localize "WILDPATH.BUILDER.Scale.upcast"}}
-      <input type="text" class="formula" name="wildpath.builder.charges.upcast" value="{{b.values.charges.upcast}}" placeholder="1d6"
-             {{#if b.scaleErrors.charges.upcast}}aria-invalid="true"{{/if}}></label>
-    {{#if b.scaleErrors.charges.upcast}}<span class="field-error">{{b.scaleErrors.charges.upcast}}</span>{{/if}}
-    {{/if}}
-    {{#if b.showHealingScale}}
-    <label>{{localize "WILDPATH.BUILDER.Scale.healing"}}
-      <input type="text" class="formula" name="wildpath.builder.charges.healing" value="{{b.values.charges.healing}}" placeholder="1d6"
-             {{#if b.scaleErrors.charges.healing}}aria-invalid="true"{{/if}}></label>
-    {{#if b.scaleErrors.charges.healing}}<span class="field-error">{{b.scaleErrors.charges.healing}}</span>{{/if}}
-    {{/if}}
-    {{#if b.showTargetScale}}
-    <label>{{localize "WILDPATH.BUILDER.Scale.targets"}}
-      <input type="number" name="wildpath.builder.charges.targets" value="{{b.values.charges.targets}}" min="0" step="1"></label>
-    {{/if}}
-    {{#if b.showArea}}
-    <label>{{localize "WILDPATH.BUILDER.Scale.area"}}
-      <input type="number" name="wildpath.builder.charges.area" value="{{b.values.charges.area}}" min="0" step="5"></label>
-    {{/if}}
-    {{#if b.values.push.distance}}
-    <label>{{localize "WILDPATH.BUILDER.Scale.push"}}
-      <input type="number" name="wildpath.builder.charges.push" value="{{b.values.charges.push}}" min="0" step="5"></label>
-    {{/if}}
+    {{> scaleFields key="charges" values=b.values.charges errors=b.scaleErrors.charges}}
     {{/if}}
   </fieldset>
 
@@ -196,8 +177,7 @@
         {{/if}}
         <label class="checkbox"><input type="checkbox" name="wildpath.builder.restores.{{@index}}.refuseWhenFull" {{checked row.refuseWhenFull}}>
           {{localize "WILDPATH.BUILDER.Restores.RefuseWhenFull"}}</label>
-        {{#if ../b.editable}}<button type="button" class="icon" data-action="builderRemove" data-section="restores" data-index="{{@index}}"
-          data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}"><i class="fa-solid fa-trash" inert></i></button>{{/if}}
+        {{#if ../b.editable}}{{> rowRemove section="restores" index=@index}}{{/if}}
         {{#if row.error}}<span class="field-error" id="{{row.errorId}}">{{row.error}}</span>{{/if}}
       </li>
       {{else}}
@@ -335,8 +315,7 @@
           <select name="wildpath.builder.triggers.{{@index}}.onSuccess">{{selectOptions row.onSuccessChoices selected=row.onSuccess localize=true}}</select></label>
         {{/if}}
         {{/if}}
-        {{#if ../b.editable}}<button type="button" class="icon" data-action="builderRemove" data-section="triggers" data-index="{{@index}}"
-          data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}"><i class="fa-solid fa-trash" inert></i></button>{{/if}}
+        {{#if ../b.editable}}{{> rowRemove section="triggers" index=@index}}{{/if}}
         {{#if row.error}}<span class="field-error" id="{{row.errorId}}">{{row.error}}</span>{{/if}}
       </li>
       {{/each}}
@@ -425,8 +404,7 @@
         <input type="text" name="wildpath.builder.damage.{{@index}}.chooseFrom" value="{{row.chooseFrom}}"
                placeholder="{{localize "WILDPATH.BUILDER.Damage.ChooseFromHint"}}" aria-label="{{localize "WILDPATH.BUILDER.Damage.ChooseFrom"}}"
                data-tooltip="WILDPATH.BUILDER.Damage.ChooseFrom">
-        {{#if ../b.editable}}<button type="button" class="icon" data-action="builderRemove" data-section="damage" data-index="{{@index}}"
-          data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}"><i class="fa-solid fa-trash" inert></i></button>{{/if}}
+        {{#if ../b.editable}}{{> rowRemove section="damage" index=@index}}{{/if}}
         {{#if row.error}}<span class="field-error" id="{{row.errorId}}">{{row.error}}</span>{{/if}}
       </li>
       {{/each}}
@@ -449,8 +427,7 @@
           {{localize "WILDPATH.BUILDER.Healing.Temporary"}}</label>
         <label class="checkbox"><input type="checkbox" name="wildpath.builder.healing.{{@index}}.onUser" {{checked row.onUser}}>
           {{localize "WILDPATH.BUILDER.Effects.OnUser"}}</label>
-        {{#if ../b.editable}}<button type="button" class="icon" data-action="builderRemove" data-section="healing" data-index="{{@index}}"
-          data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}"><i class="fa-solid fa-trash" inert></i></button>{{/if}}
+        {{#if ../b.editable}}{{> rowRemove section="healing" index=@index}}{{/if}}
         {{#if row.error}}<span class="field-error" id="{{row.errorId}}">{{row.error}}</span>{{/if}}
       </li>
       {{/each}}
@@ -527,8 +504,7 @@
             <input type="text" name="wildpath.builder.effects.{{@index}}.tags" value="{{row.tags}}" placeholder="curse"></label>
         </details>
         {{/if}}
-        {{#if ../b.editable}}<button type="button" class="icon" data-action="builderRemove" data-section="effects" data-index="{{@index}}"
-          data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}"><i class="fa-solid fa-trash" inert></i></button>{{/if}}
+        {{#if ../b.editable}}{{> rowRemove section="effects" index=@index}}{{/if}}
         {{#unless row.isCondition}}
         <div class="effect-rules">
           <span class="hint">{{localize "WILDPATH.BUILDER.Effects.Rules"}}</span>

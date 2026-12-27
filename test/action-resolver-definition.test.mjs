@@ -2,38 +2,9 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {ACTION_RESOLUTION_STAGES} from "../module/helpers/action-resolution.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../module/helpers/automation-events.mjs";
-import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {actorSystem as baseSystem, costedActionItem, plan} from "./fixtures/action-pipeline.mjs";
 
-/** What the staged pipeline planned: its ActionResult, with the outcome's own ok, code and state. */
-function plan(options) {
-  const {ok, code, state} = planStagedActionResolution(options);
-  return {...state.results.actionResult, ok, code, state};
-}
-
-function actorSystem(actionValue=1) {
-  return {
-    resources: {
-      action: {value: actionValue, max: 1},
-      bonus: {value: 1, max: 1},
-      reaction: {value: 1, max: 1},
-      movement: {value: 30, max: 30}
-    },
-    pools: []
-  };
-}
-
-function actionItem(definition) {
-  return {
-    id: "item-action",
-    uuid: "Item.item-action",
-    type: "action",
-    name: definition.label ?? "Action",
-    system: {
-      definition,
-      cost: {action: 0, bonus: 0, reaction: 0, movement: 0, custom: []}
-    }
-  };
-}
+const actorSystem = (value=1) => baseSystem({resources: {action: {value, max: 1}}});
 
 function attackCandidate(id, defense=null) {
   return {
@@ -101,7 +72,7 @@ test("ActionResolver derives target, attack, damage, and payment requests from a
 
   const result = plan({
     actorSystem: actorSystem(1),
-    action: actionItem(definition),
+    action: costedActionItem(definition),
     source: {actorId: "actor-hero"},
     targeting: {
       candidates: [attackCandidate("orc", 14)]
@@ -161,7 +132,7 @@ test("ActionResolver derives Area save and half-on-success damage from a persist
   };
   const result = plan({
     actorSystem: actorSystem(1),
-    action: actionItem(definition),
+    action: costedActionItem(definition),
     source: {actorId: "caster"},
     targeting: {
       candidates: [
@@ -199,7 +170,7 @@ test("ActionResolver derives healing components from a persisted ActionDefinitio
   };
   const result = plan({
     actorSystem: actorSystem(1),
-    action: actionItem(definition),
+    action: costedActionItem(definition),
     source: {actorId: "healer"},
     targets: [{id: "ally", actorId: "actor-ally", disposition: "ally"}]
   });
@@ -226,7 +197,7 @@ test("ActionResolver derives condition effects from a persisted ActionDefinition
   };
   const result = plan({
     actorSystem: actorSystem(1),
-    action: actionItem(definition),
+    action: costedActionItem(definition),
     source: {actorId: "fighter"},
     targets: [{id: "orc", actorId: "actor-orc", disposition: "enemy"}]
   });
@@ -241,7 +212,7 @@ test("ActionResolver derives condition effects from a persisted ActionDefinition
 test("ActionResolver rejects invalid persisted ActionDefinitions before payment", () => {
   const result = plan({
     actorSystem: actorSystem(1),
-    action: actionItem({
+    action: costedActionItem({
       schemaVersion: 1,
       id: "action:bad",
       costs: {allOf: [{capability: "action", amount: 1}]},

@@ -7,7 +7,8 @@ import {
   selectDisclosureTransport,
   type DisclosureTransport
 } from "../helpers/multiplayer-disclosure.mjs";
-import {validateEnvelope, type ResolutionEnvelope} from "./foundry-v14-user-query-transport.mjs";
+import {stringOrNull} from "../helpers/values.mjs";
+import {logWarning, validateEnvelope, type ResolutionEnvelope} from "./foundry-v14-user-query-transport.mjs";
 
 /** Context passed to a registered envelope handler. */
 export interface DeliveryContext {
@@ -214,15 +215,4 @@ export function createDisclosureRoutedTransport({
       catch (error) { logWarning(logger, "Wild Path | Transport observer failed", error); }
     }
   }
-}
-
-function logWarning(logger: Logger | null, ...args: unknown[]): void {
-  const target: Logger = logger ?? globalThis.console;
-  if ( typeof target?.warn === "function" ) target.warn(...args);
-}
-
-function stringOrNull(value: unknown): string | null {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
 }

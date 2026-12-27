@@ -1,6 +1,7 @@
 import { MULTIPLAYER_AUTHORITY_CODES, clonePlainData } from "../helpers/multiplayer-authority.mjs";
 import { DISCLOSURE_TRANSPORTS, selectDisclosureTransport } from "../helpers/multiplayer-disclosure.mjs";
-import { validateEnvelope } from "./foundry-v14-user-query-transport.mjs";
+import { stringOrNull } from "../helpers/values.mjs";
+import { logWarning, validateEnvelope } from "./foundry-v14-user-query-transport.mjs";
 /**
  * A ResolutionTransportPort that applies the disclosure policy before any adapter sees an envelope.
  *
@@ -155,15 +156,4 @@ export function createDisclosureRoutedTransport({ id = "disclosure-routed-transp
             }
         }
     }
-}
-function logWarning(logger, ...args) {
-    const target = logger ?? globalThis.console;
-    if (typeof target?.warn === "function")
-        target.warn(...args);
-}
-function stringOrNull(value) {
-    if (value == null)
-        return null;
-    const string = String(value).trim();
-    return string ? string : null;
 }

@@ -2,9 +2,9 @@ import {validateActionDefinition} from "../../module/helpers/action-definitions.
 import {realGapNotes} from "../../module/helpers/conversion-notes.mjs";
 import {ruleIssues} from "../../module/helpers/rule-builder.mjs";
 import {gearOf, SILENT_NOTE, slugify, stableId} from "./dnd5e-to-wildpath.mjs";
-import {nameKey, words} from "./saddlebag-to-dnd5e.mjs";
+import {chargesSpent, limitOf, nameKey, words} from "./saddlebag-to-dnd5e.mjs";
 import {ACTIVATED_READERS} from "./item-text/activated.mjs";
-import {activationOf, chargesOf, diceOf, isItself, plain, sentencesOf, useLimitOf, W} from "./item-text/parse.mjs";
+import {activationOf, diceOf, isItself, plain, sentencesOf, W} from "./item-text/parse.mjs";
 import {PASSIVE_READERS} from "./item-text/passive.mjs";
 import {TRIGGERED_READERS} from "./item-text/triggered.mjs";
 
@@ -144,7 +144,7 @@ export function clausesOf(html, {covered=() => false, name=""}={}) {
         if ( /:$/.test(sentence) ) headed = true;
         if ( follows && current && !benefits ) { current.text += ` ${sentence}`; current.joined = true; continue; }
         if ( covered(sentence) || (!MECHANICAL.test(sentence) && !(current && CONTINUES.test(sentence) && DENIES.test(sentence))) ) continue;
-        const limit = LIMIT_SENTENCE.test(sentence) ? useLimitOf(sentence) : null;
+        const limit = LIMIT_SENTENCE.test(sentence) ? limitOf(sentence) : null;
         if ( limit && current && (current.kind !== "passive") && !current.limit ) { current.limit = limit; continue; }
         if ( TAKEN_IN.test(sentence) ) { start("activated", sentence, {uncosted: true}); continue; }
         const used = useOf(sentence);
@@ -159,8 +159,8 @@ export function clausesOf(html, {covered=() => false, name=""}={}) {
         // What follows a lasting use may hold only while it lasts, so it stays with it.
         const bound = (current?.kind === "activated") && LASTING.test(current.text);
         const apart = APART.test(sentence) || new RegExp(`^${WORN}, `, "i").test(sentence);
-        if ( used && !(inUse && CONTINUES.test(sentence)) ) start((happens || /\bwhen(?:ever)? (?:you|a|an|another)\b/i.test(sentence.slice(0, used.index)) || (used.cost === "reaction")) ? "triggered" : "activated", sentence, {cost: used.cost, ...(chargesOf(sentence) ? {charges: chargesOf(sentence)} : {})});
-        else if ( happens && !bound && (!inUse || apart || /^When(?:ever)? you (?:hit|roll)\b/i.test(sentence)) ) start("triggered", sentence, chargesOf(sentence) ? {charges: chargesOf(sentence)} : {});
+        if ( used && !(inUse && CONTINUES.test(sentence)) ) start((happens || /\bwhen(?:ever)? (?:you|a|an|another)\b/i.test(sentence.slice(0, used.index)) || (used.cost === "reaction")) ? "triggered" : "activated", sentence, {cost: used.cost, ...(chargesSpent(sentence) ? {charges: chargesSpent(sentence)} : {})});
+        else if ( happens && !bound && (!inUse || apart || /^When(?:ever)? you (?:hit|roll)\b/i.test(sentence)) ) start("triggered", sentence, chargesSpent(sentence) ? {charges: chargesSpent(sentence)} : {});
         else if ( current && (bound || (inUse && !apart) || CONTINUES.test(sentence)) ) current.text += ` ${sentence}`;
         else start("passive", sentence);
       }

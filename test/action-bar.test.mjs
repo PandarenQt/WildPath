@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 const action = (id, capability) => ({id, type: "action", name: id, img: `icons/${id}.svg`,
   system: {getActivationCost: () => ({allOf: [{capability, amount: 1}]})}});
@@ -188,11 +189,8 @@ test("an unavailable Action says what has run out", () => {
 });
 
 test("spells go by level with a button per slot they can use; magic items' Actions go together", async () => {
-  const {readdirSync, readFileSync} = await import("node:fs");
-  const read = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const fireball = {...read("fireball-phb"), id: "fireball"};
-  const bolt = {...read("fire-bolt-"), id: "bolt"};
+  const fireball = {...srdItem("fireball-phb"), id: "fireball"};
+  const bolt = {...srdItem("fire-bolt-"), id: "bolt"};
   // As an Action's data model does.
   for ( const spell of [fireball, bolt] ) spell.system.getActivationCost = () => spell.system.definition.costs;
   const wand = {id: "wand", type: "gear", name: "Wand", system: {active: true, attunement: "attuned"}};
@@ -226,9 +224,7 @@ test("spells go by level with a button per slot they can use; magic items' Actio
 });
 
 test("a Ritual's slot button is named as one, unless its creature casts it free anyway (Spell Mastery)", async () => {
-  const {readdirSync, readFileSync} = await import("node:fs");
-  const detect = {...JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith("detect-magic-"))}`, "utf8")), id: "detect"};
+  const detect = {...srdItem("detect-magic-"), id: "detect"};
   detect.system.getActivationCost = () => detect.system.definition.costs;
   const actor = {name: "Mage", items: [detect], effects: [], flags: {}, system: {resources: {action: {value: 1, max: 1}, bonus: {value: 1, max: 1},
     reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}}, pools: [{id: "spell-slot.1", label: "1st-level slot", value: 1, max: 2}]}};
@@ -246,11 +242,8 @@ test("a Ritual's slot button is named as one, unless its creature casts it free 
 });
 
 test("a spell's bar level is its metadata.spellLevel, else its spell-slot choice's lowest, else 0", async () => {
-  const {readdirSync, readFileSync} = await import("node:fs");
-  const read = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const contingency = {...read("contingency-"), id: "contingency"};
-  const fireball = read("fireball-phb");
+  const contingency = {...srdItem("contingency-"), id: "contingency"};
+  const fireball = srdItem("fireball-phb");
   const without = (item, id, change) => {
     const definition = structuredClone(item.system.definition);
     delete definition.metadata.spellLevel;
@@ -361,10 +354,8 @@ test("a Bonus Action an Action could pay instead names both spent resources as a
 });
 
 test("an Action nothing on its creature can pay says so: the choice it lacks by name (no spell slot of any level), else its cost", async () => {
-  const {readdirSync, readFileSync} = await import("node:fs");
   const {actionUnavailableReason} = await import("../module/helpers/action-bar-context.mjs");
-  const fireball = {...JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith("fireball-phb"))}`, "utf8")), id: "fireball"};
+  const fireball = {...srdItem("fireball-phb"), id: "fireball"};
   const caster = pools => ({name: "Fighter", items: [fireball], effects: [], system: {resources: {action: {value: 1, max: 1},
     bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}}, pools}});
   assert.deepEqual(actionUnavailableReason({actor: caster([]), action: fireball}),
@@ -752,15 +743,12 @@ test("a pack's free Move is on its caster's bar, enabled once the caster has mov
 });
 
 test("a spell barred only by its components stays on the bar while Subtle Spell can drop them, and is greyed without it", async () => {
-  const {readdirSync, readFileSync} = await import("node:fs");
   const {forbiddingRule} = await import("../module/helpers/rule-elements.mjs");
-  const read = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
   const silenced = [{ruleElements: [{schemaVersion: 1, id: "silenced", type: "Forbid", data: {actions: {tagsAny: ["component:verbal"]}}}],
     source: {name: "Silenced"}}];
   const caster = (points) => {
-    const fireball = {...read("fireball-phb"), id: "fireball"};
-    const actor = {name: "Sorcerer", items: [fireball, read("subtle-spell-phbmmo")], effects: [], system: {resources: {action: {value: 1, max: 1},
+    const fireball = {...srdItem("fireball-phb"), id: "fireball"};
+    const actor = {name: "Sorcerer", items: [fireball, srdItem("subtle-spell-phbmmo")], effects: [], system: {resources: {action: {value: 1, max: 1},
       bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}},
       pools: [{id: "font-of-magic", value: points, max: 5}, {id: "spell-slot.3", label: "3rd-level slot", value: 1, max: 1}]},
       forbiddingRule: definition => forbiddingRule(silenced, definition)};
@@ -774,14 +762,11 @@ test("a spell barred only by its components stays on the bar while Subtle Spell 
 });
 
 test("a second Action spell after Action Surge stays on the bar while Quickened Spell can cast it as a Bonus Action", async () => {
-  const {readdirSync, readFileSync} = await import("node:fs");
   const {forbiddingRule} = await import("../module/helpers/rule-elements.mjs");
-  const read = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
-    .find(file => file.startsWith(prefix))}`, "utf8"));
-  const surged = [{ruleElements: read("action-surge-7i7o0v1dci9zx000").system.definition.effects[0].ruleElements, source: {name: "Action Surge"}}];
+  const surged = [{ruleElements: srdItem("action-surge-7i7o0v1dci9zx000").system.definition.effects[0].ruleElements, source: {name: "Action Surge"}}];
   const caster = (points, bonus=1) => {
-    const fireball = {...read("fireball-phb"), id: "fireball"};
-    const actor = {name: "Sorcerer", items: [fireball, read("quickened-spell-phbmmo")], effects: [], system: {resources: {action: {value: 1, max: 1},
+    const fireball = {...srdItem("fireball-phb"), id: "fireball"};
+    const actor = {name: "Sorcerer", items: [fireball, srdItem("quickened-spell-phbmmo")], effects: [], system: {resources: {action: {value: 1, max: 1},
       bonus: {value: bonus, max: 1}, reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}},
       pools: [{id: "font-of-magic", value: points, max: 5}, {id: "spell-slot.3", label: "3rd-level slot", value: 1, max: 1}]},
       forbiddingRule: definition => forbiddingRule(surged, definition, {magicActionThisTurn: true})};

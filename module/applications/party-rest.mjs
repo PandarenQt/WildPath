@@ -7,10 +7,10 @@
  */
 import {playerOf} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {restSwapsOf} from "../helpers/level-up.mjs";
+import {gmTool, localize} from "./gm-tool.mjs";
 
 export const REST_PICKS_QUERY = "wildpath.restPicks";
 const HOURS = Object.freeze({shortRest: 1, longRest: 8});
-const localize = key => globalThis.game?.i18n?.localize?.(key) ?? key;
 
 /**
  * The characters a player owns: the party (resting, encounter budgets and XP, Bastion turns, crafting, Heroic Inspiration
@@ -97,10 +97,5 @@ export function registerPartyRest() {
     void askRestPicks(actor);
     return {ok: true};
   };
-  globalThis.Hooks?.on?.("getSceneControlButtons", controls => {
-    const tokens = controls?.tokens;
-    if ( !tokens?.tools || !globalThis.game?.user?.isGM ) return;
-    tokens.tools.partyRest = {name: "partyRest", title: "WILDPATH.REST.Party", icon: "fa-solid fa-campground", button: true,
-      order: Object.keys(tokens.tools).length + 1, onChange: () => void askAndRest()};
-  });
+  gmTool({name: "partyRest", title: "WILDPATH.REST.Party", icon: "fa-solid fa-campground", run: askAndRest});
 }

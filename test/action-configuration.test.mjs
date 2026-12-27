@@ -10,25 +10,9 @@ import {
   withDuration
 } from "../module/helpers/action-configuration.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {actorSystem as baseSystem, conversionChoices, slotPools} from "./fixtures/action-pipeline.mjs";
 
-function actorSystem(overrides={}) {
-  return {
-    resources: {
-      action: {value: 1, max: 1},
-      bonus: {value: 1, max: 1},
-      reaction: {value: 1, max: 1},
-      movement: {value: 30, max: 30},
-      ...(overrides.resources ?? {})
-    },
-    pools: overrides.pools ?? [
-      {id: "spell-slot.3", label: "3rd-level Spell Slot", value: 1, max: 1},
-      {id: "spell-slot.4", label: "4th-level Spell Slot", value: 1, max: 1},
-      {id: "spell-slot.5", label: "5th-level Spell Slot", value: 1, max: 1},
-      {id: "pact-slot.5", label: "5th-level Pact Slot", value: 1, max: 1},
-      {id: "sorcery-point", label: "Sorcery Point", value: 2, max: 2}
-    ]
-  };
-}
+const actorSystem = ({resources, pools=[...slotPools(), {id: "pact-slot.5", label: "5th-level Pact Slot", value: 1, max: 1}]}={}) => baseSystem({resources, pools});
 
 function scalableSpellDefinition() {
   return {
@@ -74,35 +58,6 @@ function scalableSpellDefinition() {
       }]
     }]
   };
-}
-
-function conversionFeature() {
-  return [
-    {
-      id: "enable-conversion",
-      type: ACTION_CHOICE_TYPES.BOOLEAN,
-      label: "Elemental Conversion",
-      source: {type: "feature", slug: "elemental-conversion"},
-      effects: [{
-        type: "addCost",
-        cost: {allOf: [{capability: "sorcery-point", amount: 1}]}
-      }]
-    },
-    {
-      id: "conversion-type",
-      type: ACTION_CHOICE_TYPES.DAMAGE_TYPE,
-      label: "Replacement Damage Type",
-      required: true,
-      dependsOn: {choiceId: "enable-conversion", equals: true},
-      allowedDamageTypes: ["cold", "lightning"],
-      source: {type: "feature", slug: "elemental-conversion"},
-      effects: [{
-        type: "replaceDamageType",
-        componentIds: ["burst"],
-        damageTypeChoiceId: "conversion-type"
-      }]
-    }
-  ];
 }
 
 test("ActionConfiguration discovers spell slot and Pact-style payment choices without mutation", () => {
@@ -185,12 +140,12 @@ test("damage-type choices are contributed by rules sources and appear only after
   const hidden = discoverActionConfigurationChoices({
     definition: scalableSpellDefinition(),
     actorSystem: actorSystem(),
-    configurationContributions: conversionFeature()
+    configurationContributions: conversionChoices()
   });
   const visible = discoverActionConfigurationChoices({
     definition: scalableSpellDefinition(),
     actorSystem: actorSystem(),
-    configurationContributions: conversionFeature(),
+    configurationContributions: conversionChoices(),
     choices: {
       "enable-conversion": true
     }
@@ -228,7 +183,7 @@ test("compatible configuration options compose damage scaling, replacement type,
     definition: scalableSpellDefinition(),
     actorSystem: actorSystem(),
     configurationContributions: [
-      ...conversionFeature(),
+      ...conversionChoices(),
       {
         id: "empowered",
         type: ACTION_CHOICE_TYPES.BOOLEAN,
@@ -270,7 +225,7 @@ test("configuration validation rejects incompatible and invalid choices structur
     definition: scalableSpellDefinition(),
     actorSystem: actorSystem(),
     configurationContributions: [
-      ...conversionFeature(),
+      ...conversionChoices(),
       {
         id: "exclusive-shaping",
         type: ACTION_CHOICE_TYPES.BOOLEAN,
@@ -288,7 +243,7 @@ test("configuration validation rejects incompatible and invalid choices structur
   const invalidDamageType = resolveActionConfiguration({
     definition: scalableSpellDefinition(),
     actorSystem: actorSystem(),
-    configurationContributions: conversionFeature(),
+    configurationContributions: conversionChoices(),
     choices: {
       "casting-resource": {resourceId: "spell-slot.5"},
       "enable-conversion": true,
@@ -310,7 +265,7 @@ test("configuration discovery, resolution, and preview are deterministic and non
   const input = {
     definition,
     actorSystem: system,
-    configurationContributions: conversionFeature(),
+    configurationContributions: conversionChoices(),
     choices: {
       "casting-resource": {resourceId: "spell-slot.5"},
       "enable-conversion": true,

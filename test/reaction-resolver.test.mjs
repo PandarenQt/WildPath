@@ -29,7 +29,6 @@ import {
   validateResolutionStateSerializable
 } from "../module/helpers/resolution-state.mjs";
 import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
-import {createTestPromptAdapter} from "../module/adapters/test-prompt-adapter.mjs";
 import {createFoundryV14PromptAdapter} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
 import {coordinateResolutionPrompt} from "../module/resolvers/choice-coordinator.mjs";
 import {createTestResolutionTransportHub} from "../module/adapters/test-resolution-transport.mjs";
@@ -52,6 +51,9 @@ import {
   planReactionWindow,
   resolveReactionChoiceResponse
 } from "../module/resolvers/reaction-resolver.mjs";
+import {actorSystem as baseSystem, actionItem} from "./fixtures/action-pipeline.mjs";
+
+const actorSystem = ({reaction=1, action=1}={}) => baseSystem({resources: {action: {value: action, max: 1}, reaction: {value: reaction, max: 1}}});
 
 function parentState(overrides={}) {
   return createResolutionState({
@@ -110,27 +112,6 @@ function reactionActionDefinition({
     id,
     label,
     costs: cost
-  };
-}
-
-function actionItem(definition) {
-  return {
-    id: definition.id,
-    type: "action",
-    name: definition.label,
-    system: {definition}
-  };
-}
-
-function actorSystem({reaction=1, action=1}={}) {
-  return {
-    resources: {
-      action: {value: action, max: 1},
-      bonus: {value: 1, max: 1},
-      reaction: {value: reaction, max: 1},
-      movement: {value: 30, max: 30}
-    },
-    pools: []
   };
 }
 

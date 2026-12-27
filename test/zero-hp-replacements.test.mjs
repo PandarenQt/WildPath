@@ -1,17 +1,16 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {killedAtZero} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 const {zeroHpFor} = await import("../module/adapters/foundry-v14-zero-hp.mjs");
 
 // Gap-analysis framework 6 (wave G1), first slice: a zero-HP rule another creature pays for (`poolOf: "source"`, Gift of
 // the Protectors) and damage that kills outright at 0 (`killsAtZero`, Disintegrate).
-const pack = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-  .find(file => file.startsWith(`${prefix}-`))}`, "utf8"));
+const pack = prefix => srdItem(`${prefix}-`);
 const PROTECT = "gift-of-the-protectors-protect";
 const giftRule = pack("gift-of-the-protectors-write-name").system.definition.effects[0].ruleElements[0];
 

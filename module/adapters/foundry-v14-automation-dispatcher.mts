@@ -197,6 +197,10 @@ export function playerOf(game: {users?: {values?(): Iterable<{id: string; active
   return [...(game.users?.values?.() ?? [])].find(user => user.active && !user.isGM && actor.testUserPermission?.(user, "OWNER"))?.id ?? null;
 }
 
+/** A Token's part of an authority Action's source or target: nothing for a creature without one on a Scene. */
+export const tokenSource = (token: {id: string; parent?: {id: string} | null} | null | undefined) =>
+  (token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {});
+
 /**
  * Runs an Action the authority starts itself (a lasting area's effect, an automatic trigger) with one creature as
  * its only target, and waits for it to finish. Saves route to that creature's controller, as for any Action.
@@ -435,7 +439,6 @@ const releaseChoice = (label: string, name: string, level: number | null) => ({i
   defaultValue: "use", options: [{id: "use", value: "use", ...storedReleaseLabel(name, level)},
   {id: "decline", label: "WILDPATH.STORED.NotNow", value: "decline"}], effects: [{type: "decline"}]});
 
-/** A creature's Tokens on a scene as an authority Action's targets. */
 /**
  * The Token an anchor word names (docs/architecture/targeting.md "Anchors"): its own creature's for `self`, the event's
  * first target's for `trigger-target`; null when that one is gone from the scene, or for a word it does not know.
@@ -446,6 +449,7 @@ function anchorToken<T extends Placed>(anchor: string, token: T | null, sceneTok
   return null;
 }
 
+/** A creature's Tokens on a scene as an authority Action's targets. */
 const placedTargets = (list: Placed[], sceneId?: string) => list.map(other => ({actorRef: other.actor?.uuid ?? null, tokenId: other.id, sceneId}));
 
 /**
@@ -665,7 +669,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     const dispatchId = ++sequence;
     const event = automationEvent({id: `${type}:${actor.uuid}:${dispatchId}`, type, actorId: actor.id,
       tokenId: token?.id ?? null, data, tags, targets});
-    const self = {actorRef: actor.uuid, ...(token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {})};
+    const self = {actorRef: actor.uuid, ...tokenSource(token)};
     const states = [];
     // The effects it had as this damage came: one a Trigger below gives for it repeats no save against that same damage.
     const hadEffects = (type === "damage.taken") ? new Set([...(actor.effects ?? [])].map(effect => effect.id)) : null;
@@ -715,7 +719,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       const runner = actsFor ? (relatedCreature as (creature: string, context: Data) => AutomationActor | null)(actsFor, {owner, actor}) : actor;
       if ( !runner || (actsFor && deadCreature(runner as never)) ) continue;
       const at = (actsFor ? creatureToken(runner as never) : token) as Placed | null;
-      const own = actsFor ? {actorRef: runner.uuid, ...(at?.parent ? {tokenId: at.id, sceneId: at.parent.id} : {})} : self;
+      const own = actsFor ? {actorRef: runner.uuid, ...tokenSource(at)} : self;
       if ( !affordable(runner, definition, event) ) continue;
       // A creature its controller picks as it runs (`targetChoice: {from: "creatures", range, includeSelf}`: "a creature
       // you can see within 60 feet"): every creature in range (creaturesInRange). Or the first creature its event names
@@ -761,7 +765,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
         if ( run && !stillHolds(id) ) break;
         const state = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
           resolutionId: run ? `${id}:${eventSequence}:${run}` : `${id}:${eventSequence}`, definition, label, actorRef: runner.uuid,
-          source: at?.parent ? {tokenId: at.id, sceneId: at.parent.id} : {}, targets: acted as Data[],
+          source: tokenSource(at), targets: acted as Data[],
           // One creature it picks (the Faithful Hound's bite) is a targeted attack, not an aura's save: it keeps cover.
           sourceEvent: event, initiatorUserId: actsFor ? playerOf(game, runner) : initiatorUserId, noCover: lastingAura(around) && !picksAround, item: runsFor, ancestry,
           // An anchored burst's cover is judged from its centre, not from the creature whose Trigger it is.
@@ -809,19 +813,16 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     // Repeated saves: the creature rolls each again as its own Action; a success ends what that save let in.
     for ( const group of repeatSaveGroups([...((actor.effects ?? []) as Iterable<RepeatSaveEffect>)].filter(effect => !hadEffects || hadEffects.has(effect.id)),
       type, data.resolutionId) ) {
-      const definition = repeatSaveDefinition(group);
-      const state = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
-        resolutionId: `repeat-save:${actor.id}:${dispatchId}:${group.key}`, definition, label: group.name, actorRef: actor.uuid,
-        source: token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {}, target: self}) as
-        {status?: string; results?: {saveResolution?: {successes?: unknown[]; failures?: unknown[]}}} | null;
-      if ( state ) states.push(state);
+      const rollOnSelf = async (kind: string, itsDefinition: Data) => {
+        const state = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
+          resolutionId: `${kind}:${actor.id}:${dispatchId}:${group.key}`, definition: itsDefinition, label: group.name, actorRef: actor.uuid,
+          source: tokenSource(token), target: self}) as {status?: string; results?: {saveResolution?: {successes?: unknown[]; failures?: unknown[]}}} | null;
+        if ( state ) states.push(state);
+        return state;
+      };
+      const state = await rollOnSelf("repeat-save", repeatSaveDefinition(group));
       const damage = ((state?.status === "completed") && state.results?.saveResolution?.failures?.length) ? repeatDamageDefinition(group) : null;
-      if ( damage ) {
-        const dealt = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
-          resolutionId: `repeat-damage:${actor.id}:${dispatchId}:${group.key}`, definition: damage, label: group.name, actorRef: actor.uuid,
-          source: token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {}, target: self});
-        if ( dealt ) states.push(dealt);
-      }
+      if ( damage ) await rollOnSelf("repeat-damage", damage);
       // Its tally: a success, or a failure that resolved, counts; at its count the group's effects end, its last failure
       // first giving what it gives (`failed`).
       const saved = Boolean(state?.results?.saveResolution?.successes?.length);
@@ -836,13 +837,10 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       const before = new Map(present.map(effectId => [effectId, stored(effectId)]));
       const failed = (ends && lost) ? repeatFailedDefinition(group) : null;
       if ( failed ) {
-        const given = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
-          resolutionId: `repeat-failed:${actor.id}:${dispatchId}:${group.key}`, definition: failed, label: group.name, actorRef: actor.uuid,
-          source: token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {}, target: self});
-        if ( given ) states.push(given);
+        const given = await rollOnSelf("repeat-failed", failed);
         // What its last failure gives did not land (refused, failed): the effects and their tally stay, so its next save
         // tries again rather than the creature going free.
-        if ( ((given as {status?: string} | null)?.status !== "completed") || group.persists ) continue;
+        if ( (given?.status !== "completed") || group.persists ) continue;
         // One of its own effects given again in place (the same slug) is what the failure gives now: it stays, its tally
         // over, and its save too (a refresh merges its flags) unless a row it gives repeats one.
         const again = present.filter(effectId => ![before.get(effectId), "null"].includes(stored(effectId)));
@@ -932,7 +930,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     if ( !actor || !isActiveGM() ) return [];
     const items = [...(actor.items ?? [])];
     const sceneTokens = [...((token as Placed | null)?.parent?.tokens ?? [])];
-    const self = {actorRef: actor.uuid, ...(token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {})};
+    const self = {actorRef: actor.uuid, ...tokenSource(token)};
     const name = (actor as {name?: string}).name ?? actor.id;
     const i18n = (game as {i18n?: {localize?(key: string): string}}).i18n;
     // The completed Action a definition's use answers: what its pick (chosenTarget) needs.
@@ -1002,7 +1000,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
           return rest;
         },
         resolutionId, definition: {...definition, ...(use ? {} : {costs: {allOf: []}}), ...(confirm ? {configuration} : {})},
-        label: used, actorRef: actor.uuid, source: token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {},
+        label: used, actorRef: actor.uuid, source: tokenSource(token),
         ...(placed.length ? {targets: placed as Data[]} : {target: self}), ...(use ? {sourceEvent} : {}), initiatorUserId, holdsActor,
         item: item ?? null, ownUse, limits: true, ancestry, knockOut});
       if ( state ) states.push(state);

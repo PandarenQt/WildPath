@@ -12,16 +12,11 @@ import {
 } from "../helpers/rolls.mjs";
 import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 
-export function createFoundryDigitalRollProvider({
-  id="foundry-digital",
-  label="Foundry Digital Roll Provider",
-  RollClass=null,
-  evaluateOptions={}
-}={}) {
+export function createFoundryDigitalRollProvider({RollClass=null}={}) {
   return {
-    id,
+    id: "foundry-digital",
     type: ROLL_PROVENANCE_TYPES.FOUNDRY_DIGITAL,
-    label,
+    label: "Foundry Digital Roll Provider",
     canHandle(request, context={}) {
       const validation = validateRollRequest(request);
       if ( !validation.ok ) return false;
@@ -51,7 +46,6 @@ export function createFoundryDigitalRollProvider({
         });
         const evaluated = await roll.evaluate({
           allowInteractive: false,
-          ...evaluateOptions,
           ...(context.evaluateOptions ?? {})
         });
         const foundryRoll = evaluated ?? roll;
@@ -64,7 +58,7 @@ export function createFoundryDigitalRollProvider({
           provider: providerReference(this),
           provenance: {
             type: ROLL_PROVENANCE_TYPES.FOUNDRY_DIGITAL,
-            providerId: id,
+            providerId: this.id,
             method: "digital",
             authority: validation.request.authority,
             source: "foundry-roll"

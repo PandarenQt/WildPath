@@ -9,8 +9,10 @@ import {
   type DisclosureCode,
   type DisclosureEnvelope
 } from "../helpers/multiplayer-disclosure.mjs";
+import {stringOrNull} from "../helpers/values.mjs";
 
 const DEFAULT_TIMEOUT_MS = 15000;
+const TRANSPORT_ID = "foundry-v14-user-query";
 
 /** A validated plain resolution envelope (see `validateResolutionSocketEnvelope`). */
 export interface ResolutionEnvelope extends DisclosureEnvelope {
@@ -78,28 +80,24 @@ export function validateEnvelope(value: unknown): EnvelopeValidation {
  * receives it.
  */
 export function createFoundryV14UserQueryTransport({
-  id="foundry-v14-user-query",
   game=null,
   systemId="wildpath",
-  queryName=null,
   queries=null,
   timeoutMs=DEFAULT_TIMEOUT_MS,
   logger=null
 }: {
-  id?: string;
   game?: FoundryGameLike | null;
   systemId?: string;
-  queryName?: string | null;
   queries?: QueryRegistry | null;
   timeoutMs?: number;
   logger?: Logger | null;
 }={}) {
-  const name = queryName ?? `${systemId}.resolutionEnvelope`;
+  const name = `${systemId}.resolutionEnvelope`;
   const handlers = new Set<EnvelopeHandler>();
   let registered = false;
 
   const adapter = {
-    id,
+    id: TRANSPORT_ID,
     type: "foundry-v14-user-query",
     queryName: name,
     register(nextHandler: unknown) {
@@ -122,14 +120,14 @@ export function createFoundryV14UserQueryTransport({
         queryName: name
       };
       const existing = registry[name];
-      if ( existing && existing.wildpathTransportId !== id ) return {
+      if ( existing && existing.wildpathTransportId !== TRANSPORT_ID ) return {
         ok: false,
         code: DISCLOSURE_CODES.TARGETED_TRANSPORT_UNAVAILABLE,
         reason: `CONFIG.queries["${name}"] is already registered by another handler.`,
         queryName: name
       };
       const queryHandler: QueryHandler = (queryData, context={}) => receiveQuery(queryData, context);
-      queryHandler.wildpathTransportId = id;
+      queryHandler.wildpathTransportId = TRANSPORT_ID;
       registry[name] = queryHandler;
       handlers.add(handler);
       registered = true;
@@ -249,7 +247,7 @@ function resolveQueries(queries: QueryRegistry | null): QueryRegistry | null {
   return config.queries;
 }
 
-function resolveGame(game: FoundryGameLike | null): FoundryGameLike | null {
+export function resolveGame(game: FoundryGameLike | null): FoundryGameLike | null {
   return game ?? (globalThis as {game?: FoundryGameLike}).game ?? null;
 }
 
@@ -257,13 +255,7 @@ function currentUserId(foundryGame: FoundryGameLike | null): string | null {
   return stringOrNull(foundryGame?.user?.id ?? foundryGame?.userId ?? null);
 }
 
-function logWarning(logger: Logger | null, ...args: unknown[]): void {
+export function logWarning(logger: Logger | null, ...args: unknown[]): void {
   const target: Logger = logger ?? globalThis.console;
   if ( typeof target?.warn === "function" ) target.warn(...args);
-}
-
-function stringOrNull(value: unknown): string | null {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
 }

@@ -1,12 +1,11 @@
 import {ABILITY_MAP, CONDITION_MAP, CREATURE_TYPES, DAMAGE_TYPES, DND_SKILLS, creatureTypeOf, formulaExpression, nextTurnDuration, slugify} from "../dnd5e-to-wildpath.mjs";
-import {chargesSpent, costOf, count, limitOf, USE, USED_BY_OTHERS, words} from "../saddlebag-to-dnd5e.mjs";
+import {ABILITIES, costOf, count, USE, USED_BY_OTHERS, words} from "../saddlebag-to-dnd5e.mjs";
 
 /**
  * What the item-text readers share: regex sources for the things rules sentences name (`W`), and what each phrase is in
  * WildPath's terms. A phrase reader gives null for what it can't read whole; it never guesses.
  */
 
-const ABILITIES = {strength: "str", dexterity: "dex", constitution: "con", intelligence: "int", wisdom: "wis", charisma: "cha"};
 const CONDITIONS = Object.keys(CONDITION_MAP).filter(id => !/^cover|^poison$/.test(id)).sort((a, b) => b.length - a.length);
 const list = item => `(?:${item})(?:(?:, (?:and |or )?| and | or )(?:${item}))*`;
 
@@ -70,7 +69,6 @@ export const conditionsOf = text => every(text, name => CONDITION_MAP[name] ?? n
 export const creatureTypesOf = text => every(text, name => creatureTypeOf(name.replace(/^(?:an?|any|the) /, "")));
 /** "2d6 + 3" as a ValueExpression. */
 export const diceOf = text => formulaExpression(String(text).replaceAll("−", "-").replace(/\s/g, ""));
-export const numberOf = count;
 
 /**
  * W.DURATION as an effect's duration: "for up to 10 minutes", "until the end of your next turn" (the item's user's: a
@@ -100,8 +98,3 @@ export function activationOf(text) {
   const cost = costOf(use);
   return {cost: (cost === "bonus") ? "bonus-action" : cost, index: use.index, text: use[0]};
 }
-
-/** The charges a use's words spend: `{value, max?, more?}`, or null. */
-export const chargesOf = chargesSpent;
-/** How often its words let it be used: `{max, recovery}` in dnd5e's shape, or null. */
-export const useLimitOf = limitOf;

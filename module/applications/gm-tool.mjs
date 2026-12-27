@@ -1,0 +1,13 @@
+/** What the GM tools among the Token controls share. */
+
+export const localize = key => globalThis.game?.i18n?.localize?.(key) ?? key;
+export const format = (key, data) => globalThis.game?.i18n?.format?.(key, data) ?? key;
+
+/** Adds a GM's button `name` last among the Token controls, which `run`s when pressed: called at `init`, in the order they stand. */
+export function gmTool({name, title, icon, run}) {
+  globalThis.Hooks?.on?.("getSceneControlButtons", controls => {
+    const tools = controls?.tokens?.tools;
+    if ( !tools || !globalThis.game?.user?.isGM ) return;
+    tools[name] = {name, title, icon, button: true, order: Object.keys(tools).length + 1, onChange: () => void run()};
+  });
+}

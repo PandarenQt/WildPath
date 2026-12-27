@@ -1,6 +1,5 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {ECONOMY_CAPABILITIES} from "../module/helpers/action-economy.mjs";
 import {
   ACTION_CHOICE_TYPES,
   createResolvedActionPreview
@@ -38,75 +37,10 @@ import {createTestPromptAdapter} from "../module/adapters/test-prompt-adapter.mj
 import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
 import {
   FOUNDRY_GRID_TYPES,
-  FOUNDRY_HEX_OFFSET_VARIANTS,
   createFoundryV14TacticalGridAdapter
 } from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
-
-const HEX_DIRECTIONS = [
-  {q: 1, r: 0},
-  {q: 1, r: -1},
-  {q: 0, r: -1},
-  {q: -1, r: 0},
-  {q: -1, r: 1},
-  {q: 0, r: 1}
-];
-
-function actorSystem(overrides={}) {
-  return {
-    resources: {
-      action: {value: 1, max: 1},
-      bonus: {value: 1, max: 1},
-      reaction: {value: 1, max: 1},
-      movement: {value: 30, max: 30},
-      ...(overrides.resources ?? {})
-    },
-    pools: overrides.pools ?? []
-  };
-}
-
-function spellcastingActorSystem() {
-  return actorSystem({
-    pools: [
-      {id: "spell-slot.1", label: "1st-level Slot", value: 1, max: 1},
-      {id: "spell-slot.2", label: "2nd-level Slot", value: 1, max: 1},
-      {id: "spell-slot.3", label: "3rd-level Slot", value: 1, max: 1},
-      {id: "sorcery-point", label: "Sorcery Point", value: 1, max: 1}
-    ]
-  });
-}
-
-function targetActorSystem(value=20, max=20) {
-  return {
-    resources: {
-      health: {value, max}
-    },
-    pools: []
-  };
-}
-
-function actorDocument(id, {system=actorSystem(), effects=[]}={}) {
-  return {
-    id,
-    uuid: `Actor.${id}`,
-    name: id,
-    type: "character",
-    system,
-    effects
-  };
-}
-
-function actionItem(definition) {
-  return {
-    id: definition.id,
-    type: "action",
-    name: definition.label,
-    system: {definition}
-  };
-}
-
-function actionCost() {
-  return {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]};
-}
+import {FakeHexGrid, SnappingSquareGrid, fakeScene} from "./fixtures/foundry-grids.mjs";
+import {actorSystem, spellcastingActorSystem, targetActorSystem, actorDocument, actionItem, actionCost, conversionChoices} from "./fixtures/action-pipeline.mjs";
 
 function meleeStrikeDefinition({damage=9}={}) {
   return {
@@ -244,35 +178,6 @@ function scalingBurstDefinition() {
   };
 }
 
-function conversionChoices() {
-  return [
-    {
-      id: "enable-conversion",
-      type: ACTION_CHOICE_TYPES.BOOLEAN,
-      label: "Elemental Conversion",
-      source: {type: "feature", slug: "elemental-conversion"},
-      effects: [{
-        type: "addCost",
-        cost: {allOf: [{capability: "sorcery-point", amount: 1}]}
-      }]
-    },
-    {
-      id: "conversion-type",
-      type: ACTION_CHOICE_TYPES.DAMAGE_TYPE,
-      label: "Replacement Damage Type",
-      required: true,
-      dependsOn: {choiceId: "enable-conversion", equals: true},
-      allowedDamageTypes: ["cold", "lightning"],
-      source: {type: "feature", slug: "elemental-conversion"},
-      effects: [{
-        type: "replaceDamageType",
-        componentIds: ["burst"],
-        damageTypeChoiceId: "conversion-type"
-      }]
-    }
-  ];
-}
-
 function spatialContext(adapter, sourceFootprint, targetFootprints) {
   return {
     spatial: {
@@ -310,7 +215,7 @@ function actionPipelineResume({state, response, services}) {
 }
 
 test("persisted melee strike uses adapted square footprints and commits once", async () => {
-  const grid = new FakeSquareGrid();
+  const grid = new SnappingSquareGrid();
   const scene = fakeScene(grid, {id: "square-melee"});
   const sourceToken = fakeToken({
     id: "source",
@@ -452,7 +357,7 @@ test("targeting.within measures the targets after the first from that first targ
     save: {ability: "agility", dc: 13},
     damage: [{id: "bolt", expression: {type: "constant", value: 5}, damageType: "lightning", provenance: "spell-base"}]};
   const plan = (offsets, definition=chain) => {
-    const grid = new FakeSquareGrid();
+    const grid = new SnappingSquareGrid();
     const scene = fakeScene(grid, {id: "chain"});
     const tokens = offsets.map((offset, index) => fakeToken({id: `t${index}`, actorId: `actor-t${index}`, scene, grid, offset,
       size: CREATURE_SIZES.MEDIUM}));
@@ -710,7 +615,7 @@ test("configured scaling burst preview matches resolved damage and spends resour
 });
 
 function squareAttackFixture({targetOffset}) {
-  const grid = new FakeSquareGrid();
+  const grid = new SnappingSquareGrid();
   const scene = fakeScene(grid, {id: `square-${targetOffset.i}-${targetOffset.j}`});
   const sourceToken = fakeToken({
     id: "source",
@@ -781,7 +686,7 @@ function planRangedAtOffset({id, action, targetOffset}) {
 function areaFixture(topology) {
   const grid = topology === GRID_TOPOLOGIES.HEX
     ? new FakeHexGrid(FOUNDRY_GRID_TYPES.HEXODDR)
-    : new FakeSquareGrid();
+    : new SnappingSquareGrid();
   const scene = fakeScene(grid, {id: `${topology}-area`});
   const sourceToken = fakeToken({
     id: "source",
@@ -837,135 +742,6 @@ function areaFixture(topology) {
   };
 }
 
-class FakeSquareGrid {
-  constructor({distance=5, units="ft", size=50}={}) {
-    this.type = FOUNDRY_GRID_TYPES.SQUARE;
-    this.isSquare = true;
-    this.isHexagonal = false;
-    this.isGridless = false;
-    this.distance = distance;
-    this.units = units;
-    this.size = size;
-    this.sizeX = size;
-    this.sizeY = size;
-  }
-
-  getOffset(point) {
-    return {
-      i: Math.floor(Number(point.x) / this.sizeX),
-      j: Math.floor(Number(point.y) / this.sizeY)
-    };
-  }
-
-  getCenterPoint(offset) {
-    return {
-      x: (Number(offset.i) + 0.5) * this.sizeX,
-      y: (Number(offset.j) + 0.5) * this.sizeY
-    };
-  }
-
-  getVertices(offset) {
-    const x = Number(offset.i) * this.sizeX;
-    const y = Number(offset.j) * this.sizeY;
-    return [
-      {x, y},
-      {x: x + this.sizeX, y},
-      {x: x + this.sizeX, y: y + this.sizeY},
-      {x, y: y + this.sizeY}
-    ];
-  }
-
-  getAdjacentOffsets(offset) {
-    return [
-      {i: offset.i, j: offset.j - 1},
-      {i: offset.i + 1, j: offset.j},
-      {i: offset.i, j: offset.j + 1},
-      {i: offset.i - 1, j: offset.j}
-    ];
-  }
-
-  getSnappedPoint(point) {
-    const offset = this.getOffset(point);
-    return this.getVertices(offset)
-      .sort((a, b) => squaredDistance(a, point) - squaredDistance(b, point))[0];
-  }
-}
-
-class FakeHexGrid {
-  constructor(type, {distance=5, units="ft", size=50}={}) {
-    this.type = type;
-    this.isSquare = false;
-    this.isHexagonal = true;
-    this.isGridless = false;
-    this.columns = type === FOUNDRY_GRID_TYPES.HEXODDQ || type === FOUNDRY_GRID_TYPES.HEXEVENQ;
-    this.even = type === FOUNDRY_GRID_TYPES.HEXEVENR || type === FOUNDRY_GRID_TYPES.HEXEVENQ;
-    this.distance = distance;
-    this.units = units;
-    this.size = size;
-    this.sizeX = size;
-    this.sizeY = size;
-  }
-
-  get variant() {
-    if ( this.columns ) return this.even ? FOUNDRY_HEX_OFFSET_VARIANTS.EVEN_Q : FOUNDRY_HEX_OFFSET_VARIANTS.ODD_Q;
-    return this.even ? FOUNDRY_HEX_OFFSET_VARIANTS.EVEN_R : FOUNDRY_HEX_OFFSET_VARIANTS.ODD_R;
-  }
-
-  getOffset(point) {
-    return {
-      i: Math.floor(Number(point.x) / this.sizeX),
-      j: Math.floor(Number(point.y) / this.sizeY)
-    };
-  }
-
-  getCenterPoint(offset) {
-    return {
-      x: (Number(offset.i) + 0.5) * this.sizeX,
-      y: (Number(offset.j) + 0.5) * this.sizeY
-    };
-  }
-
-  getVertices(offset) {
-    const center = this.getCenterPoint(offset);
-    return Array.from({length: 6}, (_, index) => {
-      const angle = (Math.PI / 3) * index;
-      return {
-        x: center.x + (Math.cos(angle) * this.sizeX * 0.5),
-        y: center.y + (Math.sin(angle) * this.sizeY * 0.5)
-      };
-    });
-  }
-
-  getAdjacentOffsets(offset) {
-    const field = offsetToAxial(offset, this.variant);
-    return HEX_DIRECTIONS.map(direction => axialToOffset({
-      q: field.q + direction.q,
-      r: field.r + direction.r
-    }, this.variant));
-  }
-}
-
-function fakeScene(grid, data={}) {
-  return {
-    id: data.id ?? "scene-a",
-    uuid: data.uuid ?? `Scene.${data.id ?? "scene-a"}`,
-    name: data.name ?? "Vertical Slice Scene",
-    grid,
-    dimensions: {
-      distance: grid.distance,
-      units: grid.units,
-      size: grid.size,
-      sceneX: 0,
-      sceneY: 0,
-      sceneWidth: 1000,
-      sceneHeight: 1000,
-      columns: 20,
-      rows: 20
-    },
-    tokens: data.tokens ?? []
-  };
-}
-
 function fakeToken({id, actorId, scene, grid, offset, size=CREATURE_SIZES.MEDIUM, disposition=-1}) {
   return {
     documentName: "Token",
@@ -989,42 +765,4 @@ function fakeToken({id, actorId, scene, grid, offset, size=CREATURE_SIZES.MEDIUM
       return [offset];
     }
   };
-}
-
-function offsetToAxial(offset, variant) {
-  const i = Number(offset.i);
-  const j = Number(offset.j);
-  switch ( variant ) {
-    case FOUNDRY_HEX_OFFSET_VARIANTS.EVEN_Q:
-      return {q: i, r: j - Math.floor((i + 1) / 2)};
-    case FOUNDRY_HEX_OFFSET_VARIANTS.ODD_Q:
-      return {q: i, r: j - Math.floor(i / 2)};
-    case FOUNDRY_HEX_OFFSET_VARIANTS.EVEN_R:
-      return {q: i - Math.floor((j + 1) / 2), r: j};
-    case FOUNDRY_HEX_OFFSET_VARIANTS.ODD_R:
-    default:
-      return {q: i - Math.floor(j / 2), r: j};
-  }
-}
-
-function axialToOffset(field, variant) {
-  const q = Number(field.q);
-  const r = Number(field.r);
-  switch ( variant ) {
-    case FOUNDRY_HEX_OFFSET_VARIANTS.EVEN_Q:
-      return {i: q, j: r + Math.floor((q + 1) / 2)};
-    case FOUNDRY_HEX_OFFSET_VARIANTS.ODD_Q:
-      return {i: q, j: r + Math.floor(q / 2)};
-    case FOUNDRY_HEX_OFFSET_VARIANTS.EVEN_R:
-      return {i: q + Math.floor((r + 1) / 2), j: r};
-    case FOUNDRY_HEX_OFFSET_VARIANTS.ODD_R:
-    default:
-      return {i: q + Math.floor(r / 2), j: r};
-  }
-}
-
-function squaredDistance(a, b) {
-  const dx = Number(a.x) - Number(b.x);
-  const dy = Number(a.y) - Number(b.y);
-  return (dx * dx) + (dy * dy);
 }

@@ -5,11 +5,10 @@ import {withCastOptions as withMetamagic} from "../module/helpers/cast-options.m
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {withTestOffers} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {createPromptViewModel} from "../module/helpers/prompt-view-models.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
-const spell = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-  .find(file => file.startsWith(`${prefix}-`))}`, "utf8")).system.definition;
-const feature = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
-  .find(file => file.startsWith(`${prefix}-spell-phbmmo`))}`, "utf8"));
+const spell = prefix => srdItem(`${prefix}-`).system.definition;
+const feature = prefix => srdItem(`${prefix}-spell-phbmmo`);
 const sorcerer = (known, {points=5, flags={}}={}) => ({uuid: "Actor.sorc", flags,
   items: known.map(option => feature(option)),
   system: {resources: {action: {value: 1, max: 1}, bonus: {value: 1, max: 1}},

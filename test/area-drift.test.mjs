@@ -1,8 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {areaCovers, createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
+import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
 
 const burn = {schemaVersion: 1, id: "action:burn", label: "Burn", costs: {allOf: []},
   damage: [{id: "fire", expression: {type: "constant", value: 1}, damageType: "fire", provenance: "spell-base"}]};
@@ -36,16 +36,8 @@ test("a clock's drift is validated: a placed area only, never a wall that blocks
  * the areas adapter which areas the step enters or leaves, as the movement authority does when it approves it.
  */
 function world(tokens, walls=[]) {
-  const scene = {id: "scene", grid: {isSquare: true, size: 100, sizeX: 100, sizeY: 100, distance: 5, units: "ft",
-    type: FOUNDRY_GRID_TYPES.SQUARE, isHexagonal: false, isGridless: false,
-    getOffset: point => ({i: Math.floor(point.y / 100), j: Math.floor(point.x / 100)}),
-    getTopLeftPoint: offset => ({x: offset.j * 100, y: offset.i * 100}),
-    getCenterPoint: offset => ({x: (offset.j * 100) + 50, y: (offset.i * 100) + 50}),
-    getVertices: ({i, j}) => [{x: j * 100, y: i * 100}, {x: (j + 1) * 100, y: i * 100}, {x: (j + 1) * 100, y: (i + 1) * 100}, {x: j * 100, y: (i + 1) * 100}],
-    getAdjacentOffsets: ({i, j}) => [{i: i - 1, j}, {i, j: j + 1}, {i: i + 1, j}, {i, j: j - 1}],
-    measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 100 * 5})},
-  dimensions: {distance: 5, units: "ft", size: 100, sceneX: 0, sceneY: 0, sceneWidth: 3000, sceneHeight: 3000, columns: 30, rows: 30,
-    sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0) && (x < 3000) && (y < 3000)}},
+  const scene = {id: "scene", grid: v14SquareGrid(),
+  dimensions: v14Dimensions(),
   walls: walls.map(c => ({c, move: 20, sight: 20, light: 20, dir: 0, door: 0, ds: 0})), regions: [], crossings: [], areas: null};
   const list = tokens.map(([id, x, y]) => {
     const token = {id, uuid: `Scene.scene.Token.${id}`, x, y, width: 1, height: 1, elevation: 0, parent: scene, updates: [],

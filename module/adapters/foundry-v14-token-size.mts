@@ -5,6 +5,7 @@
  * in `flags.wildpath.size` meanwhile, and a Token that already did (what an ooze split into) counts from it.
  */
 
+import {CREATURE_SIZE_ORDER} from "../helpers/grid-footprints.mjs";
 import {creatureTokens} from "./foundry-v14-creature-tokens.mjs";
 
 interface SizedToken {
@@ -17,7 +18,7 @@ interface SizedActor {
   getDependentTokens?(options: {linked?: boolean; concreteOnly?: boolean}): SizedToken[];
 }
 
-const SIZES = ["tiny", "small", "medium", "large", "huge", "gargantuan"];
+const SIZES: readonly string[] = CREATURE_SIZE_ORDER;
 const SQUARES = [0.5, 1, 1, 2, 3, 4];
 
 /** Its size by name: `size` when it is one, else by its squares. */
