@@ -1,6 +1,7 @@
 import { addParts, refreshItems, removeItems, staleItems } from "../adapters/foundry-v14-pack-refresh.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
+const partKey = ({ actor, source, grantedBy }) => [actor.uuid, source.uuid, grantedBy].join(" ");
 /**
  * Plan 4.2: the GM's "Refresh items from compendiums" (a settings menu). It lists the world's Items whose compendium
  * copy changed (a converter fix) and what each would take, and refreshes the checked ones; and those whose
@@ -23,21 +24,26 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
     #removed = [];
     #missing = [];
     async _prepareContext() {
-        ({ stale: this.#stale, removed: this.#removed, missing: this.#missing } = await staleItems(globals.game, uuid => globals.fromUuid(uuid)));
+        const found = await staleItems(globals.game, uuid => globals.fromUuid(uuid));
+        // A redraw keeps the boxes the GM cleared, by document: the places in the list shift.
+        const cleared = new Set([...this.#boxes("refresh", this.#stale, ":not(:checked)").map(({ item }) => item.uuid),
+            ...this.#boxes("remove", this.#removed, ":not(:checked)").map(item => item.uuid),
+            ...this.#boxes("add", this.#missing, ":not(:checked)").map(partKey)]);
+        ({ stale: this.#stale, removed: this.#removed, missing: this.#missing } = found);
         const { i18n } = globals.game;
-        return { entries: this.#stale.map(({ item, changes }) => ({ name: item.name,
+        return { entries: this.#stale.map(({ item, changes }) => ({ name: item.name, checked: !cleared.has(item.uuid),
                 owner: item.parent?.name ?? null, parts: changes.type ? i18n.format("WILDPATH.REFRESH.Retyped", { type: i18n.localize(`TYPES.Item.${changes.type}`) }) : [...Object.keys(changes.system), ...Object.keys(changes.flags).map(key => `flags.${key}`)].join(", ") })),
-            removed: this.#removed.map(item => ({ name: item.name, owner: item.parent?.name ?? null })),
-            missing: this.#missing.map(({ actor, source }) => ({ name: source.name, owner: actor.name })),
+            removed: this.#removed.map(item => ({ name: item.name, checked: !cleared.has(item.uuid), owner: item.parent?.name ?? null })),
+            missing: this.#missing.map(part => ({ name: part.source.name, checked: !cleared.has(partKey(part)), owner: part.actor.name })),
             upToDate: !this.#stale.length && !this.#removed.length && !this.#missing.length };
     }
-    /** Those of `entries` whose checkbox (`name`, its value the place in the list) is checked. */
-    #checked(name, entries) {
-        return [...this.element.querySelectorAll(`input[name="${name}"]:checked`)].map(input => entries[Number(input.value)]);
+    /** Those of `entries` whose checkbox (`name`, its value the place in the list) is in `state`; none before the first draw. */
+    #boxes(name, entries, state = ":checked") {
+        return [...(this.element?.querySelectorAll(`input[name="${name}"]${state}`) ?? [])].map(input => entries[Number(input.value)]);
     }
     static async #onRefresh() {
         const { game, ui } = globals;
-        const checked = this.#checked("refresh", this.#stale);
+        const checked = this.#boxes("refresh", this.#stale);
         if (!game.user?.isGM || !checked.length)
             return;
         const count = await refreshItems(checked, { ForcedReplacement: globals.foundry.data.operators.ForcedReplacement,
@@ -47,7 +53,7 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
     }
     static async #onAdd(_event, button) {
         const { game, ui } = globals;
-        const checked = this.#checked("add", this.#missing);
+        const checked = this.#boxes("add", this.#missing);
         if (!game.user?.isGM || !checked.length)
             return;
         // A second click before the new list is drawn would add them twice; drawing it brings a new button, after a failure too.
@@ -62,7 +68,7 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
     }
     static async #onRemove() {
         const { game, ui } = globals;
-        const checked = this.#checked("remove", this.#removed);
+        const checked = this.#boxes("remove", this.#removed);
         if (!game.user?.isGM || !checked.length)
             return;
         const sure = await globals.foundry.applications.api.DialogV2.confirm({ classes: ["wildpath", "themed", "theme-light"],

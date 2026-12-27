@@ -6,7 +6,7 @@
   <p class="hint">{{localize "WILDPATH.REFRESH.Hint"}}</p>
   <ol class="refresh-items-list">
     {{#each entries as |entry|}}
-    <li><label><input type="checkbox" name="refresh" value="{{@index}}" checked> <strong>{{entry.name}}</strong>{{#if entry.owner}} ({{entry.owner}}){{/if}}</label> <span class="hint">{{entry.parts}}</span></li>
+    <li><label><input type="checkbox" name="refresh" value="{{@index}}" {{checked entry.checked}}> <strong>{{entry.name}}</strong>{{#if entry.owner}} ({{entry.owner}}){{/if}}</label> <span class="hint">{{entry.parts}}</span></li>
     {{/each}}
   </ol>
   <button type="button" data-action="refresh"><i class="fa-solid fa-rotate" inert></i> {{localize "WILDPATH.REFRESH.Refresh"}}</button>
@@ -15,7 +15,7 @@
   <p class="hint">{{localize "WILDPATH.REFRESH.MissingHint"}}</p>
   <ol class="refresh-items-list">
     {{#each missing as |entry|}}
-    <li><label><input type="checkbox" name="add" value="{{@index}}" checked> <strong>{{entry.name}}</strong> ({{entry.owner}})</label></li>
+    <li><label><input type="checkbox" name="add" value="{{@index}}" {{checked entry.checked}}> <strong>{{entry.name}}</strong> ({{entry.owner}})</label></li>
     {{/each}}
   </ol>
   <button type="button" data-action="add"><i class="fa-solid fa-plus" inert></i> {{localize "WILDPATH.REFRESH.Add"}}</button>
@@ -24,7 +24,7 @@
   <p class="hint">{{localize "WILDPATH.REFRESH.RemovedHint"}}</p>
   <ol class="refresh-items-list">
     {{#each removed as |entry|}}
-    <li><label><input type="checkbox" name="remove" value="{{@index}}" checked> <strong>{{entry.name}}</strong>{{#if entry.owner}} ({{entry.owner}}){{/if}}</label></li>
+    <li><label><input type="checkbox" name="remove" value="{{@index}}" {{checked entry.checked}}> <strong>{{entry.name}}</strong>{{#if entry.owner}} ({{entry.owner}}){{/if}}</label></li>
     {{/each}}
   </ol>
   <button type="button" data-action="remove"><i class="fa-solid fa-trash" inert></i> {{localize "WILDPATH.REFRESH.Remove"}}</button>

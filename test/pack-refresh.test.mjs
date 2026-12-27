@@ -237,7 +237,7 @@ test("two quick clicks on Add checked parts add them once, and a failure draws t
   const data = await creature("stirge-mmStirge00000000");
   const stirge = imported(data, data.items.filter(item => item.name !== "Proboscis (Detach)"));
   let renders = 0;
-  class ApplicationV2 { element = {querySelectorAll: () => [{value: "0"}]}; async render() { renders++; await this._prepareContext(); } }
+  class ApplicationV2 { element = {querySelectorAll: selector => (selector.endsWith("]:checked") ? [{value: "0"}] : [])}; async render() { renders++; await this._prepareContext(); } }
   Object.assign(globalThis, {foundry: {applications: {api: {ApplicationV2, HandlebarsApplicationMixin: base => base}}},
     game: {user: {isGM: true}, actors: [stirge], i18n: {format: key => key}}, ui: {}, fromUuid: async () => imported(data)});
   try {
@@ -286,7 +286,54 @@ test("Refresh items refreshes only the checked Items, and none when none is chec
   } finally {
     Object.assign(globalThis, kept);
   }
-  assert.match(await readFile(new URL("../templates/apps/refresh-items.hbs", import.meta.url), "utf8"), /name="refresh" value="\{\{@index\}\}" checked/u);
+});
+
+test("a redraw of Refresh items keeps the boxes the GM cleared, though the lists shift", async () => {
+  const kept = {foundry: globalThis.foundry, game: globalThis.game, ui: globalThis.ui, Item: globalThis.Item, fromUuid: globalThis.fromUuid};
+  try {
+    globalThis.foundry = {applications: {api: {ApplicationV2: class {}, HandlebarsApplicationMixin: Base => Base}},
+      data: {operators: {ForcedReplacement: {create: value => value}}}};
+    const data = await creature("stirge-mmStirge00000000");
+    const stirge = Object.assign(imported(data, data.items.filter(item => item.name !== "Proboscis (Detach)")), {uuid: "Actor.stirge"});
+    const items = ["bow", "sword"].map(id => ({...fromPack(id, oldSystem), uuid: `Item.${id}`}));
+    items.push(...["lost", "gone"].map(id => ({...fromPack(id, oldSystem, null, "Compendium.wildpath.srd-items.Item.z"), uuid: `Item.${id}`})));
+    globalThis.game = {user: {isGM: true}, i18n: {localize: key => key, format: key => key}, items, actors: [stirge],
+      packs: new Map([["wildpath.srd-items", {}]])};
+    globalThis.ui = {};
+    const updates = [];
+    globalThis.Item = {implementation: {updateDocuments: async changes => {
+      updates.push(changes.map(update => update._id));
+      for ( const {_id} of changes ) items.splice(items.findIndex(item => item.id === _id), 1);
+    }}};
+    globalThis.fromUuid = async uuid => (uuid.includes(".Actor.") ? imported(data) : loadPacked(uuid));
+    const {WildPathRefreshItems} = await import("../module/applications/refresh-items.mjs");
+    const app = new WildPathRefreshItems();
+    let rows;
+    // As the template draws them, and as Foundry replaces them.
+    app.render = async () => {
+      const {entries, missing, removed} = await app._prepareContext();
+      rows = Object.entries({refresh: entries, add: missing, remove: removed})
+        .flatMap(([box, list]) => list.map(({name, checked}, index) => ({box, name, checked, value: String(index)})));
+      app.element = {querySelectorAll: selector => rows.filter(row =>
+        selector === `input[name="${row.box}"]${row.checked ? ":checked" : ":not(:checked)"}`)};
+    };
+    const shown = () => rows.map(({box, name, checked}) => [box, name, checked]);
+    await app.render();
+    assert.deepEqual(shown(), [["refresh", "bow", true], ["refresh", "sword", true], ["add", "Proboscis (Detach)", true],
+      ["remove", "lost", true], ["remove", "gone", true]], "all checked at first");
+    for ( const row of rows ) if ( ["sword", "Proboscis (Detach)", "gone"].includes(row.name) ) row.checked = false;
+    const {refresh} = WildPathRefreshItems.DEFAULT_OPTIONS.actions;
+    await refresh.call(app);
+    const left = [["refresh", "sword", false], ["add", "Proboscis (Detach)", false], ["remove", "lost", true], ["remove", "gone", false]];
+    assert.deepEqual(shown(), left);
+    await refresh.call(app);
+    await app.render();
+    assert.deepEqual([updates, shown()], [[["bow"]], left], "a second click leaves the cleared sword alone");
+  } finally {
+    Object.assign(globalThis, kept);
+  }
+  const template = await readFile(new URL("../templates/apps/refresh-items.hbs", import.meta.url), "utf8");
+  for ( const box of ["refresh", "add", "remove"] ) assert.ok(template.includes(`name="${box}" value="{{@index}}" {{checked entry.checked}}>`), box);
 });
 
 /** `data`'s Item named `name` as another form of it: its own id, name and definition id. */
