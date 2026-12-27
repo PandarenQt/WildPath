@@ -21,7 +21,8 @@ const ACTION_PATTERNS = Object.freeze([
   [/out of range|beyond (?:its )?range/i, "WILDPATH.REFUSAL.OutOfRange"],
   [/more than one canvas Token/i, "WILDPATH.REFUSAL.SeveralTokens"],
   [/^Areas need a square or hex grid/, "WILDPATH.AREA.NoGrid"],
-  [/^Dependency .* was not satisfied|is required\.?$/i, "WILDPATH.REFUSAL.ChoiceMissing"]
+  [/^Dependency .* was not satisfied|is required\.?$|choice was not supplied/i, "WILDPATH.REFUSAL.ChoiceMissing"],
+  [/^Choice value is (?:below|above) /, "WILDPATH.REFUSAL.InvalidChoice"]
 ]);
 
 /**

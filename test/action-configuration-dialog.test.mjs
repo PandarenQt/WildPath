@@ -39,6 +39,21 @@ test("the preview says why the choices can't be used: the Action is already spen
   assert.match(html, /WILDPATH\.NOTIFY\.PaymentUnavailable/u);
 });
 
+test("an empty number box is no answer, and a number out of bounds is refused in plain words, also to the GM", async t => {
+  const {game} = globalThis;
+  t.after(() => { globalThis.game = game; });
+  globalThis.game = {user: {isGM: true}, i18n: {localize: key => key, format: key => key}};
+  const read = {...definition, costs: {allOf: [{capability: "action", amount: 1}]},
+    configuration: [{id: "hours", type: "number", label: "Hours", required: true, min: 1, max: 48}]};
+  const answer = async value => promptActionConfiguration({definition: read, actorSystem, DialogV2: {input: async () => ({"choice:hours": value})}});
+  assert.deepEqual(await answer(null), {});
+  assert.deepEqual(await answer(""), {});
+  assert.deepEqual(await answer("0"), {hours: 0});
+  assert.deepEqual(await answer(3), {hours: 3});
+  assert.match(renderConfigurationPreview({definition: read, actorSystem, choices: {}}), /WILDPATH\.REFUSAL\.ChoiceMissing/u);
+  assert.match(renderConfigurationPreview({definition: read, actorSystem, choices: {hours: 49}}), /WILDPATH\.REFUSAL\.InvalidChoice/u);
+});
+
 test("the preview shows the chosen damage type and a table's dice at the creature's own level (a Breath Weapon's 2d10 fire)", () => {
   const breath = {schemaVersion: 1, id: "action:breath", label: "Breath Weapon", costs: {allOf: [{capability: "action", amount: 1}]},
     targeting: {type: "area"}, area: {shape: "cone", size: {value: 15, unit: "ft"}}, save: {ability: "agility", dc: {value: 13}},

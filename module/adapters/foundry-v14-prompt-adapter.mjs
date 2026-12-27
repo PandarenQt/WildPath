@@ -2,6 +2,7 @@ import {startsConcentration} from "../helpers/action-definitions.mjs";
 import {ACTION_CHOICE_TYPES, createResolvedActionPreview, discoverActionConfigurationChoices, spentSlotLevel} from "../helpers/action-configuration.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "../helpers/resolution-state.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
+import {finiteNumber} from "../helpers/values.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
 import {refusalMessage} from "../helpers/refusal-messages.mjs";
 import {signed} from "../helpers/breakdowns.mjs";
@@ -680,7 +681,8 @@ function actionConfigurationChoicesFromForm(viewModel, response) {
         choices[control.choiceId] = formValue(response, name) === "true";
         break;
       case ACTION_CHOICE_TYPES.NUMBER:
-        choices[control.choiceId] = Number(formValue(response, name));
+        // An empty box is no answer, not 0.
+        if ( finiteNumber(formValue(response, name)) !== null ) choices[control.choiceId] = finiteNumber(formValue(response, name));
         break;
       case ACTION_CHOICE_TYPES.SELECT_MANY:
         choices[control.choiceId] = {values: formValues(response, name)};

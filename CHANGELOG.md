@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A choice that asks for a number (Lay on Hands, hours read) no longer opens with an English error text for the GM; an empty box is no answer, not 0.
 - Manuals and Tomes raise their score after 48 hours of reading. Read asks how many hours, and the last one gives +2, to at most 30: Manuals of Bodily Health, Gainful Exercise and Quickness of Action, Tomes of Clear Thought, Leadership and Influence, and Understanding. Before, four never did, and the last two did after the first hour. Use Refresh items on characters you already have. If one has an Understanding or Leader effect from too few hours, delete it.
 - Four magic items do what their text says. A Ring of Invisibility turns you Invisible with an Action, until you take it off or become visible with a Bonus Action. A Potion of Heroism also gives Bless for an hour, without Concentration. An Ioun Stone of Awareness gives Advantage on Perception checks too. A Ring of Free Action keeps you from being Paralyzed or Restrained. Use Refresh items on characters you already have, and add the new parts it lists.
 - The Helm of Telepathy casts Detect Thoughts and Suggestion once each between Long Rests; before, as often as you liked. Wings of Flying, a Ring of Djinni Summoning and a Well of Many Worlds work again after a Long Rest, and a Rod of Security after ten; before, they worked once and never again. Use Refresh items on characters you already have. An unused Rod of Security then shows 1 of 10 uses: type 10 on your sheet.
