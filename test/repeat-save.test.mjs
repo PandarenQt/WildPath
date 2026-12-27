@@ -215,6 +215,47 @@ test("Bardic Inspiration: a failed save may add the die, which can turn it into 
   assert.equal(state.mutationPlans.some(plan => plan.conditionId === "prone"), false, "and no Prone");
 });
 
+/** An area save (DC 13) of `ids`, answered in order: a number is a roll, a text is a choice. */
+function areaSave(ids, save, answers) {
+  const definition = {schemaVersion: 1, id: "action:blast", label: "Blast", costs: {allOf: []}, targeting: {type: "multiple", required: true, count: ids.length},
+    save: {ability: "agility", dc: {value: 13}}};
+  let state = planStagedActionResolution({id: "resolution:blast", actorSystem: {resources: {}, pools: []}, source: {actorId: "actor-source"}, save,
+    action: {id: definition.id, type: "action", name: "Blast", system: {definition}},
+    targets: ids.map(id => ({id, actorId: `actor-${id}`, tokenId: `token-${id}`, disposition: "enemy"}))}).state;
+  for ( const value of answers ) {
+    const request = state.pendingRequests[0];
+    const roll = request.payload.rollRequest;
+    assert.equal(request.type, (typeof value === "string") ? "choice" : "roll", `${value} answers ${request.id}`);
+    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: roll ? {requestId: roll.id, resolutionId: state.id, type: roll.type, natural: value, total: value} : value}}).state;
+  }
+  assert.deepEqual([state.errors, state.pendingRequests], [[], []]);
+  const outcomes = Object.fromEntries(state.results.saveResolution.results.map(result => [result.target.id, [result.success, result.roll.total]]));
+  return {state, outcomes};
+}
+
+test("a die added to one creature's save counts once, and is paid, while another is asked about Legendary Resistance", () => {
+  const ending = {type: "conditionEffect", conditionId: "custom:inspired", levels: -1, action: "delete", target: {id: "hero", tokenId: "token-hero"}};
+  const run = die => {
+    const {state, outcomes} = areaSave(["hero", "dragon"], {
+      inspirationByTarget: {"token-hero": {own: true, chooser: "target-controller", label: "x",
+        options: [{value: "add", addDice: {number: 1, faces: 6}, label: "Add", payment: ending}]}},
+      legendaryByTarget: {"token-dragon": {policy: "ask", plan: {ok: true, updates: {"system.pools.0.value": 2}, payments: []}, payerRef: "Actor.dragon"}}},
+    [9, 3, "add", die, "use"]);
+    return [...outcomes.hero, outcomes.dragon[0], state.mutationPlans.filter(plan => plan.conditionId === "custom:inspired").length];
+  };
+  assert.deepEqual(run(2), [false, 11, true, 1], "9 + 2 fails; the dragon succeeds instead");
+  assert.deepEqual(run(5), [true, 14, true, 1], "9 + 5 succeeds, and its die is still spent");
+});
+
+test("a Diviner's one foretelling roll is offered for one creature only, also after a later question about another", () => {
+  const holder = {holders: [{holderRef: "Actor.diviner", authority: {kind: "gm"}, dice: [{slot: 0, value: 20}, {slot: 1, value: 19}]}]};
+  const reroll = {own: true, chooser: "target-controller", label: "x", options: [{value: "add", addFlat: 1, label: "Add 1"}]};
+  const {outcomes} = areaSave(["orc", "elf"], {portentByTarget: {"token-orc": holder, "token-elf": holder},
+    inspirationByTarget: {"token-elf": reroll}}, [5, 6, "use:0", "add"]);
+  assert.deepEqual(outcomes, {orc: [true, 20], elf: [false, 7]});
+});
+
 test("an added die kept on a save that still fails (addDie.refundOnFail: Unfailing Inspiration) ends its effect only on a success", () => {
   const save = {schemaVersion: 1, id: "action:trip", label: "Trip", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
     save: {ability: "might", dc: {value: 12}}};

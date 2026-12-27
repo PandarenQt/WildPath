@@ -19,6 +19,9 @@
 - On the item and effect sheets each rule, damage and effect row has its own frame, with its bin in the top right corner, so it is clear which one a click removes. The kind of rule shows in full, and the open tab is marked.
 - Recovering ammunition, awarding experience, choosing who pays for gear, and Party Rest open in the Wild Path look. They were black.
 - Foundry's orange glows and doubled letters are gone from Wild Path's windows, headings are the same size in all of them, and the scrollbars of the action bar and turn order can be seen.
+- A die added to a saving throw, such as Bardic Inspiration's, counts once and is used up as usual when another creature is asked about Legendary Resistance in the same area. Before, it was added twice, or never spent. A foretelling roll of Portent used on one save is no longer offered again for another.
+- Empowered Spell works on a spell that rolls two sizes of dice, such as Ice Storm. Before, the spell failed when both had low dice to reroll.
+- A reroll or bonus paid from the same points as the Action is offered only when there are enough for both: Seeking Spell on a Quickened spell needs 3 Sorcery Points. Before, using it with 2 could make the whole Action fail.
 - The section links at the top of a character's or creature's sheet scroll to their section. Before, each click opened the game again in a new browser tab, and with two tabs of the GM open an attack was resolved twice.
 - The item sheet, the Refresh items window and an effect's long list of rules scroll, so every field and button can be reached. The Refresh button could sit below the window's edge.
 - A sheet, the Rules Inspector and the Bastion Map stay where you scrolled when they redraw, such as when the creature takes damage.

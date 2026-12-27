@@ -2555,6 +2555,16 @@ function spentPaths(entry={}) {
   return [...Object.keys(plan?.updates ?? {}).map(path => `${payerRef}:${path}`), ...(effectId ? [`effect:${effectId}`] : [])];
 }
 
+/**
+ * Whether an option its Action's own creature pays leaves enough for the Action's cost, which is paid last: with 2
+ * Sorcery Points, Quickened Spell's 2 leave none for Seeking Spell.
+ */
+function paysBesideAction(state, input, {payerRef=null, plan=null}) {
+  if ( !plan?.payments?.length || !payerRef || (payerRef !== state.source?.actorRef) ) return true;
+  const own = actionPayment(state, input, state.actionContext?.action, input.policies ?? {}).mutationPlan?.payments ?? [];
+  return plan.payments.every(({path, to}) => own.filter(cost => cost.path === path).every(cost => (to - (cost.from - cost.to)) >= 0));
+}
+
 function inspirationReroll(state, input, {offer: offered, failed, key, stageId, rollKind, makeRollRequest, targets=[], roll: original=null,
   id="heroic-inspiration", judged=null, automatic=false, critical=false, naturalCritical=false, paid=new Set()}) {
   // An option only for one natural (Halfling Luck's 1) is offered only when the d20 shows it.
@@ -2562,12 +2572,14 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   // A creature's own options (its own offer's, or `failedOnly` beside a monster offer) only when the roll failed; a foe's
   // (`succeededOnly`) only on a rolled success; one for any result (`anyResult`: Ambush) whatever it shows. A critical hit
   // made normal only on one (`criticalOnly`), dice or a number taken off never from a natural one's (it hits anyway). An option
-  // spending what its payer already spent in this stage (`paid`: the same pool or its Reaction) is not asked again.
+  // spending what its payer already spent in this stage (`paid`: the same pool or its Reaction) is not asked again, nor one
+  // the Action's own cost leaves too little for (paysBesideAction).
   // An automatic result rolled no d20 to change: only success instead (`succeed`) helps.
   const offer = offered ? {...offered, options: (offered.options ?? []).filter(option => (!automatic || option.succeed) && (!(Number(option.natural) > 0)
     || (Number(option.natural) === natural)) && (option.succeededOnly ? (!failed && !automatic)
       : (failed || option.anyResult || !(option.failedOnly || offered.own)))
-    && (!option.criticalOnly || critical) && !((option.addDice?.subtract || (option.succeededOnly && (Number(option.addFlat) < 0))) && naturalCritical) && !spentPaths(option).some(path => paid.has(path)))}
+    && (!option.criticalOnly || critical) && !((option.addDice?.subtract || (option.succeededOnly && (Number(option.addFlat) < 0))) && naturalCritical) && !spentPaths(option).some(path => paid.has(path))
+    && paysBesideAction(state, input, option))}
     : offered;
   if ( !offer?.options?.length ) return {};
   // Each decider is asked in turn, and the first option taken is used: the offer's chooser for its own options, then
@@ -2721,7 +2733,7 @@ function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], ke
   const refused = new Set(normalizeArray(forgone).map(normalizeRollMode));
   const open = option => (option.add ? ((rolledWith(option) !== now) && !refused.has(normalizeRollMode(option.add)))
     : [ROLL_MODES.ADVANTAGE, ROLL_MODES.DISADVANTAGE].includes(now))
-    && !spentPaths(option).some(path => spent.has(path));
+    && !spentPaths(option).some(path => spent.has(path)) && paysBesideAction(state, input, option);
   const options = normalizeArray(offer?.options).filter(open);
   if ( !options.length ) return {};
   const id = "roll-mode-offer";
@@ -2912,6 +2924,8 @@ function createSaveOutcomeStage() {
         }
       });
       let saveResolution = resolveSaves(targetContexts);
+      // Every wait below stores the input as it was before any reroll, since the resumed stage works them all out again.
+      const asked = input;
       // Portent: each target's d20 may be replaced with a foretelling roll, each Diviner's once.
       const rerolls = [];
       const foretelling = new Set();
@@ -2942,7 +2956,7 @@ function createSaveOutcomeStage() {
       for ( const result of saveResolution.ok ? [...saveResolution.failures, ...saveResolution.successes] : [] ) {
         const target = result.targetContext?.target ?? result.target;
         const key = rollModeTargetKey(result.target);
-        const reroll = inspirationReroll(state, input, {offer: input.save.inspirationByTarget?.[key], failed: !result.success, key,
+        const reroll = inspirationReroll(state, asked, {offer: input.save.inspirationByTarget?.[key], failed: !result.success, key,
           roll: result.roll ?? input.save.rollsByTarget?.[saveTargetKey(target)] ?? null, judged: judgedTest([result], result.roll),
           automatic: result.automatic === true, paid,
           stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_OUTCOME, rollKind: "save", targets: [target],
@@ -2964,7 +2978,7 @@ function createSaveOutcomeStage() {
       // A kept die is judged on the roll with it, before Legendary Resistance turns a failure into a success.
       const rolledFailures = saveResolution.failures ?? [];
       // Legendary Resistance: a target that fails may succeed instead, spending a use of its own pool.
-      const legendary = saveResolution.ok ? legendaryResistanceChoices(state, input, saveResolution) : {chosen: []};
+      const legendary = saveResolution.ok ? legendaryResistanceChoices(state, asked, saveResolution) : {chosen: []};
       if ( legendary.wait ) return legendary.wait;
       if ( legendary.chosen.length ) {
         saveResolution = resolveSaves(withOutcomeOverrides(targetContexts,
@@ -3356,16 +3370,19 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
     const rollRequest = createDamageRollRequest({id: requestId, resolutionId: current.id, type: ROLL_TYPES.CUSTOM, formula: `${entries.length}d${faces}`,
       definition: {dice: [{number: entries.length, faces}]}, source: current.source ?? input.source ?? null, chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER,
       authority: {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER}, metadata: {rollKind: "damage-empowered"}});
-    const accepted = getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
-    if ( !accepted ) return {wait: waitResolutionStage({
+    // One size's new roll, kept by a wait for the next size's, is read again, not accepted twice (a completed request is refused).
+    const kept = current.rollResults.find(entry => entry.requestId === requestId)?.rollResult;
+    const accepted = kept ? null : getResolutionResponse(current, {requestId, type: RESOLUTION_REQUEST_TYPES.ROLL});
+    if ( !kept && !accepted ) return {wait: waitResolutionStage({
       state: updateResolutionState(current, {input: {...input, damage: values}, rollRequests: appendRollRequest(current.rollRequests, rollRequest)}),
       request: createResolutionRequest({id: requestId, resolutionId: current.id, stageId, type: RESOLUTION_REQUEST_TYPES.ROLL,
         expectedResponseType: "roll-result", chooser: rollRequest.chooser, authority: rollRequest.authority,
         validation: {rollRequestId: requestId, semanticType: rollRequest.type, requireNatural: false, formula: rollRequest.formula},
         payload: {actionDefinitionId: current.actionDefinition?.id ?? null, rollKind: "damage-empowered", rollRequest, targets: input.targets ?? []}}),
       reason: "Damage dice below their average are rolled again."})};
-    const request = rollRequestFromAcceptedResponse(accepted, () => rollRequest);
-    const normalized = normalizeRollResponseValue(accepted.response.value, {request, completedRequestIds: completedRollRequestIds(current)});
+    const request = kept ? null : rollRequestFromAcceptedResponse(accepted, () => rollRequest);
+    const normalized = kept ? {ok: true, result: kept}
+      : normalizeRollResponseValue(accepted.response.value, {request, completedRequestIds: completedRollRequestIds(current)});
     if ( !normalized.ok ) return {fail: failResolutionStage({state: current, code: normalized.code, reason: normalized.reason,
       errors: [{code: normalized.code, reason: normalized.reason, requestId}], data: {requestId}})};
     const results = normalizeArray(normalized.result.dice?.[0]?.results).map(result => Number(result?.result ?? result)).filter(Number.isFinite);
@@ -3374,7 +3391,7 @@ function empoweredReroll(state, input, values, stageId, {late=false}={}) {
       : entries.map((_, k) => Math.floor((Number(normalized.result.total) || 0) / entries.length) + ((k < ((Number(normalized.result.total) || 0) % entries.length)) ? 1 : 0));
     if ( (results.length !== entries.length) && (entries.length > 1) ) spread.add(faces);
     entries.forEach((entry, k) => rerolled.set(`${entry.i}:${entry.j}`, newResults[k]));
-    current = updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, request),
+    if ( !kept ) current = updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, request),
       rollResults: [...current.rollResults, {requestId, type: "damage-roll", semanticType: normalized.result.type, rollRequest: request,
         rollResult: normalized.result, roll: {total: normalized.result.total}}]});
   }

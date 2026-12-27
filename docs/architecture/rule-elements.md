@@ -2846,7 +2846,8 @@ A change to an attack roll, check or save its creature may pay for once it sees 
   `bonus`), `setNatural`, `succeed` (saves and checks), `forceHit` or `uncritical` (attacks only). `add` is above 0 and has no
   dice (those are `faces` and `number`), `addAbility` is a configured ability; anything else is refused. An amount that
   comes to less than 1 for its creature, or can't be worked out, is not offered.
-- `pool` and `amount` (uses, 1 by default), `reaction`. An offer that names neither is free.
+- `pool` and `amount` (uses, 1 by default), `reaction`. An offer that names neither is free. One the Action's own creature
+  pays is made only when its pool also covers the Action's cost (`paysBesideAction`: Quickened Spell and Seeking Spell need 3).
 - `spend: {max?, per?}`: one option for each number of uses from `amount` to `max` (all it has, at most 20) that the pool
   can pay. Each use gives `add` (1 when nothing says how much) or its dice, `per` times. It needs a `pool`.
 - `range` offers it to allies within that many feet too; `side: "both"` or `"foes"` offers it against a hostile

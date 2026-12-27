@@ -94,6 +94,28 @@ test("Seeking Spell (a test offer): a missed spell attack may be rerolled for 1 
   assert.equal(withTestOffers(null, legacy, legacy.system, null, "attack", spellAttack).options.length, 1);
 });
 
+test("a reroll, or Advantage before the d20, paid from the Action's own pool is offered only when it can pay both", async () => {
+  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+  const definition = {schemaVersion: 1, id: "action:bolt", label: "Bolt", tags: ["spell"], costs: {allOf: [{capability: "font-of-magic", amount: 2}]},
+    targeting: {type: "single", required: true, count: 1}, attack: {type: "ranged", statistic: "spell"}};
+  const asked = (points, payerRef="Actor.sorc", mode=false) => {
+    const actor = sorcerer(["seeking"], {points});
+    const offer = withTestOffers(null, actor, actor.system, null, "attack", {tags: ["spell"]});
+    const options = offer.options.map(option => ({...option, payerRef, ...(mode ? {add: "advantage"} : {})}));
+    const {state} = planStagedActionResolution({id: "resolution:bolt", actorSystem: actor.system, source: {actorId: "sorc", actorRef: "Actor.sorc"},
+      action: {id: definition.id, type: "action", name: "Bolt", system: {definition}}, targets: [{id: "t", actorId: "t", tokenId: "tok", disposition: "enemy"}],
+      attack: {defense: 15, ...(mode ? {rollModeOffer: {chooser: "source-controller", options}} : {inspiration: {...offer, options}})}});
+    if ( mode ) return state.pendingRequests[0].type === "choice";
+    const roll = state.pendingRequests[0].payload.rollRequest;
+    const {state: missed} = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: roll.id, type: "roll",
+      value: {requestId: roll.id, resolutionId: state.id, type: roll.type, natural: 3, total: 3}}});
+    return missed.pendingRequests[0]?.type === "choice";
+  };
+  assert.deepEqual([asked(2), asked(3)], [false, true], "2 for the Action and 1 for the reroll");
+  assert.equal(asked(2, "Actor.friend"), true, "another creature pays from its own pool");
+  assert.deepEqual([asked(2, "Actor.sorc", true), asked(3, "Actor.sorc", true)], [false, true], "before the d20 too");
+});
+
 test("Metamagic: Extended doubles to 24 hours at most, with Advantage on Concentration; only for 1 minute or longer", () => {
   const actor = sorcerer(["extended", "subtle"]);
   const lasting = hours => ({schemaVersion: 1, id: "action:lasting", label: "Lasting", tags: ["spell", "component:verbal", "component:somatic"],
@@ -189,6 +211,30 @@ test("Empowered Spell: a choice beside the other option; its lowest damage die b
   assert.equal(reroll.formula, "1d6", "only the 1 (below the average 3.5) is rolled again");
   const damage = state.mutationPlans.find(entry => entry.type === "durabilityDamage");
   assert.equal(damage.plan.amount, 21, "16 with the 1 become a 6");
+});
+
+test("Empowered Spell on two sizes of dice (Ice Storm) rolls each size's low dice again and counts both", async () => {
+  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+  const definition = {schemaVersion: 1, id: "action:storm", label: "Storm", tags: ["spell"], costs: {allOf: []}, metadata: {empowered: 3},
+    targeting: {type: "single", required: true, count: 1}, damage: [
+      {id: "ice", expression: {type: "dice", number: 2, faces: 10}, damageType: "bludgeoning"},
+      {id: "cold", expression: {type: "dice", number: 4, faces: 6}, damageType: "cold"}]};
+  let state = planStagedActionResolution({id: "resolution:storm", actorSystem: {resources: {}, pools: []}, source: {actorId: "sorc"},
+    targets: [{id: "t", actorId: "actor-t", tokenId: "tok", disposition: "enemy"}],
+    action: {id: definition.id, type: "action", name: "Storm", system: {definition}}}).state;
+  const formulas = [];
+  for ( const dice of [[2, 9], [1, 1, 5, 6], [8], [4, 3]] ) {
+    const request = state.pendingRequests[0];
+    const roll = request.payload.rollRequest;
+    formulas.push(roll.formula);
+    state = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+      value: {requestId: roll.id, resolutionId: state.id, type: roll.type, total: dice.reduce((sum, die) => sum + die, 0),
+        dice: [{number: dice.length, faces: roll.definition.dice[0].faces, results: dice.map(result => ({result, active: true}))}]}}}).state;
+  }
+  assert.deepEqual(state.errors, []);
+  assert.deepEqual(formulas.slice(2), ["1d10", "2d6"]);
+  assert.deepEqual(state.input.damage.components.map(component => component.amount), [17, 18], "8 + 9 and 4 + 3 + 5 + 6");
+  assert.equal(state.rollResults.length, 4, "each roll is recorded once");
 });
 
 test("Empowered Spell on a typed total asks what each die shows, then rolls the low one again", async () => {
