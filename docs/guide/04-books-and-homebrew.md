@@ -46,4 +46,4 @@ Press **Shift+I**, or **Inspect** on a chat card, to see how the 25 most recent 
 - attacks against AC and saves against DC;
 - health changes, payments, effects and errors.
 
-It also shows whom an Action is waiting on, with **Answer for them**. **Cancel Action** ends a running Action without applying it, if one is stuck: nothing is spent, and its creature can act again.
+It also shows whom an Action is waiting on, with **Answer for them**. When a player has not answered for 20 seconds, a notice tells you who it is. **Cancel Action** ends a running Action without applying it, if one is stuck: nothing is spent, and its creature can act again.

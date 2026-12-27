@@ -51,6 +51,7 @@ const ACTION_FAILURE_KEYS = Object.freeze(Object.fromEntries(Object.entries({
 
 /** The same for a move: out of movement, a mode it lacks, stopped or displaced by a reaction, blocked. */
 const MOVEMENT_PATTERNS = Object.freeze([
+  [/no longer be undone/, "WILDPATH.REFUSAL.MoveUndo"],
   [/still resolving another Action/, "WILDPATH.REFUSAL.StillResolving"],
   [/MOVEMENT_BUDGET_EXCEEDED|MOVEMENT_UNAFFORDABLE|not enough movement|budget/i, "WILDPATH.REFUSAL.NoMovement"],
   [/MOVEMENT_MODE_NOT_SUPPORTED/, "WILDPATH.REFUSAL.MovementMode"],

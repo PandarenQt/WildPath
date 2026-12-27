@@ -2801,6 +2801,7 @@ test("a trap's tier is an Action that sets it: a lasting 5-foot square anywhere 
   assert.deepEqual([targeting, range, costs, area.shape, area.size.value, area.persistence.duration], [{type: "area"}, {type: "special"},
     {allOf: []}, "cube", 5, null]);
   const [sprung] = area.persistence.triggers;
+  assert.equal(area.persistence.hidden, true, "players see it once it springs");
   assert.deepEqual([sprung.on, sprung.action.label, sprung.action.save.dc, sprung.action.damage[0].damageType],
     [["area.entered"], "Collapsing Roof", {value: 15}, "bludgeoning"]);
   assert.equal(validateActionDefinition(tier.system.definition).ok, true);

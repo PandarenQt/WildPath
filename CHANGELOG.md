@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Ctrl+Z takes back a player's own last move and, in a fight, gives its movement back. It is refused once an Action, a reaction, an area or a new turn has followed the move, and for a move that dragged or carried another creature. The GM can always undo a move, and also gets its movement back in the same turn.
+- Pressing Next Turn twice quickly no longer loses the start of the turn in between: its death save, its Reaction and effects that end then. The second press waits until the first turn change is done, prompts to players included, and a notice says so. Shift+I lets the GM answer for a player or cancel the Action.
+- A trap the GM sets is hidden: players see its square once it springs, and the card of setting it goes to GMs only. Hazards and a player's Hunting Trap stay visible. Import the trap again to get this, or use Refresh items; a trap already on a map stays visible.
+- When a player leaves a prompt unanswered for 20 seconds, the GM is told whom the Action waits for, and that Shift+I lets the GM answer for them.
 - The chat card of a creature the GM keeps hidden says "A creature" instead of its name. A card only the GM reads still names it.
 - A Hidden Pit or Spiked Pit drops the creature that walks onto it: it lands at the bottom, Prone, and Feather Fall and Slow Fall can answer. Import the trap again to get this, or use Refresh items on the creature that holds it.
 - When two players share a creature, or the GM acts for a player's character, the rolls and choices of its Action open for whoever used it.

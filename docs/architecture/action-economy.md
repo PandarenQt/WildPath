@@ -223,5 +223,5 @@ without embedding resource mutation in the UI.
 
 - Non-Actor resource stores should join the same transaction/persistence boundary when introduced.
 - `ReactionEngine` should decide when reaction windows exist.
-- Movement undo/refund and paused/interrupted movement accounting need explicit follow-up before
-  production use of movement history/revert workflows.
+- Paused/interrupted movement accounting needs explicit follow-up before production use of movement history/revert
+  workflows. Undoing a move gives its movement back: [movement-paths.md](movement-paths.md#undoing-a-move).

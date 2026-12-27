@@ -47,6 +47,8 @@ import {createPhysicalDiceProvider} from "../module/resolvers/roll-provider-reso
 import {createActionReactionChildState, createActionResolutionState} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {updateResolutionState} from "../module/helpers/resolution-state.mjs";
 import {createFoundryV14ReactionPauseAdapter} from "../module/adapters/foundry-v14-reaction-pause-adapter.mjs";
+import {createFoundryCarry} from "../module/adapters/foundry-v14-carry.mjs";
+import {registerUndoQueue} from "../module/adapters/foundry-v14-undo-queue.mjs";
 import {prepareFoundryReactionCheckpoints} from "../module/adapters/foundry-v14-reaction-checkpoint-adapter.mjs";
 
 function movementReactionFixture({count=1, cancel=false, match=true, grid, size="medium", kind=null, largeHex=false,
@@ -1340,7 +1342,8 @@ function createMovementRuntimeFixture({
   reactionServices=null,
   duplicateCacheLimit=undefined,
   beforeStepReaction=null,
-  areas=null
+  areas=null,
+  tookAlong=null
 }={}) {
   const scene = fakeScene(grid);
   const token = fakeTokenDocument({actor, scene, ...tokenOptions});
@@ -1393,6 +1396,7 @@ function createMovementRuntimeFixture({
     ...(reactionServices ? {reactionServices, actionCoordinator: coordinator} : {}),
     ...(beforeStepReaction ? {beforeStepReaction} : {}),
     ...(areas ? {areas} : {}),
+    ...(tookAlong ? {tookAlong} : {}),
     notify: event => notices.gm.push(event),
     onAutomationEvent: (event, context) => {
       semanticEvents.gm.push(structuredClone(event));
@@ -3917,6 +3921,182 @@ test("a move by a V14 action that teleports (Displace, Blink) is a teleport, not
       operation: {wildpath: {movementKind: "forced"}}}).intent.movementKind, "forced");
   } finally {
     globalThis.CONFIG = previous;
+  }
+});
+
+/** Foundry's Ctrl+Z on a move: the Token displaced back to `offset` with method "undo". Null when refused. */
+async function undoTo(fixture, offset, {id, user=PLAYER, refire=false}={}) {
+  const game = user.isGM ? fixture.gmGame : fixture.playerGame;
+  const point = {...pointForOffset(fixture.scene, offset), action: "displace", movementId: id, subpathId: id};
+  const movement = {...movementOperation(fixture.token, {id, offsets: [offset], kind: "teleport"}), method: "undo", subpathId: id, chain: [],
+    passed: {waypoints: [point]}, pending: {waypoints: []}};
+  const approved = await withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(movement, {}), {game});
+  if ( approved === false ) return null;
+  fixture.token.setSourceOffset(offset);
+  const results = [await fireMoveTokenHook(fixture, {movement, user})];
+  if ( refire ) results.push(await fireMoveTokenHook(fixture, {movement, user}));
+  moveTokenToOffset(fixture.token, offset);
+  return results;
+}
+
+/** A creature in a started combat, on its turn, its movement counted. */
+function fightFixture() {
+  const fixture = modeFixture({walk: 30});
+  const combat = {id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}]};
+  fixture.playerGame.combats = fixture.gmGame.combats = [combat];
+  return {...fixture, combat, spent: () => fixture.actor.system.resources.movement.spent};
+}
+const step = (id, from, to) => ({id, action: "walk", offsets: Array.from({length: to - from}, (_, index) => ({i: from + index + 1, j: 0}))});
+
+test("a player's undo of their last move is approved and gives its movement back once, then the move before it", async () => {
+  const fixture = fightFixture();
+  await moveInMode(fixture, step("one", 0, 2));
+  await moveInMode(fixture, step("two", 2, 4));
+  assert.equal(fixture.spent(), 20);
+  assert.equal(await undoTo(fixture, {i: 0, j: 0}, {id: "skip"}), null, "not where the last move set out from");
+  assert.equal(await undoTo(fixture, {i: 3, j: 0}, {id: "half"}), null);
+  assert.equal(fixture.spent(), 20);
+  assert.equal((await undoTo(fixture, {i: 2, j: 0}, {id: "back", refire: true})).every(result => result.ok), true);
+  assert.equal(fixture.spent(), 10, "given back once, seen twice");
+  assert.ok(await undoTo(fixture, {i: 0, j: 0}, {id: "back-again"}));
+  assert.equal(fixture.spent(), 0);
+  assert.equal(await undoTo(fixture, {i: 2, j: 0}, {id: "forward"}), null, "nothing left to undo");
+});
+
+test("a player's undo is refused once another user moved the Token or a new turn began; the GM's goes through, unpaid after its turn", async () => {
+  const theirs = fightFixture();
+  await moveInMode(theirs, step("walk", 0, 2));
+  theirs.combat.turn = 1;
+  assert.equal(await undoTo(theirs, {i: 0, j: 0}, {id: "late"}), null);
+  assert.match(theirs.playerAuthority.errors.at(-1)?.error?.reason ?? "", /no longer be undone/);
+  theirs.combat.turn = 0;
+  assert.equal(await undoTo(theirs, {i: 0, j: 0}, {id: "gm", user: GM}) !== null, true, "the GM may put it back");
+  assert.equal(theirs.spent(), 10, "but only its mover's own undo gives the movement back");
+  assert.equal(await undoTo(theirs, {i: 2, j: 0}, {id: "moved"}), null);
+
+  for ( const [turn, left] of [[0, 0], [1, 10]] ) {
+    const own = fightFixture();
+    const movement = movementOperation(own.token, {id: "gm-walk", offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
+    await withFoundryGlobals(own, () => own.token._preUpdateMovement(movement, {}), {game: own.gmGame});
+    own.token.setSourceOffset({i: 2, j: 0});
+    await fireMoveTokenHook(own, {movement, user: GM});
+    moveTokenToOffset(own.token, {i: 2, j: 0});
+    assert.equal(own.spent(), 10);
+    own.combat.turn = turn;
+    assert.ok(await undoTo(own, {i: 0, j: 0}, {id: "gm-undo", user: GM}));
+    assert.equal(own.spent(), left);
+  }
+});
+
+test("a turn passing in another encounter takes no undo and no refund away", async () => {
+  for ( const user of [PLAYER, GM] ) {
+    const fixture = fightFixture();
+    const other = {id: "other", started: true, round: 1, turn: 0, combatants: [{actor: fakeActor("elsewhere")}]};
+    fixture.gmGame.combats.push(other);
+    const movement = movementOperation(fixture.token, {id: "walk", offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
+    await withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(movement, {}), {game: user.isGM ? fixture.gmGame : fixture.playerGame});
+    fixture.token.setSourceOffset({i: 2, j: 0});
+    await fireMoveTokenHook(fixture, {movement, user});
+    moveTokenToOffset(fixture.token, {i: 2, j: 0});
+    assert.equal(fixture.spent(), 10);
+    other.turn = 1;
+    assert.ok(await undoTo(fixture, {i: 0, j: 0}, {id: "back", user}), user.id);
+    assert.equal(fixture.spent(), 0, user.id);
+  }
+});
+
+test("a player's undo of a move that dragged a Grappled creature is refused, once the drag has run; the GM's is not", async () => {
+  for ( const user of [PLAYER, GM] ) {
+    let carry;
+    const fixture = createMovementRuntimeFixture({onAutomationEvent: event => void carry.onMovementEvent(event),
+      tookAlong: (...move) => carry.tookAlong(...move)});
+    carry = createFoundryCarry({game: fixture.gmGame});
+    fixture.actor.system.resources.movement.spent = 0;
+    fixture.playerGame.combats = fixture.gmGame.combats = [{id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}]}];
+    const ogre = fakeTokenDocument({id: "ogre", actor: fakeActor("ogre"), scene: fixture.scene, offset: {i: 1, j: 0}});
+    ogre.actor.effects = [{statuses: new Set(["grappled"]), flags: {wildpath: {conditionEffect: {sourceRef: fixture.actor.uuid,
+      metadata: {endsWhen: [{when: "sourceFar", feet: 5}]}}}}}];
+    ogre.getCenterPoint = (point=ogre) => ({x: point.x + 25, y: point.y + 25});
+    // As the server does: the position lands only after a round trip.
+    ogre.update = async ({x, y}) => { await new Promise(setImmediate); ogre.setOffset({i: x / 50, j: y / 50}); };
+    fixture.scene.tokens[Symbol.iterator] = fixture.scene.tokens.values;
+    fixture.token.setOffset({i: 2, j: 0});
+
+    await moveInMode(fixture, step("walk", 2, 3)); // spends 10: the step drags it
+    assert.ok(await undoTo(fixture, {i: 2, j: 0}, {id: "undo", user}) ? user.isGM : !user.isGM, user.id);
+    await carry.settled();
+    assert.deepEqual([ogre.x, fixture.actor.system.resources.movement.spent > 0], [100, true], "dragged, and paid for");
+  }
+});
+
+test("a second Ctrl+Z waits for the first, whose history entry it would otherwise lose", async () => {
+  const calls = [];
+  const finish = [];
+  class Core {
+    history = ["one", "two", "three"];
+    undoHistory() { calls.push(this.history.pop()); return new Promise((resolve, reject) => finish.push({resolve, reject})); }
+  }
+  const config = {Canvas: {layers: {tokens: {layerClass: Core}}}};
+  registerUndoQueue(config);
+  const layer = new config.Canvas.layers.tokens.layerClass();
+  const presses = [layer.undoHistory(), layer.undoHistory(), layer.undoHistory()];
+  await new Promise(setImmediate);
+  assert.deepEqual([calls, layer.history], [["three"], ["one", "two"]]);
+  finish[0].reject(new Error("refused"));
+  await assert.rejects(presses[0]);
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, ["three", "two"], "a failed undo holds nothing up");
+  finish[1].resolve(["token"]);
+  assert.deepEqual(await presses[1], ["token"]);
+});
+
+test("outside an encounter a player's undo is approved and changes no movement", async () => {
+  const fixture = modeFixture({walk: 30});
+  fixture.playerGame.combats = fixture.gmGame.combats = [];
+  await moveInMode(fixture, step("explore", 0, 8));
+  assert.ok(await undoTo(fixture, {i: 0, j: 0}, {id: "back"}));
+  assert.deepEqual([fixture.token.x, fixture.actor.system.resources.movement.spent, fixture.persistence.operations.length], [0, 0, 0]);
+});
+
+test("a move held at checkpoints is undone whole with all it paid; not once a reaction or an Action answered it", async () => {
+  for ( const answer of [null, "reaction", "action"] ) {
+    const fixture = movementReactionFixture({match: answer === "reaction"});
+    fixture.actor.system.resources.movement.spent = 0;
+    fixture.playerGame.combats = fixture.gmGame.combats = [{id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}]}];
+    const root = await openMovementReaction(fixture);
+    if ( answer === "reaction" ) await fixture.playerTransport.send(reactionResponse(latestReactionRequest(fixture), "use"));
+    const continued = checkpointOperation(fixture.token, {id: "rest", chain: [root.id], offsets: [{i: 2, j: 0}], passedCount: 1});
+    await approveCheckpoint(fixture, continued);
+    fixture.token.setOffset({i: 2, j: 0});
+    fixture.token.movement = {...continued, user: PLAYER, state: "completed"};
+    await onFoundryV14MoveToken(fixture.token, continued, {}, PLAYER, {game: fixture.gmGame});
+    assert.equal(fixture.actor.system.resources.movement.spent, 10);
+    if ( answer === "action" ) fixture.coordinator.records.set("strike", {resolutionId: "strike", intentId: "strike", host: null, state: {status: "completed"}});
+    const undone = await undoTo(fixture, {i: 0, j: 0}, {id: "undo"});
+    assert.deepEqual([undone !== null, fixture.actor.system.resources.movement.spent], answer ? [false, 10] : [true, 0], String(answer));
+  }
+});
+
+test("a refused undo stops before Foundry's update; a move's steps join into one undo in its mover's history", async () => {
+  const fixture = fightFixture();
+  await moveInMode(fixture, step("walk", 0, 2));
+  fixture.combat.turn = 1;
+  const operation = {movement: {[fixture.token.id]: {method: "undo", waypoints: [{...pointForOffset(fixture.scene, {i: 0, j: 0}), action: "displace"}]}}};
+  assert.equal(await prepareFoundryReactionCheckpoints(fixture.token, {}, operation, PLAYER, fixture.playerAuthority, "undo"), false);
+
+  const entry = (id, tokens=[fixture.token.id]) => ({id, data: tokens.map(_id => ({_id})), options: {movement: Object.fromEntries(tokens.map(token => [token, {}]))}});
+  const canvas = globalThis.canvas;
+  const joined = (history, chain) => {
+    globalThis.canvas = {tokens: {history}};
+    void onFoundryV14MoveToken(fixture.token, {id: "step", chain}, {}, PLAYER, {game: fixture.playerGame, logger: {warn() {}, error() {}}});
+    return history.map(({id}) => id);
+  };
+  try {
+    assert.deepEqual(joined([entry("first"), entry("second")], ["walk"]), ["first"]);
+    assert.deepEqual(joined([entry("first"), entry("second")], []), ["first", "second"], "two moves stay two");
+    assert.deepEqual(joined([entry("first"), entry("other", ["other"]), entry("second")], ["walk"]), ["first", "other", "second"]);
+  } finally {
+    globalThis.canvas = canvas;
   }
 });
 

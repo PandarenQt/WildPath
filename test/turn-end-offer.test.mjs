@@ -4,6 +4,13 @@ import assert from "node:assert/strict";
 // Foundry's Combat#nextTurn, recorded: WildPath's override runs the turn-end offers before it.
 class FakeFoundryCombat {
   advanced = 0;
+  async _manageTurnEvents() { return this.work?.(); }
+  async nextRound() {
+    this.advanced += 1;
+    this.round += 1;
+    this.turn = 0;
+    return this;
+  }
   async nextTurn() {
     this.advanced += 1;
     this.turn += 1;
@@ -130,4 +137,68 @@ test("a declined or failed turn-end offer still advances once; a second click wh
   const moved = combatOf(sidekick());
   await moved.nextTurn();
   assert.deepEqual([moved.advanced, moved.turn], [0, 1]);
+});
+
+test("Next pressed while the last turn change still runs waits for it, and passes one turn", async () => {
+  for ( const advance of ["nextTurn", "nextRound"] ) {
+    const combat = combatOf(null);
+    let finish;
+    combat.work = () => new Promise(resolve => { finish = resolve; });
+    void combat._manageTurnEvents();
+    const presses = [combat[advance](), combat[advance]()];
+    await new Promise(setImmediate);
+    assert.equal(combat.advanced, 0, "the creature in between has not had its turn start");
+    finish();
+    await Promise.all(presses);
+    assert.equal(combat.advanced, 1, "the second press while waiting is not another turn");
+    await combat[advance]();
+    assert.equal(combat.advanced, 2, "nothing left to wait for");
+  }
+  // Stepped back meanwhile, the press is no longer for this turn; failed turn work holds nothing up.
+  const combat = combatOf(null);
+  let fail;
+  combat.work = () => new Promise((_resolve, reject) => { fail = reject; });
+  combat._manageTurnEvents().catch(() => {});
+  const press = combat.nextTurn();
+  combat.turn = -1;
+  fail(new Error("turn work"));
+  await press;
+  assert.equal(combat.advanced, 0);
+  await combat.nextTurn();
+  assert.equal(combat.advanced, 1);
+});
+
+test("a player's Next waits for the active GM's turn work, and is held while the GM has not answered", async () => {
+  const game = globalThis.game;
+  const ui = globalThis.ui;
+  const theirs = combatOf(null);
+  let finish;
+  theirs.work = () => new Promise(resolve => { finish = resolve; });
+  const queries = (globalThis.CONFIG = {queries: {}}).queries;
+  WildPathCombat.registerTurnWorkQuery();
+  const gm = {isSelf: false, active: true, query: (name, data) => queries[name](data)};
+  globalThis.game = {...game, users: {activeGM: gm}, user: {hasPermission: () => true}, combats: new Map([["fight", theirs]])};
+  try {
+    void theirs._manageTurnEvents();
+    const mine = Object.assign(combatOf(null), {id: "fight"});
+    const press = mine.nextTurn();
+    await new Promise(setImmediate);
+    assert.equal(mine.advanced, 0);
+    finish();
+    await press;
+    assert.equal(mine.advanced, 1);
+    const told = [];
+    globalThis.ui = {notifications: {warn: message => told.push(message)}};
+    gm.query = async () => { throw new Error("operation has timed out"); };
+    await mine.nextTurn();
+    assert.equal(mine.advanced, 1, "still running there: pressed again, it waits again");
+    assert.deepEqual(told, ["WILDPATH.COMBAT.TurnWorkHeld"], "and its user is told");
+    gm.active = false;
+    await mine.nextTurn();
+    assert.equal(mine.advanced, 2, "the GM has left");
+  } finally {
+    globalThis.game = game;
+    delete globalThis.CONFIG;
+    globalThis.ui = ui;
+  }
 });

@@ -862,7 +862,7 @@ Live (two browsers, 14.369): Player1's creature stood in a one-field Clinging Mi
 and the move went on to its end (30→20 ft) without stopping.
 
 Not yet: the staged (programmatic) movement path, falling when a creature walks into an opening (an Action's
-`fall` drops only the creatures it acts on: Falling, below), and hidden areas such as traps.
+`fall` drops only the creatures it acts on: Falling, below).
 
 **Light (2026-10-15).** `persistence.light: {bright, dim, sunlight, darkness, dispels, spellLevel}` (radii in the
 Scene's units):
@@ -1354,6 +1354,10 @@ A 2024 trap's tiers ("Trigger (1-4)" to "Trigger (17-20)", by the characters' le
   Token of the creature holding the trap;
 - setting it does nothing else; its one trigger, `area.entered`, springs the trap's save or attack, damage and effects
   on each creature that enters it;
+- it is `persistence.hidden: true` (2026-12-27; optional, no migration): its Region is made with GAMEMASTER visibility, the
+  card of the Action that set it goes to GMs only (chat card adapter), and the update that records its first spring makes the
+  Region visible to everyone, before the save or attack is rolled. Only an Action's own placed area may be hidden. A hazard
+  and a player's Hunting Trap are not. A trap set before this stays visible;
 - a pit's Bludgeoning damage "from the fall" is `fall: {feet}` in its place, 10 feet for each d6 (`withPitFall`): the
   creature drops that deep, and the falling adapter's own Action (Falling, below) deals the damage, gives Prone and is
   what Feather Fall and Slow Fall answer. A Spiked Pit's Piercing damage stays the sprung Action's.
@@ -1361,8 +1365,8 @@ A 2024 trap's tiers ("Trigger (1-4)" to "Trigger (17-20)", by the characters' le
   fails a death save from the fall; upgrade with damage a fall deals where it lands. Climbing out in the pit's own square
   enters the area again, and nobody falls once the Token that set the pit is gone.
 
-shortcut: finding it (Wisdom (Perception)), disarming it, and a trap that springs only once are by hand: the GM deletes
-its Region. Upgrade with hazard Regions that hold their DCs (Phase 7). A trap that springs once has its part since wave E
+shortcut: finding it (Wisdom (Perception)), disarming it, and a trap that springs only once are by hand: the GM sets its
+Region's Visibility to show a found one, and deletes the Region. Upgrade with hazard Regions that hold their DCs (Phase 7). A trap that springs once has its part since wave E
 A9 (`budget.springs: 1`, "Springs" above); the converter does not write it yet.
 
 Hazards (2026-11-13) take the same shape. A hazard is a 2024 DMG document whose activities all lack an activation (but a

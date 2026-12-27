@@ -32,6 +32,8 @@ import {REACTION_WINDOW_STATUS} from "./reaction-resolver.mjs";
 import {ROLL_CODES, ROLL_PROVENANCE_TYPES, ROLL_PROVIDER_OUTCOMES, ROLL_VISIBILITY, normalizeRollVisibility} from "../helpers/rolls.mjs";
 
 const MAX_PROMPT_ATTEMPTS = 3;
+/** How long another user may take to answer before the GM is told the Action waits on them (`onWaiting`). */
+export const WAITING_NOTICE_MS = 20_000;
 const REPROMPT_CODES = new Set([ROLL_CODES.INVALID_MANUAL_RESULT, ROLL_CODES.INVALID_ROLL_RESULT]);
 import {
   completeStagedReactionChildResolution,
@@ -68,7 +70,8 @@ export function createMultiplayerActionCoordinator({
   afterChildCompleted=null,
   afterChildResumed=null,
   afterCancelled=null,
-  onClientReady=null
+  onClientReady=null,
+  onWaiting=null
 }={}) {
   const localUserId = stringOrNull(userId ?? transport?.userId);
   // Unfinished resolutions stay in `records`; a finished one is kept until it falls out of the bounded
@@ -140,14 +143,8 @@ export function createMultiplayerActionCoordinator({
     /** Requests this authority is waiting on another user to answer, for the GM's Rules Inspector. */
     waitingRequests() {
       return [...records.values()].filter(record => (record.authorityUserId === localUserId) && !isTerminalState(record.state))
-        .flatMap(record => {
-          const execution = activeResolutionExecution(record.state);
-          const pending = new Set((execution?.state?.pendingRequests ?? []).map(request => requestKey(request, execution.state)));
-          return [...record.requestExpectations.entries()]
-            .filter(([key, expectation]) => pending.has(key) && (expectation.expectedUserId !== localUserId))
-            .map(([, expectation]) => ({resolutionId: record.resolutionId, requestId: expectation.request?.id ?? null,
-              type: expectation.request?.type ?? null, userId: expectation.expectedUserId}));
-        });
+        .flatMap(record => waitingExpectations(record).map(expectation => ({resolutionId: record.resolutionId,
+          requestId: expectation.request?.id ?? null, type: expectation.request?.type ?? null, userId: expectation.expectedUserId})));
     },
     /**
      * The GM answers, on this client, every request of a resolution that still waits on another user: a Player
@@ -585,11 +582,32 @@ export function createMultiplayerActionCoordinator({
     }
   }
 
+  /** What a record still waits on another user to answer. */
+  function waitingExpectations(record) {
+    if ( isTerminalState(record.state) ) return [];
+    const execution = activeResolutionExecution(record.state);
+    const pending = new Set((execution?.state?.pendingRequests ?? []).map(request => requestKey(request, execution.state)));
+    return [...record.requestExpectations.entries()]
+      .filter(([key, expectation]) => pending.has(key) && (expectation.expectedUserId !== localUserId))
+      .map(([, expectation]) => expectation);
+  }
+
+  /** One notice naming whom these requests still wait on; one answered, released, taken over or cancelled meanwhile is not. */
+  function noticeWhenWaiting(record, sent) {
+    if ( !onWaiting || !sent.length ) return;
+    setTimeout(() => {
+      const waiting = new Set(waitingExpectations(record));
+      const userIds = new Set(sent.filter(expectation => waiting.has(expectation)).map(expectation => expectation.expectedUserId));
+      if ( userIds.size ) onWaiting([...userIds]);
+    }, WAITING_NOTICE_MS);
+  }
+
   async function routePendingRequests(record, execution=activeResolutionExecution(record.state)) {
     const state = execution.state;
     const requests = state.pendingRequests ?? [];
     // This client's own requests are answered after every other user's has gone out, so they roll side by side.
     const local = [];
+    const remote = [];
     for ( const request of requests ) {
       const key = requestKey(request, state);
       if ( record.routedRequestIds.has(key) ) continue;
@@ -640,6 +658,7 @@ export function createMultiplayerActionCoordinator({
         local.push(request);
         continue;
       }
+      remote.push(record.requestExpectations.get(key));
 
       const envelope = createResolutionSocketEnvelope({
         messageType: MULTIPLAYER_MESSAGE_TYPES.PENDING_REQUEST,
@@ -666,6 +685,7 @@ export function createMultiplayerActionCoordinator({
       if ( record.cancelled ) return cancelledByGM(record);
       if ( !sent.ok ) return sendAuthorityError(record, sent, {requestId: request.id, resolutionId: state.id});
     }
+    noticeWhenWaiting(record, remote);
     if ( local.length ) return answerLocalRequests(record, state, local);
     return {
       ok: true,

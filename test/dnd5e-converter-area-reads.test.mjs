@@ -187,6 +187,7 @@ test("gear its user sets (\"As a Utilize action, you can set\") is a trap Action
   assert.deepEqual([definition.costs, definition.range, definition.area.shape, definition.area.persistence.duration],
     [{allOf: [{capability: "action", amount: 1}, {capability: "hunting-trap", amount: 1}]}, {type: "ranged", normal: {value: 5, unit: "ft"}},
       "cube", null], "setting it spends the trap's own use: one trap, one set trap");
+  assert.equal(definition.area.persistence.hidden, undefined, "the player who set it sees it");
   const [trigger] = definition.area.persistence.triggers;
   assert.deepEqual([trigger.on, trigger.once, trigger.action.save], [["area.entered"], "area", {ability: "agility", dc: {value: 13}}]);
   assert.deepEqual(trigger.action.effects.map(effect => [effect.type, effect.name, effect.conditionId, effect.ruleElements, effect.duration]),

@@ -211,6 +211,7 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
             ...(AREA_ENDS_WHEN.includes(persistence.endsWhen)
                 ? { endsWhen: persistence.endsWhen } : {}),
             ...((Number(persistence.endsBeyond) > 0) ? { endsBeyond: Number(persistence.endsBeyond) } : {}),
+            ...((persistence.hidden === true) ? { hidden: true } : {}),
             ...(persistence.blocks?.length ? { blocks: [...persistence.blocks] } : {}),
             ...(persistence.sections ? { sections: structuredClone(persistence.sections) } : {}),
             ...(persistence.walls === "open" ? { walls: "open" } : {}),
@@ -238,7 +239,7 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
         ...(sourceToken.level ? { levels: [sourceToken.level] } : {}),
         attachment: { token: attached ? sourceToken.id : null },
         // Everyone sees a known hazard; V14's default would show it only on the Regions layer.
-        visibility: globalThis.CONST?.REGION_VISIBILITY?.ALWAYS ?? 2,
+        visibility: regionVisibility(flag.persistence),
         highlightMode: "coverage",
         flags: { wildpath: { area: flag } }
     };
@@ -460,8 +461,8 @@ export function heavilyObscuredAt(token) {
 function removedMarker(token) {
     return Boolean(token.flags?.wildpath?.removed);
 }
-/** An attached area's Region visibility (create, ownAreas): the GM's only while its Token is hidden, everyone's otherwise. */
-function attachedVisibility(token) {
+/** A lasting area's Region visibility: the GM's only while it, or the Token it is attached to (create, ownAreas), is hidden; else everyone's. */
+function regionVisibility(token) {
     const visibility = globalThis.CONST?.REGION_VISIBILITY;
     return token?.hidden ? (visibility?.GAMEMASTER ?? 1) : (visibility?.ALWAYS ?? 2);
 }
@@ -603,11 +604,11 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         // An attached area (a creature's own, an aura, a summon's): seen by the GM only while its Token is hidden, so it never
         // gives an ambush away (ownAreas keeps it so as the Token is hidden or revealed).
         if (flag.attached)
-            data.visibility = attachedVisibility(object ?? token);
+            data.visibility = regionVisibility(object ?? token);
         // An opening laid out for the GM to confirm or drag (rollOpenings): seen by the GM only and nothing more until Open.
         if (pending) {
             Object.assign(flag, { pending: true, depth: pending.depth });
-            data.visibility = globalThis.CONST?.REGION_VISIBILITY?.GAMEMASTER ?? 1;
+            data.visibility = regionVisibility({ hidden: true });
         }
         return createRegion(token, data, placement.definition);
     }
@@ -787,8 +788,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             && region.flags?.wildpath?.area?.pending);
         for (const region of regions) {
             await dispelOpposed(scene, region.flags.wildpath.area);
-            await region.update({ visibility: globalThis.CONST?.REGION_VISIBILITY?.ALWAYS ?? 2,
-                color: DERIVED_AREA_COLORS.derived, "flags.wildpath.area.pending": false });
+            await region.update({ visibility: regionVisibility(null), color: DERIVED_AREA_COLORS.derived, "flags.wildpath.area.pending": false });
             await appear(region, caster, region.flags.wildpath.area, entry.definition ?? {});
         }
         return { regionIds: regions.map(region => region.id) };
@@ -847,7 +847,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      * one wanted and missing is made around the Token as its creature's own (its DCs, no cast level: Dispel Magic ends it
      * only by ending its owner), labelled by the rule's `label`, else its owner's name. Rules are read as the creature reads
      * them (recorded choices, `{{host}}`); a disabled or suppressed one is not wanted. Every area attached to the Token, its
-     * own or not, is seen by the GM only while the Token is hidden (attachedVisibility).
+     * own or not, is seen by the GM only while the Token is hidden (regionVisibility).
      * shortcut: a transformed creature's form keeps all its own Items' rules here, and a change to a world Actor reaches
      * its unlinked Tokens only at the next canvasReady or combatStart; upgrade if a form must drop one, or with a delta hook.
      */
@@ -899,7 +899,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 });
             }
         }
-        const visibility = attachedVisibility(token);
+        const visibility = regionVisibility(token);
         for (const { region, flag } of sceneAreas(scene).filter(({ flag }) => flag.attached && !flag.pending && (anchorOf(flag) === token.id))) {
             // Any area attached to it follows its hidden state; its own ends unless its rule is wanted as it was made (an edited
             // size or label is made again from the rule as it now stands).
@@ -1595,6 +1595,9 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const update = Object.fromEntries(Object.entries(records).map(([slot, value]) => [`flags.wildpath.area.applied.${slot}`, value]));
         if (springing)
             update["flags.wildpath.area.sprung"] = sprung + springing;
+        // A hidden area is seen by everyone once it springs, before its save or attack is rolled.
+        if (flag.persistence.hidden && (runs.length || springing))
+            update.visibility = regionVisibility(null);
         if (Object.keys(update).length)
             await region.update(update);
         return { runs, spent: springing > 0 && (sprung + springing >= springs) };

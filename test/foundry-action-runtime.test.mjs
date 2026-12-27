@@ -18,7 +18,7 @@ import {isPlainSerializableData, projectPendingRequestPayloadForChooser, sanitiz
 import {createTestResolutionTransportHub} from "../module/adapters/test-resolution-transport.mjs";
 import {DISCLOSURE_CLASSIFICATIONS} from "../module/helpers/multiplayer-disclosure.mjs";
 import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
-import {createMultiplayerActionCoordinator} from "../module/resolvers/multiplayer-action-coordinator.mjs";
+import {WAITING_NOTICE_MS, createMultiplayerActionCoordinator} from "../module/resolvers/multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider, createTestRollProvider} from "../module/resolvers/roll-provider-resolver.mjs";
 import {createTestPromptAdapter} from "../module/adapters/test-prompt-adapter.mjs";
 import {CHOICE_COORDINATOR_CODES, PROMPT_PORT_OUTCOMES} from "../module/resolvers/choice-coordinator.mjs";
@@ -1524,7 +1524,7 @@ test("the GM answers a save a connected Player leaves waiting; the Player is tol
 });
 
 /** A GM and a Player, the Player's client wired by `player`; the save of `saveDefinition` waits on the Player. */
-function strandedSaveFixture(t, {player=null, planResolution=undefined, afterCompleted=undefined}={}) {
+function strandedSaveFixture(t, {player=null, planResolution=undefined, afterCompleted=undefined, onWaiting=null}={}) {
   const saveDefinition = {schemaVersion: 1, id: "action:routed-save", label: "Routed save",
     costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "single", required: true, count: 1},
     range: {type: "reach", distance: {value: 5, unit: "ft"}}, save: {ability: "fortitude", dc: {value: 100}},
@@ -1537,7 +1537,7 @@ function strandedSaveFixture(t, {player=null, planResolution=undefined, afterCom
   ]});
   const gm = createMultiplayerActionCoordinator({userId: "gm-a", users: () => hub.userDirectory(), activeGMUserId: "gm-a",
     transport: hub.createEndpoint({userId: "gm-a"}), rollProviders: [createTestRollProvider({result: {natural: 5, total: 5}})],
-    logger: {error() {}, warn() {}}, ...(planResolution ? {planResolution} : {}), ...(afterCompleted ? {afterCompleted} : {}),
+    logger: {error() {}, warn() {}}, onWaiting, ...(planResolution ? {planResolution} : {}), ...(afterCompleted ? {afterCompleted} : {}),
     actionIntentResolver: ({intent, envelope}) => foundryActionIntentToStagedOptions({intent,
       senderUserId: envelope.senderUserId, game: fixture.game, persistencePort: createTestDocumentPersistenceAdapter()})});
   gm.register();
@@ -1549,8 +1549,40 @@ function strandedSaveFixture(t, {player=null, planResolution=undefined, afterCom
   }
   const declare = () => gm.declareActionIntent(buildFoundryActionUseIntent({actor: fixture.sourceActor, action: fixture.action,
     game: {user: {targets: new Set([{document: fixture.targetToken}])}}}).intent);
-  return {...fixture, gm, received, declare};
+  return {...fixture, hub, gm, received, declare};
 }
+
+test("the GM is told once whom an Action waits on; not once it was answered, released or cancelled", async t => {
+  t.mock.timers.enable({apis: ["setTimeout"]});
+  const told = [];
+  const waiting = () => strandedSaveFixture(t, {onWaiting: userIds => told.push(userIds)});
+  const unanswered = waiting();
+  const {resolutionId} = await unanswered.declare();
+  t.mock.timers.tick(WAITING_NOTICE_MS - 1);
+  assert.deepEqual(told, [], "a player gets time to answer");
+  t.mock.timers.tick(1);
+  t.mock.timers.tick(WAITING_NOTICE_MS * 5);
+  assert.deepEqual(told, [["player-a"]]);
+  assert.equal(unanswered.gm.getRecord(resolutionId).state.status, RESOLUTION_STATE_STATUS.AWAITING_ROLL, "nothing times out");
+
+  for ( const end of ["answerForUsers", "cancelResolution"] ) {
+    const {gm, declare} = waiting();
+    await gm[end]((await declare()).resolutionId);
+  }
+  const released = waiting();
+  await released.declare();
+  released.hub.setActive("player-a", false);
+  await released.gm.releaseRequestsOf("player-a");
+  const answered = waiting();
+  const declared = await answered.declare();
+  const request = answered.received.find(envelope => envelope.messageType === "PENDING_REQUEST");
+  await answered.gm.handleEnvelope(createResolutionSocketEnvelope({messageType: "REQUEST_RESPONSE", senderUserId: "player-a",
+    recipientUserId: "gm-a", resolutionId: request.resolutionId, requestId: request.requestId,
+    payload: {response: {resolutionId: request.resolutionId, requestId: request.requestId, type: "roll", value: {natural: 1, total: 1}}}}));
+  assert.equal(answered.gm.getRecord(declared.resolutionId).state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+  t.mock.timers.tick(WAITING_NOTICE_MS);
+  assert.equal(told.length, 1, "no notice for a request that no longer waits");
+});
 
 test("the GM cancels an Action a Player's client left waiting: nothing applies, the prompt is withdrawn, the creature acts again", async t => {
   const {gm, received, declare, targetActor} = strandedSaveFixture(t);
@@ -3184,6 +3216,17 @@ test("a turn end counts in the turn that ended, not the one Foundry has already 
   assert.equal(targetActor.system.resources.health.value, 20, "its turn end is the same turn: once per turn");
   await areas.apply(region, flag, targetToken, "area.entered");
   assert.equal(targetActor.system.resources.health.value, 16, "moved back in on the next creature's turn, a new turn");
+});
+
+test("a hidden area (a set trap) is seen by GMs only until it springs, then by everyone", async t => {
+  const {scene, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered"], persistence: {hidden: true}});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [region] = scene.regions;
+  assert.equal(region.visibility, 1, "the GM's only");
+  await areas.apply(region, region.flags.wildpath.area, targetToken, "area.exited");
+  assert.equal(region.visibility, 1, "nothing sprang");
+  await areas.apply(region, region.flags.wildpath.area, targetToken, "area.entered");
+  assert.deepEqual([region.visibility, targetActor.system.resources.health.value], [2, 20], "sprung: seen by everyone");
 });
 
 test("a trigger with once: \"turn\" keeps its own record: an entering neither repeats nor cancels the turn end's repeat", async t => {
