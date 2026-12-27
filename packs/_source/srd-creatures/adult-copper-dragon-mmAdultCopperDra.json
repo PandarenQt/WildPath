@@ -304,7 +304,7 @@
       "img": "icons/magic/acid/projectile-stream-bubbles.webp",
       "system": {
         "active": true,
-        "description": "<p><em>Dexterity Saving Throw: </em>DC 18, each creature in a 20-foot-long, 5-foot-wide Line.</p><p><em>Failure: </em>54 (12d8) Acid damage.</p><p><em>Success:</em> Half damage.</p>",
+        "description": "<p><em>Dexterity Saving Throw: </em>DC 18, each creature in a 60-foot-long, 5-foot-wide Line.</p><p><em>Failure: </em>54 (12d8) Acid damage.</p><p><em>Success:</em> Half damage.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-acid-breath",
@@ -329,7 +329,7 @@
           "area": {
             "shape": "line",
             "size": {
-              "value": 20,
+              "value": 60,
               "unit": "ft"
             },
             "width": {
@@ -373,7 +373,8 @@
                 "type": "constant",
                 "value": 1
               },
-              "recovery": "none"
+              "recovery": "none",
+              "recharge": 5
             }
           }
         ]

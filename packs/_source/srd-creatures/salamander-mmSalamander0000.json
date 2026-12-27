@@ -154,6 +154,101 @@
             ]
           },
           "attack": {
+            "type": "melee",
+            "statistic": "weapon",
+            "defenseKey": "ac",
+            "proficient": true,
+            "properties": [
+              "thrown"
+            ],
+            "ability": "might"
+          },
+          "range": {
+            "type": "reach",
+            "distance": {
+              "value": 5,
+              "unit": "ft"
+            }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "damage": [
+            {
+              "id": "base",
+              "expression": {
+                "type": "dice",
+                "number": 2,
+                "faces": 8
+              },
+              "damageType": "piercing",
+              "provenance": "weapon-base"
+            },
+            {
+              "id": "damage-1",
+              "expression": {
+                "type": "dice",
+                "number": 2,
+                "faces": 6
+              },
+              "damageType": "fire",
+              "provenance": "additional"
+            }
+          ],
+          "label": "Flame Spear"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "mmFlameSpear0000",
+            "type": "weapon",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "flame-spear",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          }
+        }
+      }
+    },
+    {
+      "_id": "1nk5m5xqpl6mf000",
+      "_key": "!actors.items!mmSalamander0000.1nk5m5xqpl6mf000",
+      "name": "Flame Spear (Thrown)",
+      "type": "action",
+      "img": "icons/magic/fire/projectile-arrow-fire-orange.webp",
+      "system": {
+        "active": true,
+        "description": "<p class=\"feature\">Melee or Ranged Attack Roll: +7, reach 5 ft or range 20/60 ft. Hit: 13 (2d8 + 4) Piercing plus 7 (2d6) Fire damage. <em>Hit or Miss:</em> The spear magically returns to the salamander's hand immediately after a ranged attack.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-flame-spear-thrown",
+          "costs": {
+            "anyOf": [
+              [
+                {
+                  "capability": "multiattack-flame-spear",
+                  "amount": 1
+                }
+              ],
+              [
+                {
+                  "capability": "action",
+                  "amount": 1
+                }
+              ]
+            ]
+          },
+          "attack": {
             "type": "ranged",
             "statistic": "weapon",
             "defenseKey": "ac",
@@ -201,7 +296,7 @@
               "provenance": "additional"
             }
           ],
-          "label": "Flame Spear"
+          "label": "Flame Spear (Thrown)"
         },
         "ruleElements": []
       },

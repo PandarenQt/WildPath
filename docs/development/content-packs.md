@@ -1470,6 +1470,15 @@ equipped. Equipping it (`system.active`) turns its rules on.
   spend extra movement to move a creature it is grappling" is `grapple.drag`, "costing it no extra movement" the hold's
   `dragsFree`. A swallow (Total Cover) whose target "is no longer Grappled", "isn't Grappled" or whose "Grappled condition ends"
   takes every Grappled off whom it swallows (`levels: -1`, with the swallow's save and size). A Mimic's Pseudopod holds from 30 feet, as dnd5e 6.0.2's data gives its reach.
+- **Attacks as the stat block says (2026-12-27).**
+  - A natural weapon with a range beside its reach (or Thrown) and no attack type of its own is "Melee or Ranged Attack Roll"
+    (`meleeOrRanged`): one melee Action at its reach, one "(Ranged)" or "(Thrown)" Action at its range, both with its melee
+    ability, as the stat block's one attack bonus says (Arcane Burst, Eldritch Burst, Flying Sword, Ice Spear, Flame Spear,
+    Harpoon, Ocean Spear).
+  - A Multiattack pays for every Action of a weapon it names: thrown, two-handed and at range. "Multiattack (Vampire Form
+    Only)" is read as any Multiattack. What a Bite's victim rises as (its `summon`) is not one of the attacks.
+  - A `recharge` with no number in dnd5e's data is Recharge 5-6, and `SOURCE_AREA` corrects six breaths dnd5e left at
+    another creature's area. Both were read in the SRD 5.2.1 PDF for each of the creatures concerned.
 - **Spells a class learns (2026-12-27).** `spellcasting.cantrips` is the "Cantrips Known" scale (`preparedTable`), and
   `spellcasting.spellbook` is read from a granted feature's "It starts with six level 1 ... spells" and "Whenever you gain a ...
   level after 1, add two ... to your spellbook" (`spellbookTable`). Each is left out when the class has none.

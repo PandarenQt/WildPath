@@ -113,13 +113,127 @@
             ]
           },
           "attack": {
-            "type": "ranged",
+            "type": "melee",
             "statistic": "weapon",
             "defenseKey": "ac",
             "proficient": true,
             "properties": [
               "thrown"
             ]
+          },
+          "range": {
+            "type": "reach",
+            "distance": {
+              "value": 5,
+              "unit": "ft"
+            }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "damage": [
+            {
+              "id": "base",
+              "expression": {
+                "type": "dice",
+                "number": 1,
+                "faces": 6
+              },
+              "damageType": "piercing",
+              "provenance": "weapon-base"
+            },
+            {
+              "id": "damage-1",
+              "expression": {
+                "type": "dice",
+                "number": 1,
+                "faces": 4
+              },
+              "damageType": "cold",
+              "provenance": "additional"
+            }
+          ],
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Speed: -10 feet",
+              "img": "icons/skills/movement/figure-running-gray.webp",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "speed-10-feet-1",
+                  "type": "Modifier",
+                  "data": {
+                    "domains": [
+                      "resources.movement.max"
+                    ],
+                    "modifierType": "untyped",
+                    "value": -10
+                  }
+                }
+              ],
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "targetTurnEnd"
+              }
+            }
+          ],
+          "label": "Ocean Spear"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "mmOceanSpear0000",
+            "type": "weapon",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "ocean-spear",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          }
+        }
+      }
+    },
+    {
+      "_id": "bt5xqg1kqk396000",
+      "_key": "!actors.items!mmMerfolkSkirmis.bt5xqg1kqk396000",
+      "name": "Ocean Spear (Thrown)",
+      "type": "action",
+      "img": "icons/weapons/polearms/spear-barbed-silver.webp",
+      "system": {
+        "active": true,
+        "description": "<p class=\"feature\">Melee or Ranged Attack Roll: +2, reach 5 ft or range 20/60 ft. Hit: 3 (1d6) Piercing plus 2 (1d4) Cold damage. If the target is a creature, its Speed decreases by 10 feet until the end of its next turn. <em>Hit or Miss:</em> The spear magically returns to the merfolk skirmisher's hand immediately after a ranged attack.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-ocean-spear-thrown",
+          "costs": {
+            "allOf": [
+              {
+                "capability": "action",
+                "amount": 1
+              }
+            ]
+          },
+          "attack": {
+            "type": "ranged",
+            "statistic": "weapon",
+            "defenseKey": "ac",
+            "proficient": true,
+            "properties": [
+              "thrown"
+            ],
+            "ability": "might"
           },
           "range": {
             "type": "ranged",
@@ -186,7 +300,7 @@
               }
             }
           ],
-          "label": "Ocean Spear"
+          "label": "Ocean Spear (Thrown)"
         },
         "ruleElements": []
       },

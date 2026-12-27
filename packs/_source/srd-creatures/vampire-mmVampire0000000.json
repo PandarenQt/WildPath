@@ -196,9 +196,49 @@
               }
             ]
           },
-          "label": "Multiattack (Vampire Form Only)"
+          "label": "Multiattack (Vampire Form Only)",
+          "targeting": {
+            "type": "none"
+          },
+          "restores": [
+            {
+              "resourceId": "multiattack-grave-strike",
+              "amount": 2
+            },
+            {
+              "resourceId": "multiattack-bite",
+              "amount": 1
+            }
+          ]
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "multiattack-grave-strike-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "multiattack-grave-strike",
+              "label": "Multiattack (Grave Strike)",
+              "maximum": 2,
+              "current": 0,
+              "recovery": "none",
+              "emptiesAtTurnStart": true
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "multiattack-bite-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "multiattack-bite",
+              "label": "Multiattack (Bite)",
+              "maximum": 1,
+              "current": 0,
+              "recovery": "none",
+              "emptiesAtTurnStart": true
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -214,9 +254,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "not automated (utility, narrative): using it spends its cost; its description says the rest"
-            ]
+            "notes": []
           }
         }
       }
@@ -238,6 +276,12 @@
               [
                 {
                   "capability": "move-attack-grave-strike",
+                  "amount": 1
+                }
+              ],
+              [
+                {
+                  "capability": "multiattack-grave-strike",
                   "amount": 1
                 }
               ],
@@ -346,11 +390,19 @@
           "schemaVersion": 1,
           "id": "action:srd-bite-bat-or-vampire-form-only",
           "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
+            "anyOf": [
+              [
+                {
+                  "capability": "multiattack-bite",
+                  "amount": 1
+                }
+              ],
+              [
+                {
+                  "capability": "action",
+                  "amount": 1
+                }
+              ]
             ]
           },
           "range": {
@@ -1335,7 +1387,6 @@
       "conversion": {
         "notes": [
           "Misty Escape: \"Paralyzed\" is passive or triggered (narrative): not automated",
-          "Multiattack (Vampire Form Only): not automated (utility, narrative): using it spends its cost; its description says the rest",
           "Charm: effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
         ]
       }

@@ -3398,6 +3398,88 @@
       }
     },
     {
+      "_id": "x8kle37o0ikj0000",
+      "_key": "!actors.items!mmLich0000000000.x8kle37o0ikj0000",
+      "name": "Eldritch Burst (Ranged)",
+      "type": "action",
+      "img": "icons/magic/lightning/barrier-shield-crackling-orb-pink.webp",
+      "system": {
+        "active": true,
+        "description": "<p class=\"feature\">Melee or Ranged Attack Roll: +12, reach 5 ft or range 120 ft. Hit: 31 (4d12 + 5) Force damage.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-eldritch-burst-ranged",
+          "costs": {
+            "anyOf": [
+              [
+                {
+                  "capability": "multiattack",
+                  "amount": 1
+                }
+              ],
+              [
+                {
+                  "capability": "action",
+                  "amount": 1
+                }
+              ]
+            ]
+          },
+          "attack": {
+            "type": "ranged",
+            "statistic": "weapon",
+            "defenseKey": "ac",
+            "proficient": true,
+            "ability": "intellect"
+          },
+          "range": {
+            "type": "ranged",
+            "normal": {
+              "value": 120,
+              "unit": "ft"
+            }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "damage": [
+            {
+              "id": "base",
+              "expression": {
+                "type": "dice",
+                "number": 4,
+                "faces": 12
+              },
+              "damageType": "force",
+              "provenance": "weapon-base"
+            }
+          ],
+          "label": "Eldritch Burst (Ranged)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "6qvUZeTimud7ekV8",
+            "type": "weapon",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "eldritch-burst",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          }
+        }
+      }
+    },
+    {
       "_id": "9p8yotv4r7nt3NWl",
       "_key": "!actors.items!mmLich0000000000.9p8yotv4r7nt3NWl",
       "name": "Paralyzing Touch",

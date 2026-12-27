@@ -335,7 +335,7 @@
       "img": "icons/creatures/abilities/dragon-fire-breath-orange.webp",
       "system": {
         "active": true,
-        "description": "<p><em>Dexterity Saving Throw: </em>DC 24, each creature in a 15-foot-long, 5-foot-wide Line.</p><p><em>Failure: </em>71 (13d10) Fire damage.</p><p><em>Success:</em> Half damage.</p>",
+        "description": "<p><em>Dexterity Saving Throw: </em>DC 24, each creature in a 90-foot Cone.</p><p><em>Failure: </em>71 (13d10) Fire damage.</p><p><em>Success:</em> Half damage.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-fire-breath",
@@ -358,13 +358,9 @@
             "type": "area"
           },
           "area": {
-            "shape": "line",
+            "shape": "cone",
             "size": {
-              "value": 15,
-              "unit": "ft"
-            },
-            "width": {
-              "value": 5,
+              "value": 90,
               "unit": "ft"
             }
           },
@@ -404,7 +400,8 @@
                 "type": "constant",
                 "value": 1
               },
-              "recovery": "none"
+              "recovery": "none",
+              "recharge": 5
             }
           }
         ]

@@ -5886,9 +5886,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // Its Bonus Action attack (Scimitar of Speed), once a turn as the Bonus Action is.
     if ( activity.bonusToo ) items.push(action(stableId(`${id}:bonus`), `${document.name}${suffix} (Bonus Action)`,
       {...definition, id: `${definition.id}-bonus`, costs: {allOf: [{capability: "bonus-action", amount: 1}]}}));
-    // Thrown: the weapon thrown is its own Action, a ranged attack at its range.
+    // Thrown, or a stat block's "Melee or Ranged Attack Roll": the weapon at its range is its own Action, a ranged attack.
     const thrown = thrownDefinition({document, system, definition});
-    if ( thrown ) items.push(action(stableId(`${id}:thrown`), `${document.name}${suffix} (Thrown)`, thrown));
+    const far = (system.properties ?? []).includes("thr") ? "Thrown" : "Ranged";
+    if ( thrown ) items.push(action(stableId(`${id}:${far.toLowerCase()}`), `${document.name}${suffix} (${far})`, thrown));
     // 2024 Versatile: the weapon with both hands is its own Action, rolling its larger die.
     const twoHanded = versatileDefinition({document, system, definition});
     if ( twoHanded ) items.push(action(stableId(`${id}:two-handed`), `${document.name}${suffix} (Two-Handed)`, twoHanded));
@@ -6882,17 +6883,24 @@ function versatileDefinition({document, system, definition}) {
     properties: [...new Set([...(definition.attack.properties ?? []), "two-handed"])]}} : {})};
 }
 
+/** A stat block's own weapon its text gives as "Melee or Ranged Attack Roll: reach 5 ft or range 30/120 ft" (attackText). */
+const meleeOrRanged = document => (document.type === "weapon") && (document.system?.type?.value === "natural") && (number(document.system.range?.value) > 0)
+  && ((number(document.system.range?.reach) > 0) || (document.system.properties ?? []).includes("thr"));
+
 /**
  * 2024 Thrown: a melee weapon with the property (a Dagger, a Handaxe) may be thrown at its range: a ranged attack of its
- * own, the same damage (Thrown Weapon Fighting's +2 reads it). Null for anything else, or a weapon with a ranged attack
- * of its own (a Dwarven Thrower's Throw).
+ * own, the same damage (Thrown Weapon Fighting's +2 reads it). So does a stat block's weapon with a reach and a range
+ * (meleeOrRanged: an Archmage's Arcane Burst), with its melee ability as its text's one attack bonus says. Null for anything
+ * else, or a weapon with a ranged attack of its own (a Dwarven Thrower's Throw).
  */
 function thrownDefinition({document, system, definition}) {
   const normal = number(system.range?.value);
-  if ( (document.type !== "weapon") || !(system.properties ?? []).includes("thr") || (definition.attack?.type !== "melee") || !(normal > 0)
+  const either = meleeOrRanged(document);
+  if ( (document.type !== "weapon") || !(either || (system.properties ?? []).includes("thr")) || (definition.attack?.type !== "melee") || !(normal > 0)
     || Object.values(document.system?.activities ?? {}).some(entry => entry?.attack?.type?.value === "ranged") ) return null;
   const long = number(system.range?.long);
-  return {...definition, id: `${definition.id}-thrown`, attack: {...definition.attack, type: "ranged"},
+  return {...definition, id: `${definition.id}-${(system.properties ?? []).includes("thr") ? "thrown" : "ranged"}`,
+    attack: {...definition.attack, type: "ranged", ...((either && !definition.attack.ability && !(system.properties ?? []).includes("fin")) ? {ability: "might"} : {})},
     range: {type: "ranged", normal: {value: normal, unit: "ft"}, ...(long ? {long: {value: long, unit: "ft"}} : {})}};
 }
 
@@ -14131,8 +14139,10 @@ function poolOf(uses, {id, label, scales, text=""}) {
     if ( amount ) regain[rest] = (amount.type === "constant") ? amount.value : amount;
     else notes.push(`uses: regaining "${entry.formula}" (${entry.period}) not converted`);
   }
-  // Recharge 5-6: rolled at the start of the creature's turn.
-  const recharge = Number(recoveries.find(entry => entry.period === "recharge")?.formula);
+  // Recharge 5-6: rolled at the start of the creature's turn. One dnd5e gives no number is 5-6 in SRD 5.2.1 (an Adult Blue
+  // Dragon's Lightning Breath, a Centaur Trooper's Trampling Charge).
+  const recharging = recoveries.find(entry => entry.period === "recharge");
+  const recharge = recharging ? Number(recharging.formula || 5) : NaN;
   return {id, notes, rule: {schemaVersion: 1, id: `${id}-uses`, type: "GrantResource",
     data: {resourceId: id, label, maximum: maximum ?? 1, recovery, ...(recharge >= 2 && recharge <= 6 ? {recharge} : {}),
       ...(Object.keys(regain).length ? {regain} : {})}}};
@@ -15472,8 +15482,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const ownText = numbered ? {system: {description: {value: activityText(document, activity)}}} : document;
 
   const attackData = activity.type === "attack" ? activity.attack ?? {} : null;
-  // An attack dnd5e leaves untyped is its weapon's: melee for a Melee weapon, whatever range it is thrown at (a Javelin).
-  const attack = attackData ? {type: attackData.type?.value || ((document.system?.range?.long && !weaponOf(document)?.melee) ? "ranged" : "melee"),
+  // An attack dnd5e leaves untyped is its weapon's: melee for a Melee weapon, whatever range it is thrown at (a Javelin), and
+  // for one that is both (an Ice Devil's Ice Spear), whose ranged attack is an Action of its own (thrownDefinition).
+  const attack = attackData ? {type: attackData.type?.value
+    || ((document.system?.range?.long && !weaponOf(document)?.melee && !meleeOrRanged(document)) ? "ranged" : "melee"),
     statistic: (spell || attackData.type?.classification === "spell") ? "spell" : "weapon", defenseKey: "ac",
     // Spells and stat-block attacks are proficient; a character not proficient with a weapon unticks it.
     proficient: true} : null;
@@ -16525,6 +16537,23 @@ const SOURCE_TEXT = Object.freeze({
     + "with a use of (A) [[/item Spellcasting]] to cast <em>Guiding Bolt</em> (level 4 version) or (B) [[/item Weakening Breath]].</p>"
 });
 
+/** Areas dnd5e left at another creature's template, by creature and item id: SRD 5.2.1's shape and length. */
+const SOURCE_AREA = Object.freeze({
+  "mmAdultCopperDra/mmAcidBreath0000": {type: "line", size: "60"},
+  "mmAdultGoldDrago/mmFireBreath0000": {type: "cone", size: "60"},
+  "mmAncientGoldDra/mmFireBreath0000": {type: "cone", size: "90"},
+  "mmAncientGreenDr/mmPoisonBreath00": {type: "cone", size: "90"},
+  "mmGoldDragonWyrm/mmFireBreath0000": {type: "cone", size: "15"},
+  "mmMagmaMephit000/mmFireBreath0000": {type: "cone", size: "15"}
+});
+
+/** A stat block item whose activities take the area `template` (SOURCE_AREA), and whose text no longer calls a Cone a Line. */
+const withArea = (item, template) => ({...item, system: {...item.system,
+  description: {...item.system.description, value: (template.type !== "cone") ? item.system.description?.value
+    : String(item.system.description?.value ?? "").replace(/-foot-long, .{0,80}?-foot-wide (?:Line|Cone)\b/gu, "-foot Cone")},
+  activities: Object.fromEntries(Object.entries(item.system.activities)
+    .map(([id, activity]) => [id, {...activity, target: {...activity.target, template: {...activity.target?.template, ...template}}}]))}});
+
 /**
  * What a 2024 stat block's text says its hit (`on: "hit"`) or its failed save (`"failure"`) gives, which dnd5e's data may
  * lack: "the target has the Poisoned condition until the start of the wyvern's next turn", "If the target is a Medium or
@@ -16731,7 +16760,9 @@ export function convertActor(document, options={}) {
     const inherited = (!source.system?.source?.license && (source.system?.source?.rules === "2024") && document.system?.source?.license)
       ? {...source, system: {...source.system, source: {...source.system.source, license: document.system.source.license}}} : source;
     const described = fixed ? {...inherited, system: {...inherited.system, description: {...inherited.system?.description, value: fixed}}} : inherited;
-    const item = ACTIVATED.has(actorId) ? activatedBySummoner(described) : described;
+    const area = SOURCE_AREA[`${actorId}/${source._id}`];
+    const shaped = area ? withArea(described, area) : described;
+    const item = ACTIVATED.has(actorId) ? activatedBySummoner(shaped) : shaped;
     const result = convertItem(item, {scales, pack, saveDC, names, creature, licensed, book, images, spells, creatures, forms, tables, rollTables});
     if ( !result.ok ) {
       notes.push(itemNote(item.name, result.reason));
@@ -17283,13 +17314,16 @@ const SPELLS = "*spells*";
  * with the Action.
  */
 function multiattack(items, notes) {
-  const item = items.find(entry => (entry.name === "Multiattack") && (entry.type === "action"));
+  const bare = name => name.replace(/\s*\(.*\)\s*$/, "");
+  // "Multiattack (Vampire Form Only)" too.
+  const item = items.find(entry => (bare(entry.name) === "Multiattack") && (entry.type === "action"));
   if ( !item ) return;
+  const {name: ownName} = item;
+  const sourceOf = action => action.flags?.wildpath?.source?.id;
   // A spell the creature casts is not one of its Multiattack's attacks.
   const costsAction = action => (action.system?.definition?.costs?.allOf ?? []).some(cost => cost.capability === "action");
   const attacks = items.filter(action => (action !== item) && action.system?.definition?.attack && !action.flags?.wildpath?.source?.castBy
     && costsAction(action));
-  const bare = name => name.replace(/\s*\(.*\)\s*$/, "");
   // "Makes three Rend." (2024 Ancient Bronze Dragon): a count before one of its attacks' names is that many of those attacks.
   const attackNames = attacks.map(action => bare(action.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   // The books' enrichers glued to the next word: a link its own label repeats ("Dread ScytheDread Scythe"), a link or the
@@ -17319,9 +17353,12 @@ function multiattack(items, notes) {
   // Action draws (Eye Rays' rays: `useAction`), which is that Action's.
   const drawn = new Set(items.flatMap(action => (action.system?.definition?.configuration ?? [])
     .flatMap(choice => (choice.options ?? []).map(option => option?.useAction))).filter(Boolean));
-  // Nor a spell's later use (Telekinesis (Again), `metadata.followUp`), a Magic action rather than a use of Spellcasting.
+  // Nor a spell's later use (Telekinesis (Again), `metadata.followUp`), a Magic action rather than a use of Spellcasting, nor
+  // what an Action's victim rises as (a Vampire's Bite: its Vampire Spawn).
+  const aftermath = action => action.system?.definition?.summon
+    && items.some(other => (sourceOf(other) === sourceOf(action)) && other.system?.definition?.save);
   const others = items.filter(action => (action !== item) && (action.type === "action") && !action.name.startsWith("Multiattack")
-    && !drawn.has(action.system?.definition?.id) && !action.system?.definition?.metadata?.followUp);
+    && !drawn.has(action.system?.definition?.id) && !action.system?.definition?.metadata?.followUp && !aftermath(action));
   // A spell is named by the ability casting it too (a Succubus's "uses Charm": Dominate Person, cast by Charm).
   const extras = multiattackExtras(description, [...new Set(others.flatMap(action => [action.name, action.flags?.wildpath?.source?.castBy])
     .filter(Boolean))]);
@@ -17370,7 +17407,7 @@ function multiattack(items, notes) {
   const multiattacks = plans.map((plan, index) => {
     // Alternatives by what they make: "Multiattack (2 Slam)", "Multiattack (3 Slam)".
     const label = (plans.length > 1)
-      ? `Multiattack (${plan.map(group => `${group.amount} ${(group.names ?? []).map(bare).join(" or ")}`).join(", ")})` : "Multiattack";
+      ? `Multiattack (${plan.map(group => `${group.amount} ${(group.names ?? []).map(bare).join(" or ")}`).join(", ")})` : ownName;
     const id = index ? stableId(`${item._id}:alternative:${index}`) : item._id;
     const action = index ? {...structuredClone(item), _id: id, _key: item._key.replace(item._id, id)} : item;
     action.name = label;
@@ -17389,10 +17426,12 @@ function multiattack(items, notes) {
         ? (byProficiency ? HALF_CONTROLLER_PROFICIENCY : HALF_SUMMON_LEVEL) : pool.maximum,
       current: 0, recovery: "none", emptiesAtTurnStart: true}})));
   items.splice(items.indexOf(item) + 1, 0, ...multiattacks.slice(1));
-  notes.splice(0, notes.length, ...notes.filter(entry => !entry.startsWith("Multiattack: not automated")), ...(note ? [`Multiattack: ${note.slice(13)}`] : []));
+  notes.splice(0, notes.length, ...notes.filter(entry => !entry.startsWith(`${ownName}: not automated`)), ...(note ? [`Multiattack: ${note.slice(13)}`] : []));
   const attackPools = [...pools.values()].filter(pool => ![usesPool?.id, replacePool?.id].includes(pool.id));
   for ( const action of attacks ) {
-    const own = attackPools.filter(pool => !pool.names || pool.names.includes(action.name));
+    // A weapon's other Actions (thrown, two-handed, at range) are the same attack.
+    const own = attackPools.filter(pool => !pool.names
+      || attacks.some(other => pool.names.includes(other.name) && (sourceOf(other) === sourceOf(action))));
     if ( !own.length ) continue;
     const definition = action.system.definition;
     const rest = definition.costs.allOf.filter(cost => cost.capability !== "action");

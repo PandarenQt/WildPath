@@ -752,10 +752,129 @@
             ]
           },
           "attack": {
-            "type": "ranged",
+            "type": "melee",
             "statistic": "weapon",
             "defenseKey": "ac",
             "proficient": true
+          },
+          "range": {
+            "type": "reach",
+            "distance": {
+              "value": 5,
+              "unit": "ft"
+            }
+          },
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1
+          },
+          "damage": [
+            {
+              "id": "base",
+              "expression": {
+                "type": "dice",
+                "number": 2,
+                "faces": 8
+              },
+              "damageType": "piercing",
+              "provenance": "weapon-base"
+            },
+            {
+              "id": "damage-1",
+              "expression": {
+                "type": "dice",
+                "number": 3,
+                "faces": 6
+              },
+              "damageType": "cold",
+              "provenance": "additional"
+            }
+          ],
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Speed -10",
+              "img": "icons/skills/movement/figure-running-gray.webp",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "speed-10-1",
+                  "type": "Modifier",
+                  "data": {
+                    "domains": [
+                      "resources.movement.max"
+                    ],
+                    "modifierType": "untyped",
+                    "value": -10
+                  }
+                }
+              ],
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "targetTurnEnd"
+              }
+            }
+          ],
+          "label": "Ice Spear"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "mmIceSpear000000",
+            "type": "weapon",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "ice-spear",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          }
+        }
+      }
+    },
+    {
+      "_id": "1t665i8s81px8000",
+      "_key": "!actors.items!mmIceDevil000000.1t665i8s81px8000",
+      "name": "Ice Spear (Ranged)",
+      "type": "action",
+      "img": "icons/magic/water/projectile-arrow-water-ice-blue.webp",
+      "system": {
+        "active": true,
+        "description": "<p class=\"feature\">Melee or Ranged Attack Roll: +10, reach 5 ft or range 30/120 ft.</p><p class=\"feature\"><em>Hit:</em> 14 (2d8 + 5) Piercing plus 10 (3d6) Cold damage. Until the end of its next turn, the target can't take a Bonus Action or Reaction, its Speed decreases by 10 feet, and it can move or take one action on its turn, not both.</p><p class=\"feature\"><em>Hit or Miss:</em> The spear magically returns to the ice devil's hand immediately after a ranged attack.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-ice-spear-ranged",
+          "costs": {
+            "anyOf": [
+              [
+                {
+                  "capability": "multiattack-ice-spear",
+                  "amount": 1
+                }
+              ],
+              [
+                {
+                  "capability": "action",
+                  "amount": 1
+                }
+              ]
+            ]
+          },
+          "attack": {
+            "type": "ranged",
+            "statistic": "weapon",
+            "defenseKey": "ac",
+            "proficient": true,
+            "ability": "might"
           },
           "range": {
             "type": "ranged",
@@ -822,7 +941,7 @@
               }
             }
           ],
-          "label": "Ice Spear"
+          "label": "Ice Spear (Ranged)"
         },
         "ruleElements": []
       },

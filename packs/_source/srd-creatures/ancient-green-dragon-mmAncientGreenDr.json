@@ -337,7 +337,7 @@
       "img": "icons/magic/light/beam-rays-green-large.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\"><em>Constitution Saving Throw:</em> DC 22, each creature in a 15-foot Cone.</p><p class=\"feature\"><em>Failure:</em> 77 (22d6) Poison damage.</p><p class=\"feature\"><em>Success:</em> Half damage.</p>",
+        "description": "<p class=\"feature\"><em>Constitution Saving Throw:</em> DC 22, each creature in a 90-foot Cone.</p><p class=\"feature\"><em>Failure:</em> 77 (22d6) Poison damage.</p><p class=\"feature\"><em>Success:</em> Half damage.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-poison-breath-save",
@@ -362,7 +362,7 @@
           "area": {
             "shape": "cone",
             "size": {
-              "value": 15,
+              "value": 90,
               "unit": "ft"
             }
           },
@@ -402,7 +402,8 @@
                 "type": "constant",
                 "value": 1
               },
-              "recovery": "none"
+              "recovery": "none",
+              "recharge": 5
             }
           }
         ]
