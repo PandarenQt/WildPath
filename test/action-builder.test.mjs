@@ -468,6 +468,20 @@ test("a condition row can end its condition instead (Lesser Restoration); Exhaus
   assert.equal(submit(tired, {effects: {0: {removes: true}}}).definition.effects[0].levels, -2, "removes two levels");
 });
 
+test("a condition row says how long it lasts; one that ends its condition has no duration", () => {
+  const venom = invented({effects: [{id: "effect-1", type: "condition", conditionId: "poisoned"}]});
+  assert.equal(submit(venom, {}).changed, false, "no duration: until removed");
+  const typed = built(venom, {effects: {0: {durationValue: "1"}}});
+  assert.deepEqual(typed.effects[0].duration, {value: 1, units: "rounds"}, "typed before its unit is picked");
+  const timed = built(typed, {effects: {0: {durationUnits: "hours"}}});
+  assert.deepEqual(timed.effects[0].duration, {value: 1, units: "hours"});
+  assert.equal(built(timed, {effects: {0: {durationUnits: ""}}}).effects[0].duration, undefined, "until removed again");
+  assert.deepEqual(built(timed, {effects: {0: {removes: true}}}).effects[0], {id: "effect-1", type: "condition", conditionId: "poisoned", levels: -1});
+  // The fields stand outside the condition/effect choice, so both kinds of row have them.
+  const template = readFileSync(new URL("../templates/item/builder.hbs", import.meta.url), "utf8");
+  assert.match(template, /\{\{else\}\}\s*<input[^>]*effects\.\{\{@index\}\}\.name"[^\n]*\s*\{\{\/if\}\}\s*\{\{#unless row\.removes\}\}\s*<label>[^\n]*\s*<input[^\n]*durationValue/u);
+});
+
 /** An invented Action to build on: `parts` over an Action that costs one Action. */
 const invented = (parts = {}) => ({schemaVersion: 1, id: "action:lantern", label: "Humming Lantern", costs: {allOf: [{capability: "action", amount: 1}]},
   targeting: {type: "single", required: true, count: 1}, ...parts});

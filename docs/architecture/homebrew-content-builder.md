@@ -633,7 +633,8 @@ does `gap-census.mjs`. The Builder now has fields for:
   that end it, and rows of what it does. A row has its events, how often, one damage, one condition and a save. More
   than that in its Action (custom effects, a second damage) is kept and is a gap.
 - **Effect rows ("More"):** on the user instead, what ends it early, a save again when it takes damage, up to size, several
-  adding up, its tags; also "only on a successful save". A condition's endings are written in its `metadata.endsWhen`.
+  adding up, its tags; also "only on a successful save". A condition row has "Lasts" as a custom effect's does (2026-12-27),
+  unless it ends its condition. A condition's endings are written in its `metadata.endsWhen`.
 - **What it ends on its targets** (`ends`): spells up to a level, effects by condition or tag, concentration, summoned
   creatures, lasting areas, only the user's own effects, and on which save outcome.
 - **Smaller:** healing the user instead of the target, and targets that teleport along.

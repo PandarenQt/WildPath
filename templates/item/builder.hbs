@@ -473,13 +473,15 @@
             {{localize "WILDPATH.BUILDER.Effects.Removes"}}</label>
         {{else}}
           <input type="text" name="wildpath.builder.effects.{{@index}}.name" value="{{row.name}}" aria-label="{{localize "WILDPATH.BUILDER.Effects.Name"}}">
+        {{/if}}
+        {{#unless row.removes}}
           <label>{{localize "WILDPATH.BUILDER.Effects.Duration"}}
             <input type="number" name="wildpath.builder.effects.{{@index}}.durationValue" value="{{row.durationValue}}" min="0" step="1"></label>
           <select name="wildpath.builder.effects.{{@index}}.durationUnits" aria-label="{{localize "WILDPATH.BUILDER.Effects.Units"}}">
             {{selectOptions ../b.choices.durationUnits selected=row.durationUnits localize=true}}</select>
           <select name="wildpath.builder.effects.{{@index}}.expiry" aria-label="{{localize "WILDPATH.BUILDER.Effects.Expiry"}}">
             {{selectOptions ../b.choices.expiry selected=row.expiry localize=true}}</select>
-        {{/if}}
+        {{/unless}}
         {{#if row.escapes}}<label>{{localize "WILDPATH.BUILDER.Effects.EscapeDC"}}
           <input type="number" name="wildpath.builder.effects.{{@index}}.escapeDC" value="{{row.escapeDC}}" min="1" step="1"></label>{{/if}}
         <label class="checkbox"><input type="checkbox" name="wildpath.builder.effects.{{@index}}.concentration" {{checked row.concentration}}>

@@ -1077,6 +1077,8 @@ const WRITERS = {
         const removes = row.removes !== undefined ? Boolean(row.removes) : (modelRow?.removes ?? false);
         const count = Math.max(1, Math.trunc(Math.abs(number(row.levels !== undefined ? row.levels : modelRow?.levels) ?? 1)));
         effect.levels = removes ? -count : count;
+        // A condition it ends has no duration, and no field shows one.
+        if ( removes && changed("removes") ) delete effect.duration;
       }
       if ( changed("concentration") ) {
         if ( row.concentration ) effect.concentration = true;
@@ -1137,6 +1139,11 @@ const WRITERS = {
           assign("value", "durationValue", number);
           assign("units", "durationUnits", value => String(value ?? ""));
           assign("expiry", "expiry", value => String(value ?? ""));
+          // A number typed before its unit counts rounds; the unit set back to "until removed" takes the number with it.
+          if ( (duration.value != null) && !duration.units ) {
+            if ( changed("durationValue") ) duration.units = "rounds";
+            else if ( changed("durationUnits") ) delete duration.value;
+          }
           if ( Object.keys(duration).length ) effect.duration = duration;
           else delete effect.duration;
         }
