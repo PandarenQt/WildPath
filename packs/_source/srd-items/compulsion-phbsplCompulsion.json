@@ -161,7 +161,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "save: the directed move, and the save repeated after it, are by hand"
+        ]
       }
     }
   }

@@ -315,7 +315,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Commune with Nature | spells24 | Commune with Nature (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 minute is not an action-economy cost |
 | Component Pouch | equipment24 | Component Pouch (gear) | — |
 | Comprehend Languages | spells24 | Comprehend Languages (automated) | — |
-| Compulsion | spells24 | Compulsion (automated) | — |
+| Compulsion | spells24 | Compulsion (automated) | save: the directed move, and the save repeated after it, are by hand |
 | Cone of Cold | spells24 | Cone of Cold (automated) | — |
 | Confusion | spells24 | Confusion (automated) | — |
 | Conjure Animals | spells24 | Conjure Animals (automated) | — |
@@ -466,7 +466,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Dust Mephit | actors24 | Dust Mephit (5 items) | Sleep: save: "Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed" is by hand |
 | Dust of Disappearance | equipment24 | Dust of Disappearance (automated) | — |
 | Dust of Dryness | equipment24 | Dust of Dryness (Sprinkle over Water) (manual), Dust of Dryness (Sprinkle on Elemental) (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Dust of Sneezing and Choking | equipment24 | Dust of Sneezing and Choking (automated) | — |
+| Dust of Sneezing and Choking | equipment24 | Dust of Sneezing and Choking (automated) | effect: Lesser Restoration ending it is by hand |
 | Dwarf | origins24 | Dwarf (species) | — |
 | Dwarven Plate | equipment24 | Dwarven Plate (gear), Dwarven Plate (Reduce Unwilling Movement) (automated) | — |
 | Dwarven Resilience | origins24 | Dwarven Resilience (feature) | — |
@@ -756,7 +756,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Handaxe | equipment24 | Handaxe (automated), Handaxe (Thrown) (automated) | — |
 | Handy Haversack | equipment24 | Handy Haversack (gear) | "Handy Haversack" is passive or triggered (narrative): not automated |
 | Harm | spells24 | Harm (automated) | — |
-| Harpy | actors24 | Harpy (3 items) | — |
+| Harpy | actors24 | Harpy (3 items) | Luring Song: save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand |
 | Haste | spells24 | Haste (Cast) (automated) | — |
 | Hat of Disguise | equipment24 | Hat of Disguise (gear), Hat of Disguise: Disguise Self (automated) | effect: "Disguised" marks its creature (narrative) |
 | Hat of Many Spells | equipment24 | Hat of Many Spells (gear), Hat of Many Spells: Enlarge/Reduce (automated), Hat of Many Spells: Faerie Fire (automated), Hat of Many Spells: Fireball (automated), Hat of Many Spells: Invisibility (automated), Hat of Many Spells: Lightning Bolt (automated), Hat of Many Spells: Phantasmal Force (automated), Hat of Many Spells: Phantasmal Force (Phantasm Damage) (automated), Hat of Many Spells: Polymorph (automated), Hat of Many Spells: Stinking Cloud (automated) | "Unknown Spell Check" is passive or triggered: not automated; effect: "Seeing Illusions" marks its creature only; its rules are by hand; follow-up: where its target must be ("if it is in the phantasm's area or within 5 feet of the phantasm") is by hand; transform: a Beast the caster chooses; what the creature may do in its form is by hand |

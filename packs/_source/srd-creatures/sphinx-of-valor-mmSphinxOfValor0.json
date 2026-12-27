@@ -396,8 +396,7 @@
                 "value": 60,
                 "units": "seconds",
                 "expiry": "turnStart"
-              },
-              "repeatSave": "turnEnd"
+              }
             }
           ],
           "label": "Roar (First Roar: Save)"
@@ -621,8 +620,7 @@
               "id": "effect-1",
               "type": "condition",
               "conditionId": "prone",
-              "saveOutcomePolicy": "failure",
-              "repeatSave": "turnEnd"
+              "saveOutcomePolicy": "failure"
             }
           ],
           "label": "Roar (Third Roar: Save)"

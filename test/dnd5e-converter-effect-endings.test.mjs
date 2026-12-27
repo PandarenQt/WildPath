@@ -1,10 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {abilityTestRules, convertItem, endsWhenIncapacitated, noOpportunityWhile} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {abilityTestRules, activityText, convertItem, endsWhenIncapacitated, noOpportunityWhile} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {forbiddingRule, resourceCapsFromRuleElements, rollModesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {effectGrantedItems} from "../module/helpers/effect-sources.mjs";
+import {endEffectsOnTargets} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 
 // Wave E C8 (effect-end-conditions phase 5): how an effect ends early, read from wording into its `endsWhen` list.
@@ -142,7 +144,7 @@ test("an effect that starts on a die rolled each turn (Blink's) says so by hand"
 test("the committed SRD: the save decides Ray of Enfeeblement's and Irresistible Dance's effect, not their caster", () => {
   for ( const [name, success, failure] of [["ray-of-enfeeblement-phbsplRayofEnfee", "Brief Enfeeblement", ["Enervated"]],
     ["staff-of-power-ray-of-enfeeblement-5qac8fa9bj4r0000", "Brief Enfeeblement", ["Enervated"]],
-    ["irresistible-dance-phbsplOttosIrres", "Short Dance", ["charmed", "Irresistible Dance"]]] ) {
+    ["irresistible-dance-phbsplOttosIrres", "Short Dance", ["charmed", "irresistible-dance"]]] ) {
     const {definition} = JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8")).system;
     assert.equal((definition.configuration ?? []).some(choice => choice.id === "effect-choice"), false, `${name}: nothing to choose`);
     const brief = definition.effects.find(effect => effect.name === success);
@@ -374,4 +376,60 @@ test("a Mace of Terror's Frightened creatures make no Opportunity Attacks, until
   const {effects} = srd("srd-items", "mace-of-terror-wave-of-terror-1uytjpj1jaeje100");
   assert.deepEqual(effects.map(effect => [effect.conditionId ?? effect.slug, effect.saveOutcomePolicy, effect.repeatSave, effect.metadata?.endsWhen]),
     [["frightened", "failure", "turnEnd", undefined], ["no-opportunity-attacks", "failure", "turnEnd", {when: "statusEnds", status: "frightened"}]]);
+});
+
+test("a Sphinx of Valor's Roars each read their own paragraph: only the Second repeats its save", () => {
+  assert.match(activityText({system: {description: {value: "<p>It roars (once a day):</p><p>First Roar.</p><p>One.</p><p>Second Roar.</p><p>Two.</p>"},
+    activities: {a: {name: "First Roar: Save"}, b: {name: "Second Roar: Save"}}}}, {name: "First Roar: Save"}), /^First Roar\. One\. $/u);
+  assert.deepEqual(["First", "Second", "Third"].map(which => srd("srd-creatures", "sphinx-of-valor-mmSphinxOfValor0", `Roar (${which} Roar: Save)`)
+    .effects.map(({conditionId, repeatSave}) => [conditionId, repeatSave])), [[["frightened", undefined]], [["paralyzed", "turnEnd"]], [["prone", undefined]]]);
+});
+
+test("Dust of Sneezing and Choking's save is repeated at the end of each turn, its words a link's label", () => {
+  assert.deepEqual(srd("srd-items", "dust-of-sneezing-and-choking-dmgDustOfSneezin").effects.map(({conditionId, slug, repeatSave}) => [conditionId ?? slug, repeatSave]),
+    [["incapacitated", "turnEnd"], ["suffocating", "turnEnd"]]);
+});
+
+test("a Harpy's Luring Song lasts while it concentrates, on Humanoids and Giants, each repeating its save", () => {
+  const {targeting, effects} = srd("srd-creatures", "harpy-mmHarpy000000000", "Luring Song");
+  assert.deepEqual(targeting.eligible, {oneOf: {path: "actor.system.details.type", values: ["humanoid", "giant"]}});
+  assert.deepEqual(effects.slice(0, 2).map(({conditionId, duration, concentration, repeatSave}) => [conditionId, duration, concentration, repeatSave]),
+    [["charmed", undefined, true, "turnEnd"], ["incapacitated", undefined, true, "turnEnd"]]);
+});
+
+test("Irresistible Dance gives its creature an Action repeating the save at its caster's DC, a success ending all of it", async () => {
+  const {effects} = srd("srd-items", "irresistible-dance-phbsplOttosIrres");
+  const [charmed, dance, short] = effects;
+  assert.deepEqual([charmed.grantedActions, charmed.repeatSave, dance.repeatSave, short.grantedActions], [undefined, undefined, undefined, undefined]);
+  const landed = (id, conditionId, definition, group) => ({id, name: id, system: {level: 1}, statuses: new Set([conditionId]), flags: {wildpath: {conditionEffect: {conditionId, definition,
+    sourceRef: "Actor.caster", metadata: {actionDefinitionId: group}}}}});
+  const caster = {system: {spellcasting: {modifier: 5}, attributes: {proficiency: 4}, details: {level: 11}}};
+  const {items: [item], refused} = effectGrantedItems(landed("dance", dance.slug, dance, "dance"), {fromUuidSync: () => caster, randomID: () => "granted"});
+  assert.deepEqual(refused, []);
+  const {costs, save, tags, ends} = item.system.definition;
+  assert.deepEqual([costs, save, tags], [{allOf: [{capability: "action", amount: 1}]}, {ability: "wits", dc: {value: 17}, against: ["charmed"]}, ["magical"]],
+    "magic, but not a spell cast");
+  const afterSave = async success => {
+    const target = {tokenId: "dancer", actorId: "dancer"};
+    const actor = {uuid: "Actor.dancer", effects: [landed("charmed", "charmed", {}, "dance"), landed("dance", dance.slug, dance, "dance"), landed("other", "charmed", {}, "other")],
+      deleteEmbeddedDocuments: async (_type, ids) => { actor.effects = actor.effects.filter(effect => !ids.includes(effect.id)); }};
+    const token = {id: "dancer", name: "Dancer", actor};
+    token.parent = {tokens: new Map([["dancer", token]])};
+    const previous = globalThis.ChatMessage;
+    globalThis.ChatMessage = {create: async data => data};
+    try {
+      await endEffectsOnTargets({state: {actionDefinition: {...item.system.definition, ends}, source: {tokenRef: "dancer"}, targets: [target],
+        results: {saveResolution: {results: [{ok: true, success, target}]}}}}, {fromUuid: async () => token, game: {actors: [], scenes: []}});
+    } finally {
+      globalThis.ChatMessage = previous;
+    }
+    return actor.effects.map(effect => effect.id);
+  };
+  assert.deepEqual([await afterSave(false), await afterSave(true)], [["charmed", "dance", "other"], ["other"]]);
+});
+
+test("Compulsion's save after its directed move stays by hand, and says so", () => {
+  const compulsion = JSON.parse(readFileSync("packs/_source/srd-items/compulsion-phbsplCompulsion.json", "utf8"));
+  assert.equal(compulsion.system.definition.effects[0].repeatSave, undefined);
+  assert.match(compulsion.flags.wildpath.conversion.notes.join(), /directed move/u);
 });

@@ -1281,6 +1281,14 @@ equipped. Equipping it (`system.active`) turns its rules on.
   and "each of the target's turns" or "the Frightened creature's turns" (Wand of Paralysis, Intimidating Presence, whose
   Frightened lasts its text's minute, not dnd5e's 1 round). Flesh to Stone counts its saves to three of a kind
   (`countedRepeat`), and an effect whose own words open "On a successful save," lands on a success only, so it asks no choice.
+  - An activity named for its paragraph's save ("Second Roar: Save", `OWN_SAVE`) repeats it only as that paragraph says (the
+    Sphinx of Valor), and an inline save's label is read as words (Dust of Sneezing and Choking).
+  - "until the song ends and repeats the save at the end of each of its turns" (a Harpy) needs no "on a success". "lasts until
+    the harpy's Concentration ends on it" makes its effects last as long as the Concentration, and "each Humanoid and Giant in a
+    300-foot Emanation" is the area's `eligible`. Moving toward the harpy is by hand.
+  - "can take an action to collect itself and repeat the save" (Irresistible Dance, `REPEATS_BY_ACTION`) is an Action the
+    effect grants (`grantedActions`), at its caster's DC, whose success ends all that save gave. It is `magical`, not a spell.
+  - Compulsion's save follows the move its caster directs, which is by hand, so that save is too.
 - **Command and Bestow Curse (2026-10-19).** Command's five commands are a choice when it is used (`CHOICES_BY_HAND`):
   Grovel is Prone; Halt caps movement, Action and Bonus Action at 0 until the end of the caster's next turn; Approach,
   Drop and Flee mark the creature ("Commanded: Flee").

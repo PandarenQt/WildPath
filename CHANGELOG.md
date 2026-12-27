@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Repeated saves come when the text says. Dust of Sneezing and Choking asks for its save again at the end of each turn, and a Sphinx of Valor's First and Third Roar no longer do. A Harpy's Luring Song reaches only Humanoids and Giants, lasts while the harpy concentrates, and is saved against each turn. A creature under Irresistible Dance gets an Action to repeat the save and stop dancing.
 - A failed save now does all it says. A Gold Dragon's Weakening Breath and Ray of Enfeeblement give Disadvantage on every Strength check, save and attack, and the breath takes its die off each damage roll. A confused creature has no Bonus Action or Reaction. A Copper Dragon's Giggling Magic takes a die off ability checks and attack rolls, a Swarm of Ravens' Cacophony gives Disadvantage on both, and a Mace of Terror stops Opportunity Attacks.
 - Protection from Poison gives Advantage on saves against being Poisoned.
 - Trample needs a Prone target, a Kraken swallows and an Otyugh slams only creatures it has Grappled (the Otyugh all of them at once), and an Aboleth consumes the memories only of a creature it has Charmed or Grappled.

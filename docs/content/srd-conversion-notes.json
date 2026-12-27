@@ -190,6 +190,9 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "activation: 1 minute is not an action-economy cost"
   ],
+  "Compulsion [phbsplCompulsion]": [
+    "save: the directed move, and the save repeated after it, are by hand"
+  ],
   "Conjure Celestial [phbsplConjureCel]": [
     "area: what else its description says is by hand"
   ],
@@ -316,6 +319,9 @@
   ],
   "Dust of Dryness [dmgDustOfDryness]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
+  ],
+  "Dust of Sneezing and Choking [dmgDustOfSneezin]": [
+    "effect: Lesser Restoration ending it is by hand"
   ],
   "Earthquake [phbsplEarthquake]": [
     "collapse: what else its sentence says is by hand"
@@ -498,6 +504,9 @@
   ],
   "Handy Haversack [dmgHewardsHandyH]": [
     "\"Handy Haversack\" is passive or triggered (narrative): not automated"
+  ],
+  "Harpy [mmHarpy000000000]": [
+    "Luring Song: save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand"
   ],
   "Hat of Many Spells [dmgHatOfManySpel]": [
     "\"Unknown Spell Check\" is passive or triggered: not automated"

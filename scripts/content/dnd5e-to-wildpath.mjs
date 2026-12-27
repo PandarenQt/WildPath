@@ -1030,6 +1030,8 @@ function repeatSaveFields(document, damage=[]) {
     ?? /makes another [^.]{1,40}? at the (end|start) of each of its turns, ending the (?:effect|condition|spell)\b[^.]*on a success/i.exec(text)
     // "each of the target's turns" (Wand of Paralysis), "each of the Frightened creature's turns" (Intimidating Presence).
     ?? /at the (end|start) of each of (?:its|the (?:target|(?:\w+ )?creature)[’']s) turns,? [^.]*repeats? the save[^.]*\b(?:ending|ends?)\b[^.]*on a success/i.exec(text)
+    // Its success ends it without saying so (a Harpy's song).
+    ?? /\bcondition until the \w+ ends and repeats the save at the (end|start) of each of its turns\./i.exec(text)
     ?? new RegExp(String.raw`at the (end|start) of each of its turns(?:,? and each time it takes damage)?,? ${another}`, "i").exec(text);
   const onDamage = /\brepeats? the save whenever it takes damage\b[^.]*\bon a success/i.test(text)
     || /\b(?:whenever|each time) (?:the target|it) takes damage, it repeats the save\b[^.]*\bon a success/i.test(text)
@@ -1163,6 +1165,8 @@ const describedText = document => describe(document).replace(/<[^>]+>/g, " ").re
 /** An item's two stages (stagedFailure). */
 const stagesOf = document => stagedFailure(describedText(document));
 
+/** A save its creature may repeat with an action of its own (Irresistible Dance's "collect itself and repeat the save"). */
+const REPEATS_BY_ACTION = /\bcan take an action to (?:[^.,]*? and )?repeat the save, ending the \w+ on itself on a success\b/iu;
 const TAKES_DAMAGE = "takes (?:any )?damage";
 /**
  * The wordings of an effect that ends as its creature takes damage: what ends (`condition`, or the word after "This":
@@ -1231,10 +1235,12 @@ function withCountedRepeat(effect, {repeatSave, damage, ...own}) {
     metadata: {...(effect.metadata ?? {}), repeatSave: {...(effect.metadata?.repeatSave ?? {}), ...own}}};
 }
 
-// An inline save ("another [[/save ability=wis dc=@attributes.spell.dc]] saving throw") is a word, its dots no sentence end;
+// An inline save ("another [[/save ability=wis dc=@attributes.spell.dc]] saving throw") is a word, its dots no sentence end,
+// or its label's words ("[[/save ability=con dc=15]]{repeats the save}": Dust of Sneezing and Choking);
 // an inline damage roll ("[[/damage 5d10 type=psychic]]") its dice and type.
 const repeatText = text => text.replace(/&amp;Reference\[(\w+)[^\]]*\]/g, "$1")
-  .replace(/\[\[\/damage (\d+d\d+) (?:type=)?(\w+)[^\]]*\]\](?:\{[^}]*\})?/g, "$1 $2").replace(/\[\[[^\]]*\]\](?:\{[^}]*\})?/g, "it");
+  .replace(/\[\[\/damage (\d+d\d+) (?:type=)?(\w+)[^\]]*\]\](?:\{[^}]*\})?/g, "$1 $2")
+  .replace(/\[\[\/save [^\]]*\]\]\{([^}]*)\}/g, "$1").replace(/\[\[[^\]]*\]\](?:\{[^}]*\})?/g, "it");
 
 /**
  * Reactions an effect gives the creatures it is on, by "<feature>/<effect name>" (reaction-provider effectReactionItems).
@@ -2600,19 +2606,23 @@ const PLAIN_RESULT = (() => {
 /**
  * The paragraph of an item's 2024 text its activity names ("Thunderclap. You can take a Magic action ..."), up to the
  * next one another activity names; the whole text when it names none. So one property's "when you hit" (a Staff of
- * Thunder and Lightning's Lightning) does not make its Magic actions hit offers.
+ * Thunder and Lightning's Lightning) does not make its Magic actions hit offers. "First Roar: Save" is headed "First Roar."
+ * (a Sphinx of Valor's).
  */
 export function activityText(document, activity) {
   return activityParagraph(document, activity) ?? plainText(document);
 }
 
+/** An activity named for its paragraph's save ("First Roar: Save"). */
+const OWN_SAVE = /: Save$/u;
 /** The paragraph of an item's text its activity names (activityText); null when it names none. */
 function activityParagraph(document, activity) {
   const text = plainText(document);
   const escape = name => name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  const at = name => {
+  const at = full => {
+    const name = full.replace(OWN_SAVE, "");
     // A numbered one ("1: Charm Ray", right after its list's heading) may follow any space.
-    const before = NUMBERED_ACTIVITY.test(name) ? "(?:^|\\s)" : "(?:^\\s*|[.)]\\s+)";
+    const before = NUMBERED_ACTIVITY.test(name) ? "(?:^|\\s)" : "(?:^\\s*|[.):]\\s+)";
     const found = new RegExp(`${before}${escape(name)}\\.\\s`, "u").exec(text);
     return found ? found.index + found[0].indexOf(name) : -1;
   };
@@ -15976,9 +15986,9 @@ function heatedObject(definition, document, ownText, fixed, notes) {
 function convertActivity({document, activity, system, spell, level, scales, notes, pool, saveDC, spellDC=null, creature=null, beasts=[], forms=[],
   names={}}) {
   const definition = baseDefinition({document, activity, system, spell, notes, pool, names, scales});
-  // A numbered result of a roll (a Beholder's "2: Paralyzing Ray") repeats a save only as its own paragraph says.
+  // A numbered result of a roll (a Beholder's "2: Paralyzing Ray") repeats a save only as its own paragraph says; so does "Second Roar: Save".
   const numbered = NUMBERED_ACTIVITY.test(activity.name ?? "");
-  const ownText = numbered ? {system: {description: {value: activityText(document, activity)}}} : document;
+  const ownText = (numbered || OWN_SAVE.test(activity.name ?? "")) ? {system: {description: {value: activityText(document, activity)}}} : document;
 
   const attackData = activity.type === "attack" ? activity.attack ?? {} : null;
   // An attack dnd5e leaves untyped is its weapon's: melee for a Melee weapon, whatever range it is thrown at (a Javelin), and
@@ -16047,6 +16057,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // So is the one creature of a save dnd5e aims already (a Behir's Constrict, "one creature Grappled by the glabrezu").
   const saver = ((activity.type === "save") && !one && (definition.targeting?.type === "single")) ? targetLimitsOf(describe(document).replace(/<[^>]+>/g, " ")) : null;
   if ( saver ) definition.targeting = {...definition.targeting, ...saver};
+  // "Saving Throw: DC 11, each Humanoid and Giant in a 300-foot Emanation" (a Harpy's song): only those creature types.
+  const kinds = ((activity.type === "save") && (definition.targeting?.type === "area"))
+    ? creatureTypesIn(/\bSaving Throw\s*:\s*DC\b[^,.]*, each ([\w, ]+?) in an? \d+-foot\b/u.exec(describe(document).replace(/<[^>]+>/g, " "))?.[1] ?? "") : null;
+  if ( kinds ) definition.targeting = {...definition.targeting, eligible: {oneOf: {path: "actor.system.details.type", values: kinds}}};
   if ( one ) Object.assign(definition, {range: {type: "ranged", normal: {value: one.feet ?? number(aimedAt.template.size), unit: "ft"}},
     targeting: {type: "single", required: true, count: 1, ...(one.maxSize ? {maxSize: one.maxSize} : {}),
       ...(one.sourceCondition ? {sourceCondition: one.sourceCondition} : {})}});
@@ -16250,7 +16264,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // Its Dash beside its Temporary Hit Points (Adrenaline Rush).
   const effects = healing.some(entry => entry.healingType === "temporary") && dashesForTemporary(plainText(document))
     ? structuredClone(commonRules("dash").effects) : [];
-  const concentration = (system.properties ?? []).includes("concentration");
+  // "sings a magical melody, which lasts until the harpy's Concentration ends on it": what it gives lasts that long, whatever dnd5e says.
+  const sung = /\blasts until the [^.]*?['’]s Concentration ends on it\b/u.test(plainText(document));
+  const concentration = sung || (system.properties ?? []).includes("concentration");
   // A condition its text reads is held by its caster's concentration only when its sentence times it (failedSaveOutcome's
   // `untimed`): Earthquake's Prone stays when the spell ends, Hideous Laughter's "for the duration" does not.
   const sustains = (outcome, conditionId) => concentration && !outcome?.untimed?.includes(conditionId);
@@ -16308,7 +16324,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     // the start of its next turn", a Sea Hag's Vile Appearance): that long, when the words name each of its conditions.
     const worded = (effect && definition.save && !effectDuration(effect.duration)) ? failedSaveOutcome(document) : null;
     const wordedLasts = (worded?.duration && known.every(status => worded.conditions.includes(CONDITION_MAP[status]))) ? worded.duration : null;
-    const lasts = effect ? (textBoundExpiry(effectDuration(effect.duration), plainText(document)) ?? wordedLasts) : null;
+    const lasts = (effect && !sung) ? (textBoundExpiry(effectDuration(effect.duration), plainText(document)) ?? wordedLasts) : null;
     const textual = (effect && !known.length && !statuses.length) ? failedSaveOutcome(document, {onHit: !definition.save}) : null;
     const textLasts = outcomeLasts(textual, lasts);
     // "Creatures in that area ... if Medium or smaller, have the Prone condition" (the Tarrasque): none bigger takes it.
@@ -16559,6 +16575,31 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( worded ) for ( const effect of repeating ) {
     if ( (effect.duration?.units === "rounds") && (effect.duration.value === 1) ) effect.duration = {...worded};
   }
+  // "the target can take an action to collect itself and repeat the save, ending the spell on itself on a success"
+  // (Irresistible Dance): an Action its failed save's effect gives it, at its giver's DC, ending all that save gave.
+  const bySelf = definition.save ? REPEATS_BY_ACTION.test(plainText(ownText)) : false;
+  const carrier = bySelf ? repeating.find(effect => effect.type === "effect") : null;
+  if ( carrier ) {
+    const {ability, dc} = definition.save;
+    const name = `${document.name} (Repeat Save)`;
+    carrier.slug ??= slugify(document.name);
+    carrier.grantedActions = [{name, type: "action", ...(document.img ? {img: document.img} : {}), system: {description: describe(document), ruleElements: [],
+      definition: {schemaVersion: 1, id: `${definition.id}-repeat-save`, label: name,
+        // Against magic (Magic Resistance), but no casting: nothing counters it, and a Rage does not bar it.
+        ...((spell || definition.tags?.includes("magical")) ? {tags: ["magical"]} : {}),
+        costs: {allOf: [{capability: "action", amount: 1}]}, range: {type: "self"}, targeting: {type: "self"},
+        save: {ability, dc: dc.valueExpression ? {...structuredClone(dc), fromSource: true} : {...dc},
+          against: repeating.filter(effect => effect.type === "condition").map(effect => effect.conditionId)},
+        ends: {statuses: [carrier.slug], on: "success"}}}}];
+  } else if ( bySelf ) notes.push("save: repeating it with an action is by hand");
+  if ( definition.save && /\bAfter moving in this way, a target repeats the save\b/u.test(plainText(ownText)) ) {
+    notes.push("save: the directed move, and the save repeated after it, are by hand");
+  }
+  if ( sung && definition.save && /\bthe target moves on its turn toward the\b/u.test(plainText(ownText)) ) {
+    notes.push("save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand");
+  }
+  const restored = definition.save ? /\bThe effect also ends on any creature targeted by an? (?:@UUID\[[^\]]*\]\{)?([\w ]+)\}? spell\b/u.exec(plainText(ownText))?.[1] : null;
+  if ( restored ) notes.push(`effect: ${restored} ending it is by hand`);
   const unsaved = (spell && !definition.save) ? saveOutOf(plainText(ownText)) : null;
   if ( unsaved ) for ( const effect of effects.filter(entry => entry.conditionId === unsaved.conditionId) ) {
     const fixed = spellDC ?? creature?.spellDC;
