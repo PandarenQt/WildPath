@@ -30,8 +30,9 @@ export function combatDifficulty(combat) {
 export function combatAward(combat) {
   const members = party(combat);
   const combatants = [...(combat?.combatants ?? [])];
-  // Not one back in the fight (its deletion undone): it counts as it is now.
-  const fallen = Object.entries(combat?.flags?.wildpath?.fallen ?? {}).filter(([id]) => !combatants.some(combatant => combatant.tokenId === id));
+  // Not one back in the fight (its deletion undone): it counts as it is now. Foundry 14.369 leaves the Combatant of a
+  // deleted Token in a combat tied to a Scene, so only one with a Token is back.
+  const fallen = Object.entries(combat?.flags?.wildpath?.fallen ?? {}).filter(([id]) => !combatants.some(combatant => combatant.token && (combatant.tokenId === id)));
   const xp = combatants.filter(combatant => hostile(combatant) && down(combatant))
     .reduce((total, combatant) => total + xpForThreat(combatant.actor.system?.details?.threat), 0)
     + fallen.reduce((total, [, value]) => total + (Number(value) || 0), 0);

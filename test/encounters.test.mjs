@@ -73,6 +73,9 @@ test("a defeated foe whose Token is deleted still gives its XP, once; a living, 
   for ( const [name, tokens, options] of [["living", [token("a", {dead: false})]], ["friendly", [token("a", {disposition: 1})]],
     ["summoned", [token("a", {companion: {kind: "summon"}})]], ["moved to another Scene", [token("a")], {options: {replacements: {a: "Scene.b.Token.a"}}}],
     ["on another client", [token("a")], {gm: "other"}]] ) assert.equal(combatAward(await run(tokens, options)).xp, 0, name);
+  const left = await run([token("a")]);
+  left.combatants.push({tokenId: "a", token: null, actor: token("a").actor});
+  assert.equal(combatAward(left).xp, 1800, "its Combatant left behind without a Token");
   const undone = await run([token("a")]);
   undone.combatants.push({tokenId: "a", token: {disposition: -1}, actor: token("a").actor});
   assert.equal(combatAward(undone).xp, 1800, "its deletion undone");
