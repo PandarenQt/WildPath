@@ -235,7 +235,13 @@
   Lich's and Solar's teleports; the Vampire's bat form (a form's statistics are stored on the transformation flag, so they
   survive a reload); Flesh to Stone. 4,125 Node tests pass. Checked live, except the Solar, the level 20 classes, Foresight,
   the Dwarven Thrower and Bracers.
-- Next: M3, M4a, M4b (being built), then a fourth round from a new search. 0.11.0 is not published yet.
+- Third gap round finished (2026-12-27, `957a64987`): an Action may place several areas (`area.count`); wands and the Ring
+  of the Ram ask how many charges to spend, and healing features count only a spent slot (`spentSlotLevel`); a class at
+  level 1 and a background offer starting equipment (advancement type `equipment`, an optional field). 4,137 Node tests pass.
+  Checked live: a Fighter's equipment and gold, Meteor Swarm, Fire Storm, three charges of a Wand of Fireballs.
+- Next: the fourth gap round, 20 batches (vault `Planning/Gap Batches 4 2026-12-27`), first Refresh items copying a
+  monster's first attack form over its others: until that is in, do not run Refresh items on creatures. A11 (identical
+  monsters share an initiative roll) waits for the owner. 0.11.0 is not published yet.
 
 ## State as of 2026-10-31 (history)
 
