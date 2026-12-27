@@ -395,6 +395,14 @@ test("a Harpy's Luring Song lasts while it concentrates, on Humanoids and Giants
   assert.deepEqual(targeting.eligible, {oneOf: {path: "actor.system.details.type", values: ["humanoid", "giant"]}});
   assert.deepEqual(effects.slice(0, 2).map(({conditionId, duration, concentration, repeatSave}) => [conditionId, duration, concentration, repeatSave]),
     [["charmed", undefined, true, "turnEnd"], ["incapacitated", undefined, true, "turnEnd"]]);
+  // A later success gives the 24-hour immunity the first one does; the song ending gives none.
+  const [, , immune, marker] = effects;
+  assert.deepEqual([marker.saveOutcomePolicy, marker.concentration, marker.repeatSave, marker.endsWhen], ["failure", true, "turnEnd", undefined]);
+  const [{data}] = marker.ruleElements;
+  assert.deepEqual([data.event, data.triggerPredicate], ["effect.ended", {equals: {path: "event.data.endedBy", value: "repeatSave"}}]);
+  const {id: _given, ...given} = data.action.effects[0];
+  const {id: _first, saveOutcomePolicy: _policy, ...first} = immune;
+  assert.deepEqual(given, first);
 });
 
 test("Irresistible Dance gives its creature an Action repeating the save at its caster's DC, a success ending all of it", async () => {

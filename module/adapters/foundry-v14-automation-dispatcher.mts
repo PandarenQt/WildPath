@@ -772,7 +772,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       if ( !saved && !lost ) continue;
       // One its save never ends (`persists`: Bestow Curse's "at the start of each of its turns"): each failure gives its `failed`.
       const {tally, ends} = group.persists ? {tally: null, ends: lost} : tallyRepeatSave(group, saved);
-      const held = actor as {effects?: {get?(id: string): unknown}; deleteEmbeddedDocuments?(type: string, ids: string[]): Promise<unknown>;
+      const held = actor as {effects?: {get?(id: string): unknown}; deleteEmbeddedDocuments?(type: string, ids: string[], options?: object): Promise<unknown>;
         updateEmbeddedDocuments?(type: string, updates: Data[]): Promise<unknown>};
       const stored = (effectId: string) => JSON.stringify((held.effects?.get?.(effectId) as RepeatSaveEffect | undefined)?.flags?.wildpath?.conditionEffect ?? null);
       let present = group.effectIds.filter(effectId => held.effects?.get?.(effectId));
@@ -801,7 +801,8 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
         if ( present.length ) await held.updateEmbeddedDocuments?.("ActiveEffect", present.map(_id => ({_id, "flags.wildpath.repeatTally": null,
           "flags.wildpath.conditionEffect.metadata.repeatSave": null})));
       } else if ( ends ) {
-        if ( present.length ) await held.deleteEmbeddedDocuments?.("ActiveEffect", present);
+        // A success is told as its cause (a Harpy's song: "Success: The target is immune ... for 24 hours").
+        if ( present.length ) await held.deleteEmbeddedDocuments?.("ActiveEffect", present, saved ? {wildpath: {endedBy: "repeatSave"}} : {});
       } else if ( present.length && ((group.successes ?? 1) > 1 || (group.failures != null)) ) {
         await held.updateEmbeddedDocuments?.("ActiveEffect", present.map(_id => ({_id, "flags.wildpath.repeatTally": tally})));
       }
@@ -1089,7 +1090,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
    * (`flags.wildpath.enchantment.creatorRef`) runs them on its creator, never on whoever holds the Item (a soul
    * vessel broken returns its caster), and only from an Item a creature holds whose copy (same key, creator and making)
    * lives on no creature: a world or compendium copy, or a duplicate going, ends nothing. Only the active GM dispatches.
-   * The ending that ended it (`{wildpath: {endedBy}}`: an endsWhen value, the runtime's endEffects) reaches the Trigger as
+   * The ending that ended it (`{wildpath: {endedBy}}`: an endsWhen value, the runtime's endEffects, or `repeatSave`, its repeated save's success) reaches the Trigger as
    * `event.data.endedBy` from whichever client deleted it: an ending a player's client commits (a potion's `healed`)
    * keeps its cause, and only an owner of the effect, who could delete it anyway, can delete it with one.
    * A deletion this client made inside a transaction (`{wildpath: {endsAfterCommit: true}}`, by `userId`) waits: the

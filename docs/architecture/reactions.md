@@ -565,8 +565,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   Force (8d8 on a critical hit) and knocked the Captain Prone; Fire's Burn added 1d10 Fire and spent a use.
 - **Sanctuary (2026-10-23):** its "Warded" effect carries a reaction Trigger on `action.declared` against its creature,
   for an attack roll or a damaging spell (`event.data.harmsTarget`). Its Action is the attacker's Wisdom save at the
-  DC of the creature that gave the effect: `save.dc.fromSource` is worked out with that creature's numbers when the
-  reaction is offered (`effectReactionItems`). `policy: "always"` makes it no choice, and `counters` makes a failure
+  DC of the creature that gave the effect: `save.dc.fromSource` is worked out with that creature's numbers as the effect
+  lands (since 2026-12-27, `withSourceDC`; before, when the reaction was offered). `policy: "always"` makes it no choice, and `counters` makes a failure
   lose the attack ("Scimitar fails. Sanctuary stopped it."). The ward ends when its creature attacks. shortcut:
   choosing a new target is losing the attack, and casting a spell or dealing damage don't end it. Live (14.369): QA
   Ally warded by QA Wizard (DC 12); the Bandit Captain saved and hit, and with an unreachable DC failed and lost it.

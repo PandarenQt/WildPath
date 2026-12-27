@@ -19,7 +19,7 @@ import {MAX_AREA_PLACEMENTS, isKeepEffect, runsUnaimed} from "../../module/helpe
 import {applyKeepEffectEffect, withDuration} from "../../module/helpers/action-configuration.mjs";
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
 import {TOOLS, toolKey} from "../../module/helpers/level-up.mjs";
-import {ATTUNEMENT_SLOTS, endsOn} from "../../module/helpers/effect-sources.mjs";
+import {ATTUNEMENT_SLOTS, endsOn, withSourceDC} from "../../module/helpers/effect-sources.mjs";
 import {LEGACY_METAMAGIC} from "../../module/helpers/cast-options.mjs";
 import {VARIANT_PATH} from "../../module/helpers/variants.mjs";
 
@@ -11294,14 +11294,6 @@ function chargedSpellCopy(document, activity, spells, names={}) {
   return spell ? {...activity, type: "cast", spell: {uuid: spell._id, level: spell.system?.level}} : null;
 }
 
-/** `value` with each save DC worked out from the creature that gave it (`fromSource` with a `valueExpression`) as `dc`. */
-function fixedSourceDC(value, dc) {
-  if ( Array.isArray(value) ) return value.map(entry => fixedSourceDC(entry, dc));
-  if ( !value || (typeof value !== "object") ) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key,
-    ((key === "dc") && entry?.fromSource && entry.valueExpression) ? {value: dc} : fixedSourceDC(entry, dc)]));
-}
-
 /** A push of its own length for each charge or use spent. */
 const PUSH_PER_CHARGE = /\bfor each \w+ you (?:spend|expend), [^.]*?\bpushed \d+ feet\b/iu;
 
@@ -11506,7 +11498,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     }
     if ( definition.attack && casting ) definition.attack = {...definition.attack, ability: casting};
     // An item's own DC is also the one its spell's effects ask at their caster's (`fromSource`: Sanctuary's Warded ward).
-    if ( (fixedDC != null) && definition.effects ) definition.effects = fixedSourceDC(definition.effects, fixedDC);
+    if ( (fixedDC != null) && definition.effects ) definition.effects = withSourceDC(definition.effects, () => fixedDC);
     return definition;
   };
   const definition = castOf(action, `${base.id}-${slugify(spellDocument.name)}`, name, notes);
@@ -15899,7 +15891,10 @@ export function weaponOf(document) {
  * is immune ... for the next 24 hours", Possession's "When the possession ends, ... the target is immune ... for 24
  * hours"): a marker on those that failed, ended once its creature has none of the conditions the failure gave
  * (`endsWhen: {when: "statusEnds", status}`), whose `effect.ended` Trigger gives its creature that immunity, so a repeated
- * save's success, the condition's duration or the GM removing it all lead to it. The effects to add (none, one or both);
+ * save's success, the condition's duration or the GM removing it all lead to it. A success that comes when the save is
+ * repeated (a Harpy's song: "repeats the save at the end of each of its turns", "Success: The target is immune ...") gives it
+ * too: a marker repeating that save beside what the failure gave, whose Trigger answers only that success (`endedBy:
+ * "repeatSave"`), not the song ending. The effects to add;
  * what it does not cover is noted.
  * shortcut: the tags name the stat block, not the one creature, so one ghost's success makes a creature immune to every
  * ghost's Visage; upgrade when an Unaffected can name the Token whose Action it was.
@@ -15920,7 +15915,9 @@ function saveImmunity(document, definition, {spell, creature, notes}) {
     .map(effect => effect.conditionId))];
   if ( ending && !(afterEnd && watched.length) ) notes.push("save: immunity once its effect ends is by hand");
   if ( !immunity && !(afterEnd && watched.length) ) return [];
-  if ( immunity && /\bOnce it succeeds\b/iu.test(text) ) notes.push("save: immunity after a later repeated save's success is by hand");
+  const watches = Boolean(afterEnd && watched.length);
+  const repeating = (immunity && !watches) ? (definition.effects ?? []).find(effect => effect.repeatSave && (effect.saveOutcomePolicy === "failure")) : null;
+  if ( immunity && !repeating && /\bOnce it succeeds\b/iu.test(text) ) notes.push("save: immunity after a later repeated save's success is by hand");
   const others = /\bof all [\w ]{1,40}? and [\w ]{1,40}?(?= for\b)/iu.exec((immunity ?? afterEnd).input);
   if ( others ) notes.push(`save: immunity "${others[0]}" covers this stat block only; the other is by hand`);
   const own = (!spell && creature?.name) ? `creature:${slugify(creature.name)}` : null;
@@ -15934,11 +15931,17 @@ function saveImmunity(document, definition, {spell, creature, notes}) {
         tagsAll: spell ? [`spell:${identifierOf(document)}`] : [`id:${definition.id}`, ...(own ? [own] : [])],
         ...(definition.attack ? {} : {notTagsAny: ["attack"]})}}}]};
   };
+  const marker = (lasting, ending, asks={}) => ({type: "effect", name: document.name, saveOutcomePolicy: "failure", ...ending,
+    ruleElements: [{schemaVersion: 1, id: "immune-once-ended", type: "Trigger", data: {kind: "automation", event: "effect.ended", ...asks,
+      action: {schemaVersion: 1, id: `${definition.id}:immune`, label: document.name, costs: {allOf: []},
+        effects: [{id: "effect-1", ...immune(lasting)}]}}}]});
+  // The marker keeps the time, Concentration and repeated save of the row it repeats beside, so one save ends both.
+  const beside = repeating ? structuredClone(Object.fromEntries(["duration", "concentration", "repeatSave", "repeatOnDamage"]
+    .filter(key => repeating[key] != null).map(key => [key, repeating[key]])
+    .concat(repeating.metadata?.repeatSave ? [["metadata", {repeatSave: repeating.metadata.repeatSave}]] : []))) : null;
   return [...(immunity ? [immune(immunity, "success")] : []),
-    ...((afterEnd && watched.length) ? [{type: "effect", name: document.name, saveOutcomePolicy: "failure",
-      endsWhen: {when: "statusEnds", status: watched}, ruleElements: [{schemaVersion: 1, id: "immune-once-ended", type: "Trigger",
-        data: {kind: "automation", event: "effect.ended", action: {schemaVersion: 1, id: `${definition.id}:immune`, label: document.name,
-          costs: {allOf: []}, effects: [{id: "effect-1", ...immune(afterEnd)}]}}}]}] : [])];
+    ...(watches ? [marker(afterEnd, {endsWhen: {when: "statusEnds", status: watched}})] : []),
+    ...(repeating ? [marker(immunity, beside, {triggerPredicate: {equals: {path: "event.data.endedBy", value: "repeatSave"}}})] : [])];
 }
 
 /** Immunity once its effect ends ("or the effect ends for it, ... immune to", "immune to ... after the possession ends"). */

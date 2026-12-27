@@ -38,10 +38,24 @@ export function effectsFrom(holder, source, game=globalThis.game, {disabled=fals
 }
 
 /**
+ * `value` with each save DC worked out from the creature that gave it (`dc: {valueExpression, fromSource: true}`) as the
+ * number `dcOf` makes of it; one it can't work out stays as written, for effectActionDefinition to read.
+ */
+export function withSourceDC(value, dcOf) {
+  if ( Array.isArray(value) ) return value.map(entry => withSourceDC(entry, dcOf));
+  if ( !value || (typeof value !== "object") ) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, entry]) => {
+    const dc = ((key === "dc") && entry?.fromSource && entry.valueExpression) ? dcOf(entry) : null;
+    return [key, Number.isFinite(dc) ? {value: dc} : withSourceDC(entry, dcOf)];
+  }));
+}
+
+/**
  * An Action an effect carries (a Trigger's `data.action`, an entry of its `grantedActions`) as its creature uses it: a
  * save at its giver's DC (`save.dc: {valueExpression, fromSource: true}`: Sanctuary's caster's spell save DC, Dragon's
  * Breath's) worked out now from the creature its `sourceRef` names (an Item binding's `creatorRef`), and `"{{level}}"` its effect's level (Mirror Image's
- * duplicates left). Null when a `fromSource` DC has no giver to read.
+ * duplicates left). Null when a `fromSource` DC has no giver to read. An effect an Action gave has its DC as a number
+ * already, frozen as it landed (withSourceDC in resolverRequestFromEffectsDefinition); this reads what no Action froze.
  */
 export function effectActionDefinition(effect, action, {fromUuidSync=globalThis.fromUuidSync}={}) {
   const dc = action?.save?.dc ?? null;

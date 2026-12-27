@@ -226,6 +226,68 @@
                   }
                 }
               ]
+            },
+            {
+              "id": "effect-4",
+              "type": "effect",
+              "name": "Luring Song",
+              "saveOutcomePolicy": "failure",
+              "concentration": true,
+              "repeatSave": "turnEnd",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "immune-once-ended",
+                  "type": "Trigger",
+                  "data": {
+                    "kind": "automation",
+                    "event": "effect.ended",
+                    "triggerPredicate": {
+                      "equals": {
+                        "path": "event.data.endedBy",
+                        "value": "repeatSave"
+                      }
+                    },
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:srd-luring-song-save:immune",
+                      "label": "Luring Song",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "effects": [
+                        {
+                          "id": "effect-1",
+                          "type": "effect",
+                          "name": "Luring Song: immune",
+                          "duration": {
+                            "value": 24,
+                            "units": "hours"
+                          },
+                          "ruleElements": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "immune",
+                              "type": "Unaffected",
+                              "data": {
+                                "actions": {
+                                  "tagsAll": [
+                                    "id:action:srd-luring-song-save",
+                                    "creature:harpy"
+                                  ],
+                                  "notTagsAny": [
+                                    "attack"
+                                  ]
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           ],
           "tags": [

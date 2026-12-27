@@ -562,7 +562,7 @@ ordinary Actions (`action.declared`, `attack.hit`, `attack.miss`, `check.succeed
 
 **Reactions an effect carries.** A reaction Trigger with an inline `data.action` may sit on an effect's `ruleElements`
 (a custom effect an Action applies). While the effect is on a creature, that creature has the reaction
-(`effectReactionItems`): `save.dc.fromSource` is the DC of the creature that gave the effect, and `"{{level}}"` the
+(`effectReactionItems`): `save.dc.fromSource` is the DC of the creature that gave the effect, frozen as the effect lands, and `"{{level}}"` the
 effect's own level (`effectActionDefinition`, shared with a custom effect's `grantedActions`, the Actions it gives its
 creature to use from the bar: action-definitions.md). A melee hit answered at once is the retaliation shape, the same Trigger a stat block's Corrosive
 Form has, here carried by a spell's effect for as long as it lasts (2026-11-07):

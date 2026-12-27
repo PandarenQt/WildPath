@@ -1,6 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {consumeScrollOf, highestSpellLevel, scrollDefinition, scrollItemData, spellLevelOf} from "../module/helpers/spell-scrolls.mjs";
+import {spellSaveDcBonus} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {resolveActorAttackStatistic} from "../module/helpers/combat-statistics.mjs";
 
 const fireball = {schemaVersion: 1, id: "action:fireball", tags: ["spell"], costs: {allOf: [{capability: "action", amount: 1}]},
@@ -18,6 +20,17 @@ test("a Spell Scroll casts its spell at its own level, with no slot, and the scr
     6, "a null spellLevel falls to its slot choice, read in Foundry's nested shape");
   const data = scrollItemData({name: "Fireball", img: "x.webp", system: {definition: fireball, description: "<p>Boom</p>"}});
   assert.deepEqual([data.name, data.type, data.flags.wildpath.grantedActions[0].name], ["Spell Scroll (Fireball)", "gear", "Fireball (Scroll)"]);
+});
+
+test("a scroll's DC is the scroll's for a save its effect gives too, and its reader's bonus raises neither", () => {
+  for ( const [file, dc] of [["irresistible-dance-phbsplOttosIrres", 17], ["dragon-s-breath-cast-phbsplDragonsBre", 13]] ) {
+    const spell = JSON.parse(readFileSync(`packs/_source/srd-items/${file}.json`, "utf8"));
+    const definition = scrollItemData(spell).flags.wildpath.grantedActions[0].system.definition;
+    const [given] = definition.effects.flatMap(effect => effect.grantedActions ?? []);
+    assert.deepEqual(given.system.definition.save.dc, {value: dc}, file);
+    const reader = {getStatistic: () => ({totalModifier: 2})};
+    assert.equal(spellSaveDcBonus(reader, definition, null), 0, "a Robe of the Archmagi's +2 is for its wearer's own spells");
+  }
 });
 
 test("its reader's highest spell level, its attack bonus fixed, and reading it uses up one", async () => {

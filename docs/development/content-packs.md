@@ -1290,6 +1290,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - "until the song ends and repeats the save at the end of each of its turns" (a Harpy) needs no "on a success". "lasts until
     the harpy's Concentration ends on it" makes its effects last as long as the Concentration, and "each Humanoid and Giant in a
     300-foot Emanation" is the area's `eligible`. Moving toward the harpy is by hand.
+    Its "Success: The target is immune" holds for a repeated save too (`saveImmunity`): a marker beside the Charmed repeats
+    that save, and its `effect.ended` Trigger gives the immunity when `endedBy` is `"repeatSave"`, not when the song ends.
   - "can take an action to collect itself and repeat the save" (Irresistible Dance, `REPEATS_BY_ACTION`) is an Action the
     effect grants (`grantedActions`), at its caster's DC, whose success ends all that save gave. It is `magical`, not a spell.
   - Compulsion's save follows the move its caster directs, which is by hand, so that save is too.

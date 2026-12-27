@@ -169,7 +169,9 @@ debuff with its own rules.
     - `effectGrantedItems(effect)` (effect-sources.mjs) makes the Item data from the committed effect: an `_id` made
       now, with `{item}` anywhere in the entry replaced by it (its own pool: a cost `{capability: "<pool>.{item}"}`
       beside a `GrantResource` of that id); its definition through `effectActionDefinition` (a `save.dc` with
-      `fromSource: true` worked out now from the giver its `sourceRef` names, `"{{level}}"` the effect's level; the
+      `fromSource: true` is a number already, the DC of the cast with its caster's `dc.spell` bonus, frozen as the effect
+      lands (`withSourceDC`, a rule's Trigger's too; a Spell Scroll writes its own DC there); one no Action froze, an Item
+      binding's, is worked out now from the giver its `sourceRef` names; `"{{level}}"` the effect's level; the
       same helper the reactions an effect carries use, rule-elements.md); `requires` gaining
       `{hasCondition: <the effect's own status>}` (combined with its own under `all`), so a disabled or suppressed
       effect (an Antimagic Field) greys it and a copy on another creature is refused; `system.active: true`; and
@@ -1174,7 +1176,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     delete it anyway, can delete it naming one. Booming Blade's thunder is an `effect.ended` Trigger on its effect
     with `triggerPredicate: {equals: {path: "event.data.endedBy", value: "moves"}}`, so its duration running out or a
     hand deletion sets nothing off; a homebrew curse that bursts only when it is healed away reads `"healed"` the same
-    way. An expiry, a concentration ending or a hand deletion has no `endedBy`.
+    way. A repeated save's success passes `"repeatSave"` (2026-12-27: a Harpy's 24-hour immunity). An expiry, a
+    concentration ending or a hand deletion has no `endedBy`.
   - shortcut: the feet walked this turn are kept in the GM's client, so a reload forgets them; a move without tactical anchors
     (gridless) ends nothing; a GM changing mid-move counts only the steps the new GM saw. The areas adapter's
     `leavesArea` (lane A) passes none yet. Not converted yet: no SRD document says it (content-packs.md, wave E C8).

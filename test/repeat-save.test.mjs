@@ -959,14 +959,20 @@ test("a counted repeated save (Prismatic Spray's Indigo): its tally kept on the 
   const effects = [restrained];
   effects.get = id => effects.find(entry => entry.id === id);
   const deleted = [];
+  const causes = [];
   const actor = {id: "a", uuid: "Actor.a", items: [], statuses: new Set(["restrained"]), effects,
     async updateEmbeddedDocuments(type, updates) { for ( const {_id, ...flat} of updates ) effects.get(_id).flags.wildpath.repeatTally = flat["flags.wildpath.repeatTally"]; },
-    async deleteEmbeddedDocuments(type, ids) { deleted.push(...ids); effects.splice(0, effects.length, ...effects.filter(entry => !ids.includes(entry.id))); }};
+    async deleteEmbeddedDocuments(type, ids, options) { deleted.push(...ids); causes.push(options); effects.splice(0, effects.length, ...effects.filter(entry => !ids.includes(entry.id))); }};
   for ( let turn = 0; turn < 3; turn++ ) await automation.dispatch("turn.ended", {actor});
   assert.deepEqual([restrained.flags.wildpath.repeatTally, deleted], [{successes: 1, failures: 2}, []], "a failure, a success, a failure: still held");
   await automation.dispatch("turn.ended", {actor});
   assert.deepEqual(ran, ["repeat-save", "repeat-save", "repeat-save", "repeat-save", "repeat-failed"], "the third failure gives its Petrified");
   assert.deepEqual(deleted, ["restrained"], "and ends the Restrained");
+  // A plain repeat's success tells its effects' `effect.ended` Triggers so (a Harpy's immunity); a last failure does not.
+  effects.push(effect("charmed", "action:song", "s", {timing: "turnEnd", ability: "wits", dc: 11}));
+  outcomes.push(true);
+  await automation.dispatch("turn.ended", {actor});
+  assert.deepEqual([deleted, causes], [["restrained", "charmed"], [{}, {wildpath: {endedBy: "repeatSave"}}]]);
 
   // Its Petrified failing to land keeps the Restrained and its tally, so the next failure tries again.
   const held = {...effect("restrained", "action:prismatic-spray", "s", indigo), statuses: new Set(["restrained"]), disabled: false};

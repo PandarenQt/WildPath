@@ -11,6 +11,7 @@
 import {destroyOne} from "../adapters/foundry-v14-item-outcomes.mjs";
 
 import {withGrantedCastingAbility} from "./action-definitions.mjs";
+import {withSourceDC} from "./effect-sources.mjs";
 import {atCastLevel, spellBaseLevel} from "./spellcasting.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
 import {resolveActorAttackStatistic} from "./combat-statistics.mjs";
@@ -40,7 +41,10 @@ export function spellLevelOf(definition) {
   return spellBaseLevel(definition) ?? 0;
 }
 
-/** The spell its scroll casts: no slot, at its own level, with the scroll's DC and attack bonus; reading it uses it up. */
+/**
+ * The spell its scroll casts: no slot, at its own level, with the scroll's DC (of a save its effects carry too, and with no
+ * `dc.spell` bonus of its reader's: `spellDcBonus`) and attack bonus; reading it uses it up.
+ */
 export function scrollDefinition(definition) {
   const level = spellLevelOf(definition);
   const {dc, attack} = SCROLL_STATS[Math.min(Math.max(level, 0), 9)];
@@ -48,7 +52,8 @@ export function scrollDefinition(definition) {
   const {materials: _materials, ...metadata} = definition.metadata ?? {};
   const configuration = (definition.configuration ?? []).filter(choice => choice.id !== "spell-slot");
   return {...definition, id: `${definition.id}:scroll`, label: definition.label, tags: [...new Set([...(definition.tags ?? []), "scroll"])],
-    configuration, scroll: true, metadata: {...metadata, spellLevel: level},
+    configuration, scroll: true, spellDcBonus: 0, metadata: {...metadata, spellLevel: level},
+    ...(definition.effects ? {effects: withSourceDC(definition.effects, () => dc)} : {}),
     ...(definition.save ? {save: {...definition.save, dc: {value: dc}}} : {}),
     ...(definition.attack ? {attack: {...definition.attack, fixedBonus: attack}} : {})};
 }
