@@ -230,7 +230,7 @@ export default class WildPathItem extends Item {
    * `configuration` (`{choices}`) is given; the authority checks them like everything else. `controllerRef` names the
    * creature paying its controller costs (a vehicle's crew member, from its own action bar).
    */
-  async use({configuration=null, controllerRef=null, aim=false}={}) {
+  async use({configuration=null, controllerRef=null, aim=false, knockOut=false}={}) {
     if ( (this.type !== "action") || !this.actor ) return false;
     const runtime = globalThis.game?.wildpath;
     if ( typeof runtime?.executeActionIntent !== "function" ) {
@@ -284,6 +284,8 @@ export default class WildPathItem extends Item {
       if ( option ) configuration = {choices: {[draw.choiceId]: option.id}};
     }
     if ( controllerRef ) built.intent.controllerRef = controllerRef;
+    // Only a melee attack can: any other Action is used as ever.
+    if ( knockOut && (definition.definition?.attack?.type === "melee") ) built.intent.knockOut = true;
     if ( configuration ) built.intent.configuration = configuration;
     else if ( definition.ok && definition.definition?.configuration?.length ) {
       const choices = await promptActionConfiguration({definition: definition.definition, actorSystem: foundryActorSystemSnapshot(this.actor),

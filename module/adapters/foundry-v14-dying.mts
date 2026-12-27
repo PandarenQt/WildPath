@@ -32,7 +32,7 @@ export interface DroppedCreature {actorRef: string; actorId: string; tokenId: st
 /** damageFacts: a hit's damage, each type of it, and what its dice show when that is known. */
 interface DamageFacts {damage: number; damageByType: Record<string, number>; dice?: Data}
 export interface DyingConsequence {die?: boolean; unconscious?: boolean; wake?: boolean; heal?: number; deathSaves?: DeathSaves;
-  atZero?: boolean}
+  atZero?: boolean; knockedOut?: boolean}
 
 export const DEATH_SAVE_DC = 10;
 const RESET: DeathSaves = Object.freeze({successes: 0, failures: 0});
@@ -175,7 +175,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   fromUuid=uuid => (globalThis as {fromUuid?(uuid: string): Promise<unknown>}).fromUuid?.(uuid), removeTokens=async () => {},
   endWithSource=async () => {}}: {
   game: {user: {id: string}; users?: {activeGM?: {id: string} | null}; combats?: Iterable<{started?: boolean; combatants: Iterable<Combatant>}>;
-    i18n?: {localize(key: string): string}; time?: {worldTime?: number}; actors?: Iterable<DyingActor>;
+    settings?: {get(scope: string, key: string): unknown}; i18n?: {localize(key: string): string}; time?: {worldTime?: number}; actors?: Iterable<DyingActor>;
     scenes?: Iterable<{tokens?: Iterable<{actor?: DyingActor | null}>}>};
   coordinator: {resolveAuthorityAction(options: Data): Promise<{ok: boolean; state?: {status?: string}}>};
   resolveAction(options: Data): Promise<Data & {ok: boolean; reason?: string}>;
@@ -339,6 +339,10 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
       await die(actor);
       return true;
     }
+    if ( consequence.knockedOut ) {
+      await knockedOut(actor);
+      return false;
+    }
     const update: Data = {};
     if ( consequence.deathSaves ) update["system.deathSaves"] = consequence.deathSaves;
     if ( consequence.heal ) update["system.resources.health.value"] = consequence.heal;
@@ -349,6 +353,24 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     if ( consequence.unconscious && !hasCondition(actor, "unconscious") ) await actor.toggleCondition("unconscious");
     if ( consequence.wake && hasCondition(actor, "unconscious") ) await actor.toggleCondition("unconscious", {levels: -1});
     return false;
+  }
+
+  /**
+   * 2024: a creature a melee attack knocks out keeps 1 Hit Point and is Unconscious until it regains any, a Short Rest
+   * (1 hour) is over, or another creature gives it first aid (Free: a DC 10 Medicine check).
+   */
+  async function knockedOut(actor: DyingActor) {
+    // Kept at 1 is no healing (rescueAtZero).
+    await (actor.update as (data: Data, options?: Data) => Promise<unknown>).call(actor, {"system.resources.health.value": 1},
+      {wildpath: {notHealing: true}});
+    const token = creatureToken(actor, game);
+    const where = token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {};
+    const label = game.i18n?.localize("WILDPATH.DYING.KnockedOut") ?? "Knocked out";
+    await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
+      resolutionId: `knock-out:${actor.uuid}:${++sequence}`, label, actorRef: actor.uuid, source: where, target: {actorRef: actor.uuid, ...where},
+      definition: {schemaVersion: 1, id: "action:knocked-out", label, costs: {allOf: []}, effects: [{id: "knocked-out", type: "condition",
+        conditionId: "unconscious", duration: {value: 1, units: "hours"},
+        metadata: {endsWhen: "healed", escapeDC: 10, escapeSkills: ["medicine"], escapeByOthers: "only"}}]}});
   }
 
   /**
@@ -421,8 +443,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
    * on the damage (an ooze splitting) are not awaited, as they run Actions and a reaction's parent waits for it.
    */
   async function afterPlans(actor: DyingActor | null, plans: readonly Data[] = [], {critical=false, rescue=false, killed=null,
-    dropped=new Set<string>(), kills=false, stable=false, definition=null, resolutionId=null, apart=false}: {critical?: boolean; rescue?: boolean; killed?: string[] | null;
-    dropped?: Set<string>; kills?: boolean; stable?: boolean; definition?: Data | null; resolutionId?: string | null;
+    dropped=new Set<string>(), kills=false, stable=false, knockOut=false, definition=null, resolutionId=null, apart=false}: {critical?: boolean; rescue?: boolean; killed?: string[] | null;
+    dropped?: Set<string>; kills?: boolean; stable?: boolean; knockOut?: boolean; definition?: Data | null; resolutionId?: string | null;
     apart?: boolean}={}) {
     if ( !actor || !isActiveGM() ) return false;
     let died = false;
@@ -449,7 +471,7 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
         await dropForm(actor, entry, {...change, type}, critical, killed);
         continue;
       }
-      died = await apply(actor, consequenceOf(actor, {...change, type}, critical, kills, stable)) || died;
+      died = await apply(actor, consequenceOf(actor, {...change, type}, critical, kills, stable, knockOut)) || died;
     }
     if ( fell && !dropped.has(actor.uuid) && ((Number(actor.system.resources?.health?.value) || 0) === 0) ) tellSummoner(actor);
     return died;
@@ -458,10 +480,12 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   /**
    * What a health change means for `actor` under its own dying rule. Damage that `kills` at 0 (killsAtZeroFor) is any creature's
    * death there, as if it made no death saves, and no Regeneration puts it off. Damage that leaves it `stable` at 0
-   * (stableAtZero) drops any creature Unconscious and stable instead; massive damage still kills.
+   * (stableAtZero) drops any creature Unconscious and stable instead; one it `knockOut`s (2024) keeps 1; massive damage still kills.
    */
-  function consequenceOf(actor: DyingActor, change: DurabilityChange, critical: boolean, kills=false, stable=false) {
-    if ( stable && !kills && dyingAfterChange({change, critical})?.unconscious ) return {unconscious: true, deathSaves: {...STABLE}, atZero: true};
+  function consequenceOf(actor: DyingActor, change: DurabilityChange, critical: boolean, kills=false, stable=false, knockOut=false) {
+    if ( (stable || knockOut) && !kills && dyingAfterChange({change, critical})?.unconscious ) {
+      return knockOut ? {knockedOut: true} : {unconscious: true, deathSaves: {...STABLE}, atZero: true};
+    }
     const consequence = dyingAfterChange({change, critical, character: !kills && savesForDeath(actor), deathSaves: deathSavesOf(actor)});
     // A creature whose Regeneration puts off its death lies at 0 until its turn starts.
     if ( consequence?.die && !kills && !savesForDeath(actor) && regenerationsOf(actor).some(rule => rule.data?.deferDeath) ) {
@@ -561,6 +585,10 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
     const hits = ((state?.results as Data | undefined)?.attackResolution as {hits?: Array<{outcome?: string; target?: Data}>} | undefined)?.hits ?? [];
     const criticalRefs = hits.filter(hit => hit.outcome === "criticalHit").map(hit => refsOf(hit.target ?? {}));
     const dropped = new Set<string>();
+    const stableAtZero = (state?.actionDefinition as {stableAtZero?: boolean} | undefined)?.stableAtZero === true;
+    // Its user chose to knock out whom it drops: stable at 0 in 2014, at 1 Hit Point in 2024. An Action's own stableAtZero stays as written.
+    const knockOut = !stableAtZero && ((state?.input as {context?: {knockOut?: boolean}} | undefined)?.context?.knockOut === true);
+    const legacy = knockOut && (game.settings?.get("wildpath", "rulesVersion") === "2014");
     for ( const entry of (state?.mutationPlans as Data[] | undefined) ?? [] ) {
       const givesDead = (entry.type === "conditionEffect") && (entry.conditionId === "dead") && ((Number(entry.levels) || 0) > 0);
       // Any condition it gave: onEffectChanged put the creature in exhaustedByAction if that took it to its death.
@@ -586,8 +614,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
         apart: !options, definition: (state?.actionDefinition as Data | undefined) ?? null, resolutionId: (state?.id as string | undefined) ?? null,
         kills: !!actor && killsAtZeroFor(state?.actionDefinition as Data | undefined, actor as unknown as Data),
         // A drop only the commit's rebase made (zeroHpUnchecked) is not one its whenDropped rows count, so not this either.
-        stable: ((state?.actionDefinition as {stableAtZero?: boolean} | undefined)?.stableAtZero === true)
-          && ((entry.plan as Data | undefined)?.zeroHpUnchecked !== true)}) && actor ) killed.push(actor.uuid);
+        stable: legacy || (stableAtZero && ((entry.plan as Data | undefined)?.zeroHpUnchecked !== true)),
+        knockOut: knockOut && !legacy}) && actor ) killed.push(actor.uuid);
     }
     // After its own damage, whose drop to 0 starts the death saves over.
     killed.push(...await changeDeathSaves({options, state}));

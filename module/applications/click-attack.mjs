@@ -1,5 +1,5 @@
 import { chooseClickAttack, isPlainWeaponAttack } from "../helpers/click-attack.mjs";
-import { actionUnavailableReason, oddsView, reasonLines } from "../helpers/action-bar-context.mjs";
+import { actionUnavailableReason, knocksOut, oddsView, reasonLines } from "../helpers/action-bar-context.mjs";
 import { actionDefinitionFromAction } from "../helpers/action-definitions.mjs";
 import { commonAction } from "../helpers/common-actions.mjs";
 import { eligibleTargetInRange, tokenDistance } from "../adapters/foundry-v14-auras.mjs";
@@ -154,7 +154,8 @@ export async function clickAttack(target) {
         }
         target.setTarget(true, { releaseOthers: true });
         // The Unarmed Strike is no Item: Item#use runs on the Action this creature has for it. An unusable one says why.
-        await (attack.action.use ? attack.action.use() : CONFIG.Item.documentClass.prototype.use.call(attack.action));
+        const options = knocksOut(attack.source.actor.uuid) ? { knockOut: true } : {};
+        await (attack.action.use ? attack.action.use(options) : CONFIG.Item.documentClass.prototype.use.call(attack.action, options));
     }
     finally {
         attacking = false;

@@ -277,3 +277,11 @@ export function actionUnavailableReason({ actor, action, controller = null, loca
     const entry = context.groups.flatMap(group => group.actions).find(view => view.id === id);
     return (entry && !entry.enabled) ? (entry.reason ?? null) : null;
 }
+/** The creatures this client's user makes knock out whom their melee attacks drop, by uuid; for the session, off at first. */
+const knockingOut = new Set();
+export const knocksOut = (actorUuid) => knockingOut.has(actorUuid);
+/** Turn "Knock out" on or off for one creature. */
+export function toggleKnockOut(actorUuid) {
+    if (!knockingOut.delete(actorUuid))
+        knockingOut.add(actorUuid);
+}

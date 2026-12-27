@@ -4,6 +4,7 @@ import {readFileSync} from "node:fs";
 import {actionDefinitionActivationCost, actionDefinitionFromAction} from "../module/helpers/action-definitions.mjs";
 import {discoverActionConfigurationChoices} from "../module/helpers/action-configuration.mjs";
 import {chooseClickAttack, isPlainWeaponAttack} from "../module/helpers/click-attack.mjs";
+import {toggleKnockOut} from "../module/helpers/action-bar-context.mjs";
 import {clickAttack, clickAttackOn, registerClickAttack} from "../module/applications/click-attack.mjs";
 import {movementLeft} from "../module/adapters/foundry-v14-movement-adapter.mjs";
 import {walkWithin} from "../module/adapters/foundry-v14-walk-path.mjs";
@@ -107,7 +108,7 @@ function table(t, {apart=1}={}) {
     label: "Sword", costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "single", required: true, count: 1},
     range: {type: "reach", distance: {value: 5, unit: "ft"}}, attack: {type: "melee", statistic: "weapon", defenseKey: "ac"},
     damage: [{id: "d", expression: {type: "constant", value: 3}, damageType: "slashing", provenance: "weapon-base"}]}},
-    use: async () => { used.push("Sword"); return true; }};
+    use: async options => { used.push(options?.knockOut ? "Sword, knocking out" : "Sword"); return true; }};
   const items = [sword];
   items.get = id => items.find(item => item.id === id);
   const hero = {id: "hero", uuid: "Actor.hero", name: "Hero", type: "character", items, effects: [], statuses: new Set(), system: {resources}};
@@ -142,6 +143,13 @@ test("on its turn a player's click attacks the enemy in reach; beyond it, it say
   assert.deepEqual([clickAttackOn(near.foe)?.action.name, clickAttackOn(near.foe)?.state], ["Sword", "ready"]);
   await clickAttack(near.foe);
   assert.deepEqual([near.used, near.foe.targeted], [["Sword"], 1]);
+  toggleKnockOut("Actor.hero");
+  t.after(() => toggleKnockOut("Actor.hero"));
+  const sparing = table(t);
+  sparing.combat.id = "sparing";
+  await new Promise(resolve => setTimeout(resolve, 450));
+  await clickAttack(sparing.foe);
+  assert.deepEqual(sparing.used, ["Sword, knocking out"], "with Knock out on, on its bar");
   const far = table(t, {apart: 4});
   far.sword.activationCost = actionDefinitionActivationCost(actionDefinitionFromAction(far.sword).definition);
   far.resources.action.value = 0;

@@ -385,6 +385,28 @@ test("Item#use refuses an Action it can't pay for or is forbidden before any cho
   assert.deepEqual(declared, [], "nothing is declared to the authority");
 });
 
+test("Item#use sends Knock out along with a melee attack only", async t => {
+  const keys = ["Item", "game", "ui"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const declared = [];
+  globalThis.game = {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }},
+    i18n: {localize: key => key, format: key => key}};
+  globalThis.ui = {notifications: {warn: message => assert.fail(message)}};
+  const use = async (type, options) => {
+    const actor = creature();
+    const item = new WildPathItem({...action("Strike", "action"), uuid: "Actor.a.Item.Strike", actor});
+    item.system.definition = {schemaVersion: 1, id: "action:strike", label: "Strike", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
+      range: {type: "reach", distance: {value: 5, unit: "ft"}}, attack: {type, statistic: "weapon", defenseKey: "ac"}};
+    actor.items = [item];
+    await item.use(options);
+    return declared.pop().knockOut;
+  };
+  assert.deepEqual([await use("melee", {knockOut: true}), await use("ranged", {knockOut: true}), await use("melee")], [true, undefined, undefined]);
+});
+
 test("Item#use asks for a selected Token when its Actor has several, before any choice or area is asked", async t => {
   const keys = ["Item", "game", "ui", "canvas"];
   const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
@@ -731,4 +753,40 @@ test("a group folded in this browser stays folded over a redraw, and unfolding i
   assert.equal(await isFolded(), true);
   toggle(true);
   assert.deepEqual([writes, await isFolded()], [[["common"], []], false]);
+});
+
+test("Knock out is off until its button is pressed, for that creature only, and goes along with its Actions", async t => {
+  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class {}}}};
+  globalThis.game = {user: {targets: []}, i18n: {localize: key => key, format: key => key}};
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs");
+  const used = [];
+  const creatureOf = uuid => ({uuid, name: uuid, isOwner: true, items: Object.assign([], {get: () => ({use: async options => { used.push(options); }})}),
+    effects: [], system: {resources: {action: {value: 1, max: 1}}}});
+  const [fighter, other] = [creatureOf("Actor.fighter"), creatureOf("Actor.other")];
+  const bar = new WildPathActionBar();
+  let drawn = 0;
+  bar.render = async () => { drawn += 1; };
+  bar.actor = fighter;
+  const {actions} = WildPathActionBar.DEFAULT_OPTIONS;
+  const button = {getAttribute: () => null, dataset: {itemId: "sword", choiceId: "slot", optionId: "1"},
+    closest: selector => ((selector === "[data-item-id]") ? {dataset: {itemId: "sword"}} : null)};
+  const shown = async () => (await bar._prepareContext()).knockOut;
+  assert.equal(await shown(), false);
+  await actions.use.call(bar, {}, button);
+  await actions.knockOut.call(bar);
+  assert.deepEqual([await shown(), drawn], [true, 1]);
+  await actions.use.call(bar, {}, button);
+  await actions.useSlot.call(bar, {}, button);
+  bar.actor = other;
+  assert.equal(await shown(), false, "another creature's attacks still kill");
+  await actions.use.call(bar, {}, button);
+  bar.actor = fighter;
+  await actions.knockOut.call(bar);
+  await actions.use.call(bar, {}, button);
+  assert.deepEqual(used.map(options => options.knockOut ?? false), [false, true, true, false, false]);
 });

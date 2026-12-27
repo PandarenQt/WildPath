@@ -931,3 +931,31 @@ test("form.dropped says died when the body was killed earlier in the Action, and
     globalThis.game = previous;
   }
 });
+
+test("knocking out: 1 Hit Point and Unconscious in 2024, stable at 0 in 2014; massive damage and an outright kill still kill", async () => {
+  const run = async ({rules="2024", knockOut=true, amount=8, definition={}, critical=false}={}) => {
+    const bandit = creature({type: "npc", health: 0});
+    const asked = [];
+    const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], settings: {get: () => rules}},
+      coordinator: {}, resolveAction: async options => { asked.push(options); return {ok: false}; }, logger: {warn() {}}, rollHours: async () => 2});
+    const target = {actorRef: "Actor.hero", tokenId: "t"};
+    const killed = await dying.afterResolution({options: {targetActors: {"token:t": bandit}}, state: {actionDefinition: definition,
+      input: {context: knockOut ? {knockOut: true} : {}}, mutationPlans: [{type: "durabilityDamage", target, plan: damage(5, amount)}],
+      results: critical ? {attackResolution: {hits: [{outcome: "criticalHit", target}]}} : {}}});
+    return {killed: killed.length, health: bandit.system.resources.health.value, conditions: bandit.effects.map(effect => effect.system.type),
+      saves: bandit.system.deathSaves.successes, atZero: bandit.flags.wildpath?.stableSince?.atZero, asked};
+  };
+  const modern = await run();
+  assert.deepEqual([modern.killed, modern.health, modern.conditions, modern.atZero], [0, 1, [], undefined]);
+  assert.equal(modern.asked.length, 1, "its Unconscious is an Action of the authority's");
+  assert.equal((await run({critical: true})).killed, 0, "a critical hit too");
+  const legacy = await run({rules: "2014"});
+  assert.deepEqual([legacy.killed, legacy.health, legacy.conditions, legacy.saves, legacy.atZero, legacy.asked.length],
+    [0, 0, ["unconscious"], 3, true, 0]);
+  for ( const rules of ["2024", "2014"] ) {
+    assert.equal((await run({rules, amount: 25})).killed, 1, "massive damage");
+    assert.equal((await run({rules, definition: {killsAtZero: true}})).killed, 1);
+    assert.equal((await run({rules, knockOut: false})).killed, 1, "without the choice an NPC dies");
+  }
+  assert.equal((await run({definition: {stableAtZero: true}})).health, 0, "an Action that says so itself stays as written");
+});

@@ -1,5 +1,5 @@
 import {chooseClickAttack, isPlainWeaponAttack, type ClickAttack} from "../helpers/click-attack.mjs";
-import {actionUnavailableReason, oddsView, reasonLines, type OddsEntry} from "../helpers/action-bar-context.mjs";
+import {actionUnavailableReason, knocksOut, oddsView, reasonLines, type OddsEntry} from "../helpers/action-bar-context.mjs";
 import {actionDefinitionFromAction} from "../helpers/action-definitions.mjs";
 import {commonAction} from "../helpers/common-actions.mjs";
 import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
@@ -21,7 +21,9 @@ import {actionCover, foundryActionOdds} from "../resolvers/foundry-multiplayer-r
  */
 
 type Data = Record<string, unknown>;
-interface AttackAction {id?: string | null; name?: string; type?: string; system?: {active?: boolean; definition?: unknown}; use?(): Promise<unknown>}
+interface AttackAction {id?: string | null; name?: string; type?: string; system?: {active?: boolean; definition?: unknown};
+  use?(options?: UseOptions): Promise<unknown>}
+interface UseOptions {knockOut?: boolean}
 interface ClickActor {uuid: string; name?: string; items: Iterable<AttackAction>; statuses?: Iterable<string>; system?: Data; getExtraAttacks?(): string[]}
 interface TokenDoc {id: string; name?: string; hidden?: boolean; disposition?: number; parent?: unknown; actor?: ClickActor | null}
 export interface ClickToken {document: TokenDoc; actor?: ClickActor | null; isOwner?: boolean; visible?: boolean; destroyed?: boolean;
@@ -49,7 +51,7 @@ interface Globals {
   game: {activeTool?: string; user?: {isGM?: boolean}; settings?: {get(scope: string, key: string): unknown};
     i18n: {localize(key: string): string; format(key: string, data: Data): string}};
   ui: {notifications: {warn(message: string): unknown}};
-  CONFIG: {Item: {documentClass: {prototype: {use(this: unknown): Promise<unknown>}}}};
+  CONFIG: {Item: {documentClass: {prototype: {use(this: unknown, options?: UseOptions): Promise<unknown>}}}};
   Hooks: {on(name: string, callback: (...args: unknown[]) => unknown): number};
 }
 const globals = globalThis as unknown as Globals;
@@ -193,7 +195,8 @@ export async function clickAttack(target: ClickToken) {
     }
     target.setTarget(true, {releaseOthers: true});
     // The Unarmed Strike is no Item: Item#use runs on the Action this creature has for it. An unusable one says why.
-    await (attack.action.use ? attack.action.use() : CONFIG.Item.documentClass.prototype.use.call(attack.action));
+    const options = knocksOut(attack.source.actor!.uuid) ? {knockOut: true} : {};
+    await (attack.action.use ? attack.action.use(options) : CONFIG.Item.documentClass.prototype.use.call(attack.action, options));
   } finally {
     attacking = false;
     attackedAt = Date.now();

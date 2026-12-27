@@ -1,4 +1,4 @@
-import { actionBarContext, knownDefensesLines, reasonLines } from "../helpers/action-bar-context.mjs";
+import { actionBarContext, knocksOut, knownDefensesLines, reasonLines, toggleKnockOut } from "../helpers/action-bar-context.mjs";
 import { actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffects } from "../resolvers/foundry-multiplayer-runtime.mjs";
 import { damageTypeLabel } from "../helpers/damage-type-label.mjs";
 import { COMMON_ACTION_IDS, commonAction } from "../helpers/common-actions.mjs";
@@ -27,7 +27,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         tag: "aside",
         window: { frame: false, positioned: false },
         actions: { use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy,
-            endConcentration: WildPathActionBar.#onEndConcentration }
+            endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut }
     };
     static PARTS = { bar: { template: "systems/wildpath/templates/hud/action-bar.hbs", scrollable: [".bar-groups"] } };
     /** The creature shown, when a test or caller sets it; otherwise it follows the controlled Token. */
@@ -98,7 +98,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const folded = foldedGroups();
         for (const group of context.groups)
             Object.assign(group, { folded: folded.includes(group.id) });
-        return { shown: true, ...context, concentration };
+        return { shown: true, ...context, concentration, knockOut: knocksOut(actor.uuid) };
     }
     /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
     async _onFirstRender(context, options) {
@@ -232,19 +232,30 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         const hostUuid = target.closest("[data-actor-uuid]")?.dataset.actorUuid;
         const host = hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : null;
         // With nothing targeted, the next creatures clicked are its targets.
+        const options = { aim: true, ...(knocksOut(actor.uuid) ? { knockOut: true } : {}) };
         if (host)
-            await host.items.get(id)?.use({ controllerRef: actor.uuid, aim: true });
+            await host.items.get(id)?.use({ controllerRef: actor.uuid, ...options });
         else if (common)
-            await globals.CONFIG.Item.documentClass.prototype.use.call(common, { aim: true });
+            await globals.CONFIG.Item.documentClass.prototype.use.call(common, options);
         else
-            await actor.items.get(id)?.use({ aim: true });
+            await actor.items.get(id)?.use(options);
     }
     /** Cast a spell with the slot its button names: no dialog, the authority checks the slot like any choice. */
     static async #onUseSlot(event, target) {
         const { itemId, choiceId, optionId } = target.dataset;
         if (!itemId || !choiceId || !optionId)
             return;
-        await this.shownActor?.items.get(itemId)?.use({ aim: true, configuration: { choices: { [choiceId]: { paymentOptionId: optionId } } } });
+        const actor = this.shownActor;
+        await actor?.items.get(itemId)?.use({ aim: true, configuration: { choices: { [choiceId]: { paymentOptionId: optionId } } },
+            ...(knocksOut(actor.uuid) ? { knockOut: true } : {}) });
+    }
+    /** Whether the shown creature's melee attacks knock out whom they drop. */
+    static async #onKnockOut() {
+        const actor = this.shownActor;
+        if (!actor)
+            return;
+        toggleKnockOut(actor.uuid);
+        await this.render();
     }
     /** End what the creature concentrates on, asked first: it may dismiss summons or remove an area. */
     static async #onEndConcentration() {

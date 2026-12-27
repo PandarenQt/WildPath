@@ -1115,6 +1115,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   if ( forbid ) return refused(forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", {name: actor.name ?? "", by: forbid.name ?? ""});
   // 2024: a spell of 1st level or higher is cast only while prepared.
   if ( !authorityAction && isUnprepared(action) ) return refused("WILDPATH.ITEM.NotPrepared", {name: action.name ?? ""});
+  const knockOut = !authorityAction && (intent.knockOut === true);
+  if ( knockOut && ((configured?.effectiveDefinition ?? definition)?.attack?.type !== "melee") ) return refused("WILDPATH.REFUSAL.KnockOut");
   if ( !authorityAction && tooLongForCombat(definition, actor, game) ) return refused("WILDPATH.REFUSAL.LongUse", {name: action.name ?? ""});
   // What the Action requires of its creature (`requires`: Steady Aim, not moved this turn), and of where its Token stands
   // (placeContext: Shadow Stealth, not in Bright Light; Hide, obscured or in cover), with none when it has no Token; a vehicle's, of the creature
@@ -1666,6 +1668,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...(((definition?.targeting?.type === "area") && normalizeArray(intent.area?.points).length)
           ? {areaPoints: clonePlainData(intent.area.points, "area.points")} : {}),
         ...(typeof intent.messageMode === "string" ? {messageMode: intent.messageMode} : {}),
+        // Whom it drops is knocked out (the dying adapter's afterResolution).
+        ...(knockOut ? {knockOut} : {}),
         // Its Hit Die outcomes, for the healing it pays with Hit Point Dice (Potion of Vitality, Periapt of Wound Closure).
         ...hitDieContext(actor?.hitDieOutcomes?.())
       },

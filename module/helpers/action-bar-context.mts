@@ -326,3 +326,11 @@ export function actionUnavailableReason({actor, action, controller=null, localiz
     reason?: {key: string; name: string; by?: string}} | undefined;
   return (entry && !entry.enabled) ? (entry.reason ?? null) : null;
 }
+
+/** The creatures this client's user makes knock out whom their melee attacks drop, by uuid; for the session, off at first. */
+const knockingOut = new Set<string>();
+export const knocksOut = (actorUuid: string) => knockingOut.has(actorUuid);
+/** Turn "Knock out" on or off for one creature. */
+export function toggleKnockOut(actorUuid: string) {
+  if ( !knockingOut.delete(actorUuid) ) knockingOut.add(actorUuid);
+}

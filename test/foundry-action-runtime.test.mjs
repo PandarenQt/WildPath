@@ -12297,3 +12297,38 @@ test("situational rules: a check's and each saver's are listed for its roller, a
   const {modifier, rollModeSources} = own.services.situationChange("check", ["opening a lock"]);
   assert.deepEqual([modifier, rollModeSources.map(entry => entry.mode)], [3, ["disadvantage"]]);
 });
+
+test("Knock out: the authority takes it for a melee attack alone; the 2024 creature keeps 1 Hit Point and is Unconscious until healed or an hour is over", async t => {
+  const strike = type => ({schemaVersion: 1, id: "action:strike", label: "Strike", costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+    range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1},
+    attack: {type, statistic: "weapon", defenseKey: "ac"},
+    damage: [{id: "strike", expression: {type: "constant", value: 35}, damageType: "slashing", provenance: "weapon-base"}]});
+  const run = (type, knockOut) => afterCastFixture(t, {definition: strike(type), slot: false, trigger: {event: "turn.started"}, playerTotal: 18,
+    prepare: ({intent, sourceActor}) => {
+      sourceActor.getStatistic = slug => ((slug === "attack.weapon") ? runtimeStatistic(slug, 0) : null);
+      if ( knockOut ) intent.knockOut = true;
+    }});
+  assert.deepEqual([sanitizeActionIntentPayload({knockOut: true}).knockOut, sanitizeActionIntentPayload({knockOut: "yes"}).knockOut], [true, undefined]);
+  const refusedShot = await run("ranged", true);
+  assert.ok(!refusedShot.record, "refused before it starts");
+  assert.equal(refusedShot.targetActor.system.resources.health.value, 30);
+  const plain = await run("melee", false);
+  assert.equal(plain.record.state.input.context.knockOut, undefined);
+  const {record, targetActor, completed, gm, game, persistencePort} = await run("melee", true);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+  assert.equal(record.state.input.context.knockOut, true);
+  assert.equal(targetActor.system.resources.health.value, 0);
+  const resolutions = [];
+  targetActor.update = async data => { targetActor.system.resources.health.value = data["system.resources.health.value"]; };
+  const dying = createFoundryDying({game, coordinator: {resolveAuthorityAction: async options => {
+    const result = await gm.resolveAuthorityAction(options);
+    resolutions.push(result);
+    return result;
+  }}, resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
+  assert.deepEqual(await dying.afterResolution(completed[0]), []);
+  assert.equal(targetActor.system.resources.health.value, 1);
+  assert.equal(resolutions[0].state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(resolutions[0].state?.errors ?? resolutions[0]).slice(0, 1500));
+  const row = resolutions[0].state.mutationPlans.find(entry => entry.type === "conditionEffect");
+  assert.deepEqual([row.conditionId, row.duration, row.metadata.endsWhen, row.metadata.escapeDC, row.metadata.escapeSkills, row.metadata.escapeByOthers],
+    ["unconscious", {value: 1, units: "hours"}, "healed", 10, ["medicine"], "only"]);
+});
