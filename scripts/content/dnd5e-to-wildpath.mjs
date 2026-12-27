@@ -18000,6 +18000,13 @@ const FEAT_ADVANCEMENT = Object.freeze({
   // (dnd5e raises the class's cantrips-known scale instead).
   "divine-order-thaumaturge": {advancement: [{level: 0, type: "choice", title: "Cantrip", count: 1, pool: {spellLists: ["cleric"], spellLevel: 0}}]},
   "primal-order-magician": {advancement: [{level: 0, type: "choice", title: "Cantrip", count: 1, pool: {spellLists: ["druid"], spellLevel: 0}}]},
+  // The fighting styles giving two cantrips of the Cleric or Druid list, cast with Charisma or Wisdom; an Invocation giving an
+  // Origin feat, whose own choices are then asked. shortcut: swapping a cantrip at a later level is by hand.
+  "blessed-warrior": {advancement: [{level: 0, type: "choice", title: "Cantrips", count: 2, pool: {spellLists: ["cleric"], spellLevel: 0}}],
+    castingAbilities: ["presence"]},
+  "druidic-warrior": {advancement: [{level: 0, type: "choice", title: "Cantrips", count: 2, pool: {spellLists: ["druid"], spellLevel: 0}}],
+    castingAbilities: ["wits"]},
+  "lessons-of-the-first-ones": {advancement: [{level: 0, type: "choice", title: "Origin Feat", count: 1, pool: {subtype: "origin"}}]},
   "metamagic-adept": {advancement: [{level: 0, type: "choice", title: "Metamagic", count: 2, pool: {subtype: "metamagic"}}],
     rules: [{schemaVersion: 1, id: "metamagic-adept-points", type: "GrantResource", data: {resourceId: "font-of-magic", label: "Sorcery Points",
       maximum: 2, recovery: "longRest"}}]}

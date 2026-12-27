@@ -7,7 +7,18 @@
   "system": {
     "active": true,
     "description": "<blockquote><p>Prerequisite: Level 2+ Warlock</p></blockquote><p>You have received knowledge from an elder entity of the multiverse, allowing you to gain one Origin feat of your choice.</p><p><strong>Repeatable. </strong>You can gain this invocation more than once. Each time you do so, choose a different Origin feat.</p>",
-    "ruleElements": []
+    "ruleElements": [],
+    "advancement": [
+      {
+        "level": 0,
+        "type": "choice",
+        "title": "Origin Feat",
+        "count": 1,
+        "pool": {
+          "subtype": "origin"
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

@@ -7,7 +7,21 @@
   "system": {
     "active": true,
     "description": "<p>You learn two Druid cantrips of your choice. Guidance and Starry Wisp are recommended. The chosen cantrips count as Ranger spells for you, and Wisdom is your spellcasting ability for them. Whenever you gain a Ranger level, you can replace one of these cantrips with another Druid cantrip.</p>",
-    "ruleElements": []
+    "ruleElements": [],
+    "advancement": [
+      {
+        "level": 0,
+        "type": "choice",
+        "title": "Cantrips",
+        "count": 2,
+        "pool": {
+          "spellLists": [
+            "druid"
+          ],
+          "spellLevel": 0
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {
@@ -25,6 +39,9 @@
       "conversion": {
         "notes": []
       },
+      "castingAbilities": [
+        "wits"
+      ],
       "prerequisites": {
         "level": 2,
         "items": [

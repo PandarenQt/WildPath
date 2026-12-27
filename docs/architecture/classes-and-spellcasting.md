@@ -308,6 +308,9 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
   every unnamed spellcasting modifier and every `ability: "spellcasting"`, such as a used weapon attack's: True Strike). Its level 1 spell is cast once per Long Rest from `free-cast.magic-initiate`
   (`freeCast.granted`), each copy of the feat its own (`free-cast.magic-initiate.{item}`: a GrantResource id may name its
   Item). shortcut: the same-list rule is not enforced.
+- **Blessed Warrior, Druidic Warrior and Lessons of the First Ones (2026-12-27):** two Cleric cantrips cast with Presence,
+  two Druid cantrips cast with Wits, and one Origin feat (`pool: {subtype: "origin"}`), whose own choices are then asked.
+  One already on a sheet asks nothing afterwards. shortcut: swapping a cantrip at a later level is by hand.
 - **Other free casts (FREE_CASTS, 2026-12-06):** Misty Wanderer, Telepathic and Star Map cast their spells from a pool of
   their own (`maximum` a value expression: Wisdom modifier, proficiency bonus; a row's `maximum2014` for a document not
   marked 2024, Tasha's Star Map's proficiency bonus); Shadow Arts and War God's Blessing from a

@@ -443,3 +443,58 @@ test("a pool of Melee weapons' masteries, and one of spells with cantrips or by 
   assert.match(content, /<p class="hint">WILDPATH\.LEVELUP\.Step\.cantrips<\/p><label class="level-up-option"><input type="checkbox" name="s1" value="Compendium\.x\.Item\.spark"/u);
   assert.ok(fields.includes("system.definition.tags"));
 });
+
+test("the SRD features that give two cantrips or an Origin feat ask for them (Blessed Warrior, Druidic Warrior, Lessons of the First Ones)", async () => {
+  const fs = await import("node:fs");
+  const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
+  const {advancementProblems} = await import("../module/helpers/level-up.mjs");
+  const uuid = id => `Compendium.wildpath.srd-items.Item.${id}`;
+  const entries = fs.readdirSync("packs/_source/srd-items").map(file => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}`, "utf8")))
+    .map(entry => ({...entry, uuid: uuid(entry._id)}));
+  const answers = [];
+  const asked = [];
+  const setPath = (target, keys, value) => { keys.slice(0, -1).reduce((at, key) => (at[key] ??= {}), target)[keys.at(-1)] = value; };
+  globalThis.foundry.applications = {api: {DialogV2: {wait: async ({content}) => { asked.push(content); return answers.shift(); }}}};
+  globalThis.foundry.utils = {escapeHTML: value => String(value), mergeObject: (original, other) => {
+    const merged = structuredClone(original);
+    for ( const [path, value] of Object.entries(other) ) setPath(merged, path.split("."), value);
+    return merged;
+  }};
+  globalThis.game = {i18n: {localize: key => key, format: key => key}, settings: {get: () => true}, items: {fromCompendium: data => data},
+    packs: [{documentName: "Item", metadata: {packageName: "wildpath"}, getIndex: async () => entries}]};
+  globalThis.fromUuid = async id => entries.find(entry => entry.uuid === id);
+  globalThis.fromUuidSync = id => entries.find(entry => entry.uuid === id) ?? null;
+  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {arcana: {label: "Arcana"}, stealth: {label: "Stealth"}, history: {label: "History"}}}};
+  const {levelUp} = await import("../module/applications/level-up.mjs");
+  /** What taking `name` and picking `picks` (then answering `more`) asks and adds. */
+  const take = async (name, picks, more=[]) => {
+    asked.length = 0;
+    const feature = {...entries.find(entry => entry.name === name), id: "feature", update: async () => {}};
+    assert.deepEqual(advancementProblems(feature.system.advancement, {abilities: [], skills: []}), []);
+    const created = [];
+    const actor = {name: "Hero", items: {filter: fn => [feature, ...created].filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
+      update: async () => {}, system: {abilities: {}, skills: {}, training: {}, resources: {health: {base: 9, value: 9}}},
+      createEmbeddedDocuments: async (_type, data) => {
+        const items = data.map((item, at) => ({...item, id: `new${created.length + at}`, update: async () => {}}));
+        created.push(...items);
+        return items;
+      }};
+    const form = new FormData();
+    for ( const pick of picks ) form.append("s0", entries.filter(entry => entry.name === pick).map(entry => entry.uuid).join());
+    answers.push(form, ...more);
+    assert.equal(await levelUp(actor, feature, {level: 0}), true);
+    return {created, feature, content: asked[0], asked: asked.length};
+  };
+  const abilities = {intellect: {value: 18}, wits: {value: 14}, presence: {value: 12}};
+  for ( const [name, own, other, ability] of [["Blessed Warrior", "Sacred Flame", "Produce Flame", "presence"], ["Druidic Warrior", "Starry Wisp", "Sacred Flame", "wits"]] ) {
+    const {created, feature, content} = await take(name, ["Guidance", own]);
+    assert.match(content, /data-count="2"/u);
+    assert.deepEqual([content.includes(own), content.includes(other), content.includes("Bless<")], [true, false, false], `${name}: its list's cantrips only`);
+    assert.deepEqual(created.map(item => [item.name, item.flags.wildpath.grantedBy]), [["Guidance", "feature"], [own, "feature"]]);
+    const cast = actionDefinitionFromItem({...created[1], actor: {items: [feature], system: {abilities}}}).definition;
+    assert.equal(cast.attack?.ability ?? cast.save.dc.valueExpression.terms.at(-1).ability, ability, `${name}: cast with its own ability`);
+  }
+  const lessons = await take("Lessons of the First Ones", ["Skilled"], [new FormData()]);
+  for ( const feat of ["Alert", "Magic Initiate", "Savage Attacker", "Skilled"] ) assert.ok(lessons.content.includes(feat), feat);
+  assert.deepEqual([lessons.created.map(item => item.name), lessons.asked], [["Skilled"], 2], "then the feat's own three skills or tools");
+});
