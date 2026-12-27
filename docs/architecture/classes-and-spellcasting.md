@@ -117,7 +117,7 @@ feature or item gave (a subclass's, a wand's) is always prepared, and cantrips n
 toggle on each, and counts them against the classes' limit (each class's 2024 table at its level, from dnd5e's
 `max-prepared` scale, `spellcasting.prepared`); more than the limit warns, in red, and does not block. An unprepared
 spell is not on the action bar (Baldur's Gate 3), and is refused before its slot or area is asked, and by the
-authority. Live (Player1's browser): a Wizard 1 with five 1st-level spells showed "Prepared 5 / 4" in red;
+authority, unless a cast option lets its creature cast it unprepared ("Cast options": Ritual Adept). Live (Player1's browser): a Wizard 1 with five 1st-level spells showed "Prepared 5 / 4" in red;
 unpreparing Sleep made it 4 / 4, took Sleep off the bar and disabled its Use; preparing it again warned. Unprepared,
 Sleep was refused at once, and Magic Missile sent straight to the authority was refused with no slot spent.
 
@@ -1441,7 +1441,13 @@ attuned when it needs it.
   the slot option `RITUAL_CAST` (helpers/spellcasting.mts, the ruleset module): `{slot: true, when: {all: [{tagsAll:
   ["ritual"]}, {equals: {path: "inCombat", value: false}}]}}`. An unprepared spell can't be cast at all, so "prepared" is
   kept. shortcut: no casting time is modelled, so a Ritual is offered only outside combat and its 10 minutes are by
-  hand; Ritual Adept (cast from the spellbook unprepared) is not built.
+  hand.
+- **Casting unprepared (`unprepared: true`, 2026-12-27).** No choice either: its creature casts the unprepared spells its
+  `when` holds for, only while their slot choice has a branch that spends nothing, and by that branch alone
+  (`castsUnprepared`, `withUnpreparedCast`). Ritual Adept is `{unprepared: true, when: <RITUAL_CAST's>}`, read by the
+  converter's `unpreparedRituals`. The bar, the sheet's Use, `Item#use` and the authority ask `barredUnprepared`;
+  `isUnprepared` still says what is prepared, for the count, reactions and stored spells. shortcut: "in your spellbook"
+  is any unprepared Ritual spell the creature holds, another class's too.
 - **Dragon Companion (SRD):** the converter reads "modify it so that it doesn't require Concentration. If you do so, the
   spell's duration becomes N minutes" (`concentrationFreeCast`) into a castOption on the spells its text links, with no
   cost: `{name, label: "WILDPATH.CASTOPTION.NoConcentration", when: {tagsAny: ["spell:summon-dragon"]}, effects:

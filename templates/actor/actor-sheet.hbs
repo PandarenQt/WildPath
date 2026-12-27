@@ -281,7 +281,7 @@
                   {{#if item.prepared}}{{localize "WILDPATH.SHEET.Prepared"}}{{else}}{{localize "WILDPATH.SHEET.NotPrepared"}}{{/if}}
                 </button>
               {{/if}}
-              <button type="button" class="row-command" data-action="useItem" {{#unless item.availability.enabled}}disabled{{/unless}}{{#if item.prepares}}{{#unless item.prepared}} disabled{{/unless}}{{/if}}>{{localize "WILDPATH.SHEET.Use"}}</button>
+              <button type="button" class="row-command" data-action="useItem" {{#unless item.availability.enabled}}disabled{{/unless}}{{#if item.barredUnprepared}} disabled{{/if}}>{{localize "WILDPATH.SHEET.Use"}}</button>
               <button type="button" class="row-command" data-action="deleteItem" title="{{localize "WILDPATH.SHEET.Delete"}}" aria-label="{{localize "WILDPATH.SHEET.Delete"}}">✕</button>
             </div>
           </li>

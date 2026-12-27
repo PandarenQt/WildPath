@@ -24,6 +24,25 @@
       },
       "conversion": {
         "notes": []
+      },
+      "castOption": {
+        "name": "Ritual Adept",
+        "unprepared": true,
+        "when": {
+          "all": [
+            {
+              "tagsAll": [
+                "ritual"
+              ]
+            },
+            {
+              "equals": {
+                "path": "inCombat",
+                "value": false
+              }
+            }
+          ]
+        }
       }
     }
   }

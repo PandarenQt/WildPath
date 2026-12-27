@@ -8,7 +8,7 @@ import {searchHidden} from "../adapters/foundry-v14-search.mjs";
 import {concentrationName} from "../adapters/foundry-v14-concentration.mjs";
 import {promptActionConfiguration} from "../adapters/foundry-v14-prompt-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
-import {isUnprepared} from "../helpers/spellcasting.mjs";
+import {barredUnprepared} from "../helpers/cast-options.mjs";
 import {resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
 import {traitUpdates} from "../helpers/level-up.mjs";
 import {refuseBrokenRules, refuseBrokenSpellChoice, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
@@ -247,7 +247,7 @@ export default class WildPathItem extends Item {
       return false;
     }
     // An unprepared spell is refused before its slot or area is asked (the authority refuses it too).
-    if ( isUnprepared(this) ) {
+    if ( barredUnprepared(this) ) {
       globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format?.("WILDPATH.ITEM.NotPrepared", {name: this.name}));
       return false;
     }

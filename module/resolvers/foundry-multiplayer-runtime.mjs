@@ -26,7 +26,7 @@ import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-se
 import {areaPlacementCount, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, tooLongForCombat} from "../helpers/combat.mjs";
-import {NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
+import {barredUnprepared, NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
 import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
@@ -113,7 +113,7 @@ import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, itemEndings, revealedTo, sourceSuppressed, summonedOwners, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
 import {CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
-import {hitDieContext, isFollowUp, isUnprepared} from "../helpers/spellcasting.mjs";
+import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
 
 export {conditionsFrom, revealedTo};
 import {commonAction, commonActionId, effectGroupKey} from "../helpers/common-actions.mjs";
@@ -1121,8 +1121,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const chosenCosts = configured?.effectiveDefinition?.costs;
   const forbid = unchecked ? null : actor.forbiddingRule?.(chosenCosts ? {...statisticsDefinition, costs: chosenCosts} : statisticsDefinition) ?? null;
   if ( forbid ) return refused(forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", {name: actor.name ?? "", by: forbid.name ?? ""});
-  // 2024: a spell of 1st level or higher is cast only while prepared.
-  if ( !authorityAction && isUnprepared(action) ) return refused("WILDPATH.ITEM.NotPrepared", {name: action.name ?? ""});
+  // 2024: a spell of 1st level or higher is cast only while prepared, or as its creature's cast option lets it (Ritual Adept).
+  if ( !authorityAction && barredUnprepared(action) ) return refused("WILDPATH.ITEM.NotPrepared", {name: action.name ?? ""});
   // An Action another used takes its user's choice (`usedKnockOut`), which a ranged attack ignores.
   const knockOutAsked = authorityAction ? usedKnockOut : (intent.knockOut === true);
   const knockingOut = configured?.effectiveDefinition ?? definition;

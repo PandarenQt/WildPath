@@ -17,7 +17,7 @@ import {simpleFormulaBounds} from "../../module/helpers/rolls.mjs";
 import {HELP_CHECK, commonAction} from "../../module/helpers/common-actions.mjs";
 import {MAX_AREA_PLACEMENTS, isKeepEffect, runsUnaimed} from "../../module/helpers/action-definitions.mjs";
 import {applyKeepEffectEffect, withDuration} from "../../module/helpers/action-configuration.mjs";
-import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
+import {hitDiePoolId, RITUAL_CAST} from "../../module/helpers/spellcasting.mjs";
 import {TOOLS, toolKey} from "../../module/helpers/level-up.mjs";
 import {ATTUNEMENT_SLOTS, endsOn, withSourceDC} from "../../module/helpers/effect-sources.mjs";
 import {LEGACY_METAMAGIC} from "../../module/helpers/cast-options.mjs";
@@ -2343,11 +2343,22 @@ export function concentrationFreeCast(text) {
 }
 
 /**
- * A feature's cast option (cast-options.mts): a Metamagic option's (LEGACY_METAMAGIC), or casting the spells its text
- * links without Concentration for a set duration (concentrationFreeCast), or a feat's focus (focusSpellBonus). Null for any other.
+ * Casting any spell in the spellbook as a Ritual without preparing it (2024 Ritual Adept: "You needn't have the spell
+ * prepared"; 2014 wizards: "You don't need to have the spell prepared"): its cast option, or null.
+ */
+export function unpreparedRituals(text) {
+  return /\bcast (?:any|a \w+) spell as a (?:@UUID\[[^\]]*\]\{)?ritual\}? if that spell has the ritual tag and (?:the spell is|you have the spell) in your spellbook\. You (?:needn['’]t|don['’]t need to) have the spell prepared\b/iu
+    .test(String(text ?? "")) ? {unprepared: true, when: structuredClone(RITUAL_CAST.when)} : null;
+}
+
+/**
+ * A feature's cast option (cast-options.mts): a Metamagic option's (LEGACY_METAMAGIC), casting unprepared Rituals
+ * (unpreparedRituals), casting the spells its text links without Concentration for a set duration (concentrationFreeCast), or a feat's focus (focusSpellBonus). Null for any other.
  */
 function castOptionOf(document, metamagic) {
   if ( LEGACY_METAMAGIC[metamagic] ) return structuredClone(LEGACY_METAMAGIC[metamagic]);
+  const rituals = unpreparedRituals(plainText(document));
+  if ( rituals ) return {name: document.name, ...rituals};
   const duration = concentrationFreeCast(plainText(document));
   // "When you cast an Evocation spell ..., you can choose a number of them equal to 1 plus the spell's level" (Sculpt Spells).
   const [, school, more] = /when you cast an? (\w+) spell that affects other creatures that you can see, you can choose a number of them equal to (\d+) (?:plus|\+) the spell[’']s level\. The chosen creatures automatically succeed/iu

@@ -31,7 +31,8 @@ import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {createFoundryWeaponMastery} from "../module/adapters/foundry-v14-weapon-mastery.mjs";
 import {createFoundryRemoved} from "../module/adapters/foundry-v14-removed.mjs";
 import {inspectResolution} from "../module/helpers/resolution-inspection.mjs";
-import {ACTION_DEFINITION_CODES, validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
+import {discoverActionConfigurationChoices} from "../module/helpers/action-configuration.mjs";
+import {ACTION_DEFINITION_CODES, actionDefinitionFromAction, validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {damageProfileFromRuleElements, OBJECT_RULE, rollModesFromRuleElements, rollOutcomesFromRuleElements, unaffectingRule} from "../module/helpers/rule-elements.mjs";
 import {WILDPATH} from "../module/config.mjs";
@@ -7508,6 +7509,31 @@ test("an Action that takes a minute or longer is refused in a started combat, as
       assert.match(staged.reason, /REFUSAL.LongUse|too long/);
     } else assert.equal(staged.ok, true, JSON.stringify(staged.reason));
   }
+});
+
+test("the authority casts an unprepared Ritual for a creature that may (Ritual Adept), outside combat and never with a slot", async t => {
+  const adept = JSON.parse(readFileSync("packs/_source/srd-items/ritual-adept-phbwzdRitualAdep.json", "utf8"));
+  const cast = async ({feature=true, started=false}={}) => {
+    const fixture = syntheticRuntimeFixture(t, {...meleeStrikeDefinition(), tags: ["spell", "ritual"], configuration: [{id: "spell-slot",
+      type: "resource", label: "Slot", required: true, cost: {anyOf: [[{capability: "spell-slot.1", amount: 1}]]}, levelByResourceId: {"spell-slot.1": 1}}]});
+    fixture.sourceActor.system.pools = [{id: "spell-slot.1", label: "Slot", value: 2, max: 2, recovery: "none"}];
+    fixture.action.system.prepared = false;
+    const items = [fixture.action, ...(feature ? [{...adept, id: "adept"}] : [])];
+    fixture.sourceActor.items = Object.assign(items, {get: id => items.find(item => item.id === id)});
+    if ( started ) fixture.game.combat = {id: "c", started, round: 1, turn: 0, combatants: []};
+    const previous = globalThis.game;
+    globalThis.game = fixture.game;
+    try {
+      const {options} = discoverActionConfigurationChoices({definition: actionDefinitionFromAction(fixture.action).definition,
+        actorSystem: fixture.sourceActor.system}).requests[0];
+      const staged = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fixture.game,
+        intent: {...fixture.intent, configuration: {choices: {"spell-slot": options[0].id}}}});
+      return [staged.ok || staged.reason, options.map(option => option.resources.length)];
+    } finally { globalThis.game = previous; }
+  };
+  assert.deepEqual(await cast(), [true, [0]], "only the free Ritual to choose");
+  assert.equal((await cast({started: true}))[0], "WILDPATH.ITEM.NotPrepared", "in combat");
+  assert.equal((await cast({feature: false}))[0], "WILDPATH.ITEM.NotPrepared", "without the feature");
 });
 
 test("a component Forbid (Silenced, a hold's bar) reads the cast as configured: a Subtle cast is not refused", async t => {

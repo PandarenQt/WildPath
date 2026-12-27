@@ -1798,6 +1798,11 @@ content including what i have in paper".
   Lantern) drops dnd5e's one use with no recovery: its lighting costs its action only. The Oil it burns is by hand until
   Q151 (c). Torch, Candle, Oil and the Lantern of Revealing are unchanged. SRD reconverted: the four Lamps and two
   Lanterns, nothing else. A creature that already carries one needs Refresh items.
+- **Why Hide and Steady Aim are refused (2026-12-27).** Their Actions carry `metadata.requiresReason` (action-definitions.md
+  "Requires"): Cunning Action's Hide, eight monsters' and Steady Aim, nothing else.
+- **Ritual Adept (2026-12-27).** `unpreparedRituals` reads "cast any spell as a Ritual if that spell has the Ritual tag and
+  the spell is in your spellbook. You needn't have the spell prepared" (and the 2014 wizard's wording) into its cast option
+  (classes-and-spellcasting.md "Casting unprepared"). Only Ritual Adept changed.
 
 ## Source gating (2026-10-20)
 

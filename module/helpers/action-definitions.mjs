@@ -17,7 +17,7 @@ import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {effectsFrom, endsOn, withCarrier, withSourceDC} from "./effect-sources.mjs";
 import {movementTurn} from "./combat.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
-import {freeSlotBranch, grantFacts, withCastOptions} from "./cast-options.mjs";
+import {freeSlotBranch, grantFacts, withCastOptions, withUnpreparedCast} from "./cast-options.mjs";
 import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
 
 /**
@@ -503,8 +503,8 @@ export function actionDefinitionFromItem(item, options={}) {
   // Before Extra Attack's pool: a readied attack is one attack.
   const stored = (options.readied === false) ? written : withReadiedCost(written, actor);
   const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor), actor);
-  const raw = withItemCounts(withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
-    withGrantedCastingAbility(ranged, item), actor, item), item), item), actor), item), item), item), actor ?? options.actor ?? null);
+  const raw = withItemCounts(withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withUnpreparedCast(withFreeCasts(withSpellChoices(withCastOptions(
+    withGrantedCastingAbility(ranged, item), actor, item), item), item), item), actor), item), item), item), actor ?? options.actor ?? null);
   const migrated = !hasAuthoredDefinition(raw);
   const source = sourceFromItem(item);
   const legacyActivationCost = options.legacyActivationCost

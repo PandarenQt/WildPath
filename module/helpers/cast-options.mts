@@ -13,6 +13,8 @@
  * effects applied only when that branch is picked (`effectsByResourceId`). Metamagic is the first user
  * (LEGACY_METAMAGIC). Seeking Spell is a test offer instead. A die its creature's effects hold for spells
  * (`addDie.spell`) is a choice too (heldDiceChoices).
+ * An `unprepared: true` option is no choice either: its creature casts the spells its `when` holds for though it has not
+ * prepared them, by their free slot branch alone, so only while they have one (Ritual Adept: castsUnprepared).
  * An `always: true` option is no choice either: its `set-save` effects are on every spell it applies to, for the save
  * to ask about (Sculpt Spells' `spared`,
  * action-pipeline-resolver.mjs).
@@ -24,7 +26,7 @@ import {damageTypeKey} from "./damage-type-label.mjs";
 import {effectSpellDice, itemCounts} from "./effect-sources.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
 import {actionFacts} from "./rule-elements.mjs";
-import {isFollowUp, RITUAL_CAST, spellBaseLevel} from "./spellcasting.mjs";
+import {isFollowUp, isUnprepared, RITUAL_CAST, spellBaseLevel} from "./spellcasting.mjs";
 import {evaluateValueExpression} from "./value-expressions.mjs";
 
 type Data = Record<string, any>;
@@ -157,7 +159,7 @@ export function withCastOptions(raw: Data | null, actor: Data | null | undefined
   }
   const groups = new Map<string, {choice: Data; options: Option[]}>();
   const known = new Set<string>();
-  for ( const {option, id} of offered.filter(entry => !entry.option.slot && !entry.option.always) ) {
+  for ( const {option, id} of offered.filter(entry => !entry.option.slot && !entry.option.always && !entry.option.unprepared) ) {
     // An option two Items give (the same value, else the same data) is offered once.
     const key = String(option.value ?? JSON.stringify(option));
     if ( known.has(key) ) continue;
@@ -252,6 +254,35 @@ function resolvedEffects(option: Data, raw: Data, actor: Data | null | undefined
 export function freeSlotBranch(slot: Data, level: number): Data {
   if ( (slot.cost?.anyOf ?? []).some((branch: Data[]) => !branch.length) ) return slot;
   return {...slot, cost: {anyOf: [...(slot.cost?.anyOf ?? []), []]}, metadata: {...(slot.metadata ?? {}), freeCastLevel: level}};
+}
+
+const freeBranch = (branch: Data[]) => !branch.length;
+
+/**
+ * Whether its creature may cast this unprepared spell now: an `unprepared` cast option holds for it and its slot choice
+ * has a branch that spends nothing (a Ritual's). False for a prepared one.
+ * shortcut: "in your spellbook" is any spell it holds, another class's too; upgrade when a spell keeps its class.
+ */
+export function castsUnprepared(item: Data | null | undefined): boolean {
+  if ( (item?.system?.prepared !== false) || !isUnprepared(item) ) return false;
+  const actor = item.actor ?? null;
+  const raw = item.system.definition;
+  const facts = {...castFacts(raw, actor, item), actor};
+  return [...(actor?.items ?? [])].some((entry: Data) => {
+    const option = castOptionOf(entry, actor);
+    return (option?.unprepared === true) && evaluatePredicate(option.when ?? null, facts).ok;
+  }) && Boolean(withCastOptions(raw, actor, item)?.configuration
+    .some((entry: Data) => (entry?.id === "spell-slot") && (entry.cost?.anyOf ?? []).some(freeBranch)));
+}
+
+/** A spell its creature can't cast as it has not prepared it: what the bar leaves out, and Item#use and the authority refuse. */
+export const barredUnprepared = (item: Data | null | undefined) => isUnprepared(item) && !castsUnprepared(item);
+
+/** An unprepared spell cast through an `unprepared` option: its slot choice keeps only the branch that spends nothing. */
+export function withUnpreparedCast(raw: Data, item: Data | null | undefined): Data {
+  if ( !castsUnprepared(item) ) return raw;
+  return {...raw, configuration: raw.configuration.map((entry: Data) => ((entry?.id === "spell-slot")
+    ? {...entry, cost: {anyOf: entry.cost.anyOf.filter(freeBranch)}} : entry))};
 }
 
 /**

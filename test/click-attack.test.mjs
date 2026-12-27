@@ -396,6 +396,33 @@ test("aiming takes the next creature clicked in range, and Escape cancels", asyn
   assert.ok(clickAttackOn(foe), "clicks attack again");
 });
 
+test("Item#use casts an unprepared Ritual only with Ritual Adept, outside combat", async t => {
+  const {hero, warned} = table(t);
+  const savedItem = globalThis.Item;
+  t.after(() => { globalThis.Item = savedItem; });
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const read = name => JSON.parse(readFileSync(`packs/_source/srd-items/${name}.json`, "utf8"));
+  const declared = [];
+  Object.assign(game, {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }}, combat: null, combats: []});
+  game.user.targets = new Set();
+  hero.toObject = () => ({system: hero.system});
+  const detect = read("detect-magic-phbsplDetectMagi");
+  detect.system.prepared = false;
+  const spell = new WildPathItem({...detect, id: "detect", uuid: "Actor.hero.Item.detect", actor: hero});
+  spell.system.getActivationCost = () => spell.system.definition.costs;
+  hero.items.push(spell);
+  const cast = () => spell.use({configuration: {choices: {}}});
+  assert.equal(await cast(), false);
+  assert.deepEqual(warned.splice(0), ["WILDPATH.ITEM.NotPrepared"]);
+  hero.items.push({...read("ritual-adept-phbwzdRitualAdep"), id: "adept"});
+  assert.equal(await cast(), true, warned.join());
+  assert.equal(declared.length, 1);
+  game.combat = {id: "c", started: true, round: 1, turn: 0, combatants: []};
+  assert.equal(await cast(), false, "in combat");
+  assert.deepEqual([warned, declared.length], [["WILDPATH.ITEM.NotPrepared"], 1]);
+});
+
 test("Item#use aims with the chosen slot's count and sends each creature's darts; with targets already it aims at nothing", async t => {
   const {me, foe, hero} = table(t);
   const {heard, event} = board(t);

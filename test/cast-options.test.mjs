@@ -1,14 +1,15 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import {LEGACY_METAMAGIC, NO_LEVELED_SPELL_AFTER, freeSlotBranch, withCastOptions} from "../module/helpers/cast-options.mjs";
+import {LEGACY_METAMAGIC, NO_LEVELED_SPELL_AFTER, barredUnprepared, castsUnprepared, freeSlotBranch, withCastOptions} from "../module/helpers/cast-options.mjs";
 import {recordQuickened} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {requiresContext} from "../module/helpers/combat.mjs";
 import {discoverActionConfigurationChoices, resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
-import {actionDefinitionActivationCost, startsConcentration} from "../module/helpers/action-definitions.mjs";
+import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
+import {actionDefinitionActivationCost, actionDefinitionFromAction, startsConcentration} from "../module/helpers/action-definitions.mjs";
 import {createActionBarViewModel} from "../module/helpers/ui-view-models.mjs";
 import {commitPaymentPlan, economyResourcesFromActorResources} from "../module/helpers/action-economy.mjs";
-import {concentrationFreeCast, convertItem, paidCastOption} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {concentrationFreeCast, convertItem, paidCastOption, unpreparedRituals} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Gap-analysis framework 4 (wave G1): cast options as data. Metamagic, a homebrew option, Dragon Companion's cast without
@@ -104,6 +105,44 @@ test("Cast options: a Ritual spell may be cast without a slot at its own level, 
   assert.equal(fought.cost.anyOf.some(branch => !branch.length), false, "in combat: its 10 minutes can't pass");
   assert.equal(choice(withCastOptions(spell("fireball"), actor), "spell-slot").cost.anyOf.some(branch => !branch.length), false,
     "no Ritual tag: a slot");
+});
+
+test("Cast options: Ritual Adept casts an unprepared Ritual, outside combat and never with a slot", () => {
+  const adept = {...pack("ritual-adept"), id: "adept"};
+  const held = (prefix, more={}, items=[adept]) => {
+    const found = pack(prefix);
+    const item = {...found, id: prefix, system: {...found.system, prepared: false, ...more, getActivationCost: () => found.system.definition.costs}};
+    item.actor = caster([item, ...items]);
+    return item;
+  };
+  const branches = item => choice(actionDefinitionFromAction(item).definition, "spell-slot").cost.anyOf;
+  const onBar = item => actionBarContext({actor: item.actor}).groups.flatMap(group => group.actions).find(action => action.id === item.id);
+  const identify = held("identify");
+  assert.deepEqual([castsUnprepared(identify), barredUnprepared(identify), branches(identify)], [true, false, [[]]]);
+  assert.deepEqual(onBar(identify).slots.map(slot => [slot.name, slot.level]), [["WILDPATH.PROMPT.Ritual", 1]], "the Ritual alone");
+  withCombat(() => assert.deepEqual([barredUnprepared(identify), onBar(identify)], [true, undefined], "in combat"));
+  for ( const [item, why] of [[held("identify", {}, []), "without the feature"], [held("fireball"), "no Ritual"],
+    [held("identify", {}, [{...adept, system: {...adept.system, active: false}}]), "the feature inactive"]] ) {
+    assert.deepEqual([barredUnprepared(item), onBar(item)], [true, undefined], why);
+  }
+  const prepared = held("identify", {prepared: true});
+  assert.deepEqual([castsUnprepared(prepared), branches(prepared)], [false, branches(held("identify", {prepared: true}, []))],
+    "a prepared one keeps its slots");
+  assert.ok(branches(prepared).length > 1);
+  assert.equal(choice(actionDefinitionFromAction(prepared).definition, "cast-option"), undefined, "nothing to choose");
+});
+
+test("unpreparedRituals reads casting unprepared Rituals from the spellbook, and nothing else", () => {
+  const expected = {unprepared: true, when: {all: [{tagsAll: ["ritual"]}, {equals: {path: "inCombat", value: false}}]}};
+  assertReads(unpreparedRituals, {reads: [
+    {name: "Ritual Adept (SRD)", text: "You can cast any spell as a @UUID[Compendium.x.y#z]{Ritual} if that spell has the Ritual tag and the spell is"
+      + " in your spellbook. You needn't have the spell prepared, but you must read from the book.", expected},
+    {name: "2014 wording", text: "You can cast a wizard spell as a ritual if that spell has the ritual tag and you have the spell in your spellbook."
+      + " You don't need to have the spell prepared.", expected}
+  ], misses: [
+    {name: "prepared ones only", text: "You can cast any spell you know as a ritual if that spell has the ritual tag and you have the spell prepared."},
+    {name: "the tag alone", text: "This spell has the Ritual tag and the spell is in your spellbook."}
+  ]});
 });
 
 test("concentrationFreeCast reads a cast without Concentration for a set duration, and nothing else", () => {

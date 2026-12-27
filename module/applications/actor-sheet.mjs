@@ -21,6 +21,7 @@ import {chooseAbilityScores} from "./ability-scores.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {fitsSpellChoice, preparedSpellCount, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
   spellChoiceProblem, spellChoices} from "../helpers/spellcasting.mjs";
+import {barredUnprepared} from "../helpers/cast-options.mjs";
 import {CREATURE_TYPE_IDS} from "../helpers/rule-builder.mjs";
 import {variantSelect} from "../helpers/variants.mjs";
 import {defenseParts} from "../helpers/action-bar-context.mjs";
@@ -322,6 +323,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       row.longUse = time ? game.i18n.format("WILDPATH.SHEET.LongUse", {time}) : null;
       row.prepares = preparesSpell(item);
       row.prepared = item?.system?.prepared !== false;
+      row.barredUnprepared = barredUnprepared(item);
       // A toggle for each feature that may mark this spell (Mystic Arcanum, Spell Mastery, Signature Spells), one with a
       // pool only while its creature has that pool.
       const level = item?.system?.definition?.tags?.includes("spell") ? spellBaseLevel(item.system.definition) : null;
