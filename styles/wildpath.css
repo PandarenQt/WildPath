@@ -741,6 +741,7 @@ body[data-wildpath-cursor="refused"] #board { cursor: not-allowed !important; }
 #wildpath-combat-carousel .turn-conditions { display: flex; flex-wrap: wrap; gap: 1px; }
 #wildpath-combat-carousel .carousel-round { white-space: nowrap; font-weight: bold; }
 #wildpath-combat-carousel .carousel-next { white-space: nowrap; width: auto; }
+#wildpath-combat-carousel .carousel-next.asking { border-color: var(--wp-hud-accent); font-weight: bold; }
 
 /* The landing page: the party standing on a ledge that holds the title and the GM's links, over the Scene's own art. */
 #wildpath-landing { position: fixed; bottom: 96px; left: 50%; transform: translateX(-50%); z-index: 70; width: min(60vw, 1100px); pointer-events: none;

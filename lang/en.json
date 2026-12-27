@@ -73,6 +73,10 @@
         "Name": "Click an enemy to attack",
         "Hint": "For players. On your turn in combat, a click on an enemy targets it and makes your first usable weapon attack that reaches it, melee before ranged, or an Unarmed Strike. It never casts a spell or spends a limited use. Hovering the enemy shows the attack first."
       },
+      "AskEndTurn": {
+        "Name": "Ask before ending a turn with an Action left",
+        "Hint": "For players. End Turn asks once when your creature still has its Action; a second click ends the turn."
+      },
       "PlayersSeeOdds": {
         "Name": "Players see the odds",
         "Hint": "House rule. On: before acting, players see the chance to hit and the chance a target fails its save, which reveals targets' AC and save bonuses. Off: only the GM sees them, except against a creature whose defenses an effect has revealed to the player's creature."
@@ -470,7 +474,10 @@
     },
     "CAROUSEL": {
       "Round": "Round {round}",
-      "EndTurn": "End Turn"
+      "EndTurn": "End Turn",
+      "EndTurnAsk": "Action unspent. End turn?",
+      "Unspent": "Unspent: {list}",
+      "MovementLeft": "{feet} ft of movement"
     },
     "COMMON": {
       "Dash": "Dash",

@@ -319,6 +319,16 @@ Hooks.once("init", () => {
     default: true
   });
 
+  // Each player's own choice: whether End Turn asks while their Action is unspent (applications/combat-carousel.mts).
+  game.settings.register("wildpath", "askEndTurn", {
+    name: "WILDPATH.SETTINGS.AskEndTurn.Name",
+    hint: "WILDPATH.SETTINGS.AskEndTurn.Hint",
+    scope: "client",
+    config: true,
+    type: Boolean,
+    default: true
+  });
+
   // Sheet registration
   const {DocumentSheetConfig} = foundry.applications.apps;
   DocumentSheetConfig.registerSheet(WildPathActor, "wildpath", WildPathActorSheet, {

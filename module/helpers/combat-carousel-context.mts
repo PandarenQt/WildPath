@@ -12,7 +12,7 @@ interface ConditionDefinition {id: string; name: string; img: string; stacking?:
 interface CarouselActor {
   isOwner?: boolean;
   effects?: Iterable<{system?: {type?: string; level?: number}; disabled?: boolean}>;
-  system?: {resources?: {health?: {value?: number; max?: number}}};
+  system?: {resources?: Partial<Record<"health" | "action" | "bonus" | "movement", {value?: number; max?: number}>>};
 }
 interface CarouselCombatant {
   id: string; name?: string; img?: string | null; actorId?: string | null; tokenId?: string | null; sceneId?: string | null;
@@ -24,6 +24,12 @@ interface CarouselView {round: number; turns: TurnView[]}
 
 const viewModel = createCombatCarouselViewModel as unknown as (options: {combat: CarouselCombat; includeHidden: boolean}) => CarouselView;
 
+/** What the creature whose turn it is has not spent, for the End Turn button: its Action, Bonus Action and movement (feet). */
+export function unspentOnTurn(actor: CarouselActor | null | undefined) {
+  const left = (id: "action" | "bonus" | "movement") => Math.max(Number(actor?.system?.resources?.[id]?.value) || 0, 0);
+  return {action: left("action"), bonus: left("bonus"), movement: left("movement")};
+}
+
 export function combatCarouselContext({combat, isGM=false, conditions=[]}: {combat: CarouselCombat; isGM?: boolean;
   conditions?: readonly ConditionDefinition[]}) {
   const view = viewModel({combat, includeHidden: isGM});
@@ -32,6 +38,7 @@ export function combatCarouselContext({combat, isGM=false, conditions=[]}: {comb
     round: view.round,
     // The GM, or whoever owns the creature whose turn it is, may end the turn (Foundry's own rule for nextTurn).
     canAdvance: isGM || (combat.combatant?.isOwner === true),
+    unspent: unspentOnTurn(combat.combatant?.actor),
     turns: view.turns.map(turn => {
       const combatant = byId.get(turn.id);
       const actor = combatant?.actor ?? null;

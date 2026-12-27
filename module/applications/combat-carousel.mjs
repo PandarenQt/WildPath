@@ -1,6 +1,10 @@
-import { combatCarouselContext } from "../helpers/combat-carousel-context.mjs";
+import { combatCarouselContext, unspentOnTurn } from "../helpers/combat-carousel-context.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
+/** A second click this soon after the question is a double click (or a held Enter), not an answer. */
+const DOUBLE_CLICK_MS = 400;
+/** One turn of one combat. */
+const turnOf = (combat) => `${combat.id}|${combat.round}|${combat.turn}`;
 /**
  * The in-play combat carousel (M6): the viewed combat's turn order across the top of the screen while it runs.
  * A portrait pans to its Token; the GM, or the owner of the creature whose turn it is, can end the turn through
@@ -19,11 +23,36 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
         const combat = globals.game.combat;
         if (!combat?.started)
             return { shown: false };
-        return { shown: true, ...combatCarouselContext({ combat, isGM: globals.game.user?.isGM === true,
-                conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS) }) };
+        const { i18n, user } = globals.game;
+        const context = combatCarouselContext({ combat, isGM: user?.isGM === true, conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS) });
+        const { action, bonus, movement } = context.unspent;
+        const left = [action ? i18n.localize("WILDPATH.RESOURCES.Action") : "", bonus ? i18n.localize("WILDPATH.RESOURCES.BonusAction") : "",
+            movement ? i18n.format("WILDPATH.CAROUSEL.MovementLeft", { feet: movement }) : ""].filter(Boolean);
+        return { shown: true, ...context, asking: this.#asks(combat) && (this.#asked?.turn === turnOf(combat)),
+            unspentText: left.length ? i18n.format("WILDPATH.CAROUSEL.Unspent", { list: new Intl.ListFormat(i18n.lang, { type: "unit" }).format(left) }) : "" };
+    }
+    /** The turn End Turn has asked about, and when: the next click on that turn ends it. */
+    #asked = null;
+    /** Whether End Turn asks first: a player's creature still has its Action, unless that user turned the question off. */
+    #asks(combat) {
+        return (globals.game.user?.isGM !== true) && (unspentOnTurn(combat.combatant?.actor).action > 0)
+            && (globals.game.settings.get("wildpath", "askEndTurn") === true);
     }
     static async #onNext() {
-        await globals.game.combat?.nextTurn();
+        const combat = globals.game.combat;
+        if (!combat)
+            return;
+        if (this.#asks(combat)) {
+            const turn = turnOf(combat);
+            if (this.#asked?.turn !== turn) {
+                this.#asked = { turn, at: Date.now() };
+                return void await this.render();
+            }
+            if ((Date.now() - this.#asked.at) < DOUBLE_CLICK_MS)
+                return;
+        }
+        this.#asked = null;
+        await combat.nextTurn();
     }
     static async #onPan(event, target) {
         const id = target.closest("[data-combatant-id]")?.dataset.combatantId;

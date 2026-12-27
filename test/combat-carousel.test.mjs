@@ -34,3 +34,52 @@ test("the GM sees every combatant with its health, the two Goblins apart, and ma
   assert.deepEqual(view.turns.slice(1, 3).map(turn => turn.health.value), [7, 20]);
   assert.equal(view.canAdvance, true);
 });
+
+test("End Turn asks a player once while their creature's Action is unspent; the next click ends the turn", async t => {
+  const keys = ["foundry", "game", "CONFIG", "Hooks"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  t.mock.timers.enable({apis: ["Date"], now: 10_000});
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class { async render() {} }}}};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  const resources = {action: {value: 1}, bonus: {value: 0}, movement: {value: 15}};
+  const hero = {id: "hero", name: "Hero", isOwner: true, actor: {isOwner: true, effects: [], system: {resources}}};
+  let ended = 0;
+  const fight = {id: "c", started: true, round: 1, turn: 0, turns: [hero], combatant: hero, nextTurn: async () => { ended += 1; }};
+  let asks = true;
+  globalThis.game = {combat: fight, user: {isGM: false}, settings: {get: () => asks},
+    i18n: {lang: "en", localize: key => key.split(".").at(-1), format: (key, data) => `${key.split(".").at(-1)}(${Object.values(data)})`}};
+  const {WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs");
+  const carousel = new WildPathCombatCarousel();
+  const click = () => WildPathCombatCarousel.DEFAULT_OPTIONS.actions.next.call(carousel);
+  const asking = async () => (await carousel._prepareContext()).asking;
+  assert.equal((await carousel._prepareContext()).unspentText, "Unspent(Action, MovementLeft(15))", "a spent Bonus Action is not listed");
+  await click();
+  assert.deepEqual([ended, await asking()], [0, true]);
+  await click();
+  assert.equal(ended, 0, "a double click does not answer the question");
+  t.mock.timers.tick(500);
+  await click();
+  assert.deepEqual([ended, await asking()], [1, false]);
+  // A question left open does not carry to a later turn.
+  await click();
+  fight.round = 2;
+  assert.equal(await asking(), false);
+  t.mock.timers.tick(500);
+  await click();
+  assert.equal(ended, 1, "the new turn asks again");
+  // Nothing to ask: no Action left (whatever else is), a GM, the setting off.
+  fight.round = 3;
+  resources.action.value = 0;
+  resources.bonus.value = 1;
+  await click();
+  assert.equal(ended, 2, "a Bonus Action and movement alone never ask");
+  resources.action.value = 1;
+  globalThis.game.user.isGM = true;
+  await click();
+  assert.equal(ended, 3, "a GM");
+  globalThis.game.user.isGM = false;
+  asks = false;
+  await click();
+  assert.equal(ended, 4, "the setting off");
+});
