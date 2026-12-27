@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A converted book's feature that recharges when you roll Initiative now lists what it leaves by hand, such as healing the converter could not read. Before, the list left it out.
 - A choice that asks for a number (Lay on Hands, hours read) no longer opens with an English error text for the GM; an empty box is no answer, not 0.
 - Manuals and Tomes raise their score after 48 hours of reading. Read asks how many hours, and the last one gives +2, to at most 30: Manuals of Bodily Health, Gainful Exercise and Quickness of Action, Tomes of Clear Thought, Leadership and Influence, and Understanding. Before, four never did, and the last two did after the first hour. Use Refresh items on characters you already have. If one has an Understanding or Leader effect from too few hours, delete it.
 - Four magic items do what their text says. A Ring of Invisibility turns you Invisible with an Action, until you take it off or become visible with a Bonus Action. A Potion of Heroism also gives Bless for an hour, without Concentration. An Ioun Stone of Awareness gives Advantage on Perception checks too. A Ring of Free Action keeps you from being Paralyzed or Restrained. Use Refresh items on characters you already have, and add the new parts it lists.

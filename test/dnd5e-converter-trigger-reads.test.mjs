@@ -163,3 +163,20 @@ test("an attack that attaches its creature: a hold, its damage on its creature's
   const bare = leech("").items;
   assert.deepEqual([bare.length, bare[0].system.definition.effects, bare[1].system.definition.damage[0].damageType], [2, undefined, "necrotic"]);
 });
+
+test("a recharge on Initiative says which part of it is left by hand", () => {
+  const recharge = formula => {
+    const document = feat("Battle Breath", "<p>When you roll Initiative, you regain all uses.</p>", [activity("heal", "Roll Initiative",
+      {activation: {type: "special", condition: "rolling initiative"}, consumption: {targets: [{type: "itemUses", value: "-3"}]},
+        healing: {custom: {enabled: true, formula}, types: ["healing"]}})]);
+    document.system.uses = {max: "3", spent: 0, recovery: [{period: "lr", type: "recoverAll"}]};
+    return convertItem(document, options);
+  };
+  const healing = result => result.items[0].system.ruleElements.find(rule => rule.data.event === "initiative.rolled").data.action.healing;
+  const unread = recharge("@bogus.path + 1d6");
+  assert.equal(healing(unread), undefined);
+  assert.deepEqual(unread.notes, ['healing: custom formula "@bogus.path + 1d6" not converted']);
+  const read = recharge("1d6");
+  assert.equal(healing(read).length, 1);
+  assert.deepEqual(read.notes, []);
+});

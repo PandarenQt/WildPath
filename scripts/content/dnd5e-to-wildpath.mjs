@@ -4965,7 +4965,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       let bloodied = null;
       const readers = [
         // A recharge when its creature rolls Initiative (Persistent Rage, Uncanny Metabolism, Archdruid).
-        [() => initiativeTrigger(own) ?? restTrigger(document, activity), false],
+        [() => initiativeTrigger(own) ?? restTrigger(document, activity), true],
         // Dropping to 1 Hit Point instead of 0, with healing (Undying Sentinel, Last Stand): a drop-to-0 rule.
         [() => zeroHpHeal(own) ?? turnHealAtZero(own), true],
         // A state it may fall into as its turn starts Bloodied (a golem's Berserk).
@@ -14791,7 +14791,8 @@ function initiativeTrigger({document, activity, system, spell, level, scales, no
     ? convertActivity({document, activity, system, spell, level, scales, notes: own, pool, saveDC, spellDC, creature, beasts, names}) : null)
     ?? manualDefinition({document, activity, system, spell, level, notes: own, pool, names, scales});
   if ( own.some(note => note.startsWith("consumption:")) || !definition.restores?.length ) return null;
-  notes.push(...own);
+  // Its activation is its event, so no cost is left by hand.
+  notes.push(...own.filter(note => !note.startsWith("activation:")));
   const predicate = {all: [{any: definition.restores.map(entry => ({poolBelowMax: entry.resourceId}))},
     ...(definition.costs?.allOf ?? []).map(cost => ({not: {poolEmpty: cost.capability}}))]};
   return {schemaVersion: 1, id: `initiative-${slugify(activity.name || "recharge")}`, type: "Trigger", data: {kind: "automation",
