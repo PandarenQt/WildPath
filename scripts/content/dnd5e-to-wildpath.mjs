@@ -2792,7 +2792,8 @@ function withAttachment(document, definition) {
   const barred = /\bWhile attached, the [^.,]+? can['’]t make ([\w' -]+?) attacks\b/iu.exec(text)?.[1];
   return {...definition, ...((barred === document.name) ? {requires: {not: {equals: {path: `holding.${ATTACHED}`, value: true}}}} : {}),
     effects: [...(definition.effects ?? []), {id: ATTACHED, type: "effect", name: `${document.name}: Attached`, slug: ATTACHED, ruleElements: [],
-      metadata: {escapeDC: "none", escapeByOthers: true, endsWhen: "sourceDies"}}]};
+      // Each creature's own hold: a second one attached to the same target does not take over the first's.
+      stack: "separate", metadata: {escapeDC: "none", escapeByOthers: true, endsWhen: "sourceDies"}}]};
 }
 
 /** One of hitParts' amounts, its dice with its number. */
@@ -4650,14 +4651,17 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // What dnd5e says happens as its creature's turn starts or ends (`turnStart`: a Barbed Devil's Barbed Hide, Tasha's
     // Unarmed Fighting's grappled damage; `turnEnd`: a Fire Elemental's Fire Aura) is the same automatic Trigger as a passive one's, not a free Action anyone may use.
     // One it can't read (a Stirge's Attached damage) stays the Action it was.
-    // So is what a swallower does to the swallowed each turn, whatever activation dnd5e gives it (a Giant Toad's "action").
-    const swallowedNotes = [];
-    const swallowing = ((activity.type === "damage") && !["", "none", "special", "turnStart", "turnEnd"].includes(activation))
-      ? turnAreaTrigger({document, activity, system, spell, level, scales, notes: swallowedNotes, pool, names, saveDC, spellDC, creature, beasts})
+    // So is what a swallower does to the swallowed each turn, whatever activation dnd5e gives it (a Giant Toad's "action"),
+    // and a stat block's aura whose text opens with its own turns (a Remorhaz's Heat Aura, "action" too).
+    const automaticNotes = [];
+    const automatic = ((activity.type === "damage") && !["", "none", "special", "turnStart", "turnEnd"].includes(activation))
+      ? turnAreaTrigger({document, activity, system, spell, level, scales, notes: automaticNotes, pool, names, saveDC, spellDC, creature, beasts})
       : null;
-    const turnStart = swallowing?.data?.around?.swallowed ? swallowing : (["turnStart", "turnEnd"].includes(activation) ? turnAreaTrigger({document, activity, system,
+    const onOwnTurns = automatic?.data?.around?.swallowed
+      || (automatic?.data?.around?.radius && !spell && OPENS_ON_OWN_TURNS.test(lookupsRead(plainText(document))));
+    const turnStart = onOwnTurns ? automatic : (["turnStart", "turnEnd"].includes(activation) ? turnAreaTrigger({document, activity, system,
       spell, level, scales, notes, pool, names, saveDC, spellDC, creature, beasts}) : null);
-    if ( turnStart && (turnStart === swallowing) ) notes.push(...swallowedNotes);
+    if ( turnStart && (turnStart === automatic) ) notes.push(...automaticNotes);
     if ( turnStart ) {
       initiativeRules.push(turnStart);
       allNotes.push(...notes);
@@ -14012,6 +14016,9 @@ const useChoice = label => ({id: "use", type: "option", label, required: true, d
 /** A 2024 stat block's text with its lookups read as "it" and the books' curly apostrophe ("the spirit’s") as a straight one. */
 const lookupsRead = text => text.replace(/\[\[lookup [^\]]*\]\](?:\{[^}]*\})?/gu, "it").replace(/’/gu, "'");
 
+/** An aura's text that opens with its creature's own turns ("At the end of each of the remorhaz's turns, each creature"), "it" for a lookup. */
+const OPENS_ON_OWN_TURNS = /^\s*At the (?:start|end) of each of (?:its|the [^.,]{1,60}?'s) turns, each (?:creature|it)\b/iu;
+
 /**
  * A save or damage its creature deals around itself when its own turn starts or ends (2024 Azer Sentinel's Fire Aura:
  * "At the end of each of the azer's turns, each creature of the azer's choice in a 5-foot Emanation originating from the
@@ -15584,6 +15591,13 @@ function convertActivity({document, activity, system, spell, level, scales, note
   for ( const reference of references ) {
     const effect = (document.effects ?? []).find(entry => entry._id === reference._id);
     const first = effects.length;
+    // One dnd5e names for its user ("Self: Attack Adv./0 Speed", a Darkmantle's) never lands on the target. Not on its user
+    // either: an `appliesTo: "source"` row lands on a miss too, and nothing would end it. Its option stays, keeping nothing.
+    if ( /^Self:/u.test(effect?.name ?? "") && (definition.targeting?.type !== "self") ) {
+      groups.push({label: effect.name, ids: []});
+      notes.push(`effect: "${effect.name}" is by hand`);
+      continue;
+    }
     const statuses = effectStatuses(effect);
     // dnd5e's "cursed" is the Cursed condition only on an effect with nothing else (a Mummy's curse); Hex's and Bestow
     // Curse's own effects carry their rules, tagged `curse` below.
@@ -16390,6 +16404,9 @@ function giveSizes(document, items) {
     if ( effect.maxSize || (effect.appliesTo === "source") || (effect.levels < 0) || !["condition", "effect"].includes(effect.type)
       || !(definition.attack || definition.save || !definition.damage) || (effect.saveOutcomePolicy === "success") || stop.before.includes(effect.conditionId) ) continue;
     effect.maxSize = stop.maxSize;
+    // A creature of a size is another one, where dnd5e's target is its user (a Mimic's Adhesive: "anything that touches it").
+    if ( definition.targeting?.type === "self" ) Object.assign(definition, {targeting: {type: "single", required: true, count: 1, notSelf: true},
+      range: {type: "touch", distance: {value: 5, unit: "ft"}}});
   }
 }
 

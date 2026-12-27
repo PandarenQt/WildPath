@@ -379,7 +379,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Danger Sense | classes24 | Danger Sense (feature) | — |
 | Dark One's Blessing | classes24 | Dark One's Blessing (feature) | — |
 | Dark One's Own Luck | classes24 | Dark One's Own Luck (feature) | — |
-| Darkmantle | actors24 | Darkmantle (4 items) | — |
+| Darkmantle | actors24 | Darkmantle (4 items) | Crush: effect: "Self: Attack Adv./0 Speed" is by hand |
 | Darkness | spells24 | Darkness (automated) | — |
 | Darkvision | spells24 | Darkvision (automated) | — |
 | Dart | equipment24 | Dart (automated) | — |

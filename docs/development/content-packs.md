@@ -921,8 +921,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Census: SRD real gaps 159 to 154, informational 314 to 313. The Ooze Cube's two passive notes became one "silent"
     note: its text's Disadvantage on the save of a creature entering it and its capacity stay by hand.
   - Limits: a spell healing the wounds stays by hand (C8); the Gelatinous Cube escapee's landing space and the puller's
-    reach from the cube's edge (Free measures from the held creature); the Darkmantle's own Speed 0 row stays on it when
-    its target escapes; Iron Bands' contracting and destruction; the premium books are not reconverted.
+    reach from the cube's edge (Free measures from the held creature); the Darkmantle's own Speed 0 is by hand;
+    Iron Bands' contracting and destruction; the premium books are not reconverted.
 - **Effect endings, read from wording (2026-11-28, wave E C8, effect-end-conditions phase 5).** Each read appends to an
   effect row's `metadata.endsWhen` list (`withEndings`; action-definitions.md "Endings"), after any ending it already
   has; no engine code names a feature.
@@ -1396,7 +1396,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   "each Medium or smaller creature in" a space or on whoever it runs through has it as `targeting.maxSize`, and one on a
   creature "Grappled by" its user has `sourceCondition` (`targetLimitsOf`: Constrict, Swallow, a Glabrezu's Pummel). By hand
   still: an area whose text only implies a size (a Bulette's Deadly Leap), and a Kraken's Swallow needing a creature it has
-  Grappled, whose text dnd5e leaves incomplete.
+  Grappled, whose text dnd5e leaves incomplete. A use dnd5e aims at its user whose effect has such a size (a Mimic's Adhesive)
+  is aimed at one creature it touches instead.
 - **Second saves and the save a hit brings (2026-12-27).** Two stages ("First Failure ... Second Failure", `stagedFailure`)
   are one repeated save also where dnd5e splits them over two activities; the second is no Action (`secondStageSave`:
   Basilisk, Medusa, Cockatrice). The save after "it is subjected to the following effect" is free and asked on the hit even
@@ -1417,11 +1418,14 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Advantage.
 - **Damage as a creature's turn ends (2026-12-27).** dnd5e's `turnEnd` activation is read as `turnStart` is
   (`turnAreaTrigger`): a Fire Elemental's, a Salamander's and a Balor's Fire Aura run by themselves on the enemies around them.
+  A stat block's text that opens with "At the end of each of the X's turns, each creature" is read so whatever activation dnd5e
+  gives it (`OPENS_ON_OWN_TURNS`: a Remorhaz's Heat Aura, an "action" there), on everyone unless "of its choice".
   "Creatures ... in the Emanation start burning" gives `burning` on the same Trigger, so an ally the elemental spares does not
   burn either (a shortcut); flammable objects are by hand.
 - **A creature attached to its target (2026-12-27, `withAttachment`).** "the X attaches to the target" with "The target or a
   creature within 5 feet of it can detach the X as an action" makes the attack's hit give a custom hold, status `attached`
-  (`escapeDC: "none"`, `escapeByOthers: true`, `endsWhen: "sourceDies"`): the target's Escape or another's Free ends it with
+  (`escapeDC: "none"`, `escapeByOthers: true`, `endsWhen: "sourceDies"`, `stack: "separate"` so each of several attached creatures keeps
+  its own): the target's Escape or another's Free ends it with
   no check. The document's turn-start damage is a Trigger on `around: {condition: "attached", from: "it"}`, `releaseOf` gives
   the Detach, and "While attached, the X can't make <this> attacks" is `requires: {not: {equals: {path: "holding.attached",
   value: true}}}` on the attack (action-definitions.md). The Stirge. By hand: moving the attached creature with its target.
@@ -1516,9 +1520,10 @@ equipped. Equipping it (`system.active`) turns its rules on.
     Energy, Guidance, Power Word Stun (by the target's hit points), Unarmed Strike's Grapple or Prone, a Shadow's drain.
     Before, all of them applied at once.
   - A staged effect (a Gorgon's Restrained, then Petrified) is chosen at its first stage.
-  - shortcut: a Darkmantle's Crush and a Mummy Lord's Whirlwind of Sand pair an effect on themselves with one on
-    their target; the choice offers both, and the creature's own still lands on the target. Upgrade with
-    self-targeted effects.
+  - shortcut: an effect dnd5e names for its user ("Self: ...", a Darkmantle's Crush) is an option that applies nothing,
+    with a note (2026-12-27): on the target it would be wrong, and an `appliesTo: "source"` row lands on a miss too.
+    Upgrade when such a row can ask for a hit and end with the hold.
+    A Mummy Lord's Whirlwind of Sand has no such name: its own "+2 AC" option still lands on the creatures around it.
   - Live: Player1's QA Caster cast Blindness/Deafness at QA Failer, chose Deafness, and only Deafened was applied.
 - **A follow-up spends no slot (2026-10-19).** An activity dnd5e marks as spending no spell slot
   (`consumption.spellSlot: false`) has no slot choice. Before, 26 SRD follow-ups spent a slot each time:

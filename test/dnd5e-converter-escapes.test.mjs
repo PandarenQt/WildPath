@@ -79,6 +79,16 @@ test("reads 1, 4 and 8: a Darkmantle's hold is its creature's own to break, its 
   assert.equal(named(bag, "Crush (attack)").system.definition.effects[0].metadata, undefined);
   assert.ok(named(bag, "Crush (check)"), "its check stays its own");
   // "A creature can take an action to try to detach the darkmantle" without "from itself": none.
+  // An effect dnd5e names for its user is not put on the target: its option applies nothing, with a note.
+  const covering = crush(CRUSH);
+  covering.effects.push({...effect("effself000000000", "Self: 0 Speed"), system: {changes: [{key: "system.attributes.movement.walk", value: "0", type: "override"}]}});
+  covering.system.activities.a.effects.push({_id: "effself000000000"});
+  const own = named(creature("Darkmantle", [covering]), "Crush (attack)");
+  const [choice] = own.system.definition.configuration;
+  assert.deepEqual([own.system.definition.effects.map(row => row.conditionId ?? row.name), choice.effects[0].keep, own.flags.wildpath.conversion.notes],
+    [["blinded", "Suffocating"], {"effect-option-1": ["effect-1", "effect-2"], "effect-option-2": []}, ['effect: "Self: 0 Speed" is by hand']]);
+  valid(own);
+
   const other = creature("Darkmantle", [crush(CRUSH.replace(" from itself", ""))]);
   assert.equal(named(other, "Crush (attack)").system.definition.effects[0].metadata, undefined);
 });

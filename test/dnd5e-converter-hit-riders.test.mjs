@@ -309,6 +309,15 @@ test("a stat block's hit puts what hangs on its size limit only on a creature th
   [{_id: "effectall0000000", name: "Held", statuses: ["poisoned", "grappled", "restrained"]}]);
   assert.deepEqual(crab.effects.map(effect => [effect.conditionId, effect.maxSize]), [["poisoned", undefined], ["grappled", "large"], ["restrained", "large"]]);
   valid(crab);
+  // dnd5e aims a Mimic's Adhesive at its user: it is the creature stuck to it that is Grappled.
+  const stuck = who => beast(`The beast adheres to anything that touches it. ${who} has the Grappled condition (escape DC 13).`,
+    {a: activity("utility", {range: {units: "self", override: false}, target: {override: false, template: {}, affects: {type: "self"}}, effects: [{_id: "effectgrapple000"}]})},
+    [{_id: "effectgrapple000", name: "Grappled", statuses: ["grappled"]}]);
+  const adhesive = stuck("A Huge or smaller creature adhered to the beast");
+  assert.deepEqual([adhesive.targeting, adhesive.range.type, adhesive.effects[0].maxSize],
+    [{type: "single", required: true, count: 1, notSelf: true}, "touch", "huge"]);
+  valid(adhesive);
+  assert.equal(stuck("The beast").targeting.type, "self");
 });
 
 test("riddenTypes: the creatures the save a hit brings is on", () => {

@@ -131,38 +131,6 @@
               "slug": "suffocating",
               "ruleElements": [],
               "maxSize": "medium"
-            },
-            {
-              "id": "effect-3",
-              "type": "effect",
-              "name": "Self: Attack Adv./0 Speed",
-              "img": "icons/skills/movement/figure-running-gray.webp",
-              "ruleElements": [
-                {
-                  "schemaVersion": 1,
-                  "id": "self-attack-adv-0-speed-1",
-                  "type": "ResourceCap",
-                  "data": {
-                    "resources": [
-                      "movement"
-                    ],
-                    "maximum": 0
-                  }
-                },
-                {
-                  "schemaVersion": 1,
-                  "id": "self-attack-adv-0-speed-2",
-                  "type": "Modifier",
-                  "data": {
-                    "domains": [
-                      "speed.fly.multiplier"
-                    ],
-                    "modifierType": "untyped",
-                    "value": 0
-                  }
-                }
-              ],
-              "maxSize": "medium"
             }
           ],
           "configuration": [
@@ -188,17 +156,14 @@
                   "type": "keepEffect",
                   "effectIds": [
                     "effect-1",
-                    "effect-2",
-                    "effect-3"
+                    "effect-2"
                   ],
                   "keep": {
                     "effect-option-1": [
                       "effect-1",
                       "effect-2"
                     ],
-                    "effect-option-2": [
-                      "effect-3"
-                    ]
+                    "effect-option-2": []
                   }
                 }
               ]
@@ -222,7 +187,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "effect: \"Self: Attack Adv./0 Speed\" is by hand"
+            ]
           }
         }
       }
@@ -284,7 +251,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "effect: \"Self: Attack Adv./0 Speed\" is by hand"
+            ]
           }
         }
       }
@@ -443,7 +412,9 @@
         "challenge": 0.5
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "Crush: effect: \"Self: Attack Adv./0 Speed\" is by hand"
+        ]
       }
     }
   }

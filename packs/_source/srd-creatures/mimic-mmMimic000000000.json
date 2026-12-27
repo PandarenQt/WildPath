@@ -81,10 +81,17 @@
             ]
           },
           "range": {
-            "type": "self"
+            "type": "touch",
+            "distance": {
+              "value": 5,
+              "unit": "ft"
+            }
           },
           "targeting": {
-            "type": "self"
+            "type": "single",
+            "required": true,
+            "count": 1,
+            "notSelf": true
           },
           "effects": [
             {

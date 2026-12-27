@@ -1246,7 +1246,8 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   0 Hit Points": the Eye and Hand of Vecna, Mariner's Armor), a heal on its user ("you regain": Elder Champion) and a
   heal on "one creature in it" (Aura of Vitality) stay by hand. dnd5e's `turnStart` and (2026-12-27) `turnEnd` activations go
   through the same reader first (a Barbed Devil's Barbed Hide, Tasha's Unarmed Fighting, the Fire Auras of a Fire Elemental,
-  a Salamander and a Balor: no longer a free Action); one it can't read (a Giant Frog's swallowed target's one hurt)
+  a Salamander and a Balor: no longer a free Action), and so does a stat block's text opening with its own turns under any
+  other activation (a Remorhaz's Heat Aura); one it can't read (a Giant Frog's swallowed target's one hurt)
   stays the Action it was. "While attached, ... the target takes ... at the start of each of the stirge's turns" is the
   relation `{condition: "attached", from: "it"}`, `attached` being the status of the hold its hit gives (content-packs.md). The embedded SRD Vortex and Whelm, beside their save, deal theirs
   on the holder's turn too, through holderTurnDamage (above); one keyed to "its turns" stays on the target's own.

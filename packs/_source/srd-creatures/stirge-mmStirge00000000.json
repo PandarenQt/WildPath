@@ -122,6 +122,7 @@
               "name": "Proboscis: Attached",
               "slug": "attached",
               "ruleElements": [],
+              "stack": "separate",
               "metadata": {
                 "escapeDC": "none",
                 "escapeByOthers": true,

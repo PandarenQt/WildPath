@@ -6071,9 +6071,9 @@ test("the packed Fire Auras burn the enemies around their creature as its own tu
   const packed = name => {
     const dir = "packs/_source/srd-creatures/";
     return JSON.parse(readFileSync(dir + readdirSync(dir).find(file => file.startsWith(`${name}-mm`)), "utf8"))
-      .items.find(item => item.name === "Fire Aura");
+      .items.find(item => /^(?:Fire|Heat) Aura$/u.test(item.name));
   };
-  for ( const [name, conditions] of [["fire-elemental", ["burning"]], ["salamander", []], ["balor", []]] ) {
+  for ( const [name, conditions] of [["fire-elemental", ["burning"]], ["salamander", []], ["balor", []], ["remorhaz", []]] ) {
     const {sourceActor, sourceToken, targetActor, targetToken, automation} = lastingAreaFixture(t, {
       rollProviders: [createTestRollProvider({result: {natural: 5, total: 5}})]});
     [sourceToken.disposition, targetToken.disposition] = [-1, 1];
@@ -6120,9 +6120,9 @@ test("the packed Stirge: its hit attaches it, it drains on its own turns and can
     const {area, ...plain} = intent;
     return player.declareActionIntent({...plain, targetRefs: [{actorRef: targetActor.uuid, tokenId: targetToken.id, sceneId: scene.id}]});
   };
-  const drained = async () => {
+  const drained = async (actor=sourceActor, token=sourceToken) => {
     const before = [targetActor, far].map(actor => actor.system.resources.health.value);
-    await automation.dispatch("turn.started", {actor: sourceActor, token: sourceToken});
+    await automation.dispatch("turn.started", {actor, token});
     return [targetActor, far].map((actor, index) => before[index] - actor.system.resources.health.value > 0);
   };
   assert.deepEqual(await drained(), [false, false], "attached to nobody");
@@ -6130,6 +6130,21 @@ test("the packed Stirge: its hit attaches it, it drains on its own turns and can
   assert.equal(hit.ok, true, JSON.stringify(hit));
   assert.deepEqual([conditionsFrom(targetActor, sourceActor, game), conditionsFrom(far, sourceActor, game)], [{attached: true}, {}]);
   assert.deepEqual(await drained(), [true, false], "only the one it is attached to");
+  // A second Stirge's hit on the same creature is a hold of its own, beside the first's.
+  const second = withFoundryActorSystem(fakeActor("second-model", {system: actorSystem(), statistics: {"attack.weapon": runtimeStatistic("attack.weapon", 4)}}));
+  const secondToken = fakeTokenDocument({id: "second-token", actor: second, scene, offset: {i: 2, j: 0}});
+  Object.assign(second, {uuid: `${secondToken.uuid}.Actor.${second.id}`, isToken: true, token: secondToken, tokens: [secondToken], effects: []});
+  scene.tokens.push(secondToken);
+  const secondBite = {...action, uuid: `${second.uuid}.Item.${action.id}`, actor: second};
+  second.items = [secondBite, sourceActor.items[1]];
+  second.items.get = id => second.items.find(item => item.id === id);
+  const resolveRest = globalThis.fromUuid;
+  globalThis.fromUuid = async ref => ({[second.uuid]: second, [secondBite.uuid]: secondBite}[ref] ?? resolveRest(ref));
+  const target = {actorRef: targetActor.uuid, tokenId: targetToken.id, sceneId: scene.id};
+  const both = await player.declareActionIntent({...buildFoundryActionUseIntent({actor: second, action: secondBite,
+    game: {user: {targets: new Set([{document: targetToken}])}}}).intent, targetRefs: [target]});
+  assert.equal(both.ok, true, JSON.stringify(both));
+  assert.deepEqual([targetActor.effects.length, await drained(), await drained(second, secondToken)], [2, [true, false], [true, false]], "both drain");
   // `resolve`: what the authority says of the source's Item doing `definition` at `actor`'s Token.
   const resolve = (definition, actor, token) => (action.system.definition = definition, sourceActor.system.resources.action.value = 1,
     foundryActionIntentToStagedOptions({intent: {...intent, area: undefined,
@@ -6146,6 +6161,7 @@ test("the packed Stirge: its hit attaches it, it drains on its own turns and can
   await endEffectsOnTargets({state: {actionDefinition: detach.system.definition, source: {tokenRef: sourceToken.uuid},
     targets: [{actorRef: targetActor.uuid, tokenId: targetToken.id, sceneId: scene.id}]}}, {fromUuid: async () => sourceToken, game});
   assert.deepEqual([conditionsFrom(targetActor, sourceActor, game), await drained()], [{}, [false, false]]);
+  assert.deepEqual(await drained(second, secondToken), [true, false], "the other holds on");
   assert.equal((await resolve(bite.system.definition, targetActor, targetToken)).ok, true, "and it may attack again");
 });
 

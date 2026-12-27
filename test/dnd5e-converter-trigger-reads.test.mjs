@@ -118,9 +118,9 @@ test("besideOpportunity answers movement only", () => {
 });
 
 test("what dnd5e activates as a creature's turn ends is an automatic Trigger, not a free Action (Fire Aura)", () => {
-  const aura = (after="", when="At the end of each of the ember's turns") => convertItem(feat("Heat", `<p>${when}, each creature of the `
-    + `ember's choice in a 10-foot Emanation originating from the ember takes 5 (1d10) Fire damage.${after}</p>`, [activity("damage", "", {
-    activation: {type: "turnEnd", override: false, condition: ""}, target: {override: false, template: {type: "radius", size: "10", units: "ft"},
+  const aura = (after="", when="At the end of each of the ember's turns", type="turnEnd", whose="of the ember's choice ") => convertItem(feat("Heat", `<p>${when}, each creature ${whose}`
+    + `in a 10-foot Emanation originating from the ember takes 5 (1d10) Fire damage.${after}</p>`, [activity("damage", "", {
+    activation: {type, override: false, condition: ""}, target: {override: false, template: {type: "radius", size: "10", units: "ft"},
       affects: {type: "creature", choice: true}}, damage: {parts: [{number: 1, denomination: 10, types: ["fire"], bonus: ""}]}})]), options);
   const read = result => result.items.flatMap(item => item.system.ruleElements ?? []).map(({data}) => [data.event, data.around,
     data.action.damage[0].damageType, data.action.effects?.map(effect => effect.conditionId)]);
@@ -129,6 +129,13 @@ test("what dnd5e activates as a creature's turn ends is an automatic Trigger, no
     [["feature"], [["turn.ended", {radius: 10, affects: "enemies"}, "fire", undefined]], []]);
   assert.deepEqual(read(aura(" Creatures and flammable objects in the Emanation start burning.")),
     [["turn.ended", {radius: 10, affects: "enemies"}, "fire", ["burning"]]]);
+  // The same under dnd5e's "action" activation, on everyone when it chooses nobody (a Remorhaz's Heat Aura).
+  const paid = aura("", undefined, "action", "");
+  assert.deepEqual([paid.items.map(item => item.type), read(paid), paid.notes],
+    [["feature"], [["turn.ended", {radius: 10, affects: "others"}, "fire", undefined]], []]);
+  // An Action whose text says something else first stays one.
+  const used = aura("", "The ember flares. At the end of each of the ember's turns", "action");
+  assert.deepEqual([used.items.map(item => item.type), read(used)], [["action"], []]);
   // One turn's end, not each (a Giant Frog's swallowed target): still the Action it was.
   const next = aura("", "At the end of the ember's next turn");
   assert.deepEqual([next.items.map(item => item.type), read(next)], [["action"], []]);
@@ -145,8 +152,8 @@ test("an attack that attaches its creature: a hold, its damage on its creature's
   const {items: [attack, detach, ...more], notes} = leech();
   const {definition, ruleElements: [drain]} = attack.system;
   assert.deepEqual([more, notes], [[], []]);
-  assert.deepEqual([definition.effects.map(effect => [effect.slug, effect.metadata]), definition.requires],
-    [[["attached", {escapeDC: "none", escapeByOthers: true, endsWhen: "sourceDies"}]], {not: {equals: {path: "holding.attached", value: true}}}]);
+  assert.deepEqual([definition.effects.map(effect => [effect.slug, effect.stack, effect.metadata]), definition.requires],
+    [[["attached", "separate", {escapeDC: "none", escapeByOthers: true, endsWhen: "sourceDies"}]], {not: {equals: {path: "holding.attached", value: true}}}]);
   assert.deepEqual([drain.data.event, drain.data.around, drain.data.action.damage[0].damageType],
     ["turn.started", {condition: "attached", from: "it"}, "necrotic"]);
   assert.deepEqual([detach.system.definition.costs, detach.system.definition.targeting.sourceCondition, detach.system.definition.ends],
