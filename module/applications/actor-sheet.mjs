@@ -18,6 +18,7 @@ import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {LANGUAGES, TOOLS, toolKey} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
+import {keepEdited} from "./sheet-form.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {fitsSpellChoice, preparedSpellCount, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
   spellChoiceProblem, spellChoices} from "../helpers/spellcasting.mjs";
@@ -474,11 +475,12 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
   }
 
   /**
-   * Pool fields are written as `system.pools.<index>.<field>`; V14 drops ArrayField element paths, so they are
-   * folded into the whole stored array.
+   * Only the edited field is saved. Pool fields are written as `system.pools.<index>.<field>`; V14 drops ArrayField
+   * element paths, so they are folded into the whole stored array.
    * @override
    */
   _processFormData(event, form, formData) {
+    keepEdited(event, form, formData.object);
     const data = super._processFormData(event, form, formData);
     // Training is typed as a comma-separated list.
     for ( const key of TRAINING ) {

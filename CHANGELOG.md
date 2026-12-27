@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Editing one box on a character's, creature's or vehicle's sheet saves only that box. Before, any edit, or a new portrait, saved everything shown: a Wild Shaped druid kept the beast's Armor Class and Speed after changing back, a feature that was off for the moment lost its uses, and a Grappled or Stunned creature got back its spent movement, Action and Reaction. Numbers already changed this way stay: clear a wrong Armor Class to have it worked out again, and correct Speed and uses by hand.
 - When the GM's page reloads in the middle of a turn's start or end, such as during a prompt for a save, the GMs get a chat message naming the creature and what may be missing, such as its death save. Nothing is run again, so no damage is dealt twice. Before, the rest was lost without a word.
 - Potions and magic weapons can be unidentified, as rings and wands already could. Untick Identified on the item's sheet and give it an unidentified name: its players then see only that name and description on their sheet, the action bar, its uses and its chat cards. Hiding one row of a weapon or staff hides its other rows too. Items you already have stay identified.
 - An unidentified item's real name no longer shows on the chat cards of its Actions, and a player's sheet of it shows only its description, not the tabs that say what it does.

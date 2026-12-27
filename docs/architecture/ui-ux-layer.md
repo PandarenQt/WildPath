@@ -268,6 +268,9 @@ leaves the rules to the documents:
   cards now show their full names, two to a row.
 - **Editing:** abilities, current values, and each resource's and pool's base (which sets its maximum).
   Pool fields are folded into the whole stored array, because V14 drops ArrayField element paths.
+  Only the edited box is saved (`keepEdited`, `applications/sheet-form.mjs`; the vehicle sheet too): the others show
+  prepared values, such as a form's AC, and must never be stored as the creature's own. The item sheet still saves its
+  whole form, which its builder and rule rows need.
 - **Conditions:** a click toggles one; on a stacking condition (Exhaustion, Envenomed) a click adds a
   level, a right-click removes one, and the level shows on the icon.
 - **Death saves:** pips appear while the creature is at 0 health or has any marked. The "At 0 health"
