@@ -17,6 +17,7 @@
 - A vehicle's sheet shows its name and portrait.
 - The sheet's Long Rest asks before it rests, and the chat says who took a Short or Long Rest. During a fight a player can't rest from the sheet; the GM still can.
 - The action bar shows your Hit Points and Temporary Hit Points beside the name, and your death saves while you are at 0.
+- With physical dice, the window for an attack roll names the creature it is against, so the beams of Eldritch Blast can be told apart.
 - When two casters mark the same creature with Hunter's Mark or Hex, each adds only their own extra die.
 - The Centaur Trooper's Pike text says its 10-foot reach, and the Cloaker's Attach text names the DC to pull it off.
 - Later uses of a concentration spell need the spell running: moving Hunter's Mark or Hex, and the later turns of Flame Blade, Heat Metal, Sunbeam, Eyebite, Alter Self, Dispel Evil and Good and Conjure Woodland Beings. Moving a mark clears the first creature's mark. Hex and Heat Metal wait for the turn after the cast. Use Refresh items on characters that have these spells.

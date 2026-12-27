@@ -1,7 +1,7 @@
 import {ACTION_CHOICE_TYPES} from "./action-configuration.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "./resolution-state.mjs";
 import {ROLL_INPUT_MODES, rollBounds, rollFormulaForRequest, simpleFormulaBounds} from "./rolls.mjs";
-import {rollLabel} from "./multiplayer-authority.mjs";
+import {attackedName, rollLabel} from "./multiplayer-authority.mjs";
 
 export const PROMPT_VIEW_SCHEMA_VERSION = 1;
 
@@ -29,6 +29,11 @@ export function createPromptViewModel(request, {state=null, metadata={}}={}) {
   // A roll drawn for one creature (Prismatic Spray's ray) names it too: its caster rolls one for each creature.
   const drawer = payload.drawer ?? (((payload.rollKind === "draw") && (payload.targets?.length === 1))
     ? (payload.targets[0].name ?? payload.targets[0].target?.name ?? null) : null);
+  // So does an attack roll against one creature (Eldritch Blast's beams ask for theirs all at once).
+  const attacked = payload.attacked ?? attackedName(payload);
+  const named = saver ? {title: "WILDPATH.PROMPT.Title.Save", titleData: {name: saver}}
+    : drawer ? {title: "WILDPATH.PROMPT.Title.Draw", titleData: {label: payload.label || "WILDPATH.PROMPT.Title.Roll", name: drawer}}
+      : attacked ? {title: "WILDPATH.PROMPT.Title.Attack", titleData: {name: attacked}} : {title: promptTitle(normalized)};
   const base = {
     schemaVersion: PROMPT_VIEW_SCHEMA_VERSION,
     id: `prompt-view:${normalized.resolutionId ?? "resolution"}:${normalized.id ?? "request"}`,
@@ -36,8 +41,7 @@ export function createPromptViewModel(request, {state=null, metadata={}}={}) {
     requestId: normalized.id ?? null,
     requestType: normalized.type ?? RESOLUTION_REQUEST_TYPES.CHOICE,
     expectedResponseType: normalized.expectedResponseType ?? null,
-    title: saver ? "WILDPATH.PROMPT.Title.Save" : (drawer ? "WILDPATH.PROMPT.Title.Draw" : promptTitle(normalized)),
-    ...(saver ? {titleData: {name: saver}} : (drawer ? {titleData: {label: payload.label || "WILDPATH.PROMPT.Title.Roll", name: drawer}} : {})),
+    ...named,
     required: requestRequired(normalized),
     chooser: clonePromptData(normalized.chooser ?? null, "chooser"),
     authority: clonePromptData(normalized.authority ?? null, "authority"),
@@ -61,7 +65,7 @@ export function createPromptViewModel(request, {state=null, metadata={}}={}) {
       return {
         ...base,
         // What the roll is, as the chat card names it (Concentration save, Fire damage), in place of the plain title, so a
-        // physical roller knows which roll to make. A save naming its saver, or a prompt's own title, is kept.
+        // physical roller knows which roll to make. A title naming a creature, or a prompt's own title, is kept.
         rollLabel: base.title === PROMPT_TITLE_KEYS[base.requestType] ? rollLabel(payload.rollRequest ?? payload.inputRequest ?? payload) : null,
         controls: [rollControl(payload.rollRequest ?? payload.inputRequest ?? payload)],
         rollRequest: clonePromptData(payload.rollRequest ?? null, "payload.rollRequest"),

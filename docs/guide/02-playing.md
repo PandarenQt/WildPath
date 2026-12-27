@@ -75,4 +75,6 @@ The GM picks digital or physical dice. With physical dice, you roll real dice an
 - with Advantage or Disadvantage, the higher or lower of your two d20s;
 - for damage, one total for each damage type.
 
+The window's title names the creature an attack roll is against, or the one whose saving throw it is.
+
 A result the dice couldn't have given is asked for again.

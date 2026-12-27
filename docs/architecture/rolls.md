@@ -106,6 +106,7 @@ formula below it. A typed row is taken as rolled (with physical provenance under
 row is rolled digitally ("Roll the rest"). A row the rules reject is asked again on its own. A single save is
 asked for alone. Heroic Inspiration's questions stay one per creature. Other users' saves are separate prompts,
 each titled with its creature's name (`saver`, the only part of the target sent to its roller).
+An attack roll against one creature is titled with that creature's name (`attacked`), unless the GM keeps it hidden.
 
 Live (two browsers, 14.369, physical dice):
 - QA Caster's 3rd-level Fireball caught four GM creatures and two of Player1's characters.

@@ -296,6 +296,13 @@ function projectTargetCandidateForChooser(candidate) {
   };
 }
 
+/** The one creature an attack roll is against, for its roller's prompt; null for several, or one the GM keeps hidden. */
+export function attackedName({rollKind, targets}) {
+  if ( (rollKind !== "attack") || (targets?.length !== 1) ) return null;
+  const target = targets[0]?.target ?? targets[0];
+  return target?.hidden ? null : stringOrNull(target?.name);
+}
+
 /**
  * Default-deny chooser payloads: each request type sends only what the chooser-side prompt, roll
  * provider, and response validation read. Unknown request types send nothing.
@@ -310,7 +317,9 @@ export function projectPendingRequestPayloadForChooser(type, payload) {
       // So does the creature a draw is rolled for (Prismatic Spray's ray), with the choice it fills.
       const drawer = ((data.rollKind === "draw") && (normalizeArray(data.targets).length === 1))
         ? stringOrNull(target?.name ?? target?.target?.name) : null;
-      return {rollRequest: projectRollRequestForChooser(data.rollRequest ?? null), ...(saver ? {saver} : {}),
+      // And the one an attack is against: several rays ask for their rolls at once.
+      const attacked = attackedName(data);
+      return {rollRequest: projectRollRequestForChooser(data.rollRequest ?? null), ...(saver ? {saver} : {}), ...(attacked ? {attacked} : {}),
         ...(drawer ? {drawer, label: stringOrNull(data.label) ?? ""} : {})};
     }
     case RESOLUTION_REQUEST_TYPES.TARGET_SELECTION:

@@ -402,6 +402,7 @@
         "Roll": "Enter your roll",
         "Save": "{name}'s saving throw",
         "Draw": "{label}: {name}",
+        "Attack": "Attack against {name}",
         "TargetSelection": "Choose targets",
         "TargetRefinement": "Adjust targets",
         "ReactionChoice": "Reaction",

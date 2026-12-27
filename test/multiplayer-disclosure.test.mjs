@@ -864,6 +864,19 @@ test("chooser minimization: per-request-type allow-lists send only what the choo
     payload: {rollRequest, rollKind: "save", targets: [{id: "g", target: {name: "Goblin"}, defenses: {ac: 12}}], save: {dc: 15}}});
   assert.deepEqual(Object.keys(save.payload).sort(), ["rollRequest", "saver"], "a save's roller learns only the saver's name");
   assert.equal(save.payload.saver, "Goblin");
+  // An attack's roller too, but not of a creature the GM keeps hidden, nor of several.
+  const attackPrompt = targets => sanitizePendingRequestForTransport({id: "a1", resolutionId: "res", type: "roll",
+    payload: {rollRequest, rollKind: "attack", targets, attack: {bonus: 5}}});
+  const goblin = {id: "g", target: {name: "Goblin", hidden: false}, defenses: {ac: 12}};
+  assert.deepEqual(Object.keys(attackPrompt([goblin]).payload).sort(), ["attacked", "rollRequest"]);
+  const titleOf = targets => { const {title, titleData} = createPromptViewModel(attackPrompt(targets)); return [title, titleData?.name]; };
+  assert.deepEqual([titleOf([goblin]), titleOf([{id: "o", name: "Ogre"}])],
+    [["WILDPATH.PROMPT.Title.Attack", "Goblin"], ["WILDPATH.PROMPT.Title.Attack", "Ogre"]], "two rays, two titles");
+  for ( const targets of [[{id: "h", name: "Assassin", hidden: true}], [goblin, {id: "o", name: "Ogre"}], [{id: "x"}], []] ) {
+    assert.deepEqual(titleOf(targets), ["WILDPATH.PROMPT.Title.Roll", undefined]);
+  }
+  const local = createPromptViewModel({id: "a1", type: "roll", payload: {rollRequest, rollKind: "attack", targets: [goblin]}});
+  assert.deepEqual([local.title, local.rollLabel], ["WILDPATH.PROMPT.Title.Attack", null], "the GM's own prompt, never sent");
   assert.equal(sanitized.payload.rollRequest.target.defenses, undefined);
   assert.equal(sanitized.metadata.multiplayer.expectedChooserUserId, "player-a");
 
