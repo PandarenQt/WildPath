@@ -1,6 +1,6 @@
 import {experienceOf, xpForLevel} from "../helpers/encounters.mjs";
 import {ENLARGE_COST, bastionGroups, pooledSquares, sharedGrid, specialSlots} from "../helpers/bastions.mjs";
-import {enlargeFacility, shareBastion} from "./bastions.mjs";
+import {canCraft, enlargeFacility, shareBastion} from "./bastions.mjs";
 import {WildPathBastionMap} from "./bastion-map.mjs";
 import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.mjs";
 import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
@@ -454,6 +454,10 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     // An Item dropped on a facility that crafts is what its next Craft orders make.
     const facility = this.actor.items.get(event.target?.closest?.("[data-item-id]")?.dataset.itemId);
     if ( (facility?.type === "facility") && (facility.system.order === "craft") && (item.type !== "facility") && this.isEditable ) {
+      if ( !canCraft(item) ) {
+        ui.notifications.warn(game.i18n.format("WILDPATH.BASTION.CantCraft", {name: this.actor.name, facility: facility.name, item: item.name}));
+        return null;
+      }
       await facility.update({"system.current.craft": item.uuid, "system.current.progress": 0});
       return null;
     }

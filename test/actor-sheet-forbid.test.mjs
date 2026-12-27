@@ -181,6 +181,22 @@ test("Hit Dice spent after a Party Short Rest are not a second rest; at 0 Hit Po
   }
 });
 
+test("an Item dropped on a crafting facility is stored only if it can be crafted", async () => {
+  warned.length = 0;
+  const {sheet} = sheetOf(null);
+  const stored = [];
+  const smithy = {type: "facility", name: "Smithy", system: {order: "craft"}, update: async data => void stored.push(data["system.current.craft"])};
+  sheet.actor.items.get = () => smithy;
+  const event = {target: {closest: () => ({dataset: {itemId: "smithy"}})}};
+  const drop = (uuid, type, system, flags={}) => sheet._onDropItem(event, {uuid, name: uuid, type, system, flags: {wildpath: flags}, parent: null});
+  await drop("Fireball", "action", {});
+  await drop("Orb", "gear", {price: 0, rarity: "artifact"});
+  assert.deepEqual([stored, warned.length], [[], 2]);
+  await drop("Dagger", "gear", {price: 2});
+  await drop("Longbow", "action", {}, {price: 50});
+  assert.deepEqual([stored, warned.length], [["Dagger", "Longbow"], 2]);
+});
+
 test("an enchanted Item handed over from another creature moves: its original is deleted as no ending of its enchantments", async () => {
   const {sheet} = sheetOf(null);
   const deletes = [];

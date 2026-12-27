@@ -1,13 +1,13 @@
 import {BUILD_COST, ENLARGE_COST, bastionGroups, canAddSpecial, coverLosses, defendersLost, recruited, tradeSale} from "../helpers/bastions.mjs";
-import {craftingPlanOf, giveItem, spendGold, writeInOrder} from "../helpers/crafting.mjs";
+import {buyPrice, craftingPlanOf, giveItem, isObject, spendGold, writeInOrder} from "../helpers/crafting.mjs";
 import {partyMembers} from "./party-rest.mjs";
 
 /**
  * Bastions (2024 DMG, 2026-10-22). A character's Bastion is its facilities (Items) and `system.bastion` (its defenders and
- * map). The GM's "Bastion Turn" tool among the Token controls moves the world 7 days on; each player character's special
- * facilities carry out the orders issued them on its sheet:
- * - Craft: 7 more days on the Item dropped on the facility; when its days (helpers/crafting.mjs) are spent, its materials
- *   are paid from the character's coins and it gains the Item;
+ * map). The GM's "Bastion Turn" tool among the Token controls asks first, then moves the world on (7 days unless the GM
+ * says otherwise); each player character's special facilities carry out the orders issued them on its sheet:
+ * - Craft: 7 more days, however far the clock moves, on the Item dropped on the facility (an object with a price); when
+ *   its days (helpers/crafting.mjs) are spent, its materials are paid from the character's coins and it gains the Item;
  * - Trade: a facility with stock (a Storehouse) buys stock with the character's coins, up to its limit, or sells what it
  *   holds at its profit;
  * - Recruit: up to 4 Bastion Defenders, as many as its facilities house (a Barrack's 12);
@@ -37,13 +37,19 @@ export function bastionTurn(actor) {
   return {special, orders, shut, quiet: special.length > 0 && !orders.length};
 }
 
+/** Whether a facility can craft `item`: an object with a price, or one its rarity gives. */
+export const canCraft = item => isObject(item) && (buyPrice(item) > 0);
+
 /** What one order yields this turn, as a line for the chat; it applies what it can. */
 export async function carryOut(actor, facility, order) {
   const name = actor.name;
   const label = localize(`WILDPATH.BASTION.Orders.${order}`);
-  if ( (order === "craft") && facility.system.current?.craft ) {
+  if ( order === "craft" ) {
+    if ( !facility.system.current?.craft ) return format("WILDPATH.BASTION.CraftNothing", {name, facility: facility.name});
     const made = await globalThis.fromUuid?.(facility.system.current.craft);
     if ( !made ) return format("WILDPATH.BASTION.CraftLost", {name, facility: facility.name});
+    // Dropped before the sheet checked it.
+    if ( !canCraft(made) ) return format("WILDPATH.BASTION.CantCraft", {name, facility: facility.name, item: made.name});
     const plan = craftingPlanOf(made);
     const progress = (Number(facility.system.current.progress) || 0) + 7;
     if ( progress < plan.days ) {
@@ -136,13 +142,14 @@ async function bastionEvent(actor, game, group=[actor]) {
 
 /** A Bastion turn in progress on this client: a second click while it runs does nothing. */
 let running = false;
+const mayRun = game => !running && !!game?.user?.id && (game.users?.activeGM?.id === game.user.id);
 
 /**
  * A Bastion turn: each character's orders, then an event for each whose special facilities all maintain. Only the active
- * GM runs it, so a second GM client (or a second login as the GM) never runs it again.
+ * GM runs it, so a second GM client (or a second login as the GM) never runs it again. The world then moves on by `days`.
  */
-export async function runBastionTurn({game=globalThis.game, ChatMessage=globalThis.ChatMessage}={}) {
-  if ( running || !game?.user?.id || (game.users?.activeGM?.id !== game.user.id) ) return;
+export async function runBastionTurn({game=globalThis.game, ChatMessage=globalThis.ChatMessage, days=7}={}) {
+  if ( !mayRun(game) ) return;
   running = true;
   try {
     const characters = partyMembers(game.actors);
@@ -163,7 +170,7 @@ export async function runBastionTurn({game=globalThis.game, ChatMessage=globalTh
       }
       if ( (lines !== solo) && lines.length ) shared.push({names: group.map(actor => actor.name).join(", "), lines});
     }
-    await game.time?.advance?.(7 * 86400);
+    if ( days > 0 ) await game.time?.advance?.(days * 86400);
     const list = lines => `<ul>${lines.map(line => `<li>${line}</li>`).join("")}</ul>`;
     const body = (solo.length ? list(solo) : "") + shared.map(({names, lines}) =>
       `<h4>${format("WILDPATH.BASTION.SharedTitle", {names})}</h4>${list(lines)}`).join("");
@@ -270,12 +277,31 @@ export async function shareBastion(actor, id, {game=globalThis.game, ChatMessage
   await ChatMessage.create({content: format(`WILDPATH.BASTION.${key}`, {name: actor.name, names: group.map(other => other.name).join(", ")})});
 }
 
+/** Ask the GM first, naming who has orders and who only maintains, and how many days pass; closed, nothing happens. */
+export async function askBastionTurn({game=globalThis.game, ChatMessage=globalThis.ChatMessage}={}) {
+  if ( !mayRun(game) ) return;
+  const {applications: {api: {DialogV2}}, utils: {escapeHTML}} = globalThis.foundry;
+  const lines = partyMembers(game.actors).flatMap(actor => {
+    const {special, orders} = bastionTurn(actor);
+    if ( !special.length ) return [];
+    const issued = orders.map(({facility, order}) => `${facility.name} (${localize(`WILDPATH.BASTION.Orders.${order}`)})`).join(", ");
+    return [`<li>${escapeHTML(format(issued ? "WILDPATH.BASTION.AskOrders" : "WILDPATH.BASTION.AskMaintains", {name: actor.name, orders: issued}))}</li>`];
+  });
+  const answer = await DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: localize("WILDPATH.BASTION.Turn")},
+    content: `<p>${localize("WILDPATH.BASTION.AskHint")}</p>${lines.length ? `<ul>${lines.join("")}</ul>` : `<p>${localize("WILDPATH.BASTION.AskNone")}</p>`}
+      <div class="form-group"><label for="wildpath-bastion-days">${localize("WILDPATH.BASTION.AskDays")}</label>
+        <div class="form-fields"><input id="wildpath-bastion-days" type="number" name="days" value="7" min="0" step="1" required></div></div>`,
+    ok: {label: localize("WILDPATH.BASTION.AskRun")}, rejectClose: false});
+  if ( !answer ) return;
+  await runBastionTurn({game, ChatMessage, days: Math.max(Math.floor(Number(answer.days ?? 7)) || 0, 0)});
+}
+
 export function registerBastions() {
   globalThis.Hooks?.on?.("getSceneControlButtons", controls => {
     const tokens = controls?.tokens;
     if ( !tokens?.tools || !globalThis.game?.user?.isGM ) return;
     tokens.tools.bastionTurn = {name: "bastionTurn", title: "WILDPATH.BASTION.Turn", icon: "fa-solid fa-chess-rook", button: true,
-      order: Object.keys(tokens.tools).length + 1, onChange: () => void runBastionTurn().catch(error => {
+      order: Object.keys(tokens.tools).length + 1, onChange: () => void askBastionTurn().catch(error => {
         globalThis.ui?.notifications?.error?.(localize("WILDPATH.BASTION.TurnFailed"));
         throw error;
       })};

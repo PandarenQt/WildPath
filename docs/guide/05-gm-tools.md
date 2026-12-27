@@ -90,10 +90,10 @@ Turns the running combat into a chase; press it again to end the chase.
 
 ## Bastion Turn
 
-Moves the world 7 days on.
+Lists each character's orders first, and asks how many days the world moves on. Enter 0 if the party has already spent the week. Orders count as 7 days' work either way. Close the window and nothing happens.
 
 - Each player character's special facilities carry out the orders issued on its sheet's **Bastion** section.
-  - **Craft** works 7 days on the Item dropped on the facility, and makes it (paying its materials) when its days are done.
+  - **Craft** works 7 days on the Item dropped on the facility, and makes it (paying its materials) when its days are done. It takes only objects with a price, or a rarity that sets one: not an artifact, a spell or a feature.
   - **Trade** buys stock with the character's gold, or sells what it holds at its profit.
   - An **Armory**'s Trade stocks it (100 gp, plus 100 per defender; half with a Smithy).
   - **Recruit** adds up to 4 Bastion Defenders, as many as the facilities house.

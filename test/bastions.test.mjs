@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {canAddSpecial, defendersLost, mapProblems, mapSize, recruited, specialSlots, tradeSale} from "../module/helpers/bastions.mjs";
-import {admitFacility, bastionTurn} from "../module/applications/bastions.mjs";
+import {admitFacility, askBastionTurn, bastionTurn} from "../module/applications/bastions.mjs";
 
 test("a Bastion's special facility slots and map size grow with its character's level", () => {
   assert.deepEqual([4, 5, 8, 9, 13, 17, 20].map(specialSlots), [0, 2, 2, 4, 5, 6, 6]);
@@ -69,7 +69,7 @@ test("a Bastion turn runs only on the active GM, and an order its player gave wh
   const messages = [];
   const game = (self, active) => ({user: {id: self}, users: {activeGM: {id: active}}, actors: [actor], time: {advance: async () => {}}});
   const previous = globalThis.fromUuid;
-  globalThis.fromUuid = async () => ({name: "Boots", system: {price: 5000, rarity: "rare"}, flags: {}});
+  globalThis.fromUuid = async () => ({name: "Boots", type: "gear", system: {price: 5000, rarity: "rare"}, flags: {}});
   try {
     await runBastionTurn({game: game("gm2", "gm1"), ChatMessage: {create: async data => { messages.push(data); }}});
     assert.deepEqual([updates.length, messages.length], [0, 0], "not the active GM: nothing runs");
@@ -305,8 +305,8 @@ test("an order that fails at any write is put back and said in chat, and the nex
     crafting: [{name: "Workshop", order: "craft", craft: "Item.boots"}, {gp: 30}, {gp: 30}],
     recruit: [{name: "Barrack", order: "recruit", defenders: 12}, {gp: 0}, {gp: 0}]
   };
-  const made = {"Item.rope": {name: "Rope", system: {price: 20}, flags: {}, toObject: () => ({_id: "r", name: "Rope", system: {price: 20, quantity: 5}})},
-    "Item.boots": {name: "Boots", system: {price: 5000, rarity: "rare"}, flags: {}}};
+  const made = {"Item.rope": {name: "Rope", type: "gear", system: {price: 20}, flags: {}, toObject: () => ({_id: "r", name: "Rope", system: {price: 20, quantity: 5}})},
+    "Item.boots": {name: "Boots", type: "gear", system: {price: 5000, rarity: "rare"}, flags: {}}};
   // Every document write (and the chat card) counts; the `failAt`th throws before it changes anything.
   const world = (key, failAt) => {
     const [{name, order, craft, trade, defenders}, gp] = structuredClone(orders[key]);
@@ -376,7 +376,7 @@ test("one character's failed order does not stop the turn: the others are carrie
   const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [ann, bea, cal], time: {advance: async () => { advanced++; }}};
   const previous = [globalThis.fromUuid, globalThis.Roll, console.error];
   console.error = () => {};
-  globalThis.fromUuid = async () => ({name: "Rope", system: {price: 20}, flags: {}, toObject: () => ({_id: "r", name: "Rope", system: {}})});
+  globalThis.fromUuid = async () => ({name: "Rope", type: "gear", system: {price: 20}, flags: {}, toObject: () => ({_id: "r", name: "Rope", system: {}})});
   globalThis.Roll = class { async evaluate() { return Object.assign(this, {total: 50}); } };
   try {
     await runBastionTurn({game, ChatMessage: {create: async ({content}) => { messages.push(content); }}});
@@ -404,7 +404,7 @@ test("a craft whose item and refund both fail leaves its character short, says s
   const previous = [globalThis.fromUuid, globalThis.Roll, console.error];
   const logged = [];
   console.error = (...args) => logged.push(args[1]);
-  globalThis.fromUuid = async () => ({name: "Rope", system: {price: 20}, flags: {}, toObject: () => ({_id: "r", name: "Rope", system: {}})});
+  globalThis.fromUuid = async () => ({name: "Rope", type: "gear", system: {price: 20}, flags: {}, toObject: () => ({_id: "r", name: "Rope", system: {}})});
   globalThis.Roll = class { async evaluate() { return Object.assign(this, {total: 50}); } };
   const messages = [];
   const ChatMessage = {create: async ({content}) => { messages.push(content); }};
@@ -417,6 +417,61 @@ test("a craft whose item and refund both fail leaves its character short, says s
     assert.deepEqual([actor.system.currency.pp * 10 + actor.system.currency.gp, actor.items.length, refunds], [20, 1, 1],
       "the next turn pays and makes nothing a second time");
   } finally { [globalThis.fromUuid, globalThis.Roll, console.error] = previous; }
+});
+
+test("a Bastion turn asks first: closed it does nothing, and 0 days carries the orders out without moving time", async () => {
+  const facility = {type: "facility", name: "Workshop", system: {kind: "special", current: {order: "craft", craft: "Item.boots", progress: 0}}};
+  facility.update = writer(facility);
+  const quiet = {type: "character", hasPlayerOwner: true, name: "Bo", items: [], system: {bastion: {}}};
+  const actor = {type: "character", hasPlayerOwner: true, name: "<b>Ana</b>", items: [facility], system: {bastion: {}}};
+  const advanced = [];
+  const messages = [];
+  const asked = [];
+  let answer = null;
+  const world = {game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, actors: [actor, quiet], time: {advance: async seconds => advanced.push(seconds)}},
+    ChatMessage: {create: async ({content}) => messages.push(content)}};
+  const previous = [globalThis.fromUuid, globalThis.foundry, globalThis.game];
+  globalThis.game = {i18n: {localize: key => key, format: (key, data) => `${key} ${data.name} ${data.orders ?? ""}`}};
+  globalThis.fromUuid = async () => ({name: "Boots", type: "gear", system: {price: 5000, rarity: "rare"}, flags: {}});
+  globalThis.foundry = {applications: {api: {DialogV2: {input: async config => { asked.push(config.content); return answer; }}}},
+    utils: {escapeHTML: text => text.replaceAll("<", "&lt;").replaceAll(">", "&gt;")}};
+  try {
+    await askBastionTurn(world);
+    assert.match(asked[0], /AskOrders &lt;b&gt;Ana&lt;\/b&gt; Workshop \(WILDPATH\.BASTION\.Orders\.craft\)/);
+    assert.ok(!asked[0].includes("Bo"), "no special facility: nothing to say");
+    assert.deepEqual([facility.system.current.order, advanced, messages], ["craft", [], []], "closed: nothing happens");
+    answer = {days: 0};
+    await askBastionTurn(world);
+    assert.deepEqual([facility.system.current.order, facility.system.current.progress, advanced, messages.length], ["maintain", 7, [], 1]);
+    facility.system.current.order = "craft";
+    answer = {days: 3};
+    await askBastionTurn(world);
+    assert.deepEqual([facility.system.current.progress, advanced], [14, [3 * 86400]], "a turn is 7 days' work however far the clock moves");
+    await askBastionTurn({...world, game: {...world.game, user: {id: "gm2"}}});
+    assert.equal(asked.length, 3, "only the active GM is asked");
+  } finally { [globalThis.fromUuid, globalThis.foundry, globalThis.game] = previous; }
+});
+
+test("a facility crafts only an object with a price: a stored spell or artifact, and an order with no Item, say so", async () => {
+  const {carryOut} = await import("../module/applications/bastions.mjs");
+  const items = {
+    spell: {name: "Fireball", type: "action", system: {}, flags: {wildpath: {source: {type: "spell"}}}},
+    artifact: {name: "Orb", type: "gear", system: {price: 0, rarity: "artifact"}, flags: {}},
+    ring: {name: "Ring", type: "gear", system: {price: 0, rarity: "rare"}, flags: {}}
+  };
+  const previous = globalThis.fromUuid;
+  globalThis.fromUuid = async uuid => items[uuid];
+  try {
+    const order = async craft => {
+      const facility = {type: "facility", name: "Smithy", system: {current: {craft, progress: 0}}};
+      facility.update = writer(facility);
+      const line = await carryOut({name: "Ana", system: {currency: {gp: 0}}, update: () => assert.fail("nothing is paid"),
+        createEmbeddedDocuments: () => assert.fail("nothing is made")}, facility, "craft");
+      return [line, facility.system.current.progress];
+    };
+    assert.deepEqual([await order("spell"), await order("artifact"), await order(""), await order("ring")], [["WILDPATH.BASTION.CantCraft", 0],
+      ["WILDPATH.BASTION.CantCraft", 0], ["WILDPATH.BASTION.CraftNothing", 0], ["WILDPATH.BASTION.Crafting", 7]]);
+  } finally { globalThis.fromUuid = previous; }
 });
 
 test("founding, joining and leaving a shared Bastion writes only the character's own id, and says so in chat", async () => {

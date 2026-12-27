@@ -176,7 +176,8 @@ character (as dnd5e keeps them, not a Bastion Actor): basic or special, the char
 hirelings and the order it takes (`data/item/facility.mjs`). The book converter turns the DMG's 35 into them
 (`convertFacility`; local only). A character's sheet lists its facilities in a Bastion section, where each special one is
 issued its order for the turn (or Maintain). The GM's "Bastion Turn" tool among the Token controls
-(`applications/bastions.mjs`) moves the world 7 days on, carries out each order and lists it in the chat, and sets every
+(`applications/bastions.mjs`) asks first (`askBastionTurn`: who has orders, and how many days the world moves on, 7
+unless changed, 0 for none), carries out each order and lists it in the chat, and sets every
 order back to Maintain, each one as soon as it is carried out; a second click while a turn runs does nothing
 (2026-10-23). The rules are pure, in `helpers/bastions.mjs`:
 - **Joining.** A facility added to a character is checked (`WildPathItem#_preCreate`, `admitFacility`): a special one needs
@@ -186,7 +187,8 @@ order back to Maintain, each one as soon as it is carried out; a second click wh
   at once count together (`options.wildpath.facilityBatch`). A facility made with no space is Cramped. A basic facility
   is enlarged from the sheet (500 gp to Roomy, 2,000 gp to Vast). Build days are stated, not tracked.
 - **Orders.** Craft works on the Item dropped on the facility in the sheet, 7 days a turn against its crafting time
-  (`helpers/crafting.mjs`), and pays its materials when done; Trade buys stock up to the facility's limit (a Storehouse's
+  (`helpers/crafting.mjs`), and pays its materials when done; an Item that is no object with a price (`canCraft`: an artifact, a
+  spell) is refused at the drop and again in the turn; Trade buys stock up to the facility's limit (a Storehouse's
   500 gp) or sells it at its profit; Recruit adds up to 4 Bastion Defenders, no more than the facilities house (a
   Barrack's 12). The facility's craft, trade and defender data come from dnd5e's (`convertFacility`). Empower, Harvest
   and Research post their line; the facility's text says what the GM gives.
