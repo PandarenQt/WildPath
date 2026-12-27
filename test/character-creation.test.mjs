@@ -6,13 +6,13 @@ globalThis.Actor = class {};
 class SheetBase {
   async _onDropItem(_event, item) { return this.actor.add(item.data); }
 }
-/** The answers of the dialogs as they open (a FormData, or null for a closed one), and the titles they opened with. */
+/** The answers of the dialogs as they open (a FormData, null for a closed one, or a function giving either), and the titles they opened with. */
 const answers = [];
 const opened = [];
 const notices = [];
 globalThis.foundry = {
   applications: {api: {HandlebarsApplicationMixin: Base => class extends Base {}, ApplicationV2: class {},
-    DialogV2: {wait: async config => { opened.push(config.window.title); return answers.shift() ?? null; }}},
+    DialogV2: {wait: async config => { opened.push(config.window.title); const answer = answers.shift(); return (typeof answer === "function" ? answer() : answer) ?? null; }}},
   sheets: {ActorSheetV2: SheetBase, ItemSheetV2: class {}}},
   data: {fields: {}, ActiveEffectTypeDataModel: class {}},
   documents: {Combat: class {}, Combatant: class {}},
@@ -124,6 +124,29 @@ test("a first class fills its creature's Hit Points; a hurt character stays hurt
   assert.deepEqual(hitPoints(), [11, 18], "the level's 6, not the 1 its Toughness adds");
   await actions.abilityScores.call(sheet);
   assert.deepEqual(hitPoints(), [11, 22], "Fortitude 14 raises the maximum alone");
+});
+
+test("damage taken while a window is open stays, closed or confirmed", async () => {
+  const {actor, sheet, drop, hitPoints} = character();
+  answers.push(form({}));
+  await drop(fighter);
+  const hurt = answer => () => { actor.system.resources.health.value = 1; return answer; };
+  const full = () => { actor.system.resources.health.value = actor.system.resources.health.max; };
+  const level = () => actions.levelUp.call(sheet, {}, {dataset: {itemId: actor.items[0].id}});
+  for ( const open of [level, () => actions.abilityScores.call(sheet), () => drop(dwarf)] ) {
+    full();
+    answers.push(hurt(null));
+    await open();
+    assert.deepEqual(hitPoints(), [1, 10]);
+  }
+  full();
+  answers.push(hurt(scoresForm()));
+  await actions.abilityScores.call(sheet);
+  assert.deepEqual(hitPoints(), [1, 12]);
+  full();
+  answers.push(hurt(form({})));
+  await level();
+  assert.deepEqual(hitPoints(), [9, 20], "the level's 8 alone");
 });
 
 test("a background dropped first asks for untouched ability scores before its own; closed, it is still added", async () => {

@@ -36,18 +36,21 @@ function scoresPending(actor) {
 
 /**
  * Before a change to what a creature's Hit Point maximum counts (a level, its scores, a species): returns what to call
- * once the change is made, which fills its Hit Points again if they were full, or it has its first class now.
+ * once the change is made, which fills its Hit Points again if they were full, or it has its first class now. Hurt while
+ * its window was open, it stays hurt. shortcut: damage no larger than the Hit Points the level itself adds is still filled;
+ * upgrade when a level-up returns what it added.
  */
 function keepingFull(actor) {
   const health = () => actor.system.resources.health;
   const hasClass = () => [...actor.items].some(item => item.type === "class");
-  const full = health().value >= health().max;
+  const before = health().value;
+  const full = before >= health().max;
   const classless = !hasClass();
   return async () => {
     // The maximum counts the class records, stored after the Items that make them.
     await actor.recordsSettled();
     const {value, max} = health();
-    if ( (full || (classless && hasClass())) && (value < max) ) {
+    if ( ((full && (value >= before)) || (classless && hasClass())) && (value < max) ) {
       await actor.update({"system.resources.health.value": max}, {wildpath: {notHealing: true}});
     }
   };
@@ -56,14 +59,18 @@ function keepingFull(actor) {
 /**
  * The stored pools of `items` (a wand's charges, a drunk potion's use), to go with them to another creature. Not one named
  * by a brought Action's own id, as that Action is made anew there; nor what was added to a maximum by hand, which would
- * keep the pool after its Item has gone (stalePoolIds).
+ * keep the pool after its Item has gone (stalePoolIds). A pool nothing refills stays behind with another Item that grants it
+ * (a second Potion of Healing): the spent use was that one's.
  */
 function carriedPools(items) {
   const actor = items[0]?.parent;
   const ids = new Set(items.flatMap(ownPools));
   if ( !ids.size ) return [];
   const brought = [...actor.items].filter(other => items.some(item => other.flags?.wildpath?.grantedBy === item.id)).map(other => other.id);
-  return actor.toObject(true).system.pools.filter(pool => ids.has(pool.id) && !brought.some(id => pool.id.includes(id)))
+  const kept = new Set([...actor.items].filter(other => !items.includes(other) && !brought.includes(other.id)).flatMap(ownPools));
+  const stays = new Set(actor.getGrantedResources().filter(grant => kept.has(grant.id) && (grant.recovery === "none") && !grant.regain && !grant.recharge)
+    .map(grant => grant.id));
+  return actor.toObject(true).system.pools.filter(pool => ids.has(pool.id) && !stays.has(pool.id) && !brought.some(id => pool.id.includes(id)))
     .map(pool => ({...pool, base: 0, bonus: 0}));
 }
 

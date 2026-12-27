@@ -2022,6 +2022,38 @@ test("a completed reaction ends what its attack, damage and use end, but not wha
   assert.match(runtime.slice(runtime.indexOf("afterCompleted: async")), /await endEffectsAfterAction\(event, \{game\}\)/u);
 });
 
+test("an attacker's automatic damage rider spares what another rider on the same hit gave, not what an earlier one did", async t => {
+  const {endEffectsAfterAction} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const rider = (id, definition, policy) => ({id, type: "action", name: id, flags: policy ? {wildpath: {reactionPolicy: policy}} : {}, system: {active: true,
+    definition: {schemaVersion: 1, id: `action:${id}`, label: id, costs: {allOf: []}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1}, ...definition},
+    ruleElements: [{schemaVersion: 1, id, type: "Trigger", data: {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", sourceTokenId: "{self}"}}}]}});
+  let fixture = null;
+  const children = [];
+  const ending = state => endEffectsAfterAction({state}, {game: {}, fromUuid: async uuid => [fixture.sourceToken, fixture.targetToken, fixture.sourceActor,
+    fixture.targetActor].find(entry => entry.uuid === uuid) ?? null});
+  fixture = counterattackFixture(t, {reactor: "source", items: [
+    rider("knock", {effects: [{id: "out", type: "effect", name: "Out", endsWhen: "damaged", duration: {rounds: 1}, modifiers: []}]}),
+    rider("slaying", {damage: [{id: "force", expression: {type: "constant", value: 4}, damageType: "force", provenance: "additional"}]}, "always")],
+  afterChild: async ({state}) => { children.push(state); await ending(state); }});
+  const {targetActor} = fixture;
+  targetActor.effects = [{id: "earlier", name: "Earlier", flags: {wildpath: {conditionEffect: {definition: {endsWhen: "damaged"}, metadata: {resolutionIds: ["earlier"]}}}}}];
+  targetActor.deleteEmbeddedDocuments = async (_type, ids) => { targetActor.effects = [...targetActor.effects].filter(effect => !ids.includes(effect.id)); };
+  const names = () => [...targetActor.effects].map(effect => effect.name);
+  const declared = await fixture.player.declareActionIntent(fixture.intent);
+  assert.equal(fixture.gm.getRecord(declared.resolutionId)?.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
+  assert.deepEqual(children.map(state => state.actionDefinition.id), ["action:knock", "action:slaying"]);
+  assert.deepEqual(names(), ["Out"]);
+  // The same parent, but another hit: another creature's reaction, or an attack of its own (two Opportunity Attacks on one move).
+  const slaying = children[1];
+  const [out] = targetActor.effects;
+  for ( const other of [{...slaying, source: {...slaying.source, tokenId: "other"}}, {...slaying, results: {...slaying.results, attackResolution: {results: []}}}] ) {
+    targetActor.effects = [out];
+    await ending(other);
+    assert.deepEqual(names(), []);
+  }
+});
+
 test("a reaction's card follows its chooser's message mode", async t => {
   const {gm, player, posts, intent} = counterattackFixture(t, {gmMessageMode: "gm"});
   const declared = await player.declareActionIntent(intent);

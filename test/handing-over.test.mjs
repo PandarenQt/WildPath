@@ -95,6 +95,20 @@ test("a rolled count goes along without a roll, and a receiver with its own wand
   assert.deepEqual([cleric.pools(), cleric.actor.rolled], [{[charges]: 5, [beads]: 2}, 0]);
 });
 
+test("of two potions, one drunk, the one handed over is fresh; the last goes as it is, and a wand's charges go beside a second wand", async () => {
+  const [fighter, cleric, wizard] = [creature("fighter"), creature("cleric"), creature("wizard")];
+  const [potion, charges] = [poolOf("Potion of Healing"), poolOf("Wand of Fireballs: Fireball")];
+  for ( const item of [named("Potion of Healing"), named("Potion of Healing"), wand(), wand()] ) fighter.actor.add(item);
+  await fighter.settled();
+  await fighter.actor.updatePools({[potion]: 0, [charges]: 2});
+  await cleric.take(fighter.item("Potion of Healing"));
+  await cleric.take(fighter.item("Wand of Fireballs"));
+  await fighter.settled();
+  assert.deepEqual([cleric.pools(), fighter.pools()], [{[potion]: 1, [charges]: 2}, {[potion]: 0, [charges]: 2}]);
+  await wizard.take(fighter.item("Potion of Healing"));
+  assert.deepEqual(wizard.pools(), {[potion]: 0});
+});
+
 test("a drop that makes nothing leaves no pool", async () => {
   const [wizard, cleric] = [creature("wizard"), creature("cleric")];
   wizard.actor.add(wand());

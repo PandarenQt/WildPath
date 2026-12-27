@@ -1091,6 +1091,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   - A reaction's Action (an Opportunity Attack is a child of the move, a Shield cast inside an attack) ends them too:
     `afterChildCompleted` runs the same `endEffectsAfterAction` on the child's own state. It counts as used (`acts`) when
     it is a spell cast or costs its Reaction (`reactionUsed`), not when declined nor as a free rider on its own hit.
+    The damage of an attacker's rider spares what another rider on the same hit gave (Knock Out, then Ammunition of
+    Slaying's Force): `endEffectsWhenDamaged` reads its parent's id too, unless it has an attack of its own.
   - shortcut: healing from the sheet or by hand ends no `healed` effect (no Action).
 - **Endings on a creature's state (2026-11-28, wave E B19).** Three more values join the list; none is narrowed by
   `actions` (no Action brings them about).

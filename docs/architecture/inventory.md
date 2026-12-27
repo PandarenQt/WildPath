@@ -205,7 +205,8 @@ before, as is what comes from a compendium or the Items directory.
 - What is left of its pools (a wand's charges, a drunk potion's use, a Necklace of Fireballs' rolled beads) goes with it
   (`carriedPools`): the giver's stored pools that the moved Items and the Actions they brought grant (`ownPools`) are
   stored on the receiver before the first Item is made (`WildPathActor#addPools`), so nothing starts full or is rolled
-  again. They are dropped again when nothing is made.
+  again. They are dropped again when nothing is made. A pool nothing refills (a potion's one use) stays with the giver
+  while it keeps another Item granting it, so of two Potions of Healing, one drunk, the one handed over is fresh.
   shortcut: a pool is the creature's, not the Item's, so two wands of one kind share their charges: a receiver that
   already has that pool keeps its own count. Upgrade when Items carry their pools.
 - shortcut: a player can't give to a creature they don't own; the GM drags it. Upgrade: a Give button through the GM.

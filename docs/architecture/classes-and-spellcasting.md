@@ -175,7 +175,8 @@ only what one level asks, and adds what it grants:
 - **Full Hit Points stay full (2026-12-27).** What a drop, a level or the Ability Scores dialog adds to the maximum
   (Fortitude, Dwarven Toughness) is also added to a creature that was at full Hit Points, or that got its first class
   (`keepingFull`, `applications/actor-sheet.mjs`, read after `recordsSettled`, written as no healing). A hurt one gains its level's
-  Hit Points only.
+  Hit Points only, and so does one hurt while its window was open. shortcut: damage no larger than the level's own Hit
+  Points is filled anyway.
 - Shortcuts: removing a class does not take back its hit points or ability increases; a subclass dropped directly gets no dialog.
 - **Cantrips and spells (2026-12-27).** A class with a spellcasting progression brings up to two more steps
   (`spellSteps`): `cantrips`, the rise of `spellcasting.cantrips` at that level, and `spells`, the rise of
