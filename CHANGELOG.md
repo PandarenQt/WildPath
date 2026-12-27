@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Abjure Foes works: it refused every target. The same goes for your own Actions whose number of targets comes from an ability modifier.
-- End Turn is on the action bar too, at the end of its first row, while the creature shown has its turn and you may end it. It asks about an unspent Action as the one in the turn order does.
+- End Turn is on the action bar too, at the end of its first row, while the creature shown has its turn and you may end it. It asks about an unspent Action as the one in the turn order does. A double click ends one turn, not the next creature's too.
 - On the action bar, your Action, Bonus Action, Reaction and movement have a row of their own in bold. Spell slots are one entry below it (L1 4/4, L2 3/3), with the other pools. The bar takes at most 45% of the screen's height, also with a larger Interface Scale; its Actions scroll when they need more.
 - Actions, Bonus Actions, Reactions and free Actions come in that order on every creature's action bar and sheet. Before, the order followed the creature's items.
 - A sheet shows the bonus of each ability check and saving throw on its button. Before, only its tooltip did.
@@ -14,6 +14,8 @@
 - In a reaction prompt, one press of Tab reaches the first reaction. Before, Tab left the prompt. Enter still declines.
 - A button used from the keyboard in a sheet or window keeps the focus when the window redraws, so Tab goes on from there.
 - The Bastion Map can be drawn from the keyboard: Tab to its squares, move with the arrow keys, Space adds a square to the picked facility and Delete clears it.
+- The keyboard keeps its place on the buttons of the Bastion Map, the Rules Inspector and Refresh items when they redraw. Before, it went back to the Scene.
+- A name with angle brackets, such as `Flask <full>`, shows whole in the tooltips of the action bar and the turn order.
 - With a screen reader, every field on the sheets has a name, and Use, Delete, Equipped and the other buttons on each row say which item or effect they act on. The action bar and turn order have names too. The value box of an item's modifiers says what it is.
 - The reason an Action can't be used is easy to read on the sheet: it shows whole, in plain sentence case and full strength. Before, it was faded, Written Like This, and cut off on a narrow sheet.
 - A switched-off effect looks switched off on the sheet, with a dashed border and a faded picture. An Equipped, Attuned or Prepared button is tinted while it is on.

@@ -945,4 +945,32 @@ test("the bar has End Turn on its creature's own turn only, and it is the turn o
   globalThis.document = {querySelector: selector => ({click: () => pressed.push(selector)})};
   WildPathActionBar.DEFAULT_OPTIONS.actions.endTurn.call(bar);
   assert.deepEqual(pressed, ["#wildpath-end-turn"]);
+  // The turn moved on and the bar is not redrawn yet: the second press of a double click ends no other creature's turn.
+  assert.deepEqual(await drawn(), {asking: false});
+  game.combat = {id: "c", started: true, combatant: {isOwner: true, actor: {uuid: "Actor.goblin"}}};
+  WildPathActionBar.DEFAULT_OPTIONS.actions.endTurn.call(bar);
+  assert.deepEqual([pressed.length, await drawn()], [1, null], "it is redrawn instead");
+});
+
+test("an item's name with angle brackets is escaped in the bar's tooltips, and plain on its button", async t => {
+  const keys = ["foundry", "game", "canvas", "Hooks", "CONFIG"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  const escapeHTML = text => String(text).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  globalThis.foundry = {utils: {escapeHTML}, applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class {}}}};
+  globalThis.Hooks = {on: () => {}};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  globalThis.canvas = {tokens: {controlled: [], placeables: []}};
+  globalThis.game = {user: {targets: []}, i18n: {localize: key => key, format: key => key}};
+  const vial = {id: "vial", type: "gear", name: "Vial <red>", system: {active: false}};
+  const items = [action("Flask <full>", "action"), {...action("Sip", "action"), flags: {wildpath: {grantedBy: "vial"}}}, vial];
+  const {WildPathActionBar} = await import("../module/applications/action-bar.mjs?names");
+  const bar = new WildPathActionBar();
+  bar.actor = {...creature(), uuid: "Actor.hero", items: Object.assign(items, {get: id => items.find(item => item.id === id)})};
+  const actions = (await bar._prepareContext()).groups.flatMap(group => group.actions);
+  const [flask, sip] = ["Flask <full>", "Sip"].map(id => actions.find(entry => entry.id === id));
+  assert.deepEqual([flask.label, flask.tooltipName], ["Flask <full>", "Flask &lt;full&gt;"]);
+  assert.deepEqual(sip.reason, {key: "WILDPATH.ACTIONBAR.Reason.ItemNotReady", name: "Vial &lt;red&gt;", by: ""});
+  const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
+  assert.doesNotMatch(template, /data-tooltip="\{\{action\.label/u);
 });

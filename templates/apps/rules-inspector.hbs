@@ -2,7 +2,7 @@
   <ol class="inspector-list">
     {{#each entries as |entry|}}
       <li class="inspector-entry {{#if entry.active}}active{{/if}}">
-        <button type="button" class="row-name" data-action="select" data-resolution-id="{{entry.id}}" aria-pressed="{{#if entry.active}}true{{else}}false{{/if}}">
+        <button type="button" class="row-name" name="select:{{entry.id}}" data-action="select" data-resolution-id="{{entry.id}}" aria-pressed="{{#if entry.active}}true{{else}}false{{/if}}">
           <span class="entry-label">{{entry.label}}</span>
           <span class="entry-status">{{localize entry.statusLabel}}</span>
         </button>
@@ -20,8 +20,8 @@
       {{#if running}}
         <div class="inspector-waiting">
           <ul>{{#each waiting as |entry|}}<li>{{localize "WILDPATH.INSPECTOR.WaitingOn" user=entry.user type=entry.type}}</li>{{/each}}</ul>
-          {{#if waiting.length}}<button type="button" data-action="answer">{{localize "WILDPATH.INSPECTOR.AnswerFor"}}</button>{{/if}}
-          <button type="button" data-action="cancel" data-tooltip="{{localize "WILDPATH.INSPECTOR.CancelHint"}}">{{localize "WILDPATH.INSPECTOR.Cancel"}}</button>
+          {{#if waiting.length}}<button type="button" name="answer" data-action="answer">{{localize "WILDPATH.INSPECTOR.AnswerFor"}}</button>{{/if}}
+          <button type="button" name="cancel" data-action="cancel" data-tooltip="{{localize "WILDPATH.INSPECTOR.CancelHint"}}">{{localize "WILDPATH.INSPECTOR.Cancel"}}</button>
         </div>
       {{/if}}
       {{> "systems/wildpath/templates/apps/resolution-detail.hbs" selected=selected}}

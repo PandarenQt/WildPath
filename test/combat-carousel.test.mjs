@@ -172,11 +172,16 @@ test("the HUD stands above the hotbar, one row high or two", async t => {
   assert.equal(style["--wp-hud-bottom"], "164px");
 });
 
-test("every HUD button has a name or an id, by which Foundry gives it the focus back when it is drawn again", async () => {
+test("every button of the HUD and of the windows that redraw has a name or an id, by which Foundry gives it the focus back when it is drawn again", async () => {
   const {readFileSync} = await import("node:fs");
-  for ( const file of ["action-bar", "combat-carousel"] ) {
-    const buttons = readFileSync(new URL(`../templates/hud/${file}.hbs`, import.meta.url), "utf8").match(/<button\b[^>]*?data-action/gu);
+  for ( const file of ["hud/action-bar", "hud/combat-carousel", "apps/bastion-map", "apps/rules-inspector", "apps/refresh-items"] ) {
+    const buttons = readFileSync(new URL(`../templates/${file}.hbs`, import.meta.url), "utf8").match(/<button\b[^>]*?data-action/gu);
     assert.ok(buttons.length);
     for ( const button of buttons ) assert.match(button, / (?:name|id)="/u, button);
   }
+});
+
+test("a portrait's tooltip shows its creature's name as text, not as HTML", async () => {
+  const {readFileSync} = await import("node:fs");
+  assert.doesNotMatch(readFileSync(new URL("../templates/hud/combat-carousel.hbs", import.meta.url), "utf8"), /data-tooltip="\{\{turn\.name/u);
 });
