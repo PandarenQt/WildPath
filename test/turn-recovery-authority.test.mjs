@@ -13,6 +13,8 @@ class FakeField {
 }
 
 class FakeFoundryCombat {
+  async _preUpdate() {}
+
   async _onStartTurn(combatant, context) {
     this.superStartTurnCalls.push({combatant, context});
   }
@@ -299,6 +301,53 @@ test("a turn's start and end hand lasting areas Foundry's turn context, since a 
   }
   assert.deepEqual(calls, [["turn.started", combatantA, {round: 1, turn: 0, skipped: false}],
     ["turn.ended", combatantA, {round: 1, turn: 0, skipped: false}]]);
+});
+
+test("stepping the turn back and forward runs nothing twice; the next round, a missed start and a fight begun again do", async () => {
+  const actor = fakeActor("actor-a");
+  const {combat, combatantA, combatantB} = managedTurnContext({actorA: actor, actorB: fakeActor("actor-b"), turn: 0});
+  for ( const combatant of [combatantA, combatantB] ) {
+    combatant.flags = {};
+    combatant.update = async changes => { for ( const [path, value] of Object.entries(changes) ) (combatant.flags.wildpath ??= {})[path.split(".").at(-1)] = value; };
+  }
+  combat.combatants = [combatantA, combatantB]; // Foundry's Collection iterates its Combatants.
+  combat.updateEmbeddedDocuments = async (_type, updates) => {
+    for ( const {_id, ...changes} of updates ) await combat.combatants.find(({id}) => id === _id).update(changes);
+  };
+  const calls = [];
+  const previous = globalThis.game;
+  globalThis.game = {wildpath: {areas: {onTurn: async () => {}}, automation: {dispatch: async (event, {data}) => { calls.push(`${event} ${data.round}`); }},
+    dying: {onTurnStart: async () => { calls.push("death save"); }, onTurnEnd: async () => {}}}};
+  const at = (round, turn) => Object.assign(combat, {round, turn, combatant: combat.turns[turn]});
+  const start = async round => { at(round, 0); await combat._onStartTurn(combatantA, {round, turn: 0, skipped: false}); };
+  const end = async round => { at(round, 1); await combat._onEndTurn(combatantA, {round, turn: 0, skipped: false}); };
+  try {
+    await start(1);
+    await end(1);
+    // Previous only moves the order back; Next then ends its turn again, and from before it starts it again.
+    await start(1);
+    await end(1);
+    assert.deepEqual(calls.splice(0), ["turn.started 1", "death save", "turn.ended 1"]);
+    // The combat had passed its turn before its start ran: refused, and not kept as run.
+    at(2, 1);
+    assert.equal((await combat._onStartTurn(combatantA, {round: 2, turn: 0, skipped: true})).ok, false);
+    await start(2);
+    await end(2);
+    // Back across the round's edge and forward again.
+    await end(1);
+    await start(2);
+    assert.deepEqual(calls.splice(0), ["turn.started 2", "death save", "turn.ended 2"], "the next round runs once");
+    at(2, 0);
+    await combat._preUpdate({round: 3}, {}, null);
+    await start(2);
+    assert.deepEqual(calls, [], "no reset while it runs");
+    at(0, null);
+    await combat._preUpdate({round: 1, turn: 0}, {}, null);
+    await start(1);
+    assert.deepEqual(calls, ["turn.started 1", "death save"], "begun again");
+  } finally {
+    globalThis.game = previous;
+  }
 });
 
 test("a death the turn start's condition damage brought ends its creature's areas before turn.started, and settles last", async () => {

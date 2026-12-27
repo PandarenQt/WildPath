@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Previous Turn and then Next no longer runs a turn's end and start twice: one death save, one save at the end of a turn, one burn and one recharge roll each round.
 - A magic bonus on a weapon counts on all its attacks: a +1 Longsword, Magic Weapon, Sacred Weapon, Shillelagh, Flame Tongue or Holy Avenger also when it is swung in two hands or thrown. The choice lists the weapon once.
 - Refresh items keeps each form of a monster's Action. Before, a Goblin's Nimble Escape (Hide) became Disengage, an Archmage's ranged Arcane Burst became melee, and a dragon's Legendary spell became its normal one. Run Refresh items again to put such creatures right.
 - A reaction prompt has a button for each option, with its cost: one click answers. A spell has a button for each slot it can use.
