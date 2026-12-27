@@ -28,6 +28,14 @@ export async function restParty(kind, {actors=partyMembers(globalThis.game?.acto
   return rested;
 }
 
+/** Say in the chat who rested; of creatures no player owns, only the GMs read it. */
+export async function announceRest(kind, actors) {
+  const ChatMessage = globalThis.ChatMessage;
+  await ChatMessage?.create?.({content: globalThis.game.i18n.format("WILDPATH.REST.PartyRested",
+    {rest: localize(kind === "longRest" ? "WILDPATH.REST.Long" : "WILDPATH.REST.Short"), names: actors.map(actor => actor.name).join(", ")}),
+  whisper: actors.some(actor => actor.hasPlayerOwner) ? [] : ChatMessage.getWhisperRecipients("GM").map(user => user.id)});
+}
+
 /** Ask the GM which rest, then take it, and say so in the chat. */
 async function askAndRest() {
   const DialogV2 = globalThis.foundry?.applications?.api?.DialogV2;
@@ -37,9 +45,7 @@ async function askAndRest() {
   if ( !HOURS[kind] ) return;
   const rested = await restParty(kind);
   // Each barred creature already warned; with none rested there is no one to name.
-  if ( !rested.length ) return;
-  await globalThis.ChatMessage?.create?.({content: globalThis.game.i18n.format("WILDPATH.REST.PartyRested",
-    {rest: localize(kind === "longRest" ? "WILDPATH.REST.Long" : "WILDPATH.REST.Short"), names: rested.map(actor => actor.name).join(", ")})});
+  if ( rested.length ) await announceRest(kind, rested);
 }
 
 export function registerPartyRest() {

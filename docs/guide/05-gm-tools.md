@@ -68,6 +68,8 @@ the characters that control it. Their players then own it and use its Actions. U
 
 Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest** (8 hours). Each character rests by its own rules: a rest at 0 Hit Points gives no benefit (under the 2014 rules, only a Long Rest), and a contagion may hold its Exhaustion. The world's time then moves on by those hours, so lit torches and other timed effects run out. After a Short Rest, players press **Spend Hit Dice** on their own sheets; it doesn't rest them a second time, as the sheet's Short Rest button would. If a rest is interrupted, decide whether to rest again.
 
+Players can also rest from their own sheets; a Long Rest asks first, and the chat says who rested. During a fight those buttons refuse a player, but not you.
+
 ## Journey
 
 The party travels some hours at a pace:

@@ -1189,6 +1189,9 @@
     "REST": {
       "NoBenefit": "{name} has 0 Hit Points, so a rest gives no benefit (its hours still count toward a stable creature's recovery).",
       "Regained": "{name} regains {amount}",
+      "InCombat": "{name} can't rest during a fight. The GM can still take the rest.",
+      "LongRestTitle": "{name}: Long Rest",
+      "LongRestAsk": "Take a Long Rest now? This can't be undone.",
       "ShortRestTitle": "{name}: Short Rest",
       "HitDiceHint": "Hit points {value} / {max}. Spend Hit Dice to heal: each heals its roll plus your Fortitude modifier.",
       "HitDiceSpend": "{die} ({value} of {max} left)",

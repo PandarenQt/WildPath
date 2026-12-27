@@ -7,8 +7,10 @@ import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpe
 import {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
 import {showTooltipOnFocus} from "./hud-focus.mjs";
 import {levelUp} from "./level-up.mjs";
+import {announceRest} from "./party-rest.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {restTags} from "../documents/actor.mjs";
+import {movementTracked} from "../helpers/combat.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {isObject, otherForms, wholeObject} from "../helpers/crafting.mjs";
 import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unattunedOnArrival, unmetAttunement} from "../helpers/effect-sources.mjs";
@@ -558,6 +560,13 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     const recovery = target.dataset.recovery;
     // A barred rest spends no Hit Dice either.
     if ( this.actor.forbidsActivity(restTags(recovery)) ) return;
+    if ( !game.user.isGM && movementTracked(this.actor) ) {
+      ui.notifications.warn(game.i18n.format("WILDPATH.REST.InCombat", {name: this.actor.name}));
+      return;
+    }
+    if ( (recovery === "longRest") && !(await foundry.applications.api.DialogV2.confirm({classes: ["wildpath", "themed", "theme-light"],
+      window: {title: game.i18n.format("WILDPATH.REST.LongRestTitle", {name: this.actor.name})},
+      content: `<p>${game.i18n.localize("WILDPATH.REST.LongRestAsk")}</p>`, rejectClose: false})) ) return;
     // A short rest first asks which Hit Dice to spend (2024); closing that dialog cancels the rest.
     // At 0 Hit Points there is nothing to ask: rest() says why, and its hour still passes.
     if ( (recovery === "shortRest") && this.actor.restBenefits(recovery) ) {
@@ -565,7 +574,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       if ( dice === null ) return;
       await this.actor.spendHitDice(dice);
     }
-    await this.actor.rest(recovery);
+    if ( (await this.actor.rest(recovery)) !== false ) await announceRest(recovery, [this.actor]);
   }
 
   /** @this {WildPathActorSheet} Hit Dice for a Short Rest already taken (the GM's Party Rest): no second rest. */

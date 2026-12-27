@@ -12,7 +12,8 @@ globalThis.foundry = {
   utils: {isEmpty: value => Object.keys(value).length === 0}
 };
 const warned = [];
-globalThis.game = {i18n: {format: (key, data) => `${key}:${data.name}:${data.by}`}};
+globalThis.game = {user: {isGM: false}, combats: [], i18n: {localize: key => key, format: (key, data) => `${key}:${data.name}:${data.by}`}};
+foundry.applications.api.DialogV2.confirm = async () => true;
 globalThis.ui = {notifications: {warn: message => void warned.push(message)}};
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {default: WildPathActorSheet} = await import("../module/applications/actor-sheet.mjs");
@@ -61,14 +62,49 @@ test("the sheet's rest button refused by a Forbid spends no Hit Dice and does no
   assert.deepEqual(free.asked, ["rest:longRest"], "a Short Rest's Forbid leaves a Long Rest");
 });
 
+test("a Long Rest asks first and is told in the chat; a player can't rest during a fight, the GM can", async () => {
+  const kept = {game: globalThis.game, confirm: foundry.applications.api.DialogV2.confirm};
+  const posted = [];
+  let yes = true;
+  globalThis.ChatMessage = {create: async data => void posted.push(data), getWhisperRecipients: () => [{id: "gm"}]};
+  foundry.applications.api.DialogV2.confirm = async () => yes;
+  try {
+    const rest = async (recovery, {isGM=false, fight=false, owned=true, result=true}={}) => {
+      warned.length = posted.length = 0;
+      const {sheet, asked} = sheetOf(null);
+      sheet.actor.hasPlayerOwner = owned;
+      if ( !result ) sheet.actor.rest = async () => false;
+      const combat = {started: true, combatants: [{actorId: "copy", actor: sheet.actor}]};
+      globalThis.game = {user: {isGM}, combats: fight ? [combat] : [],
+        i18n: {localize: key => key, format: (key, data) => `${key}:${data.names ?? data.name}`}};
+      await actions.rest.call(sheet, {}, {dataset: {recovery}});
+      return [asked, posted.map(({content, whisper}) => [content, ...whisper]), [...warned]];
+    };
+    const told = ["WILDPATH.REST.PartyRested:Ana"];
+    assert.deepEqual(await rest("longRest"), [["rest:longRest"], [told], []]);
+    for ( const recovery of ["shortRest", "longRest"] ) {
+      assert.deepEqual(await rest(recovery, {fight: true}), [[], [], ["WILDPATH.REST.InCombat:Ana"]]);
+    }
+    assert.deepEqual(await rest("longRest", {fight: true, isGM: true}), [["rest:longRest"], [told], []]);
+    assert.deepEqual((await rest("longRest", {isGM: true, owned: false}))[1], [[...told, "gm"]], "a monster's rest is told to GMs only");
+    assert.deepEqual((await rest("longRest", {result: false}))[1], [], "a barred rest is not told");
+    yes = false;
+    assert.deepEqual(await rest("longRest"), [[], [], []], "declined");
+  } finally {
+    globalThis.game = kept.game;
+    foundry.applications.api.DialogV2.confirm = kept.confirm;
+    delete globalThis.ChatMessage;
+  }
+});
+
 test("Hit Dice spent after a Party Short Rest are not a second rest; at 0 Hit Points a rest asks for none and gives nothing", async () => {
   const kept = {game: globalThis.game, dialog: foundry.applications.api.DialogV2.input};
   const labels = [], reports = [], hours = [];
   let rulesVersion = "2024";
-  globalThis.ChatMessage = {getSpeaker: () => ({}), create: async () => {}};
+  globalThis.ChatMessage = {getSpeaker: () => ({}), create: async () => {}, getWhisperRecipients: () => []};
   foundry.utils.escapeHTML = text => text;
   foundry.applications.api.DialogV2.input = async ({ok}) => { labels.push(ok.label); return {10: "1"}; };
-  globalThis.game = {i18n: {localize: key => key, format: (key, data) => `${key}:${data.name}`}, settings: {get: () => rulesVersion},
+  globalThis.game = {user: {isGM: false}, combats: [], i18n: {localize: key => key, format: (key, data) => `${key}:${data.name}`}, settings: {get: () => rulesVersion},
     wildpath: {dying: {restHours: async (actor, count) => void hours.push(count)}, automation: {report: async event => void reports.push(event)}}};
   // Its Hit Dice heal their largest face, so nothing is rolled.
   const fighter = health => {
