@@ -18,7 +18,7 @@ import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {LANGUAGES, TOOLS, toolKey} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
-import {keepEdited, restoreBlankNumbers} from "./sheet-form.mjs";
+import {keepEdited, KeepsTyping, restoreBlankNumbers} from "./sheet-form.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {fitsSpellChoice, preparedSpellCount, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
   spellChoiceProblem, spellChoices} from "../helpers/spellcasting.mjs";
@@ -111,7 +111,7 @@ const {ActorSheetV2} = foundry.applications.sheets;
 const CHALLENGE_RATINGS = Object.freeze([0, 0.125, 0.25, 0.5, ...Array.from({length: 30}, (_, index) => index + 1)]);
 const challengeLabel = value => ({0.125: "1/8", 0.25: "1/4", 0.5: "1/2"})[value] ?? String(value);
 
-export default class WildPathActorSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
+export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicationMixin(ActorSheetV2)) {
 
   /** @override */
   static DEFAULT_OPTIONS = {

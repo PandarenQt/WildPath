@@ -14,13 +14,19 @@ const expandObject = flat => {
 class SheetBase {
   _processFormData(event, form, formData) { return expandObject(formData.object); }
   async _onRender() {}
+  _attachFrameListeners() {}
+  // As Foundry's: the focused box is found again by its name.
+  _preSyncPartState(partId, newElement, priorElement, state) {
+    const name = priorElement.querySelector(":focus")?.name;
+    if ( name ) state.focus = `INPUT[name="${name}"]`;
+  }
 }
 globalThis.Actor = class {};
 globalThis.game = {i18n: {has: () => false, localize: key => key, format: key => key}};
 globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: Base => class extends Base {}, ApplicationV2: class {}, DialogV2: class {}},
   sheets: {ActorSheetV2: SheetBase, ItemSheetV2: SheetBase}},
 data: {fields: new Proxy({}, {get: () => class {}}), ActiveEffectTypeDataModel: class {}}, abstract: {TypeDataModel: class {}},
-utils: {isEmpty: value => Object.keys(value).length === 0, expandObject}};
+utils: {isEmpty: value => Object.keys(value).length === 0, expandObject, getProperty: (data, path) => path.split(".").reduce((node, key) => node?.[key], data)}};
 const {default: WildPathActorSheet} = await import("../module/applications/actor-sheet.mjs");
 const {default: WildPathVehicleSheet} = await import("../module/applications/vehicle-sheet.mjs");
 const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
@@ -100,4 +106,58 @@ test("a gear row's cleared quantity changes nothing and shows the stored one aga
   input.value = "0";
   changed({stopPropagation() {}});
   assert.deepEqual(updates, [{"system.quantity": 0}]);
+});
+
+/** A part of a sheet holding one box (focused in the part being replaced) and the rich text editors open in it. */
+const part = (box, editors=[]) => ({querySelector: () => box, querySelectorAll: selector => ((selector === "prose-mirror[open]") ? editors : [])});
+/** A box as the browser has it: a change goes to the sheet's frame, then to what the form saves. */
+function boxOf(name, value, defaultValue=value, frame=null) {
+  const box = {name, value, defaultValue, saved: [], matches: () => true, closest: () => null,
+    dispatchEvent: event => { frame?.(Object.defineProperty(event, "target", {value: box})); box.saved.push(box.value); }};
+  return box;
+}
+
+for ( const Sheet of [WildPathActorSheet, WildPathVehicleSheet, WildPathItemSheet] ) {
+  test(`${Sheet.name}: a redraw keeps what is typed in the focused box, and leaving that box saves it once`, () => {
+    let frame;
+    const sheet = Object.defineProperty(new Sheet(), "element", {value: {addEventListener: (type, listener) => { frame = listener; }}});
+    sheet._attachFrameListeners();
+    const redraw = (prior, stored) => {
+      const next = boxOf(prior.name, stored, stored, frame);
+      sheet._preSyncPartState("sheet", part(next), part(prior), {});
+      return next;
+    };
+    const typed = boxOf("system.resources.health.value", "1", "12", frame);
+    const next = redraw(typed, "9");
+    assert.equal(next.value, "1", "half-typed, over the 9 the damage left");
+    // Redrawn again before it is left: carried on, and the box taken away saves nothing.
+    const last = redraw(next, "8");
+    assert.deepEqual([last.value, next.onblur, next.saved], ["1", null, []]);
+    last.onblur();
+    last.onblur();
+    assert.deepEqual(last.saved, ["1"]);
+    // Already announced (Enter) and stored as something else (capped): what is stored shows.
+    assert.equal(redraw(last, "10").value, "10");
+    const untouched = redraw(boxOf("system.resources.health.value", "12"), "9");
+    assert.deepEqual([untouched.value, untouched.onblur], ["9", undefined], "focused only");
+  });
+}
+
+test("a redraw stores an open editor's changed text once, and an unchanged one's never", () => {
+  const updates = [];
+  const sheet = Object.defineProperty(new WildPathActorSheet(), "document", {value: {toObject: () => ({system: {biography: "<p>Old</p>"}}),
+    update: async data => { updates.push(data); }}});
+  const editor = (value, dirty, source=null) => ({name: "system.biography", value, isDirty: () => dirty, querySelector: () => source});
+  const redraw = (...editors) => sheet._preSyncPartState("sheet", part(null), part(null, editors), {});
+  redraw(editor("<p>Old</p>", false));
+  redraw(editor("<p>Old</p>", true));
+  redraw(editor("<p>Old </p>", false));
+  assert.deepEqual(updates, [], "clicked in, or only written out another way by the editor");
+  redraw(editor("<p>New</p>", true));
+  assert.deepEqual(updates.splice(0), [{"system.biography": "<p>New</p>"}]);
+  redraw(editor("<p>Source</p>", false, {}));
+  assert.deepEqual(updates.splice(0), [{"system.biography": "<p>Source</p>"}], "typed as HTML");
+  // The redrawn sheet has it closed.
+  redraw();
+  assert.deepEqual(updates, []);
 });

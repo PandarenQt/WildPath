@@ -13,7 +13,7 @@ import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
-import {restoreBlankNumbers} from "./sheet-form.mjs";
+import {KeepsTyping, restoreBlankNumbers} from "./sheet-form.mjs";
 import {previewAction} from "../helpers/action-preview.mjs";
 import {actionCombatStatistics, resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
@@ -35,7 +35,7 @@ const choices = (values, prefix) => Object.fromEntries(values.map(value => [valu
  * RuleElements are rows on the Rules tab (third slice). The Advanced tab keeps the JSON editors, and an invalid draft
  * on any tab stays on the sheet with its errors and is not saved.
  */
-export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSheetV2) {
+export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplicationMixin(ItemSheetV2)) {
 
   /** @override */
   static DEFAULT_OPTIONS = {

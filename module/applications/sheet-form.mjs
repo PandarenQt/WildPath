@@ -26,3 +26,43 @@ export function restoreBlankNumbers(form, values) {
     box.value = box.defaultValue;
   }
 }
+
+/** What each box last announced as changed: its form has saved or refused that, so it is no longer being typed. */
+const announced = new WeakMap();
+
+/** A sheet that keeps what is being typed when it redraws: any change to its document replaces every box. */
+export const KeepsTyping = Base => class extends Base {
+
+  /** @override */
+  _attachFrameListeners() {
+    super._attachFrameListeners();
+    // Captured, as some boxes stop their change from reaching the form (a gear row's quantity).
+    this.element.addEventListener("change", ({target}) => announced.set(target, target.value), {capture: true});
+  }
+
+  /** @override */
+  _preSyncPartState(partId, newElement, priorElement, state) {
+    super._preSyncPartState(partId, newElement, priorElement, state);
+    // An open rich text editor closes with its part, and Foundry ignores a form's change while it renders: store its text.
+    for ( const editor of priorElement.querySelectorAll("prose-mirror[open]") ) {
+      const edited = editor.isDirty() || editor.querySelector(":scope > .source-editor");
+      if ( edited && (editor.value !== foundry.utils.getProperty(this.document.toObject(), editor.name)) ) {
+        void this.document.update({[editor.name]: editor.value});
+      }
+    }
+    const typing = box => ![box.defaultValue, announced.get(box)].includes(box.value);
+    const prior = priorElement.querySelector("input:focus, textarea:focus");
+    if ( !prior ) return;
+    prior.onblur = null;
+    const box = state.focus ? newElement.querySelector(state.focus) : null;
+    if ( !box?.matches("input, textarea") || !typing(prior) ) return;
+    box.value = prior.value;
+    // Closed, it could not take the focus back.
+    const details = box.closest("details");
+    if ( details ) details.open = true;
+    // A browser announces only what was typed since the focus: leaving the box saves what was typed before the redraw too.
+    box.onblur = () => {
+      if ( typing(box) ) box.dispatchEvent(new Event("change", {bubbles: true}));
+    };
+  }
+};

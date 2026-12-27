@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Text you are typing on a character's, creature's, vehicle's or item's sheet is no longer lost when the sheet redraws, such as when damage lands while you write. A half-typed box keeps its text and the cursor, and is saved when you leave it. An open biography or description still closes, but what you wrote is saved.
 - Weapon Mastery at level-up offers only weapons the character is proficient with. Before, a new Rogue could pick a Greataxe or a Heavy Crossbow. Masteries you already have stay.
 - Clearing a number box on a sheet and clicking away brings the old number back. Before, it was stored as nothing and counted as 0, such as 0 Hit Points or no torches. Armor Class, experience and the squares you give a shared Bastion can still be cleared. A number stored as nothing before stays so until you type one.
 - Saving an effect's own window keeps what the effect is known by. Before, opening Rage's effect and saving any change stopped rules that check for Rage, such as Relentless Rage, until the next Rage.
