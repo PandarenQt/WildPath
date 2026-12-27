@@ -207,6 +207,40 @@ test("a copy's deletion leaves the original's spell; another client ends nothing
   assert.deepEqual(ids(rogue.effects), ["grappled"]);
 });
 
+test("deleting a duplicated Scene's Tokens, which keep their ids, leaves what the originals gave", async t => {
+  const {scene, hero, token, failures} = world(t);
+  const [cave, copy] = [scene("cave"), scene("copy")];
+  const rogue = hero("rogue", [given("grappled", "token:ogre", {endsWhen: GRAPPLED}), given("held", "token:mage", {concentration: true})]);
+  token(cave, "rogue-token", {actor: rogue});
+  token(cave, "ogre");
+  const mage = token(cave, "mage", {effects: [marker("web", "mage", {})]});
+  const [web] = await cave.createEmbeddedDocuments("Region", [area(mage, {concentrationEffect: mage.actor.effects.get("web").uuid})]);
+  const areaRegion = {sceneId: "cave", regionId: web.id};
+  await mage.actor.effects.get("web").update({"flags.wildpath.areaRegion": areaRegion});
+  token(copy, "ogre");
+  token(copy, "mage", {effects: [marker("web", "mage", {areaRegion})]});
+  await copy.deleteEmbeddedDocuments("Token", ["ogre", "mage"]);
+  await settled();
+  assert.deepEqual([ids(rogue.effects), ids(cave.regions), ids(mage.actor.effects)], [["grappled", "held"], [web.id], ["web"]]);
+
+  await cave.deleteEmbeddedDocuments("Token", ["ogre", "mage"]);
+  await settled();
+  assert.deepEqual([ids(rogue.effects), ids(cave.regions)], [[], []], "with the copies gone, the originals let go");
+  assert.deepEqual(failures, []);
+});
+
+test("a linked grappler deleted together with who it holds lets go", async t => {
+  const {scene, hero, token, failures} = world(t);
+  const [cave, hall] = [scene("cave"), scene("hall")];
+  const rogue = hero("rogue", [given("grappled", "token:boss-token", {endsWhen: GRAPPLED}), given("cursed", "token:boss-token")]);
+  token(cave, "boss-token", {actor: hero("boss")});
+  token(cave, "rogue-token", {actor: rogue});
+  token(hall, "rogue-new", {actor: rogue});
+  await cave.deleteEmbeddedDocuments("Token", ["rogue-token", "boss-token"]);
+  await settled();
+  assert.deepEqual([ids(rogue.effects), failures], [["cursed"], []]);
+});
+
 test("a linked character whose Token is deleted keeps its spells; only its hold there ends, once it has no Token left on that Scene", async t => {
   const {scene, hero, token, failures} = world(t);
   const [cave, hall] = [scene("cave"), scene("hall")];

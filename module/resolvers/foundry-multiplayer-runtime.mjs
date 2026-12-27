@@ -2939,9 +2939,11 @@ async function endWhere(holders, endingOf) {
  * - An unlinked Token's creature is gone: what it sustains ends (its areas and summons through its own markers, which went
  *   with it), then its lasting areas that end with it, then the effects it gave that end once it is Incapacitated or too
  *   far away (a Grapple).
- * - A linked one's creature lives on and keeps its spells: with no Token left on that Scene, only the effects it gave there
- *   that end by distance do, unless both also stand together on another Scene.
+ * - A linked one's creature lives on and keeps its spells: with no Token left on that Scene, only the effects it gave that
+ *   end by distance do, unless both stand together on another Scene.
  * shortcut: undoing the deletion brings none of it back.
+ * shortcut: while a duplicated Scene has a Token of the same id, deleting either ends nothing, until effects name their
+ * source with its Scene.
  */
 export async function endWithDeletedToken(token, {areas, summons, game=globalThis.game}={}) {
   if ( game?.users?.activeGM?.id !== game?.user?.id ) return [];
@@ -2957,10 +2959,12 @@ export async function endWithDeletedToken(token, {areas, summons, game=globalThi
       .some(entry => creature.token ? (entry.id === creature.token.id) && (creature.token.parent === scene) : entry.actorLink && (entry.actorId === creature.id));
     if ( standsOn(actor, token.parent) ) return [];
     const scenes = collectionContents(game.scenes).filter(scene => standsOn(actor, scene));
-    const left = creaturesWithEffects(game).filter(holder => (holder.uuid !== actor.uuid) && standsOn(holder, token.parent)
+    const left = creaturesWithEffects(game).filter(holder => (holder.uuid !== actor.uuid)
       && !scenes.some(scene => standsOn(holder, scene)));
     return endWhere(left, (effect, holder) => (far(effect) && given(effect, holder)) ? "sourceFar" : null);
   }
+  // A duplicated Scene's Tokens keep their ids, and what a creature gave names its Token by id alone.
+  if ( collectionContents(game.scenes).some(scene => (scene !== token.parent) && scene.tokens?.get(token.id)) ) return [];
   const ended = [];
   const refs = creatureRefs(actor, game);
   const steps = [

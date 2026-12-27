@@ -1180,8 +1180,9 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   sustains ends, its lasting areas and summons through the markers that went with it, then its areas with an
   `endsWhen`, then the effects it gave with a `sourceFar` or an `incapacitated` `of: "source"` ending (a Grapple). An effect
   without either stays (a curse). A linked one's creature lives on: with no Token left on that Scene, only the `sourceFar`
-  effects it gave a creature there end, unless both stand together on another Scene. shortcut: undoing the deletion brings
-  none of it back.
+  effects it gave end, except on a creature it stands together with on another Scene. shortcut: undoing the deletion brings
+  none of it back. shortcut: a duplicated Scene's Tokens keep their ids and an effect names its source Token by id, so while
+  both Scenes have an unlinked Token of that id, deleting either ends nothing.
 - **Ending on a move, and an ending's cause (2026-11-28, wave E B20).**
   - **`{when: "moves", feet?, willing?}`**: its creature moved. With `feet` above 0 (2026-12-25), it ends at the step that
     brings the feet its creature walked with it this turn to that many, inside a long move too, so two 5-foot moves end a
