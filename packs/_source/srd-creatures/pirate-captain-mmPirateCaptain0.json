@@ -139,9 +139,71 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Rapier"
+          "label": "Rapier",
+          "tags": [
+            "hit:rapier"
+          ]
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "next-attack",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "attack.hit",
+              "match": {
+                "phase": "interrupt",
+                "sourceTokenId": "{self}",
+                "tagsAll": [
+                  "hit:rapier"
+                ]
+              },
+              "policy": "always",
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-rapier:next-attack",
+                "label": "Rapier",
+                "costs": {
+                  "allOf": []
+                },
+                "range": {
+                  "type": "self"
+                },
+                "targeting": {
+                  "type": "self"
+                },
+                "effects": [
+                  {
+                    "id": "effect-1",
+                    "type": "effect",
+                    "name": "Rapier",
+                    "img": "icons/weapons/swords/sword-guard-bronze.webp",
+                    "endsWhen": "attacks",
+                    "duration": {
+                      "value": 0,
+                      "units": "turns",
+                      "expiry": "turnEnd"
+                    },
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "next-attack",
+                        "type": "RollMode",
+                        "data": {
+                          "domains": [
+                            "attack"
+                          ],
+                          "mode": "advantage"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

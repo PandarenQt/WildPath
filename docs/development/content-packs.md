@@ -1403,8 +1403,17 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Basilisk, Medusa, Cockatrice). The save after "it is subjected to the following effect" is free and asked on the hit even
   where dnd5e gives it an Action (Ghast, Death Dog, the lycanthropes), only on the creature types its text names
   (`riddenTypes`); an elf a Ghoul's text spares is by hand. A hit that lowers an ability score by dice rolls them as it lands
-  (`scoreDrain`: a Shadow, its target dying at 0 by hand). By hand still: the Brass Dragons' Sleep Breath, the
-  Silver Dragons' Paralyzing Breath, and whether a Death Dog's second bite refreshes its Poisoned.
+  (`scoreDrain`: a Shadow, its target dying at 0 by hand). By hand still: whether a Death Dog's second bite refreshes its
+  Poisoned.
+- **Breaths of two stages (2026-12-27).** The Silver Dragons' Paralyzing Breath and the Brass Dragons' Sleep Breath are read
+  by `stagedFailure` too: Incapacitated, its save repeated once at the end of the creature's next turn, then the second
+  condition with its own duration. Paralyzed repeats the save itself, at the breath's ability and DC (written on the row, as
+  no Action's save gives them then); Unconscious ends on damage or another creature's shake. The 2nd Save is no Action.
+- **AC against a hit, then a teleport (2026-12-27, `hitTeleport`: the Mummy Lord's Whirlwind of Sand).** The AC is its own
+  creature's, offered as it is hit, until that attack is over. A reaction has no landing to place, so its teleport and the
+  condition around its landing are two free Actions, each paid from a pool the step before fills and its next turn empties.
+- **Its own next attack after a hit (2026-12-27, `outcomesOf`'s `attacks`: the Pirate Captain's Rapier).** Advantage until
+  that attack or the end of the turn, from an automatic Trigger on the hit: an effect on an attack's user lands on a miss too.
 - **What a hit adds under a condition (2026-12-27, `conditionalHit`).** dnd5e gives it as a second attack to pick ("Moving
   Attack", "Attack with Advantage", "Bloodied Attack"); the converter reads the text into the one attack and leaves the second
   out (`restatedActivity`), its dice the text's (a Boar's charge is 2d8, dnd5e's 1d6). "plus ... if the attack roll had

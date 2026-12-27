@@ -1367,32 +1367,28 @@
             ]
           },
           "range": {
-            "type": "ranged",
-            "normal": {
-              "value": 60,
-              "unit": "ft"
-            }
+            "type": "self"
           },
           "targeting": {
-            "type": "area"
+            "type": "self"
           },
-          "area": {
-            "shape": "radial",
-            "size": {
-              "value": 5,
-              "unit": "ft"
+          "restores": [
+            {
+              "resourceId": "whirlwind-of-sand-teleport",
+              "amount": 1
             }
-          },
+          ],
           "effects": [
             {
               "id": "effect-1",
               "type": "effect",
-              "name": "+2 AC",
+              "name": "Whirlwind of Sand",
               "img": "icons/magic/air/air-wave-gust-smoke-yellow.webp",
+              "endsWhen": "attacked",
               "ruleElements": [
                 {
                   "schemaVersion": 1,
-                  "id": "2-ac-1",
+                  "id": "parry",
                   "type": "Modifier",
                   "data": {
                     "domains": [
@@ -1402,15 +1398,172 @@
                     "value": 2
                   }
                 }
-              ],
-              "duration": {
-                "value": 1,
-                "units": "turns",
-                "expiry": "sourceTurnEnd"
+              ]
+            }
+          ],
+          "label": "Whirlwind of Sand"
+        },
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "reaction",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "attack.hit",
+              "match": {
+                "phase": "interrupt",
+                "targetTokenId": "{self}"
               }
-            },
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "whirlwind-of-sand-teleport-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "whirlwind-of-sand-teleport",
+              "label": "Whirlwind of Sand (Teleport)",
+              "maximum": 1,
+              "current": 0,
+              "recovery": "none",
+              "emptiesAtTurnStart": true
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "whirlwind-of-sand-landing-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "whirlwind-of-sand-landing",
+              "label": "Whirlwind of Sand (Blinded)",
+              "maximum": 1,
+              "current": 0,
+              "recovery": "none",
+              "emptiesAtTurnStart": true
+            }
+          }
+        ]
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "Hp6Uq0ZvymMIEGys",
+            "type": "feat",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "whirlwind-of-sand",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          }
+        }
+      }
+    },
+    {
+      "_id": "33g39y6i503m0000",
+      "_key": "!actors.items!mmMummyLord00000.33g39y6i503m0000",
+      "name": "Whirlwind of Sand (Teleport)",
+      "type": "action",
+      "img": "icons/magic/air/air-wave-gust-smoke-yellow.webp",
+      "system": {
+        "active": true,
+        "description": "<p class=\"feature\"><em>Trigger:</em> The mummy lord is hit by an attack roll. <em>Response:</em> The mummy lord adds 2 to its AC against the attack, possibly causing the attack to miss, and the mummy lord teleports up to 60 ft. to an unoccupied space it can see. Each creature of its choice that it can see within 5 ft. of its destination space has the Blinded condition until the end of the mummy lord's next turn.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-whirlwind-of-sand-expend-use-teleport",
+          "costs": {
+            "allOf": [
+              {
+                "capability": "whirlwind-of-sand-teleport",
+                "amount": 1
+              }
+            ]
+          },
+          "targeting": {
+            "type": "self"
+          },
+          "teleport": {
+            "distance": 60
+          },
+          "restores": [
             {
-              "id": "effect-2",
+              "resourceId": "whirlwind-of-sand-landing",
+              "amount": 1
+            }
+          ],
+          "label": "Whirlwind of Sand (Teleport)"
+        },
+        "ruleElements": []
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "Hp6Uq0ZvymMIEGys",
+            "type": "feat",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "whirlwind-of-sand",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": []
+          }
+        }
+      }
+    },
+    {
+      "_id": "1ksftzx1s4t9l700",
+      "_key": "!actors.items!mmMummyLord00000.1ksftzx1s4t9l700",
+      "name": "Whirlwind of Sand (Blinded)",
+      "type": "action",
+      "img": "icons/magic/air/air-wave-gust-smoke-yellow.webp",
+      "system": {
+        "active": true,
+        "description": "<p class=\"feature\"><em>Trigger:</em> The mummy lord is hit by an attack roll. <em>Response:</em> The mummy lord adds 2 to its AC against the attack, possibly causing the attack to miss, and the mummy lord teleports up to 60 ft. to an unoccupied space it can see. Each creature of its choice that it can see within 5 ft. of its destination space has the Blinded condition until the end of the mummy lord's next turn.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-whirlwind-of-sand-expend-use-blinded",
+          "costs": {
+            "allOf": [
+              {
+                "capability": "whirlwind-of-sand-landing",
+                "amount": 1
+              }
+            ]
+          },
+          "range": {
+            "type": "self"
+          },
+          "targeting": {
+            "type": "area",
+            "refinementPolicy": {
+              "requiresSelection": true
+            },
+            "eligible": {
+              "equals": {
+                "path": "seenBySource",
+                "value": true
+              }
+            }
+          },
+          "area": {
+            "shape": "emanation",
+            "size": {
+              "value": 5,
+              "unit": "ft"
+            }
+          },
+          "effects": [
+            {
+              "id": "effect-1",
               "type": "condition",
               "conditionId": "blinded",
               "duration": {
@@ -1420,44 +1573,7 @@
               }
             }
           ],
-          "configuration": [
-            {
-              "id": "effect-choice",
-              "type": "option",
-              "label": "Effect",
-              "required": true,
-              "options": [
-                {
-                  "id": "effect-option-1",
-                  "label": "+2 AC",
-                  "value": "effect-option-1"
-                },
-                {
-                  "id": "effect-option-2",
-                  "label": "Blinded",
-                  "value": "effect-option-2"
-                }
-              ],
-              "effects": [
-                {
-                  "type": "keepEffect",
-                  "effectIds": [
-                    "effect-1",
-                    "effect-2"
-                  ],
-                  "keep": {
-                    "effect-option-1": [
-                      "effect-1"
-                    ],
-                    "effect-option-2": [
-                      "effect-2"
-                    ]
-                  }
-                }
-              ]
-            }
-          ],
-          "label": "Whirlwind of Sand"
+          "label": "Whirlwind of Sand (Blinded)"
         },
         "ruleElements": []
       },

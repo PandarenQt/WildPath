@@ -2054,6 +2054,63 @@ for ( const [file, {critical=false, saves=null, dice=[], damage=0, effects}] of 
     if ( file.startsWith("shining") || (saves === false) ) assert.equal(held[0].flags.wildpath.conditionEffect.concentration?.sourceRef, "token:source-token");
   });
 
+/** An Item of a pack creature. */
+const packCreatureItem = (file, name) => {
+  const item = JSON.parse(readFileSync(`packs/_source/srd-creatures/${file}.json`, "utf8")).items.find(entry => entry.name === name);
+  return {id: item._id, ...item};
+};
+
+for ( const natural of [18, 2] ) test(`the Pirate Captain's Rapier gives it Advantage on its next attack roll${natural > 10 ? ", kept through the hit that gave it" : " only on a hit"}`, async t => {
+  const {endEffectsWhenAttacked} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const rapier = packCreatureItem("pirate-captain-mmPirateCaptain0", "Rapier");
+  // The fixture's own attack stands in for the Rapier's.
+  rapier.system.ruleElements.forEach(rule => { delete rule.data.match.tagsAll; });
+  const {sourceActor, player, gm, offers, intent, scene} = counterattackFixture(t, {reactor: "source", items: [rapier], natural});
+  const declared = await player.declareActionIntent(intent);
+  const {state} = gm.getRecord(declared.resolutionId);
+  assert.equal(state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(state.errors));
+  const held = () => [...sourceActor.effects ?? []];
+  if ( natural < 10 ) return assert.equal(held().length, 0, "a miss gives nothing");
+  assert.equal(offers.length, 0, "nobody is asked");
+  assert.deepEqual(held().map(effect => effect.system.ruleElements[0].data), [{domains: ["attack"], mode: "advantage"}]);
+  sourceActor.deleteEmbeddedDocuments = async (_type, ids) => { sourceActor.effects = held().filter(effect => !ids.includes(effect.id)); };
+  const fromUuid = async uuid => scene.tokens.find(token => token.uuid === uuid) ?? null;
+  await endEffectsWhenAttacked({state}, {fromUuid});
+  assert.equal(held().length, 1, "the hit that gave it does not spend it");
+  await endEffectsWhenAttacked({state: {...state, id: "resolution:next"}}, {fromUuid});
+  assert.equal(held().length, 0, "its next attack does");
+});
+
+test("the Mummy Lord's Whirlwind of Sand: +2 AC on itself turns the hit into a miss, and its teleport is then free", async t => {
+  const {sourceActor, targetActor, targetSource, holder, player, gm, offers, intent} = counterattackFixture(t, {natural: 10,
+    queue: [{natural: 10, total: 14}], holderItems: [packCreatureItem("mummy-lord-mmMummyLord00000", "Whirlwind of Sand")]});
+  for ( const system of [targetSource, holder.system] ) system.pools = [{id: "whirlwind-of-sand-teleport", value: 0, max: 1}];
+  const armor = () => [...holder.effects].reduce((sum, effect) => sum + effect.system.ruleElements[0].data.value, 0);
+  holder.getStatistic = domains => ([domains].flat().includes("defense.ac") ? runtimeStatistic("defense.ac", armor()) : null);
+  const declared = await player.declareActionIntent(intent);
+  const record = gm.getRecord(declared.resolutionId);
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors));
+  assert.equal(offers.length, 1);
+  assert.deepEqual([record.state.results.attackResolution.hits.length, targetActor.system.resources.health.value], [0, 30], "14 against AC 16");
+  assert.deepEqual([holder.system.resources.reaction.value, holder.system.pools[0].value], [0, 1]);
+  assert.equal(armor(), 2);
+  assert.equal([...sourceActor.effects].length, 0);
+});
+
+test("a dragon's breath's second failed save gives its own condition, saved against at the breath's own DC", async () => {
+  const {repeatFailedDefinition} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  for ( const [file, name, conditionId, duration, again] of [["adult-silver-dragon-mmAdultSilverDra", "Paralyzing Breath", "paralyzed", {value: 1, units: "minutes"}, {timing: "turnEnd", ability: "fortitude", dc: 20}],
+    ["adult-brass-dragon-mmAdultBrassDrag", "Sleep Breath (1st Save)", "unconscious", {value: 10, units: "minutes"}, undefined]] ) {
+    const {definition} = packCreatureItem(file, name).system;
+    assert.equal(definition.effects.length, 1, "one failure: Incapacitated alone");
+    const {repeatSave} = definition.effects[0].metadata;
+    const given = repeatFailedDefinition({key: "breath", name, failed: repeatSave.failed});
+    const {state} = await plannedWithConditions({...given, targeting: {type: "single", required: true, count: 1}});
+    const [row] = state.results.effectResolution.conditionPlans;
+    assert.deepEqual([row.conditionId, row.mutationPlan.duration, row.mutationPlan.metadata.repeatSave], [conditionId, duration, again]);
+  }
+});
+
 test("a reaction's rider on the attack it answers (Cunning Strike): a Sneak Attack die forgone, and 1d10 more on its damage roll", async t => {
   const {targetActor, player, gm, offers, intent, playerRollRequests} = counterattackFixture(t, {reactor: "source",
     rider: {forgoDice: {ruleId: "sneak-attack", dice: 1}, damage: [{id: "brutal", expression: {type: "dice", number: 1, faces: 10}}]},

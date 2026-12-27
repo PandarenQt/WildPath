@@ -360,61 +360,30 @@
               "type": "condition",
               "conditionId": "incapacitated",
               "saveOutcomePolicy": "failure",
-              "duration": {
-                "value": 1,
-                "units": "turns",
-                "expiry": "targetTurnEnd"
-              },
-              "repeatSave": "turnEnd"
-            },
-            {
-              "id": "effect-2",
-              "type": "condition",
-              "conditionId": "paralyzed",
-              "saveOutcomePolicy": "failure",
-              "duration": {
-                "value": 60,
-                "units": "seconds",
-                "expiry": "turnStart"
-              },
-              "repeatSave": "turnEnd"
-            }
-          ],
-          "configuration": [
-            {
-              "id": "effect-choice",
-              "type": "option",
-              "label": "Effect",
-              "required": true,
-              "options": [
-                {
-                  "id": "effect-option-1",
-                  "label": "Incapacitated",
-                  "value": "effect-option-1"
-                },
-                {
-                  "id": "effect-option-2",
-                  "label": "Paralyzed",
-                  "value": "effect-option-2"
+              "repeatSave": "turnEnd",
+              "metadata": {
+                "repeatSave": {
+                  "failures": 1,
+                  "failed": [
+                    {
+                      "id": "failed-1",
+                      "type": "condition",
+                      "conditionId": "paralyzed",
+                      "duration": {
+                        "value": 1,
+                        "units": "minutes"
+                      },
+                      "repeatSave": "turnEnd",
+                      "metadata": {
+                        "repeatSave": {
+                          "ability": "fortitude",
+                          "dc": 13
+                        }
+                      }
+                    }
+                  ]
                 }
-              ],
-              "effects": [
-                {
-                  "type": "keepEffect",
-                  "effectIds": [
-                    "effect-1",
-                    "effect-2"
-                  ],
-                  "keep": {
-                    "effect-option-1": [
-                      "effect-1"
-                    ],
-                    "effect-option-2": [
-                      "effect-2"
-                    ]
-                  }
-                }
-              ]
+              }
             }
           ],
           "label": "Paralyzing Breath"

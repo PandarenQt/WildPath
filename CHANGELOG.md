@@ -86,6 +86,9 @@
 - Pass without Trace helps your allies within 30 feet too. Banishment, and a gold dragon's Banish, take the creature off the map until they end. Adamantine Armor turns Critical Hits on its wearer into normal hits: use it on the armor it is made from.
 - Elves, forest gnomes and tieflings cast each spell of their lineage or legacy once per Long Rest without a spell slot (Speak with Animals more often), so a fighter can cast them too. These spells and cantrips use your best of Intelligence, Wisdom and Charisma. Existing characters get it with Refresh items.
 - Searing Smite, Shining Smite and Ensnaring Strike are offered when you hit, on the creature you hit, like Divine Smite. A critical hit doubles the damage they add to the hit.
+- A Silver Dragon's Paralyzing Breath and a Brass Dragon's Sleep Breath leave a creature Incapacitated on its first failed save, and roll the second save by themselves at the end of its next turn. Before, the GM picked the condition or pressed a second Action.
+- A Mummy Lord hit by an attack is offered Whirlwind of Sand: +2 AC against that attack, then a free teleport and Blinded around where it lands. Before, the AC went to the creatures around it.
+- A Pirate Captain that hits with its Rapier has Advantage on its next attack roll that turn.
 
 ## 0.10.0 (2026-12-27)
 

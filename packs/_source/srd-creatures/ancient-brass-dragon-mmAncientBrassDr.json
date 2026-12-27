@@ -458,110 +458,33 @@
               "type": "condition",
               "conditionId": "incapacitated",
               "saveOutcomePolicy": "failure",
-              "duration": {
-                "value": 1,
-                "units": "turns",
-                "expiry": "targetTurnEnd"
-              },
+              "repeatSave": "turnEnd",
               "metadata": {
-                "endsWhen": [
-                  "damaged"
-                ],
-                "escapeDC": "none",
-                "escapeByOthers": "only"
+                "repeatSave": {
+                  "failures": 1,
+                  "failed": [
+                    {
+                      "id": "failed-1",
+                      "type": "condition",
+                      "conditionId": "unconscious",
+                      "duration": {
+                        "value": 1,
+                        "units": "minutes"
+                      },
+                      "metadata": {
+                        "endsWhen": [
+                          "damaged"
+                        ],
+                        "escapeDC": "none",
+                        "escapeByOthers": "only"
+                      }
+                    }
+                  ]
+                }
               }
             }
           ],
           "label": "Sleep Breath (1st Save)"
-        },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmSleepBreath000",
-            "type": "feat",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "sleep-breath",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "5zp0fdnvs5670000",
-      "_key": "!actors.items!mmAncientBrassDr.5zp0fdnvs5670000",
-      "name": "Sleep Breath (2nd Save)",
-      "type": "action",
-      "img": "icons/magic/control/sleep-bubble-purple.webp",
-      "system": {
-        "active": true,
-        "description": "<p class=\"feature\"><em>Constitution Saving Throw:</em> DC 21, each creature in a 90-foot Cone.</p><p class=\"feature\"><em>Failure:</em> The target has the Incapacitated condition until the end of its next turn, at which point it repeats the save.</p><p class=\"feature\"><em>Second Failure:</em> The target has the Unconscious condition for 1 minute. This effect ends for the target if it takes damage or a creature within 5 feet of it takes an action to wake it.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-sleep-breath-2nd-save",
-          "costs": {
-            "anyOf": [
-              [
-                {
-                  "capability": "multiattack-replace",
-                  "amount": 1
-                },
-                {
-                  "capability": "multiattack-rend",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "action",
-                  "amount": 1
-                }
-              ]
-            ]
-          },
-          "range": {
-            "type": "special"
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "save": {
-            "ability": "fortitude",
-            "dc": {
-              "value": 21
-            }
-          },
-          "effects": [
-            {
-              "id": "effect-1",
-              "type": "condition",
-              "conditionId": "unconscious",
-              "saveOutcomePolicy": "failure",
-              "duration": {
-                "value": 60,
-                "units": "seconds",
-                "expiry": "turnStart"
-              },
-              "metadata": {
-                "endsWhen": [
-                  "damaged"
-                ],
-                "escapeDC": "none",
-                "escapeByOthers": "only"
-              }
-            }
-          ],
-          "label": "Sleep Breath (2nd Save)"
         },
         "ruleElements": []
       },

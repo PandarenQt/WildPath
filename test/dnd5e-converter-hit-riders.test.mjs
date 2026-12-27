@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertActor, convertItem, outcomesOf, riddenTypes, scoreDrain, sizeStopOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertActor, convertItem, hitTeleport, outcomesOf, riddenTypes, scoreDrain, sizeStopOf, stagedFailure} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
@@ -246,6 +246,8 @@ test("outcomesOf: what a stat block's hit or failed save gives, with its size li
       expected: [{on: "hit", conditionId: "burning"}]},
     {name: "the next attack against it", text: `${HIT}, and the next attack roll made against the target before the start of the worg's next turn has Advantage.`,
       expected: [{on: "hit", attacked: "advantage", duration: untilTurn("sourceTurnStart")}]},
+    {name: "its user's own next attack", text: `${HIT}, and the pirate captain has Advantage on the next attack roll it makes before the end of this turn.`,
+      expected: [{on: "hit", attacks: "advantage", duration: {value: 0, units: "turns", expiry: "turnEnd"}}]},
     {name: "a halved Speed", text: `${SAVE} Failure: [[/damage average]] damage, and the target's Speed is halved until the end of its next turn.`,
       expected: [{on: "failure", halved: true, duration: untilTurn("targetTurnEnd")}]}
   ], misses: [
@@ -254,6 +256,8 @@ test("outcomesOf: what a stat block's hit or failed save gives, with its size li
     {name: "a creature type", text: `${HIT}. If the target is a Humanoid, it has the Paralyzed condition.`},
     {name: "whom it reaches", text: "Dexterity Saving Throw: DC 16, one creature within 5 feet that has the Prone condition. Failure: 17 (2d10 + 6) Bludgeoning damage."},
     {name: "a stage", text: "Constitution Saving Throw: DC 13, each creature in a Cone. First Failure: The target has the Incapacitated condition. Second Failure: The target has the Paralyzed condition."},
+    {name: "a second stage after a plain Failure", text: `${SAVE} Failure: [[/damage average]] damage. Second Failure: The target has the Unconscious condition for 10 minutes.`},
+    {name: "every attack this turn", text: `${HIT}, and the pirate captain has Advantage on attack rolls before the end of this turn.`},
     {name: "a success", text: `${SAVE} Failure: [[/damage average]] damage. Success: The target has the Prone condition.`}
   ]});
 });
@@ -373,4 +377,46 @@ test("a hit that lowers an ability score rolls how much as it lands, instead of 
   const [effect] = items[0].system.definition.effects;
   assert.deepEqual([effect.stack, effect.amount, effect.ruleElements[0].type, effect.ruleElements[0].data.ability], ["separate", {formula: "1d4"}, "AbilityScore", "might"]);
   valid(items[0].system.definition);
+});
+
+test("a breath's two stages: the second has its own time, and its own repeated save", () => {
+  const first = "The target has the Incapacitated condition until the end of its next turn,";
+  const again = "and it repeats the save at the end of each of its turns, ending the effect on itself on a success. After 1 minute, it succeeds automatically.";
+  const stages = failed => ({condition: "incapacitated", repeatSave: "turnEnd", failures: 1, failed: [{id: "failed-1", type: "condition", ...failed}]});
+  assertReads(stagedFailure, {reads: [
+    {text: `First Failure: ${first} when it repeats the save. Second Failure: The target has the Paralyzed condition, ${again}`,
+      expected: stages({conditionId: "paralyzed", duration: {value: 1, units: "minutes"}, repeatSave: "turnEnd"})},
+    {text: `Failure: ${first} at which point it repeats the save. Second Failure: The target has the Unconscious condition for 10 minutes.`,
+      expected: stages({conditionId: "unconscious", duration: {value: 10, units: "minutes"}})}
+  ], misses: [
+    {name: "one stage", text: `Failure: The target has the Paralyzed condition, ${again}`},
+    {name: "no time for the second", text: `Failure: ${first} at which point it repeats the save. Second Failure: The target has the Unconscious condition until it wakes.`}]});
+
+  const items = hitItem("Breath", `<em>Constitution Saving Throw:</em> DC 18, each creature in a 60-foot Cone. Failure: ${first} at which point it repeats the save. Second Failure: `
+    + "The target has the Unconscious condition for 10 minutes. This effect ends for the target if it takes damage or a creature within 5 feet of it takes an action to wake it.",
+  {a: save(18, ["con"], {_id: "actfirst", name: "1st Save", activation: {type: "action", override: false}, effects: [{_id: "incapacitated000"}]}),
+    b: save(18, ["con"], {_id: "actsecond", name: "2nd Save", activation: {type: "action", override: false}, effects: [{_id: "unconscious00000"}]})},
+  [{_id: "incapacitated000", name: "Incapacitated", statuses: ["incapacitated"]}, {_id: "unconscious00000", name: "Unconscious", statuses: ["unconscious"]}]);
+  assert.equal(items.length, 1, "the second save is no Action");
+  const {effects: [row, ...others]} = items[0].system.definition;
+  assert.deepEqual([row.conditionId, row.metadata.endsWhen, others], ["incapacitated", undefined, []]);
+  assert.deepEqual(row.metadata.repeatSave.failed[0].metadata, {endsWhen: ["damaged"], escapeDC: "none", escapeByOthers: "only"}, "damage or a shake wakes the sleeper");
+  valid(items[0].system.definition);
+});
+
+test("AC against a hit, a teleport and a condition around the landing are three steps, the AC its own creature's", () => {
+  const text = "Trigger: The lord is hit by an attack roll. Response: The lord adds 2 to its AC against the attack, possibly causing the attack to miss, and the lord teleports up to 60 ft. "
+    + "to an unoccupied space it can see. Each creature of its choice that it can see within 5 ft. of its destination space has the Blinded condition until the end of the lord's next turn.";
+  assertReads(hitTeleport, {reads: [{text, expected: {ac: 2, teleport: 60, around: 5, conditionId: "blinded", duration: untilTurn("sourceTurnEnd")}}],
+    misses: [{name: "a Parry", text: "Trigger: The lord is hit by an attack roll. Response: The lord adds 2 to its AC against the attack, possibly causing the attack to miss."},
+      {name: "no time for the condition", text: text.replace(" until the end of the lord's next turn", "")}]});
+  const items = hitItem("Whirl", text, {a: activity("utility", {activation: {type: "reaction", override: false}, effects: [{_id: "acbonus000000000"}, {_id: "blinded000000000"}],
+    target: {override: false, template: {type: "circle", size: "5", units: "ft"}, affects: {type: "self"}}})},
+  [{_id: "acbonus000000000", name: "+2 AC", statuses: [], system: {changes: [{key: "system.attributes.ac.bonus", value: 2, type: "add"}]}}, {_id: "blinded000000000", name: "Blinded", statuses: ["blinded"]}]);
+  const [answer, teleport, landing] = items.map(item => item.system.definition);
+  assert.deepEqual([answer.targeting, answer.configuration, answer.effects.map(effect => [effect.endsWhen, effect.ruleElements[0].data.value])], [{type: "self"}, undefined, [["attacked", 2]]]);
+  assert.equal(triggers(items[0])[0].data.event, "attack.hit");
+  assert.deepEqual([answer.restores[0].resourceId, teleport.restores[0].resourceId], [teleport.costs.allOf[0].capability, landing.costs.allOf[0].capability], "each step pays for the next");
+  assert.deepEqual([teleport.teleport, landing.targeting.type, landing.effects[0].conditionId], [{distance: 60}, "area", "blinded"]);
+  for ( const definition of [answer, teleport, landing] ) valid(definition);
 });

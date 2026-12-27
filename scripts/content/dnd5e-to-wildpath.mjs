@@ -924,8 +924,38 @@ export function focusSpellBonus(text, base) {
  */
 const reactionOf = (document, activity) => REACTIONS[identifierOf(document)] ?? spellAnswer(document, activity)
   ?? reductionAnswer(document, activity) ?? wardAnswer(plainText(document)) ?? entersReachAnswer(document, activity)
-  ?? protectedHitAnswer(document, activity)
+  ?? protectedHitAnswer(document, activity) ?? (hitTeleport(describedText(document)) ? HIT_TELEPORT : null)
   ?? ((activity?.type === "save") ? missOnFailedSave(lookupsRead(plainText(document))) : null);
+
+/**
+ * A creature's answer to a hit on it (a Mummy Lord's Whirlwind of Sand: "adds 2 to its AC against the attack, possibly
+ * causing the attack to miss, and the mummy lord teleports up to 60 ft. to an unoccupied space it can see. Each creature of
+ * its choice that it can see within 5 ft. of its destination space has the Blinded condition until the end of the mummy
+ * lord's next turn"): the AC, the teleport's feet, and the condition around its landing. Null without that wording.
+ */
+export function hitTeleport(text) {
+  const read = /\bis hit by an attack roll\. Response: [^.]*? adds (\d+) to its AC against the attack, possibly causing the attack to miss, and [^.]*? teleports up to (\d+) (?:ft\.|feet) to an unoccupied space it can see\. Each creature of its choice that it can see within (\d+) (?:ft\.|feet) of its destination space has the (\w+) condition( until [^.]*)\./u.exec(text ?? "");
+  const conditionId = CONDITION_MAP[read?.[4].toLowerCase()];
+  const duration = nextTurnDuration(read?.[5] ?? "");
+  return (conditionId && duration) ? {ac: Number(read[1]), teleport: Number(read[2]), around: Number(read[3]), conditionId, duration} : null;
+}
+const HIT_TELEPORT = Object.freeze({event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}"}, acFromText: true});
+
+/**
+ * What follows that answer, a reaction having no landing to place: its teleport, then the condition around where it now is,
+ * each a free Action of its own paid from a pool the one before it fills.
+ */
+function hitTeleportActions(document, definition, {teleport, around, conditionId, duration}) {
+  const steps = [{name: "Teleport", pool: `${slugify(document.name)}-teleport`}, {name: capitalize(conditionId), pool: `${slugify(document.name)}-landing`}];
+  const own = index => ({schemaVersion: 1, id: `${definition.id}-${steps[index].name.toLowerCase()}`, costs: {allOf: [{capability: steps[index].pool, amount: 1}]}});
+  return {
+    fills: [{resourceId: steps[0].pool, amount: 1}],
+    pools: steps.map(({name, pool}) => ({schemaVersion: 1, id: `${pool}-uses`, type: "GrantResource", data: {resourceId: pool,
+      label: `${document.name} (${name})`, maximum: 1, current: 0, recovery: "none", emptiesAtTurnStart: true}})),
+    actions: [{name: steps[0].name, definition: {...own(0), targeting: {type: "self"}, teleport: {distance: teleport}, restores: [{resourceId: steps[1].pool, amount: 1}]}},
+      {name: steps[1].name, definition: {...own(1), range: {type: "self"}, targeting: {type: "area", refinementPolicy: {requiresSelection: true}, eligible: SEEN_BY_SOURCE},
+        area: {shape: "emanation", size: {value: around, unit: "ft"}}, effects: [{id: "effect-1", type: "condition", conditionId, duration}]}}]};
+}
 
 /**
  * The pool a spell's energy is stored in ("the spell's energy ... is stored in the rod": a Rod of Absorption), beside its
@@ -1045,17 +1075,29 @@ export function countedRepeat(text) {
  * condition (`condition`) as a counted repeat (countedRepeat's shape) its one failure ends, giving the second instead;
  * null without that wording. Or as a spell writes it (Sleep: "have the Incapacitated condition until the end of its next
  * turn, at which point it must repeat the save. If the target fails the second save, the target has the Unconscious
- * condition for the duration."), whose second lasts as long as the spell does (`lasts`).
+ * condition for the duration."), whose second lasts as long as the spell does (`lasts`). Or as a dragon's breath does ("until
+ * the end of its next turn, when it repeats the save. Second Failure: The target has the Unconscious condition for 10
+ * minutes", or "the Paralyzed condition, and it repeats the save at the end of each of its turns ... After 1 minute, it
+ * succeeds automatically"), whose second has its own duration, and repeats the save itself.
  */
 export function stagedFailure(text) {
   const read = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
   const found = new RegExp(String.raw`\bFirst Failure: The target has the (\w+) condition and repeats the save at the end of its next turn\b`
     + String.raw`[^.]*, ending the effect on itself on a success\. Second Failure: The target has the (\w+) condition instead of the \1 condition\.`, "iu").exec(read);
   const lasting = found ? null : /\bha(?:s|ve) the (\w+) condition until the end of its next turn, at which point it must repeat the save\. If the target fails the second save, the target has the (\w+) condition for the duration\./iu.exec(read);
-  const [condition, then] = (found ?? lasting)?.slice(1, 3).map(name => CONDITION_MAP[name.toLowerCase()]) ?? [];
-  return (condition && then) ? {condition, repeatSave: "turnEnd", failures: 1, failed: [{id: "failed-1", type: "condition", conditionId: then}],
+  const timed = (found || lasting) ? null : new RegExp(String.raw`\b(?:First )?Failure: The target has the (\w+) condition until the end of its next turn, (?:at which point|when) it repeats the save\.`
+    + String.raw` Second Failure: The target has the (\w+) condition(?: for (\d+) (minute|hour)s?\.|(, and it repeats the save at the end of each of its turns, ending the effect on itself on a success)\. After (\d+) (minute|hour)s?, it succeeds automatically\.)`, "iu").exec(read);
+  const duration = timed ? {value: Number(timed[3] ?? timed[6]), units: LASTING_UNITS[(timed[4] ?? timed[7]).toLowerCase()]} : null;
+  const [condition, then] = (found ?? lasting ?? timed)?.slice(1, 3).map(name => CONDITION_MAP[name.toLowerCase()]) ?? [];
+  return (condition && then) ? {condition, repeatSave: "turnEnd", failures: 1, failed: [{id: "failed-1", type: "condition", conditionId: then,
+    ...(duration ? {duration} : {}), ...(timed?.[5] ? {repeatSave: "turnEnd"} : {})}],
     ...(lasting ? {lasts: true} : {})} : null;
 }
+
+/** An item's text with its lookups filled in ("for 10 minutes", not "for [[lookup @duration.value]] minutes"). */
+const describedText = document => describe(document).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+/** An item's two stages (stagedFailure). */
+const stagesOf = document => stagedFailure(describedText(document));
 
 const TAKES_DAMAGE = "takes (?:any )?damage";
 /**
@@ -1095,7 +1137,7 @@ export function endsOnDamageOf(text) {
 
 /** Whether a save is only the second of its text's two stages (stagedFailure: a Medusa's "Second Save"), which the first repeats itself. */
 function secondStageSave(document, activity) {
-  const staged = (activity?.type === "save") ? stagedFailure(plainText(document)) : null;
+  const staged = (activity?.type === "save") ? stagesOf(document) : null;
   const gives = entry => (entry.effects ?? []).flatMap(ref => effectStatuses((document.effects ?? []).find(effect => effect._id === ref._id)))
     .map(status => CONDITION_MAP[status]);
   return Boolean(staged) && (gives(activity).join() === staged.failed[0].conditionId)
@@ -5640,8 +5682,14 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // until the attack is over.
     // A number, or a formula (the 2024 Monster Manual's "adds its Proficiency Bonus": `@prof`); the legacy Parry's "against
     // one melee attack that would hit it" too.
+    // One that teleports it away too (hitTeleport): dnd5e's area and effects are its later steps'.
+    const away = (reaction === HIT_TELEPORT) ? hitTeleportActions(document, definition, hitTeleport(describedText(document))) : null;
+    if ( away ) {
+      const {area: _area, effects: _effects, configuration: _choice, ...rest} = definition;
+      definition = {...rest, restores: away.fills};
+    }
     const bonusAC = reaction?.acFromText ? (number(activity.roll?.formula)
-      ?? number(/\b(?:adds (\d+) to its AC|gaining a \+(\d+) bonus to your Armor Class) against (?:that|the triggering|one melee) attack/i
+      ?? number(/\b(?:adds (\d+) to its AC|gaining a \+(\d+) bonus to your Armor Class) against (?:that|the|the triggering|one melee) attack/i
         .exec(plainText(document))?.slice(1).find(Boolean))
       ?? formulaExpression(String(activity.roll?.formula ?? ""), {scales})) : null;
     if ( reaction?.halves && !definition.effects?.length ) {
@@ -5742,6 +5790,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...(trigger.once ? {once: trigger.once} : {}), ...(trigger.whileStatus ? {whileStatus: trigger.whileStatus} : {}),
         ...(trigger.ownTurn ? {ownTurn: true} : {}),
         ...(trigger.onceKey ? {onceKey: trigger.onceKey} : {}), ...(trigger.uses ? {uses: trigger.uses} : {})}});
+    if ( away ) reacting.system.ruleElements.push(...away.pools);
     if ( charge ) reacting.system.ruleElements.push(chargeRider(charge, riderTag, reacting.system.definition));
     const slain = slainRider(document, activity, activities, reacting.system.definition);
     // The save is then its rider's alone (as Mace of Disruption's): no Item of its own, a save-or-die Action to use by hand,
@@ -5768,6 +5817,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // Its holder letting go of the hold it applied (releaseOf: a Cloaker's Detach, Iron Bands' Release).
     const release = releaseOf(document, definition);
     if ( release ) items.push(action(stableId(`${id}:${release.name.toLowerCase()}`), `${document.name} (${release.name})`, release.definition));
+    for ( const step of away?.actions ?? [] ) items.push(action(stableId(`${id}:${step.name.toLowerCase()}`), `${document.name} (${step.name})`, step.definition));
     const selfMove = (onHit && trigger && !onHit.always && !selfMoved) ? selfMoveOffer(document, definition) : null;
     if ( selfMove ) {
       selfMoved = true;
@@ -15888,9 +15938,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
       notes.splice(0, notes.length, ...notes.filter(note => note !== `effect: "${effect.name}" marks its creature only; its rules are by hand`));
     }
   }
+  const twoStages = definition.save ? stagesOf(ownText) : null;
   // "At the end of each of its turns, the target repeats the save, ending the spell on itself on a success" (Hold
   // Person): each effect a failed save gives is saved against again then, or as its creature takes damage.
-  const {qualifier, repeatDamage, wording: _wording, ...repeat} = definition.save ? repeatSaveFields(ownText, definition.damage) : {};
+  const {qualifier, repeatDamage, wording: _wording, ...repeat} = (definition.save && !twoStages) ? repeatSaveFields(ownText, definition.damage) : {};
   // Rolled without it, the repeat would be too easy, so it is noted (a Tarrasque's Frightful Presence).
   if ( qualifier ) notes.push(`save: its repeat's ${qualifier} is by hand`);
   const repeating = effects.filter(effect => (effect.saveOutcomePolicy === "failure") && !((effect.levels ?? 1) < 0));
@@ -15910,12 +15961,14 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // Or two stages (stagedFailure: a Stone Ray's Restrained, then Petrified): the first repeated once, its failure giving the
   // second, which is no longer its own row nor an option beside the first, nor an Action of its own (secondStageSave).
   // The first lasts until that repeat settles it (dnd5e's 1-turn duration would end it at its turn's start, before the save).
-  const {condition: stagedFirst, lasts: stageLasts, ...staged} = (definition.save && !repeat.repeatSave && !counted) ? (stagedFailure(plainText(ownText)) ?? {}) : {};
+  const {condition: stagedFirst, lasts: stageLasts, ...staged} = counted ? {} : (twoStages ?? {});
   const firstStage = stagedFirst ? effects.find(effect => (effect.conditionId === stagedFirst) && (effect.saveOutcomePolicy === "failure")) : null;
   const secondStage = firstStage ? effects.find(effect => effect.conditionId === staged.failed[0].conditionId) : null;
   let stages = null;
   if ( firstStage ) {
     const {duration, ...lasting} = firstStage;
+    // A second stage's own repeat has no Action's save to take its ability and DC from: it is the creature's own.
+    for ( const row of staged.failed ) if ( row.repeatSave ) row.metadata = {repeatSave: {ability: definition.save.ability, dc: definition.save.dc.value}};
     // One whose second stage is the spell's own (Sleep): what a failed repeat gives is its creature's, so a marker of the
     // spell holds its duration and its caster's concentration, and either stage lasts as long as it does.
     if ( stageLasts ) {
@@ -16035,7 +16088,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // "the target has the Charmed condition for 1 hour or until it takes damage" (a gazer's Lull Ray): those rows end on
   // damage (a turned creature's below), and as another creature shakes it awake (the common Free, no check).
   const damageEnds = turned ? null : endsOnDamageOf(numbered ? plainText(ownText) : activityText(document, activity));
-  const damaged = !damageEnds ? [] : stages ? [stages] : effects.filter(effect => (effect.saveOutcomePolicy !== "success") && (effect.appliesTo !== "source")
+  const damaged = !damageEnds ? [] : stages ? [stages] : firstStage ? staged.failed : effects.filter(effect => (effect.saveOutcomePolicy !== "success") && (effect.appliesTo !== "source")
     && !((effect.levels ?? 1) < 0) && (damageEnds.all || damageEnds.conditions.includes(effect.conditionId) || damageEnds.names.includes(slugify(effect.name ?? ""))));
   for ( const effect of damaged ) if ( !endsOn(effect, "damaged") ) withEndings(effect, ["damaged"]);
   if ( damaged.length ) {
@@ -16420,14 +16473,15 @@ const SOURCE_TEXT = Object.freeze({
  * What a 2024 stat block's text says its hit (`on: "hit"`) or its failed save (`"failure"`) gives, which dnd5e's data may
  * lack: "the target has the Poisoned condition until the start of the wyvern's next turn", "If the target is a Medium or
  * smaller creature, it has the Prone condition", "it starts burning", "the next attack roll made against the target before
- * the start of the worg's next turn has Advantage" (`attacked`), "the target's Speed is halved until ..." (`halved`). Each
+ * the start of the worg's next turn has Advantage" (`attacked`), "the pirate captain has Advantage on the next attack roll
+ * it makes before the end of this turn" (`attacks`), "the target's Speed is halved until ..." (`halved`). Each
  * with its `duration`, `maxSize` and the condition it ends with (`endsWith`). A sentence with any other "if", "while" or
  * "when" is none, nor is a staged failure's.
  */
 export function outcomesOf(text) {
   const plain = lookupsRead(String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"));
   const parts = {hit: /(?:\bHit:|\[\[\/damage[^\]]*\]\])(.*)/su.exec(plain.split(/\bSaving Throw\s*:/u)[0])?.[1],
-    failure: /(?<!\b(?:First|Second) )\bFailure\s*:(.*?)(?=\b(?:Success|Failure or Success|Failure by [^:.]*)\s*:|$)/su.exec(plain)?.[1]};
+    failure: /(?<!\b(?:First|Second) )\bFailure\s*:(.*?)(?=\b(?:Success|Second Failure|Failure or Success|Failure by [^:.]*)\s*:|$)/su.exec(plain)?.[1]};
   const read = [];
   for ( const [on, part] of Object.entries(parts) ) for ( const said of (part ?? "").split(/(?<=[.!?])\s+/u) ) {
     const maxSize = /\bIf the target is an? (Tiny|Small|Medium|Large|Huge) or smaller creature, /u.exec(said)?.[1].toLowerCase();
@@ -16446,6 +16500,8 @@ export function outcomesOf(text) {
     if ( halved ) row({halved: true}, halved[1]);
     const next = /\bthe next attack roll made against the target before (the (?:start|end) of [^.,]*? next turn) has (Advantage|Disadvantage)\b/iu.exec(sentence);
     if ( next ) row({attacked: next[2].toLowerCase()}, next[1]);
+    const own = (on === "hit") && /\b(?:it|the [^.,]*?) has (Advantage|Disadvantage) on the next attack roll it makes before the end of this turn\b/iu.exec(sentence);
+    if ( own ) read.push({on, attacks: own[1].toLowerCase(), duration: {value: 0, units: "turns", expiry: "turnEnd"}});
   }
   return read;
 }
@@ -16481,6 +16537,21 @@ function giveSizes(document, items) {
 }
 
 /**
+ * Its user's own next attack roll's mode once it hits, as an automatic Trigger on that attack's hits: an effect on an
+ * attack's user lands on a miss too.
+ */
+function nextOwnAttack(document, item, {attacks, duration}) {
+  const {definition} = item.system;
+  const tag = `hit:${slugify(document.name)}`;
+  definition.tags = [...new Set([...(definition.tags ?? []), tag])];
+  item.system.ruleElements.push({schemaVersion: 1, id: "next-attack", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+    match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: [tag]}, policy: "always",
+    action: {schemaVersion: 1, id: `${definition.id}:next-attack`, label: definition.label, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+      effects: [{id: "effect-1", type: "effect", name: document.name, ...(document.img ? {img: document.img} : {}), endsWhen: "attacks", duration,
+        ruleElements: [rollModeRule("next-attack", ["attack"], attacks)]}]}}});
+}
+
+/**
  * Gives a stat block item's Actions (`items`) what its text says its hit or failure does and none of them has
  * (outcomesOf), and a time to one they have without an end.
  */
@@ -16489,6 +16560,10 @@ function giveOutcomes(document, items) {
   for ( const read of outcomesOf(plainText(document)) ) {
     const definition = definitions.find(entry => ((read.on === "hit") ? entry.attack : (entry.save && !entry.attack)));
     if ( !definition ) continue;
+    if ( read.attacks ) {
+      nextOwnAttack(document, items.find(item => item.system?.definition === definition), read);
+      continue;
+    }
     const rule = (effect, test) => (effect.ruleElements ?? []).some(({data}) => (data?.domains ?? []).some(test));
     const gives = effect => (read.conditionId ? (effect.conditionId === read.conditionId)
       : rule(effect, domain => (read.attacked ? (domain === "attacked") : /^speed\.(?:\w+\.)?multiplier$/u.test(domain))));
