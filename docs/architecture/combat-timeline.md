@@ -173,10 +173,11 @@ rolled, and on 10 or lower the GM is told a complication befalls it. shortcut: w
 the GM's. Live (14.369): a character's fourth Dash in a chase called for its check, which failed: Exhaustion.
 
 **Journeys (2026-10-22).** The GM's "Journey" tool among the Token controls (`applications/journey.mjs`) moves the
-party some hours at a pace (2024 DMG): Fast 4, Normal 3, Slow 2 miles an hour. Each player character gets the pace's
-effect for those hours (Fast: Disadvantage on Perception and Survival checks; Slow: Advantage), every hour past 8 is a
-forced march (a Fortitude save, DC 10 + 1 per hour past 8, or 1 Exhaustion level), the world's time moves on, and the
-chat says how far they went. shortcut: navigation, foraging and terrain are the GM's. Live (14.369): 9 hours at a Fast
+party some hours at a pace (2024 DMG): Fast 4, Normal 3, Slow 2 miles an hour. Every hour past 8 is a forced march (a
+Fortitude save, DC 10 + 1 per hour past 8, or 1 Exhaustion level), the world's time moves on, and the chat says how far
+they went. Each player character then has the pace's effect for 1 hour (since 2026-12-27; SRD 5.2.1 "Travel Pace". Fast:
+Disadvantage on Perception, Survival and Stealth checks; Normal: on Stealth; Slow: Advantage on Perception and Survival):
+the journey passes in one step, so an effect made before it would run out on arrival. The next journey removes it. shortcut: navigation, foraging and terrain are the GM's. Live (14.369): 9 hours at a Fast
 pace went 36 miles; the forced march's failed save gave Exhaustion, and Perception checks had Disadvantage.
 
 **Party rest (2026-10-21).** The GM's "Party Rest" tool among the Token controls (`applications/party-rest.mjs`) rests

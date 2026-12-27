@@ -60,11 +60,11 @@ Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest
 
 The party travels some hours at a pace:
 
-- **Fast**, 4 miles an hour: Disadvantage on Perception and Survival checks.
-- **Normal**, 3 miles an hour.
+- **Fast**, 4 miles an hour: Disadvantage on Perception, Survival and Stealth checks.
+- **Normal**, 3 miles an hour: Disadvantage on Stealth checks.
 - **Slow**, 2 miles an hour: Advantage on Perception and Survival checks.
 
-Each player character gets the pace's effect for those hours. Every hour past 8 is a forced march: each character makes a Fortitude save, DC 10 + 1 for each hour past 8, and gains 1 Exhaustion level on a failure. Time moves on, and the chat says how far the party went. Navigation, foraging and terrain are yours to judge.
+On arrival each player character has the pace's effect for 1 hour, for what the party meets there. Every hour past 8 is a forced march: each character makes a Fortitude save, DC 10 + 1 for each hour past 8, and gains 1 Exhaustion level on a failure. Time moves on, and the chat says how far the party went. Navigation, foraging and terrain are yours to judge.
 
 ## Chase
 
