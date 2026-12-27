@@ -1794,6 +1794,11 @@ content including what i have in paper".
   "each creature you choose" is every ally. A caster with no Token still has it (`ownersFor`). Banishment and a gold dragon's Banish also give Banished (rule-elements.md).
   Adamantine Armor is an Action that makes a Medium or Heavy armor never critically hit.
 
+- **Lamps and Lanterns are lit again (2026-12-27).** A `LIGHT_SOURCES` entry marked `refilled` (Lamp, Hooded and Bullseye
+  Lantern) drops dnd5e's one use with no recovery: its lighting costs its action only. The Oil it burns is by hand until
+  Q151 (c). Torch, Candle, Oil and the Lantern of Revealing are unchanged. SRD reconverted: the four Lamps and two
+  Lanterns, nothing else. A creature that already carries one needs Refresh items.
+
 ## Source gating (2026-10-20)
 
 The level-up dialog offers feats and subclasses only from the sources the world allows. There are five world settings,

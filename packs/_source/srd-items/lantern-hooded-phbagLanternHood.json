@@ -15,10 +15,6 @@
           {
             "capability": "action",
             "amount": 1
-          },
-          {
-            "capability": "lantern-hooded",
-            "amount": 1
           }
         ]
       },
@@ -53,22 +49,7 @@
       ],
       "label": "Lantern, Hooded"
     },
-    "ruleElements": [
-      {
-        "schemaVersion": 1,
-        "id": "lantern-hooded-uses",
-        "type": "GrantResource",
-        "data": {
-          "resourceId": "lantern-hooded",
-          "label": "Lantern, Hooded",
-          "maximum": {
-            "type": "constant",
-            "value": 1
-          },
-          "recovery": "none"
-        }
-      }
-    ]
+    "ruleElements": []
   },
   "flags": {
     "wildpath": {

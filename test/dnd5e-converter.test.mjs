@@ -2818,6 +2818,21 @@ test("a light source is lit by an Action that sheds its light from its user for 
   assert.equal(validateActionDefinition(light.system.definition).ok, true);
 });
 
+test("a Lamp or Lantern can be lit again: its lighting spends no use of its own; a Candle, burned up, still does", () => {
+  const lit = (name, identifier) => convertItem({_id: "testLight0000001", name, type: "consumable", effects: [], system: {source: SRD, identifier,
+    description: {value: ""}, uses: {max: "1", spent: 0, recovery: []}, activities: {a: activity("utility", {name: "Light",
+      consumption: {targets: [{type: "itemUses", value: "1", target: "", scaling: {}}]}})}}}).items.find(item => item.type === "action");
+  for ( const [name, identifier] of [["Lamp", "lamp"], ["Lantern, Hooded", "lantern-hooded"], ["Lantern, Bullseye", "lantern-bullseye"]] ) {
+    const {system} = lit(name, identifier);
+    assert.deepEqual([system.definition.costs, system.ruleElements], [{allOf: [{capability: "action", amount: 1}]}, []], name);
+    assert.equal(system.definition.effects[0].ruleElements[0].type, "GrantLight");
+    assert.equal(validateActionDefinition(system.definition).ok, true);
+  }
+  const candle = lit("Candle", "candle").system;
+  assert.deepEqual([candle.definition.costs.allOf.at(-1), candle.ruleElements.map(rule => rule.data.resourceId)],
+    [{capability: "candle", amount: 1}, ["candle"]]);
+});
+
 test("a trap's tier is an Action that sets it: a lasting 5-foot square anywhere that springs on each creature entering it", () => {
   const roof = {_id: "testTrapRoof0001", name: "Collapsing Roof", type: "equipment", effects: [], system: {source: SRD,
     description: {value: "<p>Deadly Trap.</p>"}, activities: {a: activity("save", {name: "Trigger (5-10)", activation: {type: "", override: false},

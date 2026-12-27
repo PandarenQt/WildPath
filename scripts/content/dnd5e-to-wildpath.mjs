@@ -4500,7 +4500,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     && carriedSentence(document, entry)) ?? null : null;
   // A capturing object's uses only tallied its prisoners (captureRole), whom their Trapped effects count now.
   const capturing = activities.some(entry => captureRole(document, entry) === "trap");
-  const pool = ((carriedBy && madeArea.budget) || capturing) ? null
+  const pool = ((carriedBy && madeArea.budget) || capturing || LIGHT_SOURCES[knownIdentifier(document)]?.refilled) ? null
     : (usesPool({document, scales}) ?? spentPool(activities, names));
   const energy = storedEnergy(document, pool);
   const description = houseText(document, describe(document, {names, creature}));
@@ -6857,11 +6857,13 @@ function ownDeclared(definitionId) {
  * Light sources (2024 PHB), by identifier: Bright Light out to `bright` feet and Dim Light out to `dim` (a Torch's 20 and
  * 20 more: 40), for `hours`. Lighting one puts its light on its user (`GrantLight`) for that long; its Token sheds it.
  * dnd5e gives a Torch no Light activity (only its attack), so its lighting is an Action of its own, a Bonus Action
- * with a Tinderbox (2024), as a Candle's is. shortcut: a Hooded Lantern's lowered hood (Dim Light 5 feet) is by hand.
+ * with a Tinderbox (2024), as a Candle's is. `refilled`: burns Oil and is lit again, so dnd5e's one use with no recovery is
+ * dropped. shortcut: the Oil it burns, and a Hooded Lantern's lowered hood (Dim Light 5 feet), are by hand.
  */
 const LIGHT_SOURCES = Object.freeze({
-  torch: {bright: 20, dim: 40, hours: 1}, candle: {bright: 5, dim: 10, hours: 1}, lamp: {bright: 15, dim: 45, hours: 6},
-  "lantern-hooded": {bright: 30, dim: 60, hours: 6}, "lantern-bullseye": {bright: 60, dim: 120, angle: 60, hours: 6}
+  torch: {bright: 20, dim: 40, hours: 1}, candle: {bright: 5, dim: 10, hours: 1}, lamp: {bright: 15, dim: 45, hours: 6, refilled: true},
+  "lantern-hooded": {bright: 30, dim: 60, hours: 6, refilled: true},
+  "lantern-bullseye": {bright: 60, dim: 120, angle: 60, hours: 6, refilled: true}
 });
 
 /** A light source's lighting activity: its "Light", or (2014 data) its one unnamed utility. */
