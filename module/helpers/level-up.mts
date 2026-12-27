@@ -15,7 +15,8 @@ export interface AdvancementEntry {
    */
   pool?: {subtype?: string; spellLists?: string[]; spellLevel?: number};
   grants?: string[]; choices?: Array<{count: number; pool: string[]}>;
-  points?: number; cap?: number; abilities?: string[]; fixed?: Record<string, number>; feat?: boolean;
+  /** An ability increase; `max`: the score it may reach (20; an Epic Boon's 30). */
+  points?: number; cap?: number; max?: number; abilities?: string[]; fixed?: Record<string, number>; feat?: boolean;
   sizes?: string[];
 }
 
@@ -286,8 +287,8 @@ export function withRecordedChoices<T extends {data?: unknown}>(rules: readonly 
   });
 }
 
-/** An ability increase (2024): each chosen ability raised by its points, never above `cap` points each or 20. */
-export function improvementUpdates(increases: Record<string, number>, system: Data, {cap=2, points=2}: {cap?: number; points?: number}={}) {
+/** An ability increase (2024): each chosen ability raised by its points, never above `cap` points each or `max` in all (one past it keeps its score). */
+export function improvementUpdates(increases: Record<string, number>, system: Data, {cap=2, points=2, max=20}: {cap?: number; points?: number; max?: number}={}) {
   const updates: Data = {};
   let spent = 0;
   for ( const [ability, amount] of Object.entries(increases) ) {
@@ -295,7 +296,7 @@ export function improvementUpdates(increases: Record<string, number>, system: Da
     if ( !add ) continue;
     spent += add;
     const score = Number(((system.abilities as Data | undefined)?.[ability] as {value?: number} | undefined)?.value) || 10;
-    updates[`system.abilities.${ability}.value`] = Math.min(score + add, 20);
+    updates[`system.abilities.${ability}.value`] = Math.max(score, Math.min(score + add, max));
   }
   return updates;
 }

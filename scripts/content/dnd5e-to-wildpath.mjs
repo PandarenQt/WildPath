@@ -5813,7 +5813,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
             recovery: FREE_CASTS[identifierOf(document)].recovery}}] : []),
         ...telepathicSpeech(plainText(document)),
         ...structuredClone(FEAT_ADVANCEMENT[identifierOf(document)]?.rules ?? [])].filter(Boolean),
-        ...(FEAT_ADVANCEMENT[identifierOf(document)] ? {advancement: structuredClone(FEAT_ADVANCEMENT[identifierOf(document)].advancement)} : {})},
+        ...(featSteps(document).length ? {advancement: featSteps(document)} : {})},
       flags: {wildpath: {source, conversion: {notes: [...new Set(allNotes)]}, ...(metamagic ? {metamagic} : {}),
         ...(castOption ? {castOption} : {}),
         ...(masterySwaps ? {choiceFor: masteryChoiceFor(document, masterySwaps)} : {}), ...(testOffer ? {testOffer} : {}), ...(rollModeOffer ? {rollModeOffer} : {}),
@@ -5952,6 +5952,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   // And its test offer (Luck Blade's Luck): the offer's `requires`, over the same context.
   if ( binding ) for ( const item of items.filter(entry => entry.flags?.wildpath?.testOffer) ) item.flags.wildpath.testOffer.requires = bound;
+  // A feat with only Actions gives its ability increase by a feature of its own, taken with them (level-up.mts groups a feat's Items).
+  const steps = featSteps(document);
+  if ( steps.length && items.length && !items.some(item => item.type === "feature") ) {
+    const id = stableId(`${document._id}:feat`);
+    items.push({_id: id, _key: `!items!${id}`, name: document.name, type: "feature", img,
+      system: {active: true, description, ruleElements: [], advancement: steps}, flags: {wildpath: {source, conversion: {notes: []}}}});
+  }
   // What it costs and how rare it is, on Actions that stand for it with no gear (an SRD Longbow, a Potion of Healing).
   const price = priceInGold(system.price);
   if ( price || system.rarity ) for ( const item of items.filter(entry => entry.type === "action") ) {
@@ -16213,6 +16220,21 @@ export function prerequisitesOf(system) {
  * Adept's 2 Sorcery Points join its sorcerer's own (grants on one pool add up). shortcut: Artificer Initiate's cantrip,
  * spell and tool are taken by hand.
  */
+/**
+ * What a feat asks as it is taken, its own level 0: its FEAT_ADVANCEMENT steps and its ability increase ("Increase your
+ * Strength or Dexterity score by 1, to a maximum of 20"; an Epic Boon's 30). Not the Ability Score Improvement feat, which is a class's step.
+ */
+function featSteps(document) {
+  const increases = ((document.type === "feat") && (document.system?.type?.value === "feat") && (identifierOf(document) !== "ability-score-improvement"))
+    ? Object.values(document.system.advancement ?? {}).filter(entry => entry?.type === "AbilityScoreImprovement") : [];
+  return [...structuredClone(FEAT_ADVANCEMENT[identifierOf(document)]?.advancement ?? []), ...increases.map(({configuration: config={}}) => {
+    const locked = new Set(config.locked ?? []);
+    return {level: 0, type: "improvement", title: "Ability Score Increase", points: Number(config.points) || 0, cap: Number(config.cap) || 1,
+      ...((Number(config.max) > 20) ? {max: Number(config.max)} : {}),
+      abilities: Object.keys(ABILITY_MAP).filter(key => !locked.has(key)).map(key => ABILITY_MAP[key]),
+      fixed: Object.fromEntries(Object.entries(config.fixed ?? {}).filter(([, value]) => Number(value)).map(([key, value]) => [ABILITY_MAP[key], Number(value)]))};
+  }).filter(step => step.points || Object.keys(step.fixed).length)];
+}
 const FEAT_ADVANCEMENT = Object.freeze({
   "eldritch-adept": {advancement: [{level: 0, type: "choice", title: "Eldritch Invocation", count: 1, pool: {subtype: "eldritchInvocation"}}]},
   "fighting-initiate": {advancement: [{level: 0, type: "choice", title: "Fighting Style", count: 1, pool: {subtype: "fightingStyle"}}]},
@@ -16221,13 +16243,12 @@ const FEAT_ADVANCEMENT = Object.freeze({
   "magic-initiate": {advancement: [["Cantrips", 2, 0], ["Level 1 Spell", 1, 1]].map(([title, count, spellLevel]) => ({level: 0,
     type: "choice", title, count, pool: {spellLists: ["cleric", "druid", "wizard"], spellLevel}})),
   castingAbilities: ["intellect", "wits", "presence"]},
-  // 2024 Resilient: saving throw proficiency in one ability it lacks it in. shortcut: the feat's +1 to that ability is
-  // by hand, as every feat's ability increase is.
+  // 2024 Resilient: saving throw proficiency in one ability it lacks it in. shortcut: its +1 to that ability is picked apart
+  // from it (featSteps).
   resilient: {advancement: [{level: 0, type: "trait", title: "Saving Throw Proficiency", grants: [], choices: [{count: 1,
     pool: ["might", "agility", "fortitude", "intellect", "wits", "presence"].map(ability => `saves:${ability}`)}]}]},
   // 2024 Elemental Adept's Energy Mastery: a damage type (an `adept:<type>` recorded choice) its own rules name with
   // `{training:adept}`: its spells' dice of that type count a 1 as a 2, and their damage ignores Resistance to it.
-  // shortcut: its +1 to an ability is by hand, as every feat's is.
   "elemental-adept": {advancement: [{level: 0, type: "trait", title: "Energy Mastery", grants: [], choices: [{count: 1,
     pool: ["acid", "cold", "fire", "lightning", "thunder"].map(type => `adept:${type}`)}]}],
   rules: [{schemaVersion: 1, id: "elemental-adept-dice", type: "DamageDieMinimum",

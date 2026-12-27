@@ -29,6 +29,9 @@ test("choices and what they change: skills, saves, training and ability increase
   assert.deepEqual(improvementUpdates({might: 2, agility: 1}, system), {"system.abilities.might.value": 17},
     "two points: Might takes both");
   assert.deepEqual(improvementUpdates({agility: 1, might: 1}, system), {"system.abilities.agility.value": 20, "system.abilities.might.value": 16});
+  assert.deepEqual(improvementUpdates({agility: 1}, {abilities: {agility: {value: 20}}}, {cap: 1, points: 1, max: 30}), {"system.abilities.agility.value": 21},
+    "an Epic Boon's maximum is 30");
+  assert.deepEqual(improvementUpdates({agility: 1}, {abilities: {agility: {value: 22}}}), {"system.abilities.agility.value": 22}, "past 20 already: kept");
   assert.deepEqual(improvementUpdates({might: 3}, system, {cap: 2, points: 3}), {"system.abilities.might.value": 17}, "at most 2 to one");
 });
 

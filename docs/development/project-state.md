@@ -166,7 +166,9 @@
 - Gap batch 9 (2026-12-27): Sculpt Spells (an `always` cast option, `save.spared`), a Champion's Defy Death (critical range
   on `save.death`), Boon of the Night Spirit whole; a feat with Actions keeps its passive rules on its first Action. 
 - Gap batch 10 (2026-12-27): Gust of Wind, Aura of Life, Wind Wall and Holy Nimbus last (`moveArea` with no `distance` is
-  placed anywhere its shape may start), and a line's `width` is laid out. Checked live. Next: batch 11 (feats' and boons' +1).
+  placed anywhere its shape may start), and a line's `width` is laid out. Checked live.
+- Gap batch 11 (2026-12-27): feats and boons ask their ability increase (`featSteps`, `improvement` step's `max`). Next:
+  batch 12 (golem absorption and four more creature traits).
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.

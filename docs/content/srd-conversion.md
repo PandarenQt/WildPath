@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1159 automated, 165 manual, 230 features. Creatures: 383.
+Items: 1159 automated, 165 manual, 231 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -205,7 +205,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Boon of Fate | feats24 | Boon of Fate (feature) | — |
 | Boon of Irresistible Offense | feats24 | Boon of Irresistible Offense (feature) | — |
 | Boon of Spell Recall | feats24 | Boon of Spell Recall (feature) | — |
-| Boon of the Night Spirit | feats24 | Boon of the Night Spirit (automated) | — |
+| Boon of the Night Spirit | feats24 | Boon of the Night Spirit (automated), Boon of the Night Spirit (feature) | — |
 | Boon of Truesight | feats24 | Boon of Truesight (feature) | — |
 | Boots of Elvenkind | equipment24 | Boots of Elvenkind (gear) | — |
 | Boots of Levitation | equipment24 | Boots of Levitation (gear), Boots of Levitation: Levitate (automated) | effect: "Levitating" marks its creature (narrative) |

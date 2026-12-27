@@ -245,12 +245,15 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
   pool their class has (`freeCast.resourceId` `monk-s-focus`, `channel-divinity`, no pool of their own); Fey Touched and
   Shadow Touched cast their named spell from one pool and the level 1 spell of two schools their creature marks from
   another (`spellChoice` with `tagsAny`, `free-cast.<feat>.chosen`). dnd5e's utility or enchant uses tracking these are
-  dropped. shortcut: components, Concentration dropped, a creature brought along and the feat's ability are by hand.
+  dropped. shortcut: components, Concentration dropped, a creature brought along are by hand.
 - **Resilient and Elemental Adept (2024, 2026-10-31):** a trait choice at level 0. Resilient's is a saving throw
   proficiency (`saves:<ability>`). Elemental Adept's is its Energy Mastery type, recorded as `adept:<type>`, a plain
   recorded choice its own rules read (`{training:adept}`, rule-elements.md "Recorded choices in rules"): its spells' dice
   of that type count a 1 as a 2 (`DamageDieMinimum`) and ignore Resistance to it (an `ignore-resistance` RollOutcome).
-  shortcut: every feat's +1 to an ability is by hand.
+- **A feat's ability increase (2026-12-27):** its own `improvement` step at level 0 (`featSteps`), beside its other steps:
+  `{type: "improvement", points, cap, abilities, fixed, max?}`, `max` the score it may reach (20, an Epic Boon's 30). A
+  feat of Actions alone gets a feature of its own to carry the step. shortcut: Resilient's ability and its save are picked
+  apart; a feat already taken is not raised afterwards.
 - shortcut: Artificer Initiate's cantrip, spell and tool are taken by hand.
 
 Live (14.369): the converted Eldritch Adept on QA Caster offered Armor of Shadows, Eldritch Mind and the Pacts. None

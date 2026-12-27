@@ -162,8 +162,8 @@ function stepHtml(step: LevelStep, index: number, actor: LevelActor, view: View)
       const feats = entry.feat ? `<label>${localize("WILDPATH.LEVELUP.Feat")} <select name="${name}.feat"><option value="">${
         localize("WILDPATH.LEVELUP.NoFeat")}</option>${view.feats.map(feat => `<option value="${escape((feat.uuids ?? [feat.uuid]).join(","))}">${escape(labelOf(feat.uuid, view)
         .replace(/ \([^)]*\)$/, (suffix) => ((feat.uuids?.length ?? 1) > 1 ? "" : suffix)))}</option>`).join("")}</select></label>` : "";
-      return `<fieldset data-points="${entry.points ?? 0}">${legend}<p class="hint">${format("WILDPATH.LEVELUP.Increase",
-        {points: entry.points ?? 0, cap: entry.cap ?? 2})}</p><div class="level-up-abilities">${inputs}</div>${feats}</fieldset>`;
+      return `<fieldset data-points="${entry.points ?? 0}">${legend}<p class="hint">${format(`WILDPATH.LEVELUP.${entry.feat ? "Increase" : "IncreaseOnly"}`,
+        {points: entry.points ?? 0, cap: entry.cap ?? 2, max: entry.max ?? 20})}</p><div class="level-up-abilities">${inputs}</div>${feats}</fieldset>`;
     }
     case "subclass": return `<fieldset>${legend}<select name="${name}" required><option value=""></option>${
       view.subclasses.map(entry => `<option value="${escape(entry.uuid)}">${escape(entry.name)}</option>`).join("")}</select></fieldset>`;
@@ -361,13 +361,13 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     }
     else if ( kind === "improvement" ) {
       for ( const [ability, value] of Object.entries(entry.fixed ?? {}) ) {
-        if ( abilities[ability] ) abilities[ability].value = Math.min(abilities[ability].value + value, 20);
+        if ( abilities[ability] ) abilities[ability].value = Math.max(abilities[ability].value, Math.min(abilities[ability].value + value, entry.max ?? 20));
       }
       const feat = picked(`${name}.feat`)[0];
       if ( feat ) uuids.push(...feat.split(","));
       else {
         const chosen = Object.fromEntries((entry.abilities ?? []).map(ability => [ability, Number(form.get(`${name}.${ability}`)) || 0]));
-        for ( const [path, value] of Object.entries(improvementUpdates(chosen, {abilities}, {cap: entry.cap ?? 2, points: entry.points ?? 0})) ) {
+        for ( const [path, value] of Object.entries(improvementUpdates(chosen, {abilities}, {cap: entry.cap ?? 2, points: entry.points ?? 0, max: entry.max ?? 20})) ) {
           const ability = abilities[path.split(".")[2] ?? ""];
           if ( ability ) ability.value = Number(value);
         }

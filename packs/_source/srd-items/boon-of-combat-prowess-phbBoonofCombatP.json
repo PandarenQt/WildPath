@@ -19,6 +19,25 @@
           "recovery": "turn"
         }
       }
+    ],
+    "advancement": [
+      {
+        "level": 0,
+        "type": "improvement",
+        "title": "Ability Score Increase",
+        "points": 1,
+        "cap": 1,
+        "max": 30,
+        "abilities": [
+          "might",
+          "agility",
+          "fortitude",
+          "intellect",
+          "wits",
+          "presence"
+        ],
+        "fixed": {}
+      }
     ]
   },
   "flags": {

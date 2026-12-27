@@ -7,7 +7,23 @@
   "system": {
     "active": true,
     "description": "<p>You gain the following benefits.</p><p><strong>Ability Score Increase.</strong> Increase your Intelligence, Wisdom, or Charisma score by 1, to a maximum of 30.</p><p><strong>Free Casting.</strong> Whenever you cast a spell with a level 1–4 spell slot, roll 1d4. If the number you roll is the same as the slot's level, the slot isn't expended.</p><section class=\"secret\" id=\"secret-KMAFFZCOzi6Cuemh\"><p><strong>Foundry Note</strong></p><p>If the number is the same, uncheck the Consumption option when using the spell.</p></section>",
-    "ruleElements": []
+    "ruleElements": [],
+    "advancement": [
+      {
+        "level": 0,
+        "type": "improvement",
+        "title": "Ability Score Increase",
+        "points": 1,
+        "cap": 1,
+        "max": 30,
+        "abilities": [
+          "intellect",
+          "wits",
+          "presence"
+        ],
+        "fixed": {}
+      }
+    ]
   },
   "flags": {
     "wildpath": {

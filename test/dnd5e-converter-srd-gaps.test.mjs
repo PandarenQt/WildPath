@@ -2220,3 +2220,19 @@ test("a feat with Actions keeps its passive rules on its Action; Merge with Shad
   assert.deepEqual(ruleElements.map(rule => rule.type), ["GrantResistance"]);
   assert.equal(["psychic", "radiant"].some(type => ruleElements[0].data.damageTypes.includes(type)), false);
 });
+
+test("a feat asks its ability increase as it is taken: from the abilities it names, an Epic Boon's to 30; one with only Actions by its own feature", () => {
+  const increase = (locked, extra={}) => ({asi: {_id: "asi", type: "AbilityScoreImprovement", configuration: {cap: 1, points: 1, locked, fixed: {str: 0}, ...extra}}});
+  const feat = (name, identifier, system) => convertItem(doc("feat", name, identifier, {type: {value: "feat", subtype: "general"}, ...system}));
+  const [wrestler] = feat("Wrestler", "wrestler", {advancement: increase(["con", "int", "wis", "cha"])}).items;
+  const step = {level: 0, type: "improvement", title: "Ability Score Increase", points: 1, cap: 1, abilities: ["might", "agility"], fixed: {}};
+  assert.deepEqual(wrestler.system.advancement, [step]);
+  const boon = feat("Boon of Tests", "boon-of-tests", {advancement: increase(["con", "int", "wis", "cha"], {max: 30}),
+    activities: {a: activity("utility", {name: "Shine", activation: {type: "bonus"}})}}).items;
+  assert.deepEqual(boon.map(item => item.type), ["action", "feature"]);
+  assert.deepEqual(boon[1].system.advancement, [{...step, max: 30}]);
+  const [half] = feat("Half Feat", "half-feat", {advancement: increase([], {points: 0, fixed: {cha: 1}})}).items;
+  assert.deepEqual(half.system.advancement[0].fixed, {presence: 1}, "2014: the ability it names");
+  const [none] = feat("Plain Feat", "plain-feat", {}).items;
+  assert.equal(none.system.advancement, undefined);
+});

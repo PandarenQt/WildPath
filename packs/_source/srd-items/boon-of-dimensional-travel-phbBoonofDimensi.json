@@ -7,7 +7,26 @@
   "system": {
     "active": true,
     "description": "<p>You gain the following benefits.</p><p><strong>Ability Score Increase.</strong> Increase one ability score of your choice by 1, to a maximum of 30.</p><p><strong>Blink Steps.</strong> Immediately after you take the Attack action or the Magic action, you can teleport up to 30 feet to an unoccupied space you can see.</p>",
-    "ruleElements": []
+    "ruleElements": [],
+    "advancement": [
+      {
+        "level": 0,
+        "type": "improvement",
+        "title": "Ability Score Increase",
+        "points": 1,
+        "cap": 1,
+        "max": 30,
+        "abilities": [
+          "might",
+          "agility",
+          "fortitude",
+          "intellect",
+          "wits",
+          "presence"
+        ],
+        "fixed": {}
+      }
+    ]
   },
   "flags": {
     "wildpath": {
