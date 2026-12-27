@@ -1904,6 +1904,7 @@ Asked by the wave E srd-area-reads design.
 - (a) The Split runs by itself, with no question to the GM. (b) With no room for both halves it does not split.
   (c) The halves start without the original's conditions. Is each right?
 - Default until answered (built): as described.
+A: (a) continues to run by itself, with no question to the GM. (b) With no room for both halves it shares the space of the original. (c) The halves start with the original's conditions.
 
 ### Q163. Rules from the fourth and fifth gap searches (2026-12-27)
 - (a) Should identical monsters (four Goblins) share one initiative roll? (b) Should a second spell slot in one turn be
@@ -1913,18 +1914,21 @@ Asked by the wave E srd-area-reads design.
 - Default until answered: nothing is built. Each monster rolls, both slots are allowed, the second weapon is one more Attack,
   and the Bite works on anyone.
 - Recommendation: (a) a setting, on; (b) a setting, off, with Divine Smite counted when on; (c) yes; (d) yes.
+A: (a) a setting, on; (b) a setting, off, with Divine Smite counted when on; (c) yes; (d) no, controller should be prompted with a choice.
 
 ### Q164. A migration for casters already in a world (2026-12-27)
 - A monster imported before the fifth gap round has no spellcasting ability, so a spell added to it has no save DC. May a
   migration fill that field from the compendium, only where it is blank?
 - Default until answered: no migration; the GM sets the ability on the sheet or imports the creature again.
 - Recommendation: yes.
+A: yes, a migration fills the field from the compendium, only where it is blank.
 
 ### Q165. 2014: Grapple, Shove and Escape by Athletics (2026-12-27)
 - The 2014 rules use an opposed Strength (Athletics) check. WildPath uses the 2024 save under both rulesets. Should the
   grappler roll against the target's passive Athletics or Acrobatics (the better), or should both roll?
 - Default until answered: the 2024 saves stay.
 - Recommendation: passive, as 2014 Hide already works (Q91); a rolled contest is a much larger change.
+A: it is a contested roll, both roll, as the 2014 rules. The grappler rolls against the target's passive Athletics or Acrobatics (the better).
 
 ### Q166. Three small rules from the eighth gap round (2026-12-27)
 - (a) A Cleric/Paladin has one shared pool of Channel Divinity uses, the larger class's number. Should each class have its own?
@@ -1932,7 +1936,8 @@ Asked by the wave E srd-area-reads design.
   no turns to count. Is that right?
 - (c) A Wight's Life Drain deals 1d8 + 3 in the dnd5e data and 1d8 + 2 in the SRD text. Which one?
 - Default until answered: (a) shared; (b) as described; (c) 1d8 + 3, as converted.
-- Recommendation: (a) one each: the SRD text says "each time you use this class's Channel Divinity"; (b) yes; (c) the SRD's 1d8 + 2.
+- Recommendation: (a) one each: the SRD text says "each time you use this class's Channel Divinity"; (b) yes; (c) the SRD's 1d8 + .
+A: (a) one each: the SRD text says "each time you use this class's Channel Divinity"; (b) yes; (c) the SRD's 1d8 + 3.
 
 ### Q167. Rules from the ninth gap round (2026-12-27)
 - (a) Items with a set attack bonus (Circlet of Blasting +5, Ring of the Ram +7) now take Bless, Bane and Exhaustion into account.
@@ -1941,3 +1946,4 @@ Asked by the wave E srd-area-reads design.
 - (c) A roll made without a target (to see the dice): does it spend the Action, slot or ammunition?
 - Default until answered: (a) no; (b) down, when built; (c) nothing, when built.
 - Recommendation: the defaults.
+A: (a) yes; (b) count from an intersection, just like a even square grid (if it still matters down), when built; (c) Yes (but confirm if they want to attack with no confirmed target as some can be invisible), when built.

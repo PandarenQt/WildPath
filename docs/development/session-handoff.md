@@ -27,13 +27,22 @@ Verify every fact below against the repository before relying on it.
 **Remote:** `main` and `port/live-proof-donor` are the same commit (`git log -1 origin/main`). The committed handoff is
 `docs/development/project-state.md`; trust it and `git log` over this file. Release 0.11.0 is NOT published (not asked for).
 
-**In hand (2026-12-27):** the fifth gap round is finished and merged (`d65498530`: 4,251 tests, 0 failures; Quench 113 of 113);
-A10-A12 and B12 wait for the owner (Q163, Q164). The sixth round is planned: 21 batches, evidence in `gaps6.json`,
-A1-A5 and B1-B5 are merged; round script `gaps6-round2.js` (the rest, run `wf_861d2e5c-107`, branches
-`lane/gaps6-a2` and `lane/gaps6-b2`; then replace the converter's HELP_CHECK with the import, B11), both in
-`C:/Users/cheat/AppData/Local/Temp/claude/s/696073276351/scratchpad`. A10 waits for the owner (Q165). Plan: vault
-`Planning/Gap Batches 6 2026-12-27.md`, build it in two lanes (`lane/gaps6-a`, `lane/gaps6-b`), merge a lane after its
-review, run the suite and `check:srd`, stop the test server, run `build:packs`, start it again, check live.
+**In hand (2026-12-27):** gap rounds five to seven and the owner's answers of 2026-12-06 are merged (`3f5ca9769`: 4,357 tests, 0
+failures; Quench 113 of 113) but the batches that wait for the owner (Q163-Q165). Round eight (vault
+`Planning/Gap Batches 8 2026-12-27.md`) and the audit (vault `Planning/Audit Batches 2026-12-27.md`, 51 findings) are in:
+`d57365dc3`, 4,363 tests, 0 failures (Quench 113 of 113 on `6dbb1bcd0`), pushed; the small copied helpers are merged too.
+Ninth gap round (vault `Planning/Gap Batches 9 2026-12-27.md`, evidence `gaps9.json`): A1 to A9 and B1 to B6 are in (`4f6470d87`,
+4,395 tests, 0 failures, Quench 113 of 113), pushed. Left: A10, A11, A13, B7 to B12, then A12 and B13 (they cross lanes); build them
+after the ponytail pass, as both change the same large files. Questions: Q167.
+**Ponytail pass over the whole code (asked by the owner 2026-12-27, "you may swarm it"),** all in
+`C:/Users/cheat/AppData/Local/Temp/claude/s/696073276351/scratchpad`:
+- `lean1.js` (run `wf_b1cfc2f5-2f9`): `lane/lean1-c` (`wt-c`, helpers, resolvers) and `lane/lean1-d` (`wt-d`, adapters, windows, scripts,
+  tests), base `d57365dc3`.
+- `lean2.js` (run `wf_7dbb1359-018`): `lane/lean2-a` (`wt-a`, converter), `lane/lean2-b` (`wt-b`, action pipeline), `lane/lean2-e` (`wt-e`,
+  multiplayer runtime, coordinator, concentration), base `4f6470d87`.
+- Findings: `lean-swarm.json` (251 checked). Not started: slices areas, movement, documents, windows, look, and tests 0 to 7 (last).
+- `wt-*/node_modules` are links to the real folder: never delete a worktree with a recursive delete.
+Merge a lane after its review, run the suite and `check:srd`, stop the test server, run `build:packs`, start it again, check live.
 
 **Done:** the second gap round, 19 batches (`59245fff2`), and two bugs its live checks found (`7af7bf1f7`).
 
