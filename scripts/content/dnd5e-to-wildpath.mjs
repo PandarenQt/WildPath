@@ -155,6 +155,8 @@ const SEES_ITS_USER = /\bIf the target can see (?:the|it|you)\b/iu;
  * mummy can see within 60 feet" (read through lookupsRead: "one it the it can see"); not "a point the dragon can see".
  */
 const SEEN_BY_SOURCE = Object.freeze({equals: Object.freeze({path: "seenBySource", value: true})});
+/** A creature at 0 Hit Points still alive (`targeting.eligible`). */
+const AT_ZERO_ALIVE = Object.freeze({all: [{equals: {path: "actor.system.resources.health.value", value: 0}}, {not: {hasCondition: "dead"}}]});
 const SEEN_BY_ITS_USER = /\b(?:Saving Throw|Attack Roll)\s*:[^.]*?\b(?:it|creatures?|targets?)(?: within it (?:feet|it))? the it can see\b/u;
 /**
  * A target its user sees, in a spell's or an item's words (Q127 default): "One creature that you can see within range",
@@ -3963,8 +3965,9 @@ export function targetingOf({activity, system, notes, level=0, scales={}}) {
   if ( andChosen && !affects.type && (rangeUnits === "ft") && (Number(pick(activity, system, "range").value) === Number(andChosen[1])) ) {
     return {targeting: {type: "multiple", required: true, count: 20, ...UP_TO}};
   }
-  // "Each creature of your choice in range makes a Charisma saving throw" (Divine Word).
-  if ( !affects.count && /\beach creature of your choice in range (?:makes|must)\b/iu.test(plainText({system})) ) {
+  // "Each creature of your choice in range makes a Charisma saving throw" (Divine Word), "... that you can see within range"
+  // (Compulsion, Seeming).
+  if ( !affects.count && /\beach creature of your choice (?:that you can see )?(?:with)?in range\b/iu.test(plainText({system})) ) {
     return {targeting: {type: "multiple", required: true, count: 20, ...UP_TO}};
   }
   return {targeting: {type: "single", required: true, count: 1}};
@@ -5046,6 +5049,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? /\b(?:Saving Throw|Attack Roll)\s*:[^.]*?\bone (Aberration|Beast|Celestial|Construct|Dragon|Elemental|Fey|Fiend|Giant|Huma(?:n|ni)oid|Monstrosity|Ooze|Plant|Undead) (?:the|it|that)\b/u
         .exec(describe(document).replace(/<[^>]+>/g, " "))?.[1].toLowerCase().replace("humanioid", "humanoid") : null;
     if ( kind ) sights.push({equals: {path: "actor.system.details.type", value: kind}});
+    // "one living creature the will-o'-wisp can see within 5 feet that has 0 Hit Points" (Consume Life): no other is a target.
+    if ( definition?.save && (definition.targeting?.type === "single")
+      && /\bSaving Throw\s*:\s*DC\b[^.]*?\bone (?:living )?creature\b[^.]*\.? that has 0 Hit Points\b/u.test(describedText(document)) ) sights.push(...AT_ZERO_ALIVE.all);
     const sight = (sights.length > 1) ? {all: sights} : (sights[0] ?? null);
     if ( sight ) definition = {...definition, targeting: {...definition.targeting, eligible: structuredClone(sight)}};
     // A 2014 "Each creature within 10 feet of it that can hear it and that isn't a demon must" (upgradeLegacy's emanation):
@@ -9690,7 +9696,7 @@ export function lastingArea({document, system, definition, activity=null, repeat
   if ( sameSave ) triggers.push({on: [`turn.${sameSave[1].toLowerCase() === "starts" ? "started" : "ended"}`], action});
   if ( raises ) triggers.push({on: ["turn.started"], action: {schemaVersion: 1, id: `${definition.id}:raise`, label: definition.label ?? document.name,
     costs: {allOf: []}, ...(definition.tags ? {tags: definition.tags} : {}), healing: definition.healing,
-    targeting: {type: "single", eligible: {all: [{equals: {path: "actor.system.resources.health.value", value: 0}}, {not: {hasCondition: "dead"}}]}}}});
+    targeting: {type: "single", eligible: structuredClone(AT_ZERO_ALIVE)}}});
   const openings = openingsTrigger(document, definition);
   const structures = structureEntries(document, definition);
   triggers.unshift(...(openings ? [openings] : []), ...(structures?.turn ? [{on: [structures.turn], turnOf: "source",

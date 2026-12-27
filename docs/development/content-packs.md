@@ -1501,7 +1501,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - By hand, each noted: the Sea Hag's Death Glare dropping its target to 0, and Divine Word's banishment.
   - Power Word Stun has no save before its repeated one: `saveOutOf` puts that save's ability and DC on the Stunned row
     (`metadata.repeatSave`).
-  - "Each creature of your choice in range makes" is several targets, not one.
+  - "Each creature of your choice in range", or "that you can see within range" (Compulsion, both Seeming Actions), is
+    several targets, not one.
 - **Text over dnd5e's data (2026-12-27).**
   - An enabled transfer effect the Item's own Action applies is that Action's only, not had by wearing it (`passiveEffects`).
     A utility that applies one with no target or range is on its user, for a Bonus Action when the text says "you can take a

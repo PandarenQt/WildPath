@@ -11343,6 +11343,18 @@ test("only an eligible target (targeting.eligible): sight one way or the other, 
   assert.equal(await use(screech, {details: {type: "fiend", subtype: "demon"}}), "WILDPATH.COMMON.NotEligible");
 });
 
+test("a Will-o'-Wisp's Consume Life takes only a living creature at 0 Hit Points; a refused one costs nothing", async t => {
+  const {system: {definition}} = packCreatureItem("will-o-wisp-mmWillowisp00000", "Consume Life (Save)");
+  const use = async (value, statuses=[]) => {
+    const fixture = syntheticRuntimeFixture(t, {...definition, costs: {allOf: [{capability: "action", amount: 1}]}}, {targetHealth: value});
+    fixture.targetActor.statuses = new Set(statuses);
+    const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", intent: fixture.intent, game: fixture.game});
+    assert.equal(fixture.sourceActor.system.resources.action.value, 1);
+    return resolved.ok ? true : resolved.reason;
+  };
+  assert.deepEqual([await use(0), await use(1), await use(0, ["dead"])], [true, "WILDPATH.COMMON.NotEligible", "WILDPATH.COMMON.NotEligible"]);
+});
+
 test("targeting.eligible reads a target's stat block name and its controllers: a Swarm of Rats no one controls (Pipes of the Sewers, Q18.6)", async t => {
   const sway = {schemaVersion: 1, id: "action:sway", label: "Sway Rats", costs: {allOf: []}, range: {type: "ranged", normal: {value: 30, unit: "ft"}},
     targeting: {type: "single", required: true, count: 1, eligible: {all: [{equals: {path: "actor.name", value: "Swarm of Rats"}},

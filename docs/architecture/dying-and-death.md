@@ -85,8 +85,8 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   `creature.died` is not raised. A row that kills by Hit Points has a `predicate` on
   `actorSystem.resources.health.value`, read before the Action's own damage: Divine Word at 20 or fewer, Power Word Kill and
   the Solar's Slaying Bow at 100 or fewer (the converter's `hitPointBands`, 2026-12-27). A Death Ward drops the row and ends
-  (`zeroHp.instantDeath`, rule-elements.md), except where the GM's HUD or Exhaustion 6 gives the death. Consume Life's row doesn't check
-  its target's 0 Hit Points yet, so it kills a creature at any health that fails the save.
+  (`zeroHp.instantDeath`, rule-elements.md), except where the GM's HUD or Exhaustion 6 gives the death. Consume Life
+  takes only a living creature at 0 Hit Points as its target (`targeting.eligible`), so any other is refused.
 - **Regaining 1 health while stable (2024, 2026-10-14).** Becoming stable stores
   `flags.wildpath.stableSince {worldTime, hours}`; the hours are 1d4, rolled then. This happens on the third success
   or from a `stabilize` Action.
