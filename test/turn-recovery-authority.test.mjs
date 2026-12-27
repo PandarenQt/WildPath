@@ -342,9 +342,19 @@ test("stepping the turn back and forward runs nothing twice; the next round, a m
     await start(2);
     assert.deepEqual(calls, [], "no reset while it runs");
     at(0, null);
-    await combat._preUpdate({round: 1, turn: 0}, {}, null);
+    // As Foundry applies what _preUpdate leaves in the changes; the fight's last round 1 already gave the Lair Action back.
+    const pool = {id: "lair", value: 0, max: 1};
+    actor.system.pools.push(pool);
+    actor.getGrantedResources = () => [{id: "lair", refillsAtInitiative: 20}];
+    actor.updatePools = async values => { if ( values.lair ) pool.value = values.lair; };
+    combat.flags = {wildpath: {lairRound: 1, kept: true}};
+    const changes = {round: 1, turn: 0};
+    await combat._preUpdate(changes, {}, null);
+    assert.deepEqual(changes, {round: 1, turn: 0, flags: {wildpath: {lairRound: 0}}});
+    combat.flags.wildpath = {...combat.flags.wildpath, ...changes.flags.wildpath};
     await start(1);
     assert.deepEqual(calls, ["turn.started 1", "death save"], "begun again");
+    assert.equal(pool.value, 1, "with its Lair Action");
   } finally {
     globalThis.game = previous;
   }

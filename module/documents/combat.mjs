@@ -111,12 +111,13 @@ export default class WildPathCombat extends FoundryCombatDocument {
   /* -------------------------------------------- */
 
   /**
-   * A fight begun again (from round 0) runs its first round's turns anew.
+   * A fight begun again (from round 0) runs its first round's turns anew, and gives Lair Actions back in it.
    * @override
    */
   async _preUpdate(changes, options, user) {
     if ( (await super._preUpdate(changes, options, user)) === false ) return false;
     if ( this.round || !(changes.round > 0) ) return undefined;
+    if ( this.flags?.wildpath?.lairRound ) changes.flags = {...changes.flags, wildpath: {...changes.flags?.wildpath, lairRound: 0}};
     const ran = [...this.combatants].filter(({flags}) => flags?.wildpath?.turnStarted || flags?.wildpath?.turnEnded);
     if ( ran.length ) await this.updateEmbeddedDocuments("Combatant",
       ran.map(({id}) => ({_id: id, "flags.wildpath.turnStarted": 0, "flags.wildpath.turnEnded": 0})), {turnEvents: false});
