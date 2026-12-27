@@ -6897,14 +6897,28 @@ function thrownDefinition({document, system, definition}) {
 }
 
 /**
- * A class's prepared spells at each level 1 to 20 (2024), from its `max-prepared` scale; empty when it has none.
+ * A class's prepared spells at each level 1 to 20 (2024), from its `max-prepared` scale, or another scale's values
+ * (`cantrips-known`: a scale without an identifier has its title's); empty when it has none.
  */
-export function preparedTable(system) {
+export function preparedTable(system, identifier="max-prepared") {
   const scale = Object.values(system?.advancement ?? {}).find(entry => (entry.type === "ScaleValue")
-    && (entry.configuration?.identifier === "max-prepared"))?.configuration?.scale;
+    && ((entry.configuration?.identifier || slugify(entry.title ?? "")) === identifier))?.configuration?.scale;
   if ( !scale ) return [];
   let value = 0;
   return Array.from({length: 20}, (_, index) => (value = Number(scale[index + 1]?.value ?? value) || value));
+}
+
+/**
+ * How many spells a class's spellbook holds at each level 1 to 20, from the text of a feature it grants: "It starts with
+ * six level 1 ... spells", "Whenever you gain a ... level after 1, add two ... spells"; empty when none says so.
+ */
+export function spellbookTable(documents) {
+  for ( const text of documents.map(plainText) ) {
+    const first = COUNTS[/\bspellbook\b.*?\bstarts with (\w+) level 1 [\w ]*?spells\b/iu.exec(text)?.[1]];
+    const more = COUNTS[/\bWhenever you gain a [\w ]+? level after 1, add (\w+) [\w ]*?spells of your choice to your spellbook\b/iu.exec(text)?.[1]];
+    if ( first && more ) return Array.from({length: 20}, (_, index) => first + (index * more));
+  }
+  return [];
 }
 
 /**
@@ -7787,10 +7801,11 @@ export function speciesSpells(document, {names={}}={}) {
 
 /**
  * A dnd5e class, subclass, species or background as its WildPath Item (G8): its fields and its by-level advancement,
- * with what it grants found through `uuidOf` (a dnd5e uuid to the WildPath uuids it converted to). Hit points and
- * scale values need no entry: a class's Hit Die, and the tables its features read.
+ * with what it grants found through `uuidOf` (a dnd5e uuid to the WildPath uuids it converted to), and the granted dnd5e
+ * document itself through `documentOf`. Hit points and scale values need no entry: a class's Hit Die, and the tables its
+ * features read.
  */
-export function convertProgression(document, {uuidOf=() => [], licensed=isSrd2024, book="SRD 5.2", pack=null, names={},
+export function convertProgression(document, {uuidOf=() => [], documentOf=() => null, licensed=isSrd2024, book="SRD 5.2", pack=null, names={},
   images=["icons/"]}={}) {
   if ( !licensed(document) ) return {ok: false, reason: "not SRD 5.2 (CC-BY-4.0, 2024)"};
   const type = PROGRESSION_TYPES[document.type];
@@ -7858,6 +7873,11 @@ export function convertProgression(document, {uuidOf=() => [], licensed=isSrd202
   const mapped = {full: "full", half: "half", artificer: "half", third: "third", pact: "pact"}[progression] ?? "none";
   if ( !["none", "full", "half", "third", "pact", "artificer"].includes(progression) ) notes.push(`spellcasting: ${progression} is treated as ${mapped}`);
   const spellcasting = {progression: mapped, ability: ABILITY_MAP[system.spellcasting?.ability] ?? "", prepared: preparedTable(system)};
+  const cantrips = preparedTable(system, "cantrips-known");
+  const spellbook = spellbookTable(Object.values(system.advancement ?? {}).filter(entry => entry.type === "ItemGrant")
+    .flatMap(entry => entry.configuration?.items ?? []).map(entry => documentOf(entry.uuid)).filter(Boolean));
+  if ( cantrips.length ) spellcasting.cantrips = cantrips;
+  if ( spellbook.length ) spellcasting.spellbook = spellbook;
   if ( type === "class" ) {
     Object.assign(fields, {levels: 1, hitDie: Number(String(system.hd?.denomination ?? "d8").slice(1)) || 8, original: false,
       primaryAbility: {abilities: (system.primaryAbility?.value ?? []).map(key => ABILITY_MAP[key] ?? key), all: system.primaryAbility?.all !== false},

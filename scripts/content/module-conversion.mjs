@@ -126,11 +126,13 @@ export async function convertModule(moduleId, {data, srd=null, authored=null}) {
     return String(uuid).startsWith("Compendium.dnd5e.") ? [`Compendium.wildpath.srd-items.Item.${id}`] : [];
   };
   mapGrantItems(items, uuidOf);
+  const documentsById = new Map(sources.map(([document]) => [document._id, document]));
+  const documentOf = uuid => documentsById.get(String(uuid).split(".").pop()) ?? null;
   for ( const pack of manifest.packs ?? [] ) {
     if ( pack.type !== "Item" ) continue;
     for ( const document of documents(pack) ) {
       if ( !PROGRESSION_TYPES[document.type] ) continue;
-      const result = convertProgression(document, {...options, uuidOf, pack: pack.name});
+      const result = convertProgression(document, {...options, uuidOf, documentOf, pack: pack.name});
       if ( !result.ok ) continue;
       // A third-party book, for the level-up dialog's source settings.
       if ( saddlebag ) result.item.flags.wildpath.source.thirdParty = true;

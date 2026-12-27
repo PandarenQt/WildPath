@@ -168,8 +168,23 @@ only what one level asks, and adds what it grants:
   before this record their stored Fortitude's (world migration 3); hit points typed by hand count nothing.
   Live: a Fighter at Fortitude 14 had 12, then 20; Fortitude 16 made it 22; level 3 made it 31; an Amulet of Health
   (Fortitude 19) made it 34, and taking it off 31.
-- Shortcuts: removing a class does not take back its hit points or ability increases; a subclass dropped directly gets no dialog; spells a feature chooses
-  (Magic Initiate, a spellbook) are not asked.
+- Shortcuts: removing a class does not take back its hit points or ability increases; a subclass dropped directly gets no dialog.
+- **Cantrips and spells (2026-12-27).** A class with a spellcasting progression brings up to two more steps
+  (`spellSteps`): `cantrips`, the rise of `spellcasting.cantrips` at that level, and `spells`, the rise of
+  `spellcasting.spellbook`, or of `spellcasting.prepared` for a class without a spellbook. The tables are optional
+  arrays by class level (index 0 is level 1), empty by default: an older class Item asks its prepared spells only. The
+  converter reads the first from the "Cantrips Known" scale and the second from the granted feature's text ("It starts
+  with six ...", `spellbookTable`).
+  - The options are the spells whose `metadata.spellLists` name the class's `identifier`, up to the highest slot the
+    class's levels alone give (`pool.maxSpellLevel`), without what the creature has or this level grants. A spell's Items
+    are one option, its Item by hand (Moonbeam's Move) among them.
+  - Both steps may be left open (`data-optional`): a Cleric changes its list on a rest anyway.
+  - The picks are not `grantedBy` the class, since a granted spell is always prepared. So they stay when the class goes.
+    Those past what the creature can prepare arrive with `system.prepared` false. Prepared spells are counted one per
+    spell, not per Item (`preparedSpellCount`, the sheet's count too).
+  - Shortcuts: swapping a known spell at level-up is not offered. A Bard's Magical Secrets lists and a third caster's
+    spells (its subclass is no spell list) are not either. A class dropped at a higher level asks that level only. Not
+    yet seen live.
 
 Live (two browsers, SRD 5.2): the Fighter dropped on a new character gave 12 hit points (d10 + 2), Might and
 Fortitude saves, the two chosen skills, armor and weapon training, three chosen masteries, Fighting Style (Defense

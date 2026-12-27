@@ -16,7 +16,7 @@ import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automati
 import {LANGUAGES} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
-import {fitsSpellChoice, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
+import {fitsSpellChoice, preparedSpellCount, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
   spellChoiceProblem, spellChoices} from "../helpers/spellcasting.mjs";
 import {variantSelect} from "../helpers/variants.mjs";
 import {defenseParts} from "../helpers/action-bar-context.mjs";
@@ -275,7 +275,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     }
     const preparing = this.actor.items.filter(preparesSpell);
     const limit = preparedSpellLimit(classes, [...this.actor.items]);
-    const count = preparing.filter(item => item.system.prepared !== false).length;
+    const count = preparedSpellCount(preparing);
     context.preparedSpells = (preparing.length || (limit !== null)) ? {count, limit, over: (limit !== null) && (count > limit)} : null;
     context.dyingModes = {auto: "WILDPATH.SHEET.DyingMode.auto", deathSaves: "WILDPATH.SHEET.DyingMode.deathSaves",
       dies: "WILDPATH.SHEET.DyingMode.dies"};
@@ -493,7 +493,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     const prepared = item.system.prepared === false;
     await item.update({"system.prepared": prepared});
     const limit = preparedSpellLimit(this.actor.items.filter(entry => entry.type === "class"), [...this.actor.items]);
-    const count = this.actor.items.filter(entry => preparesSpell(entry) && (entry.system.prepared !== false)).length;
+    const count = preparedSpellCount(this.actor.items);
     if ( prepared && (limit !== null) && (count > limit) ) {
       ui.notifications.warn(game.i18n.format("WILDPATH.SHEET.PreparedOver", {name: this.actor.name, count, limit}));
     }

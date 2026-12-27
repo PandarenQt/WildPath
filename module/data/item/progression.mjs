@@ -10,11 +10,15 @@ const {ArrayField, BooleanField, NumberField, ObjectField, SchemaField, StringFi
  */
 const advancementField = () => new ArrayField(new ObjectField({required: true, initial: () => ({})}));
 const identifierField = () => new StringField({required: true, blank: true, initial: ""});
+const levelTable = () => new ArrayField(new NumberField({required: true, integer: true, min: 0}));
 const spellcastingField = () => new SchemaField({
   progression: new StringField({required: true, initial: SPELLCASTING_PROGRESSIONS.NONE, choices: Object.values(SPELLCASTING_PROGRESSIONS)}),
   ability: new StringField({required: true, blank: true, initial: ""}),
   // How many spells it prepares at each level of its class (2024 class tables; index 0 is level 1).
-  prepared: new ArrayField(new NumberField({required: true, integer: true, min: 0}))
+  prepared: levelTable(),
+  // How many cantrips it knows at each level, and how many spells its spellbook holds (a class without one: empty).
+  cantrips: levelTable(),
+  spellbook: levelTable()
 });
 
 /** A class (2024): its levels on this creature, its Hit Die, its spellcasting, and what each level gives. */

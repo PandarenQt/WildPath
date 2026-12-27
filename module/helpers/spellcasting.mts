@@ -108,7 +108,7 @@ export function casterLevel(classes: readonly ClassRecord[]): number {
 }
 
 interface CastingItem {type?: string; system?: {identifier?: string; classIdentifier?: string; levels?: number;
-  spellcasting?: {progression?: string; ability?: string; prepared?: number[]}}}
+  spellcasting?: {progression?: string; ability?: string; prepared?: number[]; cantrips?: number[]; spellbook?: number[]}}}
 
 /**
  * A class Item's spellcasting, or its subclass's when the class has none of its own (2024 Eldritch Knight and Arcane
@@ -312,7 +312,7 @@ export function spellChoiceToggle(choice: SpellChoice, spell: MarkableSpell, spe
 }
 
 interface PreparingItem {
-  type?: string; flags?: {wildpath?: Record<string, unknown>};
+  id?: string; type?: string; flags?: {wildpath?: Record<string, unknown>};
   system?: {prepared?: boolean; definition?: {tags?: string[]; configuration?: Array<{id?: string}>}};
   actor?: {items?: Iterable<ChoosingFeature>} | null;
 }
@@ -341,6 +341,12 @@ export const isUnprepared = (item: PreparingItem | null | undefined) => prepares
 export const isFollowUp = (definition: {metadata?: {followUp?: unknown}; configuration?: unknown} | null | undefined) =>
   !!definition?.metadata?.followUp || (Array.isArray(definition?.configuration)
     && definition.configuration.some(choice => !!(choice as {fromCast?: unknown} | null)?.fromCast));
+
+/** How many spells these Items have prepared: one per spell, however many Items cast it (Alter Self's three). */
+export function preparedSpellCount(items: Iterable<PreparingItem>) {
+  return new Set([...items].filter(item => preparesSpell(item) && !isUnprepared(item))
+    .map(item => (item.flags?.wildpath?.source as {id?: string} | undefined)?.id ?? item.id ?? item)).size;
+}
 
 /**
  * How many spells a creature's classes let it prepare: each class's table at its level (or its casting subclass's, among

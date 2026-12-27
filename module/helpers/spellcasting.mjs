@@ -286,6 +286,11 @@ export const isUnprepared = (item) => preparesSpell(item) && (item?.system?.prep
  */
 export const isFollowUp = (definition) => !!definition?.metadata?.followUp || (Array.isArray(definition?.configuration)
     && definition.configuration.some(choice => !!choice?.fromCast));
+/** How many spells these Items have prepared: one per spell, however many Items cast it (Alter Self's three). */
+export function preparedSpellCount(items) {
+    return new Set([...items].filter(item => preparesSpell(item) && !isUnprepared(item))
+        .map(item => item.flags?.wildpath?.source?.id ?? item.id ?? item)).size;
+}
 /**
  * How many spells a creature's classes let it prepare: each class's table at its level (or its casting subclass's, among
  * `items`), summed; null with none.

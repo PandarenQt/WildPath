@@ -1468,6 +1468,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
   In a text saying "until the grapple ends", that Action's other effects end with the Grappled (`statusEnds`). "Needn't
   spend extra movement to move a creature it is grappling" is `grapple.drag`, "costing it no extra movement" the hold's
   `dragsFree`. A Mimic's Pseudopod holds from 30 feet, as dnd5e 6.0.2's data gives its reach.
+- **Spells a class learns (2026-12-27).** `spellcasting.cantrips` is the "Cantrips Known" scale (`preparedTable`), and
+  `spellcasting.spellbook` is read from a granted feature's "It starts with six level 1 ... spells" and "Whenever you gain a ...
+  level after 1, add two ... to your spellbook" (`spellbookTable`). Each is left out when the class has none.
 - **Class and species features (2026-12-27).** A save its text puts in an attack's place ("When you take the Attack action, you
   can replace one of your attacks with ...") costing one Action gets `replacesAttack` (`replacesAnAttack`: Breath Weapon, and
   thrown Acid, Alchemist's Fire, Holy Water, Net and Oil; not Oil poured on the ground). A Dash that gives Temporary Hit Points

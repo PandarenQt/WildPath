@@ -3,6 +3,7 @@
  * subclass), or a species or background at creation, gives, as the steps the level-up dialog shows; and what each
  * choice changes on the creature. Pure data: the dialog (applications/level-up.mts) asks and applies.
  */
+import { casterLevel, pactMagic, spellSlots, SPELLCASTING_PROGRESSIONS } from "./spellcasting.mjs";
 /** The 2024 weapons by category, for a Weapon Mastery choice ("masteries:martial:*"). */
 /**
  * The 2024 languages (dnd5e's keys): the standard ones a character may pick at creation, and the rare ones (Primordial
@@ -33,7 +34,22 @@ export function levelSteps(advancement, level, { original = true } = {}) {
 /** Items whose levels are their creature's character level, not a class's own. */
 export const ORIGIN_TYPES = new Set(["species", "background"]);
 /**
- * The steps applying `level` of `item` brings. A class level brings its own and its subclasses' steps at that level, and
+ * What a casting class learns at `level`: the cantrips its table adds, and the spells its spellbook gains (or, without
+ * one, its prepared spells), from its own list up to the highest slot its levels alone give it. A multiclass caster
+ * learns each class's spells as if it had only that class (2024).
+ */
+export function spellSteps({ system: { identifier, spellcasting } }, level) {
+    if (!identifier || !spellcasting?.progression || (spellcasting.progression === SPELLCASTING_PROGRESSIONS.NONE))
+        return [];
+    const gained = (table = []) => (table[level - 1] ?? 0) - (table[level - 2] ?? 0);
+    const levels = [{ id: identifier, level, spellcasting: { progression: spellcasting.progression } }];
+    const maxSpellLevel = Math.max(spellSlots(casterLevel(levels)).filter(Boolean).length, pactMagic(levels).level);
+    const step = (kind, count, pool) => ((count > 0) ? [{ kind, title: null, entry: { type: kind, count, pool: { spellLists: [identifier], ...pool } } }] : []);
+    return [...step("cantrips", gained(spellcasting.cantrips), { spellLevel: 0 }),
+        ...(maxSpellLevel ? step("spells", gained(spellcasting.spellbook?.length ? spellcasting.spellbook : spellcasting.prepared), { maxSpellLevel }) : [])];
+}
+/**
+ * The steps applying `level` of `item` brings. A class level brings its own, its spells' and its subclasses' steps at that level, and
  * its creature's species' and background's at the character level it reaches (a Tiefling's cantrip at 1st, its spells at
  * 3rd and 5th; a Dragonborn's flight at 5th). A species or background added to a creature that already has levels
  * (`otherLevels`) brings every level of it up to theirs. Each step names the Item it comes from (`source`) when that is
@@ -45,7 +61,7 @@ export function stepsForLevel(item, level, { original = true, otherLevels = 0, s
         return Array.from({ length: otherLevels + 1 }, (_, at) => own(item, at)).flat();
     if (item.type !== "class")
         return own(item, level, { original });
-    return [...own(item, level, { original }),
+    return [...own(item, level, { original }), ...spellSteps(item, level),
         ...subclasses.flatMap(subclass => own(subclass, level).map(step => ({ ...step, source: subclass }))),
         ...origins.flatMap(origin => own(origin, otherLevels + level).map(step => ({ ...step, source: origin })))];
 }
@@ -78,27 +94,41 @@ export function choiceOptions(pool, items) {
     return { options: pool.filter(uuid => !have.has(uuid)), owned: owned.map(({ id, name }) => ({ id, name })) };
 }
 /**
- * A spell choice's options (`pool.spellLists`, `pool.spellLevel`: Magic Initiate), one per spell: its Items taken together
- * (Produce Flame's Cast and Hurl Fire) from the first package that has it, their uuids the option's value, comma-joined;
- * by name. Not one whose Items its creature already has (`owned`: compendium sources).
+ * A spell choice's options (`pool.spellLists`, and `pool.spellLevel`: Magic Initiate, or `pool.maxSpellLevel`: a class's
+ * spells), one per spell: its Items taken together (Produce Flame's Cast and Hurl Fire, Moonbeam's Move) from the first
+ * package that has it, their uuids the option's value, comma-joined; by spell level, then name. Not one whose Items its
+ * creature already has (`owned`: compendium sources).
  */
 export function spellChoiceOptions(entries, pool, owned) {
-    const { spellLists = [], spellLevel = 0 } = pool ?? {};
+    const { spellLists = [], spellLevel = 0, maxSpellLevel } = pool ?? {};
+    const fits = (level) => (maxSpellLevel ? ((level >= 1) && (level <= maxSpellLevel)) : (level === spellLevel));
     const spells = new Map();
+    // An Item by hand of a spell (Moonbeam's Move) has no level or lists of its own: it comes with the spell's others.
+    const byHand = new Map();
+    const keyOf = (uuid, id) => `${uuid.split(".Item.")[0]}:${id}`;
     for (const entry of entries) {
         const metadata = entry.system?.definition?.metadata;
-        const id = entry.flags?.wildpath?.source?.id;
-        if (!id || (Number(metadata?.spellLevel) !== spellLevel) || !metadata?.spellLists?.some(list => spellLists.includes(list)))
+        const { id, type, castBy } = entry.flags?.wildpath?.source ?? {};
+        if (!id)
+            continue;
+        if (!metadata && (type === "spell") && !castBy) {
+            const key = keyOf(entry.uuid, id);
+            byHand.set(key, [...(byHand.get(key) ?? []), entry]);
+            continue;
+        }
+        const level = Number(metadata?.spellLevel);
+        if (!fits(level) || !metadata?.spellLists?.some(list => spellLists.includes(list)))
             continue;
         // One package's copy: the first's (the SRD's Fire Bolt, not the PHB's as well).
         const known = spells.get(id);
-        if (known && (known[0].uuid.split(".Item.")[0] !== entry.uuid.split(".Item.")[0]))
+        if (known && (known.items[0].uuid.split(".Item.")[0] !== entry.uuid.split(".Item.")[0]))
             continue;
-        spells.set(id, [...(known ?? []), entry]);
+        spells.set(id, { level, items: [...(known?.items ?? []), entry] });
     }
-    return [...spells.values()].filter(items => !items.some(item => owned.has(item.uuid)))
-        .map(items => ({ value: items.map(item => item.uuid).join(","), label: items[0].name.replace(/ \([^)]*\)$/u, "") }))
-        .sort((a, b) => a.label.localeCompare(b.label));
+    return [...spells].map(([id, { level, items }]) => ({ level, items: [...items, ...(byHand.get(keyOf(items[0].uuid, id)) ?? [])] }))
+        .filter(({ items }) => !items.some(item => owned.has(item.uuid)))
+        .map(({ level, items }) => ({ value: items.map(item => item.uuid).join(","), label: items[0].name.replace(/ \([^)]*\)$/u, ""), level }))
+        .sort((a, b) => (a.level - b.level) || a.label.localeCompare(b.label));
 }
 /**
  * A choice's options as one per source document (a Rune Knight's Cloud Rune: its Invoke and Inscribe Items together), in

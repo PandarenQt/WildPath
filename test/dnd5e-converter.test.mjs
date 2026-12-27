@@ -1562,6 +1562,20 @@ test("a class's prepared spells by level, carried forward between its scale's en
   assert.deepEqual(table.slice(0, 6), [2, 3, 3, 3, 6, 6]);
   assert.deepEqual([table.length, table[18], table[19]], [20, 15, 15]);
   assert.deepEqual(preparedTable({advancement: {}}), []);
+  const cantrips = {advancement: {a: {type: "ScaleValue", title: "Cantrips Known", configuration: {identifier: "", scale: {1: {value: 3}, 4: {value: 4}}}}}};
+  assert.deepEqual(preparedTable(cantrips, "cantrips-known").slice(0, 5), [3, 3, 3, 4, 4], "a scale without an identifier has its title's");
+  assert.deepEqual(preparedTable(cantrips), []);
+});
+
+test("a class's spellbook by level, from the text of a feature it grants", async () => {
+  const {convertProgression} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+  const feature = {system: {description: {value: "<p>Your spellbook is an object. It starts with <strong>six</strong> level 1 Test spells of your choice.</p>"
+    + "<p>Whenever you gain a Test level after 1, add two Test spells of your choice to your spellbook.</p>"}}};
+  const mage = {_id: "testMage00000000", name: "Test Mage", type: "class", system: {source: SRD, identifier: "test-mage", hd: {denomination: "d6"},
+    spellcasting: {progression: "full", ability: "int"}, advancement: {grant: {type: "ItemGrant", level: 1, configuration: {items: [{uuid: "x.Book"}]}}}}};
+  const {spellcasting} = convertProgression(mage, {documentOf: uuid => (uuid === "x.Book" ? feature : null)}).item.system;
+  assert.deepEqual([spellcasting.spellbook.length, ...spellcasting.spellbook.slice(0, 3)], [20, 6, 8, 10]);
+  assert.equal("spellbook" in convertProgression(mage).item.system.spellcasting, false);
 });
 
 test("a check activity is its user's own check: its ability or skill, and its DC", () => {

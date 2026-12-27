@@ -106,10 +106,12 @@ for ( const id of SRD_521_SPELLS ) {
 // Classes, subclasses, species and backgrounds (G8), granting what was converted above.
 const uuidOf = uuid => (convertedIds.get(String(uuid).split(".").pop()) ?? []).map(id => `Compendium.wildpath.srd-items.Item.${id}`);
 mapGrantItems(items, uuidOf);
+const documentsById = new Map(ITEM_PACKS.flatMap(pack => readPack(from, pack)).filter(wanted).map(document => [document._id, document]));
+const documentOf = uuid => documentsById.get(String(uuid).split(".").pop()) ?? null;
 for ( const pack of ITEM_PACKS ) {
   for ( const document of readPack(from, pack).filter(wanted) ) {
     if ( !PROGRESSION_TYPES[document.type] ) continue;
-    const result = convertProgression(document, {uuidOf, pack, names});
+    const result = convertProgression(document, {uuidOf, documentOf, pack, names});
     if ( !result.ok ) continue;
     progressions.push(result.item);
     report.push({pack, name: document.name, id: document._id, converted: [`${result.item.name} (${result.item.type})`], notes: result.notes,

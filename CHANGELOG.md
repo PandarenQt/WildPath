@@ -91,6 +91,8 @@
 - A Pirate Captain that hits with its Rapier has Advantage on its next attack roll that turn.
 - Rage stops you from casting spells, ends your Concentration as it starts, and ends when you are Incapacitated or drop to 0 Hit Points. Superior Defense, Draconic Flight and Divine Sense end then too, and Turn Undead ends when the cleric is Incapacitated.
 - A Grapple ends when the grappler is Incapacitated or the two are farther apart than its reach, and what lasts until the grapple ends (Restrained by a Kraken's Tentacle) ends with it. Walking away drags the creature along at double the movement; Tiny and much smaller creatures cost nothing extra. A flyer carries it up, and letting go drops it.
+- Leveling up a casting class offers its new cantrips and spells, up to your highest slot. You can leave them for later. A Wizard adds six spells to the spellbook at level 1 and two at each later level; those past the number you can prepare arrive not prepared.
+- The Prepared count on the sheet counts a spell once, even when it has several entries, such as Alter Self.
 
 ## 0.10.0 (2026-12-27)
 

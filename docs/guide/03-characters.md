@@ -6,12 +6,15 @@ The level-up dialog opens when you drop a class, species or background on your s
 
 - that level's features;
 - your choices: skills, training, Weapon Mastery;
+- a casting class's new cantrips and spells;
 - an Ability Score Improvement or a feat;
 - a subclass, or a species' size.
 
-Confirm stays disabled until every choice is made, and closing the dialog changes nothing.
+Confirm stays disabled until every choice but the spells is made, and closing the dialog changes nothing.
 
 **Hit Points.** You get the Hit Die's maximum at level 1. After that, each level gives its average rounded up plus your Fortitude modifier, or a roll if the GM turned on **Roll hit points on level up**.
+
+**Spells.** The dialog offers spells from your class's list, up to the highest level your slots allow. Pick as many as it says, or fewer: you can drag spells from the compendium later. Spells past the number you can prepare, such as a new Wizard's fifth and sixth, arrive not prepared; prepare them on your sheet.
 
 **Finding things.** Your Actions are listed as on the action bar, spells by level; type in the box above them to find one by name. The top of the sheet says what you are immune, resistant or vulnerable to, and each effect says how long it has left.
 

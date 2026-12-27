@@ -65,7 +65,7 @@ test("a spellcasting modifier can name its class, so each class of a multiclass 
 });
 
 test("prepared spells (2024): leveled spells a feature did not give, and the classes' limit", async () => {
-  const {isUnprepared, preparedSpellLimit, preparesSpell} = await import("../module/helpers/spellcasting.mjs");
+  const {isUnprepared, preparedSpellCount, preparedSpellLimit, preparesSpell} = await import("../module/helpers/spellcasting.mjs");
   const spell = (configuration, extra={}) => ({type: "action", system: {prepared: true, definition: {tags: ["spell"], configuration}}, ...extra});
   const fireball = spell([{id: "spell-slot"}]);
   assert.equal(preparesSpell(fireball), true);
@@ -78,6 +78,9 @@ test("prepared spells (2024): leveled spells a feature did not give, and the cla
   const paladin = {system: {levels: 2, spellcasting: {prepared: [2, 3]}}};
   assert.equal(preparedSpellLimit([wizard, paladin]), 9);
   assert.equal(preparedSpellLimit([{system: {levels: 5, spellcasting: {prepared: []}}}]), null, "a Fighter prepares none");
+  const from = (id, prepared=true) => ({...fireball, flags: {wildpath: {source: {id}}}, system: {...fireball.system, prepared}});
+  assert.equal(preparedSpellCount([from("alter-self"), from("alter-self"), from("sleep"), from("shield", false), {...fireball, id: "own"}]), 3,
+    "a spell of several Items counts once");
 });
 
 const warlock = level => ({id: "warlock", level, spellcasting: {progression: "pact", ability: "presence"}});

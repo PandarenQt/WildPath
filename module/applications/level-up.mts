@@ -5,7 +5,7 @@
 import {choiceOptions, groupedOptions, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate,
   stepsForLevel, unmetPrerequisites} from "../helpers/level-up.mjs";
 import type {AdvancementEntry, LevelStep, PrerequisiteFacts, Prerequisites} from "../helpers/level-up.mjs";
-import {hitDiePoolId} from "../helpers/spellcasting.mjs";
+import {hitDiePoolId, preparedSpellCount, preparedSpellLimit} from "../helpers/spellcasting.mjs";
 import {actorAbilityModifier} from "../helpers/combat-statistics.mjs";
 import {classRecordsFromItems} from "../documents/actor.mjs";
 import {grantItemsFor} from "../resolvers/foundry-multiplayer-runtime.mjs";
@@ -81,7 +81,9 @@ function hasTrait(key: string, system: LevelActor["system"]) {
 
 interface View {feats: IndexEntry[]; subclasses: IndexEntry[]; hitPoints: string | null;
   /** Each compendium option's prerequisites and identifier, by uuid; and whether its creature may take it at this level. */
-  entries: Map<string, IndexEntry>; allows(uuid: string, level: number): boolean}
+  entries: Map<string, IndexEntry>; allows(uuid: string, level: number): boolean;
+  /** What this level grants without asking, by uuid: a spell among it is not offered too (a Druid's Speak with Animals). */
+  granted: ReadonlySet<string>}
 
 const checkbox = (name: string, value: string, label: string, checked=false, needs="") =>
   `<label class="level-up-option"><input type="checkbox" name="${name}" value="${escape(value)}"${checked ? " checked" : ""}${
@@ -93,13 +95,18 @@ const labelOf = (uuid: string, view: View) => {
   return `${view.entries.get(uuid)?.name ?? nameOf(uuid)}${text ? ` (${text})` : ""}`;
 };
 
-/** A choice of spells (Magic Initiate): one option per spell, not one its creature already has (spellChoiceOptions). */
-function spellChoiceHtml(entry: LevelStep["entry"], name: string, legend: string, actor: LevelActor, view: View): string {
-  const owned = new Set(actor.items.filter(() => true).map(item => String((item as {_stats?: {compendiumSource?: string}})._stats?.compendiumSource ?? "")));
+/**
+ * A choice of spells (Magic Initiate, a class's cantrips or spells): one option per spell, not one its creature already
+ * has or gets at this level (spellChoiceOptions). A class's may be left open (`optional`), and are listed by level.
+ */
+function spellChoiceHtml(entry: LevelStep["entry"], name: string, legend: string, actor: LevelActor, view: View, {optional=false}={}): string {
+  const owned = new Set([...view.granted, ...actor.items.filter(() => true).map(item => String((item as {_stats?: {compendiumSource?: string}})._stats?.compendiumSource ?? ""))]);
   const options = spellChoiceOptions(view.entries.values(), entry.pool, owned);
   if ( !options.length || !entry.count ) return "";
-  return `<fieldset data-count="${entry.count}">${legend}<p class="hint">${format("WILDPATH.LEVELUP.Choose", {count: entry.count})}</p>
-    ${options.map(option => checkbox(name, option.value, option.label)).join("")}</fieldset>`;
+  return `<fieldset data-count="${entry.count}"${optional ? " data-optional" : ""}>${legend}<p class="hint">${
+    format(`WILDPATH.LEVELUP.${optional ? "ChooseUpTo" : "Choose"}`, {count: entry.count})}</p>
+    ${options.map((option, at) => `${(entry.pool?.maxSpellLevel && (option.level !== options[at - 1]?.level))
+      ? `<p class="hint">${format("WILDPATH.ITEMSHEET.Level", {level: option.level})}</p>` : ""}${checkbox(name, option.value, option.label)}`).join("")}</fieldset>`;
 }
 
 /** One step's form section, or "" when it neither gives nor asks anything. */
@@ -141,6 +148,7 @@ function stepHtml(step: LevelStep, index: number, actor: LevelActor, view: View)
         ${replace}${options.map(value => checkbox(name, value, value.includes(",")
           ? labelOf(value.split(",")[0]!, view).replace(/ \([^)]*\)$/u, "") : labelOf(value, view))).join("")}</fieldset>`;
     }
+    case "cantrips": case "spells": return spellChoiceHtml(entry, name, legend, actor, view, {optional: true});
     case "trait": {
       const skills = Object.keys(globals().CONFIG.WILDPATH.SKILLS);
       const grants = (entry.grants ?? []).map(key => `<div class="level-up-option" data-key="${escape(key)}">${escape(traitLabel(key))}</div>`).join("");
@@ -178,7 +186,7 @@ function stepHtml(step: LevelStep, index: number, actor: LevelActor, view: View)
 }
 
 /**
- * A count is met exactly, points are spent exactly (or a feat is taken), a required select is set: then OK. An option
+ * A count is met exactly (a `data-optional` one at most), points are spent exactly (or a feat is taken), a required select is set: then OK. An option
  * that needs a trait (Expertise in a skill not yet proficient) waits until this dialog grants or picks it. Until then a
  * line beside OK names the steps still open.
  */
@@ -203,7 +211,7 @@ function watchForm(form: HTMLFormElement, ok: HTMLButtonElement | null) {
       const wanted = Math.min((Number(group.dataset.count) || 0) + replacing, boxes.filter(box => !blocked(box)).length);
       const checked = boxes.filter(box => box.checked).length;
       for ( const box of boxes ) box.disabled = blocked(box) || (!box.checked && (checked >= wanted));
-      need(group, checked === wanted);
+      need(group, (group.dataset.optional !== undefined) || (checked === wanted));
     }
     for ( const group of form.querySelectorAll<HTMLElement>("[data-points]") ) {
       const feat = group.querySelector("select")?.value;
@@ -280,13 +288,13 @@ async function compendiumOptions(item: LevelItem, totalLevel: number, actor: Lev
     entries, allows};
 }
 
-/** Compendium Items onto the creature, as given by `item` (they go when it goes). */
-async function addItems(actor: LevelActor, uuids: string[], item: LevelItem) {
+/** Compendium Items onto the creature, with `changes`: by default, as given by `item` (they go when it goes). */
+async function addItems(actor: LevelActor, uuids: string[], item: LevelItem, changes: Data = {"flags.wildpath.grantedBy": item.id}) {
   const {foundry: {utils}, game} = globals();
   const documents = (await Promise.all(uuids.map(uuid => globals().fromUuid(uuid)))).filter(Boolean);
   if ( !documents.length ) return [];
   return actor.createEmbeddedDocuments("Item", documents.map(document => utils.mergeObject(game.items.fromCompendium(document),
-    {"flags.wildpath.grantedBy": item.id})));
+    {...changes})));
 }
 
 /**
@@ -315,6 +323,7 @@ export async function levelUp(actor: LevelActor, item: LevelItem, {level, confir
   const fortitude = actorAbilityModifier(actor, "fortitude") ?? 0;
   const rolled = isClass && !first && (game.settings.get("wildpath", "rollHitPoints") === true);
   const view: View = {...await compendiumOptions(item, otherLevels + level, actor),
+    granted: new Set(steps.flatMap(step => ((step.kind === "grant") && !step.entry.optional) ? (step.entry.items ?? []) : [])),
     hitPoints: isClass ? (rolled ? format("WILDPATH.LEVELUP.HitPointsRolled", {die: `d${hitDie}`, fortitude})
       : format("WILDPATH.LEVELUP.HitPoints", {value: hitPointsForLevel({hitDie, first, fortitude})})) : null};
   const sections = steps.map((step, index) => stepHtml(step, index, actor, view)).join("");
@@ -348,6 +357,8 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
   let size: string | null = null;
   let subclass: string | null = null;
   const replaced: Array<{id: string; by: string[]}> = [];
+  // A class's own cantrips and spells, each option its Items' uuids comma-joined.
+  const learned: Record<string, string[]> = {cantrips: [], spells: []};
   // What a species' or background's step grants is that Item's (`grantedBy`), not the class level's that reached it.
   const originGrants = new Map<LevelItem, string[]>();
   for ( const [index, {kind, entry, source}] of steps.entries() ) {
@@ -362,6 +373,7 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
       const old = picked(`${name}.replace`)[0];
       if ( old ) for ( const id of old.split(",") ) replaced.push({id, by: chosen});
     }
+    else if ( learned[kind] ) learned[kind]!.push(...picked(name));
     else if ( kind === "trait" ) {
       const owner = (source as LevelItem | undefined) ?? item;
       traits.set(owner, [...(traits.get(owner) ?? []), ...(entry.grants ?? []), ...(entry.choices ?? []).flatMap((_choice, at) => picked(`${name}.${at}`))]);
@@ -424,6 +436,16 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
   await actor.update(updates, {wildpath: {notHealing: true}});
   if ( footprint ) await Promise.all(actor.getActiveTokens(false, true).map(token => token.update({width: footprint, height: footprint})));
   const added = [...await addItems(actor, uuids, item)];
+  // Not `grantedBy` its class: a spell something gave is always prepared, and these count against what it prepares. Those
+  // past that number (a Wizard's spellbook) arrive unprepared.
+  if ( learned.cantrips!.length || learned.spells!.length ) {
+    const items = actor.items.filter(() => true);
+    const limit = preparedSpellLimit(items.filter(entry => entry.type === "class"), items);
+    const room = (limit === null) ? learned.spells!.length : Math.max(limit - preparedSpellCount(items as unknown as Parameters<typeof preparedSpellCount>[0]), 0);
+    const uuidsOf = (options: string[]) => options.flatMap(value => value.split(","));
+    await addItems(actor, uuidsOf([...learned.cantrips!, ...learned.spells!.slice(0, room)]), item, {});
+    await addItems(actor, uuidsOf(learned.spells!.slice(room)), item, {"system.prepared": false});
+  }
   for ( const [owner, list] of originGrants ) {
     // What its species already gave at that level (a class removed and taken again, or levels lowered) is not given twice.
     const had = new Set(actor.items.filter(entry => (entry as {flags?: {wildpath?: {grantedBy?: string}}}).flags?.wildpath?.grantedBy === owner.id)
