@@ -22,6 +22,133 @@ Verify every fact below against the repository before relying on it.
   It holds this session's scripts `wildpath-gap-run-13b.js` and `wildpath-lane-live-fixes-10b.js`, and their
   generator `make-13b.mjs`.
 
+## UPDATE (2026-12-27, session 453bfcdb): read this first
+
+**Remote:** `main` and `port/live-proof-donor` are the same commit (`git log -1 origin/main`). The committed handoff is
+`docs/development/project-state.md`; trust it and `git log` over this file. Release 0.11.0 is NOT published (not asked for).
+
+**In hand (2026-12-27):** the fifth gap round is finished and merged (`d65498530`: 4,251 tests, 0 failures; Quench 113 of 113);
+A10-A12 and B12 wait for the owner (Q163, Q164). The sixth round is planned: 21 batches, evidence in `gaps6.json`,
+A1-A5 and B1-B5 are merged; round script `gaps6-round2.js` (the rest, run `wf_861d2e5c-107`, branches
+`lane/gaps6-a2` and `lane/gaps6-b2`; then replace the converter's HELP_CHECK with the import, B11), both in
+`C:/Users/cheat/AppData/Local/Temp/claude/s/696073276351/scratchpad`. A10 waits for the owner (Q165). Plan: vault
+`Planning/Gap Batches 6 2026-12-27.md`, build it in two lanes (`lane/gaps6-a`, `lane/gaps6-b`), merge a lane after its
+review, run the suite and `check:srd`, stop the test server, run `build:packs`, start it again, check live.
+
+**Done:** the second gap round, 19 batches (`59245fff2`), and two bugs its live checks found (`7af7bf1f7`).
+
+**Done:** aiming several targets, all 21 gap batches (vault `Planning/Gap Batches 2026-12-27.md`), combat sounds the GM
+picks, click an enemy out of reach to walk there and attack, HUD follows Foundry's Interface Scale, and the fixes of two
+multi-agent reviews. Full suite at `85b9e5652`: 0 failures. Quench was not run on it.
+
+**Not checked in a live game:** teleport, carry or area right
+after a move with a lagging GM; Enlarge on a Small half of a split ooze; an ally's
+reroll; GM damage on an enfeebled creature; Hellish Rebuke or Flame Tongue burning webs; a second GM client.
+
+**Known open:** a dying flying summon's fall may race its removal; a conditional Fly Speed that ends drops nobody;
+cantrip follow-ups are read as casts. Sequencer animations (step 6b) skipped: neither it nor an effect pack is installed.
+
+## UPDATE (2026-12-26, session a9b9e4d4): what changed since the 12-07 stop, and what is left
+
+**Remote now.** `origin/milestone/action-runtime-live-proof` is still `1ee4c3165` (checkpoint 11). Newer work is on
+`origin/port/live-proof-donor` = `d34db15c2` (2026-12-25): it starts at `1ee4c3165` and adds 106 commits made by another
+session, which keeps ITS handoff in `docs/development/project-state.md` ("Current state (verified 2026-12-25)"). Read
+that first. The main checkout is now on local `port/live-proof-donor`, tracking that branch; the milestone branch was
+fast-forwarded to `1ee4c3165`.
+
+**What the donor line did** (summary of project-state.md; it is the authority):
+- Ported migrations 1 and 3 into `WildPathActor#_preCreate` and world-pack walking (`world-migrations.md`); other
+  donor-line pieces (ruleset policies, zero-HP resolver, dice/damage adapters, gridless areas, inventory) wait to be
+  compared before porting.
+- Speed fix in `resolution-state.mjs` (one check and copy per update).
+- The Griffon's Saddlebag Books One to Four converted as local modules (never committed), plus "authored rules": per-item
+  rule data in `<Data>/wildpath-authored/`, outside the repo and backed up nowhere else (back it up).
+- Many new engine building blocks, and rule changes for everyone: long-range Disadvantage (`long-range`), revival clears
+  death saves and the defeated mark, `targeting.eligible` judged for reactions, revival spells end Dead and heal.
+- Live: a full Quench run 113/113 and a two-browser pass 24/24 (vehicles, shared Bastions, creature spaces), with three
+  bugs fixed. Tests at `d34db15c2`: 3,828, 0 fail, 2 skipped; typecheck clean.
+- Its next step: Q17's condition for merging to `main` and releasing 0.10.0 is met; the merge and release are the
+  owner's to start.
+
+**DONE 2026-12-26: the five lane commits below are integrated and pushed** onto `port/live-proof-donor`
+(`d34db15c2..cd8e11abc`: ee245cd4f, de992e9ac, 639b0a064, 441c10062, cd8e11abc; 3,851 tests, 0 fail, typecheck and
+diff --check clean). Merge notes: Forceful Hand's `distanceExpression` is halved on a success with the donor's `half`;
+`withoutComponents(tags, components)` now takes Tome of the Stilled Tongue's list; the Battle Master scale change moved
+into the donor's `scripts/content/module-conversion.mjs`; Projected Ward's absorptions sit beside the donor's damage
+multipliers. Not done: `contentStamp` was left at the donor's value (as the donor did for its hand-edited packs), and
+`check:srd` was not run (needs dnd5e 6.0.2; this machine's Foundry has 6.0.6). Live check: see project-state.md.
+
+**Was waiting from this session (now integrated, see above):**
+- `lane/srd-gaps` (worktree `<s5>\wt-f3`): b60c43a48 Sorcerous Burst exploding dice, 2612d7aa6 Forceful Hand push by
+  modifier. The donor line has neither (it has no damage-part `explode`).
+- `lane/leftovers`: 5897cd386 slot cast option paid from a scaled pool, bdfe9e8dc 2014 Battle Master superiority die,
+  09b2492c5 Projected Ward damage to the reactor's pool. These are based on old origins (20ddec6aa); expect converter
+  conflicts with the donor's 106 commits, and re-check them against its superiority-die code (converter ~2187-2263).
+- LOST: wt-gap's uncommitted partial of the next leftovers item. Its folder
+  (`...\27e7ccc7-...\scratchpad\wt-gap`) was emptied by a temp cleanup; the commits are safe in the branch refs. Run
+  `git worktree prune` (also clears 7 old prunable worktrees under `...\391278a1-...`).
+- If these lanes are not wanted, at least push them as backup branches; today they exist on this machine only.
+
+**Owner questions from this session, NOT yet in questions-for-owner.md** (add them when next committing docs):
+1. A GM-hidden enemy within 5 ft imposes ranged Disadvantage on the authority's roll (RAW); players' odds omit it. Keep?
+2. Item spells (Wand of Fireballs) keep the spell's component tags, so Silenced or an engulf bars them; DMG says an
+   item's spell needs no components. Change it for all item spells?
+3. Death Dog: a repeat failure also refreshes Poisoned beside the HP-maximum drain. Fine?
+Older ones still open: Q32 (Primal Companion's Dodge), whether a granted move provokes Opportunity Attacks, the mount
+model, improvised weapons, and the Shield Guardian's controller.
+
+**Known faults the donor lists** (not fixed): the converter makes thrown melee weapons ranged only, ends
+ability-score curses after 1 round, gives reaction spells an extra action-cost Action; SRD Chill Touch and Guiding Bolt
+end a turn wrong, Contagion's and Bestow Curse's choices are incomplete, the Oathbow lacks its long-range lift. The SRD
+packs must be regenerated from dnd5e 6.0.2, not this machine's 5.3.0; `npm run check:srd` was not run on the donor
+line's hand-edited SRD files.
+
+**Foundry on this machine (done 2026-12-26):** the `systems/wildpath` junction points at the main checkout, built with fresh
+packs. Live results are in project-state.md. World `wildpath-live-qa` is a disposable copy of `pathing-wild`, which has
+not itself been launched on this branch yet.
+
+## FINAL HANDOFF (2026-12-07 ~00:30, session a9b9e4d4): stop time reached, loop stopped
+
+Cron 23434fe2 deleted; nothing of this session is running. Origin `milestone/action-runtime-live-proof` =
+`1ee4c3165` = checkpoint 11 merged with the owner's 22:45 "iteration commit" (docs only: Foundry v14.369 reference, gap analysis, this file
+now tracked). This session pushed checkpoints 5 to 11: 3,056 -> 3,425 tests, 0 fail, SRD zero-diff at each.
+
+**Waiting, committed but not integrated** (cherry-pick onto origin, gate, review, fix, push; script pattern
+`<s5>\cp11.js`, generator `<s5>\mkcp11.cjs`):
+- lane/srd-gaps (`<s5>\wt-f3`, done): b60c43a48 Sorcerous Burst exploding dice, 2612d7aa6 Forceful Hand push by
+  modifier (after e64fe8f90).
+- lane/leftovers (`<s4>\wt-gap`, stopped 00:25 mid-item; based on 20ddec6aa): 3 commits after bc6bdc654
+  (5897cd386 slot cast option paid from a scaled pool, bdfe9e8dc 2014 Battle Master superiority die, 09b2492c5
+  Projected Ward-style damage sent to the reactor's pool). wt-gap also holds an UNCOMMITTED, unreviewed partial of
+  the next item (5 files, runtime + runtime test): finish and review it, or discard it.
+  Its planned items not built are in wf_6b06a305-462's journal (plan agent result).
+- The undone rows of each lane are in the journals of wf_556c7236-7c9 (srd-gaps) and wf_6b06a305-462.
+
+**Owner questions raised this session** (also add to questions-for-owner.md when integrating):
+1. A GM-hidden enemy within 5 ft now imposes ranged-attack Disadvantage on the authority's roll (RAW); a player's
+   odds leave it out. Live QA's fix had excluded hidden enemies. Keep?
+   A: The owner confirmed 2026-12-06 that the live QA fix is correct: a GM-hidden enemy within 5 ft imposes Disadvantage on the authority's roll, but not on a player's odds.
+2. Item spells (Wand of Fireballs) keep their spell's component tags, so Silenced or an engulf bars them; DMG says
+   an item's spell needs no components. Change the converter for all item spells?
+   A: The owner confirmed 2026-12-06 that the DMG is correct: an item's spell needs no components, so the converter should be changed for all item spells.
+3. Death Dog: a repeat failure re-applies (refreshes) Poisoned beside the HP-max drain (srd-gaps' mechanism kept
+   over leftovers' drain-only gate).
+   A: The owner confirmed 2026-12-06 that the repeat failure should refresh Poisoned beside the HP-max drain.
+4. Q32: does Primal Companion's Dodge count as acting? F5e: does a granted move provoke Opportunity Attacks?
+   The mount model and improvised weapons are still blocked on the owner.
+   A: The owner confirmed 2026-12-06 that Primal Companion's Dodge counts as acting, and that a granted move does provoke Opportunity Attacks. The mount model and improvised weapons remain blocked on the owner.
+5. Shield Guardian: its amulet wearer becomes its companion controller, so it makes death saves at 0 HP unless the
+   GM sets dyingMode "dies"; no sheet control sets a controller yet.
+   A: The owner confirmed 2026-12-06 that the Shield Guardian's amulet wearer should become its companion controller, and that it should make death saves at 0 HP unless the GM sets dyingMode "dies". No sheet control sets a controller yet.
+
+**Known limits**: premium-book Sharpshooter / Spell Sniper / Crossbow Expert holders roll with Disadvantage
+beside a foe until the books are reconverted (the owner rule: framework before books). Nothing from checkpoints
+10b and 11 was checked in live Foundry; a live QA round 2 is the natural next step.
+
+**Foundry**: the user's desktop app was stopped at 12:35 on 2026-12-06; a headless server (node main.mjs,
+world pathing-wild, :30000) serves `<s5>\wt-int` through the systems/wildpath junction. Stop it and point the
+junction back before using the desktop app.
+
 ## State (2026-12-05, session a9b9e4d4): resumed until 2026-12-07 01:00
 
 Owner: "continue ... until you are done with the gaps or you hit the weekly limit. restart on every 5 hour reset.
@@ -142,6 +269,8 @@ session-only) resumes when idle and deletes itself at the stop time.
   20ddec6aa..bc6bdc654 (13) + lane/srd-gaps 4d941b074..e64fe8f90 (9); started early so it lands before 01:00. Both
   lanes keep building: the next integration takes only commits after bc6bdc654 and e64fe8f90. Death Dog is in both
   lanes; 7967eff34 duplicates the audit's engulf half.
+- **Lane srd-gaps DONE** (23:14, wf_556c7236-7c9): 2 commits after cp11's range wait: b60c43a48 (Sorcerous
+  Burst exploding dice), 2612d7aa6 (Forceful Hand push by modifier). Undone rows are in that journal.
 - **Owner CONFIRMED 2026-12-06**: rituals without a slot outside combat are fine. The owner also asked for a
   handoff before the iteration ends (write the final section before 2026-12-07 01:00 or before usage runs out).
 - (Was: owner to confirm) framework 4 offers a ritual spell without a slot outside combat (2024 rules), which is an
