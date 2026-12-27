@@ -105,7 +105,7 @@ import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {completedTargetRefs, resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {fieldDistance, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
-import {attackEventTags, dealtDamageResults} from "./action-pipeline-resolver.mjs";
+import {attackEventTags, damagedTargetsOf, dealtDamageResults, planTaken} from "./action-pipeline-resolver.mjs";
 import {damageFacts} from "../helpers/damage-facts.mjs";
 import {contributionName, contributionSource} from "../helpers/contribution-names.mjs";
 import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../helpers/rolls.mjs";
@@ -4203,9 +4203,6 @@ export async function endEffectsWhenEscaped(event={}, {fromUuid=globalThis.fromU
   return ended;
 }
 
-/** The damage a plan dealt, its Temporary Hit Points' share included (Q23). */
-const damageTaken = plan => (Number(plan?.amount) || 0) + Math.max((Number(plan?.temporary?.from) || 0) - (Number(plan?.temporary?.to) || 0), 0);
-
 /**
  * Effects that end when their creature takes damage (Knock Out's Unconscious, `metadata.endsWhen: "damaged"`): any damage
  * this Action dealt it ends them, except the damage of the resolution that applied them (its hit), named in their
@@ -4216,8 +4213,7 @@ const damageTaken = plan => (Number(plan?.amount) || 0) + Math.max((Number(plan?
  * its own damage ends it; upgrade by finding the giver on any Scene if play needs it.
  */
 export async function endEffectsWhenDamaged({state}, {fromUuid}) {
-  const damaged = (state?.mutationPlans ?? []).filter(entry => (entry?.type === "durabilityDamage") && (entry.plan?.ok !== false)
-    && (damageTaken(entry.plan) > 0)).map(entry => entry.target).filter(Boolean);
+  const damaged = damagedTargetsOf(state);
   const ended = [];
   const {tags} = actionCompletedEvent({state});
   // A rider's hit is its parent; a reaction of another creature, or one with an attack of its own, is no part of that hit.
@@ -4277,7 +4273,7 @@ export async function endEffectsOnActing({state, used=true, ownUse=false}, {from
   if ( !actor?.effects ) return [];
   let damages = false;
   for ( const entry of countered ? [] : (state?.mutationPlans ?? []) ) {
-    if ( damages || (entry?.type !== "durabilityDamage") || (entry.plan?.ok === false) || !(damageTaken(entry.plan) > 0) ) continue;
+    if ( damages || (entry?.type !== "durabilityDamage") || (entry.plan?.ok === false) || !(planTaken(entry.plan) > 0) ) continue;
     const document = await fromUuid(String(entry.target?.uuid ?? entry.target?.actorRef ?? ""));
     damages = Boolean(document) && ((document.actor ?? document).uuid !== actor.uuid);
   }

@@ -20,13 +20,12 @@ import {
 } from "../helpers/action-definitions.mjs";
 import {
   ACTION_CONFIGURATION_CODES,
-  createResolvedActionPreview,
+  createPreviewFromConfiguration,
   discoverActionConfigurationChoices,
   resolveActionConfiguration,
   validateResolvedActionConfiguration
 } from "../helpers/action-configuration.mjs";
 import {
-  RESOLUTION_PIPELINE_CODES,
   RESOLUTION_REQUEST_TYPES,
   RESOLUTION_STAGE_STATUS,
   RESOLUTION_STATE_STATUS,
@@ -151,7 +150,6 @@ export const ACTION_PIPELINE_STAGE_IDS = Object.freeze({
   EFFECTS: "action.effects",
   CONCENTRATION: "action.concentration",
   PAYMENT: "action.payment",
-  LEGACY_RESOLUTION: "action.legacy-resolution",
   READY_TO_COMMIT: "action.ready-to-commit",
   COMMIT: "action.commit",
   FINALIZATION: "action.finalization"
@@ -164,8 +162,7 @@ export const ACTION_PIPELINE_CODES = Object.freeze({
   RANGE_UNAVAILABLE: "RANGE_UNAVAILABLE",
   RANGE_NEEDS_GRID: "RANGE_NEEDS_GRID",
   TARGET_OUT_OF_RANGE: "TARGET_OUT_OF_RANGE",
-  ACTION_PLANNING_FAILED: "ACTION_PLANNING_FAILED",
-  ACTION_COMMIT_FAILED: "ACTION_COMMIT_FAILED"
+  ACTION_PLANNING_FAILED: "ACTION_PLANNING_FAILED"
 });
 
 /* -------------------------------------------- */
@@ -260,7 +257,7 @@ export function createActionResolutionState({
 
 export function createActionResolutionPipeline({reactions=false}={}) {
   const stages = [createConfigurationStage()];
-  if ( reactions ) stages.push(createActionDeclaredReactionStage());
+  if ( reactions ) stages.push(createActionPipelineReactionStage(REACTION_WINDOW_TIMINGS.AFTER_ACTION_DECLARED));
   stages.push(
     createTargetingStage(),
     createRangeStage(),
@@ -268,25 +265,25 @@ export function createActionResolutionPipeline({reactions=false}={}) {
     createCheckRollStage(),
     createCheckOutcomeStage()
   );
-  if ( reactions ) stages.push(createCheckOutcomeReactionStage());
+  if ( reactions ) stages.push(createActionPipelineReactionStage(REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME));
   stages.push(
     createAttackRollStage(),
     createAttackOutcomeStage()
   );
-  if ( reactions ) stages.push(createAttackOutcomeReactionStage());
+  if ( reactions ) stages.push(createActionPipelineReactionStage(REACTION_WINDOW_TIMINGS.AFTER_OUTCOME));
   stages.push(
     createSaveRollStage(),
     createSaveOutcomeStage(),
     createDamageRollStage()
   );
   // "When you take damage" (Stone's Endurance): before its damage is planned, so a reaction can still change it.
-  if ( reactions ) stages.push(createBeforeDamageReactionStage());
+  if ( reactions ) stages.push(createActionPipelineReactionStage(REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE));
   stages.push(createDamageStage());
-  if ( reactions ) stages.push(createDamageReactionStage());
+  if ( reactions ) stages.push(createActionPipelineReactionStage(REACTION_WINDOW_TIMINGS.AFTER_DAMAGE));
   // "If you reduce the damage to 0" (Deflect Attacks' Redirect): once a reaction's reduction is in its planned damage.
-  if ( reactions ) stages.push(createDamageReducedReactionStage());
+  if ( reactions ) stages.push(createActionPipelineReactionStage(REACTION_WINDOW_TIMINGS.AFTER_DAMAGE_REDUCED));
   // "If an effect moves you against your will" (Dwarven Plate): once a reaction's push is set too (Forceful Blow).
-  if ( reactions ) stages.push(createBeforePushReactionStage());
+  if ( reactions ) stages.push(createActionPipelineReactionStage(REACTION_WINDOW_TIMINGS.BEFORE_PUSH));
   stages.push(
     createHealingRollStage(),
     createHealingStage(),
@@ -447,13 +444,9 @@ export function resumeStagedActionResolution({
 /* -------------------------------------------- */
 
 export async function executeStagedActionResolution(options={}) {
-  if ( options.state?.status === RESOLUTION_STATE_STATUS.COMPLETED ) {
-    return actionPipelineResult(createResolutionState(options.state), ACTION_PIPELINE_CODES.OK);
-  }
-  if ( options.state?.status === RESOLUTION_STATE_STATUS.PAUSED ) {
-    return actionPipelineResult(createResolutionState(options.state), ACTION_PIPELINE_CODES.OK);
-  }
-  const planned = options.state?.status === RESOLUTION_STATE_STATUS.READY_TO_COMMIT
+  const settled = [RESOLUTION_STATE_STATUS.COMPLETED, RESOLUTION_STATE_STATUS.PAUSED, RESOLUTION_STATE_STATUS.READY_TO_COMMIT]
+    .includes(options.state?.status);
+  const planned = settled
     ? actionPipelineResult(createResolutionState(options.state), ACTION_PIPELINE_CODES.OK)
     : planStagedActionResolution(options);
   if ( planned.waiting || !planned.ok || planned.state.status !== RESOLUTION_STATE_STATUS.READY_TO_COMMIT ) {
@@ -604,30 +597,6 @@ function siblingReoffer(state, window, services) {
 
 /* -------------------------------------------- */
 
-function createActionDeclaredReactionStage() {
-  return createActionPipelineReactionStage({
-    id: ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_ACTION_DECLARED,
-    timing: REACTION_WINDOW_TIMINGS.AFTER_ACTION_DECLARED,
-    eventSelector: actionDeclaredReactionEvent
-  });
-}
-
-function createAttackOutcomeReactionStage() {
-  return createActionPipelineReactionStage({
-    id: ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_ATTACK_OUTCOME,
-    timing: REACTION_WINDOW_TIMINGS.AFTER_OUTCOME,
-    eventSelector: attackOutcomeReactionEvent
-  });
-}
-
-function createCheckOutcomeReactionStage() {
-  return createActionPipelineReactionStage({
-    id: ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_CHECK_OUTCOME,
-    timing: REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME,
-    eventSelector: checkSucceededReactionEvent
-  });
-}
-
 /**
  * `check.succeeded`: the Action's own ability check succeeded (an escape from a grapple), before that counts. A reaction
  * may lower it (Cutting Words), and it is judged again. Its source is the creature that rolled it.
@@ -644,14 +613,6 @@ function checkSucceededReactionEvent(state) {
     tags: uniqueStrings([...(state.actionContext?.action?.tags ?? []), input.check.ability, input.check.skill].filter(Boolean)),
     data: {action: state.actionContext?.action ?? actionRef(input.action, state.actionDefinition),
       total: Number(input.check.roll?.total) || 0, dc: input.check.dc ?? null, timing: REACTION_WINDOW_TIMINGS.AFTER_CHECK_OUTCOME}
-  });
-}
-
-function createBeforeDamageReactionStage() {
-  return createActionPipelineReactionStage({
-    id: ACTION_PIPELINE_STAGE_IDS.REACTION_BEFORE_DAMAGE,
-    timing: REACTION_WINDOW_TIMINGS.BEFORE_DAMAGE,
-    eventSelector: damageComingReactionEvent
   });
 }
 
@@ -777,14 +738,6 @@ function eachCreatureOnce(targets) {
   return [...new Map(targets.filter(Boolean).map(target => [target.tokenId ?? target.actorId ?? target.id, target])).values()];
 }
 
-function createBeforePushReactionStage() {
-  return createActionPipelineReactionStage({
-    id: ACTION_PIPELINE_STAGE_IDS.REACTION_BEFORE_PUSH,
-    timing: REACTION_WINDOW_TIMINGS.BEFORE_PUSH,
-    eventSelector: pushComingReactionEvent
-  });
-}
-
 /**
  * `push.applied` in its `before` phase: its targets are the creatures the Action's push (or a reaction's, `riderPush`)
  * will move, as the forced-movement adapter picks them (not its source, none above its `maxSize`). A reaction may
@@ -819,24 +772,16 @@ function pushComingReactionEvent(state) {
   });
 }
 
-function createDamageReactionStage() {
-  return createActionPipelineReactionStage({
-    id: ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_DAMAGE,
-    timing: REACTION_WINDOW_TIMINGS.AFTER_DAMAGE,
-    eventSelector: damageTakenReactionEvent
-  });
-}
-
 /**
  * `damage.applied`, once the Action's damage is planned: its targets are the creatures that take some (Temporary Hit
  * Points it takes count), its source the creature dealing it. Null when nobody takes any.
  */
 /** The damage one damage plan deals its creature: its Hit Points and the Temporary Hit Points it loses (Q23). */
-const planTaken = plan => (Number(plan?.amount) || 0) + Math.max((Number(plan?.temporary?.from) || 0) - (Number(plan?.temporary?.to) || 0), 0);
+export const planTaken = plan => (Number(plan?.amount) || 0) + Math.max((Number(plan?.temporary?.from) || 0) - (Number(plan?.temporary?.to) || 0), 0);
 const damagePlans = state => (state?.mutationPlans ?? []).filter(entry => (entry?.type === "durabilityDamage") && (entry.plan?.ok !== false));
 
 /** The creatures the Action's planned damage reaches: each takes some (Temporary Hit Points it loses count). */
-function damagedTargetsOf(state) {
+export function damagedTargetsOf(state) {
   return damagePlans(state).filter(entry => planTaken(entry.plan) > 0).map(entry => entry.target).filter(Boolean);
 }
 
@@ -903,14 +848,6 @@ function damagedHealth(state, target) {
   return plans.length ? {from: plans[0].from, to: plans.at(-1).to, max: plans.at(-1).max} : null;
 }
 
-function createDamageReducedReactionStage() {
-  return createActionPipelineReactionStage({
-    id: ACTION_PIPELINE_STAGE_IDS.REACTION_AFTER_DAMAGE_REDUCED,
-    timing: REACTION_WINDOW_TIMINGS.AFTER_DAMAGE_REDUCED,
-    eventSelector: damageReducedReactionEvent
-  });
-}
-
 /**
  * `damage.reduced`, once the Action's damage is planned: its targets are the creatures a reaction's reduction took damage
  * off (riderDurability's entries, which carry their reactor `by` and its Action `actionId`), its source the creature
@@ -962,18 +899,14 @@ function damageReducedReactionEvent(state) {
   });
 }
 
-function createActionPipelineReactionStage({id, timing, eventSelector}) {
+function createActionPipelineReactionStage(timing) {
+  const [id, eventSelector] = REACTION_STAGE_BY_TIMING[timing];
   return createReactionWindowStage({
     id,
     timing,
     eventSelector,
     discovery: ({state, services, event}) => actionReactionDiscoveryOptions({state, services, event, timing}),
-    createChildState: ({parentState, candidate, baseChildState, services}) => createActionReactionChildState({
-      parentState,
-      candidate,
-      baseChildState,
-      services
-    })
+    createChildState: createActionReactionChildState
   });
 }
 
@@ -1046,14 +979,15 @@ function createConfigurationStage() {
       // The event an automatic Trigger answers (`event.data.castLevel`), which a choice's bound may read (`maxValue`).
       const context = state.sourceEvent ? {...(input.context ?? {}), event: state.sourceEvent} : (input.context ?? {});
       const choices = choiceResponsesFrom(configurationFromInput(input.configuration ?? accepted?.response?.value));
-      const discovery = discoverActionConfigurationChoices({
+      const request = {
         definition,
         actorSystem: input.actorSystem,
         choices,
         configurationContributions: input.configurationContributions ?? [],
         context,
         policies: input.policies ?? {}
-      });
+      };
+      const discovery = discoverActionConfigurationChoices(request);
       if ( !discovery.ok ) return failResolutionStage({
         state,
         code: ACTION_PIPELINE_CODES.ACTION_DEFINITION_INVALID,
@@ -1089,14 +1023,7 @@ function createConfigurationStage() {
         });
       }
 
-      const resolved = resolveActionConfiguration({
-        definition,
-        actorSystem: input.actorSystem,
-        choices,
-        configurationContributions: input.configurationContributions ?? [],
-        context,
-        policies: input.policies ?? {}
-      });
+      const resolved = resolveActionConfiguration(request);
       if ( !resolved.ok ) return failResolutionStage({
         state,
         code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
@@ -1105,14 +1032,7 @@ function createConfigurationStage() {
         data: {resolved}
       });
 
-      const preview = createResolvedActionPreview({
-        definition,
-        actorSystem: input.actorSystem,
-        choices,
-        configurationContributions: input.configurationContributions ?? [],
-        context,
-        policies: input.policies ?? {}
-      });
+      const preview = createPreviewFromConfiguration(resolved.configuration);
       // Its creatures' saves were prepared from the Action as written: again, when its options changed the save.
       const effective = resolved.configuration.effectiveDefinition;
       const save = (input.save && effective.save && (JSON.stringify(effective.save) !== JSON.stringify(discovery.actionDefinition?.save)))
@@ -1127,15 +1047,12 @@ function createConfigurationStage() {
             configuration: resolved.configuration,
             selectedPaymentOptionId: input.selectedPaymentOptionId ?? resolved.configuration.selectedPaymentOptionId
           },
-          results: {
-            ...state.results,
-            ...(preview.ok ? {preview: preview.preview, previewResult: preview} : {})
-          }
+          results: {...state.results, preview}
         }),
         data: {
           configurationId: resolved.configuration.id,
           requestCount: discovery.requests.length,
-          preview: preview.ok ? preview.preview : null
+          preview
         },
         trace: resolved.traces.map(trace => ({
           id: `trace:${state.id}:configuration:${trace.choiceId ?? "choice"}`,
@@ -1723,26 +1640,16 @@ function createCheckOutcomeStage() {
           portent.roll ? [portent] : []),
         data: {success: checkResolution.success}
       });
-      if ( !reroll.roll ) {
-        const planning = ensureActionPlanningResult(state, foretold);
-        if ( planning.failed ) return planning.failed;
-        const actionResult = addResolutionStep(planning.actionResult, {stage: ACTION_RESOLUTION_STAGES.ROLL, events: [], consequences: [],
-          mutationPlans: [portent.payment, reroll.payment].filter(Boolean), data: {checkResolution}});
-        return continueResolutionStage({
-          state: withRerolls(stateWithActionResult(state, {input: foretold, actionResult, results: {checkResolution}}), portent.roll ? [portent] : []),
-          data: {success: checkResolution.success}
-        });
-      }
-      const rerolled = {...input, check: {...input.check, roll: reroll.roll}};
-      checkResolution = resolveCheck(reroll.roll);
+      const next = reroll.roll ? {...input, check: {...input.check, roll: reroll.roll}} : foretold;
+      if ( reroll.roll ) checkResolution = resolveCheck(reroll.roll);
       // The point is paid in the Action's own transaction, like its costs.
-      const planning = ensureActionPlanningResult(state, rerolled);
+      const planning = ensureActionPlanningResult(state, next);
       if ( planning.failed ) return planning.failed;
       const kept = reroll.refundOnFail && !checkResolution.success;
       const actionResult = addResolutionStep(planning.actionResult, {stage: ACTION_RESOLUTION_STAGES.ROLL, events: [], consequences: [],
         mutationPlans: [portent.payment, kept ? null : reroll.payment].filter(Boolean), data: {checkResolution}});
       return continueResolutionStage({
-        state: withRerolls(stateWithActionResult(state, {input: rerolled, actionResult, results: {checkResolution}}),
+        state: withRerolls(stateWithActionResult(state, {input: next, actionResult, results: {checkResolution}}),
           [portent, reroll].filter(entry => entry.roll)),
         data: {success: checkResolution.success}
       });
@@ -1972,6 +1879,28 @@ function instanceRollMode(attack, key, {instance, first}) {
   return combineRollModes(sources.filter(source => !source?.once || ((source.once === "attacks") ? (instance === 0) : first)));
 }
 
+/**
+ * The attack judged against each target with that target's own overrides (critical-on-hit, high ground, cover) and each
+ * hit's own roll, `roll` being the first's: the same for its first resolution and once a reaction changed it.
+ */
+function resolveAttackRoll({state, input, attack, actionContext, roll=attack.roll}) {
+  return resolveAttackTargets({
+    roll,
+    targetContexts: attackInstanceContexts(withAttackBonuses(withOutcomeOverrides(attack.targetContexts
+      ?? state.results?.targetResolution?.targetContexts ?? [], attack.outcomesByTarget), attack),
+      attack.rolls && [roll, ...attack.rolls.slice(1)]),
+    targets: attack.targets ?? (state.results?.targetResolution ? [] : actionContext.targets),
+    defense: attack.defense ?? null,
+    defenseKey: attack.defenseKey ?? "ac",
+    policy: {...(input.policies?.attack ?? {}), ...(attack.policy ?? {})},
+    context: {
+      action: actionContext.action,
+      source: actionContext.source,
+      ...(attack.context ?? {})
+    }
+  });
+}
+
 function createAttackOutcomeStage() {
   return createResolutionPipelineStage({
     id: ACTION_PIPELINE_STAGE_IDS.ATTACK_OUTCOME,
@@ -1992,21 +1921,7 @@ function createAttackOutcomeStage() {
       input = {...input, attack};
 
       // `roll` is the first hit's when each hit rolls its own (`attack.rolls`): Portent and Heroic Inspiration replace it.
-      const resolveAttack = roll => resolveAttackTargets({
-        roll,
-        targetContexts: attackInstanceContexts(withAttackBonuses(withOutcomeOverrides(attack.targetContexts
-          ?? state.results?.targetResolution?.targetContexts ?? [], attack.outcomesByTarget), attack),
-        attack.rolls && [roll, ...attack.rolls.slice(1)]),
-        targets: attack.targets ?? (state.results?.targetResolution ? [] : actionContext.targets),
-        defense: attack.defense ?? null,
-        defenseKey: attack.defenseKey ?? "ac",
-        policy: {...(input.policies?.attack ?? {}), ...(attack.policy ?? {})},
-        context: {
-          action: actionContext.action,
-          source: actionContext.source,
-          ...(attack.context ?? {})
-        }
-      });
+      const resolveAttack = roll => resolveAttackRoll({state, input, attack, actionContext, roll});
       let attackResolution = resolveAttack(attack.roll);
       // Portent may replace its d20 with a foretelling roll.
       const portent = attackResolution.ok ? portentReplace(state, input, {offer: attack.portent, roll: attack.roll, key: "attack",
@@ -2529,10 +2444,12 @@ function addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest
   return {roll, rollRequest: request,
     rollResult: {requestId: accepted.request.id, type: `${rollKind}-added-die`, semanticType: normalized.result.type, rollRequest: request,
       rollResult: normalized.result, roll, reroll: true, targetKey: key, ...addedByOf(option), ...(subtract ? {subtracted: true} : {})},
-    payment: option.payment ?? (option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef}
-      : null),
+    payment: option.payment ?? optionPayment(option),
     refundOnFail: option.refundOnFail === true};
 }
+
+/** What an option taken costs its payer. */
+const optionPayment = option => (option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null);
 
 /** The offer that added a die or a number to a test (`addedBy`: Precision Attack), so its card row is named by it. */
 const addedByOf = option => ((typeof option?.name === "string") && option.name.trim() ? {addedBy: option.name} : {});
@@ -2626,7 +2543,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   if ( !option ) return {};
   // Ring of Evasion: the failed save succeeds instead (`succeed`), with no roll; the save stage keeps it as an override.
   if ( option.succeed ) return {succeed: true, name: option.name ?? null,
-    payment: option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null};
+    payment: optionPayment(option)};
   // Bardic Inspiration adds a die to the roll instead of rolling it again.
   if ( option.addDice ) return addedDie(state, input, {option, key, stageId, rollKind, makeRollRequest, targets, original});
   // Flash of Genius adds a number to the roll (`addFlat`): its natural stays, so it is no critical.
@@ -2636,14 +2553,14 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
       modifiers: [...(original?.modifiers ?? []), {id: "added", value: added, label: option.label ?? null}]};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-added`, roll, reroll: true, targetKey: key, added,
       ...addedByOf(option), ...((added < 0) ? {subtracted: true} : {})},
-      payment: option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null};
+      payment: optionPayment(option)};
   }
   // Peerless Aim (Boon of Combat Prowess): the miss hits instead (`forceHit`); its d20 stays, so it is no critical hit.
   // Guardian Emblem: a critical hit is a normal hit instead (`uncritical`), its d20 kept.
   if ( option.forceHit || option.uncritical ) {
     const roll = {...(original ?? {}), metadata: {...(original?.metadata ?? {}), ...(option.forceHit ? {forcedHit: true} : {notCritical: true})}};
     return {roll, rollResult: {requestId: null, type: `${rollKind}-${option.forceHit ? "forced-hit" : "uncritical"}`, roll, reroll: true, targetKey: key},
-      payment: option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null};
+      payment: optionPayment(option)};
   }
   // Stroke of Luck turns the d20 into a 20 (`setNatural`): a natural 20, so an attack's is a critical hit.
   if ( Number(option.setNatural) > 0 ) {
@@ -2657,7 +2574,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
     return {roll, rollResult: {requestId: null, type: `${rollKind}-set-natural`, roll, reroll: true, targetKey: key,
       // The foretelling roll used (Portent): one Diviner uses one die per resolution.
       ...(option.portent ? {portent: option.portent} : {})},
-      payment: option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null};
+      payment: optionPayment(option)};
   }
   // A reroll may add a bonus (Indomitable: its fighter level), or have its own roll mode (Countercharm: Advantage).
   const rollRequest = makeRollRequest(`${rollKind}-roll:reroll:${key}`, Number(option.bonus) || 0, option.rollMode ?? null);
@@ -2687,7 +2604,7 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   return {roll, rollRequest: request,
     rollResult: {requestId: accepted.request.id, type: `${rollKind}-roll`, semanticType: normalized.result.type, rollRequest: request,
       rollResult: normalized.result, roll, reroll: true, targetKey: key},
-    payment: option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null};
+    payment: optionPayment(option)};
 }
 
 /**
@@ -2765,7 +2682,7 @@ function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], ke
     const value = chosen.response?.value;
     const option = decider.options.find(entry => entry.value === (value?.choices?.[id] ?? value));
     if ( !option ) continue;
-    const payment = option.plan ? {type: "resourcePayment", resolver: "ResourceResolver", plan: option.plan, payerRef: option.payerRef} : null;
+    const payment = optionPayment(option);
     taken.push({name: option.name ?? null, ...(option.add ? {add: option.add} : {}), payment});
     for ( const path of spentPaths(payment ?? {}) ) spent.add(path);
     now = rolledWith(option);
@@ -5611,21 +5528,7 @@ function reevaluateParentAfterReaction({parentState, childState, window, service
     policies: {...(input.context?.policies ?? {}), ...(input.policies ?? {})}
   });
   const before = state.results.attackResolution;
-  const after = resolveAttackTargets({
-    roll: attack.roll,
-    // The same per-target overrides as the first resolution (critical-on-hit, high ground, cover), and each hit's own roll.
-    targetContexts: attackInstanceContexts(withAttackBonuses(withOutcomeOverrides(attack.targetContexts
-      ?? state.results?.targetResolution?.targetContexts ?? [], attack.outcomesByTarget), attack), attack.rolls),
-    targets: attack.targets ?? (state.results?.targetResolution ? [] : actionContext.targets),
-    defense: attack.defense ?? null,
-    defenseKey: attack.defenseKey ?? "ac",
-    policy: {...(input.policies?.attack ?? {}), ...(attack.policy ?? {})},
-    context: {
-      action: actionContext.action,
-      source: actionContext.source,
-      ...(attack.context ?? {})
-    }
-  });
+  const after = resolveAttackRoll({state, input, attack, actionContext});
   if ( !after.ok ) return {
     ok: false,
     type: "attack-outcome",
@@ -6756,23 +6659,14 @@ function markActionPipelineStage(state, {
   });
 }
 
-function actionPipelineResult(state, code=null) {
-  const waiting = state.pendingRequests.length > 0;
-  const failed = state.status === RESOLUTION_STATE_STATUS.FAILED;
-  const cancelled = state.status === RESOLUTION_STATE_STATUS.CANCELLED;
-  const completed = state.status === RESOLUTION_STATE_STATUS.COMPLETED;
+function actionPipelineResult(state, code) {
+  const {status} = state;
   return {
-    ok: !failed && !cancelled,
-    code: code ?? (waiting
-      ? RESOLUTION_PIPELINE_CODES.WAITING
-      : completed
-        ? RESOLUTION_PIPELINE_CODES.COMPLETED
-        : failed
-          ? RESOLUTION_PIPELINE_CODES.FAILED
-          : ACTION_PIPELINE_CODES.OK),
-    status: state.status,
-    waiting,
-    completed,
+    ok: ![RESOLUTION_STATE_STATUS.FAILED, RESOLUTION_STATE_STATUS.CANCELLED].includes(status),
+    code,
+    status,
+    waiting: state.pendingRequests.length > 0,
+    completed: status === RESOLUTION_STATE_STATUS.COMPLETED,
     state
   };
 }

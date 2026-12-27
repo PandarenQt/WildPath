@@ -29,7 +29,6 @@ import {
 } from "../module/resolvers/roll-provider-resolver.mjs";
 import {
   ACTION_PIPELINE_CODES,
-  ACTION_PIPELINE_STAGE_IDS,
   executeStagedActionResolution,
   planStagedActionResolution,
   resumeStagedActionResolution
@@ -381,7 +380,6 @@ test("persisted melee strike uses adapted square footprints and commits once", a
   assert.equal(actor.system.resources.action.value, 0);
   assert.equal(repeated.state.status, RESOLUTION_STATE_STATUS.COMPLETED);
   assert.equal(persistencePort.operations.filter(operation => operation.type === "updateActor").length, 2);
-  assert.equal(committed.state.trace.some(entry => entry.stageId === ACTION_PIPELINE_STAGE_IDS.LEGACY_RESOLUTION), false);
 });
 
 test("melee strike misses on natural 1 and rejects targets outside footprint reach", async () => {
