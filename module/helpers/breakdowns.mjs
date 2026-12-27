@@ -1,6 +1,7 @@
-import { actorAbilityModifier, actorProficiencyBonus, bestArmorClass, resolveActorCheckStatistic, resolveActorDefense, resolveActorSaveStatistic } from "./combat-statistics.mjs";
+import { actorAbilityModifier, actorProficiencyBonus, bestArmorClass, checkRollModeDomains, resolveActorCheckStatistic, resolveActorDefense, resolveActorSaveStatistic } from "./combat-statistics.mjs";
 import { contributionName } from "./contribution-names.mjs";
 import { modifierDice } from "./modifiers.mjs";
+import { combineRollModes } from "./rolls.mjs";
 import { WILDPATH } from "../config.mjs";
 const dice = modifierDice;
 export const signed = (value) => (value < 0 ? `${value}` : `+${value}`);
@@ -25,6 +26,19 @@ function testBreakdown(statistic, ability) {
 export function checkBreakdown(actor, { ability = null, skill = null }) {
     const used = ability ?? WILDPATH.SKILLS?.[skill ?? ""]?.ability ?? null;
     return testBreakdown(resolveActorCheckStatistic(actor, { ability, skill }), used);
+}
+/**
+ * A creature's Passive Perception: 10 plus its Perception check bonus, 5 more with Advantage on such checks, 5 less with
+ * Disadvantage.
+ * shortcut: a rule that needs its Token's light or place, or a situation its roller confirms, is not counted; pass the
+ * Token's context (as `Actor#rollTest` does) when one matters.
+ */
+export function passivePerception(actor) {
+    const { SKILLS } = WILDPATH;
+    const { ability } = SKILLS.perception;
+    const domains = checkRollModeDomains(actor, { ability, skill: "perception" });
+    const mode = combineRollModes((actor.getRollModes?.(domains, { context: { check: { ability, skill: "perception" } } }) ?? []));
+    return 10 + checkBreakdown(actor, { skill: "perception" }).total + ((mode === "advantage") ? 5 : (mode === "disadvantage") ? -5 : 0);
 }
 /** A save's bonus. */
 export function saveBreakdown(actor, ability) {

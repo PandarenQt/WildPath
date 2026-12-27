@@ -176,6 +176,7 @@
                         title="{{localize "WILDPATH.SHEET.RollSkill"}}">{{localize skill.label}} <span class="skill-ability">({{localize skill.abilityLabel}})</span></button>
                 <button type="button" class="explained skill-modifier" data-action="explain" data-tooltip="{{skill.parts}}">{{skill.modifierText}}</button>
                 {{#if skill.granted}}<span class="granted">{{localize "WILDPATH.SHEET.Granted" list=(localize skill.granted)}}</span>{{/if}}
+                {{#if skill.passive}}<span class="granted skill-passive">{{localize "WILDPATH.SHEET.PassivePerception" score=skill.passive}}</span>{{/if}}
               </li>
             {{/each}}
           </ol>

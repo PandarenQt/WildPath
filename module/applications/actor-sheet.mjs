@@ -4,7 +4,7 @@ import {enlargeFacility, shareBastion} from "./bastions.mjs";
 import {WildPathBastionMap} from "./bastion-map.mjs";
 import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.mjs";
 import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
-import {armorClassBreakdown, breakdownTooltip, checkBreakdown, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
+import {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, saveBreakdown, signed, spellDcBreakdowns} from "../helpers/breakdowns.mjs";
 import {levelUp} from "./level-up.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {restTags} from "../documents/actor.mjs";
@@ -247,6 +247,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     // Each skill with its check bonus (ability, proficiency or expertise, Modifiers), and its proficiency to set.
     context.skills = Object.entries(CONFIG.WILDPATH.SKILLS ?? {}).map(([key, skill]) => ({key, label: skill.label,
       breakdown: checkBreakdown(this.actor, {skill: key}),
+      passive: (key === "perception") ? passivePerception(this.actor) : null,
       abilityLabel: CONFIG.WILDPATH.ABILITIES[skill.ability]?.label ?? skill.ability,
       proficiency: own.skills?.[key]?.proficiency ?? 0,
       granted: (skillProficiency(this.actor, key) > (own.skills?.[key]?.proficiency ?? 0))

@@ -141,6 +141,7 @@
 - A monster of your own can have a creature type, a subtype and a spellcasting ability, set beside its Threat on its sheet. Turn Undead and other rules about a kind of creature then count it, and its spells have a save DC and add its ability. Before, a spell with a save failed when such a monster used it.
 - A condition an Action gives can end by itself: its row in the Builder now has "Lasts", such as 1 minute for Poisoned.
 - A journey's pace counts for 1 hour after the party arrives. Before, it ended with the journey and changed no roll. Fast and Normal now also give Disadvantage on Stealth checks.
+- Passive Perception is shown under the Perception skill on a character's or monster's sheet, and for each creature in the GM's Ask for a Roll window. Advantage and Disadvantage are counted.
 
 ## 0.10.0 (2026-12-27)
 

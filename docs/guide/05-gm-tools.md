@@ -44,6 +44,7 @@ Asks for a skill check, an ability check or a saving throw.
 2. Press **Ask for a Roll**, choose the roll, and enter a DC if there is one.
 
 - The chat gets one card with a **Roll** button for each creature. Its player presses it, and the total appears on the card. Heroic Inspiration and other changes to the roll update it.
+- The window lists each creature's Passive Perception, for when a roll would give something away. It counts Advantage and Disadvantage, but not rules that depend on light or place.
 - Only GMs see the DC. You get a card of your own that says who succeeds, and how many.
 - Creatures no player owns are listed for GMs only.
 

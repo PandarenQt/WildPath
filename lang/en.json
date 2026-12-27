@@ -932,6 +932,7 @@
     "ROLLREQUEST": {
       "Title": "Ask for a Roll",
       "From": "From: {names}",
+      "Passive": "Passive Perception: {scores}",
       "Test": "Roll",
       "Skills": "Skill checks",
       "Saves": "Saving throws",
@@ -2038,6 +2039,7 @@
       "RollCheck": "Roll an ability check",
       "RollSave": "Roll a saving throw",
       "RollSkill": "Roll this skill check",
+      "PassivePerception": "Passive Perception {score}",
       "NotPrepared": "Not prepared",
       "PreparedCount": "Prepared {count} / {limit}",
       "PreparedOnly": "Prepared {count}",

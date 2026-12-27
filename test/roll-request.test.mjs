@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {onRender, outcomeOf, recordResult, requestRolls, resultFrom} from "../module/applications/roll-request.mjs";
+import {onRender, outcomeOf, recordResult, registerRollRequests, requestRolls, resultFrom} from "../module/applications/roll-request.mjs";
 
 const ENTRIES = [{id: "r0", actorUuid: "Actor.ana", name: "Ana", player: true}, {id: "r1", actorUuid: "Actor.orc", name: "Orc", player: false}];
 const perception = {test: {skill: "perception"}, entries: ENTRIES};
@@ -39,6 +39,23 @@ test("the public card never holds the DC; the GMs' own card does, and there is n
   assert.deepEqual(messages[0].flags.wildpath.rollRequest.entries, ENTRIES, "each creature once");
   await requestRolls({test: {skill: "perception"}, creatures});
   assert.equal(messages.length, 3);
+});
+
+test("the GM sees each creature's Passive Perception while asking, not a vehicle's", async () => {
+  table();
+  const actor = (type, wits) => ({type, system: {abilities: {wits: {value: wits}}}});
+  const tokens = [["Ana", actor("character", 14)], ["Cart", actor("vehicle", 10)], ["Orc", actor("npc", 8)]].map(([name, of]) => ({document: {name, actor: of}}));
+  const hooks = {};
+  let content = "";
+  globalThis.Hooks = {on: (name, run) => { hooks[name] = run; }};
+  globalThis.game.user.targets = new Set(tokens);
+  globalThis.foundry.applications = {api: {DialogV2: {input: async data => { content = data.content; return null; }}}};
+  registerRollRequests();
+  const controls = {tokens: {tools: {}}};
+  hooks.getSceneControlButtons(controls);
+  await controls.tokens.tools.rollRequest.onChange();
+  assert.ok(content.includes("WILDPATH.ROLLREQUEST.Passive|Ana 12, Orc 9"), content);
+  delete globalThis.Hooks;
 });
 
 test("a creature's first roll counts, then only what changed it; another test or creature does not", () => {

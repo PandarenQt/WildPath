@@ -7,6 +7,7 @@
  * The DC is never on the public card: with one, the GMs also get a card of their own, saying who succeeds. A creature no
  * player owns is listed for GMs only, so a hidden one is not named, and a roll its player whispered shows no total.
  */
+import {passivePerception} from "../helpers/breakdowns.mjs";
 import {partyMembers} from "./party-rest.mjs";
 
 type Data = Record<string, any>;
@@ -156,8 +157,11 @@ async function askForRolls() {
   const {SKILLS, ABILITIES} = CONFIG.WILDPATH;
   const group = (label: string, kind: string, entries: Data) => `<optgroup label="${text(label)}">${Object.entries(entries).map(([key, entry]) =>
     `<option value="${kind}:${key}"${key === "perception" ? " selected" : ""}>${escapeHTML(game.i18n.localize((entry as Data).label))}</option>`).join("")}</optgroup>`;
+  // What each notices without a roll: a vehicle notices nothing itself.
+  const scores = creatures.filter((each: Data) => each.actor.type !== "vehicle").map((each: Data) => `${each.name} ${passivePerception(each.actor)}`).join(", ");
   const answer = await DialogV2.input({classes: ["wildpath", "themed", "theme-light"], window: {title: game.i18n.localize("WILDPATH.ROLLREQUEST.Title")},
-    content: `<p>${escapeHTML(game.i18n.format("WILDPATH.ROLLREQUEST.From", {names: creatures.map((each: Data) => each.name).join(", ")}))}</p>
+    content: `<p>${escapeHTML(game.i18n.format("WILDPATH.ROLLREQUEST.From", {names: creatures.map((each: Data) => each.name).join(", ")}))}</p>${
+        scores ? `<p>${escapeHTML(game.i18n.format("WILDPATH.ROLLREQUEST.Passive", {scores}))}</p>` : ""}
       <div class="form-group"><label for="wildpath-roll-request-test">${text("Test")}</label><div class="form-fields"><select id="wildpath-roll-request-test" name="test">${
         group("Skills", "skill", SKILLS)}${group("Saves", "save", ABILITIES)}${group("Abilities", "ability", ABILITIES)}</select></div></div>
       <div class="form-group"><label for="wildpath-roll-request-dc">${text("DC")}</label><div class="form-fields"><input id="wildpath-roll-request-dc" type="number" name="dc" min="1" step="1"></div>

@@ -6,7 +6,7 @@ globalThis.Actor = class {};
 globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
 Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
-const {armorClassBreakdown, breakdownTooltip, checkBreakdown, saveBreakdown, spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
+const {armorClassBreakdown, breakdownTooltip, checkBreakdown, passivePerception, saveBreakdown, spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
 
 const gear = (name, ruleElements=[], modifiers=[]) => ({id: name, uuid: `Actor.hero.Item.${name}`, name, type: "gear",
   system: {active: true, modifiers, ruleElements: ruleElements.map((entry, index) => ({schemaVersion: 1, id: `${name}.${index}`, ...entry}))}});
@@ -39,6 +39,14 @@ test("a save, a check and a skill: ability, proficiency, then each bonus, dice a
   const stealth = checkBreakdown(hero(), {skill: "stealth"});
   assert.deepEqual([stealth.total, stealth.parts.map(part => part.value)], [9, ["+3", "+6"]], "its own ability, Expertise");
   assert.deepEqual(checkBreakdown(hero(), {ability: "might"}).parts.map(part => part.value), ["-1"]);
+});
+
+test("Passive Perception: 10 and the check bonus, 5 up with Advantage, 5 down with Disadvantage, neither with both", () => {
+  const mode = value => gear(value, [{type: "RollMode", data: {domains: ["check.perception"], mode: value}}]);
+  const [keen, dulled] = [mode("advantage"), mode("disadvantage")];
+  assert.deepEqual([[], [keen], [dulled], [keen, dulled]].map(items => passivePerception(hero(items))), [12, 17, 7, 12]);
+  assert.equal(passivePerception(hero([gear("Lens", [bonus(["check.perception"], 3)])], {skills: {perception: {proficiency: 1}}})), 18, "its proficiency and bonuses too");
+  assert.equal(passivePerception(hero([gear("Boots", [{type: "RollMode", data: {domains: ["check.stealth"], mode: "advantage"}}])])), 12, "another skill's");
 });
 
 test("the parts of every number add up to its total", () => {
