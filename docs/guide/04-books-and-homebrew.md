@@ -28,6 +28,15 @@ Other items have a **Rules** tab of rows: bonuses, Advantage or Disadvantage, re
 
 Only the GM changes what an item or effect does. Players see the Builder, Rules and Advanced tabs read-only; they can still rename their items, write their descriptions and equip them.
 
+## Your own monsters
+
+A creature's sheet has these beside its Threat (its Challenge Rating):
+
+- **Creature type** and **Subtype**: what Turn Undead, Charm Person and other rules about a kind of creature read.
+- **Spellcasting ability**: what its spells use for their save DC, attacks and healing. A class on the creature with its own ability is used instead.
+
+A creature without a class has no spell slots. To give it a spell that uses one, open the spell's Builder on its sheet and answer "Does it use a spell slot?" with "No".
+
 ## The Rules Inspector (GM)
 
 Press **Shift+I**, or **Inspect** on a chat card, to see how the 25 most recent Actions resolved:

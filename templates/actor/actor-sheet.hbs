@@ -46,6 +46,12 @@
         {{#if challengeOptions}}
           <label class="actor-threat">{{localize "WILDPATH.SHEET.Threat"}}
             <select name="system.details.threat" {{disabled (not editable)}}>{{selectOptions challengeOptions selected=challenge}}</select></label>
+          <label class="actor-threat">{{localize "WILDPATH.SHEET.CreatureType"}}
+            <select name="system.details.type" {{disabled (not editable)}}>{{selectOptions creature.types selected=creature.type localize=true}}</select></label>
+          <label class="actor-threat">{{localize "WILDPATH.SHEET.CreatureSubtype"}}
+            <input type="text" name="system.details.subtype" value="{{creature.subtype}}" {{disabled (not editable)}}></label>
+          <label class="actor-threat" data-tooltip="WILDPATH.SHEET.SpellcastingAbilityHint">{{localize "WILDPATH.SHEET.SpellcastingAbility"}}
+            <select name="system.details.spellcastingAbility" {{disabled (not editable)}}>{{selectOptions creature.abilities selected=creature.spellcastingAbility localize=true}}</select></label>
         {{/if}}
         {{#if variantOptions}}
           <label class="actor-variant" title="{{localize "WILDPATH.SHEET.VariantHint"}}">{{localize "WILDPATH.SHEET.Variant"}}

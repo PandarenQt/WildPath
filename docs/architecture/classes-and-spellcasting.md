@@ -89,6 +89,10 @@ is made of, beside its class records:
   nothing and no Hit Dice are asked for (`Actor#restBenefits`; the 2014 Short Rest is allowed there). Live
   (two browsers): the GM spent 2d10 (10, 8) for 22 at Fortitude +2, and Player1 1d10 for 7 on their own character.
 
+- **An NPC's own ability (2026-12-27).** `details.spellcastingAbility` (blank; the NPC sheet's select) is its spellcasting
+  ability while no class of its names one: in the prepared `spellcasting.ability`, and for a source snapshot in
+  `evaluateSpellcastingModifier`. It gives no caster level and no slots.
+
 **Class, subclass, species and background Items (G8, 2026-10-15).** Four new Item types (`progression.mjs`), each with
 an `identifier` and `advancement`, its by-level entries for the level-up dialog. A class also has its `levels`,
 `hitDie`, `original` and `spellcasting`; a subclass its `classIdentifier`; a species its `size`. A creature's class

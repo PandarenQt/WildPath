@@ -16,7 +16,9 @@ export default class WildPathNPC extends WildPathBaseActor {
         threat: new NumberField({required: true, initial: 1, min: 0}),
         // Its creature type (2024: "undead", "fiend", "beast") and any subtype ("goblinoid"): what type-based rules read.
         type: new StringField({required: false, blank: true, initial: ""}),
-        subtype: new StringField({required: false, blank: true, initial: ""})
+        subtype: new StringField({required: false, blank: true, initial: ""}),
+        // The ability its spells use while it has no class that names one.
+        spellcastingAbility: new StringField({required: false, blank: true, initial: ""})
       })
     };
   }

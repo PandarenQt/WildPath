@@ -346,13 +346,15 @@ function evaluateSpellcastingModifier(expression, context) {
   ]);
   if ( explicit != null ) return ok(explicit);
 
-  // A source snapshot has no prepared `spellcasting`: the spellcasting class (its original, else the first) names it.
+  // A source snapshot has no prepared `spellcasting`: the spellcasting class (its original, else the first) names it, else
+  // an NPC's own `details.spellcastingAbility`.
   const classes = context.actor?.system?.classes ?? context.actorSystem?.classes;
   const ability = expression.ability
     ?? context.spellcastingAbility
     ?? context.actor?.system?.spellcasting?.ability
     ?? context.actorSystem?.spellcasting?.ability
-    ?? (Array.isArray(classes) ? deriveClassData(classes).spellcasting.ability : null);
+    ?? (Array.isArray(classes) ? deriveClassData(classes).spellcasting.ability : null)
+    ?? (context.actor?.system?.details?.spellcastingAbility || context.actorSystem?.details?.spellcastingAbility);
   return ability
     ? evaluateAbilityModifier({type: "ability-modifier", ability}, context)
     : fail(VALUE_EXPRESSION_CODES.UNKNOWN_CONTEXT_PATH, "No spellcasting modifier or spellcasting ability found.");

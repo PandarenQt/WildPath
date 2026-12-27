@@ -629,6 +629,7 @@
 .wildpath.actor button.condition { background: transparent; padding: 0; line-height: 0; }
 .wildpath.actor .row-detail.suppressed { color: var(--wp-muted); font-style: italic; }
 .wildpath.actor .actor-threat select { width: auto; min-width: 4rem; }
+.wildpath.actor .actor-threat input { width: 8rem; }
 
 /* The in-play action bar (M6): above the hotbar, centred. The HUD follows Foundry's Interface Scale (--ui-scale on body), as its own does. */
 #wildpath-action-bar {

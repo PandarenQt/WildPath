@@ -19,6 +19,7 @@ import {chooseAbilityScores} from "./ability-scores.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {fitsSpellChoice, preparedSpellCount, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
   spellChoiceProblem, spellChoices} from "../helpers/spellcasting.mjs";
+import {CREATURE_TYPE_IDS} from "../helpers/rule-builder.mjs";
 import {variantSelect} from "../helpers/variants.mjs";
 import {defenseParts} from "../helpers/action-bar-context.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
@@ -276,6 +277,13 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     if ( this.actor.type === "npc" ) {
       context.challengeOptions = Object.fromEntries(CHALLENGE_RATINGS.map(value => [String(value), challengeLabel(value)]));
       context.challenge = String(this.actor.system.details?.threat ?? 0);
+      // Its creature type (an unknown one, a spell's own, is kept), and the ability its spells use without a class.
+      const {type="", subtype="", spellcastingAbility=""} = own.details ?? {};
+      const none = {"": "WILDPATH.SHEET.NotSet"};
+      context.creature = {type, subtype, spellcastingAbility,
+        types: {...none, ...(type ? {[type]: type} : {}),
+          ...Object.fromEntries(CREATURE_TYPE_IDS.map(id => [id, `WILDPATH.CREATURE_TYPES.${id.capitalize()}`]))},
+        abilities: {...none, ...Object.fromEntries(Object.entries(CONFIG.WILDPATH.ABILITIES).map(([id, ability]) => [id, ability.label]))}};
     }
     // Which kind its stat block is, when some of its Actions are one kind's only (variants.mjs: "Web Bolt (Spider Only)").
     // The GM's to pick: a summon's kind is fixed as it is cast, so its owner may not switch it for another kind's Actions.
@@ -497,6 +505,9 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
         // A language or tool typed by its name is stored as its key ("Elvish": "elvish"); anything else as typed.
         .map(entry => ((key === "languages") ? languageKey(entry) : (key === "tools") ? trainedTool(entry) : entry));
     }
+    // Rules compare a subtype with lower-case words ("goblinoid").
+    const details = data.system?.details;
+    if ( typeof details?.subtype === "string" ) details.subtype = details.subtype.trim().toLowerCase();
     const pools = data.system?.pools;
     if ( pools && !Array.isArray(pools) ) {
       const stored = this.actor.toObject(true).system.pools;

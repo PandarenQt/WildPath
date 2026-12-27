@@ -1,0 +1,62 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+
+// Only the globals needed to import the real NPC model and its sheet; a schema field records what it holds.
+class Field { constructor(options) { this.options = options; } }
+class Container { constructor(fields, options) { Object.assign(this, {fields, options}); } }
+globalThis.Actor = class {};
+globalThis.foundry = {
+  abstract: {TypeDataModel: class {static defineSchema() { return {}; } prepareBaseData() {} prepareDerivedData() {}}},
+  applications: {api: {HandlebarsApplicationMixin: Base => class extends Base {}, ApplicationV2: class {}, DialogV2: class {}},
+    sheets: {ActorSheetV2: class { _processFormData(event, form, data) { return data; } }, ItemSheetV2: class {}}},
+  data: {fields: {SchemaField: Container, ArrayField: Container, SetField: Container, NumberField: Field, StringField: Field,
+    BooleanField: Field, HTMLField: Field, ObjectField: Field, AnyField: Field}, ActiveEffectTypeDataModel: class {}},
+  utils: {isEmpty: value => Object.keys(value).length === 0}
+};
+Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
+const {default: WildPathNPC} = await import("../module/data/actor/npc.mjs");
+const {default: WildPathActorSheet} = await import("../module/applications/actor-sheet.mjs");
+const {previewAction, sampleActorSystem} = await import("../module/helpers/action-preview.mjs");
+const {actionCombatStatistics, attackAbility} = await import("../module/helpers/combat-statistics.mjs");
+
+const wizard = {id: "wizard", level: 5, original: true, spellcasting: {progression: "full", ability: "wits"}};
+/** A stored NPC of Challenge 5 with Intellect 16 and Wits 12. */
+function source(spellcastingAbility, classes=[]) {
+  const system = {...sampleActorSystem(), details: {threat: 5, type: "", subtype: "", spellcastingAbility}, classes};
+  delete system.spellcasting;
+  delete system.attributes;
+  system.abilities.intellect.value = 16;
+  system.abilities.wits.value = 12;
+  return system;
+}
+function prepared(...data) {
+  const system = Object.assign(new WildPathNPC(), source(...data), {parent: {type: "npc", items: [], effects: []}});
+  system.prepareBaseData();
+  system.prepareDerivedData();
+  return system;
+}
+
+test("an NPC with no class casts with the ability its sheet names: a compendium Fireball's save and a spell attack", async () => {
+  assert.equal(WildPathNPC.defineSchema().details.fields.spellcastingAbility.options.initial, "", "blank until picked");
+  const {definition} = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/fireball-phbsplFireball00.json", import.meta.url), "utf8")).system;
+  const cast = async (...data) => (await previewAction(definition, {actorSystem: source(...data), d20: 1}));
+  const save = result => result.saves[0]?.dc;
+  assert.deepEqual((await cast("")).errors, ["MISSING_DC"]);
+  assert.equal(save(await cast("intellect")), 14, "8 + 3 + 3");
+  assert.equal(save(await cast("intellect", [wizard])), 12, "its class's Wits, not the NPC's own pick");
+
+  assert.equal(prepared("").spellcasting.ability, null);
+  assert.equal(prepared("intellect", [wizard]).spellcasting.ability, "wits");
+  const actor = {system: prepared("intellect"), items: [], effects: []};
+  assert.equal(attackAbility(actor, {type: "ranged", statistic: "spell"}), "intellect");
+  assert.equal(actionCombatStatistics(actor, {attack: {type: "ranged", statistic: "spell"}, tags: ["spell"]}).attack.modifierTotal, 3, "its Intellect");
+});
+
+test("the NPC sheet sets a creature type, a subtype in the lower case rules compare, and a spellcasting ability", () => {
+  const sheet = Object.create(WildPathActorSheet.prototype);
+  assert.deepEqual(sheet._processFormData(null, null, {system: {details: {type: "undead", subtype: " Goblinoid "}}}).system.details,
+    {type: "undead", subtype: "goblinoid"});
+  const template = readFileSync(new URL("../templates/actor/actor-sheet.hbs", import.meta.url), "utf8");
+  for ( const key of ["type", "subtype", "spellcastingAbility"] ) assert.ok(template.includes(`name="system.details.${key}"`), key);
+});

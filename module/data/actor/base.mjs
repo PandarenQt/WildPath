@@ -323,7 +323,8 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
     const derived = deriveClassData(classes);
     if ( classes.length && this.details && ("level" in this.details) ) this.details.level = derived.level;
     this.originalClass = derived.original;
-    this.spellcasting = derived.spellcasting;
+    // An NPC without a casting class names its spellcasting ability itself.
+    this.spellcasting = {...derived.spellcasting, ability: derived.spellcasting.ability ?? (this.details?.spellcastingAbility || null)};
     this.hitDice = derived.hitDice;
   }
 
