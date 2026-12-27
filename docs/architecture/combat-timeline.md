@@ -116,7 +116,10 @@ Outside a counting combat, a round or turn is 6 seconds of world time (`WildPath
 `CONFIG.time.roundTime` stays V14's 0, so turns move no world time; V14 alone would then end such an effect at the first
 second that passes. An effect given outside a fight for a round or a turn (a Dodge) thus lasts until world time moves 6
 seconds on (any time, for "this turn"), or into the next fight, where it is counted from its creature joining it. At a
-table that does neither it stays. A lasting area's rounds still count only in its own combat (areas.md).
+table that does neither it stays. V14 also counts nothing for a creature in a started combat while the active GM views another
+one (or none) and the effect's `start` names no combat. Such an effect is counted in the creature's own combat, from its
+joining it; one of a single round keeps V14's uncounted duration, so its next expiry event there ends it.
+A lasting area's rounds still count only in its own combat (areas.md).
 
 ## Scheduler
 

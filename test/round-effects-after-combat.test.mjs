@@ -1,10 +1,16 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 
-// Only the globals needed to import the real ActiveEffect class; its V14 parent answers as V14 does with no combat to count.
+// Only the globals needed to import the real ActiveEffect class; its V14 parent counts rounds as V14 does: in the combat its
+// start names, else in the viewed one (`game.combat`).
 globalThis.Actor = class {};
 globalThis.ActiveEffect = class {
-  _prepareCombatBasedDuration(duration) { return Object.assign(duration, this.counted ?? {seconds: null, remaining: Infinity, label: "None"}); }
+  _prepareCombatBasedDuration(duration, context) {
+    const combat = game.combats?.get(this.start.combat?.id) ?? game.combat;
+    const [entry] = combat?.started ? combat.getCombatantsByActor(this.actor) : [];
+    if ( entry ) return Object.assign(duration, {remaining: duration.value - ((context?.round ?? combat.round) - entry.roundJoined)});
+    return Object.assign(duration, this.counted ?? {seconds: null, remaining: Infinity, label: "None"});
+  }
   _prepareTimeBasedDuration(duration) {
     const left = this.start.time + duration.value - game.time.worldTime;
     return Object.assign(duration, {seconds: duration.value, remaining: left, secondsRemaining: left});
@@ -112,4 +118,28 @@ test("rounds no combat counts pass by world time, 6 seconds each; counted ones a
   assert.equal(prepare({...DODGE, expiry: "combatEnd"}).remaining, Infinity);
   globalThis.game._documentsReady = false;
   assert.equal(prepare(DODGE).remaining, Infinity);
+});
+
+test("a creature in a started fight the GM does not view has its rounds counted there, not by world time", t => {
+  t.after(() => { delete globalThis.game; });
+  const [ogre, stray] = [creature("ogre"), creature("stray")];
+  const seen = combat => Object.assign(combat, {getCombatantsByActor: actor => combat.combatants.filter(entry => entry.actor === actor)});
+  const running = seen(fight("g", [combatant(ogre, {roundJoined: 2})], {round: 4}));
+  const prepared = seen(fight("f", [combatant(ogre)], {round: 0}));
+  const elsewhere = seen(fight("h", [combatant(creature("other"))], {round: 9}));
+  const prepare = (duration, {viewed=null, actor=ogre, context}={}) => {
+    globalThis.game = {...world([prepared, elsewhere, running]), _documentsReady: true, combat: viewed};
+    return Object.assign(Object.create(WildPathActiveEffect.prototype), {start: {time: 500, combat: null}, actor})
+      ._prepareCombatBasedDuration({...duration}, context);
+  };
+  const long = {value: 10, units: "rounds", expiry: "turnStart"};
+  for ( const viewed of [null, prepared, elsewhere, running] ) {
+    const dodge = prepare(DODGE, {viewed, context: {combat: running, round: 4}}).remaining;
+    assert.ok((dodge <= 0) || (dodge === Infinity), "run out, as V14 reads it: its creature's next turn start ends it");
+    assert.deepEqual([prepare(long, {viewed})].map(({units, remaining}) => [units, remaining]), [["rounds", 8]]);
+    assert.equal(prepare(long, {viewed, context: {combat: running, round: 5}}).remaining, 7);
+    assert.equal(prepare({value: 1, units: "rounds", expiry: null}, {viewed}).remaining, -1);
+  }
+  assert.equal(prepare(long, {viewed: elsewhere, context: {combat: elsewhere, round: 9}}).remaining, 8, "another fight's round is not its own");
+  assert.equal(prepare(long, {viewed: running, actor: stray}).units, "seconds", "in no fight: world time");
 });
