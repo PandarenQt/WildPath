@@ -1386,7 +1386,9 @@ attuned when it needs it.
      cost?: {capability, amount}, when?: <predicate>, slot?: true, effects?: [<configuration effect>, ...]}
 
 - **Offered when** `when` holds on the spell's cast facts (`castFacts`: actionFacts' `tags` and `castLevel`, the level
-  a granted cast is bound to or else the spell's own, as options are offered before the slot is picked; `lastsSeconds` for its longest effect or concentration, `inCombat`, `slotSpellThisTurn`, and `grantedBy`
+  a granted cast is bound to or else the spell's own, as options are offered before the slot is picked; `lastsSeconds` for its longest effect or concentration, `inCombat`, `slotSpellThisTurn`,
+  `ownTurn` (any time outside a started combat), `conditions` (its creature's statuses, so `hasCondition` can name an
+  effect's own, such as Rage's `raging`), and `grantedBy`
   (`grantFacts`, which action-definitions' actionFacts shares: `type`, the type of the Item its `flags.wildpath.grantedBy`
   names, and `step`, the title of the `grant` advancement step of one of its creature's Items listing the spell's
   compendium source, a subclass's "Psionic Spells", each null without one); and its creature as `actor`, so
@@ -1442,6 +1444,20 @@ attuned when it needs it.
   A save its lasting area asks for later (Delayed Blast Fireball's explosion, Gust of Wind's turn end) has it too, asked
   again each time. A spell with no slot to choose (a wand's) counts its own level.
   shortcut: whether its caster sees them is not checked.
+- **A second pick (`again: "<choice id>"`, 2026-12-27).** No option itself: while its `when` holds, that choice is asked
+  twice (`<choice id>:again`, named by its `label`), with the same options. The same option twice is refused, Transmuted
+  Spell's types being one option (`metadata.once`, action-configuration.md), and the pool must pay for both. Not asked
+  when no other option could be picked. For 2024 Sorcery Incarnate: `{again: "metamagic", label:
+  "WILDPATH.METAMAGIC.Second", when: {hasCondition: "<the effect's status>"}}`. Empowered Spell, a choice of its own,
+  comes on top.
+- **One at no cost (`free: "<tag>"`, 2026-12-27).** While its `when` holds, each option with a cost whose `add-tags` hold
+  that tag is offered at no cost too (`<value>:free`, label `<label>Free`), even with too little in its pool. A use takes
+  one of these at most. It carries the tag `free-option:<tag>` (`FREE_OPTION`), which the runtime records as
+  `flags.wildpath.onceUsed["free-option:<tag>"]` (`recordFreeOption`), so none is offered for the rest of that combat turn.
+  Outside combat it is never used up, as for every once-a-turn rule. For 2024 Arcane Apotheosis: `{free: "metamagic",
+  when: {all: [{hasCondition: "<the effect's status>"}, {equals: {path: "ownTurn", value: true}}]}}`. shortcut: Seeking
+  Spell is a test offer, not a cast option, so it is never the free one; upgrade when test offers read `free`.
+  Neither feature carries its data yet: the converter writes it next.
 - **Ritual (2024 Rules Glossary).** A spell whose dnd5e properties hold `ritual` is tagged `ritual`. Every creature has
   the slot option `RITUAL_CAST` (helpers/spellcasting.mts, the ruleset module): `{slot: true, when: {all: [{tagsAll:
   ["ritual"]}, {equals: {path: "inCombat", value: false}}]}}`. An unprepared spell can't be cast at all, so "prepared" is
@@ -1483,7 +1499,7 @@ A Metamagic option converts to a feature flagged `flags.wildpath.metamagic` (`qu
 2026-12-05, its `castOption` ("Cast options" above): `LEGACY_METAMAGIC` in cast-options.mts is that data, which the
 converter writes and which an Item carrying only the old `metamagic` id is read as. Its choice is "Metamagic"
 (`choice.id: "metamagic"`), paid from Sorcery Points (`cost.capability: "font-of-magic"`). Its first option is None. The
-others are those that apply and that it has the points for:
+others are those that apply and that it has the points for (a second pick and a free one: "Cast options" above):
 
 | Option | Offered when | Effect |
 |---|---|---|

@@ -26,7 +26,7 @@ import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-se
 import {areaPlacementCount, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, tooLongForCombat} from "../helpers/combat.mjs";
-import {barredUnprepared, NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
+import {barredUnprepared, FREE_OPTION, NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
 import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
 import {sunlightContext} from "../adapters/foundry-v14-sunlight.mjs";
@@ -301,6 +301,7 @@ export function registerFoundryV14MultiplayerResolution({
       await recordDrawnTurn(event, {game});
       await recordMagicTurn(event, {game});
       await recordQuickened(event, {game});
+      await recordFreeOption(event, {game});
       await markCasterConcentration(event, {game});
       // Last, once all it sustains exists.
       await endLostConcentration(event, {game});
@@ -2643,6 +2644,14 @@ export async function recordQuickened({options, state}={}, {game=globalThis.game
   const definition = state?.configuration?.effectiveDefinition ?? state?.actionDefinition ?? null;
   if ( !turn || !definition?.tags?.includes(NO_LEVELED_SPELL_AFTER) || (typeof actor?.setFlag !== "function") ) return;
   if ( actor.flags?.wildpath?.quickenedTurn !== turn ) await actor.setFlag("wildpath", "quickenedTurn", turn);
+}
+
+/** A cast option taken at no cost (its tag FREE_OPTION) is used up for this combat turn: `flags.wildpath.onceUsed.<tag>`. */
+export async function recordFreeOption({options, state}={}, {game=globalThis.game}={}) {
+  const actor = options?.actor ?? null;
+  const turn = combatTurnKey(actor, game);
+  const tag = (state?.configuration?.effectiveDefinition?.tags ?? []).find(entry => entry.startsWith(FREE_OPTION));
+  if ( turn && tag && (typeof actor?.setFlag === "function") ) await actor.setFlag("wildpath", "onceUsed", {[tag]: turn});
 }
 
 /**

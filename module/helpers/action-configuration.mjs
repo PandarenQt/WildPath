@@ -927,6 +927,15 @@ function validateChoiceConflicts(selections) {
       ));
     }
   }
+  // Two choices whose options share a `metadata.once` (cast-options.mts: the same option asked for twice).
+  const taken = new Map();
+  for ( const selection of selections.filter(selection => selection.active) ) {
+    const once = normalizeArray(selection.option?.metadata?.once);
+    const other = once.find(key => taken.has(key));
+    if ( other !== undefined ) errors.push(choiceError(ACTION_CONFIGURATION_CODES.CONFLICTING_SELECTIONS, selection.id,
+      `Choice conflicts with ${taken.get(other)}.`));
+    for ( const key of once ) taken.set(key, selection.id);
+  }
   return errors;
 }
 

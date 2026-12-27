@@ -145,7 +145,7 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
 }
 
 /** Whether the running combatant of `fight` (fightOf) is this creature (an unlinked Token's by its synthetic Actor's uuid). */
-function runningTurnOf(actor, fight) {
+export function runningTurnOf(actor, fight) {
   return Boolean(fight && actor?.uuid && (combatantActorUuid(fight.combatant) === actor.uuid));
 }
 
