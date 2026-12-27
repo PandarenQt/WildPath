@@ -1,6 +1,6 @@
 import { createFoundryV14TacticalGridAdapter } from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import { observersLeftBehind } from "../helpers/movement-transition.mjs";
-import { areaCovers, sceneAreas } from "../adapters/foundry-v14-persistent-areas.mjs";
+import { areaCovers, areaFields, sceneAreas } from "../adapters/foundry-v14-persistent-areas.mjs";
 import { rulesVersion } from "../documents/actor.mjs";
 import { economyResourcesFromActorResources, resolvePaymentOptions } from "../helpers/action-economy.mjs";
 import { dragPolicy } from "../adapters/foundry-v14-carry.mjs";
@@ -30,12 +30,18 @@ function pathPositions(token, last) {
  */
 function areasEntered(token, positions) {
     const document = token.document;
+    const scene = (token.document.parent ?? { regions: [] });
     const [start, ...rest] = positions;
     const visible = (region) => globals.game.user?.isGM || (region.visibility === globals.CONST.REGION_VISIBILITY.ALWAYS);
-    const cover = areaCovers;
-    return sceneAreas((token.document.parent ?? { regions: [] })).filter(({ region, flag }) => visible(region) && (flag.persistence?.triggers?.length ?? 0)
-        && (!start || !cover(flag, document, { position: start }))
-        && rest.some(position => cover(flag, document, { position }))).map(({ region }) => region.name ?? "?");
+    const covers = areaCovers;
+    return sceneAreas(scene).filter(({ region, flag }) => {
+        if (!visible(region) || !flag.persistence?.triggers?.length)
+            return false;
+        // Only the dragged Token's own aura moves with it, and areaCovers answers that one without its fields.
+        const fields = areaFields(flag, scene);
+        const inside = (position) => covers(flag, document, { fields, position });
+        return (!start || !inside(start)) && rest.some(inside);
+    }).map(({ region }) => region.name ?? "?");
 }
 /**
  * The hostile creatures around a dragged Token and where they stand, without one whose reaction needs to see it and can't

@@ -351,3 +351,43 @@ test("an Action whose effect grants a pool and whose payment is on the same crea
     delete globalThis.game;
   }
 });
+
+test("a payment and a refill of one creature at the same moment both land, whichever is on its way first", async () => {
+  for ( const first of ["payment", "refill"] ) {
+    const {actor, source} = fixture();
+    const write = actor.update;
+    actor.update = async function(updates) {
+      const sent = structuredClone(updates);
+      await new Promise(resolve => setTimeout(resolve, 30));
+      return write.call(this, sent);
+    };
+    const payment = () => createFoundryV14DocumentPersistenceAdapter().updateActor({actor,
+      updates: {"system.pools.1.value": 5, "system.resources.action.value": 0}});
+    const refill = () => actor.updatePools({second: 4});
+    const [one, other] = (first === "payment") ? [payment, refill] : [refill, payment];
+    const sent = one();
+    await new Promise(resolve => setTimeout(resolve, 1));
+    await Promise.all([sent, other()]);
+    assert.deepEqual(source.system.pools.map(pool => pool.value), [2, 5, 4], `${first} first`);
+    assert.equal(source.system.resources.action.value, 0);
+  }
+});
+
+test("an Action's payment from a pool whose refill is still being stored spends from the refilled pool", async () => {
+  const {executeActionMutationTransaction} = await import("../module/resolvers/action-resolver.mjs");
+  const {actor, source} = fixture();
+  const write = actor.update;
+  actor.update = async function(updates) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+    return write.call(this, updates);
+  };
+  const path = "system.pools.2.value";
+  const plan = {ok: true, updates: {[path]: 2}, payments: [{resourceId: "second", actorResourceId: "second", path, from: 3, to: 2, amount: 1}]};
+  const refill = actor.updatePools({second: 6});
+  const result = await executeActionMutationTransaction({actor, targetActors: {}, authority: true,
+    persistencePort: createFoundryV14DocumentPersistenceAdapter(), snapshotActor: payer => structuredClone({...payer.system, getResource: null}),
+    result: {ok: true, context: {}, mutationPlans: [{type: "resourcePayment", plan}]}});
+  await refill;
+  assert.equal(result.ok, true);
+  assert.equal(source.system.pools[2].value, 5, "6, less the 1 it paid");
+});

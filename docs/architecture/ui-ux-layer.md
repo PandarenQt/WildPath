@@ -77,6 +77,10 @@ Live (two browsers): Player1's bar showed Cantrips, 1st level and 3rd level grou
 Clicking it went straight to placing the area; the 3rd-level slot was spent. With the Action spent, the buttons read
 "Fireball: no Action left".
 
+**When the bar redraws.** `refreshActionBar(wait)` works the bar out again, odds included, once nothing asked for 50 ms. A
+Token's step (only `x`, `y` or `elevation` changed) waits 250 ms, so a walk saved step by step redraws when it pauses;
+it never puts off a redraw already waiting. A creature's own walk still redraws its bar as its spent movement is stored.
+
 **Movement that warns (2026-10-14, after Baldur's Gate 3).** `WildPathTokenRuler` (`module/applications/token-ruler.mts`,
 `CONFIG.Token.rulerClass`) adds two things to a dragged Token's destination label:
 - **Movement left.** The creature's remaining movement less the path's cost, shown as "Not enough movement" in red
@@ -88,7 +92,8 @@ Clicking it went straight to placing the area; the 3rd-level slot was spent. Wit
 
 - **Lasting areas (2026-10-15).** "Enters Burning Ground" for each lasting area that acts on a creature (it has
   triggers; a Daylight does not) that the path walks into without starting in it. One hidden from Players names
-  itself to the GM only. Difficult terrain is already in Foundry's own cost on the label.
+  itself to the GM only. Difficult terrain is already in Foundry's own cost on the label. Where each area lies is worked
+  out once per label, not once per step (`areasEntered`).
 
 The label template is WildPath's own (`templates/hud/waypoint-label.hbs`), laid out like Foundry's.
 

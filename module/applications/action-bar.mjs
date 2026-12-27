@@ -314,10 +314,17 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
 let sustained = null;
 let bar = null;
 let pending = null;
-/** Show the bar for the creature in focus, hide it when there is none; changes to that creature re-render it. */
-export function refreshActionBar() {
+let pendingWait = 0;
+/**
+ * Show the bar for the creature in focus, hide it when there is none; changes to that creature re-render it. `wait`: the
+ * quiet milliseconds before it is worked out again; a longer one never puts off a shorter one already waiting.
+ */
+export function refreshActionBar(wait = 50) {
+    if (pending && (wait > pendingWait))
+        return;
     if (pending)
         clearTimeout(pending);
+    pendingWait = wait;
     pending = setTimeout(() => {
         pending = null;
         bar ??= new WildPathActionBar();
@@ -325,7 +332,7 @@ export function refreshActionBar() {
             void bar.render({ force: true });
         else if (bar.rendered)
             void bar.close();
-    }, 50);
+    }, wait);
 }
 /** Register the hooks that keep the bar on the creature in focus (called once the game is ready). */
 export function registerActionBar() {
@@ -366,10 +373,13 @@ export function registerActionBar() {
     // shortcut: another lit Token's move may read its drawn light source still on the old square (lightReaches); upgrade by
     // measuring a moving Token's light by its radius, as its own is.
     const onViewed = (token) => !!bar?.shownActor && (token?.parent === globals.canvas?.scene);
+    // A walk saved step by step sends each step as its own change: the bar waits for a pause in it.
+    const steps = ["x", "y", "elevation"];
     const shaping = ["light", "hidden", ...placement];
     globals.Hooks.on("updateToken", (token, changes) => {
-        if (onViewed(token) && shaping.some(key => key in (changes ?? {})))
-            refreshActionBar();
+        const changed = shaping.filter(key => key in (changes ?? {}));
+        if (onViewed(token) && changed.length)
+            refreshActionBar(changed.every(key => steps.includes(key)) ? 250 : 50);
     });
     for (const hook of ["createToken", "deleteToken"])
         globals.Hooks.on(hook, (token) => { if (onViewed(token))

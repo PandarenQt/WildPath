@@ -366,7 +366,8 @@ needing Warlock levels was offered. Armor of Shadows was added.
   changed (with their pools), then the pools its grants newly need, sized at the new level and full. Syncs run one after
   another, so adding a class and a pool-granting feature in one call keeps every pool, and a level-up reads the pools
   only once they are stored (`recordsSettled`). The Actor's own pool writes (rests, Hit Dice, turn start, Recharge, the
-  Lair Action refill, `spendResource(s)`) go through `WildPathActor#updatePools`, which joins the same queue and reads the
+  Lair Action refill, `spendResource(s)`), and an Action's payments through the persistence adapter, go through
+  `WildPathActor#updatePools`, which joins the same queue and reads the
   stored pools only when its turn comes: it lands after every sync already started on the same client and before any
   started meanwhile, so a pool a just-created effect grants survives a rest or turn start begun on that client before its
   sync landed. The queue is per client and per Actor object: a turn start on the GM's client does not wait for a sync a

@@ -263,7 +263,7 @@ predicate: `costs.anyOf` lists the ways, each a list of `{capability, amount}` (
 calendar (`game.time.components.hour`, or a context's `worldHour`): day is 6 to 18, night 18 to 6, dawn 6 to 7, dusk 18 to
 19, and `{from, to}` whole hours from 0 to 24, `to` left out, wrapping past midnight when `from` is later. An unknown time
 fails; a bad shape is invalid. It works in `requires`, a rule's predicate and a Trigger's. When the hour changes, each client
-prepares the creatures whose rules or Actions read it again, then the summons of those (their `SummonRules`), with their Tokens' light and vision (`refreshTimeOfDay`), so an AC at night is right without a write. Nothing
+prepares the creatures whose rules or Actions read it again, then the summons of those (their `SummonRules`), with their Tokens' light and vision (`refreshTimeOfDay`; not a Token whose Actor V14 has not built, `isLazyDelta`: it is prepared with the new hour once built), so an AC at night is right without a write. Nothing
 is raised at dawn or dusk: a pool "regained at dusk" is `recovery: "longRest"`, as one regained at dawn is. shortcut: a
 24-hour day.
 

@@ -1117,3 +1117,38 @@ test("a repeated save whose last failure gives nothing leaves its effects with n
   assert.equal(validateActionDefinition(definition({timing: "turnStart", persists: true, failed: forced})).ok, true);
   assert.equal(validateActionDefinition(definition({timing: "turnStart", failed: forced})).ok, false, "failed needs failures or persists");
 });
+
+test("dispatches that overlap each roll their own repeated save: damage inside a turn's end, two unlinked creatures of one Actor", async () => {
+  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
+  const rolled = [], done = new Map();
+  let automation, burning = null;
+  const coordinator = {resolveAuthorityAction: async ({resolutionId, resolved, onComplete}) => {
+    // As the coordinator: an id it knows already answers with its first run's record.
+    if ( done.has(resolutionId) ) return {ok: true, duplicate: true, state: done.get(resolutionId)};
+    const saves = resolved.action.system.definition.id.startsWith("action:repeat-save");
+    const state = {status: "completed", results: saves ? {saveResolution: {successes: [], failures: [{}]}} : {}};
+    done.set(resolutionId, state);
+    if ( saves ) rolled.push(resolutionId);
+    await new Promise(resolve => setImmediate(resolve));
+    if ( !saves && burning ) await automation.dispatch("damage.taken", {actor: burning, data: {damage: 3}});
+    onComplete({state});
+    return {ok: true, state};
+  }};
+  automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, coordinator,
+    resolveAction: async ({action}) => ({ok: true, action})});
+  const creature = (id, uuid, event) => {
+    const effects = [{id: "trigger", name: "Burning", type: "effect", statuses: new Set(), disabled: false, system: {ruleElements: [{id: "t", type: "Trigger",
+      data: {event, action: {schemaVersion: 1, id: "action:burn", label: "Burn", costs: {allOf: []}}}}]}},
+    {...effect("laughing", "action:laughter", "Actor.mage", {timing: "turnEnd", onDamage: true, ability: "wits", dc: 15}), statuses: new Set(), disabled: false}];
+    effects.get = key => effects.find(entry => entry.id === key);
+    return {id, uuid, items: [], statuses: new Set(), effects, system: {resources: {}}, async deleteEmbeddedDocuments() {}, async updateEmbeddedDocuments() {}};
+  };
+  burning = creature("a", "Actor.a", "turn.ended");
+  await automation.dispatch("turn.ended", {actor: burning});
+  assert.equal(rolled.length, 2, "one for the damage, one for its turn's end");
+  burning = null;
+  rolled.length = 0;
+  await Promise.all(["g1", "g2"].map(token => automation.dispatch("damage.taken",
+    {actor: creature("goblin", `Scene.s.Token.${token}.Actor.goblin`, "damage.taken")})));
+  assert.equal(rolled.length, 2, "each goblin rolls its own");
+});

@@ -277,9 +277,17 @@ export function areaCovers(flag, token, { fields = null, position = null } = {})
         return false;
     return footprintCovered(flag, covered, footprint.footprint?.fields, token, Number(position?.elevation ?? standingAt(token).elevation));
 }
+/** The keys of an area's covered fields: every Token and step of a path asks the same array, which is replaced, never changed. */
+const COVERED_KEYS = new WeakMap();
+function coveredKeys(covered, topology) {
+    let keys = COVERED_KEYS.get(covered);
+    if (!keys)
+        COVERED_KEYS.set(covered, keys = new Set(covered.map(field => keyOf(field, topology))));
+    return keys;
+}
 /** Whether a footprint's fields, `token` standing in them with its feet at `feet`, are in an area's `covered` fields and band. */
 function footprintCovered(flag, covered, footprint, token, feet) {
-    const keys = new Set(covered.map(field => keyOf(field, flag.topology)));
+    const keys = coveredKeys(covered, flag.topology);
     if (!footprint?.some(field => keys.has(keyOf(field, flag.topology))))
         return false;
     const head = feet + ((Number(token.depth) || 0) * token.parent.grid.distance);

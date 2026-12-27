@@ -36,7 +36,9 @@ layer that should call Foundry V14 document methods such as `update()` or
 Mutation plans address array elements by path (`system.pools.1.value`), but V14 persists an
 ArrayField only as a whole value and silently drops element paths. `updateActor` therefore folds
 element paths into one write of the Actor's detached source array (`toObject(true)`), the same shape
-`WildPathActor`'s own pool writes use through `updatePools`, which runs in its record-sync queue. The in-memory test adapter applies element paths directly, so
+`WildPathActor`'s own pool writes use through `updatePools`, which runs in its record-sync queue. A payment (pool values,
+by id, with any other plain paths) goes through `updatePools` itself, so a refill started while it is on its way reads it;
+only other element paths are folded here, after `recordsSettled`. The in-memory test adapter applies element paths directly, so
 only the Foundry adapter test and the live `wildpath.representative-actions` batch cover this.
 
 `module/adapters/test-persistence-adapter.mjs` provides the deterministic in-memory equivalent for

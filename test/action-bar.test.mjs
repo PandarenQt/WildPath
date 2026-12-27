@@ -530,13 +530,13 @@ test("a Token's light change on the viewed Scene refreshes the bar (Shadow Steal
   globalThis.canvas = {scene, tokens: {controlled: [{actor: hero, document: {id: "t1", actor: hero}}]}};
   globalThis.game = {user: {targets: []}};
   const {registerActionBar} = await import("../module/applications/action-bar.mjs");
-  const settle = () => new Promise(resolve => setTimeout(resolve, 80));
+  const settle = (ms=80) => new Promise(resolve => setTimeout(resolve, ms));
   registerActionBar();
   await settle();
-  const rendersAfter = async (token, changes, hook="updateToken") => {
+  const rendersAfter = async (token, changes, hook="updateToken", ms=80) => {
     const before = renders.length;
     for ( const fn of handlers[hook] ) fn(token, changes);
-    await settle();
+    await settle(ms);
     return renders.length - before;
   };
   const torch = {actor: {}, parent: scene, light: {dim: 40, bright: 20}};
@@ -547,7 +547,14 @@ test("a Token's light change on the viewed Scene refreshes the bar (Shadow Steal
   assert.equal(await rendersAfter(torch, {}, "createToken"), 1, "a lit Token created");
   assert.equal(await rendersAfter(torch, {}, "deleteToken"), 1, "a lit Token deleted");
   assert.equal(await rendersAfter(unlit, {}, "deleteToken"), 1, "an unlit Token deleted");
-  assert.equal(await rendersAfter(unlit, {x: 300}), 1, "a foe's move with no target (Hide's cover from it)");
+  assert.equal(await rendersAfter(unlit, {x: 300}, "updateToken", 300), 1, "a foe's move with no target (Hide's cover from it)");
+  // A walk saved step by step: one redraw once it pauses, and never later for a change that came with it.
+  assert.equal(await rendersAfter(unlit, {x: 400}), 0, "a step waits for the walk");
+  assert.equal(await rendersAfter(unlit, {x: 500}, "updateToken", 300), 1, "its steps together redraw once");
+  handlers.updateToken.forEach(fn => fn(torch, {hidden: false}));
+  assert.equal(await rendersAfter(unlit, {x: 600}), 1, "a step does not put off a redraw already waiting");
+  handlers.updateToken.forEach(fn => fn(unlit, {x: 700}));
+  assert.equal(await rendersAfter(torch, {hidden: true}), 1, "nor does it wait with a step");
   assert.equal(await rendersAfter({actor: {}, parent: {id: "other"}}, {x: 300}), 0, "a move on another Scene");
   assert.equal(await rendersAfter({}, {}, "createWall"), 1, "a wall built");
   assert.equal(await rendersAfter({}, {}, "deleteRegion"), 1, "a Region (a lasting area, a GM tag) removed");
@@ -571,7 +578,7 @@ test("a Token's light change on the viewed Scene refreshes the bar (Shadow Steal
   assert.equal(await rendersAfter({actor: {}, parent: scene}, dark), 1, "another Token's light on its Scene");
   assert.equal(await rendersAfter({actor: {}, parent: {id: "other"}}, dark), 0, "a light on another Scene");
   assert.equal(await rendersAfter({actor: {}, parent: scene}, {name: "Torchbearer"}), 0, "another Token's other changes");
-  assert.equal(await rendersAfter({actor: hero, parent: scene}, {x: 100}), 1, "its own move, as before");
+  assert.equal(await rendersAfter({actor: hero, parent: scene}, {x: 100}, "updateToken", 300), 1, "its own move, as before");
   // The running turn is read by `requires` (ownTurn) though no Actor changes as it moves on (wave E E4).
   assert.equal(await rendersAfter(3600, 3600, "updateWorldTime"), 1, "the time of day (timeOfDay)");
   assert.equal(await rendersAfter({}, {turn: 1}, "updateCombat"), 1, "the turn moving on");

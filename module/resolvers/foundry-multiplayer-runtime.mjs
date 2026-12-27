@@ -8,7 +8,7 @@ import {enchantedObjectsWithin, enchantmentsOf} from "../adapters/foundry-v14-en
 import {WILDPATH} from "../config.mjs";
 import {actionTags, rollModesFromRuleElements, rollOutcomesFromRuleElements} from "../helpers/rule-elements.mjs";
 import {createFoundryDigitalRollProvider} from "../adapters/foundry-digital-roll-provider.mjs";
-import {createFoundryV14DocumentPersistenceAdapter, foldArrayElementUpdates} from "../adapters/foundry-v14-persistence-adapter.mjs";
+import {createFoundryV14DocumentPersistenceAdapter} from "../adapters/foundry-v14-persistence-adapter.mjs";
 import {closeFoundryPrompt, createFoundryV14PromptAdapter, setPassBackAvailable} from "../adapters/foundry-v14-prompt-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import {
@@ -2143,7 +2143,7 @@ export async function afterCountered({resolutionId, options, state}={}, {game=gl
     if ( !resource || !Number.isFinite(Number(resource.spent)) ) continue;
     updates[`system.resources.${key}.spent`] = Math.min(Number(resource.max) || 0, Number(resource.spent) + (Number(cost.amount) || 1));
   }
-  if ( Object.keys(updates).length ) await actor.update(foldArrayElementUpdates(actor, updates));
+  if ( Object.keys(updates).length ) await createFoundryV14DocumentPersistenceAdapter().updateActor({actor, updates});
   if ( wasted?.ok ) void automation?.raisePoolChanges?.({actor, plans: [wasted.mutationPlan],
     key: String(resolutionId ?? state?.id ?? "")})?.catch(error => globalThis.console?.warn?.("Wild Path | A pool trigger failed", error));
   const name = state.actionDefinition?.label ?? options?.action?.name ?? "";
@@ -4394,11 +4394,13 @@ export function refreshTimeOfDay({dt=0, game=globalThis.game}={}) {
   if ( calendar?.timeToComponents && (Math.abs(dt) < 3600)
     && (calendar.timeToComponents(worldTime - dt).hour === components?.hour) ) return [];
   const reads = document => JSON.stringify([document?.system?.ruleElements, document?.system?.definition]).includes('"timeOfDay"');
-  const reading = [...worldCreatures(game)].filter(actor => collectionContents(actor.items)
+  // One V14 has not built yet (`isLazyDelta`) is prepared with this hour once something asks for it.
+  const scenes = collectionContents(game.scenes).map(scene => ({tokens: collectionContents(scene.tokens).filter(token => !token.isLazyDelta)}));
+  const reading = worldCreatures({actors: game.actors, scenes}).filter(actor => collectionContents(actor.items)
     .some(item => reads(item) || collectionContents(item.effects).some(reads)) || collectionContents(actor.effects).some(reads));
   // Its summons read its `SummonRules`, so they are prepared after it.
   const [prepared, summoners] = [new Set(reading), new Set(reading.map(actor => actor.uuid))];
-  if ( summoners.size ) for ( const scene of game.scenes ?? [] ) for ( const token of scene.tokens ?? [] ) {
+  if ( summoners.size ) for ( const scene of scenes ) for ( const token of scene.tokens ) {
     if ( !token.actor || !summoners.has(summonerFromToken(token)?.uuid) ) continue;
     prepared.delete(token.actor);
     prepared.add(token.actor);

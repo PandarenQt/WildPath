@@ -1,6 +1,6 @@
 import {createFoundryV14TacticalGridAdapter} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {observersLeftBehind} from "../helpers/movement-transition.mjs";
-import {areaCovers, sceneAreas} from "../adapters/foundry-v14-persistent-areas.mjs";
+import {areaCovers, areaFields, sceneAreas} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {rulesVersion} from "../documents/actor.mjs";
 import {economyResourcesFromActorResources, resolvePaymentOptions} from "../helpers/action-economy.mjs";
 import {dragPolicy} from "../adapters/foundry-v14-carry.mjs";
@@ -57,13 +57,18 @@ function pathPositions(token: TokenLike, last: Waypoint): Data[] {
  */
 function areasEntered(token: TokenLike, positions: Data[]): string[] {
   const document = token.document as never;
+  const scene = (token.document.parent ?? {regions: []}) as never;
   const [start, ...rest] = positions;
   const visible = (region: {visibility?: number}) => globals.game.user?.isGM || (region.visibility === globals.CONST.REGION_VISIBILITY.ALWAYS);
-  const cover = areaCovers as unknown as (flag: unknown, token: unknown, options: {position: Data}) => boolean;
-  return (sceneAreas((token.document.parent ?? {regions: []}) as never) as unknown as Array<{region: {name?: string; visibility?: number};
-    flag: {persistence?: {triggers?: unknown[]}}}>).filter(({region, flag}) => visible(region) && (flag.persistence?.triggers?.length ?? 0)
-      && (!start || !cover(flag, document, {position: start}))
-      && rest.some(position => cover(flag, document, {position}))).map(({region}) => region.name ?? "?");
+  const covers = areaCovers as unknown as (flag: unknown, token: unknown, options: {fields: unknown; position: Data}) => boolean;
+  return (sceneAreas(scene) as unknown as Array<{region: {name?: string; visibility?: number};
+    flag: {persistence?: {triggers?: unknown[]}}}>).filter(({region, flag}) => {
+    if ( !visible(region) || !flag.persistence?.triggers?.length ) return false;
+    // Only the dragged Token's own aura moves with it, and areaCovers answers that one without its fields.
+    const fields = areaFields(flag as never, scene);
+    const inside = (position: Data) => covers(flag, document, {fields, position});
+    return (!start || !inside(start)) && rest.some(inside);
+  }).map(({region}) => region.name ?? "?");
 }
 
 /**

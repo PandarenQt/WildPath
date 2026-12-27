@@ -35,6 +35,18 @@ export function foldArrayElementUpdates(document, updates, planned=null) {
 
 const ELEMENT_PATH = /^(.+?)\.(\d+)\.(.+)$/u;
 
+/** `updates` as pool values by id and the rest, or null when another array element path is among them. */
+function poolValueUpdates(updates, planned) {
+  const values = {}, rest = {};
+  for ( const [path, value] of Object.entries(updates) ) {
+    const id = planned.system?.pools?.[/^system\.pools\.(\d+)\.value$/u.exec(path)?.[1]]?.id;
+    if ( id !== undefined ) values[id] = value;
+    else if ( ELEMENT_PATH.test(path) ) return null;
+    else rest[path] = value;
+  }
+  return {values, rest};
+}
+
 function valueAtPath(object, path) {
   return path.split(".").reduce((value, key) => value?.[key], object);
 }
@@ -74,9 +86,12 @@ export function createFoundryV14DocumentPersistenceAdapter({
 
       // An Actor's record sync (a pool the effect this commit just created grants) may still be landing: fold onto the
       // pools it stores, or this write puts back the array it replaced. Its indices still name what they were read against.
+      // Pool values alone join that queue (updatePools), so a refill started meanwhile reads this write.
       const planned = Object.keys(updates).some(path => ELEMENT_PATH.test(path)) ? (document.toObject?.(true) ?? null) : null;
-      if ( planned ) await document.recordsSettled?.();
-      const result = await document.update(foldArrayElementUpdates(document, clonePlain(updates), planned), clonePlain(operation) ?? {});
+      const pools = (planned && document.updatePools) ? poolValueUpdates(clonePlain(updates), planned) : null;
+      if ( planned && !pools ) await document.recordsSettled?.();
+      const result = pools ? await document.updatePools(pools.values, pools.rest, clonePlain(operation) ?? {})
+        : await document.update(foldArrayElementUpdates(document, clonePlain(updates), planned), clonePlain(operation) ?? {});
       return persistenceSuccess(FOUNDRY_PERSISTENCE_CODES.OK, {
         actorRef: actorRef ?? documentRef(document),
         updates,

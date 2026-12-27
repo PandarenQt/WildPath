@@ -19,6 +19,9 @@
 - On the item and effect sheets each rule, damage and effect row has its own frame, with its bin in the top right corner, so it is clear which one a click removes. The kind of rule shows in full, and the open tab is marked.
 - Recovering ammunition, awarding experience, choosing who pays for gear, and Party Rest open in the Wild Path look. They were black.
 - Foundry's orange glows and doubled letters are gone from Wild Path's windows, headings are the same size in all of them, and the scrollbars of the action bar and turn order can be seen.
+- A creature rolls every repeated save it owes. Before, a save could be skipped when it came while another was being rolled: a creature burning at the end of its turn could skip the save that ends Hideous Laughter, and of two goblins hurt at once only one rolled.
+- A spell slot or other use spent just as its creature gets something back, such as when its turn starts, stays spent, and what it got back stays too.
+- Less waiting in big fights and worlds: dragging a Token past many lasting areas is smoother, the action bar waits for a walking creature to pause before it updates for the creature's new place, and an hour passing no longer loads every monster of every Scene on the players' computers.
 - A die added to a saving throw, such as Bardic Inspiration's, counts once and is used up as usual when another creature is asked about Legendary Resistance in the same area. Before, it was added twice, or never spent. A foretelling roll of Portent used on one save is no longer offered again for another.
 - Empowered Spell works on a spell that rolls two sizes of dice, such as Ice Storm. Before, the spell failed when both had low dice to reroll.
 - A reroll or bonus paid from the same points as the Action is offered only when there are enough for both: Seeking Spell on a Quickened spell needs 3 Sorcery Points. Before, using it with 2 could make the whole Action fail.

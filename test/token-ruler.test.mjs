@@ -50,3 +50,30 @@ test("the ruler's own cost of a move is the authority's: a mode's extra feet, a 
   scene.tokens = [ogre, thug];
   assert.deepEqual([4, 2].map(j => actions.walk.getCostFunction(ogre)(5, {i: 0, j: 3}, {i: 0, j}, 5)), [5, 10]);
 });
+
+test("the ruler names the lasting areas a path walks into, reading where each lies once however long the path", t => {
+  const saved = [globalThis.game, globalThis.CONST];
+  t.after(() => { [globalThis.game, globalThis.CONST] = saved; });
+  const placed = (id, x) => ({id, name: id, x, y: 0, width: 1, height: 1, elevation: 0, toObject() { return {x: this.x, y: this.y, width: 1, height: 1, elevation: 0}; },
+    actor: {id, uuid: `Actor.${id}`, items: [], statuses: new Set(), system: {}}});
+  const [rogue, priest] = [placed("rogue", 0), placed("priest", 2500)];
+  let [squares, carrier] = [0, 0];
+  const fire = {y: 0, get x() { squares++; return 10; }};
+  const region = (name, area) => ({name, visibility: 2, flags: {wildpath: {area: {topology: "square", fields: [], band: {bottom: null, top: null},
+    persistence: {triggers: [{on: ["area.entered"]}]}, ...area}}}});
+  const scene = {grid: {type: FOUNDRY_GRID_TYPES.SQUARE, size: 100, distance: 5}, dimensions: {size: 100, distance: 5},
+    regions: [region("Wall of Fire", {fields: [fire]}), region("Spirit Guardians", {attached: true, anchorTokenId: "priest", size: 15}),
+      region("Its own aura", {attached: true, anchorTokenId: "rogue", size: 15}), region("Far off", {fields: [{x: 0, y: 90}]})]};
+  scene.tokens = Object.assign([rogue, priest], {get: id => { carrier += (id === "priest"); return scene.tokens.find(token => token.id === id); }});
+  for ( const token of scene.tokens ) token.parent = scene;
+  globalThis.CONST = {REGION_VISIBILITY: {ALWAYS: 2}};
+  globalThis.game = {user: {isGM: false}, i18n: {format: (_key, {name}) => name, localize: key => key}};
+  const warned = length => {
+    [squares, carrier] = [0, 0];
+    const names = movementWarnings({document: rogue}, Array.from({length}, (_, x) => ({x: x * 100, y: 0, width: 1, height: 1, elevation: 0})));
+    return [names, carrier];
+  };
+  assert.deepEqual(warned(5), [[], 1]);
+  assert.deepEqual(warned(24), [["Wall of Fire", "Spirit Guardians"], 1]);
+  assert.equal(squares, 0, "a placed area's squares were read on the first drag");
+});

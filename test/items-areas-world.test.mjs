@@ -90,6 +90,12 @@ test("a new hour prepares again only creatures whose rules read the time, and an
   assert.deepEqual(reset, ["owl", "owl"], "a whole day on, the same hour: worked out again to be sure");
 });
 
+test("an hour's change leaves alone a Token whose creature V14 has not built yet", () => {
+  const lazy = {isLazyDelta: true, flags: {wildpath: {summon: {casterUuid: "Actor.owl"}}}, get actor() { throw new Error("built"); }};
+  const owl = {id: "owl", uuid: "Actor.owl", items: [{system: {ruleElements: [{predicate: {timeOfDay: "night"}}]}}], effects: [], reset() {}, render() {}};
+  assert.deepEqual(refreshTimeOfDay({dt: 86400, game: {actors: [owl], scenes: [{tokens: [lazy]}], time: {}}}).map(actor => actor.id), ["owl"]);
+});
+
 test("a summons whose summoner's SummonRules read the time of day is prepared again after its summoner", () => {
   const order = [], creature = (id, ruleElements=[]) => ({id, uuid: `Actor.${id}`, documentName: "Actor", items: [{system: {ruleElements}}], effects: [], reset: () => order.push(id), render() {}});
   const [witch, bat, rat] = [creature("witch", [{type: "SummonRules", data: {rules: [{predicate: {timeOfDay: "night"}}]}}]), creature("bat"), creature("rat")];

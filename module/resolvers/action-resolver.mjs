@@ -665,6 +665,8 @@ function livePaymentCommit(payer, snapshotActor) {
   let committed = null;
   return {
     commit: operation => serializeActorWrite(payer, async () => {
+      // A refill still being stored counts too.
+      await payer?.recordsSettled?.();
       const plan = rebaseActorResourceMutationPlan(snapshotActor(payer), operation.mutationPlan);
       if ( !plan?.ok ) throw new Error(plan?.reason ?? plan?.code ?? "Payment no longer available.");
       operation.updates = {...plan.updates};
@@ -673,8 +675,11 @@ function livePaymentCommit(payer, snapshotActor) {
       committed = plan;
       return ok;
     }),
-    rollback: operation => serializeActorWrite(payer, () => rollbackActorUpdateOperation({...operation,
-      rollbackUpdates: revertActorResourceMutationPlan(snapshotActor(payer), committed)}))
+    rollback: operation => serializeActorWrite(payer, async () => {
+      await payer?.recordsSettled?.();
+      return rollbackActorUpdateOperation({...operation,
+        rollbackUpdates: revertActorResourceMutationPlan(snapshotActor(payer), committed)});
+    })
   };
 }
 

@@ -661,7 +661,9 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     if ( !actor || !isActiveGM() ) return [];
     // An event the GM raises itself (a turn, an initiative) is a creature's: its Triggers' choices go to its player.
     initiatorUserId ??= playerOf(game, actor);
-    const event = automationEvent({id: `${type}:${actor.uuid}:${++sequence}`, type, actorId: actor.id,
+    // Read once: another dispatch raises `sequence` while this one waits, and an id used twice is a run skipped.
+    const dispatchId = ++sequence;
+    const event = automationEvent({id: `${type}:${actor.uuid}:${dispatchId}`, type, actorId: actor.id,
       tokenId: token?.id ?? null, data, tags, targets});
     const self = {actorRef: actor.uuid, ...(token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {})};
     const states = [];
@@ -677,7 +679,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     const unanswered = new Set<string>();
     // Whether a trigger's predicate still holds on the creature as the Actions run so far left it.
     const stillHolds = (id: string) => automationTriggers(actor, event, contextOf(), owners, token as Placed | null).some(entry => entry.id === id);
-    const eventSequence = key ?? sequence;
+    const eventSequence = key ?? dispatchId;
     // An Emanation on a turn event is a lasting aura, which gives no cover (Q37); one on another event (a death burst) is
     // an instant area, which keeps it from its creature (Q103 default), as do the swallowed and the held.
     const lastingAura = (around?: {radius?: unknown} | null) => Boolean(around?.radius) && ["turn.started", "turn.ended"].includes(type);
@@ -780,7 +782,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
         else if ( swallowerHealth.has(key) ) {
           const lost = (swallowerHealth.get(key) ?? 0) - health;
           swallowerHealth.delete(key);
-          states.push(...await regurgitate(bearer, lost, `${sequence}:${bearer.id}:${placed?.id}`));
+          states.push(...await regurgitate(bearer, lost, `${dispatchId}:${bearer.id}:${placed?.id}`));
         }
       }
       const theirs = {...sunlightContext(bearer as never), ...environmentContext(bearer as never), conditions: [...(bearer.actor.statuses ?? [])]};
@@ -793,7 +795,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
           || (around.condition && !heldBy(bearer.actor, bearer, around).some(other => other.actor === actor))
           || !affordable(bearer.actor, definition, event) ) continue;
         const state = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
-          resolutionId: `${id}:${sequence}:${bearer.id}:${placed?.id}`, definition, label, actorRef: bearer.actor.uuid,
+          resolutionId: `${id}:${dispatchId}:${bearer.id}:${placed?.id}`, definition, label, actorRef: bearer.actor.uuid,
           source: {tokenId: bearer.id, sceneId: placed?.parent?.id}, target: self, initiatorUserId: playerOf(game, bearer.actor),
           noCover: lastingAura(around), item: runsFor,
           ...((optional && (policy === "always")) ? {configuration: {choices: {use: "use"}}} : {})});
@@ -809,14 +811,14 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       type, data.resolutionId) ) {
       const definition = repeatSaveDefinition(group);
       const state = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
-        resolutionId: `repeat-save:${actor.id}:${sequence}:${group.key}`, definition, label: group.name, actorRef: actor.uuid,
+        resolutionId: `repeat-save:${actor.id}:${dispatchId}:${group.key}`, definition, label: group.name, actorRef: actor.uuid,
         source: token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {}, target: self}) as
         {status?: string; results?: {saveResolution?: {successes?: unknown[]; failures?: unknown[]}}} | null;
       if ( state ) states.push(state);
       const damage = ((state?.status === "completed") && state.results?.saveResolution?.failures?.length) ? repeatDamageDefinition(group) : null;
       if ( damage ) {
         const dealt = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
-          resolutionId: `repeat-damage:${actor.id}:${sequence}:${group.key}`, definition: damage, label: group.name, actorRef: actor.uuid,
+          resolutionId: `repeat-damage:${actor.id}:${dispatchId}:${group.key}`, definition: damage, label: group.name, actorRef: actor.uuid,
           source: token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {}, target: self});
         if ( dealt ) states.push(dealt);
       }
@@ -835,7 +837,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       const failed = (ends && lost) ? repeatFailedDefinition(group) : null;
       if ( failed ) {
         const given = await runAuthorityAction({coordinator, resolveAction, logger, senderUserId: game.user.id,
-          resolutionId: `repeat-failed:${actor.id}:${sequence}:${group.key}`, definition: failed, label: group.name, actorRef: actor.uuid,
+          resolutionId: `repeat-failed:${actor.id}:${dispatchId}:${group.key}`, definition: failed, label: group.name, actorRef: actor.uuid,
           source: token?.parent ? {tokenId: token.id, sceneId: token.parent.id} : {}, target: self});
         if ( given ) states.push(given);
         // What its last failure gives did not land (refused, failed): the effects and their tally stay, so its next save
