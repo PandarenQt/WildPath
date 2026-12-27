@@ -581,7 +581,7 @@ test("a concentrating creature that is damaged checks to keep it, and a failure 
   assert.equal(broken.state.results.concentrationResolution.checks.breakEvents.length, 1);
   const kept = answer(plan("resolution:concentration-kept").state, 19);
   assert.equal(kept.state.mutationPlans.filter(entry => entry.type === "conditionEffect").length, 0);
-  assert.equal(kept.state.results.concentrationResolution.checks.maintained.length, 1);
+  assert.deepEqual(kept.state.results.concentrationResolution.checks.decisions.map(decision => decision.outcome), ["maintained"]);
 
   // Its card names the roll a concentration save and says whether the caster kept its concentration, never the DC.
   const card = state => createResolutionCardViewModel(projectResolutionResultForDisclosure(
@@ -723,7 +723,7 @@ test("a concentration save adds the concentrating creature's save bonus, so 8 + 
     type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: request.payload.rollRequest.id, resolutionId: waiting.state.id,
       type: request.payload.rollRequest.type, natural: 8, total: 11}}});
   assert.equal(kept.ok, true, JSON.stringify(kept.state.errors));
-  assert.equal(kept.state.results.concentrationResolution.checks.maintained.length, 1);
+  assert.deepEqual(kept.state.results.concentrationResolution.checks.decisions.map(decision => decision.outcome), ["maintained"]);
 });
 
 test("weapon damage adds the attack's ability modifier once: after the dice, kept single on a critical, and on fixed damage", () => {

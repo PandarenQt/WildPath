@@ -52,7 +52,7 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
   }
 
   async _preUpdate(changed, operation, user) {
-    const runtime = movementRuntime();
+    const runtime = globalThis.game?.wildpath?.movement;
     if ( runtime?.prepareReactionCheckpoints && !isStagedMovementWrite(this, operation, changed) ) {
       try {
         // A refused preparation was already notified by the movement authority.
@@ -79,7 +79,7 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
     if ( parentResult === false ) return false;
     if ( isStagedMovementWrite(this, operation, movement.destination) ) return parentResult;
 
-    const runtime = movementRuntime();
+    const runtime = globalThis.game?.wildpath?.movement;
     if ( !runtime || typeof runtime.requestMovementApproval !== "function" ) {
       notifyMovementFailure("WildPath movement authority is not available.");
       return false;
@@ -102,12 +102,6 @@ export default class WildPathTokenDocument extends BaseTokenDocument {
     if ( approval.reactionBoundary ) runtime.expectReactionPause(approval.reactionBoundary);
     return parentResult;
   }
-}
-
-function movementRuntime() {
-  return globalThis.game?.wildpath?.movement
-    ?? globalThis.game?.wildpath?.multiplayer?.movement
-    ?? null;
 }
 
 function currentUser() {

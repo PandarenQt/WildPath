@@ -16,53 +16,20 @@ export const RESOLUTION_TRANSACTION_CODES = Object.freeze({
  * updates?: object|null, rollbackUpdates?: object|null, metadata?: object, persistencePort?: import("../types/contracts.js").DocumentPersistencePort|null,
  * commit?: ((operation: object) => Promise<boolean>)|null, rollback?: ((operation: object) => Promise<boolean>)|null,
  * afterCommit?: ((operation: object) => void)|null}} [options] */
-export function createActorUpdateTransactionOperation({
-  id=null,
-  type="actorUpdate",
-  actor=null,
-  actorRef=null,
-  mutationPlan=null,
-  updates=null,
-  rollbackUpdates=null,
-  metadata={},
-  persistencePort=null,
-  commit=null,
-  rollback=null,
-  afterCommit=null
-}={}) {
-  const plannedUpdates = clonePlain(updates ?? mutationPlan?.updates ?? {}) ?? {};
-  const plannedRollbackUpdates = clonePlain(
-    rollbackUpdates ?? rollbackUpdatesForMutationPlan(mutationPlan, plannedUpdates)
-  ) ?? {};
-  return {
-    id: id ?? `${type}:${actorRef ?? "actor"}`,
-    type,
-    actorRef,
-    actor,
-    mutationPlan: mutationPlan ? clonePlain(mutationPlan) : null,
-    updates: plannedUpdates,
-    rollbackUpdates: plannedRollbackUpdates,
-    rollbackAvailable: rollbackAvailableFor(plannedUpdates, plannedRollbackUpdates),
-    metadata: clonePlain(metadata) ?? {},
-    persistencePort,
-    commit,
-    rollback,
-    afterCommit
-  };
+export function createActorUpdateTransactionOperation(options={}) {
+  return normalizeOperation({...options, mutationPlan: clonePlain(options.mutationPlan ?? null)});
 }
 
 /* -------------------------------------------- */
 
-/** @param {{operations?: readonly object[], metadata?: object, persistencePort?: import("../types/contracts.js").DocumentPersistencePort|null,
- * commitOperation?: (operation: object) => Promise<boolean>, rollbackOperation?: (operation: object) => Promise<boolean>}} [options] */
+/** @param {{operations?: readonly object[], metadata?: object,
+ * persistencePort?: import("../types/contracts.js").DocumentPersistencePort|null}} [options] */
 export async function executeResolutionTransaction({
   operations=[],
   metadata={},
-  persistencePort=null,
-  commitOperation=commitActorUpdateOperation,
-  rollbackOperation=rollbackActorUpdateOperation
+  persistencePort=null
 }={}) {
-  const prepared = prepareResolutionTransactionOperations(operations, {persistencePort});
+  const prepared = prepareResolutionTransactionOperations(operations, persistencePort);
   if ( !prepared.ok ) {
     return transactionFailure(prepared.code, {
       failures: prepared.failures,
@@ -87,13 +54,13 @@ export async function executeResolutionTransaction({
   const committed = [];
   for ( const operation of prepared.operations ) {
     try {
-      const ok = await (operation.commit ?? commitOperation)(operation);
+      const ok = await (operation.commit ?? commitActorUpdateOperation)(operation);
       if ( !ok ) {
         const commitFailure = operationFailure(RESOLUTION_TRANSACTION_CODES.COMMIT_FAILED, {
           reason: "Transaction operation commit returned false.",
           operation
         });
-        return commitFailedTransaction({commitFailure, committedOperations, committed, rollbackOperation, metadata});
+        return commitFailedTransaction({commitFailure, committedOperations, committed, metadata});
       }
       committedOperations.push(operation);
       committed.push(operationSummary(operation, "committed"));
@@ -102,7 +69,7 @@ export async function executeResolutionTransaction({
         reason: error?.message ?? String(error),
         operation
       });
-      return commitFailedTransaction({commitFailure, committedOperations, committed, rollbackOperation, metadata});
+      return commitFailedTransaction({commitFailure, committedOperations, committed, metadata});
     }
   }
 
@@ -121,11 +88,11 @@ export async function executeResolutionTransaction({
 
 /* -------------------------------------------- */
 
-export function prepareResolutionTransactionOperations(operations=[], {persistencePort=null}={}) {
+function prepareResolutionTransactionOperations(operations, persistencePort) {
   const failures = [];
   const prepared = [];
   for ( const operation of operations ) {
-    const normalized = normalizeOperation(operation, {persistencePort});
+    const normalized = normalizeOperation(operation, persistencePort);
     if ( !normalized ) {
       failures.push(operationFailure(RESOLUTION_TRANSACTION_CODES.INVALID_OPERATION, {
         reason: "Transaction operation must be an object.",
@@ -162,37 +129,19 @@ export function prepareResolutionTransactionOperations(operations=[], {persisten
 /* -------------------------------------------- */
 
 export async function commitActorUpdateOperation(operation) {
-  if ( !Object.keys(operation.updates ?? {}).length ) return true;
-  const persistencePort = operation.persistencePort ?? createFoundryV14ActorPersistenceAdapter();
-  const result = await persistencePort.updateActor({
-    actor: operation.actor ?? null,
-    actorRef: operation.actorRef ?? null,
-    updates: operation.updates,
-    metadata: operation.metadata ?? {}
-  });
-  if ( result === false || result?.ok === false ) {
-    throw new Error(result?.reason ?? result?.code ?? "Actor persistence update failed.");
-  }
-  return true;
+  return writeActorUpdates(operation, operation.updates, {metadata: operation.metadata ?? {}}, "Actor persistence update failed.");
 }
 
 export async function rollbackActorUpdateOperation(operation) {
-  if ( !Object.keys(operation.rollbackUpdates ?? {}).length ) return true;
-  const persistencePort = operation.persistencePort ?? createFoundryV14ActorPersistenceAdapter();
-  const result = await persistencePort.updateActor({
-    actor: operation.actor ?? null,
-    actorRef: operation.actorRef ?? null,
-    updates: operation.rollbackUpdates,
-    // An undo, not healing: the Actor's can't-regain guards let it through.
-    operation: {wildpath: {rollback: true}},
-    metadata: {
-      ...(operation.metadata ?? {}),
-      rollback: true
-    }
-  });
-  if ( result === false || result?.ok === false ) {
-    throw new Error(result?.reason ?? result?.code ?? "Actor persistence rollback failed.");
-  }
+  // An undo, not healing: the Actor's can't-regain guards let it through.
+  return writeActorUpdates(operation, operation.rollbackUpdates, {operation: {wildpath: {rollback: true}},
+    metadata: {...(operation.metadata ?? {}), rollback: true}}, "Actor persistence rollback failed.");
+}
+
+async function writeActorUpdates({actor=null, actorRef=null, persistencePort}, updates, options, failed) {
+  if ( !Object.keys(updates ?? {}).length ) return true;
+  const result = await (persistencePort ?? createFoundryV14ActorPersistenceAdapter()).updateActor({actor, actorRef, updates, ...options});
+  if ( result === false || result?.ok === false ) throw new Error(result?.reason ?? result?.code ?? failed);
   return true;
 }
 
@@ -202,7 +151,6 @@ async function commitFailedTransaction({
   commitFailure,
   committedOperations,
   committed,
-  rollbackOperation,
   metadata
 }) {
   const rollbackResults = [];
@@ -210,7 +158,7 @@ async function commitFailedTransaction({
   for ( const operation of [...committedOperations].reverse() ) {
     if ( !Object.keys(operation.updates ?? {}).length && typeof operation.rollback !== "function" ) continue;
     try {
-      const ok = await (operation.rollback ?? rollbackOperation)(operation);
+      const ok = await (operation.rollback ?? rollbackActorUpdateOperation)(operation);
       const summary = operationSummary(operation, ok ? "rolledBack" : "rollbackFailed");
       rollbackResults.push(summary);
       if ( !ok ) {
@@ -261,7 +209,7 @@ function transactionFailure(code, {
   };
 }
 
-function normalizeOperation(operation, {persistencePort=null}={}) {
+function normalizeOperation(operation, persistencePort=null) {
   if ( !operation || typeof operation !== "object" ) return null;
   const updates = clonePlain(operation.updates ?? operation.mutationPlan?.updates ?? {}) ?? {};
   const rollbackUpdates = clonePlain(

@@ -92,11 +92,7 @@ import {
   resolveDamageDurability,
   resolveHealingDurability,
   saveEvents,
-  shouldResolveAttack,
-  shouldResolveDamage,
   shouldResolveEffects,
-  shouldResolveHealing,
-  shouldResolveSave,
   shouldResolveTargets
 } from "./action-resolver.mjs";
 import {createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
@@ -623,7 +619,7 @@ function checkSucceededReactionEvent(state) {
  */
 function damageComingReactionEvent(state, services={}) {
   const input = preparedResolverInput(state);
-  if ( !shouldResolveDamage(input.damage) ) return null;
+  if ( !input.damage ) return null;
   // Damage already moved to another creature (Superior Hunter's Prey's `retarget`) is coming to that creature.
   const damageResolution = redirectedDamage(resolveActionDamage({
     damage: input.damage,
@@ -1798,7 +1794,7 @@ function createAttackOutcomeStage() {
     id: ACTION_PIPELINE_STAGE_IDS.ATTACK_OUTCOME,
     run(state, services={}) {
       let input = preparedResolverInput(state);
-      if ( !shouldResolveAttack(input.attack) ) return continueResolutionStage({
+      if ( !input.attack ) return continueResolutionStage({
         state: updateResolutionState(state, {input})
       });
       const planning = ensureActionPlanningResult(state, input);
@@ -2576,7 +2572,7 @@ function createSaveOutcomeStage() {
     id: ACTION_PIPELINE_STAGE_IDS.SAVE_OUTCOME,
     run(state) {
       let input = preparedResolverInput(state);
-      if ( !shouldResolveSave(input.save) ) return continueResolutionStage({
+      if ( !input.save ) return continueResolutionStage({
         state: updateResolutionState(state, {input})
       });
       const planning = ensureActionPlanningResult(state, input);
@@ -2744,7 +2740,7 @@ function createComponentRollStage({id, kind, rollType, request}) {
       if ( retarget?.state ) state = retarget.state;
       if ( kind === "damage" ) state = withoutUnshownModeExtras(state);
       const input = preparedResolverInput(state);
-      const resolves = kind === "damage" ? shouldResolveDamage(input.damage) : shouldResolveHealing(input.healing);
+      const resolves = kind === "damage" ? input.damage : input.healing;
       if ( !resolves || ((kind === "damage") && attackResolvedAsOnlyMisses(state) && !dealsDamageOnMiss(input.damage)) ) {
         const own = (kind === "damage") ? sourceDamageRolls(state, input, id) : ownHealingRolls(state, services, input, id);
         if ( own?.stop ) return own.stop;
@@ -3188,7 +3184,7 @@ function createDamageStage() {
           services.damageProfileOf), state.actionDefinition, services.zeroHpOf)
       };
       // Dice a reaction to its rolled damage rolls again (`rider.rerollDamage`), before anything reads that damage.
-      const rerolled = shouldResolveDamage(input.damage)
+      const rerolled = input.damage
         ? empoweredReroll(state, input, input.damage, ACTION_PIPELINE_STAGE_IDS.DAMAGE, {late: true}) : null;
       if ( rerolled?.wait || rerolled?.fail ) return rerolled.wait ?? rerolled.fail;
       if ( rerolled ) {
@@ -3198,7 +3194,7 @@ function createDamageStage() {
       const picked = oneTargetParts(state, input, "damage", ACTION_PIPELINE_STAGE_IDS.DAMAGE);
       if ( picked.stop ) return picked.stop;
       if ( picked.part ) input.damage = picked.part;
-      if ( !shouldResolveDamage(input.damage) && !sourceDamageComponents(input).length ) return continueResolutionStage({
+      if ( !input.damage && !sourceDamageComponents(input).length ) return continueResolutionStage({
         state: updateResolutionState(state, {input})
       });
       const planning = ensureActionPlanningResult(state, input);
@@ -3207,7 +3203,7 @@ function createDamageStage() {
       let {actionResult} = planning;
 
       // A reaction may have moved a creature's damage to another (Cloud Rune, Protective Bond).
-      const damageResolution = withSourceDamage(shouldResolveDamage(input.damage) ? redirectedDamage(resolveActionDamage({
+      const damageResolution = withSourceDamage(input.damage ? redirectedDamage(resolveActionDamage({
         damage: input.damage,
         targetResolution: state.results?.targetResolution ?? null,
         attackResolution: state.results?.attackResolution ?? null,
@@ -3455,7 +3451,7 @@ function createHealingStage() {
       if ( picked.stop ) return picked.stop;
       if ( picked.part ) input.healing = picked.part;
       const own = ownHealing(state, input);
-      if ( !shouldResolveHealing(input.healing) && !own.results.length ) return continueResolutionStage({
+      if ( !input.healing && !own.results.length ) return continueResolutionStage({
         state: updateResolutionState(state, {input})
       });
       // Worked out again from its user's answer on each run, so `input` keeps the undivided total.
@@ -3466,7 +3462,7 @@ function createHealingStage() {
       const {actionContext} = planning;
       let {actionResult} = planning;
 
-      const targetHealing = shouldResolveHealing(divided.healing) ? resolveActionHealing({
+      const targetHealing = divided.healing ? resolveActionHealing({
         healing: divided.healing,
         targetResolution: state.results?.targetResolution ?? null,
         actionContext
@@ -5017,7 +5013,7 @@ function actionDeclaredReactionEvent(state) {
 
 function attackOutcomeReactionEvent(state) {
   const input = preparedResolverInput(state);
-  if ( !shouldResolveAttack(input.attack) ) return null;
+  if ( !input.attack ) return null;
   const attackResolution = state.results?.attackResolution ?? null;
   if ( !attackResolution?.ok ) return null;
   const hits = attackResolution.hits ?? [];
@@ -5105,7 +5101,7 @@ function reevaluateParentAfterReaction({parentState, childState, window, service
   }
   if ( !state.results?.attackResolution ) return null;
   const input = preparedResolverInput(state);
-  if ( !shouldResolveAttack(input.attack) ) return null;
+  if ( !input.attack ) return null;
 
   const attack = attackInputWithCurrentDefenses(input.attack, {
     targetActors: services.targetActors ?? reactionOptionsForState(state, services).targetActors ?? null

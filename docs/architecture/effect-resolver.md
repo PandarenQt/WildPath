@@ -61,9 +61,9 @@ condition id + signed level delta
 
 `module/resolvers/concentration-resolver.mjs`:
 
-- normalizes already-resolved concentration save decisions
-- emits `concentration.broken` lifecycle events when the decision failed
-- does not roll dice or compute DCs
+- plans the Concentration saves damage calls for and judges their results
+- emits `concentration.broken` lifecycle events for the failed ones
+- does not roll dice
 
 ## Condition instances per source (Q19, 2026-11-21)
 

@@ -348,26 +348,10 @@ export function shouldResolveTargets({targeting, actionContext}) {
   return !!targeting || !!actionContext.targetSet || !!actionContext.targets?.length;
 }
 
-export function shouldResolveAttack(attack) {
-  return !!attack;
-}
-
-export function shouldResolveSave(save) {
-  return !!save;
-}
-
-export function shouldResolveDamage(damage) {
-  return !!damage;
-}
-
-export function shouldResolveHealing(healing) {
-  return !!healing;
-}
-
 export function shouldResolveEffects(effects) {
   if ( Array.isArray(effects) ) return effects.length > 0;
   if ( !effects ) return false;
-  return !!effects.condition || !!effects.conditions?.length || !!effects.items?.length;
+  return !!effects.conditions?.length || !!effects.items?.length;
 }
 
 export function finalTargetRefs(targetResolution) {
@@ -476,18 +460,13 @@ export function resolveDamageDurability({damage, durability, damageResolution, a
   return planDamageDurabilityMutations({
     damageResolution,
     targetSystems: options.targetSystems ?? {},
-    adjustments: options.adjustments ?? options.damageAdjustments ?? null,
-    adjustmentProfiles: options.adjustmentProfiles ?? options.targetAdjustments ?? {},
+    adjustments: options.adjustments ?? null,
+    adjustmentProfiles: options.adjustmentProfiles ?? {},
     reductionsByTarget: options.reductionsByTarget ?? {},
     multipliersByTarget: options.multipliersByTarget ?? {},
     absorptionsByTarget: options.absorptionsByTarget ?? {},
-    concentration: options.concentration ?? damage?.concentration ?? null,
-    resourceId: options.resourceId ?? "health",
     source: actionContext.source,
-    metadata: {
-      action: actionContext.action,
-      ...(options.metadata ?? {})
-    }
+    metadata: {action: actionContext.action}
   });
 }
 
@@ -693,7 +672,6 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
         type: request.type,
         levels: request.levels,
         target: entry.target,
-        existingConditions: existingConditionsForEffectTarget(request, entry),
         conditionDefinitions,
         duration,
         concentration: request.concentration,
@@ -720,34 +698,16 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
     }
   }
 
-  if ( failures.length ) {
-    return {
-      ok: false,
-      code: failures[0].code,
-      resolver: "ActionResolver",
-      effectType: "condition",
-      conditionPlans,
-      mutationPlans,
-      itemOutcomes,
-      skipped,
-      failures,
-      context: {
-        action: actionContext.action,
-        source: actionContext.source
-      }
-    };
-  }
-
   return {
-    ok: true,
-    code: ACTION_RESOLVER_CODES.OK,
+    ok: !failures.length,
+    code: failures[0]?.code ?? ACTION_RESOLVER_CODES.OK,
     resolver: "ActionResolver",
     effectType: "condition",
     conditionPlans,
     mutationPlans,
     itemOutcomes,
     skipped,
-    failures: [],
+    failures,
     context: {
       action: actionContext.action,
       source: actionContext.source
@@ -755,59 +715,44 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
   };
 }
 
+/** Its condition rows (as `resolverRequestFromEffectsDefinition` made them, or a plain list), each with what it shares filled in. */
 function normalizeActionConditionEffectRequests({effects, actionContext}) {
-  const root = Array.isArray(effects) ? {} : effects ?? {};
-  const entries = Array.isArray(effects)
-    ? effects
-    : [
-        ...(Array.isArray(root.conditions) ? root.conditions : []),
-        ...(root.condition ? [root.condition] : [])
-      ];
-
-  return entries
-    .filter(entry => entry && typeof entry === "object")
-    .map((entry, index) => ({
-      ...entry,
-      conditionId: entry.conditionId ?? entry.id ?? entry.slug ?? entry.type ?? null,
-      levels: entry.levels ?? entry.delta ?? entry.levelDelta ?? 1,
-      conditionDefinitions: entry.conditionDefinitions ?? root.conditionDefinitions ?? root.definitions,
-      existingConditions: entry.existingConditions ?? root.existingConditions ?? null,
-      existingConditionsByTarget: entry.existingConditionsByTarget ?? root.existingConditionsByTarget ?? null,
-      duration: entry.duration ?? root.duration ?? null,
-      concentration: entry.concentration ?? root.concentration ?? null,
-      source: entry.source ?? root.source ?? actionContext.source,
-      origin: entry.origin ?? entry.spell ?? root.origin ?? root.spell ?? actionContext.action,
-      saveOutcomePolicy: entry.saveOutcomePolicy ?? entry.savePolicy ?? root.saveOutcomePolicy ?? root.savePolicy ?? null,
-      metadata: {
-        ...(root.metadata ?? {}),
-        ...(entry.metadata ?? {}),
-        effectIndex: index
-      }
-    }));
+  const root = Array.isArray(effects) ? {conditions: effects} : effects ?? {};
+  return (root.conditions ?? []).map((entry, index) => ({
+    ...entry,
+    conditionId: entry.conditionId ?? entry.id ?? null,
+    levels: entry.levels ?? 1,
+    conditionDefinitions: entry.conditionDefinitions ?? root.conditionDefinitions,
+    duration: entry.duration ?? null,
+    concentration: entry.concentration ?? null,
+    source: entry.source ?? actionContext.source,
+    origin: entry.origin ?? actionContext.action,
+    metadata: {
+      ...(root.metadata ?? {}),
+      ...(entry.metadata ?? {}),
+      effectIndex: index
+    }
+  }));
 }
 
 export function conditionEffectTargetsForRequest({request, targetResolution, attackResolution, saveResolution, actionContext}) {
   const savePolicy = normalizeConditionSaveOutcomePolicy(request.saveOutcomePolicy);
+  const selection = (entries, skipped=[]) => ({ok: true, code: ACTION_RESOLVER_CODES.OK, entries, skipped});
+  const refusal = (code, reason) => ({ok: false, code, reason, entries: [], skipped: []});
+  const unsaved = (target, targetContext) => ({target, targetContext: targetContext ?? {target, selected: true}, saveResult: null});
   // An effect on the Action's own user (`appliesTo: "source"`), whatever its targets rolled; one with a save outcome
   // policy only once a creature's save matches it, as its user's own healing does.
   if ( request.appliesTo === "source" ) {
     const target = actionContext.source ? normalizeEntityRef(actionContext.source) : null;
-    if ( target && savePolicy && !(saveResolution?.results ?? []).some(result => result.ok && (result.code !== SAVE_RESOLVER_CODES.TARGET_SKIPPED)
+    if ( !target ) return refusal("MISSING_SOURCE", "An effect on its Action's user requires the Action's source.");
+    if ( savePolicy && !(saveResolution?.results ?? []).some(result => result.ok && (result.code !== SAVE_RESOLVER_CODES.TARGET_SKIPPED)
       && conditionSavePolicyMatches(result, savePolicy)) ) {
-      return {ok: true, code: ACTION_RESOLVER_CODES.OK, entries: [], skipped: [{reason: "save outcome policy did not match", target}]};
+      return selection([], [{reason: "save outcome policy did not match", target}]);
     }
-    return target ? {ok: true, code: ACTION_RESOLVER_CODES.OK, entries: [{target, targetContext: {target, selected: true}, saveResult: null}],
-      skipped: []} : {ok: false, code: "MISSING_SOURCE", reason: "An effect on its Action's user requires the Action's source.",
-      entries: [], skipped: []};
+    return selection([unsaved(target)]);
   }
   if ( savePolicy && !saveResolution ) {
-    return {
-      ok: false,
-      code: "MISSING_SAVE_RESOLUTION",
-      reason: "A save-gated condition effect requires a save resolution.",
-      entries: [],
-      skipped: []
-    };
+    return refusal("MISSING_SAVE_RESOLUTION", "A save-gated condition effect requires a save resolution.");
   }
 
   if ( savePolicy ) {
@@ -828,84 +773,31 @@ export function conditionEffectTargetsForRequest({request, targetResolution, att
         });
       }
     }
-    return {ok: true, code: ACTION_RESOLVER_CODES.OK, entries, skipped};
-  }
-
-  if ( request.targetContexts?.length ) {
-    return {
-      ok: true,
-      code: ACTION_RESOLVER_CODES.OK,
-      entries: request.targetContexts.map(targetContext => ({
-        target: targetContext.target ?? targetContext,
-        targetContext,
-        saveResult: null
-      })),
-      skipped: []
-    };
-  }
-
-  if ( request.targets?.length ) {
-    return {
-      ok: true,
-      code: ACTION_RESOLVER_CODES.OK,
-      entries: request.targets.map(target => ({
-        target,
-        targetContext: {target, selected: true},
-        saveResult: null
-      })),
-      skipped: []
-    };
+    return selection(entries, skipped);
   }
 
   if ( attackResolution ) {
-    return {
-      ok: true,
-      code: ACTION_RESOLVER_CODES.OK,
-      // A creature several of its rays hit takes its effects once: only damage repeats per hit.
-      entries: firstHitOnEachCreature(attackResolution.hits).map(hit => ({
-        target: hit.target,
-        targetContext: hit.targetContext ?? {target: hit.target, selected: true},
-        saveResult: null
-      })),
-      skipped: attackResolution.misses.map(miss => ({
+    // A creature several of its rays hit takes its effects once: only damage repeats per hit.
+    return selection(firstHitOnEachCreature(attackResolution.hits).map(hit => unsaved(hit.target, hit.targetContext)),
+      attackResolution.misses.map(miss => ({
         reason: "attack did not hit",
         target: miss.target,
         attackResult: miss
-      }))
-    };
+      })));
   }
 
   const targetContexts = targetResolution?.targetContexts ?? [];
   if ( targetContexts.length ) {
-    return {
-      ok: true,
-      code: ACTION_RESOLVER_CODES.OK,
-      entries: targetContexts
-        .filter(targetContext => targetContext.selected !== false && !targetContext.excluded)
-        .map(targetContext => ({
-          target: targetContext.target ?? targetContext,
-          targetContext,
-          saveResult: null
-        })),
-      skipped: targetContexts
-        .filter(targetContext => targetContext.selected === false || targetContext.excluded)
-        .map(targetContext => ({
-          reason: "target was not selected",
-          target: targetContext.target ?? targetContext
-        }))
-    };
+    const left = targetContext => (targetContext.selected === false) || targetContext.excluded;
+    return selection(targetContexts.filter(targetContext => !left(targetContext))
+      .map(targetContext => unsaved(targetContext.target ?? targetContext, targetContext)),
+    targetContexts.filter(left).map(targetContext => ({
+      reason: "target was not selected",
+      target: targetContext.target ?? targetContext
+    })));
   }
 
-  return {
-    ok: true,
-    code: ACTION_RESOLVER_CODES.OK,
-    entries: (actionContext.targets ?? []).map(target => ({
-      target,
-      targetContext: {target, selected: true},
-      saveResult: null
-    })),
-    skipped: []
-  };
+  return selection((actionContext.targets ?? []).map(target => unsaved(target)));
 }
 
 function normalizeConditionSaveOutcomePolicy(policy) {
@@ -955,37 +847,6 @@ function conditionSavePolicyMatches(saveResult, policy) {
   if ( policy.any ) return true;
   if ( policy.outcomes.has(saveResult.outcome) ) return true;
   return policy.successStates.has(saveResult.success);
-}
-
-function existingConditionsForEffectTarget(request, entry) {
-  const byTarget = request.existingConditionsByTarget;
-  const target = entry.target ?? {};
-  const keys = [
-    target.ref,
-    target.id,
-    target.actorId,
-    target.tokenId,
-    target.uuid
-  ].filter(Boolean);
-
-  if ( byTarget instanceof Map ) {
-    for ( const key of keys ) {
-      if ( byTarget.has(key) ) return byTarget.get(key);
-    }
-  } else if ( byTarget && typeof byTarget === "object" ) {
-    for ( const key of keys ) {
-      if ( byTarget[key] ) return byTarget[key];
-    }
-  }
-
-  if ( typeof request.existingConditions === "function" ) {
-    return request.existingConditions({
-      target,
-      targetContext: entry.targetContext,
-      saveResult: entry.saveResult
-    });
-  }
-  return request.existingConditions;
 }
 
 function normalizeDamageDurabilityOptions(options) {

@@ -9,12 +9,13 @@ import {
 import {
   MULTIPLAYER_AUTHORITY_CODES,
   MULTIPLAYER_MESSAGE_TYPES,
+  authorityDirectory,
   clonePlainData,
   commitAuthorityForUser,
   createBoundedIdCache,
   pushBounded,
   createResolutionSocketEnvelope,
-  normalizeAuthorityUsers,
+  evaluateLocalCommitPermission,
   projectResolutionResultForCard,
   projectResolutionResultForDisclosure,
   recipientMatchesEnvelope,
@@ -24,6 +25,7 @@ import {
   sanitizeResolutionErrorDataForTransport,
   sanitizeResolutionResultForTransport,
   selectResolutionAuthority,
+  sendResolutionEnvelope,
   validateResolutionSocketEnvelope
 } from "../helpers/multiplayer-authority.mjs";
 import {DISCLOSURE_CLASSIFICATIONS, DISCLOSURE_CODES, isPrivateDisclosure} from "../helpers/multiplayer-disclosure.mjs";
@@ -52,7 +54,6 @@ export function createMultiplayerActionCoordinator({
   transport=null,
   promptPorts=[],
   rollProviders=[],
-  promptContext={},
   rollContext={},
   actionIntentResolver=null,
   planResolution=planStagedActionResolution,
@@ -75,6 +76,8 @@ export function createMultiplayerActionCoordinator({
   onWaiting=null
 }={}) {
   const localUserId = stringOrNull(userId ?? transport?.userId);
+  const {activeGMId, userDirectory} = authorityDirectory(users, activeGMUserId);
+  const sendEnvelope = envelope => sendResolutionEnvelope(transport, envelope);
   // Unfinished resolutions stay in `records`; a finished one is kept until it falls out of the bounded
   // result cache, which then releases its record (and the live Documents the record holds).
   const records = new Map();
@@ -102,12 +105,9 @@ export function createMultiplayerActionCoordinator({
       const host = createTriggeredEventHost({event, services});
       const existing = records.get(host.state.id);
       if ( existing ) return {ok: true, duplicate: true, state: existing.state};
-      const record = {
-        resolutionId: host.state.id, initiatorUserId: localUserId, authorityUserId: localUserId,
-        state: host.state, options, services, host, onComplete, requestContext: {}, localCommitAllowed: false,
-        requestExpectations: new Map(), processedRequestIds: new Set(), routedRequestIds: new Set(),
-        knownResolutionIds: new Set([host.state.id]), resultSent: false
-      };
+      const record = newRecord(host.state.id, {
+        initiatorUserId: localUserId, state: host.state, options, services, host, onComplete, requestContext: {}
+      });
       records.set(record.resolutionId, record);
       return advanceRecord(record);
     },
@@ -125,14 +125,12 @@ export function createMultiplayerActionCoordinator({
       if ( !resolved?.ok ) return resolved ?? failure(MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED, "No resolved Action.");
       if ( records.has(resolutionId) ) return {ok: true, duplicate: true, state: records.get(resolutionId).state};
       const options = resolved.options ?? resolved;
-      const record = {
-        resolutionId, initiatorUserId: initiatorUserId ?? localUserId, authorityUserId: localUserId, state: null, host: null,
+      const record = newRecord(resolutionId, {
+        initiatorUserId: initiatorUserId ?? localUserId, state: null, host: null,
         options: {...options, id: resolutionId}, onComplete, holdsActor: holdsActor === true,
         services: resolved.services ?? options.services ?? {targetActors: options.targetActors ?? null},
-        requestContext: resolved.requestContext ?? options.requestContext ?? {}, localCommitAllowed: false,
-        requestExpectations: new Map(), processedRequestIds: new Set(), routedRequestIds: new Set(),
-        knownResolutionIds: new Set([resolutionId]), resultSent: false
-      };
+        requestContext: resolved.requestContext ?? options.requestContext ?? {}
+      });
       records.set(resolutionId, record);
       return advanceRecord(record);
     },
@@ -160,11 +158,9 @@ export function createMultiplayerActionCoordinator({
       if ( !record || (record.authorityUserId !== localUserId) || isTerminalState(record.state) ) {
         return failure(MULTIPLAYER_AUTHORITY_CODES.RESOLUTION_NOT_FOUND, "Only the authority can answer for a running resolution.");
       }
-      const execution = activeResolutionExecution(record.state);
-      const pending = new Set((execution?.state?.pendingRequests ?? []).map(request => requestKey(request, execution.state)));
       const taken = [];
-      for ( const [key, expectation] of record.requestExpectations ) {
-        if ( (expectation.expectedUserId === localUserId) || !pending.has(key) ) continue;
+      for ( const [key, expectation] of openExpectations(record) ) {
+        if ( expectation.expectedUserId === localUserId ) continue;
         record.requestExpectations.delete(key);
         record.routedRequestIds.delete(key);
         (record.requestOverrides ??= new Map()).set(key, localUserId);
@@ -207,24 +203,11 @@ export function createMultiplayerActionCoordinator({
      * Each is remembered (`releasedFrom`), so the GM's prompt for it can pass it back once they return.
      */
     async releaseRequestsOf(userId) {
-      const results = [];
-      for ( const record of [...records.values()] ) {
-        if ( (record.authorityUserId !== localUserId) || isTerminalState(record.state) ) continue;
-        const execution = activeResolutionExecution(record.state);
-        const pending = new Set((execution?.state?.pendingRequests ?? []).map(request => requestKey(request, execution.state)));
-        let released = false;
-        for ( const [key, expectation] of record.requestExpectations ) {
-          if ( (expectation.expectedUserId !== userId) || !pending.has(key) ) continue;
-          record.requestExpectations.delete(key);
-          record.routedRequestIds.delete(key);
-          // A request passed back to them is theirs no longer: it is routed again like any other.
-          record.requestOverrides?.delete(key);
-          (record.releasedFrom ??= new Map()).set(key, userId);
-          released = true;
-        }
-        if ( released ) results.push(await advanceRecord(record));
-      }
-      return results;
+      return rerouteRequestsOf(userId, (record, key) => {
+        // A request passed back to them is theirs no longer: it is routed again like any other.
+        record.requestOverrides?.delete(key);
+        (record.releasedFrom ??= new Map()).set(key, userId);
+      });
     },
     /**
      * This client's WildPath socket is listening: the active GM is told, so it can send this user what it waits on
@@ -455,11 +438,9 @@ export function createMultiplayerActionCoordinator({
         reason: "This creature is still resolving another Action."
       });
     }
-    const record = {
-      resolutionId: envelope.resolutionId,
+    const record = newRecord(envelope.resolutionId, {
       intentId,
       initiatorUserId: envelope.senderUserId,
-      authorityUserId: localUserId,
       state: resolved.host?.state ?? null,
       host: resolved.host ?? null,
       movement,
@@ -469,15 +450,16 @@ export function createMultiplayerActionCoordinator({
       },
       services: resolved.services ?? options.services ?? {targetActors: options.targetActors ?? null},
       requestContext: resolved.requestContext ?? options.requestContext ?? {},
-      localCommitAllowed: authority.mode === "local-no-active-gm",
-      requestExpectations: new Map(),
-      processedRequestIds: new Set(),
-      routedRequestIds: new Set(),
-      knownResolutionIds: new Set([envelope.resolutionId]),
-      resultSent: false
-    };
+      localCommitAllowed: authority.mode === "local-no-active-gm"
+    });
     records.set(record.resolutionId, record);
     return advanceRecord(record);
+  }
+
+  /** A record this client runs, with nothing asked, answered or sent yet. */
+  function newRecord(resolutionId, fields) {
+    return {resolutionId, authorityUserId: localUserId, localCommitAllowed: false, requestExpectations: new Map(),
+      processedRequestIds: new Set(), routedRequestIds: new Set(), knownResolutionIds: new Set([resolutionId]), resultSent: false, ...fields};
   }
 
   async function advanceRecord(record) {
@@ -498,12 +480,8 @@ export function createMultiplayerActionCoordinator({
 
   /** Ends a running record, not committing, as cancelled: its open prompts are withdrawn and its user is told `code`. */
   async function cancelRecord(record, {code, reason}) {
-    const execution = activeResolutionExecution(record.state);
-    const pending = new Set((execution?.state?.pendingRequests ?? []).map(request => requestKey(request, execution.state)));
     // The authority's own open prompts too: the error it sends itself closes them as a Player's client closes theirs.
-    const withdrawn = [...record.requestExpectations.entries()]
-      .filter(([key]) => pending.has(key))
-      .map(([, expectation]) => expectation);
+    const withdrawn = openExpectations(record).map(([, expectation]) => expectation);
     // Cancelled before anything is awaited, so a step still running (a plan, a send, a prompt) cannot bring it back:
     // each checks `cancelled` once its await returns.
     if ( record.state ) record.state = cancelResolutionState(record.state, {code, reason});
@@ -607,14 +585,33 @@ export function createMultiplayerActionCoordinator({
     }
   }
 
+  /** The routed requests a record still waits on, as `[key, expectation]`; a copy, so they may be deleted while looping. */
+  function openExpectations(record) {
+    const state = activeResolutionExecution(record.state)?.state;
+    const pending = new Set((state?.pendingRequests ?? []).map(request => requestKey(request, state)));
+    return [...record.requestExpectations].filter(([key]) => pending.has(key));
+  }
+
+  /** Routes afresh what this authority still waits on `userId` to answer, once `also(record, key)` has run for each. */
+  async function rerouteRequestsOf(userId, also=null) {
+    const results = [];
+    for ( const record of [...records.values()] ) {
+      if ( (record.authorityUserId !== localUserId) || isTerminalState(record.state) ) continue;
+      const open = openExpectations(record).filter(([, expectation]) => expectation.expectedUserId === userId);
+      for ( const [key] of open ) {
+        record.requestExpectations.delete(key);
+        record.routedRequestIds.delete(key);
+        also?.(record, key);
+      }
+      if ( open.length ) results.push(await advanceRecord(record));
+    }
+    return results;
+  }
+
   /** What a record still waits on another user to answer. */
   function waitingExpectations(record) {
     if ( isTerminalState(record.state) ) return [];
-    const execution = activeResolutionExecution(record.state);
-    const pending = new Set((execution?.state?.pendingRequests ?? []).map(request => requestKey(request, execution.state)));
-    return [...record.requestExpectations.entries()]
-      .filter(([key, expectation]) => pending.has(key) && (expectation.expectedUserId !== localUserId))
-      .map(([, expectation]) => expectation);
+    return openExpectations(record).map(([, expectation]) => expectation).filter(expectation => expectation.expectedUserId !== localUserId);
   }
 
   /** One notice naming whom these requests still wait on; one answered, released, taken over or cancelled meanwhile is not. */
@@ -656,7 +653,7 @@ export function createMultiplayerActionCoordinator({
         activeGMUserId: activeGMId(),
         sourceControllerUserIds,
         targetControllerUserIds: targetControllerUserIdsForRequest(record, request, state),
-        allowGMFallback: record.requestContext.allowGMRequestFallback ?? allowGMRequestFallback
+        allowGMFallback: allowGMRequestFallback
       });
       if ( !chooser.ok ) {
         const cancelled = cancelResolutionState(state, {
@@ -801,21 +798,7 @@ export function createMultiplayerActionCoordinator({
     if ( (userId === activeGMId()) && (userId !== localUserId) ) return authorityRestarted();
     if ( activeGMId() !== localUserId ) return {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, ignored: true};
     onClientReady?.(userId);
-    const results = [];
-    for ( const record of [...records.values()] ) {
-      if ( (record.authorityUserId !== localUserId) || isTerminalState(record.state) ) continue;
-      const execution = activeResolutionExecution(record.state);
-      const pending = new Set((execution?.state?.pendingRequests ?? []).map(request => requestKey(request, execution.state)));
-      let resend = false;
-      for ( const [key, expectation] of record.requestExpectations ) {
-        if ( (expectation.expectedUserId !== userId) || !pending.has(key) ) continue;
-        record.requestExpectations.delete(key);
-        record.routedRequestIds.delete(key);
-        resend = true;
-      }
-      if ( resend ) results.push(await advanceRecord(record));
-    }
-    return {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, results};
+    return {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, results: await rerouteRequestsOf(userId)};
   }
 
   /**
@@ -858,7 +841,6 @@ export function createMultiplayerActionCoordinator({
         promptPorts,
         rollProviders,
         context: {
-          ...promptContext,
           ...rollContext,
           currentUserId: localUserId,
           users: userDirectory(),
@@ -992,14 +974,13 @@ export function createMultiplayerActionCoordinator({
     if ( !resumed.ok && !resumed.waiting && execution.nested && !isTerminalState(resumed.state) ) {
       return sendAuthorityError(record, resumed, {requestId: response.requestId, resolutionId: execution.state.id});
     }
-    record.processedRequestIds.add(requestKey({id: response.requestId, resolutionId: execution.state.id}, execution.state));
     return null;
   }
 
-  function validateRequestResponse(record, envelope, response, execution=null) {
+  function validateRequestResponse(record, envelope, response, execution) {
     const requestId = stringOrNull(response.requestId ?? envelope.requestId);
     if ( !requestId ) return failure(MULTIPLAYER_AUTHORITY_CODES.REQUEST_MISMATCH, "REQUEST_RESPONSE is missing requestId.");
-    const state = execution?.state ?? activeResolutionExecution(record.state, response.resolutionId ?? envelope.resolutionId)?.state ?? null;
+    const state = execution?.state ?? null;
     const resolutionId = stringOrNull(response.resolutionId ?? envelope.resolutionId ?? state?.id);
     const key = requestKey({id: requestId, resolutionId}, state);
     if ( record.processedRequestIds.has(key) ) return {
@@ -1010,23 +991,6 @@ export function createMultiplayerActionCoordinator({
     };
     if ( !state ) return failure(MULTIPLAYER_AUTHORITY_CODES.REQUEST_NOT_PENDING, "Resolution request is not currently pending.");
     const expectation = record.requestExpectations.get(key);
-    if ( !state.pendingRequests?.some(request => request.id === requestId) && isTerminalState(record.state) ) {
-      if ( expectation && expectation.expectedUserId !== envelope.senderUserId ) {
-        return failure(MULTIPLAYER_AUTHORITY_CODES.WRONG_USER, "Request response came from a user who was not the expected chooser.", {
-          expectedUserId: expectation.expectedUserId,
-          senderUserId: envelope.senderUserId
-        });
-      }
-      if ( !expectation && !record.knownResolutionIds?.has(resolutionId) ) {
-        return failure(MULTIPLAYER_AUTHORITY_CODES.REQUEST_NOT_PENDING, "Resolution request is not currently pending.");
-      }
-      return {
-        ok: true,
-        code: MULTIPLAYER_AUTHORITY_CODES.DUPLICATE_REQUEST_RESPONSE,
-        duplicate: true,
-        reason: "Request response was already processed."
-      };
-    }
     const pending = (state.pendingRequests ?? []).find(request => request.id === requestId);
     if ( !pending ) return failure(MULTIPLAYER_AUTHORITY_CODES.REQUEST_NOT_PENDING, "Resolution request is not currently pending.");
     if ( !expectation ) return failure(MULTIPLAYER_AUTHORITY_CODES.REQUEST_NOT_PENDING, "No routed request expectation exists.");
@@ -1082,11 +1046,10 @@ export function createMultiplayerActionCoordinator({
     const hosted = findRecordForResolutionId(stringOrNull(envelope.resolutionId));
     const code = envelope.payload?.code ?? null;
     // Only a request still open counts: a late error about one already answered (a stray second dialog) changes nothing.
-    const execution = (hosted && (hosted.authorityUserId === localUserId) && (envelope.senderUserId !== localUserId)
-      && !isTerminalState(hosted.state)) ? activeResolutionExecution(hosted.state) : null;
-    const pending = new Set((execution?.state?.pendingRequests ?? []).map(request => requestKey(request, execution.state)));
-    const awaited = [...(execution ? hosted.requestExpectations.entries() : [])].filter(([key, expected]) => pending.has(key)
-      && (expected.expectedUserId === envelope.senderUserId) && (!envelope.requestId || (expected.request?.id === envelope.requestId)));
+    const open = (hosted && (hosted.authorityUserId === localUserId) && (envelope.senderUserId !== localUserId)
+      && !isTerminalState(hosted.state)) ? openExpectations(hosted) : [];
+    const awaited = open.filter(([, expected]) => (expected.expectedUserId === envelope.senderUserId)
+      && (!envelope.requestId || (expected.request?.id === envelope.requestId)));
     if ( awaited.length && ["PROMPT_CANCELLED", "REQUIRED_REQUEST_CANCELLED"].includes(code) ) {
       return sendAuthorityError(hosted, {code, reason: envelope.payload?.reason ?? "The prompt was closed."});
     }
@@ -1400,45 +1363,12 @@ export function createMultiplayerActionCoordinator({
     };
   }
 
-  async function sendEnvelope(envelope) {
-    if ( !transport || typeof transport.send !== "function" ) return {
-      ok: false,
-      code: MULTIPLAYER_AUTHORITY_CODES.TRANSPORT_UNAVAILABLE,
-      reason: "No ResolutionTransportPort is available.",
-      envelope
-    };
-    try {
-      const sent = await transport.send(envelope);
-      return sent?.ok === false
-        ? sent
-        : {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, envelope, sent};
-    } catch (error) {
-      return {
-        ok: false,
-        code: MULTIPLAYER_AUTHORITY_CODES.TRANSPORT_SEND_FAILED,
-        reason: error?.message ?? String(error),
-        envelope
-      };
-    }
-  }
-
-  function userDirectory() {
-    const resolved = typeof users === "function" ? users() : users;
-    return normalizeAuthorityUsers(resolved, {activeGMUserId: activeGMId()});
-  }
-
   function gmUserIds() {
     return userDirectory().filter(user => user.isGM).map(user => user.id);
   }
 
-  function activeGMId() {
-    const explicit = typeof activeGMUserId === "function" ? activeGMUserId() : activeGMUserId;
-    return explicit ?? null;
-  }
-
   function localRequestContext(record, request, state=record.state) {
     return {
-      ...promptContext,
       ...rollContext,
       currentUserId: localUserId,
       users: userDirectory(),
@@ -1678,78 +1608,32 @@ function responseFromEnvelope(envelope) {
   };
 }
 
+/** The running state in a resolution's tree (its deepest open child), or the one with `resolutionId`, with the way to it. */
 function activeResolutionExecution(rootState, resolutionId=null) {
-  if ( !rootState ) return null;
   const desiredId = stringOrNull(resolutionId);
-  const root = createResolutionState(rootState);
-  let state = root;
   let parent = null;
-  let path = [root.id];
   let parentPath = [];
-
-  while ( state ) {
-    if ( desiredId ? state.id === desiredId : !state.metadata?.activeChildResolution ) {
-      return {
-        state,
-        parent,
-        path,
-        parentPath,
-        nested: path.length > 1
-      };
+  for ( let state = rootState; state; state = state.metadata?.activeChildResolution ) {
+    const path = [...parentPath, state.id];
+    if ( desiredId ? (state.id === desiredId) : !state.metadata?.activeChildResolution ) {
+      return {state, parent, path, parentPath, nested: path.length > 1};
     }
-
-    const child = state.metadata?.activeChildResolution;
-    if ( !child ) break;
     parent = state;
     parentPath = path;
-    state = createResolutionState(child);
-    path = [...path, state.id];
   }
-
-  if ( !desiredId ) return {
-    state,
-    parent,
-    path,
-    parentPath,
-    nested: path.length > 1
-  };
   return null;
 }
 
-function replaceResolutionInTree(rootState, path=[], replacementState=null) {
-  const replacement = createResolutionState(replacementState);
-  if ( !rootState ) return replacement;
-  const ids = normalizeArray(path).map(stringOrNull).filter(Boolean);
-  if ( ids.length <= 1 ) return replacement;
-  const root = createResolutionState(rootState);
-
-  function replaceAt(state, index) {
-    if ( index >= ids.length - 1 ) return replacement;
-    const current = createResolutionState(state);
-    const child = current.metadata?.activeChildResolution;
-    if ( !child ) return current;
-    const nextChild = replaceAt(child, index + 1);
-    return updateResolutionState(current, {
-      metadata: {
-        ...current.metadata,
-        activeChildResolution: nextChild
-      }
-    });
-  }
-
-  return replaceAt(root, 0);
+function replaceResolutionInTree(state, path, replacement) {
+  if ( !state || (path.length <= 1) ) return replacement;
+  const child = state.metadata?.activeChildResolution;
+  if ( !child ) return state;
+  return updateResolutionState(state, {metadata: {...state.metadata,
+    activeChildResolution: replaceResolutionInTree(child, path.slice(1), replacement)}});
 }
 
 function rememberResolutionState(record, state) {
-  if ( !record || !state ) return;
-  if ( !record.knownResolutionIds ) record.knownResolutionIds = new Set();
-  let current = createResolutionState(state);
-  while ( current ) {
-    record.knownResolutionIds.add(current.id);
-    const child = current.metadata?.activeChildResolution;
-    if ( !child ) break;
-    current = createResolutionState(child);
-  }
+  for ( let current = state; current; current = current.metadata?.activeChildResolution ) record.knownResolutionIds.add(current.id);
 }
 
 function requestKey(request, state=null) {
@@ -1767,11 +1651,8 @@ function actorForResolutionState(record, state) {
 function lookupActorForState(record, state) {
   const refs = stateSourceRefs(state);
   const sources = [
-    record.services?.actorsByActor,
-    record.options?.actorsByActor,
     record.services?.targetActors,
     record.options?.targetActors,
-    record.services?.reactions?.actorsByActor,
     record.services?.reactions?.actorDocumentsByActor,
     record.services?.reactions?.actorSystemsByActor
   ];
@@ -1804,8 +1685,6 @@ function actionFromStateDefinition(state) {
 }
 
 function sourceControllerUserIdsForRequest(record, request, state=null) {
-  const perRequest = record.requestContext.sourceControllerUserIdsByRequestId?.[request.id];
-  if ( perRequest ) return uniqueStrings(perRequest);
   const refs = uniqueStrings([
     ...requestSourceRefs(request),
     ...stateSourceRefs(state)
@@ -1820,8 +1699,6 @@ function sourceControllerUserIdsForRequest(record, request, state=null) {
 }
 
 function targetControllerUserIdsForRequest(record, request, state=null) {
-  const perRequest = record.requestContext.targetControllerUserIdsByRequestId?.[request.id];
-  if ( perRequest ) return uniqueStrings(perRequest);
   // The creature it asks first: a saving throw's roller is its roll's source (its target is the Action's user), any other
   // request's its target (a Legendary Resistance's saver). Its own controllers, an Action's target's or a reaction's
   // creature's, so a reaction's caster that was its Action's target is never asked for another's save.
@@ -1968,11 +1845,6 @@ function failure(code, reason, data={}) {
     reason,
     ...clonePlainData(data, "failure")
   };
-}
-
-async function evaluateLocalCommitPermission(canCommitLocally, context) {
-  if ( typeof canCommitLocally === "function" ) return await canCommitLocally(context) === true;
-  return canCommitLocally === true;
 }
 
 function createResolutionId(prefix) {

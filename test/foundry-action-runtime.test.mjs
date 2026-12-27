@@ -7682,7 +7682,8 @@ test("Shapechange: a form above its user's level is refused before anything is p
     const staged = await foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId: "player-a", game: fixture.game});
     globalThis.fromUuid = resolve;
     if ( refused ) {
-      assert.equal(staged.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED);
+      assert.equal(staged.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED);
+      assert.equal(refusalMessage(staged, {user: {isGM: false}, i18n: {localize: key => key}}), staged.reason, "its player reads why");
       assert.match(staged.reason, /BeyondChallenge|beyond level or CR 5/);
       assert.equal(fixture.sourceActor.system.resources.action.value, 1, "nothing paid");
     } else assert.equal(staged.ok, true, JSON.stringify(staged.reason));
@@ -12818,4 +12819,31 @@ test("Knock out: the authority takes it for a melee attack alone; the 2024 creat
   const row = resolutions[0].state.mutationPlans.find(entry => entry.type === "conditionEffect");
   assert.deepEqual([row.conditionId, row.duration, row.metadata.endsWhen, row.metadata.escapeDC, row.metadata.escapeSkills, row.metadata.escapeByOthers],
     ["unconscious", {value: 1, units: "hours"}, "healed", 10, ["medicine"], "only"]);
+});
+
+test("each target's bonuses see the attack's facts about it alone, and none of what only the roll modes read", async t => {
+  const scene = fakeScene(new FakeSquareGrid());
+  const hero = fakeActor("hero", {system: actorSystem(), statistics: {"attack.weapon": runtimeStatistic("attack.weapon", 4)}});
+  const sourceToken = fakeTokenDocument({id: "hero", actor: hero, scene, offset: {i: 0, j: 0}, disposition: 1});
+  const seen = {};
+  const foes = [1, 4].map(j => {
+    const actor = fakeActor(`foe-${j}`, {system: targetActorSystem()});
+    actor.getStatistic = (domain, {context}={}) => {
+      if ( domain === "attacked" ) (seen[actor.id] ??= []).push(context.attack);
+      return null;
+    };
+    return fakeTokenDocument({id: `foe-${j}`, actor, scene, offset: {i: 0, j}});
+  });
+  scene.tokens = [sourceToken, ...foes];
+  const action = actionItem({...meleeStrikeDefinition(), range: {type: "ranged", normal: {value: 60, unit: "ft"}},
+    targeting: {type: "multiple", required: true, count: 2}, attack: {type: "ranged", statistic: "weapon", defenseKey: "ac"}}, hero);
+  const documents = new Map([hero, action, ...foes.map(foe => foe.actor)].map(document => [document.uuid, document]));
+  const previous = globalThis.fromUuid;
+  t.after(() => { globalThis.fromUuid = previous; });
+  globalThis.fromUuid = async uuid => documents.get(uuid) ?? null;
+  const staged = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: fakeGame({actors: [hero, ...foes.map(foe => foe.actor)], scenes: [scene]}),
+    intent: {actorRef: hero.uuid, actionRef: action.uuid, source: {tokenId: "hero", sceneId: scene.id},
+      targetRefs: foes.map(foe => ({actorRef: foe.actor.uuid, tokenId: foe.id, sceneId: scene.id}))}});
+  assert.equal(staged.ok, true, staged.reason);
+  assert.deepEqual(["foe-1", "foe-4"].map(id => seen[id].map(attack => [attack.distance, "enemyNear" in attack])), [[[5, false]], [[20, false]]]);
 });

@@ -773,6 +773,43 @@ export function activeGMUserIdFrom(users, explicit=null) {
 
 /* -------------------------------------------- */
 
+/** The active GM's id and the user directory as they are at each call: `users` and `activeGMUserId` may be functions of live state. */
+export function authorityDirectory(users, activeGMUserId) {
+  const activeGMId = () => (typeof activeGMUserId === "function" ? activeGMUserId() : activeGMUserId) ?? null;
+  const userDirectory = () => normalizeAuthorityUsers(typeof users === "function" ? users() : users, {activeGMUserId: activeGMId()});
+  return {activeGMId, userDirectory};
+}
+
+/** Whether this client may commit without a GM: `canCommitLocally`, or what it answers for `context`. Only `true` is a yes. */
+export async function evaluateLocalCommitPermission(canCommitLocally, context) {
+  return (typeof canCommitLocally === "function" ? await canCommitLocally(context) : canCommitLocally) === true;
+}
+
+/** Sends one envelope; a missing transport or one that throws is a refusal, never an exception. */
+export async function sendResolutionEnvelope(transport, envelope) {
+  if ( !transport || typeof transport.send !== "function" ) return {
+    ok: false,
+    code: MULTIPLAYER_AUTHORITY_CODES.TRANSPORT_UNAVAILABLE,
+    reason: "No ResolutionTransportPort is available.",
+    envelope
+  };
+  try {
+    const sent = await transport.send(envelope);
+    return sent?.ok === false
+      ? sent
+      : {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, envelope, sent};
+  } catch (error) {
+    return {
+      ok: false,
+      code: MULTIPLAYER_AUTHORITY_CODES.TRANSPORT_SEND_FAILED,
+      reason: error?.message ?? String(error),
+      envelope
+    };
+  }
+}
+
+/* -------------------------------------------- */
+
 export function selectResolutionAuthority({
   initiatorUserId=null,
   localUserId=null,
