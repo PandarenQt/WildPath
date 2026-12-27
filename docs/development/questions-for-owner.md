@@ -1933,3 +1933,11 @@ Asked by the wave E srd-area-reads design.
 - (c) A Wight's Life Drain deals 1d8 + 3 in the dnd5e data and 1d8 + 2 in the SRD text. Which one?
 - Default until answered: (a) shared; (b) as described; (c) 1d8 + 3, as converted.
 - Recommendation: (a) one each: the SRD text says "each time you use this class's Channel Divinity"; (b) yes; (c) the SRD's 1d8 + 2.
+
+### Q167. Rules from the ninth gap round (2026-12-27)
+- (a) Items with a set attack bonus (Circlet of Blasting +5, Ring of the Ram +7) now take Bless, Bane and Exhaustion into account.
+  Should a Wand of the War Mage's "+1 to spell attack rolls" also count on them?
+- (b) A Cube on a hex map: a size that is an even number of hexes has no middle hex. Round its width down or up?
+- (c) A roll made without a target (to see the dice): does it spend the Action, slot or ammunition?
+- Default until answered: (a) no; (b) down, when built; (c) nothing, when built.
+- Recommendation: the defaults.

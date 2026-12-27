@@ -258,7 +258,9 @@
   (4,398 tests, 0 failures; mostly checked live), and later its last three batches. A ponytail audit and an impeccable run
   found 51 things (vault `Planning/Audit Batches 2026-12-27`, approved by the owner). All are in but the merges of small
   copied helpers (lean-tests-9): `6dbb1bcd0`, 4,362 tests (fewer, as unused code went with its tests), 0 failures; Quench
-  113 of 113; mostly checked live. 0.11.0 is not published yet.
+  113 of 113; mostly checked live. Of the ninth round (vault `Planning/Gap Batches 9 2026-12-27`, 26 batches) A1-A9 and
+  B1-B6 are in (`4f6470d87`; 4,395 tests, 0 failures; Quench 113 of 113; mostly checked live). A ponytail pass over the
+  whole code is under way at the owner's request. 0.11.0 is not published yet.
 
 Older states (M0 to M6, the Quench phases, staged movement) are in this file's git history, up to 2026-12-27; what they
 decided is in `docs/architecture/`.
