@@ -1806,6 +1806,12 @@ function resolveConfiguredPayment({definition, resources, policies, selectedPlan
   };
 }
 
+/** Whether a payment plan spends a spell slot (a Pact Magic slot too). */
+export const spendsSpellSlot = plan => (plan?.resources ?? []).some(entry => String(entry?.resourceId ?? "").includes("spell-slot."));
+
+/** The level of the spell slot a resolved configuration spends, or null: a cast paid with an item's charges, or free, has a `castingLevel` but no slot. */
+export const spentSlotLevel = configuration => (spendsSpellSlot(configuration?.selectedPaymentPlan) ? configuration.castingLevel ?? null : null);
+
 function createResolvedConfiguration({baseDefinition, effectiveDefinition, discovery, selections, applied, payment}) {
   const selectedPayments = selections
     .filter(selection => selection.type === ACTION_CHOICE_TYPES.RESOURCE)

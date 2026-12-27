@@ -11587,6 +11587,27 @@ test("shared healing (a Trigger of kind shared-healing: Life Bond, homebrew): a 
   assert.deepEqual(await bonds(), [], "Life Bond's own defaults: a cantrip-level cast (0) is not level 1+");
 });
 
+test("a slot's healing features (SRD: Disciple of Life, Blessed Healer) add to a slot's Cure Wounds, never to a Staff of Healing's charges", async t => {
+  const pack = name => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8")).system;
+  const features = ["disciple-of-life-phbclcDiscipleOf", "blessed-healer-phbclcBlessedHea"].map(name => ({id: name, uuid: `Item.${name}`, type: "feature", name,
+    system: {modifiers: [], ...pack(name)}}));
+  const bonuses = async (name, choice, pool) => {
+    const f = syntheticRuntimeFixture(t, pack(name).definition);
+    f.sourceActor.system.pools = [{id: pool, label: pool, value: 4, max: 10}];
+    f.sourceActor.items = new (class extends Map { [Symbol.iterator]() { return this.values(); } })([...f.sourceActor.items.entries(), ...features.map(item => [item.id, item])]);
+    Object.assign(f.sourceActor, {statuses: new Set(), flags: {}, allApplicableEffects: () => [], getStatistic: WildPathActor.prototype.getStatistic});
+    Object.setPrototypeOf(f.sourceActor, WildPathActor.prototype);
+    const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game: f.game,
+      intent: {...f.intent, configuration: {choices: {"spell-slot": choice}}}});
+    assert.equal(resolved.ok, true, resolved.reason);
+    return [resolved.options.healing?.modifierTotal ?? 0, resolved.options.durability.onHeal?.hitPoints ?? 0];
+  };
+  assert.deepEqual(await bonuses("cure-wounds-phbsplCureWounds", {resourceId: "spell-slot.2"}, "spell-slot.2"), [4, 4], "2 + the slot's level");
+  for ( const level of ["level-1", "level-4"] ) {
+    assert.deepEqual(await bonuses("staff-of-healing-cure-wounds-39dl98cmojfi0000", {optionId: level}, "staff-of-healing"), [0, 0], level);
+  }
+});
+
 test("a healed target that regains the most any healing gives (Beacon of Hope) is marked by its Token for the healing stage", async t => {
   const f = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "healing:cure", label: "Cure", tags: ["spell"],
     targeting: {type: "single", required: true, count: 1}, healing: [{id: "cure", expression: {type: "dice", number: 2, faces: 8}}]});

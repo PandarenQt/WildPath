@@ -1,5 +1,5 @@
 import {startsConcentration} from "../helpers/action-definitions.mjs";
-import {ACTION_CHOICE_TYPES, createResolvedActionPreview, discoverActionConfigurationChoices} from "../helpers/action-configuration.mjs";
+import {ACTION_CHOICE_TYPES, createResolvedActionPreview, discoverActionConfigurationChoices, spentSlotLevel} from "../helpers/action-configuration.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "../helpers/resolution-state.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
@@ -314,13 +314,13 @@ function firstChoices({definition, actorSystem}) {
 /**
  * What an Action does, as the bar's tooltip says it: [label, text] lines, its choices at their first options. One that
  * can't be paid now (no slot left) is read as it is written, its slot's extra dice left out. `numbers` are its user's own
- * (actionNumbers), which a definition does not hold, or a function giving them for the level its spell is cast at.
+ * (actionNumbers), which a definition does not hold, or a function giving them for the level of the slot its spell spends (null for none).
  */
 export function actionLines({definition, actorSystem, numbers={}}) {
   definition = {...definition, configuration: (definition?.configuration ?? []).filter(choice => !choice?.fromCast)};
   const numbersAt = level => ((typeof numbers === "function") ? numbers(level) : numbers);
   const configured = configuredAction({definition, actorSystem, choices: firstChoices({definition, actorSystem})});
-  return configured ? previewLines({...configured, numbers: numbersAt(configured.castingLevel)})
+  return configured ? previewLines({...configured, numbers: numbersAt(configured.slotLevel)})
     : writtenLines({definition, actorSystem, numbers: numbersAt(null)});
 }
 
@@ -336,7 +336,7 @@ const writtenLines = ({definition, ...rest}) => previewLines({definition, ...res
 function configuredAction({definition, actorSystem, choices}) {
   const result = createResolvedActionPreview({definition, actorSystem, choices});
   return result.ok ? {definition: result.configuration?.effectiveDefinition ?? definition, actorSystem, preview: result.preview ?? {},
-    castingLevel: result.configuration?.castingLevel ?? null} : null;
+    slotLevel: spentSlotLevel(result.configuration)} : null;
 }
 
 /** "150/600 ft.", "Touch"; null for an Action on its user, or with a range its text gives. */

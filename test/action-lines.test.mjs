@@ -37,6 +37,8 @@ test("a spell's numbers are read at the level it is cast at, and a written DC gi
   assert.equal(linesOf(spell("cure-wounds-phbsplCureWounds"), {...slot(2), abilities: {presence: {value: 16}}, spellcasting: {ability: "presence"}}, numbers).Healing,
     "2d8 + 3 + 2d8 + 4");
   assert.deepEqual(levels, [2]);
+  linesOf(spell("staff-of-healing-cure-wounds-39dl98cmojfi0000"), {...slot(2), pools: [...slot(2).pools, {id: "staff-of-healing", value: 4, max: 10}]}, numbers);
+  assert.deepEqual(levels, [2, null], "a staff's charges spend no slot");
   assert.equal(linesOf(scrollDefinition(spell("fireball-phbsplFireball00")), slot(1), {dc: 17}).Save, "Agility DC 17");
 });
 

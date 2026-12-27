@@ -3863,11 +3863,13 @@ export function turnedCreatures(text) {
  */
 export function severalAreas(text, count, shape) {
   if ( !(count > 1) || (count > MAX_AREA_PLACEMENTS) || ["wall", "emanation"].includes(shape) ) return null;
-  const [, most, noun] = /\bup to (\w+) \d+-foot(?:-\w+)* (Cubes|Spheres|Squares|Cylinders)\b/u.exec(text ?? "") ?? [];
+  const [, most, shapes] = /\bup to (\w+) \d+-foot(?:-\w+)* (cubes|spheres|squares|cylinders)\b/iu.exec(text ?? "") ?? [];
   if ( COUNTS[most?.toLowerCase()] !== count ) return {count};
+  // 2014 text has the shape in small letters.
+  const noun = shapes[0].toUpperCase() + shapes.slice(1).toLowerCase();
   return {count: "{{areas}}", choice: {id: "areas", type: "number", label: noun, required: true, min: 1, max: count, defaultValue: count,
     effects: [{type: "bindChoice"}]},
-  ...(/\bmust be contiguous with at least one other\b/iu.test(text) ? {note: `area: each of its ${noun} touching another is by hand`} : {})};
+  ...(/\bmust (?:be contiguous with at least one other|have at least one face adjacent to the face of another)\b/iu.test(text) ? {note: `area: each of its ${noun} touching another is by hand`} : {})};
 }
 
 /** Targeting and area; an unsupported shape leaves the targets to the user and is noted. */

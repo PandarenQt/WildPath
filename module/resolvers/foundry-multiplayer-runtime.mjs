@@ -135,7 +135,7 @@ import {
 import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "./roll-provider-resolver.mjs";
 import {poolChanges, resolveActorResourcePayment} from "./resource-resolver.mjs";
-import {configurationDeclined, resolveActionConfiguration} from "../helpers/action-configuration.mjs";
+import {configurationDeclined, resolveActionConfiguration, spendsSpellSlot, spentSlotLevel} from "../helpers/action-configuration.mjs";
 import {zeroHpFor, zeroHpAgainst, beginPhase} from "../adapters/foundry-v14-zero-hp.mjs";
 export {zeroHpFor};
 import {evaluatePredicate} from "../helpers/predicates.mjs";
@@ -1218,9 +1218,10 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Allies paying for a target's reroll (Countercharm), committed on like targets.
   const allyPayers = [];
   const spellDcBonus = spellSaveDcBonus(actor, definition, action);
-  // The level it is cast at (its slot's): an Unaffected rule or an area's bars test it (actionFacts, a spell's only), and
-  // healing bonuses read it (Disciple of Life: 2 + that level).
+  // The level it is cast at (its slot's, or its charges'): an Unaffected rule or an area's bars test it (actionFacts, a spell's only).
   const castLevel = configured?.castingLevel ?? null;
+  // Healing bonuses read the slot's alone (Disciple of Life: 2 + that level), none on a staff's charges.
+  const slotLevel = spentSlotLevel(configured);
   // Its targeting as its choices configure it (a scaleTargets level reaching willing creatures from a self spell:
   // Etherealness at 8th level, Twinned Spell).
   const configuredTargeting = configured?.effectiveDefinition?.targeting ?? definition?.targeting;
@@ -1510,7 +1511,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // Resistance and Immunity its damage ignores, by its creature's rules and the Action's own.
   const ignored = sourceless ? null : ignoredDefenses(actor, {tags: definition?.tags ?? [], attack: definition?.attack, context: ownAttackContext, item: action});
   const healingStatistic = (definition?.healing?.length && !sourceless) ? actionCombatStatistics(actor, statisticsDefinition, {item: action,
-    context: {castLevel}}).healing ?? null : null;
+    context: {castLevel: slotLevel}}).healing ?? null : null;
   // Damage it may deal its own creature (`sourceDamage`, or a choice adding it: Overchannel's backlash) is planned and
   // committed on it like a target's, and checks its Concentration.
   const ownEntry = (damagesSource(definition) && !targetEntries.some(entry => entry.actor === actor))
@@ -1570,7 +1571,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   const onReduce = (definition?.damage?.length && !sourceless) ? reducedToZeroFor(actor, actorSystem) : null;
   if ( onReduce ) targetActors[actor.uuid] ??= actor;
   // And for healing another creature with a spell slot (Blessed Healer).
-  const onHeal = (definition?.healing?.length && definition.tags?.includes("spell")) ? healedOthersFor(actor, actorSystem, castLevel)
+  const onHeal = (definition?.healing?.length && definition.tags?.includes("spell")) ? healedOthersFor(actor, actorSystem, slotLevel)
     : null;
   if ( onHeal ) targetActors[actor.uuid] ??= actor;
   // Shared healing (Find Steed's Life Bond): a summoned creature near its summoner regains what the Action heals the
@@ -2133,9 +2134,6 @@ export async function recordSlotSpell({options, state}={}, {game=globalThis.game
   if ( !paidSpellSlot(state) ) return;
   if ( actor.flags?.wildpath?.slotSpellTurn !== turn ) await actor.setFlag("wildpath", "slotSpellTurn", turn);
 }
-
-/** Whether a payment plan spends a spell slot (a Pact Magic slot too). */
-const spendsSpellSlot = plan => (plan?.resources ?? []).some(entry => String(entry?.resourceId ?? "").includes("spell-slot."));
 
 /** Whether an Action's payment spent a spell slot. */
 const paidSpellSlot = state => spendsSpellSlot(state?.results?.paymentResolution?.paymentPlan);
@@ -3588,7 +3586,7 @@ export function spellSaveDcBonus(actor, definition, item) {
 /**
  * What `actor`'s own numbers make of its Action, for a tooltip: its attack bonus, the modifier its damage and its healing
  * add, a larger die in place of its weapon's, the dice its rules add to every hit (`extra`), and its save DC. What only
- * some targets or rolls add, or only once a turn, is not told. `castLevel`: the level its spell is cast at (Disciple of Life).
+ * some targets or rolls add, or only once a turn, is not told. `castLevel`: the level of the slot its spell spends (Disciple of Life).
  */
 export function actionNumbers(actor, definition, action, {castLevel=/** @type {number|null} */ (null)}={}) {
   const {attack, damage} = actionCombatStatistics(actor, definition, {item: action, turn: "tooltip"});

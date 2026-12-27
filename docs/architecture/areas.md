@@ -982,7 +982,7 @@ went with it, and the Dagger was back to 75%.
     limits, placement and authority check; a creature in more than one is affected once. On a lasting area it means what
     `persistence.count` does, and wins over it. While the next one is placed, those already placed show in amber.
     Converted (`severalAreas`): dnd5e's template count on any shape but a wall (whose panels are its length) or an
-    emanation; "up to ten 10-foot Cubes" (Fire Storm) is a number choice from 1 to that count. Cubes that must touch each
+    emanation; "up to ten 10-foot Cubes" (Fire Storm; 2014's "cubes" too) is a number choice from 1 to that count. Cubes that must touch each
     other are by hand.
 - **Ending its spell (`end`, Q31, 2026-11-21).** The areas adapter's `end(region)` is how an area's spell ends, used by a
   spent budget, Dispel Magic choosing the area (`endEffectsOnTargets`' `endArea`) and an opposite `dispels` light: a summon

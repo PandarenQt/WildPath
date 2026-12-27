@@ -350,8 +350,11 @@ test("a swallow with no save dnd5e leaves at self is on the creature its user gr
 
 test("an area dnd5e places several of comes that many times, a number chosen where its text says up to (Meteor Swarm, Fire Storm)", () => {
   const cubes = "The area of the storm consists of up to ten 10-foot Cubes, which you arrange as you like. Each Cube must be contiguous with at least one other Cube.";
+  const cubes2014 = "The area of the storm consists of up to ten 10-foot cubes, which you can arrange as you wish. Each cube must have at least one face adjacent to the face of another cube.";
+  const expected = {id: "areas", type: "number", label: "Cubes", required: true, min: 1, max: 10, defaultValue: 10, effects: [{type: "bindChoice"}]};
+  assert.deepEqual([cubes, cubes2014].map(text => severalAreas(text, 10, "cube").note), Array(2).fill("area: each of its Cubes touching another is by hand"));
   assertReads(text => severalAreas(text, 10, "cube")?.choice, {
-    reads: [{text: cubes, expected: {id: "areas", type: "number", label: "Cubes", required: true, min: 1, max: 10, defaultValue: 10, effects: [{type: "bindChoice"}]}}],
+    reads: [{text: cubes, expected}, {name: "2014", text: cubes2014, expected}],
     misses: [{name: "another number", text: "The area consists of up to six 10-foot Cubes."}, {name: "no choice", text: "Orbs of fire plummet to the ground at ten different points."}]});
   assert.deepEqual([severalAreas("", 4, "radial"), severalAreas("", null, "radial"), severalAreas("", 1, "cube"), severalAreas("", 10, "wall")],
     [{count: 4}, null, null, null], "a wall's panels are its length");
