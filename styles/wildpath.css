@@ -104,6 +104,11 @@
   outline: 2px solid var(--wp-focus);
   outline-offset: 1px;
 }
+.chat-message .wildpath-roll-request {
+  margin: 0.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
 
 .wildpath.actor-sheet {
   display: flex;

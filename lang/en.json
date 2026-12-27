@@ -831,6 +831,28 @@
       "Thunder": "Thunder",
       "Untyped": "Untyped"
     },
+    "ROLLREQUEST": {
+      "Title": "Ask for a Roll",
+      "From": "From: {names}",
+      "Test": "Roll",
+      "Skills": "Skill checks",
+      "Saves": "Saving throws",
+      "Abilities": "Ability checks",
+      "DC": "DC",
+      "DCHint": "Optional. Only GMs see it, and who succeeds.",
+      "Ask": "Ask",
+      "Card": "The GM asks for: {test}",
+      "GmCard": "{test}, DC {dc}",
+      "Roll": "{name}: Roll",
+      "Row": "{name}: {value}",
+      "RowSuccess": "{name}: {value}, succeeds",
+      "RowFailure": "{name}: {value}, fails",
+      "Waiting": "not rolled yet",
+      "Rolled": "rolled in private",
+      "Succeeded": "succeeds instead",
+      "Tally": "{count} of {total} succeed.",
+      "NoOne": "No Token is targeted or selected, and no player owns a character."
+    },
     "GMDAMAGE": {
       "Title": "Deal Damage or Healing",
       "To": "To: {names}",

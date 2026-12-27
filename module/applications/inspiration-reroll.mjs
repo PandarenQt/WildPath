@@ -99,7 +99,7 @@ async function reroll(message, actor, test, payers) {
     if (!claimed)
         return false;
     await actor.rollTest({ ability: test.ability ?? null, skill: test.skill ?? null, save: test.save ?? null, rerolled: true,
-        situations: test.situations ?? [] });
+        situations: test.situations ?? [], request: test.request ?? null });
     return true;
 }
 export function registerInspirationRerolls() {

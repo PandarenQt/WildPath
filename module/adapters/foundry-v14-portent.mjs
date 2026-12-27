@@ -169,7 +169,7 @@ async function applyClaimed(message, { holderUuid, slot }, user, game, fromUuid)
     const { ChatMessage } = globalThis;
     await ChatMessage.create({ speaker: message.speaker, content: `<p>${game.i18n.format("WILDPATH.PORTENT.Replaced", { name: holder.name ?? "", value: die.value, total })}</p>`,
         flags: { wildpath: { portentFor: message.id, ...(message.flags?.wildpath?.rollTest
-                    ? { rollTest: { ...message.flags.wildpath.rollTest, rerolled: true } } : {}) } } });
+                    ? { rollTest: { ...message.flags.wildpath.rollTest, rerolled: true, total } } : {}) } } });
     return { ok: true, total };
 }
 /** The Token that rolled a card (its speaker's), or null. */

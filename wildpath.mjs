@@ -12,6 +12,7 @@ import {registerSunlightConfig} from "./module/applications/sunlight-config.mjs"
 import {registerEnvironmentConfig} from "./module/applications/environment-config.mjs";
 import {registerPartyRest} from "./module/applications/party-rest.mjs";
 import {registerGmDamage} from "./module/applications/gm-damage.mjs";
+import {registerRollRequests} from "./module/applications/roll-request.mjs";
 import {registerEncounters} from "./module/applications/encounters.mjs";
 import {registerJourney} from "./module/applications/journey.mjs";
 import {registerChases} from "./module/applications/chases.mjs";
@@ -127,6 +128,7 @@ Hooks.once("init", () => {
   registerEnvironmentConfig();
   registerPartyRest();
   registerGmDamage();
+  registerRollRequests();
   registerEncounters();
   registerJourney();
   registerChases();

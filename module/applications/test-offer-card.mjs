@@ -166,7 +166,7 @@ async function applyClaimed(message, data, user, game) {
             : (kind === "natural") ? format("WILDPATH.TESTOFFER.NaturalSet", { name, natural: Number(option.setNatural), total })
                 : format(pay ? "WILDPATH.TESTOFFER.Added" : "WILDPATH.TESTOFFER.AddedKept", { name, value: added, total });
         await globals().ChatMessage.create({ speaker: message.speaker, content: `<p>${content}</p>`,
-            flags: { wildpath: { testOfferFor: message.id, ...(rollTest ? { rollTest: { ...rollTest, rerolled: true } } : {}) } } });
+            flags: { wildpath: { testOfferFor: message.id, ...(rollTest ? { rollTest: { ...rollTest, rerolled: true, total, succeeded: kind === "succeed" } } : {}) } } });
     }
     return { ok: true, total };
 }
@@ -209,7 +209,7 @@ export async function useCardOffer(message, card, option, game) {
         const rollTest = message.flags?.wildpath?.rollTest ?? {};
         await card.actor.rollTest({ ability: rollTest.ability ?? null, skill: rollTest.skill ?? null, save: rollTest.save ?? null, rerolled: true,
             rerolledWith: option.name || option.label, bonus: Number(option.bonus) || 0, rollMode: option.rollMode ?? null, token: card.token,
-            situations: rollTest.situations ?? [] });
+            situations: rollTest.situations ?? [], request: rollTest.request ?? null });
     }
     return true;
 }

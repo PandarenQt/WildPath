@@ -1271,10 +1271,11 @@ export default class WildPathActor extends Actor {
    * `finds` with (`search`: Search's Perception) marks its card so, with each source's roll mode and its d20's floor, for
    * the GM to search from that card alone (adapters/foundry-v14-search.mts). `situations`: those its roller already said
    * hold (a reroll's: its card's), else asked here (askSituations), but not for a `judged` roll, which is often one of many,
-   * unless it `asks` (a forced march's first save). The result names those that held (`situations`).
+   * unless it `asks` (a forced march's first save). The result names those that held (`situations`). `request`: the GM's
+   * roll request it answers (applications/roll-request.mts), kept on its card with the total for the request to show.
    */
   async rollTest({ability=null, skill=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
-    token=null, judged=false, asks=!judged, search=false, situations=null}={}) {
+    token=null, judged=false, asks=!judged, search=false, situations=null, request: asked=null}={}) {
     const {ABILITIES, SKILLS} = CONFIG.WILDPATH;
     const used = save ?? ability ?? SKILLS[skill]?.ability ?? null;
     if ( !used ) return null;
@@ -1331,7 +1332,7 @@ export default class WildPathActor extends Actor {
     const message = await roll.toMessage({speaker: ChatMessage.getSpeaker({actor: this, token: token ?? this.token ?? this.getActiveTokens?.()[0]?.document}),
       flavor: `${label} (${formula}${note})`,
       // Its floor (Indomitable Might), for a later Portent on this card.
-      flags: judged ? {} : {wildpath: {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(folded.length ? {folded} : {}),
+      flags: judged ? {} : {wildpath: {rollTest: {actorUuid: this.uuid, ability, skill, save, rerolled, ...(asked ? {request: asked, total} : {}), ...(folded.length ? {folded} : {}),
         ...(said.length ? {situations: said} : {}),
         ...((Number(statistic?.totalMinimum) > 1) ? {totalMinimum: Number(statistic.totalMinimum)} : {}),
         ...(search ? {search: true, rollModes: modes.map(entry => entry?.mode ?? entry),

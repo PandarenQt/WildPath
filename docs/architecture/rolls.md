@@ -68,6 +68,12 @@ providers and passes `dicePolicyRollContext(game)`, whose `providerId` getter is
 healing). The prompt's title names the roll as the chat card does (`rollLabel`: "Concentration save",
 "Fire damage"); a save asked of one creature names whose save it is, and a roll with no label reads "Enter your roll".
 
+**The GM's roll request (2026-12-27).** `applications/roll-request.mts`: a public card (`flags.wildpath.rollRequest`) with a
+Roll button per creature. Each press is a sheet roll with `request`, the card's id, kept with its total on
+`flags.wildpath.rollTest`; the active GM reads every roll card made and writes the total on the request. What changes a
+roll afterwards (a reroll, Portent, a test offer) posts a card with the new total, or `succeeded`, so it replaces the first.
+The DC and who succeeds are on a second card, whispered to the GMs.
+
 **Rolls outside an Action (2026-11-07).** A sheet roll (`Actor#rollTest`), initiative, spent Hit Dice, level-up Hit
 Points, 4d6 ability scores, a rest's partial refill (a wand's charges), Recharge and Portent's foretelling rolls are each
 one RollRequest answered on the rolling client by the same policy (`game.wildpath.requestRoll`, through

@@ -28,6 +28,17 @@ For a hazard, a trap you made up, or anything else with no Action of its own.
 
 The amount is rolled once for everyone. Each creature then takes it as from any Action: its Resistances, its temporary Hit Points, its concentration and dropping to 0 Hit Points all count.
 
+## Ask for a Roll
+
+Asks for a skill check, an ability check or a saving throw.
+
+1. Target or select the Tokens to ask. With none, the whole party is asked.
+2. Press **Ask for a Roll**, choose the roll, and enter a DC if there is one.
+
+- The chat gets one card with a **Roll** button for each creature. Its player presses it, and the total appears on the card. Heroic Inspiration and other changes to the roll update it.
+- Only GMs see the DC. You get a card of your own that says who succeeds, and how many.
+- Creatures no player owns are listed for GMs only.
+
 ## Party Rest
 
 Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest** (8 hours). Each character rests by its own rules: a Long Rest at 0 Hit Points gives no benefit, and a contagion may hold its Exhaustion. The world's time then moves on by those hours, so lit torches and other timed effects run out. Players spend their Hit Dice from their own sheets. If a rest is interrupted, decide whether to rest again.
