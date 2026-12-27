@@ -1461,13 +1461,22 @@ export default class WildPathActor extends Actor {
     return healed;
   }
 
+  /**
+   * Whether a rest does this creature any good (Hit Dice included): 2024, it needs at least 1 Hit Point to start one; 2014,
+   * only a Long Rest does.
+   */
+  restBenefits(recovery) {
+    const health = this.system.resources?.health;
+    if ( !health || ((Number(health.value) || 0) >= 1) ) return true;
+    return (recovery === "shortRest") && (globalThis.game?.settings?.get?.("wildpath", "rulesVersion") === "2014");
+  }
+
   /** Rest (`shortRest` or `longRest`): false when a Forbid bars it (nothing happens, no hours pass), else true. */
   async rest(recovery) {
     if ( this.forbidsActivity(restTags(recovery)) ) return false;
     const long = recovery === "longRest";
-    const before = this.system.resources?.health;
-    // 2024: a long rest needs at least 1 health at its start; at 0 it gives no benefit, but its hours still pass.
-    const benefits = !long || !before || ((Number(before.value) || 0) >= 1);
+    // Read before the hours pass, which may wake a stable creature. Without a benefit they still pass.
+    const benefits = this.restBenefits(recovery);
     if ( !benefits ) globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format("WILDPATH.REST.NoBenefit", {name: this.name}));
     await globalThis.game?.wildpath?.dying?.restHours?.(this, long ? 8 : 1);
     if ( !benefits ) return true;

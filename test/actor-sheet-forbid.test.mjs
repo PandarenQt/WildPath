@@ -61,6 +61,55 @@ test("the sheet's rest button refused by a Forbid spends no Hit Dice and does no
   assert.deepEqual(free.asked, ["rest:longRest"], "a Short Rest's Forbid leaves a Long Rest");
 });
 
+test("Hit Dice spent after a Party Short Rest are not a second rest; at 0 Hit Points a rest asks for none and gives nothing", async () => {
+  const kept = {game: globalThis.game, dialog: foundry.applications.api.DialogV2.input};
+  const labels = [], reports = [], hours = [];
+  let rulesVersion = "2024";
+  globalThis.ChatMessage = {getSpeaker: () => ({}), create: async () => {}};
+  foundry.utils.escapeHTML = text => text;
+  foundry.applications.api.DialogV2.input = async ({ok}) => { labels.push(ok.label); return {10: "1"}; };
+  globalThis.game = {i18n: {localize: key => key, format: (key, data) => `${key}:${data.name}`}, settings: {get: () => rulesVersion},
+    wildpath: {dying: {restHours: async (actor, count) => void hours.push(count)}, automation: {report: async event => void reports.push(event)}}};
+  // Its Hit Dice heal their largest face, so nothing is rolled.
+  const fighter = health => {
+    const sheet = Object.create(WildPathActorSheet.prototype);
+    const actor = Object.assign(new WildPathActor(), {uuid: "Actor.fighter", name: "Ana", effects: [], items: [], statuses: new Set(), flags: {}});
+    actor.allApplicableEffects = () => [];
+    sheet.actor = actor;
+    const system = {abilities: {fortitude: {value: 10}}, resources: {health: {value: health, max: 40}},
+      pools: [{id: "hit-die.d10", value: 3, max: 3}, {id: "second-wind", value: 0, max: 3}]};
+    return {sheet, actor: Object.assign(actor, {system, toObject: () => structuredClone({system}),
+      getRollOutcomes: () => [{outcome: "maximum"}], getGrantedResources: () => [{id: "second-wind", label: "Second Wind", regain: {shortRest: 1}}],
+      update: async updates => { if ( updates["system.pools"] ) system.pools = updates["system.pools"];
+        system.resources.health.value = updates["system.resources.health.value"] ?? system.resources.health.value; }})};
+  };
+  const state = ({system}) => [system.resources.health.value, ...system.pools.map(pool => pool.value)];
+  try {
+    const {restParty} = await import("../module/applications/party-rest.mjs");
+    const party = fighter(1);
+    await restParty("shortRest", {actors: [party.actor], time: null});
+    await actions.spendHitDice.call(party.sheet, {}, {dataset: {}});
+    assert.deepEqual(state(party.actor), [11, 2, 1], "one Hit Die, one Second Wind");
+    assert.deepEqual([reports, labels], [["rest.completed"], ["WILDPATH.SHEET.SpendHitDice"]]);
+
+    warned.length = labels.length = reports.length = hours.length = 0;
+    const down = fighter(0);
+    await actions.rest.call(down.sheet, {}, {dataset: {recovery: "shortRest"}});
+    assert.deepEqual([state(down.actor), labels, reports, hours, warned], [[0, 3, 0], [], [], [1], ["WILDPATH.REST.NoBenefit:Ana"]]);
+    await actions.spendHitDice.call(down.sheet, {}, {dataset: {}});
+    assert.deepEqual([state(down.actor), labels, warned.length], [[0, 3, 0], [], 2]);
+
+    rulesVersion = "2014";
+    await actions.rest.call(down.sheet, {}, {dataset: {recovery: "shortRest"}});
+    assert.deepEqual([state(down.actor), labels], [[10, 2, 1], ["WILDPATH.SHEET.ShortRest"]], "2014: only a Long Rest asks for 1 Hit Point");
+    assert.equal(fighter(0).actor.restBenefits("longRest"), false);
+  } finally {
+    globalThis.game = kept.game;
+    foundry.applications.api.DialogV2.input = kept.dialog;
+    delete globalThis.ChatMessage;
+  }
+});
+
 test("an enchanted Item handed over from another creature moves: its original is deleted as no ending of its enchantments", async () => {
   const {sheet} = sheetOf(null);
   const deletes = [];

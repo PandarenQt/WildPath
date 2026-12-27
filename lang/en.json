@@ -1157,14 +1157,14 @@
       "Price": "Price (GP)"
     },
     "REST": {
-      "NoBenefit": "{name} has 0 Hit Points, so the long rest gives no benefit (its hours still count toward a stable creature's recovery).",
+      "NoBenefit": "{name} has 0 Hit Points, so a rest gives no benefit (its hours still count toward a stable creature's recovery).",
       "Regained": "{name} regains {amount}",
       "ShortRestTitle": "{name}: Short Rest",
       "HitDiceHint": "Hit points {value} / {max}. Spend Hit Dice to heal: each heals its roll plus your Fortitude modifier.",
       "HitDiceSpend": "{die} ({value} of {max} left)",
       "HitDice": "{name} spends {count}{die}: regains {amount}",
       "Party": "Party Rest",
-      "PartyHint": "Every player character rests, and the world's time moves on: 1 hour for a Short Rest, 8 for a Long Rest.",
+      "PartyHint": "Every player character rests, and the world's time moves on: 1 hour for a Short Rest, 8 for a Long Rest. After a Short Rest, players use Spend Hit Dice on their sheets.",
       "Short": "Short Rest",
       "Long": "Long Rest",
       "PartyRested": "{rest}: {names}."
@@ -2091,6 +2091,8 @@
       "VariantNone": "None chosen",
       "ShortRest": "Short Rest",
       "LongRest": "Long Rest",
+      "SpendHitDice": "Spend Hit Dice",
+      "SpendHitDiceHint": "Heal with Hit Dice for a Short Rest you already took, such as a Party Rest. It does not rest again.",
       "Base": "Base value",
       "Create": "Add",
       "Delete": "Delete",

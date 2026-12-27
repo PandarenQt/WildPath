@@ -136,6 +136,8 @@
 - Foresight gives Advantage on attack rolls and death saves too, and Disadvantage on attacks against its creature. Freezing Sphere deals Cold damage.
 - A level 20 Barbarian's Strength and Constitution, and a level 20 Monk's Dexterity and Wisdom, rise by 4, to 25 at most. The Monk is no longer offered a feat there. A Monk already in your world needs Refresh items before level 20; at level 20 already, set the scores by hand.
 - A new character's first class and its background offer their starting equipment and gold in the level-up window: one set, the gold alone, or none. You pick an instrument, tool, gaming set, holy symbol or druidic focus by name there. A class from a book that offers a choice between sets lists each set. The items and coins go straight on the sheet; click to wear the armor. A character you already made gets nothing by itself.
+- After a Party Rest, spend your Hit Dice with the new Spend Hit Dice button on your sheet. Before, the only way was the Short Rest button, which rested you a second time and gave another Second Wind, Rage or Channel Divinity back.
+- A creature with 0 Hit Points gets nothing from a Short Rest, as from a Long Rest: it can't heal itself awake with Hit Dice. Its hour still counts toward a stable creature's recovery. The 2014 rules still allow it.
 
 ## 0.10.0 (2026-12-27)
 

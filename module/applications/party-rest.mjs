@@ -1,8 +1,8 @@
 /**
  * Party rest (2026-10-21): a GM tool among the Token controls that rests every player character at once, a Short Rest
  * (1 hour) or a Long Rest (8 hours), and moves the world's time on by that much, so what lasts hours runs out. Each
- * creature rests by its own rules (`Actor#rest`: 2024, a Long Rest at 0 Hit Points gives no benefit); its player spends
- * its Hit Dice from its sheet. An interrupted rest is the GM's call: resting again, or not at all.
+ * creature rests by its own rules (`Actor#rest`: 2024, a rest at 0 Hit Points gives no benefit); its player spends
+ * its Hit Dice from its sheet (Spend Hit Dice, which does not rest again). An interrupted rest is the GM's call: resting again, or not at all.
  */
 
 const HOURS = Object.freeze({shortRest: 1, longRest: 8});

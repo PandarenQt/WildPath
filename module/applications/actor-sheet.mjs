@@ -27,6 +27,9 @@ import {creatureDefenses} from "../resolvers/foundry-multiplayer-runtime.mjs";
 /** Item types whose drop opens the level-up dialog (G8): a class's first level, a species or background. */
 const LEVELLED = new Set(["class", "species", "background"]);
 
+/** The pools of Hit Dice a creature has left to spend. */
+const hitDicePools = actor => (actor.system.pools ?? []).filter(pool => pool.id.startsWith("hit-die.d") && (pool.value > 0));
+
 /** Whether a character's ability scores are still to be generated (2024: after the class, before the background's increases). */
 function scoresPending(actor) {
   const items = [...actor.items];
@@ -132,6 +135,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       useItem: WildPathActorSheet.#onUseItem,
       toggleCondition: WildPathActorSheet.#onToggleCondition,
       rest: WildPathActorSheet.#onRest,
+      spendHitDice: WildPathActorSheet.#onSpendHitDice,
       createItem: WildPathActorSheet.#onCreateItem,
       openItem: WildPathActorSheet.#onOpenItem,
       deleteItem: WildPathActorSheet.#onDeleteItem,
@@ -262,6 +266,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       granted: [...named(key, (this.actor.system.training?.[key] ?? []).filter(name => !(own.training?.[key] ?? []).includes(name))),
         ...grants(key)].join(", ")}));
     context.controllers = controllersOf(this.actor).map(entry => entry.name).join(", ");
+    context.canSpendHitDice = hitDicePools(this.actor).length > 0;
     context.canSetCompanion = game.user.isGM && (this.actor.type === "npc");
     context.typeLabel = CONFIG.Actor.typeLabels?.[this.actor.type] ?? this.actor.type;
     // Its biography as read (links, language tags), edited as written.
@@ -531,17 +536,29 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     // A barred rest spends no Hit Dice either.
     if ( this.actor.forbidsActivity(restTags(recovery)) ) return;
     // A short rest first asks which Hit Dice to spend (2024); closing that dialog cancels the rest.
-    if ( recovery === "shortRest" ) {
-      const dice = await WildPathActorSheet.#askHitDice(this.actor);
+    // At 0 Hit Points there is nothing to ask: rest() says why, and its hour still passes.
+    if ( (recovery === "shortRest") && this.actor.restBenefits(recovery) ) {
+      const dice = await WildPathActorSheet.#askHitDice(this.actor, "WILDPATH.SHEET.ShortRest");
       if ( dice === null ) return;
       await this.actor.spendHitDice(dice);
     }
     await this.actor.rest(recovery);
   }
 
-  /** How many of each size of Hit Die to spend: `{faces: count}`, `{}` with none to spend, null when cancelled. */
-  static async #askHitDice(actor) {
-    const pools = actor.system.pools.filter(pool => pool.id.startsWith("hit-die.d") && (pool.value > 0));
+  /** @this {WildPathActorSheet} Hit Dice for a Short Rest already taken (the GM's Party Rest): no second rest. */
+  static async #onSpendHitDice() {
+    if ( this.actor.forbidsActivity(restTags("shortRest")) ) return;
+    if ( !this.actor.restBenefits("shortRest") ) {
+      ui.notifications.warn(game.i18n.format("WILDPATH.REST.NoBenefit", {name: this.actor.name}));
+      return;
+    }
+    const dice = await WildPathActorSheet.#askHitDice(this.actor, "WILDPATH.SHEET.SpendHitDice");
+    if ( dice !== null ) await this.actor.spendHitDice(dice);
+  }
+
+  /** How many of each size of Hit Die to spend: `{faces: count}`, `{}` with none to spend, null when cancelled. `ok`: its button. */
+  static async #askHitDice(actor, ok) {
+    const pools = hitDicePools(actor);
     if ( !pools.length ) return {};
     const health = actor.system.resources.health;
     const rows = pools.map(pool => `<label>${game.i18n.format("WILDPATH.REST.HitDiceSpend", {die: pool.id.slice("hit-die.".length),
@@ -550,7 +567,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     const answer = await foundry.applications.api.DialogV2.input({classes: ["wildpath", "themed", "theme-light"],
       window: {title: game.i18n.format("WILDPATH.REST.ShortRestTitle", {name: actor.name})},
       content: `<p>${game.i18n.format("WILDPATH.REST.HitDiceHint", {value: health.value, max: health.max})}</p>${rows}`,
-      ok: {label: game.i18n.localize("WILDPATH.SHEET.ShortRest")},
+      ok: {label: game.i18n.localize(ok)},
       rejectClose: false
     });
     return answer ? Object.fromEntries(Object.entries(answer).map(([faces, count]) => [faces, Number(count) || 0])) : null;
