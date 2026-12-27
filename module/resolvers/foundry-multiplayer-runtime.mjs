@@ -228,6 +228,8 @@ export function registerFoundryV14MultiplayerResolution({
       await dying.settleDeaths(await dying.changeDeathSaves({state}));
       // What its `ends` ends on its own targets, which its parent never reads.
       await endEffectsOnTargets({options: {actor}, state}, endings);
+      // What its attack, save, damage, healing or being used ends (Turn Undead's turned creature hurt by an Opportunity Attack).
+      await endEffectsAfterAction({state, used: reactionUsed(state)}, {game});
       // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
       const recharged = [];
       await applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid: globalThis.fromUuid ?? (() => null), game, recharged});
@@ -289,18 +291,8 @@ export function registerFoundryV14MultiplayerResolution({
       teleporting = teleports.afterResolution(event);
       await teleporting;
       await masteries.afterResolution(event);
-      await endEffectsWhenAttacked(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
-      await spendDecoys(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
       await endEffectsOnTargets(event, endings);
-      await endEffectsWhenSaved(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
-      await endEffectsWhenDamaged(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
-      await endEffectsWhenHealed(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
-      await endEffectsOnActing(event, {fromUuid: globalThis.fromUuid ?? (() => null)});
-      // A ward that kept a creature up (Death Ward) ends; a phase that did (a mythic creature's) begins.
-      for ( const record of event.state?.results?.zeroHp ?? [] ) {
-        if ( record.kept && record.effectUuid ) await (await globalThis.fromUuid?.(record.effectUuid))?.delete?.();
-        if ( record.kept && record.flag && record.actorUuid ) await beginPhase(await globalThis.fromUuid?.(record.actorUuid), record, {game});
-      }
+      await endEffectsAfterAction(event, {game});
       await endEffectsWhenChecked(event.options?.actor, event.state?.input?.check ?? null);
       await endEffectsWhenEscaped(event, {fromUuid: globalThis.fromUuid ?? (() => null), game});
       await recordSlotSpell(event, {game});
@@ -3862,6 +3854,33 @@ async function foundryActionController({action, actor, intent, sender, game, acc
 }
 
 /**
+ * What a completed Action or reaction ends by what it did: its attacks (the duplicates they hit too), saves, damage and
+ * healing, and by being used (`used`, `ownUse`: endEffectsOnActing). Then a ward that kept a creature up at 0 Hit Points
+ * (Death Ward) ends, and a phase that did (a mythic creature's) begins.
+ */
+export async function endEffectsAfterAction(event, {fromUuid=globalThis.fromUuid ?? (() => null), game=globalThis.game}={}) {
+  await endEffectsWhenAttacked(event, {fromUuid});
+  await spendDecoys(event, {fromUuid});
+  await endEffectsWhenSaved(event, {fromUuid});
+  await endEffectsWhenDamaged(event, {fromUuid});
+  await endEffectsWhenHealed(event, {fromUuid});
+  await endEffectsOnActing(event, {fromUuid});
+  for ( const record of event.state?.results?.zeroHp ?? [] ) {
+    if ( record.kept && record.effectUuid ) await (await fromUuid(record.effectUuid))?.delete?.();
+    if ( record.kept && record.flag && record.actorUuid ) await beginPhase(await fromUuid(record.actorUuid), record, {game});
+  }
+}
+
+/**
+ * Whether its creature used a completed reaction, for its `acts` endings: a spell it cast or one that costs its Reaction,
+ * not one declined nor a free rider on its own hit.
+ */
+export function reactionUsed(state) {
+  const {tags} = actionCompletedEvent({state});
+  return !configurationDeclined(state?.configuration) && (tags.includes("cast") || tags.includes("cost:reaction"));
+}
+
+/**
  * After an attack Action, the effects that end on an attack, now that the attack has had them (`endsWhen`): each
  * attacked creature's `attacked` effects (Help's Distracted) and those from the attacker (`attackedBySource`, a Vex),
  * and the attacker's own `attacks` effects (a Sap), and its `hits` effects on a hit. An effect this Action has just applied to a
@@ -3937,18 +3956,21 @@ const damageTaken = plan => (Number(plan?.amount) || 0) + Math.max((Number(plan?
 /**
  * Effects that end when their creature takes damage (Knock Out's Unconscious, `metadata.endsWhen: "damaged"`): any damage
  * this Action dealt it ends them, except the damage of the resolution that applied them (its hit), named in their
- * `metadata.resolutionIds`.
+ * `metadata.resolutionIds`, and that of the attacker's other riders on that same hit (Ammunition of Slaying's Force).
  */
 export async function endEffectsWhenDamaged({state}, {fromUuid}) {
   const damaged = (state?.mutationPlans ?? []).filter(entry => (entry?.type === "durabilityDamage") && (entry.plan?.ok !== false)
     && (damageTaken(entry.plan) > 0)).map(entry => entry.target).filter(Boolean);
   const ended = [];
   const {tags} = actionCompletedEvent({state});
+  // A rider's hit is its parent; a reaction of another creature, or one with an attack of its own, is no part of that hit.
+  const rider = state?.sourceEvent?.source?.tokenId && (state.sourceEvent.source.tokenId === state.source?.tokenId) && !state.results?.attackResolution;
+  const hit = [state?.id, rider ? state.parentId : null].filter(Boolean);
   for ( const target of damaged ) {
     const document = await fromUuid(String(target.uuid ?? target.actorRef ?? ""));
     const actor = document?.actor ?? document;
     const effects = [...(actor?.effects ?? [])].filter(effect => {
-      return endsOn(effect, "damaged", tags) && !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).includes(state.id);
+      return endsOn(effect, "damaged", tags) && !(effect.flags?.wildpath?.conditionEffect?.metadata?.resolutionIds ?? []).some(id => hit.includes(id));
     });
     ended.push(...await endEffects(actor, effects.map(effect => ({effect, when: "damaged"}))));
   }

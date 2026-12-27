@@ -1,5 +1,16 @@
 # Your character
 
+## Making a character
+
+1. The GM creates an Actor of type **Character**: by default players can't create Actors. Then the GM right-clicks it in the Actors sidebar, picks **Configure Ownership**, and makes its player **Owner**.
+2. Open its sheet and the Items compendiums.
+3. Drop a class on the sheet and answer its dialog.
+4. Press **Ability Scores**: the standard array, point buy, or rolls. You can also type the scores.
+5. Drop a species and a background, which raises your scores. If you drop the background first and your scores are all still 10, it asks for them before it is added.
+6. Drop weapons, armor and other gear.
+
+The order is up to you: your Hit Points end up full either way. The next section says what each dialog asks.
+
 ## Leveling up
 
 The level-up dialog opens when you drop a class, species or background on your sheet, or click **Level up**. It asks for:
@@ -10,9 +21,9 @@ The level-up dialog opens when you drop a class, species or background on your s
 - an Ability Score Improvement or a feat;
 - a subclass, or a species' size.
 
-Confirm stays disabled until every choice but the spells is made, and closing the dialog changes nothing.
+Confirm stays disabled until every choice but the spells is made, and closing the dialog changes nothing: a class, species, background or feat you just dropped is not added. If a feature opens a window of its own afterwards, answer it: closed, the feature stays without its choices.
 
-**Hit Points.** You get the Hit Die's maximum at level 1. After that, each level gives its average rounded up plus your Fortitude modifier, or a roll if the GM turned on **Roll hit points on level up**.
+**Hit Points.** You get the Hit Die's maximum plus your Fortitude modifier at level 1, and start full. After that, each level gives its average rounded up plus your Fortitude modifier, or a roll if the GM turned on **Roll hit points on level up**. If you were at full Hit Points, you still are.
 
 **Spells.** The dialog offers spells from your class's list, up to the highest level your slots allow. Pick as many as it says, or fewer: you can drag spells from the compendium later. Spells past the number you can prepare, such as a new Wizard's fifth and sixth, arrive not prepared; prepare them on your sheet.
 

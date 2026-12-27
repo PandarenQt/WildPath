@@ -95,6 +95,14 @@
 - Walking off in several quick moves, or on a scene with a lasting area, no longer breaks a Grapple, and a dead creature's space no longer stops a creature you drag, carry or push. A crocodile's, giant octopus's or Tyrannosaurus Rex's Restrained ends with its Grapple, a swallowed creature is no longer Grappled, and the Apparatus of the Crab's claws drag and let go like any grappler.
 - Leveling up a casting class offers its new cantrips and spells, up to your highest slot. You can leave them for later. A Wizard adds six spells to the spellbook at level 1 and two at each later level; those past the number you can prepare arrive not prepared.
 - The Prepared count on the sheet counts a spell once, even when it has several entries, such as Alter Self.
+- A new character's Token is friendly and can see. Before, it started hostile and blind, so clicking an enemy offered no attack and players saw a black map. Characters you already have keep their Token settings; the guide says how to change them.
+- A spell you picked at level-up that your class or subclass gives you later is no longer added twice. The one you have becomes the given one, and stops counting as prepared.
+- An Opportunity Attack or another reaction ends what an attack or damage should end: a turned or charmed creature it hurts is free, an Invisible attacker shows itself, and a Mirror Image duplicate it hits is gone.
+- Making a character works in any order. Closing the choices of a class, species, background or feat you dropped takes it off the sheet again, so you can drop it later. A background dropped before the ability scores are set asks for them first. A new character starts at full Hit Points, and one at full Hit Points stays full when it levels up or its Fortitude rises. The guide has a section on making a character.
+- A wand, staff or other item with charges keeps what it has left when you hand it to another character. Before, it arrived full. Someone who already has the same item keeps their own count.
+- Of two Potions of Healing, one drunk, the one you hand over can still be drunk.
+- Damage taken while a Level Up or Ability Scores window is open is no longer undone when the window closes.
+- A creature knocked out by Devious Strikes is not woken by other extra damage of the same hit, such as Ammunition of Slaying.
 
 ## 0.10.0 (2026-12-27)
 

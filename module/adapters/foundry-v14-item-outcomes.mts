@@ -71,15 +71,20 @@ function grantedBy(item: OutcomeItem) {
   return [...(item.actor?.items ?? [])].filter(other => other.flags?.wildpath?.grantedBy === item.id);
 }
 
+/** The ids of its pools: those its own rules grant (a weapon-staff's) and those of the Actions it brought (gear's). */
+export function ownPools(item: OutcomeItem) {
+  return [...new Set([item, ...grantedBy(item)].flatMap(entry => grants(entry).map(({pool}) => pool)))];
+}
+
 /**
- * Its pools regain `amount`, each up to its maximum: those its own rules grant (a weapon-staff's) and those of the Actions
- * it brought (gear's). Written through WildPathActor#updatePools, as a turn's refills are. Returns what that did as a
- * resource mutation plan (poolChanges reads it for `pool.changed`), null without a pool. The pools that paid for this very
- * use (`paid`: a once-a-day pool spent to refill the charges) regain nothing while it has another.
+ * Its pools (ownPools) regain `amount`, each up to its maximum. Written through WildPathActor#updatePools, as a turn's
+ * refills are. Returns what that did as a resource mutation plan (poolChanges reads it for `pool.changed`), null without
+ * a pool. The pools that paid for this very use (`paid`: a once-a-day pool spent to refill the charges) regain nothing
+ * while it has another.
  */
 export async function rechargeOwn(item: OutcomeItem, amount: number, paid: readonly unknown[] = []) {
   const actor = item.actor;
-  const own = [...new Set([item, ...grantedBy(item)].flatMap(entry => grants(entry).map(({pool}) => pool)))];
+  const own = ownPools(item);
   const unpaid = own.filter(pool => !paid.includes(pool));
   const ids = new Set(unpaid.length ? unpaid : own);
   const regained = Math.max(Math.trunc(amount) || 0, 0);

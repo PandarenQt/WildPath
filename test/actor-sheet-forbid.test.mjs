@@ -22,8 +22,9 @@ function sheetOf(rule) {
   const asked = [];
   const effects = rule ? [{name: "Simulacrum", disabled: false, isSuppressed: false, system: {ruleElements: [rule]}}] : [];
   const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "copy", uuid: "Actor.copy", name: "Ana", effects,
-    statuses: new Set(), flags: {}, system: {}, items: Object.assign([], {get: id => void asked.push(`item:${id}`)}),
-    spendHitDice: async () => void asked.push("hit dice"), rest: async kind => void asked.push(`rest:${kind}`)});
+    statuses: new Set(), flags: {}, items: Object.assign([], {get: id => void asked.push(`item:${id}`)}),
+    system: {abilities: {might: {value: 15}}, resources: {health: {value: 10, max: 10}}},
+    recordsSettled: async () => {}, spendHitDice: async () => void asked.push("hit dice"), rest: async kind => void asked.push(`rest:${kind}`)});
   actor.allApplicableEffects = () => effects;
   const sheet = Object.assign(Object.create(WildPathActorSheet.prototype), {actor});
   Object.defineProperty(sheet, "isEditable", {value: true});
@@ -74,7 +75,7 @@ test("an object handed over moves with its other forms; a refused creation, a fe
   const {sheet} = sheetOf(null);
   let deleted = [];
   const holder = {documentName: "Actor", uuid: "Actor.fighter", isOwner: true};
-  const make = (name, {type="action", parent=holder, source="sword", created={type, system: {}, effects: []}, flags={price: 15}}={}) => ({name, type, parent, created,
+  const make = (name, {type="action", parent=holder, source="sword", created={type, system: {}, effects: []}, flags={price: 15}}={}) => ({name, type, parent, created, system: {},
     effects: [], flags: {wildpath: {...flags, source: {id: source}}}, _stats: {compendiumSource: `pack.${name}`}, delete: async () => void deleted.push(name)});
   const sword = make("Longsword");
   holder.items = [sword, make("Longsword"), make("Longsword (Two-Handed)"), make("Longsword (Two-Handed)"), make("Potion", {source: "potion"}),

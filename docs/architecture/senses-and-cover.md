@@ -23,8 +23,8 @@ The Homebrew Builder's rule rows have "A sense" (a sense and its range) for writ
 | Blind beyond (a limit) | caps the sight range, Foundry's `lightPerception`, `seeAll` and `seeInvisibility` at its range |
 
 - **Blindsight's mode.** It is type OTHER, so Blinded and Invisible don't stop it. Walls block it; darkness doesn't.
-- **What stays the GM's.** Whether a Token has sight at all is still set on the Token. Its range and mode are the
-  senses'.
+- **What stays the GM's.** Whether a Token has sight at all is still set on the Token; a new character's starts with it
+  on (`WildPathActor#_preCreate`), any other creature's off. Its range and mode are the senses'.
 - **Updates.** When a creature's senses change, its Token is prepared again and its vision source redrawn
   (`_onRelatedUpdate`).
 - **Blinded fix.** Foundry's vision now honours WildPath's Blinded condition: `CONFIG.specialStatusEffects.BLIND` is

@@ -202,8 +202,13 @@ before, as is what comes from a compendium or the Items directory.
   (`flags.wildpath.source.id`; for a spell it casts, the object's name, `source.castBy`) and those sharing its pool
   (`kinOf`). An Item with the name or `compendiumSource` of one already going is another copy, so a second Longsword
   stays. shortcut: variants of one source Item (Elemental Gems) go as one object.
-- shortcut: a pool is the creature's, not the Item's, so a wand's charges, or a drunk potion's use, start full on the
-  new holder.
+- What is left of its pools (a wand's charges, a drunk potion's use, a Necklace of Fireballs' rolled beads) goes with it
+  (`carriedPools`): the giver's stored pools that the moved Items and the Actions they brought grant (`ownPools`) are
+  stored on the receiver before the first Item is made (`WildPathActor#addPools`), so nothing starts full or is rolled
+  again. They are dropped again when nothing is made. A pool nothing refills (a potion's one use) stays with the giver
+  while it keeps another Item granting it, so of two Potions of Healing, one drunk, the one handed over is fresh.
+  shortcut: a pool is the creature's, not the Item's, so two wands of one kind share their charges: a receiver that
+  already has that pool keeps its own count. Upgrade when Items carry their pools.
 - shortcut: a player can't give to a creature they don't own; the GM drags it. Upgrade: a Give button through the GM.
 
 ## Spell Scrolls (2026-10-21)
@@ -451,10 +456,9 @@ the local book module.
     removed by the item refresh; one bound before the change has no `grantedActions`, so nothing doubles, but removing
     the old Item there takes the Action away until the weapon is bound again (the GM keeps it on such an actor).
     shortcut: the template Action, Luck Blade's Luck (its feature's test offer) and a template's reaction stay with the
-    creature who received the item, unusable once the weapon leaves it. A pool is its creature's, as a wand's charges
-    are: a new holder's charges start full, and a holder other than the receiver gets them full again each time the
-    weapon leaves and returns (its pool is pruned with the granted Action; the receiver's template Action keeps naming
-    the pools, so its count stays). Upgrade when Items carry their pools (a persisted-shape change, not built). Bindings already in worlds have no attunement
+    creature who received the item, unusable once the weapon leaves it. The weapon handed over brings its count
+    ("Handing gear over"), but the receiver's template Action keeps naming the pools, so back with the receiver it has
+    the count it left with. Upgrade when Items carry their pools (a persisted-shape change, not built). Bindings already in worlds have no attunement
     flag and count as attuned until bound again (Q107 (c)'s default, no migration). Loot, hoard and store generation
     picking a rarity is not built (CORE_AUTOMATION_FOUNDATION.md's randomizer).
 

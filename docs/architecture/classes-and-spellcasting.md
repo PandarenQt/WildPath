@@ -104,7 +104,8 @@ Sleep was refused at once, and Magic Missile sent straight to the authority was 
 Scores" button (`applications/ability-scores.mts`): the standard array (15, 14, 13, 12, 10, 8, each placed once), point
 buy (27 points, each score 8 to 15, costs from 2024), or six rolls of 4d6 keeping the highest three, rolled in chat
 and each placed once. Confirm waits for a legal set. Typing scores on the sheet still works. The background's +2/+1
-(or +1/+1/+1) comes after, when it is dropped. Live (Player1's browser): point buy refused 29 points and a 16 and
+(or +1/+1/+1) comes after, when it is dropped. A background dropped while the button shows and all six stored scores are
+10 opens this dialog first (2026-12-27); closed, the background is added all the same. Live (Player1's browser): point buy refused 29 points and a 16 and
 took 27; the rolls 14, 15, 10, 6, 10, 16 were placed; the array was valid as dealt, refused a duplicate, and took a
 swap; the Acolyte then added Intellect +2 and Wits +1, and the button went away.
 
@@ -139,7 +140,10 @@ and a Warhammer pushed it 10 feet. Player1's Rapier, clicked on the action bar, 
 **Level up (G8, 2026-10-15).** A BG3-style dialog (`applications/level-up.mts`, rules in `helpers/level-up.mts`) asks
 only what one level asks, and adds what it grants:
 - **When.** Dropping a class, species or background on a character's sheet opens it (a class at its first level); a
-  "Level up <class>" button per class (below level 20) opens the next level. Closing it changes nothing.
+  "Level up <class>" button per class (below level 20) opens the next level. Closing it changes nothing: the class,
+  species, background or feat just dropped is deleted again, with a notice (2026-12-27), unless it was moved here from
+  another creature. shortcut: a feature a level gives that asks its own choices (Eldritch Adept) stays without them when
+  its window is closed; delete it and drop it again.
 - **What it shows.** That level's entries from the class and its subclass, or the species' or background's: features
   granted (listed), choices of features, skills, training and Weapon Mastery (checkboxes; what the creature already
   has is not offered; Expertise in a skill not yet proficient waits until this dialog grants or picks the skill), an Ability Score Improvement (points to spend, or a feat from the compendiums' origin and
@@ -168,6 +172,11 @@ only what one level asks, and adds what it grants:
   before this record their stored Fortitude's (world migration 3); hit points typed by hand count nothing.
   Live: a Fighter at Fortitude 14 had 12, then 20; Fortitude 16 made it 22; level 3 made it 31; an Amulet of Health
   (Fortitude 19) made it 34, and taking it off 31.
+- **Full Hit Points stay full (2026-12-27).** What a drop, a level or the Ability Scores dialog adds to the maximum
+  (Fortitude, Dwarven Toughness) is also added to a creature that was at full Hit Points, or that got its first class
+  (`keepingFull`, `applications/actor-sheet.mjs`, read after `recordsSettled`, written as no healing). A hurt one gains its level's
+  Hit Points only, and so does one hurt while its window was open. shortcut: damage no larger than the level's own Hit
+  Points is filled anyway.
 - Shortcuts: removing a class does not take back its hit points or ability increases; a subclass dropped directly gets no dialog.
 - **Cantrips and spells (2026-12-27).** A class with a spellcasting progression brings up to two more steps
   (`spellSteps`): `cantrips`, the rise of `spellcasting.cantrips` at that level, and `spells`, the rise of
@@ -182,6 +191,9 @@ only what one level asks, and adds what it grants:
   - The picks are not `grantedBy` the class, since a granted spell is always prepared. So they stay when the class goes.
     Those past what the creature can prepare arrive with `system.prepared` false. Prepared spells are counted one per
     spell, not per Item (`preparedSpellCount`, the sheet's count too).
+  - A picked spell that a class, subclass, species or feature gives later (Paladin's Smite at 2, Life Domain at 3) is not
+    added again (`addItems`): that Item becomes the given one (`grantedBy`, prepared), so it no longer counts against the
+    prepared spells, and it goes when its giver goes. The pick it frees is not offered again.
   - Shortcuts: swapping a known spell at level-up is not offered. A Bard's Magical Secrets lists and a third caster's
     spells (its subclass is no spell list) are not either. A class dropped at a higher level asks that level only. Not
     yet seen live.

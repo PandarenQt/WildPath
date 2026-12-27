@@ -27,7 +27,7 @@ test("an effect's reaction saves at the DC of the creature that gave it, and one
 
 test("Mirror Image: its reaction rolls a d6 per duplicate left, its effect's level; a decoyed hit takes a level off", async () => {
   const fs = await import("node:fs");
-  const {spendDecoys} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const {endEffectsAfterAction, spendDecoys} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
   const spell = JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
     .find(file => file.startsWith("mirror-image-"))}`, "utf8"));
@@ -57,6 +57,10 @@ test("Mirror Image: its reaction rolls a d6 per duplicate left, its effect's lev
   await spendDecoys({state}, {fromUuid: async () => ({parent: scene({wizard: bearer(3)})})});
   await spendDecoys({state}, {fromUuid: async () => ({parent: scene({wizard: bearer(1)})})});
   assert.deepEqual(changes, [["update", {"system.level": 2}], ["delete"]], "three to two; the last one ends the spell");
+  // As every completed Action's and reaction's follow-ups do.
+  changes.length = 0;
+  await endEffectsAfterAction({state}, {game: {}, fromUuid: async () => ({parent: scene({wizard: {...bearer(3), deleteEmbeddedDocuments: async () => {}}})})});
+  assert.deepEqual(changes, [["update", {"system.level": 2}]]);
   // A decoy another reaction made (Illusory Self's certain miss) spends no duplicate; Mirror Image's own (its id) does.
   const decoyBy = from => ({...state, results: {attackResolution: {results: [{target: {tokenId: "wizard"}, decoy: true, decoyFrom: from}]}}});
   changes.length = 0;
