@@ -2,6 +2,7 @@ import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
 import {effectEndings, effectsFrom} from "../helpers/effect-sources.mjs";
 import {parseEntityRef} from "../helpers/entity-refs.mjs";
+import {createBoundedIdCache} from "../helpers/multiplayer-authority.mjs";
 import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {CREATURE_SIZE_ORDER, fieldDistance, footprintDistance, offsetGridField} from "../helpers/grid-footprints.mjs";
 import {forcedStepBlocker, type PushScene, type PushToken} from "./foundry-v14-forced-movement.mjs";
@@ -41,7 +42,7 @@ interface CarryToken extends PushToken {actor?: CarryActor | null}
 interface Hold {statuses?: Set<string>; flags?: {wildpath?: {conditionEffect?: {metadata?: {dragsFree?: boolean}}}}; update?(data: Data): Promise<unknown>}
 interface Levels {bottom: number; top: number}
 interface Footprint {fields: Data[]; anchor: Data; topology: string; levels?: Levels}
-interface CarryEvent {type?: string; data?: {movementKind?: string; tokenRef?: string; completedAnchors?: Data[];
+interface CarryEvent {type?: string; data?: {movementId?: string; movementKind?: string; tokenRef?: string; completedAnchors?: Data[];
   origin?: {footprint?: {fields?: Data[]}}; actualDestination?: {footprint?: {fields?: Data[]; levels?: Levels}}}}
 interface GridAdapter {
   fieldToCenterPoint(field: Data): {ok: boolean; point?: Point};
@@ -111,10 +112,19 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
 
   // One carry at a time: each reads its creatures where the one before left them (a monk's quick second move).
   let queue: Promise<unknown> = Promise.resolve();
+  /** Whether each of the last moves took a creature along; one that failed midway may have. */
+  const taken = createBoundedIdCache();
   function onMovementEvent(event: CarryEvent) {
     const run = queue.then(() => carry(event), () => carry(event));
     queue = run.catch(() => undefined);
+    if ( ENDS.has(String(event?.type)) ) taken.add(`${event.data?.tokenRef}:${event.data?.movementId}`,
+      run.then(moved => moved.length > 0, () => true) as never);
     return run;
+  }
+
+  /** Whether this move of a Token carried, dragged or drove another along, once its carry has run. */
+  async function tookAlong(tokenRef: string, movementId: string): Promise<boolean> {
+    return Boolean(await taken.get(`${tokenRef}:${movementId}`));
   }
 
   /** Once every carry has run, those queued meanwhile too: whoever is carried or dragged stands beside its carrier. */
@@ -245,5 +255,5 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
     return moved;
   }
 
-  return {onMovementEvent, settled};
+  return {onMovementEvent, settled, tookAlong};
 }

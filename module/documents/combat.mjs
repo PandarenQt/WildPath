@@ -49,8 +49,10 @@ export default class WildPathCombat extends FoundryCombatDocument {
   /**
    * Waits until the last advance's turn ends and starts have run on the active GM's client: a creature whose turn is
    * passed before its start has run would lose it (Actor#startTurn refuses a turn the combat has left), with its death
-   * save and its Reaction. False when the turn should not advance: another press waits already, the turn changed
-   * meanwhile, or the GM did not answer in time (pressed again, it waits again). Previous Turn does not wait.
+   * save and its Reaction. A prompt sent to a player is part of that work: the GM answers it or cancels its Action from
+   * the Inspector. False when the turn should not advance: another press waits already, the turn changed meanwhile, or the
+   * GM did not answer in time, which its user is told (pressed again, it waits again). Previous Turn does not wait, but an
+   * advance after it still does.
    */
   async #turnSettled() {
     if ( this.#waiting ) return false;
@@ -58,8 +60,8 @@ export default class WildPathCombat extends FoundryCombatDocument {
     const gm = globalThis.game?.users?.activeGM ?? null;
     let settled = true;
     this.#waiting = true;
-    const notice = setTimeout(() => globalThis.ui?.notifications?.info?.(
-      globalThis.game?.i18n?.localize?.("WILDPATH.COMBAT.TurnWorkWaiting") ?? "TurnWorkWaiting"), TURN_WORK_NOTICE_MS);
+    const tell = (level, key) => globalThis.ui?.notifications?.[level]?.(globalThis.game?.i18n?.localize?.(`WILDPATH.COMBAT.${key}`) ?? key);
+    const notice = setTimeout(() => tell("info", globalThis.game?.user?.isGM ? "TurnWorkWaitingGM" : "TurnWorkWaiting"), TURN_WORK_NOTICE_MS);
     try {
       if ( !gm || gm.isSelf ) await this.#turnWork;
       else if ( this.started && globalThis.game.user?.hasPermission?.("QUERY_USER") ) {
@@ -69,7 +71,9 @@ export default class WildPathCombat extends FoundryCombatDocument {
       clearTimeout(notice);
       this.#waiting = false;
     }
-    return settled && (this.round === round) && (this.turn === turn);
+    if ( (this.round !== round) || (this.turn !== turn) ) return false;
+    if ( !settled ) tell("warn", "TurnWorkHeld");
+    return settled;
   }
 
   /**

@@ -2283,7 +2283,7 @@
       "StillResolving": "This creature's last Action is still being resolved. The GM can finish or cancel it in the Rules Inspector.",
       "SeveralTokens": "This creature has several tokens on the scene. Select the one that acts.",
       "MovementGeneric": "That move can't be made. The GM can see why.",
-      "MoveUndo": "That move can't be undone: only your last move can, before an Action, a reaction, an area or a new turn follows it. Ask the GM.",
+      "MoveUndo": "That move can't be undone: only your last move can, if it took no other creature along and no Action, reaction, area or new turn has followed it. Ask the GM.",
       "NoMovement": "Not enough movement left for that.",
       "MovementMode": "This creature can't move that way.",
       "MovementProne": "A Prone creature can only crawl. To move this way, first use Stand Up in the Common group on the action bar.",
@@ -2393,7 +2393,9 @@
       "TurnEndOfferTitle": "Before the turn ends",
       "TurnEndOffer": "Use {name} before {creature}'s turn ends?",
       "TurnEndOfferUsed": "{name} is being used. End {creature}'s turn again once it is done.",
-      "TurnWorkWaiting": "The last turn change is still being resolved. The turn passes once that is done and any open prompt is answered."
+      "TurnWorkWaiting": "The last turn change is still being resolved. The turn passes once that is done and any open prompt is answered.",
+      "TurnWorkWaitingGM": "The last turn change is still being resolved. The turn passes once that is done and any open prompt is answered. Press Shift+I to answer for a player or cancel the Action.",
+      "TurnWorkHeld": "The turn has not passed: the last turn change is still being resolved. Try again."
     },
     "AMMUNITION": {
       "Title": "Recover ammunition",

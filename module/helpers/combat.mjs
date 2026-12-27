@@ -33,9 +33,16 @@ export const TURN_RECOVERY_CODES = Object.freeze({
  */
 export function movementTracked(actor, {game=globalThis.game}={}) {
   if ( !game?.combats ) return true;
-  if ( !actor ) return false;
-  return [...game.combats].some(combat => combat?.started && [...(combat.combatants ?? [])].some(combatant =>
-    isCombatantOf(combatant, actor) || controls(combatant, actor)));
+  return encountersOf(actor, game).length > 0;
+}
+
+/** The started combats a creature moves in: its own, or its controller's. */
+const encountersOf = (actor, game) => !actor ? [] : [...(game?.combats ?? [])].filter(combat => combat?.started
+  && [...(combat.combatants ?? [])].some(combatant => isCombatantOf(combatant, actor) || controls(combatant, actor)));
+
+/** Whose turn it is in the encounters a creature moves in, to tell whether a turn has passed there; "" outside one. */
+export function encounterTurnKey(actor, {game=globalThis.game}={}) {
+  return encountersOf(actor, game).map(({id, round, turn}) => `${id}.${round}.${turn}`).join();
 }
 
 /**

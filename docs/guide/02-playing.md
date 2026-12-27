@@ -40,7 +40,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **End Turn** is in the turn order at the top of the screen. Hover it to see what you haven't spent. If you still have your Action, the first click asks and a second click ends the turn. Turn the question off with **Ask before ending a turn with an Action left** in the settings.
 
-**Ctrl+Z** takes back your last move. In a fight you get its movement back. It no longer works once an Action, a reaction, an area or a new turn has followed the move: ask the GM then.
+**Ctrl+Z** takes back your last move. In a fight you get its movement back. It no longer works once an Action, a reaction, an area or a new turn has followed the move, or if the move dragged or carried another creature: ask the GM then.
 
 **From the keyboard.** Shift+B goes to the action bar. Tab moves from button to button, Enter uses the Action, and Escape leaves the bar. Shift+N presses End Turn. Change both keys in Foundry's Configure Controls.
 

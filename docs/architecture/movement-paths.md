@@ -45,7 +45,8 @@ where the undo returns to. A Player's undo is approved only then, and is refused
 
 - a reaction offered on one of its steps, used or declined;
 - an area it entered, left, moved in, pressed or carried over a creature;
-- in an encounter, any Action declared or started since, or a new turn.
+- another creature it dragged, carried or drove along (the carry adapter's `tookAlong`, which waits for a carry under way);
+- in an encounter, any Action declared or started since, or a new turn in the mover's own encounter.
 
 The refusal comes in the preparation, before Foundry's update, so nothing is written. The GM's undo is never refused.
 
@@ -54,9 +55,10 @@ was paid in. Each operation keeps what it paid (`paidFeet`) and whether it is `u
 
 In an encounter most moves are held at a checkpoint each step, which Foundry keeps as one undo a step. The mover's client
 joins them in its Token history (`joinMoveHistory`), so one Ctrl+Z takes back the whole move. Where another change
-came between two steps, they stay apart: each Ctrl+Z then takes back, and gives back, its own steps. The records are
-session-local, so a Player's move made before the active GM reloaded or changed can't be undone. A creature dragged or
-carried along stays where the move left it.
+came between two steps, they stay apart: each Ctrl+Z then takes back, and gives back, its own steps. The Token layer runs one
+undo at a time (`foundry-v14-undo-queue.mts`), so a second Ctrl+Z is judged once the first is done. The records are
+session-local, so a Player's move made before the active GM reloaded or changed can't be undone. When the GM undoes a move
+that took a creature along, that creature stays where the move left it, and a hold it is then beyond the reach of ends.
 
 ## Canonical Path
 

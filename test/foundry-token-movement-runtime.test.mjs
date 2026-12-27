@@ -47,6 +47,8 @@ import {createPhysicalDiceProvider} from "../module/resolvers/roll-provider-reso
 import {createActionReactionChildState, createActionResolutionState} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {updateResolutionState} from "../module/helpers/resolution-state.mjs";
 import {createFoundryV14ReactionPauseAdapter} from "../module/adapters/foundry-v14-reaction-pause-adapter.mjs";
+import {createFoundryCarry} from "../module/adapters/foundry-v14-carry.mjs";
+import {registerUndoQueue} from "../module/adapters/foundry-v14-undo-queue.mjs";
 import {prepareFoundryReactionCheckpoints} from "../module/adapters/foundry-v14-reaction-checkpoint-adapter.mjs";
 
 function movementReactionFixture({count=1, cancel=false, match=true, grid, size="medium", kind=null, largeHex=false,
@@ -1340,7 +1342,8 @@ function createMovementRuntimeFixture({
   reactionServices=null,
   duplicateCacheLimit=undefined,
   beforeStepReaction=null,
-  areas=null
+  areas=null,
+  tookAlong=null
 }={}) {
   const scene = fakeScene(grid);
   const token = fakeTokenDocument({actor, scene, ...tokenOptions});
@@ -1393,6 +1396,7 @@ function createMovementRuntimeFixture({
     ...(reactionServices ? {reactionServices, actionCoordinator: coordinator} : {}),
     ...(beforeStepReaction ? {beforeStepReaction} : {}),
     ...(areas ? {areas} : {}),
+    ...(tookAlong ? {tookAlong} : {}),
     notify: event => notices.gm.push(event),
     onAutomationEvent: (event, context) => {
       semanticEvents.gm.push(structuredClone(event));
@@ -3982,6 +3986,68 @@ test("a player's undo is refused once another user moved the Token or a new turn
     assert.ok(await undoTo(own, {i: 0, j: 0}, {id: "gm-undo", user: GM}));
     assert.equal(own.spent(), left);
   }
+});
+
+test("a turn passing in another encounter takes no undo and no refund away", async () => {
+  for ( const user of [PLAYER, GM] ) {
+    const fixture = fightFixture();
+    const other = {id: "other", started: true, round: 1, turn: 0, combatants: [{actor: fakeActor("elsewhere")}]};
+    fixture.gmGame.combats.push(other);
+    const movement = movementOperation(fixture.token, {id: "walk", offsets: [{i: 1, j: 0}, {i: 2, j: 0}]});
+    await withFoundryGlobals(fixture, () => fixture.token._preUpdateMovement(movement, {}), {game: user.isGM ? fixture.gmGame : fixture.playerGame});
+    fixture.token.setSourceOffset({i: 2, j: 0});
+    await fireMoveTokenHook(fixture, {movement, user});
+    moveTokenToOffset(fixture.token, {i: 2, j: 0});
+    assert.equal(fixture.spent(), 10);
+    other.turn = 1;
+    assert.ok(await undoTo(fixture, {i: 0, j: 0}, {id: "back", user}), user.id);
+    assert.equal(fixture.spent(), 0, user.id);
+  }
+});
+
+test("a player's undo of a move that dragged a Grappled creature is refused, once the drag has run; the GM's is not", async () => {
+  for ( const user of [PLAYER, GM] ) {
+    let carry;
+    const fixture = createMovementRuntimeFixture({onAutomationEvent: event => void carry.onMovementEvent(event),
+      tookAlong: (...move) => carry.tookAlong(...move)});
+    carry = createFoundryCarry({game: fixture.gmGame});
+    fixture.actor.system.resources.movement.spent = 0;
+    fixture.playerGame.combats = fixture.gmGame.combats = [{id: "fight", started: true, round: 1, turn: 0, combatants: [{actor: fixture.actor}]}];
+    const ogre = fakeTokenDocument({id: "ogre", actor: fakeActor("ogre"), scene: fixture.scene, offset: {i: 1, j: 0}});
+    ogre.actor.effects = [{statuses: new Set(["grappled"]), flags: {wildpath: {conditionEffect: {sourceRef: fixture.actor.uuid,
+      metadata: {endsWhen: [{when: "sourceFar", feet: 5}]}}}}}];
+    ogre.getCenterPoint = (point=ogre) => ({x: point.x + 25, y: point.y + 25});
+    // As the server does: the position lands only after a round trip.
+    ogre.update = async ({x, y}) => { await new Promise(setImmediate); ogre.setOffset({i: x / 50, j: y / 50}); };
+    fixture.scene.tokens[Symbol.iterator] = fixture.scene.tokens.values;
+    fixture.token.setOffset({i: 2, j: 0});
+
+    await moveInMode(fixture, step("walk", 2, 3)); // spends 10: the step drags it
+    assert.ok(await undoTo(fixture, {i: 2, j: 0}, {id: "undo", user}) ? user.isGM : !user.isGM, user.id);
+    await carry.settled();
+    assert.deepEqual([ogre.x, fixture.actor.system.resources.movement.spent > 0], [100, true], "dragged, and paid for");
+  }
+});
+
+test("a second Ctrl+Z waits for the first, whose history entry it would otherwise lose", async () => {
+  const calls = [];
+  const finish = [];
+  class Core {
+    history = ["one", "two", "three"];
+    undoHistory() { calls.push(this.history.pop()); return new Promise((resolve, reject) => finish.push({resolve, reject})); }
+  }
+  const config = {Canvas: {layers: {tokens: {layerClass: Core}}}};
+  registerUndoQueue(config);
+  const layer = new config.Canvas.layers.tokens.layerClass();
+  const presses = [layer.undoHistory(), layer.undoHistory(), layer.undoHistory()];
+  await new Promise(setImmediate);
+  assert.deepEqual([calls, layer.history], [["three"], ["one", "two"]]);
+  finish[0].reject(new Error("refused"));
+  await assert.rejects(presses[0]);
+  await new Promise(setImmediate);
+  assert.deepEqual(calls, ["three", "two"], "a failed undo holds nothing up");
+  finish[1].resolve(["token"]);
+  assert.deepEqual(await presses[1], ["token"]);
 });
 
 test("outside an encounter a player's undo is approved and changes no movement", async () => {

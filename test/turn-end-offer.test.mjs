@@ -170,6 +170,7 @@ test("Next pressed while the last turn change still runs waits for it, and passe
 
 test("a player's Next waits for the active GM's turn work, and is held while the GM has not answered", async () => {
   const game = globalThis.game;
+  const ui = globalThis.ui;
   const theirs = combatOf(null);
   let finish;
   theirs.work = () => new Promise(resolve => { finish = resolve; });
@@ -186,14 +187,18 @@ test("a player's Next waits for the active GM's turn work, and is held while the
     finish();
     await press;
     assert.equal(mine.advanced, 1);
+    const told = [];
+    globalThis.ui = {notifications: {warn: message => told.push(message)}};
     gm.query = async () => { throw new Error("operation has timed out"); };
     await mine.nextTurn();
     assert.equal(mine.advanced, 1, "still running there: pressed again, it waits again");
+    assert.deepEqual(told, ["WILDPATH.COMBAT.TurnWorkHeld"], "and its user is told");
     gm.active = false;
     await mine.nextTurn();
     assert.equal(mine.advanced, 2, "the GM has left");
   } finally {
     globalThis.game = game;
     delete globalThis.CONFIG;
+    globalThis.ui = ui;
   }
 });

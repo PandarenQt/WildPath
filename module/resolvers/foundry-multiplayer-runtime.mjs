@@ -625,6 +625,7 @@ export function registerFoundryV14MultiplayerResolution({
     logger,
     actionCoordinator: coordinator,
     areas,
+    tookAlong: carry.tookAlong,
     reactionPauseAdapter: createFoundryV14ReactionPauseAdapter(),
     reactionServices: context => typeof game.wildpath?.reactionServices === "function"
       ? game.wildpath.reactionServices(context) : {},

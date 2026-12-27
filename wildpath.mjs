@@ -7,6 +7,7 @@ import {registerBlindsight, registerDarknessSight} from "./module/adapters/found
 import {registerLanguages} from "./module/applications/languages.mjs";
 import {registerTokenRuler} from "./module/applications/token-ruler.mjs";
 import {registerCombatSounds} from "./module/applications/combat-sounds.mjs";
+import {registerUndoQueue} from "./module/adapters/foundry-v14-undo-queue.mjs";
 import {registerClickAttack} from "./module/applications/click-attack.mjs";
 import {focusActionBar, pressEndTurn} from "./module/applications/hud-focus.mjs";
 import {registerSunlightConfig} from "./module/applications/sunlight-config.mjs";
@@ -93,6 +94,7 @@ Hooks.once("init", () => {
   registerBlindsight(CONFIG, foundry);
   registerDarknessSight(CONFIG);
   registerClickAttack(CONFIG);
+  registerUndoQueue(CONFIG);
   // Language text: tagged passages read plainly or in their script, by reader (applications/languages.mts).
   registerLanguages();
 

@@ -1,5 +1,5 @@
 import {MOVEMENT_KINDS} from "../helpers/movement.mjs";
-import {movementTracked} from "../helpers/combat.mjs";
+import {encounterTurnKey, movementTracked} from "../helpers/combat.mjs";
 import {
   MULTIPLAYER_AUTHORITY_CODES,
   MULTIPLAYER_MESSAGE_TYPES,
@@ -71,7 +71,9 @@ export function createMultiplayerMovementAuthority({
   actionCoordinator=null,
   reactionPauseAdapter=null,
   beforeStepReaction=foundryBeforeStepReaction,
-  areas=null
+  areas=null,
+  // Whether a move took another creature along (`carry.tookAlong`), once every creature it takes has moved.
+  tookAlong=null
 }={}) {
   const localUserId = stringOrNull(userId ?? transport?.userId ?? game?.user?.id ?? game?.userId);
   const approvedMovements = new Map();
@@ -520,7 +522,7 @@ export function createMultiplayerMovementAuthority({
       const authority = verifyCurrentAuthority({initiatorUserId, localCommitAllowed}, intent);
       if ( !authority.ok ) return {...authority, approved: false, resolutionId: intent.resolutionId};
       // Refused here, Foundry drops the whole update; later it would still write back the path the undo restores.
-      const refused = refusedUndo(intent, initiatorUserId);
+      const refused = await refusedUndo(intent, initiatorUserId);
       if ( refused ) return refused;
       const {documents, services} = await movementReactionServices(intent);
       const triggers = typeof services.reactions?.triggers === "function"
@@ -549,7 +551,7 @@ export function createMultiplayerMovementAuthority({
     // Their own last move they may take back (Foundry's undo is a teleport).
     const playerSent = sentByPlayer(initiatorUserId);
     const undoes = undoneMove(intent, initiatorUserId);
-    const refused = refusedUndo(intent, initiatorUserId, undoes);
+    const refused = await refusedUndo(intent, initiatorUserId, undoes);
     if ( refused ) return refused;
     if ( playerSent && !undoes && ((intent.movementKind ?? MOVEMENT_KINDS.VOLUNTARY) !== MOVEMENT_KINDS.VOLUNTARY) ) {
       return rejectedContinuation(intent, "Only the authority moves a creature by force or teleport.");
@@ -700,7 +702,7 @@ export function createMultiplayerMovementAuthority({
         progress,
         operations: [operation],
         undoes,
-        turn: runningTurn(),
+        turn: encounterTurnKey(movingActor(approval), {game}),
         lastActionId: lastActionId(),
         paidMovementCost: 0,
         paidTransitionCount: 0,
@@ -722,9 +724,8 @@ export function createMultiplayerMovementAuthority({
     return Boolean(sender) && !sender.isGM;
   }
 
-  /** Whose turn it is in each started Combat: a move is taken back, and its movement given back, only within its turn. */
-  function runningTurn() {
-    return [...(game?.combats ?? [])].filter(combat => combat?.started).map(({id, round, turn}) => `${id}.${round}.${turn}`).join();
+  function movingActor(approval) {
+    return game?.scenes?.get?.(approval.sceneRef?.id)?.tokens?.get?.(approval.tokenRef?.id)?.actor ?? null;
   }
 
   /** The newest Action, not counting the windows a move's own steps open for reactions (a `host` with no intent). */
@@ -749,15 +750,19 @@ export function createMultiplayerMovementAuthority({
     return from < 0 ? null : {record, operations: standing.slice(from)};
   }
 
-  /** A Player takes back only their own last move, before anything answered it; the GM's undo is never refused here. */
-  function refusedUndo(intent, userId, undoes=undoneMove(intent, userId)) {
+  /**
+   * A Player takes back only their own last move, before anything answered it and if it took no other creature along (that
+   * one would stay, moved for free); the GM's undo is never refused here.
+   */
+  async function refusedUndo(intent, userId, undoes=undoneMove(intent, userId)) {
     if ( (intent.foundry?.method !== "undo") || !sentByPlayer(userId) ) return null;
     const {record, operations=[]} = undoes ?? {};
-    const answered = !record || record.usedReactionTriggerIds.length || operations.some(operation => Object.keys(operation.areaMoves).length
+    const answered = !record || (await tookAlong?.(record.progress.source.tokenRef, record.movementId))
+      || record.usedReactionTriggerIds.length || operations.some(operation => Object.keys(operation.areaMoves).length
       || [operation.areaEntries, operation.areaExits, operation.areaPresses, operation.auraSweeps].some(areas => areas.length));
     // Outside an encounter the party's Actions and turns say nothing about this move.
-    const actor = record && game?.scenes?.get?.(record.approval.sceneRef?.id)?.tokens?.get?.(record.approval.tokenRef?.id)?.actor;
-    const passed = actor && movementTracked(actor) && ((record.turn !== runningTurn()) || (record.lastActionId !== lastActionId()));
+    const actor = record && movingActor(record.approval);
+    const passed = actor && movementTracked(actor) && ((record.turn !== encounterTurnKey(actor, {game})) || (record.lastActionId !== lastActionId()));
     return (answered || passed) ? rejectedContinuation(intent, "That move can no longer be undone.") : null;
   }
 
@@ -765,7 +770,7 @@ export function createMultiplayerMovementAuthority({
   async function refundMove({record, operations}, actor) {
     const feet = operations.reduce((sum, operation) => sum + (operation.undone ? 0 : operation.paidFeet), 0);
     for ( const operation of operations ) operation.undone = true;
-    if ( !(feet > 0) || !movementTracked(actor) || (record.turn !== runningTurn()) ) return;
+    if ( !(feet > 0) || !movementTracked(actor) || (record.turn !== encounterTurnKey(actor, {game})) ) return;
     const spent = Math.max((Number(actor.system.resources.movement.spent) || 0) - feet, 0);
     if ( !(await commitActorResourceMutationPlan(actor, {ok: true, updates: {"system.resources.movement.spent": spent}}, {persistencePort})) ) {
       throw new Error("The undone move's movement could not be given back.");
