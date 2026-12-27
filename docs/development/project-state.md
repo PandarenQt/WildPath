@@ -208,7 +208,19 @@
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.
-- Next: combat sounds and effects, then walking to an enemy and attacking. 0.11.0 is not published yet.
+- Second gap round (2026-12-27, 19 batches, `d0533e687` to `59245fff2`; vault `Planning/Gap Batches 2 2026-12-27`), all but
+  Adamantine Armor's binding and the Mummy Lord checked live:
+  - Prone costs movement and Stand Up is a common Action (`movementTurn`, `walkingSpeed`), as is Stabilize; Ready costs an
+    Action's Reaction on another's turn (`withReadiedCost`).
+  - Effects end by what happened to them (`metadata.endsWhen`: `damaged`, `attacks`, `acts`, `incapacitated`, `sourceFar`)
+    and saves repeat by themselves; Rage bars spells and ends when its creature is Incapacitated.
+  - A Grapple ends by distance and drags its creature (`foundry-v14-carry.mts`, `dragPolicy`; one space an update, as
+    Foundry may commit a longer move one checkpoint at a time). Effects that need a hold read `holding.<status>`.
+  - Gear is handed over or bought from sheet to sheet; the level-up window offers cantrips and spells (optional class fields
+    `cantrips` and `spellbook`); smites are offered on one's own hit.
+- Never read `combatant.actor` while an Actor may be preparing (`combatantActorUuid`, `helpers/combat.mjs`, 2026-12-27): it
+  makes a lazy Token's Actor, whose preparation asks again, so a world saved mid-combat overflowed as it loaded.
+- Next: the third gap round, 17 batches (vault `Planning/Gap Batches 3 2026-12-27`). 0.11.0 is not published yet.
 
 ## State as of 2026-10-31 (history)
 
