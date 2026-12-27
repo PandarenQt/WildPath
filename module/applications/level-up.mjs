@@ -2,9 +2,9 @@
  * The level-up dialog (G8, BG3-style): one form for what a class level (with its subclass's), a species or a
  * background asks; what it grants is added without asking. The rules are helpers/level-up.mts.
  */
-import { choiceOptions, groupedOptions, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey, stepsForLevel, unmetPrerequisites } from "../helpers/level-up.mjs";
+import { choiceOptions, groupedOptions, spellChoiceOptions, hitPointsForLevel, improvementUpdates, multiclassShortfalls, ORIGIN_TYPES, poolOptions, sourceGate, TOOLS, toolKey, stepsForLevel, unmetPrerequisites, WEAPONS } from "../helpers/level-up.mjs";
 import { hitDiePoolId, preparedSpellCount, preparedSpellLimit } from "../helpers/spellcasting.mjs";
-import { actorAbilityModifier } from "../helpers/combat-statistics.mjs";
+import { actorAbilityModifier, attackProficient } from "../helpers/combat-statistics.mjs";
 import { classRecordsFromItems } from "../documents/actor.mjs";
 import { giveItem } from "../helpers/crafting.mjs";
 import { grantItemsFor } from "../resolvers/foundry-multiplayer-runtime.mjs";
@@ -55,6 +55,15 @@ function hasTrait(key, system) {
         return (system.training?.tools ?? []).some(tool => toolKey(tool) === value);
     return (system.training?.[kind] ?? []).includes(value);
 }
+/** Whether a mastery is not for a weapon its creature lacks proficiency with, counting the training (`gained`) this level gives. */
+function canMaster(key, actor, gained) {
+    const [kind, base = ""] = key.split(":");
+    const category = Object.keys(WEAPONS).find(name => WEAPONS[name].includes(base));
+    if ((kind !== "masteries") || !category)
+        return true;
+    return attackProficient({ system: { training: { weapons: [...(actor.system.training?.weapons ?? []), ...gained] } },
+        getProficiencies: (domains) => actor.getProficiencies?.(domains) ?? [] }, { proficient: true, weapon: { category, base } });
+}
 const checkbox = (name, value, label, checked = false, needs = "") => `<label class="level-up-option"><input type="checkbox" name="${name}" value="${escape(value)}"${checked ? " checked" : ""}${needs ? ` data-needs="${escape(needs)}"` : ""}> ${escape(label)}</label>`;
 const nameOf = (uuid) => globals().fromUuidSync(uuid)?.name ?? uuid;
 /** Its name, with a prerequisite it can't check shown beside it ("Agonizing Blast (Warlock Cantrip That Deals Damage)"). */
@@ -73,7 +82,7 @@ function spellChoiceHtml(entry, name, legend, actor, view, { optional = false } 
         return "";
     return `<fieldset data-count="${entry.count}"${optional ? " data-optional" : ""}>${legend}<p class="hint">${format(`WILDPATH.LEVELUP.${optional ? "ChooseUpTo" : "Choose"}`, { count: entry.count })}</p>
     ${options.map((option, at) => `${(entry.pool?.maxSpellLevel && (option.level !== options[at - 1]?.level))
-        ? `<p class="hint">${format("WILDPATH.ITEMSHEET.Level", { level: option.level })}</p>` : ""}${checkbox(name, option.value, option.label)}`).join("")}</fieldset>`;
+        ? `<p class="hint">${option.level ? format("WILDPATH.ITEMSHEET.Level", { level: option.level }) : localize("WILDPATH.LEVELUP.Step.cantrips")}</p>` : ""}${checkbox(name, option.value, option.label)}`).join("")}</fieldset>`;
 }
 /** One step's form section, or "" when it neither gives nor asks anything. */
 function stepHtml(step, index, actor, view) {
@@ -121,8 +130,9 @@ function stepHtml(step, index, actor, view) {
             const skills = Object.keys(globals().CONFIG.WILDPATH.SKILLS);
             const grants = (entry.grants ?? []).map(key => `<div class="level-up-option" data-key="${escape(key)}">${escape(traitLabel(key))}</div>`).join("");
             const choices = (entry.choices ?? []).map((choice, at) => {
-                // Not what it already has, nor what this step grants (the Acolyte's Common).
-                const options = poolOptions(choice.pool, { skills }).filter(key => !hasTrait(key, actor.system) && !(entry.grants ?? []).includes(key));
+                // Not what it already has, nor what this step grants (the Acolyte's Common), nor a mastery it could not use.
+                const options = poolOptions(choice.pool, { skills }).filter(key => !hasTrait(key, actor.system) && !(entry.grants ?? []).includes(key)
+                    && canMaster(key, actor, view.weapons));
                 if (!options.length)
                     return "";
                 return `<div data-count="${choice.count}"><p class="hint">${format("WILDPATH.LEVELUP.Choose", { count: choice.count })}</p>
@@ -260,7 +270,7 @@ async function compendiumOptions(item, totalLevel, actor) {
         if (pack.documentName !== "Item")
             continue;
         for (const entry of await pack.getIndex({ fields: ["flags.wildpath.source", "flags.wildpath.prerequisites", "system.classIdentifier",
-                "system.definition.metadata.spellLists", "system.definition.metadata.spellLevel"] })) {
+                "system.definition.metadata.spellLists", "system.definition.metadata.spellLevel", "system.definition.tags"] })) {
             if (!allowed(entry, pack.metadata?.packageName ?? ""))
                 continue;
             entries.set(entry.uuid, entry);
@@ -332,6 +342,7 @@ export async function levelUp(actor, item, { level, confirm = true }) {
     const rolled = isClass && !first && (game.settings.get("wildpath", "rollHitPoints") === true);
     const view = { ...await compendiumOptions(item, otherLevels + level, actor),
         granted: new Set(steps.flatMap(step => ((step.kind === "grant") && !step.entry.optional) ? (step.entry.items ?? []) : [])),
+        weapons: steps.flatMap(step => step.entry.grants ?? []).filter(key => key.startsWith("weapons:")).map(key => key.slice("weapons:".length)),
         hitPoints: isClass ? (rolled ? format("WILDPATH.LEVELUP.HitPointsRolled", { die: `d${hitDie}`, fortitude })
             : format("WILDPATH.LEVELUP.HitPoints", { value: hitPointsForLevel({ hitDie, first, fortitude }) })) : null };
     const sections = steps.map((step, index) => stepHtml(step, index, actor, view)).join("");

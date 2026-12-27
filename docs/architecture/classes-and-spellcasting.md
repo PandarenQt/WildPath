@@ -198,6 +198,9 @@ only what one level asks, and adds what it grants:
   (`keepingFull`, `applications/actor-sheet.mjs`, read after `recordsSettled`, written as no healing). A hurt one gains its level's
   Hit Points only, and so does one hurt while its window was open. shortcut: damage no larger than the level's own Hit
   Points is filled anyway.
+- **Masteries offered (2026-12-27).** A mastery choice leaves out weapons its creature is not proficient with
+  (`canMaster`, by `attackProficient`), counting the weapon training the same level grants: a new Rogue's comes in the
+  same window. `masteries:melee:*` is every Melee weapon. Changing a mastery later is by hand, on the sheet's training.
 - Shortcuts: removing a class does not take back its hit points or ability increases; a subclass dropped directly gets no dialog.
 - **Cantrips and spells (2026-12-27).** A class with a spellcasting progression brings up to two more steps
   (`spellSteps`): `cantrips`, the rise of `spellcasting.cantrips` at that level, and `spells`, the rise of
@@ -212,6 +215,8 @@ only what one level asks, and adds what it grants:
     A renamed copy of a compendium spell keeps its source id, so in one of the world's own compendiums it is a spell of
     its own when no other package has that id under its name (without trailing parentheses). shortcut: a renamed copy in a
     module's compendium still counts as the spell it was copied from, as a book may rename the SRD's (the PHB's names).
+  - A feature's own choice takes the same pool, with `minSpellLevel` (0: cantrips too, up to `maxSpellLevel`) and
+    `tagsAll` (only spells with every one of these tags: `school:evocation`, `ritual`). Changing the pick later is by hand.
   - Both steps may be left open (`data-optional`): a Cleric changes its list on a rest anyway.
   - The picks are not `grantedBy` the class, since a granted spell is always prepared. So they stay when the class goes.
     Those past what the creature can prepare arrive with `system.prepared` false. Prepared spells are counted one per

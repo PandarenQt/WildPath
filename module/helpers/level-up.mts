@@ -13,9 +13,10 @@ export interface AdvancementEntry {
   /**
    * A choice of any option of a kind, in place of `items`: by its source subtype (Eldritch Adept's Invocation), or a spell
    * of a level on one of some class spell lists (Magic Initiate: a cantrip from the Cleric, Druid or Wizard list), or of
-   * any level from 1st to `maxSpellLevel` (a class's own spells).
+   * any level from `minSpellLevel` (1st when left out; 0 brings cantrips) to `maxSpellLevel` (a class's own spells); only
+   * those with every one of `tagsAll` (`school:evocation`, `ritual`).
    */
-  pool?: {subtype?: string; spellLists?: string[]; spellLevel?: number; maxSpellLevel?: number};
+  pool?: {subtype?: string; spellLists?: string[]; spellLevel?: number; minSpellLevel?: number; maxSpellLevel?: number; tagsAll?: string[]};
   grants?: string[]; choices?: Array<{count: number; pool: string[]}>;
   /** An ability increase; `max`: the score it may reach (20; an Epic Boon's 30). */
   points?: number; cap?: number; max?: number; abilities?: string[]; fixed?: Record<string, number>; feat?: boolean;
@@ -82,7 +83,7 @@ export function advancementProblems(advancement: unknown, {abilities, skills, ru
       ...Object.entries(checks).filter(([field, every]) => !list(entry[field], every)).map(([field]) => field),
       ...["count", "points", "cap", "max"].filter(field => !whole(entry[field])),
       ...((!entry.fixed || ((typeof entry.fixed === "object") && Object.values(entry.fixed).every(value => Number.isInteger(value) && ((value as number) > 0)))) ? [] : ["fixed"]),
-      ...(list(entry.pool?.spellLists, text) ? [] : ["pool.spellLists"])
+      ...["spellLists", "tagsAll"].filter(field => !list(entry.pool?.[field], text)).map(field => `pool.${field}`)
     ];
     // Its fields' contents, once they are lists of the right kind.
     const needs = ADVANCEMENT_NEEDS[entry.type];
@@ -120,6 +121,10 @@ export const WEAPONS = Object.freeze({
     "rapier", "scimitar", "shortsword", "trident", "warhammer", "war-pick", "whip", "blowgun", "hand-crossbow", "heavy-crossbow",
     "longbow", "musket", "pistol"]
 } as Record<string, readonly string[]>);
+
+/** Those that are Ranged weapons; the rest are Melee weapons ("masteries:melee:*"). */
+const RANGED_WEAPONS: ReadonlySet<string> = new Set(["dart", "light-crossbow", "shortbow", "sling", "blowgun", "hand-crossbow",
+  "heavy-crossbow", "longbow", "musket", "pistol"]);
 
 /**
  * The 2024 tools by key (dnd5e's): `category` as a choice names it ("tools:music:*"; the kits and the rest are `other`), and
@@ -225,16 +230,16 @@ export function choiceOptions(pool: readonly string[], items: Iterable<{id: stri
 
 /**
  * A spell choice's options (`pool.spellLists`, and `pool.spellLevel`: Magic Initiate, or `pool.maxSpellLevel`: a class's
- * spells), one per spell: its Items taken together (Produce Flame's Cast and Hurl Fire, Moonbeam's Move) from the first
+ * spells; `pool.minSpellLevel` and `pool.tagsAll` too), one per spell: its Items taken together (Produce Flame's Cast and Hurl Fire, Moonbeam's Move) from the first
  * package that has it, their uuids the option's value, comma-joined; by spell level, then name. Not one whose Items its
  * creature already has (`owned`: compendium sources). A homebrew spell has no source id: each is a spell of its own. So is
  * a renamed copy in one of the world's compendiums, which keeps the source id; a book may name the SRD's spell otherwise.
  */
 export function spellChoiceOptions(entries: Iterable<{uuid: string; name: string; system?: {definition?: {metadata?: {spellLists?: string[];
-  spellLevel?: number}}}; flags?: {wildpath?: {source?: {id?: string; type?: string; castBy?: string}}}}>, pool: AdvancementEntry["pool"], owned: ReadonlySet<string>) {
+  spellLevel?: number}; tags?: string[]}}; flags?: {wildpath?: {source?: {id?: string; type?: string; castBy?: string}}}}>, pool: AdvancementEntry["pool"], owned: ReadonlySet<string>) {
   const all = [...entries];
-  const {spellLists = [], spellLevel = 0, maxSpellLevel} = pool ?? {};
-  const fits = (level: number) => (maxSpellLevel ? ((level >= 1) && (level <= maxSpellLevel)) : (level === spellLevel));
+  const {spellLists = [], spellLevel = 0, minSpellLevel = 1, maxSpellLevel, tagsAll = []} = pool ?? {};
+  const fits = (level: number) => (maxSpellLevel ? ((level >= minSpellLevel) && (level <= maxSpellLevel)) : (level === spellLevel));
   const spells = new Map<string, {id: string; level: number; items: Array<{uuid: string; name: string}>}>();
   const baseName = (name: string) => name.replace(/ \(.*\)$/u, "");
   const inWorld = (uuid: string) => uuid.startsWith("Compendium.world.");
@@ -253,6 +258,7 @@ export function spellChoiceOptions(entries: Iterable<{uuid: string; name: string
     }
     const level = Number(metadata?.spellLevel);
     if ( !fits(level) || !metadata?.spellLists?.some(list => spellLists.includes(list)) ) continue;
+    if ( !tagsAll.every(tag => entry.system?.definition?.tags?.includes(tag)) ) continue;
     // One package's copy: the first's (the SRD's Fire Bolt, not the PHB's as well).
     const spell = !id ? entry.uuid : (inWorld(entry.uuid) && !published.has(nameKey(id, entry.name))) ? nameKey(id, entry.name) : id;
     const known = spells.get(spell);
@@ -313,7 +319,7 @@ export function hitPointsForLevel({hitDie, first, fortitude}: {hitDie: number; f
 
 /**
  * The keys a choice offers: `skills:*` (or `expertise:*`) is every skill, `masteries:martial:*` every martial weapon,
- * `masteries:*` every weapon, `tools:*` every tool, `tools:music:*` every instrument, the rest as they are.
+ * `masteries:*` every weapon, `masteries:melee:*` every Melee weapon, `tools:*` every tool, `tools:music:*` every instrument, the rest as they are.
  */
 export function poolOptions(pool: readonly string[], {skills}: {skills: readonly string[]}): string[] {
   return [...new Set(pool.flatMap(key => {
@@ -323,7 +329,8 @@ export function poolOptions(pool: readonly string[], {skills}: {skills: readonly
     const pick = ({"languages:*": [...LANGUAGES.standard, ...LANGUAGES.rare], "languages:standard:*": LANGUAGES.standard,
       "languages:rare:*": LANGUAGES.rare} as Record<string, readonly string[]>)[key];
     if ( pick ) return pick.map(language => `languages:${language}`);
-    if ( key === "masteries:*" ) return [...(WEAPONS.simple ?? []), ...(WEAPONS.martial ?? [])].map(weapon => `masteries:${weapon}`);
+    if ( (key === "masteries:*") || (key === "masteries:melee:*") ) return Object.values(WEAPONS).flat()
+      .filter(weapon => (key === "masteries:*") || !RANGED_WEAPONS.has(weapon)).map(weapon => `masteries:${weapon}`);
     const tools = /^tools:(?:(\w+):)?\*$/.exec(key);
     if ( tools ) return Object.keys(TOOLS).filter(tool => !tools[1] || (TOOLS[tool]!.category === tools[1])).map(tool => `tools:${tool}`);
     const match = /^(masteries|weapons):(simple|martial):\*$/.exec(key);

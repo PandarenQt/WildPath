@@ -60,7 +60,7 @@ export function advancementProblems(advancement, { abilities, skills, ruleElemen
             ...Object.entries(checks).filter(([field, every]) => !list(entry[field], every)).map(([field]) => field),
             ...["count", "points", "cap", "max"].filter(field => !whole(entry[field])),
             ...((!entry.fixed || ((typeof entry.fixed === "object") && Object.values(entry.fixed).every(value => Number.isInteger(value) && (value > 0)))) ? [] : ["fixed"]),
-            ...(list(entry.pool?.spellLists, text) ? [] : ["pool.spellLists"])
+            ...["spellLists", "tagsAll"].filter(field => !list(entry.pool?.[field], text)).map(field => `pool.${field}`)
         ];
         // Its fields' contents, once they are lists of the right kind.
         const needs = ADVANCEMENT_NEEDS[entry.type];
@@ -94,6 +94,9 @@ export const WEAPONS = Object.freeze({
         "rapier", "scimitar", "shortsword", "trident", "warhammer", "war-pick", "whip", "blowgun", "hand-crossbow", "heavy-crossbow",
         "longbow", "musket", "pistol"]
 });
+/** Those that are Ranged weapons; the rest are Melee weapons ("masteries:melee:*"). */
+const RANGED_WEAPONS = new Set(["dart", "light-crossbow", "shortbow", "sling", "blowgun", "hand-crossbow",
+    "heavy-crossbow", "longbow", "musket", "pistol"]);
 /**
  * The 2024 tools by key (dnd5e's): `category` as a choice names it ("tools:music:*"; the kits and the rest are `other`), and
  * the `name` rules call it by (`tool.smith's tools`, `proficientTool`). The sheets' names are `WILDPATH.TOOLS.<key>`.
@@ -186,15 +189,15 @@ export function choiceOptions(pool, items) {
 }
 /**
  * A spell choice's options (`pool.spellLists`, and `pool.spellLevel`: Magic Initiate, or `pool.maxSpellLevel`: a class's
- * spells), one per spell: its Items taken together (Produce Flame's Cast and Hurl Fire, Moonbeam's Move) from the first
+ * spells; `pool.minSpellLevel` and `pool.tagsAll` too), one per spell: its Items taken together (Produce Flame's Cast and Hurl Fire, Moonbeam's Move) from the first
  * package that has it, their uuids the option's value, comma-joined; by spell level, then name. Not one whose Items its
  * creature already has (`owned`: compendium sources). A homebrew spell has no source id: each is a spell of its own. So is
  * a renamed copy in one of the world's compendiums, which keeps the source id; a book may name the SRD's spell otherwise.
  */
 export function spellChoiceOptions(entries, pool, owned) {
     const all = [...entries];
-    const { spellLists = [], spellLevel = 0, maxSpellLevel } = pool ?? {};
-    const fits = (level) => (maxSpellLevel ? ((level >= 1) && (level <= maxSpellLevel)) : (level === spellLevel));
+    const { spellLists = [], spellLevel = 0, minSpellLevel = 1, maxSpellLevel, tagsAll = [] } = pool ?? {};
+    const fits = (level) => (maxSpellLevel ? ((level >= minSpellLevel) && (level <= maxSpellLevel)) : (level === spellLevel));
     const spells = new Map();
     const baseName = (name) => name.replace(/ \(.*\)$/u, "");
     const inWorld = (uuid) => uuid.startsWith("Compendium.world.");
@@ -213,6 +216,8 @@ export function spellChoiceOptions(entries, pool, owned) {
         }
         const level = Number(metadata?.spellLevel);
         if (!fits(level) || !metadata?.spellLists?.some(list => spellLists.includes(list)))
+            continue;
+        if (!tagsAll.every(tag => entry.system?.definition?.tags?.includes(tag)))
             continue;
         // One package's copy: the first's (the SRD's Fire Bolt, not the PHB's as well).
         const spell = !id ? entry.uuid : (inWorld(entry.uuid) && !published.has(nameKey(id, entry.name))) ? nameKey(id, entry.name) : id;
@@ -270,7 +275,7 @@ export function hitPointsForLevel({ hitDie, first, fortitude }) {
 }
 /**
  * The keys a choice offers: `skills:*` (or `expertise:*`) is every skill, `masteries:martial:*` every martial weapon,
- * `masteries:*` every weapon, `tools:*` every tool, `tools:music:*` every instrument, the rest as they are.
+ * `masteries:*` every weapon, `masteries:melee:*` every Melee weapon, `tools:*` every tool, `tools:music:*` every instrument, the rest as they are.
  */
 export function poolOptions(pool, { skills }) {
     return [...new Set(pool.flatMap(key => {
@@ -283,8 +288,9 @@ export function poolOptions(pool, { skills }) {
                 "languages:rare:*": LANGUAGES.rare }[key];
             if (pick)
                 return pick.map(language => `languages:${language}`);
-            if (key === "masteries:*")
-                return [...(WEAPONS.simple ?? []), ...(WEAPONS.martial ?? [])].map(weapon => `masteries:${weapon}`);
+            if ((key === "masteries:*") || (key === "masteries:melee:*"))
+                return Object.values(WEAPONS).flat()
+                    .filter(weapon => (key === "masteries:*") || !RANGED_WEAPONS.has(weapon)).map(weapon => `masteries:${weapon}`);
             const tools = /^tools:(?:(\w+):)?\*$/.exec(key);
             if (tools)
                 return Object.keys(TOOLS).filter(tool => !tools[1] || (TOOLS[tool].category === tools[1])).map(tool => `tools:${tool}`);

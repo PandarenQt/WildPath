@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Weapon Mastery at level-up offers only weapons the character is proficient with. Before, a new Rogue could pick a Greataxe or a Heavy Crossbow. Masteries you already have stay.
 - Clearing a number box on a sheet and clicking away brings the old number back. Before, it was stored as nothing and counted as 0, such as 0 Hit Points or no torches. Armor Class, experience and the squares you give a shared Bastion can still be cleared. A number stored as nothing before stays so until you type one.
 - Saving an effect's own window keeps what the effect is known by. Before, opening Rage's effect and saving any change stopped rules that check for Rage, such as Relentless Rage, until the next Rage.
 - Editing one box on a character's, creature's or vehicle's sheet saves only that box. Before, any edit, or a new portrait, saved everything shown: a Wild Shaped druid kept the beast's Armor Class and Speed after changing back, a feature that was off for the moment lost its uses, and a Grappled or Stunned creature got back its spent movement, Action and Reaction. Numbers already changed this way stay: clear a wrong Armor Class to have it worked out again, and correct Speed and uses by hand.

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {hitPointsForLevel, improvementUpdates, levelSteps, multiclassShortfalls, pointBuySpent, poolOptions, stepsForLevel, traitUpdates,
+import {hitPointsForLevel, improvementUpdates, levelSteps, multiclassShortfalls, pointBuySpent, poolOptions, stepsForLevel, traitUpdates, WEAPONS,
   usesPool} from "../module/helpers/level-up.mjs";
 
 test("a level's steps: its entries, the original class's or a multiclass's", () => {
@@ -304,9 +304,10 @@ async function casterLevelUp(answer, more=[]) {
     return merged;
   }};
   let content = "";
+  let fields = [];
   globalThis.foundry.applications = {api: {DialogV2: {wait: async config => { content = config.content; return answer; }}}};
   globalThis.game = {i18n: {localize: key => key, format: key => key}, settings: {get: () => true}, items: {fromCompendium: data => data},
-    packs: [{documentName: "Item", metadata: {packageName: "x"}, getIndex: async () => entries}]};
+    packs: [{documentName: "Item", metadata: {packageName: "x"}, getIndex: async options => { fields = options.fields; return entries; }}]};
   globalThis.fromUuid = async id => entries.find(entry => entry.uuid === id);
   globalThis.fromUuidSync = () => null;
   globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}}};
@@ -319,7 +320,7 @@ async function casterLevelUp(answer, more=[]) {
     update: async () => {}, system: {abilities: {}, resources: {health: {base: 0, value: 0}}},
     createEmbeddedDocuments: async (_type, data) => { created.push(...data); return data; }};
   assert.equal(await levelUp(actor, mage, {level: 1}), true);
-  return {content, created: created.map(item => [item.name, item.flags.wildpath.grantedBy ?? null, item.system.prepared ?? null])};
+  return {content, fields, created: created.map(item => [item.name, item.flags.wildpath.grantedBy ?? null, item.system.prepared ?? null])};
 }
 
 test("spells picked at level-up are the creature's own; those past what it prepares arrive unprepared", async () => {
@@ -353,7 +354,8 @@ async function srdLevelUp(name, {level, held=[], picks={}, traits=[], training={
     ["class", "subclass"].includes(data.type) ? "srd-classes" : "srd-items"}.Item.${data._id}`}});
   globalThis.game.packs = [{documentName: "Item", metadata: {packageName: "wildpath"}, getIndex: async () => [...documents].map(([uuid, data]) => ({uuid, ...data}))}];
   globalThis.fromUuid = async uuid => documents.get(uuid);
-  const classItem = own({...documents.get(uuidOf(name)), system: {...documents.get(uuidOf(name)).system, levels: level - 1}});
+  const classData = [...documents.values()].find(data => (data.type === "class") && (data.name === name));
+  const classItem = own({...classData, system: {...classData.system, levels: level - 1}});
   for ( const wanted of held ) own(globalThis.game.items.fromCompendium(documents.get(uuidOf(wanted))));
   const form = new FormData();
   for ( const [kind, wanted] of Object.entries(picks) ) form.append(`s${stepsForLevel(classItem, level).findIndex(step => step.kind === kind)}`, uuidOf(wanted));
@@ -414,4 +416,30 @@ test("tools: a choice offers its category's tools by name, a Bard picks three, a
   assert.ok(content.includes("WILDPATH.TOOLS.lute") && !content.includes("tools:smith") && !content.includes('value="tools:*"'), "instruments only");
   assert.ok(!content.includes("tools:panflute"), "not the one typed on its sheet by name");
   assert.deepEqual(training.filter(key => key.startsWith("tools:")), picks);
+});
+
+test("Weapon Mastery offers only weapons its creature is proficient with, counting the training this level gives", async () => {
+  const offered = async (...args) => [...(await srdLevelUp(...args)).content.matchAll(/ value="masteries:([\w-]+)"/gu)].map(([, weapon]) => weapon);
+  assert.deepEqual(new Set(await offered("Rogue", {level: 1})), new Set([...WEAPONS.simple, "hand-crossbow", "rapier", "scimitar", "shortsword", "whip"]));
+  assert.equal(new Set(await offered("Fighter", {level: 1})).size, WEAPONS.simple.length + WEAPONS.martial.length);
+  assert.ok((await offered("Rogue", {level: 1, training: {weapons: ["martial"]}})).includes("greataxe"), "trained by something else");
+});
+
+test("a pool of Melee weapons' masteries, and one of spells with cantrips or by tag", async () => {
+  const {spellChoiceOptions} = await import("../module/helpers/level-up.mjs");
+  const melee = poolOptions(["masteries:melee:*"], {skills: []});
+  assert.ok(melee.includes("masteries:greataxe") && melee.includes("masteries:javelin"));
+  assert.deepEqual(["dart", "sling", "longbow", "heavy-crossbow", "pistol"].filter(weapon => melee.includes(`masteries:${weapon}`)), []);
+  const spell = (name, spellLevel, tags) => ({uuid: `Compendium.x.Item.${name}`, name, system: {definition: {tags, metadata: {spellLevel, spellLists: ["wizard"]}}}});
+  const entries = [spell("Light", 0, ["school:evocation"]), spell("Alarm", 1, ["ritual"]), spell("Fireball", 3, ["school:evocation"]), spell("Wish", 9, [])];
+  const labels = pool => spellChoiceOptions(entries, {spellLists: ["wizard"], ...pool}, new Set()).map(option => option.label);
+  assert.deepEqual(labels({minSpellLevel: 0, maxSpellLevel: 3}), ["Light", "Alarm", "Fireball"]);
+  assert.deepEqual(labels({maxSpellLevel: 3}), ["Alarm", "Fireball"], "a class's spells: no cantrips");
+  assert.deepEqual(labels({maxSpellLevel: 3, tagsAll: ["school:evocation"]}), ["Fireball"]);
+  assert.deepEqual(labels({spellLevel: 1, tagsAll: ["ritual"]}), ["Alarm"]);
+  // In the dialog: the cantrips under their own heading, the tags read from the compendiums' index.
+  const {content, fields} = await casterLevelUp(new FormData(), [{type: "choice", level: 1, count: 1,
+    pool: {spellLists: ["mage"], minSpellLevel: 0, maxSpellLevel: 1, tagsAll: ["spell"]}}]);
+  assert.match(content, /<p class="hint">WILDPATH\.LEVELUP\.Step\.cantrips<\/p><label class="level-up-option"><input type="checkbox" name="s1" value="Compendium\.x\.Item\.spark"/u);
+  assert.ok(fields.includes("system.definition.tags"));
 });
