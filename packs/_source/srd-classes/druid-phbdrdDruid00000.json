@@ -271,6 +271,57 @@
         ],
         "fixed": {},
         "feat": true
+      },
+      {
+        "level": 1,
+        "title": null,
+        "type": "equipment",
+        "classRestriction": "primary",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbarmLeatherArm"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbarmShield0000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepSickle0000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbafcStaffalsoa"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagExplorersPa"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.e6brnt1cjdnqr000"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 9
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 50
+            }
+          }
+        ]
       }
     ],
     "levels": 1,

@@ -352,6 +352,43 @@
         ],
         "fixed": {},
         "feat": true
+      },
+      {
+        "level": 1,
+        "title": null,
+        "type": "equipment",
+        "classRestriction": "primary",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagExplorersPa"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepHandaxe000"
+                ],
+                "count": 4
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepGreataxe00"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 15
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 75
+            }
+          }
+        ]
       }
     ],
     "levels": 1,

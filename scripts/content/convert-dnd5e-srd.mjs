@@ -69,7 +69,8 @@ const ownedTables = readPack(from, "tables24").filter(table => Array.isArray(tab
 });
 // An item drawing its own table when used (a Bag of Tricks): its converted table's uuid, by dnd5e id.
 // The plain weapons' damage, for a magic weapon dnd5e leaves without its own (an Energy Bow's longbow).
-const weapons = baseWeapons(readPack(from, "equipment24").filter(isSrd2024));
+const equipment = readPack(from, "equipment24").filter(isSrd2024);
+const weapons = baseWeapons(equipment);
 const tables = Object.fromEntries(ownedTables.map(({table}) => [table._id, `Compendium.wildpath.srd-tables.RollTable.${table._id}`]));
 // Every table as dnd5e has it, by id, read only for the one a document embeds and rolls itself (Prismatic Spray's rays).
 const rollTables = Object.fromEntries(readPack(from, "tables24").map(table => [table._id, table]));
@@ -111,7 +112,7 @@ const documentOf = uuid => documentsById.get(String(uuid).split(".").pop()) ?? n
 for ( const pack of ITEM_PACKS ) {
   for ( const document of readPack(from, pack).filter(wanted) ) {
     if ( !PROGRESSION_TYPES[document.type] ) continue;
-    const result = convertProgression(document, {uuidOf, documentOf, pack, names});
+    const result = convertProgression(document, {uuidOf, documentOf, pack, names, equipment});
     if ( !result.ok ) continue;
     progressions.push(result.item);
     report.push({pack, name: document.name, id: document._id, converted: [`${result.item.name} (${result.item.type})`], notes: result.notes,

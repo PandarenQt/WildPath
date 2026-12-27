@@ -1125,6 +1125,58 @@
         ],
         "fixed": {},
         "feat": true
+      },
+      {
+        "level": 1,
+        "title": null,
+        "type": "equipment",
+        "classRestriction": "primary",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbarmLeatherArm"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepSickle0000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepDagger0000"
+                ],
+                "count": 2
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbafcOrb0000000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagBook0000000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagScholarsPac"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 15
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 100
+            }
+          }
+        ]
       }
     ],
     "levels": 1,

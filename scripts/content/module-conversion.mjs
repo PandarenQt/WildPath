@@ -132,7 +132,8 @@ export async function convertModule(moduleId, {data, srd=null, authored=null}) {
     if ( pack.type !== "Item" ) continue;
     for ( const document of documents(pack) ) {
       if ( !PROGRESSION_TYPES[document.type] ) continue;
-      const result = convertProgression(document, {...options, uuidOf, documentOf, pack: pack.name});
+      const result = convertProgression(document, {...options, uuidOf, documentOf, pack: pack.name,
+        equipment: [...all, ...srdDocuments.filter(isSrd2024)]});
       if ( !result.ok ) continue;
       // A third-party book, for the level-up dialog's source settings.
       if ( saddlebag ) result.item.flags.wildpath.source.thirdParty = true;

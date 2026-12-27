@@ -1157,6 +1157,9 @@
   "Wind Wall [phbsplWindWall00]": [
     "area: what else its description says is by hand"
   ],
+  "Wizard [phbwzdWizard0000]": [
+    "starting equipment: Spellbook is not in the source (left out)"
+  ],
   "Word of Recall [phbsplWordofReca]": [
     "not automated (teleport, narrative): using it spends its cost; its description says the rest",
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

@@ -58,6 +58,52 @@
             ]
           }
         ]
+      },
+      {
+        "level": 0,
+        "title": null,
+        "type": "equipment",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepQuartersta"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.s955fc1gmxizw000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagBook0000000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagParchment00"
+                ],
+                "count": 8
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagRobe0000000"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 8
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 50
+            }
+          }
+        ]
       }
     ]
   },

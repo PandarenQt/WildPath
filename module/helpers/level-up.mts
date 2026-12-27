@@ -20,6 +20,11 @@ export interface AdvancementEntry {
   /** An ability increase; `max`: the score it may reach (20; an Epic Boon's 30). */
   points?: number; cap?: number; max?: number; abilities?: string[]; fixed?: Record<string, number>; feat?: boolean;
   sizes?: string[];
+  /**
+   * Starting equipment, one option or none of it: its Items by compendium uuid (several in `uuids`: one of them, picked),
+   * `count` of each, and its coins by kind.
+   */
+  options?: Array<{items: Array<{uuids: string[]; count?: number}>; coins?: Record<string, number>}>;
 }
 
 export interface LevelStep {kind: string; title: string | null; entry: AdvancementEntry; source?: unknown}

@@ -191,3 +191,53 @@ test("a level 20 Barbarian's and Monk's ability scores rise by 4, to 25: shown i
     globalThis.fromUuid = fromUuid;
   }
 });
+
+test("starting equipment: one option's Items and coins or none, a pick of its own, and nothing for a multiclass", async () => {
+  const packed = (pack, start) => JSON.parse(readFileSync(`packs/_source/${pack}/${readdirSync(`packs/_source/${pack}`).find(file => file.startsWith(start))}`, "utf8"));
+  const goods = readdirSync("packs/_source/srd-items").map(file => JSON.parse(readFileSync(`packs/_source/srd-items/${file}`, "utf8")));
+  const pack = {getIndex: async () => goods, getDocument: async id => document(id)};
+  const document = id => {
+    const data = goods.find(good => good._id === id);
+    return data && {...data, id, pack: "wildpath.srd-items", inCompendium: true, parent: null, data};
+  };
+  const {fromUuid} = globalThis;
+  globalThis.fromUuid = async uuid => document(uuid.split(".").pop());
+  Object.assign(globalThis.game, {packs: Object.assign([], {get: () => pack}), items: {fromCompendium: ({data}) => structuredClone(data)}});
+  const fighters = packed("srd-classes", "fighter-");
+  const only = (source, type) => ({...source, system: {...source.system, advancement: source.system.advancement.filter(entry => entry.type === type)}});
+  const take = async (source, answer, before=[]) => {
+    const {actor, drop, names} = character({others: 12});
+    actor.system.currency = {gp: 5, sp: 2};
+    for ( const data of before ) actor.add(data);
+    let content;
+    answers.push(config => { content = config.content; return form(answer); });
+    await drop(only(source, "equipment"));
+    return {actor, content, names: names().slice(before.length + 1), gp: actor.system.currency.gp};
+  };
+  try {
+    const armed = await take(fighters, {s0: "0"});
+    assert.deepEqual(armed.names, ["Chain Mail", "Greatsword", "Flail", "Javelin", "Javelin (Thrown)", "Dungeoneer's Pack"], "a weapon with all its attacks");
+    assert.deepEqual([armed.gp, armed.actor.system.currency.sp], [9, 2], "added to the coins it has");
+    assert.ok(armed.actor.items.slice(1).every(item => !item.flags.wildpath.grantedBy), "its own, not its class's");
+    const archer = await take(fighters, {s0: "1"});
+    assert.equal(archer.actor.items.find(item => item.name === "Arrows").system.quantity, 20);
+    assert.deepEqual([archer.names.includes("Longbow"), archer.gp], [true, 16]);
+    const gold = await take(fighters, {s0: "2"});
+    assert.deepEqual([gold.names, gold.gp], [[], 160]);
+    const none = await take(fighters, {s0: "none"});
+    assert.deepEqual([none.names, none.gp], [[], 5]);
+    assert.equal(none.content.match(/type="radio"/gu).length, 4, "three options and none");
+    // Another class beside its first is not asked.
+    const other = await take(fighters, {s0: "0"}, [{name: "Rogue", type: "class", system: {levels: 1, hitDie: 8, identifier: "rogue", original: true, advancement: []}}]);
+    assert.deepEqual([other.names, other.gp], [[], 5]);
+    assert.doesNotMatch(other.content, /radio/u);
+    const soldierPack = packed("srd-classes", "soldier-");
+    const [, , , dice] = soldierPack.system.advancement.find(entry => entry.type === "equipment").options[0].items;
+    const picked = await take(soldierPack, {s0: "0", "s0.0.3": dice.uuids[2]});
+    assert.match(picked.content, /<select name="s0\.0\.3"[^>]* required>/u);
+    assert.deepEqual([picked.names.includes("Playing Cards"), picked.names.includes("Dice"), picked.gp], [true, false, 19]);
+  } finally {
+    Object.assign(globalThis, {fromUuid});
+    Object.assign(globalThis.game, {packs: [], items: {fromCompendium: data => data}});
+  }
+});

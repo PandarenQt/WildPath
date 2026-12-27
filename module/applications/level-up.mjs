@@ -6,6 +6,7 @@ import { choiceOptions, groupedOptions, spellChoiceOptions, hitPointsForLevel, i
 import { hitDiePoolId, preparedSpellCount, preparedSpellLimit } from "../helpers/spellcasting.mjs";
 import { actorAbilityModifier } from "../helpers/combat-statistics.mjs";
 import { classRecordsFromItems } from "../documents/actor.mjs";
+import { giveItem } from "../helpers/crafting.mjs";
 import { grantItemsFor } from "../resolvers/foundry-multiplayer-runtime.mjs";
 import { requestShownDice } from "../adapters/foundry-digital-roll-provider.mjs";
 const globals = () => globalThis;
@@ -150,11 +151,25 @@ function stepHtml(step, index, actor, view) {
                 return "";
             return `<fieldset>${legend}<select name="${name}">${sizes.map(size => `<option value="${size}"${size === "medium" ? " selected" : ""}>${escape(localize(`WILDPATH.SIZES.${size}`))}</option>`).join("")}</select></fieldset>`;
         }
+        case "equipment": {
+            // An Item to pick (an instrument) has its own list, open while its option is the one chosen.
+            const options = (entry.options ?? []).map(({ items, coins }, at) => {
+                const counted = (count, label) => (((count ?? 1) > 1) ? `${count} × ${label}` : label);
+                const parts = [...items.filter(({ uuids }) => uuids.length === 1).map(({ uuids, count }) => counted(count, labelOf(uuids[0], view))),
+                    ...Object.entries(coins ?? {}).map(([coin, count]) => `${count} ${localize(`WILDPATH.COINS.${coin}`)}`)];
+                const picks = items.map(({ uuids, count }, pick) => ((uuids.length < 2) ? "" : `<select name="${name}.${at}.${pick}" aria-label="${localize("WILDPATH.LEVELUP.PickItem")}" required><option value="">${localize("WILDPATH.LEVELUP.PickItem")}</option>${uuids.map(uuid => `<option value="${escape(uuid)}">${escape(counted(count, labelOf(uuid, view)))}</option>`).join("")}</select>`)).join("");
+                return `<div><label class="level-up-option"><input type="radio" name="${name}" value="${at}"> ${escape(parts.join(", "))}</label>${picks}</div>`;
+            });
+            if (!options.length)
+                return "";
+            return `<fieldset data-one>${legend}${options.join("")}<div><label class="level-up-option"><input type="radio" name="${name}" value="none"> ${localize("WILDPATH.LEVELUP.NoEquipment")}</label></div></fieldset>`;
+        }
         default: return "";
     }
 }
 /**
- * A count is met exactly (a `data-optional` one at most), points are spent exactly (or a feat is taken), a required select is set: then OK. An option
+ * A count is met exactly (a `data-optional` one at most), points are spent exactly (or a feat is taken), a required select is set, one
+ * of a `data-one` step's options is chosen: then OK. An option
  * that needs a trait (Expertise in a skill not yet proficient) waits until this dialog grants or picks it. Until then a
  * line beside OK names the steps still open.
  */
@@ -193,7 +208,13 @@ function watchForm(form, ok) {
             const spent = inputs.reduce((sum, input) => sum + (Number(input.value) || 0), 0);
             need(group, !!feat || (spent === Number(group.dataset.points)));
         }
-        for (const select of form.querySelectorAll("select[required]"))
+        for (const group of form.querySelectorAll("[data-one]")) {
+            const chosen = group.querySelector("input[type=radio]:checked");
+            need(group, !!chosen);
+            for (const select of group.querySelectorAll("select"))
+                select.disabled = !chosen || !select.parentElement?.contains(chosen);
+        }
+        for (const select of form.querySelectorAll("select[required]:enabled"))
             need(select, !!select.value);
         if (ok)
             ok.disabled = open.size > 0;
@@ -346,6 +367,8 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
     const learned = { cantrips: [], spells: [] };
     // What a species' or background's step grants is that Item's (`grantedBy`), not the class level's that reached it.
     const originGrants = new Map();
+    const coins = {};
+    const equipment = [];
     for (const [index, { kind, entry, source }] of steps.entries()) {
         const name = `s${index}`;
         const owner = source;
@@ -388,6 +411,17 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
             subclass = picked(name)[0] ?? null;
         else if (kind === "size")
             size = picked(name)[0] ?? entry.sizes?.[0] ?? null;
+        else if (kind === "equipment") {
+            const at = picked(name)[0];
+            const option = entry.options?.[Number(at)];
+            for (const [coin, count] of Object.entries(option?.coins ?? {}))
+                coins[coin] = (coins[coin] ?? 0) + count;
+            for (const [pick, { uuids: [first, ...others], count = 1 }] of (option?.items ?? []).entries()) {
+                const uuid = others.length ? picked(`${name}.${at}.${pick}`)[0] : first;
+                if (uuid)
+                    equipment.push({ uuid, count });
+            }
+        }
     }
     for (const [owner, keys] of traits) {
         const known = (owner.flags?.wildpath?.training) ?? [];
@@ -396,7 +430,8 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
     }
     const updates = { ...Object.fromEntries(Object.entries(abilities)
             .filter(([key, ability]) => ability.value !== storedScore(actor.system.abilities?.[key]))
-            .map(([key, ability]) => [`system.abilities.${key}.value`, ability.value])) };
+            .map(([key, ability]) => [`system.abilities.${key}.value`, ability.value])),
+        ...Object.fromEntries(Object.entries(coins).map(([coin, count]) => [`system.currency.${coin}`, (Number(actor.system.currency?.[coin]) || 0) + count])) };
     const footprint = size ? TOKEN_SIZES[size] : undefined;
     if (footprint)
         Object.assign(updates, { "prototypeToken.width": footprint, "prototypeToken.height": footprint });
@@ -466,6 +501,14 @@ async function apply(actor, item, { level, steps, form, first, hitDie, fortitude
             await levelUp(actor, created, { level, confirm: false });
     }
     await levelChoiceGrants(actor);
+    // Its own from now on, not `grantedBy` its class: it stays when the class goes, and can be handed over.
+    for (const { uuid, count } of equipment) {
+        const document = await globals().fromUuid(uuid);
+        if (document)
+            await giveItem(actor, document, count);
+        else
+            globals().ui.notifications.warn(format("WILDPATH.LEVELUP.EquipmentMissing", { name: nameOf(uuid) }));
+    }
     return true;
 }
 /**

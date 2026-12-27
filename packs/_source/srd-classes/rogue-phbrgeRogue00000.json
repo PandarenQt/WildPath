@@ -375,6 +375,69 @@
         ],
         "fixed": {},
         "feat": true
+      },
+      {
+        "level": 1,
+        "title": null,
+        "type": "equipment",
+        "classRestriction": "primary",
+        "options": [
+          {
+            "items": [
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbarmLeatherArm"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepDagger0000"
+                ],
+                "count": 2
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepShortsword"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbwepShortbow00"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbamoArrows0000"
+                ],
+                "count": 20
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagQuiver00000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.7g5k55ck92wb0000"
+                ]
+              },
+              {
+                "uuids": [
+                  "Compendium.wildpath.srd-items.Item.phbagBurglarsPac"
+                ]
+              }
+            ],
+            "coins": {
+              "gp": 8
+            }
+          },
+          {
+            "items": [],
+            "coins": {
+              "gp": 100
+            }
+          }
+        ]
       }
     ],
     "levels": 1,

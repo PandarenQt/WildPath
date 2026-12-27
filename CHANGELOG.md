@@ -126,6 +126,7 @@
 - Boots of Speed double your Speed only after you click the heels, which takes a Bonus Action, and give Disadvantage on Opportunity Attacks against you while they do. You count their 10 minutes yourself. Bracers of Defense need no armor and no Shield. A Dwarven Thrower's extra Force damage is on its throw only, and is 2d8 against a Giant. Ones you already have change after Refresh items.
 - Foresight gives Advantage on attack rolls and death saves too, and Disadvantage on attacks against its creature. Freezing Sphere deals Cold damage.
 - A level 20 Barbarian's Strength and Constitution, and a level 20 Monk's Dexterity and Wisdom, rise by 4, to 25 at most. The Monk is no longer offered a feat there. A Monk already in your world needs Refresh items before level 20; at level 20 already, set the scores by hand.
+- A new character's first class and its background offer their starting equipment and gold in the level-up window: one set, the gold alone, or none. You pick an instrument, tool, gaming set, holy symbol or druidic focus by name there. The items and coins go straight on the sheet; click to wear the armor. A character you already made gets nothing by itself.
 
 ## 0.10.0 (2026-12-27)
 

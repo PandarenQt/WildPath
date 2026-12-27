@@ -257,6 +257,18 @@ converted before identifiers were kept.
 Live (14.369): with its own Grappler switched off, QA Fighter's level 8 offered Grappler at Strength 16 and Dexterity
 13; at 10 and 10 it didn't. With Grappler on, it isn't offered again.
 
+## Starting equipment (2026-12-27)
+
+An `equipment` entry of a class (level 1, `classRestriction: "primary"`: a multiclass is not asked) or a background (level
+0) is one choice: `options: [{items: [{uuids, count?}], coins: {gp}}]`, or none of them. Several `uuids` are one Item to pick
+(a Bard's instrument), in a list open only while its option is chosen. The field is additive; an Item without it asks nothing.
+- Its Items come through `giveItem` (helpers/crafting.mjs's `wholeObject`), last of all: a weapon with all its attacks, gear
+  with the Actions it grants. They are not `grantedBy` the class, so they stay when it goes and can be handed over. Coins are
+  added to `system.currency`.
+- `count` is a gear's quantity. A weapon is an Action with no quantity, so 8 Javelins are one Javelin and its throw.
+- shortcut: gear arrives unequipped, as bought gear does; upgrade by equipping it when it is given outside combat.
+- The converter's reads are in content-packs.md, "Classes and origins".
+
 ## Feats that give another class's options (2026-10-20)
 
 A feature may carry `advancement` (`WildPathFeature`, additive), choices at level 0 that the level-up dialog asks once

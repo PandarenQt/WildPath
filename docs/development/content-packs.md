@@ -600,7 +600,13 @@ species, 4 backgrounds) and each book package's own `classes` pack.
     (`classRestriction: "primary"`) or when multiclassing (`"secondary"`);
   - `improvement`: ability increases (`points`, `cap`, the `abilities` allowed, `fixed` ones, `max` when above 20), or a feat
     for a class's with points;
-  - `subclass`, and a species' `size`.
+  - `subclass`, and a species' `size`;
+  - `equipment` (2026-12-27): a class's or background's starting equipment, from dnd5e's `startingEquipment` groups and
+    `wealth` (`startingEquipment` in the converter). A tool or focus of its creature's choice lists the Items of that kind
+    (`FOCUS_ITEMS` for the foci). A background's data leaves its option's gold out, so its text gives it (`equipmentGold`).
+    A link by a retired id (the Soldier's Traveler's Clothes) is found by its label; one no Item matches is noted (a
+    Wizard's Spellbook). By hand, noted: a count within a choice, a rolled wealth, an Item that asks for proficiency, any
+    weapon or armor of a category (2014 classes).
 - Hit points (from the Hit Die) and scale values (the features' own tables) need no entry. Languages are trait keys
   (`languages:elvish`, pools `languages:standard:*`, `languages:rare:*`).
 
