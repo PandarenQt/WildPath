@@ -23,6 +23,7 @@
 - Point at a condition's icon on the sheet, or move to it with the Tab key, to read what the condition does.
 - A vehicle's sheet shows its name and portrait.
 - The sheet's Long Rest asks before it rests, and the chat says who took a Short or Long Rest. During a fight a player can't rest from the sheet, also when the fight began while the rest's window was open; the GM still can.
+- An Action a spell gives for your later turns (Telekinesis, Hex, Heat Metal, Detect Thoughts) can no longer be used on the turn of the cast.
 - Hit Points typed on the sheet or a Token's bar start a creature's death saves over when they rise from 0. Failed saves used to stay and count at its next drop.
 - The action bar shows your Hit Points and Temporary Hit Points beside the name, and your death saves while you are at 0.
 - With physical dice, the window for an attack roll names the creature it is against, so the beams of Eldritch Blast can be told apart.

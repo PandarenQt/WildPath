@@ -101,10 +101,10 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
     quickenedThisTurn: (turn !== null) && (actor?.flags?.wildpath?.quickenedTurn === turn),
     // A Magic action this turn (`flags.wildpath.magicTurn`: a spell cast with the Action).
     magicActionThisTurn: (turn !== null) && (actor?.flags?.wildpath?.magicTurn === turn),
-    // The statuses of its effects begun this combat turn (`startedThisTurn.<status>`, from V14's effect `start`): a
+    // The statuses of its effects begun this combat turn (`startedThisTurn.<status>`, from V14's effect `start`: its `combat` is the Combat): a
     // spell's marker cast this turn, so its "on your later turns" Action waits (Telekinesis (Again), Q38). None outside
     // combat, where no turn exists (Q104's default: usable right after the cast).
-    startedThisTurn: (turn === null) ? {} : Object.fromEntries([...(actor?.effects ?? [])].filter(effect => (effect.start?.combat === game.combat.id)
+    startedThisTurn: (turn === null) ? {} : Object.fromEntries([...(actor?.effects ?? [])].filter(effect => (effect.start?.combat?.id === game.combat.id)
       && (effect.start.round === game.combat.round) && ((effect.start.turn ?? 0) === (game.combat.turn ?? 0)))
       .flatMap(effect => [...(effect.statuses ?? [])].map(status => [status, true]))),
     // The keys of its Items' bindings that give their benefits now (`enchantments.<key>`: equipped, and attuned when they
