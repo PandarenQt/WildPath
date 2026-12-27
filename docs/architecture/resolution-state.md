@@ -9,6 +9,10 @@ It is an application/orchestration contract. Domains still own their rules. A st
 
 ## State Contract
 
+The parts of a state are frozen and shared: a value is checked and copied once, and later states hold the same copy
+(`copyPlainData`). A save spell on 20 targets once copied about 1 GB this way. Code that must write into a part clones it
+first; the steps after an Action or a reaction get one writable copy, as Foundry writes into the data a document is made from.
+
 `ResolutionState` is plain JSON-serializable data with:
 
 - a stable execution id
