@@ -194,6 +194,25 @@ test("a roll its caller judges at once (Dispel Magic's check, a scroll's) posts 
   assert.equal(posted[0].flags.wildpath, undefined);
 });
 
+test("a charmed creature gives its charmer alone Advantage on social checks about it", async () => {
+  sheetGame({policy: "physical", typed: Array.from({length: 5}, () => ({natural: 9}))});
+  const named = id => Object.assign(hero(), {id, uuid: `Actor.${id}`, system: {abilities: {presence: {value: 10}, wits: {value: 10}}}});
+  const [bard, rogue, guard] = ["bard", "rogue", "guard"].map(named);
+  delete guard.getRollModes;
+  guard.auraOwners = () => [];
+  guard.effects = [{id: "charm", uuid: "Actor.guard.ActiveEffect.charm", name: "Charmed", documentName: "ActiveEffect", type: "condition", disabled: false, statuses: new Set(["charmed"]),
+    system: {type: "charmed", ruleElements: WILDPATH.CONDITIONS.charmed.ruleElements}, flags: {wildpath: {conditionEffect: {conditionId: "charmed", sourceRef: "actor:bard"}}}}];
+  guard.allApplicableEffects = () => guard.effects;
+  globalThis.fromUuidSync = uuid => ((uuid === "Actor.guard") ? guard : null);
+  game.user = {targets: [{actor: guard}]};
+  const mode = async (actor, skill) => (await actor.rollTest({skill})).rollMode;
+  assert.deepEqual([await mode(bard, "persuasion"), await mode(bard, "intimidation"), await mode(bard, "insight"), await mode(rogue, "persuasion")],
+    ["advantage", "advantage", "normal", "normal"]);
+  game.user.targets = [];
+  assert.equal(await mode(bard, "persuasion"), "normal", "nobody targeted");
+  delete globalThis.fromUuidSync;
+});
+
 test("a check counts the `checked` modes of whoever its user targets, and its reroll those of the same creatures", async () => {
   const {posted} = sheetGame({policy: "physical", typed: [{natural: 9}, {natural: 9}, {natural: 9}, {natural: 9}, {natural: 9}]});
   const asked = [];

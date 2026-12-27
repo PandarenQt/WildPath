@@ -298,7 +298,7 @@
         "Silenced": "You can't speak: no spells with a Verbal component.",
         "Frightened": "Your attacks and ability checks have disadvantage while the source of your fear is in sight.",
         "Grappled": "Speed 0. Your attacks against anyone but the grappler have disadvantage.",
-        "Charmed": "You can't attack or harm the charmer.",
+        "Charmed": "You can't attack or harm the charmer. The charmer has Advantage on social checks with you.",
         "Envenomed": "Poison damage at the start of each of your turns, more with each stack.",
         "Bleeding": "Bleeding damage at the start of each of your turns.",
         "Stunned2014": "Incapacitated, Speed 0. You fail Might and Agility saves; attacks against you have advantage.",

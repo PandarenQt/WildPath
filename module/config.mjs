@@ -362,7 +362,9 @@ WILDPATH.CONDITIONS = {
     name: "WILDPATH.CONDITIONS.Charmed",
     summary: "WILDPATH.CONDITIONS.Summary.Charmed",
     img: "icons/svg/angel.svg",
-    ruleElements: []
+    // `check.fromRoller` holds the conditions it has from whoever rolls a check about it, so only the charmer has Advantage.
+    ruleElements: [rollMode("charmed.social-checks", ["checked.deception", "checked.intimidation", "checked.performance", "checked.persuasion"],
+      "advantage", {equals: {path: "check.fromRoller.charmed", value: true}})]
   },
   // Foundry's Defeated status (CONFIG.specialStatusEffects.DEFEATED): a dead creature neither acts nor moves.
   dead: {

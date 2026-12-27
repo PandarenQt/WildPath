@@ -1332,8 +1332,9 @@ export default class WildPathActor extends Actor {
    * hold (a reroll's: its card's), else asked here (askSituations), but not for a `judged` roll, which is often one of many,
    * unless it `asks` (a forced march's first save). The result names those that held (`situations`). `request`: the GM's
    * roll request it answers (applications/roll-request.mts), kept on its card with the total for the request to show.
-   * `about`: the uuids of the creatures a check is about, whose own `checked` roll modes count (a sphinx's Inscrutable);
-   * without it, those its user targets, but not for a `judged` roll or one rolled to search (`perceived` is that one's).
+   * `about`: the uuids of the creatures a check is about, whose own `checked` roll modes count (a sphinx's Inscrutable),
+   * reading what each has from this one as `check.fromRoller` (Charmed); without it, those its user targets, but not for a
+   * `judged` roll or one rolled to search (`perceived` is that one's).
    */
   async rollTest({ability=null, skill=null, save=null, rerolled=false, rerolledWith=null, bonus: extra=0, rollMode: extraMode=null,
     token=null, judged=false, asks=!judged, search=false, situations=null, request: asked=null, about=null}={}) {
@@ -1355,7 +1356,8 @@ export default class WildPathActor extends Actor {
     const studied = (save || judged || search) ? [] : (about ?? [...(game.user?.targets ?? [])].map(target => target.actor?.uuid))
       .filter(uuid => uuid && (uuid !== this.uuid));
     const modes = [...this.getRollModes(domains, {context: {...seen, situations: said}}),
-      ...studied.flatMap(uuid => fromUuidSync(uuid)?.getRollModes?.(domains.map(domain => domain.replace(/^check/, "checked")), {context: seen}) ?? []),
+      ...studied.map(uuid => fromUuidSync(uuid)).flatMap(target => target?.getRollModes?.(domains.map(domain => domain.replace(/^check/, "checked")),
+        {context: {...seen, check: {...seen.check, fromRoller: conditionsFrom(target, this)}}}) ?? []),
       ...(extraMode ? [extraMode] : [])];
     const rollMode = combineRollModes(modes);
     // What its rules make of the test whatever it rolls (a Paralyzed creature's Agility save fails), for the request that

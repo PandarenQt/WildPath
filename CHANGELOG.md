@@ -142,6 +142,7 @@
 - A condition an Action gives can end by itself: its row in the Builder now has "Lasts", such as 1 minute for Poisoned.
 - A journey's pace counts for 1 hour after the party arrives. Before, it ended with the journey and changed no roll. Fast and Normal now also give Disadvantage on Stealth checks.
 - Passive Perception is shown under the Perception skill on a character's or monster's sheet, and for each creature in the GM's Ask for a Roll window. Advantage and Disadvantage are counted.
+- Whoever charmed a creature has Advantage on Deception, Intimidation, Performance and Persuasion checks with it: target it before you roll. Creatures charmed before this update need to be charmed again.
 
 ## 0.10.0 (2026-12-27)
 

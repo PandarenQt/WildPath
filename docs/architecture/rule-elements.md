@@ -1281,7 +1281,9 @@ its domains:
   have Disadvantage" is a `perceived` Disadvantage, which the converter reads from that wording.
 - **Checks about the creature (2026-12-27):** `checked`, `checked.<ability>` and `checked.<skill>`, read by a check rolled
   from the sheet or a roll request about each creature its user targets (`Actor#rollTest`'s `about`, kept on its card so a
-  reroll is about the same ones). A sphinx's Inscrutable is a `checked.insight` Disadvantage. A check its caller judges at
+  reroll is about the same ones). Its predicate sees `check.ability`, `check.skill` and `check.fromRoller`: the conditions
+  the creature has from the roller (`conditionsFrom`), so Charmed gives its charmer alone Advantage on Deception,
+  Intimidation, Performance and Persuasion about it. A charm put on by hand names no charmer and gives nothing. A sphinx's Inscrutable is a `checked.insight` Disadvantage. A check its caller judges at
   once, and one rolled to search, are about nobody.
 
 Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft), so "advantage within
