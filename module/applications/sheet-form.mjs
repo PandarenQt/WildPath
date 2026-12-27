@@ -30,6 +30,15 @@ export function restoreBlankNumbers(form, values) {
 /** What each box last announced as changed: its form has saved or refused that, so it is no longer being typed. */
 const announced = new WeakMap();
 
+/** The writer's own text, to read and copy, when someone else stored another in its place meanwhile. */
+function showUnsaved(name, text) {
+  const title = game.i18n.format("WILDPATH.SHEET.UnsavedTitle", {name});
+  // Focused rather than the button, which the writer's next space or Enter would press.
+  void foundry.applications.api.DialogV2.prompt({classes: ["wildpath", "themed", "theme-light"], window: {title}, position: {width: 520},
+    content: `<p>${game.i18n.localize("WILDPATH.SHEET.UnsavedText")}</p><div class="unsaved-text" tabindex="0" autofocus>${text}</div>`,
+    ok: {label: "WILDPATH.SHEET.UnsavedClose"}, rejectClose: false});
+}
+
 /** A sheet that keeps what is being typed when it redraws: any change to its document replaces every box. */
 export const KeepsTyping = Base => class extends Base {
 
@@ -37,7 +46,10 @@ export const KeepsTyping = Base => class extends Base {
   _attachFrameListeners() {
     super._attachFrameListeners();
     // Captured, as some boxes stop their change from reaching the form (a gear row's quantity).
-    this.element.addEventListener("change", ({target}) => announced.set(target, target.value), {capture: true});
+    // A form ignores a change while its sheet renders; a box with no name is saved by its own handler, which does not.
+    this.element.addEventListener("change", ({target}) => {
+      if ( this.rendered || !target.name ) announced.set(target, target.value);
+    }, {capture: true});
   }
 
   /** @override */
@@ -46,9 +58,12 @@ export const KeepsTyping = Base => class extends Base {
     // An open rich text editor closes with its part, and Foundry ignores a form's change while it renders: store its text.
     for ( const editor of priorElement.querySelectorAll("prose-mirror[open]") ) {
       const edited = editor.isDirty() || editor.querySelector(":scope > .source-editor");
-      if ( edited && (editor.value !== foundry.utils.getProperty(this.document.toObject(), editor.name)) ) {
-        void this.document.update({[editor.name]: editor.value});
-      }
+      // As a browser reads it from the template: a line break is always "\n".
+      const stored = (foundry.utils.getProperty(this.document.toObject(), editor.name) ?? "").replace(/\r\n?/g, "\n");
+      if ( !edited || (editor.value === stored) ) continue;
+      // Foundry has no public name for the text an open editor started from.
+      if ( editor._value === stored ) void this.document.update({[editor.name]: editor.value});
+      else showUnsaved(this.document.name, editor.value);
     }
     const typing = box => ![box.defaultValue, announced.get(box)].includes(box.value);
     const prior = priorElement.querySelector("input:focus, textarea:focus");
@@ -57,6 +72,8 @@ export const KeepsTyping = Base => class extends Base {
     const box = state.focus ? newElement.querySelector(state.focus) : null;
     if ( !box?.matches("input, textarea") || !typing(prior) ) return;
     box.value = prior.value;
+    // A number box has no caret to read.
+    if ( prior.selectionStart !== null ) box.setSelectionRange(prior.selectionStart, prior.selectionEnd, prior.selectionDirection);
     // Closed, it could not take the focus back.
     const details = box.closest("details");
     if ( details ) details.open = true;

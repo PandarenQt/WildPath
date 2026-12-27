@@ -2108,6 +2108,9 @@
       }
     },
     "SHEET": {
+      "UnsavedTitle": "{name}: your text was not saved",
+      "UnsavedText": "Someone else changed this text while you were writing. Theirs is kept. Copy what you need from yours below before you close this window.",
+      "UnsavedClose": "Close",
       "AC": "AC",
       "ArmorClass": "Armor Class",
       "Proficiency": "Proficiency +{bonus}",

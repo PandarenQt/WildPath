@@ -112,7 +112,7 @@ test("a gear row's cleared quantity changes nothing and shows the stored one aga
 const part = (box, editors=[]) => ({querySelector: () => box, querySelectorAll: selector => ((selector === "prose-mirror[open]") ? editors : [])});
 /** A box as the browser has it: a change goes to the sheet's frame, then to what the form saves. */
 function boxOf(name, value, defaultValue=value, frame=null) {
-  const box = {name, value, defaultValue, saved: [], matches: () => true, closest: () => null,
+  const box = {name, value, defaultValue, saved: [], selectionStart: null, matches: () => true, closest: () => null,
     dispatchEvent: event => { frame?.(Object.defineProperty(event, "target", {value: box})); box.saved.push(box.value); }};
   return box;
 }
@@ -121,6 +121,7 @@ for ( const Sheet of [WildPathActorSheet, WildPathVehicleSheet, WildPathItemShee
   test(`${Sheet.name}: a redraw keeps what is typed in the focused box, and leaving that box saves it once`, () => {
     let frame;
     const sheet = Object.defineProperty(new Sheet(), "element", {value: {addEventListener: (type, listener) => { frame = listener; }}});
+    sheet.rendered = true;
     sheet._attachFrameListeners();
     const redraw = (prior, stored) => {
       const next = boxOf(prior.name, stored, stored, frame);
@@ -140,14 +141,59 @@ for ( const Sheet of [WildPathActorSheet, WildPathVehicleSheet, WildPathItemShee
     assert.equal(redraw(last, "10").value, "10");
     const untouched = redraw(boxOf("system.resources.health.value", "12"), "9");
     assert.deepEqual([untouched.value, untouched.onblur], ["9", undefined], "focused only");
+    // Entered while the sheet renders, when Foundry's form takes no change: still to be saved on leaving the box.
+    const entered = boxOf("system.resources.health.value", "30", "25", frame);
+    sheet.rendered = false;
+    entered.dispatchEvent(new Event("change"));
+    const kept = redraw(entered, "20");
+    sheet.rendered = true;
+    kept.onblur();
+    assert.deepEqual([kept.value, kept.saved], ["30", ["30"]]);
+    // A gear row's quantity has no name and saves itself, also then.
+    const quantity = Object.assign(boxOf("", "3", "2", frame), {id: "quantity"});
+    sheet.rendered = false;
+    quantity.dispatchEvent(new Event("change"));
+    const quantityNext = boxOf("", "1");
+    sheet._preSyncPartState("sheet", part(quantityNext), part(quantity), {focus: "#quantity"});
+    assert.equal(quantityNext.value, "1");
   });
 }
+
+test("a redraw leaves the caret where it was in the box being typed in", () => {
+  const prior = Object.assign(boxOf("name", "alphaX, beta", "alpha, beta"), {selectionStart: 6, selectionEnd: 8, selectionDirection: "backward"});
+  const next = boxOf("name", "alpha, beta");
+  let caret;
+  next.setSelectionRange = (...range) => { caret = [next.value, ...range]; };
+  new WildPathActorSheet()._preSyncPartState("sheet", part(next), part(prior), {});
+  assert.deepEqual(caret, ["alphaX, beta", 6, 8, "backward"], "set after the text, which moves it to the end");
+});
+
+test("a redraw never stores an editor's text over what someone else stored since it was opened", () => {
+  const updates = [], shown = [];
+  let stored = "<p>Old</p><p>Theirs</p>";
+  const sheet = Object.defineProperty(new WildPathItemSheet(), "document", {value: {name: "Rope",
+    toObject: () => ({system: {description: stored}}), update: async data => { updates.push(data); }}});
+  const {DialogV2} = foundry.applications.api;
+  DialogV2.prompt = async options => { shown.push(options.content); };
+  const redraw = (value, _value="<p>Old</p>") => sheet._preSyncPartState("sheet", part(null), part(null, [{name: "system.description", value, _value,
+    isDirty: () => true, querySelector: () => null}]), {});
+  redraw("<p>Old, mine</p>");
+  assert.deepEqual(updates, []);
+  assert.equal(shown.length, 1);
+  assert.ok(shown[0].includes("<p>Old, mine</p>"), "the writer can still copy it");
+  redraw("<p>Old</p><p>Theirs</p>");
+  assert.equal(shown.length, 1, "nothing lost, nothing to say");
+  stored = "<p>Old</p>\r\n<p>Two</p>";
+  redraw("<p>Mine</p>", "<p>Old</p>\n<p>Two</p>");
+  assert.deepEqual([updates, shown.length], [[{"system.description": "<p>Mine</p>"}], 1], "the same text, as the browser reads its line breaks");
+  delete DialogV2.prompt;
+});
 
 test("a redraw stores an open editor's changed text once, and an unchanged one's never", () => {
   const updates = [];
   const sheet = Object.defineProperty(new WildPathActorSheet(), "document", {value: {toObject: () => ({system: {biography: "<p>Old</p>"}}),
     update: async data => { updates.push(data); }}});
-  const editor = (value, dirty, source=null) => ({name: "system.biography", value, isDirty: () => dirty, querySelector: () => source});
+  const editor = (value, dirty, source=null) => ({name: "system.biography", value, _value: "<p>Old</p>", isDirty: () => dirty, querySelector: () => source});
   const redraw = (...editors) => sheet._preSyncPartState("sheet", part(null), part(null, editors), {});
   redraw(editor("<p>Old</p>", false));
   redraw(editor("<p>Old</p>", true));
