@@ -185,7 +185,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Blessed Warrior | classes24 | Blessed Warrior (feature) | — |
 | Blight | spells24 | Blight (automated) | — |
 | Blindness/Deafness | spells24 | Blindness/Deafness (automated) | — |
-| Blink | spells24 | Blink (automated) | roll: "Roll 1d6 at the end of each of your turns" is by hand; its effect starts when it is used |
+| Blink | spells24 | Blink (automated) | effect: its end if its user is already on that plane is by hand; effect: the space its user returns to is by hand |
 | Blink Dog | actors24 | Blink Dog (3 items) | — |
 | Block and Tackle | equipment24 | Block and Tackle (gear) | — |
 | Blood Hawk | actors24 | Blood Hawk (3 items) | — |
@@ -317,7 +317,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Comprehend Languages | spells24 | Comprehend Languages (automated) | — |
 | Compulsion | spells24 | Compulsion (automated) | save: the directed move, and the save repeated after it, are by hand |
 | Cone of Cold | spells24 | Cone of Cold (automated) | — |
-| Confusion | spells24 | Confusion (automated) | — |
+| Confusion | spells24 | Confusion (automated) | draw: what else its result's text says is by hand |
 | Conjure Animals | spells24 | Conjure Animals (automated) | — |
 | Conjure Celestial | spells24 | Conjure Celestial (Conjure Pillar) (automated) | area: what else its description says is by hand |
 | Conjure Elemental | spells24 | Conjure Elemental (automated) | — |
@@ -690,7 +690,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Gibbering Mouther | actors24 | Gibbering Mouther (5 items) | Gibbering: draw: what else its result's text says is by hand |
 | Gift of the Depths | classes24 | Gift of the Depths (automated) | effect: "Water Breathing" marks its creature (narrative) |
 | Gift of the Protectors | classes24 | Gift of the Protectors (Write Name) (automated), Gift of the Protectors (Erase Name) (automated) | Write Name: the creature writing its name takes the action, not its warlock (by hand) |
-| Glabrezu | actors24 | Glabrezu (12 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative) |
+| Glabrezu | actors24 | Glabrezu (12 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: draw: what else its result's text says is by hand |
 | Gladiator | actors24 | Gladiator (7 items) | — |
 | Glaive | equipment24 | Glaive (automated) | — |
 | Glamoured Studded Leather | equipment24 | Glamoured Studded Leather (gear) | — |

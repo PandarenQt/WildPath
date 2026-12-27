@@ -124,7 +124,8 @@
     "\"Blanket\" is passive or triggered (narrative): not automated"
   ],
   "Blink [phbsplBlink00000]": [
-    "roll: \"Roll 1d6 at the end of each of your turns\" is by hand; its effect starts when it is used"
+    "effect: its end if its user is already on that plane is by hand",
+    "effect: the space its user returns to is by hand"
   ],
   "Book [phbagBook0000000]": [
     "\"Book\" is passive or triggered (narrative): not automated"
@@ -192,6 +193,9 @@
   ],
   "Compulsion [phbsplCompulsion]": [
     "save: the directed move, and the save repeated after it, are by hand"
+  ],
+  "Confusion [phbsplConfusion0]": [
+    "draw: what else its result's text says is by hand"
   ],
   "Conjure Celestial [phbsplConjureCel]": [
     "area: what else its description says is by hand"

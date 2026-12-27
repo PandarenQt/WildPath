@@ -554,7 +554,7 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   - A book's creatures and items may cast another installed book's spells (2026-10-22): the book converter reads the
     spells of every other dnd5e book module found in the Data folder too (a Monster Manual Death Knight's Player's
     Handbook spells). A spell from a book that is not installed stays a manual Action.
-  - A creature's spell finds the tables its text links (2026-10-24): a Glabrezu's Confusion draws its behavior each turn.
+  - A creature's spell finds the tables its text links (2026-10-24): a Glabrezu's Confusion rolls its behavior each turn.
   - A cantrip's later activity (Dancing Lights' Move Lights) no longer says it sustains nothing (2026-10-24); it goes on with
     its first's concentration.
   - A cast keeps every Action of its spell (wave E CS, 2026-11-22; `castSpell`). Each of the spell's other Actions (Wall
@@ -1449,7 +1449,15 @@ equipped. Equipping it (`system.active`) turns its rules on.
   and the Rope of Entanglement. The DCs are dnd5e's data, not checked against the printed stat blocks.
 - **Effects that last until a next turn (2026-12-27).** dnd5e times "until the start of your next turn" by an expiry with
   no value (`sourceStart`, `sourceEnd`, `targetStart`, `targetEnd`): one round to that turn (`effectDuration`: Shield, Ray
-  of Frost). Blink's Ethereal ends so too, but still starts as it is cast; its d6 each turn is noted as by hand.
+  of Frost). Blink's Ethereal ends so too.
+- **What a creature rolls each turn (2026-12-27).** Both are the effect's own Trigger with a draw (`turnDrawRule`):
+  - "must roll 1d10 at the start of each of its turns to determine its behavior for that turn" with an embedded table
+    (`behaviorRows`: Confusion, a Glabrezu's too): each row caps what its text denies ("doesn't move", "doesn't take an action")
+    for that turn. The random direction and target are by hand (noted). Rows that don't tile the dice leave the table drawn to
+    chat only (`drawsAtTurnStart`).
+  - "Roll 1d6 at the end of each of your turns for the duration. On a roll of 4–6, ..." (`turnEndRoll`: Blink): a spell on its
+    caster giving one condition becomes an effect lasting as long as the spell, whose roll gives that condition. It is not
+    rolled while its caster has the condition already. The space it returns to is by hand (noted).
 - **What a successful save gives (2026-12-27).** An effect named in `EFFECTS_BY_NAME` with `saveOutcomePolicy: "success"`
   (Ray of Enfeeblement's Brief Enfeeblement, Irresistible Dance's Short Dance) lands on a success only, has no repeated save
   and no Concentration, and is not an option of the `effect-choice`: the save decides.

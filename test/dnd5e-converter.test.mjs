@@ -5600,12 +5600,13 @@ test("small rules: Alert, Innate Sorcery, Disciplined Survivor, Luck and Powerfu
   assert.deepEqual(read("magic-jar-cast-").system.definition.effects.map(effect => effect.conditionId ?? effect.name), ["Magic Jar"],
     "Magic Jar's row gives its own state, not dnd5e's catatonic Silenced (wave D MJ1)");
   const confused = read("confusion-phbspl");
-  assert.deepEqual([confused.system.definition.effects[0].drawsAtTurnStart, confused.flags.wildpath.conversion.notes],
-    ["Compendium.wildpath.srd-tables.RollTable.phbsplConfusionB", []], "Confusion draws its behavior table each turn");
+  const rolls = item => item.system.definition.effects[0].ruleElements.filter(rule => rule.type === "Trigger")
+    .map(rule => [rule.data.event, rule.data.action.draw.formula]);
+  const byHand = ["draw: what else its result's text says is by hand"];
+  assert.deepEqual([rolls(confused), confused.flags.wildpath.conversion.notes], [[["turn.started", "1d10"]], byHand], "Confusion rolls its behavior each turn");
   const glabrezu = JSON.parse(fs.readFileSync("packs/_source/srd-creatures/glabrezu-mmGlabrezu000000.json", "utf8"));
   const cast = glabrezu.items.find(item => item.name === "Confusion");
-  assert.deepEqual([cast.system.definition.effects[0].drawsAtTurnStart, cast.flags.wildpath.conversion.notes],
-    ["Compendium.wildpath.srd-tables.RollTable.phbsplConfusionB", []], "a creature's Confusion draws the table too");
+  assert.deepEqual([rolls(cast), cast.flags.wildpath.conversion.notes], [[["turn.started", "1d10"]], byHand], "a creature's Confusion rolls it too");
   const hag = JSON.parse(fs.readFileSync("packs/_source/srd-creatures/green-hag-mmGreenHag000000.json", "utf8"));
   assert.deepEqual([read("dancing-lights-move-lights-"), hag.items.find(item => item.name === "Dancing Lights")]
     .map(item => item.flags.wildpath.conversion.notes.some(note => note.startsWith("concentration: nothing"))), [false, false],

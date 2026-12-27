@@ -5125,11 +5125,22 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       notes.push("save: the save it describes, and the immunity its success gives, are by hand");
     }
     // 2024 Confusion: "must roll 1d10 at the start of each of its turns to determine its behavior for that turn, consulting
-    // the table below": its effect draws that table as each of its creature's turns starts (the dispatcher's).
-    const turnTable = tables[TABLE_LINK.exec(String(system.description?.value ?? ""))?.[1]];
+    // the table below": its effect rolls its rows as each of its creature's turns starts, each capping what it may do that
+    // turn (behaviorRows). A table those rows can't be read from is only drawn to chat (`drawsAtTurnStart`).
+    const linkedTable = TABLE_LINK.exec(String(system.description?.value ?? ""))?.[1];
+    const turnTable = tables[linkedTable];
     if ( turnTable && definition?.effects?.length && /\bat the start of each of its turns to determine its behavior\b/iu.test(plainText(document)) ) {
       const marked = definition.effects.filter(effect => effect.type === "effect").map(effect => effect.name);
-      definition = {...definition, effects: definition.effects.map(effect => ((effect.type === "effect") ? {...effect, drawsAtTurnStart: turnTable} : effect))};
+      const rows = behaviorRows(rollTables[linkedTable]);
+      const slug = slugify(document.name);
+      const behavior = rows ? turnDrawRule({slug, label: document.name, event: "turn.started", formula: rollTables[linkedTable].formula,
+        rows: rows.map(({range, text, resources}, index) => ({range, effect: withEndings({id: `row-${index + 1}`, type: "effect",
+          name: `${document.name}: ${text}`, slug: `${slug}-row-${index + 1}`, ...(document.img ? {img: document.img} : {}),
+          ruleElements: resources.length ? [{schemaVersion: 1, id: `${slug}-behavior`, type: "ResourceCap", data: {resources, maximum: 0}}] : [],
+          duration: {value: 0, units: "turns", expiry: "turnEnd"}}, [{when: "statusEnds", status: slug}])}))}) : null;
+      definition = {...definition, effects: definition.effects.map(effect => ((effect.type !== "effect") ? effect
+        : behavior ? {...effect, slug, ruleElements: [...(effect.ruleElements ?? []), behavior]} : {...effect, drawsAtTurnStart: turnTable}))};
+      if ( behavior ) notes.push("draw: what else its result's text says is by hand");
       notes.splice(0, notes.length, ...notes.filter(note => !marked.some(name => (note === `effect: "${name}" marks its creature only; its rules are by hand`)
         || note.startsWith(`effect: "${name}" takes no-bonus-or-reaction `))));
     }
@@ -14818,6 +14829,47 @@ function drawnChoice({id, label, options, keep, formula}) {
   draw: {choiceId: id, formula, perTarget: true}};
 }
 
+/**
+ * What an effect's creature rolls as each of its turns starts or ends (`event`), as the effect's own Trigger: `rows`, each
+ * `{range, effect}` with the effect row that result gives it (null for none).
+ */
+function turnDrawRule({slug, label, event, formula, rows, predicate}) {
+  const options = rows.map(({range: [from, to]}) => ({id: `r${from}`, label: (to > from) ? `${from}–${to}` : `${from}`, range: [from, to]}));
+  const {choice, draw} = drawnChoice({id: "behavior", label, options, formula,
+    keep: Object.fromEntries(rows.map(({effect}, index) => [options[index].id, effect ? [effect.id] : []]))});
+  return {schemaVersion: 1, id: `${slug}-turn-roll`, type: "Trigger", data: {kind: "automation", event, ...(predicate ? {predicate} : {}),
+    action: {schemaVersion: 1, id: `action:${slug}-turn-roll`, label, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+      effects: rows.flatMap(({effect}) => effect ?? []), configuration: [choice], draw}}};
+}
+
+/**
+ * The rows of a table a creature's behavior for its turn is rolled on (Confusion Behavior): each `{range, text, resources}`,
+ * `resources` what its text denies it: "doesn't move" its movement, "doesn't take an action", "doesn't move or take
+ * actions" its Action. A result with no text (a link to another table) is no row. Null when the rows don't tile its dice.
+ */
+export function behaviorRows(table) {
+  const rows = (table?.results ?? []).filter(result => result.description).map(({range, description}) => {
+    const text = String(description).replace(/\[\[\/r (\d*d\d+)\]\](?:\{[^}]*\})?/gu, "$1").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim();
+    return {range: range.map(Number), text, resources: [...(/\bdoesn[’']t (?:move or )?take (?:an action|actions)\b/iu.test(text) ? ["action"] : []),
+      ...(/\bdoesn[’']t move\b/iu.test(text) ? ["movement"] : [])]};
+  }).sort((a, b) => a.range[0] - b.range[0]);
+  return rowsTile(rows.map(row => row.range), table?.formula) ? rows : null;
+}
+
+/**
+ * "Roll 1d6 at the end of each of your turns for the duration. On a roll of 4–6, ..." (Blink): its dice and every result
+ * they can give, in order, `hit` where its text's outcome comes. Null for any other text.
+ */
+export function turnEndRoll(text) {
+  const [, dice, low, high] = /\bRoll (\d+d\d+)\}? at the end of each of your turns\b[^.]*\. On a roll of (\d+)(?:[–-](\d+))?,/u.exec(text) ?? [];
+  const bounds = dice ? simpleFormulaBounds(dice) : null;
+  if ( !bounds ) return null;
+  const [from, to] = [Number(low), Number(high ?? low)];
+  const rows = [{range: [bounds.min, from - 1], hit: false}, {range: [from, to], hit: true}, {range: [to + 1, bounds.max], hit: false}]
+    .filter(({range}) => range[0] <= range[1]);
+  return rowsTile(rows.map(row => row.range), dice) ? {formula: dice, rows} : null;
+}
+
 /** "The target does nothing": no Action, Bonus Action, Reaction or movement (Incapacitated's own resource caps). */
 const DOES_NOTHING = /^The target does nothing\.?$/iu;
 /** "takes no action or Bonus Action": neither. */
@@ -16858,8 +16910,21 @@ function convertActivity({document, activity, system, spell, level, scales, note
       if ( (effect.type === "condition") && (effect.saveOutcomePolicy === "failure") && !effect.duration && !effect.metadata?.repeatSave?.failures ) effect.duration = {...told};
     }
   }
-  // "Roll 1d6 at the end of each of your turns for the duration. On a roll of 4-6, ..." (Blink): its effect starts as it is used.
-  const rolledLater = effects.length ? /(?<=\{)Roll \d*d\d+(?=\} at the end of each of your turns\b)/u.exec(plainText(document))?.[0] : null;
+  // "Roll 1d6 at the end of each of your turns for the duration. On a roll of 4-6, ..." (Blink): its effect is what that
+  // roll gives, for as long as the spell lasts; not rolled while its user has it already (another spell's Ethereal).
+  const spellLasts = lastingDuration(pick(activity, system, "duration"));
+  const turnEnd = (spellLasts && (effects.length === 1) && effects[0].conditionId && (definition.targeting?.type === "self")) ? turnEndRoll(plainText(document)) : null;
+  if ( turnEnd ) {
+    const slug = slugify(document.name);
+    const [given] = effects.splice(0);
+    effects.push({id: "effect-1", type: "effect", name: document.name, slug, ...(document.img ? {img: document.img} : {}), duration: spellLasts,
+      ruleElements: [turnDrawRule({slug, label: document.name, event: "turn.ended", formula: turnEnd.formula,
+        predicate: {missingCondition: given.conditionId}, rows: turnEnd.rows.map(({range, hit}) => ({range,
+          effect: hit ? withEndings(given, [{when: "statusEnds", status: slug}]) : null}))})]});
+    if ( /\bends instantly if you are already on that plane\b/u.test(plainText(document)) ) notes.push("effect: its end if its user is already on that plane is by hand");
+    if ( /\breturn to an unoccupied space\b/u.test(plainText(document)) ) notes.push("effect: the space its user returns to is by hand");
+  }
+  const rolledLater = (effects.length && !turnEnd) ? /(?<=\{)Roll \d*d\d+(?=\} at the end of each of your turns\b)/u.exec(plainText(document))?.[0] : null;
   if ( rolledLater ) notes.push(`roll: "${rolledLater} at the end of each of your turns" is by hand; its effect starts when it is used`);
   // "it can't regain Hit Points unless it is underwater" (Mucus Cloud's curse): a cap is worked out as its Actor is
   // prepared, not where its Token stands, so one that depends on more than a condition is by hand.

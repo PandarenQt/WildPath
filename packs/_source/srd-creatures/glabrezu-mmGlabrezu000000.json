@@ -776,6 +776,224 @@
                     ],
                     "maximum": 0
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "confusion-turn-roll",
+                  "type": "Trigger",
+                  "data": {
+                    "kind": "automation",
+                    "event": "turn.started",
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:confusion-turn-roll",
+                      "label": "Confusion",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "range": {
+                        "type": "self"
+                      },
+                      "targeting": {
+                        "type": "self"
+                      },
+                      "effects": [
+                        {
+                          "id": "row-1",
+                          "type": "effect",
+                          "name": "Confusion: The target doesn’t take an action, and it uses all its movement to move. Roll 1d4 for the direction: 1, north; 2, east; 3, south; or 4, west.",
+                          "slug": "confusion-row-1",
+                          "img": "icons/magic/symbols/question-stone-yellow.webp",
+                          "ruleElements": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "confusion-behavior",
+                              "type": "ResourceCap",
+                              "data": {
+                                "resources": [
+                                  "action"
+                                ],
+                                "maximum": 0
+                              }
+                            }
+                          ],
+                          "duration": {
+                            "value": 0,
+                            "units": "turns",
+                            "expiry": "turnEnd"
+                          },
+                          "metadata": {
+                            "endsWhen": [
+                              {
+                                "when": "statusEnds",
+                                "status": "confusion"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "id": "row-2",
+                          "type": "effect",
+                          "name": "Confusion: The target doesn’t move or take actions.",
+                          "slug": "confusion-row-2",
+                          "img": "icons/magic/symbols/question-stone-yellow.webp",
+                          "ruleElements": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "confusion-behavior",
+                              "type": "ResourceCap",
+                              "data": {
+                                "resources": [
+                                  "action",
+                                  "movement"
+                                ],
+                                "maximum": 0
+                              }
+                            }
+                          ],
+                          "duration": {
+                            "value": 0,
+                            "units": "turns",
+                            "expiry": "turnEnd"
+                          },
+                          "metadata": {
+                            "endsWhen": [
+                              {
+                                "when": "statusEnds",
+                                "status": "confusion"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "id": "row-3",
+                          "type": "effect",
+                          "name": "Confusion: The target doesn’t move, and it takes the Attack action to make one melee attack against a random creature within reach. If none are within reach, the target takes no action.",
+                          "slug": "confusion-row-3",
+                          "img": "icons/magic/symbols/question-stone-yellow.webp",
+                          "ruleElements": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "confusion-behavior",
+                              "type": "ResourceCap",
+                              "data": {
+                                "resources": [
+                                  "movement"
+                                ],
+                                "maximum": 0
+                              }
+                            }
+                          ],
+                          "duration": {
+                            "value": 0,
+                            "units": "turns",
+                            "expiry": "turnEnd"
+                          },
+                          "metadata": {
+                            "endsWhen": [
+                              {
+                                "when": "statusEnds",
+                                "status": "confusion"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "id": "row-4",
+                          "type": "effect",
+                          "name": "Confusion: The target chooses its behavior.",
+                          "slug": "confusion-row-4",
+                          "img": "icons/magic/symbols/question-stone-yellow.webp",
+                          "ruleElements": [],
+                          "duration": {
+                            "value": 0,
+                            "units": "turns",
+                            "expiry": "turnEnd"
+                          },
+                          "metadata": {
+                            "endsWhen": [
+                              {
+                                "when": "statusEnds",
+                                "status": "confusion"
+                              }
+                            ]
+                          }
+                        }
+                      ],
+                      "configuration": [
+                        {
+                          "id": "behavior",
+                          "type": "option",
+                          "label": "Confusion",
+                          "required": true,
+                          "options": [
+                            {
+                              "id": "r1",
+                              "label": "1",
+                              "range": [
+                                1,
+                                1
+                              ]
+                            },
+                            {
+                              "id": "r2",
+                              "label": "2–6",
+                              "range": [
+                                2,
+                                6
+                              ]
+                            },
+                            {
+                              "id": "r7",
+                              "label": "7–8",
+                              "range": [
+                                7,
+                                8
+                              ]
+                            },
+                            {
+                              "id": "r9",
+                              "label": "9–10",
+                              "range": [
+                                9,
+                                10
+                              ]
+                            }
+                          ],
+                          "effects": [
+                            {
+                              "type": "keepEffect",
+                              "effectIds": [
+                                "row-1",
+                                "row-2",
+                                "row-3",
+                                "row-4"
+                              ],
+                              "keep": {
+                                "r1": [
+                                  "row-1"
+                                ],
+                                "r2": [
+                                  "row-2"
+                                ],
+                                "r7": [
+                                  "row-3"
+                                ],
+                                "r9": [
+                                  "row-4"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "draw": {
+                        "choiceId": "behavior",
+                        "formula": "1d10",
+                        "perTarget": true
+                      }
+                    }
+                  }
                 }
               ],
               "duration": {
@@ -786,7 +1004,7 @@
               "saveOutcomePolicy": "failure",
               "concentration": true,
               "repeatSave": "turnEnd",
-              "drawsAtTurnStart": "Compendium.wildpath.srd-tables.RollTable.phbsplConfusionB"
+              "slug": "confusion"
             }
           ],
           "metadata": {
@@ -826,7 +1044,9 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "draw: what else its result's text says is by hand"
+            ]
           }
         }
       }
@@ -1207,7 +1427,8 @@
       },
       "conversion": {
         "notes": [
-          "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)"
+          "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
+          "Spellcasting: draw: what else its result's text says is by hand"
         ]
       }
     }

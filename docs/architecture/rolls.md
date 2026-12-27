@@ -219,7 +219,7 @@ formula, chooser and authority its user's (`source-controller`), `rollKind: "dra
   for an effect whose `amount` is a formula (a Demilich's 4d6 Hit Point drain): `amount:<effect id>:<token>`, one for
   each creature the effect reaches, named for it, kept in `input.drawn` beside the draws.
 
-A RollTable draw (`draw.table`: a Bag of Tricks) and an effect's `drawsAtTurnStart` (Confusion) still draw the table
+A RollTable draw (`draw.table`: a Bag of Tricks) and an effect's `drawsAtTurnStart` still draw the table
 through Foundry's `RollTable#draw`, not the RollProvider.
 
 ## ResolutionState Integration

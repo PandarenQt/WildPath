@@ -595,6 +595,7 @@
 .wildpath.resolution-card .outcome.effect {
   border-color: var(--wp-border, currentColor);
   font-weight: normal;
+  white-space: normal;
 }
 
 .wildpath.resolution-card .outcome.effect.removed {
@@ -637,8 +638,8 @@
 .wildpath.level-up [data-one] select { width: auto; max-width: 100%; margin: 0.25rem 0 0 1.25rem; }
 .wildpath.level-up .level-up-option:has(input:disabled), .wildpath.level-up input:disabled { opacity: 0.55; }
 .wildpath .level-up-missing { margin: 0; min-height: 1.25rem; }
-/* Foundry clips a dialog taller than the screen: its buttons would be out of reach. */
-.application.wildpath.dialog .window-content { overflow: hidden auto; }
+/* Foundry clips a dialog taller than the screen: its buttons would be out of reach. */
+.application.wildpath.dialog .window-content { overflow: hidden auto; }
 .wildpath.dialog .form-footer button:disabled { opacity: 0.55; cursor: not-allowed; }
 .wildpath.level-up .level-up-abilities { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem; flex-basis: 100%; }
 .wildpath.level-up .level-up-ability input { width: 3rem; }

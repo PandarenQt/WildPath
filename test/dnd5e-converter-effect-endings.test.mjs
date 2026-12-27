@@ -1,12 +1,14 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {abilityTestRules, activityText, convertItem, endsWhenIncapacitated, noOpportunityWhile} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {abilityTestRules, activityText, behaviorRows, convertItem, endsWhenIncapacitated, noOpportunityWhile, turnEndRoll} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {forbiddingRule, resourceCapsFromRuleElements, rollModesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {effectGrantedItems} from "../module/helpers/effect-sources.mjs";
-import {endEffectsOnTargets} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {RESOLUTION_REQUEST_TYPES} from "../module/helpers/resolution-state.mjs";
+import {endEffectsOnStatusChange, endEffectsOnTargets} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 
 // Wave E C8 (effect-end-conditions phase 5): how an effect ends early, read from wording into its `endsWhen` list.
@@ -127,13 +129,13 @@ test("the committed SRD: Shield and the rays end on their turn, and Power Word S
   const named = (name, find) => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8"))
     .system.definition.effects.find(find ?? (() => true));
   for ( const [name, expiry] of [["shield-phbsplShield0000", "sourceTurnStart"], ["ray-of-frost-phbsplRayofFrost", "sourceTurnStart"],
-    ["ray-of-sickness-phbsplRayofSickn", "sourceTurnEnd"], ["blink-phbsplBlink00000", "sourceTurnStart"]] ) {
+    ["ray-of-sickness-phbsplRayofSickn", "sourceTurnEnd"]] ) {
     assert.deepEqual(named(name).duration, {value: 1, units: "rounds", expiry}, name);
   }
   assert.equal(named("power-word-stun-phbsplPowerWordS", effect => effect.conditionId === "stunned").duration, undefined);
 });
 
-test("an effect that starts on a die rolled each turn (Blink's) says so by hand", () => {
+test("an effect that starts on a die rolled each turn (Blink's), its results unread, says so by hand", () => {
   const cast = text => item("spell", "Test Flicker", `<p>${text}</p>`, {a: activity("actcast000000000", "utility",
     {effects: [{_id: "effinvisible0000"}]})}, [effect("effinvisible0000", "Gone", ["invisible"])]).notes.filter(note => note.startsWith("roll:"));
   assert.deepEqual(cast("[[/r 1d6]]{Roll 1d6} at the end of each of your turns for the duration."),
@@ -340,8 +342,84 @@ test("Confusion takes Bonus Actions and Reactions, on the spell and the Glabrezu
   for ( const definition of [srd("srd-items", "confusion-phbsplConfusion0"), srd("srd-creatures", "glabrezu-mmGlabrezu000000", "Confusion")] ) {
     const [confused] = definition.effects;
     assert.deepEqual(resourceCapsFromRuleElements([confused], {}), {bonus: 0, reaction: 0});
-    assert.ok(confused.drawsAtTurnStart, "and still draws its behavior");
+    assert.equal(confused.drawsAtTurnStart, undefined, "its roll is its Trigger's, not the table's too");
   }
+});
+
+/** What an effect's own turn Trigger gives its creature for a rolled `total`: the condition and effect rows it keeps. */
+function rolledRows(spell, total) {
+  const {action} = spell.ruleElements.find(rule => rule.type === "Trigger").data;
+  valid(action);
+  const plan = planStagedActionResolution({id: "resolution:turn", actorSystem: {resources: {}, pools: []},
+    action: {id: action.id, type: "action", name: action.label, system: {definition: action}}, source: {actorId: "ogre", tokenId: "token-ogre"},
+    targets: [{id: "ogre", actorId: "ogre", tokenId: "token-ogre", disposition: "friendly"}]});
+  assert.equal(plan.state.pendingRequests.length, 1, "one roll");
+  const [request] = plan.state.pendingRequests;
+  const {rollRequest} = request.payload;
+  const {state} = resumeStagedActionResolution({state: plan.state, response: {resolutionId: plan.state.id, requestId: request.id,
+    type: RESOLUTION_REQUEST_TYPES.ROLL, value: {requestId: rollRequest.id, resolutionId: plan.state.id, type: rollRequest.type, total}}});
+  assert.equal(state.status, "ready-to-commit");
+  const given = state.mutationPlans.filter(entry => entry.type === "conditionEffect").map(entry => entry.conditionId);
+  return action.effects.filter(row => given.includes(row.slug ?? row.conditionId));
+}
+
+test("a Confused creature's d10 caps what it may do that turn and names its row, on the spell and the Glabrezu", () => {
+  for ( const {effects: [confused]} of [srd("srd-items", "confusion-phbsplConfusion0"), srd("srd-creatures", "glabrezu-mmGlabrezu000000", "Confusion")] ) {
+    const caps = {1: {action: 0}, 2: {action: 0, movement: 0}, 6: {action: 0, movement: 0}, 7: {movement: 0}, 8: {movement: 0}, 9: {}, 10: {}};
+    for ( const [total, expected] of Object.entries(caps) ) {
+      const rows = rolledRows(confused, Number(total));
+      assert.equal(rows.length, 1, total);
+      assert.deepEqual(resourceCapsFromRuleElements(rows, {}), expected, total);
+      assert.deepEqual([rows[0].duration, rows[0].metadata.endsWhen], [{value: 0, units: "turns", expiry: "turnEnd"},
+        [{when: "statusEnds", status: confused.slug}]], "until the end of that turn, or as the spell ends");
+    }
+    assert.equal(rolledRows(confused, 3)[0].name, "Confusion: The target doesn’t move or take actions.", "the chat card shows its row's text");
+  }
+});
+
+test("Blink rolls its d6 at the end of each turn, and only 4-6 is the Ethereal Plane until its next turn", async () => {
+  const {effects: [blink, ...others]} = srd("srd-items", "blink-phbsplBlink00000");
+  assert.deepEqual([others, blink.slug, blink.duration], [[], "blink", {value: 1, units: "minutes"}], "nothing Ethereal as it is cast");
+  assert.deepEqual([1, 3, 4, 6].map(total => rolledRows(blink, total).map(row => row.conditionId)), [[], [], ["ethereal"], ["ethereal"]]);
+  assert.deepEqual(rolledRows(blink, 5)[0].duration, {value: 1, units: "rounds", expiry: "sourceTurnStart"});
+
+  const ran = [];
+  const automation = createFoundryAutomationDispatcher({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}, logger: {warn() {}},
+    coordinator: {resolveAuthorityAction: async ({onComplete}) => { onComplete({state: {status: "completed"}}); return {ok: true}; }},
+    resolveAction: async ({action}) => { ran.push(action.id); return {ok: true}; }});
+  const spell = {id: "spell", name: "Blink", statuses: new Set(["blink"]), system: {ruleElements: blink.ruleElements}, flags: {wildpath: {}}};
+  const caster = {id: "a", uuid: "Actor.a", items: [], effects: [spell], statuses: new Set(["blink"]), system: {}};
+  await automation.dispatch("turn.started", {actor: caster});
+  assert.equal(ran.length, 0, "not as its turn starts");
+  await automation.dispatch("turn.ended", {actor: caster});
+  await automation.dispatch("turn.ended", {actor: caster});
+  assert.equal(ran.length, 2, "once each turn, for as long as it lasts");
+  caster.statuses.add("ethereal");
+  await automation.dispatch("turn.ended", {actor: caster});
+  assert.equal(ran.length, 2, "not while its caster is on that plane already");
+
+  const gone = [];
+  const ethereal = {id: "ethereal", statuses: new Set(["ethereal"]), flags: {wildpath: {conditionEffect: {metadata: rolledRows(blink, 6)[0].metadata}}}};
+  const holder = {id: "a", uuid: "Actor.a", documentName: "Actor", system: {resources: {health: {}}}, statuses: new Set(["ethereal"]), effects: [ethereal],
+    deleteEmbeddedDocuments: async (_type, ids) => { gone.push(...ids); }};
+  const user = {id: "gm"};
+  await endEffectsOnStatusChange({...spell, parent: holder}, {}, {game: {user, users: {activeGM: user}, actors: [holder], scenes: []}});
+  assert.deepEqual(gone, ["ethereal"], "the spell ending brings its caster back");
+});
+
+test("behaviorRows and turnEndRoll read only rows and results that cover their dice", () => {
+  const rows = parts => behaviorRows({formula: "1d6", results: parts.map(([range, description]) => ({range, description}))});
+  assertReads(text => rows([[[4, 6], "The target chooses its behavior."], [[1, 3], text], [[1, 1], ""]])?.[0].resources, {
+    reads: [{text: "The target doesn’t move or take actions.", expected: ["action", "movement"]},
+      {text: "The target doesn't take an action, and wanders.", expected: ["action"]}, {text: "The target doesn’t move, and strikes.", expected: ["movement"]}],
+    misses: [{text: "The target moves and takes the Attack action."}], none: []});
+  assert.equal(rows([[[1, 3], "The target doesn’t move."], [[5, 6], "The target acts."]]), null, "a gap");
+  assert.equal(behaviorRows(undefined), null);
+  const flicker = "Roll 1d6} at the end of each of your turns for the duration. On a roll of";
+  assertReads(turnEndRoll, {reads: [{text: `${flicker} 4–6, you vanish.`, expected: {formula: "1d6", rows: [{range: [1, 3], hit: false}, {range: [4, 6], hit: true}]}},
+    {text: `${flicker} 1, you vanish.`, expected: {formula: "1d6", rows: [{range: [1, 1], hit: true}, {range: [2, 6], hit: false}]}}],
+  misses: [{text: `${flicker} 4–8, you vanish.`}, {text: "Roll 1d6 at the end of each of your turns for the duration."},
+    {text: "Roll 1d6 when you cast it. On a roll of 4–6, you vanish."}]});
 });
 
 test("Protection from Poison gives Advantage on saves against Poisoned beside its Resistance", () => {

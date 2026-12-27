@@ -34,13 +34,107 @@
       "effects": [
         {
           "id": "effect-1",
-          "type": "condition",
-          "conditionId": "ethereal",
+          "type": "effect",
+          "name": "Blink",
+          "slug": "blink",
+          "img": "icons/magic/unholy/hand-marked-pink.webp",
           "duration": {
             "value": 1,
-            "units": "rounds",
-            "expiry": "sourceTurnStart"
-          }
+            "units": "minutes"
+          },
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "blink-turn-roll",
+              "type": "Trigger",
+              "data": {
+                "kind": "automation",
+                "event": "turn.ended",
+                "predicate": {
+                  "missingCondition": "ethereal"
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:blink-turn-roll",
+                  "label": "Blink",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "effects": [
+                    {
+                      "id": "effect-1",
+                      "type": "condition",
+                      "conditionId": "ethereal",
+                      "duration": {
+                        "value": 1,
+                        "units": "rounds",
+                        "expiry": "sourceTurnStart"
+                      },
+                      "metadata": {
+                        "endsWhen": [
+                          {
+                            "when": "statusEnds",
+                            "status": "blink"
+                          }
+                        ]
+                      }
+                    }
+                  ],
+                  "configuration": [
+                    {
+                      "id": "behavior",
+                      "type": "option",
+                      "label": "Blink",
+                      "required": true,
+                      "options": [
+                        {
+                          "id": "r1",
+                          "label": "1–3",
+                          "range": [
+                            1,
+                            3
+                          ]
+                        },
+                        {
+                          "id": "r4",
+                          "label": "4–6",
+                          "range": [
+                            4,
+                            6
+                          ]
+                        }
+                      ],
+                      "effects": [
+                        {
+                          "type": "keepEffect",
+                          "effectIds": [
+                            "effect-1"
+                          ],
+                          "keep": {
+                            "r1": [],
+                            "r4": [
+                              "effect-1"
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "draw": {
+                    "choiceId": "behavior",
+                    "formula": "1d6",
+                    "perTarget": true
+                  }
+                }
+              }
+            }
+          ]
         }
       ],
       "configuration": [
@@ -133,7 +227,8 @@
       },
       "conversion": {
         "notes": [
-          "roll: \"Roll 1d6 at the end of each of your turns\" is by hand; its effect starts when it is used"
+          "effect: its end if its user is already on that plane is by hand",
+          "effect: the space its user returns to is by hand"
         ]
       }
     }
