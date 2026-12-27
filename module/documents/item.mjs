@@ -5,6 +5,7 @@ import {areaClickCount, areaPlacementCount} from "../adapters/foundry-v14-area-p
 import {areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {enchantedObjectsWithin} from "../adapters/foundry-v14-enchantments.mjs";
 import {searchHidden} from "../adapters/foundry-v14-search.mjs";
+import {concentrationName} from "../adapters/foundry-v14-concentration.mjs";
 import {promptActionConfiguration} from "../adapters/foundry-v14-prompt-adapter.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import {isUnprepared} from "../helpers/spellcasting.mjs";
@@ -286,7 +287,7 @@ export default class WildPathItem extends Item {
     if ( configuration ) built.intent.configuration = configuration;
     else if ( definition.ok && definition.definition?.configuration?.length ) {
       const choices = await promptActionConfiguration({definition: definition.definition, actorSystem: foundryActorSystemSnapshot(this.actor),
-        name: this.name});
+        name: this.name, concentration: concentrationName(this.actor)});
       if ( choices === null ) return false;
       if ( choices ) built.intent.configuration = {choices};
     }

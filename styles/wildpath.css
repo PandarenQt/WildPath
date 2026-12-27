@@ -640,6 +640,10 @@
 #wildpath-action-bar button:focus-visible, #wildpath-combat-carousel button:focus-visible, #wildpath-landing button:focus-visible {
   outline: 2px solid var(--wp-hud-accent); outline-offset: 1px;
 }
+#wildpath-action-bar .bar-concentration {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0 0 0 4px; border: 1px solid var(--wp-hud-accent); border-radius: 4px;
+}
+#wildpath-action-bar .bar-concentration button { width: auto; min-height: 24px; height: auto; padding: 0 8px; }
 #wildpath-action-bar .bar-resources { display: flex; gap: 8px; flex-wrap: wrap; }
 #wildpath-action-bar .bar-resource.depleted { opacity: 0.5; text-decoration: line-through; }
 /* What the Action under the pointer or focus spends. The transparent edge keeps the counters still. */
@@ -877,7 +881,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 
 /* A touch-first device (a tablet): 44px targets where the layout has room, 36px in the dense ability cells. */
 @media (pointer: coarse) {
-  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot) { min-height: 44px; }
+  #wildpath-action-bar :is(.bar-action, .bar-policy, .bar-slot, .bar-concentration button) { min-height: 44px; }
   #wildpath-action-bar :is(.bar-policy, .bar-slot),
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
   #wildpath-combat-carousel .carousel-next { min-height: 44px; }

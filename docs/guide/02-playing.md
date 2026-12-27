@@ -7,6 +7,8 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
 - **Counters**: your Action, Bonus Action, Reaction and movement, then pools such as Heroic Inspiration and Hit Dice.
   Hover an Action or a spell slot button and the counters it would spend are outlined.
 - **Conditions**: shown with their stacks. Hover one for its rules and the time it has left.
+- **Concentration**: the spell you concentrate on, wherever its effects are, and the time it has left. **End** ends it, after asking.
+  A spell that would end it says so when you hover its button, and in its choices.
 - **Groups**: Actions, Bonus Actions, Reactions, Common, Items, then your spells by level.
 
 To use an Action, target the creatures you mean with Foundry's targeting, then click its button. Or click the button first: with nothing targeted, the next creatures you click are its targets.

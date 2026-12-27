@@ -831,6 +831,14 @@
       "Thunder": "Thunder",
       "Untyped": "Untyped"
     },
+    "CONCENTRATION": {
+      "Ends": "Ends your concentration on {name}.",
+      "End": "End Concentration",
+      "EndShort": "End",
+      "EndOf": "End your concentration on {name}",
+      "EndAsk": "End your concentration on {name}? Its effects end too.",
+      "EndFailed": "Your concentration could not be ended. An active GM is needed."
+    },
     "ROLLREQUEST": {
       "Title": "Ask for a Roll",
       "From": "From: {names}",

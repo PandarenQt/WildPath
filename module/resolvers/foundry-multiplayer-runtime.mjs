@@ -2758,7 +2758,7 @@ export async function endBrokenConcentration({state}={}, {fromUuid=globalThis.fr
 }
 
 /** Ends every effect `actor` sustains; their uuids. */
-async function endSustained(actor, game) {
+export async function endSustained(actor, game) {
   const sustained = sustainedEffects(actor, game);
   for ( const holder of new Set(sustained.map(entry => entry.holder)) ) {
     // Read again: an earlier holder's ending may have ended these too (an inPlace possession ends its body's group).

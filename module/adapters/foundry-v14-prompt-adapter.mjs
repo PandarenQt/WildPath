@@ -1,3 +1,4 @@
+import {startsConcentration} from "../helpers/action-definitions.mjs";
 import {ACTION_CHOICE_TYPES, createResolvedActionPreview, discoverActionConfigurationChoices} from "../helpers/action-configuration.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "../helpers/resolution-state.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
@@ -225,9 +226,10 @@ function renderBatchContent(rows) {
  * the choices make: what it spends, its damage dice and its save. The same controls as the authority's own
  * configuration prompt, so the answer is the same `{choices}`; the authority still checks everything. Choices another
  * answer opens (`dependsOn`, a `predicate`) are asked next, in a dialog of their own, and an answer to one it closed goes.
+ * `concentration`: the spell its creature concentrates on now, which the preview says this one would end.
  * @returns {Promise<object|null|undefined>} the choices, null when cancelled, undefined when the Action asks nothing.
  */
-export async function promptActionConfiguration({definition, actorSystem, name=null, DialogV2=null}={}) {
+export async function promptActionConfiguration({definition, actorSystem, name=null, concentration=null, DialogV2=null}={}) {
   // A follow-up's cast level is the authority's to answer (`fromCast`), never asked.
   definition = {...definition, configuration: (definition?.configuration ?? []).filter(choice => !choice?.fromCast)};
   const Dialog = resolveDialogV2({DialogV2, context: {}});
@@ -241,14 +243,14 @@ export async function promptActionConfiguration({definition, actorSystem, name=n
     const requests = discovery.requests.filter(request => !asked.has(request.id));
     if ( !requests.length || !Dialog?.input ) return answered;
     for ( const {id} of requests ) asked.add(id);
-    const choices = await askChoices({definition, actorSystem, name, requests, answered: answered ?? {}, Dialog});
+    const choices = await askChoices({definition, actorSystem, name, concentration, requests, answered: answered ?? {}, Dialog});
     if ( !choices ) return null;
     answered = {...answered, ...choices};
   }
 }
 
 /** One dialog of an Action's choices (`requests`), its preview made with those already `answered`; null when cancelled. */
-async function askChoices({definition, actorSystem, name, requests, answered, Dialog}) {
+async function askChoices({definition, actorSystem, name, concentration, requests, answered, Dialog}) {
   const viewModel = createPromptViewModel({id: "configuration", resolutionId: "use", type: RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION,
     payload: {requests}});
   const shown = localizeViewModel(viewModel);
@@ -257,7 +259,7 @@ async function askChoices({definition, actorSystem, name, requests, answered, Di
     const box = form?.querySelector(".wildpath-configuration-preview");
     if ( !box || !FormData ) return;
     const choices = {...answered, ...actionConfigurationChoicesFromForm(viewModel, new FormData(form).object)};
-    box.innerHTML = renderConfigurationPreview({definition, actorSystem, choices});
+    box.innerHTML = renderConfigurationPreview({definition, actorSystem, choices, concentration});
   };
   const response = await Dialog.input({classes: ["wildpath", "themed", "theme-light"],
     window: {title: localize("WILDPATH.PROMPT.Configure.Title", {name: name ?? definition.label ?? ""})},
@@ -275,7 +277,7 @@ async function askChoices({definition, actorSystem, name, requests, answered, Di
 }
 
 /** What the chosen configuration makes, in a few plain lines. */
-export function renderConfigurationPreview({definition, actorSystem, choices}) {
+export function renderConfigurationPreview({definition, actorSystem, choices, concentration=null}) {
   const result = createResolvedActionPreview({definition, actorSystem, choices});
   if ( !result.ok ) return `<p class="notes">${escapeHtml(localize("WILDPATH.PROMPT.Configure.Invalid"))}</p>`;
   const preview = result.preview ?? {};
@@ -303,7 +305,8 @@ export function renderConfigurationPreview({definition, actorSystem, choices}) {
     const ability = localize(globalThis.CONFIG?.WILDPATH?.ABILITIES?.[definition.save.ability]?.label ?? definition.save.ability ?? "");
     lines.push([localize("WILDPATH.PROMPT.Configure.Save"), (dc != null) ? localize("WILDPATH.PROMPT.Configure.SaveDC", {ability, dc}) : ability]);
   }
-  return `<dl>${lines.map(([label, text]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>`;
+  return `<dl>${lines.map(([label, text]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>${
+    (concentration && startsConcentration(definition)) ? `<p>${escapeHtml(localize("WILDPATH.CONCENTRATION.Ends", {name: concentration}))}</p>` : ""}`;
 }
 
 /**

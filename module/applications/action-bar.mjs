@@ -1,11 +1,12 @@
 import { actionBarContext, knownDefensesLines, reasonLines } from "../helpers/action-bar-context.mjs";
-import { foundryActionOdds, foundryKnownDefenses } from "../resolvers/foundry-multiplayer-runtime.mjs";
+import { foundryActionOdds, foundryKnownDefenses, sustainedEffects } from "../resolvers/foundry-multiplayer-runtime.mjs";
 import { damageTypeLabel } from "../helpers/damage-type-label.mjs";
 import { COMMON_ACTION_IDS, commonAction } from "../helpers/common-actions.mjs";
 import { REACTION_POLICIES, reactionPolicyOf } from "../helpers/automation-events.mjs";
 import { placeContext } from "../adapters/foundry-v14-senses.mjs";
 import { eligibleTargetInRange } from "../adapters/foundry-v14-auras.mjs";
-import { controllerPaid } from "../helpers/action-definitions.mjs";
+import { controllerPaid, startsConcentration } from "../helpers/action-definitions.mjs";
+import { concentrationView, endConcentration } from "../adapters/foundry-v14-concentration.mjs";
 import { followKeyboardFocus } from "./hud-focus.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
@@ -21,7 +22,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         classes: ["wildpath", "action-bar"],
         tag: "aside",
         window: { frame: false, positioned: false },
-        actions: { use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy }
+        actions: { use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy,
+            endConcentration: WildPathActionBar.#onEndConcentration }
     };
     static PARTS = { bar: { template: "systems/wildpath/templates/hud/action-bar.hbs" } };
     /** The creature shown, when a test or caller sets it; otherwise it follows the controlled Token. */
@@ -38,7 +40,10 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         // Where its Token stands, for what its Actions require of it (Shadow Stealth: not in Bright Light; Hide: obscured or in cover).
         // The canvas gives a TokenDocument; BarToken types only the fields the bar itself reads.
         const token = this.#sourceToken(actor);
-        const context = actionBarContext({ actor, localize: (key) => globals.game.i18n.localize(key),
+        if (sustained?.actor !== actor)
+            sustained = { actor, entries: sustainedEffects(actor, globals.game) };
+        const concentration = concentrationView(actor, sustained.entries, globals.game.i18n);
+        const context = actionBarContext({ actor, without: concentration?.markers ?? [], localize: (key) => globals.game.i18n.localize(key),
             conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS),
             odds: this.#odds(actor, common), common, place: placeContext(token),
             targetInRange: definition => eligibleTargetInRange(definition, token) });
@@ -71,6 +76,13 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
                         name: escapeHTML(String(line.data.name ?? "")), mode: line.mode ? i18n.localize(line.mode) : "",
                         ability: line.ability ? i18n.localize(line.ability) : "" }), ...reasonLines(line.reasons, i18n).map(escapeHTML)]).join("<br>") });
         }
+        // A concentration spell cast now ends the one it has.
+        if (concentration)
+            for (const action of context.groups.flatMap(group => group.actions)) {
+                const definition = actor.items.get(action.id ?? "")?.system?.definition;
+                if (action.enabled && startsConcentration(definition))
+                    Object.assign(action, { ends: i18n.format("WILDPATH.CONCENTRATION.Ends", { name: escapeHTML(concentration.name) }) });
+            }
         // What the user knows of its targets' defenses (a Reveal of `damage`), on each of its Actions that deals damage or
         // applies a condition (an immunity to it counts as much as one to its damage).
         const known = this.#known(actor);
@@ -79,7 +91,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             if (definition?.damage?.length || definition?.effects?.some(effect => effect.type === "condition"))
                 Object.assign(action, { known });
         }
-        return { shown: true, ...context };
+        return { shown: true, ...context, concentration };
     }
     /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
     async _onFirstRender(context, options) {
@@ -192,6 +204,18 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             return;
         await this.shownActor?.items.get(itemId)?.use({ aim: true, configuration: { choices: { [choiceId]: { paymentOptionId: optionId } } } });
     }
+    /** End what the creature concentrates on, asked first: it may dismiss summons or remove an area. */
+    static async #onEndConcentration() {
+        const actor = this.shownActor;
+        const { game: { i18n, user }, foundry: { applications: { api: { DialogV2 } }, utils: { escapeHTML } }, ui } = globals;
+        const name = actor ? concentrationView(actor, sustainedEffects(actor, globals.game), i18n)?.name : null;
+        if (!actor || !name)
+            return;
+        const yes = await DialogV2.confirm({ classes: ["wildpath", "themed", "theme-light"], window: { title: i18n.localize("WILDPATH.CONCENTRATION.End") },
+            content: `<p>${escapeHTML(i18n.format("WILDPATH.CONCENTRATION.EndAsk", { name }))}</p>`, rejectClose: false });
+        if (yes && !(await endConcentration(actor.uuid, user)).ok)
+            ui?.notifications?.warn(i18n.localize("WILDPATH.CONCENTRATION.EndFailed"));
+    }
     /** Cycle a reaction between Ask, Always and Never (Baldur's Gate 3's reaction settings). */
     static async #onReactionPolicy(event, target) {
         const actor = this.shownActor;
@@ -211,6 +235,11 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
             await item.setFlag("wildpath", "reactionPolicy", next(item));
     }
 }
+/**
+ * What the shown creature sustains, on any creature of the world: found once, and again when an effect or a Token
+ * changes, not on every redraw.
+ */
+let sustained = null;
 let bar = null;
 let pending = null;
 /** Show the bar for the creature in focus, hide it when there is none; changes to that creature re-render it. */
@@ -236,6 +265,15 @@ export function registerActionBar() {
         return !!shown && [shown.uuid, ...targets].some(uuid => uuid && ((owner?.uuid === uuid) || (owner?.parent?.uuid === uuid)));
     };
     globals.Hooks.on("controlToken", () => refreshActionBar());
+    // First, so the redraws below read it anew. A concentration's effect may be on any creature.
+    for (const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "createToken", "deleteToken"]) {
+        globals.Hooks.on(hook, (document) => {
+            sustained = null;
+            const { conditionEffect } = document?.flags?.wildpath ?? {};
+            if (bar?.shownActor && conditionEffect?.concentration)
+                refreshActionBar();
+        });
+    }
     // The odds change with the user's targets, and with where the creatures stand.
     globals.Hooks.on("targetToken", (user) => { if (user === globals.game.user)
         refreshActionBar(); });

@@ -156,8 +156,9 @@ function legendaryPolicy(actor: BarActor) {
 }
 
 export function actionBarContext({actor, conditions=[], odds={}, common=[], localize=(key: string) => key, controller=null, place={},
-  targetInRange=() => false}: {actor: BarActor;
-  conditions?: readonly ConditionDefinition[]; odds?: Record<string, readonly OddsEntry[]>; common?: readonly {id: string}[];
+  targetInRange=() => false, without=[]}: {actor: BarActor;
+  /** Its effects the bar shows elsewhere (the concentration chip's own markers), by id. */
+  without?: readonly string[]; conditions?: readonly ConditionDefinition[]; odds?: Record<string, readonly OddsEntry[]>; common?: readonly {id: string}[];
   localize?: (key: string) => string; controller?: {uuid: string; system?: Data} | null; place?: Data;
   targetInRange?: (definition: Data) => boolean}) {
   const bar = viewModel({actor});
@@ -282,7 +283,7 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
       return actions.length ? [{id: groupId, label, actions: actions.map(view(groupId))}] : [];
     }),
     ...(commonActions.length ? [{id: "common", label: "WILDPATH.ACTIONBAR.Group.common", actions: commonActions.map(view("common"))}] : [])],
-    conditions: activeEffectViews(actor.effects ?? [], conditions)
+    conditions: activeEffectViews(actor.effects ?? [], conditions, {without})
   };
 }
 

@@ -12,11 +12,12 @@ interface EffectLike {
 }
 
 /** The time left on a temporary effect ("2 Rounds"), or null. */
-const remainingOf = (effect: EffectLike) => (effect.isTemporary && Number.isFinite(effect.duration?.remaining)
+export const remainingOf = (effect: EffectLike) => (effect.isTemporary && Number.isFinite(effect.duration?.remaining)
   && effect.duration?.label ? effect.duration.label : null);
 
-export function activeEffectViews(effects: Iterable<EffectLike> = [], conditions: readonly ConditionDefinition[] = []) {
-  const active = [...effects].filter(effect => !effect.disabled && !effect.isSuppressed);
+export function activeEffectViews(effects: Iterable<EffectLike> = [], conditions: readonly ConditionDefinition[] = [],
+  {without=[]}: {without?: readonly string[]}={}) {
+  const active = [...effects].filter(effect => !effect.disabled && !effect.isSuppressed && !without.includes(String(effect.id)));
   const byCondition = new Map(active.filter(effect => effect.system?.type).map(effect => [String(effect.system!.type), effect]));
   const known = new Set(conditions.map(condition => condition.id));
   return [

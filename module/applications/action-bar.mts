@@ -1,12 +1,14 @@
 import {actionBarContext, knownDefensesLines, reasonLines} from "../helpers/action-bar-context.mjs";
 import type {KnownDefenses, OddsEntry} from "../helpers/action-bar-context.mjs";
-import {foundryActionOdds, foundryKnownDefenses} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {foundryActionOdds, foundryKnownDefenses, sustainedEffects} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {COMMON_ACTION_IDS, commonAction} from "../helpers/common-actions.mjs";
 import {REACTION_POLICIES, reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
-import {controllerPaid} from "../helpers/action-definitions.mjs";
+import {controllerPaid, startsConcentration} from "../helpers/action-definitions.mjs";
+import {concentrationView, endConcentration} from "../adapters/foundry-v14-concentration.mjs";
+import type {Sustained} from "../adapters/foundry-v14-concentration.mjs";
 import {followKeyboardFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
@@ -25,7 +27,8 @@ interface BarToken {document: {id: string; actor?: unknown; parent?: unknown}; a
 interface OddsLine {key: string; mode: string | null; ability: string | null; data: Record<string, unknown>;
   reasons?: OddsEntry["reasons"]}
 interface Globals {
-  foundry: {applications: {api: {ApplicationV2: AppClass; HandlebarsApplicationMixin(base: AppClass): AppClass}};
+  foundry: {applications: {api: {ApplicationV2: AppClass; HandlebarsApplicationMixin(base: AppClass): AppClass;
+    DialogV2: {confirm(options: Data): Promise<boolean | null>}}};
     utils: {escapeHTML(text: string): string}};
   canvas?: {scene?: unknown; tokens?: {controlled?: BarToken[]; placeables?: BarToken[]}};
   game: {user?: {character?: BarActor | null; isGM?: boolean; targets?: Iterable<BarToken>}; settings?: {get(scope: string, key: string): unknown};
@@ -33,6 +36,7 @@ interface Globals {
     tooltip?: {activate(element: HTMLElement): void}};
   CONFIG: {WILDPATH: {CONDITIONS: Record<string, {id: string; name: string; img: string; stacking?: boolean}>};
     Item: {documentClass: {prototype: {use(this: unknown, options?: {aim?: boolean}): Promise<unknown>}}}};
+  ui?: {notifications?: {warn(text: string): void}};
   Hooks: {on(name: string, callback: (...args: unknown[]) => unknown): number};
 }
 
@@ -52,7 +56,8 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     classes: ["wildpath", "action-bar"],
     tag: "aside",
     window: {frame: false, positioned: false},
-    actions: {use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy}
+    actions: {use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy,
+      endConcentration: WildPathActionBar.#onEndConcentration}
   };
 
   static PARTS = {bar: {template: "systems/wildpath/templates/hud/action-bar.hbs"}};
@@ -72,7 +77,9 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     // Where its Token stands, for what its Actions require of it (Shadow Stealth: not in Bright Light; Hide: obscured or in cover).
     // The canvas gives a TokenDocument; BarToken types only the fields the bar itself reads.
     const token = this.#sourceToken(actor) as Parameters<typeof placeContext>[0];
-    const context = actionBarContext({actor, localize: (key: string) => globals.game.i18n.localize(key),
+    if ( sustained?.actor !== actor ) sustained = {actor, entries: sustainedEffects(actor, globals.game) as Sustained[]};
+    const concentration = concentrationView(actor, sustained.entries, globals.game.i18n);
+    const context = actionBarContext({actor, without: concentration?.markers ?? [], localize: (key: string) => globals.game.i18n.localize(key),
       conditions: Object.values(globals.CONFIG.WILDPATH.CONDITIONS),
       odds: this.#odds(actor, common), common, place: placeContext(token),
       targetInRange: definition => eligibleTargetInRange(definition, token as Parameters<typeof eligibleTargetInRange>[1])});
@@ -102,6 +109,12 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         name: escapeHTML(String(line.data.name ?? "")), mode: line.mode ? i18n.localize(line.mode) : "",
         ability: line.ability ? i18n.localize(line.ability) : ""}), ...reasonLines(line.reasons, i18n).map(escapeHTML)]).join("<br>")});
     }
+    // A concentration spell cast now ends the one it has.
+    if ( concentration ) for ( const action of context.groups.flatMap(group => group.actions) ) {
+      const definition = actor.items.get(action.id ?? "")?.system?.definition;
+      if ( action.enabled && startsConcentration(definition) ) Object.assign(action, {ends: i18n.format("WILDPATH.CONCENTRATION.Ends",
+        {name: escapeHTML(concentration.name)})});
+    }
     // What the user knows of its targets' defenses (a Reveal of `damage`), on each of its Actions that deals damage or
     // applies a condition (an immunity to it counts as much as one to its damage).
     const known = this.#known(actor);
@@ -110,7 +123,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         {damage?: readonly unknown[]; effects?: readonly {type?: string}[]} | undefined;
       if ( definition?.damage?.length || definition?.effects?.some(effect => effect.type === "condition") ) Object.assign(action, {known});
     }
-    return {shown: true, ...context};
+    return {shown: true, ...context, concentration};
   }
 
   /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
@@ -221,6 +234,17 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     await this.shownActor?.items.get(itemId)?.use({aim: true, configuration: {choices: {[choiceId]: {paymentOptionId: optionId}}}});
   }
 
+  /** End what the creature concentrates on, asked first: it may dismiss summons or remove an area. */
+  static async #onEndConcentration(this: WildPathActionBar) {
+    const actor = this.shownActor;
+    const {game: {i18n, user}, foundry: {applications: {api: {DialogV2}}, utils: {escapeHTML}}, ui} = globals;
+    const name = actor ? concentrationView(actor, sustainedEffects(actor, globals.game) as Sustained[], i18n)?.name : null;
+    if ( !actor || !name ) return;
+    const yes = await DialogV2.confirm({classes: ["wildpath", "themed", "theme-light"], window: {title: i18n.localize("WILDPATH.CONCENTRATION.End")},
+      content: `<p>${escapeHTML(i18n.format("WILDPATH.CONCENTRATION.EndAsk", {name}))}</p>`, rejectClose: false});
+    if ( yes && !(await endConcentration(actor.uuid, user)).ok ) ui?.notifications?.warn(i18n.localize("WILDPATH.CONCENTRATION.EndFailed"));
+  }
+
   /** Cycle a reaction between Ask, Always and Never (Baldur's Gate 3's reaction settings). */
   static async #onReactionPolicy(this: WildPathActionBar, event: Event, target: HTMLElement) {
     const actor = this.shownActor;
@@ -239,6 +263,12 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     if ( item ) await item.setFlag("wildpath", "reactionPolicy", next(item));
   }
 }
+
+/**
+ * What the shown creature sustains, on any creature of the world: found once, and again when an effect or a Token
+ * changes, not on every redraw.
+ */
+let sustained: {actor: BarActor; entries: Sustained[]} | null = null;
 
 let bar: WildPathActionBar | null = null;
 let pending: ReturnType<typeof setTimeout> | null = null;
@@ -264,6 +294,14 @@ export function registerActionBar() {
     return !!shown && [shown.uuid, ...targets].some(uuid => uuid && ((owner?.uuid === uuid) || (owner?.parent?.uuid === uuid)));
   };
   globals.Hooks.on("controlToken", () => refreshActionBar());
+  // First, so the redraws below read it anew. A concentration's effect may be on any creature.
+  for ( const hook of ["createActiveEffect", "updateActiveEffect", "deleteActiveEffect", "createToken", "deleteToken"] ) {
+    globals.Hooks.on(hook, (document: unknown) => {
+      sustained = null;
+      const {conditionEffect} = (document as {flags?: {wildpath?: {conditionEffect?: {concentration?: unknown}}}} | null)?.flags?.wildpath ?? {};
+      if ( bar?.shownActor && conditionEffect?.concentration ) refreshActionBar();
+    });
+  }
   // The odds change with the user's targets, and with where the creatures stand.
   globals.Hooks.on("targetToken", (user: unknown) => { if ( user === globals.game.user ) refreshActionBar(); });
   // Only where a creature stands or how big it is moves range and cover; its other changes come through its Actor.

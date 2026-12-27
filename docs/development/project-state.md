@@ -175,7 +175,9 @@
 - Gap batch 13 (2026-12-27): the GM deals damage or healing to any Tokens (`module/applications/gm-damage.mts`): one amount
   rolled for all, an authority Action per creature. Checked live.
 - Gap batch 14 (2026-12-27): the GM asks for a check or save (`module/applications/roll-request.mts`, `rolls.md`). Checked
-  live in two browsers, with a reroll and a physical die. Next: batch 15 (concentration on the bar).
+  live in two browsers, with a reroll and a physical die.
+- Gap batch 15 (2026-12-27): the action bar's concentration chip with End (`adapters/foundry-v14-concentration.mts`, query
+  `wildpath.endConcentration`), and a warning on what would end it. Checked live as a player. Next: batch 16 (the sheet).
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.

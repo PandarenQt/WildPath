@@ -112,7 +112,7 @@ function legendaryPolicy(actor) {
     const id = policyOf({ flags: { wildpath: { reactionPolicy: policies?.["legendary-resistance"] } } });
     return { id, ...POLICY_VIEWS[id] };
 }
-export function actionBarContext({ actor, conditions = [], odds = {}, common = [], localize = (key) => key, controller = null, place = {}, targetInRange = () => false }) {
+export function actionBarContext({ actor, conditions = [], odds = {}, common = [], localize = (key) => key, controller = null, place = {}, targetInRange = () => false, without = [] }) {
     const bar = viewModel({ actor });
     for (const resource of bar.resources)
         resource.label = localize(ECONOMY_LABELS[resource.id] ?? resource.label);
@@ -244,7 +244,7 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
                 return actions.length ? [{ id: groupId, label, actions: actions.map(view(groupId)) }] : [];
             }),
             ...(commonActions.length ? [{ id: "common", label: "WILDPATH.ACTIONBAR.Group.common", actions: commonActions.map(view("common")) }] : [])],
-        conditions: activeEffectViews(actor.effects ?? [], conditions)
+        conditions: activeEffectViews(actor.effects ?? [], conditions, { without })
     };
 }
 /**
