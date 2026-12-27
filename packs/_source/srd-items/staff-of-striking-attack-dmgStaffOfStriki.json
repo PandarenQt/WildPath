@@ -11,7 +11,8 @@
       "schemaVersion": 1,
       "id": "action:srd-staff-of-striking",
       "tags": [
-        "magical"
+        "magical",
+        "hit:staff-of-striking"
       ],
       "costs": {
         "allOf": [

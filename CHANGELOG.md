@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The hit powers of the Staff of Striking, the Rod of Lordly Might and the Staff of Thunder and Lightning are offered only when you hit with that staff or rod. Before, any hit offered them, a Longbow's too. Use Refresh items on characters you already have.
 - Basic Poison coats your weapon for 1 minute, and your next weapon hit offers 1d4 extra Poison damage. Before, it dealt that damage to you. Use Refresh items on characters you already have.
 - After a Long Rest, a character with Weapon Mastery is asked whether to change the weapons it masters: one for a Barbarian or Fighter, any number for a Paladin, Ranger or Rogue. After a Party Rest, each connected player is asked on their own screen. A new Long Rest closes a question still open from the last one. Use Refresh items on characters you already have.
 - Magical Discoveries, Evocation Savant and Pact of the Tome ask which spells you choose as you take them. Before, you had to know to add them by hand. One you already have doesn't ask. Evocation Savant's one more spell at each new slot level, and later changes of a choice, are still by hand.

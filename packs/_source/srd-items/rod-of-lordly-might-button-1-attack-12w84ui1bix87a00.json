@@ -11,7 +11,8 @@
       "schemaVersion": 1,
       "id": "action:srd-rod-of-lordly-might-button-1-attack",
       "tags": [
-        "magical"
+        "magical",
+        "hit:rod-of-lordly-might"
       ],
       "costs": {
         "allOf": [

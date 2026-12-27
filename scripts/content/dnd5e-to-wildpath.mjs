@@ -2795,6 +2795,11 @@ function featureStatus(name) {
   return EFFECTS_BY_HAND[slugify(name)]?.slug ?? slugify(name);
 }
 
+/** Whether a hit rider's text limits it to its own item's melee attacks ("when you hit with a melee attack using the staff"). */
+export function hitsWithItself(text) {
+  return /\bhits? [^.]{0,40}?\bwith a melee attack using (?:it|(?:the|this) \w+)\b/iu.test(text);
+}
+
 function hitOffer(document, activity, activities=[]) {
   // A passive utility giving an effect is one too: the mark it leaves on the creature hit (Quivering Palm's Instill
   // Vibrations: hitMark).
@@ -2848,7 +2853,10 @@ function hitOffer(document, activity, activities=[]) {
   const carried = carrier ? (document.effects ?? []).find(effect => effect._id === carrier._id) : null;
   const extra = carried ? enchantEffectRules(document, carrier, carried).find(rule => rule.type === "ExtraDamage") : null;
   const {once: _once, shared, triggerPredicate, whileStatus: _status, ...answers} = wider ?? {};
+  // The melee attacks of the item itself (a Rod of Lordly Might's Drain Life), whose Actions carry the tag (riderTag).
+  const itself = hitsWithItself(text) && activities.some(entry => entry.type === "attack");
   return {...(extra ? {spell: true, tagsAll: [`extra:${extra.id}`], ...((activity.consumption?.targets ?? []).length ? {} : {always: true})}
+    : itself ? {spell: true, tagsAll: [`hit:${slugify(document.name)}`, "melee"]}
     : (wider ? answers : (/weapon/iu.test(hit[1]) ? {tagsAll: ["weapon", ...(/melee weapon/iu.test(hit[1]) ? ["melee"] : [])]}
       : {spell: true, tagsAll: []}))),
     ...(byHand.length ? {byHand} : {}),

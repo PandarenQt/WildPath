@@ -76,7 +76,10 @@
           "match": {
             "phase": "interrupt",
             "sourceTokenId": "{self}",
-            "tagsAll": []
+            "tagsAll": [
+              "hit:rod-of-lordly-might",
+              "melee"
+            ]
           }
         }
       }

@@ -89,7 +89,10 @@
           "match": {
             "phase": "interrupt",
             "sourceTokenId": "{self}",
-            "tagsAll": []
+            "tagsAll": [
+              "hit:staff-of-thunder-and-lightning",
+              "melee"
+            ]
           }
         }
       }

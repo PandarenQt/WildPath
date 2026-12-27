@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, effectRules, rangedHitDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, effectRules, hitsWithItself, rangedHitDamage} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
@@ -65,6 +65,26 @@ test("extra damage of a ranged attack is not its melee attack's, and more agains
   const giant = actions[2].system.ruleElements.find(rule => rule.type === "ExtraDamage");
   assert.deepEqual([giant.data.expression, giant.data.damageType], [{type: "dice", number: 1, faces: 8}, "force"]);
   assert.deepEqual(["giant", "dragon"].map(targetType => evaluatePredicate(giant.predicate, {attack: {targetType}}).ok), [true, false]);
+});
+
+test("a power on a hit \"with a melee attack using the staff\" answers only that item's own melee attacks", () => {
+  assertReads(text => hitsWithItself(text) || null, {
+    reads: ["When you hit a creature with a melee attack using the rod, you can force a save.", "When you hit with a melee attack using it, you can expend up to 3 charges.",
+      "Immediately after you hit with a melee attack using the staff, you can take a Bonus Action."].map(text => ({text, expected: true})),
+    misses: [{text: "When you hit a creature with a melee attack, you can force a save."}, {text: "When you make a melee attack using the staff, you gain a bonus."},
+      {text: "When you hit with a melee attack using a weapon, you can force a save."}]});
+  const attack = (id, name) => activity("attack", {_id: id, name, attack: {type: {value: "melee"}, critical: {}}, damage: {includeBase: true, critical: {}, parts: []}});
+  const extra = activity("damage", {activation: {type: "", override: false}, name: "Charge", damage: {critical: {}, parts: [{number: 1, denomination: 6, types: ["force"], custom: {enabled: false}}]}});
+  const system = {type: {value: "simpleM", baseItem: "quarterstaff"}, range: {reach: 5, units: "ft"},
+    damage: {base: {number: 1, denomination: 6, types: ["bludgeoning"], custom: {enabled: false}}}};
+  const split = text => {
+    const {actions} = convert("weapon", text, [attack("actone", "Attack"), attack("acttwo", "Button"), extra], {system});
+    const offer = actions.find(item => item.system.ruleElements.some(rule => rule.type === "Trigger"));
+    return [offer.system.ruleElements.find(rule => rule.type === "Trigger").data.match.tagsAll,
+      actions.filter(item => item !== offer).map(item => (item.system.definition.tags ?? []).includes("hit:test-thing"))];
+  };
+  assert.deepEqual(split("When you hit with a melee attack using it, the target takes an extra 1d6 Force damage."), [["hit:test-thing", "melee"], [true, true]]);
+  assert.deepEqual(split("When you hit with a melee attack, the target takes an extra 1d6 Force damage."), [[], [false, false]]);
 });
 
 test("Foresight's wording: Advantage on attack rolls and death saves too, and attacks against it have Disadvantage", () => {

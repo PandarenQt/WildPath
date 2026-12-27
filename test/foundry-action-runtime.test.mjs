@@ -9894,12 +9894,20 @@ for ( const preyState of ["hidden", "dead"] ) test(`Superior Hunter's Prey: a ${
 
 test("Rod of Lordly Might's Drain Life (converted): a reaction to its own hit heals its user half the Necrotic damage of the failed save", async t => {
   const fs = await import("node:fs");
-  const item = JSON.parse(fs.readFileSync("packs/_source/srd-items/rod-of-lordly-might-drain-life-11s9q2m1aai2eq00.json", "utf8"));
-  const fixture = counterattackFixture(t, {reactor: "source", items: [{id: item._id, type: item.type, name: item.name, system: item.system}]});
-  fixture.sourceActor.system.pools = [{id: "rod-of-lordly-might-drain-life", value: 1, max: 1}];
-  fixture.sourceActor.system.resources.health.value = 10;
-  const declared = await fixture.player.declareActionIntent(fixture.intent);
-  const record = fixture.gm.getRecord(declared.resolutionId);
+  const read = name => JSON.parse(fs.readFileSync(`packs/_source/srd-items/rod-of-lordly-might-${name}.json`, "utf8"));
+  const item = read("drain-life-11s9q2m1aai2eq00");
+  const strike = async tags => {
+    const fixture = counterattackFixture(t, {reactor: "source", items: [{id: item._id, type: item.type, name: item.name, system: item.system}]});
+    fixture.action.system.definition.tags = tags;
+    fixture.sourceActor.system.pools = [{id: "rod-of-lordly-might-drain-life", value: 1, max: 1}];
+    fixture.sourceActor.system.resources.health.value = 10;
+    const declared = await fixture.player.declareActionIntent(fixture.intent);
+    return {...fixture, record: fixture.gm.getRecord(declared.resolutionId)};
+  };
+  const other = await strike([]);
+  assert.deepEqual([other.record.state.status, other.offers.length], [RESOLUTION_STATE_STATUS.COMPLETED, 0], "not offered on another weapon's hit");
+  const fixture = await strike(read("attack-dmgRodOfLordlyMi").system.definition.tags);
+  const {record} = fixture;
   assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
   assert.equal(fixture.offers.length, 1, "offered on its own hit");
   assert.deepEqual([fixture.targetActor.system.resources.health.value, fixture.sourceActor.system.resources.health.value], [15, 14],

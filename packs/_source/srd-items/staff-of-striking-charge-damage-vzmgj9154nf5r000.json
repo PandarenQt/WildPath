@@ -103,7 +103,10 @@
           "match": {
             "phase": "interrupt",
             "sourceTokenId": "{self}",
-            "tagsAll": []
+            "tagsAll": [
+              "hit:staff-of-striking",
+              "melee"
+            ]
           }
         }
       },

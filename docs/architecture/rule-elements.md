@@ -1557,6 +1557,8 @@ name another feature's trigger) when it reads:
   Item's `flags.wildpath.source.identifier`, so any "when you hit with your <Item>" homebrew writes the same predicate;
 - an item's "On a hit, ... you can expend" its charges, with an attack of its own: its own attacks' hits (`hit:<item>`,
   the tag `attackRider` puts on them; Staff of Withering);
+- "when you hit with a melee attack using the staff" (or "the rod", "it"; 2026-12-27), with an attack of its own: that
+  item's melee hits only (`hit:<item>` and `melee`; Staff of Striking, Rod of Lordly Might, Staff of Thunder and Lightning);
 - "a target you hit with a <Wild Shape> form's attack": any hit, gated by `whileStatus` on the status that feature's
   transform gives (`wild-shape`, classes-and-spellcasting.md), so only while its creature is in that form (2024 Lunar
   Form, Q58).
