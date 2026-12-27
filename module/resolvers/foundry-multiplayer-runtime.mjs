@@ -1072,7 +1072,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     const formRef = chosenFormRef(definition.transform, intent.configuration?.choices);
     const form = formRef ? await globalThis.fromUuid?.(formRef) : null;
     const refusal = form ? formBeyondLimits(definition.transform.limits, actor, form) : null;
-    if ( refusal ) return {ok: false, code: MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED, reason: refusal};
+    if ( refusal ) return {ok: false, code: MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED, reason: refusal};
   }
   const targetActors = {};
   const targetSystems = {};
@@ -2049,7 +2049,6 @@ export async function applyActionTransformation({options, state}={}, {logger=glo
       continue;
     }
     if ( !capped && (creatureRank(form) > Math.max(creatureRank(target), 0)) ) {
-      gmNotice("WILDPATH.NOTICE.FormTooStrong", {form: form.name ?? "", name: target.name ?? ""});
       globalThis.ui?.notifications?.warn?.(globalThis.game?.i18n?.format?.("WILDPATH.TRANSFORMATION.TooMighty",
         {form: form.name, target: target.name}) ?? `${form.name} is beyond ${target.name}.`);
       continue;
@@ -2791,26 +2790,31 @@ const creatureRank = creature => Number(creature?.system?.details?.level ?? crea
  */
 export function formBeyondLimits(limits, actor, form) {
   const name = form?.name ?? "";
+  const said = (key, data, words) => globalThis.game?.i18n?.format?.(key, {form: name, ...data}) ?? words;
   const challenge = Number(form?.flags?.wildpath?.source?.challenge ?? form?.system?.details?.threat ?? 0);
   if ( limits?.challenge === "self" ) {
     const rank = creatureRank(actor);
-    return (challenge > rank) ? (globalThis.game?.i18n?.format?.("WILDPATH.TRANSFORMATION.BeyondChallenge", {form: name, challenge, rank})
-      ?? `${name} (CR ${challenge}) is beyond level or CR ${rank}.`) : null;
+    return (challenge > rank) ? said("WILDPATH.TRANSFORMATION.BeyondChallenge", {challenge, rank},
+      `${name} (CR ${challenge}) is beyond level or CR ${rank}.`) : null;
   }
   if ( typeof limits?.challenge === "number" ) {
-    return (challenge > limits.challenge) ? (globalThis.game?.i18n?.format?.("WILDPATH.TRANSFORMATION.BeyondChallengeCap",
-      {form: name, challenge, cap: limits.challenge}) ?? `${name} (CR ${challenge}) is beyond CR ${limits.challenge}.`) : null;
+    return (challenge > limits.challenge) ? said("WILDPATH.TRANSFORMATION.BeyondChallengeCap", {challenge, cap: limits.challenge},
+      `${name} (CR ${challenge}) is beyond CR ${limits.challenge}.`) : null;
   }
   if ( !limits?.rows ) return null;
   const level = (actor?.system?.classes ?? []).filter(entry => (entry?.id ?? entry?.identifier) === limits.class)
     .reduce((sum, entry) => sum + (Number(entry.level ?? entry.levels) || 0), 0);
   const row = Object.entries(limits.rows).filter(([at]) => Number(at) <= level).sort((a, b) => Number(b[0]) - Number(a[0]))[0]?.[1];
-  if ( !row ) return `${name}: no form yet at ${limits.class} level ${level}.`;
-  if ( challenge > Number(row.cr) ) return `${name} (CR ${challenge}) is beyond CR ${row.cr} at ${limits.class} level ${level}.`;
+  const at = {class: limits.class, level};
+  if ( !row ) return said("WILDPATH.TRANSFORMATION.NoFormYet", at, `${name}: no form yet at ${limits.class} level ${level}.`);
+  if ( challenge > Number(row.cr) ) return said("WILDPATH.TRANSFORMATION.BeyondLevel", {...at, challenge, cap: row.cr},
+    `${name} (CR ${challenge}) is beyond CR ${row.cr} at ${limits.class} level ${level}.`);
   const moves = mode => [...(form?.items ?? [])].some(item => (item.system?.ruleElements ?? [])
     .some(rule => (rule.type === "GrantMovement") && (rule.data?.mode === mode)));
-  if ( !row.fly && moves("fly") ) return `${name} has a Fly Speed, not allowed at ${limits.class} level ${level}.`;
-  if ( (row.swim === false) && moves("swim") ) return `${name} has a Swim Speed, not allowed at ${limits.class} level ${level}.`;
+  if ( !row.fly && moves("fly") ) return said("WILDPATH.TRANSFORMATION.NoFly", at,
+    `${name} has a Fly Speed, not allowed at ${limits.class} level ${level}.`);
+  if ( (row.swim === false) && moves("swim") ) return said("WILDPATH.TRANSFORMATION.NoSwim", at,
+    `${name} has a Swim Speed, not allowed at ${limits.class} level ${level}.`);
   return null;
 }
 

@@ -48,7 +48,12 @@ test("a fixed form keeps its policy, a revert Action returns the creature, and a
   assert.deepEqual(actor.calls, [["transform", "Bear", {keepItemTypes: ["feature"]}], ["revert"]]);
 });
 
-test("Polymorph turns each creature that failed its save into the Beast chosen, with the Beast's Hit Points as Temporary", async () => {
+test("Polymorph turns each creature that failed its save into the Beast chosen, with the Beast's Hit Points as Temporary", async t => {
+  const {game, ui} = globalThis;
+  t.after(() => Object.assign(globalThis, {game, ui}));
+  const warned = [];
+  globalThis.game = {user: {isGM: true}, i18n: {format: key => key}};
+  globalThis.ui = {notifications: {warn: text => warned.push(text)}};
   const definition = {...WILD_SHAPE, save: WITS_SAVE, transform: {choiceId: "form", targets: true, keepItemTypes: [], temporaryHealth: "form", concentration: true}};
   const {configuration} = resolveActionConfiguration({actionDefinition: definition, responses: {form: "Actor.bear"}});
   const creature = (level, threat) => ({...shifter(), system: {details: {level, threat}}});
@@ -65,6 +70,7 @@ test("Polymorph turns each creature that failed its save into the Beast chosen, 
     concentrationRef: "token:caster", concentrationOrigin: "Actor.mage.Item.polymorph"}]]);
   assert.deepEqual(saved.calls, [], "a save keeps its shape");
   assert.deepEqual(mightier.calls, [], "a Bear (CR 1) is beyond a CR 0 creature");
+  assert.deepEqual(warned, ["WILDPATH.TRANSFORMATION.TooMighty"], "its GM is told once");
 });
 
 test("Polymorph asks a creature's immunities about its caster, so one immune to 'transformed' only from some givers keeps its shape", async () => {

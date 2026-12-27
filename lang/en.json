@@ -2319,7 +2319,11 @@
       "Effect": "Transformed: {form}",
       "TooMighty": "{form} is beyond {target}'s Challenge Rating or level: no transformation.",
       "BeyondChallenge": "{form} (CR {challenge}) is beyond your level or Challenge Rating ({rank}).",
-      "BeyondChallengeCap": "{form} (CR {challenge}) is above the highest Challenge Rating allowed ({cap})."
+      "BeyondChallengeCap": "{form} (CR {challenge}) is above the highest Challenge Rating allowed ({cap}).",
+      "NoFormYet": "{form}: no form yet at {class} level {level}.",
+      "BeyondLevel": "{form} (CR {challenge}) is beyond CR {cap} at {class} level {level}.",
+      "NoFly": "{form} has a Fly Speed, not allowed at {class} level {level}.",
+      "NoSwim": "{form} has a Swim Speed, not allowed at {class} level {level}."
     },
     "SPELLCASTING": {
       "SlotPool": "Level {level} spell slots",
@@ -2486,7 +2490,6 @@
       "FormMissing": "WildPath: the form this Action names can't be found, so nothing was transformed.",
       "FormGone": "WildPath: the body {name} took can't be found, so only {name}'s own Hit Points were restored.",
       "FormPlaceTaken": "WildPath: {name} couldn't go back to the space it left (another creature stands there), so it and the body it rode stay where they are. Move them by hand.",
-      "FormTooStrong": "{form} is beyond {name}'s Challenge Rating or level, so it wasn't transformed.",
       "CannotShapeShift": "{name} can't shape-shift, so it wasn't transformed.",
       "SummonNoToken": "WildPath: a summon needs its caster's Token on a Scene.",
       "SummonMissing": "WildPath: the creature this Action summons can't be found (is its compendium enabled?).",

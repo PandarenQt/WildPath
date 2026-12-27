@@ -7681,7 +7681,8 @@ test("Shapechange: a form above its user's level is refused before anything is p
     const staged = await foundryActionIntentToStagedOptions({intent: fixture.intent, senderUserId: "player-a", game: fixture.game});
     globalThis.fromUuid = resolve;
     if ( refused ) {
-      assert.equal(staged.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_INTENT_REJECTED);
+      assert.equal(staged.code, MULTIPLAYER_AUTHORITY_CODES.ACTION_REFUSED);
+      assert.equal(refusalMessage(staged, {user: {isGM: false}, i18n: {localize: key => key}}), staged.reason, "its player reads why");
       assert.match(staged.reason, /BeyondChallenge|beyond level or CR 5/);
       assert.equal(fixture.sourceActor.system.resources.action.value, 1, "nothing paid");
     } else assert.equal(staged.ok, true, JSON.stringify(staged.reason));
