@@ -436,8 +436,8 @@ What the readers leave by hand, because each item says it in its own words, some
   on a choice that lists weapons and no ammunition, `id:`, `attack:`, `cost:` and `range:` tags on a reaction's event, a pool only
   gear grants asked for as that gear is put away) or that
   refuse more than their text says (`multiple` targets without `minSelections`, `notSelf` on an area). When a reader learns to read one, its row goes. The test holds the table against
-  the SRD packs, where four Actions show one: two radial areas with range self (Bag of Beans, Whelm) and two that spend a
-  chosen amount and are offered with an empty pool.
+  the SRD packs, where three Actions show one: two radial areas with range self (Bag of Beans, Whelm) and one that spends a
+  chosen amount and is offered with an empty pool.
 
 **The four books with their authored rules (2026-12-25).** These replace the by-hand counts in the tables above:
 
@@ -637,7 +637,10 @@ equipped. Equipping it (`system.active`) turns its rules on.
   (height 0). See areas.md, "Elevation".
 - **Spells cast from items** are the spell's Action, named after the item ("Wand of Fireballs: Fireball"). They
   spend the item's charges, and use its own save DC when it has one (DC 15), else the user's spell save DC.
-  162 SRD Actions.
+  162 SRD Actions. One dnd5e scales by the charges spent (`chargeLevels`, 2026-12-27: the Wands of Fireballs, Lightning Bolts
+  and Magic Missiles, the Necklace of Fireballs, Eyes of Charming, the Staff of Healing's Cure Wounds) asks its level: a
+  `select-one` choice with an option for each charge above the first, which it adds to the Action's cost, `maxValue`
+  leaving out what the pool can't pay.
 - **An item's Actions come with it.** Its gear lists them (`flags.wildpath.grants`, ids in its own pack). Adding
   it to a creature from the compendium adds them too, marked `flags.wildpath.grantedBy`, and deleting it deletes
   them (`WildPathItem`).
@@ -1349,7 +1352,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
   charges from its text (a Dragon Orb's "has 7 charges and regains 1d4 + 3 expended charges daily at dawn").
 - **Glibness (2026-10-24):** its "Glib" effect is a minimum d20 of 15 on Charisma checks (rule-elements.md).
 - **Dice per use spent (2026-10-24):** "(@scaling)d6" on an activity whose uses scale by amount (Staff of Striking's
-  Charge Damage, Healing Light) is a number choice of the uses spent, each a die (`spendAmount` with `faces`).
+  Charge Damage, Healing Light) is a number choice of the uses spent, each a die (`spendAmount` with `faces`). So are an item's
+  own dice that grow by the same dice for each use (`per`: a Ring of the Ram's 2d10), with "pushed 5 feet" for each charge as
+  a `scalePush`, and `requires: {poolLeft}` greys the Action with an empty pool (2026-12-27). The Ring's Break Item is by hand past its first charge.
 - **Enchantment damage dice (2026-10-24):** a weapon enchantment's added damage dice (Flame Tongue's 2d6 Fire, Frost Brand's
   1d6 Cold, a Vicious Weapon's 2d6) are an ExtraDamage on that weapon's hits (`weapon:{{host}}`); only literal dice convert.
 - **Reactions (2026-10-20):** Retaliation's Trigger names a common Action; Stone's Endurance reduces the damage of the

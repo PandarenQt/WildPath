@@ -5663,6 +5663,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     }
     const push = forcedMovement(document, definition, {creature});
     if ( push ) definition = {...definition, push};
+    // Pushed as far again for each use spent ("for each charge you spend, the target ... is pushed 5 feet": Ring of the Ram).
+    const spent = PUSH_PER_CHARGE.test(plainText(document)) ? definition.configuration?.find(choice => choice.id === "spent") : null;
+    if ( push && spent ) spent.effects.push({type: "scalePush", baseLevel: 1, perLevel: push.distance});
     // Its user following the creature it pushed ("The hand moves with the target") is not moved with it.
     const follows = push && /\b[^.]*\bmoves with the target\b[^.]*/iu.exec(plainText(document))?.[0].trim();
     if ( follows ) notes.push(`follow-up: "${follows}" is by hand`);
@@ -11219,6 +11222,29 @@ function fixedSourceDC(value, dc) {
     ((key === "dc") && entry?.fromSource && entry.valueExpression) ? {value: dc} : fixedSourceDC(entry, dc)]));
 }
 
+/** A push of its own length for each charge or use spent. */
+const PUSH_PER_CHARGE = /\bfor each \w+ you (?:spend|expend), [^.]*?\bpushed \d+ feet\b/iu;
+
+/**
+ * The levels an item's cast may be paid up to with more of its uses ("increase the spell's level by 1 for each additional
+ * charge you expend": a Wand of Fireballs), when dnd5e scales the cast by that amount: a choice of level from its own up,
+ * each option paying the uses above the first and offered only while the pool `id` holds them. Null when it can't be raised.
+ */
+function chargeLevels(activity, id, uses, at) {
+  const {allowed, max} = activity.consumption?.scaling ?? {};
+  const spending = (activity.consumption?.targets ?? []).find(target => (target.type === "itemUses") && (target.scaling?.mode === "amount"));
+  if ( !allowed || !id || (number(spending?.value) !== 1) || ![null, 1].includes(number(spending.scaling.formula)) ) return null;
+  // Its most, written with the item's uses ("min(@item.uses.value,3)"), which `maxValue` counts as they are; none is all of them.
+  const most = evaluateValueExpression(formulaExpression(String(max || "@item.uses.max").replace(/@item\.uses\.(?:value|max)\b/gu, String(uses ?? "")), {}) ?? {}, {});
+  const steps = Math.min(most.ok ? most.value : 1, 10 - at);
+  if ( !(steps > 1) ) return null;
+  return {id: "spell-slot", type: "select-one", label: "WILDPATH.PROMPT.CastLevel", required: true,
+    maxValue: add([{type: "resource-current", resource: id}, {type: "constant", value: at - 1}]),
+    options: Array.from({length: steps}, (_, extra) => ({id: `level-${at + extra}`, label: "WILDPATH.PROMPT.LevelForUses",
+      labelData: {level: at + extra, uses: extra + 1}, value: at + extra, metadata: {castingLevel: at + extra},
+      ...(extra ? {effects: [{type: "addCost", cost: {allOf: [{capability: id, amount: extra}]}}]} : {})}))};
+}
+
 /**
  * A cast activity (a monster's Spellcasting, an item's spell) as its spell's Action: the spell converted with the
  * creature's own save DC and casting ability, at the activity's cost and uses, with no spell slot. Null when the
@@ -11323,6 +11349,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   // Humanoid form only, no Temporary Hit Points gained from the spell, and no Concentration ...)"): a transform's is read.
   const limit = !options.creature ? /\((.+)\)/.exec(named)?.[1]
     : new RegExp(`@UUID\\[[^\\]]*\\.Item\\.${linked}\\]\\{[^}]*\\}(?:</em>)?\\s*\\(([^)]+)\\)`).exec(String(document.system?.description?.value ?? ""))?.[1];
+  const charged = chargeLevels(activity, itemPool?.id, number(system.uses?.max), Math.max(castLevel || 0, Number(spellDocument.system?.level) || 0));
   // One of the spell's Actions as this cast's: its cost, uses, DC and level are the cast's. `sink` takes its notes.
   const castOf = (spellAction, id, label, sink) => {
     const {gained, gains} = gainOf(spellAction);
@@ -11381,7 +11408,8 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     const readsSlot = choices.some(choice => (choice.options ?? []).some(option => (option.effects ?? [])
       .some(effect => effect.levelChoiceId === "spell-slot")));
     const at = Math.max(castLevel || 0, Number(spellDocument.system?.level) || 0);
-    if ( slot && (readsSlot || (slot.effects?.length && (castLevel > (Number(spellDocument.system?.level) || 0)))) ) choices.push({id: "spell-slot",
+    if ( slot && charged ) choices.push({...structuredClone(charged), effects: slot.effects ?? []});
+    else if ( slot && (readsSlot || (slot.effects?.length && (castLevel > (Number(spellDocument.system?.level) || 0)))) ) choices.push({id: "spell-slot",
       type: "option", label: "WILDPATH.PROMPT.CastLevel", required: true, fromCast: true,
       options: [{id: `level-${at}`, label: String(at), value: at, metadata: {castingLevel: at}}], effects: slot.effects ?? []});
     // A slot choice gone whose level its lasting area reads (a ward's `{{spell-slot}}`: spellWardOf): the level it is cast at.
@@ -11403,7 +11431,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   };
   const definition = castOf(action, `${base.id}-${slugify(spellDocument.name)}`, name, notes);
   // Cast at its own level, nothing is upcast by hand.
-  const above = castLevel > (Number(spellDocument.system?.level) || 0);
+  const above = Boolean(charged) || (castLevel > (Number(spellDocument.system?.level) || 0));
   const repeated = converted.notes.filter(note => !note.startsWith("uses:") && !(unheld && note.startsWith("concentration:")) && (above || !note.startsWith("upcast:")));
   notes.push(...repeated);
   options.castNotes?.push(...repeated);
@@ -15552,8 +15580,8 @@ function consumptionDefinition(definition, {document, activity, notes, pool, nam
       definition.costs.allOf.push({capability: id, amount});
       // More of another feature's pool chosen when used (Bastion of Law's 1 to 5 Sorcery Points): its least is spent, the
       // rest by hand, unless a number chosen spends it (`spendAmount`: Staff of Striking's dice, a summon's count).
-      // shortcut: its own pool's larger amount is spent at its least without this note (unless a reader works it out from
-      // its event: an Ioun Stone of Absorption's, spellAnswer); upgrade with a by-hand census pass over own-pool spends.
+      // shortcut: its own pool's larger amount is spent at its least without this note (unless a cast's level, chargeLevels, its dice,
+      // `spent`, or its event says how much: an Ioun Stone of Absorption's, spellAnswer); upgrade with a by-hand census pass over own-pool spends.
       const more = `consumption: ${target.type} ${text} ${MORE_BY_HAND}`;
       // Once, though a by-hand Action works its definition out again (convertActivity's fallback).
       if ( target.target && scaling.allowed && (target.scaling?.mode === "amount") && !notes.includes(more) ) notes.push(more);
@@ -15995,18 +16023,26 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // A part of several types is the user's choice when used (Dragonborn's Breath Weapon, Chromatic Orb).
   const typeChoices = [];
   // "(@scaling)d6": as many dice as the uses its user spends (2024 Staff of Striking: "1d6 Force damage per charge
-  // spent"), a number chosen when used (`spendAmount` with `faces`).
+  // spent"), or its own dice again for each ("for each charge you spend, the target takes 2d10": Ring of the Ram, whose
+  // damage scales by the uses spent), a number chosen when used (`spendAmount` with `faces`).
   const spending = activity.consumption?.scaling?.allowed ? (activity.consumption.targets ?? [])
     .find(target => (target.type === "itemUses") && (target.scaling?.mode === "amount")) : null;
   const spendId = spending ? targetPoolId(spending, pool, names) : null;
-  const perUse = part => (spendId ? /^\(\s*@scaling\s*\)\s*d\s*(\d+)$/iu.exec(String(part?.custom?.enabled ? part.custom.formula : "").trim()) : null);
+  const perUse = part => {
+    if ( !spendId ) return null;
+    const faces = /^\(\s*@scaling\s*\)\s*d\s*(\d+)$/iu.exec(String(part?.custom?.enabled ? part.custom.formula : "").trim())?.[1];
+    if ( faces ) return {faces: Number(faces)};
+    const per = number(part?.number);
+    return (!spell && !part?.custom?.enabled && !part?.bonus && (per > 0) && number(part.denomination) && (part.scaling?.mode === "whole")
+      && (number(part.scaling.number) === per)) ? {faces: Number(part.denomination), per} : null;
+  };
   let spent = null;
   const atRange = (definition.attack?.type === "melee") ? rangedHitDamage(document) : null;
   const saveAbility = (!spell && (activity.type === "save")) ? (ABILITY_MAP[saveModAbility(activity)] ?? null) : null;
   for ( const [index, part] of (activity.damage?.parts ?? []).entries() ) {
     if ( atRange && (number(part.number) === atRange.number) && (number(part.denomination) === atRange.faces) && (part.types?.[0] === atRange.damageType) ) continue;
-    const faces = perUse(part)?.[1];
-    if ( faces ) spent = {id: `damage-${index + 1}`, faces: Number(faces), collection: "damage"};
+    const {faces, per=1} = perUse(part) ?? {};
+    if ( faces ) spent = {id: `damage-${index + 1}`, faces, per, collection: "damage"};
     const cantrip = spell && !level && (part.scaling?.mode === "whole");
     // A cantrip part with no dice at first ("0d8 + modifier", gaining 1d8 at 5th level) is the rider a weapon hit sets off
     // (it leaps to another creature, or follows the target's move); as its own Action it would never miss, so by hand.
@@ -16016,7 +16052,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     }
     const leveled = faces ? null : castLevelDice(part, {spell, level, scales});
     const explode = (part.custom?.enabled && !faces && !leveled) ? explodeOf(part.custom.formula, {spell, ability: attackAbility ?? saveAbility}) : null;
-    const expression = faces ? dice(1, Number(faces)) : (leveled?.expression
+    const expression = faces ? dice(per, faces) : (leveled?.expression
       ?? partExpression(part, {spell, ability: attackAbility ?? saveAbility, scales, notes, label: `damage ${index + 1}`, pool: pool?.id,
         explodes: Boolean(explode)}));
     if ( !expression ) continue;
@@ -16068,9 +16104,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const targetPays = (activity.type === "heal") && targetSpendsHitDie(plainText(document));
   if ( targetPays ) notes.push("healing: the creature healed spending one of its own Hit Point Dice is by hand");
   if ( activity.type === "heal" && activity.healing && !targetPays ) {
-    const faces = perUse(activity.healing)?.[1];
-    if ( faces ) spent = {id: "healing-1", faces: Number(faces), collection: "healing"};
-    const expression = faces ? dice(1, Number(faces)) : partExpression(activity.healing, {spell, ability: null, scales, notes, label: "healing"});
+    const {faces, per=1} = perUse(activity.healing) ?? {};
+    if ( faces ) spent = {id: "healing-1", faces, per, collection: "healing"};
+    const expression = faces ? dice(per, faces) : partExpression(activity.healing, {spell, ability: null, scales, notes, label: "healing"});
     const scale = slotScaling(activity.healing, {spell, level});
     if ( scale?.byHand ) notes.push(`upcast: healing ${scale.byHand} (by hand)`);
     // Temporary Hit Points (False Life, Inspiring Leader) are their own healing type.
@@ -16490,10 +16526,13 @@ function convertActivity({document, activity, system, spell, level, scales, note
       ? formulaExpression(String(activity.consumption.scaling.max), {scales}) : null;
     const max = number(activity.consumption.scaling.max) ?? (formula ? {type: "max", terms: [{type: "constant", value: 1}, formula]} : null);
     definition.costs = {...definition.costs, allOf: (definition.costs?.allOf ?? []).filter(cost => cost.capability !== spendId)};
+    // With no fixed cost left, nothing else says an empty pool can't be spent.
+    definition.requires = bothPredicates(definition.requires, {poolLeft: spendId});
     notes.splice(0, notes.length, ...notes.filter(note => !note.endsWith(MORE_BY_HAND)));
     definition.configuration = [...(definition.configuration ?? []), {id: "spent", type: "number",
       label: (pool?.id === spendId ? pool?.rule?.data?.label : null) ?? document.name, required: true, min: 1, ...(max ? {max} : {}),
-      effects: [{type: "spendAmount", resourceId: spendId, componentIds: [spent.id], collection: spent.collection, faces: spent.faces}]}];
+      effects: [{type: "spendAmount", resourceId: spendId, componentIds: [spent.id], collection: spent.collection, faces: spent.faces,
+        ...((spent.per > 1) ? {per: spent.per} : {})}]}];
   }
   // dnd5e lists an activity's effects as options its user applies (Blindness or Deafness, one of Hex's abilities, a
   // Shadow's -1 to -4): a choice keeps one, with every condition it brings.

@@ -384,7 +384,9 @@ event an automatic Trigger's Action answers (the configuration stage adds `state
 (no event: the Action used from its sheet) offers no option, never all of them. Expert Divination's slot choice
 (the converter's `lowerSlotCast`): options level 1 to 5, each restoring that slot, with `"maxValue": {"type": "subtract",
 "terms": [{"type": "context", "path": "event.data.castLevel"}, {"type": "constant", "value": 1}]}`, so a 4th-level
-cast offers levels 1 to 3. An option without a numeric value is always offered.
+cast offers levels 1 to 3. An option without a numeric value is always offered. A wand's level choice (2026-12-27) reads
+its pool so: options valued at the spell's level and up, each above the first adding a charge (`addCost`), under `{"type": "add",
+"terms": [{"type": "resource-current", "resource": "wand-of-fireballs"}, {"type": "constant", "value": 2}]}`.
 
 ## An option's own effects, and restoring a pool (2026-10-19)
 

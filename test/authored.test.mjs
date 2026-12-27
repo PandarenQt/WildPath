@@ -499,9 +499,9 @@ test("the work list has one entry for each text, alike for a weapon's kinds, tha
 
 test("the SRD packs have next to none of the shapes that do nothing", () => {
   const items = ["srd-items", "srd-creatures", "srd-classes", "actions"].flatMap(pack => readPack("packs/_source", pack)).flatMap(document => document.items ?? [document]);
-  // Two areas centred on their user, and two pools whose use is offered while empty.
+  // Two areas centred on their user, and one pool whose use is offered while empty.
   assert.deepEqual(items.flatMap(item => lintsOf([item]).map(() => item.name)).sort(),
-    ["Bag of Beans (Dump Beans)", "Pipes of the Sewers (Call Swarm of Rats)", "Staff of Striking (Charge Damage)", "Whelm (Save)"]);
+    ["Bag of Beans (Dump Beans)", "Pipes of the Sewers (Call Swarm of Rats)", "Whelm (Save)"]);
 });
 
 test("the check names the traps that do nothing, and is silent on what the engine reads", () => {

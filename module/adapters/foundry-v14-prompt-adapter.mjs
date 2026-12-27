@@ -382,8 +382,10 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   const lines = [];
   // A built-in resource ("economy.action") reads as its own label ("Action"); a pool as its name.
   const labelOf = id => pools.get(id) ?? localize(globalThis.CONFIG?.WILDPATH?.ECONOMY_RESOURCES?.[id]?.label ?? id);
-  const spends = (preview.costs?.payment?.selectedPaymentPlan?.resources ?? [])
-    .map(resource => `${labelOf(resource.resourceId)}${resource.amount > 1 ? ` ×${resource.amount}` : ""}`);
+  // One line for each, though a choice adds to what the Action already spends of it (a wand's further charges).
+  const spent = new Map();
+  for ( const {resourceId, amount} of preview.costs?.payment?.selectedPaymentPlan?.resources ?? [] ) spent.set(resourceId, (spent.get(resourceId) ?? 0) + amount);
+  const spends = [...spent].map(([id, amount]) => `${labelOf(id)}${amount > 1 ? ` ×${amount}` : ""}`);
   if ( spends.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Spends"), spends.join(", ")]);
   const range = rangeText(preview.range);
   if ( range ) lines.push([localize("WILDPATH.PROMPT.Configure.Range.Label"), range]);

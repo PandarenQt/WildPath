@@ -373,6 +373,7 @@
       "No": "No",
       "NoResource": "No resource",
       "FreeAtLevel": "Free, at level {level}",
+      "LevelForUses": "Level {level} (uses {uses})",
       "Choice": "Choice",
       "Targets": "Targets",
       "TargetRefinement": "Keep these targets",

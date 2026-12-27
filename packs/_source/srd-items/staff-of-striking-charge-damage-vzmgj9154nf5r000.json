@@ -33,6 +33,9 @@
           "provenance": "additional"
         }
       ],
+      "requires": {
+        "poolLeft": "staff-of-striking"
+      },
       "configuration": [
         {
           "id": "spent",

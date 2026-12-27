@@ -73,6 +73,99 @@
           "provenance": "spell-base"
         }
       ],
+      "configuration": [
+        {
+          "id": "spell-slot",
+          "type": "select-one",
+          "label": "WILDPATH.PROMPT.CastLevel",
+          "required": true,
+          "maxValue": {
+            "type": "add",
+            "terms": [
+              {
+                "type": "resource-current",
+                "resource": "wand-of-magic-missiles"
+              },
+              {
+                "type": "constant",
+                "value": 0
+              }
+            ]
+          },
+          "options": [
+            {
+              "id": "level-1",
+              "label": "WILDPATH.PROMPT.LevelForUses",
+              "labelData": {
+                "level": 1,
+                "uses": 1
+              },
+              "value": 1,
+              "metadata": {
+                "castingLevel": 1
+              }
+            },
+            {
+              "id": "level-2",
+              "label": "WILDPATH.PROMPT.LevelForUses",
+              "labelData": {
+                "level": 2,
+                "uses": 2
+              },
+              "value": 2,
+              "metadata": {
+                "castingLevel": 2
+              },
+              "effects": [
+                {
+                  "type": "addCost",
+                  "cost": {
+                    "allOf": [
+                      {
+                        "capability": "wand-of-magic-missiles",
+                        "amount": 1
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "level-3",
+              "label": "WILDPATH.PROMPT.LevelForUses",
+              "labelData": {
+                "level": 3,
+                "uses": 3
+              },
+              "value": 3,
+              "metadata": {
+                "castingLevel": 3
+              },
+              "effects": [
+                {
+                  "type": "addCost",
+                  "cost": {
+                    "allOf": [
+                      {
+                        "capability": "wand-of-magic-missiles",
+                        "amount": 2
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "scaleTargets",
+              "levelChoiceId": "spell-slot",
+              "baseLevel": 1,
+              "perLevel": 1
+            }
+          ]
+        }
+      ],
       "metadata": {
         "spellLevel": 1
       },

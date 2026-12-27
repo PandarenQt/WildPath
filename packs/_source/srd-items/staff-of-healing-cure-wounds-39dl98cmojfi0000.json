@@ -60,6 +60,130 @@
           "healingType": "healing"
         }
       ],
+      "configuration": [
+        {
+          "id": "spell-slot",
+          "type": "select-one",
+          "label": "WILDPATH.PROMPT.CastLevel",
+          "required": true,
+          "maxValue": {
+            "type": "add",
+            "terms": [
+              {
+                "type": "resource-current",
+                "resource": "staff-of-healing"
+              },
+              {
+                "type": "constant",
+                "value": 0
+              }
+            ]
+          },
+          "options": [
+            {
+              "id": "level-1",
+              "label": "WILDPATH.PROMPT.LevelForUses",
+              "labelData": {
+                "level": 1,
+                "uses": 1
+              },
+              "value": 1,
+              "metadata": {
+                "castingLevel": 1
+              }
+            },
+            {
+              "id": "level-2",
+              "label": "WILDPATH.PROMPT.LevelForUses",
+              "labelData": {
+                "level": 2,
+                "uses": 2
+              },
+              "value": 2,
+              "metadata": {
+                "castingLevel": 2
+              },
+              "effects": [
+                {
+                  "type": "addCost",
+                  "cost": {
+                    "allOf": [
+                      {
+                        "capability": "staff-of-healing",
+                        "amount": 1
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "level-3",
+              "label": "WILDPATH.PROMPT.LevelForUses",
+              "labelData": {
+                "level": 3,
+                "uses": 3
+              },
+              "value": 3,
+              "metadata": {
+                "castingLevel": 3
+              },
+              "effects": [
+                {
+                  "type": "addCost",
+                  "cost": {
+                    "allOf": [
+                      {
+                        "capability": "staff-of-healing",
+                        "amount": 2
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "id": "level-4",
+              "label": "WILDPATH.PROMPT.LevelForUses",
+              "labelData": {
+                "level": 4,
+                "uses": 4
+              },
+              "value": 4,
+              "metadata": {
+                "castingLevel": 4
+              },
+              "effects": [
+                {
+                  "type": "addCost",
+                  "cost": {
+                    "allOf": [
+                      {
+                        "capability": "staff-of-healing",
+                        "amount": 3
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "effects": [
+            {
+              "type": "scaleHealing",
+              "levelChoiceId": "spell-slot",
+              "baseLevel": 1,
+              "componentIds": [
+                "healing-1"
+              ],
+              "dice": {
+                "number": 2,
+                "faces": 8
+              }
+            }
+          ]
+        }
+      ],
       "metadata": {
         "spellLevel": 1
       },

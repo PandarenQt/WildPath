@@ -2745,6 +2745,18 @@ test("Unaffected: an area passing over a creature immune to its spell leaves it 
   assert.equal(sourceActor.system.resources.action.value, 0);
 });
 
+test("a wand cast with more of its charges commits them all: 3 for a level 5 Lightning Bolt's dice", async t => {
+  const {costs, configuration, damage} = JSON.parse(readFileSync("packs/_source/srd-items/wand-of-lightning-bolts-lightning-bolt-174ppau1y1x0li00.json", "utf8")).system.definition;
+  const {sourceActor, targetActor, game, intent} = syntheticRuntimeFixture(t, {schemaVersion: 1, id: "action:wand", label: "Wand", tags: ["spell"], costs, configuration, damage,
+    range: {type: "ranged", normal: {value: 60, unit: "ft"}}, targeting: {type: "single", required: true, count: 1}, save: {ability: "agility", dc: {value: 30}}});
+  sourceActor.system.pools = [{id: "wand-of-lightning-bolts", value: 5, max: 7}];
+  const record = await declaredRecord(game, {...intent, configuration: {choices: {"spell-slot": "level-5"}}}, {rolls: [{natural: 1, total: 1}, {total: 12}]});
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 800));
+  assert.deepEqual([sourceActor.system.pools[0].value, sourceActor.system.resources.action.value, record.state.configuration.castingLevel,
+    record.state.configuration.effectiveDefinition.damage[0].expression.number], [2, 0, 5, 10]);
+  assert.ok(targetActor.system.resources.health.value < 20);
+});
+
 test("Unaffected: a spell aimed at a creature immune to it is cast, its slot spent, and does nothing to it", async t => {
   const spell = tag => ({schemaVersion: 1, id: "action:spell-a", label: "Spell A", tags: ["spell", tag],
     costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}, {capability: "spell-slot.1", amount: 1}]},
@@ -2830,8 +2842,8 @@ test("Unaffected's reflect: a spell aimed at a reflecting creature is turned on 
 test("the SRD Wand of Magic Missiles at one creature sends it all three darts, and its card says so (live QA round 1)", async t => {
   const wand = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/wand-of-magic-missiles-magic-missile-62jm8s17zi2s6000.json",
     import.meta.url), "utf8")).system.definition;
-  // Its charge cost left out (no wand pool on this fixture) and each dart a fixed 2, so three are 6.
-  const definition = {...wand, costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
+  // Its charge cost and the choice of more left out (no wand pool on this fixture), and each dart a fixed 2, so three are 6.
+  const definition = {...wand, configuration: [], costs: {allOf: [{capability: ECONOMY_CAPABILITIES.ACTION, amount: 1}]},
     damage: [{...wand.damage[0], expression: {type: "constant", value: 2}}]};
   const fixture = syntheticRuntimeFixture(t, definition);
   const record = await declaredRecord(fixture.game, fixture.intent, {rolls: []});
