@@ -304,11 +304,14 @@ export function attackTags(actor, definition, {item=null, ability=null}={}) {
   // ... and the piece of ammunition it fires (firedAmmunition), as a weapon of its own with its own bindings, so a magic
   // piece's rules (`weapon:{{host}}`: Ammunition +1) and hit riders count on the shot that spends it.
   const ammunitionId = firedAmmunition(actor, definition)?.id ?? null;
+  // The Items this attack is with, a Bite of no weapon kind too: its own, what brought it, its other forms and its
+  // ammunition. Only its events carry them (`item:<id>`, attackEventTags): rolls read `weapon:<id>` as a real weapon.
+  const itemIds = attack ? [...new Set([item?.id, item?.flags?.wildpath?.grantedBy, ...weaponFormIds, ammunitionId].filter(Boolean))] : [];
   const enchantments = [...new Set([weaponId, ...weaponFormIds, ammunitionId].filter(Boolean)
     .flatMap(id => workingEnchantmentKeys([...(actor?.items ?? [])].find(entry => entry?.id === id))))];
   const own = [...(definition?.tags ?? []), ...[weaponId, ...weaponFormIds, ammunitionId].filter(Boolean).map(id => `weapon:${id}`), ...weaponKind,
     ...enchantments.map(key => `enchanted:${key}`)];
-  return {weaponId, weaponFormIds, ammunitionId, enchantments, own,
+  return {weaponId, weaponFormIds, ammunitionId, itemIds, enchantments, own,
     tags: [...new Set([attack?.type, ...own, ability, ...(attack?.properties ?? [])].filter(Boolean))]};
 }
 
@@ -344,7 +347,7 @@ function dealingTags(actor, definition, item) {
  */
 export function actionCombatStatistics(actor, definition, {item=null, turn=null, context={}, target=null, targets=null}={}) {
   const attackDefinition = definition?.attack ?? null;
-  const {weaponId, weaponFormIds, ammunitionId, enchantments, own: tags} = attackTags(actor, definition, {item});
+  const {weaponId, weaponFormIds, ammunitionId, itemIds, enchantments, own: tags} = attackTags(actor, definition, {item});
   const statistic = attackDefinition ? resolveActorAttackStatistic(actor, attackDefinition, {item, tags, context}) : null;
   let components = definition?.damage ?? [];
   const weapon = !statistic?.spell && Number.isFinite(statistic?.abilityModifier)
@@ -499,6 +502,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
       ...(weaponId ? {weaponId} : {}),
       ...(weaponFormIds.length ? {weaponFormIds} : {}),
       ...(ammunitionId ? {ammunitionId} : {}),
+      ...(itemIds.length ? {itemIds} : {}),
       ...(enchantments.length ? {enchantments} : {}),
       // Its damage is magical though its Action is not tagged so (a binding, Magic Weapon), as magicalItem judges it: a cause.
       ...((enchantments.length || (weaponId && [...(actor?.effects ?? [])].some(effect => !effect.disabled

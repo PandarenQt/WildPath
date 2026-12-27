@@ -104,6 +104,66 @@ test("the item sheet stores a valid advancement list, keeps an invalid one as a 
   assert.ok(context[shown], `the box's section is shown by ${shown}`);
 });
 
+test("the Builder tab: a new Action opens with no error, and its creature's own pools are suggested and known", async t => {
+  const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
+  const {capitalize} = String.prototype;
+  t.after(() => {
+    Object.assign(globalThis, previous);
+    if ( capitalize ) String.prototype.capitalize = capitalize;
+    else delete String.prototype.capitalize;
+  });
+  // Foundry's own.
+  String.prototype.capitalize = function() { return this.charAt(0).toUpperCase() + this.slice(1); };
+  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: [],
+    ECONOMY_CAPABILITIES: {action: "action"}}};
+  globalThis.game = {user: {isGM: true}, i18n: {format: (key, data) => `${key} ${data.pool ?? ""}`.trim(), localize: key => key, has: () => false}};
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
+    async _prepareContext() { return {}; }
+  }}, ux: {TextEditor: {implementation: {enrichHTML: async text => text}}}}, utils: {fromUuidSync: () => null}};
+  const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
+  const item = (id, definition, ruleElements=[], actor=null) => ({id, type: "action", name: id, actor, flags: {}, system: {modifiers: [], definition, ruleElements},
+    toObject: () => ({system: {definition, ruleElements}})});
+  const pool = resourceId => ({schemaVersion: 1, id: resourceId, type: "GrantResource", data: {resourceId, maximum: 2}});
+  const builder = async shown => {
+    const sheet = new WildPathItemSheet();
+    sheet.item = shown;
+    return (await sheet._prepareContext({})).b;
+  };
+  assert.deepEqual((await builder(item("new", {id: "", costs: {}}))).issues, [], "its id is filled as it is first saved");
+  const claw = {id: "claw", costs: {allOf: [{capability: "claws", amount: 1}, {capability: "tail", amount: 1}, {capability: "bite", amount: 1}]}};
+  const actor = {items: [item("multiattack", {}, [pool("claws")]), item("ring", {}, [pool("ring.{item}")])], system: {pools: [{id: "tail"}]}};
+  const owned = await builder(item("claw", claw, [], actor));
+  assert.deepEqual(owned.issues.map(issue => [issue.level, issue.text]), [["warning", "WILDPATH.BUILDER.Section.costs: WILDPATH.BUILDER.Issue.UnknownPool bite"]]);
+  assert.deepEqual(owned.capabilities.slice(0, 4), ["claws", "ring.ring", "tail", "action"]);
+  const loose = await builder(item("claw", claw, [pool("claws")]));
+  assert.deepEqual([loose.issues, loose.capabilities[0]], [[], "claws"], "in no creature's hands: its own pool, and no warning");
+});
+
+test("the GM writes what unidentified gear looks like; a player's sheet shows it and can't send it back as the real text", async t => {
+  const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
+  t.after(() => void Object.assign(globalThis, previous));
+  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: []}};
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
+    async _prepareContext() { return {}; }
+  }}, ux: {TextEditor: {implementation: {enrichHTML: async text => `<p>${text}</p>`}}}}, utils: {}};
+  const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
+  const shown = async (isGM, {type="gear", identified=false}={}) => {
+    globalThis.game = {user: {isGM}, i18n: {format: key => key, localize: key => key}};
+    const system = {identified, unidentified: {name: "Plain Ring", description: "Tarnished."}, description: "Real.", modifiers: [], ruleElements: []};
+    const {canDisguise, enrichedUnidentified, lookOnly} = await Object.assign(new WildPathItemSheet(), {item: {type, id: "x", name: "Ring", flags: {}, system,
+      _source: {system}, toObject: () => ({system})}})._prepareContext({});
+    return {canDisguise, enrichedUnidentified, lookOnly};
+  };
+  assert.deepEqual(await shown(true), {canDisguise: true, enrichedUnidentified: "<p>Tarnished.</p>", lookOnly: false});
+  assert.deepEqual(await shown(false), {canDisguise: false, enrichedUnidentified: undefined, lookOnly: true});
+  assert.equal((await shown(false, {identified: true})).lookOnly, false);
+  assert.equal((await shown(true, {type: "feature"})).canDisguise, false);
+  const description = read("templates/item/description.hbs");
+  assert.match(description, /\{\{#if canDisguise\}\}[^]*name="system\.unidentified\.description"[^]*\{\{\/if\}\}/u);
+  assert.match(description, /name="system\.description"[^>]*\{\{disabled lookOnly\}\}/u);
+  assert.match(read("templates/item/header.hbs"), /name="name"[^>]*\{\{disabled lookOnly\}\}/u);
+});
+
 test("a class's spell tables are typed as numbers by level: they give its limit and level-up steps, and a bad one stays with its error", async t => {
   const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
   t.after(() => void Object.assign(globalThis, previous));

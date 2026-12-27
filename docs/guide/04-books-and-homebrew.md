@@ -10,15 +10,37 @@ Five world settings choose which sources' feats and subclasses the level-up dial
 
 ## Your own books
 
-A GM who owns a dnd5e book module (a Player's Handbook, a Monster Manual) can convert it for their own world:
+A GM who owns a dnd5e book module (a Player's Handbook, a Monster Manual) can convert it for their own world. The tools for it are not in the installed system, so first set them up, once:
+
+1. Install [Node.js](https://nodejs.org), version 22 or later.
+2. Download **Source code (zip)** of your WildPath version from its [releases page](https://github.com/PandarenQt/WildPath/releases), and unzip it anywhere outside your Foundry data.
+3. Open a terminal in the unzipped folder, the one with `package.json` in it, and run `npm ci`. Run every command below in that folder.
+4. Install the dnd5e system and the book's module in Foundry, then quit Foundry.
+5. In the `Data` folder of your Foundry data, open `systems`, then `dnd5e`, and copy its `packs` folder into the unzipped folder. Name the copy `dnd5e-packs`.
+6. Unpack the copy into a new folder, `dnd5e-extracted`, with this command, all on one line:
 
 ```
-node scripts/content/convert-dnd5e-module.mjs <module-id> --srd <extracted dnd5e packs>
+node -e "import('@foundryvtt/foundryvtt-cli').then(async cli => { for (const p of ['spells24','equipment24','classes24','feats24','origins24','actors24','content24','tables24']) await cli.extractPack('dnd5e-packs/' + p, 'dnd5e-extracted/' + p); })"
 ```
+
+Then, with Foundry closed, convert each book:
+
+```
+node scripts/content/convert-dnd5e-module.mjs <module-id> --srd dnd5e-extracted
+```
+
+- `<module-id>` is the name of the book's folder in `modules` in your Foundry data, such as `dnd-players-handbook`.
+- `--srd` gives the book the class numbers and link names that dnd5e keeps in its own compendiums.
+- On Mac or Linux, or if you moved your Foundry data, add `--data` and the path of its `Data` folder, in quotes: `--data "/home/me/foundrydata/Data"`. This goes for paper books too.
 
 This writes a local module, `wildpath-<module-id>`, into your Foundry data, with that book's items and creatures; it only reads the source module. To use it, return to setup, launch the world, and enable it under Manage Modules. It is for your own table only: never share or publish it.
 
-A book you own on paper can be typed in as JSON documents under `<Foundry Data>/wildpath-sources/<book>/`, then built into a local module with `node scripts/content/build-local-module.mjs <book>`. It counts as a supplement, or as third-party when the book is marked so.
+A book you own on paper can become a local module too. Steps 1 to 3 above are all it needs.
+
+- Make its items and creatures in a WildPath world. Right-click each in the sidebar and choose **Export Data**.
+- In the `Data` folder of your Foundry data, make the folder `wildpath-sources`, and in it one for the book, named in lower case with hyphens: `my-book`. Put the exported files in its folders: `items` for spells, equipment and features, `creatures` for actors, and `classes` for classes, subclasses, species and backgrounds. You can leave out a folder you don't need.
+- Beside those folders, write a file `book.json`: `{"title": "My Book", "rules": "2014", "thirdParty": true}`. The rules are `2014` or `2024`. The book counts as a supplement, or as third-party with `thirdParty`.
+- Quit Foundry and run `node scripts/content/build-local-module.mjs my-book`. Enable the module `wildpath-my-book` as above. After a change, run it again.
 
 ## The builder
 
@@ -49,7 +71,32 @@ A class, subclass, species, background or feature has **What each level gives** 
 - Fill in **Identifier** on the class, and the same text in **Class** on its subclasses. A subclass has to be in a compendium for the dialog to offer it. Add it before a character reaches that level: the level can be taken without one, but then its features at that level are not given.
 - **Spellcasting** on the sheet's header makes a class or subclass a caster. A subclass's counts only when its class has none. **Half caster (2014)** has no spell slots at level 1 and rounds down when multiclassed; **Half caster** follows the 2024 rules.
 - Once a class is a caster, its sheet has **Prepared spells**, **Cantrips known** and **Spells in the spellbook**. Write one number for each level, starting at level 1: `2, 2, 2, 3` is two cantrips, and a third at level 4. Go on to level 20, as a level without a number has no limit. Leave the spellbook empty for a class without one. A subclass only has **Prepared spells**: give its cantrips and spells on the Advanced tab.
-- From these numbers, the level-up dialog offers spells that have the class's **Identifier** in `metadata.spellLists`, in the Action on their Advanced tab. To offer another class's spells instead, leave **Cantrips known** empty and write an entry such as `{"level": 1, "type": "cantrips", "count": 2, "pool": {"spellLists": ["druid"], "spellLevel": 0}}` in **What each level gives**.
+- From these numbers, the level-up dialog offers spells that have the class's **Identifier** in **Spell lists**, on the Builder of the spell. To offer another class's spells instead, leave **Cantrips known** empty and write an entry such as `{"level": 1, "type": "cantrips", "count": 2, "pool": {"spellLists": ["druid"], "spellLevel": 0}}` in **What each level gives**.
+
+## Your own spells
+
+To have the level-up dialog offer a spell you made:
+
+- On its Builder, tick **It is a spell**, then write the **Identifier** of each class that can learn it in **Spell lists**, separated by commas: `wizard, sorcerer`.
+- Tick **Cantrip**, or choose its level under **Does it use a spell slot?**
+- Put it in a compendium of your world, as the dialog reads only compendiums.
+- If you made it from a copy of a compendium spell, give it a new name. `Frostball` is offered beside Fireball, but `Fireball (Cold)` counts as Fireball.
+
+A spell made before **Spell lists** was on the Builder needs one change there, to its lists or its slot level, before it is offered.
+
+## Poison on a bite
+
+To make a hit do more, such as a spider's venom, open the **Rules** tab of its Bite and add a row **Something happens when...** *you hit with an attack*. Tick **Only with this item**, or its Claw does it too. Then choose the save, damage or condition.
+
+On a magic weapon made as gear, put the row on the gear's **Rules** tab: it counts for every attack the gear gives.
+
+## Your own magic items
+
+Make the item, such as a wand, as gear, and what it does as an Action. Then open the item's sheet and drop the Action on it. It is listed under **Actions it gives**, where the button beside it removes it again.
+
+- Whoever has the item gets the Action. It can be used only while the item is equipped, and attuned if **Attunement** says it needs that. When the item is handed over, the Action goes along.
+- For charges, add a **resource pool** on the item's **Rules** tab, with an **Id** such as `wand-of-sparks`, and give the Action a cost of that Id.
+- The item keeps a copy of the Action. To change it later, remove it, change your own Action, and drop that one again.
 
 ## Your own monsters
 
@@ -59,6 +106,12 @@ A creature's sheet has these beside its Threat (its Challenge Rating):
 - **Spellcasting ability**: what its spells use for their save DC, attacks and healing. A class on the creature with its own ability is used instead. Its cantrips' dice grow with its Threat, as a character's do with level.
 
 A creature without a class has no spell slots. To give it a spell that uses one, open the spell's Builder on its sheet and answer "Does it use a spell slot?" with "No".
+
+Uses that come back on their own are a **resource pool**: a row on the Action's **Rules** tab, with a **Name** and an **Id**. What spends it names that Id as a cost. The Builder suggests the Ids of the creature's own pools, and warns when it has none by that name.
+
+- **Multiattack** (two claws): on the Multiattack Action, add a pool `claws` with **Maximum** 2, **Starts at** 0, **Recovers** never, and **Empties at the start of each turn**. Under **What does it refill when used?**, add `claws` with the amount 2. On the Claw, set the cost to 1 `claws`, then **Add another way to pay** with 1 `action`, for a claw without Multiattack.
+- **Recharge 5-6** (a breath): on the breath, add a pool `fire-breath` with **Maximum** 1, **Recovers** never, and **Recharge 5-6**. Give the breath a second cost, 1 `fire-breath`, beside its `action`. The die is rolled at the start of each of its turns.
+- **Legendary Actions**: on any feature, add a pool with the Id `legendary-action`, **Maximum** 3, and **Recovers** each turn. Start each such Action from the **Legendary Action** template, which costs 1 of it. When to use one is up to you.
 
 A boss's rules are rows on a feature's **Rules** tab:
 

@@ -1770,7 +1770,8 @@ content including what i have in paper".
 - **Its sources.** They are WildPath documents, authored on this computer in
   `<Foundry Data>/wildpath-sources/<book>/`, outside this repository:
   - `book.json`: `{title, version?, rules?, thirdParty?}`;
-  - `items/`, `creatures/` and `classes/`: one JSON file each.
+  - `items/`, `creatures/` and `classes/`: one JSON file each. A document exported from a world (Export Data) will do: the
+    build gives it, and the Items and effects in it, the `_key` the Foundry CLI needs (`withKeys`, 2026-12-27).
 - **Building it.** `node scripts/content/build-local-module.mjs <book>` writes `<Foundry Data>/modules/wildpath-<book>`.
   - Each document gets a stable id from its name.
   - Its source is that book: `system: "wildpath-paper"`, its rules, an identifier from its name, and `thirdParty` for

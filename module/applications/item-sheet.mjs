@@ -10,7 +10,8 @@ import {ACTION_TEMPLATES, AREA_SHAPES, EFFECT_ENDINGS, SPELL_SCHOOLS, addBuilder
 import {advancementProblems, WEAPONS} from "../helpers/level-up.mjs";
 import {addRule, CREATURE_TYPE_IDS, removeRule, rowsToRules} from "../helpers/rule-builder.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
-import {attunementRequirements} from "../helpers/effect-sources.mjs";
+import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
+import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
 import {previewAction} from "../helpers/action-preview.mjs";
 import {actionCombatStatistics, resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
@@ -49,7 +50,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       ruleRemove: WildPathItemSheet.#onRuleRemove,
       makeScroll: WildPathItemSheet.#onMakeScroll,
       craft: WildPathItemSheet.#onCraft,
-      buy: WildPathItemSheet.#onBuy
+      buy: WildPathItemSheet.#onBuy,
+      grantedRemove: WildPathItemSheet.#onGrantedRemove
     }
   };
 
@@ -94,6 +96,23 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       for ( const control of part.querySelectorAll("input, select, multi-select, textarea, button") ) control.disabled = true;
       if ( !part.querySelector(".gm-only") ) part.insertAdjacentHTML("afterbegin", `<p class="hint gm-only">${game.i18n.localize("WILDPATH.ITEMSHEET.GmOnly")}</p>`);
     }
+  }
+
+  /**
+   * The pools its Actions can name: those its creature's Items grant (worn and attuned or not) and those it has, or, in no
+   * creature's hands, those it grants itself.
+   */
+  get #pools() {
+    const {actor} = this.item;
+    const granted = [this.item, ...(actor?.items ?? [])].flatMap(item => (item.system.ruleElements ?? [])
+      .filter(rule => normalizeRuleElementType(rule?.type) === "GrantResource")
+      .map(rule => String(rule.data?.resourceId ?? rule.data?.resource ?? rule.data?.id ?? rule.id).replaceAll("{item}", item.id)));
+    return [...new Set([...granted, ...(actor?.system.pools ?? []).flatMap(pool => [pool.id, ...(pool.pays ?? [])])])];
+  }
+
+  /** What the Builder lists as wrong with a definition; a blank id is filled as it is saved, and its creature's pools are known. */
+  #issuesOf(definition) {
+    return builderIssues({...definition, id: definition.id || this.#builderOptions.fallbackId}, {pools: this.item.actor ? this.#pools : null});
   }
 
   /** Options the builder reads formulas and fills defaults with. */
@@ -242,7 +261,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       return null;
     }
     if ( !validateActionDefinition(result.definition).ok ) {
-      this.#drafts.builder = {values, errors: [], issues: builderIssues(result.definition)};
+      this.#drafts.builder = {values, errors: [], issues: this.#issuesOf(result.definition)};
       return null;
     }
     delete this.#drafts.builder;
@@ -400,6 +419,40 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     if ( made ) ui.notifications.info(game.i18n.format("WILDPATH.SCROLL.Made", {name: made.name}));
   }
 
+  /**
+   * An Action the GM drops on gear comes with it from then on: a copy in the gear's `grantedActions` (as a Spell Scroll's),
+   * made on whoever gets the gear (WildPathItem#addGrantedActions), and now on the creature that has it.
+   * @override
+   */
+  async _onDropDocument(event, document) {
+    if ( (this.item.type !== "gear") || !this.#mechanicsEditable || (document?.documentName !== "Item") ) return super._onDropDocument(event, document);
+    if ( document.type !== "action" ) {
+      ui.notifications.warn(game.i18n.format("WILDPATH.ITEMSHEET.GrantedNotAction", {name: document.name}));
+      return null;
+    }
+    const {_id, folder, sort, ownership, _stats, ...action} = document.toObject();
+    const {grantedBy, grantedByEffect, ...flags} = action.flags?.wildpath ?? {};
+    // Its id is how a removal finds it again on the creature; one never saved from the Builder has none yet.
+    const definition = {...action.system.definition, id: action.system.definition?.id || `action:${document.id}`};
+    const entry = {...action, system: {...action.system, definition}, flags: {...action.flags, wildpath: flags}};
+    await this.item.update({"flags.wildpath.grantedActions": [...(this.item.flags?.wildpath?.grantedActions ?? []), entry]});
+    await this.item.actor?.createEmbeddedDocuments("Item", [{...entry, flags: {...entry.flags, wildpath: {...flags, grantedBy: this.item.id}}}]);
+    return document;
+  }
+
+  /** Take an Action out of what this gear brings, and off the creature that has the gear. */
+  static async #onGrantedRemove(event, target) {
+    const carried = this.item.flags?.wildpath?.grantedActions ?? [];
+    const removed = carried[Number(target.dataset.index)];
+    if ( !removed ) return;
+    const kept = carried.filter(entry => entry !== removed);
+    const brought = [...(this.item.actor?.items ?? [])].filter(({flags, system}) => (flags?.wildpath?.grantedBy === this.item.id)
+      && !flags.wildpath.grantedByEffect && (system.definition?.id === removed.system?.definition?.id));
+    await this.item.update({"flags.wildpath.grantedActions": kept});
+    // Copies of one Action share its id: the one of its name, else (renamed there) one no other entry names.
+    await (brought.find(({name}) => name === removed.name) ?? brought.find(({name}) => !kept.some(entry => entry.name === name)))?.delete();
+  }
+
   static async #onRuleRemove(event, target) {
     await this.#editRules(target, (rules, path) => removeRule(rules, path.at(-1), path.slice(0, -1)));
   }
@@ -437,11 +490,19 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     context.item = this.item;
     context.system = this.item.system;
     // Its description as read (links, language tags), edited as written.
-    context.enrichedDescription = await foundry.applications.ux.TextEditor.implementation.enrichHTML(this.item.system.description ?? "",
-      {relativeTo: this.item, secrets: this.item.isOwner});
+    const enrich = text => foundry.applications.ux.TextEditor.implementation.enrichHTML(text ?? "", {relativeTo: this.item, secrets: this.item.isOwner});
+    context.enrichedDescription = await enrich(this.item.system.description);
     context.isAction = this.item.type === "action";
     context.isGear = this.item.type === "gear";
     context.isGM = game.user.isGM;
+    // What players see of gear not yet identified is the GM's to write.
+    context.canDisguise = context.isGM && context.isGear;
+    if ( context.canDisguise ) context.enrichedUnidentified = await enrich(this.item.system.unidentified?.description);
+    // The Actions this gear brings to whoever has it (GM); those of its compendium's `grants` come by themselves.
+    context.grantedActions = context.canDisguise ? (this.item.flags?.wildpath?.grantedActions ?? []).map(({name, img}) => ({name, img})) : null;
+    context.grantsMore = context.canDisguise && Boolean(this.item.flags?.wildpath?.grants?.length);
+    // A player's sheet then shows that name and text: sent back with its form, they would replace the real ones.
+    context.lookOnly = !context.isGM && (unidentifiedName(this.item) !== null);
     // What its conversion left to the GM (real gaps, not informational notes): a "partly by hand" marker, GM only.
     const byHand = game.user.isGM ? realGapNotes(this.item.flags?.wildpath?.conversion?.notes) : [];
     context.byHand = byHand.length ? byHand.join("\n") : null;
@@ -503,7 +564,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       context.advancementErrors = this.#drafts.advancement?.errors ?? [];
     }
     const rules = this.#drafts.rules;
-    context.r = ruleRowsContext(source.ruleElements, {prefix: "wildpath.rules", list: "item", ownAction: this.item.type === "action", errors: rules?.errors ?? [],
+    context.r = ruleRowsContext(source.ruleElements, {prefix: "wildpath.rules", list: "item", ownAction: this.item.type === "action",
+      ownAttack: context.isGear || (context.isAction && Boolean(source.definition?.attack)), errors: rules?.errors ?? [],
       draft: rules?.values, editable: this.#mechanicsEditable});
     context.rulesIssues = rules ? [game.i18n.localize("WILDPATH.ITEMSHEET.NotSaved"), ...(rules.issues ?? [])]
       : ruleProblems(source.ruleElements);
@@ -524,8 +586,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     const rows = section => values[section].map((row, index) => ({...row, error: fieldErrors[`${section}.${index}.formula`],
       errorId: `${this.id}-${section}-${index}-error`}));
     const sectionLabel = section => game.i18n.localize(`WILDPATH.BUILDER.Section.${section}`);
-    const issues = (draft?.issues ?? builderIssues(definition)).map(issue => ({level: issue.level,
-      text: `${sectionLabel(issue.section)}: ${issue.key ? game.i18n.localize(`WILDPATH.BUILDER.Issue.${issue.key}`) : issue.text}`}));
+    const issues = (draft?.issues ?? this.#issuesOf(definition)).map(issue => ({level: issue.level,
+      text: `${sectionLabel(issue.section)}: ${issue.key ? game.i18n.format(`WILDPATH.BUILDER.Issue.${issue.key}`, issue.data ?? {}) : issue.text}`}));
     const {basics, range, targets, area, roll, slot} = values;
     const conditions = CONFIG.WILDPATH.CONDITIONS;
     // A stored value the choices do not list is still shown, as itself.
@@ -546,7 +608,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       summary: summarizeActionDefinition(definition, key => game.i18n.localize(key)).map(([label, text]) => ({label, text})),
       issues: draft ? [{level: "error", text: game.i18n.localize("WILDPATH.ITEMSHEET.NotSaved")}, ...issues] : issues,
       templates: Object.fromEntries(Object.keys(ACTION_TEMPLATES).map(key => [key, `WILDPATH.BUILDER.Template.${key}`])),
-      capabilities: [...Object.values(CONFIG.WILDPATH.ECONOMY_CAPABILITIES), ...Array.from({length: 9}, (_, i) => `spell-slot.${i + 1}`), "spell-slot.pact"],
+      capabilities: [...new Set([...this.#pools, ...Object.values(CONFIG.WILDPATH.ECONOMY_CAPABILITIES),
+        ...Array.from({length: 9}, (_, i) => `spell-slot.${i + 1}`), "spell-slot.pact"])],
       damageTypes: DAMAGE_TYPES,
       weapons: [...WEAPONS.simple, ...WEAPONS.martial],
       // The summoned creature's name, when its UUID resolves here.

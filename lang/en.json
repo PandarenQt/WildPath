@@ -1192,6 +1192,12 @@
       },
       "Identified": "Identified",
       "UnidentifiedName": "Unidentified name",
+      "UnidentifiedDescription": "Unidentified description",
+      "Granted": "Actions it gives",
+      "GrantedHint": "Drop an Action on this sheet. Whoever has the item gets it, and can use it while the item is equipped, and attuned if it needs that.",
+      "GrantedMore": "The Actions it brings from its compendium are not listed.",
+      "GrantedNotAction": "{name} is not an Action, so an item can't give it.",
+      "UnidentifiedDescriptionHint": "Players see this instead of the description until the item is identified.",
       "Rarity": "Rarity",
       "RarityKind": {
         "none": "None",
@@ -1462,6 +1468,7 @@
         "EveryLabel": "How often",
         "If": "If",
         "AskFirst": "Ask first",
+        "WithThis": "Only with this item",
         "Own": "Uses this Action itself",
         "Ask": "Use it?",
         "Use": "Use it",
@@ -1608,7 +1615,9 @@
         "ends": "What it ends",
         "teleport": "Teleport",
         "push": "Push or pull",
-        "reroll": "Damage dice rolled again"
+        "reroll": "Damage dice rolled again",
+        "summon": "Summon",
+        "charges": "Charges"
       },
       "Summary": {
         "ControllerCost": "Controller cost",
@@ -1624,7 +1633,11 @@
       "Issue": {
         "NoTargets": "it has outcomes but no targets.",
         "NothingHappens": "it rolls, but deals no damage and applies no effect.",
-        "NoRange": "it targets creatures but has no range."
+        "NoRange": "it targets creatures but has no range.",
+        "NoSpellLevel": "it has spell lists, but level-up can't offer it: tick Cantrip or choose a spell slot level.",
+        "Toggle": "\"Using it again ends it\" is only for an effect on the user, on an Action with no attack, save, damage or concentration of its own.",
+        "NoCreature": "the creature is not a UUID, so nothing is summoned.",
+        "UnknownPool": "this creature has no pool \"{pool}\"."
       },
       "Gap": {
         "configuration": "choices",
@@ -1705,6 +1718,8 @@
         "Verbal": "Verbal component",
         "Somatic": "Somatic component",
         "Material": "Material component",
+        "SpellLists": "Spell lists",
+        "SpellListsHint": "The classes that can learn it: each one's Identifier, as on the class's sheet, separated by commas.",
         "Tags": "Other tags",
         "TagsHint": "Words that rules can look for, separated by commas.",
         "Concentration": "The user concentrates on it"

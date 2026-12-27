@@ -130,7 +130,7 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
   - Only a character with the spell on one of their classes' spell lists can read it.
   - A reader whose highest spell level is below the spell's first makes a check, DC 10 + the spell's level, and loses the spell on a failure.
   - Either way, the scroll crumbles.
-- **Identified.** A magic item's sheet has an **Identified** box and an unidentified name. While the box is unticked, players see only the item's unidentified name and description.
+- **Identified.** A magic item's sheet has an **Identified** box and an unidentified name; write its **Unidentified description** on the sheet's Description tab. While the box is unticked, players see only that name and description. An item whose own sheet has a Builder tab, such as a potion and many magic weapons, has no such box yet.
 
 ## Traps, poisons and contagions
 
@@ -145,6 +145,8 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
 
 A monster attack whose hit forces a save (a Ghoul's Claw, a Cockatrice's Petrifying Bite) now rolls that save on each hit by itself.
 
-## Lair Actions
+## Boss creatures
 
-A creature with Lair Actions gets its Lair Action back at the top of each round, before anyone acts, and you are whispered who may take one.
+- **Legendary Actions** are used on other creatures' turns: select the boss's Token and use one from its action bar. Each spends from the **Legendary Actions** counter there, which refills at the start of the boss's own turn. Some can be used only once until then. When to use one is up to you: WildPath doesn't check that another creature's turn has just ended.
+- **Legendary Resistance** turns a failed save into a success. Its counter on the action bar has the same toggle as a reaction: **Ask** (the default) asks you at each failed save, **Always** uses it without asking, and **Never** doesn't use it. Its uses come back on a Long Rest.
+- **Lair Actions.** A creature with Lair Actions gets its Lair Action back at the top of each round, before anyone acts, and you are whispered who may take one.

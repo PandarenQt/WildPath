@@ -7000,6 +7000,7 @@ test("the authority's attack carries the working binding keys of its weapon, for
   assert.equal(resolved.ok, true, resolved.reason);
   assert.deepEqual(resolved.options.attack.enchantments, ["slayer"]);
   assert.equal(resolved.options.attack.weaponId, f.action.id);
+  assert.deepEqual(resolved.options.attack.itemIds, [f.action.id]);
   // A client's intent cannot add one.
   f.action.effects = [];
   const forged = await foundryActionIntentToStagedOptions({intent: {...f.intent, attack: {enchantments: ["slayer"]}}, senderUserId: "player-a",

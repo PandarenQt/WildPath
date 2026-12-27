@@ -353,6 +353,24 @@ test("a class from before cantrip and spellbook tables gets them, and is then of
   }
 });
 
+test("an Action gear carries is the table's own: not refreshed as its creature's spell of the same source, nor taken for it", async () => {
+  const data = await creature("mage-mmMage0000000000");
+  const fireball = data.items.find(item => item.name.startsWith("Fireball"));
+  const definition = {...fireball.system.definition, costs: [{resource: "wand-of-sparks", amount: 1}]};
+  const {_id, ...copy} = fireball;
+  const carried = {...copy, system: {...copy.system, definition}};
+  const wand = {_id: "wand", type: "gear", name: "Wand of Sparks", system: {}, flags: {wildpath: {grantedActions: [carried]}}};
+  const brought = {...carried, _id: "brought", flags: {wildpath: {...copy.flags.wildpath, grantedBy: "wand"}}};
+  const refresh = items => staleItems({packs: new Map([["wildpath.srd-creatures", {}]]), actors: [imported(data, items)]}, async () => imported(data));
+  assert.deepEqual(await refresh([...data.items, wand, brought]), {stale: [], removed: [], missing: []});
+  // Its own Fireball, renamed and out of date, still finds its copy beside the wand's.
+  const old = {...fireball, name: "Big Boom", _id: "old", system: {...fireball.system, definition: {...definition, id: "older"}}};
+  const {stale} = await refresh([...data.items.filter(item => item !== fireball), old, wand, brought]);
+  assert.deepEqual(stale.map(entry => entry.item.id), ["old"]);
+  const loose = await refresh([...data.items, {...wand, flags: {wildpath: {}}}, brought]);
+  assert.deepEqual(loose.stale.map(entry => entry.item.id), ["brought"], "one no gear lists is refreshed as before");
+});
+
 test("a Ghast's follow-up save takes the compendium's reaction setting only when it has none", async () => {
   const data = await creature("ghast-mmGhast000000000");
   const save = data.items.find(item => item.flags.wildpath.reactionPolicy === "always");

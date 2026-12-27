@@ -1,7 +1,7 @@
 <div class="item-header">
 <header class="sheet-header">
   <img class="profile-img" src="{{item.img}}" data-edit="img" data-action="editImage" alt="{{item.name}}">
-  <input class="item-name" type="text" name="name" value="{{item.name}}">
+  <input class="item-name" type="text" name="name" value="{{item.name}}" {{disabled lookOnly}}>
   <label class="active-toggle">
     <input type="checkbox" name="system.active" {{checked system.active}}>
     {{#if isGear}}{{localize "WILDPATH.SHEET.Equipped"}}{{else}}{{localize "WILDPATH.ITEMSHEET.Active"}}{{/if}}
@@ -82,5 +82,18 @@
   <label>{{localize "WILDPATH.ITEMSHEET.UnidentifiedName"}} <input type="text" name="system.unidentified.name" value="{{system.unidentified.name}}"></label>
   {{/if}}
 </div>
+{{#if canDisguise}}
+<div class="granted-actions">
+  <strong>{{localize "WILDPATH.ITEMSHEET.Granted"}}</strong>
+  <p class="hint">{{localize "WILDPATH.ITEMSHEET.GrantedHint"}}{{#if grantsMore}} {{localize "WILDPATH.ITEMSHEET.GrantedMore"}}{{/if}}</p>
+  <ul class="builder-rows">
+    {{#each grantedActions as |action|}}
+    <li><img src="{{action.img}}" alt="" width="24" height="24"> <span>{{action.name}}</span>
+      <button type="button" class="icon" data-action="grantedRemove" data-index="{{@index}}"
+        data-tooltip="WILDPATH.BUILDER.Remove" aria-label="{{localize "WILDPATH.BUILDER.Remove"}}: {{action.name}}"><i class="fa-solid fa-trash" inert></i></button></li>
+    {{/each}}
+  </ul>
+</div>
+{{/if}}
 {{/if}}
 </div>

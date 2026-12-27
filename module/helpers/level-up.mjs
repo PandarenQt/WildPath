@@ -188,21 +188,25 @@ export function choiceOptions(pool, items) {
  * A spell choice's options (`pool.spellLists`, and `pool.spellLevel`: Magic Initiate, or `pool.maxSpellLevel`: a class's
  * spells), one per spell: its Items taken together (Produce Flame's Cast and Hurl Fire, Moonbeam's Move) from the first
  * package that has it, their uuids the option's value, comma-joined; by spell level, then name. Not one whose Items its
- * creature already has (`owned`: compendium sources).
+ * creature already has (`owned`: compendium sources). A homebrew spell has no source id: each is a spell of its own. So is
+ * a renamed copy in one of the world's compendiums, which keeps the source id; a book may name the SRD's spell otherwise.
  */
 export function spellChoiceOptions(entries, pool, owned) {
+    const all = [...entries];
     const { spellLists = [], spellLevel = 0, maxSpellLevel } = pool ?? {};
     const fits = (level) => (maxSpellLevel ? ((level >= 1) && (level <= maxSpellLevel)) : (level === spellLevel));
     const spells = new Map();
+    const baseName = (name) => name.replace(/ \(.*\)$/u, "");
+    const inWorld = (uuid) => uuid.startsWith("Compendium.world.");
+    const nameKey = (id, name) => `${id}|${baseName(name)}`;
+    const published = new Set(all.filter(entry => !inWorld(entry.uuid)).map(entry => nameKey(entry.flags?.wildpath?.source?.id ?? "", entry.name)));
     // An Item by hand of a spell (Moonbeam's Move) has no level or lists of its own: it comes with the spell's others.
     const byHand = new Map();
     const keyOf = (uuid, id) => `${uuid.split(".Item.")[0]}:${id}`;
-    for (const entry of entries) {
+    for (const entry of all) {
         const metadata = entry.system?.definition?.metadata;
         const { id, type, castBy } = entry.flags?.wildpath?.source ?? {};
-        if (!id)
-            continue;
-        if (!metadata && (type === "spell") && !castBy) {
+        if (id && !metadata && (type === "spell") && !castBy) {
             const key = keyOf(entry.uuid, id);
             byHand.set(key, [...(byHand.get(key) ?? []), entry]);
             continue;
@@ -211,14 +215,15 @@ export function spellChoiceOptions(entries, pool, owned) {
         if (!fits(level) || !metadata?.spellLists?.some(list => spellLists.includes(list)))
             continue;
         // One package's copy: the first's (the SRD's Fire Bolt, not the PHB's as well).
-        const known = spells.get(id);
+        const spell = !id ? entry.uuid : (inWorld(entry.uuid) && !published.has(nameKey(id, entry.name))) ? nameKey(id, entry.name) : id;
+        const known = spells.get(spell);
         if (known && (known.items[0].uuid.split(".Item.")[0] !== entry.uuid.split(".Item.")[0]))
             continue;
-        spells.set(id, { level, items: [...(known?.items ?? []), entry] });
+        spells.set(spell, { id: id || entry.uuid, level, items: [...(known?.items ?? []), entry] });
     }
-    return [...spells].map(([id, { level, items }]) => ({ level, items: [...items, ...(byHand.get(keyOf(items[0].uuid, id)) ?? [])] }))
+    return [...spells.values()].map(({ id, level, items }) => ({ level, items: [...items, ...(byHand.get(keyOf(items[0].uuid, id)) ?? [])] }))
         .filter(({ items }) => !items.some(item => owned.has(item.uuid)))
-        .map(({ level, items }) => ({ value: items.map(item => item.uuid).join(","), label: items[0].name.replace(/ \([^)]*\)$/u, ""), level }))
+        .map(({ level, items }) => ({ value: items.map(item => item.uuid).join(","), label: baseName(items[0].name), level }))
         .sort((a, b) => (a.level - b.level) || a.label.localeCompare(b.label));
 }
 /**

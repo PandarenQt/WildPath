@@ -731,7 +731,8 @@ function attackKindTags(state, input) {
  * binding's own hit rider answers
  * `weapon:{{host}}`, Nine Lives Stealer's Life Stealing), the piece of ammunition it fires (`weapon:<id>` too,
  * `input.attack.ammunitionId`: a magic piece's rider) and each working binding on them (`enchanted:<key>`,
- * `input.attack.enchantments`), all from actionCombatStatistics. An Action with no attack roll gives only its extras'
+ * `input.attack.enchantments`), and each Item it is made with, a weapon or not (`item:<id>`, `input.attack.itemIds`: a
+ * Bite's own "on a hit"), all from actionCombatStatistics. An Action with no attack roll gives only its extras'
  * and riders' tags.
  */
 export function attackEventTags(state, input) {
@@ -739,6 +740,7 @@ export function attackEventTags(state, input) {
   return [...attackKindTags(state, input), hits.length ? "hit" : null,
     ...[input.attack?.weaponId, ...normalizeArray(input.attack?.weaponFormIds)].map(id => (id ? `weapon:${id}` : null)),
     input.attack?.ammunitionId ? `weapon:${input.attack.ammunitionId}` : null,
+    ...normalizeArray(input.attack?.itemIds).map(id => `item:${id}`),
     ...normalizeArray(input.attack?.enchantments).map(key => `enchanted:${key}`),
     hits.some(hit => hit.outcome === "criticalHit") ? "critical" : null,
     ...normalizeArray(input.damage?.extraComponents).map(component => ((component.metadata?.ruleId && gateShown(component, hitsRidden(component, hits)))

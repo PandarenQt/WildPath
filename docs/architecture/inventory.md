@@ -226,6 +226,16 @@ before, as is what comes from a compendium or the Items directory (a weapon with
   already has that pool keeps its own count. Upgrade when Items carry their pools.
 - shortcut: a player can't give to a creature they don't own; the GM drags it. Upgrade: a Give button through the GM.
 
+## Actions dropped on gear (2026-12-27)
+
+A GM who drops an Action on a gear's sheet adds a copy of its data to the gear's `flags.wildpath.grantedActions`, the list a
+Spell Scroll's and a held spell's entries are in (`WildPathItemSheet#_onDropDocument`), without its `_stats` and without
+the `grantedBy`/`grantedByEffect` it had. `WildPathItem#_onCreate` makes the listed Actions on each new holder; on gear a
+creature already has, the sheet creates or deletes that one Action only, as running the whole grant again would double the
+others. A removal finds it by its definition id and name. An Action edited on its creature does not change the gear's copy.
+Refresh items leaves such an Action alone, though its creature's stat block has the spell it was copied from.
+The Actions of a compendium gear's `grants` are not in this list, and the sheet says so.
+
 ## Spell Scrolls (2026-10-21)
 
 A GM makes a Spell Scroll from any spell's Action (its item sheet's "Make Spell Scroll"): gear named "Spell Scroll
@@ -257,9 +267,10 @@ Gear may be unidentified (`system.identified: false`, a new optional field, true
 (`system.unidentified.name`, `.description`; the converter keeps dnd5e's). Its players then see only that: the gear's
 name and description, and the names of the Actions it brings (`WildPathItem#prepareDerivedData`, on their clients only;
 nothing stored changes). Without an unidentified name it is "Unidentified item". The GM sees everything, and decides
-when it is identified (the item sheet's Identified box): Identify, a Short Rest's study, or using it. Live (two browsers,
+when it is identified (the item sheet's Identified box; the unidentified text is on its Description tab): Identify, a Short Rest's study, or using it. Live (two browsers,
 14.369): Player1 saw "Plain Wand" for a GM's unidentified Wand of Secrets and its Action, and its real names once the GM
-identified it.
+identified it. The player's sheet disables the name and description it shows then (`lookOnly`, 2026-12-27): its form, sent
+on any other change, would have stored them over the real ones.
 
 ## Ammunition (2026-10-21)
 

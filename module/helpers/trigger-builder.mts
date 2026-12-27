@@ -16,6 +16,7 @@ import type {RuleError, RuleOptions} from "./rule-builder.mjs";
 type Data = Record<string, any>;
 interface Moment {event: string; kind: "reaction" | "automation"; who: readonly string[]; match?: Data;
   /** An attack's moment: its attack kind can be chosen. */ attack?: boolean; critical?: boolean;
+  /** Its creature's own attack: "only with this" (THIS_ITEM) can narrow it. */ mine?: boolean;
   types?: boolean; rest?: string; every?: boolean; pool?: boolean;
   /** Its event tells the damage: the path of the number a "damage of at least" compares (withEventNumbers' too). */ damage?: string;
   /** The event facts (`event.data`) its predicate always asks, which tell it from the other moments of that event. */ fixed?: Data}
@@ -27,8 +28,8 @@ const DAMAGE = "event.data.damage";
 
 /** The moments a Trigger row offers, in order. `who`: who its Action can act on then, the first its default. */
 export const TRIGGER_MOMENTS: Readonly<Record<string, Moment>> = Object.freeze({
-  hit: {event: "attack.hit", kind: "reaction", match: MINE, attack: true, who: ["target", "owner"]},
-  critical: {event: "attack.hit", kind: "reaction", match: MINE, attack: true, critical: true, who: ["target", "owner"]},
+  hit: {event: "attack.hit", kind: "reaction", match: MINE, attack: true, mine: true, who: ["target", "owner"]},
+  critical: {event: "attack.hit", kind: "reaction", match: MINE, attack: true, critical: true, mine: true, who: ["target", "owner"]},
   struck: {event: "attack.hit", kind: "reaction", match: AT_ME, attack: true, who: ["attacker", "owner"]},
   // Any damage of its own, an attack's or a save's: its Action's tags narrow it, as for `drops`.
   dealt: {event: "damage.applied", kind: "reaction", match: {...MINE}, attack: true, damage: DAMAGE, who: ["target", "owner"]},
@@ -72,7 +73,10 @@ export const TRIGGER_PLACES: Readonly<Record<string, Data>> = Object.freeze({
   "@inBrightLight": {equals: {path: "inBrightLight", value: true}}
 });
 
-const HEAD_FIELDS = ["when", "own", "attack", "damageTypes", "damageAtLeast", "pool", "every", "everyUnits", "while", "ask", "oncePerTurn", "who", "radius"] as const;
+/** On an attack made with the Trigger's own Item: the reaction provider binds `{item}`. */
+const THIS_ITEM = "item:{item}";
+
+const HEAD_FIELDS = ["when", "own", "attack", "withThis", "damageTypes", "damageAtLeast", "pool", "every", "everyUnits", "while", "ask", "oncePerTurn", "who", "radius"] as const;
 const ROW_SECTIONS = ["costs", "damage", "healing", "effects"] as const;
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const clone = <T,>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
@@ -104,7 +108,8 @@ function readHead(rule: Data) {
 
   if ( phase && (phase !== (moment.match?.phase ?? "after")) ) return null;
   const attack = moment.attack ? tags.find(tag => ATTACK_KINDS.includes(tag)) ?? "" : "";
-  if ( tags.some(tag => (tag !== attack) && !(moment.critical && (tag === "critical"))) || (listOf(tagsAny).length > 1)
+  const withThis = Boolean(moment.mine) && tags.includes(THIS_ITEM);
+  if ( tags.some(tag => (tag !== attack) && !(withThis && (tag === THIS_ITEM)) && !(moment.critical && (tag === "critical"))) || (listOf(tagsAny).length > 1)
     || Object.keys(bound).some(key => bound[key] !== moment.match?.[key]) ) gaps.add("match");
 
   // What it waits for: every part of an `all`, each one the row knows taken out.
@@ -174,7 +179,7 @@ function readHead(rule: Data) {
   delete rest.around;
   for ( const name of Object.keys(rest) ) if ( rest[name] != null ) gaps.add(name);
 
-  return {gaps: [...gaps], fields: {when, own, attack, pool: pool ?? "", damageTypes: (types ?? []).join(", "), damageAtLeast: least ?? "",
+  return {gaps: [...gaps], fields: {when, own, attack, withThis, pool: pool ?? "", damageTypes: (types ?? []).join(", "), damageAtLeast: least ?? "",
     every: moment.every ? Number(data.every?.value) || "" : "", everyUnits: units || "minutes", while: condition,
     ask: kind === "reaction" ? (data.policy !== "always") : listOf(action?.configuration).some(isAsk),
     oncePerTurn: (kind === "reaction") && (data.once === "turn"), who, radius: Number(around?.radius) || 10}};
@@ -248,7 +253,8 @@ function writeHead(fields: Data, action: Data, was: Data | null): Data {
   const reaction = moment.kind === "reaction";
   const data: Data = {kind: moment.kind, event: moment.event};
   if ( moment.match ) {
-    const tags = [...(moment.critical ? ["critical"] : []), ...(ATTACK_KINDS.includes(fields.attack) && moment.attack ? [fields.attack] : [])];
+    const tags = [...(moment.critical ? ["critical"] : []), ...(ATTACK_KINDS.includes(fields.attack) && moment.attack ? [fields.attack] : []),
+      ...(moment.mine && fields.withThis ? [THIS_ITEM] : [])];
     data.match = {...moment.match, ...(tags.length ? {tagsAll: tags} : {})};
   }
   const place = TRIGGER_PLACES[fields.while];
@@ -353,14 +359,10 @@ function writeAction(stored: Data, row: Data, model: Data, field: string, errors
   return next;
 }
 
-/** A save that just appeared, or a new row beside one, counts: damage is halved by it, an effect needs it failed. Gone, neither does. */
+/** A save that just appeared, or a new row beside one, counts: damage is halved by it, an effect needs it failed. */
 function withSaveOutcomes(next: Data, stored: Data, onSuccess: string): Data {
+  if ( !next.save ) return next;
   const list = (key: string, change: (entry: Data) => Data) => (next[key] ? {[key]: listOf(next[key]).map(change)} : {});
-  if ( !next.save ) {
-    if ( !stored.save ) return next;
-    const plain = ({saveOutcomePolicy: _policy, savePolicy: _alias, ...entry}: Data) => entry;
-    return {...next, ...list("damage", plain), ...list("effects", plain)};
-  }
   const kept = (key: string) => new Set(stored.save ? listOf(stored[key]).map(entry => entry.id) : []);
   const [damage, effects] = [kept("damage"), kept("effects")];
   const success = (stored.save && listOf(stored.damage).length && (onSuccess !== "mixed")) ? onSuccess : "half";

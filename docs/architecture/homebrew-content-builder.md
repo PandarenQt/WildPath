@@ -74,7 +74,12 @@ modifier rows) and **Description** beside it. Other Items have Advanced and Desc
 - **Mistakes.** Text the builder can't read is marked on its field (`aria-invalid`, with the reason). The typed
   draft stays, and nothing is saved. A definition the validator refuses is not saved either.
 - **Issues.** An issues list sits under the summary: validator errors by section, and warnings (outcomes but no
-  targets, a roll with nothing on it, targets with no range).
+  targets, a roll with nothing on it, targets with no range). Since 2026-12-27 also: a summon that is not a UUID (its
+  text only, nothing is looked up), spell lists without a level, and, on a creature's own Action, a cost or refill naming a
+  pool the creature does not have (`pools`, which the sheet reads from its Items' `GrantResource` rules and its stored
+  pools). A blank id is no issue: the first save fills it.
+- **A roll that stops being a save** drops every damage and effect row's save outcome: an effect still waiting for one
+  makes the Action fail.
 - **Read-only parts.** Choices, transform, summon, controller costs, stabilizing, rule elements and alternative
   costs are named as "edited on the Advanced tab".
 - **Templates.** Melee attack, ranged attack, spell attack, saving throw, area saving throw, healing and custom.
@@ -172,6 +177,8 @@ A new one starts as "when you hit, 1d6 fire damage to the target".
   creature to 0 Hit Points (with any attack or one kind; "spell" is any spell there), a pool of yours is emptied, every N rounds,
   minutes, hours or days; you fail or succeed on a save or check an Action asked for, you roll a 1 or 20 on such a d20
   (`test.resolved`); and, on an effect, it ends. Each is an event the engine raises to the Trigger's own creature.
+- **Only with this item** (2026-12-27), when you hit or score a Critical Hit, on the Rules tab of an Action with an attack or
+  of gear: a match tag `item:{item}` (rule-elements.md). Not offered on "you deal damage": a save's damage names no Item.
 - **Only if:** the "while" select. A reaction can test only a status of its own (`whileStatus`).
 - **Ask first**, or always. **Once a turn** is offered on the attack and damage reactions, the only ones that read it.
 - **At least N damage** (2026-12-25), when you deal damage, a creature damages you, you take damage or you drop a creature.

@@ -1,3 +1,10 @@
 <section class="tab description {{tab.cssClass}}" data-group="sheet" data-tab="description">
-  <prose-mirror name="system.description" value="{{system.description}}" toggled data-document-uuid="{{item.uuid}}">{{{enrichedDescription}}}</prose-mirror>
+  <prose-mirror name="system.description" value="{{system.description}}" toggled data-document-uuid="{{item.uuid}}" {{disabled lookOnly}}>{{{enrichedDescription}}}</prose-mirror>
+  {{#if canDisguise}}
+  <fieldset>
+    <legend>{{localize "WILDPATH.ITEMSHEET.UnidentifiedDescription"}}</legend>
+    <p class="hint">{{localize "WILDPATH.ITEMSHEET.UnidentifiedDescriptionHint"}}</p>
+    <prose-mirror name="system.unidentified.description" value="{{system.unidentified.description}}" toggled data-document-uuid="{{item.uuid}}">{{{enrichedUnidentified}}}</prose-mirror>
+  </fieldset>
+  {{/if}}
 </section>

@@ -11,6 +11,8 @@ import {writeLocalModule} from "./local-module.mjs";
  *
  *   node scripts/content/build-local-module.mjs <book> [--data <Foundry Data folder>]
  *
+ * A document may be one Foundry exported (Export Data).
+ *
  * It writes `<Foundry Data>/modules/wildpath-<book>` (local-module.mjs: never inside this repository, never to be
  * committed or shared). Each document is given what it lacks: a stable id from its name, and its source (this book, its
  * rules, an identifier, and `thirdParty` for a third-party book), which the level-up dialog's source settings read.
@@ -31,6 +33,18 @@ const stableId = text => {
   return `${slugify(text).replace(/-/g, "").slice(0, 10)}${hash.toString(36)}`.padEnd(16, "0").slice(0, 16);
 };
 
+/** A document's `_key`, and those of the Items and effects in it, without which the Foundry CLI refuses to pack it. */
+function withKeys(document, collection, parents="") {
+  document._key = `!${collection}!${parents}${document._id}`;
+  for ( const inner of ["items", "effects"] ) {
+    for ( const [index, entry] of (document[inner] ?? []).entries() ) {
+      entry._id ??= stableId(`${document._id}:${inner}:${index}`);
+      withKeys(entry, `${collection}.${inner}`, `${parents}${document._id}.`);
+    }
+  }
+  return document;
+}
+
 /** The documents in one folder of its sources, each completed with its id and source. */
 function read(folder) {
   const path = join(sources, folder);
@@ -42,8 +56,7 @@ function read(folder) {
     document.flags = {...(document.flags ?? {}), wildpath: {...(document.flags?.wildpath ?? {}), source: {system: "wildpath-paper", book: title,
       rules: about.rules ?? "2014", identifier: slugify(document.name), ...(about.thirdParty ? {thirdParty: true} : {}), ...source},
     conversion: document.flags?.wildpath?.conversion ?? {notes: []}}};
-    document._key ??= `!${folder === "creatures" ? "actors" : "items"}!${document._id}`;
-    return document;
+    return withKeys(document, (folder === "creatures") ? "actors" : "items");
   });
 }
 

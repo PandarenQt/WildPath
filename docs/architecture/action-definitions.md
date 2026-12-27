@@ -1452,7 +1452,8 @@ An effect row may act on an Item instead of a creature:
   keeps the Item as a nonmagical object (`makeNonmagical`): the Actions it brought and its pool's kin (as `withPool`
   finds them) are deleted, except gear and the family's weapon modes (with their `weaponKin`), whichever carrier's
   Trigger answered (a staff's Fireball gives the same staff as its attack), which lose every rule
-  and their `magical` tag, and gear's `flags.wildpath.grants` empties so it brings no Actions again. `keepAttack: true`
+  and their `magical` tag, and gear's `flags.wildpath.grants` empties so it brings no Actions again (of the `grantedActions` it carries, only weapon
+  attacks stay, mundane as the kept ones). `keepAttack: true`
   (only on `nonmagical`) keeps their `Modifier` rules whose domains are only `attack` and `damage`, and the `magical`
   tag ("retains its +2 bonus to attack rolls and damage rolls but loses all other properties"). Each is one chat line
   (`WILDPATH.ITEM.Recharged`, `WILDPATH.ITEM.Nonmagical`). shortcut: gear's kept weapon attack is not among its grants,

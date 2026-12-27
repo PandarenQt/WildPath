@@ -375,7 +375,9 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
     return {
         basics: { spell: tags.includes("spell"), magical: tags.includes("magical"), verbal: tags.includes("component:verbal"),
             somatic: tags.includes("component:somatic"), material: tags.includes("component:material"), ritual: tags.includes("ritual"),
-            cantrip: tags.includes("cantrip"), school: tags.find(isSchool)?.slice("school:".length) ?? "", tags: textOf(tags.filter(isFreeTag)) },
+            cantrip: tags.includes("cantrip"), school: tags.find(isSchool)?.slice("school:".length) ?? "", tags: textOf(tags.filter(isFreeTag)),
+            // The classes (by identifier) that can learn it: the level-up dialog and a Spell Scroll's reader look here.
+            spellLists: textOf(d.metadata?.spellLists) },
         // Its user concentrates on it, though nothing it sustains is automated (an effect or area has its own concentration).
         sustain: { concentration: Boolean(d.concentration), value: (typeof d.concentration?.duration?.value === "number") ? d.concentration.duration.value : null,
             units: d.concentration?.duration?.units ?? "" },
@@ -573,7 +575,7 @@ function readFormula(text, field, errors, options) {
     return undefined;
 }
 const WRITERS = {
-    basics({ next, submitted, model }) {
+    basics({ next, submitted, model, view }) {
         const { value, changed } = fields(submitted, model);
         let tags = next.tags ?? [];
         for (const [field, tag] of Object.entries(TAG_FIELDS))
@@ -584,6 +586,12 @@ const WRITERS = {
         if (changed("tags"))
             tags = [...new Set([...tags.filter(tag => !isFreeTag(tag)), ...listOf(value("tags"))])];
         next.tags = tags;
+        if (changed("spellLists")) {
+            const { spellLists: _lists, ...metadata } = next.metadata ?? {};
+            const lists = listOf(value("spellLists"));
+            next.metadata = { ...metadata, ...(lists.length ? { spellLists: lists } : {}) };
+        }
+        writeSpellLevel(next, view.slot.level, changed("cantrip"));
     },
     sustain({ next, submitted, model }) {
         const { value } = fields(submitted, model);
@@ -941,6 +949,12 @@ const WRITERS = {
         // Only an attack spends ammunition.
         if (kindChanged && (kind !== "attack") && next.ammunition)
             next.ammunition = null;
+        // Without a save there is no outcome to wait for: an effect still waiting for one fails the whole Action.
+        if (kindChanged && (model.kind === "save"))
+            for (const key of ["damage", "effects"])
+                if (next[key]) {
+                    next[key] = next[key].map(({ saveOutcomePolicy: _policy, savePolicy: _alias, ...entry }) => entry);
+                }
         if (kind === "attack") {
             // A new attack is one the creature is proficient with, as most are; the checkbox turns it off.
             const attack = (kindChanged || !next.attack) ? { type: "melee", statistic: spell ? "spell" : "weapon", defenseKey: "ac", proficient: true }
@@ -1082,6 +1096,7 @@ const WRITERS = {
             entry.levelByResourceId = Object.fromEntries(levels.map(each => [`spell-slot.${each}`, each]));
         }
         entry.effects = writeScales(entry, { ...context, section: "slot", base: level });
+        writeSpellLevel(next, level, changed("level"));
         configuration[found ? found.index : configuration.length] = entry;
         next.configuration = configuration;
     },
@@ -1302,6 +1317,19 @@ const WRITERS = {
             syncEffectChoice(next, next, mode);
     }
 };
+/**
+ * The level the level-up dialog lists a spell at (`metadata.spellLevel`): a cantrip's 0, else its slot's (`level`), written
+ * when either changed (`force`) or it has none yet. With no slot (a monster's spell) it keeps the level it had.
+ */
+function writeSpellLevel(next, level, force) {
+    const { spellLevel: stored, ...metadata } = next.metadata ?? {};
+    const tags = next.tags ?? [];
+    if (!tags.includes("spell") || ((stored != null) && !force))
+        return;
+    const own = tags.includes("cantrip") ? 0 : (level || stored || null);
+    if ((own !== null) || (stored != null))
+        next.metadata = { ...metadata, ...(own === null ? {} : { spellLevel: own }) };
+}
 /** Set or remove one part of who among the targets is chosen, dropping the policy once nothing is left. */
 function setRefinement(targeting, key, content) {
     const { [key]: _old, ...policy } = targeting.refinementPolicy ?? {};
@@ -1426,22 +1454,40 @@ export function removeBuilderRow(definition, section, index) {
 }
 const SECTION_OF_PATH = { costs: "costs", longUse: "costs", replacesAttack: "costs", restores: "restores", range: "range", targeting: "targets", area: "area", attack: "roll",
     save: "roll", check: "roll", damage: "damage", healing: "healing", effects: "effects", concentration: "basics", requires: "requires", ends: "ends", teleport: "teleport", push: "push", rider: "reroll" };
+/** What every creature can pay with; anything else is a pool it must have. */
+const EVERY_CREATURE_PAYS = ["action", "bonus-action", "reaction", "movement"];
 /**
  * What is wrong with a definition, by builder section: the engine validator's errors, and warnings for things that
- * are valid but probably not meant (it deals damage but has no targets).
+ * are valid but probably not meant (it deals damage but has no targets). `pools`: the ids of the pools the creature that
+ * has it can hold, for an Action on one; a cost or a refill naming another can never be paid.
  */
-export function builderIssues(definition) {
+export function builderIssues(definition, { pools = null } = {}) {
     const validation = validateActionDefinition(definition);
     const issues = (validation.errors ?? []).map(error => ({ level: "error", section: SECTION_OF_PATH[error.path.split(".")[0] ?? ""]
-            ?? "advanced", path: error.path, text: error.reason }));
+            ?? "advanced", path: error.path, ...(/^effects\.\d+\.toggle$/.test(error.path) ? { key: "Toggle" } : { text: error.reason }) }));
     const outcomes = (definition.damage?.length ?? 0) + (definition.healing?.length ?? 0) + (definition.effects?.length ?? 0);
     if (outcomes && !definition.targeting)
         issues.push({ level: "warning", section: "targets", key: "NoTargets" });
     if ((definition.attack || definition.save) && !definition.damage?.length && !definition.effects?.length) {
         issues.push({ level: "warning", section: "roll", key: "NothingHappens" });
     }
+    // Neither a cantrip nor cast from a slot: the level-up dialog can't tell which level to offer it at.
+    if (definition.metadata?.spellLists?.length && (definition.metadata.spellLevel == null))
+        issues.push({ level: "warning", section: "basics", key: "NoSpellLevel" });
     if (["single", "multiple"].includes(definition.targeting?.type) && !definition.range)
         issues.push({ level: "warning", section: "range", key: "NoRange" });
+    if (definition.summon?.actorRef && !/(^|\.)Actor\./.test(definition.summon.actorRef))
+        issues.push({ level: "warning", section: "summon", key: "NoCreature" });
+    if (pools) {
+        const named = [["costs", costGroups(definition.costs).flat().map(cost => cost?.capability)],
+            ["charges", [chargeChoice(definition.configuration)?.pool]], ["restores", (definition.restores ?? []).map((entry) => entry.resourceId ?? entry.resource)]];
+        for (const [section, ids] of named)
+            for (const pool of new Set(ids)) {
+                if (pool && !EVERY_CREATURE_PAYS.includes(String(pool)) && !String(pool).startsWith("spell-slot.") && !pools.includes(String(pool))) {
+                    issues.push({ level: "warning", section, key: "UnknownPool", data: { pool: String(pool) } });
+                }
+            }
+    }
     return issues;
 }
 export { ROW_SECTIONS };

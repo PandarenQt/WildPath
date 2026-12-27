@@ -36,6 +36,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 - It is for players: a GM's click still selects the Token. Turn it off with **Click an enemy to attack** in the settings.
 
 - **Choices.** An Action with choices asks them first. The dialog offers only what you can pay, and previews what it spends, the dice and the save. A spell also has small slot buttons that cast it at that level directly.
+- **Rituals.** Outside combat, a prepared spell with the Ritual tag can be cast without a slot: choose the option that is free. The 10 minutes it adds to the casting time are by hand.
 - **Areas.**
   - For a sphere or other centred area, click where it centres.
   - For a cone or a line, click a corner on your Token's edge, then the direction.
@@ -45,11 +46,15 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **End Turn** is in the turn order at the top of the screen. Hover it to see what you haven't spent. If you still have your Action, the first click asks and a second click ends the turn. Turn the question off with **Ask before ending a turn with an Action left** in the settings.
 
+**Other creatures in your way.** You can move through the space of any creature that isn't hostile. You can move through a hostile creature's space only if it is Tiny, two or more sizes larger or smaller than you, or Incapacitated. You can't end your move in another creature's space. The GM's own drags are not checked, and the GM can turn the rule off with **Creatures block movement** in the settings.
+
 **Ctrl+Z** takes back your last move. In a fight you get its movement back. It no longer works once an Action, a reaction, an area or a new turn has followed the move, or if the move dragged or carried another creature: ask the GM then.
 
 **From the keyboard.** Shift+B goes to the action bar. Tab moves from button to button, Enter uses the Action, and Escape leaves the bar. Shift+N presses End Turn. Change both keys in Foundry's Configure Controls.
 
-**Common actions** are in the Common group: Dash, Disengage, Dodge, Ready, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. Target a dying creature within 5 feet and Stabilize appears there too: a DC 10 Medicine check. While you are Prone, Stand Up appears: on your turn it spends half your Speed. Until you use it you can only crawl: every foot costs 1 extra foot, and in combat you can't fly or burrow. In combat you can't take Prone off by hand; the GM can. To Hide, you make a Stealth check against DC 15; on a success you become Invisible.
+**Common actions** are in the Common group: Dash, Disengage, Dodge, Ready, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. Target a dying creature within 5 feet and Stabilize appears there too: a DC 10 Medicine check. While you are Prone, Stand Up appears: on your turn it spends half your Speed. Until you use it you can only crawl: every foot costs 1 extra foot, and in combat you can't fly or burrow. In combat you can't take Prone off by hand; the GM can.
+
+**Hide** is greyed out until you are Heavily Obscured, or behind Three-Quarters or Total Cover from every foe that has a line to you. You make a Stealth check against DC 15; on a success you become Invisible. That ends when you make an attack roll, cast a spell with a Verbal component, or a foe's Search finds you. If you make a loud noise, end it by hand.
 
 **Ready** keeps your Action for later. Use it on your turn and say what you wait for. Until your next turn starts you are Readied: on another creature's turn, the first Action you use costs your Reaction instead, and Readied ends. A readied weapon attack is one attack, even with Extra Attack. Two things are by hand: moving instead of taking an Action, and a readied spell, which should spend its slot and need Concentration while you hold it.
 

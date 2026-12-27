@@ -511,6 +511,23 @@ test("makeNonmagical on gear deletes the Actions it brought and its grants, keep
   assert.deepEqual(log, [["deleteMany", ["wish"]], ["update", "ring", {"system.ruleElements": [], "flags.wildpath.grants": []}]]);
 });
 
+test("gear made nonmagical carries no Action to its next holder but its weapon attack, as mundane as the one it keeps", async () => {
+  const bonus = {type: "Modifier", id: "plus", data: {domains: ["attack"], value: 2}};
+  const spark = {name: "Spark", system: {definition: {id: "spark", tags: ["magical"]}, ruleElements: []}};
+  const strike = {name: "Strike", system: {definition: {id: "strike", tags: ["magical", "x"], attack: {weapon: {category: "simple"}}}, ruleElements: [bonus, {type: "Trigger", id: "t"}]}};
+  const carriedAfter = async (grantedActions, options) => {
+    const log = [];
+    const actor = creature([{id: "staff", type: "gear", flags: {wildpath: {grantedActions}}, system: {ruleElements: []}},
+      {id: "own-spark", flags: {wildpath: {grantedBy: "staff"}}, system: spark.system}], log);
+    await makeNonmagical(actor.items.get("staff"), options);
+    assert.deepEqual(log[0], ["deleteMany", ["own-spark"]]);
+    return log.find(([kind, id]) => (kind === "update") && (id === "staff"))[2]["flags.wildpath.grantedActions"];
+  };
+  assert.deepEqual(await carriedAfter([spark]), []);
+  assert.deepEqual(await carriedAfter([spark, strike]), [{...strike, system: {definition: {...strike.system.definition, tags: ["x"]}, ruleElements: []}}]);
+  assert.deepEqual(await carriedAfter([spark, strike], {keepAttack: true}), [{...strike, system: {...strike.system, ruleElements: [bonus]}}]);
+});
+
 test("a lasting area's trigger runs on given creatures, and its damage is still an area's (a Resistance's `from: [\"area\"]`)", async () => {
   const {actionDefinitionToResolverInput, damageCauses} = await import("../module/helpers/action-definitions.mjs");
   const causes = async more => {
