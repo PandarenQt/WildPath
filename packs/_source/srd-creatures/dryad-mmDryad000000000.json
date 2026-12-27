@@ -451,7 +451,7 @@
               },
               "metadata": {
                 "endsWhen": [
-                  "damaged"
+                  "damagedByAllyOfSource"
                 ]
               }
             }
@@ -478,9 +478,7 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": [
-              "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -576,7 +574,7 @@
               },
               "metadata": {
                 "endsWhen": [
-                  "damaged"
+                  "damagedByAllyOfSource"
                 ]
               }
             }
@@ -603,9 +601,7 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": [
-              "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -1008,7 +1004,6 @@
       },
       "conversion": {
         "notes": [
-          "Spellcasting: effect: it ends on any damage; only its user's or their allies' damage ending it is by hand",
           "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest"
         ]
       }

@@ -261,13 +261,27 @@ test("with several activities, only the one whose own words say it ends on damag
   assert.deepEqual(rod.map(definition => definition.effects[0].metadata?.endsWhen), [["damaged"], undefined]);
 });
 
+test("a charm its caster's side breaks ends on that side's damage only, with no note; one any damage ends still does", () => {
+  const charm = until => {
+    const {items: [{system: {definition}}], notes} = item("spell", "Test Charm", `<p>One creature must succeed on a Wisdom saving throw or have the`
+      + ` Charmed condition until the spell ends or until ${until}.</p>`,
+    {a: activity("actcast000000000", "save", {effects: [{_id: "effcharm00000000"}], ...saved})}, [effect("effcharm00000000", "Charmed", ["charmed"])]);
+    valid(definition);
+    return [definition.effects[0].metadata.endsWhen, notes.filter(note => note.includes("damage"))];
+  };
+  assert.deepEqual(charm("you or your allies damage it"), [["damagedByAllyOfSource"], []]);
+  assert.deepEqual(charm("it takes damage"), [["damaged"], []]);
+});
+
 test("the committed SRD: what damage ends, and what it does not", () => {
   const rows = file => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${file}.json`, import.meta.url), "utf8")).system.definition.effects;
   const damaged = file => rows(file).filter(row => [row.metadata?.endsWhen ?? []].flat().includes("damaged")).map(row => row.conditionId ?? row.name);
   assert.deepEqual(damaged("sleep-phbsplSleep00000"), ["Sleep"]);
   assert.deepEqual(damaged("hypnotic-pattern-phbsplHypnoticPa"), ["charmed", "incapacitated", "Hypnotized"]);
   assert.deepEqual(damaged("abjure-foes-phbpdnAbjureFoes"), ["frightened"]);
-  assert.deepEqual(damaged("charm-person-phbsplCharmPerso"), ["charmed"]);
+  const charm = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/charm-person-phbsplCharmPerso.json", import.meta.url), "utf8"));
+  assert.deepEqual([charm.system.definition.effects.map(row => [row.conditionId, row.metadata?.endsWhen]), charm.flags.wildpath.conversion.notes],
+    [[["charmed", ["damagedByAllyOfSource"]]], []], "only its caster's side's, and nothing by hand");
   assert.deepEqual(damaged("eyebite-initial-cast-phbsplEyebite000"), ["unconscious"], "not Panicked nor Sickened");
   assert.deepEqual(damaged("calm-emotions-phbsplCalmEmotio"), ["Indifference"], "not Calmed");
   assert.deepEqual(damaged("essence-of-ether-dmgEssenceOfEthe"), ["unconscious"], "the Poisoned stays");

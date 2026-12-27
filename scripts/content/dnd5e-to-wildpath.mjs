@@ -16877,12 +16877,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const damageEnds = turned ? null : endsOnDamageOf(numbered ? plainText(ownText) : activityText(document, activity));
   const damaged = !damageEnds ? [] : stages ? [stages] : firstStage ? staged.failed : effects.filter(effect => (effect.saveOutcomePolicy !== "success") && (effect.appliesTo !== "source")
     && !((effect.levels ?? 1) < 0) && (damageEnds.all || damageEnds.conditions.includes(effect.conditionId) || damageEnds.names.includes(slugify(effect.name ?? ""))));
-  for ( const effect of damaged ) if ( !endsOn(effect, "damaged") ) withEndings(effect, ["damaged"]);
+  for ( const effect of damaged ) if ( !endsOn(effect, "damaged") ) withEndings(effect, [damageEnds.allies ? "damagedByAllyOfSource" : "damaged"]);
   if ( damaged.length ) {
     if ( damageEnds.shaken ) damaged[0].metadata = {...damaged[0].metadata, escapeDC: "none", escapeByOthers: "only",
       ...((damaged.length > 1) ? {escapeEndsAll: true} : {})};
-    // shortcut: any damage ends it, upgrade when an ending can ask who dealt it.
-    if ( damageEnds.allies ) notes.push("effect: it ends on any damage; only its user's or their allies' damage ending it is by hand");
     for ( const other of damageEnds.others ?? [] ) notes.push(`effect: its end if "${other.trim()}" is by hand`);
   }
   // Elves among them succeed by their own Trance (tag `sleep`).

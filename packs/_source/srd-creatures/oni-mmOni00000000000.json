@@ -555,7 +555,7 @@
               },
               "metadata": {
                 "endsWhen": [
-                  "damaged"
+                  "damagedByAllyOfSource"
                 ]
               }
             }
@@ -624,9 +624,7 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": [
-              "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -1320,7 +1318,6 @@
       "conversion": {
         "notes": [
           "Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest",
-          "Spellcasting: effect: it ends on any damage; only its user's or their allies' damage ending it is by hand",
           "Spellcasting: effect: \"Gaseous Form\" change img (override) not converted"
         ]
       }

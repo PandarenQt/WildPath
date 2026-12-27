@@ -63,7 +63,7 @@
           "concentration": true,
           "metadata": {
             "endsWhen": [
-              "damaged"
+              "damagedByAllyOfSource"
             ]
           }
         }
@@ -122,9 +122,7 @@
         "castBy": "Dragon Orb"
       },
       "conversion": {
-        "notes": [
-          "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
-        ]
+        "notes": []
       },
       "price": 0,
       "rarity": "artifact"

@@ -1109,7 +1109,8 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   only when the Action's source Token is the creature that gave it or an ally of that giver by disposition (a charm:
   "until ... you or your allies damage it"). A trap, a fall and the creature's own damage leave it, and it takes `actions`
   as every Action ending does. shortcut: allies are told by the giver's Token on the Scene of the damage, so with the giver
-  on another Scene only its own damage ends it. The Builder's endings list has it; the SRD charms still have `damaged`.
+  on another Scene only its own damage ends it. The Builder's endings list has it, and the converter
+  writes it for that wording (`endsOnDamageOf`'s `allies`: Charm Person, Suggestion, a Rod of Rulership).
 - **Endings on a creature's state (2026-11-28, wave E B19).** Three more values join the list; none is narrowed by
   `actions` (no Action brings them about).
   - **`temporaryHealthGone`**: its creature's Temporary Hit Points reach 0. `WildPathActor#_onUpdate` ends them on the

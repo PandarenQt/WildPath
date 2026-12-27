@@ -34,9 +34,6 @@
   "Ancient Gold Dragon [mmAncientGoldDra]": [
     "Banish: banished: it reappears where it was; the space its text lets its user choose is by hand"
   ],
-  "Animal Friendship [phbsplAnimalFrie]": [
-    "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
-  ],
   "Animal Messenger [phbsplAnimalMess]": [
     "effect: \"Carrying Message\" marks its creature (narrative)"
   ],
@@ -153,12 +150,6 @@
   ],
   "Channel Divinity [phbpdnChannelDiv]": [
     "effect: \"Divine Sense\" marks its creature (narrative)"
-  ],
-  "Charm Monster [phbsplCharmMonst]": [
-    "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
-  ],
-  "Charm Person [phbsplCharmPerso]": [
-    "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
   ],
   "Clairvoyance [phbsplClairvoyan]": [
     "activation: 10 minute is not an action-economy cost"
@@ -667,9 +658,6 @@
   "Mask of Many Faces [phbinvMaskofMany]": [
     "effect: \"Disguised\" marks its creature (narrative)"
   ],
-  "Mass Suggestion [phbsplMassSugges]": [
-    "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
-  ],
   "Master of Myriad Forms [phbinvMasterofMy]": [
     "effect: \"Altered Appearance\" marks its creature (narrative)",
     "effect: \"Natural Weapon\" marks its creature (narrative)"
@@ -891,7 +879,6 @@
     "area: what else its description says is by hand"
   ],
   "Rod of Rulership [dmgRodOfRulershi]": [
-    "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand",
     "effect: its end if \"commanded to do something contrary to its nature\" is by hand"
   ],
   "Rod of Security [dmgRodOfSecurity]": [
@@ -1029,9 +1016,6 @@
   ],
   "Storm of Vengeance [phbsplStormofVen]": [
     "area: what else its description says is by hand"
-  ],
-  "Suggestion [phbsplSuggestion]": [
-    "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
   ],
   "Symbol [phbsplSymbol0000]": [
     "area: what else its description says is by hand",

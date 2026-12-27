@@ -85,7 +85,7 @@
           },
           "metadata": {
             "endsWhen": [
-              "damaged"
+              "damagedByAllyOfSource"
             ]
           }
         }
@@ -221,9 +221,7 @@
         "castBy": "Eyes of Charming"
       },
       "conversion": {
-        "notes": [
-          "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
-        ]
+        "notes": []
       },
       "price": 400,
       "rarity": "uncommon"

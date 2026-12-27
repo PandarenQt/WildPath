@@ -95,7 +95,7 @@
           },
           "metadata": {
             "endsWhen": [
-              "damaged"
+              "damagedByAllyOfSource"
             ]
           }
         }
@@ -213,9 +213,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
-        ]
+        "notes": []
       }
     }
   }

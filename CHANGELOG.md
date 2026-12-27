@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A WildPath window taller than the screen can be scrolled. Before, its last rows and its button could be out of reach.
+- Charm Person, Charm Monster, Suggestion, Mass Suggestion, Animal Friendship, the items that cast them and a Rod of Rulership now end only when the caster or an ally of the caster damages the creature. A trap or another foe's hit leaves the charm. The Dryad's, Oni's and Vampire's charms do the same. Use Refresh items on characters and monsters that have them.
 - Confusion rolls and enforces its table: at the start of a confused creature's turn its 1d10 is rolled, the chat says what the result is, and the creature loses the action, the movement or both for that turn. The random direction and random target are still yours to pick. A Glabrezu's Confusion does the same. Cast it again after Refresh items.
 - Blink lasts its minute: at the end of each of your turns 1d6 is rolled, and on 4 to 6 you are on the Ethereal Plane until your next turn starts. Before, you went there at once, without a roll, and only one time. Use Refresh items on characters that have it.
 - Two encounters at once: a creature's turn is read from its own fight, whichever one the GM is looking at. Sneak Attack and other once-a-turn features, Actions and reactions "on your turn", long casts, spent arrows and effects that last until a turn all follow the creature's own fight.

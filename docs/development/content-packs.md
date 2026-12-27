@@ -1537,7 +1537,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
   minute or until it takes any damage" and "wakes up if it takes damage" on that condition's row only (Abjure Foes, Eyebite's
   Asleep); "This indifference ends if" on the effect of that name. "Someone within 5 feet of it takes an action to shake it"
   is the common Free, with no check (`escapeDC: "none"`, `escapeByOthers: "only"`). The charm spells' "until you or your allies
-  damage it" ends on anyone's damage (a shortcut, noted by hand), and other causes in the same sentence are noted.
+  damage it" is `damagedByAllyOfSource`, only its caster's side's damage; other causes in the same sentence are noted.
 - **Sleep's two stages (2026-12-27).** Its Incapacitated repeats the save once at the end of its creature's turn, and a
   failure gives Unconscious. That second row comes from the creature itself, so a marker effect named for the spell (status
   `sleep`) holds the duration, the caster's Concentration, the damage ending and the shake: each condition ends with the
