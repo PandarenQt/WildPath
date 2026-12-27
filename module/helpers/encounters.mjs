@@ -31,6 +31,9 @@ export function xpForThreat(threat) {
 /** The XP a character needs for `level`. */
 export const xpForLevel = level => LEVEL_XP[Math.min(Math.max(Math.floor(Number(level) || 1), 1), 20)];
 
+/** A character's XP, at least what its level needs: one made above level 1, or levelled by milestones, has none stored. */
+export const experienceOf = actor => Math.max(Number(actor?.system?.details?.xp) || 0, xpForLevel(actor?.system?.details?.level));
+
 /** The level `xp` reaches. */
 export function levelForXp(xp) {
   let level = 1;

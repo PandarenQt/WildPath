@@ -1,4 +1,4 @@
-import {xpForLevel} from "../helpers/encounters.mjs";
+import {experienceOf, xpForLevel} from "../helpers/encounters.mjs";
 import {ENLARGE_COST, bastionGroups, pooledSquares, sharedGrid, specialSlots} from "../helpers/bastions.mjs";
 import {enlargeFacility, shareBastion} from "./bastions.mjs";
 import {WildPathBastionMap} from "./bastion-map.mjs";
@@ -240,7 +240,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     // A character's experience, toward its next level (the `advancement` setting at XP).
     if ( (this.actor.type === "character") && (game.settings.get("wildpath", "advancement") === "xp") ) {
       const level = Number(this.actor.system.details?.level) || 1;
-      context.experience = {value: Number(this.actor.system.details?.xp) || 0, next: (level < 20) ? xpForLevel(level + 1) : null};
+      context.experience = {value: experienceOf(this.actor), next: (level < 20) ? xpForLevel(level + 1) : null};
     }
     // The sheet edits the creature's own training and proficiencies (its source); what its Items give it is shown
     // beside them, never saved as its own (G8: losing the Item loses it).

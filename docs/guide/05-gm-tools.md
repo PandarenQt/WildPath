@@ -110,7 +110,7 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
 ## Encounters and experience
 
 - **Difficulty.** The combat tracker names the difficulty of the combat being viewed: its hostile creatures' XP against the player characters' budgets (2024 Low, Moderate and High).
-- **Awarding XP.** With **Level Advancement** set to experience points, ending a combat offers the XP of the hostile creatures it defeated, split evenly among the player characters. The chat names anyone who may now level up.
+- **Awarding XP.** With **Level Advancement** set to experience points, ending a combat offers the XP of the hostile creatures it defeated, split evenly among the player characters. A defeated creature still counts if you deleted its Token during the fight. The chat names anyone who may now level up.
 
 ## Making and crafting items
 

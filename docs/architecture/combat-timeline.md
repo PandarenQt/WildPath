@@ -164,6 +164,10 @@ each character's XP budget by level (Low, Moderate, High; no multiplier for numb
   GM to award the XP of the hostile creatures it defeated (dead, or knocked out: `isKnockedOut`), split evenly among its player characters
   (`system.details.xp`, a new optional field), and the chat names who may now level up. A character's sheet shows its
   XP and the next level's.
+- XP counts from at least what the character's level needs (`experienceOf`, 2026-12-27), on the sheet and in the award:
+  one made at level 5 has 0 stored. A defeated foe whose Token the GM deletes mid-fight leaves its XP on the Combat
+  (`flags.wildpath.fallen.<tokenId>`, optional; `recordFallen` on `deleteToken`, active GM), as Foundry deletes its
+  Combatant. Not a Token replaced on another Scene, nor a summoned creature.
 Live (14.369): an ogre-sized foe (CR 2, 450 XP) against one 1st-level character was "Beyond High"; defeating it and
 ending the combat awarded 450 XP, and the chat said the character may level up.
 

@@ -36,7 +36,7 @@ Confirm stays disabled until every choice but the spells is made, and closing th
 
 **Checks about a creature.** Target a creature before you roll an Insight check about it, and what it does to such checks counts: a sphinx gives Disadvantage.
 
-**Experience.** With experience points, your sheet shows your XP and the XP your next level needs. After a fight, the GM awards the defeated foes' XP, and the chat says when you may level up. With milestones, the GM tells you when.
+**Experience.** With experience points, your sheet shows your XP and the XP your next level needs. A character made above level 1 starts at the XP its level needs. After a fight, the GM awards the defeated foes' XP, and the chat says when you may level up. With milestones, the GM tells you when.
 
 ## Heroic Inspiration
 

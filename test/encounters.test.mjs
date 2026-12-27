@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {encounterDifficulty, levelForXp, xpForLevel, xpForThreat} from "../module/helpers/encounters.mjs";
-import {combatAward, combatDifficulty} from "../module/applications/encounters.mjs";
+import {encounterDifficulty, experienceOf, levelForXp, xpForLevel, xpForThreat} from "../module/helpers/encounters.mjs";
+import {combatAward, combatDifficulty, offerAward, recordFallen} from "../module/applications/encounters.mjs";
 
 test("2024 XP: by Challenge Rating, a party's budgets by level, and levels by XP", () => {
   assert.deepEqual([xpForThreat(0.25), xpForThreat(1), xpForThreat(5), xpForThreat(30)], [50, 200, 1800, 155000]);
@@ -31,4 +31,46 @@ test("a combat's difficulty and award: its hostile creatures against its player 
   copy.actor.system.companion = {kind: "summon", controllers: []};
   const joined = {combatants: [...combat.combatants, copy]};
   assert.deepEqual([combatDifficulty(joined).budgets, combatAward(joined).each], [combatDifficulty(combat).budgets, 150]);
+});
+
+test("a character's XP counts from its level: made at level 5, it reaches level 6 after 7,500 more", async t => {
+  const hero = (level, xp) => ({name: "Ana", type: "character", hasPlayerOwner: true, system: {details: {level, xp}},
+    async update(changes) { this.system.details.xp = changes["system.details.xp"]; }});
+  assert.deepEqual([experienceOf(hero(5, 0)), experienceOf(hero(5, 9000)), experienceOf(hero(1))], [6500, 9000, 0]);
+  const saved = Object.fromEntries(["game", "foundry", "ChatMessage"].map(key => [key, globalThis[key]]));
+  t.after(() => Object.assign(globalThis, saved));
+  const said = [];
+  globalThis.game = {user: {isGM: true, id: "gm"}, users: {activeGM: {id: "gm"}}, settings: {get: () => "xp"},
+    i18n: {localize: key => key, format: key => key}};
+  globalThis.foundry = {applications: {api: {DialogV2: {confirm: async () => true}}}};
+  globalThis.ChatMessage = {create: async ({content}) => said.push(content.includes("LevelUp"))};
+  const ana = hero(5, 0);
+  const fight = xp => ({combatants: [{actor: ana, token: {disposition: 1}}], flags: {wildpath: {fallen: {gone: xp}}}});
+  await offerAward(fight(7400));
+  await offerAward(fight(100));
+  assert.deepEqual([ana.system.details.xp, said], [14000, [false, true]]);
+});
+
+test("a defeated foe whose Token is deleted still gives its XP, once; a living, replaced or summoned one gives none", async () => {
+  const scene = {id: "scene"};
+  const token = (id, {dead=true, disposition=-1, companion}={}) => ({id, parent: scene, disposition,
+    actor: {type: "npc", system: {details: {threat: 5}, companion}, statuses: new Set(dead ? ["dead"] : [])}});
+  const pc = {tokenId: "ana", sceneId: "scene", actor: {name: "Ana", type: "character", hasPlayerOwner: true, system: {details: {level: 5}}}, token: {disposition: 1}};
+  const run = async (tokens, {options={}, defeated=false, gm="gm"}={}) => {
+    // As the hook finds it: the Combatant still there, its Token already gone from the Scene.
+    const combat = {combatants: [pc, ...tokens.map(({id}) => ({tokenId: id, sceneId: "scene", token: null, actor: null, defeated}))], flags: {wildpath: {fallen: {}}},
+      async update(changes) { await null; for ( const [path, xp] of Object.entries(changes) ) this.flags.wildpath.fallen[path.split(".").at(-1)] = xp; }};
+    const game = {user: {isGM: true, id: "gm"}, users: {activeGM: {id: gm}}, combats: [combat]};
+    await Promise.all([...tokens, ...tokens].map(entry => recordFallen(entry, options, game)));
+    combat.combatants = [pc];
+    return combat;
+  };
+  assert.equal(combatAward(await run([token("a"), token("b")])).xp, 3600, "two deleted together, each once");
+  assert.equal(combatAward(await run([token("a", {dead: false})], {defeated: true})).xp, 1800, "marked defeated in the tracker");
+  for ( const [name, tokens, options] of [["living", [token("a", {dead: false})]], ["friendly", [token("a", {disposition: 1})]],
+    ["summoned", [token("a", {companion: {kind: "summon"}})]], ["moved to another Scene", [token("a")], {options: {replacements: {a: "Scene.b.Token.a"}}}],
+    ["on another client", [token("a")], {gm: "other"}]] ) assert.equal(combatAward(await run(tokens, options)).xp, 0, name);
+  const undone = await run([token("a")]);
+  undone.combatants.push({tokenId: "a", token: {disposition: -1}, actor: token("a").actor});
+  assert.equal(combatAward(undone).xp, 1800, "its deletion undone");
 });
