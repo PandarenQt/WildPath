@@ -3218,6 +3218,17 @@ test("a turn end counts in the turn that ended, not the one Foundry has already 
   assert.equal(targetActor.system.resources.health.value, 16, "moved back in on the next creature's turn, a new turn");
 });
 
+test("a hidden area (a set trap) is seen by GMs only until it springs, then by everyone", async t => {
+  const {scene, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered"], persistence: {hidden: true}});
+  await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});
+  const [region] = scene.regions;
+  assert.equal(region.visibility, 1, "the GM's only");
+  await areas.apply(region, region.flags.wildpath.area, targetToken, "area.exited");
+  assert.equal(region.visibility, 1, "nothing sprang");
+  await areas.apply(region, region.flags.wildpath.area, targetToken, "area.entered");
+  assert.deepEqual([region.visibility, targetActor.system.resources.health.value], [2, 20], "sprung: seen by everyone");
+});
+
 test("a trigger with once: \"turn\" keeps its own record: an entering neither repeats nor cancels the turn end's repeat", async t => {
   for ( const oncePerTurn of [true, false] ) {
     const {scene, targetActor, targetToken, player, areas, intent, game} = lastingAreaFixture(t);

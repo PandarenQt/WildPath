@@ -98,7 +98,9 @@ export function createFoundryV14ChatCardAdapter({
       // A costly Material component, so its table can take it: nothing is charged.
       materials: (action as {system?: {definition?: {metadata?: {materials?: string}}}}).system?.definition?.metadata?.materials ?? null});
     const gmUserIds = [...(foundry.game?.users ?? [])].flatMap(user => (user.isGM && user.id ? [user.id] : []));
-    const visibility = chatVisibilityForMode(messageMode, {initiatorUserId, gmUserIds});
+    // Setting a hidden area (a trap) is told to GMs only: a public card would give it away.
+    const hidden = (action as {system?: {definition?: {area?: {persistence?: {hidden?: boolean}}}}}).system?.definition?.area?.persistence?.hidden;
+    const visibility = chatVisibilityForMode(hidden ? "gm" : messageMode, {initiatorUserId, gmUserIds});
     // The Token it acted from speaks: given only the Actor, Foundry picks a linked one on this (the authority's) canvas.
     const tokenRef = result.source?.tokenRef;
     const token = tokenRef ? (globalThis as {fromUuidSync?(uuid: string): unknown}).fromUuidSync?.(tokenRef) ?? undefined : undefined;

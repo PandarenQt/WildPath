@@ -372,6 +372,7 @@ test("an activation-less hazard is set by the GM as a lasting area: its template
   const {area, costs, range} = patch.system.definition;
   assert.deepEqual([costs, range, area.shape, area.size.value, area.persistence.duration, area.persistence.triggers[0].on],
     [{allOf: []}, {type: "special"}, "cube", 20, null, ["area.entered", "turn.started"]], "its 10-foot square and 5 feet around it");
+  assert.equal(area.persistence.hidden, undefined, "a hazard is in plain sight");
   assert.equal(area.persistence.triggers[0].action.damage[0].damageType, "cold");
   assert.deepEqual(mold.notes, ["hazard: what else its description says is by hand"], "its placing utility is the area, not a passive note");
   assert.equal(noteReason(mold.notes[0]), "hazard: what else its text says (by hand)");

@@ -38,6 +38,16 @@ test("a budget's springs and leaves are refused in their bad forms", () => {
     ["area.persistence.budget.leaves.persistence.duration"], "its own persistence is checked as any lasting area's");
 });
 
+test("only an Action's own placed area is hidden until it springs", () => {
+  const errors = (hidden, {shape="radial", ...persistence}={}) => validateActionDefinition({schemaVersion: 1, id: "action:trap", label: "Trap",
+    costs: {allOf: []}, targeting: {type: "area"}, area: {shape, size: {value: 5, unit: "ft"},
+      persistence: {hidden, triggers: [{on: ["area.entered"], action: burn}], ...persistence}}}).errors.map(error => error.path);
+  assert.deepEqual(errors(true), []);
+  assert.deepEqual(errors("yes"), ["area.persistence.hidden"]);
+  assert.deepEqual(errors(true, {shape: "emanation"}), ["area.persistence.hidden"], "it is seen as its creature is");
+  assert.deepEqual(errors(undefined, {budget: {springs: 1, leaves: sphere({hidden: true})}}), ["area.persistence.budget.leaves.persistence.hidden"]);
+});
+
 test("a trigger with no Action only springs an area with springs", () => {
   const at = ["area.persistence.triggers.0.action"];
   assert.deepEqual(reasons(null), at, "no budget");

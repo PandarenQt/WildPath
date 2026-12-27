@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A trap the GM sets is hidden: players see its square once it springs, and the card of setting it goes to GMs only. Hazards and a player's Hunting Trap stay visible. Import the trap again to get this, or use Refresh items; a trap already on a map stays visible.
 - When a player leaves a prompt unanswered for 20 seconds, the GM is told whom the Action waits for, and that Shift+I lets the GM answer for them.
 - The chat card of a creature the GM keeps hidden says "A creature" instead of its name. A card only the GM reads still names it.
 - A Hidden Pit or Spiked Pit drops the creature that walks onto it: it lands at the bottom, Prone, and Feather Fall and Slow Fall can answer. Import the trap again to get this, or use Refresh items on the creature that holds it.

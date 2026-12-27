@@ -2219,7 +2219,7 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * light?: {bright, dim, sunlight, darkness, dispels, spellLevel},
  * onObject?: <configuration choice id>, obscures?: "heavily" | "lightly",
  * budget?: {damage?, springs?, leaves?: {shape: "radial", size: {value}, persistence: <lasting area>}}, dispellable?: boolean, endsWhen?: "sourceDies" | "sourceIncapacitated",
- * endsBeyond?: feet, replacesEarlier?: true, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
+ * endsBeyond?: feet, replacesEarlier?: true, hidden?: true, blocks?: ["move" | "sight" | "light" | "sound"], sections?: {size, ac, hp, ruleElements?, leaves?: <lasting area>, img?}, walls?: "open",
  * includesAnchor?: boolean, includesSpace?: boolean, bars?: {who?: Predicate, moves?: ["voluntary" | "forced" | "teleport"],
  * way?: "in" | "out" | "both", pressed?: "ends", attacks?: Predicate}, sourceRules?: [RuleElement],
  * endsWhenReached?: [{actions: Predicate, fields?: "reached", leaves?: <lasting area>}]}`.
@@ -2240,7 +2240,8 @@ const AREA_BAR_MOVES = Object.freeze(["voluntary", "forced", "teleport"]);
  * creatures it covered then (Delayed Blast Fireball's explosion), after everything it held has gone. `budget.springs`
  * ends it once its triggers have sprung that often (a trigger with no `action` only springs it: a glyph stepped on),
  * leaving `budget.leaves` around its center (Symbol's sphere: no concentration, elevation, endsWhen, dispellable, budget,
- * blocks, walls, sections, onObject or endsWhenReached of its own; a duration of its own is allowed).
+ * blocks, walls, sections, onObject or endsWhenReached of its own; a duration of its own is allowed). `hidden` shows its
+ * Region, and its Action's chat card, to GMs only until it first springs (a set trap).
  */
 function validateAreaPersistence(persistence, errors, path="area.persistence", shape=null, bound=null) {
   const fail = (at, reason) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, `${path}${at}`, reason));
@@ -2325,6 +2326,11 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
     fail(".replacesEarlier", "A lasting area's replacesEarlier is true or absent.");
   } else if ( persistence.replacesEarlier && (path !== "area.persistence") ) {
     fail(".replacesEarlier", "Only an Action's own placed area ends the earlier one.");
+  }
+  // `true`: seen by GMs only until it first springs. An area around a creature or object is seen as that is.
+  if ( (persistence.hidden != null) && (persistence.hidden !== true) ) fail(".hidden", "A lasting area's hidden is true or absent.");
+  else if ( persistence.hidden && (surrounds || (path !== "area.persistence")) ) {
+    fail(".hidden", "Only an Action's own placed area is hidden: not an emanation, one cast on an object, nor one an area leaves.");
   }
   // Farther than this many feet from its caster it ends (the areas adapter's endBeyond): not one that goes with its caster.
   if ( (persistence.endsBeyond != null) && !(Number.isFinite(persistence.endsBeyond) && (persistence.endsBeyond > 0)) ) {

@@ -275,6 +275,16 @@ test("a GM-hidden creature's public card does not name it; a whispered one does"
   assert.deepEqual(await speaker("public"), {actor: "assassin", alias: "Assassin"});
 });
 
+test("setting a hidden area (a trap) is told to GMs only, whatever the message mode", async () => {
+  const foundry = fakeFoundry();
+  const publish = createFoundryV14ChatCardAdapter(foundry);
+  const set = hidden => publish({resolutionId: "resolution:card", initiatorUserId: "gm-a", messageMode: "public", actor: {id: "dungeon"},
+    action: {id: "darts", system: {definition: {area: {persistence: {...(hidden ? {hidden} : {})}}}}}, result: publicResult()});
+  await set(true);
+  await set(false);
+  assert.deepEqual(foundry.created.map(card => card.whisper), [["gm-a"], []]);
+});
+
 test("the chat card adapter whispers a gm-mode card to the GMs and skips non-Action or unfinished results", async () => {
   const foundry = fakeFoundry();
   const publish = createFoundryV14ChatCardAdapter(foundry);
