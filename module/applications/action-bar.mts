@@ -213,9 +213,10 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     const localize = (key: string) => globals.game.i18n.localize(key);
     let bonusShove = false;
     try { bonusShove = globals.game.settings?.get("wildpath", "bonusActionShove") === true; } catch (_error) {}
+    const legacyRules = globals.game.settings?.get("wildpath", "rulesVersion") === "2014";
     // Escape and Free are offered only while there is something to escape or free (Free: the user's first target).
     const target = [...(globals.game.user?.targets ?? [])][0]?.actor ?? null;
-    return COMMON_ACTION_IDS.map(id => commonAction(actor, id, {localize, bonusShove, target})).filter(action => action !== null);
+    return COMMON_ACTION_IDS.map(id => commonAction(actor, id, {localize, bonusShove, legacyRules, target})).filter(action => action !== null);
   }
 
   /** The shown creature's Token on the canvas: the controlled one, else its first. */

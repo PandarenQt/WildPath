@@ -54,17 +54,17 @@ function token(id, actor, scene, x, y, size="medium") {
   scene.tokens.set(id, result);
   return result;
 }
-function reactionDefinition({stop=false, targetChoice=null, weapon=null, ranged=false}={}) {
+function reactionDefinition({stop=false, targetChoice=null, weapon=null, ranged=false, range=null}={}) {
   return {schemaVersion: 1, id: "reaction:leave", label: "Movement reaction",
     costs: {allOf: [{capability: "reaction", amount: 1}]}, targeting: {type: "single", required: true, count: 1},
-    range: {type: "reach", distance: {value: 5, unit: "ft"}},
+    range: range ?? {type: "reach", distance: {value: 5, unit: "ft"}},
     attack: {type: ranged ? "ranged" : "melee", statistic: "weapon", defenseKey: "ac", ...(weapon ? {weapon} : {})},
     damage: [{id: "weapon", expression: {type: "constant", value: 6}, damageType: "slashing", provenance: "weapon-base"}],
     ...(targetChoice ? {targetChoice} : {}),
     ...(stop ? {effects: [{id: "test-stop", type: "condition", conditionId: "prone", metadata: {testMovementStop: true}}]} : {})};
 }
 function fixture({reaction=true, decision="decline", roll=10, stop=false, auto=true, size="medium", failOn=null, fields=false, count=1, hex=false,
-  observerId=i => `observer${i}`, targetChoice=null, weapon=null, moverRoll=null, ranged=false}={}) {
+  observerId=i => `observer${i}`, targetChoice=null, weapon=null, moverRoll=null, ranged=false, range=null}={}) {
   const mover = actor("mover", "mover-user"), reactors = Array.from({length: count}, (_,i) => actor(`reactor${i}`, "reactor-user"));
   const scene = {id: "scene", uuid: "Scene.scene", grid: squareGrid(), tokens: new Map(),
     dimensions: {sceneX: 0, sceneY: 0, sceneWidth: 1000, sceneHeight: 1000, columns: 20, rows: 20}};
@@ -79,7 +79,7 @@ function fixture({reaction=true, decision="decline", roll=10, stop=false, auto=t
   }
   const reactorTokens = reactors.map((a,i) => token(`reactor-token${i}`, a, scene, 0, 0));
   const gameUsers = new Map(users.map(u => [u.id, {...u}])); gameUsers.activeGM = gameUsers.get("gm");
-  const definition = reactionDefinition({stop, targetChoice, weapon, ranged});
+  const definition = reactionDefinition({stop, targetChoice, weapon, ranged, range});
   const game = {user: gameUsers.get("gm"), users: gameUsers, scenes: new Map([[scene.id, scene]]),
     settings: {get() {return fields ? "fields" : "distance";}}, wildpath: {reactionServices: () => ({
       movement: {observers: reactorTokens.map((token,i) => ({id: observerId(i), token, reachFields: 1, context: {hostile: true}})),
@@ -296,6 +296,29 @@ test("a ranged reaction attack beside a hostile creature that sees its reactor h
   assert.equal(await rollMode({hostile: false}), "normal", "a mover of its own side");
   assert.equal(await rollMode({lifted: true}), "normal", "its rules lift it for this attack");
   assert.equal(await rollMode({far: true}), "disadvantage", "its mover beside it at the step it leaves from, not where it started");
+});
+
+test("a reaction's weapon attack is hindered underwater, and beyond its normal range refused, as an Action's own is", async () => {
+  const attacked = async ({tags={underwater: true}, swims=false, ...own}={}) => {
+    const f = fixture({decision: "use", auto: false, ...own, weapon: {category: "martial"}});
+    const [reactor] = f.reactors;
+    f.movingToken.parent.flags = {wildpath: {environment: tags}};
+    if ( swims ) reactor.getGrantedMovement = () => [{mode: "swim", distance: 30}];
+    let context;
+    reactor.getRollModes = (_domains, options={}) => { context ??= options.context?.attack; return []; };
+    createMultiplayerActionCoordinator({userId: "reactor-user", users, activeGMUserId: "gm", transport: f.transports["reactor-user"],
+      promptPorts: [createTestPromptAdapter({queue: [request => ({decision: "use", candidateId: request.payload.candidates[0].id})]})],
+      rollProviders: [createTestRollProvider({result: {total: 14, natural: 10}})]}).register();
+    await f.start();
+    return [context?.hinderedUnderwater === true, f.mover.system.resources.health.value < 20];
+  };
+  assert.deepEqual(await attacked(), [true, true]);
+  assert.deepEqual(await attacked({swims: true}), [false, true]);
+  assert.deepEqual(await attacked({tags: {water: true}}), [false, true], "wading");
+  // Its mover 5 ft away, beyond a normal range of 2 ft.
+  const shot = {ranged: true, range: {type: "ranged", normal: {value: 2, unit: "ft"}, long: {value: 60, unit: "ft"}}};
+  assert.deepEqual(await attacked(shot), [true, false], "nothing is hit");
+  assert.deepEqual(await attacked({...shot, tags: {water: true}}), [false, true]);
 });
 
 test("an Opportunity Attack sees its mover as its target (related) and the combat's round and turns, as a declared attack does", async () => {

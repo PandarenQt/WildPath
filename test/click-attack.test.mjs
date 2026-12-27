@@ -138,6 +138,15 @@ function table(t, {apart=1}={}) {
   return {me, foe, hero, goblin, combat, used, warned, sword, resources};
 }
 
+test("underwater a click counts a foe beyond a weapon's normal range as out of range", t => {
+  const {foe, me, sword} = table(t, {apart: 5});
+  Object.assign(sword.system.definition, {range: {type: "ranged", normal: {value: 20, unit: "ft"}, long: {value: 60, unit: "ft"}},
+    attack: {type: "ranged", statistic: "weapon", defenseKey: "ac", weapon: {category: "martial", base: "longbow"}}});
+  assert.equal(clickAttackOn(foe).state, "ready");
+  me.document.parent.flags = {wildpath: {environment: {underwater: true}}};
+  assert.equal(clickAttackOn(foe).state, "outOfRange");
+});
+
 test("on its turn a player's click attacks the enemy in reach; beyond it, it says so and uses nothing", async t => {
   const near = table(t);
   assert.deepEqual([clickAttackOn(near.foe)?.action.name, clickAttackOn(near.foe)?.state], ["Sword", "ready"]);

@@ -455,18 +455,20 @@ export function automationTriggers(actor, event, context = {}, owners = null, to
                 endsEffect: data.endsEffect === true }] : [];
     }));
 }
+/** 2014: out of breath, "it can't regain hit points or be stabilized until it can breathe again" (on its suffocating effect). */
+const OUT_OF_BREATH = { schemaVersion: 1, id: "out-of-breath", type: "ResourceCap", label: "out-of-breath",
+    data: { resources: ["healing", "stabilizing"], maximum: 0 } };
+/** The effects being let go of (breatheFreely): another change to the creature meanwhile gives nothing back twice. */
+const RELEASING = new WeakSet();
 /**
- * 2024 Suffocating: a creature holds its breath for 1 + its Constitution modifier minutes (30 seconds at least), counted
- * in its turns (`flags.wildpath.breathLeft` on its `suffocating` effect); out of breath, it gains a level of Exhaustion at
- * the end of each of its turns (`exhaustionGained`). One that needs no air (`ConditionImmunity` to `suffocating`) does
- * neither, nor one that breathes water (to `drowning`) while its Token stands in water or the effect is a drowning one (a
- * `drowning` status); what suffocating cost it before then is given back.
+ * What suffocating cost a creature that can breathe is given back, and its out-of-breath cap lifted; the first effect it
+ * can't breathe through, if any: one in water and in smoke at once may still choke on the smoke. Read as its turn ends and
+ * as its effects and Items change (onBreathChanged).
  */
-export async function suffocate(actor, token = null) {
-    // The first it can't breathe through: one in water and in smoke at once may still choke on the smoke.
+async function breatheFreely(actor, token) {
     let effect;
     for (const entry of [...(actor.effects ?? [])]) {
-        if (entry.disabled || !entry.statuses?.has?.("suffocating") || !entry.setFlag)
+        if (entry.disabled || !entry.statuses?.has?.("suffocating") || !entry.setFlag || RELEASING.has(entry))
             continue;
         const immune = actor.getConditionImmunities?.(() => effectGiverActor(entry)) ?? [];
         if (!immune.includes("suffocating") && !(immune.includes("drowning")
@@ -474,12 +476,35 @@ export async function suffocate(actor, token = null) {
             effect ??= entry;
             continue;
         }
-        await breatheAgain(entry);
-        if (entry.flags?.wildpath?.exhaustionGained)
-            await entry.setFlag("wildpath", "exhaustionGained", 0);
-        if (entry.flags?.wildpath?.breathLeft != null)
-            await entry.setFlag("wildpath", "breathLeft", null);
+        RELEASING.add(entry);
+        try {
+            await breatheAgain(entry);
+            if (entry.flags?.wildpath?.exhaustionGained)
+                await entry.setFlag("wildpath", "exhaustionGained", 0);
+            if (entry.flags?.wildpath?.breathLeft != null)
+                await entry.setFlag("wildpath", "breathLeft", null);
+            const rules = entry.system?.ruleElements ?? [];
+            if (rules.some(rule => rule.id === OUT_OF_BREATH.id))
+                await entry.update?.({ "system.ruleElements": rules.filter(rule => rule.id !== OUT_OF_BREATH.id) });
+        }
+        finally {
+            RELEASING.delete(entry);
+        }
     }
+    return effect;
+}
+/**
+ * 2024 Suffocating: a creature holds its breath for 1 + its Constitution modifier minutes (30 seconds at least), counted
+ * in its turns (`flags.wildpath.breathLeft` on its `suffocating` effect); out of breath, it gains a level of Exhaustion at
+ * the end of each of its turns (`exhaustionGained`). One that needs no air (`ConditionImmunity` to `suffocating`) does
+ * neither, nor one that breathes water (to `drowning`) while its Token stands in water or the effect is a drowning one (a
+ * `drowning` status); what suffocating cost it before then is given back.
+ *
+ * 2014 (`dropToZero`, the dying adapter's): out of breath, it lasts its Constitution modifier in turns more (1 at least,
+ * `breathLeft` counting on below 0), then drops to 0 Hit Points instead, and again at each turn's end it is back up.
+ */
+export async function suffocate(actor, token = null, dropToZero = null) {
+    const effect = await breatheFreely(actor, token);
     if (!effect?.setFlag)
         return false;
     const fortitude = Math.floor(((Number(actor.system?.abilities?.fortitude?.value) || 10) - 10) / 2);
@@ -487,6 +512,17 @@ export async function suffocate(actor, token = null) {
     if (breath > 0) {
         await effect.setFlag("wildpath", "breathLeft", breath - 1);
         return false;
+    }
+    if (dropToZero) {
+        if ((1 - breath) < fortitude) {
+            await effect.setFlag("wildpath", "breathLeft", breath - 1);
+            return false;
+        }
+        const rules = effect.system?.ruleElements ?? [];
+        if (!rules.some(rule => rule.id === OUT_OF_BREATH.id))
+            await effect.update?.({ "system.ruleElements": [...rules, OUT_OF_BREATH] });
+        await dropToZero(actor);
+        return true;
     }
     await actor.toggleCondition?.("exhaustion", { levels: 1 });
     await effect.setFlag("wildpath", "exhaustionGained", (effect.flags?.wildpath?.exhaustionGained ?? 0) + 1);
@@ -504,13 +540,14 @@ export async function breatheAgain(effect) {
  * finishes a rest) runs each of its automatic triggers as an authority Action on that creature. Only the active
  * GM dispatches; another client reports a rest through a user query, which the GM accepts for an owned Actor.
  */
-export function createFoundryAutomationDispatcher({ game, coordinator, resolveAction, logger = globalThis.console, fromUuid = null }) {
+export function createFoundryAutomationDispatcher({ game, coordinator, resolveAction, logger = globalThis.console, fromUuid = null, dropToZero = null }) {
     let sequence = 0;
     // A swallower's Hit Points as each creature it swallowed starts its turn (`on: "swallowed"`), by swallower and creature.
     const swallowerHealth = new Map();
     // The effects an `endsEffect` Trigger is deleting (`<actor uuid>:<effect id>`).
     const ending = new Set();
     const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
+    const legacyRules = () => game.settings?.get("wildpath", "rulesVersion") === "2014";
     /**
      * `tags` and `targets` are the event's (an `action.completed`'s Action: its tags, its targets), which a Trigger's
      * `match` (tagsAll, tagsAny, notTagsAny) reads. `key` names the event once and for all (the completed Action's
@@ -681,9 +718,9 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         // A table its effect draws as its turn starts (2024 Confusion's behavior), posted as its creature's.
         if (type === "turn.started")
             await drawTurnTables(actor, token);
-        // Suffocating, out of breath: a level of Exhaustion as its turn ends.
+        // Suffocating, out of breath: a level of Exhaustion as its turn ends, or 0 Hit Points in 2014.
         if (type === "turn.ended")
-            await suffocate(actor, token);
+            await suffocate(actor, token, legacyRules() ? dropToZero : null);
         // Repeated saves: the creature rolls each again as its own Action; a success ends what that save let in.
         for (const group of repeatSaveGroups([...(actor.effects ?? [])].filter(effect => !hadEffects || hadEffects.has(effect.id)), type, data.resolutionId)) {
             const definition = repeatSaveDefinition(group);
@@ -830,7 +867,8 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         const states = [];
         for (const { actionId, label = null, targets, castLevel = null, confirm = false, use = null, index = 0, notice = (use ? "WILDPATH.NOTICE.UseFailed" : "WILDPATH.NOTICE.UsedActionFailed") } of uses) {
             const localize = (text) => i18n?.localize?.(text) ?? text;
-            const listed = actionId.startsWith("common:") ? commonAction(actor, actionId.slice("common:".length), { localize }) : null;
+            const listed = actionId.startsWith("common:") ? commonAction(actor, actionId.slice("common:".length), { localize,
+                legacyRules: legacyRules() }) : null;
             // An attack used as part of another (Glorious Defense's after a miss) is not an Opportunity Attack: neither tagged one
             // (Sentinel's Halt answers those) nor named one, but its weapon, as the reaction provider's Retaliation drops it.
             const prefix = `${localize("WILDPATH.COMMON.OpportunityAttack")} (`;
@@ -1105,5 +1143,13 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         });
         return worldTimeQueue;
     }
-    return { dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime };
+    /** An effect or Item of a creature came or changed: one that can breathe by it does at once, not as its turn ends. */
+    async function onBreathChanged(document) {
+        const parent = document.parent;
+        const actor = ((parent?.documentName === "Item") ? parent.parent : parent);
+        if (!isActiveGM() || ![...(actor?.effects ?? [])].some(entry => entry.statuses?.has?.("suffocating")))
+            return;
+        await breatheFreely(actor, creatureToken(actor));
+    }
+    return { onBreathChanged, dispatch, useActions, raisePoolChanges, report, handleQuery, releaseStored, handleRelease, onEffectCreated, onEffectDeleted, onWorldTime };
 }

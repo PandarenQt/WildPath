@@ -177,9 +177,6 @@ const grant = (id, type, data, predicate=null) => ({schemaVersion: 1, id: `condi
   ...(predicate ? {predicate} : {}), data});
 /** Gates a rule on the condition's level (2014 Exhaustion): `source` is the condition effect. */
 const atLevels = values => ({oneOf: {path: "source.level", values}});
-/** Half of a resource's own maximum (base plus bonus), rounded down. */
-const half = id => ({type: "divide", round: "floor", denominator: {type: "constant", value: 2}, numerator: {type: "add",
-  terms: [{type: "context", path: `actorSystem.resources.${id}.base`}, {type: "context", path: `actorSystem.resources.${id}.bonus`}]}});
 /** A Modifier scaled by the condition's level (Exhaustion): `perLevel` per level on `domains`. */
 const perLevel = (id, domains, value) => ({schemaVersion: 1, id: `condition.${id}`, type: "Modifier", label: id,
   data: {domains, modifierType: "untyped",
@@ -429,10 +426,11 @@ const as2014 = (id, added=[]) => ({...conditions2024[id],
 WILDPATH.CONDITIONS_2014 = {
   stunned: {...as2014("stunned", [cap("stunned.speed-0", ["movement"])]), summary: "WILDPATH.CONDITIONS.Summary.Stunned2014"},
   unconscious: as2014("unconscious"),
-  incapacitated: as2014("incapacitated"),
+  incapacitated: {...as2014("incapacitated"), summary: "WILDPATH.CONDITIONS.Summary.Incapacitated2014"},
   paralyzed: as2014("paralyzed"),
-  petrified: as2014("petrified", [grant("petrified.poison-immunity", "GrantImmunity", {damageTypes: ["poison"]})]),
-  invisible: as2014("invisible"),
+  petrified: {...as2014("petrified", [grant("petrified.poison-immunity", "GrantImmunity", {damageTypes: ["poison"]})]),
+    summary: "WILDPATH.CONDITIONS.Summary.Petrified2014"},
+  invisible: {...as2014("invisible"), summary: "WILDPATH.CONDITIONS.Summary.Invisible2014"},
   grappled: {...conditions2024.grappled, summary: "WILDPATH.CONDITIONS.Summary.Grappled2014", ruleElements: [cap("grappled.speed-0", ["movement"])]},
   exhaustion: {...conditions2024.exhaustion, summary: "WILDPATH.CONDITIONS.Summary.Exhaustion2014", ruleElements: [
     rollMode("exhaustion.checks", ["check"], "disadvantage"),
@@ -441,7 +439,9 @@ WILDPATH.CONDITIONS_2014 = {
     grant("exhaustion.speed-halved", "Modifier", {domains: ["speed.multiplier"], modifierType: "untyped", valueExpression: {type: "table",
       key: {type: "context", path: "effect.system.level"}, rows: {1: 1, 2: 0.5, 5: 1}}}),
     rollMode("exhaustion.attacks-saves", ["attack", "save"], "disadvantage", atLevels([3, 4, 5, 6])),
-    grant("exhaustion.hit-point-maximum-halved", "ResourceCap", {resources: ["health"], maximum: half("health")}, atLevels([4, 5, 6])),
+    // The finished maximum halved: Tough, Aid and a drain are in it.
+    grant("exhaustion.hit-point-maximum-halved", "Modifier", {domains: ["resources.health.max.total.multiplier"], modifierType: "untyped",
+      valueExpression: {type: "table", key: {type: "context", path: "effect.system.level"}, rows: {1: 1, 4: 0.5}}}),
     grant("exhaustion.speed-0", "ResourceCap", {resources: ["movement"], maximum: 0}, atLevels([5, 6]))]},
   // 2014 surprise: "you can't move or take an action on your first turn of the combat, and you can't take a reaction
   // until that turn ends" (no Disadvantage on Initiative). That turn's end ends it (documents/combat.mjs).

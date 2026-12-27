@@ -245,6 +245,25 @@ export function longRangeContext(definition: {range?: {type?: string | null; nor
 }
 
 /**
+ * What 2024 Underwater Combat makes of an attack with a weapon (`attack.weapon`, or a ranged one with a long range, as only a
+ * stat block's own spear, bow or rock has; a spell, an Unarmed Strike or a creature's bite or ray is none) from where `token` stands (`environment.underwater`): `weaponUnderwater`, which limits it to its normal
+ * range, and `hinderedUnderwater`, its Disadvantage (documents/actor.mjs): any ranged or thrown one, and a melee one
+ * without a Swim Speed unless its weapon deals Piercing damage.
+ * shortcut: a 2014 world gets the same rule; add its weapon lists (a crossbow is not hindered) when a table plays it.
+ */
+export function underwaterContext(token: (PlaceToken & {actor?: unknown}) | null | undefined, definition: {attack?: {type?: string | null;
+  statistic?: string | null; weapon?: unknown} | null; range?: {long?: {value?: unknown} | null} | null;
+  damage?: readonly {damageType?: string | null}[] | null} | null | undefined): {weaponUnderwater?: true; hinderedUnderwater?: true} {
+  const {attack, range} = definition ?? {};
+  const shot = (attack?.type === "ranged") && (attack.statistic === "weapon") && (Number(range?.long?.value) > 0);
+  if ( !definition || !attack || !(attack.weapon || shot) || (environmentContext(token).environment?.underwater !== true) ) return {};
+  const grants = (token?.actor as EligibleToken["actor"])?.getGrantedMovement?.() ?? [];
+  const free = (attack.type === "melee") && ((definition.damage?.some(part => part.damageType === "piercing") ?? false)
+    || grants.some(({mode, distance}) => (mode === "swim") && (Number(distance) > 0)));
+  return {weaponUnderwater: true, ...(free ? {} : {hinderedUnderwater: true})};
+}
+
+/**
  * What an Action's `requires` reads of where its Token stands: its light (sunlightContext: `inSunlight`, `inBrightLight`),
  * its place's tags (environmentContext: `environment.<tag>`), its enemies near (enemiesWithin), what conditions the creatures
  * there have from it (`holding.<status>`: holdingOf), how obscured it is (`obscured`: obscurityAt) and the least

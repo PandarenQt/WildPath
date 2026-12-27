@@ -24,6 +24,15 @@ You have Advantage on Deception, Intimidation, Performance and Persuasion checks
 
 Moving into Difficult Terrain costs twice the distance: 10 feet for a 5-foot square. Web, Spike Growth, Grease and similar spells make it, and your GM can paint it on the map. Freedom of Movement and a Ring of Free Action let you ignore it; Boots of the Winterlands ignore only ice and snow.
 
+## Underwater
+
+Your GM ticks **Underwater** on a Region or a whole Scene. A creature there has Resistance to Fire damage, and its weapon attacks change:
+
+- A melee attack has Disadvantage, unless the creature has a Swim Speed or the weapon deals Piercing damage.
+- A ranged or thrown attack has Disadvantage, and can't be made beyond the weapon's normal range.
+
+Spells, Unarmed Strikes and a creature's claws or bite are not weapon attacks. **Water** alone, for wading or a boat, changes no fight.
+
 ## Contagions
 
 A contagion you catch shows on your sheet. Its symptoms start days later, as the world's time passes: Exhaustion, or Blindness for Sight Rot.
@@ -40,6 +49,13 @@ With **Rules** set to 2014, these use the 2014 versions:
 
 - the conditions: Exhaustion's six levels, Grappled, Incapacitated, Invisible, Stunned and Petrified;
 - surprise;
-- a Long Rest gives back only half your Hit Dice.
+- Help on a check: anyone can help any other creature that isn't a foe, at any distance, with its next check of any kind;
+- a Long Rest gives back only half your Hit Dice, and a Hit Die can heal 0;
+- a Short Rest works at 0 Hit Points;
+- the save to keep Concentration has no highest DC (2024 stops at 30);
+- a creature you knock out is stable at 0 Hit Points instead of keeping 1;
+- suffocating: out of breath, you last as many turns more as your Constitution modifier (at least 1), then drop to 0 Hit Points instead of gaining Exhaustion. Until you can breathe again, you can't regain Hit Points or be stabilized.
 
-Exhaustion's "Speed halved" halves each of your Speeds.
+Grapple, Shove, Escape and Hide still work as in 2024.
+
+Exhaustion's "Speed halved" halves each of your Speeds. Its half Hit Point maximum halves your whole maximum, with Tough, Aid or a drain counted in.

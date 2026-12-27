@@ -391,7 +391,8 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
   #finalizeResources() {
     this.resourceCaps = this.parent?.getResourceCaps?.() ?? {};
     // One read finds whether any maximum has a factor; each is then read alone, as typed Modifiers stack within one read.
-    const factored = this.#namedModifiers(Object.keys(this.resources).map(id => `resources.${id}.max.multiplier`)).length > 0;
+    const factored = this.#namedModifiers(Object.keys(this.resources)
+      .flatMap(id => [`resources.${id}.max.multiplier`, `resources.${id}.max.total.multiplier`])).length > 0;
     // A form whose Hit Points are its creature's (`hitPoints: "form"`, a possession) has its stored maximum.
     // shortcut: the creature's own Modifiers and factors on its health maximum (Aid cast on the possessed body) don't
     // reach the form's; add them on top if a possession needs it.
@@ -402,8 +403,10 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       // shortcut: an Item's transferred effect counts as an effect, not as the creature's own; split by rule if one needs it.
       const scale = factored ? this.#maxFactor(id) : 1;
       const later = (scale === 1) ? 0 : this.#effectsTotal(`resources.${id}.max`);
-      const max = ((id === "health") && Number.isFinite(formMax)) ? Math.max(formMax, 0)
+      const own = ((id === "health") && Number.isFinite(formMax)) ? Math.max(formMax, 0)
         : Math.max((computeResourceMax(resource, resource.modifierBonus - later) * scale) + later, 0);
+      // A factor on the finished maximum, its effects' changes included (2014 Exhaustion's halved Hit Points).
+      const max = own * (factored ? this.#productOf(this.#namedModifiers([`resources.${id}.max.total.multiplier`])) : 1);
       // Walking Speed (the movement maximum) times its Speed's factors (Haste, Slow), after its bonuses.
       const speed = (id === "movement") ? this.#finalSpeed("walk", max, computeResourceMax(resource, 0)) : null;
       // Its Speed itself, without the extra movement of a Dash (standing up costs half of it).

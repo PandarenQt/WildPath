@@ -18,6 +18,7 @@ const {adjustDamageResult} = await import("../module/resolvers/damage-adjustment
 const {requiresContext} = await import("../module/helpers/combat.mjs");
 const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
 const {actionBarContext} = await import("../module/helpers/action-bar-context.mjs");
+const {WILDPATH} = await import("../module/config.mjs");
 const {convertActor} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
 
 /** A vehicle Actor: the real model's rules over its stored data, with no Items or effects. */
@@ -123,6 +124,21 @@ test("each maximum's factors are read alone, so typed factors on two maxima both
   assert.deepEqual([both.health.max, both.movement], [30, 60], "a single read would keep only the larger status factor");
   assert.equal(preparedWith([["speed.multiplier"], 2]).movement, 60, "Haste still doubles walking Speed");
   assert.equal(preparedWith([["speed.multiplier"], 2], [["resources.movement.max.multiplier"], 0.5]).movement, 30, "and the two multiply");
+});
+
+test("2014 Exhaustion halves the finished Hit Point maximum, features, Aid and drains included; level 3 and 2024 leave it", () => {
+  const hitPoints = (conditions, level, ...more) => {
+    const table = conditions.exhaustion.ruleElements.filter(({data}) => data.domains?.some(domain => domain.startsWith("resources.health")));
+    // The effect's level written in, as this fixture's effects have none.
+    return preparedWith(...table.map(rule => ({...rule, data: {...rule.data,
+      valueExpression: {...rule.data.valueExpression, key: {type: "constant", value: level}}}})), ...more).health.max;
+  };
+  const [old, tough, drained] = [WILDPATH.CONDITIONS_2014, [["resources.health.max"], 53, "untyped", "item"], [["resources.health.max"], -11]];
+  assert.equal(hitPoints(old, 4, tough), 57, "114 halved, not half of the bare 61");
+  assert.equal(hitPoints(old, 4, drained), 25, "a maximum drained to 50");
+  assert.equal(hitPoints(old, 3, tough), 114);
+  assert.equal(hitPoints(WILDPATH.CONDITIONS, 4, tough), 114, "2024 Exhaustion leaves it");
+  assert.equal(hitPoints(old, 4, [["resources.health.max.multiplier"], 0.5], [["resources.health.max"], 5]), 17, "a Simulacrum's 30.5, Aid's 5, then halved");
 });
 
 test("speed.dash.feet adds its feet for each Dash, after the Speed's factors, and nothing without one or at Speed 0", () => {

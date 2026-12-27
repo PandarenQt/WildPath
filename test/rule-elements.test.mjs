@@ -329,13 +329,15 @@ test("vulnerabilities double damage, and condition immunities name the condition
   const at = level => collectRuleElementContributions({ruleElements: exhaustion, context, source: {type: "effect", level}}).contributions;
   assert.deepEqual(at(1).resourceCaps, []);
   // Speed halved: a factor on every Speed, each its own half, by the effect's level.
-  const halving = level => collectRuleElementContributions({ruleElements: exhaustion, context: {...context, effect: {system: {level}}},
-    source: {type: "effect", level}}).contributions.modifiers.filter(modifier => modifier.domains.includes("speed.multiplier"))
+  const halving = (level, domain="speed.multiplier") => collectRuleElementContributions({ruleElements: exhaustion, context: {...context, effect: {system: {level}}},
+    source: {type: "effect", level}}).contributions.modifiers.filter(modifier => modifier.domains.includes(domain))
     .map(modifier => evaluateValueExpression(modifier.valueExpression, {effect: {system: {level}}}).value);
   assert.deepEqual([halving(1), halving(2), halving(4), halving(5)], [[1], [0.5], [0.5], [1]]);
   assert.deepEqual(at(2).resourceCaps, []);
-  assert.deepEqual(at(4).resourceCaps.map(cap => [cap.resources[0], cap.maximum]), [["health", 20]]);
-  assert.deepEqual(at(5).resourceCaps.map(cap => [cap.resources[0], cap.maximum]).sort(), [["health", 20], ["movement", 0]]);
+  // The Hit Point maximum halved: a factor on the finished maximum, not a cap (base.mjs #finalizeResources).
+  assert.deepEqual([1, 3, 4, 6].map(level => halving(level, "resources.health.max.total.multiplier")), [[1], [1], [0.5], [0.5]]);
+  assert.deepEqual(at(4).resourceCaps, []);
+  assert.deepEqual(at(5).resourceCaps.map(cap => [cap.resources[0], cap.maximum]), [["movement", 0]]);
   assert.deepEqual(at(3).rollModes.map(mode => mode.domains.join()).sort(), ["attack,save", "check"]);
 });
 

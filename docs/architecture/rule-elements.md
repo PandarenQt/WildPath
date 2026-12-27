@@ -134,7 +134,8 @@ A rule on an effect also sees that effect's level as `source.level`, wherever it
 included. The 2014 Exhaustion table gates each of its rules this way: `{oneOf: {path: "source.level", values: [2, 3, 4]}}`.
 A Modifier's predicate does not see it when a statistic is read, so its value reads the level instead: 2014
 Exhaustion's "Speed halved" is a `speed.multiplier` Modifier of `{type: "table", key: effect.system.level, rows: {1: 1,
-2: 0.5, 5: 1}}`, each Speed its own half (2026-10-21; before, every Speed was capped at half the walking Speed).
+2: 0.5, 5: 1}}`, each Speed its own half (2026-10-21; before, every Speed was capped at half the walking Speed). Its
+halved Hit Point maximum is one too ("Resource maximum factors").
 
 **The 2014 rule set (2026-10-21).** Besides its conditions (`WILDPATH.CONDITIONS_2014`), the `rulesVersion` setting at
 2014 makes:
@@ -1337,7 +1338,7 @@ Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft
   reads that 2024 wording (`savesAgainstRules`), unless it says "not".
 
 **Can't regain Hit Points (2026-10-31).** `ResourceCap` on `healing` at 0 keeps a creature's Hit Points from rising
-(Chill Touch); on `temporaryHealth` at 0, its Temporary Hit Points (`WildPathActor#_preUpdate`, with a notice). The
+(Chill Touch); on `stabilizing` at 0, an Action from making it stable (its own death saves still can); on `temporaryHealth` at 0, its Temporary Hit Points (`WildPathActor#_preUpdate`, with a notice). The
 converter reads a creature's own trait, "can't regain Hit Points or gain Temporary Hit Points" (2024 swarms), into both
 (`bearerHealingRules`); a sentence about a target, or one starting "While" or "Until", belongs to an effect instead.
 
@@ -1411,20 +1412,31 @@ read by the existing predicates (`module/adapters/foundry-v14-environment.mts`, 
   elevation band (a river), by `region.testPoint` at the Token's center and elevation. Only tagged Regions are tested.
   Only tags set to `true` count, so an unticked box never untags the Scene. Additive, nothing migrated.
 - Tags in use: `water` and `runningWater`; `runningWater` always brings `water` with it, however it was saved, so "in
-  water" rules hold in a river. `lightlyObscured` (2026-11-21): fog or foliage, which `obscurityAt` reads (an Action's
+  water" rules hold in a river. `underwater` (2026-12-27) brings `water` the same way and is what the underwater fighting
+  rules below read; Water alone (waders, a boat) changes no fight. `lightlyObscured` (2026-11-21): fog or foliage, which `obscurityAt` reads (an Action's
   `obscured`, action-definitions.md). Any other key works for homebrew (`environment.lava`).
 - It is spread beside `sunlightContext` everywhere (automatic triggers, auras' bearers, reactions, checks, saves,
   initiative, damage profiles), so `{equals: {path: "environment.runningWater", value: true}}` or
   `{not: {equals: {path: "environment.water", value: true}}}` works on any rule.
-- The Region sheet (Appearance) and the Scene sheet (Environment) have "Water", "Running water" and "Lightly obscured" checkboxes
-  (`applications/environment-config.mts`); ticking Running water ticks Water, unticking Water unticks Running water.
+- The Region sheet (Appearance) and the Scene sheet (Environment) have "Water", "Underwater", "Running water" and "Lightly
+  obscured" checkboxes (`applications/environment-config.mts`); ticking Underwater or Running water ticks Water, unticking
+  Water unticks both.
+- 2024 Underwater Combat (2026-12-27): every creature has `UNDERWATER` (documents/actor.mjs): Resistance to Fire damage
+  while `environment.underwater` holds, and Disadvantage (`underwater`, lifted by that id like `long-range`) while
+  `attack.hinderedUnderwater` does. `underwaterContext` (adapters/foundry-v14-senses.mts) gives that fact to an Action's own
+  and a reaction's attack, from where the attacker stands: only an attack with a weapon (`attack.weapon`, or a ranged weapon attack with a
+  long range: a stat block's Harpoon, Enchanting Bow or Rock, converted without it, while a ray has none), any ranged or
+  thrown one, and a melee one without a Swim Speed and without a Piercing damage part. Such an attack beyond its normal range
+  would miss by itself, so it is refused (`WILDPATH.REFUSAL.UnderwaterRange`), a reaction's by its range check, and a click
+  counts it as out of range. Shortcuts: a stat block's melee weapon converted without `attack.weapon` (a Cultist's
+  Ritual Sickle) counts as none; a Manticore's Tail Spike, which has a long range, counts as one; a 2014 world gets the 2024 rule, not the 2014 weapon lists.
 - The converter reads three wordings into it: damage on ending or starting a turn somewhere (Vampire Weakness' Running
   Water: a `turn.ended` Trigger on itself, `environmentTurnTrigger`); an end-of-turn aura "While underwater" (Mucus
   Cloud: the aura's predicate gains `environment.water`, with `all` beside a not-Incapacitated one); damage every N
   minutes "outside a body of water" beside a save's condition (Mucus Cloud's curse: an effect beside the condition with a
   `time.elapsed` Trigger, predicate `{all: [{hasCondition}, {not: environment.water}]}`, `intervalDamageEffects`).
 - Shortcuts: a Token is in a Region by its center; there is no surface or depth model; the GM paints and tags the
-  water. The curse's interval keeps going for any copy of its condition. "Can't regain Hit Points unless underwater"
+  water and says which of it is Underwater. The curse's interval keeps going for any copy of its condition. "Can't regain Hit Points unless underwater"
   is by hand: a `ResourceCap` is worked out as the Actor is prepared, not where its Token stands.
 
 The 2024 conditions are authored this way in `WILDPATH.CONDITIONS` (rolls.md, "Advantage / Disadvantage and
@@ -1491,7 +1503,9 @@ counts as an effect. Factors multiply (two halvings quarter it); only Modifiers 
 their Speed factors, which still come after every bonus. It is derived only: the stored Hit Points are never written, and what remains is clamped to the new
 maximum as any lower maximum clamps it. Each maximum's factors are read on their own (after one read finds whether any
 exist), since typed Modifiers stack within one read; as with Speed, a typed factor still competes with a typed wildcard
-bonus of its type. Custom pools (`pools.<id>.max`) take no factor. Other uses: a homebrew "Elite" (x1.5 Hit Points) or
+bonus of its type. Custom pools (`pools.<id>.max`) take no factor. `resources.<id>.max.total.multiplier` (2026-12-27)
+scales the finished maximum instead, its effects' Modifiers and a possessed form's maximum included: 2014 Exhaustion halves
+the Hit Point maximum from level 4, so 114 with Tough is 57 and 84 drained to 50 is 25. For a Speed use `speed.multiplier`. Other uses: a homebrew "Elite" (x1.5 Hit Points) or
 "Minion" (x0.25) template, a curse halving a Hit Point maximum.
 
 **Unproficient skill checks (2026-10-19).** A skill check its creature lacks the skill's proficiency for also reads the
@@ -2024,10 +2038,17 @@ save made Exhaustion 2. Sight Rot blinded its creature at once, and ending Blind
   levels go (`suffocate`, `breatheAgain`). Live (14.369): QA Fighter held one turn, reached Exhaustion 2, and was back to
   0 once it could breathe. shortcut: its breath is counted in its turns, not in time out of combat.
 
+  **In a 2014 world (2026-12-27)** `breathLeft` counts on below 0 for max(1, Constitution modifier) turns; as the last of
+  them ends the dying adapter's `dropToZero` takes the creature to 0 Hit Points, whatever its resistances and Temporary Hit
+  Points, under its own dying rule (Relentless Endurance may keep it up; it drops again as its next turn ends). Its effect then gets the rule `out-of-breath`,
+  a `ResourceCap` of 0 on `healing` and `stabilizing`, until it can breathe. The text says "at the start of its next turn"; a turn's
+  end gives it the same number of turns.
+
   **What stops it (2026-12-25).** `ConditionImmunity {conditions: ["suffocating"]}` is a creature that needs no air;
   `{conditions: ["drowning"]}` one that breathes water: it does not suffocate while its Token stands in `environment.water`
   or under an effect that also has the status `drowning`, and still does in smoke. Either way it gets back the breath and
-  the Exhaustion that suffocating cost it. Each effect is judged alone: another it can't breathe through still counts. Limit: water alone starts nothing, only an effect with slug `suffocating` does.
+  the Exhaustion that suffocating cost it (in 2014, it can be healed and stabilized again). This happens as an effect or Item
+  comes to or changes on the creature (`onBreathChanged`, active GM), else as its next turn ends (it walks into water it breathes, an aura). Each effect is judged alone: another it can't breathe through still counts. Limit: water alone starts nothing, only an effect with slug `suffocating` does.
 
 Another damage type is one more entry. Poisoned is now the 2024 condition only: disadvantage on attack
 rolls and ability checks, and no damage.

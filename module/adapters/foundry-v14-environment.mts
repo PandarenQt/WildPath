@@ -2,8 +2,9 @@
  * Where a creature stands: the tags of the place its Token is in, which rule predicates read as `environment.<tag>`
  * (`{equals: {path: "environment.runningWater", value: true}}`). A Scene's `flags.wildpath.environment` tags all of it
  * (an underwater Scene); a Region's tags its space within its elevation band (a river). Tags in use: `water` and
- * `runningWater` (a Vampire's Running Water, an Aboleth's Mucus Cloud), and `lightlyObscured` (fog or foliage, which
- * obscurityAt reads); any other key works for homebrew.
+ * `runningWater` (a Vampire's Running Water, an Aboleth's Mucus Cloud), `underwater` (the fighting rules there:
+ * underwaterContext, documents/actor.mjs), and `lightlyObscured` (fog or foliage, which obscurityAt reads); any other key
+ * works for homebrew.
  * shortcut: a Token is in a Region by its center, as for sunlight; there is no surface or depth model.
  */
 
@@ -27,7 +28,7 @@ export function environmentContext(token: EnvironmentToken | null | undefined): 
   const tags = tagsOf(scene);
   // Only tagged Regions are tested, so a Scene's lasting areas cost nothing here; V14's testPoint checks the elevation band.
   for ( const region of scene.regions ?? [] ) if ( tagsOf(region).length && region.testPoint?.(point) ) tags.push(...tagsOf(region));
-  // Running water is water, however its tags were written (Water unticked afterwards, a macro), so "in water" rules hold in a river.
-  if ( tags.some(([tag]) => tag === "runningWater") ) tags.push(["water", true]);
+  // Running water and underwater are water, however their tags were written (Water unticked afterwards, a macro), so "in water" rules hold in a river.
+  if ( tags.some(([tag]) => ["runningWater", "underwater"].includes(tag)) ) tags.push(["water", true]);
   return tags.length ? {environment: Object.fromEntries(tags)} : {};
 }
