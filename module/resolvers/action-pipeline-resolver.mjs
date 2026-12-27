@@ -5375,12 +5375,11 @@ function targetActorSystemsFromActors(targetActors) {
 /* -------------------------------------------- */
 
 function hasReactionPipelineWork(state, services={}) {
-  const current = createResolutionState(state);
-  if ( current.metadata?.reactionWindows?.length ) return true;
-  if ( current.metadata?.activeChildResolution ) return true;
-  if ( current.pendingRequests?.some(request => request.type === RESOLUTION_REQUEST_TYPES.REACTION_CHOICE) ) return true;
-  if ( Object.values(current.requestResponses ?? {}).some(entry => entry?.request?.type === RESOLUTION_REQUEST_TYPES.REACTION_CHOICE) ) return true;
-  return hasReactionDiscoveryOptions(reactionOptionsForState(current, services));
+  if ( state.metadata?.reactionWindows?.length ) return true;
+  if ( state.metadata?.activeChildResolution ) return true;
+  if ( state.pendingRequests?.some(request => request.type === RESOLUTION_REQUEST_TYPES.REACTION_CHOICE) ) return true;
+  if ( Object.values(state.requestResponses ?? {}).some(entry => entry?.request?.type === RESOLUTION_REQUEST_TYPES.REACTION_CHOICE) ) return true;
+  return hasReactionDiscoveryOptions(reactionOptionsForState(state, services));
 }
 
 function hasReactionDiscoveryOptions(options) {
@@ -5390,10 +5389,9 @@ function hasReactionDiscoveryOptions(options) {
 }
 
 function reactionOptionsForState(state, services={}) {
-  const current = createResolutionState(state);
   return {
-    ...(current.input?.reactions ?? {}),
-    ...(current.input?.context?.reactions ?? {}),
+    ...(state.input?.reactions ?? {}),
+    ...(state.input?.context?.reactions ?? {}),
     ...(services.reactions ?? {})
   };
 }
