@@ -36,13 +36,13 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 - It is for players: a GM's click still selects the Token. Turn it off with **Click an enemy to attack** in the settings.
 
 - **Choices.** An Action with choices asks them first. The dialog offers only what you can pay, and previews what it spends, the dice and the save. A spell also has small slot buttons that cast it at that level directly.
-- **Rituals.** Outside combat, a prepared spell with the Ritual tag can be cast without a slot: choose the option that is free. The 10 minutes it adds to the casting time are by hand.
+- **Rituals.** Outside combat, a prepared spell with the Ritual tag can be cast without a slot: choose **Ritual**. The 10 minutes it adds to the casting time are by hand.
 - **Areas.**
   - For a sphere or other centred area, click where it centres.
   - For a cone or a line, click a corner on your Token's edge, then the direction.
   - Before you click, the creatures it would reach are outlined: allies in amber, others in red.
   - Escape or right-click cancels, and nothing is spent.
-- **Greyed out.** Hover a greyed-out button to see why: no slot left, an item not equipped or attuned, or it can't be used now. Spells you haven't prepared don't appear at all.
+- **Greyed out.** Hover a greyed-out button to see why: no slot left, an item not equipped or attuned, or it can't be used now. Spells you haven't prepared don't appear at all, except Rituals outside combat for a creature with Ritual Adept.
 
 **End Turn** is in the turn order at the top of the screen. Hover it to see what you haven't spent. If you still have your Action, the first click asks and a second click ends the turn. Turn the question off with **Ask before ending a turn with an Action left** in the settings.
 
