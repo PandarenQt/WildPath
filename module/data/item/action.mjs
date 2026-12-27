@@ -5,7 +5,7 @@ import {
   actionDefinitionActivationCost,
   actionDefinitionFromItem
 } from "../../helpers/action-definitions.mjs";
-import {computeActionCostMap, computeActivationCost} from "../../helpers/actions.mjs";
+import {computeActivationCost} from "../../helpers/actions.mjs";
 
 const {SchemaField, NumberField, ArrayField, StringField, BooleanField} = foundry.data.fields;
 
@@ -41,16 +41,6 @@ export default class WildPathAction extends WildPathBaseItem {
   }
 
   /* -------------------------------------------- */
-
-  /**
-   * Compute the full set of resource deltas this action would spend, expressed as a plain
-   * `{resourceId: amount}` map suitable for `WildPathActor#spendResources`. Delegates to the
-   * pure, unit-tested `computeActionCostMap` helper (see helpers/actions.mjs).
-   * @returns {Record<string, number>}
-   */
-  getCostMap() {
-    return computeActionCostMap(this.cost);
-  }
 
   /**
    * Convert this Action's current cost schema into generic activation requirements. Future

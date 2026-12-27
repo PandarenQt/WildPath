@@ -214,13 +214,6 @@ function readSpellChoice(feature) {
         costs: Array.isArray(raw.costs) ? raw.costs.map(String) : [], tagsAny: Array.isArray(raw.tagsAny) ? raw.tagsAny.map(String) : [],
         resourceId: (typeof raw.resourceId === "string") ? raw.resourceId : null };
 }
-/** A feature's spell choice, or null without one. A malformed one, or one marking a reserved flag, fails explicitly. */
-export function spellChoiceOf(feature) {
-    const choice = readSpellChoice(feature);
-    if (typeof choice === "string")
-        throw new Error(choice);
-    return choice;
-}
 /** What makes a feature's spell choice unreadable, in words; null when it has none or it reads. */
 export function spellChoiceProblem(feature) {
     const choice = readSpellChoice(feature);

@@ -158,8 +158,8 @@ test("a free cast in play: its spell may spend its pool, the marked spell of its
 });
 
 test("a spell choice's tagsAny: only a spell with one of its tags may be marked", async () => {
-  const {fitsSpellChoice, spellChoiceOf} = await import("../module/helpers/spellcasting.mjs");
-  const choice = tagsAny => spellChoiceOf({name: "Homebrew", flags: {wildpath: {spellChoice: {flag: "mark", levels: [1], tagsAny}}}});
+  const {fitsSpellChoice, spellChoices} = await import("../module/helpers/spellcasting.mjs");
+  const choice = tagsAny => spellChoices({items: [{name: "Homebrew", flags: {wildpath: {spellChoice: {flag: "mark", levels: [1], tagsAny}}}}]})[0];
   const [charm, missile] = [read("charm-person-phb"), read("magic-missile-phb")].map(spell => spell.system.definition);
   assert.deepEqual([fitsSpellChoice(choice(["school:enchantment"]), charm), fitsSpellChoice(choice(["school:enchantment"]), missile)], [true, false]);
   assert.deepEqual([fitsSpellChoice(choice(undefined), missile), choice(undefined).tagsAny], [true, []], "without tagsAny any spell of its level");

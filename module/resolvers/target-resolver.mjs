@@ -98,20 +98,6 @@ export function resolveActionTargets({
 
 /* -------------------------------------------- */
 
-export function createSelfTargetSet(source, {metadata={}}={}) {
-  const target = normalizeEntityRef(source);
-  return createTargetSet([createTargetCandidate({
-    id: target.id ?? target.tokenId ?? target.actorId,
-    target,
-    actor: target.actorId ? {id: target.actorId, name: target.name ?? null} : null,
-    kind: target.type ?? "creature",
-    disposition: target.disposition ?? "self",
-    tags: target.tags ?? []
-  })], {metadata});
-}
-
-/* -------------------------------------------- */
-
 function normalizeTargetSet({targetSet, candidates, targets, metadata}) {
   if ( targetSet ) {
     return createTargetSet(targetSet.candidates ?? [], {

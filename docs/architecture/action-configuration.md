@@ -228,13 +228,13 @@ previewed configuration
 = resolution configuration
 ```
 
-`ActionResolver` now accepts raw configuration responses or a `ResolvedActionConfiguration`. It
+The staged pipeline accepts raw configuration responses or a `ResolvedActionConfiguration`. It
 uses the effective definition produced by the configuration helper and passes the selected payment
 plan to `ResourceResolver` for exact revalidation. If revalidation fails, resolution fails during
-validation with `ACTION_CONFIGURATION_INVALID`; no payment event or mutation plan is produced.
+validation with the reason (`RESOURCE_UNAVAILABLE`); no payment event or mutation plan is produced.
 
-The result context stores a compact `resolvedActionConfiguration` metadata summary so audit tools
-can explain which choices drove the resolution without requiring UI code to reconstruct it.
+`ResolutionState.configuration` keeps the resolved configuration, so audit tools can explain which
+choices drove the resolution without requiring UI code to reconstruct it.
 
 ## Deltas And Provenance
 

@@ -7,7 +7,6 @@ import {
   DEFAULT_RULE_ELEMENT_REGISTRY,
   RULE_ELEMENT_CODES,
   actionTags,
-  serializeRuleElementDefinition,
   validateRuleElementDefinition
 } from "./rule-elements.mjs";
 import {WILDPATH} from "../config.mjs";
@@ -466,30 +465,6 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
     code: errors[0]?.code ?? ACTION_DEFINITION_CODES.OK,
     definition,
     errors
-  };
-}
-
-/* -------------------------------------------- */
-
-export function serializeActionDefinition(rawDefinition={}, options={}) {
-  const validation = validateActionDefinition(rawDefinition, options);
-  const definition = validation.definition ?? normalizeActionDefinition(rawDefinition, options);
-  const serializedRuleElements = definition.ruleElements.map((ruleElement, index) => {
-    const serialized = serializeRuleElementDefinition(ruleElement, {
-      source: actionDefinitionRuleElementSource(definition),
-      index
-    });
-    return serialized.definition;
-  });
-
-  return {
-    ok: validation.ok,
-    code: validation.code,
-    definition: clonePlain({
-      ...definition,
-      ruleElements: serializedRuleElements
-    }),
-    errors: validation.errors ?? []
   };
 }
 
@@ -3543,18 +3518,6 @@ function diceFromExpression(expression) {
     formula: expression.formula ?? null,
     metadata: clonePlain(expression.metadata ?? {}) ?? {}
   };
-}
-
-function validateRuleElementSource(definition) {
-  return {
-    type: "actionDefinition",
-    id: definition.id,
-    name: definition.label ?? null
-  };
-}
-
-function actionDefinitionRuleElementSource(definition) {
-  return validateRuleElementSource(definition);
 }
 
 function validationFailure(code, reason, path, definition=null) {

@@ -306,6 +306,7 @@
 - Dodge follows its limits: it gives nothing while you are Grappled, Restrained, Incapacitated, Stunned, Paralyzed, Petrified or Unconscious, and no Disadvantage to an attacker you can't see.
 - Rage adds its damage to thrown weapons that use Strength, such as a Handaxe or Javelin. The 2014 Rage still counts melee attacks only.
 - After Action Surge you can cast only one spell with an Action that turn; the other Action is for something else. Use Refresh items to update Rage, Action Surge and Patient Defense on characters you already have.
+- Code that nothing used is gone, such as an unfinished inventory model and an older way of resolving Actions. Nothing changes in play.
 
 ## 0.10.0 (2026-12-27)
 

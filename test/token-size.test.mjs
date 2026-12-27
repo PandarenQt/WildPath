@@ -1,13 +1,14 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createFoundryTokenSize, resizedSquares} from "../module/adapters/foundry-v14-token-size.mjs";
+import {createFoundryTokenSize, steppedSize} from "../module/adapters/foundry-v14-token-size.mjs";
 
 test("a size larger or smaller is its squares on the size ladder", () => {
-  assert.equal(resizedSquares(1, 1), 2, "Medium enlarged: Large");
-  assert.equal(resizedSquares(1, 1, "small"), 1, "Small enlarged: Medium, still 1 square");
-  assert.equal(resizedSquares(2, -1), 1, "Large reduced: Medium");
-  assert.equal(resizedSquares(1, -2), 0.5, "Medium reduced twice: Tiny");
-  assert.equal(resizedSquares(4, 1), 4, "nothing past Gargantuan");
+  const squares = (size, steps) => steppedSize(size, steps).squares;
+  assert.equal(squares("medium", 1), 2, "Medium enlarged: Large");
+  assert.equal(squares("small", 1), 1, "Small enlarged: Medium, still 1 square");
+  assert.equal(squares("large", -1), 1, "Large reduced: Medium");
+  assert.equal(squares("medium", -2), 0.5, "Medium reduced twice: Tiny");
+  assert.equal(squares("gargantuan", 1), 4, "nothing past Gargantuan");
 });
 
 test("one square is Small or Medium: a Token that says which counts from it, and says it while a size change lasts", async () => {

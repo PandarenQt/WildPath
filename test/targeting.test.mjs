@@ -4,20 +4,11 @@ import {
   TARGET_CODES,
   TARGET_DEFAULT_SELECTION,
   TARGET_OPERATIONS,
-  TARGET_OVERRIDE_TYPES,
-  addTargetCandidate,
-  applyTargetPredicate,
-  attachTargetOverride,
   createTargetCandidate,
-  createTargetRefinementTrace,
   createTargetSelectionRequest,
   createTargetSet,
-  filterTargetSet,
-  partitionTargetSet,
   refineTargetSet,
-  removeTargetCandidate,
-  resolveTargetEligibility,
-  targetSetContains
+  resolveTargetEligibility
 } from "../module/helpers/targeting.mjs";
 
 function candidate(id, data={}) {
@@ -33,6 +24,9 @@ function candidate(id, data={}) {
     conditions: data.conditions ?? []
   });
 }
+
+/** A decision that keeps its target and changes how it resolves. */
+const override = (targetId, type, source=null) => ({operation: TARGET_OPERATIONS.OVERRIDE, targetId, override: {type, source}});
 
 test("default target refinement selects all eligible AoE candidates", () => {
   const set = resolveTargetEligibility(createTargetSet([
@@ -145,11 +139,11 @@ test("pure exclusion removes a target from final resolution", () => {
 test("resolution override keeps target in final set with override data", () => {
   const set = resolveTargetEligibility(createTargetSet([candidate("fighter", {disposition: "ally"})]));
   const result = refineTargetSet({targetSet: set, decisions: [
-    attachTargetOverride("fighter", {type: TARGET_OVERRIDE_TYPES.AUTOMATIC_SUCCESS}, {type: "feature", slug: "protective-magic"})
+    override("fighter", "automatic-success", {type: "feature", slug: "protective-magic"})
   ]});
 
   assert.equal(result.finalTargets.length, 1);
-  assert.equal(result.overrides.fighter[0].type, TARGET_OVERRIDE_TYPES.AUTOMATIC_SUCCESS);
+  assert.equal(result.overrides.fighter[0].type, "automatic-success");
   assert.deepEqual(result.overrides.fighter[0].source, {type: "feature", slug: "protective-magic"});
 });
 
@@ -162,11 +156,11 @@ test("mixed target result separates excluded, overridden, and normal targets", (
   ]));
   const result = refineTargetSet({targetSet: set, decisions: [
     {operation: TARGET_OPERATIONS.EXCLUDE, targetId: "excluded"},
-    attachTargetOverride("protected", {type: TARGET_OVERRIDE_TYPES.HALF_DAMAGE})
+    override("protected", "half-damage")
   ]});
 
   assert.deepEqual(result.excluded, ["excluded"]);
-  assert.equal(result.overrides.protected[0].type, TARGET_OVERRIDE_TYPES.HALF_DAMAGE);
+  assert.equal(result.overrides.protected[0].type, "half-damage");
   assert.deepEqual(result.finalTargets.map(t => t.id), ["protected", "normal-a", "normal-b"]);
   assert.equal(result.targetContexts.find(ctx => ctx.target.id === "excluded").resolutionState, "excluded");
 });
@@ -224,7 +218,7 @@ test("selection request previews excluded, protected, and cannot-change states",
     },
     decisions: [
       {operation: TARGET_OPERATIONS.EXCLUDE, targetId: "excluded"},
-      attachTargetOverride("protected", {type: TARGET_OVERRIDE_TYPES.AUTOMATIC_SUCCESS})
+      override("protected", "automatic-success")
     ]
   });
 
@@ -233,47 +227,4 @@ test("selection request previews excluded, protected, and cannot-change states",
   assert.equal(request.candidates.find(c => c.targetId === "excluded").excluded, true);
   assert.equal(request.candidates.find(c => c.targetId === "protected").protected, true);
   assert.equal(request.candidates.find(c => c.targetId === "locked").cannotChange, true);
-});
-
-test("TargetSet operations add, remove, filter, partition, and apply predicates immutably", () => {
-  const original = createTargetSet([
-    candidate("ally", {disposition: "ally"}),
-    candidate("enemy", {disposition: "enemy"})
-  ]);
-  const added = addTargetCandidate(original, candidate("object", {disposition: "neutral"}));
-  const removed = removeTargetCandidate(added, "enemy");
-  const allies = filterTargetSet(added, {equals: {path: "disposition", value: "ally"}});
-  const partition = partitionTargetSet(added, {equals: {path: "disposition", value: "enemy"}});
-  const applied = applyTargetPredicate(added, {oneOf: {path: "disposition", values: ["ally", "enemy"]}});
-
-  assert.equal(targetSetContains(original, "object"), false);
-  assert.equal(targetSetContains(added, "object"), true);
-  assert.deepEqual(removed.candidates.map(t => t.id), ["ally", "object"]);
-  assert.deepEqual(allies.candidates.map(t => t.id), ["ally"]);
-  assert.deepEqual(partition.matching.candidates.map(t => t.id), ["enemy"]);
-  assert.deepEqual(partition.rest.candidates.map(t => t.id), ["ally", "object"]);
-  assert.equal(applied.ok, false);
-  assert.deepEqual(applied.rejected.map(t => t.id), ["object"]);
-});
-
-test("target refinement trace preserves audit data for selected, excluded, and overridden targets", () => {
-  const set = resolveTargetEligibility(createTargetSet([
-    candidate("excluded"),
-    candidate("protected"),
-    candidate("normal")
-  ], {footprint: {id: "aoe"}}));
-  const result = refineTargetSet({targetSet: set, decisions: [
-    {operation: TARGET_OPERATIONS.EXCLUDE, targetId: "excluded"},
-    attachTargetOverride("protected", {type: TARGET_OVERRIDE_TYPES.ZERO_DAMAGE}, {type: "feature", slug: "ward"})
-  ]});
-  const trace = createTargetRefinementTrace(result, {label: "audit"});
-
-  assert.equal(trace.label, "audit");
-  assert.equal(trace.footprint.id, "aoe");
-  assert.equal(trace.counts.physical, 3);
-  assert.equal(trace.targets.find(t => t.targetId === "excluded").status, "excluded");
-  assert.equal(trace.targets.find(t => t.targetId === "protected").status, "overridden");
-  assert.equal(trace.targets.find(t => t.targetId === "normal").status, "selected");
-  assert.equal(result.unchanged.length, 1);
-  assert.equal(result.selectionDecisions.length, 2);
 });

@@ -2,10 +2,13 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createResolvedActionPreview} from "../module/helpers/action-configuration.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../module/helpers/automation-events.mjs";
-import {
-  ACTION_RESOLVER_CODES,
-  planActionResolution
-} from "../module/resolvers/action-resolver.mjs";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+
+/** What the staged pipeline planned: its ActionResult, with the outcome's own ok, code and state. */
+function plan(options) {
+  const {ok, code, state} = planStagedActionResolution(options);
+  return {...state.results.actionResult, ok, code, state};
+}
 
 function actorSystem(overrides={}) {
   return {
@@ -108,7 +111,7 @@ function conversionFeature() {
 }
 
 test("ActionResolver consumes configured ActionDefinitions for damage and payment planning", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(),
     action: actionItem(configurableActionDefinition()),
     source: {actorId: "caster"},
@@ -127,8 +130,8 @@ test("ActionResolver consumes configured ActionDefinitions for damage and paymen
   });
 
   assert.equal(result.ok, true);
-  assert.equal(result.context.metadata.resolvedActionConfiguration.castingLevel, 5);
-  assert.deepEqual(result.context.metadata.resolvedActionConfiguration.selectedDamageTypes, {
+  assert.equal(result.state.configuration.castingLevel, 5);
+  assert.deepEqual(result.state.configuration.selectedDamageTypes, {
     "conversion-type": "lightning"
   });
   assert.equal(result.context.action.metadata.actionDefinition.id, "action:configured-burst");
@@ -155,7 +158,7 @@ test("ActionResolver revalidates resolved configurations and fails before paymen
       "casting-resource": {resourceId: "spell-slot.5"}
     }
   });
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem({
       pools: [
         {id: "spell-slot.3", label: "3rd-level Spell Slot", value: 1, max: 1}
@@ -172,7 +175,7 @@ test("ActionResolver revalidates resolved configurations and fails before paymen
 
   assert.equal(preview.ok, true);
   assert.equal(result.ok, false);
-  assert.equal(result.code, ACTION_RESOLVER_CODES.ACTION_CONFIGURATION_INVALID);
-  assert.equal(result.events.some(event => event.type === AUTOMATION_EVENT_TYPES.PAYMENT_REQUIRED), false);
-  assert.equal(result.mutationPlans.length, 0);
+  assert.equal(result.code, "RESOURCE_UNAVAILABLE");
+  assert.equal(result.state.events.some(event => event.type === AUTOMATION_EVENT_TYPES.PAYMENT_REQUIRED), false);
+  assert.equal(result.state.mutationPlans.length, 0);
 });

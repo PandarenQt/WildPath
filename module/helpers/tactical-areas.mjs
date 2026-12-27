@@ -1,4 +1,3 @@
-import {evaluatePredicate} from "./predicates.mjs";
 import {
   GRID_TOPOLOGIES,
   expandFootprint,
@@ -21,18 +20,8 @@ export const AREA_SHAPES = Object.freeze({
   CUBE: "cube"
 });
 
-export const ORIGIN_SOURCE_POLICIES = Object.freeze({
-  SELF: "self",
-  ELIGIBLE_CONTROLLED: "eligible-controlled",
-  SELF_AND_ELIGIBLE_CONTROLLED: "self-and-eligible-controlled"
-});
-
 export const TACTICAL_AREA_CODES = Object.freeze({
   OK: "OK",
-  GRIDLESS_UNSUPPORTED: "GRIDLESS_UNSUPPORTED",
-  SOURCE_NOT_ELIGIBLE: "SOURCE_NOT_ELIGIBLE",
-  TOKEN_NOT_CONTROLLED: "TOKEN_NOT_CONTROLLED",
-  SOURCE_NOT_PRESENT_ON_SCENE: "SOURCE_NOT_PRESENT_ON_SCENE",
   VERTEX_NOT_ON_SOURCE_BOUNDARY: "VERTEX_NOT_ON_SOURCE_BOUNDARY",
   DIRECTION_REQUIRED: "DIRECTION_REQUIRED",
   INVALID_DIRECTION: "INVALID_DIRECTION"
@@ -333,59 +322,6 @@ export function createConeFootprint({
 
 /* -------------------------------------------- */
 
-/* -------------------------------------------- */
-
-export function resolveEligibleOriginSources({
-  source=null,
-  controlled=[],
-  policy=ORIGIN_SOURCE_POLICIES.SELF,
-  predicate=null,
-  context={}
-}={}) {
-  const candidates = [];
-  if ( policy === ORIGIN_SOURCE_POLICIES.SELF || policy === ORIGIN_SOURCE_POLICIES.SELF_AND_ELIGIBLE_CONTROLLED ) {
-    if ( source ) candidates.push({...source, sourceRole: "self"});
-  }
-  if ( policy === ORIGIN_SOURCE_POLICIES.ELIGIBLE_CONTROLLED
-    || policy === ORIGIN_SOURCE_POLICIES.SELF_AND_ELIGIBLE_CONTROLLED ) {
-    candidates.push(...controlled.map(candidate => ({...candidate, sourceRole: "controlled"})));
-  }
-
-  const eligible = [];
-  const rejected = [];
-  for ( const candidate of candidates ) {
-    const evaluation = evaluateOriginCandidate(candidate, predicate, context);
-    if ( evaluation.ok ) eligible.push(normalizeOriginSource(candidate));
-    else rejected.push({...evaluation, sourceId: candidate.id ?? candidate.token?.id ?? null});
-  }
-
-  return {
-    ok: eligible.length > 0,
-    code: eligible.length > 0 ? TACTICAL_AREA_CODES.OK : TACTICAL_AREA_CODES.SOURCE_NOT_ELIGIBLE,
-    eligible,
-    rejected
-  };
-}
-
-/* -------------------------------------------- */
-
-export function createSourceBoundarySelectionRequest({sources=[]}={}) {
-  return {
-    sources: sources.map(source => ({
-      sourceId: source.id,
-      token: clonePlain(source.token),
-      actor: source.actor ? clonePlain(source.actor) : null,
-      boundaryVertices: (source.footprint?.boundaryVertices ?? []).map(vertex => ({
-        ...clonePlain(vertex),
-        sourceId: source.id,
-        selectable: true
-      }))
-    }))
-  };
-}
-
-/* -------------------------------------------- */
-
 export function selectSourceBoundaryOrigin({sources=[], sourceId=null, vertexId}={}) {
   for ( const source of sources ) {
     if ( sourceId && source.id !== sourceId ) continue;
@@ -460,17 +396,6 @@ export function previewSourceBoundaryArea({
 
 /* -------------------------------------------- */
 
-export function gridlessAreaLimitation(shape) {
-  return {
-    ok: false,
-    code: TACTICAL_AREA_CODES.GRIDLESS_UNSUPPORTED,
-    shape,
-    reason: "Gridless scenes do not provide tactical fields or boundary vertices for this gridded area operation."
-  };
-}
-
-/* -------------------------------------------- */
-
 export function resolveTacticalDirection({topology=GRID_TOPOLOGIES.SQUARE, originVertex=null, directionVertex=null, direction=null}={}) {
   const normalizedTopology = normalizeTopology(topology);
   if ( direction ) {
@@ -492,34 +417,6 @@ export function resolveTacticalDirection({topology=GRID_TOPOLOGIES.SQUARE, origi
 }
 
 /* -------------------------------------------- */
-
-function evaluateOriginCandidate(candidate, predicate, context) {
-  if ( candidate.present === false ) {
-    return {ok: false, code: TACTICAL_AREA_CODES.SOURCE_NOT_PRESENT_ON_SCENE, reason: "source is not present"};
-  }
-  if ( candidate.sourceRole === "controlled" && candidate.controlled === false ) {
-    return {ok: false, code: TACTICAL_AREA_CODES.TOKEN_NOT_CONTROLLED, reason: "token is not controlled"};
-  }
-  if ( !candidate.footprint ) {
-    return {ok: false, code: TACTICAL_AREA_CODES.SOURCE_NOT_PRESENT_ON_SCENE, reason: "source has no footprint"};
-  }
-  const predicateResult = evaluatePredicate(predicate, {source: candidate, token: candidate.token, actor: candidate.actor, ...context});
-  if ( !predicateResult.ok ) {
-    return {ok: false, code: TACTICAL_AREA_CODES.SOURCE_NOT_ELIGIBLE, reason: predicateResult.reason};
-  }
-  return {ok: true, code: TACTICAL_AREA_CODES.OK};
-}
-
-function normalizeOriginSource(candidate) {
-  return {
-    id: String(candidate.id ?? candidate.token?.id),
-    token: clonePlain(candidate.token ?? {id: candidate.id}),
-    actor: candidate.actor ? clonePlain(candidate.actor) : null,
-    footprint: candidate.footprint,
-    sourceRole: candidate.sourceRole,
-    provenance: candidate.provenance ? clonePlain(candidate.provenance) : null
-  };
-}
 
 function selectFirstAreaField({topology, originVertex, sourceFootprint, direction}) {
   const incident = (originVertex.incidentFields ?? []).map(field => normalizeGridField(field, topology));

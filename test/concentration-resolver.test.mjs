@@ -8,7 +8,7 @@ import {
   resolveConcentrationCheckResults,
   resolveConcentrationDecisions
 } from "../module/resolvers/concentration-resolver.mjs";
-import {createConcentrationRollRequest} from "../module/helpers/rolls.mjs";
+import {ROLL_TYPES, createD20RollRequest} from "../module/helpers/rolls.mjs";
 import {
   createTestRollProvider,
   executeRollRequest
@@ -244,10 +244,12 @@ test("ConcentrationResolver accepts normalized RollResults from the shared RollP
     }
   });
   const checkRequest = planning.checkRequests[0];
-  const rollRequest = createConcentrationRollRequest({
-    checkRequest,
+  const rollRequest = createD20RollRequest({
+    id: checkRequest.id,
     resolutionId: "resolution:concentration-roll",
-    modifier: 5
+    type: ROLL_TYPES.CONCENTRATION,
+    modifier: 5,
+    dc: {value: checkRequest.dc}
   });
   const provided = await executeRollRequest({
     request: rollRequest,

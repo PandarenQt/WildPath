@@ -4,7 +4,6 @@ import {resolveAreaTargetCandidates} from "../module/helpers/area-targeting.mjs"
 import {
   CREATURE_SIZES,
   GRID_TOPOLOGIES,
-  createFootprintDebugInfo,
   createReachFootprint,
   createTokenGridFootprint,
   fieldDistance,
@@ -190,23 +189,6 @@ test("line and cone origin candidates come from exterior boundary vertices only"
   const boundaryIds = new Set(hexHuge.boundaryVertices.map(vertex => vertex.id));
   assert.equal(hexHuge.boundaryVertices.length > 6, true);
   assert.equal(hexHuge.internalVertices.every(vertex => !boundaryIds.has(vertex.id)), true);
-});
-
-test("footprint debug output exposes size, topology, fields, and tactical boundary data", () => {
-  const footprint = tokenFootprint(CREATURE_SIZES.HUGE, GRID_TOPOLOGIES.HEX);
-  const debug = createFootprintDebugInfo({
-    actor: {name: "Ancient Dragon"},
-    effectiveSize: CREATURE_SIZES.HUGE,
-    grid: GRID_TOPOLOGIES.HEX,
-    footprint
-  });
-
-  assert.equal(debug.actor.name, "Ancient Dragon");
-  assert.equal(debug.effectiveSize, CREATURE_SIZES.HUGE);
-  assert.equal(debug.grid, GRID_TOPOLOGIES.HEX);
-  assert.equal(debug.occupiedFieldCount, 7);
-  assert.equal(debug.boundaryFields.length, 6);
-  assert.equal(debug.boundaryVertices.length, footprint.boundaryVertices.length);
 });
 
 test("3D distance (2024): with heights, the larger of the fields across and the cubes between", async () => {

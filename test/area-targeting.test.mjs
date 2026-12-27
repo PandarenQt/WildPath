@@ -5,11 +5,7 @@ import {
   resolveAreaTargetCandidates,
   resolveAreaTargetSet
 } from "../module/helpers/area-targeting.mjs";
-import {
-  TARGET_OPERATIONS,
-  TARGET_OVERRIDE_TYPES,
-  attachTargetOverride
-} from "../module/helpers/targeting.mjs";
+import {TARGET_OPERATIONS} from "../module/helpers/targeting.mjs";
 
 function token(id, fields, data={}) {
   return {
@@ -23,6 +19,9 @@ function token(id, fields, data={}) {
     conditions: data.conditions ?? []
   };
 }
+
+/** A decision that keeps its target and changes how it resolves. */
+const override = (targetId, type, source=null) => ({operation: TARGET_OPERATIONS.OVERRIDE, targetId, override: {type, source}});
 
 test("area targeting adapts physical grid intersections without mutating the footprint", () => {
   const footprint = {id: "burst", fields: [{id: "a"}, {id: "b"}, {id: "c"}]};
@@ -68,8 +67,8 @@ test("area targeting pipeline supports eligibility, refinement, and per-target o
       maxChoices: 2
     },
     decisions: [
-      attachTargetOverride("ally-a", {type: TARGET_OVERRIDE_TYPES.AUTOMATIC_SUCCESS}, {type: "feature", slug: "protect"}),
-      attachTargetOverride("ally-b", {type: TARGET_OVERRIDE_TYPES.ZERO_DAMAGE}, {type: "feature", slug: "protect"})
+      override("ally-a", "automatic-success", {type: "feature", slug: "protect"}),
+      override("ally-b", "zero-damage", {type: "feature", slug: "protect"})
     ]
   });
 

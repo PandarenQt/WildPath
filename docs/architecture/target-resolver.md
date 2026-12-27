@@ -29,11 +29,6 @@ candidates are known.
 - returns target contexts and selection request state
 - preserves rejected candidates for audit/debug output
 
-`createSelfTargetSet()`:
-
-- converts a source Actor/Token reference into a self-target set
-- supports self-targeting actions without special branches in ActionResolver later
-
 ## Result Codes
 
 Resolver-level codes describe action-facing state:

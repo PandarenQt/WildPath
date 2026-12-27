@@ -187,8 +187,6 @@ export function createResolutionCardViewModel(result: PublicResolutionResult,
   };
 }
 
-export type ChatMessageMode = "public" | "ic" | "gm" | "blind" | "self";
-
 export interface ChatVisibility {
   readonly whisper: readonly string[];
   readonly blind: boolean;

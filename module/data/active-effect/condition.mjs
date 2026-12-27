@@ -48,18 +48,6 @@ export default class WildPathConditionEffect extends WildPathBaseEffect {
 
   /* -------------------------------------------- */
 
-  /**
-   * The display name for this condition at its current level (e.g. "Exhaustion (3)"), for use by
-   * sheets/tooltips/UI. Purely computed from `type`/`level` - never mutates the parent document.
-   * @type {string}
-   */
-  get displayName() {
-    const label = game.i18n.localize(WILDPATH.CONDITIONS[this.type]?.name ?? this.type);
-    return this.hasLevels ? `${label} (${this.level})` : label;
-  }
-
-  /* -------------------------------------------- */
-
   /** @inheritDoc */
   prepareDerivedData() {
     super.prepareDerivedData();

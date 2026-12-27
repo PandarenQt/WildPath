@@ -87,16 +87,11 @@ healing.
 - returns one healing mutation plan per resolved healing target
 - records overheal through the underlying durability planner
 
-`commitTargetMutationPlans()`:
-
-- resolves target mutation plans back to supplied target Actors by ref/id
-- requires explicit GM or caller-provided commit authority
-- calls the persistence-backed durability commit helper for durability plans
-- reports missing actors, authorization failures, and commit failures explicitly
-
 `prepareTargetMutationCommitOperations()`:
 
-- performs the same target Actor lookup and authority checks without mutating documents
+- resolves target mutation plans back to supplied target Actors by ref/id, without mutating documents
+- requires explicit GM or caller-provided commit authority
+- reports missing actors and authorization failures explicitly
 - returns `ResolutionTransaction` operations for ActionResolver execution
 - carries rollback updates from each durability mutation plan
 - carries an optional `DocumentPersistencePort` into each transaction operation

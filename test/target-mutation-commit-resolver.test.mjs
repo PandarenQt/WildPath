@@ -2,7 +2,6 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {
   TARGET_MUTATION_COMMIT_CODES,
-  commitTargetMutationPlans,
   prepareTargetMutationCommitOperations
 } from "../module/resolvers/target-mutation-commit-resolver.mjs";
 import {executeResolutionTransaction} from "../module/resolvers/resolution-transaction-resolver.mjs";
@@ -13,10 +12,7 @@ function mutationPlan() {
     type: "durabilityDamage",
     targetRef: "actor:actor-orc",
     target: {id: "orc", actorId: "actor-orc"},
-    plan: {
-      ok: true,
-      updates: {"system.resources.health.value": 4}
-    }
+    plan: createActorDamageMutationPlan({resources: {health: {value: 10, max: 20}}}, {amount: 6})
   };
 }
 
@@ -28,25 +24,27 @@ test("target mutation commit adapter commits with explicit active GM authority",
       calls.push(updates);
     }
   };
-  const result = await commitTargetMutationPlans({
+  const prepared = prepareTargetMutationCommitOperations({
     mutationPlans: [mutationPlan()],
     targetActors: {"actor:actor-orc": targetActor},
     authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
   });
+  assert.equal(prepared.code, TARGET_MUTATION_COMMIT_CODES.OK);
+  assert.deepEqual(calls, [], "preparing writes nothing");
 
+  const result = await executeResolutionTransaction({operations: prepared.operations});
   assert.equal(result.ok, true);
-  assert.equal(result.code, TARGET_MUTATION_COMMIT_CODES.OK);
   assert.deepEqual(calls, [{"system.resources.health.value": 4}]);
-  assert.equal(result.committed[0].targetRef, "actor:actor-orc");
+  assert.equal(prepared.operations[0].actorRef, "actor:actor-orc");
 });
 
-test("target mutation commit adapter rejects missing authority and missing actors", async () => {
-  const unauthorized = await commitTargetMutationPlans({
+test("target mutation commit adapter rejects missing authority and missing actors", () => {
+  const unauthorized = prepareTargetMutationCommitOperations({
     mutationPlans: [mutationPlan()],
     targetActors: {"actor:actor-orc": {id: "actor-orc", async update() {}}},
     authority: {isGM: false, userId: "player-a"}
   });
-  const missingActor = await commitTargetMutationPlans({
+  const missingActor = prepareTargetMutationCommitOperations({
     mutationPlans: [mutationPlan()],
     targetActors: {},
     authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
@@ -60,11 +58,12 @@ test("target mutation commit adapter rejects missing authority and missing actor
 
 test("target mutation commit adapter supports authority functions", async () => {
   const calls = [];
-  const result = await commitTargetMutationPlans({
+  const prepared = prepareTargetMutationCommitOperations({
     mutationPlans: [mutationPlan()],
     targetActors: [{id: "actor-orc", async update(updates) { calls.push(updates); }}],
     authority: ({target}) => target.actorId === "actor-orc"
   });
+  const result = await executeResolutionTransaction({operations: prepared.operations});
 
   assert.equal(result.ok, true);
   assert.deepEqual(calls, [{"system.resources.health.value": 4}]);

@@ -5125,11 +5125,6 @@ function distanceValue(distance) {
   return finiteNumber(distance.value ?? distance.amount ?? distance.distance);
 }
 
-function damageComponentsHaveAmounts(components=[]) {
-  const entries = normalizeArray(components);
-  return !entries.length || entries.every(component => component?.amount != null);
-}
-
 /**
  * Whether a creature its attack missed takes some of the shared damage roll (missOutcomePolicy, no roll per ray): a
  * critical then doubles the dice only for the creatures it critically hit (withCriticalDice), never the shared roll.

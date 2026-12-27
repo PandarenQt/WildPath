@@ -48,8 +48,6 @@ can roll back if payment fails.
 
 `WildPathActor#resolveActionPayment()` plans an Action item's payment.
 
-`WildPathActor#getActionPaymentOptions()` exposes discovery results for future UI.
-
 `WildPathActor#canUseAction()` goes through the resolver, and so does the staged Action pipeline's
 payment.
 

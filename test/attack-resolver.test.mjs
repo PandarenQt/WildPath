@@ -3,16 +3,14 @@ import assert from "node:assert/strict";
 import {
   ATTACK_OUTCOMES,
   ATTACK_RESOLVER_CODES,
-  createAttackDefense,
-  createAttackRoll,
   resolveAttackAgainstDefense,
   resolveAttackTargets
 } from "../module/resolvers/attack-resolver.mjs";
 
 test("AttackResolver treats a tie as a hit by default", () => {
   const result = resolveAttackAgainstDefense({
-    roll: createAttackRoll({total: 15, die: 10}),
-    defense: createAttackDefense({value: 15, slug: "ac"})
+    roll: {total: 15, die: 10},
+    defense: {value: 15, slug: "ac"}
   });
 
   assert.equal(result.ok, true);

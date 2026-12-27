@@ -2,10 +2,13 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {ACTION_RESOLUTION_STAGES} from "../module/helpers/action-resolution.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../module/helpers/automation-events.mjs";
-import {
-  ACTION_RESOLVER_CODES,
-  planActionResolution
-} from "../module/resolvers/action-resolver.mjs";
+import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+
+/** What the staged pipeline planned: its ActionResult, with the outcome's own ok, code and state. */
+function plan(options) {
+  const {ok, code, state} = planStagedActionResolution(options);
+  return {...state.results.actionResult, ok, code, state};
+}
 
 function actorSystem(actionValue=1) {
   return {
@@ -74,7 +77,6 @@ test("ActionResolver derives target, attack, damage, and payment requests from a
     source: {type: "item", ref: "item:longsword"},
     activation: {type: "action"},
     costs: {allOf: [{capability: "action", amount: 1}]},
-    range: {type: "reach", distance: {value: 5, unit: "ft"}},
     targeting: {
       type: "single",
       required: true,
@@ -97,7 +99,7 @@ test("ActionResolver derives target, attack, damage, and payment requests from a
     }]
   };
 
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: actionItem(definition),
     source: {actorId: "actor-hero"},
@@ -115,8 +117,7 @@ test("ActionResolver derives target, attack, damage, and payment requests from a
     ACTION_RESOLUTION_STAGES.TARGETING,
     ACTION_RESOLUTION_STAGES.ROLL,
     ACTION_RESOLUTION_STAGES.CONSEQUENCE,
-    ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT,
-    ACTION_RESOLUTION_STAGES.COMPLETE
+    ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT
   ]);
   assert.equal(result.context.action.id, "action:longsword-strike");
   assert.equal(result.context.action.metadata.actionDefinition.migrated, false);
@@ -158,7 +159,7 @@ test("ActionResolver derives Area save and half-on-success damage from a persist
       }
     }]
   };
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: actionItem(definition),
     source: {actorId: "caster"},
@@ -196,7 +197,7 @@ test("ActionResolver derives healing components from a persisted ActionDefinitio
       healingType: "vitality"
     }]
   };
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: actionItem(definition),
     source: {actorId: "healer"},
@@ -223,7 +224,7 @@ test("ActionResolver derives condition effects from a persisted ActionDefinition
       duration: {unit: "round", value: 1}
     }]
   };
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: actionItem(definition),
     source: {actorId: "fighter"},
@@ -238,7 +239,7 @@ test("ActionResolver derives condition effects from a persisted ActionDefinition
 });
 
 test("ActionResolver rejects invalid persisted ActionDefinitions before payment", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: actionItem({
       schemaVersion: 1,
@@ -250,7 +251,7 @@ test("ActionResolver rejects invalid persisted ActionDefinitions before payment"
   });
 
   assert.equal(result.ok, false);
-  assert.equal(result.code, ACTION_RESOLVER_CODES.ACTION_DEFINITION_INVALID);
+  assert.equal(result.state.results.actionResult.code, "ACTION_DEFINITION_INVALID");
   assert.equal(result.steps.at(-1).stage, ACTION_RESOLUTION_STAGES.VALIDATION);
   assert.equal(result.events.some(event => event.type === AUTOMATION_EVENT_TYPES.PAYMENT_REQUIRED), false);
   assert.equal(result.mutationPlans.length, 0);

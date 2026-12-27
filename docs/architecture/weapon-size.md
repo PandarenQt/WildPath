@@ -26,12 +26,10 @@ properties, attack definitions, Actor features, RuleElements, or tactical range 
 
 `module/helpers/weapon-sizing.mjs` now provides:
 
-- authoritative standard size rank comparison
 - `WeaponSizePolicy` provider objects
 - 2014 oversized weapon behavior
 - independent neutral 2024 behavior
 - configurable house-rule behavior
-- structured wieldability results
 - structured damage-scaling results
 - explicit weapon-size-scalable component detection
 
@@ -45,28 +43,8 @@ not receive automatic size scaling.
 
 ## Wieldability
 
-Wieldability answers whether a creature can physically use a weapon of the weapon's effective size.
-It does not answer proficiency, Strength requirements, Heavy-property requirements, inventory
-capacity, or whether the item can be carried.
-
-The result is structured:
-
-```text
-usable
-sizeDifference
-attackState.disadvantage
-reasonCodes
-appliedPolicies
-trace
-```
-
-Under the 2014 policy, the default behavior is:
-
-- same size or smaller weapon: usable
-- one size larger weapon: usable with attack disadvantage
-- two or more sizes larger weapon: unusable
-
-The house-rule policy can change those thresholds without changing AttackResolver.
+Not built: whether a creature can use a weapon of another size, or attacks with Disadvantage with it. Nothing asked
+for it, so its unused code was removed on 2026-12-27.
 
 ## Damage Scaling
 

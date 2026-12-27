@@ -19,30 +19,6 @@ export const ROLL_PROVIDER_SELECTION_CODES = Object.freeze({
 
 /* -------------------------------------------- */
 
-export function createRollProviderResolver({providers=[], policy={}}={}) {
-  const registeredProviders = normalizeProviders(providers);
-  return {
-    providers: registeredProviders,
-    policy: clonePlain(policy) ?? {},
-    select(request, context={}) {
-      return selectRollProvider({
-        request,
-        providers: registeredProviders,
-        context: {...(clonePlain(policy) ?? {}), ...(clonePlain(context) ?? {})}
-      });
-    },
-    execute(request, context={}) {
-      return executeRollRequest({
-        request,
-        providers: registeredProviders,
-        context: {...(clonePlain(policy) ?? {}), ...(clonePlain(context) ?? {})}
-      });
-    }
-  };
-}
-
-/* -------------------------------------------- */
-
 export function selectRollProvider({
   request,
   providers=[],

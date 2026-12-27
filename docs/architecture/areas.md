@@ -135,21 +135,8 @@ targeting. Rendering should follow that field set rather than becoming a separat
 
 ## Placement To Targeting Bridge
 
-`module/helpers/tactical-area-resolution.mjs` composes placed tactical areas with target
-resolution. It accepts an already placed area, or performs source-boundary placement first, then
-passes the exact resolved `GridFootprint` into `area-targeting.mjs`.
-
-This bridge preserves:
-
-- placement provenance
-- selected source Token and Actor
-- selected origin vertex
-- preview/commit/resolution footprint identity
-- physical target candidates
-- eligibility and refinement output
-- per-target contexts and overrides
-
-Invalid source-boundary clicks reject before targeting runs.
+`resolveAreaTargetCandidates` of `module/adapters/foundry-v14-tactical-grid-adapter.mjs` passes the placed area's exact
+`GridFootprint` into `area-targeting.mjs`, so the previewed, committed and resolved fields are the same set.
 
 ## Using an Area Action in Foundry
 

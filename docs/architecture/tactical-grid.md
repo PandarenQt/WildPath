@@ -185,8 +185,7 @@ Conceptually:
 
 ```text
 ActionDefinition
--> OriginSourcePolicy
--> EligibleSourceResolver
+-> the origin policy (which sources are eligible)
 -> eligible source tokens
 -> TokenGridFootprint
 -> boundary vertices
@@ -205,14 +204,7 @@ Possible origin policies include:
 These policies should be extensible rather than hardcoded around companions, summons, pets, or
 similar feature categories.
 
-The current pure source resolver supports:
-
-- `self`
-- `eligible-controlled`
-- `self-and-eligible-controlled`
-
-It separates permission failures such as `TOKEN_NOT_CONTROLLED` from rules failures such as
-`SOURCE_NOT_ELIGIBLE`.
+The placement is given one source Token today; choosing among several by policy is a design, not code.
 
 ## Source-Border Placement
 

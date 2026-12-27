@@ -33,12 +33,6 @@ export const DURATION_TICK_TIMING = Object.freeze({
   ROUND_END: "roundEnd"
 });
 
-export const TIMELINE_CODES = Object.freeze({
-  OK: "OK",
-  NO_COMBATANTS: "NO_COMBATANTS",
-  INVALID_TURN: "INVALID_TURN"
-});
-
 /* -------------------------------------------- */
 
 export function createCombatTimeline({id="combat", round=1, turn=0, combatants=[]}={}) {
@@ -58,60 +52,6 @@ export function createCombatTimeline({id="combat", round=1, turn=0, combatants=[
     combatants: normalized,
     eventIndex: 0
   };
-}
-
-/* -------------------------------------------- */
-
-export function getActiveCombatant(timeline) {
-  return timeline.combatants[timeline.turn] ?? null;
-}
-
-/* -------------------------------------------- */
-
-export function startCombat(timeline) {
-  const active = getActiveCombatant(timeline);
-  return {
-    timeline: cloneTimeline(timeline),
-    events: [
-      createTimelineEvent(TIMELINE_EVENT_TYPES.COMBAT_START, timeline, active),
-      createTimelineEvent(TIMELINE_EVENT_TYPES.ROUND_START, timeline, active),
-      createTimelineEvent(TIMELINE_EVENT_TYPES.TURN_START, timeline, active)
-    ]
-  };
-}
-
-/* -------------------------------------------- */
-
-export function endCombat(timeline) {
-  return {
-    timeline: cloneTimeline(timeline),
-    events: [createTimelineEvent(TIMELINE_EVENT_TYPES.COMBAT_END, timeline, getActiveCombatant(timeline))]
-  };
-}
-
-/* -------------------------------------------- */
-
-export function advanceTurn(timeline) {
-  if ( !timeline.combatants.length ) {
-    return {ok: false, code: TIMELINE_CODES.NO_COMBATANTS, timeline: cloneTimeline(timeline), events: []};
-  }
-  const current = getActiveCombatant(timeline);
-  const nextTurn = (timeline.turn + 1) % timeline.combatants.length;
-  const wrapsRound = nextTurn === 0;
-  const next = {
-    ...cloneTimeline(timeline),
-    round: wrapsRound ? timeline.round + 1 : timeline.round,
-    turn: nextTurn,
-    eventIndex: timeline.eventIndex + 1
-  };
-  const nextCombatant = getActiveCombatant(next);
-  const events = [createTimelineEvent(TIMELINE_EVENT_TYPES.TURN_END, timeline, current)];
-  if ( wrapsRound ) {
-    events.push(createTimelineEvent(TIMELINE_EVENT_TYPES.ROUND_END, timeline, current));
-    events.push(createTimelineEvent(TIMELINE_EVENT_TYPES.ROUND_START, next, nextCombatant));
-  }
-  events.push(createTimelineEvent(TIMELINE_EVENT_TYPES.TURN_START, next, nextCombatant));
-  return {ok: true, code: TIMELINE_CODES.OK, timeline: next, events};
 }
 
 /* -------------------------------------------- */
@@ -181,60 +121,6 @@ export function tickDurationForEvent(duration, event) {
 
 /* -------------------------------------------- */
 
-export function createScheduledEvent({id, trigger, payload={}, once=true, metadata={}}={}) {
-  if ( !id ) throw new Error("ScheduledEvent requires a stable id.");
-  return {
-    id: String(id),
-    trigger: clonePlain(trigger ?? {}),
-    payload: clonePlain(payload),
-    once: once !== false,
-    metadata: clonePlain(metadata)
-  };
-}
-
-/* -------------------------------------------- */
-
-export function collectDueScheduledEvents(schedule=[], event) {
-  const due = [];
-  const remaining = [];
-  for ( const scheduled of schedule ) {
-    if ( scheduleMatchesEvent(scheduled, event) ) {
-      due.push({...clonePlain(scheduled), dueEvent: clonePlain(event)});
-      if ( !scheduled.once ) remaining.push(clonePlain(scheduled));
-    }
-    else remaining.push(clonePlain(scheduled));
-  }
-  return {due, remaining};
-}
-
-/* -------------------------------------------- */
-
-export function createRestEvent({type=TIMELINE_EVENT_TYPES.REST_COMPLETE, restType=DURATION_UNITS.SHORT_REST, actorIds=[]}={}) {
-  return {
-    type,
-    restType,
-    actorIds: [...actorIds],
-    round: null,
-    turn: null,
-    combatantId: null
-  };
-}
-
-/* -------------------------------------------- */
-
-function createTimelineEvent(type, timeline, combatant=null) {
-  return {
-    type,
-    combatId: timeline.id,
-    round: timeline.round,
-    turn: timeline.turn,
-    combatantId: combatant?.id ?? null,
-    actorId: combatant?.actorId ?? null,
-    tokenId: combatant?.tokenId ?? null,
-    eventIndex: timeline.eventIndex
-  };
-}
-
 function durationTicksOnEvent(duration, event) {
   if ( duration.tickOn !== event.type ) return false;
   if ( duration.unit === DURATION_UNITS.TURNS ) {
@@ -244,27 +130,12 @@ function durationTicksOnEvent(duration, event) {
   return false;
 }
 
-function scheduleMatchesEvent(scheduled, event) {
-  const trigger = scheduled.trigger ?? {};
-  if ( trigger.type && trigger.type !== event.type ) return false;
-  if ( trigger.round != null && trigger.round !== event.round ) return false;
-  if ( trigger.turn != null && trigger.turn !== event.turn ) return false;
-  if ( trigger.combatantId && trigger.combatantId !== event.combatantId ) return false;
-  if ( trigger.actorId && trigger.actorId !== event.actorId ) return false;
-  if ( trigger.restType && trigger.restType !== event.restType ) return false;
-  return true;
-}
-
 function isRestCompletion(event, restType) {
   return event.type === TIMELINE_EVENT_TYPES.REST_COMPLETE && event.restType === restType;
 }
 
 function expire(duration) {
   return {...clonePlain(duration), remaining: 0, expired: true};
-}
-
-function cloneTimeline(timeline) {
-  return createCombatTimeline(timeline);
 }
 
 function clampTurn(turn, count) {

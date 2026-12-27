@@ -301,21 +301,6 @@ export function commitPaymentPlan(resources, paymentPlan) {
 
 /* -------------------------------------------- */
 
-/**
- * Refresh all resources whose refresh policy matches an event.
- * @param {object[]} resources
- * @param {string} event
- * @returns {object[]}
- */
-export function refreshResources(resources, event) {
-  return resources.map(resource => {
-    if ( !hasRefreshPolicy(resource, event) ) return {...resource, metadata: clonePlain(resource.metadata ?? {})};
-    return {...resource, current: resource.maximum, metadata: clonePlain(resource.metadata ?? {})};
-  });
-}
-
-/* -------------------------------------------- */
-
 function resolveAllOf(requirements, resources, action, policies) {
   const candidateGroups = requirements.map(requirement => {
     const direct = findCandidates(requirement, resources, action, "direct");
@@ -483,10 +468,6 @@ function normalizeRefreshPolicies(policies) {
 
 function normalizePaymentPolicies(policies) {
   return {...DEFAULT_PAYMENT_POLICIES, ...(policies ?? {})};
-}
-
-function hasRefreshPolicy(resource, event) {
-  return (resource.refreshPolicies ?? []).some(policy => policy.event === event);
 }
 
 function mapRecoveryToRefresh(recovery) {

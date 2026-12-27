@@ -341,7 +341,7 @@ auras. Placing a template targets and affects nothing.
 | Chat | ChatMessage, flags, subtypes | flags as resume token | flags as event stream | typed subtypes plus registry | zero usage | see §15/§16 |
 | Undo | none | damage only (deltas) | full, first-class | resource refund only | data exists, unpersisted | see §15 |
 | Areas/Regions | templates deprecated to Regions | fully migrated to Regions | — | 2 behaviors; templates still | grid-native, no template dep | see §10 |
-| Inventory | — | `containerId` back-ref, bulk | — | `container` FK, `MAX_DEPTH=5` | `InventorySpace` (unwired) | see §11 |
+| Inventory | — | `containerId` back-ref, bulk | — | `container` FK, `MAX_DEPTH=5` | `InventorySpace` (design only) | see §11 |
 | Homebrew | CONFIG tables | RE registry plus manifest flags | hook registry | manifest flags plus type registries | RuleElement registry | all converge |
 
 ---
@@ -592,8 +592,9 @@ interception is not available — reinforcing §7.
 
 Both PF2e and dnd5e model containment as a foreign key on the child (`system.containerId` /
 `system.container`) with the parent's contents derived, never persisted, plus explicit cycle detection
-and a depth bound (dnd5e `MAX_DEPTH = 5`). WildPath's `InventorySpace` already has containment-cycle
-detection and weight policies, so its domain model is sound; it simply has no consumer.
+and a depth bound (dnd5e `MAX_DEPTH = 5`). WildPath's `InventorySpace` was a pure model with
+containment-cycle detection and weight policies and no consumer; its code was removed on 2026-12-27, the design kept in
+`docs/architecture/inventory.md`.
 
 Transferable persistence patterns: `Item5e.createWithContents` flattens a nested tree into one flat
 create array with fresh ids (one operation, not N); `{render: false}` on intermediate writes with only

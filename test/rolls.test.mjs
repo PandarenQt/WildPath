@@ -23,7 +23,6 @@ import {
 import {
   createManualRollProvider,
   createPhysicalDiceProvider,
-  createRollProviderResolver,
   createTestRollProvider,
   executeRollRequest
 } from "../module/resolvers/roll-provider-resolver.mjs";
@@ -107,9 +106,7 @@ test("generic ability check requests are not attack/save specific", async () => 
     modifier: 2,
     metadata: {ability: "str"}
   });
-  const result = await createRollProviderResolver({
-    providers: [createTestRollProvider({natural: 9})]
-  }).execute(request);
+  const result = await executeRollRequest({request, providers: [createTestRollProvider({natural: 9})]});
 
   assert.equal(result.ok, true);
   assert.equal(result.result.type, ROLL_TYPES.ABILITY_CHECK);

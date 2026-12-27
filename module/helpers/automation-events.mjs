@@ -251,34 +251,6 @@ export function collectTriggeredAutomations({triggers=[], event, context={}, use
 
 /* -------------------------------------------- */
 
-export function dispatchAutomationEvents({events=[], triggers=[], context={}, usedTriggerIds=[]}={}) {
-  const used = new Set(usedTriggerIds);
-  const dispatches = [];
-  const rejected = [];
-
-  for ( const event of events ) {
-    const result = collectTriggeredAutomations({
-      triggers,
-      event,
-      context,
-      usedTriggerIds: [...used]
-    });
-    dispatches.push(...result.matches);
-    rejected.push(...result.rejected);
-    for ( const dispatch of result.matches ) {
-      if ( dispatch.once ) used.add(dispatch.triggerId);
-    }
-  }
-
-  return {
-    dispatches: dispatches.sort(compareDispatchPlans),
-    rejected,
-    usedTriggerIds: [...used].sort()
-  };
-}
-
-/* -------------------------------------------- */
-
 export function collectReactionWindows({
   triggers=[],
   event,

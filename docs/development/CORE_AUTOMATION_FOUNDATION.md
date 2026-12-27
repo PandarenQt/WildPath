@@ -73,19 +73,15 @@ finished game system name is **WildPath**.
   Foundry V14 Scene/Grid/Token translation proof for square and hex scenes, with gridless and
   elevation limitations reported structurally.
 - `module/helpers/grid-footprints.mjs` provides topology-aware creature size footprints, full
-  footprint distance/reach, boundary vertices, and debug data for TokenGridFootprints.
+  footprint distance/reach, and boundary vertices for TokenGridFootprints.
 - `module/helpers/tactical-areas.mjs` provides pure radial, line, cone, wall, and source-boundary
   placement helpers with preview/commit/resolution footprint identity.
-- `module/helpers/tactical-area-resolution.mjs` composes placed tactical areas with target
-  resolution while preserving placement provenance and the exact resolved field set.
 - `module/helpers/targeting.mjs` provides pure target candidates, target sets, eligibility,
   refinement decisions, selection requests, and per-target override carriers.
-- `module/helpers/inventory.mjs` provides pure inventory spaces, access grants, weight policies,
-  transfer planning/commit, capacity checks, and containment-cycle prevention.
-- `module/helpers/combat-timeline.mjs` provides pure combat timeline events, duration ticking,
-  rest expiry, and scheduled event matching.
-- `module/helpers/automation-events.mjs` provides pure semantic events, trigger matching, one-shot
-  dispatch planning, and reaction-window eligibility checks against action-economy resources.
+- `module/helpers/combat-timeline.mjs` provides pure combat timeline events, duration ticking
+  and rest expiry.
+- `module/helpers/automation-events.mjs` provides pure semantic events, trigger matching and
+  reaction-window eligibility checks against action-economy resources.
 - `module/helpers/action-resolution.mjs` provides pure `ActionContext` and `ActionResult`
   envelopes for validation steps, semantic events, consequences, mutation plans, and audit traces.
 - `module/helpers/resolution-state.mjs` provides the serializable `ResolutionState` and
@@ -176,19 +172,16 @@ finished game system name is **WildPath**.
   already-resolved concentration save decisions or semantic decision events, classifies
   maintained/broken/ignored results, and turns failures into lifecycle break events without
   rolling dice or mutating documents.
-- `module/resolvers/concentration-check-commit-resolver.mjs` bridges supplied concentration check
-  results into `EffectLifecycleCommitResolver`, preserving explicit authority and the
-  transaction-backed lifecycle mutation path.
 - `wildpath.mjs` adapts `combatStart`, `combatTurn`, and combat deletion/end into semantic
   timeline events on the active GM client, resets the incoming combatant's turn resources, and
   commits due condition lifecycle removals for combatant Actors.
 - `WildPathActor#rest()` now restores rest-based resources and emits rest completion lifecycle
   events for duration expiry through the same explicit-authority commit path.
-- `module/helpers/weapon-sizing.mjs` provides the WeaponSizePolicy foundation: size comparison,
-  2014/2024/house policy providers, structured wieldability results, and structured
+- `module/helpers/weapon-sizing.mjs` provides the WeaponSizePolicy foundation:
+  2014/2024/house policy providers and structured
   weapon-size damage scaling for explicitly marked damage components.
 - `module/helpers/ui-view-models.mjs` provides the first pure UI/UX state layer for action-bar
-  availability, combat-carousel turn state, and concentration check prompts, with command payloads
+  availability and combat-carousel turn state, with command payloads
   and opaque refs instead of DOM, canvas, or Foundry document coupling.
 - `tsconfig.json` and `module/types/contracts.d.ts` provide the first non-disruptive TypeScript
   migration scaffold for shared refs, ActionDefinition, resolver results, mutation plans, action
@@ -288,9 +281,8 @@ movement undo/refund remain later slices. See `docs/architecture/tactical-grid.m
 ## Targeting And Inventory
 
 Targeting separates physical inclusion, base eligibility, target refinement, and per-target
-resolution state. Inventory separates space ownership, access grants, containment, transfer
-planning, and weight propagation. These foundations intentionally avoid UI assumptions and Foundry
-document mutation. See `docs/architecture/targeting.md` and `docs/architecture/inventory.md`.
+resolution state. Inventory spaces (ownership, access, containment, transfers) are a design, not code. See
+`docs/architecture/targeting.md` and `docs/architecture/inventory.md`.
 
 ## Product Experience Goals
 
@@ -309,7 +301,7 @@ See `docs/architecture/product-experience.md` for the product-facing direction, 
 `docs/architecture/homebrew-content-builder.md` for the finished-product builder standard.
 See `docs/design/character-sheet.md` for the finished character-sheet architecture and reference
 analysis.
-See `docs/architecture/combat-timeline.md` for the combat timeline, durations, and scheduler
+See `docs/architecture/combat-timeline.md` for the combat timeline and durations
 foundation. See `docs/architecture/events-and-reactions.md` for the automation event and reaction
 trigger foundation. See `docs/architecture/reactions.md` for the generic reaction-window and child
 resolution foundation. See `docs/architecture/action-resolution.md` for the common action-context
@@ -332,12 +324,11 @@ the current ActionResolver compatibility entry point. See
 `docs/architecture/effect-lifecycle-resolver.md` for duration/concentration condition removal
 planning. See `docs/architecture/concentration-resolver.md` for the current concentration check
 planning, result resolution, and decision normalization boundary. See
-`docs/architecture/concentration-check-commit-resolver.md` for the adapter-facing concentration
-result commit bridge. See `docs/architecture/weapon-size.md` for the WeaponSizePolicy foundation
+`docs/architecture/weapon-size.md` for the WeaponSizePolicy foundation
 and its separation from Heavy, Reach, creature size, and damage execution. See
 `docs/architecture/abstraction-layers.md` for the string-reference boundary that keeps rules,
 resolvers, Foundry adapters, and UI separated. See `docs/architecture/ui-ux-layer.md` for the
-current action-bar, combat-carousel, and concentration-prompt view-model foundation. See
+current action-bar and combat-carousel view-model foundation. See
 `docs/architecture/rule-elements.md` for the current declarative rule-contribution layer. See
 `docs/architecture/rolls.md` for RollRequest, RollProvider, RollResult, provider selection, manual/
 physical semantics, and ResolutionState integration. See

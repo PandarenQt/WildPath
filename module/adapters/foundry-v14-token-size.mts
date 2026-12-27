@@ -20,14 +20,6 @@ interface SizedActor {
 const SIZES = ["tiny", "small", "medium", "large", "huge", "gargantuan"];
 const SQUARES = [0.5, 1, 1, 2, 3, 4];
 
-/**
- * The squares of a creature `steps` sizes from its own: its species' size when it has one (a Small one enlarged is
- * Medium, still 1 square), otherwise its Token's (1 square reads as Medium).
- */
-export function resizedSquares(squares: number, steps: number, size: string | null = null) {
-  return steppedSize(sizeName(squares, size), steps).squares;
-}
-
 /** Its size by name: `size` when it is one, else by its squares. */
 const sizeName = (squares: number, size: string | null) => (SIZES.includes(String(size)) ? String(size)
   : SIZES[(squares <= 0.5) ? 0 : ((squares <= 1) ? 2 : Math.min(Math.round(squares) + 1, 5))]!);

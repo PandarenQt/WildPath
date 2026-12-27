@@ -240,21 +240,6 @@ Live (two browsers, 14.369):
 - A portrait click panned to the goblin.
 - The carousel closed when the combat was deleted.
 
-## Concentration Check Prompts
-
-The concentration check prompt view model turns pending concentration check requests into:
-
-- actor/source/target refs
-- actor and origin labels for display
-- DC, ability, save key, and damage-taken summaries
-- pending/resolved row state
-- digital and physical-entry command payloads such as `concentrationCheck.submitResult`
-- a commit command once every required result has been supplied
-
-Prompt rendering should collect a roll total or explicit physical-dice outcome, then dispatch that
-data to `ConcentrationCheckCommitResolver`. It should not compare saves against DCs or remove
-effects directly.
-
 ## Character Sheet (M6, 2026-10-14)
 
 The actor sheet renders `createActorSheetViewModel` (`helpers/character-sheet-view-models.mjs`) and

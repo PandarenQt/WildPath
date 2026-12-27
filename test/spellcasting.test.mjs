@@ -155,7 +155,7 @@ test("Spell Mastery casts a marked level 1 or 2 Action spell free at its level; 
 test("a spell choice is data (flags.wildpath.spellChoice): a homebrew feature's marks, its pools by {n}, the sheet's toggle", async () => {
   const fs = await import("node:fs");
   const {actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
-  const {spellChoiceOf, spellChoiceToggle, preparesSpell} = await import("../module/helpers/spellcasting.mjs");
+  const {spellChoiceProblem, spellChoices, spellChoiceToggle, preparesSpell} = await import("../module/helpers/spellcasting.mjs");
   const read = prefix => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${fs.readdirSync("packs/_source/srd-items")
     .find(file => file.startsWith(prefix))}`, "utf8"));
   const [misty, fireball] = [read("misty-step-phb"), read("fireball-phb")];
@@ -172,7 +172,7 @@ test("a spell choice is data (flags.wildpath.spellChoice): a homebrew feature's 
   assert.equal(JSON.stringify(branches(fireball, 2).cost).includes("reserve."), false, "a level 3 spell does not fit");
   assert.equal(preparesSpell({...misty, flags: {wildpath: {reserve: 1}}, actor}), false, "marked: always prepared");
   // The sheet's toggle: the lowest free number; every number taken is full; a marked spell is unmarked.
-  const choice = spellChoiceOf(reserve);
+  const [choice] = spellChoices(actor);
   const spell = (id, mark) => ({id, flags: {wildpath: {reserve: mark}}, system: {definition: misty.system.definition}});
   const [a, b, c, d] = [spell("a", 1), spell("b", 3), spell("c", null), spell("d", null)];
   assert.deepEqual(spellChoiceToggle(choice, c, [a, b, c, d]), {updates: [{_id: "c", "flags.wildpath.reserve": 2}]});
@@ -185,12 +185,12 @@ test("a spell choice is data (flags.wildpath.spellChoice): a homebrew feature's 
     {id: "f", flags: {wildpath: {}}, system: {definition: misty.system.definition}}];
   assert.deepEqual(spellChoiceToggle(one, f, [e, f]), {updates: [{_id: "f", "flags.wildpath.mastered": true}, {_id: "e", "flags.wildpath.mastered": null}]});
   // A flag the system itself uses, or a malformed choice, fails explicitly.
-  const bad = spellChoice => () => spellChoiceOf({name: "Bad", flags: {wildpath: {spellChoice}}});
-  assert.throws(bad({flag: "grantedBy", levels: [1]}), /grantedBy/u);
-  assert.throws(bad({flag: "mark", levels: []}), /levels/u);
-  assert.throws(bad({flag: "mark", levels: [1], count: 0}), /count/u);
+  const problem = spellChoice => spellChoiceProblem({name: "Bad", flags: {wildpath: {spellChoice}}});
+  assert.match(problem({flag: "grantedBy", levels: [1]}), /grantedBy/u);
+  assert.match(problem({flag: "mark", levels: []}), /levels/u);
+  assert.match(problem({flag: "mark", levels: [1], count: 0}), /count/u);
   // A flag the engine reads on any active Item would make the marked spell that feature (a spell rolling damage twice).
-  for ( const flag of ["damageTwice", "ignoresResistance", "slotRecall", "choiceFor", "summonSource"] ) assert.throws(bad({flag, levels: [1]}), /system uses it/u);
+  for ( const flag of ["damageTwice", "ignoresResistance", "slotRecall", "choiceFor", "summonSource"] ) assert.match(problem({flag, levels: [1]}), /system uses it/u);
 });
 
 test("a malformed spell choice is skipped where spells are read, named by its problem, and refused when written", async () => {

@@ -1,4 +1,4 @@
-# Combat Timeline, Durations, and Scheduler
+# Combat Timeline and Durations
 
 Wild Path combat automation should treat time as a structured event stream rather than a set of
 UI render callbacks.
@@ -139,16 +139,6 @@ of (the viewed one first, when it is in several), else its controller's, else th
 long uses, spent ammunition and a Trigger's `ownTurn` read the same fight. An effect's `start`
 (condition-effect-commit-resolver.mjs) is on the combat its source or bearer fights in. New rules code asks these, not
 `game.combat`; the carousel and other UI show the viewed fight.
-
-## Scheduler
-
-The scheduler is a pure matcher over timeline events. A scheduled event declares a trigger and
-payload, then `collectDueScheduledEvents()` returns:
-
-- due scheduled events
-- remaining schedule
-
-One-shot and recurring scheduled events share the same structure.
 
 ## Mutation Boundary
 

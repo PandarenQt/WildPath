@@ -8,17 +8,13 @@ import {
 } from "../module/helpers/grid-footprints.mjs";
 import {
   AREA_SHAPES,
-  ORIGIN_SOURCE_POLICIES,
   TACTICAL_AREA_CODES,
   createConeFootprint,
   createCubeFootprint,
   createRadialFootprint,
   createWallFootprint,
   cubeCornersAgainst,
-  createSourceBoundarySelectionRequest,
-  gridlessAreaLimitation,
   previewSourceBoundaryArea,
-  resolveEligibleOriginSources,
   selectSourceBoundaryOrigin,
   suggestLanes,
   wallSections
@@ -60,44 +56,11 @@ test("radial footprints expand by tactical layers on square and hex grids", () =
   assert.equal(hex.metadata.layers, 2);
 });
 
-test("self-only origin policy ignores additional controlled tokens", () => {
-  const self = source("wizard", createTokenGridFootprint({size: CREATURE_SIZES.MEDIUM}));
-  const familiar = source("familiar", createTokenGridFootprint({size: CREATURE_SIZES.MEDIUM, anchor: {x: 4, y: 0}}));
-  const result = resolveEligibleOriginSources({
-    source: self,
-    controlled: [familiar],
-    policy: ORIGIN_SOURCE_POLICIES.SELF
-  });
-
-  assert.equal(result.ok, true);
-  assert.deepEqual(result.eligible.map(entry => entry.id), ["wizard"]);
-});
-
-test("self plus controlled origin policy separates permission and rules eligibility failures", () => {
-  const self = source("wizard", createTokenGridFootprint({size: CREATURE_SIZES.MEDIUM}), {kind: "caster"});
-  const familiar = source("familiar", createTokenGridFootprint({size: CREATURE_SIZES.MEDIUM, anchor: {x: 4, y: 0}}), {kind: "companion"});
-  const unselected = source("construct", createTokenGridFootprint({size: CREATURE_SIZES.MEDIUM, anchor: {x: 8, y: 0}}), {
-    controlled: false,
-    kind: "companion"
-  });
-  const result = resolveEligibleOriginSources({
-    source: self,
-    controlled: [familiar, unselected],
-    policy: ORIGIN_SOURCE_POLICIES.SELF_AND_ELIGIBLE_CONTROLLED,
-    predicate: {oneOf: {path: "source.kind", values: ["caster", "companion"]}}
-  });
-
-  assert.deepEqual(result.eligible.map(entry => entry.id), ["wizard", "familiar"]);
-  assert.equal(result.rejected[0].sourceId, "construct");
-  assert.equal(result.rejected[0].code, TACTICAL_AREA_CODES.TOKEN_NOT_CONTROLLED);
-});
-
-test("source boundary selection exposes selectable boundary vertices and rejects internal or unrelated vertices", () => {
+test("source boundary selection takes a boundary vertex and rejects internal or unrelated vertices", () => {
   const dragon = source("dragon", createTokenGridFootprint({
     size: CREATURE_SIZES.LARGE,
     topology: GRID_TOPOLOGIES.SQUARE
   }));
-  const request = createSourceBoundarySelectionRequest({sources: [dragon]});
   const accepted = selectSourceBoundaryOrigin({
     sources: [dragon],
     vertexId: "square-vertex:2,0"
@@ -111,7 +74,6 @@ test("source boundary selection exposes selectable boundary vertices and rejects
     vertexId: "square-vertex:20,20"
   });
 
-  assert.equal(request.sources[0].boundaryVertices.some(vertex => vertex.id === "square-vertex:2,0"), true);
   assert.equal(accepted.ok, true);
   assert.equal(accepted.sourceId, "dragon");
   assert.equal(internal.ok, false);
@@ -215,12 +177,6 @@ test("the same cone geometry works with free-vertex-style inputs", () => {
   assert.equal(cone.ok, true);
   assert.equal(cone.footprint.fields.length, 9);
   assert.equal(cone.footprint.shape, AREA_SHAPES.CONE);
-});
-
-test("gridless source-border placement returns a structured limitation", () => {
-  const result = gridlessAreaLimitation(AREA_SHAPES.LINE);
-  assert.equal(result.ok, false);
-  assert.equal(result.code, TACTICAL_AREA_CODES.GRIDLESS_UNSUPPORTED);
 });
 
 test("a Cube is a square block of fields; one originating from a creature touches its edge without covering it", () => {

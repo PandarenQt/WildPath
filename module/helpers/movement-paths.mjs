@@ -101,27 +101,6 @@ export function createMovementPath({
 /* -------------------------------------------- */
 
 /**
- * Reconstruct the full TokenGridFootprint occupied at one path anchor.
- * @param {object} pathLike
- * @param {number} anchorIndex
- * @returns {object}
- */
-export function reconstructMovementFootprint(pathLike, anchorIndex=0) {
-  const path = createMovementPath(pathLike);
-  if ( !path.anchors[anchorIndex] ) throw new Error(`MovementPath anchor index out of range: ${anchorIndex}`);
-  return createTokenGridFootprint({
-    anchor: path.anchors[anchorIndex],
-    size: path.size,
-    topology: path.topology,
-    definition: path.footprintDefinition
-  });
-}
-
-/* -------------------------------------------- */
-
-/* -------------------------------------------- */
-
-/**
  * Evaluate an ordered MovementPath for route legality, route cost, and affordability.
  *
  * Runtime rule policies are functions passed to the evaluator. They are not stored in the

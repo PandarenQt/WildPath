@@ -3,16 +3,14 @@ import assert from "node:assert/strict";
 import {
   SAVE_OUTCOMES,
   SAVE_RESOLVER_CODES,
-  createSaveDC,
-  createSaveRoll,
   resolveSaveAgainstDC,
   resolveSaveTargets
 } from "../module/resolvers/save-resolver.mjs";
 
 test("SaveResolver treats a tie as a success by default", () => {
   const result = resolveSaveAgainstDC({
-    roll: createSaveRoll({total: 15, die: 10, ability: "dex"}),
-    dc: createSaveDC({value: 15, ability: "dex"})
+    roll: {total: 15, die: 10, ability: "dex"},
+    dc: {value: 15, ability: "dex"}
   });
 
   assert.equal(result.ok, true);

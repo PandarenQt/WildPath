@@ -92,14 +92,6 @@ export class WildPathModifier {
     };
   }
 
-  /**
-   * @param {object} [context]
-   * @returns {WildPathModifier}
-   */
-  withContext(context={}) {
-    return new WildPathModifier(this.toObject(), context);
-  }
-
   /** @returns {object} */
   toObject() {
     return {

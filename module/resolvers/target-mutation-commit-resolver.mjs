@@ -16,8 +16,7 @@ export const TARGET_MUTATION_COMMIT_CODES = Object.freeze({
   OK: "OK",
   NO_MUTATION_PLANS: "NO_MUTATION_PLANS",
   TARGET_ACTOR_NOT_FOUND: "TARGET_ACTOR_NOT_FOUND",
-  COMMIT_NOT_AUTHORIZED: "COMMIT_NOT_AUTHORIZED",
-  COMMIT_FAILED: "COMMIT_FAILED"
+  COMMIT_NOT_AUTHORIZED: "COMMIT_NOT_AUTHORIZED"
 });
 
 /* -------------------------------------------- */
@@ -125,91 +124,6 @@ export function prepareTargetMutationCommitOperations({
     ok: failures.length === 0,
     code: failures[0]?.code ?? TARGET_MUTATION_COMMIT_CODES.OK,
     operations: failures.length ? [] : operations,
-    failures,
-    metadata: clonePlain(metadata) ?? {}
-  };
-}
-
-/* -------------------------------------------- */
-
-export async function commitTargetMutationPlans({
-  mutationPlans=[],
-  targetActors={},
-  authority=null,
-  commitPlan=defaultCommitPlan,
-  persistencePort=null,
-  metadata={}
-}={}) {
-  if ( !mutationPlans.length ) {
-    return {
-      ok: true,
-      code: TARGET_MUTATION_COMMIT_CODES.NO_MUTATION_PLANS,
-      committed: [],
-      failures: [],
-      metadata: clonePlain(metadata) ?? {}
-    };
-  }
-
-  const committed = [];
-  const failures = [];
-  for ( const mutationPlan of mutationPlans ) {
-    const target = mutationTargetIdentity(mutationPlan.target ?? mutationPlan.plan?.target ?? {});
-    const actor = resolveTargetActor(targetActors, target, mutationPlan);
-    if ( !actor ) {
-      failures.push({
-        code: TARGET_MUTATION_COMMIT_CODES.TARGET_ACTOR_NOT_FOUND,
-        reason: "No target Actor supplied for mutation plan.",
-        mutationPlan: clonePlain(mutationPlan),
-        targetRefs: targetLookupRefs(target)
-      });
-      break;
-    }
-
-    const authorization = evaluateCommitAuthority(authority, {mutationPlan, target, actor});
-    if ( !authorization.ok ) {
-      failures.push({
-        code: TARGET_MUTATION_COMMIT_CODES.COMMIT_NOT_AUTHORIZED,
-        reason: authorization.reason,
-        mutationPlan: clonePlain(mutationPlan),
-        targetRefs: targetLookupRefs(target),
-        authority: authorization.authority
-      });
-      break;
-    }
-
-    try {
-      const innerPlan = mutationPlan.plan ?? mutationPlan;
-      const commitResult = await commitPlan(actor, innerPlan, mutationPlan, {persistencePort});
-      if ( commitResult === false || commitResult?.ok === false ) {
-        failures.push({
-          code: TARGET_MUTATION_COMMIT_CODES.COMMIT_FAILED,
-          reason: commitResult?.reason ?? "Target Actor commit adapter returned false.",
-          mutationPlan: clonePlain(mutationPlan),
-          targetRefs: targetLookupRefs(target)
-        });
-        break;
-      }
-      committed.push({
-        type: mutationPlan.type,
-        targetRef: mutationPlan.targetRef ?? null,
-        target: clonePlain(target),
-        updates: clonePlain(mutationPlan.plan?.updates ?? {}) ?? {}
-      });
-    } catch (error) {
-      failures.push({
-        code: TARGET_MUTATION_COMMIT_CODES.COMMIT_FAILED,
-        reason: error?.message ?? String(error),
-        mutationPlan: clonePlain(mutationPlan),
-        targetRefs: targetLookupRefs(target)
-      });
-      break;
-    }
-  }
-
-  return {
-    ok: failures.length === 0,
-    code: failures[0]?.code ?? TARGET_MUTATION_COMMIT_CODES.OK,
-    committed,
     failures,
     metadata: clonePlain(metadata) ?? {}
   };

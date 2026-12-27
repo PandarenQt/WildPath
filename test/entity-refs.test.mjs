@@ -4,7 +4,6 @@ import {
   actorRef,
   createEntityRef,
   entityRefId,
-  isEntityRefString,
   normalizeEntityRef,
   parseEntityRef,
   requireEntityRefString,
@@ -53,7 +52,6 @@ test("explicit ref strings are canonical and comparable", () => {
   assert.equal(normalizeEntityRef({ref: "actor:actor-a", actorId: "other"}), "actor:actor-a");
   assert.equal(entityRefId("token:scene-a.token-a"), "token-a");
   assert.equal(sameEntityRef("actor:actor-a", {actorId: "actor-a"}), true);
-  assert.equal(isEntityRefString("missing-kind"), false);
 });
 
 test("domain guards reject rich object references", () => {

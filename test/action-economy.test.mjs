@@ -9,7 +9,6 @@ import {
   createBuiltinEconomyResource,
   createEconomyResource,
   economyResourcesFromActorResources,
-  refreshResources,
   resolvePaymentOptions,
   selectDefaultPaymentOption
 } from "../module/helpers/action-economy.mjs";
@@ -277,14 +276,11 @@ test("multiple eligible Action resources are returned as explicit options", () =
   assert.equal(selectDefaultPaymentOption(result.options).resources[0].resourceId, "economy.action");
 });
 
-test("Reaction resources are independent and refresh on turn start", () => {
+test("Reaction resources are independent", () => {
   const resources = [createBuiltinEconomyResource("economy.reaction", {current: 1, maximum: 1})];
   const result = resolvePaymentOptions({resources, cost: actionCost(ECONOMY_CAPABILITIES.REACTION)});
   const committed = commitPaymentPlan(resources, selectDefaultPaymentOption(result.options));
   assert.equal(committed.resources[0].current, 0);
-
-  const refreshed = refreshResources(committed.resources, ECONOMY_REFRESH.TURN_START);
-  assert.equal(refreshed[0].current, 1);
 });
 
 test("additional Reactions preserve provenance and consume independently", () => {
@@ -312,7 +308,7 @@ test("additional Reactions preserve provenance and consume independently", () =>
   });
 });
 
-test("Legendary Action points support point costs and refresh", () => {
+test("Legendary Action points support point costs", () => {
   const resources = [createBuiltinEconomyResource("economy.legendary-action", {current: 3, maximum: 3})];
   const first = resolvePaymentOptions({
     resources,
@@ -326,7 +322,6 @@ test("Legendary Action points support point costs and refresh", () => {
     cost: actionCost(ECONOMY_CAPABILITIES.LEGENDARY_ACTION, 2, ECONOMY_UNITS.POINTS)
   });
   assert.equal(second.code, ECONOMY_AVAILABILITY.INSUFFICIENT_RESOURCE);
-  assert.equal(refreshResources(afterFirst, ECONOMY_REFRESH.TURN_START)[0].current, 3);
 });
 
 test("Lair Action availability remains distinct from timing eligibility", () => {
@@ -372,18 +367,4 @@ test("custom Actor pools adapt into custom economy resources", () => {
   assert.equal(resources.find(r => r.id === "economy.action").paymentCapabilities[0], ECONOMY_CAPABILITIES.ACTION);
   assert.equal(resources.find(r => r.id === "ki").paymentCapabilities[0], "ki");
   assert.equal(resources.find(r => r.id === "ki").refreshPolicies[0].event, ECONOMY_REFRESH.SHORT_REST);
-});
-
-test("refresh policies support turn start, round start, manual, and none", () => {
-  const resources = [
-    createEconomyResource({id: "turn", current: 0, maximum: 1, refreshPolicies: [ECONOMY_REFRESH.TURN_START]}),
-    createEconomyResource({id: "round", current: 0, maximum: 1, refreshPolicies: [ECONOMY_REFRESH.ROUND_START]}),
-    createEconomyResource({id: "manual", current: 0, maximum: 1, refreshPolicies: [ECONOMY_REFRESH.MANUAL]}),
-    createEconomyResource({id: "none", current: 0, maximum: 1, refreshPolicies: [ECONOMY_REFRESH.NONE]})
-  ];
-
-  assert.equal(refreshResources(resources, ECONOMY_REFRESH.TURN_START).find(r => r.id === "turn").current, 1);
-  assert.equal(refreshResources(resources, ECONOMY_REFRESH.ROUND_START).find(r => r.id === "round").current, 1);
-  assert.equal(refreshResources(resources, ECONOMY_REFRESH.MANUAL).find(r => r.id === "manual").current, 1);
-  assert.equal(refreshResources(resources, ECONOMY_REFRESH.TURN_START).find(r => r.id === "none").current, 0);
 });

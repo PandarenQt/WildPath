@@ -1,21 +1,13 @@
 # ActionResolver
 
-`module/resolvers/action-resolver.mjs` is now the compatibility facade and shared planning helper
-source for action mechanics. It handles existing legacy cost behavior and can also load a persisted
-`ActionDefinition` from an Action Item, validate it, and adapt its targeting, attack, save, damage,
-healing, condition-effect, and payment declarations into the existing resolver flow. Runtime callers
-still provide current-use data such as selected targets, target candidates, roll totals, rolled
-component amounts, target Actor system snapshots, and authority.
-It can also consume raw Action Configuration responses or a `ResolvedActionConfiguration`, use the
-configuration helper's effective ActionDefinition, preserve a compact configuration summary in the
-action context metadata, and revalidate the selected payment plan before payment planning.
+`module/resolvers/action-resolver.mjs` holds the planning steps the staged pipeline shares (damage,
+healing, effects, durability) and the commit of a planned `ActionResult`.
 
 `module/resolvers/action-pipeline-resolver.mjs` is the current staged orchestration path. It creates
 a serializable `ResolutionState`, runs addressable stages for configuration, targeting, range,
 attack/save/damage roll input, attack/save outcomes, damage, healing, effects, payment, and
 ready-to-commit, and preserves pause/resume request correlation. Execution commits the already
-planned staged `ActionResult` through `commitPlannedActionResult()` instead of replanning through
-the public resolver.
+planned staged `ActionResult` through `commitPlannedActionResult()` instead of replanning.
 
 It can resolve target validation and optional attack-outcome resolution when the required plain
 runtime data is present. It can also resolve supplied saving throws, resolve structured damage and
@@ -33,32 +25,6 @@ During execution, condition effects commit through the same explicit-authority t
 transaction path as durability.
 
 ## Current Flow
-
-```text
-Action item
--> ActionDefinition validation / migration
--> optional ActionConfiguration validation / effective definition
--> ActionContext
--> ActionResult
--> optional TargetResolver target validation
--> optional AttackResolver attack outcome
--> optional SaveResolver save outcome
--> optional WeaponSizePolicy damage dice scaling
--> optional save-outcome damage policy
--> optional DamageResolver damage consequence
--> optional DamageAdjustmentResolver per-target adjustment
--> optional concentration check requests from adjusted damage
--> optional HealingResolver healing consequence
--> optional target durability damage/absorption/healing mutation plans
--> optional EffectResolver condition mutation plans
--> configured payment-plan revalidation
--> ResourceResolver payment plan
--> Actor resource mutation plan
--> optional explicit-authority ResolutionTransaction commit
--> DocumentPersistencePort
-```
-
-The staged pipeline currently runs:
 
 ```text
 ResolutionState
@@ -102,43 +68,12 @@ successfully.
 
 ## What It Does Now
 
-`planActionResolution()`:
+Planning, in the pipeline's stages:
 
 - loads and validates an ActionDefinition from the Action Item when present
-- deterministically adapts legacy cost-only Actions into an in-memory ActionDefinition
-- resolves raw Action Configuration choices or revalidates an existing `ResolvedActionConfiguration`
-- replaces the base definition with the configured effective definition for downstream resolver
-  requests
-- fails during validation with `ACTION_CONFIGURATION_INVALID` when a selected option or payment is
-  no longer legal
-- derives default resolver requests from persisted targeting, attack, save, damage, healing, and
-  condition effect definitions
-- builds an `ActionContext`
-- validates source/action basics
-- optionally resolves targets through `TargetResolver`
-- optionally resolves supplied attack roll data through `AttackResolver`
-- optionally resolves supplied save roll data through `SaveResolver`
-- optionally applies WeaponSizePolicy to manufactured weapon damage components marked as scalable
-- optionally applies save-outcome damage policies such as `success: "half"`
-- optionally resolves supplied damage components through `DamageResolver`
-- optionally applies target damage adjustments, reductions, and absorptions before durability
-  planning
-- optionally plans concentration check requests from final adjusted damage totals
-- optionally resolves supplied healing components through `HealingResolver`
-- optionally records target durability mutation plans for damage and healing
-- optionally plans condition effect consequences through `EffectResolver`
-- filters save-gated condition effects from already-resolved save outcomes
-- carries duration, spell-origin, source, and concentration metadata on condition mutation plans
-- resolves Action item activation cost through `ResourceResolver`
-- passes the selected configuration payment plan to `ResourceResolver` for exact revalidation
-- records a target-selection consequence when targets are resolved
-- records an attack-resolution consequence when attack data is supplied
-- records a damage-resolution consequence when damage data is supplied
-- records a healing-resolution consequence when healing data is supplied
-- records an effects-resolution consequence when condition effect data is supplied
-- records a resource-payment consequence
-- records target durability and resource-payment mutation plans
-- returns an `ActionResult`
+- adapts legacy cost-only Actions into an in-memory ActionDefinition
+- fails with `ACTION_CONFIGURATION_INVALID`, or the reason, when a selected option or payment is no
+  longer legal
 
 `commitPlannedActionResult()`:
 
@@ -182,8 +117,7 @@ The only execution path is `WildPathItem#use()`, which declares an Action intent
 `game.wildpath.executeActionIntent` (the multiplayer authority coordinator and staged Action pipeline).
 See `docs/architecture/multiplayer-authority.md` and `foundry-multiplayer-runtime.mjs`.
 `WildPathActor#useAction()` and `executeActionResolution()`, the legacy synchronous path, were removed
-on 2026-10-14 because nothing called them. `planActionResolution()` remains as the synchronous planner the
-resolver tests drive.
+on 2026-10-14 because nothing called them, and `planActionResolution()`, their planner, on 2026-12-27.
 
 Invalid persisted definitions fail during validation with `ACTION_DEFINITION_INVALID`; payment is
 not planned.

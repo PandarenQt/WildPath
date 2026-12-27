@@ -211,31 +211,6 @@ export function failActionResult(result, {
 
 /* -------------------------------------------- */
 
-export function cancelActionResult(result, {
-  stage=null,
-  code=ACTION_RESULT_CODES.CANCELLED,
-  reason=null,
-  data={}
-}={}) {
-  return createActionResult({
-    ...result,
-    status: ACTION_RESULT_STATUS.CANCELLED,
-    code,
-    steps: [
-      ...result.steps,
-      {
-        stage,
-        status: ACTION_RESULT_STATUS.CANCELLED,
-        code,
-        data: clonePlain(data) ?? {}
-      }
-    ],
-    warnings: [...result.warnings.map(clonePlain), {code, reason}]
-  });
-}
-
-/* -------------------------------------------- */
-
 export function succeedActionResult(result, {
   code=ACTION_RESULT_CODES.OK,
   data={},
@@ -262,15 +237,6 @@ export function succeedActionResult(result, {
     events: [...result.events, ...events],
     consequences: [...result.consequences, ...consequences],
     mutationPlans: [...result.mutationPlans, ...mutationPlans]
-  });
-}
-
-/* -------------------------------------------- */
-
-export function withActionEvents(context, events=[]) {
-  return createActionContext({
-    ...context,
-    events: [...(context.events ?? []), ...events]
   });
 }
 
@@ -307,31 +273,6 @@ export function createActionLifecycleEvent(context, {
     },
     metadata
   });
-}
-
-/* -------------------------------------------- */
-
-export function createActionResolutionTrace(result) {
-  return {
-    ok: result.ok,
-    status: result.status,
-    code: result.code,
-    actionId: result.context?.action?.id ?? null,
-    sourceRef: result.context?.source?.ref ?? null,
-    sourceActorId: result.context?.source?.actorId ?? null,
-    targetRefs: result.context?.targets?.map(target => target.ref).filter(Boolean) ?? [],
-    targetIds: result.context?.targets?.map(target => target.id).filter(Boolean) ?? [],
-    stages: result.steps.map(step => ({
-      stage: step.stage,
-      status: step.status,
-      code: step.code
-    })),
-    eventTypes: result.events.map(event => event.type),
-    consequenceCount: result.consequences.length,
-    mutationPlanCount: result.mutationPlans.length,
-    errors: result.errors.map(clonePlain),
-    warnings: result.warnings.map(clonePlain)
-  };
 }
 
 /* -------------------------------------------- */

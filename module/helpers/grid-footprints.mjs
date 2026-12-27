@@ -311,21 +311,6 @@ export function createReachFootprint({source, reachDistance=5, gridDistance=5, l
 
 /* -------------------------------------------- */
 
-export function createFootprintDebugInfo({actor=null, effectiveSize, grid, footprint}) {
-  return {
-    actor,
-    effectiveSize: effectiveSize ?? footprint.effectiveSize,
-    grid: grid ?? footprint.topology,
-    occupiedFieldCount: footprint.fields.length,
-    fields: footprint.fields.map(field => cloneField(field, footprint.topology)),
-    boundaryFields: footprint.boundaryFields.map(field => cloneField(field, footprint.topology)),
-    boundaryEdges: footprint.boundaryEdges.map(edge => clonePlain(edge)),
-    boundaryVertices: footprint.boundaryVertices.map(vertex => clonePlain(vertex))
-  };
-}
-
-/* -------------------------------------------- */
-
 export function adjacentFields(field, topology) {
   const normalizedTopology = normalizeTopology(topology);
   const directions = normalizedTopology === GRID_TOPOLOGIES.HEX ? HEX_DIRECTIONS : SQUARE_DIRECTIONS;

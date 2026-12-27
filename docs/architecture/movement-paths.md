@@ -89,8 +89,7 @@ with two transitions. `[A]` is a valid zero-cost route. Repeated consecutive anc
 `A -> A` are invalid.
 
 The path stores anchors plus the footprint definition instead of storing every full footprint.
-Callers can reconstruct the complete footprint for any anchor with `reconstructMovementFootprint()`
-or receive all reconstructed footprints from `evaluateMovementPath()`.
+Callers receive all reconstructed footprints from `evaluateMovementPath()`.
 
 ## Full-Footprint Flow
 

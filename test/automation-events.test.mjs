@@ -9,7 +9,6 @@ import {
   createAutomationEvent,
   createReactionTrigger,
   createTriggerDefinition,
-  dispatchAutomationEvents,
   matchAutomationEvent
 } from "../module/helpers/automation-events.mjs";
 import {createBuiltinEconomyResource} from "../module/helpers/action-economy.mjs";
@@ -82,16 +81,17 @@ test("trigger collection matches event type, phase, target, tags, and predicate"
   assert.equal(result.rejected[0].code, AUTOMATION_CODES.TAG_MISMATCH);
 });
 
-test("trigger dispatch ordering is deterministic and one-shot triggers are remembered", () => {
+test("trigger ordering is deterministic and a used one-shot trigger is not collected again", () => {
   const event = createAutomationEvent({id: "turn-start", type: AUTOMATION_EVENT_TYPES.TURN_STARTED});
   const triggers = [
     createTriggerDefinition({id: "later", event: AUTOMATION_EVENT_TYPES.TURN_STARTED, priority: 50}),
     createTriggerDefinition({id: "once", event: AUTOMATION_EVENT_TYPES.TURN_STARTED, priority: 10, once: true})
   ];
-  const result = dispatchAutomationEvents({events: [event, event], triggers});
+  const first = collectTriggeredAutomations({event, triggers});
+  const result = collectTriggeredAutomations({event, triggers, usedTriggerIds: ["once"]});
 
-  assert.deepEqual(result.dispatches.map(dispatch => dispatch.triggerId), ["once", "later", "later"]);
-  assert.deepEqual(result.usedTriggerIds, ["once"]);
+  assert.deepEqual(first.matches.map(match => match.triggerId), ["once", "later"]);
+  assert.deepEqual(result.matches.map(match => match.triggerId), ["later"]);
   assert.equal(result.rejected.find(rejection => rejection.triggerId === "once").code, AUTOMATION_CODES.ALREADY_USED);
 });
 

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {resolvePlacedAreaTargets} from "../module/helpers/tactical-area-resolution.mjs";
+import {resolveAreaTargetSet} from "../module/helpers/area-targeting.mjs";
 import {
   AREA_SHAPES,
   previewSourceBoundaryArea,
@@ -631,8 +631,8 @@ test("square vertical proof adapts source boundary line placement through existi
     rangeDistance: 30,
     gridDistance: 5
   });
-  const result = resolvePlacedAreaTargets({
-    placedArea,
+  const result = resolveAreaTargetSet({
+    footprint: placedArea.resolved,
     tokenFootprints: [targetFootprint.tokenFootprint]
   });
 
@@ -641,8 +641,8 @@ test("square vertical proof adapts source boundary line placement through existi
   assert.equal(placedArea.preview, placedArea.committed);
   assert.equal(placedArea.committed, placedArea.resolved);
   assert.equal(result.ok, true);
-  assert.deepEqual(result.targeting.refinement.finalTargets.map(target => target.id), [`token:${scene.id}.ogre`]);
-  assert.equal(result.targeting.physical.candidates[0].intersectingFields.length, 3);
+  assert.deepEqual(result.refinement.finalTargets.map(target => target.id), [`token:${scene.id}.ogre`]);
+  assert.equal(result.physical.candidates[0].intersectingFields.length, 3);
 });
 
 test("hex vertical proof adapts source boundary cone placement through existing area targeting", () => {
@@ -676,8 +676,8 @@ test("hex vertical proof adapts source boundary cone placement through existing 
     rangeDistance: 15,
     gridDistance: 5
   });
-  const result = resolvePlacedAreaTargets({
-    placedArea,
+  const result = resolveAreaTargetSet({
+    footprint: placedArea.resolved,
     tokenFootprints: [targetFootprint.tokenFootprint]
   });
 
@@ -686,7 +686,7 @@ test("hex vertical proof adapts source boundary cone placement through existing 
   assert.equal(placedArea.ok, true);
   assert.equal(placedArea.preview, placedArea.resolved);
   assert.equal(result.ok, true);
-  assert.deepEqual(result.targeting.refinement.finalTargets.map(target => target.id), [`token:${scene.id}.giant`]);
+  assert.deepEqual(result.refinement.finalTargets.map(target => target.id), [`token:${scene.id}.giant`]);
 });
 
 test("level and elevation metadata reject unsupported cross-level targeting predictably", () => {

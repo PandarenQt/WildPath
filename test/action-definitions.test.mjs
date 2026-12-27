@@ -6,7 +6,6 @@ import {
   actionDefinitionActivationCost,
   actionDefinitionFromItem,
   actionDefinitionToResolverInput,
-  serializeActionDefinition,
   validateActionDefinition
 } from "../module/helpers/action-definitions.mjs";
 import {TARGET_DEFAULT_SELECTION} from "../module/helpers/targeting.mjs";
@@ -79,8 +78,8 @@ function meleeFixture() {
 test("ActionDefinition serialization round-trips without mutating authored data", () => {
   const authored = meleeFixture();
   const before = structuredClone(authored);
-  const serialized = serializeActionDefinition(authored);
-  const roundTrip = serializeActionDefinition(JSON.parse(JSON.stringify(serialized.definition)));
+  const serialized = validateActionDefinition(authored);
+  const roundTrip = validateActionDefinition(JSON.parse(JSON.stringify(serialized.definition)));
 
   assert.equal(serialized.ok, true);
   assert.equal(roundTrip.ok, true);
@@ -280,10 +279,10 @@ test("healing for its own user (appliesTo) is validated, kept when stored, and k
   const paths = healing => validateActionDefinition({...base, healing}).errors.map(entry => entry.path);
   const share = {id: "share", healingType: "healing", appliesTo: "source", amount: {damage: ["necrotic"]}, saveOutcomePolicy: "failure"};
   assert.deepEqual(paths([share]), [], "an amount with no expression is that amount");
-  const stored = serializeActionDefinition({...base, healing: [share]}).definition.healing[0];
+  const stored = validateActionDefinition({...base, healing: [share]}).definition.healing[0];
   assert.deepEqual([stored.appliesTo, stored.amount, stored.saveOutcomePolicy, stored.expression],
     ["source", {damage: ["necrotic"]}, "failure", {type: "context", path: "amount"}]);
-  assert.equal("appliesTo" in serializeActionDefinition({...base, healing: [{id: "cure", expression: 4}]}).definition.healing[0], false,
+  assert.equal("appliesTo" in validateActionDefinition({...base, healing: [{id: "cure", expression: 4}]}).definition.healing[0], false,
     "absent stays absent");
   const dice = {id: "boon", healingType: "temporary", expression: {type: "dice", number: 1, faces: 10}};
   assert.deepEqual([
@@ -312,8 +311,8 @@ test("divided healing (divided) is validated, kept when stored and carried to it
   const paths = healing => validateActionDefinition({...base, healing}).errors.map(entry => entry.path);
   assert.deepEqual([paths([pool]), paths([{...pool, divided: "yes"}]), paths([{...pool, appliesTo: "source"}])],
     [[], ["healing.0.divided"], ["healing.0.divided"]], "true or false, never beside an appliesTo");
-  assert.equal(serializeActionDefinition({...base, healing: [pool]}).definition.healing[0].divided, true);
-  assert.equal("divided" in serializeActionDefinition({...base, healing: [{...pool, divided: undefined}]}).definition.healing[0], false,
+  assert.equal(validateActionDefinition({...base, healing: [pool]}).definition.healing[0].divided, true);
+  assert.equal("divided" in validateActionDefinition({...base, healing: [{...pool, divided: undefined}]}).definition.healing[0], false,
     "absent stays absent");
   const input = actionDefinitionToResolverInput({...base, healing: [pool]}, {actorSystem: ACTOR_SYSTEM});
   assert.deepEqual([input.healing.components[0].amount, input.healing.components[0].divided], [700, true]);
@@ -323,7 +322,7 @@ test("divided healing (divided) is validated, kept when stored and carried to it
   const {divided: _divided, ...undivided} = pool;
   assert.deepEqual([paths([{...pool, cap}]), paths([{...undivided, cap}]), paths([{...pool, cap: {type: "nonsense"}}])],
     [[], ["healing.0.cap"], ["healing.0.cap"]], "beside divided, a ValueExpression");
-  assert.deepEqual(serializeActionDefinition({...base, healing: [{...pool, cap}]}).definition.healing[0].cap, cap);
+  assert.deepEqual(validateActionDefinition({...base, healing: [{...pool, cap}]}).definition.healing[0].cap, cap);
   assert.deepEqual(actionDefinitionToResolverInput({...base, healing: [{...pool, cap}]}, {actorSystem: ACTOR_SYSTEM}).healing.components[0].cap, cap);
   assert.equal("cap" in input.healing.components[0], false, "absent stays absent");
   // An effect row's whenHealed: true, never on its user's own row; kept for its resolver.
@@ -340,7 +339,7 @@ test("a rider's healing (rider.healing) is healing entries for the user of the A
   const paths = healing => validateActionDefinition({...base, rider: {healing}}).errors.map(entry => entry.path);
   const drain = {id: "drain", appliesTo: "source", amount: {damage: ["necrotic"]}, healingType: "temporary"};
   assert.deepEqual(paths([drain]), [], "an amount of the damage dealt, with no expression");
-  assert.deepEqual(serializeActionDefinition({...base, rider: {healing: [drain]}}).definition.rider.healing, [drain], "kept as written");
+  assert.deepEqual(validateActionDefinition({...base, rider: {healing: [drain]}}).definition.rider.healing, [drain], "kept as written");
   assert.deepEqual([
     paths([{...drain, appliesTo: undefined}]), paths([{...drain, appliesTo: {from: "target", range: 10}}]),
     paths([drain, {...drain, amount: {damage: ["Not a type"]}}]), paths(drain)

@@ -124,7 +124,6 @@ call into `ActionResolver`; resolvers should not call UI code.
 | `EffectLifecycleResolver` | `module/resolvers/effect-lifecycle-resolver.mjs` | Plans condition removal when committed duration/concentration metadata expires or breaks. |
 | `EffectLifecycleCommitResolver` | `module/resolvers/effect-lifecycle-commit-resolver.mjs` | Commits lifecycle condition removals for supplied Actors with explicit authority and transaction rollback. |
 | `ConcentrationResolver` | `module/resolvers/concentration-resolver.mjs` | Plans concentration check requests from adjusted damage, resolves supplied digital/physical check results through SaveResolver, normalizes known concentration save decisions, and emits lifecycle break events for failed decisions. |
-| `ConcentrationCheckCommitResolver` | `module/resolvers/concentration-check-commit-resolver.mjs` | Bridges supplied concentration check results into EffectLifecycleCommitResolver with explicit authority and no prompt/UI dependency. |
 | `ResourceResolver` | `module/resolvers/resource-resolver.mjs` | Generalizes action cost validation and payment mutation planning; refund-on-cancel waits for cancellation/reaction slices. |
 | `ReactionResolver` | `module/resolvers/reaction-resolver.mjs` | Turns Trigger/Action Economy windows into ordered candidates, `reaction-choice` requests, child ResolutionState provenance, parent pause/resume, reevaluation/cancel directives, and loop protection. |
 | `AreaResolver` | `module/resolvers/area-resolver.mjs` | Resolve instantaneous and persistent areas plus enter/leave/start-turn/end-turn triggers. |
@@ -148,8 +147,7 @@ metadata into condition removal plans, and EffectLifecycleCommitResolver can com
 from Foundry managed turn-start, combat-end, and Actor rest-completion events. ConcentrationResolver can
 now feed failed concentration save decisions into that same lifecycle path, plan concentration check
 requests from adjusted damage, and resolve supplied check totals/outcomes into the same event shape.
-ConcentrationCheckCommitResolver now bridges those supplied check results into the lifecycle commit
-path with explicit authority. ActionPipelineResolver now adds the first addressable
+ActionPipelineResolver now adds the first addressable
 ResolutionState layer around ActionResolver and is the integration point for prompt, roll-provider,
 persistence, and opt-in reaction-window adapters. ReactionResolver now supplies the generic
 window/request/child resolution contract, with action-declared and after-attack-outcome windows

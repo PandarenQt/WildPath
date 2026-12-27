@@ -4,8 +4,6 @@ import {
   DAMAGE_COMPONENT_PROVENANCE,
   DAMAGE_RESOLVER_CODES,
   DAMAGE_SCALING_CATEGORIES,
-  createDamageComponent,
-  createDamageDice,
   isWeaponSizeScalable,
   resolveDamageComponents,
   resolveDamageTargets
@@ -14,18 +12,18 @@ import {
 test("DamageResolver totals components and groups damage by type", () => {
   const result = resolveDamageComponents({
     components: [
-      createDamageComponent({
+      {
         id: "base",
         amount: 8,
         damageType: "slashing",
         provenance: DAMAGE_COMPONENT_PROVENANCE.WEAPON_BASE
-      }),
-      createDamageComponent({
+      },
+      {
         id: "fire",
         amount: 3,
         damageType: "fire",
         provenance: DAMAGE_COMPONENT_PROVENANCE.ADDITIONAL
-      })
+      }
     ]
   });
 
@@ -35,21 +33,21 @@ test("DamageResolver totals components and groups damage by type", () => {
 });
 
 test("DamageResolver preserves structural dice and weapon-size scaling provenance", () => {
-  const base = createDamageComponent({
+  const base = {
     id: "base",
     amount: 6,
-    dice: createDamageDice({number: 1, faces: 8}),
+    dice: {number: 1, faces: 8},
     damageType: "slashing",
     provenance: DAMAGE_COMPONENT_PROVENANCE.WEAPON_BASE,
     scalingCategory: DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE
-  });
-  const fire = createDamageComponent({
+  };
+  const fire = {
     id: "fire",
     amount: 4,
-    dice: createDamageDice({number: 1, faces: 6}),
+    dice: {number: 1, faces: 6},
     damageType: "fire",
     provenance: DAMAGE_COMPONENT_PROVENANCE.ADDITIONAL
-  });
+  };
   const result = resolveDamageComponents({components: [base, fire]});
 
   assert.equal(isWeaponSizeScalable(base), true);
@@ -67,19 +65,19 @@ test("DamageResolver preserves structural dice and weapon-size scaling provenanc
 test("DamageResolver follows metadata rather than damage type for scalable components", () => {
   const result = resolveDamageComponents({
     components: [
-      createDamageComponent({
+      {
         id: "weapon-fire",
         amount: 5,
         damageType: "fire",
         provenance: DAMAGE_COMPONENT_PROVENANCE.WEAPON_BASE,
         scalingCategory: DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE
-      }),
-      createDamageComponent({
+      },
+      {
         id: "extra-slashing",
         amount: 2,
         damageType: "slashing",
         provenance: DAMAGE_COMPONENT_PROVENANCE.ADDITIONAL
-      })
+      }
     ]
   });
 
@@ -90,12 +88,12 @@ test("DamageResolver follows metadata rather than damage type for scalable compo
 test("DamageResolver can derive amount from rolled dice plus bonus", () => {
   const result = resolveDamageComponents({
     components: [
-      createDamageComponent({
+      {
         id: "rolled",
         rolled: 7,
         bonus: 3,
         damageType: "piercing"
-      })
+      }
     ]
   });
 
@@ -105,8 +103,8 @@ test("DamageResolver can derive amount from rolled dice plus bonus", () => {
 });
 
 test("DamageResolver reports missing and invalid component amounts", () => {
-  const missing = resolveDamageComponents({components: [createDamageComponent({id: "missing"})]});
-  const negative = resolveDamageComponents({components: [createDamageComponent({id: "negative", amount: -1})]});
+  const missing = resolveDamageComponents({components: [{id: "missing"}]});
+  const negative = resolveDamageComponents({components: [{id: "negative", amount: -1}]});
 
   assert.equal(missing.ok, false);
   assert.equal(missing.code, DAMAGE_RESOLVER_CODES.MISSING_AMOUNT);
@@ -117,7 +115,7 @@ test("DamageResolver reports missing and invalid component amounts", () => {
 
 test("DamageResolver resolves selected targets and skips excluded targets", () => {
   const result = resolveDamageTargets({
-    components: [createDamageComponent({id: "base", amount: 6, damageType: "slashing"})],
+    components: [{id: "base", amount: 6, damageType: "slashing"}],
     targetContexts: [
       {target: {id: "orc", actorId: "actor-orc"}, selected: true},
       {target: {id: "bystander", actorId: "actor-bystander"}, selected: false, excluded: true}
@@ -131,7 +129,7 @@ test("DamageResolver resolves selected targets and skips excluded targets", () =
 });
 
 test("DamageResolver can resolve target-specific prepared components", () => {
-  const component = createDamageComponent({id: "base", amount: 8, damageType: "fire"});
+  const component = {id: "base", amount: 8, damageType: "fire"};
   const result = resolveDamageTargets({
     components: [component],
     targetContexts: [
@@ -160,16 +158,16 @@ test("DamageResolver can resolve target-specific prepared components", () => {
 test("DamageResolver gives each damage instance its components name (metadata.damageInstance) its own result", () => {
   const taken = components => resolveDamageTargets({components, targetContexts: [{target: {id: "caster"}, selected: true}]})
     .results.map(result => result.total);
-  const ray = (amount, damageInstance) => createDamageComponent({amount, damageType: "fire", metadata: {damageInstance}});
+  const ray = (amount, damageInstance) => ({amount, damageType: "fire", metadata: {damageInstance}});
   assert.deepEqual(taken([ray(30, "red"), ray(24, "red:2")]), [30, 24], "two rays: two results");
-  assert.deepEqual(taken([createDamageComponent({amount: 4}), ray(30, "red"), ray(24, "red:2")]), [34, 24], "untagged damage joins the first");
-  assert.deepEqual(taken([createDamageComponent({amount: 4}), ray(30, "red")]), [34], "one instance: one result");
-  assert.deepEqual(taken([createDamageComponent({amount: 4}), createDamageComponent({amount: 6})]), [10], "none tagged: unchanged");
+  assert.deepEqual(taken([{amount: 4}, ray(30, "red"), ray(24, "red:2")]), [34, 24], "untagged damage joins the first");
+  assert.deepEqual(taken([{amount: 4}, ray(30, "red")]), [34], "one instance: one result");
+  assert.deepEqual(taken([{amount: 4}, {amount: 6}]), [10], "none tagged: unchanged");
 });
 
 test("DamageResolver reports no damageable targets when all targets are skipped", () => {
   const result = resolveDamageTargets({
-    components: [createDamageComponent({id: "base", amount: 6})],
+    components: [{id: "base", amount: 6}],
     targetContexts: [
       {target: {id: "bystander"}, selected: false, excluded: true}
     ]

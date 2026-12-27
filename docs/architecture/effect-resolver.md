@@ -100,8 +100,7 @@ statistics through `WildPathActor#getStatistic(domain)`.
 RuleElements. It collects condition `Trigger` RuleElements, matches semantic events such as
 `turn.started`, and plans durability changes through `DurabilityResolver`. `Bleeding` now uses this
 path. Legacy `system.dot` ticks are translated into synthetic Trigger RuleElements only when a
-condition effect has no persisted `ruleElements`; the direct `Actor.applyConditionTicks()` loop is
-no longer the authoritative execution path.
+condition effect has no persisted `ruleElements`.
 
 ## What It Does Not Do Yet
 

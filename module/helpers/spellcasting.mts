@@ -250,13 +250,6 @@ function readSpellChoice(feature: ChoosingFeature | null | undefined): SpellChoi
     resourceId: (typeof raw.resourceId === "string") ? raw.resourceId : null};
 }
 
-/** A feature's spell choice, or null without one. A malformed one, or one marking a reserved flag, fails explicitly. */
-export function spellChoiceOf(feature: ChoosingFeature | null | undefined): SpellChoice | null {
-  const choice = readSpellChoice(feature);
-  if ( typeof choice === "string" ) throw new Error(choice);
-  return choice;
-}
-
 /** What makes a feature's spell choice unreadable, in words; null when it has none or it reads. */
 export function spellChoiceProblem(feature: ChoosingFeature | null | undefined): string | null {
   const choice = readSpellChoice(feature);

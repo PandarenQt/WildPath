@@ -1627,7 +1627,7 @@ predicate, or rule-element language belongs inside action persistence.
 
 ## Resolver Integration
 
-`ActionResolver` now loads and validates an action definition at the start of planning.
+The staged pipeline loads and validates an action definition at the start of planning.
 
 ```text
 Action Item

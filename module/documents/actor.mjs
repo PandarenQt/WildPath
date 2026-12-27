@@ -1134,8 +1134,7 @@ export default class WildPathActor extends Actor {
 
   /**
    * Spend (or restore, with negative amounts) a single resource pool, clamped to [0, max].
-   * This is the single chokepoint for resource mutation so future rules (overflow, immunities,
-   * etc.) only need to be implemented once.
+   * For a direct change: an Action's payment is planned by ResourceResolver and committed with the Action.
    * @param {string} id
    * @param {number} amount        Positive to spend, negative to restore.
    * @param {object} [options]
@@ -1230,21 +1229,6 @@ export default class WildPathActor extends Actor {
       policies,
       selectedPaymentOptionId
     });
-  }
-
-  /* -------------------------------------------- */
-
-  /**
-   * Discover generic economy payment options for an Action item without mutating Actor state.
-   * Future resolvers should use this shape before selecting and committing a payment plan.
-   * @param {Item} action
-   * @param {object} [options]
-   * @param {object} [options.policies]
-   * @param {object} [options.actionContext]
-   * @returns {object}
-   */
-  getActionPaymentOptions(action, {policies={}, actionContext={}}={}) {
-    return this.resolveActionPayment(action, {policies, actionContext}).discovery;
   }
 
   /* -------------------------------------------- */
@@ -1709,17 +1693,6 @@ export default class WildPathActor extends Actor {
     const updates = Object.assign({}, ...committed.map(plan => plan.updates));
     if ( !foundry.utils.isEmpty(updates) ) await this.update(updates);
     return {...result, mutationPlans: committed};
-  }
-
-  /* -------------------------------------------- */
-
-  /**
-   * Compatibility alias for older callers. Legacy `system.dot` data is translated into synthetic
-   * Trigger RuleElements by ConditionTriggerResolver when no persisted RuleElements are present.
-   * @returns {Promise<object>}
-   */
-  async applyConditionTicks(options={}) {
-    return this.applyConditionTriggers(options);
   }
 }
 

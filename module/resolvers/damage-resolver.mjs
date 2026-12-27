@@ -24,49 +24,6 @@ export const DAMAGE_SCALING_CATEGORIES = Object.freeze({
 
 /* -------------------------------------------- */
 
-export function createDamageDice({
-  number=0,
-  faces=0,
-  formula=null,
-  metadata={}
-}={}) {
-  return normalizeDamageDice({number, faces, formula, metadata});
-}
-
-/* -------------------------------------------- */
-
-export function createDamageComponent({
-  id=null,
-  amount=null,
-  rolled=null,
-  bonus=0,
-  dice=null,
-  damageType="untyped",
-  provenance=DAMAGE_COMPONENT_PROVENANCE.UNKNOWN,
-  scalingCategory=DAMAGE_SCALING_CATEGORIES.NONE,
-  weaponSizeScalable=null,
-  source=null,
-  tags=[],
-  metadata={}
-}={}) {
-  return normalizeDamageComponent({
-    id,
-    amount,
-    rolled,
-    bonus,
-    dice,
-    damageType,
-    provenance,
-    scalingCategory,
-    weaponSizeScalable,
-    source,
-    tags,
-    metadata
-  });
-}
-
-/* -------------------------------------------- */
-
 export function resolveDamageComponents({
   components=[],
   context={},

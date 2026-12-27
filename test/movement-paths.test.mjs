@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import {
   CREATURE_SIZES,
   GRID_TOPOLOGIES,
-  fieldDistance,
-  fieldKey
+  fieldDistance
 } from "../module/helpers/grid-footprints.mjs";
 import {
   MOVEMENT_CODES,
@@ -17,8 +16,7 @@ import {
   MOVEMENT_PATH_ANCHOR_CONVENTIONS,
   MOVEMENT_PATH_CODES,
   createMovementPath,
-  evaluateMovementPath,
-  reconstructMovementFootprint
+  evaluateMovementPath
 } from "../module/helpers/movement-paths.mjs";
 
 const SQUARE_GRID = {type: GRID_TOPOLOGIES.SQUARE, distance: 5};
@@ -376,19 +374,4 @@ test("invalid custom step cost fails without mutating the MovementPath", () => {
   assert.equal(result.valid, false);
   assert.equal(result.failures[0].code, MOVEMENT_PATH_CODES.INVALID_STEP_COST);
   assert.equal(JSON.stringify(path), before);
-});
-
-test("reconstructMovementFootprint returns a full footprint for a specific anchor", () => {
-  const path = createMovementPath({
-    size: CREATURE_SIZES.LARGE,
-    anchors: [{x: 0, y: 0}, {x: 2, y: 0}]
-  });
-  const footprint = reconstructMovementFootprint(path, 1);
-
-  assert.deepEqual(new Set(footprint.fieldKeys), new Set([
-    fieldKey({x: 2, y: 0}, GRID_TOPOLOGIES.SQUARE),
-    fieldKey({x: 3, y: 0}, GRID_TOPOLOGIES.SQUARE),
-    fieldKey({x: 2, y: 1}, GRID_TOPOLOGIES.SQUARE),
-    fieldKey({x: 3, y: 1}, GRID_TOPOLOGIES.SQUARE)
-  ]));
 });

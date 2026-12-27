@@ -76,10 +76,6 @@ export function parseEntityRef(value) {
   };
 }
 
-export function isEntityRefString(value) {
-  return parseEntityRef(value).ok;
-}
-
 export function requireEntityRefString(value, label="entity reference") {
   const parsed = parseEntityRef(value);
   if ( !parsed.ok ) throw new Error(`${label} must be an opaque string reference.`);

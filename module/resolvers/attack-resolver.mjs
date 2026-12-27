@@ -25,32 +25,6 @@ export const ATTACK_DEFAULT_POLICY = Object.freeze({
 
 /* -------------------------------------------- */
 
-export function createAttackRoll({
-  total=null,
-  die=null,
-  formula=null,
-  mode=null,
-  statistic=null,
-  modifiers=[],
-  metadata={}
-}={}) {
-  return normalizeAttackRoll({total, die, formula, mode, statistic, modifiers, metadata});
-}
-
-/* -------------------------------------------- */
-
-export function createAttackDefense({
-  value=null,
-  slug="ac",
-  label=null,
-  source=null,
-  metadata={}
-}={}) {
-  return normalizeDefense({value, slug, label, source, metadata});
-}
-
-/* -------------------------------------------- */
-
 export function resolveAttackAgainstDefense({
   roll,
   defense,

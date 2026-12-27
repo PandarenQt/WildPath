@@ -14,18 +14,6 @@ export const TURN_RECOVERY_CODES = Object.freeze({
 });
 
 /**
- * Resolve the Combatant whose turn is beginning from a combat turn-change update.
- *
- * The `combatTurn`/`combatStart` hooks fire *before* the update is applied to the Combat
- * document, so `combat.combatant` may still reference the outgoing combatant at the moment the
- * hook runs - resolve the incoming combatant directly from the update's `turn` index instead.
- * Pure function (only ever touches plain properties on the objects it is given) so it is
- * directly unit-testable without a running Foundry client.
- * @param {{turns?: object[], turn?: number, combatant?: object}} combat
- * @param {{turn?: number}} [updateData]
- * @returns {object|undefined}
- */
-/**
  * Whether a creature's movement is tracked: it is in an encounter, a combatant of a started combat (its Token's, for an
  * unlinked one), or controlled by one (`companion.controllers`: a summon with no turn of its own, Q32's scope, moves in
  * its controller's encounter, and has its movement back on its controller's turn: documents/combat.mjs). Outside one,
@@ -149,82 +137,12 @@ export function runningTurnOf(actor, fight) {
   return Boolean(fight && actor?.uuid && (combatantActorUuid(fight.combatant) === actor.uuid));
 }
 
-export function getIncomingCombatant(combat, updateData) {
-  const turn = updateData?.turn ?? combat.turn;
-  return combat.turns?.[turn] ?? combat.combatant;
-}
-
-/* -------------------------------------------- */
-
-/**
- * Convert Foundry's pre-update combat hooks into semantic timeline events.
- *
- * Foundry calls `combatTurn` before the Combat document is updated, so callers pass the hook's
- * update data and this helper emits events for the outgoing turn and incoming turn using the
- * explicit next round/turn values from that update.
- * @param {object} combat
- * @param {object} [updateData]
- * @param {{hook?: string}} [options]
- * @returns {object[]}
- */
-export function getCombatLifecycleEvents(combat, updateData={}, {hook="combatTurn"}={}) {
-  if ( !combat ) return [];
-
-  if ( hook === "combatStart" ) {
-    const round = normalizePositiveInteger(updateData.round ?? combat.round, 1);
-    const turn = normalizeNonNegativeInteger(updateData.turn ?? combat.turn, 0);
-    const incoming = combat.turns?.[turn] ?? getIncomingCombatant(combat, updateData);
-    return [
-      createCombatLifecycleEvent(TIMELINE_EVENT_TYPES.COMBAT_START, combat, incoming, {round, turn}),
-      createCombatLifecycleEvent(TIMELINE_EVENT_TYPES.ROUND_START, combat, incoming, {round, turn}),
-      createCombatLifecycleEvent(TIMELINE_EVENT_TYPES.TURN_START, combat, incoming, {round, turn})
-    ];
-  }
-
-  const outgoingRound = normalizePositiveInteger(combat.round, 1);
-  const outgoingTurn = normalizeNonNegativeInteger(combat.turn, 0);
-  const incomingTurn = normalizeNonNegativeInteger(updateData.turn ?? combat.turn, outgoingTurn);
-  const inferredRoundWrap = updateData.round == null && incomingTurn < outgoingTurn;
-  const incomingRound = normalizePositiveInteger(
-    updateData.round ?? (inferredRoundWrap ? outgoingRound + 1 : combat.round),
-    outgoingRound
-  );
-  const outgoing = combat.turns?.[outgoingTurn] ?? combat.combatant ?? null;
-  const incoming = combat.turns?.[incomingTurn] ?? getIncomingCombatant(combat, updateData);
-  const wrappedRound = incomingRound > outgoingRound
-    || (incomingRound === outgoingRound && incomingTurn < outgoingTurn);
-
-  const events = [
-    createCombatLifecycleEvent(TIMELINE_EVENT_TYPES.TURN_END, combat, outgoing, {
-      round: outgoingRound,
-      turn: outgoingTurn
-    })
-  ];
-
-  if ( wrappedRound ) {
-    events.push(createCombatLifecycleEvent(TIMELINE_EVENT_TYPES.ROUND_END, combat, outgoing, {
-      round: outgoingRound,
-      turn: outgoingTurn
-    }));
-    events.push(createCombatLifecycleEvent(TIMELINE_EVENT_TYPES.ROUND_START, combat, incoming, {
-      round: incomingRound,
-      turn: incomingTurn
-    }));
-  }
-
-  events.push(createCombatLifecycleEvent(TIMELINE_EVENT_TYPES.TURN_START, combat, incoming, {
-    round: incomingRound,
-    turn: incomingTurn
-  }));
-  return events;
-}
-
 /* -------------------------------------------- */
 
 /**
  * Convert Foundry's managed Combat#_onStartTurn workflow into WildPath's semantic turn event.
  *
- * Unlike `getCombatLifecycleEvents`, this consumes post-update Combat state and the actual
+ * It consumes post-update Combat state and the actual
  * incoming Combatant supplied by Foundry's designated-GM lifecycle.
  * @param {object} combat
  * @param {object} combatant

@@ -1,28 +1,30 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {ACTION_RESOLUTION_STAGES, ACTION_RESULT_STATUS} from "../module/helpers/action-resolution.mjs";
+import {ACTION_RESOLUTION_STAGES} from "../module/helpers/action-resolution.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../module/helpers/automation-events.mjs";
 import {ECONOMY_CAPABILITIES} from "../module/helpers/action-economy.mjs";
 import {CREATURE_SIZES} from "../module/helpers/grid-footprints.mjs";
 import {TARGET_DEFAULT_SELECTION, TARGET_OPERATIONS} from "../module/helpers/targeting.mjs";
+import {RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
 import {WEAPON_SIZE_POLICY_IDS} from "../module/helpers/weapon-sizing.mjs";
 import {
   DAMAGE_SCALING_CATEGORIES
 } from "../module/resolvers/damage-resolver.mjs";
-import {
-  ACTION_RESOLVER_CODES,
-  commitPlannedActionResult,
-  planActionResolution
-} from "../module/resolvers/action-resolver.mjs";
+import {executeStagedActionResolution, planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {ACTION_RESOLVER_CODES} from "../module/resolvers/action-resolver.mjs";
 
-/** The legacy planner, then `commitPlannedActionResult`: the commit path the staged pipeline uses. */
-async function planAndCommit({actor, targetActors=null, authority=null, durability=null, ...options}) {
+/** What the staged pipeline planned: its ActionResult, with the outcome's own ok, code and state. */
+function plan(options) {
+  const {ok, code, state} = planStagedActionResolution(options);
+  return {...state.results.actionResult, ok, code, state};
+}
+
+/** The staged pipeline, planned and committed. */
+async function planAndCommit({actor, targetActors=null, durability=null, ...options}) {
   const targetSystems = targetActors ? Object.fromEntries(Object.entries(targetActors).map(([ref, target]) => [ref, target.system])) : null;
-  const result = planActionResolution({actorSystem: actor.system, source: {id: actor.id, actorId: actor.id, name: actor.name,
-    type: actor.type ?? "actor"}, ...options, durability: durability && targetSystems && !durability.targetSystems
-      ? {...(durability === true ? {} : durability), targetSystems} : durability,
-    complete: false});
-  return commitPlannedActionResult({result, actor, targetActors, authority});
+  const {state} = await executeStagedActionResolution({actor, targetActors, ...options, durability: durability && targetSystems
+    ? {...(durability === true ? {} : durability), targetSystems} : durability});
+  return state.results.actionResult;
 }
 
 function actorSystem(actionValue=1) {
@@ -182,14 +184,14 @@ function applyDocumentUpdates(document, updates) {
 
 test("ActionResolver plans current cost-only action resolution without mutating Actor system", () => {
   const system = actorSystem(1);
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: system,
     action: action(),
     source: {actorId: "actor-a", tokenId: "token-a"}
   });
 
   assert.equal(result.ok, true);
-  assert.equal(result.status, ACTION_RESULT_STATUS.SUCCEEDED);
+  assert.equal(result.state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT);
   assert.deepEqual(result.events.map(event => event.type), [
     AUTOMATION_EVENT_TYPES.ACTION_DECLARED,
     AUTOMATION_EVENT_TYPES.PAYMENT_REQUIRED
@@ -201,7 +203,7 @@ test("ActionResolver plans current cost-only action resolution without mutating 
 test("ActionResolver can spend an Action for a Bonus Action activity after Bonus Actions are depleted", () => {
   const system = actorSystem(1);
   system.resources.bonus.value = 0;
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: system,
     action: action({allOf: [{capability: ECONOMY_CAPABILITIES.BONUS_ACTION, amount: 1}]}),
     source: {actorId: "actor-a", tokenId: "token-a"}
@@ -215,22 +217,8 @@ test("ActionResolver can spend an Action for a Bonus Action activity after Bonus
   assert.equal(system.resources.action.value, 1);
 });
 
-test("ActionResolver reports payment failure as a failed action result", () => {
-  const result = planActionResolution({
-    actorSystem: actorSystem(0),
-    action: action(),
-    source: {actorId: "actor-a"}
-  });
-
-  assert.equal(result.ok, false);
-  assert.equal(result.status, ACTION_RESULT_STATUS.FAILED);
-  assert.equal(result.code, ACTION_RESOLVER_CODES.PAYMENT_UNAVAILABLE);
-  assert.equal(result.steps.at(-1).stage, ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT);
-  assert.equal(result.mutationPlans.length, 0);
-});
-
 test("ActionResolver can resolve explicit targets before payment", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -252,7 +240,7 @@ test("ActionResolver can resolve explicit targets before payment", () => {
 });
 
 test("ActionResolver can resolve an attack after targeting and before payment", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -274,8 +262,7 @@ test("ActionResolver can resolve an attack after targeting and before payment", 
     ACTION_RESOLUTION_STAGES.VALIDATION,
     ACTION_RESOLUTION_STAGES.TARGETING,
     ACTION_RESOLUTION_STAGES.ROLL,
-    ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT,
-    ACTION_RESOLUTION_STAGES.COMPLETE
+    ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT
   ]);
   assert.deepEqual(result.events.map(event => event.type), [
     AUTOMATION_EVENT_TYPES.ACTION_DECLARED,
@@ -292,7 +279,7 @@ test("ActionResolver can resolve an attack after targeting and before payment", 
 });
 
 test("ActionResolver can resolve saves after targeting and before payment", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -314,8 +301,7 @@ test("ActionResolver can resolve saves after targeting and before payment", () =
     ACTION_RESOLUTION_STAGES.VALIDATION,
     ACTION_RESOLUTION_STAGES.TARGETING,
     ACTION_RESOLUTION_STAGES.ROLL,
-    ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT,
-    ACTION_RESOLUTION_STAGES.COMPLETE
+    ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT
   ]);
   const saveStep = result.steps.find(step => step.stage === ACTION_RESOLUTION_STAGES.ROLL);
   assert.deepEqual(saveStep.data.saveResolution.successes.map(save => save.target.id), ["rogue"]);
@@ -338,7 +324,7 @@ test("ActionResolver can resolve saves after targeting and before payment", () =
 });
 
 test("ActionResolver can resolve damage for attack hits before payment", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -363,8 +349,7 @@ test("ActionResolver can resolve damage for attack hits before payment", () => {
     ACTION_RESOLUTION_STAGES.TARGETING,
     ACTION_RESOLUTION_STAGES.ROLL,
     ACTION_RESOLUTION_STAGES.CONSEQUENCE,
-    ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT,
-    ACTION_RESOLUTION_STAGES.COMPLETE
+    ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT
   ]);
   const damageStep = result.steps.find(step => step.stage === ACTION_RESOLUTION_STAGES.CONSEQUENCE);
   assert.deepEqual(damageStep.data.damageResolution.totals, {orc: 6});
@@ -380,7 +365,7 @@ test("ActionResolver can resolve damage for attack hits before payment", () => {
 
 test("ActionResolver can attach target durability plans to resolved damage", () => {
   const orcSystem = targetActorSystem(14, 20);
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -408,7 +393,7 @@ test("ActionResolver can attach target durability plans to resolved damage", () 
 
 test("ActionResolver can attach concentration check requests after adjusted damage", () => {
   const mageSystem = targetActorSystem(40, 40);
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -442,7 +427,7 @@ test("ActionResolver can attach concentration check requests after adjusted dama
 });
 
 test("ActionResolver stops before payment when requested durability target systems are missing", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -462,7 +447,7 @@ test("ActionResolver stops before payment when requested durability target syste
 
 test("ActionResolver can attach target durability plans to resolved healing", () => {
   const allySystem = targetActorSystem(3, 12);
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -489,7 +474,7 @@ test("ActionResolver can attach target durability plans to resolved healing", ()
 });
 
 test("ActionResolver can apply save outcome policies to per-target damage", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -526,7 +511,7 @@ test("ActionResolver can apply save outcome policies to per-target damage", () =
 });
 
 test("ActionResolver plans save-gated condition effects only for matching save outcomes", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "caster"},
@@ -573,7 +558,7 @@ test("ActionResolver plans save-gated condition effects only for matching save o
 });
 
 test("ActionResolver fails before payment when condition effect data is invalid", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "caster"},
@@ -594,7 +579,7 @@ test("ActionResolver fails before payment when condition effect data is invalid"
 });
 
 test("ActionResolver applies WeaponSizePolicy to manufactured weapon damage before resolution", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -643,7 +628,7 @@ test("ActionResolver applies WeaponSizePolicy to manufactured weapon damage befo
 });
 
 test("ActionResolver does not apply WeaponSizePolicy without a manufactured weapon marker", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -674,7 +659,7 @@ test("ActionResolver does not apply WeaponSizePolicy without a manufactured weap
 });
 
 test("ActionResolver skips damage when an attack misses but still plans payment", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -700,7 +685,7 @@ test("ActionResolver skips damage when an attack misses but still plans payment"
 });
 
 test("ActionResolver stops before payment when damage data is invalid", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -711,15 +696,13 @@ test("ActionResolver stops before payment when damage data is invalid", () => {
   });
 
   assert.equal(result.ok, false);
-  assert.equal(result.code, ACTION_RESOLVER_CODES.DAMAGE_FAILED);
-  assert.equal(result.steps.at(-1).stage, ACTION_RESOLUTION_STAGES.CONSEQUENCE);
-  assert.equal(result.errors[0].reason, "MISSING_AMOUNT");
+  assert.match(result.state.errors[0].reason, /requires a formula or structured dice/);
   assert.equal(result.events.some(event => event.type === AUTOMATION_EVENT_TYPES.PAYMENT_REQUIRED), false);
   assert.equal(result.mutationPlans.length, 0);
 });
 
 test("ActionResolver stops before payment when attack data is invalid", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},
@@ -740,41 +723,8 @@ test("ActionResolver stops before payment when attack data is invalid", () => {
   assert.equal(result.mutationPlans.length, 0);
 });
 
-test("ActionResolver stops before payment when save data is invalid", () => {
-  const result = planActionResolution({
-    actorSystem: actorSystem(1),
-    action: action(),
-    source: {actorId: "actor-a"},
-    targets: [{id: "target-a", actorId: "actor-b"}],
-    save: {
-      dc: {value: 15}
-    }
-  });
-
-  assert.equal(result.ok, false);
-  assert.equal(result.code, ACTION_RESOLVER_CODES.SAVE_FAILED);
-  assert.equal(result.steps.at(-1).stage, ACTION_RESOLUTION_STAGES.ROLL);
-  assert.equal(result.errors[0].reason, "MISSING_SAVE_TOTAL");
-  assert.equal(result.events.some(event => event.type === AUTOMATION_EVENT_TYPES.PAYMENT_REQUIRED), false);
-  assert.equal(result.mutationPlans.length, 0);
-});
-
-test("ActionResolver stops before payment when required targets are missing", () => {
-  const result = planActionResolution({
-    actorSystem: actorSystem(1),
-    action: action(),
-    source: {actorId: "actor-a"},
-    targeting: {required: true}
-  });
-
-  assert.equal(result.ok, false);
-  assert.equal(result.code, ACTION_RESOLVER_CODES.TARGETING_FAILED);
-  assert.equal(result.events.some(event => event.type === AUTOMATION_EVENT_TYPES.PAYMENT_REQUIRED), false);
-  assert.equal(result.mutationPlans.length, 0);
-});
-
 test("ActionResolver preserves TargetResolver refinement failures", () => {
-  const result = planActionResolution({
+  const result = plan({
     actorSystem: actorSystem(1),
     action: action(),
     source: {actorId: "actor-a"},

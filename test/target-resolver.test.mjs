@@ -7,7 +7,6 @@ import {
 } from "../module/helpers/targeting.mjs";
 import {
   TARGET_RESOLVER_CODES,
-  createSelfTargetSet,
   resolveActionTargets
 } from "../module/resolvers/target-resolver.mjs";
 
@@ -34,21 +33,6 @@ test("TargetResolver reports a required target missing before eligibility", () =
   assert.equal(result.ok, false);
   assert.equal(result.code, TARGET_RESOLVER_CODES.NO_TARGETS);
   assert.equal(result.reason, "at least one target is required");
-});
-
-test("self target set normalizes source references into a target context", () => {
-  const self = createSelfTargetSet({
-    actorId: "actor-a",
-    tokenId: "token-a",
-    name: "Aria",
-    type: "creature",
-    tags: ["self"]
-  });
-  const result = resolveActionTargets({targetSet: self, required: true});
-
-  assert.equal(result.ok, true);
-  assert.deepEqual(result.refinement.finalTargets.map(target => target.id), ["token-a"]);
-  assert.equal(result.targetContexts[0].target.actor.id, "actor-a");
 });
 
 test("TargetResolver applies eligibility policy and keeps rejected candidates for audit", () => {

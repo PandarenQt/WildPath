@@ -6,14 +6,11 @@ import {
   ACTION_RESULT_STATUS,
   addResolutionStep,
   beginActionResult,
-  cancelActionResult,
   createActionContext,
   createActionLifecycleEvent,
-  createActionResolutionTrace,
   failActionResult,
   succeedActionResult,
   validateActionContext,
-  withActionEvents,
   withActionTargets
 } from "../module/helpers/action-resolution.mjs";
 import {
@@ -127,43 +124,28 @@ test("failed and cancelled results cannot be accidentally marked succeeded", () 
     stage: ACTION_RESOLUTION_STAGES.RESOURCE_PAYMENT,
     reason: "resource missing"
   });
-  const cancelled = cancelActionResult(started, {
-    stage: ACTION_RESOLUTION_STAGES.TARGETING,
-    reason: "player cancelled target selection"
-  });
+  const cancelled = {...started, status: ACTION_RESULT_STATUS.CANCELLED};
 
   assert.equal(succeedActionResult(failed).status, ACTION_RESULT_STATUS.FAILED);
   assert.equal(succeedActionResult(cancelled).status, ACTION_RESULT_STATUS.CANCELLED);
 });
 
-test("successful results expose a compact audit trace", () => {
+test("a successful result keeps its consequences and mutation plans", () => {
   const started = beginActionResult(createActionContext(contextData()));
   const success = succeedActionResult(started, {
     consequences: [{type: "spent", resourceId: "economy.action"}],
     mutationPlans: [{path: "system.resources.action.value", value: 0}]
   });
-  const trace = createActionResolutionTrace(success);
 
   assert.equal(success.ok, true);
-  assert.equal(trace.status, ACTION_RESULT_STATUS.SUCCEEDED);
-  assert.equal(trace.actionId, "strike");
-  assert.equal(trace.sourceRef, "token:token-a");
-  assert.equal(trace.sourceActorId, "actor-a");
-  assert.deepEqual(trace.targetRefs, ["token:token-b"]);
-  assert.deepEqual(trace.targetIds, ["target-1"]);
-  assert.equal(trace.consequenceCount, 1);
-  assert.equal(trace.mutationPlanCount, 1);
-  assert.deepEqual(trace.eventTypes, [AUTOMATION_EVENT_TYPES.ACTION_DECLARED]);
+  assert.equal(success.status, ACTION_RESULT_STATUS.SUCCEEDED);
+  assert.deepEqual([success.consequences.length, success.mutationPlans.length], [1, 1]);
 });
 
-test("context helpers replace targets and append events without mutating the source context", () => {
+test("withActionTargets replaces targets without mutating the source context", () => {
   const context = createActionContext(contextData());
-  const event = createActionLifecycleEvent(context, {type: AUTOMATION_EVENT_TYPES.ACTION_VALIDATED});
-  const withEvent = withActionEvents(context, [event]);
   const withTargets = withActionTargets(context, [{id: "new-target", actorId: "actor-c"}]);
 
-  assert.equal(context.events.length, 0);
-  assert.equal(withEvent.events.length, 1);
   assert.equal(context.targets[0].id, "target-1");
   assert.equal(withTargets.targets[0].id, "new-target");
 });

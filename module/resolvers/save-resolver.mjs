@@ -24,34 +24,6 @@ export const SAVE_DEFAULT_POLICY = Object.freeze({
 
 /* -------------------------------------------- */
 
-export function createSaveRoll({
-  total=null,
-  die=null,
-  ability=null,
-  formula=null,
-  mode=null,
-  statistic=null,
-  modifiers=[],
-  metadata={}
-}={}) {
-  return normalizeSaveRoll({total, die, ability, formula, mode, statistic, modifiers, metadata});
-}
-
-/* -------------------------------------------- */
-
-export function createSaveDC({
-  value=null,
-  slug="save",
-  ability=null,
-  label=null,
-  source=null,
-  metadata={}
-}={}) {
-  return normalizeSaveDC({value, slug, ability, label, source, metadata});
-}
-
-/* -------------------------------------------- */
-
 export function resolveSaveAgainstDC({
   roll,
   dc,
