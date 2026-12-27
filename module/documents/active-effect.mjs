@@ -1,4 +1,5 @@
 import {WILDPATH} from "../config.mjs";
+import {durationSeconds} from "../helpers/combat-timeline.mjs";
 import {serializeRuleElementDefinition} from "../helpers/rule-elements.mjs";
 import {createEffectGrantedItems, effectGiverActor, itemEffectSuppressed, sourceSuppressed} from "../helpers/effect-sources.mjs";
 import {refuseBrokenRules, refuseLockedEnding, refusePlayerMechanics} from "../helpers/rule-guard.mjs";
@@ -45,6 +46,29 @@ export default class WildPathActiveEffect extends ActiveEffect {
     if ( (this.type !== "condition") || !this.system?.type || (typeof actor?.getConditionImmunities !== "function") ) return false;
     // One that holds only against some givers (ConditionImmunity's `from`) is judged on this condition's giver.
     return actor.getConditionImmunities(() => effectGiverActor(this)).includes(this.system.type);
+  }
+
+  /**
+   * Rounds and turns no combat counts pass by world time, 6 seconds each. V14 counts them so only with a
+   * `CONFIG.time.roundTime`, which would also move world time in combat; without one the first second ends them.
+   * "Until combat ends" (`combatEnd`) has no such end to count to, and keeps V14's.
+   * V14 also counts nothing while the active GM views another combat than the started one its creature is in. World time
+   * stands still there: the effect is counted in that combat, and one of a single round ends at its expiry event there,
+   * as V14 ends one it does not count.
+   * @inheritDoc
+   */
+  _prepareCombatBasedDuration(duration, context) {
+    const prepared = super._prepareCombatBasedDuration(duration, context);
+    if ( (prepared.remaining !== Infinity) || !game._documentsReady || (prepared.expiry === "combatEnd") ) return prepared;
+    const fight = [context?.combat, ...(game.combats ?? [])].find(combat => combat?.started && this.actor
+      && combat.getCombatantsByActor(this.actor).length);
+    if ( fight ) {
+      if ( prepared.expiry && (prepared.value <= 1) ) return prepared;
+      // shortcut: counted from its creature joining, as V14 counts one started in no combat; store `start` on that combat to count from the cast.
+      const there = Object.create(this, {start: {value: {...this.start, combat: {id: fight.id}}}});
+      return super._prepareCombatBasedDuration.call(there, prepared, (fight === context?.combat) ? context : undefined);
+    }
+    return this._prepareTimeBasedDuration({...prepared, units: "seconds", value: durationSeconds(prepared)}, context);
   }
 
   /**

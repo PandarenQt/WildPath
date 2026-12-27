@@ -105,7 +105,7 @@
         "effects": [
           {
             "name": "Ring of Resistance (Acid)",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -121,7 +121,7 @@
           },
           {
             "name": "Ring of Resistance (Cold)",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -137,7 +137,7 @@
           },
           {
             "name": "Ring of Resistance (Fire)",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -153,7 +153,7 @@
           },
           {
             "name": "Ring of Resistance (Force)",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -169,7 +169,7 @@
           },
           {
             "name": "Ring of Resistance (Lightning)",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -185,7 +185,7 @@
           },
           {
             "name": "Ring of Resistance (Necrotic)",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -201,7 +201,7 @@
           },
           {
             "name": "Ring of Resistance (Poison)",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -217,7 +217,7 @@
           },
           {
             "name": "Ring of Resistance (Psychic)",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -233,7 +233,7 @@
           },
           {
             "name": "Ring of Resistance (Radiant)",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -249,7 +249,7 @@
           },
           {
             "name": "Ring of Resistance (Thunder)",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,

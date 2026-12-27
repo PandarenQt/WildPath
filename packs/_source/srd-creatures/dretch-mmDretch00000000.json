@@ -193,7 +193,7 @@
               "id": "effect-2",
               "type": "effect",
               "name": "Poisoned",
-              "img": "systems/dnd5e/icons/svg/statuses/poisoned.svg",
+              "img": "icons/svg/poison.svg",
               "ruleElements": [
                 {
                   "schemaVersion": 1,

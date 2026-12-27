@@ -52,7 +52,8 @@ export function encounterTurnKey(actor, {game=globalThis.game}={}) {
 const combatantActorUuid = combatant => (combatant?.token?.isLazyDelta ? `${combatant.token.uuid}.Actor.${combatant.actorId}`
   : combatant?.actor?.uuid);
 
-const isCombatantOf = (combatant, actor) => (actor.uuid ? (combatantActorUuid(combatant) === actor.uuid) : (combatant?.actor === actor))
+/** Whether `combatant` is this creature (an unlinked Token's by its synthetic Actor). */
+export const isCombatantOf = (combatant, actor) => (actor.uuid ? (combatantActorUuid(combatant) === actor.uuid) : (combatant?.actor === actor))
   || Boolean(actor.isToken && actor.token?.id && (combatant?.tokenId === actor.token.id));
 
 const controls = (combatant, actor) => {

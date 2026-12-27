@@ -73,7 +73,8 @@
       "metadata": {
         "spellLevel": 3
       },
-      "label": "Wand of Fear: Fear"
+      "label": "Wand of Fear: Fear",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

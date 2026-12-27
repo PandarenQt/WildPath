@@ -71,7 +71,8 @@
       "metadata": {
         "spellLevel": 2
       },
-      "label": "Dragon Orb: Suggestion"
+      "label": "Dragon Orb: Suggestion",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

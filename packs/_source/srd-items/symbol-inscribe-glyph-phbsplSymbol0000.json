@@ -379,7 +379,7 @@
                           "id": "effect-2",
                           "type": "effect",
                           "name": "Incapacitated",
-                          "img": "systems/dnd5e/icons/svg/statuses/incapacitated.svg",
+                          "img": "icons/svg/sleep.svg",
                           "ruleElements": [
                             {
                               "schemaVersion": 1,
@@ -520,7 +520,7 @@
                           "id": "effect-2",
                           "type": "effect",
                           "name": "Stunned",
-                          "img": "systems/dnd5e/icons/svg/statuses/stunned.svg",
+                          "img": "icons/svg/daze.svg",
                           "ruleElements": [
                             {
                               "schemaVersion": 1,

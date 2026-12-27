@@ -80,7 +80,8 @@
       "metadata": {
         "spellLevel": 5
       },
-      "label": "Crystal Ball: Scrying (Firsthand and Picture)"
+      "label": "Crystal Ball: Scrying (Firsthand and Picture)",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

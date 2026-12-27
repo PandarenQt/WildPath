@@ -97,7 +97,7 @@
           "id": "effect-2",
           "type": "effect",
           "name": "Infected (Strength)",
-          "img": "systems/dnd5e/icons/svg/abilities/strength.svg",
+          "img": "icons/svg/combat.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -150,7 +150,7 @@
           "id": "effect-4",
           "type": "effect",
           "name": "Infected (Dexterity)",
-          "img": "systems/dnd5e/icons/svg/abilities/dexterity.svg",
+          "img": "icons/svg/wingfoot.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -203,7 +203,7 @@
           "id": "effect-6",
           "type": "effect",
           "name": "Infected (Constitution)",
-          "img": "systems/dnd5e/icons/svg/abilities/constitution.svg",
+          "img": "icons/svg/heal.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -256,7 +256,7 @@
           "id": "effect-8",
           "type": "effect",
           "name": "Infected (Intelligence)",
-          "img": "systems/dnd5e/icons/svg/abilities/intelligence.svg",
+          "img": "icons/svg/book.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -309,7 +309,7 @@
           "id": "effect-10",
           "type": "effect",
           "name": "Infected (Wisdom)",
-          "img": "systems/dnd5e/icons/svg/abilities/wisdom.svg",
+          "img": "icons/svg/eye.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -362,7 +362,7 @@
           "id": "effect-12",
           "type": "effect",
           "name": "Infected (Charisma)",
-          "img": "systems/dnd5e/icons/svg/abilities/charisma.svg",
+          "img": "icons/svg/sound.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,

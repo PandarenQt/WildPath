@@ -5,6 +5,7 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {compilePack, extractPack} from "@foundryvtt/foundryvtt-cli";
 import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
+import {coreIcons} from "../scripts/content/packs.mjs";
 import {normalizeRuleElementType, RULE_ELEMENT_TYPES} from "../module/helpers/rule-elements.mjs";
 
 const SOURCE = "packs/_source";
@@ -108,4 +109,14 @@ test("every option of an effect choice in the packs keeps something its Action h
   // Three duplicates are one effect of three levels: nothing to choose.
   const mirror = sources("srd-items").find(item => item._id === "phbsplMirrorImag").system.definition;
   assert.deepEqual([mirror.effects.map(effect => effect.levels), mirror.configuration.map(choice => choice.id)], [[3], ["spell-slot"]]);
+});
+
+test("no built-in pack names a file of the dnd5e system, whose icons read as Foundry's own", () => {
+  for ( const pack of readdirSync(SOURCE) ) {
+    for ( const file of readdirSync(join(SOURCE, pack)) ) assert.doesNotMatch(readFileSync(join(SOURCE, pack, file), "utf8"), /systems\/dnd5e\//u, `${pack}/${file}`);
+  }
+  assert.equal(coreIcons('{"img": "systems/dnd5e/icons/spell-tiers/spell3.webp"}'), '{"img": "icons/svg/upgrade.svg"}', "by its folder");
+  assert.equal(coreIcons('{"img": "systems/dnd5e/icons/svg/statuses/poisoned.svg"}'), '{"img": "icons/svg/poison.svg"}', "by its name");
+  assert.equal(coreIcons('<img src=\\"systems/dnd5e/icons/svg/ink-pot.svg\\">'), '<img src=\\"icons/svg/d20-black.svg\\">', "an unknown one, in a text");
+  assert.equal(coreIcons('{"img": "icons/magic/fire/orb.webp", "name": "systems/dnd5e"}'), '{"img": "icons/magic/fire/orb.webp", "name": "systems/dnd5e"}');
 });

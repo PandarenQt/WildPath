@@ -1,7 +1,7 @@
 import { createActionBarViewModel } from "./ui-view-models.mjs";
 import { reactionPolicyOf } from "./automation-events.mjs";
 import { activeEffectViews } from "./effect-views.mjs";
-import { discoverActionConfigurationChoices, withoutComponents } from "./action-configuration.mjs";
+import { discoverActionConfigurationChoices, withoutComponents, withReplacedCosts } from "./action-configuration.mjs";
 import { actionDefinitionFromAction, actionDefinitionActivationCost } from "./action-definitions.mjs";
 import { economyResourcesFromActorResources, resolvePaymentOptions } from "./action-economy.mjs";
 import { deathSavesView, savesForDeath } from "./death-saves.mjs";
@@ -155,8 +155,9 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
     // `place`: where its Token stands (`inBrightLight`, `environment.<tag>`), which the caller reads from the canvas, and
     // `targetInRange`: whether a creature the Action may target stands in its range (`eligibleTargetInRange`, read only then).
     const required = { ...requiresContext(actor, { controller }), ...place };
-    // A spell barred only by its components (Silenced, a hold's bar) stays usable while a cast option can drop them (Subtle
-    // Spell, offered only while affordable); the authority judges the cast as configured.
+    // A spell barred only by its components (Silenced, a hold's bar) or its cost (a second Action spell after Action Surge)
+    // stays usable while a cast option can drop them or pay it another way (Subtle, Quickened Spell: offered only while
+    // affordable); the authority judges the cast as configured.
     const forbidden = (action) => {
         const raw = rawDefinition(action) ?? null;
         const forbid = actor.forbiddingRule?.(raw) ?? null;
@@ -164,8 +165,9 @@ export function actionBarContext({ actor, conditions = [], odds = {}, common = [
         if (!forbid || !raw || !item)
             return forbid;
         const choices = (definitionOf(item, { actorSystem: actor.system }).definition?.configuration ?? []);
-        const drops = choices.some(choice => (choice?.options ?? []).some(option => (option?.effects ?? []).some(effect => effect?.type === "remove-components")));
-        return (drops && !actor.forbiddingRule?.({ ...raw, tags: withoutComponents(raw.tags) })) ? null : forbid;
+        const lifts = (effect) => ((effect?.type === "remove-components") && !actor.forbiddingRule?.({ ...raw, tags: withoutComponents(raw.tags) }))
+            || ((effect?.type === "replace-cost") && !actor.forbiddingRule?.(withReplacedCosts(raw, effect)));
+        return choices.some(choice => (choice?.options ?? []).some(option => (option?.effects ?? []).some(lifts))) ? null : forbid;
     };
     const requiresMet = (action) => {
         if (forbidden(action) || tooLongForCombat(rawDefinition(action)))

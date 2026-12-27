@@ -65,7 +65,7 @@
           "id": "effect-1",
           "type": "effect",
           "name": "Burial",
-          "img": "systems/dnd5e/icons/svg/statuses/burrowing.svg",
+          "img": "icons/svg/burrow.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -96,7 +96,7 @@
           "id": "effect-3",
           "type": "effect",
           "name": "Hedged Prison",
-          "img": "systems/dnd5e/icons/svg/activity/summon.svg",
+          "img": "icons/svg/portal.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,

@@ -264,7 +264,8 @@
       "metadata": {
         "spellLevel": 1
       },
-      "label": "Wand of Fear: Command"
+      "label": "Wand of Fear: Command",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

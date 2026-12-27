@@ -136,7 +136,8 @@
                       }
                     }
                   }
-                }
+                },
+                "spellDcBonus": 0
               }
             }
           ]
@@ -167,7 +168,8 @@
       "metadata": {
         "spellLevel": 8
       },
-      "label": "Water Ring of Elemental Command: Tsunami"
+      "label": "Water Ring of Elemental Command: Tsunami",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

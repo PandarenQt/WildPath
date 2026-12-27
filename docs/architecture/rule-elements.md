@@ -2455,7 +2455,9 @@ the authority's separate refusals:
 | Mythic actions before the mythic phase | `{tagsAny: ["mythic"]}` | no `flags.wildpath.mythicPhase` (a `Phase` rule sets it) |
 
 - A Forbid's own `predicate` also sees `magicActionThisTurn` (`requiresContext`: a spell cast with the Action this combat turn).
-  shortcut: a magic item's Magic action is not recorded, and a spell Quickened to a Bonus Action still counts as `cost:action`.
+  shortcut: a magic item's Magic action is not recorded.
+- The authority tests an Action with the tags and costs its chosen options give it (a Subtle cast's components; since 2026-12-27 a
+  spell Quickened to a Bonus Action is `cost:bonus-action`). The action bar keeps an Action such an option would free.
 - A held creature's bar (2026-12-06) is plain data: a Forbid whose own `predicate` names the hold's condition, so it
   bars only while its creature has that condition (an escape lifts it); any component tag works (`component:somatic`,
   `component:material`). The converter writes it (barredComponentsOf) from a save's "can't cast spells with a ...

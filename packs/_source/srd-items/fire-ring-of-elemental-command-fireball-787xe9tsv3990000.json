@@ -73,7 +73,8 @@
       "metadata": {
         "spellLevel": 3
       },
-      "label": "Fire Ring of Elemental Command: Fireball"
+      "label": "Fire Ring of Elemental Command: Fireball",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

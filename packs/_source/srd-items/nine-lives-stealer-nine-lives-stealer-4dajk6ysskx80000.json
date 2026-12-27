@@ -44,7 +44,7 @@
         "effects": [
           {
             "name": "Nine Lives Stealer",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,

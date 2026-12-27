@@ -79,7 +79,8 @@
                 "push": {
                   "distance": 15,
                   "from": "line"
-                }
+                },
+                "spellDcBonus": 0
               }
             }
           ]
@@ -98,7 +99,8 @@
         "distance": 15,
         "from": "line"
       },
-      "label": "Wind Fan: Gust of Wind"
+      "label": "Wind Fan: Gust of Wind",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

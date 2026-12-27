@@ -130,7 +130,8 @@
                           "failure": "full"
                         }
                       }
-                    ]
+                    ],
+                    "spellDcBonus": 0
                   }
                 }
               ]
@@ -164,7 +165,8 @@
       "metadata": {
         "spellLevel": 6
       },
-      "label": "Water Ring of Elemental Command: Wall of Ice (Create Panels)"
+      "label": "Water Ring of Elemental Command: Wall of Ice (Create Panels)",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

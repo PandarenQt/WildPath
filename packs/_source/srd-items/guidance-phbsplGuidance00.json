@@ -44,7 +44,7 @@
           "id": "effect-1",
           "type": "effect",
           "name": "Acrobatic Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -74,7 +74,7 @@
           "id": "effect-2",
           "type": "effect",
           "name": "Animal Handling Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -104,7 +104,7 @@
           "id": "effect-3",
           "type": "effect",
           "name": "Arcana Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -134,7 +134,7 @@
           "id": "effect-4",
           "type": "effect",
           "name": "Athletic Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -164,7 +164,7 @@
           "id": "effect-5",
           "type": "effect",
           "name": "Deception Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -194,7 +194,7 @@
           "id": "effect-6",
           "type": "effect",
           "name": "History Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -224,7 +224,7 @@
           "id": "effect-7",
           "type": "effect",
           "name": "Insight Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -254,7 +254,7 @@
           "id": "effect-8",
           "type": "effect",
           "name": "Investigation Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -284,7 +284,7 @@
           "id": "effect-9",
           "type": "effect",
           "name": "Intimidation Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -314,7 +314,7 @@
           "id": "effect-10",
           "type": "effect",
           "name": "Medicine Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -344,7 +344,7 @@
           "id": "effect-11",
           "type": "effect",
           "name": "Nature Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -374,7 +374,7 @@
           "id": "effect-12",
           "type": "effect",
           "name": "Persuasion Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -404,7 +404,7 @@
           "id": "effect-13",
           "type": "effect",
           "name": "Perception Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -434,7 +434,7 @@
           "id": "effect-14",
           "type": "effect",
           "name": "Performance Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -464,7 +464,7 @@
           "id": "effect-15",
           "type": "effect",
           "name": "Religion Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -494,7 +494,7 @@
           "id": "effect-16",
           "type": "effect",
           "name": "Sleight of Hand Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -524,7 +524,7 @@
           "id": "effect-17",
           "type": "effect",
           "name": "Stealth Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -554,7 +554,7 @@
           "id": "effect-18",
           "type": "effect",
           "name": "Survival Guidance",
-          "img": "systems/dnd5e/icons/svg/activity/check.svg",
+          "img": "icons/svg/d20.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,

@@ -73,7 +73,8 @@
       "metadata": {
         "spellLevel": 3
       },
-      "label": "Helm of Brilliance: Fireball"
+      "label": "Helm of Brilliance: Fireball",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

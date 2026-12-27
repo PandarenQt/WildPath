@@ -38,7 +38,7 @@
           "type": "effect",
           "name": "Hexed Strength",
           "slug": "hex",
-          "img": "systems/dnd5e/icons/svg/abilities/strength.svg",
+          "img": "icons/svg/combat.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -106,7 +106,7 @@
           "type": "effect",
           "name": "Hexed Dexterity",
           "slug": "hex",
-          "img": "systems/dnd5e/icons/svg/abilities/dexterity.svg",
+          "img": "icons/svg/wingfoot.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -174,7 +174,7 @@
           "type": "effect",
           "name": "Hexed Constitution",
           "slug": "hex",
-          "img": "systems/dnd5e/icons/svg/abilities/constitution.svg",
+          "img": "icons/svg/heal.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -242,7 +242,7 @@
           "type": "effect",
           "name": "Hexed Intelligence",
           "slug": "hex",
-          "img": "systems/dnd5e/icons/svg/abilities/intelligence.svg",
+          "img": "icons/svg/book.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -310,7 +310,7 @@
           "type": "effect",
           "name": "Hexed Wisdom",
           "slug": "hex",
-          "img": "systems/dnd5e/icons/svg/abilities/wisdom.svg",
+          "img": "icons/svg/eye.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -378,7 +378,7 @@
           "type": "effect",
           "name": "Hexed Charisma",
           "slug": "hex",
-          "img": "systems/dnd5e/icons/svg/abilities/charisma.svg",
+          "img": "icons/svg/sound.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,

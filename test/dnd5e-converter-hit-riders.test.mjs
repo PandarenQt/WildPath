@@ -252,8 +252,14 @@ test("outcomesOf: what a stat block's hit or failed save gives, with its size li
     {name: "a halved Speed", text: `${SAVE} Failure: [[/damage average]] damage, and the target's Speed is halved until the end of its next turn.`,
       expected: [{on: "failure", halved: true, duration: untilTurn("targetTurnEnd")}]},
     {name: "a die off its rolls", text: `${SAVE} Failure: [[/damage average]] damage. Until the end of its next turn, the target rolls [[/r 1d8]] whenever it makes an ability check or attack roll and subtracts the number rolled from the D20 Test.`,
-      expected: [{on: "failure", subtracts: {type: "dice", number: 1, faces: 8}, duration: untilTurn("targetTurnEnd")}]}
+      expected: [{on: "failure", subtracts: {type: "dice", number: 1, faces: 8}, duration: untilTurn("targetTurnEnd")}]},
+    {name: "no Bonus Action or Reaction", text: `${HIT}. Until the end of its next turn, the target can't take a &amp;Reference[Bonus Action] or &amp;Reference[Reaction].`,
+      expected: [{on: "hit", barred: ["bonus", "reaction"], duration: untilTurn("targetTurnEnd")}]},
+    {name: "and one of a move and an action", text: `${HIT}. Until the end of its next turn, the target can't take a Bonus Action or Reaction, its Speed decreases by 10 feet, and it can move or take one action on its turn, not both.`,
+      expected: [{on: "hit", barred: ["bonus", "reaction"], moveOrAct: true, duration: untilTurn("targetTurnEnd")}]}
   ], misses: [
+    {name: "Reactions alone", text: `${HIT}. Until the end of its next turn, the target can't take Reactions.`},
+    {name: "only under a condition", text: `${HIT}. Until the end of its next turn, the target can't take a Bonus Action or Reaction if it is Frightened.`},
     {name: "an object only", text: `${HIT}. If the target is a flammable object that isn't being worn or carried, it starts burning.`},
     {name: "another condition on it", text: `${HIT}. If this damage reduces the target to 0 Hit Points, it has the Poisoned condition.`},
     {name: "a creature type", text: `${HIT}. If the target is a Humanoid, it has the Paralyzed condition.`},
@@ -295,6 +301,21 @@ test("a stat block's hit gives the condition its text names, once, and times the
   const ends = feet => [{when: "incapacitated", of: "source"}, {when: "sourceFar", feet}];
   assert.deepEqual(roper.effects.find(effect => effect.conditionId === "grappled").metadata.endsWhen, ends(5));
   assert.equal(beast(`${HIT}.`, {a: attack()}).effects, undefined);
+});
+
+test("an Ice Spear, thrown or not, takes the Bonus Action and Reaction of whom it hits, and lets it move or act", () => {
+  const {items} = JSON.parse(readFileSync(new URL("../packs/_source/srd-creatures/ice-devil-mmIceDevil000000.json", import.meta.url), "utf8"));
+  const spears = items.filter(entry => entry.name.startsWith("Ice Spear"));
+  assert.equal(spears.length, 2);
+  for ( const {system: {definition}} of spears ) {
+    valid(definition);
+    const [slow, barred] = definition.effects;
+    assert.deepEqual([slow.name, barred.duration], ["Speed -10", untilTurn("targetTurnEnd")]);
+    assert.deepEqual(barred.ruleElements.map(({type, data, predicate}) => [type, data.resources, data.maximum, predicate?.atLeast.path]), [
+      ["ResourceCap", ["bonus", "reaction"], 0, undefined],
+      ["ResourceCap", ["action", "bonus"], 0, "actorSystem.resources.movement.spent"],
+      ["ResourceCap", ["movement", "bonus"], 0, "actorSystem.resources.action.spent"]]);
+  }
 });
 
 test("the committed grapples end beyond their own reach, and what lasts until the grapple ends with them", () => {

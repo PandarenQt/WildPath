@@ -25,7 +25,7 @@ import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foun
 import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-services.mjs";
 import {areaPlacementCount, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
-import {combatTurnKey, movementTracked, requiresContext, tooLongForCombat} from "../helpers/combat.mjs";
+import {combatTurnKey, isCombatantOf, movementTracked, requiresContext, tooLongForCombat} from "../helpers/combat.mjs";
 import {NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
 import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
@@ -595,12 +595,18 @@ export function registerFoundryV14MultiplayerResolution({
   });
   const refill = combatants => void refillAfterEncounter(combatants, {game})
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.RefillTurn") ?? "RefillTurn"}, error));
+  const settle = (combat, removed=null) => void settleRoundEffects(combat, {removed, game})
+    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error));
   globalThis.Hooks?.on?.("deleteCombat", combat => {
     refill([...(combat.combatants ?? [])]);
+    settle(combat);
     void offerAmmunitionRecovery(combat, {game}).catch(error => gmNotice("WILDPATH.NOTICE.StepFailed",
       {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Ammunition") ?? "Ammunition"}, error));
   });
-  globalThis.Hooks?.on?.("deleteCombatant", combatant => refill([combatant]));
+  globalThis.Hooks?.on?.("deleteCombatant", combatant => {
+    refill([combatant]);
+    settle(combatant.parent, combatant);
+  });
   const movement = createMultiplayerMovementAuthority({
     userId: game.user?.id ?? game.userId ?? null,
     users: () => foundryUserDirectory(game),
@@ -1095,8 +1101,10 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
   // itself through it (`ownUse`: a drawn ray) is checked for Forbid, its gear, ammunition and Charmed as for a click.
   const unchecked = Boolean(authorityAction) && !ownUse;
   // What its rules forbid it (`Forbid`): Spell Taxed, Silenced, and its state's (a transformation's spells, Gaseous Form,
-  // Command's Flee, armor it isn't trained with), as configured: a Subtle cast has no component a Silence or a hold bars.
-  const forbid = unchecked ? null : actor.forbiddingRule?.(statisticsDefinition) ?? null;
+  // Command's Flee, armor it isn't trained with), as configured: a Subtle cast has no component a Silence or a hold bars,
+  // and a Quickened one costs no Action (Action Surge's one Magic action).
+  const chosenCosts = configured?.effectiveDefinition?.costs;
+  const forbid = unchecked ? null : actor.forbiddingRule?.(chosenCosts ? {...statisticsDefinition, costs: chosenCosts} : statisticsDefinition) ?? null;
   if ( forbid ) return refused(forbid.reason ?? "WILDPATH.REFUSAL.Forbidden", {name: actor.name ?? "", by: forbid.name ?? ""});
   // 2024: a spell of 1st level or higher is cast only while prepared.
   if ( !authorityAction && isUnprepared(action) ) return refused("WILDPATH.ITEM.NotPrepared", {name: action.name ?? ""});
@@ -2018,6 +2026,46 @@ export async function refillAfterEncounter(combatants, {game=globalThis.game}={}
     if ( token.actor?.system?.companion?.controllers?.some(uuid => left.has(uuid)) ) actors.add(token.actor);
   }
   await Promise.all([...actors].filter(actor => !movementTracked(actor, {game})).map(actor => actor.refillTurn()));
+}
+
+/**
+ * The effects whose rounds or turns a started combat counted, once it is deleted or its Combatant `removed` is (V14 counts
+ * an effect on the Combatant its `start` names, else on its creature's). No turn of theirs will end them any more:
+ * - its creature still fights, here or in another started combat: the rounds left go on from its own Combatant there;
+ * - at most a round is left (Dodging, Shield, "this turn"): it ends, a deletion as V14's own when it runs out;
+ * - else the rounds left pass by world time from now (WildPathActiveEffect#_prepareCombatBasedDuration).
+ * V14's registry holds every world and synthetic Actor's running effects. The active GM writes.
+ */
+export async function settleRoundEffects(combat, {removed=null, game=globalThis.game,
+  registry=globalThis.foundry?.documents?.ActiveEffect?.registry}={}) {
+  if ( !combat?.started || !registry || (game?.users?.activeGM?.id !== game?.user?.id) ) return;
+  const fights = [...(removed ? [combat] : []), ...[...(game.combats ?? [])].filter(other => other.started && (other.id !== combat.id))];
+  const leaving = removed ? [removed] : [...combat.combatants];
+  const holders = new Map();
+  for ( const effect of [...registry] ) {
+    const {start, duration} = effect._source;
+    const actor = effect.actor;
+    if ( !actor || !["rounds", "turns"].includes(duration.units) || !Number.isFinite(duration.value)
+      || ["combatStart", "combatEnd"].includes(duration.expiry) ) continue;
+    const here = start?.combat === combat.id;
+    const own = leaving.find(combatant => isCombatantOf(combatant, actor));
+    if ( here ? (removed && combat.combatants.get(start.combatant)) : (!own || game.combats.get(start?.combat)) ) continue;
+    const rounds = (duration.units === "turns") ? Math.ceil(duration.value / Math.max(combat.turns.length, 1)) : duration.value;
+    const left = Math.max(rounds - (combat.round - ((here ? start.round : null) ?? own?.roundJoined ?? combat.round)), 0);
+    const [fight, combatant] = fights.map(entry => [entry, [...entry.combatants].find(other => isCombatantOf(other, actor))])
+      .find(([, other]) => other) ?? [];
+    if ( !holders.has(effect.parent) ) holders.set(effect.parent, {ended: [], updates: []});
+    const {ended, updates} = holders.get(effect.parent);
+    if ( !combatant && (left <= 1) ) {
+      registry.delete(effect); // As V14's own expiry: no second hook ends it again.
+      ended.push(effect.id);
+    }
+    else updates.push({_id: effect.id, duration: {value: left, units: "rounds"}, start: {time: game.time.worldTime, combat: fight?.id ?? null,
+      combatant: combatant?.id ?? null, initiative: combatant?.initiative ?? null, round: fight?.round ?? null, turn: fight?.turn ?? null}});
+  }
+  await Promise.all([...holders].flatMap(([holder, {ended, updates}]) => [
+    ended.length ? holder.deleteEmbeddedDocuments("ActiveEffect", ended) : null,
+    updates.length ? holder.updateEmbeddedDocuments("ActiveEffect", updates) : null]));
 }
 
 /**

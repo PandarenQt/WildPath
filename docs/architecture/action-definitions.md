@@ -435,6 +435,8 @@ the gear's own `flags.wildpath.grantedActions`, as a Spell Scroll's spell is, so
 - `spellDcBonus` (a whole number) is a spell's bonus to its save DCs fixed in place of its creature's `dc.spell` (the
   runtime's `spellSaveDcBonus`), so a held spell's DC is its storer's with their Robe of the Archmagi, and its bearer's
   own bonus is not added.
+  A magic item's stated DC ("save DC 15") is the item's: the converter puts `spellDcBonus: 0` on each spell Action of its cast,
+  its later uses and its lasting area's Actions among them (`withoutDcBonus`, 2026-12-27). One at "your spell save DC" has none.
 - The converter reads "can store up to N levels (worth) of spells", "cast a spell of level 1 through M into" and "you
   can cast any spell stored in" it (`heldSpellCapacity`) into a store Action costing an Action and a slot of 1 to M, with
   `storeSpell: {choiceId: "held-spell", capacity: N}`; the Ioun Stone's own entry, listing every kind by rarity, is not

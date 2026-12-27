@@ -6641,8 +6641,7 @@ export const exceptsMagicAction = text => /\badditional action, except the Magic
 /**
  * With an extra Action that can't be a Magic action, one spell cast with an Action is this turn's last: whichever Action
  * paid for it, the other is the extra one. No pool (`pays`) as Haste's: that would never start Extra Attack.
- * shortcut: a magic item's Magic action is not recorded (recordMagicTurn), and a spell Quickened to a Bonus Action is still
- * tagged by its own cost; upgrade when the turn record or a Forbid reads those.
+ * shortcut: a magic item's Magic action is not recorded (recordMagicTurn); upgrade when the turn record reads it.
  */
 const ONE_MAGIC_ACTION = Object.freeze({schemaVersion: 1, id: "one-magic-action", type: "Forbid",
   predicate: {equals: {path: "magicActionThisTurn", value: true}}, data: {actions: {tagsAll: ["spell", "cost:action"]}}});
@@ -7778,8 +7777,9 @@ const OTHERS_THAN_SOURCE = /\bdisadvantage on attack rolls against (?:targets|cr
 // effect's duration, which textBoundExpiry takes from the same words).
 const NO_REACTION = /\bcan(?:not|[’']t) (?:use|take) (?:a )?reactions?\b/iu;
 const NO_REACTION_ONLY = sayingOnly(NO_REACTION, String.raw`(?: until the (?:start|end) of its next turn)?`);
-// "can't take Bonus Actions or Reactions" (effectTextRules: Confusion).
-const NO_BONUS_OR_REACTION = /\bcan(?:not|[’']t) take (?:a )?Bonus Actions? or Reactions?\b/iu;
+// "can't take Bonus Actions or Reactions" (effectTextRules: Confusion; outcomesOf: Ice Spear). A link to the rule leaves its
+// first word: "Bonus".
+const NO_BONUS_OR_REACTION = /\bcan(?:not|[’']t) take (?:a )?Bonus(?: Actions?)? or Reactions?\b/iu;
 // "can't cast spells or take the Magic action" (effectTextRules: the River Styx's failure), Befuddled's Forbid.
 const NO_SPELLS_OR_MAGIC = /\bcan(?:not|[’']t) cast spells or take the Magic action\b/iu;
 // The Actions those words forbid, one filter for both (a magic item's Actions are tagged `magical`).
@@ -11318,6 +11318,18 @@ function chargeLevels(activity, id, uses, at) {
 }
 
 /**
+ * `value` with every spell Action in it whose save, or whose effects' save, is at a DC its magic item states ("save DC
+ * 15"): the item's, so its user's `dc.spell` bonus (a Robe of the Archmagi) adds nothing, as with a Spell Scroll.
+ */
+function withoutDcBonus(value) {
+  if ( Array.isArray(value) ) return value.map(withoutDcBonus);
+  if ( !value || (typeof value !== "object") ) return value;
+  const made = Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, withoutDcBonus(entry)]));
+  const saves = value.save || /"(?:repeatSave|dc)":/u.test(JSON.stringify(value.effects ?? []));
+  return (saves && Array.isArray(value.tags) && value.tags.includes("spell")) ? {...made, spellDcBonus: 0} : made;
+}
+
+/**
  * A cast activity (a monster's Spellcasting, an item's spell) as its spell's Action: the spell converted with the
  * creature's own save DC and casting ability, at the activity's cost and uses, with no spell slot. Null when the
  * spell is not among `spells`, so the activity stays a manual Action.
@@ -11423,6 +11435,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     : new RegExp(`@UUID\\[[^\\]]*\\.Item\\.${linked}\\]\\{[^}]*\\}(?:</em>)?\\s*\\(([^)]+)\\)`).exec(String(document.system?.description?.value ?? ""))?.[1];
   const charged = chargeLevels(activity, itemPool?.id, number(system.uses?.max), Math.max(castLevel || 0, Number(spellDocument.system?.level) || 0));
   // One of the spell's Actions as this cast's: its cost, uses, DC and level are the cast's. `sink` takes its notes.
+  const atItemDC = value => ((fixedDC != null) ? withoutDcBonus(value) : value);
   const castOf = (spellAction, id, label, sink) => {
     const {gained, gains} = gainOf(spellAction);
     // A reaction spell (a ring's Feather Fall) is still cast with its Reaction, whatever the item's cast activity says.
@@ -11499,7 +11512,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     if ( definition.attack && casting ) definition.attack = {...definition.attack, ability: casting};
     // An item's own DC is also the one its spell's effects ask at their caster's (`fromSource`: Sanctuary's Warded ward).
     if ( (fixedDC != null) && definition.effects ) definition.effects = withSourceDC(definition.effects, () => fixedDC);
-    return definition;
+    return atItemDC(definition);
   };
   const definition = castOf(action, `${base.id}-${slugify(spellDocument.name)}`, name, notes);
   // Cast at its own level, nothing is upcast by hand.
@@ -11543,7 +11556,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const atCast = rule => ((above && rule.data?.action?.configuration) ? {...rule, data: {...rule.data, action: {...rule.data.action,
     configuration: rule.data.action.configuration.map(choice => (choice.fromCast
       ? {...choice, options: (choice.options ?? []).filter(option => option.value === castAt)} : choice))}}} : rule);
-  const triggers = spellAction => (spellAction.system.ruleElements ?? []).filter(rule => rule.type === "Trigger").map(atCast);
+  const triggers = spellAction => (spellAction.system.ruleElements ?? []).filter(rule => rule.type === "Trigger").map(atCast).map(atItemDC);
   // Cast as a rest completes: its spell's one Action as an automatic Trigger on that rest, among the item's automatic rules
   // (options.restRules), its pools beside it. A spell with other Actions or Triggers, or one aimed at a creature or a place
   // (an automatic Trigger runs on its own creature), stays by hand, with nothing in its stead.
@@ -11577,6 +11590,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     const followUpId = stableId(`${id}:${item._id}`);
     const clone = structuredClone(item);
     if ( effectOf ) clone.system.definition.tags = tagsOf(item);
+    clone.system.definition = atItemDC(clone.system.definition);
     // The area it moves is the one this cast leaves, under this cast's id.
     const moved = spellActions.get(clone.system.definition.moveArea?.of);
     if ( moved ) clone.system.definition.moveArea.of = castIdOf(moved);
@@ -17189,7 +17203,8 @@ const withArea = (item, template) => ({...item, system: {...item.system,
  * smaller creature, it has the Prone condition", "it starts burning", "the next attack roll made against the target before
  * the start of the worg's next turn has Advantage" (`attacked`), "the pirate captain has Advantage on the next attack roll
  * it makes before the end of this turn" (`attacks`), "the target's Speed is halved until ..." (`halved`), "the target rolls 1d8
- * whenever it makes an ability check or attack roll and subtracts the number rolled" (`subtracts`). Each
+ * whenever it makes an ability check or attack roll and subtracts the number rolled" (`subtracts`), "until the end of its next
+ * turn, the target can't take a Bonus Action or Reaction" (`barred`, with `moveOrAct`: Ice Spear). Each
  * with its `duration`, `maxSize` and the condition it ends with (`endsWith`). A sentence with any other "if", "while" or
  * "when" is none, nor is a staged failure's.
  */
@@ -17217,6 +17232,9 @@ export function outcomesOf(text) {
     if ( next ) row({attacked: next[2].toLowerCase()}, next[1]);
     const less = /\b(until the end of its next turn), the target rolls (?:\[\[\/r )?(\d+)d(\d+)(?:\]\])? whenever it makes an ability check or attack roll and subtracts the number rolled from the D20 Test\b/iu.exec(sentence);
     if ( less ) row({subtracts: {type: "dice", number: Number(less[2]), faces: Number(less[3])}}, less[1]);
+    // An Ice Spear's: "... and it can move or take one action on its turn, not both" is Daze's caps besides.
+    const barred = NO_BONUS_OR_REACTION.test(sentence) && /\b(until the end of its next turn), the target can/iu.exec(sentence);
+    if ( barred ) row({barred: ["bonus", "reaction"], ...(/\bit can move or take one action on its turn, not both\b/iu.test(sentence) ? {moveOrAct: true} : {})}, barred[1]);
     const own = (on === "hit") && /\b(?:it|the [^.,]*?) has (Advantage|Disadvantage) on the next attack roll it makes before the end of this turn\b/iu.exec(sentence);
     if ( own ) read.push({on, attacks: own[1].toLowerCase(), duration: {value: 0, units: "turns", expiry: "turnEnd"}});
   }
@@ -17279,6 +17297,17 @@ function giveOutcomes(document, items) {
     if ( !definition ) continue;
     if ( read.attacks ) {
       nextOwnAttack(document, items.find(item => item.system?.definition === definition), read);
+      continue;
+    }
+    if ( read.barred ) {
+      // On each form of the attack (a thrown Ice Spear and its melee one).
+      const rules = [{schemaVersion: 1, id: "no-bonus-or-reaction", type: "ResourceCap", data: {resources: read.barred, maximum: 0}},
+        ...(read.moveOrAct ? structuredClone(DAZED).filter(({id}) => id !== "dazed-bonus") : [])];
+      for ( const entry of definitions.filter(entry => (read.on === "hit") ? entry.attack : (entry.save && !entry.attack)) ) {
+        entry.effects = [...(entry.effects ?? []), {id: `effect-${(entry.effects?.length ?? 0) + 1}`, type: "effect", name: document.name,
+          ...(document.img ? {img: document.img} : {}), ruleElements: structuredClone(rules), duration: {...read.duration},
+          ...((read.on === "failure") ? {saveOutcomePolicy: "failure"} : {}), ...(read.maxSize ? {maxSize: read.maxSize} : {})}];
+      }
       continue;
     }
     const rule = (effect, test) => (effect.ruleElements ?? []).some(({data}) => (data?.domains ?? []).some(test));

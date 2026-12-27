@@ -44,7 +44,7 @@
           "id": "effect-1",
           "type": "effect",
           "name": "Acid  Resistance",
-          "img": "systems/dnd5e/icons/svg/damage/acid.svg",
+          "img": "icons/svg/acid.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -67,7 +67,7 @@
           "id": "effect-2",
           "type": "effect",
           "name": "Cold Resistance",
-          "img": "systems/dnd5e/icons/svg/damage/cold.svg",
+          "img": "icons/svg/frozen.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -90,7 +90,7 @@
           "id": "effect-3",
           "type": "effect",
           "name": "Fire Resistance",
-          "img": "systems/dnd5e/icons/svg/damage/fire.svg",
+          "img": "icons/svg/fire.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -113,7 +113,7 @@
           "id": "effect-4",
           "type": "effect",
           "name": "Force Resistance",
-          "img": "systems/dnd5e/icons/svg/damage/force.svg",
+          "img": "icons/svg/explosion.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -136,7 +136,7 @@
           "id": "effect-5",
           "type": "effect",
           "name": "Lightning Resistance",
-          "img": "systems/dnd5e/icons/svg/damage/lightning.svg",
+          "img": "icons/svg/lightning.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -159,7 +159,7 @@
           "id": "effect-6",
           "type": "effect",
           "name": "Necrotic Resistance",
-          "img": "systems/dnd5e/icons/svg/damage/necrotic.svg",
+          "img": "icons/svg/skull.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -182,7 +182,7 @@
           "id": "effect-7",
           "type": "effect",
           "name": "Poison Resistance",
-          "img": "systems/dnd5e/icons/svg/damage/poison.svg",
+          "img": "icons/svg/poison.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -205,7 +205,7 @@
           "id": "effect-8",
           "type": "effect",
           "name": "Psychic Resistance",
-          "img": "systems/dnd5e/icons/svg/damage/psychic.svg",
+          "img": "icons/svg/daze.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -228,7 +228,7 @@
           "id": "effect-9",
           "type": "effect",
           "name": "Radiant Resistance",
-          "img": "systems/dnd5e/icons/svg/damage/radiant.svg",
+          "img": "icons/svg/sun.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -251,7 +251,7 @@
           "id": "effect-10",
           "type": "effect",
           "name": "Thunder Resistance",
-          "img": "systems/dnd5e/icons/svg/damage/thunder.svg",
+          "img": "icons/svg/sound.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,

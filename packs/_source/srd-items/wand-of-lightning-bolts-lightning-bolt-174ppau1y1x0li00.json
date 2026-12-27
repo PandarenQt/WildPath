@@ -172,7 +172,8 @@
       "metadata": {
         "spellLevel": 3
       },
-      "label": "Wand of Lightning Bolts: Lightning Bolt"
+      "label": "Wand of Lightning Bolts: Lightning Bolt",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

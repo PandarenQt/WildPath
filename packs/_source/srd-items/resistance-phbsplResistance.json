@@ -44,7 +44,7 @@
           "id": "effect-1",
           "type": "effect",
           "name": "Acid Protection",
-          "img": "systems/dnd5e/icons/svg/damage/acid.svg",
+          "img": "icons/svg/acid.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -68,7 +68,7 @@
           "id": "effect-2",
           "type": "effect",
           "name": "Bludgeoning Protection",
-          "img": "systems/dnd5e/icons/svg/damage/bludgeoning.svg",
+          "img": "icons/svg/falling.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -92,7 +92,7 @@
           "id": "effect-3",
           "type": "effect",
           "name": "Cold Protection",
-          "img": "systems/dnd5e/icons/svg/damage/cold.svg",
+          "img": "icons/svg/frozen.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -116,7 +116,7 @@
           "id": "effect-4",
           "type": "effect",
           "name": "Fire Protection",
-          "img": "systems/dnd5e/icons/svg/damage/fire.svg",
+          "img": "icons/svg/fire.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -140,7 +140,7 @@
           "id": "effect-5",
           "type": "effect",
           "name": "Lightning Protection",
-          "img": "systems/dnd5e/icons/svg/damage/lightning.svg",
+          "img": "icons/svg/lightning.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -164,7 +164,7 @@
           "id": "effect-6",
           "type": "effect",
           "name": "Necrotic Protection",
-          "img": "systems/dnd5e/icons/svg/damage/necrotic.svg",
+          "img": "icons/svg/skull.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -188,7 +188,7 @@
           "id": "effect-7",
           "type": "effect",
           "name": "Piercing Protection",
-          "img": "systems/dnd5e/icons/svg/damage/piercing.svg",
+          "img": "icons/svg/target.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -212,7 +212,7 @@
           "id": "effect-8",
           "type": "effect",
           "name": "Poison Protection",
-          "img": "systems/dnd5e/icons/svg/damage/poison.svg",
+          "img": "icons/svg/poison.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -236,7 +236,7 @@
           "id": "effect-9",
           "type": "effect",
           "name": "Radiant Protection",
-          "img": "systems/dnd5e/icons/svg/damage/radiant.svg",
+          "img": "icons/svg/sun.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -260,7 +260,7 @@
           "id": "effect-10",
           "type": "effect",
           "name": "Slashing Protection",
-          "img": "systems/dnd5e/icons/svg/damage/slashing.svg",
+          "img": "icons/svg/sword.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,
@@ -284,7 +284,7 @@
           "id": "effect-11",
           "type": "effect",
           "name": "Thunder Protection",
-          "img": "systems/dnd5e/icons/svg/damage/thunder.svg",
+          "img": "icons/svg/sound.svg",
           "ruleElements": [
             {
               "schemaVersion": 1,

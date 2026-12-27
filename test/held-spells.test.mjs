@@ -171,3 +171,20 @@ test("the SRD's spell-holding gear stores spells up to its capacity", () => {
     assert.ok(definition.configuration[1].cost.anyOf.every(option => option.length === 1));
   }
 });
+
+test("a magic item's stated DC takes no bonus of its bearer's, on its save, its effects' or its lasting area's; a staff at the holder's DC does", () => {
+  const read = name => {
+    const folder = new URL("../packs/_source/srd-items/", import.meta.url);
+    const file = fs.readdirSync(folder).find(entry => entry.startsWith(name));
+    return JSON.parse(fs.readFileSync(new URL(file, folder), "utf8")).system.definition;
+  };
+  for ( const name of ["wand-of-binding-hold-person", "crystal-ball-scrying-", "eyes-of-charming-charm-person"] ) {
+    assert.equal(spellSaveDcBonus(robed, read(name), null), 0, name);
+  }
+  // The actions the runtime runs from a Web's area, each a use of its own.
+  const web = read("wand-of-web-web").area.persistence.triggers.map(trigger => trigger.action);
+  assert.ok(web.length);
+  for ( const action of web ) assert.equal(spellSaveDcBonus(robed, action, null), 0, "a Web's trigger");
+  assert.equal(spellSaveDcBonus(robed, read("staff-of-fire-fireball"), null), 2, "your spell save DC");
+  assert.equal(spellSaveDcBonus(robed, read("staff-of-power-hold-monster"), null), 2, "your spell save DC, and its repeated save");
+});

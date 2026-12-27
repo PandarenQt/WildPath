@@ -1319,6 +1319,12 @@ test("a cast keeps every Action of its spell, each spending the cast's own pool 
   valid(others[1]);
   assert.deepEqual([others[1].system.definition.costs, others[1].system.definition.save.dc], [{allOf: [{capability: "action", amount: 1}]},
     {value: 15}], "the Probe spends no charge, at the ring's DC");
+  // Its stated DC takes no `dc.spell` bonus of its wearer's (a Robe of the Archmagi); without one the wearer's own DC does.
+  const bonuses = made => made.items.filter(item => item.system.definition).map(item => item.system.definition.spellDcBonus);
+  assert.deepEqual(bonuses({items: [cast, ...others]}), [0, 0, 0]);
+  const plain = structuredClone(ring);
+  plain.system.activities.c.spell.challenge = {};
+  assert.deepEqual(bonuses(convertItem(plain, {spells: {testWallSpell001: spell}})), [undefined, undefined, undefined]);
   assert.deepEqual(others[1].flags.wildpath.conversion.notes, convertItem(spell).items.find(item => item.name === "Test Wall (Probe)")
     .flags.wildpath.conversion.notes, "what the Probe leaves by hand is still said");
   // A later use with no cost of its own (a 10-minute one) would be free and unlimited: by hand, said so.

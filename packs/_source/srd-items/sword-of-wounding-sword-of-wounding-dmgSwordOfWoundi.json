@@ -44,7 +44,7 @@
         "effects": [
           {
             "name": "Sword of Wounding",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,

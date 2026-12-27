@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Effects from the SRD compendiums no longer show a broken picture in a world without the dnd5e system: Armor of Resistance, Guidance, Hex, Enhance Ability and about 45 more. Use Refresh items on characters that have them.
+- An Ice Devil's Ice Spear takes the Bonus Action and Reaction of the creature it hits until the end of its next turn, when that creature can move or take one action, not both. Import the Ice Devil again, or use Refresh items.
+- A spell cast from a magic item with its own save DC, such as a Wand of Fireballs (DC 15), keeps that DC: a Robe of the Archmagi or Innate Sorcery no longer raises it. Items that use your spell save DC, such as a Staff of Fire, still get the bonus. Use Refresh items on characters that have these items.
+- After Action Surge, a spell made a Bonus Action with Quickened Spell can be cast on a turn when you already cast a cantrip with your Action. Before, it was refused.
+- Effects that last until a creature's turn, such as Dodge, end on that turn also when the GM is looking at another encounter. Longer ones count the rounds of the creature's own fight.
+- When a fight ends, or a creature leaves it, what would have run out within a round ends: Dodge, Disengage, Shield. Before, it stayed until the GM moved world time on. An effect with more rounds left keeps them and runs out by world time, 6 seconds a round. A creature still in a fight keeps the effect, counted by its own turns there.
+- Outside a fight, an effect of several rounds lasts as long as it says when world time moves on. Before, the first second ended it.
 - The save to stop an Irresistible Dance, a Dragon's Breath and a Sanctuary use the save DC of the cast: a Spell Scroll's own, or the caster's with a bonus such as a Robe of the Archmagi's. That bonus no longer raises a Spell Scroll's save DC. Make a scroll again to get this for the Dance and the Breath.
 - A creature that shakes off a Harpy's Luring Song at the end of its turn is immune to it for 24 hours, as one that saves at once is. Import the Harpy again, or use Refresh items.
 - Summoned creatures get what their summoning gives them. A flying steed (Find Steed with a level 4 slot or higher) has a Fly Speed of 60 feet, a Horn of Valhalla's warriors are immune to Charmed and Frightened, an Onyx Dog has Blindsight, Intelligence 8 and Common, a Chain Master's familiar has its Fly or Swim Speed of 40 feet, and a tree a Treant animates cannot animate more trees. A creature already summoned keeps what it had: summon it again.

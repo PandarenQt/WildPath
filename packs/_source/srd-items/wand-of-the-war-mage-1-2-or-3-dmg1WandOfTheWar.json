@@ -68,7 +68,7 @@
         "effects": [
           {
             "name": "Wand of the War Mage, +1",
-            "img": "systems/dnd5e/icons/spell-tiers/spell2.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -160,7 +160,7 @@
           },
           {
             "name": "Wand of the War Mage, +2",
-            "img": "systems/dnd5e/icons/spell-tiers/spell3.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,
@@ -252,7 +252,7 @@
           },
           {
             "name": "Wand of the War Mage, +3",
-            "img": "systems/dnd5e/icons/spell-tiers/spell4.webp",
+            "img": "icons/svg/upgrade.svg",
             "ruleElements": [
               {
                 "schemaVersion": 1,

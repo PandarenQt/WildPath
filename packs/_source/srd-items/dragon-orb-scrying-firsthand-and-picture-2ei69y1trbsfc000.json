@@ -84,7 +84,8 @@
       "metadata": {
         "spellLevel": 5
       },
-      "label": "Dragon Orb: Scrying (Firsthand and Picture)"
+      "label": "Dragon Orb: Scrying (Firsthand and Picture)",
+      "spellDcBonus": 0
     },
     "ruleElements": []
   },

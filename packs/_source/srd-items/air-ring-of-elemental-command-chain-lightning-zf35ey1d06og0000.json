@@ -75,7 +75,8 @@
       "metadata": {
         "spellLevel": 6
       },
-      "label": "Air Ring of Elemental Command: Chain Lightning"
+      "label": "Air Ring of Elemental Command: Chain Lightning",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {

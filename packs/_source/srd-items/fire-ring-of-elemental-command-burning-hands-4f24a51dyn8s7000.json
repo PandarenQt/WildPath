@@ -68,7 +68,8 @@
       "metadata": {
         "spellLevel": 1
       },
-      "label": "Fire Ring of Elemental Command: Burning Hands"
+      "label": "Fire Ring of Elemental Command: Burning Hands",
+      "spellDcBonus": 0
     },
     "ruleElements": [
       {
