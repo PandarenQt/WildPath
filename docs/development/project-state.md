@@ -253,7 +253,8 @@
   A10, which waits for the owner (Q165): 4,310 tests, 0 failures; Quench 113 of 113; mostly checked live. The owner's five
   answers of 2026-12-06 (`session-handoff.md`, marked in `questions-for-owner.md`) are in (`ecbd18cdf`; 4,314 tests, 0 failures):
   spells from items need no components, a repeated effect restarts its interval, a commanded summon always has its own turn.
-  The seventh round has 14 batches (vault `Planning/Gap Batches 7 2026-12-27`), all but A7 and B8 being built. 0.11.0 is not published yet.
+  The seventh round has 14 batches (vault `Planning/Gap Batches 7 2026-12-27`), in but A7 and B8,
+  which are being built (`cf3c303d7`; 4,347 tests, 0 failures; Quench 113 of 113; mostly checked live). An eighth gap search is running. 0.11.0 is not published yet.
 
 ## State as of 2026-10-31 (history)
 
