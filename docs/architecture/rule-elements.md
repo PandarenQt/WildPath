@@ -249,6 +249,7 @@ reaction used it up finds none left.
 - **shortcuts:** manual HP edits (sheet, token bar) are not checked (the maintainer's choice); "you can" is automatic.
 
 **Bloodied (2026-10-20).** `{bloodied: true}` holds while its creature has half its Hit Points or fewer (2024 Bloodied).
+It needs the Hit Point maximum, so a rule on a maximum, a ceiling or an ability score, read before that is worked out, can't use it.
 
 **Pools (2026-10-19).** `{poolEmpty: "<id>"}` and `{poolBelowMax: "<id>"}` read a pool of the creature by id (from
 `actorSystem` or `actor.system`). A pool it lacks is neither. Persistent Rage's Trigger uses them. `{poolLeft: "<id>"}`

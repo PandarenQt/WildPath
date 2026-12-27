@@ -68,7 +68,7 @@ export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "tests" | "d2
 });
 
 /** Statistics worked out while a creature is prepared, before the auras around it are read, or read without them. */
-const prepared = (domain: string) => /^(resources|movement|speed|reach|range)(\.|$)/.test(domain);
+const prepared = (domain: string) => /^(resources|movement|speed|reach|range|dc)(\.|$)/.test(domain);
 
 /**
  * What a row of `kind` can apply to, as the engine's statistic domains; a `rollOutcome` row's follow its `outcome`, and one
@@ -95,7 +95,7 @@ export function ruleDomains(kind: string, abilities: readonly string[] = [], out
   if ( kind === "rollMode" ) return [...d20, "attacked", "perceived", "checked", "checked.insight"];
   // `attacked`: on attacks against its bearer (a mark's extra damage).
   if ( kind === "extraDamage" ) return [...DAMAGE_DOMAINS, "attacked"];
-  return [...d20, "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", ...DAMAGE_DOMAINS];
+  return [...d20, "dc.spell", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", ...DAMAGE_DOMAINS];
 }
 
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
@@ -144,6 +144,7 @@ export const WHILE_PREDICATES: Readonly<Record<string, Data>> = Object.freeze({
   "@inSunlight": {equals: {path: "inSunlight", value: true}},
   "@inBrightLight": {equals: {path: "inBrightLight", value: true}},
   "@unarmored": {wearing: {armor: false}},
+  "@bloodied": {bloodied: true},
   "@day": {timeOfDay: "day"},
   "@night": {timeOfDay: "night"},
   ...TARGET_PREDICATES
@@ -154,10 +155,11 @@ const ATTACK_WHILES = ["@magical", "@melee", "@ranged", "@allyNearTarget", ...LI
 /**
  * The WHILE_PREDICATES a rule of `kind` can ever see hold on `domain` (a `testOffer`'s test): what its readers put in the
  * context. Its creature's conditions and gear (`@unarmored`) and the time of day are always seen. A domain no row offers is not judged.
+ * `@bloodied` needs its Hit Point maximum, so what is worked out before that is (a maximum, a score, a ceiling) never sees it.
  */
 export function readableWhiles(kind: string, domain = ""): readonly string[] {
-  const own = ["@unarmored", "@day", "@night"];
   const family = domain.split(".")[0]!;
+  const own = ["@unarmored", ...((["cap", "abilityScore", "resource"].includes(kind) || (family === "resources")) ? [] : ["@bloodied"]), "@day", "@night"];
   if ( ["resistance", "immunity", "vulnerability"].includes(kind) ) return [...LIGHT_WHILES, ...own];
   if ( !["bonus", "rollMode", "extraDamage", "rollOutcome", "testOffer"].includes(kind) ) return own;
   // A melee attack is never a ranged one.
@@ -171,7 +173,7 @@ export function readableWhiles(kind: string, domain = ""): readonly string[] {
   if ( ["reach", "range"].includes(family) ) return ["@magical", ...own];
   // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.
   if ( (kind === "bonus") && ["healing.received", "healing.received.multiplier"].includes(domain) ) return ["@magical", ...own];
-  return ["defense", "resources", "movement", "speed", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
+  return ["dc", "defense", "resources", "movement", "speed", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
 function whilesOf(kind: string, data: Data): readonly string[] {
@@ -280,6 +282,7 @@ function ruleToRow(rule: Data, abilities: readonly string[]): Data {
     current: amountText(data.current) ?? "",
     currentReadOnly: amountText(data.current) === null,
     emptiesAtTurnStart: data.emptiesAtTurnStart === true,
+    refillsEachRound: number(data.refillsAtInitiative) !== null,
     recharge: number(data.recharge) ?? "",
     regainShort: amountText(data.regain?.shortRest) ?? "",
     regainLong: amountText(data.regain?.longRest) ?? "",
@@ -345,7 +348,7 @@ const ROW_DATA: Record<string, readonly string[]> = {
   speed: ["mode", "movementMode", "distance", "value", "hover"],
   sense: ["sense", "range", "value", "add", "extend"],
   language: ["language", "range"],
-  resource: ["resourceId", "resource", "label", "maximum", "max", "recovery", "current", "emptiesAtTurnStart", "recharge", "regain"],
+  resource: ["resourceId", "resource", "label", "maximum", "max", "recovery", "current", "emptiesAtTurnStart", "refillsAtInitiative", "recharge", "regain"],
   extraDamage: ["domains", "domain", "selector", "expression", "valueExpression", "damageType", "once", "subtract", "minimum", "natural"],
   abilityScore: ["ability", "mode", "value", "maximum"],
   forbid: ["actions", "reason"],
@@ -563,6 +566,8 @@ function writeRule(stored: Data | undefined, row: Data, model: Data | undefined,
         if ( expression !== undefined ) set("current", expression ? (expression.type === "constant" ? expression.value : expression) : undefined);
       }
       if ( changed("emptiesAtTurnStart") ) set("emptiesAtTurnStart", row.emptiesAtTurnStart ? true : undefined);
+      // At the top of the round, before anyone (Lair Actions; combat.mjs), whatever the count.
+      if ( changed("refillsEachRound") ) set("refillsAtInitiative", row.refillsEachRound ? 100 : undefined);
       if ( changed("recharge") ) {
         const recharge = Math.trunc(number(row.recharge) ?? 0);
         set("recharge", (recharge >= 2) && (recharge <= 6) ? recharge : undefined);

@@ -56,7 +56,7 @@ export const ROLL_OUTCOMES = Object.freeze({
     "no-disadvantage": { on: ATTACK_DOMAINS }
 });
 /** Statistics worked out while a creature is prepared, before the auras around it are read, or read without them. */
-const prepared = (domain) => /^(resources|movement|speed|reach|range)(\.|$)/.test(domain);
+const prepared = (domain) => /^(resources|movement|speed|reach|range|dc)(\.|$)/.test(domain);
 /**
  * What a row of `kind` can apply to, as the engine's statistic domains; a `rollOutcome` row's follow its `outcome`, and one
  * inside an aura (`inAura`) has only those an aura reaches.
@@ -87,7 +87,7 @@ export function ruleDomains(kind, abilities = [], outcome = "", { inAura = false
     // `attacked`: on attacks against its bearer (a mark's extra damage).
     if (kind === "extraDamage")
         return [...DAMAGE_DOMAINS, "attacked"];
-    return [...d20, "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", ...DAMAGE_DOMAINS];
+    return [...d20, "dc.spell", "defense.ac", "resources.health.max", "resources.movement.max", "movement.free", "speed.dash.feet", "reach", ...DAMAGE_DOMAINS];
 }
 /** What a `testOffer` row's roll can change by, and whose rolls it reaches ("": its own, and with a range its allies'). */
 export const OFFER_CHANGES = Object.freeze(["add", "reroll", "setNatural", "succeed"]);
@@ -132,6 +132,7 @@ export const WHILE_PREDICATES = Object.freeze({
     "@inSunlight": { equals: { path: "inSunlight", value: true } },
     "@inBrightLight": { equals: { path: "inBrightLight", value: true } },
     "@unarmored": { wearing: { armor: false } },
+    "@bloodied": { bloodied: true },
     "@day": { timeOfDay: "day" },
     "@night": { timeOfDay: "night" },
     ...TARGET_PREDICATES
@@ -141,10 +142,11 @@ const ATTACK_WHILES = ["@magical", "@melee", "@ranged", "@allyNearTarget", ...LI
 /**
  * The WHILE_PREDICATES a rule of `kind` can ever see hold on `domain` (a `testOffer`'s test): what its readers put in the
  * context. Its creature's conditions and gear (`@unarmored`) and the time of day are always seen. A domain no row offers is not judged.
+ * `@bloodied` needs its Hit Point maximum, so what is worked out before that is (a maximum, a score, a ceiling) never sees it.
  */
 export function readableWhiles(kind, domain = "") {
-    const own = ["@unarmored", "@day", "@night"];
     const family = domain.split(".")[0];
+    const own = ["@unarmored", ...((["cap", "abilityScore", "resource"].includes(kind) || (family === "resources")) ? [] : ["@bloodied"]), "@day", "@night"];
     if (["resistance", "immunity", "vulnerability"].includes(kind))
         return [...LIGHT_WHILES, ...own];
     if (!["bonus", "rollMode", "extraDamage", "rollOutcome", "testOffer"].includes(kind))
@@ -165,7 +167,7 @@ export function readableWhiles(kind, domain = "") {
     // The healing's tags reach its Modifiers (receiveHealing), not its `maximum`; a rest's Hit Point Dice have none.
     if ((kind === "bonus") && ["healing.received", "healing.received.multiplier"].includes(domain))
         return ["@magical", ...own];
-    return ["defense", "resources", "movement", "speed", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
+    return ["dc", "defense", "resources", "movement", "speed", "perceived", "healing"].includes(family) ? own : Object.keys(WHILE_PREDICATES);
 }
 /** Those of a stored rule: seen on any of its domains (or an offer's tests). */
 function whilesOf(kind, data) {
@@ -275,6 +277,7 @@ function ruleToRow(rule, abilities) {
         current: amountText(data.current) ?? "",
         currentReadOnly: amountText(data.current) === null,
         emptiesAtTurnStart: data.emptiesAtTurnStart === true,
+        refillsEachRound: number(data.refillsAtInitiative) !== null,
         recharge: number(data.recharge) ?? "",
         regainShort: amountText(data.regain?.shortRest) ?? "",
         regainLong: amountText(data.regain?.longRest) ?? "",
@@ -338,7 +341,7 @@ const ROW_DATA = {
     speed: ["mode", "movementMode", "distance", "value", "hover"],
     sense: ["sense", "range", "value", "add", "extend"],
     language: ["language", "range"],
-    resource: ["resourceId", "resource", "label", "maximum", "max", "recovery", "current", "emptiesAtTurnStart", "recharge", "regain"],
+    resource: ["resourceId", "resource", "label", "maximum", "max", "recovery", "current", "emptiesAtTurnStart", "refillsAtInitiative", "recharge", "regain"],
     extraDamage: ["domains", "domain", "selector", "expression", "valueExpression", "damageType", "once", "subtract", "minimum", "natural"],
     abilityScore: ["ability", "mode", "value", "maximum"],
     forbid: ["actions", "reason"],
@@ -614,6 +617,9 @@ function writeRule(stored, row, model, field, errors, options, index, siblings) 
             }
             if (changed("emptiesAtTurnStart"))
                 set("emptiesAtTurnStart", row.emptiesAtTurnStart ? true : undefined);
+            // At the top of the round, before anyone (Lair Actions; combat.mjs), whatever the count.
+            if (changed("refillsEachRound"))
+                set("refillsAtInitiative", row.refillsEachRound ? 100 : undefined);
             if (changed("recharge")) {
                 const recharge = Math.trunc(number(row.recharge) ?? 0);
                 set("recharge", (recharge >= 2) && (recharge <= 6) ? recharge : undefined);

@@ -45,6 +45,7 @@ test("a statistic is named in words, and every choice a rule row offers has copy
   const {rows, ctx} = ruleRowsContext([bonus], {prefix: "wildpath.rules", list: "item"});
   const domains = rows[0].appliesToChoices;
   assert.equal(domains["attack.melee"], lookup("WILDPATH.RULES.Domain.attackMelee"));
+  assert.equal(domains["dc.spell"], lookup("WILDPATH.RULES.Domain.spellDc"));
   assert.equal(domains["save.agility"], format("WILDPATH.RULES.Domain.saveOf", {ability: format(WILDPATH.ABILITIES.agility.label)}));
   const labels = Object.entries(ctx).filter(([name]) => !["list", "editable", "recharge"].includes(name))
     .flatMap(([, choices]) => Object.values(choices)).filter(label => typeof label === "string" && label.startsWith("WILDPATH."));

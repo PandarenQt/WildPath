@@ -123,6 +123,12 @@ None of these can be an aura's rule: each is read only from its creature's own I
 an aura already holds keeps its kind. A row's "while" also
 offers "wearing no armor".
 
+**A boss's rules (2026-12-27):**
+- a bonus to the spell save DC (`dc.spell`), not in an aura: the DC is read without the auras around its caster;
+- "while Bloodied" (`{bloodied: true}`), except on a pool, a limit, an ability score and a bonus to a maximum (Hit Points,
+  Speed): those are worked out before its Hit Point maximum is known;
+- a pool "refills at the top of each round" (`refillsAtInitiative: 100`), and the GM is told who may take a Lair Action.
+
 **By cause and by target (2026-12-25):**
 - resistance, immunity and vulnerability have "Only from": comma-separated causes (`from`, rule-elements.md);
 - "Counts twice" (`double`) on damage, and "Every hit is a Critical Hit" on the creature's own attacks;
@@ -162,7 +168,7 @@ A `Trigger` RuleElement is a rule row (`module/helpers/trigger-builder.mts`), in
 A new one starts as "when you hit, 1d6 fire damage to the target".
 
 - **When:** you hit, you deal damage, you score a Critical Hit, you are hit, a creature damages you, you take damage (of chosen types),
-  your turn starts or ends, you roll Initiative, you finish a rest, you die, you reduce a
+  damage makes you Bloodied (`damage.subjected`), your turn starts or ends, you roll Initiative, you finish a rest, you die, you reduce a
   creature to 0 Hit Points (with any attack or one kind; "spell" is any spell there), a pool of yours is emptied, every N rounds,
   minutes, hours or days; you fail or succeed on a save or check an Action asked for, you roll a 1 or 20 on such a d20
   (`test.resolved`); and, on an effect, it ends. Each is an event the engine raises to the Trigger's own creature.

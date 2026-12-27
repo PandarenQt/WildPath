@@ -16,6 +16,7 @@ const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {default: WildPathCombatant} = await import("../module/documents/combatant.mjs");
 const {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollModeSources, attackTags, checkRollModeDomains, damageMultiplier, ignoredDefenses,
   resolveActorCheckStatistic, resolveActorDefense} = await import("../module/helpers/combat-statistics.mjs");
+const {spellDcBreakdowns} = await import("../module/helpers/breakdowns.mjs");
 const {prepareTargetSave} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
 const {AURA_KINDS, ROLL_OUTCOMES, WHILE_PREDICATES, defaultRule, readableWhiles, ruleDomains, ruleIssues, rulesToRows} =
   await import("../module/helpers/rule-builder.mjs");
@@ -27,7 +28,8 @@ const creature = (ruleElements=[], {id="wanderer", statuses=[], auras=[]}={}) =>
   const actor = Object.assign(Object.create(WildPathActor.prototype), {id, uuid: `Actor.${id}`, name: id, effects: [], flags: {},
     items: [{id: "charm", uuid: `Actor.${id}.Item.charm`, name: "Charm", type: "feature", system: {active: true, modifiers: [], ruleElements}}],
     statuses: new Set(statuses), system: {details: {level: 1}, abilities: Object.fromEntries(ABILITIES.map(key => [key, {value: 10}])),
-      skills: Object.fromEntries(SKILLS.map(key => [key, {proficiency: 1}])), defenses: {ac: {value: 12}}, pools: [], resources: {}}});
+      skills: Object.fromEntries(SKILLS.map(key => [key, {proficiency: 1}])), defenses: {ac: {value: 12}}, pools: [], resources: {},
+      classes: [{id: "wizard", level: 1, spellcasting: {progression: "full", ability: "wits"}}]}});
   actor.allApplicableEffects = () => [];
   actor.auraOwners = () => auras.map(ruleElement => ({ruleElements: [ruleElement], source: null}));
   return actor;
@@ -61,7 +63,8 @@ function everyRoll(actor, {context={attack: {}}}={}) {
       actor.getRollOutcomes(checkRollModeDomains(actor, check), {context: {check}}).map(entry => entry.outcome)]);
   const combatant = Object.assign(Object.create(WildPathCombatant.prototype), {actor, token: null});
   return JSON.stringify([attacks(actor, other), attacks(other, actor), saves, checks, combatant._getInitiativeFormula(),
-    resolveActorDefense(actor, "ac"), actionCombatStatistics(actor, MEND, {context}).healing ?? null, actor.healingMaximized(), actor.hitDieOutcomes()]);
+    resolveActorDefense(actor, "ac"), actionCombatStatistics(actor, MEND, {context}).healing ?? null, actor.healingMaximized(), actor.hitDieOutcomes(),
+    spellDcBreakdowns(actor)]);
 }
 
 /** Read outside a roll: by data preparation (actor/base.mjs) and by a search (foundry-v14-search.mjs), or as an Action's reach is worked out (action-definitions.mjs; homebrew-space test). */
@@ -107,6 +110,7 @@ test("each \"while\" a row offers on attacks is seen by every reader of an attac
       const {tags=[], ...seen} = facts[key] ?? (key.startsWith("@target:") ? {attack: {targetType: key.slice("@target:".length)}} : {});
       const held = {attack: {}, ...seen};
       const roll = actor => {
+        if ( key === "@bloodied" ) actor.system.resources.health = {value: 5, max: 10};
         for ( const attack of ATTACKS ) attack.tags = [...attack.tags.filter(tag => tag !== "magical"), ...tags];
         return everyRoll(actor, {context: held});
       };
@@ -139,9 +143,19 @@ test("a rule whose \"while\" its readers never see, or whose dice are never roll
   const aura = nested => issue({type: "Aura", data: {radius: 10, affects: "allies", ruleElements: [{schemaVersion: 1, id: "n", ...nested}]}});
   assert.equal(aura({type: "GrantSense", data: {sense: "darkvision", range: 60}}), "WILDPATH.RULES.Unread.Aura");
   assert.equal(aura({type: "Modifier", data: {domains: ["resources.movement.max"], value: 10}}), "WILDPATH.RULES.Unread.Aura");
+  assert.equal(aura({type: "Modifier", data: {domains: ["dc.spell"], value: 1}}), "WILDPATH.RULES.Unread.Aura");
   assert.equal(aura({type: "Modifier", data: {domains: ["defense.ac"], value: 1}, predicate: melee}), "WILDPATH.RULES.Unread.While");
   for ( const kind of AURA_KINDS ) assert.equal(aura(defaultRule(kind, "n")), null, kind);
-  assert.deepEqual(rulesToRows([defaultRule("resistance", "r")])[0].whiles, ["@inSunlight", "@inBrightLight", "@unarmored", "@day", "@night"]);
+  assert.deepEqual(rulesToRows([defaultRule("resistance", "r")])[0].whiles, ["@inSunlight", "@inBrightLight", "@unarmored", "@bloodied", "@day", "@night"]);
+  // A maximum is worked out before the creature is known to be Bloodied, and a DC knows nothing of its target.
+  const bloodied = WHILE_PREDICATES["@bloodied"];
+  for ( const type of ["ResourceCap", "GrantResource"] ) {
+    assert.equal(issue({type, data: {resources: ["movement"], resourceId: "p", maximum: 0}, predicate: bloodied}), "WILDPATH.RULES.Unread.While", type);
+  }
+  for ( const [domain, key] of [["resources.movement.max", "WILDPATH.RULES.Unread.While"], ["resources.health.max", "WILDPATH.RULES.Unread.While"], ["defense.ac", null], ["save", null], ["dc.spell", null]] ) {
+    assert.equal(issue({type: "Modifier", data: {domains: [domain], value: 1}, predicate: bloodied}), key, domain);
+  }
+  assert.deepEqual(readableWhiles("bonus", "dc.spell"), ["@unarmored", "@bloodied", "@day", "@night"]);
 });
 
 test("an aura passes on resistance, immunity, vulnerability and extra damage, its dice its bearer's", async () => {

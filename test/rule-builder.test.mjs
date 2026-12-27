@@ -197,6 +197,21 @@ test("resource rows set where a pool starts, emptying each turn, Recharge and a 
   assert.equal(rulesToRows([{id: "s", type: "Modifier", data: {domains: ["check.stealth"], value: 2}}], {abilities})[0].appliesTo, "check.stealth");
 });
 
+test("a boss's rules are rows: Advantage while Bloodied, a pool back each round, a bonus to its spell save DC", () => {
+  const rules = [{id: "rage", type: "RollMode", data: {domains: ["attack"], mode: "advantage"}, predicate: {bloodied: true}},
+    {id: "lair", type: "GrantResource", data: {resourceId: "lair-action", label: "Lair Action", maximum: 1, recovery: "none", refillsAtInitiative: 100}},
+    {id: "wand", type: "Modifier", data: {domains: ["dc.spell"], value: 1}}];
+  assert.deepEqual(ruleGaps(rules, {abilities}), []);
+  const rows = rulesToRows(rules, {abilities});
+  assert.deepEqual([rows[0].while, rows[1].refillsEachRound, rows[2].appliesTo], ["@bloodied", true, "dc.spell"]);
+  assert.equal(submit(rules, Object.fromEntries(rows.map((row, index) => [index, row]))).changed, false);
+  const off = submit(rules, {0: {while: ""}, 1: {refillsEachRound: false}}).ruleElements;
+  assert.deepEqual([off[0].predicate, off[1].data.refillsAtInitiative], [undefined, undefined]);
+  const on = submit(off, {0: {while: "@bloodied"}, 1: {refillsEachRound: true}, 2: {appliesTo: "save"}}).ruleElements;
+  assert.deepEqual(on.slice(0, 2), rules.slice(0, 2));
+  assert.deepEqual(submit(on, {2: {appliesTo: "dc.spell"}}).ruleElements[2].data.domains, ["dc.spell"]);
+});
+
 test("a rule only Advanced can edit survives a form that posts nothing for it, wherever it stands (no data loss)", () => {
   const pool = {id: "pool", type: "GrantResource", data: {resourceId: "extra-attack", label: "Extra Attack", maximum: 1, recovery: "none"}};
   const extra = {id: "extra", type: "ExtraAttack", data: {resourceId: "extra-attack"}};

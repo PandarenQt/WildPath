@@ -115,7 +115,7 @@ test("ask, once per turn, a pool cost and a condition reach the reaction's offer
 
 test("the other moments run through the automation dispatcher, only on their own event", async () => {
   const raised = {damaged: ["damage.taken", {damageTaken: {fire: true}}], turnStart: ["turn.started"], turnEnd: ["turn.ended"],
-    initiative: ["initiative.rolled"], shortRest: ["rest.completed", {restType: "shortRest"}], longRest: ["rest.completed", {restType: "longRest"}],
+    bloodied: ["damage.subjected", {damage: 6, becameBloodied: true}], initiative: ["initiative.rolled"], shortRest: ["rest.completed", {restType: "shortRest"}], longRest: ["rest.completed", {restType: "longRest"}],
     anyRest: ["rest.completed", {restType: "longRest"}], poolEmpty: ["pool.changed", {resourceId: "embers", from: 1, to: 0}],
     drops: ["creature.dropped", {killed: true}],
     saveFailed: ["test.resolved", {test: "save", success: false}], saveMade: ["test.resolved", {test: "save", success: true}],
@@ -134,6 +134,11 @@ test("the other moments run through the automation dispatcher, only on their own
   assert.equal((await dispatched(when("saveFailed"), "test.resolved", {test: "check", success: false})).length, 0);
   assert.equal(rulesToRows([{...when("saveFailed")[0], data: {...when("saveFailed")[0].data, predicate: {equals: {path: "event.data.ability", value: "might"}}}}],
     {abilities})[0].when, undefined, "a test no moment names is Advanced's");
+  assert.equal((await dispatched(when("bloodied"), "damage.subjected", {damage: 6, becameBloodied: false})).length, 0);
+  // An ooze's Split asks for this or that damage: more than the moment says, so Advanced's.
+  const split = {...when("bloodied")[0].data, predicate: {any: [{equals: {path: "event.data.becameBloodied", value: true}},
+    {atLeast: {path: "event.data.damageByType.lightning", value: 1}}]}};
+  assert.equal(rulesToRows([{...when("bloodied")[0], data: split}], {abilities})[0].kind, "other");
   const typed = when("damaged", {damageTypes: "Fire, cold", while: "prone"});
   assert.equal((await dispatched(typed, "damage.taken", {damageTaken: {cold: true}}, {statuses: ["prone"]})).length, 1);
   assert.equal((await dispatched(typed, "damage.taken", {damageTaken: {cold: true}})).length, 0, "its condition too");

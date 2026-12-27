@@ -55,6 +55,12 @@ A creature's sheet has these beside its Threat (its Challenge Rating):
 
 A creature without a class has no spell slots. To give it a spell that uses one, open the spell's Builder on its sheet and answer "Does it use a spell slot?" with "No".
 
+A boss's rules are rows on a feature's **Rules** tab:
+
+- Advantage on attack rolls **while** Bloodied;
+- **Something happens when...** damage makes it Bloodied;
+- a resource pool that **refills at the top of each round**, for an Action such as a Lair Action to spend. The chat tells the GM when it is back.
+
 ## The Rules Inspector (GM)
 
 Press **Shift+I**, or **Inspect** on a chat card, to see how the 25 most recent Actions resolved:
