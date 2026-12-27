@@ -591,6 +591,13 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
   condition of its own or with no ability stays passive; an Otyugh's after a Long Rest is a `rest.completed` Trigger
   beside the Poisoned its hit gives (wave E C6a). shortcut: a clause on who is
   spared ("unless it is an Undead or an Elf") is by hand; a Homunculus's two outcomes are still an effect choice.
+- **Superior Hunter's Defense (2026-12-27, `resistsDamageTaken`).** "Resistance to that damage and any other damage of the
+  same type until the end of the current turn": one Trigger per damage type on `damage.applied`'s `before` phase, each
+  carrying its own Action (the Reaction, that type's `GrantResistance` for `{value: 0, units: "turns", expiry: "turnEnd"}`).
+  - It is offered only for a type its creature is about to take (`atLeast` on
+    `event.data.relations.{self}.damageByType.<type>`), so two types are two options and a static tag is none.
+  - Durability reads resistances after that window, so the grant halves the triggering damage: no reduction beside it.
+  - A Trigger's carried Action without a `policy` of its own follows its Item's Always, Ask or Never.
 - **Retaliation, Stone's Endurance, Countercharm (2026-10-20):**
   - **Retaliation** (barbarian): `damage.applied` on itself from another creature. Its Trigger names a common Action
     (`commonAction: "opportunity"`), so the provider reacts with its creature's first melee attack or Unarmed Strike at

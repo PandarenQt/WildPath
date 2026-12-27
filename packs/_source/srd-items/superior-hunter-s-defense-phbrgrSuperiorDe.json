@@ -43,9 +43,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         },
         {
@@ -66,9 +66,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         },
         {
@@ -89,9 +89,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         },
         {
@@ -112,9 +112,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         },
         {
@@ -135,9 +135,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         },
         {
@@ -158,9 +158,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         },
         {
@@ -181,9 +181,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         },
         {
@@ -204,9 +204,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         },
         {
@@ -227,9 +227,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         },
         {
@@ -250,9 +250,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         },
         {
@@ -273,9 +273,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         },
         {
@@ -296,9 +296,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         },
         {
@@ -319,9 +319,9 @@
             }
           ],
           "duration": {
-            "value": 1,
+            "value": 0,
             "units": "turns",
-            "expiry": "turnStart"
+            "expiry": "turnEnd"
           }
         }
       ],
@@ -463,7 +463,827 @@
       ],
       "label": "Superior Hunter's Defense"
     },
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "reaction-acid",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.acid",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-acid",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-1",
+                "type": "effect",
+                "name": "Hunter's Defense: Acid",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-acid-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "acid"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Acid)"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction-bludgeoning",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.bludgeoning",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-bludgeoning",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-2",
+                "type": "effect",
+                "name": "Hunter's Defense: Bludgeoning",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-bludgeoning-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "bludgeoning"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Bludgeoning)"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction-cold",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.cold",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-cold",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-3",
+                "type": "effect",
+                "name": "Hunter's Defense: Cold",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-cold-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "cold"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Cold)"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction-fire",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.fire",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-fire",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-4",
+                "type": "effect",
+                "name": "Hunter's Defense: Fire",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-fire-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "fire"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Fire)"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction-force",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.force",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-force",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-5",
+                "type": "effect",
+                "name": "Hunter's Defense: Force",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-force-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "force"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Force)"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction-lightning",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.lightning",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-lightning",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-6",
+                "type": "effect",
+                "name": "Hunter's Defense: Lightning",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-lightning-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "lightning"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Lightning)"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction-necrotic",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.necrotic",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-necrotic",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-7",
+                "type": "effect",
+                "name": "Hunter's Defense: Necrotic",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-necrotic-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "necrotic"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Necrotic)"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction-piercing",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.piercing",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-piercing",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-8",
+                "type": "effect",
+                "name": "Hunter's Defense: Piercing",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-piercing-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "piercing"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Piercing)"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction-poison",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.poison",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-poison",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-9",
+                "type": "effect",
+                "name": "Hunter's Defense: Poison",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-poison-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "poison"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Poison)"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction-psychic",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.psychic",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-psychic",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-10",
+                "type": "effect",
+                "name": "Hunter's Defense: Psychic",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-psychic-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "psychic"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Psychic)"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction-radiant",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.radiant",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-radiant",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-11",
+                "type": "effect",
+                "name": "Hunter's Defense: Radiant",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-radiant-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "radiant"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Radiant)"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction-slashing",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.slashing",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-slashing",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-12",
+                "type": "effect",
+                "name": "Hunter's Defense: Slashing",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-slashing-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "slashing"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Slashing)"
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "reaction-thunder",
+        "type": "Trigger",
+        "data": {
+          "kind": "reaction",
+          "event": "damage.applied",
+          "match": {
+            "phase": "before",
+            "targetTokenId": "{self}"
+          },
+          "triggerPredicate": {
+            "atLeast": {
+              "path": "event.data.relations.{self}.damageByType.thunder",
+              "value": 1
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-superior-hunter-s-defense-resistances-thunder",
+            "costs": {
+              "allOf": [
+                {
+                  "capability": "reaction",
+                  "amount": 1
+                }
+              ]
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "effect-13",
+                "type": "effect",
+                "name": "Hunter's Defense: Thunder",
+                "img": "icons/magic/lightning/fist-unarmed-strike-blue-green.webp",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "hunter-s-defense-thunder-1",
+                    "type": "GrantResistance",
+                    "data": {
+                      "damageTypes": [
+                        "thunder"
+                      ]
+                    }
+                  }
+                ],
+                "duration": {
+                  "value": 0,
+                  "units": "turns",
+                  "expiry": "turnEnd"
+                }
+              }
+            ],
+            "label": "Superior Hunter's Defense (Thunder)"
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

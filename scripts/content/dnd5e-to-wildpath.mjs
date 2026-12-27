@@ -693,6 +693,27 @@ const REACTIONS = Object.freeze({
   "illusory-self": {event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}"}, misses: true}
 });
 
+/** "take a Reaction to give yourself Resistance to that damage and any other damage of the same type until the end of the current turn" */
+const RESISTS_DAMAGE_TAKEN = /\bReaction to give yourself Resistance to that damage and any other damage of the same type until the end of the current turn\b/iu;
+/**
+ * A reaction resisting the damage about to land (Superior Hunter's Defense), from its Action's one effect per damage type:
+ * those effects end with the current turn, and one Trigger per type, before the damage is dealt, offers that type's alone
+ * when it is among what its creature is about to take. The Resistance halves that damage too, so nothing else reduces it.
+ */
+function resistsDamageTaken(document, definition) {
+  if ( !RESISTS_DAMAGE_TAKEN.test(plainText(document)) ) return {definition, triggers: []};
+  const effects = (definition.effects ?? []).map(effect => ({...effect, duration: {value: 0, units: "turns", expiry: "turnEnd"}}));
+  const {configuration: _choice, ...rest} = definition;
+  return {definition: {...definition, effects}, triggers: effects.flatMap(effect => {
+    const types = effect.ruleElements?.find(rule => rule.type === "GrantResistance")?.data.damageTypes ?? [];
+    return types.map(type => ({schemaVersion: 1, id: `reaction-${type}`, type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+      match: {phase: "before", targetTokenId: "{self}"},
+      triggerPredicate: {atLeast: {path: `event.data.relations.{self}.damageByType.${type}`, value: 1}},
+      action: {...structuredClone(rest), id: `${definition.id}-${type}`, label: `${document.name} (${type[0].toUpperCase()}${type.slice(1)})`,
+        effects: [structuredClone(effect)]}}}));
+  })};
+}
+
 /** A reaction cancelling a spell as it is cast: "cancel a spell", "absorb a spell", "absorbs the magic of the spell". */
 const SPELL_ANSWER = /\b(?:cancel|absorb)s? (?:a spell|the magic of the spell)\b/iu;
 /** The level the spell it answers is cast at (the declared event's `castLevel`), what a level-scaled pool spends or gains. */
@@ -5986,6 +6007,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       definition = {...rest, ...(others.length ? {effects: others} : {})};
     }
     if ( breaksItself ) definition = {...definition, effects: [...(definition.effects ?? []), destroysOwn()]};
+    const resisting = resistsDamageTaken(document, definition);
+    ({definition} = resisting);
     const named = smite ? (/unholy/i.test(activity.name ?? "") ? " (Undead or Fiend)" : "") : suffix;
     const reacting = action(id, `${itemName}${named}${choices ? title(choices[0]) : ""}`, definition);
     // A spell's hit too, for an offer marked `spell` (Repelling Blast on Eldritch Blast).
@@ -6010,6 +6033,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...(trigger.once ? {once: trigger.once} : {}), ...(trigger.whileStatus ? {whileStatus: trigger.whileStatus} : {}),
         ...((trigger.ownTurn || bonusOnHit) ? {ownTurn: true} : {}),
         ...(trigger.onceKey ? {onceKey: trigger.onceKey} : {}), ...(trigger.uses ? {uses: trigger.uses} : {})}});
+    reacting.system.ruleElements.push(...resisting.triggers);
     if ( away ) reacting.system.ruleElements.push(...away.pools);
     if ( burst?.rule ) reacting.system.ruleElements.push(burst.rule);
     if ( charge ) reacting.system.ruleElements.push(chargeRider(charge, riderTag, reacting.system.definition));

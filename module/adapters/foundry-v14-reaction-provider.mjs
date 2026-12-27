@@ -311,7 +311,8 @@ function tokenReactions(token, { avoided = {}, scene } = {}) {
             const actionItems = data.eachAction ? items.filter(entry => (entry !== item) && (entry.type === "action") && usable(entry))
                 : [data.commonAction ? common(actor, String(data.commonAction), { localize, meets: requiresMet })
                         : data.action ? { id: item.id, type: "action", system: { active: true, definition: carriedAction(data.action, item) },
-                            ...(data.policy ? { flags: { wildpath: { reactionPolicy: String(data.policy) } } } : {}) }
+                            // The Trigger's own policy, else its Item's setting (Never on Superior Hunter's Defense).
+                            flags: { wildpath: { reactionPolicy: String(data.policy ?? item.flags?.wildpath?.reactionPolicy ?? "ask") } } }
                             : (item.type === "action") && !answers ? item : named];
             const carrying = answers ? definitionFor(item) : null;
             // Not while the answering Action's own Item could not be used (inactive, its gear unequipped).

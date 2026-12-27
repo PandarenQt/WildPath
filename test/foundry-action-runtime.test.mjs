@@ -8636,6 +8636,37 @@ test("Stone's Endurance: as an attack on it hits, 1d12 + its Fortitude modifier 
   assert.equal(holder.system.pools.find(pool => pool.id === "stone-s-endurance").value, 1);
 });
 
+test("Superior Hunter's Defense: before damage lands, Resistance to one of its types, for that damage and this turn's later hits", async t => {
+  const fs = await import("node:fs");
+  const defense = JSON.parse(fs.readFileSync("packs/_source/srd-items/superior-hunter-s-defense-phbrgrSuperiorDe.json", "utf8"));
+  const item = {id: defense._id, type: "action", name: defense.name, system: defense.system, flags: {wildpath: {}}};
+  const {sourceActor, targetActor, gm, player, offers, holder, action, intent} = counterattackFixture(t, {holderItems: [item]});
+  targetActor.getDamageProfile = () => damageProfileFromRuleElements(targetActor.effects.map(effect => ({ruleElements: effect.system?.ruleElements ?? []})));
+  // A static tag names no damage dealt (a Chromatic Orb changed to fire).
+  action.system.definition.tags = ["damage:acid"];
+  const hit = async (requestId) => {
+    sourceActor.system.resources.action.value = 1;
+    const record = gm.getRecord((await player.declareActionIntent({...intent, id: `${intent.id}-${requestId}`})).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    return targetActor.system.resources.health.value;
+  };
+  assert.equal(await hit("first"), 27, "6 Slashing halved once");
+  assert.deepEqual(offers.map(offer => offer.payload.candidates.map(candidate => candidate.actionId)),
+    [["action:srd-superior-hunter-s-defense-resistances-slashing"]], "only the type about to land");
+  assert.equal(holder.system.resources.reaction.value, 0);
+  const [effect] = targetActor.effects;
+  assert.deepEqual([targetActor.effects.length, effect.duration.value, effect.duration.expiry], [1, 0, "turnEnd"], "until the end of the running turn");
+  assert.equal(await hit("second"), 24, "a second hit of that type this turn is halved too");
+  targetActor.effects = [];
+  assert.equal(await hit("later"), 18, "not once the turn is over, with its Reaction spent");
+  assert.equal(offers.length, 1);
+  // Its Item's own setting is kept, though its Triggers carry their own Actions.
+  holder.system.resources.reaction.value = 1;
+  item.flags.wildpath.reactionPolicy = "never";
+  assert.equal(await hit("never"), 12);
+  assert.equal(offers.length, 1);
+});
+
 for ( const [monk, tags, left, prone] of [[6, ["fall"], 30, false], [1, ["fall"], 29, true], [6, [], 24, true]] ) test(`Slow Fall at monk ${monk} ${tags.length ? "off a fall" : "is not offered on another hurt"}: ${left} of 30 left`, async t => {
   const fs = await import("node:fs");
   const slow = JSON.parse(fs.readFileSync("packs/_source/srd-items/slow-fall-phbmnkSlowFall00.json", "utf8"));
