@@ -3,6 +3,7 @@ import {observersLeftBehind} from "../helpers/movement-transition.mjs";
 import {areaCovers, sceneAreas} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {rulesVersion} from "../documents/actor.mjs";
 import {economyResourcesFromActorResources, resolvePaymentOptions} from "../helpers/action-economy.mjs";
+import {onGround, perceives} from "../helpers/senses.mjs";
 import type {MovementObserver} from "../helpers/movement-transition.mjs";
 import type {TokenGridFootprint} from "../types/contracts.js";
 
@@ -19,7 +20,7 @@ interface TokenDocumentLike {id: string; name?: string; hidden?: boolean; parent
 interface TokenLike {document: TokenDocumentLike; actor?: {system?: {resources?: {movement?: {value?: number}}}} | null;
   getSnappedPosition(position: {x: number; y: number}): {x: number; y: number}}
 interface Waypoint {x: number; y: number; next?: unknown; previous?: Waypoint | null; measurement: {cost: number}}
-interface Observer {id: string; token: TokenDocumentLike & {object?: {visible?: boolean} | null}; reachFields: number; context?: {hostile?: boolean}}
+interface Observer {id: string; token: TokenDocumentLike & {object?: {visible?: boolean} | null}; reachFields: number; needsSight?: boolean; context?: {hostile?: boolean}}
 interface Globals {
   foundry: {canvas: {placeables: {tokens: {TokenRuler: new (...args: never[]) => {token: TokenLike;
     _getWaypointLabelContext(waypoint: Waypoint, state: object): Data | void}}}}};
@@ -62,8 +63,9 @@ function areasEntered(token: TokenLike, positions: Data[]): string[] {
 }
 
 /**
- * The hostile creatures around a dragged Token and where they stand: the label is redrawn at each mouse move, so they are
- * kept until a rule moves (a Token moved, a creature prepared: WildPathActor's rules tick).
+ * The hostile creatures around a dragged Token and where they stand, without one whose reaction needs to see it and can't
+ * whatever the light and walls on the way (Blinded, or the mover Invisible, without a sense that reaches): the label is
+ * redrawn at each mouse move, so they are kept until a rule moves (a Token moved, a creature prepared: WildPathActor's rules tick).
  */
 const HOSTILES = new WeakMap<object, {version: number; observers: Observer[]; footprints: Map<string, MovementObserver>}>();
 function hostilesAround(document: TokenDocumentLike) {
@@ -71,7 +73,9 @@ function hostilesAround(document: TokenDocumentLike) {
   const kept = HOSTILES.get(document);
   if ( kept?.version === version ) return kept;
   const observers = (globals.game.wildpath?.reactionServices?.({scene: document.parent, token: document})?.movement?.observers ?? [])
-    .filter(observer => observer.context?.hostile);
+    .filter(observer => observer.context?.hostile && (!observer.needsSight || perceives(observer.token.actor as never, document.actor as never,
+      {distance: observer.reachFields * (Number((document.parent as {grid?: {distance?: number}} | null)?.grid?.distance) || 5),
+        grounded: onGround(document as never)})));
   const adapter = createFoundryV14TacticalGridAdapter({scene: document.parent as never});
   const footprints = new Map<string, MovementObserver>(observers.flatMap(observer => {
     const result = adapter.tokenToFootprint(observer.token as never, {position: observer.token.toObject(true)}) as

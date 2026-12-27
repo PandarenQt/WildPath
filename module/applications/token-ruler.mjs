@@ -3,6 +3,7 @@ import { observersLeftBehind } from "../helpers/movement-transition.mjs";
 import { areaCovers, sceneAreas } from "../adapters/foundry-v14-persistent-areas.mjs";
 import { rulesVersion } from "../documents/actor.mjs";
 import { economyResourcesFromActorResources, resolvePaymentOptions } from "../helpers/action-economy.mjs";
+import { onGround, perceives } from "../helpers/senses.mjs";
 ;
 const globals = globalThis;
 const leftBehind = observersLeftBehind;
@@ -34,8 +35,9 @@ function areasEntered(token, positions) {
         && rest.some(position => cover(flag, document, { position }))).map(({ region }) => region.name ?? "?");
 }
 /**
- * The hostile creatures around a dragged Token and where they stand: the label is redrawn at each mouse move, so they are
- * kept until a rule moves (a Token moved, a creature prepared: WildPathActor's rules tick).
+ * The hostile creatures around a dragged Token and where they stand, without one whose reaction needs to see it and can't
+ * whatever the light and walls on the way (Blinded, or the mover Invisible, without a sense that reaches): the label is
+ * redrawn at each mouse move, so they are kept until a rule moves (a Token moved, a creature prepared: WildPathActor's rules tick).
  */
 const HOSTILES = new WeakMap();
 function hostilesAround(document) {
@@ -44,7 +46,8 @@ function hostilesAround(document) {
     if (kept?.version === version)
         return kept;
     const observers = (globals.game.wildpath?.reactionServices?.({ scene: document.parent, token: document })?.movement?.observers ?? [])
-        .filter(observer => observer.context?.hostile);
+        .filter(observer => observer.context?.hostile && (!observer.needsSight || perceives(observer.token.actor, document.actor, { distance: observer.reachFields * (Number(document.parent?.grid?.distance) || 5),
+        grounded: onGround(document) })));
     const adapter = createFoundryV14TacticalGridAdapter({ scene: document.parent });
     const footprints = new Map(observers.flatMap(observer => {
         const result = adapter.tokenToFootprint(observer.token, { position: observer.token.toObject(true) });

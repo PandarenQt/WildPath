@@ -80,9 +80,15 @@ Any other event asks "Use a reaction?". The prompt shows it above the options, f
 **Opportunity Attacks for every creature (2026-10-14, after Baldur's Gate 3).** The production reaction provider
 gives each creature on the Scene a common Opportunity Attack, unless an Item of its own reacts to movement (even
 one switched off or set to Never):
-- **The attack.** Its first melee attack Action, else its Unarmed Strike, costs its Reaction. The weapon's
-  definition id is kept, so the weapon's own modifiers count.
-- **When it triggers.** A hostile creature leaves its reach (`relations.{self}.leavesReach` and `hostile`).
+- **The attack.** Its first melee attack Action with a weapon (`attack.statistic` `weapon`, the default), else its
+  Unarmed Strike, costs its Reaction. The weapon's definition id is kept, so the weapon's own modifiers count. A spell
+  attack is passed over (2026-12-27; 2024: "a weapon or an Unarmed Strike"): casting one instead needs War Caster (below).
+  - A creature other than a character whose melee attacks are all spell attacks, at least one of them no spell it casts
+    (no `spell` tag: Spiritual Weapon, Arcane Hand, Arcane Sword, Conjured Fey, Floating Whip), makes none.
+  - Alter Self's claws, fangs and hooves are stored as spell attacks, so they give way to the plain Unarmed Strike.
+- **When it triggers.** A hostile creature it can see (`toSource.{self}.sees`) leaves its reach
+  (`relations.{self}.leavesReach` and `hostile`). Sight is judged where the mover's step starts. The token ruler leaves
+  out a creature that can't perceive the mover (Blinded, Invisible); it doesn't judge light and walls along the way.
 - **Disengage.** A mover with the `disengaged` status provokes none.
 - **Only in an encounter (2026-10-20, maintainer).** A mover that is not a combatant of a started combat
   (`movementTracked`) provokes nothing: no Opportunity Attack, and no Item reaction to movement. The token ruler's
@@ -385,7 +391,7 @@ offered Parry first and declined; then Player1 was offered Divine Smite, chose a
 - **Who is asked at all (wave F):** a reaction's Action is offered only while its own `requires` holds (the provider
   reads it for every reaction, as the action bar does; an Item answering with another Action, `reaction.actionId`,
   needs its own too). The common Opportunity Attack and a `commonAction: "opportunity"` Trigger (Retaliation) take the
-  first melee Action whose `requires` holds, else the Unarmed Strike (a Martial Arts strike while armored is passed over).
+  first melee weapon Action whose `requires` holds, else the Unarmed Strike (a Martial Arts strike while armored is passed over).
   A creature the same Action's planned damage leaves at 0 Hit Points pays, in the windows after that damage
   (after-damage, damage reduced, before a push: `actionReactionDiscoveryOptions` in the action pipeline), as its
   Incapacitated will once committed: no Action, Bonus Action or Reaction, so a reaction costing one is not offered and a
@@ -892,8 +898,8 @@ next turn. A second hit in the same turn was not offered it, and with no Focus P
     leaving its reach, it may cast a spell at that creature instead: casting time one action, targeting only that creature.
     Three additive keys on a reaction Trigger, each usable alone:
     - `asOpportunity: true` (event `movement.transition-proposed` only, validated): offered exactly when its creature's
-      common Opportunity Attack could be: the Opportunity Attack's predicate (a hostile creature's own movement out of its
-      reach, not pushed or teleported), not against a mover that Disengaged or moves in a mode it avoids them in (Flyby),
+      common Opportunity Attack could be: the Opportunity Attack's predicate (a hostile creature it sees moving out of its
+      reach by itself, not pushed or teleported), not against a mover that Disengaged or moves in a mode it avoids them in (Flyby),
       not while its creature can't make them (Staggering Blow) nor outside a started encounter; its own `triggerPredicate`
       is added beside that, and the mover must start the step within its Action's own range (a touch spell is not offered
       at a creature leaving a glaive's 10-ft reach from 10 ft away; touch, reach and ranged measured as the range stage

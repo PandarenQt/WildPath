@@ -10,7 +10,7 @@ import {sourceRefDocument} from "./effect-sources.mjs";
 import {WILDPATH} from "../config.mjs";
 
 type Data = Record<string, unknown>;
-interface CommonActor {uuid?: string; items?: Iterable<{type?: string; name?: string; system?: {active?: boolean}}>;
+interface CommonActor {uuid?: string; type?: string; items?: Iterable<{type?: string; name?: string; system?: {active?: boolean}}>;
   flags?: {wildpath?: {commonPolicies?: Record<string, string>}};
   effects?: Iterable<HeldEffect>; forbiddingRule?(definition: unknown): unknown}
 interface HeldEffect {id?: string; name?: string; disabled?: boolean; origin?: string | null; system?: {type?: string};
@@ -18,7 +18,7 @@ interface HeldEffect {id?: string; name?: string; disabled?: boolean; origin?: s
   metadata?: {escapeDC?: unknown; escapeSkills?: unknown[]; escapeEndsAll?: boolean; escapeByOthers?: boolean | "only"; actionDefinitionId?: string;
     escapeItem?: unknown; escapeMove?: {feet?: unknown; sourceDead?: boolean}; slipHolds?: {feet?: unknown; conditions?: unknown[]};
     escapeAdds?: Record<string, {effects?: unknown; sourceDamage?: unknown} | undefined>}}}}}
-const definitionOf = actionDefinitionFromAction as (item: unknown) => {ok: boolean; definition?: Data & {attack?: {type?: string}}};
+const definitionOf = actionDefinitionFromAction as (item: unknown) => {ok: boolean; definition?: Data & {attack?: {type?: string; statistic?: string}; tags?: string[]}};
 const costOf = actionDefinitionActivationCost as (definition: Data) => Data;
 
 const ACTION = {allOf: [{capability: "action", amount: 1}]};
@@ -125,13 +125,19 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
 export const COMMON_ACTION_IDS = Object.freeze([...Object.keys(COMMON), "opportunity"]);
 
 /**
- * The creature's Opportunity Attack: its first melee attack Action, else its Unarmed Strike, costing its Reaction.
+ * The creature's Opportunity Attack: its first melee attack Action made with a weapon, not a spell attack (2024: "one melee
+ * attack with a weapon or an Unarmed Strike"; a spell needs War Caster), else its Unarmed Strike, costing its Reaction.
  * The weapon's own definition id is kept, so the weapon's own modifiers still count. `meets` passes over an Action whose
- * own `requires` does not hold (a Martial Arts strike while armored), so the next melee Action is taken.
+ * own `requires` does not hold (a Martial Arts strike while armored), so the next melee Action is taken. Null for a
+ * creature with nothing to strike with: one, no character, whose melee attacks are all spell attacks, not all of them
+ * spells it casts (a Spiritual Weapon).
  */
 function opportunityDefinition(actor: CommonActor, meets: (definition: Data) => boolean = () => true) {
-  const weapon = [...(actor.items ?? [])].find(item => (item.type === "action") && (item.system?.active !== false)
-    && (definitionOf(item).definition?.attack?.type === "melee") && meets(definitionOf(item).definition!));
+  const melee = [...(actor.items ?? [])].filter(item => (item.type === "action") && (item.system?.active !== false)
+    && (definitionOf(item).definition?.attack?.type === "melee"));
+  const armed = melee.filter(item => (definitionOf(item).definition!.attack!.statistic ?? "weapon") === "weapon");
+  if ( !armed.length && (actor.type !== "character") && melee.some(item => !definitionOf(item).definition!.tags?.includes("spell")) ) return null;
+  const weapon = armed.find(item => meets(definitionOf(item).definition!));
   const definition = weapon ? definitionOf(weapon).definition! : {schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed!.definition)};
   // Tagged as one (Sentinel's Halt answers its hits).
   return {weapon: weapon?.name ?? null, definition: {...definition, costs: {allOf: [{capability: "reaction", amount: 1}]},
@@ -246,7 +252,9 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
   const creature = (actor ?? {}) as CommonActor;
   const flags = {wildpath: {reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id]}};
   if ( id === "opportunity" ) {
-    const {weapon, definition} = opportunityDefinition(creature, meets);
+    const attack = opportunityDefinition(creature, meets);
+    if ( !attack ) return null;
+    const {weapon, definition} = attack;
     const name = `${localize("WILDPATH.COMMON.OpportunityAttack")}${weapon ? ` (${weapon})` : ""}`;
     return {id: "common-opportunity", uuid: "common:opportunity", type: "action", name, img: "icons/svg/sword.svg", flags,
       activationCost: costOf(definition), system: {active: true, definition: {...definition, label: name}}, actor};

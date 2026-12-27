@@ -34,12 +34,15 @@ const MOVEMENT_EVENT = "movement.transition-proposed";
 const reactionTrigger = createReactionTrigger;
 const policyOf = reactionPolicyOf;
 const common = commonAction;
-/** An Opportunity Attack's trigger: a hostile creature leaves this reactor's reach. */
-// 2024: only a creature's own movement provokes; being pushed or teleported does not.
+/** An Opportunity Attack's trigger: a hostile creature this reactor can see leaves its reach. */
+// 2024: only a creature's own movement provokes; being pushed or teleported does not. A native move holds the Token where
+// its step starts, so sight is judged there. shortcut: a staged move (executeMovementIntent) keeps its Token at its origin
+// until it commits, and is judged there; upgrade when tokenSees takes a footprint.
 const OPPORTUNITY_PREDICATE = { all: [
         { equals: { path: "event.data.relations.{self}.leavesReach", value: true } },
         { equals: { path: "event.data.relations.{self}.context.hostile", value: true } },
-        { not: { oneOf: { path: "event.data.movementKind", values: ["forced", "teleport"] } } }
+        { not: { oneOf: { path: "event.data.movementKind", values: ["forced", "teleport"] } } },
+        { equals: { path: "toSource.{self}.sees", value: true } }
     ] };
 const definitionFor = actionDefinitionFromAction;
 /**
@@ -104,6 +107,8 @@ export function createFoundryReactionProvider({ resolve = defaultResolve } = {})
                     token,
                     reachFields: Math.max(...watching.map(entry => (entry.data.besideOpportunity === true) ? 0
                         : reachFields(((entry.data.asOpportunity === true) ? opportunityReach : null) ?? entry.definition, scene))),
+                    // Every reaction it has needs to see the mover: the token ruler warns of none while it can't.
+                    needsSight: watching.every(entry => entry.data.asOpportunity === true),
                     context: { hostile: tokensHostile(token, mover) }
                 });
         }
@@ -504,7 +509,7 @@ function opportunityAttack(token, avoided = {}) {
         predicate: bindSelf(opportunityPredicate(avoided), token.id),
         ...(policy === "always" ? { metadata: { reactionPolicy: policy } } : {})
     });
-    return [{ trigger, event: MOVEMENT_EVENT, definition, data: {} }];
+    return [{ trigger, event: MOVEMENT_EVENT, definition, data: { asOpportunity: true } }];
 }
 /** Reach in grid fields from the reaction Action's reach range (5 ft by default). */
 /**

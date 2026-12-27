@@ -79,7 +79,7 @@ Clicking it went straight to placing the area; the 3rd-level slot was spent. Wit
 - **Opportunity Attacks.** Each hostile creature, still with its Reaction, whose reach the path leaves. The
   reactors are the production reaction provider's observers, and the reach relations are the authority's
   (`movementTransitionRelations`), sampled at each grid step (`observersLeftBehind`). Hidden creatures show only
-  to the GM.
+  to the GM, and one that can't perceive the mover (Blinded, or the mover Invisible) is left out (`needsSight`).
 
 - **Lasting areas (2026-10-15).** "Enters Burning Ground" for each lasting area that acts on a creature (it has
   triggers; a Daylight does not) that the path walks into without starting in it. One hidden from Players names

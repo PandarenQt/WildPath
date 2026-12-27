@@ -43,6 +43,18 @@ test("every creature's common actions are valid Actions, built fresh from their 
     "the creature's own melee weapon, so its modifiers count, for its Reaction");
   assert.equal(opportunity.flags.wildpath.reactionPolicy, "always", "its setting is the creature's");
   assert.equal(commonAction({items: []}, "opportunity").system.definition.id, "common:unarmed", "without a weapon, an Unarmed Strike");
+  // 2024: "one melee attack with a weapon or an Unarmed Strike", so a spell attack is passed over.
+  const {statistic: _default, ...unstated} = axe.system.definition.attack;
+  const variant = (id, change) => ({...axe, name: id, system: {definition: {...axe.system.definition, id: `action:${id}`, ...change}}});
+  const grasp = variant("shocking-grasp", {tags: ["spell"], attack: {...unstated, statistic: "spell"}});
+  const summoned = variant("move-and-attack", {tags: ["magical"], attack: {...unstated, statistic: "spell"}});
+  const made = actor => commonAction(actor, "opportunity")?.system.definition.id ?? null;
+  assert.equal(made({type: "character", items: [grasp, axe]}), "action:axe", "the weapon after it");
+  assert.equal(made({items: [variant("club", {attack: unstated})]}), "action:club", "a weapon attack is the default");
+  assert.equal(made({type: "npc", items: [grasp]}), "common:unarmed", "a caster with only its spell still has its fists");
+  assert.equal(made({type: "npc", items: [summoned]}), null, "a Spiritual Weapon has nothing else to strike with");
+  assert.equal(made({type: "npc", items: [summoned, axe]}), "action:axe");
+  assert.equal(made({type: "character", items: [summoned]}), "common:unarmed");
 });
 
 test("with Extra Attack, the Unarmed Strike's cost on the bar includes its pool", () => {

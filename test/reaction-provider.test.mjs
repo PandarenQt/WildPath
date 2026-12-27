@@ -137,7 +137,7 @@ test("Flyby: a creature that avoids Opportunity Attacks while flying provokes no
     getOpportunityAttackAvoidance: () => avoidance}};
   const scene = {grid: {distance: 5}, tokens: [mover, token("ogre", -1, [])]};
   const [trigger] = createFoundryReactionProvider({resolve: () => null})({scene, token: mover}).reactions.triggers;
-  const leaving = movementMode => ({event: {data: {movementMode, relations: {ogre: {leavesReach: true, context: {hostile: true}}}}}});
+  const leaving = movementMode => ({toSource: {ogre: {sees: true}}, event: {data: {movementMode, relations: {ogre: {leavesReach: true, context: {hostile: true}}}}}});
   assert.equal(evaluatePredicate(trigger.predicate, leaving("fly")).ok, false, "flying out of reach");
   assert.equal(evaluatePredicate(trigger.predicate, leaving("walk")).ok, true, "walking out still provokes");
   avoidance.always = true;
@@ -155,7 +155,7 @@ test("AvoidOpportunityAttacks feet: only the first feet of a move provoke nothin
     getOpportunityAttackAvoidance: () => avoidance}};
   const [trigger] = createFoundryReactionProvider({resolve: () => null})({scene: {grid: {distance: 5}, tokens: [mover, token("ogre", -1, [])]},
     token: mover}).reactions.triggers;
-  const leaving = transitionIndex => evaluatePredicate(trigger.predicate, {event: {data: {movementMode: "walk", transitionIndex,
+  const leaving = transitionIndex => evaluatePredicate(trigger.predicate, {toSource: {ogre: {sees: true}}, event: {data: {movementMode: "walk", transitionIndex,
     relations: {ogre: {leavesReach: true, context: {hostile: true}}}}}}).ok;
   assert.deepEqual([0, 1, 2].map(leaving), [false, false, true], "the third 5-foot step provokes");
 });
@@ -165,11 +165,36 @@ test("2024: being pushed or teleported out of reach provokes no Opportunity Atta
   const mover = {...token("mover", 1), actor: {id: "actor-mover", uuid: "Actor.mover", items: [], statuses: new Set()}};
   const scene = {grid: {distance: 5}, tokens: [mover, token("ogre", -1, [])]};
   const [trigger] = createFoundryReactionProvider({resolve: () => null})({scene, token: mover}).reactions.triggers;
-  const leaving = movementKind => ({event: {data: {movementKind, movementMode: "walk",
+  const leaving = movementKind => ({toSource: {ogre: {sees: true}}, event: {data: {movementKind, movementMode: "walk",
     relations: {ogre: {leavesReach: true, context: {hostile: true}}}}}});
   assert.equal(evaluatePredicate(trigger.predicate, leaving("voluntary")).ok, true, "walking out provokes");
   assert.equal(evaluatePredicate(trigger.predicate, leaving("forced")).ok, false, "pushed out");
   assert.equal(evaluatePredicate(trigger.predicate, leaving("teleport")).ok, false, "teleported out");
+});
+
+test("2024: only a creature it can see provokes its Opportunity Attack", async () => {
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const at = (id, disposition, x) => ({...token(id, disposition), x, y: 0, width: 1, height: 1, elevation: 0,
+    actor: {...token(id, disposition).actor, statuses: new Set(), system: {senses: {}}}});
+  const [rogue, ogre] = [at("rogue", 1, 100), at("ogre", -1, 0)];
+  const scene = {tokenVision: false, grid: {type: 1, size: 100, distance: 5}, dimensions: {size: 100, distance: 5}, tokens: [rogue, ogre]};
+  for ( const entry of scene.tokens ) entry.parent = scene;
+  const offered = () => {
+    const services = createFoundryReactionProvider({resolve: () => null})({scene, token: rogue});
+    const event = {source: {tokenId: "rogue"}, data: {movementKind: "voluntary", movementMode: "walk",
+      relations: {ogre: {leavesReach: true, before: 1, context: {hostile: true}}}}};
+    assert.equal(services.movement.observers[0].needsSight, true, "the ruler warns only of one that can see");
+    return evaluatePredicate(services.reactions.triggers[0].predicate, {...services.reactions.context({event}), event}).ok;
+  };
+  assert.equal(offered(), true);
+  rogue.actor.statuses.add("invisible");
+  assert.equal(offered(), false, "an Invisible rogue slips away");
+  ogre.actor.system.senses = {truesight: 60};
+  assert.equal(offered(), true, "not from Truesight");
+  rogue.actor.statuses.clear();
+  ogre.actor.system.senses = {};
+  ogre.actor.statuses.add("blinded");
+  assert.equal(offered(), false, "a Blinded ogre");
 });
 
 test("its own hit: Paladin's Smite's 2014 smite beside the 2024 spell while no other slot spell was cast this turn", t => {
@@ -755,14 +780,16 @@ test("War Caster: each one-action spell at one creature is a Reaction option bes
     "cast with the Reaction, so one Reaction between them and the Opportunity Attack");
   assert.equal(hold.reaction.action.configuration[0].id, "spell-slot", "its slot is still asked");
   assert.equal(services.movement.observers[0].reachFields, 2, "it watches its Opportunity Attack's 10-ft reach, not a spell's range");
-  const leaving = (extra = {}) => ({event: {data: {movementKind: "voluntary", movementMode: "walk",
+  const toSource = {caster: {sees: true}};
+  const leaving = (extra = {}) => ({toSource, event: {data: {movementKind: "voluntary", movementMode: "walk",
     relations: {caster: {leavesReach: true, before: 2, context: {hostile: true}}}, ...extra}}});
   assert.equal(evaluatePredicate(bolt.predicate, leaving()).ok, true, "a hostile creature leaving its reach");
   assert.equal(evaluatePredicate(bolt.predicate, leaving({movementKind: "forced"})).ok, false, "not when pushed out");
-  assert.equal(evaluatePredicate(bolt.predicate, {event: {data: {movementKind: "voluntary",
+  assert.equal(evaluatePredicate(bolt.predicate, {...leaving(), toSource: {caster: {sees: false}}}).ok, false, "not at a mover it can't see");
+  assert.equal(evaluatePredicate(bolt.predicate, {toSource, event: {data: {movementKind: "voluntary",
     relations: {caster: {leavesReach: false, before: 1, context: {hostile: true}}}}}}).ok, false, "not while it stays in reach");
   assert.equal(evaluatePredicate(grasp.predicate, leaving()).ok, false, "a touch spell not at a mover leaving from 10 ft");
-  assert.equal(evaluatePredicate(grasp.predicate, {event: {data: {movementKind: "voluntary", movementMode: "walk",
+  assert.equal(evaluatePredicate(grasp.predicate, {toSource, event: {data: {movementKind: "voluntary", movementMode: "walk",
     relations: {caster: {leavesReach: true, before: 1, context: {hostile: true}}}}}}).ok, true, "... but from 5 ft");
   const flyby = warCasterWorld({avoidance: {always: false, movementModes: ["fly"]}}).reactions.triggers[0];
   assert.equal(evaluatePredicate(flyby.predicate, leaving({movementMode: "fly"})).ok, false, "not against Flyby's flight");
