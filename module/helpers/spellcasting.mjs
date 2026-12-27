@@ -4,7 +4,8 @@
  * than branching inside callers (AGENTS §10).
  */
 // A third caster (Eldritch Knight, Arcane Trickster) casts through its subclass: `effectiveSpellcasting`.
-export const SPELLCASTING_PROGRESSIONS = Object.freeze({ NONE: "none", FULL: "full", HALF: "half", THIRD: "third", PACT: "pact" });
+// HALF_DOWN is the 2014 half caster: no slots at level 1, and rounded down beside another casting class.
+export const SPELLCASTING_PROGRESSIONS = Object.freeze({ NONE: "none", FULL: "full", HALF: "half", HALF_DOWN: "half-down", THIRD: "third", PACT: "pact" });
 /** The pool that holds slots of one spell level; slot payments name it as their capability. */
 export const spellSlotPoolId = (spellLevel) => `spell-slot.${spellLevel}`;
 /** The pool of Pact Magic slots: it pays for any slot up to its level (action-economy), recovered on a Short Rest. */
@@ -70,6 +71,7 @@ const SLOTS_BY_CASTER_LEVEL = [
  * plus a third of the levels in each third-caster class rounded down. A single-class half caster therefore uses the same
  * table (Paladin 5 = caster 3). A third caster with no other casting class uses its own table, which is the multiclass
  * table at a third of its level rounded up, from level 3 (Eldritch Knight 7 = caster 3: four 1st- and two 2nd-level slots).
+ * A 2014 half caster likewise: alone half its level rounded up, from level 2; beside another casting class rounded down.
  */
 export function casterLevel(classes) {
     const casting = classes.filter(entry => ![undefined, SPELLCASTING_PROGRESSIONS.NONE, SPELLCASTING_PROGRESSIONS.PACT]
@@ -81,6 +83,9 @@ export function casterLevel(classes) {
             return total + level;
         if (progression === SPELLCASTING_PROGRESSIONS.HALF)
             return total + Math.ceil(level / 2);
+        if (progression === SPELLCASTING_PROGRESSIONS.HALF_DOWN) {
+            return total + ((casting.length === 1) ? ((level >= 2) ? Math.ceil(level / 2) : 0) : Math.floor(level / 2));
+        }
         if (progression === SPELLCASTING_PROGRESSIONS.THIRD) {
             return total + ((casting.length === 1) ? ((level >= 3) ? Math.ceil(level / 3) : 0) : Math.floor(level / 3));
         }

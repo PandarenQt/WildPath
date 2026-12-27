@@ -867,6 +867,10 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 .wildpath.item .gear-fields { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0 0 4px; }
 .wildpath.item .gear-fields label { display: inline-flex; align-items: center; gap: 4px; }
 .wildpath.item .gear-fields input[type="number"] { width: 5em; }
+/* A casting class's tables: labels in one column, so the numbers line up. */
+.wildpath.item .progression-tables { display: grid; gap: 4px; margin: 4px 0; }
+.wildpath.item .progression-tables label { display: grid; grid-template-columns: 10em minmax(0, 1fr); align-items: center; gap: 8px; }
+.wildpath.item .progression-tables :is(.hint, .field-error) { margin: 0; }
 
 /* A choice's question sits above its options (prompt adapter's `stacked`); wrapped lines keep text spacing, not an input's height. */
 .wildpath-prompt .form-group.stacked > label { line-height: 1.4; }

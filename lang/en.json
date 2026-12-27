@@ -1114,8 +1114,16 @@
         "none": "None",
         "full": "Full caster",
         "half": "Half caster",
+        "half-down": "Half caster (2014)",
         "third": "Third caster",
         "pact": "Pact Magic"
+      },
+      "SpellTables": {
+        "Hint": "One number for each class level, starting at level 1, with commas between them.",
+        "prepared": "Prepared spells",
+        "cantrips": "Cantrips known",
+        "spellbook": "Spells in the spellbook",
+        "Invalid": "Not saved. Write up to 20 whole numbers with commas between them, such as 2, 2, 3."
       },
       "Advancement": {
         "Label": "What each level gives",

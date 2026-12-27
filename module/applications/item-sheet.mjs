@@ -22,6 +22,9 @@ const {ItemSheetV2} = foundry.applications.sheets;
 /** The kinds of ammunition a weapon fires (foundry-v14-ammunition.mjs), offered as suggestions. */
 const AMMUNITION_KINDS = ["arrow", "crossbowBolt", "slingBullet", "blowgunNeedle", "firearmBullet"];
 
+/** A casting class's tables by level (`system.spellcasting`). A subclass's cantrips and spells come from its advancement. */
+const SPELL_TABLES = Object.freeze({class: ["prepared", "cantrips", "spellbook"], subclass: ["prepared"]});
+
 const choices = (values, prefix) => Object.fromEntries(values.map(value => [value, `${prefix}${value || "NotSet"}`]));
 
 /**
@@ -70,8 +73,8 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
   };
 
   /**
-   * Drafts kept across renders until they are fixed: `definition`, `ruleElements` and `advancement` (JSON,
-   * `{text, errors}`), and `builder` and `rules` (rows, `{values, errors, issues}`).
+   * Drafts kept across renders until they are fixed: `definition`, `ruleElements`, `advancement` (JSON) and the
+   * SPELL_TABLES (`{text, errors}`), and `builder` and `rules` (rows, `{values, errors, issues}`).
    */
   #drafts = {};
 
@@ -167,6 +170,10 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       {...this.#builderOptions, skills: Object.keys(CONFIG.WILDPATH.SKILLS), ruleElements: ruleElements ?? this.item.toObject(true).system.ruleElements})
       .map(({key, data}) => game.i18n.format(`WILDPATH.ITEMSHEET.Advancement.${key}`, data)));
     if ( advancement ) foundry.utils.setProperty(submitData, "system.advancement", advancement);
+    for ( const key of SPELL_TABLES[this.item.type] ?? [] ) {
+      const table = this.#tableFromText(key, drafts.tables?.[key]);
+      if ( table ) foundry.utils.setProperty(submitData, `system.spellcasting.${key}`, table);
+    }
     return submitData;
   }
 
@@ -199,6 +206,19 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
     const stored = JSON.stringify(this.item.toObject(true).system[key] ?? [], null, 2);
     if ( !this.#drafts[key] && (text.replace(/\r\n/g, "\n") === stored) ) return null;
     return this.#parseDraft(key, text, validate);
+  }
+
+  /** The spell table typed as numbers with commas, a level each from level 1, when it differs from the stored one and is valid. */
+  #tableFromText(key, text) {
+    if ( typeof text !== "string" ) return null;
+    if ( !this.#drafts[key] && (text === this.item.toObject(true).system.spellcasting[key].join(", ")) ) return null;
+    const cells = text.trim() ? text.split(",").map(cell => cell.trim()) : [];
+    if ( (cells.length > 20) || cells.some(cell => !/^\d+$/.test(cell)) ) {
+      this.#drafts[key] = {text, errors: [game.i18n.localize("WILDPATH.ITEMSHEET.SpellTables.Invalid")]};
+      return null;
+    }
+    delete this.#drafts[key];
+    return cells.map(Number);
   }
 
   /**
@@ -449,7 +469,10 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       casts: ["class", "subclass"].includes(this.item.type), isClass: this.item.type === "class", isSubclass: this.item.type === "subclass", isSpecies: this.item.type === "species",
       hitDice: {6: "d6", 8: "d8", 10: "d10", 12: "d12"},
       progressions: {none: "WILDPATH.ITEMSHEET.Progression.none", full: "WILDPATH.ITEMSHEET.Progression.full",
-        half: "WILDPATH.ITEMSHEET.Progression.half", third: "WILDPATH.ITEMSHEET.Progression.third", pact: "WILDPATH.ITEMSHEET.Progression.pact"},
+        half: "WILDPATH.ITEMSHEET.Progression.half", "half-down": "WILDPATH.ITEMSHEET.Progression.half-down", third: "WILDPATH.ITEMSHEET.Progression.third", pact: "WILDPATH.ITEMSHEET.Progression.pact"},
+      tables: ((source.spellcasting?.progression ?? "none") === "none") ? [] : SPELL_TABLES[this.item.type].map(key => ({key,
+        label: `WILDPATH.ITEMSHEET.SpellTables.${key}`, text: this.#drafts[key]?.text ?? source.spellcasting[key].join(", "),
+        error: this.#drafts[key]?.errors[0] ?? null, errorId: `wildpath-${this.item.id}-${key}-error`})),
       abilities: Object.fromEntries([["", ""], ...Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label])]),
       sizes: Object.fromEntries(["tiny", "small", "medium", "large", "huge", "gargantuan"].map(size => [size, `WILDPATH.SIZES.${size}`])),
       levels: Object.entries(Object.groupBy(this.item.system.advancement ?? [], entry => Number(entry.level) || 1))

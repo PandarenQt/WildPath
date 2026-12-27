@@ -47,7 +47,9 @@ A class, subclass, species, background or feature has **What each level gives** 
 - A list with a mistake is not saved, and the sheet says which entry to fix.
 - A `choice` has `items` and a `count`. A feat's entries are level 0. Open the class or feat of the SRD nearest to yours for more examples.
 - Fill in **Identifier** on the class, and the same text in **Class** on its subclasses. A subclass has to be in a compendium for the dialog to offer it. Add it before a character reaches that level: the level can be taken without one, but then its features at that level are not given.
-- **Spellcasting** on the sheet's header makes a class or subclass a caster. A subclass's counts only when its class has none.
+- **Spellcasting** on the sheet's header makes a class or subclass a caster. A subclass's counts only when its class has none. **Half caster (2014)** has no spell slots at level 1 and rounds down when multiclassed; **Half caster** follows the 2024 rules.
+- Once a class is a caster, its sheet has **Prepared spells**, **Cantrips known** and **Spells in the spellbook**. Write one number for each level, starting at level 1: `2, 2, 2, 3` is two cantrips, and a third at level 4. Go on to level 20, as a level without a number has no limit. Leave the spellbook empty for a class without one. A subclass only has **Prepared spells**: give its cantrips and spells on the Advanced tab.
+- From these numbers, the level-up dialog offers spells that have the class's **Identifier** in `metadata.spellLists`, in the Action on their Advanced tab. To offer another class's spells instead, leave **Cantrips known** empty and write an entry such as `{"level": 1, "type": "cantrips", "count": 2, "pool": {"spellLists": ["druid"], "spellLevel": 0}}` in **What each level gives**.
 
 ## Your own monsters
 

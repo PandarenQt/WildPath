@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readdirSync, readFileSync} from "node:fs";
 import {ADVANCEMENT_TYPES, advancementProblems} from "../module/helpers/level-up.mjs";
+import {SPELLCASTING_PROGRESSIONS} from "../module/helpers/spellcasting.mjs";
 
 test("the sheets' RuleElement editors accept known types only, in a list", async t => {
   const previous = globalThis.foundry;
@@ -103,6 +104,45 @@ test("the item sheet stores a valid advancement list, keeps an invalid one as a 
   assert.ok(context[shown], `the box's section is shown by ${shown}`);
 });
 
+test("a class's spell tables are typed as numbers by level: they give its limit and level-up steps, and a bad one stays with its error", async t => {
+  const previous = {foundry: globalThis.foundry, game: globalThis.game, CONFIG: globalThis.CONFIG};
+  t.after(() => void Object.assign(globalThis, previous));
+  globalThis.CONFIG = {WILDPATH: {ABILITIES: {}, SKILLS: {}, CONDITIONS: {}, RESOURCES: {}, ACTION_COST_RESOURCES: [], MODIFIER_TYPES: {}, RESOURCE_RECOVERY: []}};
+  globalThis.game = {user: {isGM: true}, i18n: {format: key => key, localize: key => key}};
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base}, sheets: {ItemSheetV2: class {
+    _processFormData(event, form, data) { return data; }
+    async _processSubmitData() {}
+    async _prepareContext() { return {}; }
+  }}, ux: {TextEditor: {implementation: {enrichHTML: async text => text}}}},
+  utils: {setProperty: (object, path, value) => { object[path] = value; }}};
+  // A module imported by an earlier test keeps its base class, which does the same.
+  const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
+  const {preparedSpellLimit} = await import("../module/helpers/spellcasting.mjs");
+  const {stepsForLevel} = await import("../module/helpers/level-up.mjs");
+  const made = (type, progression="full") => {
+    const system = {identifier: "shaman", levels: 2, modifiers: [], advancement: [], spellcasting: {progression, ability: "wits", prepared: [], cantrips: [], spellbook: []}};
+    return Object.assign(new WildPathItemSheet(), {render: async () => {}, item: {type, id: "x", name: "Shaman", system, toObject: () => ({system})}});
+  };
+  const sheet = made("class");
+  const post = tables => sheet._processFormData(null, null, {wildpath: {tables}});
+  assert.deepEqual(post({prepared: "", cantrips: "", spellbook: ""}), {}, "nothing typed, nothing changed");
+  const typed = post({prepared: "4, 5,6", cantrips: "2, 3", spellbook: ""});
+  assert.deepEqual(typed, {"system.spellcasting.prepared": [4, 5, 6], "system.spellcasting.cantrips": [2, 3]});
+  Object.assign(sheet.item.system.spellcasting, {prepared: [4, 5, 6], cantrips: [2, 3]});
+  assert.equal(preparedSpellLimit([sheet.item]), 5);
+  assert.deepEqual(stepsForLevel(sheet.item, 2).map(({kind, entry}) => [kind, entry.count]), [["cantrips", 1], ["spells", 1]]);
+  for ( const bad of ["4, five", "4,,5", "-1", "1.5", Array(21).fill(1).join(",")] ) assert.deepEqual(post({prepared: bad}), {}, bad);
+  const shown = async of => (await of._prepareContext({})).progression.tables;
+  post({prepared: "4, five"});
+  assert.deepEqual((await shown(sheet)).map(({key, text, error}) => [key, text, error]), [["prepared", "4, five", "WILDPATH.ITEMSHEET.SpellTables.Invalid"],
+    ["cantrips", "2, 3", null], ["spellbook", "", null]]);
+  assert.deepEqual(post({prepared: ""}), {"system.spellcasting.prepared": []}, "emptied, the limit goes");
+  assert.equal((await shown(sheet))[0].error, null);
+  assert.deepEqual((await shown(made("subclass", "third"))).map(({key}) => key), ["prepared"], "all a subclass's casting reads");
+  assert.deepEqual(await shown(made("class", "none")), []);
+  assert.match(read("templates/item/header.hbs"), /name="wildpath\.tables\.\{\{table\.key\}\}"/u);
+});
+
 test("a subclass has the spellcasting choices a class has, a third caster among them", () => {
   const header = read("templates/item/header.hbs").replace(/\r\n/g, "\n");
   const casts = header.match(/\{\{#if progression\.casts\}\}[\s\S]*?\{\{\/if\}\}/)?.[0] ?? "";
@@ -110,5 +150,5 @@ test("a subclass has the spellcasting choices a class has, a third caster among 
   const sheet = read("module/applications/item-sheet.mjs");
   assert.match(sheet, /casts: \["class", "subclass"\]/);
   const labels = JSON.parse(read("lang/en.json")).WILDPATH.ITEMSHEET.Progression;
-  for ( const key of ["none", "full", "half", "third", "pact"] ) assert.ok(labels[key] && sheet.includes(`WILDPATH.ITEMSHEET.Progression.${key}`), key);
+  for ( const key of Object.values(SPELLCASTING_PROGRESSIONS) ) assert.ok(labels[key] && sheet.includes(`WILDPATH.ITEMSHEET.Progression.${key}`), key);
 });

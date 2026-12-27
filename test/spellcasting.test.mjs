@@ -283,6 +283,15 @@ test("third casters: their own table alone (a third of the level, rounded up, fr
   assert.equal(casterLevel([knight(3), {id: "warlock", level: 2, spellcasting: {progression: "pact"}}]), 1, "Pact Magic is apart");
 });
 
+test("2014 half casters: no slots at level 1, then half the level rounded up alone, rounded down beside others", () => {
+  const warden = level => ({id: "warden", level, spellcasting: {progression: "half-down"}});
+  assert.deepEqual([1, 2, 3, 5, 20].map(level => casterLevel([warden(level)])), [0, 1, 2, 3, 10]);
+  assert.deepEqual(spellSlots(casterLevel([warden(1)])), Array(9).fill(0));
+  assert.equal(casterLevel([warden(3), wizard(3)]), 4);
+  assert.equal(casterLevel([warden(3), {id: "warlock", level: 2, spellcasting: {progression: "pact"}}]), 2, "Pact Magic is apart");
+  assert.equal(casterLevel([paladin(3), wizard(3)]), 5, "the 2024 half caster is as it was");
+});
+
 test("a class with no spellcasting of its own casts through its subclass, and prepares by its table", () => {
   const fighter = {type: "class", system: {identifier: "fighter", levels: 7, spellcasting: {progression: "none", ability: ""}}};
   const knight = {type: "subclass", system: {classIdentifier: "fighter", spellcasting: {progression: "third", ability: "intellect",

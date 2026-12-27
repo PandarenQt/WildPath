@@ -3,6 +3,8 @@
 ## Unreleased
 
 - A WildPath window taller than the screen can be scrolled. Before, its last rows and its button could be out of reach.
+- Homebrew caster classes: a class's sheet has fields for its prepared spells, cantrips and spellbook by level. They set the limit on the character's sheet and make the level-up dialog offer the spells and cantrips each level gives. A subclass has the prepared spells field.
+- A new spellcasting choice, Half caster (2014), has no spell slots at level 1, and rounds down when multiclassed. Existing half casters keep the 2024 rule.
 - Vehicles carry cargo. Drag gear, weapons and potions from a character's sheet to a vehicle's: they move there, listed under Cargo, and you drag them back the same way. You must own both. Cargo gives the vehicle no bonuses and can't be used until someone takes it. A weapon you added to a vehicle before stays among its Actions. To arm a vehicle with a new one, a GM opens it from Cargo and ticks Active.
 - Items can be dragged off a character's or vehicle's sheet, to hand them over or to change their order. Before, the guide said so, but the rows didn't move. Only an owner can do it.
 - Journeys by ship: Journey lists each vehicle that has a travel Speed and a player character aboard. The party goes at the vehicle's Speed (a Sailing Ship covers 48 miles in 24 hours) with no forced march. Only those aboard travel, and the chat names anyone left behind.

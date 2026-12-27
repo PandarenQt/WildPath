@@ -31,6 +31,16 @@
     <label>{{localize "WILDPATH.ITEMSHEET.Size"}} <select name="system.size">{{selectOptions progression.sizes selected=system.size localize=true}}</select></label>
   {{/if}}
 </div>
+{{#if progression.tables.length}}
+<div class="progression-tables">
+  <p class="hint">{{localize "WILDPATH.ITEMSHEET.SpellTables.Hint"}}</p>
+  {{#each progression.tables as |table|}}
+    <label><span>{{localize table.label}}</span>
+      <input type="text" name="wildpath.tables.{{table.key}}" value="{{table.text}}" {{#if table.error}}aria-invalid="true" aria-describedby="{{table.errorId}}"{{/if}}></label>
+    {{#if table.error}}<p class="field-error" id="{{table.errorId}}">{{table.error}}</p>{{/if}}
+  {{/each}}
+</div>
+{{/if}}
 {{#if progression.levels.length}}
 <ol class="progression-levels">
   {{#each progression.levels as |row|}}

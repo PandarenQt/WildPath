@@ -10,7 +10,7 @@ Every Actor stores one record per class in `system.classes`. Multiclassing is th
 ```js
 {id: "paladin", name: "Paladin", level: 3, original: false,
  subclasses: ["oath-a"],                                  // a class may hold several subclasses
- spellcasting: {progression: "half", ability: "presence"}} // progression: none | full | half | third | pact
+ spellcasting: {progression: "half", ability: "presence"}} // progression: none | full | half | half-down | third | pact
 ```
 
 Derived on preparation (`helpers/spellcasting.mts`, `WildPathBaseActor#deriveClasses`):
@@ -103,8 +103,10 @@ A GM edits `advancement` as JSON on the Advanced tab (2026-12-27), a feature's t
 (`helpers/level-up.mts`) checks the levels, the types the dialog has a step for (`ADVANCEMENT_TYPES`), the lists it
 reads, what each type needs (`ADVANCEMENT_NEEDS`) and the ability and trait keys, and a list with problems stays on the
 sheet as a draft. A trait kind of the Item's own passes when its rules read it (`{training:<kind>}`). With no subclass to
-offer, the dialog's step is a note and the level can be taken. A subclass has the class's spellcasting choices; its own
-`prepared` and `cantrips` tables have no field yet.
+offer, the dialog's step is a note and the level can be taken. A subclass has the class's spellcasting choices. A casting
+class's sheet header has its `prepared`, `cantrips` and `spellbook` tables as numbers with commas (index 0 is level 1); one
+that can't be read stays there as a draft with its error. A subclass has `prepared` alone, as nothing reads its other two.
+A 2014 limit (class level plus an ability modifier) can't be stated: the tables hold fixed numbers.
 Live (GM browser, after relaunching the world, which is how Foundry learns new Item types and packs): the SRD Fighter
 added at level 3 gave level 3 and Hit Dice d10 3/3; level 4 raised both; adding the Champion listed it as its
 subclass; deleting the Fighter cleared the records.
@@ -334,6 +336,9 @@ needing Warlock levels was offered. Armor of Shadows was added.
 - **Caster level.** Every level in a full-caster class, plus half the levels in each half-caster class,
   rounded up per class. A level-1 Paladin is caster level 1, and Wizard 3 + Paladin 3 is caster level 5. The Artificer
   is a half caster (it rounds up).
+- **2014 half casters (`half-down`, 2026-12-27).** Alone, no slots at level 1, then half the class level rounded up (the
+  2014 class table); beside another casting class, half rounded down. A homebrew class chooses it; the converter writes
+  `half` for every dnd5e half caster, and stored classes keep theirs.
 - **Third casters (2026-10-21).** The Eldritch Knight and Arcane Trickster cast through their subclass: the subclass
   Item carries `spellcasting` (`third`, Intellect, its prepared table), and a class with none of its own takes its
   subclass's (`effectiveSpellcasting`), in its class record and its prepared limit. A third of its levels count,
