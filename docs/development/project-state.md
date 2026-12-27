@@ -171,8 +171,9 @@
 - Gap batch 12 (2026-12-27): an Immunity that `heals` (golems), `automatic-miss` on `attacked` and automatic saves (Rakshasa),
   Agile, an Invisible Stalker's own effect. With it the fixes of a review of batches 7-10: `push.from: "line"`, Sculpt Spells
   on a wand's spell and on a lasting area's later save, a boon's rules on its feature (an Action's own never count for its
-  creature), the cause `ranged-weapon`. Checked live. By hand: a Marilith's Reaction every turn (with batch 21c). Next: batch
-  13 (the GM's own damage and healing).
+  creature), the cause `ranged-weapon`. Checked live. By hand: a Marilith's Reaction every turn (with batch 21c).
+- Gap batch 13 (2026-12-27): the GM deals damage or healing to any Tokens (`module/applications/gm-damage.mts`): one amount
+  rolled for all, an authority Action per creature. Checked live. Next: batch 14 (the GM asks for rolls).
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.

@@ -831,6 +831,24 @@
       "Thunder": "Thunder",
       "Untyped": "Untyped"
     },
+    "GMDAMAGE": {
+      "Title": "Deal Damage or Healing",
+      "To": "To: {names}",
+      "Amount": "Amount",
+      "AmountHint": "A number, or dice such as 4d6 + 2. Rolled once for everyone.",
+      "Kind": "Type",
+      "Healing": "Healing",
+      "Temporary": "Temporary Hit Points",
+      "Save": "Saving throw",
+      "SaveHint": "Not used for healing.",
+      "NoSave": "None",
+      "DC": "DC",
+      "Half": "Half on a success",
+      "Deal": "Deal it",
+      "NoTokens": "Target or select the Tokens first.",
+      "Bad": "Enter an amount above 0, such as 12 or 4d6 + 2, and a DC above 0.",
+      "Refused": "Nothing was dealt. An active GM and creatures on a Scene are needed."
+    },
     "FALLING": {
       "Fall": "Falling"
     },

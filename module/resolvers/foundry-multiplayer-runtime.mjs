@@ -85,6 +85,7 @@ import {applyItemOutcomes, destroyOriginItem} from "../adapters/foundry-v14-item
 import {afterChaseAction} from "../applications/chases.mjs";
 import {placeReactionAim} from "../applications/area-placement.mjs";
 import {partyMembers} from "../applications/party-rest.mjs";
+import {createGmDamage, GM_DAMAGE_QUERY} from "../applications/gm-damage.mjs";
 import {createFoundryContagions} from "../adapters/foundry-v14-contagions.mjs";
 import {
   buildFoundryMovementCompletion,
@@ -466,6 +467,11 @@ export function registerFoundryV14MultiplayerResolution({
     openings: {roll: (entry, card) => areas.rollOpenings(entry, card), open: (entry, card) => areas.openOpenings(entry, card)}});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[GM_PROMPT_QUERY] = gmPrompts.handleQuery;
   globalThis.Hooks?.on?.("renderChatMessageHTML", (message, html) => gmPrompts.onRender(message, html));
+  // The GM's own damage and healing (the Token controls' tool), run on the active GM's client.
+  const gmDamage = createGmDamage({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? (() => null),
+    resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort}),
+    abilities: Object.keys(globalThis.CONFIG?.WILDPATH?.ABILITIES ?? {})});
+  if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[GM_DAMAGE_QUERY] = gmDamage.handleQuery;
   // Breathing again gives back the Exhaustion suffocating cost (active GM).
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void ((game.users?.activeGM?.id === game.user?.id) ? breatheAgain(effect) : null));
   // A possession whose deleting client could not give the body back its Hit Points (it doesn't own it) leaves them in
@@ -655,6 +661,7 @@ export function registerFoundryV14MultiplayerResolution({
     // A roll outside an Action (Actor#rollTest): one RollRequest to its RollResult, or null when not rolled.
     requestRoll: (rollRequest, {title=null}={}) => answerRollLocally({rollRequest, title, promptPorts, rollProviders,
       context: {...rollContext}, notify: event => notifyMultiplayerFailure(event, {logger})}),
+    dealDamage: data => gmDamage.deal(data, game.user),
     executeActionIntent: runtime.executeActionIntent,
     executeMovementIntent: runtime.executeMovementIntent
   };

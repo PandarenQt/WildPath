@@ -18,6 +18,16 @@ A Scene the players see between fights: its art, the party, and buttons to what 
 - Players get buttons only for what they have permission to open. A dashed button is one that some players don't see.
 - The page steps aside while a Token is selected or a combat runs.
 
+## Deal Damage or Healing
+
+For a hazard, a trap you made up, or anything else with no Action of its own.
+
+1. Target the Tokens, or select them. Targets come first when you have both.
+2. Press **Deal Damage or Healing**, and enter a number or dice (**4d6 + 2**). With physical dice, type what you rolled.
+3. Choose the damage type, **Healing** or **Temporary Hit Points**. For damage you can add a saving throw, its DC, and whether a success halves the damage or avoids it.
+
+The amount is rolled once for everyone. Each creature then takes it as from any Action: its Resistances, its temporary Hit Points, its concentration and dropping to 0 Hit Points all count.
+
 ## Party Rest
 
 Rests every player character at once: a **Short Rest** (1 hour) or a **Long Rest** (8 hours). Each character rests by its own rules: a Long Rest at 0 Hit Points gives no benefit, and a contagion may hold its Exhaustion. The world's time then moves on by those hours, so lit torches and other timed effects run out. Players spend their Hit Dice from their own sheets. If a rest is interrupted, decide whether to rest again.

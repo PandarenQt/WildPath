@@ -2,6 +2,9 @@
  * A damage type in words, one rule for every place that names one (chat card, floating text, the configuration dialog,
  * Metamagic). Damage types are configurable (any slug), so a type with no entry in lang/en.json reads as its id.
  */
+/** The 2024 damage types, offered as suggestions; most places accept any slug. */
+export const DAMAGE_TYPES = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison",
+    "psychic", "radiant", "slashing", "thunder"];
 /** Its lang key: WILDPATH.DAMAGE.<Type>, the first letter capitalised as the keys are ("fire" is WILDPATH.DAMAGE.Fire). */
 export function damageTypeKey(type) {
     return `WILDPATH.DAMAGE.${type.charAt(0).toUpperCase()}${type.slice(1)}`;

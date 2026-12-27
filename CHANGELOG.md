@@ -26,6 +26,7 @@
 - Feats and Epic Boons ask for their ability increase when you take them. Feats a character already has are not changed.
 - Golems and Shambling Mounds regain Hit Points from the damage they absorb. A Rakshasa succeeds on saves against magic, and spell attacks miss it. The Invisible Stalker is Invisible, and Deer and Rats provoke no Opportunity Attacks.
 - Gust of Wind blows every creature the way its Line runs. Before, those beside its middle were blown out of it.
+- The GM can deal damage or healing to any Tokens from the Token controls, with or without a saving throw.
 - An item whose text has a rule WildPath does not run says so to the GM on its sheet.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 
