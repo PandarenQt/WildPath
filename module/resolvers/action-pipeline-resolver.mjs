@@ -1440,12 +1440,10 @@ function pickForTargets(current, {choice, targets, key, input}) {
   // A creature with no public name (a GM-hidden Token) is picked for by the GM: the caster's player could not tell
   // which creature the pick is for, and the prompt would give the hidden creature away.
   const chooser = ((targets.length === 1) && !name) ? ROLL_AUTHORITY.GM : ROLL_AUTHORITY.SOURCE_CONTROLLER;
-  return {stage: waitResolutionStage({state: updateResolutionState(current, {input}), request: createResolutionRequest({id: requestId,
-    resolutionId: current.id, stageId: ACTION_PIPELINE_STAGE_IDS.DRAW, type: RESOLUTION_REQUEST_TYPES.CHOICE, expectedResponseType: "choice",
-    chooser, authority: {kind: chooser},
+  return {stage: waitResolutionStage({state: updateResolutionState(current, {input}), request: choiceRequest(current, {id: requestId,
+    stageId: ACTION_PIPELINE_STAGE_IDS.DRAW, chooser, title: choice.label ?? "WILDPATH.PROMPT.Title.Default",
     payload: {id: choice.id, type: "select-one", required: true, options, defaultValue: options[0]?.value ?? null,
-      ...(name ? {label: "WILDPATH.PROMPT.PickFor", labelData: {name}} : {label: choice.label ?? choice.id})},
-    metadata: {title: choice.label ?? "WILDPATH.PROMPT.Title.Default"}}),
+      ...(name ? {label: "WILDPATH.PROMPT.PickFor", labelData: {name}} : {label: choice.label ?? choice.id})}}),
     reason: `${choice.label ?? "A pick"} is chosen before the Action resolves.`})};
 }
 
@@ -1551,21 +1549,7 @@ function createCheckRollStage() {
       if ( accepted ) {
         const rollRequest = rollRequestFromAcceptedResponse(accepted, () => checkRollRequestForState(state, input,
           {mode: firstRollMode(input.check?.rollModeCancelled)}));
-        const normalized = normalizeRollResponseValue(accepted.response.value, {request: rollRequest,
-          completedRequestIds: completedRollRequestIds(state)});
-        if ( !normalized.ok ) return failResolutionStage({state, code: normalized.code, reason: normalized.reason,
-          errors: [{code: normalized.code, reason: normalized.reason, requestId, validation: normalized.validation}],
-          data: {requestId, rollRequest, validation: normalized.validation}});
-        const check = {...input.check, roll: rollResultToResolverRoll(normalized.result)};
-        return continueResolutionStage({
-          state: updateResolutionState(state, {
-            input: {...input, check},
-            rollRequests: appendRollRequest(state.rollRequests, rollRequest),
-            rollResults: [...state.rollResults, {requestId: accepted.request.id, type: "check-roll",
-              semanticType: normalized.result.type, rollRequest, rollResult: normalized.result, roll: check.roll}]
-          }),
-          data: {requestId: accepted.request.id, rollRequestId: rollRequest.id, semanticType: normalized.result.type}
-        });
+        return recordedD20(state, input, "check", accepted, rollRequest);
       }
       if ( !input.check || hasRollTotal(input.check.roll) ) return continueResolutionStage({state: updateResolutionState(state, {input})});
       // Which of its rules' situations hold, before its other offers read its mode.
@@ -1584,18 +1568,7 @@ function createCheckRollStage() {
       return waitResolutionStage({
         state: updateResolutionState(state, {...((before.cancelled || situated.changes) ? {input: checked} : {}),
           rollRequests: appendRollRequest(state.rollRequests, rollRequest)}),
-        request: createResolutionRequest({
-          id: rollRequest.id,
-          resolutionId: state.id,
-          stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL,
-          type: RESOLUTION_REQUEST_TYPES.ROLL,
-          expectedResponseType: "roll-result",
-          chooser: rollRequest.chooser,
-          authority: rollRequest.authority,
-          validation: {rollRequestId: rollRequest.id, semanticType: rollRequest.type,
-            requireNatural: rollRequest.expected.requireNatural, formula: rollFormulaForRequest(rollRequest).formula ?? null},
-          payload: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind: "check", rollRequest}
-        }),
+        request: rollResolutionRequest(state, rollRequest, {stageId: ACTION_PIPELINE_STAGE_IDS.CHECK_ROLL, rollKind: "check"}),
         reason: "Check roll result is required before action resolution can continue."
       });
     }
@@ -1675,53 +1648,7 @@ function createAttackRollStage() {
       if ( accepted ) {
         const rollRequest = rollRequestFromAcceptedResponse(accepted, () => attackRollRequestForState(state, input,
           {mode: firstRollMode(input.attack?.rollModeCancelled)}));
-        const normalized = normalizeRollResponseValue(accepted.response.value, {
-          request: rollRequest,
-          completedRequestIds: completedRollRequestIds(state)
-        });
-        if ( !normalized.ok ) return failResolutionStage({
-          state,
-          code: normalized.code,
-          reason: normalized.reason,
-          errors: [{
-            code: normalized.code,
-            reason: normalized.reason,
-            requestId,
-            validation: normalized.validation
-          }],
-          data: {
-            requestId,
-            rollRequest,
-            validation: normalized.validation
-          }
-        });
-        const resolverRoll = rollResultToResolverRoll(normalized.result);
-        const attack = {
-          ...(input.attack ?? {}),
-          roll: resolverRoll
-        };
-        return continueResolutionStage({
-          state: updateResolutionState(state, {
-            input: {...input, attack},
-            rollRequests: appendRollRequest(state.rollRequests, rollRequest),
-            rollResults: [
-              ...state.rollResults,
-              {
-                requestId: accepted.request.id,
-                type: "attack-roll",
-                semanticType: normalized.result.type,
-                rollRequest,
-                rollResult: normalized.result,
-                roll: attack.roll
-              }
-            ]
-          }),
-          data: {
-            requestId: accepted.request.id,
-            rollRequestId: rollRequest.id,
-            semanticType: normalized.result.type
-          }
-        });
+        return recordedD20(state, input, "attack", accepted, rollRequest);
       }
 
       if ( !input.attack || hasRollTotal(input.attack.roll) ) {
@@ -1754,29 +1681,8 @@ function createAttackRollStage() {
 
 /** The request for an attack roll against `targets`. */
 function attackRollResolutionRequest(state, input, rollRequest, targets) {
-  return createResolutionRequest({
-    id: rollRequest.id,
-    resolutionId: state.id,
-    stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_ROLL,
-    type: RESOLUTION_REQUEST_TYPES.ROLL,
-    expectedResponseType: "roll-result",
-    chooser: rollRequest.chooser,
-    authority: rollRequest.authority,
-    validation: {
-      rollRequestId: rollRequest.id,
-      semanticType: rollRequest.type,
-      requireNatural: rollRequest.expected.requireNatural,
-      formula: rollFormulaForRequest(rollRequest).formula ?? null
-    },
-    payload: {
-      actionDefinitionId: state.actionDefinition?.id ?? null,
-      rollKind: "attack",
-      rollRequest,
-      attack: input.attack,
-      targets,
-      targeting: input.targeting ?? null
-    }
-  });
+  return rollResolutionRequest(state, rollRequest, {stageId: ACTION_PIPELINE_STAGE_IDS.ATTACK_ROLL, rollKind: "attack",
+    payload: {attack: input.attack, targets, targeting: input.targeting ?? null}});
 }
 
 /**
@@ -1842,21 +1748,10 @@ function requestInstanceAttacks(state, input, instances) {
       waiting.push(attackRollResolutionRequest(current, input, rollRequest, [target]));
       continue;
     }
-    const normalized = normalizeRollResponseValue(accepted.response.value, {request: rollRequest,
-      completedRequestIds: completedRollRequestIds(current)});
-    if ( !normalized.ok ) return failResolutionStage({
-      state: current,
-      code: normalized.code,
-      reason: normalized.reason,
-      errors: [{code: normalized.code, reason: normalized.reason, requestId, validation: normalized.validation}],
-      data: {requestId, rollRequest, validation: normalized.validation}
-    });
-    rolls[instance] = rollResultToResolverRoll(normalized.result);
-    current = updateResolutionState(current, {
-      rollRequests: appendRollRequest(current.rollRequests, rollRequest),
-      rollResults: [...current.rollResults, {requestId: accepted.request.id, type: "attack-roll", semanticType: normalized.result.type,
-        rollRequest, rollResult: normalized.result, roll: rolls[instance], instance}]
-    });
+    const {fail, result} = acceptedRoll(current, accepted.response.value, rollRequest);
+    if ( fail ) return fail;
+    rolls[instance] = rollResultToResolverRoll(result);
+    current = updateResolutionState(current, rollRecorded(current, rollRequest, result, {type: "attack-roll", roll: rolls[instance], instance}));
   }
   const next = updateResolutionState(current, {input: {...input, attack: {...input.attack, rolls, roll: rolls[0]}}});
   if ( waiting.length ) return waitResolutionStage({
@@ -2020,53 +1915,7 @@ function createSaveRollStage() {
       if ( accepted ) {
         const rollRequest = rollRequestFromAcceptedResponse(accepted, () => saveRollRequestForState(state, input,
           {mode: firstRollMode(input.save?.rollModeCancelledByTarget?.[rollModeTargetKey(firstRollTarget(input))])}));
-        const normalized = normalizeRollResponseValue(accepted.response.value, {
-          request: rollRequest,
-          completedRequestIds: completedRollRequestIds(state)
-        });
-        if ( !normalized.ok ) return failResolutionStage({
-          state,
-          code: normalized.code,
-          reason: normalized.reason,
-          errors: [{
-            code: normalized.code,
-            reason: normalized.reason,
-            requestId,
-            validation: normalized.validation
-          }],
-          data: {
-            requestId,
-            rollRequest,
-            validation: normalized.validation
-          }
-        });
-        const resolverRoll = rollResultToResolverRoll(normalized.result);
-        const save = {
-          ...(input.save ?? {}),
-          roll: resolverRoll
-        };
-        return continueResolutionStage({
-          state: updateResolutionState(state, {
-            input: {...input, save},
-            rollRequests: appendRollRequest(state.rollRequests, rollRequest),
-            rollResults: [
-              ...state.rollResults,
-              {
-                requestId: accepted.request.id,
-                type: "save-roll",
-                semanticType: normalized.result.type,
-                rollRequest,
-                rollResult: normalized.result,
-                roll: save.roll
-              }
-            ]
-          }),
-          data: {
-            requestId: accepted.request.id,
-            rollRequestId: rollRequest.id,
-            semanticType: normalized.result.type
-          }
-        });
+        return recordedD20(state, input, "save", accepted, rollRequest);
       }
 
       if ( !input.save || hasSaveRollInput(input.save, input) ) {
@@ -2084,33 +1933,17 @@ function createSaveRollStage() {
           ...((cancelled || situated.changes) ? {input: before.input} : {}),
           rollRequests: appendRollRequest(state.rollRequests, rollRequest)
         }),
-        request: createResolutionRequest({
-          id: rollRequest.id,
-          resolutionId: state.id,
-          stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL,
-          type: RESOLUTION_REQUEST_TYPES.ROLL,
-          expectedResponseType: "roll-result",
-          chooser: rollRequest.chooser,
-          authority: rollRequest.authority,
-          validation: {
-            rollRequestId: rollRequest.id,
-            semanticType: rollRequest.type,
-            requireNatural: rollRequest.expected.requireNatural,
-            formula: rollFormulaForRequest(rollRequest).formula ?? null
-          },
-          payload: {
-            actionDefinitionId: state.actionDefinition?.id ?? null,
-            rollKind: "save",
-            rollRequest,
-            save: input.save,
-            targets: input.targets ?? [],
-            targeting: input.targeting ?? null
-          }
-        }),
+        request: saveRollResolutionRequest(state, input, rollRequest, input.targets ?? []),
         reason: "Saving throw result is required before action resolution can continue."
       });
     }
   });
+}
+
+/** The request for a saving throw of `targets`. */
+function saveRollResolutionRequest(state, input, rollRequest, targets) {
+  return rollResolutionRequest(state, rollRequest, {stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL, rollKind: "save",
+    payload: {save: input.save, targets, targeting: input.targeting ?? null}});
 }
 
 /**
@@ -2139,50 +1972,15 @@ function requestPerTargetSaves(state, input, targets) {
       : saveRollRequestForState(current, input, {target, suffix, mode});
     if ( !accepted ) {
       current = updateResolutionState(current, {rollRequests: appendRollRequest(current.rollRequests, rollRequest)});
-      waiting.push(createResolutionRequest({
-        id: rollRequest.id,
-        resolutionId: current.id,
-        stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL,
-        type: RESOLUTION_REQUEST_TYPES.ROLL,
-        expectedResponseType: "roll-result",
-        chooser: rollRequest.chooser,
-        authority: rollRequest.authority,
-        validation: {
-          rollRequestId: rollRequest.id,
-          semanticType: rollRequest.type,
-          requireNatural: rollRequest.expected.requireNatural,
-          formula: rollFormulaForRequest(rollRequest).formula ?? null
-        },
-        payload: {
-          actionDefinitionId: current.actionDefinition?.id ?? null,
-          rollKind: "save",
-          rollRequest,
-          save: input.save,
-          targets: [target],
-          targeting: input.targeting ?? null
-        }
-      }));
+      waiting.push(saveRollResolutionRequest(current, input, rollRequest, [target]));
       continue;
     }
-    const normalized = normalizeRollResponseValue(accepted.response.value, {
-      request: rollRequest,
-      completedRequestIds: completedRollRequestIds(current)
-    });
-    if ( !normalized.ok ) return failResolutionStage({
-      state: current,
-      code: normalized.code,
-      reason: normalized.reason,
-      errors: [{code: normalized.code, reason: normalized.reason, requestId, validation: normalized.validation}],
-      data: {requestId, rollRequest, validation: normalized.validation}
-    });
-    const roll = rollResultToResolverRoll(normalized.result);
+    const {fail, result} = acceptedRoll(current, accepted.response.value, rollRequest);
+    if ( fail ) return fail;
+    const roll = rollResultToResolverRoll(result);
     save = {...save, rollsByTarget: {...save.rollsByTarget, [key]: roll}};
-    current = updateResolutionState(current, {
-      input: {...input, save},
-      rollRequests: appendRollRequest(current.rollRequests, rollRequest),
-      rollResults: [...current.rollResults, {requestId: accepted.request.id, type: "save-roll",
-        semanticType: normalized.result.type, rollRequest, rollResult: normalized.result, roll, targetKey: key}]
-    });
+    current = updateResolutionState(current, {input: {...input, save},
+      ...rollRecorded(current, rollRequest, result, {type: "save-roll", roll, targetKey: key})});
   }
   if ( waiting.length ) return waitResolutionStage({
     state: updateResolutionState(current, {input: {...input, save}}),
@@ -2223,10 +2021,9 @@ function metamagicSaves(state, input, saveTargets) {
     const requestId = requestIdFor(state, `metamagic:${id}`);
     const answer = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
     if ( answer ) return {value: answer.response?.value?.choices?.[id] ?? answer.response?.value};
-    return {wait: waitResolutionStage({state: updateResolutionState(state, {input}), request: createResolutionRequest({id: requestId,
-      resolutionId: state.id, stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL, type: RESOLUTION_REQUEST_TYPES.CHOICE,
-      expectedResponseType: "choice", chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, authority: {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER},
-      payload: {id, options, ...payload}, metadata: {title: `WILDPATH.METAMAGIC.${id}`}}), reason: "Its caster chooses for its Metamagic."})};
+    return {wait: waitResolutionStage({state: updateResolutionState(state, {input}), request: choiceRequest(state, {id: requestId,
+      stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL, chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER,
+      payload: {id, options, ...payload}, title: `WILDPATH.METAMAGIC.${id}`}), reason: "Its caster chooses for its Metamagic."})};
   };
   // Who stands with its caster, and who against it (its source's disposition, as its targets' contexts label them).
   const side = input.source?.disposition ?? state.source?.disposition ?? "friendly";
@@ -2283,12 +2080,10 @@ function situationChoices(state, input, services, {stageId, chooser, asked}) {
     const requestId = requestIdFor(state, `${id}:${entry.key}`);
     return {...entry, requestId, answer: getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE})};
   });
-  const waiting = answers.filter(({answer}) => !answer).map(({requestId, situations, name, targets}) => createResolutionRequest({
-    id: requestId, resolutionId: state.id, stageId, type: RESOLUTION_REQUEST_TYPES.CHOICE, expectedResponseType: "choice",
-    chooser, authority: {kind: chooser},
+  const waiting = answers.filter(({answer}) => !answer).map(({requestId, situations, name, targets}) => choiceRequest(state, {
+    id: requestId, stageId, chooser, title: "WILDPATH.SITUATION.Title",
     payload: {id, type: "select-many", label: "WILDPATH.SITUATION.Ask", labelData: {name: name ?? ""},
-      options: situations.map(situation => ({value: situation, label: situation})), defaultValue: [], targets},
-    metadata: {title: "WILDPATH.SITUATION.Title"}}));
+      options: situations.map(situation => ({value: situation, label: situation})), defaultValue: [], targets}}));
   if ( waiting.length ) return {wait: waitResolutionStage({state: updateResolutionState(state, {input}), requests: waiting,
     reason: "A creature's roller says which of its rules' situations hold."})};
   return {changes: Object.fromEntries(answers.map(({key, situations, answer}) => {
@@ -2377,18 +2172,14 @@ function legendaryResistanceChoices(state, input, saveResolution) {
     const accepted = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
     if ( !accepted ) return {chosen, wait: waitResolutionStage({
       state: updateResolutionState(state, {input}),
-      request: createResolutionRequest({
+      request: choiceRequest(state, {
         id: requestId,
-        resolutionId: state.id,
         stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_OUTCOME,
-        type: RESOLUTION_REQUEST_TYPES.CHOICE,
-        expectedResponseType: "choice",
         chooser: ROLL_AUTHORITY.TARGET_CONTROLLER,
-        authority: {kind: ROLL_AUTHORITY.TARGET_CONTROLLER},
+        title: "WILDPATH.LEGENDARY.Title",
         payload: {id: "legendary-resistance", label: entry.label ?? "WILDPATH.LEGENDARY.Title",
           options: [{value: "use", label: "WILDPATH.LEGENDARY.Use"}, {value: "decline", label: "WILDPATH.LEGENDARY.Decline"}],
-          defaultValue: "use", targets: [failure.targetContext?.target ?? failure.target]},
-        metadata: {title: "WILDPATH.LEGENDARY.Title"}
+          defaultValue: "use", targets: [failure.targetContext?.target ?? failure.target]}
       }),
       reason: "A creature that failed its save may choose to succeed instead."
     })};
@@ -2515,15 +2306,12 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
       gm: (decider.authority?.kind ?? decider.chooser) === ROLL_AUTHORITY.GM}) : null;
     if ( !chosen ) return {wait: waitResolutionStage({
       state: updateResolutionState(state, {input}),
-      request: createResolutionRequest({
+      request: choiceRequest(state, {
         id: choiceId,
-        resolutionId: state.id,
         stageId,
-        type: RESOLUTION_REQUEST_TYPES.CHOICE,
-        expectedResponseType: "choice",
         chooser: decider.chooser,
         // Named users (a Diviner's player, else the GM: Portent; an ally's), or the chooser's kind.
-        authority: decider.authority ?? {kind: decider.chooser},
+        authority: decider.authority,
         payload: {id, label: outcome?.label ?? decider.label ?? offer.label ?? "WILDPATH.INSPIRATION.Title",
           ...(outcome ? {labelData: outcome.labelData} : {}),
           options:[...decider.options.map(entry => ({value: entry.value, label: entry.label})),
@@ -2531,8 +2319,8 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
           defaultValue: "keep", targets},
         // The offer's own title (Portent), else the one every option asked shares (`option.title`: Heroic Inspiration
         // alone), else a neutral one for any mix (Precision Attack beside Guided Strike).
-        metadata: {title: offer.title ?? (decider.options.every(entry => entry.title && (entry.title === decider.options[0].title))
-          ? decider.options[0].title : "WILDPATH.INSPIRATION.OfferTitle")}
+        title: offer.title ?? (decider.options.every(entry => entry.title && (entry.title === decider.options[0].title))
+          ? decider.options[0].title : "WILDPATH.INSPIRATION.OfferTitle")
       }),
       reason: "A d20 may be rerolled with Heroic Inspiration."
     })};
@@ -2581,29 +2369,15 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   const accepted = getResolutionResponse(state, {requestId: rollRequest.id, type: RESOLUTION_REQUEST_TYPES.ROLL});
   if ( !accepted ) return {wait: waitResolutionStage({
     state: updateResolutionState(state, {input, rollRequests: appendRollRequest(state.rollRequests, rollRequest)}),
-    request: createResolutionRequest({
-      id: rollRequest.id,
-      resolutionId: state.id,
-      stageId,
-      type: RESOLUTION_REQUEST_TYPES.ROLL,
-      expectedResponseType: "roll-result",
-      chooser: rollRequest.chooser,
-      authority: rollRequest.authority,
-      validation: {rollRequestId: rollRequest.id, semanticType: rollRequest.type, requireNatural: rollRequest.expected.requireNatural,
-        formula: rollFormulaForRequest(rollRequest).formula ?? null},
-      payload: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind, rollRequest, targets}
-    }),
+    request: rollResolutionRequest(state, rollRequest, {stageId, rollKind, payload: {targets}}),
     reason: "The rerolled d20 is required before action resolution can continue."
   })};
   const request = rollRequestFromAcceptedResponse(accepted, () => rollRequest);
-  const normalized = normalizeRollResponseValue(accepted.response.value, {request, completedRequestIds: completedRollRequestIds(state)});
-  if ( !normalized.ok ) return {fail: failResolutionStage({state, code: normalized.code, reason: normalized.reason,
-    errors: [{code: normalized.code, reason: normalized.reason, requestId: rollRequest.id, validation: normalized.validation}],
-    data: {requestId: rollRequest.id, rollRequest: request, validation: normalized.validation}})};
-  const roll = rollResultToResolverRoll(normalized.result);
+  const {fail, result} = acceptedRoll(state, accepted.response.value, request);
+  if ( fail ) return {fail};
+  const roll = rollResultToResolverRoll(result);
   return {roll, rollRequest: request,
-    rollResult: {requestId: accepted.request.id, type: `${rollKind}-roll`, semanticType: normalized.result.type, rollRequest: request,
-      rollResult: normalized.result, roll, reroll: true, targetKey: key},
+    rollResult: rollResultRow(request, result, {type: `${rollKind}-roll`, roll, reroll: true, targetKey: key}),
     payment: optionPayment(option)};
 }
 
@@ -2669,14 +2443,13 @@ function rollModeCancel(state, input, {offer, mode, sources=null, forgone=[], ke
     const chosen = getResolutionResponse(state, {requestId: choiceId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
     if ( !chosen ) return {wait: waitResolutionStage({
       state: updateResolutionState(state, {input}),
-      request: createResolutionRequest({id: choiceId, resolutionId: state.id, stageId, type: RESOLUTION_REQUEST_TYPES.CHOICE,
-        expectedResponseType: "choice", chooser: decider.chooser, authority: decider.authority ?? {kind: decider.chooser},
+      request: choiceRequest(state, {id: choiceId, stageId, chooser: decider.chooser, authority: decider.authority,
+        title: "WILDPATH.ROLLMODEOFFER.Title",
         payload: {id, label: `WILDPATH.ROLLMODEOFFER.${modal ? ((now === ROLL_MODES.ADVANTAGE) ? "Advantage" : "Disadvantage") : "Normal"}`,
           labelData: {name: offer.rollerName ?? ""},
           options: [...decider.options.map(entry => ({value: entry.value, label: entry.label})),
             {value: "keep", label: "WILDPATH.ROLLMODEOFFER.Keep"}],
-          defaultValue: "keep", targets},
-        metadata: {title: "WILDPATH.ROLLMODEOFFER.Title"}}),
+          defaultValue: "keep", targets}}),
       reason: "A d20's Advantage or Disadvantage may be cancelled before it is rolled."
     })};
     const value = chosen.response?.value;
@@ -3203,12 +2976,9 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
       })};
     }
     const rollRequest = accepted ? rollRequestFromAcceptedResponse(accepted, build) : build();
-    const normalized = normalizeRollResponseValue(accepted ? accepted.response.value : {total: highestRoll(rollRequest)},
-      {request: rollRequest, completedRequestIds: completedRollRequestIds(current)});
-    if ( !normalized.ok ) return {stop: failResolutionStage({state: current, code: normalized.code, reason: normalized.reason,
-      errors: [{code: normalized.code, reason: normalized.reason, requestId, validation: normalized.validation}],
-      data: {requestId, rollRequest, validation: normalized.validation}})};
-    let [rolled] = rollResultToDamageComponents({result: normalized.result, components: [components[index]]});
+    const {fail, result} = acceptedRoll(current, accepted ? accepted.response.value : {total: highestRoll(rollRequest)}, rollRequest);
+    if ( fail ) return {stop: fail};
+    let [rolled] = rollResultToDamageComponents({result, components: [components[index]]});
     // Whole and never below 0: "1d4 - 2" can come to -1, half a die to 3.5. Unrolled, its dice show nothing (damageFacts).
     rolled = {...rolled, amount: Math.max(Math.floor(rolled.amount), 0),
       ...(accepted ? {} : {metadata: {...rolled.metadata, rerolledFaces: null}})};
@@ -3225,11 +2995,7 @@ function rollEachComponent(state, input, {id, kind, rollType, request, values, h
     const modifierRolled = (kind !== "sourceDamage") && (index === modifierComponentIndex(values));
     values = {...values, components: components.map((component, i) => (i === index ? rolled : component)),
       ...(modifierRolled ? {modifierApplied: true} : {})};
-    current = updateResolutionState(current, {
-      rollRequests: appendRollRequest(current.rollRequests, rollRequest),
-      rollResults: [...current.rollResults, {requestId: accepted?.request?.id ?? rollRequest.id, type: `${kind}-roll`,
-        semanticType: normalized.result.type, rollRequest, rollResult: normalized.result, roll: {total: normalized.result.total}}]
-    });
+    current = updateResolutionState(current, rollRecorded(current, rollRequest, result, {type: `${kind}-roll`, roll: {total: result.total}}));
   }
 }
 
@@ -3597,13 +3363,11 @@ function dividedHealing(state, input) {
     const requestId = requestIdFor(state, id);
     const answer = (targets.length < 2) ? {response: {value: {[options[0].value]: total}}}
       : getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
-    if ( !answer ) return {stop: waitResolutionStage({state: updateResolutionState(state, {input}), request: createResolutionRequest({
-      id: requestId, resolutionId: state.id, stageId: ACTION_PIPELINE_STAGE_IDS.HEALING, type: RESOLUTION_REQUEST_TYPES.CHOICE,
-      expectedResponseType: "choice", chooser, authority: {kind: chooser},
+    if ( !answer ) return {stop: waitResolutionStage({state: updateResolutionState(state, {input}), request: choiceRequest(state, {
+      id: requestId, stageId: ACTION_PIPELINE_STAGE_IDS.HEALING, chooser, title: "WILDPATH.PROMPT.Title.Default",
       payload: {id, type: "shares", label: "WILDPATH.PROMPT.HealingShares", labelData: {total}, max: total, required: true, options,
         defaultValue: Object.fromEntries(options.map(option => [option.value, allies.includes(option)
-          ? Math.floor(total / allies.length) + ((allies.indexOf(option) < (total % allies.length)) ? 1 : 0) : 0]))},
-      metadata: {title: "WILDPATH.PROMPT.Title.Default"}}), reason: "Its user divides its healing among its targets."})};
+          ? Math.floor(total / allies.length) + ((allies.indexOf(option) < (total % allies.length)) ? 1 : 0) : 0]))}}), reason: "Its user divides its healing among its targets."})};
     const given = answer.response?.value?.choices?.[id] ?? answer.response?.value;
     const shares = options.map(option => Number(given?.[option.value] ?? 0));
     if ( !given || (typeof given !== "object") || Object.keys(given).some(key => !options.some(option => option.value === key))
@@ -3682,11 +3446,9 @@ function oneTargetParts(state, input, collection, stageId) {
     const id = `one-target:${component.id}`;
     const requestId = requestIdFor(state, id);
     const answer = (reached.length === 1) ? null : getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
-    if ( !answer && (reached.length > 1) ) return {stop: waitResolutionStage({state: updateResolutionState(state, {input}), request: createResolutionRequest({
-      id: requestId, resolutionId: state.id, stageId, type: RESOLUTION_REQUEST_TYPES.CHOICE, expectedResponseType: "choice", chooser,
-      authority: {kind: chooser}, payload: {id, type: "select-one", required: true, label: "WILDPATH.PROMPT.OneTarget",
-        labelData: {name: component.metadata.sourceName ?? "", amount: Number(component.amount) || 0}, options, defaultValue: options[0].value},
-      metadata: {title: "WILDPATH.TARGET_CHOICE.Title"}}), reason: "Its user chooses the creature this part goes to."})};
+    if ( !answer && (reached.length > 1) ) return {stop: waitResolutionStage({state: updateResolutionState(state, {input}), request: choiceRequest(state, {
+      id: requestId, stageId, chooser, title: "WILDPATH.TARGET_CHOICE.Title", payload: {id, type: "select-one", required: true, label: "WILDPATH.PROMPT.OneTarget",
+        labelData: {name: component.metadata.sourceName ?? "", amount: Number(component.amount) || 0}, options, defaultValue: options[0].value}}), reason: "Its user chooses the creature this part goes to."})};
     const index = answer ? options.findIndex(option => option.value === choiceAnswer(answer, id)) : 0;
     if ( index < 0 ) return {stop: failResolutionStage({state, code: ACTION_PIPELINE_CODES.ACTION_CONFIGURATION_INVALID,
       reason: "The creature chosen is none of its targets.", errors: [{requestId, value: clonePlain(answer.response?.value ?? null)}]})};
@@ -4191,35 +3953,15 @@ function createConcentrationStage() {
             input: {...input, concentration: {...concentration, rolled}},
             rollRequests: appendRollRequest(current.rollRequests, rollRequest)
           }),
-          request: createResolutionRequest({
-            id: rollRequest.id,
-            resolutionId: current.id,
-            stageId: ACTION_PIPELINE_STAGE_IDS.CONCENTRATION,
-            type: RESOLUTION_REQUEST_TYPES.ROLL,
-            expectedResponseType: "roll-result",
-            chooser: rollRequest.chooser,
-            authority: rollRequest.authority,
-            validation: {rollRequestId: rollRequest.id, semanticType: rollRequest.type,
-              requireNatural: rollRequest.expected.requireNatural, formula: rollFormulaForRequest(rollRequest).formula ?? null},
-            payload: {actionDefinitionId: current.actionDefinition?.id ?? null, rollKind: "concentration", rollRequest,
-              targets: [check.target]}
-          }),
+          request: rollResolutionRequest(current, rollRequest, {stageId: ACTION_PIPELINE_STAGE_IDS.CONCENTRATION, rollKind: "concentration",
+            payload: {targets: [check.target]}}),
           reason: "A concentration check is required before action resolution can continue."
         });
-        const normalized = normalizeRollResponseValue(accepted.response.value, {
-          request: rollRequest,
-          completedRequestIds: completedRollRequestIds(current)
-        });
-        if ( !normalized.ok ) return failResolutionStage({
-          state: current,
-          code: normalized.code,
-          reason: normalized.reason,
-          errors: [{code: normalized.code, reason: normalized.reason, requestId, validation: normalized.validation}],
-          data: {requestId, rollRequest, validation: normalized.validation}
-        });
+        const {fail, result} = acceptedRoll(current, accepted.response.value, rollRequest);
+        if ( fail ) return fail;
         // Its offers, as on any save (inspirationReroll): asked before its roll is recorded, so a resumed stage records
         // it once. Each payer spends one pool or Reaction once in this stage, as the save stage's do.
-        const roll = rollResultToResolverRoll(normalized.result);
+        const roll = rollResultToResolverRoll(result);
         const offer = concentration.offersBySource?.[check.sourceRef];
         const reroll = offer ? inspirationReroll(current, {...input, concentration: {...concentration, rolled}}, {offer,
           failed: concentrationBroken(check, roll), key: `concentration:${index + 1}`, roll, paid,
@@ -4235,12 +3977,8 @@ function createConcentrationStage() {
         const pays = reroll.payment && !(reroll.refundOnFail && !reroll.succeed && concentrationBroken(check, final));
         rolled[check.id] = {total: final.total, natural: final.natural, ...(reroll.succeed ? {maintained: true} : {}),
           ...(pays ? {payment: reroll.payment} : {})};
-        current = updateResolutionState(current, {
-          rollRequests: appendRollRequest(current.rollRequests, rollRequest),
-          rollResults: [...current.rollResults, {requestId: accepted.request.id, type: "concentration-roll",
-            semanticType: normalized.result.type, rollRequest, rollResult: normalized.result,
-            roll, targetKey: check.targetRef}]
-        });
+        current = updateResolutionState(current, rollRecorded(current, rollRequest, result,
+          {type: "concentration-roll", roll, targetKey: check.targetRef}));
         if ( reroll.rollResult ) current = withRerolls(current, [{...reroll, rollResult: {...reroll.rollResult, targetKey: check.targetRef}}]);
       }
 
@@ -5972,13 +5710,11 @@ function redirectChoice(state, services, spec, stageId=ACTION_PIPELINE_STAGE_IDS
   if ( candidates.length < 2 ) return candidates.length ? {candidate: candidates[0]} : null;
   const requestId = requestIdFor(state, prompt.id);
   const answer = getResolutionResponse(state, {requestId, type: RESOLUTION_REQUEST_TYPES.CHOICE});
-  if ( !answer ) return {wait: waitResolutionStage({state, request: createResolutionRequest({id: requestId, resolutionId: state.id,
-    stageId, type: RESOLUTION_REQUEST_TYPES.CHOICE, expectedResponseType: "choice",
-    chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, authority: {kind: ROLL_AUTHORITY.SOURCE_CONTROLLER},
+  if ( !answer ) return {wait: waitResolutionStage({state, request: choiceRequest(state, {id: requestId, stageId,
+    chooser: ROLL_AUTHORITY.SOURCE_CONTROLLER, title: prompt.title,
     payload: {id: prompt.id, type: "select-one", required: true, label: prompt.label,
       options: candidates.map(candidate => ({value: candidate.target.tokenId, label: candidate.target.name ?? candidate.target.tokenId})),
-      defaultValue: candidates[0].target.tokenId},
-    metadata: {title: prompt.title}}), reason: prompt.reason})};
+      defaultValue: candidates[0].target.tokenId}}), reason: prompt.reason})};
   const value = choiceAnswer(answer, prompt.id);
   return {candidate: candidates.find(candidate => candidate.target.tokenId === value) ?? candidates[0]};
 }
@@ -6538,6 +6274,61 @@ function firstRollTarget(input) {
     ?? input.targeting?.candidates?.[0]?.target
     ?? input.targeting?.targetSet?.candidates?.[0]?.target
     ?? null;
+}
+
+/** The request that asks `rollRequest`'s roller for its roll; `payload` is what its prompt shows beside it. */
+function rollResolutionRequest(state, rollRequest, {stageId, rollKind, payload={}}) {
+  return createResolutionRequest({
+    id: rollRequest.id,
+    resolutionId: state.id,
+    stageId,
+    type: RESOLUTION_REQUEST_TYPES.ROLL,
+    expectedResponseType: "roll-result",
+    chooser: rollRequest.chooser,
+    authority: rollRequest.authority,
+    validation: {rollRequestId: rollRequest.id, semanticType: rollRequest.type,
+      requireNatural: rollRequest.expected.requireNatural, formula: rollFormulaForRequest(rollRequest).formula ?? null},
+    payload: {actionDefinitionId: state.actionDefinition?.id ?? null, rollKind, rollRequest, ...payload}
+  });
+}
+
+/** What the answer `value` to `rollRequest` gives: `{result}`, or `{fail}` (the failed stage) when it is no such roll. */
+function acceptedRoll(state, value, rollRequest) {
+  const {ok, code, reason, validation, result} = normalizeRollResponseValue(value,
+    {request: rollRequest, completedRequestIds: completedRollRequestIds(state)});
+  if ( ok ) return {result};
+  const requestId = rollRequest.id;
+  return {fail: failResolutionStage({state, code, reason, errors: [{code, reason, requestId, validation}],
+    data: {requestId, rollRequest, validation}})};
+}
+
+/** A roll's row in `rollResults`; `row` adds its `type`, `roll` and whose it is. */
+function rollResultRow(rollRequest, result, {type, ...row}) {
+  return {requestId: rollRequest.id, type, semanticType: result.type, rollRequest, rollResult: result, ...row};
+}
+
+/** The state patch that records an answered roll. */
+function rollRecorded(state, rollRequest, result, row) {
+  return {rollRequests: appendRollRequest(state.rollRequests, rollRequest),
+    rollResults: [...state.rollResults, rollResultRow(rollRequest, result, row)]};
+}
+
+/** The end of a stage whose one d20 (`key`: its check, attack or save) is answered: the roll recorded and set on its input. */
+function recordedD20(state, input, key, accepted, rollRequest) {
+  const {fail, result} = acceptedRoll(state, accepted.response.value, rollRequest);
+  if ( fail ) return fail;
+  const roll = rollResultToResolverRoll(result);
+  return continueResolutionStage({
+    state: updateResolutionState(state, {input: {...input, [key]: {...input[key], roll}},
+      ...rollRecorded(state, rollRequest, result, {type: `${key}-roll`, roll})}),
+    data: {requestId: rollRequest.id, rollRequestId: rollRequest.id, semanticType: result.type}
+  });
+}
+
+/** The request that asks `chooser` (`authority`: whom exactly, else that kind of user) for a choice. */
+function choiceRequest(state, {id, stageId, chooser, authority=null, payload, title}) {
+  return createResolutionRequest({id, resolutionId: state.id, stageId, type: RESOLUTION_REQUEST_TYPES.CHOICE,
+    expectedResponseType: "choice", chooser, authority: authority ?? {kind: chooser}, payload, metadata: {title}});
 }
 
 function appendRollRequest(requests, rollRequest) {
