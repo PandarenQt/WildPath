@@ -1115,7 +1115,10 @@ function targetingFromDefinition(definition, {source, targeting, evaluationConte
   // A count that grows with its creature (Eldritch Blast's beams by character level) is its row for this creature, as a
   // cantrip's dice are.
   const rowed = (targetDefinition.count?.type === "table") ? selectTableRows(targetDefinition.count, evaluationContext) : null;
-  const count = (rowed?.type === "constant") ? Number(rowed.value) : targetDefinition.count;
+  // One worked out from its creature ("up to your Presence modifier, minimum of one") is that number here: the targeting stage
+  // that reads it knows no creature, and would count 0.
+  const worked = (targetDefinition.count && (typeof targetDefinition.count === "object") && !rowed) ? evaluateValueExpression(targetDefinition.count, evaluationContext) : null;
+  const count = (rowed?.type === "constant") ? Number(rowed.value) : (worked?.ok ? worked.value : targetDefinition.count);
   const refinementPolicy = {
     ...(targetDefinition.refinementPolicy ?? {}),
     ...(count != null ? {

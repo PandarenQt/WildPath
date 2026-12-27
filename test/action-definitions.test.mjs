@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {
   ACTION_DEFINITION_CODES,
   actionDefinitionActivationCost,
@@ -221,8 +222,16 @@ test("ActionDefinition adapts target count ValueExpressions and target Predicate
   const resolverInput = actionDefinitionToResolverInput(definition, {actorSystem: ACTOR_SYSTEM});
 
   assert.equal(validateActionDefinition(definition).ok, true);
-  assert.deepEqual(resolverInput.targeting.refinementPolicy.maxSelections, {type: "resource-current", resource: "focus"});
+  assert.equal(resolverInput.targeting.refinementPolicy.maxSelections, 2, "worked out here: the targeting stage knows no creature");
   assert.deepEqual(resolverInput.targeting.eligibilityPolicy.predicate, {tagsAny: ["ally"]});
+});
+
+test("a target count worked out from its creature is that number: Abjure Foes reaches Presence modifier creatures, at least one", () => {
+  const {system: {definition}} = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/abjure-foes-phbpdnAbjureFoes.json", import.meta.url), "utf8"));
+  for ( const [value, count] of [[18, 4], [8, 1]] ) {
+    const {targeting} = actionDefinitionToResolverInput(definition, {actorSystem: {abilities: {presence: {value}}}});
+    assert.deepEqual([targeting.refinementPolicy.minSelections, targeting.refinementPolicy.maxSelections], [1, count], `Presence ${value}`);
+  }
 });
 
 test("a target count that is a table is its row for the creature (Eldritch Blast's beams by character level)", () => {

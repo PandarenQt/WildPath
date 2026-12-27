@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Abjure Foes works: it refused every target. The same goes for your own Actions whose number of targets comes from an ability modifier.
 - The section links at the top of a character's or creature's sheet scroll to their section. Before, each click opened the game again in a new browser tab, and with two tabs of the GM open an attack was resolved twice.
 - The item sheet, the Refresh items window and an effect's long list of rules scroll, so every field and button can be reached. The Refresh button could sit below the window's edge.
 - A sheet, the Rules Inspector and the Bastion Map stay where you scrolled when they redraw, such as when the creature takes damage.
