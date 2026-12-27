@@ -77,6 +77,11 @@ export function areaTicks(flag) {
 const aged = (action, flag) => fillContextPaths(action, { "area.ticks": areaTicks(flag) });
 /** The Token an attached area surrounds and follows: the object it was cast on, else its caster. */
 const anchorOf = (flag) => flag.anchorTokenId ?? flag.sourceTokenId;
+/** Whether an attached area's Token is gone: V14 is already deleting its Region, unawaited, and a second deletion would fail. */
+const goesWithToken = (region) => {
+    const flag = region.flags?.wildpath?.area;
+    return Boolean(flag?.attached && region.parent && !region.parent.tokens.get(anchorOf(flag) ?? ""));
+};
 export const AREA_EVENTS = Object.freeze({ CREATED: "area.created", ENTERED: "area.entered", EXITED: "area.exited", MOVED: "area.moved",
     RAMMED: "area.rammed", ENDED: "area.ended", TURN_STARTED: "turn.started", TURN_ENDED: "turn.ended" });
 const TURN_EVENTS = [AREA_EVENTS.TURN_STARTED, AREA_EVENTS.TURN_ENDED];
@@ -1194,8 +1199,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         if (parent)
             return end(parent);
         const carrier = (flag?.anchorTokenId && scene) ? scene.tokens.get(flag.anchorTokenId) : undefined;
-        // Its Token is gone (a cast dismissed with an earlier area's): V14 is already deleting its attached Region, unawaited.
-        if (flag?.anchorTokenId && scene && !carrier)
+        if (goesWithToken(region))
             return;
         const summon = carrier?.flags?.wildpath?.summon;
         if (scene && summon && (summon.actionId === flag?.actionDefinitionId) && dismissSummon)
@@ -1299,7 +1303,8 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         if (!link || !isActiveGM())
             return;
         const region = [...(game.scenes?.get(link.sceneId)?.regions ?? [])].find(entry => entry.id === link.regionId);
-        await region?.delete();
+        if (region && !goesWithToken(region))
+            await region.delete();
     }
     async function onRegionDeleted(region) {
         if (!isActiveGM())

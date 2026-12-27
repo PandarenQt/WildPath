@@ -112,7 +112,7 @@ import {ROLL_AUTHORITY, combineRollModes, countedRollTotal, d20Chance} from "../
 import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {conditionsFrom, creatureRefs, effectAddedDice, effectEndings, effectGiverActor, effectsFrom, endsOn, itemCounts, itemEndings, revealedTo, shownName, sourceSuppressed, summonedOwners, sustainsEffect} from "../helpers/effect-sources.mjs";
 import {controllersOfToken, summonerFromToken, summonerUuid} from "../helpers/related-creatures.mjs";
-import {CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
+import {AREA_ENDS_WHEN, CREATURE_SIZE_ORDER, customEffectId} from "../helpers/action-definitions.mjs";
 import {hitDieContext, isFollowUp} from "../helpers/spellcasting.mjs";
 
 export {conditionsFrom, revealedTo};
@@ -475,6 +475,11 @@ export function registerFoundryV14MultiplayerResolution({
       .catch(error => logger?.warn?.("Wild Path | A summon's marker could not follow it to its new Scene", error));
     else void summons.onTokenDeleted(token)
       .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EndConcentration") ?? "EndConcentration"}, error));
+  });
+  // A creature whose Token is deleted lets go of what it holds and sustains (active GM).
+  globalThis.Hooks?.on?.("deleteToken", (token, options) => {
+    if ( !changedScene(token, options) ) void endWithDeletedToken(token, {areas, summons, game})
+      .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EffectEnded") ?? "EffectEnded"}, error));
   });
   globalThis.Hooks?.on?.("createToken", token => void summons.onTokenCreated(token)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.RestoreSummonImport") ?? "RestoreSummonImport"}, error)));
@@ -2896,24 +2901,83 @@ export async function endConcentrationOnIncapacitation(effect, game=globalThis.g
     failure = error;
   }
   const ended = await endSustained(actor, game);
-  const endsWith = (entry, of) => effectEndings(entry).some(ending => (ending.when === "incapacitated") && ((ending.of ?? "self") === of));
-  for ( const holder of new Set([actor, ...creaturesWithEffects(game)]) ) {
-    const given = new Set(collectionContents(holder.effects).some(entry => endsWith(entry, "source"))
-      ? effectsFrom(holder, actor, game, {disabled: true}).map(entry => entry.id) : []);
+  ended.push(...await endWhere(new Set([actor, ...creaturesWithEffects(game)]), (entry, holder) =>
+    (((holder === actor) && endsIncapacitated(entry, "self"))
+      || (endsIncapacitated(entry, "source") && effectsFrom(holder, actor, game, {disabled: true}).includes(entry))) ? "incapacitated" : null));
+  if ( failure ) throw failure;
+  return ended;
+}
+
+/** Whether `effect` ends once its creature (`of: "self"`) or its giver (`"source"`) is Incapacitated. */
+const endsIncapacitated = (effect, of) => effectEndings(effect).some(ending => (ending.when === "incapacitated") && ((ending.of ?? "self") === of));
+
+/** Ends each effect on `holders` for which `endingOf(effect, holder)` names the ending that ends it; their uuids. */
+async function endWhere(holders, endingOf) {
+  const ended = [];
+  for ( const holder of holders ) {
     // One blow brings several such conditions, each with its own hook (Unconscious, then Dead).
-    const ending = collectionContents(holder.effects).filter(entry => !statusEndingsPending.has(`${holder.uuid}.${entry.id}`)
-      && (((holder === actor) && endsWith(entry, "self")) || (given.has(entry.id) && endsWith(entry, "source"))));
+    const ending = collectionContents(holder.effects).filter(effect => !statusEndingsPending.has(`${holder.uuid}.${effect.id}`))
+      .map(effect => ({effect, when: endingOf(effect, holder)})).filter(entry => entry.when);
     if ( !ending.length ) continue;
-    const keys = ending.map(entry => `${holder.uuid}.${entry.id}`);
+    const keys = ending.map(({effect}) => `${holder.uuid}.${effect.id}`);
     for ( const key of keys ) statusEndingsPending.add(key);
     try {
-      await endEffects(holder, ending.map(entry => ({effect: entry, when: "incapacitated"})));
-      ended.push(...ending.map(entry => entry.uuid));
+      await endEffects(holder, ending);
+      ended.push(...ending.map(({effect}) => effect.uuid));
     } finally {
       for ( const key of keys ) statusEndingsPending.delete(key);
     }
   }
-  if ( failure ) throw failure;
+  return ended;
+}
+
+/**
+ * A Token deleted, its creature not taken to another Scene (the runtime's deleteToken hook), on the active GM.
+ * - An unlinked Token's creature is gone: what it sustains ends (its areas and summons through its own markers, which went
+ *   with it), then its lasting areas that end with it, then the effects it gave that end once it is Incapacitated or too
+ *   far away (a Grapple).
+ * - A linked one's creature lives on and keeps its spells: with no Token left on that Scene, only the effects it gave there
+ *   that end by distance do, unless both also stand together on another Scene.
+ * shortcut: undoing the deletion brings none of it back.
+ */
+export async function endWithDeletedToken(token, {areas, summons, game=globalThis.game}={}) {
+  if ( game?.users?.activeGM?.id !== game?.user?.id ) return [];
+  const actor = token?.actor;
+  if ( !actor?.uuid ) return [];
+  // The Token is off its Scene already, so its refs are read from it.
+  const giver = {uuid: actor.uuid, id: actor.id, token};
+  const given = (effect, holder) => effectsFrom(holder, giver, game, {disabled: true}).includes(effect)
+    || (effectGiverActor(effect, globalThis.fromUuidSync, game)?.uuid === actor.uuid);
+  const far = effect => endsOn(effect, "sourceFar");
+  if ( token.actorLink ) {
+    const standsOn = (creature, scene) => collectionContents(scene?.tokens)
+      .some(entry => creature.token ? (entry.id === creature.token.id) && (creature.token.parent === scene) : entry.actorLink && (entry.actorId === creature.id));
+    if ( standsOn(actor, token.parent) ) return [];
+    const scenes = collectionContents(game.scenes).filter(scene => standsOn(actor, scene));
+    const left = creaturesWithEffects(game).filter(holder => (holder.uuid !== actor.uuid) && standsOn(holder, token.parent)
+      && !scenes.some(scene => standsOn(holder, scene)));
+    return endWhere(left, (effect, holder) => (far(effect) && given(effect, holder)) ? "sourceFar" : null);
+  }
+  const ended = [];
+  const refs = creatureRefs(actor, game);
+  const steps = [
+    ...collectionContents(actor.effects).filter(effect => sustainsEffect(actor, effect, actor, refs, game))
+      .flatMap(effect => [() => areas?.onEffectDeleted(effect), () => summons?.onEffectDeleted(effect)]),
+    async () => ended.push(...await endSustained(actor, game)),
+    ...AREA_ENDS_WHEN.map(ending => () => areas?.endWithSource(actor, ending)),
+    async () => ended.push(...await endWhere(creaturesWithEffects(game), (effect, holder) =>
+      ((far(effect) || endsIncapacitated(effect, "source")) && given(effect, holder)) ? (far(effect) ? "sourceFar" : "incapacitated") : null))
+  ];
+  // One that fails must not keep the rest alive; the first failure is reported.
+  const failures = [];
+  for ( const step of steps ) {
+    try {
+      await step();
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if ( failures.length ) throw failures[0];
   return ended;
 }
 

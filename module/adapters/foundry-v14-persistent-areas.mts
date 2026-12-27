@@ -273,6 +273,11 @@ const aged = (action: Data, flag: AreaFlag) => fillContextPaths(action, {"area.t
 
 /** The Token an attached area surrounds and follows: the object it was cast on, else its caster. */
 const anchorOf = (flag: AreaFlag) => flag.anchorTokenId ?? flag.sourceTokenId;
+/** Whether an attached area's Token is gone: V14 is already deleting its Region, unawaited, and a second deletion would fail. */
+const goesWithToken = (region: AreaRegion) => {
+  const flag = region.flags?.wildpath?.area;
+  return Boolean(flag?.attached && region.parent && !region.parent.tokens.get(anchorOf(flag) ?? ""));
+};
 /** `more`: the other areas of a use placing several (`persistence.count`), each its own Region as the first. */
 interface Placement {footprint: {topology: string; fields: Field[]; direction?: Field | null}; definition: Data; sourceTokenId: string; sceneId: string;
   more?: Array<{topology: string; fields: Field[]}>}
@@ -1403,8 +1408,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( parent ) return end(parent);
     const carrier = (flag?.anchorTokenId && scene) ? scene.tokens.get(flag.anchorTokenId) as (AreaToken & {flags?: {wildpath?: {summon?:
       {actionId?: string | null}}}}) | undefined : undefined;
-    // Its Token is gone (a cast dismissed with an earlier area's): V14 is already deleting its attached Region, unawaited.
-    if ( flag?.anchorTokenId && scene && !carrier ) return;
+    if ( goesWithToken(region) ) return;
     const summon = carrier?.flags?.wildpath?.summon;
     if ( scene && summon && (summon.actionId === flag?.actionDefinitionId) && dismissSummon ) await dismissSummon(scene, [carrier.id]);
     else await region.delete();
@@ -1506,7 +1510,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const link = effect.flags?.wildpath?.areaRegion;
     if ( !link || !isActiveGM() ) return;
     const region = [...(game.scenes?.get(link.sceneId)?.regions ?? [])].find(entry => entry.id === link.regionId);
-    await region?.delete();
+    if ( region && !goesWithToken(region) ) await region.delete();
   }
 
   async function onRegionDeleted(region: AreaRegion) {

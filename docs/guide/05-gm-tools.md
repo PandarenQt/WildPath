@@ -31,6 +31,10 @@ For any other creature, the same window sets what players see of its sheet. **Li
 
 A new character's Token is friendly and can see. For a character made before this, or a Token already on a Scene, open its Token configuration: set **Token Disposition** to Friendly on the **Identity** tab, and tick **Vision Enabled** on the **Vision** tab. Do it on the character's **Prototype Token** too, so its next Tokens have it.
 
+## Deleting a Token
+
+When you delete a monster's Token, its Grapple, the spells it concentrates on, their areas and its summons end too. A player character keeps its spells, except an aura around the deleted Token; its Grapple on that Scene ends. Undo brings the Token back, not what ended. Taking a Token to another Scene, through a portal or by cut and paste, is no deletion.
+
 ## Landing page
 
 A Scene the players see between fights: its art, the party, and buttons to what they need.

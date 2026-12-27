@@ -1175,6 +1175,13 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
   created (`endConcentrationOnIncapacitation`), after what the creature sustains ends. Not judged as the effect lands. The
   Builder offers both. A Rage is `endsWhen: "incapacitated"`; Turn Undead's conditions are `of: "source"`; a homebrew
   puppeteer's strings would be too.
+- **Ending with a deleted Token (2026-12-27).** On the active GM's `deleteToken`, unless the Token went to another Scene
+  (`replacements`), the runtime's `endWithDeletedToken` lets its creature go. An unlinked Token's creature is gone, so what it
+  sustains ends, its lasting areas and summons through the markers that went with it, then its areas with an
+  `endsWhen`, then the effects it gave with a `sourceFar` or an `incapacitated` `of: "source"` ending (a Grapple). An effect
+  without either stays (a curse). A linked one's creature lives on: with no Token left on that Scene, only the `sourceFar`
+  effects it gave a creature there end, unless both stand together on another Scene. shortcut: undoing the deletion brings
+  none of it back.
 - **Ending on a move, and an ending's cause (2026-11-28, wave E B20).**
   - **`{when: "moves", feet?, willing?}`**: its creature moved. With `feet` above 0 (2026-12-25), it ends at the step that
     brings the feet its creature walked with it this turn to that many, inside a long move too, so two 5-foot moves end a

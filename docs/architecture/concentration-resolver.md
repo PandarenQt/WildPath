@@ -99,7 +99,8 @@ commit. `sustainsEffect` (effect-sources.mjs) is the one test for it, shared wit
 - or, once the Token it names is gone (new Tokens for the party on the next Scene), the effect is a marker
   (`CONCENTRATION_MARKERS`) on the creature itself, or its concentration `originRef` (the casting Item) is the creature's.
   While that Token stands, a copy of its creature that carries the same marker sustains nothing.
-- shortcut: an unlinked creature's effects on others are lost with its Token, as its Items' uuids go with it.
+- An unlinked creature's Items' uuids go with its Token, so its Token deleted ends all it sustains
+  (`endWithDeletedToken`; action-definitions.md "Ending with a deleted Token").
 
 The commit ends what the check finds by its `sourceRef` and can plan as a condition. The rest (the markers of areas,
 summons and unautomated spells, a form from Polymorph) ends right after the Action or reaction completes:
