@@ -694,7 +694,7 @@ back on its controller's turn; companions.md, 2026-11-20). Outside one:
 - a move is not paid for (the movement authority skips its payment), and any write of `movement.spent` or `.value` keeps
   it full (the Actor data model's `_preUpdate`);
 - ending a combat (`deleteCombat`) or leaving one (`deleteCombatant`) refills its creatures' movement (the active GM
-  writes it);
+  writes it), with their Actions and once-a-turn pools, which follow the same rule (action-economy.md, "Refresh");
 - a move provokes nothing: no Opportunity Attack and no reaction to movement (reactions.md).
 
 Steady Aim's "hasn't moved this turn" always holds outside combat. Without a Foundry world to tell (tests),

@@ -462,7 +462,7 @@ in combat too.
 `requires` is a predicate on its creature, seen as `{actorSystem, tags}`: what must hold for the Action to be used. The
 authority refuses the intent otherwise ("can't be used now"), and the action bar greys it (`REQUIRES_NOT_MET`, reason
 `WILDPATH.ACTIONBAR.Reason.Requires`). Steady Aim requires that it hasn't moved this turn:
-`{equals: {path: "actorSystem.resources.movement.spent", value: 0}}`. shortcut: outside combat movement is never reset.
+`{equals: {path: "actorSystem.resources.movement.spent", value: 0}}`; outside combat that always holds (movement-paths.md).
 It also sees its creature's statuses (2026-11-01, `hasCondition`, `requiresContext`): Expeditious Retreat's Bonus Action
 Dash requires `{hasCondition: "expeditious-retreat"}`, the marker its cast puts on its caster. Telekinesis (2026-11-14)
 composes the same parts for "when you cast the spell and as a Magic action on your later turns": its cast puts the

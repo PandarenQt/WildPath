@@ -25,7 +25,7 @@ import {hostileTurns, recordTurnedHostile, tokensHostile} from "../adapters/foun
 import {foundryActionReactionServices} from "../adapters/foundry-v14-reaction-services.mjs";
 import {areaPlacementCount, foundryAreaFootprint, foundryAreaTargetTokens} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaBarsLanding, areaBarsReach, areaFieldsCenter, areaOfFlag,areasLeftBy, createFoundryPersistentAreas, parentAreaOf, spellAreasWithin, turnKey} from "../adapters/foundry-v14-persistent-areas.mjs";
-import {combatTurnKey, requiresContext, tooLongForCombat} from "../helpers/combat.mjs";
+import {combatTurnKey, movementTracked, requiresContext, tooLongForCombat} from "../helpers/combat.mjs";
 import {NO_LEVELED_SPELL_AFTER} from "../helpers/cast-options.mjs";
 import {createFoundryTeleports, swapBarred, swapLandings, teleportDestination} from "../adapters/foundry-v14-teleport.mjs";
 import {alliedTokens, alliesOf, allyDistance, allyNearTarget, createFoundryAuras, effectGiver, eligibleTargetInRange, enemiesWithin, helpedByAlly, inTheAir, tokenDistance} from "../adapters/foundry-v14-auras.mjs";
@@ -593,20 +593,14 @@ export function registerFoundryV14MultiplayerResolution({
     void automation.dispatch("initiative.rolled", {actor: combatant.actor, token: combatant.token,
       data: {initiative: changed.initiative}}).catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Initiative") ?? "Initiative"}, error));
   });
-  // An encounter's end leaves its creatures' movement full again (it is not tracked outside one); the active GM writes.
-  const refillMovement = actors => {
-    if ( !game.user?.isGM || (game.users?.activeGM && (game.users.activeGM.id !== game.user.id)) ) return;
-    for ( const actor of new Set(actors.filter(Boolean)) ) {
-      if ( Number(actor.system?.resources?.movement?.spent) > 0 ) void actor.update({"system.resources.movement.spent": 0})
-        .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.RefillMovement") ?? "RefillMovement"}, error));
-    }
-  };
+  const refill = combatants => void refillAfterEncounter(combatants, {game})
+    .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.RefillTurn") ?? "RefillTurn"}, error));
   globalThis.Hooks?.on?.("deleteCombat", combat => {
-    refillMovement([...(combat.combatants ?? [])].map(combatant => combatant.actor));
+    refill([...(combat.combatants ?? [])]);
     void offerAmmunitionRecovery(combat, {game}).catch(error => gmNotice("WILDPATH.NOTICE.StepFailed",
       {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.Ammunition") ?? "Ammunition"}, error));
   });
-  globalThis.Hooks?.on?.("deleteCombatant", combatant => refillMovement([combatant.actor]));
+  globalThis.Hooks?.on?.("deleteCombatant", combatant => refill([combatant]));
   const movement = createMultiplayerMovementAuthority({
     userId: game.user?.id ?? game.userId ?? null,
     users: () => foundryUserDirectory(game),
@@ -2009,6 +2003,21 @@ export async function afterActionCancelled(event, {game=globalThis.game, automat
   // Cast all the same: Hide's Invisible ends on a countered Verbal cast (`acts`).
   if ( cast ) await endEffectsOnActing(event, {fromUuid, countered: cast});
   return {reported: cast ? reportCountered(event, cast, {automation, fromUuid}).catch(onError) : null};
+}
+
+/**
+ * What a turn's start gives back (Action, Bonus Action, Reaction, movement, once-a-turn pools), given to the creatures an
+ * encounter leaves behind and those they control with no Combatant of their own: outside one it is not tracked. One still
+ * in another encounter waits for its turn there. The active GM writes.
+ */
+export async function refillAfterEncounter(combatants, {game=globalThis.game}={}) {
+  if ( !game?.user?.isGM || (game.users?.activeGM && (game.users.activeGM.id !== game.user.id)) ) return;
+  const actors = new Set(combatants.map(combatant => combatant.actor).filter(Boolean));
+  const left = new Set([...actors].map(actor => actor.uuid));
+  for ( const scene of game.scenes ?? [] ) for ( const token of scene.tokens ?? [] ) {
+    if ( token.actor?.system?.companion?.controllers?.some(uuid => left.has(uuid)) ) actors.add(token.actor);
+  }
+  await Promise.all([...actors].filter(actor => !movementTracked(actor, {game})).map(actor => actor.refillTurn()));
 }
 
 /**

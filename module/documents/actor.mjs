@@ -1235,6 +1235,30 @@ export default class WildPathActor extends Actor {
     return values;
   }
 
+  /** What a turn's start sets its pools to: a once-a-turn pool full, a Multiattack's empty, one with its own `atTurnStart` to that. */
+  turnPoolValues() {
+    const values = {};
+    for ( const resource of this.system.pools ) if ( resource.recovery === "turn" ) values[resource.id] = resource.uncapped ?? resource.max;
+    // Multiattack's attacks last only the turn it is used.
+    for ( const grant of this.getGrantedResources().filter(entry => entry.emptiesAtTurnStart) ) {
+      const pool = this.system.pools.find(entry => entry.id === grant.id);
+      if ( pool && (values[grant.id] ?? pool.value) ) values[grant.id] = 0;
+    }
+    return Object.assign(values, this.#poolsSetBy("atTurnStart"));
+  }
+
+  /** What a turn's start gives back (its counters and pools), with any other `updates`; also as its encounter ends. */
+  async refillTurn() {
+    const updates = {};
+    for ( const [id, resource] of Object.entries(this.system.resources) ) {
+      if ( resource.recovery !== "turn" ) continue;
+      updates[`system.resources.${id}.value`] = resource.max;
+      // Nothing is spent yet: a counter's refill doesn't depend on caps its last turn's spending set (Daze).
+      if ( "spent" in resource ) updates[`system.resources.${id}.spent`] = 0;
+    }
+    return this.updatePools(this.turnPoolValues(), updates);
+  }
+
   /** Set the pools it has anew on every turn, its own or another's (`atEveryTurn`: a Marilith's Reaction). */
   async startAnyTurn() {
     const values = this.#poolsSetBy("atEveryTurn");
@@ -1260,22 +1284,7 @@ export default class WildPathActor extends Actor {
     });
     if ( !validation.ok ) return validation;
 
-    const updates = {};
-    for ( const [id, resource] of Object.entries(this.system.resources) ) {
-      if ( resource.recovery !== "turn" ) continue;
-      updates[`system.resources.${id}.value`] = resource.max;
-      // Nothing is spent yet: a counter's refill doesn't depend on caps its last turn's spending set (Daze).
-      if ( "spent" in resource ) updates[`system.resources.${id}.spent`] = 0;
-    }
-    const values = {};
-    for ( const resource of this.system.pools ) if ( resource.recovery === "turn" ) values[resource.id] = resource.uncapped ?? resource.max;
-    // Multiattack's attacks last only the turn it is used.
-    for ( const grant of this.getGrantedResources().filter(entry => entry.emptiesAtTurnStart) ) {
-      const pool = this.system.pools.find(entry => entry.id === grant.id);
-      if ( pool && (values[grant.id] ?? pool.value) ) values[grant.id] = 0;
-    }
-    Object.assign(values, this.#poolsSetBy("atTurnStart"));
-    Object.assign(updates, await this.updatePools(values, updates));
+    const updates = await this.refillTurn();
     // Recharge: a spent pool whose grant says `recharge: 5` comes back on a d6 of 5 or more, rolled by the GM (who runs
     // the turn start) with the table's dice, as the GM's monster saves are; closed unrolled, it stays spent. Rolled after
     // the turn's refills are written, and written from pools read after the rolls: its prompt may wait on the GM.
@@ -1499,8 +1508,8 @@ export default class WildPathActor extends Actor {
       else await effect.setFlag("wildpath", "restsLeft", left - 1);
     }
     const health = this.system.resources?.health;
-    // 2024: a long rest also restores what a short rest does, and all health.
-    const recovers = value => (value === recovery) || (long && (value === "shortRest"));
+    // 2024: a long rest also restores what a short rest does, and all health. A turn's Actions are long back after either.
+    const recovers = value => (value === recovery) || (value === "turn") || (long && (value === "shortRest"));
     const updates = {};
     // A contagion may hold its Exhaustion through a Long Rest, or its Hit Points too (Sewer Plague's Restlessness).
     const contagions = long ? startedContagions(this) : [];

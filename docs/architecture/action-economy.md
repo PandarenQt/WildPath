@@ -129,6 +129,16 @@ or custom pools use `recovery: "turn"`. The Actor sheet and UI view models do no
 Start Turn command, and Wild Path does not model exploration as a player-controlled turn loop. If
 turn-by-turn restrictions matter, play should be in Combat.
 
+**Outside an encounter (2026-12-27)** no turn starts to give anything back, so nothing of a turn stays spent. "Outside" is
+`movementTracked`: the creature, or one that controls it, is no combatant of a started combat.
+- A write that spends the Action, Bonus Action, Reaction or movement stores it as full, and a once-a-turn pool
+  (`recovery: "turn"`, or a grant's `atTurnStart`) goes back to what a turn's start sets it to (the Actor data model's
+  `_preUpdate`). The Action must still be affordable: a creature with no Action (Stunned) has none here either.
+- A Multiattack's or Extra Attack's pool is only spent, never refilled or emptied: its attacks follow as in a fight.
+- Deleting a combat, or a combatant, gives its creatures a turn's refill (`refillAfterEncounter`, `Actor#refillTurn`), those
+  they control without a combatant too, by the active GM. A creature still in another started combat waits for its turn.
+- A Short or Long Rest gives the counters and once-a-turn pools back as well.
+
 ## Available and Spent Counters
 
 Actions, Bonus Actions, Reactions and movement are counters (maintainer decisions, 2026-10-14). Each stores what

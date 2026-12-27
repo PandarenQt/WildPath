@@ -155,13 +155,19 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       const pools = this.#withClassPools(classes, foundry.utils.getProperty(changes, "system.pools") ?? this.parent.toObject(true).system.pools);
       if ( pools ) foundry.utils.setProperty(changes, "system.pools", pools);
     }
-    // Outside an encounter movement is not tracked: whatever spends it, it stays full.
-    const moved = ["system.resources.movement.spent", "system.resources.movement.value"]
-      .some(path => (foundry.utils.getProperty(changes, path) ?? changes[path]) != null);
-    if ( moved && !movementTracked(this.parent) ) {
-      for ( const path of ["system.resources.movement.spent", "system.resources.movement.value"] ) delete changes[path];
-      foundry.utils.setProperty(changes, "system.resources.movement.spent", 0);
-      foundry.utils.setProperty(changes, "system.resources.movement.value", this.resources.movement.max);
+    // Outside an encounter no turn starts to give anything back: whatever spends a counter or a once-a-turn pool, it stays full.
+    const counted = COUNTED_RESOURCES.map(id => ({id, paths: [`system.resources.${id}.spent`, `system.resources.${id}.value`]}))
+      .filter(({paths}) => paths.some(path => (foundry.utils.getProperty(changes, path) ?? changes[path]) != null));
+    const pools = foundry.utils.getProperty(changes, "system.pools");
+    if ( (counted.length || Array.isArray(pools)) && !movementTracked(this.parent) ) {
+      for ( const {id, paths: [spent, value]} of counted ) {
+        for ( const path of [spent, value] ) delete changes[path];
+        foundry.utils.setProperty(changes, spent, 0);
+        foundry.utils.setProperty(changes, value, this.resources[id].max);
+      }
+      // Only raised: a Multiattack's pool, emptied as a turn starts, keeps the attacks it has.
+      const full = Array.isArray(pools) ? (this.parent.turnPoolValues?.() ?? {}) : {};
+      for ( const pool of Array.isArray(pools) ? pools : [] ) if ( full[pool.id] > pool.value ) pool.value = full[pool.id];
     }
     // A counted resource keeps its stored remaining value and spent count in step: a write of one sets the
     // other; a write of both (a payment) is kept as given.

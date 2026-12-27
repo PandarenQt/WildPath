@@ -128,6 +128,8 @@ export function registerResourceTests(quench) {
 
       it("Action counters store what was spent, so an effect raising the available count is usable at once", async function () {
         const actor = await fixtures.createActor({name:"action counters"});
+        // Spending is tracked only in an encounter.
+        await fixtures.startEncounter([actor]);
         await actor.update({"system.resources.action.value":0});
         assert.equal(actor.toObject(true).system.resources.action.spent,1,"spending the one Action stores spent 1");
         assert.equal(actor.getResource("action").value,0);

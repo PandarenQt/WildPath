@@ -34,6 +34,8 @@ export function registerRepresentativeActionTests(quench) {
           x:targetCell[0] * size,y:targetCell[1] * size});
         await target.actor.update({"system.defenses.ac.value":ac});
         const prepared = prepare ? await prepare({scene,target,size}) : null;
+        // An Action stays spent only in an encounter.
+        await (await fixtures.createCombat(scene,[source])).startCombat();
         const [action] = await source.actor.createEmbeddedDocuments("Item",[{name:definition.label,type:"action",
           system:{active:true,modifiers:[structuredClone(REPRESENTATIVE_ATTACK_MODIFIER)],definition}}]);
         const built = buildFoundryActionUseIntent({actor:source.actor,action,game});

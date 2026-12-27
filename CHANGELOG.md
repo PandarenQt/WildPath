@@ -153,6 +153,7 @@
 - Whoever charmed a creature has Advantage on Deception, Intimidation, Performance and Persuasion checks with it: target it before you roll. Creatures charmed before this update need to be charmed again.
 - Seven monster saves have their DC again: the Tarrasque's Thunderous Bellow, the Rust Monster's Antennae and the curses of the five lycanthropes. Before, the save was refused. Stat blocks also show DCs that were left blank, such as the escape DC of a grapple. Refresh items fixes creatures already in your world.
 - A spell added to an SRD monster that casts spells, such as an Archmage, uses that monster's spell save DC. A monster already in your world needs its spellcasting ability set on its sheet; or import it again.
+- Outside a fight, an Action, Bonus Action or Reaction you use is there again at once, and so is a once-a-turn feature. When a fight ends, everyone gets theirs back. Before, they stayed spent until the creature's next turn in a fight. A character whose Action is still spent from before gets it back with a Short or Long Rest, or in its next fight.
 
 ## 0.10.0 (2026-12-27)
 
