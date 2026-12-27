@@ -2,7 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 
 // Wave E C8 (effect-end-conditions phase 5): how an effect ends early, read from wording into its `endsWhen` list.
 // Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
@@ -134,4 +135,30 @@ test("an effect that starts on a die rolled each turn (Blink's) says so by hand"
   assert.deepEqual(cast("[[/r 1d6]]{Roll 1d6} at the end of each of your turns for the duration."),
     ["roll: \"Roll 1d6 at the end of each of your turns\" is by hand; its effect starts when it is used"]);
   assert.deepEqual(cast("You flicker for the duration."), []);
+});
+
+test("the committed SRD: the save decides Ray of Enfeeblement's and Irresistible Dance's effect, not their caster", () => {
+  for ( const [name, success, failure] of [["ray-of-enfeeblement-phbsplRayofEnfee", "Brief Enfeeblement", ["Enervated"]],
+    ["staff-of-power-ray-of-enfeeblement-5qac8fa9bj4r0000", "Brief Enfeeblement", ["Enervated"]],
+    ["irresistible-dance-phbsplOttosIrres", "Short Dance", ["charmed", "Irresistible Dance"]]] ) {
+    const {definition} = JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8")).system;
+    assert.equal((definition.configuration ?? []).some(choice => choice.id === "effect-choice"), false, `${name}: nothing to choose`);
+    const brief = definition.effects.find(effect => effect.name === success);
+    assert.deepEqual([brief.saveOutcomePolicy, brief.concentration, brief.repeatSave], ["success", undefined, undefined], name);
+    const landed = natural => {
+      const {state} = planStagedActionResolution({id: `resolution:${name}:${natural}`, source: {actorId: "actor-caster"},
+        actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
+        action: {id: definition.id, name: definition.label, definition: normalizeActionDefinition({...definition,
+          configuration: [], range: undefined, costs: {allOf: []},
+          save: {...definition.save, dc: {value: 13}}})},
+        targets: [{id: "ogre", actorId: "actor-ogre", name: "Ogre", disposition: "hostile"}]});
+      const [request] = state.pendingRequests;
+      const done = resumeStagedActionResolution({state, response: {resolutionId: state.id, requestId: request.id, type: request.type,
+        value: {requestId: request.payload.rollRequest.id, resolutionId: state.id, type: request.payload.rollRequest.type, natural, total: natural}}});
+      assert.equal(done.ok, true, JSON.stringify(done.state.errors));
+      return done.state.mutationPlans.filter(plan => plan.type === "conditionEffect")
+        .map(plan => definition.effects.find(effect => plan.conditionId === `${definition.id}:${effect.id}`)?.name ?? plan.conditionId);
+    };
+    assert.deepEqual([landed(20), landed(2)], [[success], failure], name);
+  }
 });

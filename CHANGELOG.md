@@ -61,6 +61,7 @@
 - An Aboleth's Dominate Mind, a Chuul's Paralyzing Tentacles and a Bugbear Stalker's Quick Grapple are used on one creature, not on everyone in an area.
 - A bard of level 5 or higher regains Bardic Inspiration on a Short Rest. An orc's Adrenaline Rush also Dashes.
 - A monk's Slow Fall is offered when the monk falls and takes the damage off the fall. Before, it was a heal to use at any time.
+- Ray of Enfeeblement and Irresistible Dance give the effect that fits the save, without asking the caster to pick one. A creature that succeeds against Ray of Enfeeblement now has Disadvantage on its next attack.
 - A dragonborn's Breath Weapon, and a thrown Acid, Alchemist's Fire, Holy Water, Net or Oil, take the place of one attack, so a character with Extra Attack still has the others.
 
 ## 0.10.0 (2026-12-27)

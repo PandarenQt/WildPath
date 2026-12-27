@@ -12985,7 +12985,7 @@ const EFFECTS_BY_NAME = Object.freeze({
     {ruleElements: [rollModeRule("infected", [`save.${ability}`], "disadvantage", {hasCondition: "poisoned"})]}])),
   "Next Attack: Disadv.": NEXT_ATTACK_DISADVANTAGE,
   "Disadv.: Attacks": NEXT_ATTACK_DISADVANTAGE,
-  "Brief Enfeeblement": NEXT_ATTACK_DISADVANTAGE,
+  "Brief Enfeeblement": {...NEXT_ATTACK_DISADVANTAGE, saveOutcomePolicy: "success"},
   "Attack: Advantage": {ruleElements: [rollModeRule("attack-advantage", ["attack"], "advantage")]},
   "Concentration Disadvantage": {ruleElements: [rollModeRule("concentration-disadvantage", ["concentration"], "disadvantage")]},
   "Damaged: −2 AC": {ruleElements: [{schemaVersion: 1, id: "ac-penalty", type: "Modifier",
@@ -15465,6 +15465,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
       // One a rest ends by name (Spell Taxed: "until you finish a Long Rest") has no time limit besides.
       const duration = named?.restsLeft ? null : ((hand ?? named)?.duration ?? textBoundExpiry(effectDuration(effect.duration), plainText(document)) ?? untilNextTurnEnd);
       const onUser = (hand ?? named)?.appliesTo === "source";
+      const onSuccess = Boolean(definition.save) && (named?.saveOutcomePolicy === "success");
       const slug = byHand?.slug ?? named?.slug ?? (gaseous ? "gaseous" : null) ?? (hand ? null : told.slug);
       // As many Long Rests as it lasts: Raise Dead's "Resurrection Sickness (Day 3)" (each rest lifts 1 of its -4).
       const restsLeft = (hand ?? named)?.restsLeft ?? (Number(/\(Day (\d+)\)$/u.exec(effect.name ?? "")?.[1]) || null);
@@ -15474,8 +15475,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
         ruleElements: rules, ...(duration ? {duration} : {}), ...(((hand ?? named)?.endsWhen ?? (nextAttack ? "attacked" : null))
           ? {endsWhen: (hand ?? named)?.endsWhen ?? "attacked"} : {}),
         // One its text gives on a successful save only (Irresistible Dance's Short Dance), where dnd5e applies it on either.
-        ...(onUser ? {appliesTo: "source"} : ((definition.save && named?.saveOutcomePolicy) ? {saveOutcomePolicy: named.saveOutcomePolicy} : onFailure)),
-        ...(byHand?.metadata ? {metadata: structuredClone(byHand.metadata)} : {}), ...(concentration ? {concentration: true} : {})});
+        ...(onUser ? {appliesTo: "source"} : (onSuccess ? {saveOutcomePolicy: "success"} : onFailure)),
+        // That one lasts its own short time, not the spell's Concentration.
+        ...(byHand?.metadata ? {metadata: structuredClone(byHand.metadata)} : {}), ...((concentration && !onSuccess) ? {concentration: true} : {})});
       const landed = effects.at(-1);
       // Its words' "you and the chosen creatures" (Watcher's Will): the same on its user, who spends no target on itself (Q66).
       if ( !onUser && !hand && !converted.length && !EFFECTS_BY_NAME[effect?.name] && told.alsoUser ) {
@@ -15749,8 +15751,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
   } else if ( barred.length ) notes.push("save: the spells the target can't cast are by hand");
   // A revival's effects all land (four days of Resurrection Sickness, 1 of the -4 each).
   const revives = Boolean(removal?.conditions.includes("dead"));
-  if ( (groups.length > 1) && !settled && !revives ) definition.configuration = [...(definition.configuration ?? []),
-    effectChoice(groups, effects.map(entry => entry.id), removal?.chooseOne ?? byHand?.chooseOne ?? choices?.chooseOne ?? "Effect")];
+  // What a successful save gives is the save's to decide, not its user's (Ray of Enfeeblement, Irresistible Dance).
+  const chosen = groups.filter(group => !effects.some(effect => (effect.saveOutcomePolicy === "success") && group.ids.includes(effect.id)));
+  if ( (chosen.length > 1) && !settled && !revives ) definition.configuration = [...(definition.configuration ?? []),
+    effectChoice(chosen, effects.map(entry => entry.id), removal?.chooseOne ?? byHand?.chooseOne ?? choices?.chooseOne ?? "Effect")];
   // Its Hit Point maximum lowered as it lands (a Wraith's Life Drain, Harm), or every so often while its condition lasts
   // (a Mummy's curse): whichever option above was kept.
   // Its user's healing by the damage it deals: the drain's "regains Hit Points equal to that amount", else its own words

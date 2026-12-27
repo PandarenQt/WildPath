@@ -1382,6 +1382,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
 - **Effects that last until a next turn (2026-12-27).** dnd5e times "until the start of your next turn" by an expiry with
   no value (`sourceStart`, `sourceEnd`, `targetStart`, `targetEnd`): one round to that turn (`effectDuration`: Shield, Ray
   of Frost). Blink's Ethereal ends so too, but still starts as it is cast; its d6 each turn is noted as by hand.
+- **What a successful save gives (2026-12-27).** An effect named in `EFFECTS_BY_NAME` with `saveOutcomePolicy: "success"`
+  (Ray of Enfeeblement's Brief Enfeeblement, Irresistible Dance's Short Dance) lands on a success only, has no repeated save
+  and no Concentration, and is not an option of the `effect-choice`: the save decides.
 - **What a stat block's hit or failure gives (2026-12-27, `outcomesOf`).** Where dnd5e's data lacks what a creature's text
   says its hit or failed save gives, the text adds it: a condition with its size limit and its time (Wyvern, Water
   Elemental, Giant Ape, Gibbering Mouther), one ending with the grapple beside it (`statusEnds`: Roper), `burning`
