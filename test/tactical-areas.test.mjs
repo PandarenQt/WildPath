@@ -104,6 +104,10 @@ test("fixed-length line placement begins at selected source boundary and ignores
   assert.equal(preview.placement.sourceId, "dragon");
 });
 
+test("a boundary area without a placement says why it failed", () => {
+  assert.deepEqual(previewSourceBoundaryArea({shape: AREA_SHAPES.CONE}), {ok: false, code: "SOURCE_NOT_ELIGIBLE"});
+});
+
 test("opposite Large-source boundary origins are both legal and produce different line footprints", () => {
   const dragon = source("dragon", createTokenGridFootprint({
     size: CREATURE_SIZES.LARGE,
