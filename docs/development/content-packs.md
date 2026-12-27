@@ -1511,6 +1511,13 @@ equipped. Equipping it (`system.active`) turns its rules on.
   user, and its range (the template's size when none is said). A feature that turns creatures reaches those of its type its
   user chooses in its Emanation (`turnedCreatures`: Turn Undead, Sear Undead) and ends on damage or once its user is
   Incapacitated or dies.
+  - What its text asks of that creature is checked too (`targetLimitsOf`): "that has the Prone condition" (Trample), "Grappled
+    by the kraken" (Swallow), "each creature Grappled by the otyugh" (Tentacle Slam: up to all it holds), "Charmed or Grappled
+    by the aboleth" (Consume Memories: `fromSource.<condition>`). The Vampires' Bite is not: a willing creature carries no
+    condition to check.
+- **A saver's type or size (2026-12-27, `typedSaveModes`).** "A Construct has Disadvantage on the save" (Shatter), "If the target
+  is a Fiend or an Undead, it has ..." (the Talismans) and "A Large or larger creature has Advantage" (Ensnaring Strike)
+  are the save's `rollModes`, beside its fighting one, which also reads "If you are fighting the creature" (Modify Memory).
 - **Until its user is Incapacitated (2026-12-27).** "until you ... have the Incapacitated condition" and "ends early if you ...
   have the Incapacitated condition" end what a self Action gives its user (`endsWhenIncapacitated`, the `incapacitated`
   ending: Rage, Superior Defense, Draconic Flight, Divine Sense, Animated Shield). "You can't maintain Concentration, and you

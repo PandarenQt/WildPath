@@ -448,9 +448,13 @@
             ]
           },
           "targeting": {
-            "type": "single",
+            "type": "multiple",
             "required": true,
-            "count": 1
+            "count": 20,
+            "refinementPolicy": {
+              "minSelections": 1
+            },
+            "sourceCondition": "grappled"
           },
           "save": {
             "ability": "fortitude",

@@ -3840,12 +3840,21 @@ export function oneCreatureSave(text) {
  * What a stat block's save says of each creature it is on: the largest it takes and the condition it must have from its
  * user, read from its one creature (oneCreatureSave), from "each Medium or smaller creature in the air elemental's space",
  * or from the spaces its user moves into ("can move through the spaces of Large or smaller creatures"). Null without either.
+ * dnd5e's own "one creature" label is no text here (labels.statblock), so its condition may stand alone: "DC 25, Grappled by the
+ * kraken", "within 5 feet that has the Prone condition" and "that is Charmed or Grappled by the aboleth" (`eligible`).
  */
 export function targetLimitsOf(text) {
   const {feet: _feet, ...one} = oneCreatureSave(text) ?? {};
   const entered = /\bSaving Throw\s*:\s*DC\b[^,.]*, each (Tiny|Small|Medium|Large|Huge) or smaller creature\b/u.exec(String(text ?? ""))?.[1]
     ?? /\bthrough the spaces of (Tiny|Small|Medium|Large|Huge) or smaller creatures\b/u.exec(String(text ?? ""))?.[1];
-  const limits = {...(entered ? {maxSize: entered.toLowerCase()} : {}), ...one};
+  const held = /\bSaving Throw\s*:\s*DC\b[^,.]*,\s+(each creature )?(Grappled|Restrained) by the\b/u.exec(String(text ?? ""));
+  const bears = /\bSaving Throw\s*:\s*DC\b[^,.]*, [^.]*?(?:\. )?that (?:has the (\w+) condition\.|is (\w+)(?: or (\w+))? by the\b)/u.exec(String(text ?? ""));
+  const [has, ...from] = (bears?.slice(1) ?? []).map(name => CONDITION_MAP[name?.toLowerCase()]);
+  const borne = [...(has ? [{hasCondition: has}] : []),
+    ...from.filter(Boolean).map(condition => ({equals: {path: `fromSource.${condition}`, value: true}}))];
+  const limits = {...(entered ? {maxSize: entered.toLowerCase()} : {}), ...one,
+    ...(held?.[1] ? {type: "multiple", count: 20, ...UP_TO} : {}), ...(held ? {sourceCondition: held[2].toLowerCase()} : {}),
+    ...(borne.length ? {eligible: (borne.length > 1) ? {any: borne} : borne[0]} : {})};
   return Object.keys(limits).length ? limits : null;
 }
 
@@ -5082,6 +5091,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // "one living creature the will-o'-wisp can see within 5 feet that has 0 Hit Points" (Consume Life): no other is a target.
     if ( definition?.save && (definition.targeting?.type === "single")
       && /\bSaving Throw\s*:\s*DC\b[^.]*?\bone (?:living )?creature\b[^.]*\.? that has 0 Hit Points\b/u.test(describedText(document)) ) sights.push(...AT_ZERO_ALIVE.all);
+    // What its save's text already asked of it (targetLimitsOf: "that has the Prone condition") stays.
+    if ( sights.length && definition.targeting.eligible ) sights.unshift(definition.targeting.eligible);
     const sight = (sights.length > 1) ? {all: sights} : (sights[0] ?? null);
     if ( sight ) definition = {...definition, targeting: {...definition.targeting, eligible: structuredClone(sight)}};
     // A 2014 "Each creature within 10 feet of it that can hear it and that isn't a demon must" (upgradeLegacy's emanation):
@@ -14413,15 +14424,33 @@ export function unwillingSaveOutcomes(text) {
  * automatically)" (a Vrock's screech), "A Plant creature automatically fails the save" (Blight), as `save.rollOutcomes`.
  */
 export function typedSaveOutcomes(text) {
-  const types = "(?:aberration|beast|celestial|construct|dragon|elemental|fey|fiend|giant|humanoid|monstrosity|monstrositie|ooze|plant|undead|demon|devil)s?";
-  const read = new RegExp(`(?:^|[.(]\\s*)((?:an? )?${types}(?:(?:,? and |,? or |, )${types})*)(?: creatures?)? (?:automatically (succeed|fail)s?|(succeed|fail)s? (?:on )?(?:(?:the|this|their|its) (?:save|saving throw) )?automatically)\\b`, "giu");
-  return [...String(text ?? "").matchAll(read)].flatMap(([, list, before, after]) => {
-    const named = [...list.toLowerCase().matchAll(new RegExp(types, "gu"))].map(([type]) => type.replace(/ies$/u, "y").replace(/s$/u, ""));
-    return Object.entries({saverType: named.filter(type => !["demon", "devil"].includes(type)), saverSubtype: named.filter(type => ["demon", "devil"].includes(type))})
-      .filter(([, values]) => values.length).map(([key, values]) => ({type: "RollOutcome",
-        data: {domains: ["save"], outcome: `automatic-${((before ?? after).toLowerCase() === "fail") ? "failure" : "success"}`},
-        predicate: (values.length > 1) ? {oneOf: {path: `save.${key}`, values}} : {equals: {path: `save.${key}`, value: values[0]}}}));
-  });
+  const read = new RegExp(`(?:^|[.(]\\s*)(${SAVER_TYPES})(?: creatures?)? (?:automatically (succeed|fail)s?|(succeed|fail)s? (?:on )?(?:(?:the|this|their|its) (?:save|saving throw) )?automatically)\\b`, "giu");
+  return [...String(text ?? "").matchAll(read)].flatMap(([, list, before, after]) => saverTypes(list).map(predicate => ({type: "RollOutcome",
+    data: {domains: ["save"], outcome: `automatic-${((before ?? after).toLowerCase() === "fail") ? "failure" : "success"}`}, predicate})));
+}
+
+const SAVER_TYPE = "(?:aberration|beast|celestial|construct|dragon|elemental|fey|fiend|giant|humanoid|monstrosity|monstrositie|ooze|plant|undead|demon|devil)s?";
+const SAVER_TYPES = `(?:an? )?${SAVER_TYPE}(?:(?:,? and |,? or |, )(?:an? )?${SAVER_TYPE})*`;
+
+/** The predicates on a save's saver a list of creature types gives: its types, and its subtypes. */
+function saverTypes(list) {
+  const named = [...list.toLowerCase().matchAll(new RegExp(`\\b${SAVER_TYPE}\\b`, "gu"))].map(([type]) => type.replace(/ies$/u, "y").replace(/s$/u, ""));
+  return Object.entries({saverType: named.filter(type => !["demon", "devil"].includes(type)), saverSubtype: named.filter(type => ["demon", "devil"].includes(type))})
+    .filter(([, values]) => values.length).map(([key, values]) => (values.length > 1)
+      ? {oneOf: {path: `save.${key}`, values}} : {equals: {path: `save.${key}`, value: values[0]}});
+}
+
+/**
+ * The creatures whose type or size gives their save Advantage or Disadvantage: "A Construct has Disadvantage on the save"
+ * (Shatter), "If the target is a Fiend or an Undead, it has Disadvantage on the save" (Talisman of Pure Good), "A Large or
+ * larger creature has Advantage on this save" (Ensnaring Strike), as `save.rollModes`.
+ */
+export function typedSaveModes(text) {
+  const read = new RegExp(`(?:^|[.(]\\s*)(?:if the target is (${SAVER_TYPES}), it|(${SAVER_TYPES})(?: creatures?)?|an? (tiny|small|medium|large|huge) or larger creature) ha(?:s|ve) (advantage|disadvantage) on (?:the|this|its|their) sav(?:e|ing throw)s?(?=[.)])`, "giu");
+  return [...String(text ?? "").matchAll(read)].flatMap(([, target, list, size, mode]) => (size
+    ? [{oneOf: {path: "save.saverSize", values: CREATURE_SIZES.slice(CREATURE_SIZES.indexOf(size.toLowerCase()))}}] : saverTypes(target ?? list))
+    .map((predicate, index) => ({schemaVersion: 1, id: `saver-${mode.toLowerCase()}${index ? `-${index + 1}` : ""}`, type: "RollMode",
+      data: {domains: ["save"], mode: mode.toLowerCase()}, predicate})));
 }
 
 function administered(definition, document) {
@@ -16534,7 +16563,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
   } else if ( !firstStage && numbered && /\bSecond Failure:/u.test(plainText(ownText)) ) notes.push("save: a second failure's outcome is by hand");
   const repeated = effects.find(effect => effect.repeatOnDamage);
   const advantageIf = definition.save
-    ? /\b(?:has Advantage on the sav(?:e|ing throw)|does so with Advantage) if ([^.]+)\./i.exec(plainText(document))?.[1] : null;
+    ? (/\b(?:has Advantage on the sav(?:e|ing throw)|does so with Advantage) if ([^.]+)\./i.exec(plainText(document))
+      ?? /\bIf (you are fighting the creature), it has Advantage on the sav(?:e|ing throw)\./i.exec(plainText(document)))?.[1] : null;
   // "The target has Advantage on the save if the save is triggered by damage" (Hideous Laughter; 2014 "on the saving throw
   // if it's triggered by damage"): a marker its repeated save ends with the rest, giving Advantage on the save its damage
   // brings (`repeat:damaged`). The repeated save keeps its spell's tags, so `spell:<identifier>` keeps the Advantage off
@@ -16545,13 +16575,15 @@ function convertActivity({document, activity, system, spell, level, scales, note
       predicate: {tagsAll: ["repeat:damaged", `spell:${identifierOf(document)}`]}}],
       saveOutcomePolicy: "failure", ...(repeated.duration ? {duration: structuredClone(repeated.duration)} : {}),
       ...(repeated.concentration ? {concentration: true} : {}), ...repeat});
-  } else if ( /^you or your (?:allies|companions) are fighting it$/i.test(advantageIf ?? "") ) {
+  } else if ( /^you (?:or your (?:allies|companions) )?are fighting (?:it|the creature)$/i.test(advantageIf ?? "") ) {
     // "The target has Advantage on the save if you or your allies are fighting it" (the Dominate spells; Charm Person's
     // "It does so with Advantage if ...", 2014 "your companions"): the Action's own RollMode for its saver, while it is
-    // fighting the caster's side (`save.fighting`). Only the first save: a repeated one keeps no roll modes of its Action.
+    // fighting the caster's side (`save.fighting`; Modify Memory's "If you are fighting the creature" too). Only the first save: a repeated one keeps no roll modes of its Action.
     definition.save.rollModes = [{schemaVersion: 1, id: "fighting-advantage", type: "RollMode",
       data: {domains: ["save"], mode: "advantage"}, predicate: {equals: {path: "save.fighting", value: true}}}];
   } else if ( advantageIf ) notes.push(`save: its Advantage if ${advantageIf} is by hand`);
+  const modes = definition.save ? typedSaveModes(plainText(document)) : [];
+  if ( modes.length ) definition.save.rollModes = [...(definition.save.rollModes ?? []), ...modes];
   // A save only an unwilling creature makes (True Polymorph, Enlarge/Reduce): its user and its allies fail it.
   const unwilling = definition.save ? unwillingSaveOutcomes(plainText(document)) : null;
   const typed = definition.save ? typedSaveOutcomes(plainText(document)) : [];

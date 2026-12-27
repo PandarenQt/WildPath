@@ -47,7 +47,26 @@
         "ability": "agility",
         "dc": {
           "value": 20
-        }
+        },
+        "rollModes": [
+          {
+            "schemaVersion": 1,
+            "id": "saver-disadvantage",
+            "type": "RollMode",
+            "data": {
+              "domains": [
+                "save"
+              ],
+              "mode": "disadvantage"
+            },
+            "predicate": {
+              "equals": {
+                "path": "save.saverType",
+                "value": "celestial"
+              }
+            }
+          }
+        ]
       },
       "damage": [
         {

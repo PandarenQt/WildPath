@@ -1794,8 +1794,10 @@ automatically" is the same with `automatic-failure` and `save.saverType`. Action
 read. The converter writes it from the text (`typedSaveOutcomes`): automatic success on the Vrock's Stunning Screech (demons),
 Flesh to Stone (Constructs), Dust of Sneezing and Choking and the Nine Lives Stealer's slaying rider; automatic failure on
 Blight (Plants) and the Sprite's Heart Sight (Celestials, Fiends and Undead). "After 1 minute, it succeeds
-automatically" (the dragons, the Chuul) is another mechanic, and the Net's "Huge or larger" needs a saver-size fact this
-does not add. Like `save.rollModes`, only the first save reads it, not a repeated one; and other outcomes (a
+automatically" (the dragons, the Chuul) is another mechanic. `save.saverSize` (2026-12-27) is the size of the saver's Token,
+null without one: Ensnaring Strike's "A Large or larger creature has Advantage on this save" is a `save.rollModes` entry with
+`{oneOf: {path: "save.saverSize", values: ["large", "huge", "gargantuan"]}}` (`typedSaveModes`); the Net's "Huge or larger"
+outcome is not converted yet. Like `save.rollModes`, only the first save reads it, not a repeated one; and other outcomes (a
 `minimum-score`) are the saver's statistic's, not read from here.
 The context also carries `save.allied` (2026-12-06, gap cluster fw-transform): the saver's Token is the user's own or of
 its disposition (`alliedTokens`, not a neutral one). The converter writes one read with it, "An unwilling creature can make

@@ -706,7 +706,23 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "eligible": {
+              "any": [
+                {
+                  "equals": {
+                    "path": "fromSource.charmed",
+                    "value": true
+                  }
+                },
+                {
+                  "equals": {
+                    "path": "fromSource.grappled",
+                    "value": true
+                  }
+                }
+              ]
+            }
           },
           "save": {
             "ability": "intellect",

@@ -3699,14 +3699,14 @@ export function saveContext(definition, ability, token=null, {saver=null, source
   const fighting = Boolean(tokensHostile(sourceToken, token, game) && combatOf(token?.document ?? token, game)?.started);
   // `save.sourceType` and `save.sourceSubtype`: what the Action's user is (Scarab of Protection: "a harmful effect originating from an Undead");
   // `save.saverType` and `save.saverSubtype`: what the saver is, for its Action's `save.rollOutcomes` ("demons succeed
-  // automatically").
+  // automatically"); `save.saverSize`: its Token's size (Ensnaring Strike: "A Large or larger creature has Advantage").
   const allied = Boolean(token && sourceToken && ((token.id === sourceToken.id) || alliedTokens(sourceToken, token)));
   // `save.distance`: feet from the saver to the Action's user (absent when not measured); `save.immune`: the conditions the
   // saver can't be given by that user (`save.immune.charmed`).
   const distance = (token?.parent && sourceToken && (token.parent === sourceToken.parent)) ? tokenDistance(token, sourceToken) : null;
   return {context: {save: {ability, fighting, allied, ...(Number.isFinite(distance) ? {distance} : {}), immune: conditionImmunityFacts(saver, source), fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
     sourceType: source?.system?.details?.type || null, sourceSubtype: source?.system?.details?.subtype || null, saverType: saver?.system?.details?.type || null,
-    saverSubtype: saver?.system?.details?.subtype || null},
+    saverSubtype: saver?.system?.details?.subtype || null, saverSize: token ? foundryTokenCreatureSize(token) : null},
     tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...against],
     ...(situations ? {situations} : {}), ...sunlightContext(token), ...environmentContext(token), ...fearContext(token)}};
 }

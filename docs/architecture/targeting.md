@@ -145,7 +145,9 @@ above:
   plane, `planeOf`, on another Level or dead is not on the landing at all), and its count is all
   of them (the authority's `refinementPolicy`), with nothing to refine.
 - `eligible` also reads (2026-12-25) `largerBy`, how many sizes larger than its user the creature is (`{atLeast: {path:
-  "largerBy", value: 1}}`: at least one size larger), and `actor.system.abilities.<ability>.value`.
+  "largerBy", value: 1}}`: at least one size larger), `actor.system.abilities.<ability>.value`, and (2026-12-27)
+  `fromSource.<condition>`, a condition the creature has from the Action's user ("Charmed or Grappled by the aboleth"), where
+  `sourceCondition` names only one.
 - `eligible: <predicate>` (2026-11-20, Q75, Q74): each target must pass this predicate (helpers/predicates.mjs) over
   what the Scene says of it: `seesSource` (it sees the Action's source), `seesLitSource` (the same, the source counted
   in its own light: one that lights itself as it acts) and `seenBySource` (the source sees it), all `tokenSees`
