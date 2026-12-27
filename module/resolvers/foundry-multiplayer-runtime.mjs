@@ -187,6 +187,10 @@ export function registerFoundryV14MultiplayerResolution({
     endOwnAreas: (actor, tags) => areas.endOwn(actor, tags), endSummon: (scene, tokenIds) => summons.dismissCast(scene, tokenIds),
     dismissSummon: (scene, tokenIds) => summons.dismiss(scene, tokenIds),
     turnSummons: (scene, tokenIds) => summons.turnHostile(scene, tokenIds)};
+  // Read as an Action completes: the adapters below are built after the coordinator.
+  const completionPorts = () => ({game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments, masteries, gmPrompts,
+    // Kept for endEffectsBeyondGiver, which waits until everyone has landed.
+    teleports: {afterResolution: event => (teleporting = teleports.afterResolution(event))}});
   const coordinator = createMultiplayerActionCoordinator({
     userId: game.user?.id ?? game.userId ?? null,
     users: () => foundryUserDirectory(game),
@@ -215,41 +219,7 @@ export function registerFoundryV14MultiplayerResolution({
     notify: event => notifyMultiplayerFailure(event, {logger}),
     publishResult: createFoundryV14ChatCardAdapter({game}),
     // A reaction's own push (Gathered Swarm's aimed move): only its state, so its landing is its own (`input.pushTo`).
-    afterChildCompleted: async ({resolutionId, state, actor, initiatorUserId}) => {
-      // The earlier copies an effect it gave replaces (`replacesEarlier`), as a declared Action's.
-      await endReplacedEffects({options: {actor}, state}, {game});
-      // The other falls it spares (Feather Fall), before the fall it answers goes on.
-      falling.onReaction({state});
-      // The lasting areas under those it struck (Hellish Rebuke at a webbed creature), before a push moves them.
-      await areas.reach({state});
-      // Who its damage, healing, conditions or `deathSaves` dropped, woke or killed, by the dying rules of a declared Action.
-      const killed = await dying.afterResolution({state});
-      const dropped = await dying.droppedBy({state});
-      // What its push drives into something is hurt apart, as its parent waits for it here.
-      await pushes.afterResolution({state, apart: true});
-      // What its `ends` ends on its own targets, which its parent never reads.
-      await endEffectsOnTargets({options: {actor}, state}, endings);
-      // What its attack, save, damage, healing or being used ends (Turn Undead's turned creature hurt by an Opportunity Attack).
-      await endEffectsAfterAction({state, used: reactionUsed(state)}, {game});
-      // What ends with those it killed ends as it completes, not when its parent does: a parent it stops never completes.
-      await dying.settleDeaths(killed, state.sourceEvent ?? {});
-      // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
-      const recharged = [];
-      await applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid: globalThis.fromUuid ?? (() => null), game, recharged});
-      // Its pools' `pool.changed` Triggers (Spell Absorption refilling its staff past its maximum), not awaited: its parent
-      // goes on meanwhile.
-      const poolFailed = error => logger.warn("Wild Path | A pool trigger failed", error);
-      raiseActionPoolChanges({resolutionId, state, recharged}, {automation, fromUuid: globalThis.fromUuid ?? (() => null), onError: poolFailed})
-        ?.catch(poolFailed);
-      // Nor its `creature.dropped` Triggers, for what its own damage dropped.
-      reportDropped({resolutionId, options: {actor}, state, initiatorUserId}, dropped,
-        {automation, fromUuid: globalThis.fromUuid ?? (() => null)}).catch(error => logger.warn("Wild Path | A drop trigger failed", error));
-      // Nor the `test.resolved` Triggers of what it rolled or made roll.
-      reportTests({resolutionId, options: {actor}, state, initiatorUserId}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
-        .catch(error => logger.warn("Wild Path | A test trigger failed", error));
-      // A held spell cast as a reaction (Shield from a Ring of Spell Storing) leaves its gear too.
-      await releaseHeldSpell({options: {actor}, state});
-    },
+    afterChildCompleted: event => afterReactionCompleted(event, completionPorts()),
     // Once its parent resumed (the attack it answers judged again): its creature's `action.cast` (Shield) and
     // `action.completed` Triggers (Beguiling Magic) and the Actions it uses (Glorious Defense's attack after a miss), not
     // awaited: they may wait on a prompt.
@@ -257,77 +227,7 @@ export function registerFoundryV14MultiplayerResolution({
       reportReactionCompleted({resolutionId, state, parent, actor, initiatorUserId}, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
         .catch(error => logger.warn("Wild Path | A reaction's follow-up failed", error));
     },
-    afterCompleted: async completed => {
-      const event = {...completed, options: configuredOptions(completed)};
-      // First, so the area or summon this Action leaves is not among what it ends.
-      await endEarlierConcentration(event);
-      await endReplacedEffects(event, {game});
-      // What its area reaches that a lasting area is ended by (fire burning Web), before its own area is made.
-      await areas.reach(event);
-      await areas.create(event);
-      await areas.afterResolution(event);
-      const killed = await dying.afterResolution(event);
-      // Who it dropped to 0 Hit Points, any rescue settled; read now, as a dead creature's Token may leave below.
-      const dropped = await dying.droppedBy(event);
-      await applyActionTransformation(event, {logger});
-      await grantChosenItems(event);
-      // Each carries the lasting area its summon gives it (summon.area: Flaming Sphere's flames).
-      await areas.carry(event, await summons.afterResolution({...event, killed}));
-      await enchantments.afterResolution(event);
-      await spendAmmunition(event, {game});
-      await afterChaseAction(event, {game});
-      // A Spell Scroll read crumbles.
-      if ( event.state?.actionDefinition?.scroll ) {
-        if ( event.options?.action ) await consumeScrollOf(event.options.action);
-      }
-      // A spell cast into gear is held there; one cast from it leaves it.
-      await storeHeldSpell(event);
-      await releaseHeldSpell(event);
-      await pushes.afterResolution(event);
-      // Its `fall`: the creatures it acts on drop into the opening below them.
-      await falling.afterResolution(event);
-      await areas.move(event);
-      teleporting = teleports.afterResolution(event);
-      await teleporting;
-      await masteries.afterResolution(event);
-      await endEffectsOnTargets(event, endings);
-      await endEffectsAfterAction(event, {game});
-      await endEffectsWhenChecked(event.options?.actor, event.state?.input?.check ?? null);
-      await endEffectsWhenEscaped(event, {fromUuid: globalThis.fromUuid ?? (() => null), game});
-      await recordSlotSpell(event, {game});
-      await recordCastLevel(event);
-      await recordAttackTurn(event, {game});
-      await recordAttackHostility(event, {game, fromUuid: globalThis.fromUuid ?? (() => null)});
-      await recordDrawnTurn(event, {game});
-      await recordMagicTurn(event, {game});
-      await recordQuickened(event, {game});
-      await recordFreeOption(event, {game});
-      await markCasterConcentration(event, {game});
-      // Last, once all it sustains exists.
-      await endLostConcentration(event, {game});
-      await endBrokenConcentration(event, {fromUuid: globalThis.fromUuid ?? (() => null), game});
-      // Then what ends with each creature it killed (its Tokens that leave, the effects and areas that end with it): before
-      // the follow-ups below, which are not awaited and may wait on a prompt, so a Trigger of theirs aimed at a killed
-      // creature whose Token leaves finds none.
-      await dying.settleDeaths(killed);
-      // Its `gmPrompt` card, once its killed creatures' leaving Tokens are gone (they get no button).
-      await gmPrompts.afterResolution(event);
-      // Its item rows (an Item destroyed or dropped), once every step above has read the Items as they were, before the
-      // Triggers below start.
-      event.recharged = [];
-      await applyItemOutcomes(event, {fromUuid: globalThis.fromUuid ?? (() => null), game, recharged: event.recharged});
-      // Its creature's `creature.dropped` Triggers, not awaited: they may wait on a prompt.
-      reportDropped(event, dropped, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
-        .catch(error => logger.warn("Wild Path | A drop trigger failed", error));
-      // Each creature's `test.resolved` Triggers, for its d20s here (its checks and attacks, its targets' saves).
-      reportTests(event, {automation, fromUuid: globalThis.fromUuid ?? (() => null)})
-        .catch(error => logger.warn("Wild Path | A test trigger failed", error));
-      // Then the Actions its drawn options use and its creature's own Triggers, not awaited; its creature is held until
-      // those Actions have run (`holdUntil`).
-      return actionCompletedFollowUps(event, {automation, fromUuid: globalThis.fromUuid ?? (() => null),
-        onError: error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.ActionCompleted")
-          ?? "ActionCompleted"}, error)});
-    },
+    afterCompleted: event => afterActionCompleted(event, completionPorts()),
     afterCancelled: event => afterActionCancelled(event, {game, automation, fromUuid: globalThis.fromUuid ?? (() => null),
       onError: error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.ActionCompleted")
         ?? "ActionCompleted"}, error)}),
@@ -2319,6 +2219,129 @@ export function usedDefinitionActions(state, answered=null) {
   const targets = completedTargetRefs(state).map(target => ({actorId: target?.actorId ?? null, tokenId: target?.tokenId ?? null}));
   return (definition?.uses ?? []).map((use, index) => ({actionId: String(use?.action ?? ""), use, index, targets}))
     .filter(({use}) => (use?.when !== "missed") || (answered?.missed === true));
+}
+
+/** The steps after a completed Action or reaction that no adapter holds; a test gives recording ones in their place. */
+export const COMPLETION_STEPS = Object.freeze({
+  endEarlierConcentration, endReplacedEffects, applyActionTransformation, grantChosenItems, spendAmmunition,
+  afterChaseAction, consumeScrollOf, storeHeldSpell, releaseHeldSpell, endEffectsOnTargets, endEffectsAfterAction,
+  endEffectsWhenChecked, endEffectsWhenEscaped, recordSlotSpell, recordCastLevel, recordAttackTurn,
+  recordAttackHostility, recordDrawnTurn, recordMagicTurn, recordQuickened, recordFreeOption,
+  markCasterConcentration, endLostConcentration, endBrokenConcentration, applyItemOutcomes, reportDropped,
+  reportTests, actionCompletedFollowUps, raiseActionPoolChanges
+});
+
+/** What a completed reaction does (the coordinator's afterChildCompleted), before the Action it answers goes on. */
+export async function afterReactionCompleted({resolutionId, state, actor, initiatorUserId}, {game, logger, automation, endings, areas, dying,
+  falling, pushes, steps=COMPLETION_STEPS}) {
+  const fromUuid = globalThis.fromUuid ?? (() => null);
+  // The earlier copies an effect it gave replaces (`replacesEarlier`), as a declared Action's.
+  await steps.endReplacedEffects({options: {actor}, state}, {game});
+  // The other falls it spares (Feather Fall), before the fall it answers goes on.
+  falling.onReaction({state});
+  // The lasting areas under those it struck (Hellish Rebuke at a webbed creature), before a push moves them.
+  await areas.reach({state});
+  // Who its damage, healing, conditions or `deathSaves` dropped, woke or killed, by the dying rules of a declared Action.
+  const killed = await dying.afterResolution({state});
+  const dropped = await dying.droppedBy({state});
+  // What its push drives into something is hurt apart, as its parent waits for it here.
+  await pushes.afterResolution({state, apart: true});
+  // What its `ends` ends on its own targets, which its parent never reads.
+  await steps.endEffectsOnTargets({options: {actor}, state}, endings);
+  // What its attack, save, damage, healing or being used ends (Turn Undead's turned creature hurt by an Opportunity Attack).
+  await steps.endEffectsAfterAction({state, used: reactionUsed(state)}, {game});
+  // What ends with those it killed ends as it completes, not when its parent does: a parent it stops never completes.
+  await dying.settleDeaths(killed, state.sourceEvent ?? {});
+  // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
+  const recharged = [];
+  await steps.applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid, game, recharged});
+  // Its pools' `pool.changed` Triggers (Spell Absorption refilling its staff past its maximum), not awaited: its parent
+  // goes on meanwhile.
+  const poolFailed = error => logger.warn("Wild Path | A pool trigger failed", error);
+  steps.raiseActionPoolChanges({resolutionId, state, recharged}, {automation, fromUuid, onError: poolFailed})
+    ?.catch(poolFailed);
+  // Nor its `creature.dropped` Triggers, for what its own damage dropped.
+  steps.reportDropped({resolutionId, options: {actor}, state, initiatorUserId}, dropped,
+    {automation, fromUuid}).catch(error => logger.warn("Wild Path | A drop trigger failed", error));
+  // Nor the `test.resolved` Triggers of what it rolled or made roll.
+  steps.reportTests({resolutionId, options: {actor}, state, initiatorUserId}, {automation, fromUuid})
+    .catch(error => logger.warn("Wild Path | A test trigger failed", error));
+  // A held spell cast as a reaction (Shield from a Ring of Spell Storing) leaves its gear too.
+  await steps.releaseHeldSpell({options: {actor}, state});
+}
+
+/** What a completed Action does (the coordinator's afterCompleted), in this order. */
+export async function afterActionCompleted(completed, {game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments,
+  teleports, masteries, gmPrompts, steps=COMPLETION_STEPS}) {
+  const fromUuid = globalThis.fromUuid ?? (() => null);
+  const event = {...completed, options: configuredOptions(completed)};
+  // First, so the area or summon this Action leaves is not among what it ends.
+  await steps.endEarlierConcentration(event);
+  await steps.endReplacedEffects(event, {game});
+  // What its area reaches that a lasting area is ended by (fire burning Web), before its own area is made.
+  await areas.reach(event);
+  await areas.create(event);
+  await areas.afterResolution(event);
+  const killed = await dying.afterResolution(event);
+  // Who it dropped to 0 Hit Points, any rescue settled; read now, as a dead creature's Token may leave below.
+  const dropped = await dying.droppedBy(event);
+  await steps.applyActionTransformation(event, {logger});
+  await steps.grantChosenItems(event);
+  // Each carries the lasting area its summon gives it (summon.area: Flaming Sphere's flames).
+  await areas.carry(event, await summons.afterResolution({...event, killed}));
+  await enchantments.afterResolution(event);
+  await steps.spendAmmunition(event, {game});
+  await steps.afterChaseAction(event, {game});
+  // A Spell Scroll read crumbles.
+  if ( event.state?.actionDefinition?.scroll ) {
+    if ( event.options?.action ) await steps.consumeScrollOf(event.options.action);
+  }
+  // A spell cast into gear is held there; one cast from it leaves it.
+  await steps.storeHeldSpell(event);
+  await steps.releaseHeldSpell(event);
+  await pushes.afterResolution(event);
+  // Its `fall`: the creatures it acts on drop into the opening below them.
+  await falling.afterResolution(event);
+  await areas.move(event);
+  await teleports.afterResolution(event);
+  await masteries.afterResolution(event);
+  await steps.endEffectsOnTargets(event, endings);
+  await steps.endEffectsAfterAction(event, {game});
+  await steps.endEffectsWhenChecked(event.options?.actor, event.state?.input?.check ?? null);
+  await steps.endEffectsWhenEscaped(event, {fromUuid, game});
+  await steps.recordSlotSpell(event, {game});
+  await steps.recordCastLevel(event);
+  await steps.recordAttackTurn(event, {game});
+  await steps.recordAttackHostility(event, {game, fromUuid});
+  await steps.recordDrawnTurn(event, {game});
+  await steps.recordMagicTurn(event, {game});
+  await steps.recordQuickened(event, {game});
+  await steps.recordFreeOption(event, {game});
+  await steps.markCasterConcentration(event, {game});
+  // Last, once all it sustains exists.
+  await steps.endLostConcentration(event, {game});
+  await steps.endBrokenConcentration(event, {fromUuid, game});
+  // Then what ends with each creature it killed (its Tokens that leave, the effects and areas that end with it): before
+  // the follow-ups below, which are not awaited and may wait on a prompt, so a Trigger of theirs aimed at a killed
+  // creature whose Token leaves finds none.
+  await dying.settleDeaths(killed);
+  // Its `gmPrompt` card, once its killed creatures' leaving Tokens are gone (they get no button).
+  await gmPrompts.afterResolution(event);
+  // Its item rows (an Item destroyed or dropped), once every step above has read the Items as they were, before the
+  // Triggers below start.
+  event.recharged = [];
+  await steps.applyItemOutcomes(event, {fromUuid, game, recharged: event.recharged});
+  // Its creature's `creature.dropped` Triggers, not awaited: they may wait on a prompt.
+  steps.reportDropped(event, dropped, {automation, fromUuid})
+    .catch(error => logger.warn("Wild Path | A drop trigger failed", error));
+  // Each creature's `test.resolved` Triggers, for its d20s here (its checks and attacks, its targets' saves).
+  steps.reportTests(event, {automation, fromUuid})
+    .catch(error => logger.warn("Wild Path | A test trigger failed", error));
+  // Then the Actions its drawn options use and its creature's own Triggers, not awaited; its creature is held until
+  // those Actions have run (`holdUntil`).
+  return steps.actionCompletedFollowUps(event, {automation, fromUuid,
+    onError: error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.ActionCompleted")
+      ?? "ActionCompleted"}, error)});
 }
 
 /**

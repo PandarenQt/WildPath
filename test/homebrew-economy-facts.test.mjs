@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {test} from "node:test";
 import {actionDefinitionActivationCost, actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration, withReplacedCosts} from "../module/helpers/action-configuration.mjs";
@@ -327,9 +326,6 @@ test("a summon a reaction's own damage dropped is told of by the runtime, and no
   await dying.die(one.actor);
   await summons.onTokenDeleted(one);
   assert.deepEqual(told.map(([, targets, reason]) => [targets, reason]), [[["one"], "dropped"]]);
-  // registerFoundryV14MultiplayerResolution has no harness of its own; its wiring is read from its source.
-  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")), /await dying\.afterResolution\(\{state\}\)/u);
 });
 
 /* An effect that ends with the item it came from */

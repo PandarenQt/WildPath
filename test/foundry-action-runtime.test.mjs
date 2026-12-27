@@ -2327,10 +2327,6 @@ test("a completed reaction ends what its attack, damage and use end, but not wha
     "the attacker it struck, then the creature that struck");
   assert.deepEqual(await run({reactor: "source"}), [[false], ["turned", "distracted", "boon"], ["unseen", "hidden"]],
     "extra damage on its own hit costs nothing: it dealt damage but was not used");
-  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
-  assert.match(child, /await endEffectsAfterAction\(\{state, used: reactionUsed\(state\)\}, \{game\}\)/u);
-  assert.match(runtime.slice(runtime.indexOf("afterCompleted: async")), /await endEffectsAfterAction\(event, \{game\}\)/u);
 });
 
 test("an attacker's automatic damage rider spares what another rider on the same hit gave, not what an earlier one did", async t => {
@@ -10468,10 +10464,7 @@ test("the coordinator hands a completed reaction's creature and its reactor's us
   assert.deepEqual(resumed.map(event => [event.state.id === children[0].state.id, Boolean(event.actor?.uuid), event.initiatorUserId,
     event.parent?.id === declared.resolutionId, event.parent?.results?.attackResolution?.hits?.length]), [[true, true, "gm-a", true, 1]]);
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
-  assert.match(child, /afterChildResumed: \(\{resolutionId, state, parent, actor, initiatorUserId\}\) => \{\s*reportReactionCompleted\(\{resolutionId, state, parent, actor, initiatorUserId\}/u);
-  // A reaction's own item rows (Reflexive Antennae's wear) are applied there: a parent never reads its child's itemOutcomes.
-  assert.match(child, /applyItemOutcomes\(\{options: \{actor\}, state, initiatorUserId\}/u);
+  assert.match(runtime, /afterChildResumed: \(\{resolutionId, state, parent, actor, initiatorUserId\}\) => \{\s*reportReactionCompleted\(\{resolutionId, state, parent, actor, initiatorUserId\}/u);
 });
 
 /** A Faithful Hound-shaped Trigger: as its creature's turn starts, a save by one creature around it its controller picks. */

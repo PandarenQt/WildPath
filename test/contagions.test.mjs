@@ -40,3 +40,23 @@ test("Sight Rot: magic ending its Blinded ends it; a Blinded whose own time ran 
   await contagions.onEffectDeleted(stillBlind.blinded(0));
   assert.deepEqual([stillBlind.rot.deleted, stillBlind.actor.toggled], [false, []], "another Blinded remains: none added");
 });
+
+test("after a Long Rest a creature saves against each contagion that has started, and only a met DC helps", async () => {
+  const contagions = createFoundryContagions({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}}});
+  const rest = async (id, total, state={started: true, successes: 0}) => {
+    const actor = {effects: [{system: {type: "exhaustion", level: 2}}], levels: 0, asked: [],
+      async toggleCondition(type, {levels}) { assert.equal(type, "exhaustion"); this.levels += levels; },
+      async rollTest(options) { this.asked.push(options); return {total}; }};
+    const effect = {parent: actor, flags: {wildpath: {contagion: {id, ...state}}}, async setFlag(_scope, key, value) { this.flags.wildpath[key] = value; }};
+    actor.effects.push(effect);
+    await contagions.afterLongRest(actor);
+    return {asked: actor.asked, levels: actor.levels, successes: effect.flags.wildpath.contagion.successes};
+  };
+  const {ability, dc} = CONTAGIONS["cackle-fever"].fight;
+  const met = await rest("cackle-fever", dc);
+  assert.deepEqual([met.asked, met.successes], [[{save: ability, judged: true}], 1]);
+  assert.equal((await rest("cackle-fever", dc - 1)).successes, 0);
+  const plague = CONTAGIONS["sewer-plague"].fight.dc;
+  assert.deepEqual([(await rest("sewer-plague", plague)).levels, (await rest("sewer-plague", plague - 1)).levels], [-1, 1]);
+  assert.deepEqual((await rest("cackle-fever", dc, {started: false, successes: 0})).asked, [], "still incubating");
+});

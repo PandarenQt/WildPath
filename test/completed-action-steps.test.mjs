@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import test from "node:test";
+import {COMPLETION_STEPS, afterActionCompleted, afterReactionCompleted} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+
+const REPORTS = ["reportDropped", "reportTests", "raiseActionPoolChanges"];
+const ADAPTERS = {areas: ["reach", "create", "afterResolution", "carry", "move"], dying: ["afterResolution", "droppedBy", "settleDeaths"],
+  falling: ["onReaction", "afterResolution"], pushes: ["afterResolution"], summons: ["afterResolution"], enchantments: ["afterResolution"],
+  teleports: ["afterResolution"], masteries: ["afterResolution"], gmPrompts: ["afterResolution"]};
+const RETURNS = {"dying.afterResolution": ["Actor.killed"], "dying.droppedBy": ["dropped"], "summons.afterResolution": ["summoned"],
+  actionCompletedFollowUps: {reported: true}};
+
+/** The ports of a completion, each step recording its name and arguments, and which other step still ran as it began. */
+function recording() {
+  const [calls, running, early, warned] = [[], new Set(), [], []];
+  const step = name => async (...args) => {
+    if ( running.size ) early.push(`${name} during ${[...running]}`);
+    calls.push([name, ...args]);
+    // A Trigger's own failure must not reach the Action that raised it.
+    if ( REPORTS.includes(name) ) throw new Error(name);
+    running.add(name);
+    await new Promise(resolve => setImmediate(resolve));
+    running.delete(name);
+    return RETURNS[name];
+  };
+  const adapters = Object.fromEntries(Object.entries(ADAPTERS).map(([key, methods]) =>
+    [key, Object.fromEntries(methods.map(method => [method, step(`${key}.${method}`)]))]));
+  adapters.falling.onReaction = (...args) => { calls.push(["falling.onReaction", ...args]); };
+  const steps = Object.fromEntries(Object.entries(COMPLETION_STEPS).map(([name, original]) => {
+    assert.equal(typeof original, "function", name);
+    return [name, step(name)];
+  }));
+  const at = name => { const index = calls.findIndex(call => call[0] === name); assert.ok(index >= 0, `${name} ran`); return index; };
+  return {calls, early, warned, at, names: () => calls.map(call => call[0]).sort(), argsOf: name => calls[at(name)].slice(1),
+    inOrder: (...names) => names.reduce((before, after) => { assert.ok(at(before) < at(after), `${before} before ${after}`); return after; }),
+    ports: {game: {}, logger: {warn: (_text, error) => warned.push(error.message)}, automation: {}, endings: {}, ...adapters, steps}};
+}
+
+const ACTION_STEPS = ["actionCompletedFollowUps", "afterChaseAction", "applyActionTransformation", "applyItemOutcomes", "areas.afterResolution",
+  "areas.carry", "areas.create", "areas.move", "areas.reach", "consumeScrollOf", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
+  "enchantments.afterResolution", "endBrokenConcentration", "endEarlierConcentration", "endEffectsAfterAction", "endEffectsOnTargets",
+  "endEffectsWhenChecked", "endEffectsWhenEscaped", "endLostConcentration", "endReplacedEffects", "falling.afterResolution",
+  "gmPrompts.afterResolution", "grantChosenItems", "markCasterConcentration", "masteries.afterResolution", "pushes.afterResolution",
+  "recordAttackHostility", "recordAttackTurn", "recordCastLevel", "recordDrawnTurn", "recordFreeOption", "recordMagicTurn", "recordQuickened",
+  "recordSlotSpell", "releaseHeldSpell", "reportDropped", "reportTests", "spendAmmunition", "storeHeldSpell", "summons.afterResolution",
+  "teleports.afterResolution"];
+
+test("a completed Action runs every step once, each finished before the next", async () => {
+  const run = recording();
+  const scroll = {id: "scroll"};
+  const result = await afterActionCompleted({resolutionId: "r", options: {action: scroll, actor: "hero"},
+    state: {actionDefinition: {scroll: true}, input: {check: "check"}}}, run.ports);
+  assert.deepEqual(run.names(), ACTION_STEPS);
+  assert.deepEqual(run.early, []);
+  assert.deepEqual(result, {reported: true}, "its follow-ups hold its creature");
+  assert.deepEqual(run.warned.sort(), ["reportDropped", "reportTests"], "a failed Trigger is told, and stops nothing");
+
+  assert.equal(run.calls[0][0], "endEarlierConcentration", "so what the Action leaves is not among what it ends");
+  run.inOrder("areas.reach", "areas.create");
+  run.inOrder("dying.afterResolution", "dying.droppedBy", "dying.settleDeaths");
+  run.inOrder("pushes.afterResolution", "falling.afterResolution", "dying.settleDeaths");
+  for ( const made of ["areas.create", "summons.afterResolution", "enchantments.afterResolution"] ) run.inOrder(made, "endLostConcentration");
+  run.inOrder("markCasterConcentration", "endBrokenConcentration", "dying.settleDeaths");
+  run.inOrder("endLostConcentration", "dying.settleDeaths", "gmPrompts.afterResolution", "applyItemOutcomes", "reportDropped");
+  run.inOrder("applyItemOutcomes", "reportTests", "actionCompletedFollowUps");
+
+  assert.deepEqual(run.argsOf("dying.settleDeaths"), [["Actor.killed"]]);
+  assert.deepEqual(run.argsOf("summons.afterResolution")[0].killed, ["Actor.killed"]);
+  assert.deepEqual(run.argsOf("areas.carry")[1], ["summoned"]);
+  assert.deepEqual(run.argsOf("reportDropped")[1], ["dropped"]);
+  assert.deepEqual(run.argsOf("consumeScrollOf"), [scroll]);
+  assert.deepEqual(run.argsOf("endEffectsWhenChecked"), ["hero", "check"]);
+  assert.equal(run.argsOf("actionCompletedFollowUps")[0].recharged, run.argsOf("applyItemOutcomes")[1].recharged, "the charges its item rows gave back");
+});
+
+test("only a Spell Scroll's Action uses up the Item it was read from", async () => {
+  const run = recording();
+  await afterActionCompleted({options: {action: {id: "sword"}}, state: {actionDefinition: {}}}, run.ports);
+  assert.deepEqual(run.names(), ACTION_STEPS.filter(name => name !== "consumeScrollOf"));
+});
+
+test("a completed reaction runs every step of its own once, each finished before the next", async () => {
+  const run = recording();
+  const sourceEvent = {type: "attack.hit"};
+  const state = {sourceEvent, actionDefinition: {tags: ["spell"]}};
+  await afterReactionCompleted({resolutionId: "r", state, actor: "guard", initiatorUserId: "ana"}, run.ports);
+  assert.deepEqual(run.names(), ["applyItemOutcomes", "areas.reach", "dying.afterResolution", "dying.droppedBy", "dying.settleDeaths",
+    "endEffectsAfterAction", "endEffectsOnTargets", "endReplacedEffects", "falling.onReaction", "pushes.afterResolution",
+    "raiseActionPoolChanges", "releaseHeldSpell", "reportDropped", "reportTests"]);
+  assert.deepEqual(run.early, []);
+  assert.deepEqual(run.warned.sort(), [...REPORTS].sort());
+
+  run.inOrder("areas.reach", "pushes.afterResolution");
+  run.inOrder("dying.afterResolution", "dying.droppedBy", "endEffectsAfterAction", "dying.settleDeaths", "applyItemOutcomes", "raiseActionPoolChanges");
+  run.inOrder("endEffectsOnTargets", "applyItemOutcomes", "reportDropped");
+
+  assert.deepEqual(run.argsOf("dying.settleDeaths"), [["Actor.killed"], sourceEvent], "a parent it stops never settles them");
+  assert.deepEqual(run.argsOf("pushes.afterResolution"), [{state, apart: true}]);
+  assert.deepEqual(run.argsOf("endEffectsAfterAction")[0], {state, used: true});
+  for ( const name of ["endReplacedEffects", "endEffectsOnTargets", "releaseHeldSpell"] ) {
+    assert.deepEqual(run.argsOf(name)[0], {options: {actor: "guard"}, state}, name);
+  }
+  for ( const name of ["applyItemOutcomes", "reportTests"] ) assert.equal(run.argsOf(name)[0].initiatorUserId, "ana", name);
+});
+
+test("the runtime hands both every adapter they use", () => {
+  // registerFoundryV14MultiplayerResolution has no harness of its own; its wiring is read from its source.
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  assert.match(runtime, /afterChildCompleted: event => afterReactionCompleted\(event, completionPorts\(\)\)/u);
+  assert.match(runtime, /afterCompleted: event => afterActionCompleted\(event, completionPorts\(\)\)/u);
+  const ports = runtime.match(/const completionPorts = [^;]+;/u)[0];
+  for ( const name of ["game", "logger", "automation", "endings", ...Object.keys(ADAPTERS)] ) assert.match(ports, new RegExp(`\\b${name}[,:}]`, "u"), name);
+});

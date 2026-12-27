@@ -29,6 +29,8 @@ class TypeDataModel {
   static migrateData(source) {
     return source;
   }
+
+  async _preCreate() {}
 }
 
 globalThis.foundry = {
@@ -161,4 +163,16 @@ test("a stored old counter becomes spent, but an update's value and base togethe
   assert.equal(WildPathCharacter.migrateData({resources: {action: {base: 1, value: 0}}}).resources.action.spent, 1, "stored: 1 of 1 spent");
   assert.equal(WildPathCharacter.migrateData({resources: {action: {base: 1, value: 1}}}, {partial: true}).resources.action.spent, undefined,
     "a sheet edit under Haste (1 of 2 left) must not read as nothing spent");
+});
+
+test("a creature made with classes starts with full spell slots and Hit Dice, and keeps the pools it already has", async () => {
+  const {default: WildPathBaseActor} = await import("../module/data/actor/base.mjs");
+  const created = async system => {
+    const model = Object.assign(new WildPathBaseActor(), {parent: {updateSource(changes) { this.pools = changes["system.pools"]; }}});
+    await model._preCreate({system}, {}, {});
+    return Object.fromEntries((model.parent.pools ?? []).map(pool => [pool.id, [pool.value, pool.max]]));
+  };
+  const classes = [{id: "wizard", level: 3, hitDie: 6, spellcasting: {progression: "full"}}];
+  assert.deepEqual(await created({classes, pools: []}), {"spell-slot.1": [4, 4], "spell-slot.2": [2, 2], "hit-die.d6": [3, 3]});
+  assert.deepEqual((await created({classes, pools: [{id: "spell-slot.1", value: 1, max: 4}]}))["spell-slot.1"], [1, 4], "one already spent stays so");
 });

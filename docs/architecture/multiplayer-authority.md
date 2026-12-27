@@ -173,7 +173,8 @@ Player client's error; only a reload of the GM cleared it. Three changes, all in
 - **A completed record still busy (2026-11-20)**: the guard also refuses while a completed record's result, card and
   `afterCompleted` follow-ups are sent and written (`followingUp`), so a quick second Action reads what the first
   recorded (a draw's `noRepeat` record, its attacks this turn); cleared in a `finally`, so a failing follow-up never
-  locks the creature.
+  locks the creature. The runtime's steps are two exported functions that take their adapters: `afterActionCompleted`,
+  and `afterReactionCompleted` for a reaction (`afterChildCompleted`).
 - **An Action that runs on after it completes (2026-11-21, Q27)**: an `afterCompleted` may return `{holdUntil}`, work
   it started and does not await; the record's creature is held (`held`) until that promise settles, set before
   `followingUp` clears. The runtime returns the run of the Actions a drawn option uses (Eye Rays' ray,

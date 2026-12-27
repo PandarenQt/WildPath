@@ -1,6 +1,5 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {validateActionDefinition, actionDefinitionFromItem, normalizeActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {EFFECT_ENDINGS, builderGaps, definitionToBuilder} from "../module/helpers/action-builder.mjs";
 import {commonAction} from "../module/helpers/common-actions.mjs";
@@ -126,12 +125,6 @@ test("a reaction's deathSaves count on its state alone, by the active GM only", 
     state.actionDefinition.deathSaves = {failures: {add: 3}};
     assert.deepEqual(await dyingFor({}).dying.afterResolution({state}), ["Actor.ally"]);
   } finally { globalThis.fromUuid = before; }
-  // afterChildCompleted has no harness of its own; what it calls is read from its source.
-  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")),
-    /areas\.reach\(\{state\}\)[^]*pushes\.afterResolution/u, "a reaction's fire reaches the webs its target stands in, before a push");
-  assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")),
-    /const killed = await dying\.afterResolution\(\{state\}\);[^]*settleDeaths\(killed, state\.sourceEvent \?\? \{\}\)/u);
 });
 
 test("a death save made to succeed, or decided without its roll, counts as decided", async () => {

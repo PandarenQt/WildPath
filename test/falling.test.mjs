@@ -261,15 +261,6 @@ test("an Action's fall drops each creature that failed its save (every target wi
   assert.match(String(warned.mock.calls[0]?.arguments[0]), /WILDPATH\.NOTICE\.FallNoToken/, "no source Token: the GM is told");
 });
 
-test("the runtime resolves an Action's fall once it completes, after its pushes", async () => {
-  // registerFoundryV14MultiplayerResolution's afterCompleted has no harness of its own; its order is read from its source.
-  const {readFileSync} = await import("node:fs");
-  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  const fall = runtime.indexOf("await falling.afterResolution(event)");
-  assert.ok(fall > runtime.indexOf("await pushes.afterResolution(event)"));
-  assert.ok(fall < runtime.lastIndexOf("await dying.settleDeaths(killed)"));
-});
-
 test("a fall's feet are a positive number, kept on the Action, or none: as deep as the opening that ran it", async () => {
   const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
   const definition = {schemaVersion: 1, id: "action:pit", label: "Pit", costs: {allOf: []}, targeting: {type: "self"}};

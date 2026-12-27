@@ -100,6 +100,11 @@ Node tests:
   - notifications are lang keys.
 - `test/mts-sync.test.mjs` compiles the `.mts` files into a temporary folder and fails when a committed `.mjs` differs
   (run `npm run build`).
+- `test/start-file.test.mjs` imports `wildpath.mjs` and every module under `module/` with Foundry stubbed, so a name one
+  file imports and another no longer exports fails there. It proves that the modules load, not that they work.
+- `test/completed-action-steps.test.mjs` runs what follows a completed Action and a completed reaction
+  (`afterActionCompleted`, `afterReactionCompleted`) with recording steps: each runs once, one at a time, in the orders
+  their comments explain. A new step is added to `COMPLETION_STEPS` or an adapter, and to the test's list.
 
 Quench (`wildpath.runtime-smoke`, "Every surface in words"): the character and NPC sheets, every Item type's sheet, an
 effect's and a condition's, the action bar, the combat carousel and a resolution card, rendered with their production

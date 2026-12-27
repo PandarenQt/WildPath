@@ -159,9 +159,6 @@ test("ends.concentration breaks its targets' concentration (with on, only failed
   assert.deepEqual([caster.deleted, ally.deleted, enemy.deleted], [["made-0"], [], ["caster-hold"]], "the ally saved: it keeps its own");
   assert.deepEqual(await endBrokenConcentration({state: state({concentration: true})}, {fromUuid, game}), ["Effect.ally-bless"],
     "without on, every target (the Tarrasque's)");
-  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  assert.ok(runtime.indexOf("await endBrokenConcentration(event") > runtime.indexOf("await markCasterConcentration(event"),
-    "afterCompleted breaks it only after the marker exists");
 });
 
 test("a new concentration ends the caster's earlier one, as it stood when declared; a follow-up of the same spell does not", async () => {

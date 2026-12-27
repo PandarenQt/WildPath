@@ -95,3 +95,17 @@ test("the gear sheet lists them for the GM alone, each with its remove button", 
   const [list] = header.match(/\{\{#if canDisguise\}\}\n<div class="granted-actions">[\s\S]*?<\/div>\n\{\{\/if\}\}/) ?? [];
   assert.ok(list?.includes("{{#each grantedActions as |action|}}") && list.includes('data-action="grantedRemove" data-index="{{@index}}"'));
 });
+
+test("gear leaving a creature takes the Actions it brought, on the client that deleted it alone", async () => {
+  const actor = creature();
+  const wand = add(actor, {type: "gear", name: "Wand", flags: {wildpath: {grantedActions: [scroll]}}});
+  add(actor, action("Zap").toObject());
+  await settled();
+  assert.deepEqual(actor.items.map(({name}) => name), ["Wand", "Fireball (Scroll)", "Zap"]);
+  await wand.delete();
+  wand._onDelete({}, "ana");
+  assert.deepEqual(actor.items.map(({name}) => name), ["Fireball (Scroll)", "Zap"]);
+  wand._onDelete({}, "gm");
+  await settled();
+  assert.deepEqual(actor.items.map(({name}) => name), ["Zap"]);
+});

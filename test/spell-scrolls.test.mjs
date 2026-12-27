@@ -113,3 +113,39 @@ test("a scroll is read only by a creature with its spell on one of its classes' 
   const knight = {items: [{type: "class", system: {identifier: "fighter"}}, {type: "subclass", system: {spellcasting: {progression: "third"}}}]};
   assert.equal(onSpellList(knight, fireball), true, "an Eldritch Knight casts from the Wizard's list");
 });
+
+test("a scroll above its reader's spells is kept on a passed check, gone on a failed one, and kept when the roll is closed", async t => {
+  const saved = Object.fromEntries(["Item", "game", "ui"].map(key => [key, globalThis[key]]));
+  t.after(() => Object.assign(globalThis, saved));
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const said = [];
+  globalThis.ui = {notifications: {warn: text => said.push(text)}};
+  const read = async ({roll=null, ability="reason", slots=[2]}={}) => {
+    const [declared, gone, asked] = [[], [], []];
+    said.length = 0;
+    globalThis.game = {user: {}, users: {}, i18n: {localize: key => key, format: key => key},
+      wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }}};
+    const gear = {id: "gear", system: {quantity: 1}, delete: async () => gone.push("gear")};
+    const definition = {schemaVersion: 1, id: "action:fly:scroll", label: "Fly", scroll: true, costs: {allOf: []}, metadata: {spellLevel: 3},
+      range: {type: "self"}, targeting: {type: "self"}};
+    const actor = {id: "a", uuid: "Actor.a", name: "Ana", type: "character", isOwner: true, effects: [], items: Object.assign([], {get: id => (id === "gear") ? gear : null}),
+      statuses: new Set(), system: {spellcasting: {ability, slots}, resources: {}, pools: []},
+      rollTest: async options => { asked.push(options); return (roll === null) ? null : {total: roll}; }};
+    const item = new WildPathItem({id: "s", uuid: "Actor.a.Item.s", type: "action", name: "Fly (Scroll)", actor,
+      flags: {wildpath: {grantedBy: "gear"}}, system: {active: true, definition, ruleElements: []}});
+    actor.items.push(item);
+    await item.use();
+    return {cast: declared.length, gone: gone.length, asked, said: [...said]};
+  };
+  const passed = await read({roll: 13});
+  assert.deepEqual([passed.cast, passed.gone, passed.asked], [1, 0, [{ability: "reason", judged: true}]], "DC 10 + the spell's level");
+  const failed = await read({roll: 12});
+  assert.deepEqual([failed.cast, failed.gone, failed.said], [0, 1, ["WILDPATH.SCROLL.Lost"]]);
+  const closed = await read();
+  assert.deepEqual([closed.cast, closed.gone, closed.said], [0, 0, []], "no roll is no failure");
+  const able = await read({slots: [4, 3, 2]});
+  assert.deepEqual([able.cast, able.gone, able.asked], [1, 0, []], "a spell of its own level needs no check");
+  const unable = await read({ability: ""});
+  assert.deepEqual([unable.cast, unable.gone, unable.said], [0, 0, ["WILDPATH.SCROLL.CannotRead"]]);
+});

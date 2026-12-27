@@ -559,3 +559,27 @@ test("founding, joining and leaving a shared Bastion writes only the character's
   assert.deepEqual([ann.system.bastion.shared.id, bob.system.bastion.shared.id], ["", "g"], "the one who leaves keeps the rest");
   assert.deepEqual(messages, ["WILDPATH.BASTION.Founded", "WILDPATH.BASTION.Joined", "WILDPATH.BASTION.Left"], "joining twice says nothing");
 });
+
+test("enlarging a basic facility takes its gold, once, and what can't be paid or enlarged changes nothing", async t => {
+  const {enlargeFacility} = await import("../module/applications/bastions.mjs");
+  const saved = globalThis.ChatMessage;
+  t.after(() => { globalThis.ChatMessage = saved; });
+  const said = [];
+  globalThis.ChatMessage = {create: async data => { said.push(data.content); }};
+  const enlarge = async (gp, size, kind="basic") => {
+    const actor = {name: "Ana", system: {currency: {gp}}};
+    actor.update = writer(actor);
+    const facility = {name: "Bedroom", actor, system: {kind, size}};
+    facility.update = writer(facility);
+    const done = await enlargeFacility(facility);
+    const {pp=0, gp: gold=0} = actor.system.currency;
+    return [done, (pp * 10) + gold, facility.system.size];
+  };
+  assert.deepEqual(await enlarge(600, "cramped"), [true, 100, "roomy"]);
+  assert.deepEqual(await enlarge(2000, "roomy"), [true, 0, "vast"]);
+  assert.equal(said.length, 2);
+  assert.deepEqual(await enlarge(499, "cramped"), [false, 499, "cramped"]);
+  assert.deepEqual(await enlarge(9000, "vast"), [false, 9000, "vast"]);
+  assert.deepEqual(await enlarge(9000, "cramped", "special"), [false, 9000, "cramped"]);
+  assert.equal(said.length, 2);
+});

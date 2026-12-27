@@ -267,3 +267,13 @@ test("feature shapes (migration 5) also fill an Item stored in the world's own u
   await fillFeatureShapes(game, async uuid => ((uuid === "Compendium.wildpath.srd-items.Item.potent") ? copy : null));
   assert.deepEqual(updates, [{"system.ruleElements": [potent]}]);
 });
+
+test("creature types (migration 4) are written to a world's old creatures from the compendium's", async () => {
+  const old = {updates: [], toObject: () => ({type: "npc", name: "Owl", system: {details: {type: ""}}}), async update(changes) { this.updates.push(changes); }};
+  const typed = {updates: [], toObject: () => ({type: "npc", name: "Owl", system: {details: {type: "fey"}}}), async update(changes) { this.updates.push(changes); }};
+  const pack = {documentName: "Actor", metadata: {packageType: "system"}, locked: true,
+    getIndex: async () => [{_id: "owl", name: "Owl", system: {details: {type: "beast", subtype: "bird"}}}]};
+  await MIGRATIONS.find(migration => migration.version === 4).run({actors: [old, typed], scenes: [], packs: [pack]});
+  assert.deepEqual(old.updates, [{"system.details.type": "beast", "system.details.subtype": "bird"}]);
+  assert.deepEqual(typed.updates, []);
+});

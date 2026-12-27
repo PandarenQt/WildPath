@@ -474,8 +474,6 @@ test("a reaction's damage tells its target too: its Triggers and what stops its 
   } finally {
     globalThis.game = previous;
   }
-  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")), /dying\.afterResolution\(\{state\}\)/u);
 });
 
 test("a reaction's damage and healing run the dying rules: a character falls Unconscious and wakes, a monster dies", async () => {
@@ -676,20 +674,11 @@ test("the runtime passes an effect write's options and user to the dying rules o
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
   assert.match(runtime, /"createActiveEffect", \(effect, options, userId\) => void dying\.onEffectChanged\(effect, options, userId\)/u);
   assert.match(runtime, /"updateActiveEffect", \(effect, _changed, options, userId\) => void dying\.onEffectChanged\(effect, options, userId\)/u);
-  // A reaction's Exhaustion 6 settles as it completes: a parent it stops (Counterspell) never reaches afterCompleted.
-  const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
-  assert.match(child, /await endEffectsAfterAction\([^]*await dying\.settleDeaths\(killed, state\.sourceEvent \?\? \{\}\);[^]*await applyItemOutcomes\(/u);
 });
 
-test("the runtime wires a death's areas to the areas adapter and settles an Action's killed after its concentration ends", () => {
-  // registerFoundryV14MultiplayerResolution's afterCompleted has no harness of its own; its order is read from its source.
+test("the runtime wires a death's areas to the areas adapter", () => {
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
   assert.match(runtime, /endWithSource: actor => areas\.endWithSource\(actor\)/u);
-  const settled = runtime.lastIndexOf("await dying.settleDeaths(killed)");
-  assert.ok(settled >= 0, "an Action's killed are settled");
-  assert.ok(settled > runtime.indexOf("await endBrokenConcentration(event"), "after the concentration it broke ends");
-  assert.ok(settled > runtime.indexOf("await endLostConcentration(event"));
-  assert.ok(settled < runtime.indexOf("return actionCompletedFollowUps(event"), "before the unawaited follow-ups");
 });
 
 test("endAreas ends only a dead creature's lasting areas, on the active GM, for Combat to call before its turn.started steps", async () => {

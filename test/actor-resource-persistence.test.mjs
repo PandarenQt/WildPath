@@ -391,3 +391,17 @@ test("an Action's payment from a pool whose refill is still being stored spends 
   assert.equal(result.ok, true);
   assert.equal(source.system.pools[2].value, 5, "6, less the 1 it paid");
 });
+
+test("a 2014 Long Rest gives back half of all Hit Dice, a 2024 one every one", async t => {
+  t.after(() => { delete globalThis.game; });
+  const restedWith = async rulesVersion => {
+    globalThis.game = {settings: {get: () => rulesVersion}};
+    const {actor, source} = fixture({recovery: "longRest"});
+    // The fixture's maxima are base + bonus + 2.
+    source.system.pools = [{id: "hit-die.d10", label: "d10", base: 4, bonus: 0, max: 0, value: 0, recovery: "longRest"}];
+    actor.system = {...actor.system, pools: [{...source.system.pools[0], max: 6}]};
+    await actor.rest("longRest");
+    return source.system.pools[0].value;
+  };
+  assert.deepEqual([await restedWith("2014"), await restedWith("2024")], [3, 6]);
+});

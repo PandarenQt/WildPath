@@ -1,6 +1,5 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {actionDefinitionActivationCost, actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
@@ -184,12 +183,4 @@ test("creature.dropped runs its causer's Triggers once per creature, by the Acti
   const riding = type => ({...burst, source: {tokenId: "t"}, sourceEvent: {type, source: {tokenId: "t"}, tags: ["melee", "weapon:fang"]}});
   assert.equal((await run("gm", riding("attack.hit"), [drop("a")])).length, 1);
   assert.equal((await run("gm", riding("action.completed"), [drop("a")])).length, 0);
-});
-
-test("the runtime reads who dropped once rescues and deaths settle, and reports it after them", () => {
-  // registerFoundryV14MultiplayerResolution has no harness of its own; its order is read from its source.
-  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  const at = text => { const index = runtime.indexOf(text); assert.ok(index >= 0, text); return index; };
-  assert.ok(at("await dying.afterResolution(event)") < at("await dying.droppedBy(event)"));
-  assert.ok(at("await dying.settleDeaths(killed)") < at("reportDropped(event, dropped"));
 });

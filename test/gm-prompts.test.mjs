@@ -224,13 +224,10 @@ test("a GM sees the card's buttons (a used one disabled); a player, or a player'
     [GM_PROMPT_QUERY, {messageId: message.id, entryId: "0-ana", targetIds: []}]], "routed to the active GM");
 });
 
-test("the runtime posts an Action's GM card after its deaths settle and routes the query and the buttons", async () => {
+test("the runtime routes the GM card's query and buttons", async () => {
   // registerFoundryV14MultiplayerResolution has no harness of its own; its wiring is read from its source.
   const {readFileSync} = await import("node:fs");
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  const card = runtime.indexOf("await gmPrompts.afterResolution(event)");
-  assert.ok(card > runtime.indexOf("await dying.settleDeaths(killed)"));
-  assert.ok(card < runtime.indexOf("return actionCompletedFollowUps(event"));
   assert.match(runtime, /CONFIG\.queries\[GM_PROMPT_QUERY\] = gmPrompts\.handleQuery/);
   assert.match(runtime, /"renderChatMessageHTML", \(message, html\) => gmPrompts\.onRender\(message, html\)/);
 });

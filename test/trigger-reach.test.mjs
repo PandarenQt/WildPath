@@ -1,6 +1,5 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {createFoundryAutomationDispatcher, repeatSaveGroups} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
 import {applyItemOutcomes} from "../module/adapters/foundry-v14-item-outcomes.mjs";
@@ -184,16 +183,6 @@ test("a granting row in a reaction's Action, or in a Trigger an effect holds, fi
   globalThis.ui = {notifications: {warn: text => notices.push(text), error: text => notices.push(text)}};
   try { await run("reaction:tok:training:rule"); } finally { globalThis.ui = previous; }
   assert.equal(log.length, 5, "a feature is no Item to destroy");
-});
-
-test("the runtime carries out a completed reaction's ends once, before its item rows", () => {
-  // afterChildCompleted has no harness of its own; its order is read from its source.
-  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  const child = runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async"));
-  assert.equal(child.match(/await endEffectsOnTargets\(\{options: \{actor\}, state\}, endings\)/gu)?.length, 1);
-  assert.ok(child.indexOf("endEffectsOnTargets(") < child.indexOf("applyItemOutcomes("));
-  // The earlier copies of an effect it gave (`replacesEarlier`) end too, as a declared Action's do.
-  assert.match(child, /await endReplacedEffects\(\{options: \{actor\}, state\}, \{game\}\)/u);
 });
 
 test("a reaction's targeting.eligible is judged on the creature its event fixes, and on those it may pick", () => {

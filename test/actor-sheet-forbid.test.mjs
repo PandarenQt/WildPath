@@ -230,3 +230,26 @@ test("an object handed over moves with its other forms; a refused creation, a fe
   assert.deepEqual(await drop(make("Longsword", {parent: null})), [], "from the Items directory");
   assert.deepEqual(await drop(make("Longsword", {parent: {...holder, pack: "wildpath.creatures"}})), []);
 });
+
+test("a creature with three attuned Items attunes no fourth, until it ends one or its rules give another", async () => {
+  const {sheet} = sheetOf(null);
+  const ring = (id, attunement) => ({id, name: id, effects: [], system: {attunement, ruleElements: []},
+    async update(changes) { this.system.attunement = changes["system.attunement"]; }});
+  const items = [ring("a", "attuned"), ring("b", "attuned"), ring("c", "attuned"), ring("d", "required")];
+  sheet.actor.items = Object.assign(items, {get: id => items.find(item => item.id === id)});
+  let more = 0;
+  sheet.actor.getStatistic = key => ({totalModifier: (key === "attunement.max") ? more : 0});
+  const toggle = async id => {
+    await actions.toggleAttuned.call(sheet, {}, {dataset: {}, closest: () => ({dataset: {itemId: id}})});
+    return items.map(item => item.system.attunement === "attuned").map(Number).join("");
+  };
+  warned.length = 0;
+  assert.equal(await toggle("d"), "1110");
+  assert.match(warned.join(), /^WILDPATH\.SHEET\.AttuneLimit/u);
+  assert.equal(await toggle("a"), "0110", "ending one is never refused");
+  assert.equal(await toggle("d"), "0111");
+  assert.equal(await toggle("a"), "0111", "again three");
+  more = 1;
+  assert.equal(await toggle("a"), "1111");
+  assert.equal(warned.length, 2);
+});

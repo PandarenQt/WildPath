@@ -1,6 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 import {reportTests, resolvedTests} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 
@@ -92,10 +91,4 @@ test("a test of an Action such a Trigger ran, or of one that Action used, raises
 
 test("a death save raises nothing: what it means is written only after its Action", () => {
   assert.deepEqual(resolvedTests({input: {save: {ability: "death"}}, results: {saveResolution: {results: [saver("a", false, 1)]}}}), []);
-});
-
-test("the runtime reports them for a completed Action and for a reaction's", () => {
-  // registerFoundryV14MultiplayerResolution has no harness of its own; its calls are read from its source.
-  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  assert.ok(runtime.includes("reportTests(event, {automation") && runtime.includes("reportTests({resolutionId, options: {actor}, state, initiatorUserId}, {automation"));
 });
