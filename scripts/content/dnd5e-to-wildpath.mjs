@@ -40,7 +40,7 @@ function failedSaveOutcome(document, {onHit=false}={}) {
   const timed = new Set();
   const durations = new Set();
   const levels = {};
-  const text = plainText(document).replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/g, "$1");
+  const text = referenced(plainText(document));
   let choose = false;
   // An attack's: those its hit gives ("Hit: The target has the Grappled condition (escape DC 15)").
   // 2024 "saving throw or take 3 (1d6) Poison damage and have the Poisoned condition" (TAKES_AND_HAS) too.
@@ -485,7 +485,7 @@ const UNCOUNTERABLE = "component:none";
  * Wish 1d3 times": the Moon card), not one cast from the item, or only while it is held or worn.
  */
 export function castsAsOwn(text, spell) {
-  const name = spell.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const name = literal(spell);
   return new RegExp(`\\bYou gain the ability to cast (?:the )?(?:@UUID\\[[^\\]]*\\]\\{)?${name}\\b(?![^.]*\\b(?:while|from|using)\\b)`).test(text);
 }
 const withoutComponentTags = tags => [...tags.filter(tag => !tag.startsWith("component:")), UNCOUNTERABLE];
@@ -1099,7 +1099,7 @@ export function saveOutOf(text) {
  * none for the Speed. Not its Hit Points "after taking this damage" (DESTROYED_AFTER).
  */
 export function hitPointBands(text) {
-  const read = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  const read = referenced(text);
   const one = /\bIf the (?:target|creature) has (\d+) Hit Points or fewer, it (?:(dies)|has the (\w+) condition)\b/iu.exec(read);
   const rows = /\bbased on its current Hit Points\b/iu.test(read)
     ? [...read.matchAll(/\b(\d+)[–-](\d+) The target (?:(dies)|has the ([^.]*?) conditions?)\b/gu)] : [];
@@ -1183,7 +1183,7 @@ export function countedRepeat(text) {
  * succeeds automatically"), whose second has its own duration, and repeats the save itself.
  */
 export function stagedFailure(text) {
-  const read = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  const read = referenced(text);
   const found = new RegExp(String.raw`\bFirst Failure: The target has the (\w+) condition and repeats the save at the end of its next turn\b`
     + String.raw`[^.]*, ending the effect on itself on a success\. Second Failure: The target has the (\w+) condition instead of the \1 condition\.`, "iu").exec(read);
   const lasting = found ? null : /\bha(?:s|ve) the (\w+) condition until the end of its next turn, at which point it must repeat the save\. If the target fails the second save, the target has the (\w+) condition for the duration\./iu.exec(read);
@@ -1197,7 +1197,7 @@ export function stagedFailure(text) {
 }
 
 /** An item's text with its lookups filled in ("for 10 minutes", not "for [[lookup @duration.value]] minutes"). */
-const describedText = document => describe(document).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const describedText = document => wordsOf(describe(document));
 /** An item's two stages (stagedFailure). */
 const stagesOf = document => stagedFailure(describedText(document));
 
@@ -1226,7 +1226,7 @@ const DAMAGE_ENDS = [
  * that nothing reads. Null for none.
  */
 export function endsOnDamageOf(text) {
-  const read = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1")
+  const read = referenced(text)
     .replace(/\[\[lookup [^\]]*\]\](?:\{([^}]*)\})?/gu, (_lookup, label) => label ?? "it");
   const found = DAMAGE_ENDS.flatMap(wording => [...read.matchAll(wording)].map(match => match.groups));
   const conditions = found.map(({condition, wakes}) => (wakes ? "unconscious" : CONDITION_MAP[condition?.toLowerCase()])).filter(Boolean);
@@ -1358,6 +1358,10 @@ const WILD_SHAPE_2014 = Object.freeze({
   uses: {max: "2", recovery: [{period: "sr", type: "recoverAll"}]}
 });
 
+/** A use's Action (manualDefinition's) with a required choice of one of `forms`. */
+const withFormChoice = (definition, forms) => ({...definition, configuration: [...(definition.configuration ?? []), {id: "form", type: "select-one",
+  label: "Form", required: true, options: forms.map(form => ({id: form.uuid, label: `${form.name} (CR ${form.cr})`}))}]});
+
 /**
  * A transform activity (Wild Shape: the 2024 Bonus Action, its transformation by the 2014 rules): a Beast form its user
  * picks, within its druid level's limits. The form's Strength, Dexterity, Constitution, AC and Speed replace its own, and its Hit Points come
@@ -1372,13 +1376,10 @@ function wildShapeDefinition({document, activity, system, spell, level, notes, p
   const owner = settings.identifier || "druid";
   const rows = WILD_SHAPE_2014.limits;
   const highest = Math.max(...Object.values(rows).map(row => row.cr));
-  const choice = {id: "form", type: "select-one", label: "Form", required: true,
-    options: beasts.filter(beast => beast.cr <= highest).map(beast => ({id: beast.uuid, label: `${beast.name} (CR ${beast.cr})`}))};
-  const definition = manualDefinition({document, activity, system, spell, level, notes, pool});
-  return {...definition, range: {type: "self"}, targeting: {type: "self"},
-    configuration: [...(definition.configuration ?? []), choice],
+  return {...withFormChoice({...manualDefinition({document, activity, system, spell, level, notes, pool}), range: {type: "self"}, targeting: {type: "self"}},
+    beasts.filter(beast => beast.cr <= highest)),
     // Its status while the form lasts (featureStatus, as "a <Wild Shape> form's attack" reads it: widerHit).
-    transform: {choiceId: choice.id, limits: {class: owner, rows}, temporaryHealth: "form",
+    transform: {choiceId: "form", limits: {class: owner, rows}, temporaryHealth: "form",
       duration: {class: owner, perLevel: 0.5, units: "hours"}, status: featureStatus(document.name)}};
 }
 
@@ -1388,11 +1389,8 @@ function selfTransformDefinition({document, activity, system, spell, level, note
   const eligible = entry ? forms.filter(form => !entry.excludeTypes.includes(form.type)) : [];
   if ( !eligible.length ) return null;
   const {excludeTypes, ...transform} = structuredClone(entry);
-  const choice = {id: "form", type: "select-one", label: "Form", required: true,
-    options: eligible.map(form => ({id: form.uuid, label: `${form.name} (CR ${form.cr})`}))};
-  const definition = manualDefinition({document, activity, system, spell, level, notes, pool});
-  return {...definition, range: {type: "self"}, targeting: {type: "self"}, configuration: [...(definition.configuration ?? []), choice],
-    transform: {choiceId: choice.id, ...transform}};
+  return {...withFormChoice({...manualDefinition({document, activity, system, spell, level, notes, pool}), range: {type: "self"}, targeting: {type: "self"}}, eligible),
+    transform: {choiceId: "form", ...transform}};
 }
 
 /**
@@ -1405,12 +1403,10 @@ function targetsTransformDefinition({document, activity, system, spell, level, n
   const eligible = entry ? forms.filter(form => (form.type === type) && (form.cr <= maxCr)
     && (CREATURE_SIZES.indexOf(form.size) >= 0) && (CREATURE_SIZES.indexOf(form.size) <= CREATURE_SIZES.indexOf(maxSize))) : [];
   if ( !eligible.length ) return null;
-  const choice = {id: "form", type: "select-one", label: "Form", required: true,
-    options: eligible.map(form => ({id: form.uuid, label: `${form.name} (CR ${form.cr})`}))};
   const definition = manualDefinition({document, activity, system, spell, level, notes, pool});
   notes.push("transform: one form for every target (each may have its own), the later Magic action reshaping them, ending it as a Bonus Action and what a creature may do in its form are by hand");
-  return {...definition, range: rangeOf({activity, system, document}), targeting: {type: "multiple", required: true, count: 20, ...UP_TO},
-    configuration: [...(definition.configuration ?? []), choice], transform: {choiceId: choice.id, targets: true, ...structuredClone(entry.transform)}};
+  return {...withFormChoice({...definition, range: rangeOf({activity, system, document}), targeting: {type: "multiple", required: true, count: 20, ...UP_TO}}, eligible),
+    transform: {choiceId: "form", targets: true, ...structuredClone(entry.transform)}};
 }
 
 /**
@@ -1572,17 +1568,12 @@ const ENCHANT_TEXT_RULES = Object.freeze({
     data: {domains: ["cover.ignored"], modifierType: "untyped", value: 1}}],
   // Dragon Slayer: "an extra 3d6 damage of the weapon's type if the target is a Dragon" (the attack's `targetType`), which
   // W1's "When you hit a <type>" wording (typeExtraDamage: Giant Slayer's) does not read.
-  "dragon-slayer": [slayerDamage("dragon", 3)],
+  "dragon-slayer": [{schemaVersion: 1, id: "dragon-slayer-dragon", type: "ExtraDamage",
+    data: {domains: ["damage.weapon"], expression: {type: "dice", number: 3, faces: 6}},
+    predicate: {all: [{tagsAny: ["weapon:{{host}}"]}, {equals: {path: "attack.targetType", value: "dragon"}}]}}],
   // "While you're wearing it, any Critical Hits against you becomes a normal hit."
   "adamantine-armor": [{schemaVersion: 1, id: "adamantine-armor", type: "RollOutcome", data: {domains: ["attacked"], outcome: "no-critical"}}]
 });
-
-/** Extra d6s of its weapon's own type on its hits against one creature type (a Dragon Slayer's). */
-function slayerDamage(type, number) {
-  return {schemaVersion: 1, id: `${type}-slayer-${type}`, type: "ExtraDamage",
-    data: {domains: ["damage.weapon"], expression: {type: "dice", number, faces: 6}},
-    predicate: {all: [{tagsAny: ["weapon:{{host}}"]}, {equals: {path: "attack.targetType", value: type}}]}};
-}
 
 /** "roll a 20 on the d20 for the attack roll ... an extra 15 Necrotic damage" in one sentence, with the rest of it. */
 const NATURAL_TWENTY = /\broll a 20 on (?:the d20 for )?(?:an|the) attack roll\b[^.]*?\bextra (\d+) ([A-Z][a-z]+) damage\b([^.]*)/u;
@@ -2641,7 +2632,7 @@ const weaponHit = onceKey => ({tagsAll: ["weapon"], once: "turn", onceKey, defin
 
 /** A hit offer only on a creature no bigger than `size` (Hill's Tumble's Large or smaller): its whole point. */
 const sizeAtMost = size => ({not: {oneOf: {path: "event.data.targetSize",
-  values: ["tiny", "small", "medium", "large", "huge", "gargantuan"].slice(["tiny", "small", "medium", "large", "huge", "gargantuan"].indexOf(size) + 1)}}});
+  values: CREATURE_SIZES.slice(CREATURE_SIZES.indexOf(size) + 1)}}});
 
 /**
  * A feature its creature uses as it hits, by its text: "When you hit a creature with an attack roll, you can expend one
@@ -2692,12 +2683,11 @@ const OWN_SAVE = /: Save$/u;
 /** The paragraph of an item's text its activity names (activityText); null when it names none. */
 function activityParagraph(document, activity) {
   const text = plainText(document);
-  const escape = name => name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
   const at = full => {
     const name = full.replace(OWN_SAVE, "");
     // A numbered one ("1: Charm Ray", right after its list's heading) may follow any space.
     const before = NUMBERED_ACTIVITY.test(name) ? "(?:^|\\s)" : "(?:^\\s*|[.):]\\s+)";
-    const found = new RegExp(`${before}${escape(name)}\\.\\s`, "u").exec(text);
+    const found = new RegExp(`${before}${literal(name)}\\.\\s`, "u").exec(text);
     return found ? found.index + found[0].indexOf(name) : -1;
   };
   const start = activity?.name ? at(activity.name) : -1;
@@ -2927,7 +2917,7 @@ function attackRider(document, activity, activities) {
   if ( (activity?.type !== "save") || !["", "none", "special", ...(follows ? ["action"] : [])].includes(activity.activation?.type ?? "") || activity.activation?.condition
     || !activities.some(entry => entry.type === "attack") || !saveAbilitiesOf(document, activity).length
     || !(follows || /\bmust make the following saving throw\b/iu.test(plainText(document))) ) return null;
-  const types = riddenTypes(describe(document).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+  const types = riddenTypes(describedText(document));
   return {spell: true, tagsAll: [`hit:${slugify(document.name)}`], always: true, keepNotes: true, ...(types ? {triggerPredicate: types} : {}),
     definition: definition => ({...definition, costs: {allOf: []}})};
 }
@@ -3174,10 +3164,8 @@ function martialArtsActions(document, img, source, scales) {
   const make = (suffix, key, costs, extra={}, ruleElements=[], gated=true) => {
     const id = stableId(`${document._id}:${key}`);
     const name = `${document.name} (${suffix})`;
-    return {_id: id, _key: `!items!${id}`, name, type: "action", img, system: {active: true, description: "", definition: {
-      schemaVersion: 1, id: `action:srd-martial-arts-${key}`, label: name, costs: {allOf: costs}, ...structuredClone(strike), ...extra,
-      ...(gated ? {requires: structuredClone(UNARMORED)} : {})},
-    ruleElements}, flags: {wildpath: {source, conversion: {notes: []}}}};
+    return broughtAction(id, name, img, source, {schemaVersion: 1, id: `action:srd-martial-arts-${key}`, label: name, costs: {allOf: costs},
+      ...structuredClone(strike), ...extra, ...(gated ? {requires: structuredClone(UNARMORED)} : {})}, ruleElements);
   };
   return [make("Unarmed Strike", "strike", [{capability: "action", amount: 1}]),
     make("Bonus Unarmed Strike", "bonus", [{capability: "bonus-action", amount: 1}]),
@@ -3233,90 +3221,68 @@ function chosenDamageType(name, types, fields) {
       options: types.map(type => ({id: type, label: capitalize(type), value: type})), effects: [{type: "keepEffect", effectIds: types}]}};
 }
 
+/** An Action a feature brings beside its own, with no text or notes. */
+const broughtAction = (id, name, img, source, definition, ruleElements=[]) => ({_id: id, _key: `!items!${id}`, name, type: "action", img,
+  system: {active: true, description: "", definition, ruleElements}, flags: {wildpath: {source, conversion: {notes: []}}}});
+
 /**
- * 2024 Elemental Affinity: its type, chosen once (Acid, Cold, Fire, Lightning or Poison), is a lasting effect on the
- * sorcerer: Resistance to it, and its Charisma modifier on a spell's damage of that type. shortcut: the choice is an
- * Action used once, not tied to its Draconic ancestry.
+ * Features bringing an Action that chooses one of their options as a lasting effect, each choice replacing the last
+ * (chooseAction), by identifier: its options' `effects` and the `choice` of one; `pool`: the name of the feature's pool it
+ * is paid from, once per Short or Long Rest.
  */
-function elementalAffinityAction(document, img, source) {
-  const id = stableId(`${document._id}:choose`);
-  const name = `${document.name} (Choose)`;
-  const {effects, choice} = chosenDamageType(document.name, ["acid", "cold", "fire", "lightning", "poison"], type => ({slug: "elemental-affinity", img,
+const CHOOSE_ACTIONS = Object.freeze({
+  // 2024 Elemental Affinity: its type, chosen once (Acid, Cold, Fire, Lightning or Poison), is a lasting effect on the
+  // sorcerer: Resistance to it, and its Charisma modifier on a spell's damage of that type. shortcut: the choice is an
+  // Action used once, not tied to its Draconic ancestry.
+  "elemental-affinity": (document, img) => chosenDamageType(document.name, ["acid", "cold", "fire", "lightning", "poison"], type => ({
+    slug: "elemental-affinity", img,
     ruleElements: [{schemaVersion: 1, id: `affinity-${type}`, type: "Modifier", predicate: {tagsAll: [`damage:${type}`]},
       // "one damage roll of that spell"
       data: {domains: ["damage.spell"], modifierType: "untyped", valueExpression: {type: "ability-modifier", ability: "presence"},
         metadata: {oneRoll: true}}},
-    {schemaVersion: 1, id: `affinity-${type}-resistance`, type: "GrantResistance", data: {damageTypes: [type]}}]}));
-  return {_id: id, _key: `!items!${id}`, name, type: "action", img, system: {active: true, description: "", definition: {schemaVersion: 1,
-    id: "action:srd-elemental-affinity", label: name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
-    effects, configuration: [choice]},
-  ruleElements: []}, flags: {wildpath: {source, conversion: {notes: []}}}};
-}
-
-/**
- * Genie's Wrath: once a turn, an attack roll's hit deals extra damage equal to its Proficiency Bonus, of its patron's
- * type: an Action choosing that type once (Elemental Affinity's shape). The `damage.melee`/`damage.ranged` domains are an
- * attack roll's alone. shortcut: once a turn on any turn, not only its own (no own-turn predicate), as Favored Foe;
- * upgrade when predicates see whose turn it is.
- */
-function geniesWrathAction(document, img, source) {
-  const id = stableId(`${document._id}:choose`);
-  const name = `${document.name} (Choose)`;
-  const {effects, choice} = chosenDamageType(document.name, ["bludgeoning", "thunder", "fire", "cold"], type => ({slug: "genies-wrath", img,
+    {schemaVersion: 1, id: `affinity-${type}-resistance`, type: "GrantResistance", data: {damageTypes: [type]}}]})),
+  // Genie's Wrath: once a turn, an attack roll's hit deals extra damage equal to its Proficiency Bonus, of its patron's
+  // type: an Action choosing that type once (Elemental Affinity's shape). The `damage.melee`/`damage.ranged` domains are an
+  // attack roll's alone. shortcut: once a turn on any turn, not only its own (no own-turn predicate), as Favored Foe;
+  // upgrade when predicates see whose turn it is.
+  "genies-wrath": (document, img) => chosenDamageType(document.name, ["bludgeoning", "thunder", "fire", "cold"], type => ({slug: "genies-wrath", img,
     ruleElements: [{schemaVersion: 1, id: `genies-wrath-${type}`, type: "ExtraDamage", data: {domains: ["damage.melee", "damage.ranged"],
-      expression: {type: "proficiency-bonus"}, damageType: type, once: "turn"}}]}));
-  return {_id: id, _key: `!items!${id}`, name, type: "action", img, system: {active: true, description: "", definition: {schemaVersion: 1,
-    id: "action:srd-genies-wrath", label: name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
-    effects, configuration: [choice]},
-  ruleElements: []}, flags: {wildpath: {source, conversion: {notes: []}}}};
-}
+      expression: {type: "proficiency-bonus"}, damageType: type, once: "turn"}}]})),
+  // 2024 Fiendish Resilience: "Choose one damage type, other than Force, whenever you finish a Short or Long Rest. You have
+  // Resistance to that damage type until you choose a different one": an Action choosing it, once per rest (its feature's
+  // pool), each choice replacing the last. shortcut: chosen with the Action after a rest, not asked as the rest ends.
+  "fiendish-resilience": (document, img) => ({pool: "Fiendish Resilience", ...chosenDamageType(document.name, DAMAGE_TYPES.filter(type => type !== "force"),
+    type => ({slug: "fiendish-resilience", img,
+      ruleElements: [{schemaVersion: 1, id: `resilience-${type}`, type: "GrantResistance", data: {damageTypes: [type]}}]}))}),
+  // 2024 Defensive Tactics (Hunter 7): one of two options, which a Short or Long Rest lets it change (its pool), as Fiendish
+  // Resilience's types. Escape the Horde: Opportunity Attacks against it have Disadvantage (`attack.opportunity`, the
+  // reaction's). Multiattack Defense: "When a creature hits you with an attack roll, that creature has Disadvantage on all
+  // other attack rolls against you this turn": a free reaction marking the attacker (`attack.fromTarget`, Bestow Curse's
+  // pattern).
+  "defensive-tactics": (document, img) => {
+    const rule = (id, predicate, domains) => ({schemaVersion: 1, id, type: "RollMode", predicate, data: {domains, mode: "disadvantage"}});
+    const defended = {id: "effect-1", type: "effect", name: "Multiattack Defense", slug: "multiattack-defended",
+      duration: {value: 0, units: "turns", expiry: "turnEnd"},
+      ruleElements: [rule("multiattack-defended", {equals: {path: "attack.fromTarget.multiattack-defended", value: true}}, ["attack"])]};
+    const options = [
+      {id: "escape-the-horde", label: "Escape the Horde",
+        ruleElements: [rule("escape-the-horde", {equals: {path: "attack.opportunity", value: true}}, ["attacked"])]},
+      {id: "multiattack-defense", label: "Multiattack Defense", ruleElements: [{schemaVersion: 1, id: "multiattack-defense", type: "Trigger",
+        data: {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}"}, policy: "always",
+          action: {schemaVersion: 1, id: "action:srd-multiattack-defense", label: "Multiattack Defense", ...structuredClone(RETALIATION_ACTION), effects: [defended]}}}]}];
+    return {pool: "Defensive Tactics", effects: options.map(option => ({id: option.id, type: "effect", name: `${document.name} (${option.label})`,
+      slug: "defensive-tactics", img, ruleElements: option.ruleElements})),
+    choice: {id: "tactic", type: "select-one", label: "Tactic", required: true, options: options.map(({id, label}) => ({id, label, value: id})),
+      effects: [{type: "keepEffect", effectIds: options.map(option => option.id)}]}};
+  }
+});
 
-/**
- * 2024 Fiendish Resilience: "Choose one damage type, other than Force, whenever you finish a Short or Long Rest. You have
- * Resistance to that damage type until you choose a different one": an Action choosing it, once per rest (its feature's
- * pool), each choice replacing the last. shortcut: chosen with the Action after a rest, not asked as the rest ends.
- */
-function fiendishResilienceAction(document, img, source) {
-  const id = stableId(`${document._id}:choose`);
+/** The Action choosing one of a feature's CHOOSE_ACTIONS options, paid from its pool when it has one. */
+function chooseAction(document, img, source, {pool, effects, choice}) {
   const name = `${document.name} (Choose)`;
-  const {effects, choice} = chosenDamageType(document.name, DAMAGE_TYPES.filter(type => type !== "force"), type => ({slug: "fiendish-resilience", img,
-    ruleElements: [{schemaVersion: 1, id: `resilience-${type}`, type: "GrantResistance", data: {damageTypes: [type]}}]}));
-  return {_id: id, _key: `!items!${id}`, name, type: "action", img, system: {active: true, description: "", definition: {schemaVersion: 1,
-    id: "action:srd-fiendish-resilience", label: name, costs: {allOf: [{capability: "fiendish-resilience", amount: 1}]},
-    range: {type: "self"}, targeting: {type: "self"}, effects, configuration: [choice]},
-  ruleElements: []}, flags: {wildpath: {source, conversion: {notes: []}}}};
-}
-
-/**
- * 2024 Defensive Tactics (Hunter 7): one of two options, which a Short or Long Rest lets it change (its pool), as Fiendish
- * Resilience's types. Escape the Horde: Opportunity Attacks against it have Disadvantage (`attack.opportunity`, the
- * reaction's). Multiattack Defense: "When a creature hits you with an attack roll, that creature has Disadvantage on all
- * other attack rolls against you this turn": a free reaction marking the attacker (`attack.fromTarget`, Bestow Curse's
- * pattern).
- */
-function defensiveTacticsAction(document, img, source) {
-  const id = stableId(`${document._id}:choose`);
-  const name = `${document.name} (Choose)`;
-  const rule = (ruleId, predicate, domains) => ({schemaVersion: 1, id: ruleId, type: "RollMode", predicate, data: {domains, mode: "disadvantage"}});
-  const defended = {id: "effect-1", type: "effect", name: "Multiattack Defense", slug: "multiattack-defended",
-    duration: {value: 0, units: "turns", expiry: "turnEnd"},
-    ruleElements: [rule("multiattack-defended", {equals: {path: "attack.fromTarget.multiattack-defended", value: true}}, ["attack"])]};
-  const options = [
-    {id: "escape-the-horde", label: "Escape the Horde",
-      ruleElements: [rule("escape-the-horde", {equals: {path: "attack.opportunity", value: true}}, ["attacked"])]},
-    {id: "multiattack-defense", label: "Multiattack Defense", ruleElements: [{schemaVersion: 1, id: "multiattack-defense", type: "Trigger",
-      data: {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}"}, policy: "always",
-        action: {schemaVersion: 1, id: "action:srd-multiattack-defense", label: "Multiattack Defense", costs: {allOf: []},
-          range: {type: "special"}, targeting: {type: "single", required: true, count: 1}, effects: [defended]}}}]}];
-  return {_id: id, _key: `!items!${id}`, name, type: "action", img, system: {active: true, description: "", definition: {schemaVersion: 1,
-    id: "action:srd-defensive-tactics", label: name, costs: {allOf: [{capability: "defensive-tactics", amount: 1}]},
-    range: {type: "self"}, targeting: {type: "self"},
-    effects: options.map(option => ({id: option.id, type: "effect", name: `${document.name} (${option.label})`, slug: "defensive-tactics", img,
-      ruleElements: option.ruleElements})),
-    configuration: [{id: "tactic", type: "select-one", label: "Tactic", required: true,
-      options: options.map(option => ({id: option.id, label: option.label, value: option.id})),
-      effects: [{type: "keepEffect", effectIds: options.map(option => option.id)}]}]},
-  ruleElements: []}, flags: {wildpath: {source, conversion: {notes: []}}}};
+  return broughtAction(stableId(`${document._id}:choose`), name, img, source, {schemaVersion: 1, id: `action:srd-${identifierOf(document)}`, label: name,
+    costs: {allOf: pool ? [{capability: identifierOf(document), amount: 1}] : []}, range: {type: "self"}, targeting: {type: "self"}, effects,
+    configuration: [choice]});
 }
 
 /**
@@ -3450,17 +3416,16 @@ function weaponExtra(activities, scales, label, predicate) {
     data: {domains: ["damage.weapon"], expression, once: "turn"}}], consumes: [activity], notes};
 }
 
-/** Improved Brutal Strike (barbarian level 17): two blows on one Brutal Strike's hit. */
-const BLOW_USES = {type: "table", key: {type: "class-level", class: "barbarian"}, rows: {1: 1, 17: 2}};
+/** What each blow answers: a Brutal Strike's hit, once a turn between them; two on one hit from barbarian level 17 (Improved Brutal Strike). */
+const BLOW_TRIGGER = Object.freeze({kind: "reaction", event: "attack.hit", match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["brutal-strike"]},
+  once: "turn", onceKey: "brutal-blow", uses: {type: "table", key: {type: "class-level", class: "barbarian"}, rows: {1: 1, 17: 2}}});
 
 /** One of Brutal Strike's own Actions: no cost, its reaction Trigger, named "<feature> (<suffix>)". */
 function brutalAction(document, img, source, suffix, definition, trigger) {
   const id = stableId(`${document._id}:${suffix || "strike"}`);
   const name = `${document.name}${suffix ? ` (${suffix})` : ""}`;
-  return {_id: id, _key: `!items!${id}`, name, type: "action", img,
-    system: {active: true, description: "", definition: {schemaVersion: 1, id: `action:srd-brutal-strike${suffix ? `-${slugify(suffix)}` : ""}`,
-      label: name, costs: {allOf: []}, ...definition}, ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger", data: trigger}]},
-    flags: {wildpath: {source, conversion: {notes: []}}}};
+  return broughtAction(id, name, img, source, {schemaVersion: 1, id: `action:srd-brutal-strike${suffix ? `-${slugify(suffix)}` : ""}`,
+    label: name, costs: {allOf: []}, ...definition}, [{schemaVersion: 1, id: "reaction", type: "Trigger", data: trigger}]);
 }
 
 /**
@@ -3471,8 +3436,6 @@ function brutalAction(document, img, source, suffix, definition, trigger) {
  * shortcut: a save outside an Action (a repeated save, Concentration) does not end Staggering Blow.
  */
 function improvedBrutalStrikeActions(document, img, source) {
-  const hit = {kind: "reaction", event: "attack.hit", match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["brutal-strike"]},
-    once: "turn", onceKey: "brutal-blow", uses: BLOW_USES};
   const onTarget = {range: {type: "special"}, targeting: {type: "single", required: true, count: 1}};
   const untilNextTurn = {value: 1, units: "rounds", expiry: "sourceTurnStart"};
   const named = {...document, name: "Brutal Strike"};
@@ -3481,11 +3444,11 @@ function improvedBrutalStrikeActions(document, img, source) {
       {id: "effect-1", type: "effect", name: "Staggered", img: "icons/svg/daze.svg", duration: untilNextTurn, endsWhen: "saves",
         ruleElements: [{schemaVersion: 1, id: "staggered", type: "RollMode", data: {domains: ["save"], mode: "disadvantage"}}]},
       {id: "effect-2", type: "effect", name: "Staggered (no Opportunity Attacks)", slug: "no-opportunity-attacks", img: "icons/svg/daze.svg",
-        duration: untilNextTurn, ruleElements: []}]}, hit),
+        duration: untilNextTurn, ruleElements: []}]}, BLOW_TRIGGER),
     brutalAction(named, img, source, "Sundering Blow", {...onTarget, effects: [
       {id: "effect-1", type: "effect", name: "Sundered", slug: "sundered", img: "icons/svg/sword.svg", duration: untilNextTurn,
         endsWhen: "attackedByOther", ruleElements: [{schemaVersion: 1, id: "sundered", type: "Modifier",
-          data: {domains: ["attacked"], modifierType: "untyped", value: 5}, predicate: {not: {tagsAny: ["from:sundered"]}}}]}]}, hit)
+          data: {domains: ["attacked"], modifierType: "untyped", value: 5}, predicate: {not: {tagsAny: ["from:sundered"]}}}]}]}, BLOW_TRIGGER)
   ];
 }
 
@@ -3494,19 +3457,16 @@ function brutalStrikeActions(document, img, source, scales) {
   const declared = {all: [{equals: {path: "event.data.attackRollMode", value: "advantage"}},
     {equals: {path: "event.data.attackDisadvantaged", value: false}}, {equals: {path: "event.data.attackAbility", value: "might"}}]};
   const extra = formulaExpression("@scale.barbarian.brutal-strike", {scales}) ?? {type: "dice", number: 1, faces: 10};
-  const own = (event, extraMatch={}) => ({kind: "reaction", event, match: {phase: "interrupt", sourceTokenId: "{self}", ...extraMatch}});
-  const make = (suffix, definition, trigger) => brutalAction(document, img, source, suffix, definition, trigger);
   const self = {range: {type: "self"}, targeting: {type: "self"}};
   return [
-    make("", {...self, rider: {forgoRollMode: "advantage", tags: ["brutal-strike"], damage: [{id: "brutal-strike", expression: extra}]}},
-      {...own("action.declared", {notTagsAny: ["spell"]}), whileStatus: "reckless", once: "turn", triggerPredicate: declared}),
-    make("Forceful Blow", {...self, rider: {push: {distance: 15}}, effects: [{...structuredClone(WITHDRAW), name: "Forceful Blow"}]},
-      {...own("attack.hit", {tagsAll: ["brutal-strike"]}), once: "turn", onceKey: "brutal-blow", uses: BLOW_USES}),
-    make("Hamstring Blow", {range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
+    brutalAction(document, img, source, "", {...self, rider: {forgoRollMode: "advantage", tags: ["brutal-strike"], damage: [{id: "brutal-strike", expression: extra}]}},
+      {kind: "reaction", event: "action.declared", match: {phase: "interrupt", sourceTokenId: "{self}", notTagsAny: ["spell"]},
+        whileStatus: "reckless", once: "turn", triggerPredicate: declared}),
+    brutalAction(document, img, source, "Forceful Blow", {...self, rider: {push: {distance: 15}}, effects: [{...structuredClone(WITHDRAW), name: "Forceful Blow"}]}, BLOW_TRIGGER),
+    brutalAction(document, img, source, "Hamstring Blow", {range: {type: "special"}, targeting: {type: "single", required: true, count: 1},
       effects: [{id: "effect-1", type: "effect", name: "Hamstrung", img: "icons/svg/net.svg", duration: {value: 1, units: "rounds", expiry: "turnStart"},
         ruleElements: [{schemaVersion: 1, id: "hamstrung", type: "Modifier", data: {domains: ["resources.movement.max", "speed"],
-          modifierType: "untyped", value: -15}}]}]},
-    {...own("attack.hit", {tagsAll: ["brutal-strike"]}), once: "turn", onceKey: "brutal-blow", uses: BLOW_USES})
+          modifierType: "untyped", value: -15}}]}]}, BLOW_TRIGGER)
   ];
 }
 
@@ -3542,10 +3502,8 @@ function paladinsSmiteActions(document, img, source) {
       label: `${document.name}${suffix}`, tags: ["spell", "spell:divine-smite"], costs: {allOf: []},
       damage, configuration: slotConfiguration(1, [{id: "damage-1", scaleDice: {number: 1, faces: 8}}]), metadata: {spellLevel: 1}},
       {highest: 4});
-    return {_id: id, _key: `!items!${id}`, name: `${document.name}${suffix}`, type: "action", img,
-      system: {active: true, description: "", definition, ruleElements: [{schemaVersion: 1, id: "reaction", type: "Trigger",
-        data: {kind: "reaction", event: SMITE_TRIGGER.event, match: SMITE_TRIGGER.match, onlyWithoutOtherSlotSpell: true}}]},
-      flags: {wildpath: {source, conversion: {notes: []}}}};
+    return broughtAction(id, definition.label, img, source, definition, [{schemaVersion: 1, id: "reaction", type: "Trigger",
+      data: {kind: "reaction", ...SMITE_TRIGGER, onlyWithoutOtherSlotSpell: true}}]);
   });
 }
 
@@ -6435,15 +6393,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( identifierOf(document) === "paladins-smite" ) items.push(...paladinsSmiteActions(document, img, source));
     if ( identifierOf(document) === "brutal-strike" ) items.push(...brutalStrikeActions(document, img, source, scales));
     if ( identifierOf(document) === "improved-brutal-strike" ) items.push(...improvedBrutalStrikeActions(document, img, source));
-    // Its Action choosing one of its options: Elemental Affinity's and Genie's Wrath's type; once per Short or Long Rest (its
-    // feature's pool) Fiendish Resilience's type and Defensive Tactics' option.
-    const chooses = {"elemental-affinity": elementalAffinityAction, "genies-wrath": geniesWrathAction,
-      "fiendish-resilience": fiendishResilienceAction, "defensive-tactics": defensiveTacticsAction}[identifierOf(document)];
-    if ( chooses ) {
-      const choose = chooses(document, img, source);
-      const label = {"fiendish-resilience": "Fiendish Resilience", "defensive-tactics": "Defensive Tactics"}[identifierOf(document)];
-      if ( label ) items[0].system.ruleElements.push({schemaVersion: 1, id: `${identifierOf(document)}-uses`, type: "GrantResource",
-        data: {resourceId: identifierOf(document), label, maximum: 1, recovery: "shortRest"}});
+    // The Action choosing its option (Elemental Affinity's type), once per Short or Long Rest from its feature's pool where it says so.
+    const chosen = CHOOSE_ACTIONS[identifierOf(document)]?.(document, img);
+    if ( chosen ) {
+      const choose = chooseAction(document, img, source, chosen);
+      if ( chosen.pool ) items[0].system.ruleElements.push({schemaVersion: 1, id: `${identifierOf(document)}-uses`, type: "GrantResource",
+        data: {resourceId: identifierOf(document), label: chosen.pool, maximum: 1, recovery: "shortRest"}});
       items[0].flags.wildpath.grants = [choose._id];
       items.push(choose);
     }
@@ -7674,9 +7629,8 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
   // that one: an item's other sentences may be another option's (Alter Self's Swim Speed is Aquatic Adaptation's).
   const itemWords = !failure && !own.trim() && !failed && onUser;
   // The 2024 books link their rules ("can't take &Reference[Reaction]{Reactions}"). `failure`: the words its caller read.
-  const words = ((failure || own.trim()) ? (failure || own)
-    : (itemWords ? plainText(document).split(/(?<=\.)\s+/u).filter(part => rollsOf(part)?.next).join(" ") : failed))
-    .replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  const words = referenced((failure || own.trim()) ? (failure || own)
+    : (itemWords ? plainText(document).split(/(?<=\.)\s+/u).filter(part => rollsOf(part)?.next).join(" ") : failed));
   const sentences = words.split(/(?<=\.)\s+/u);
   // "While Poisoned, the creature ... can't take Reactions" (a Dretch's Fetid Cloud): only while it has that condition,
   // so a creature immune to it, or cured of it, keeps its Reactions.
@@ -7988,15 +7942,14 @@ export function abilityTestRules(words, text, rules=[]) {
 
 /** The condition under which a text bars Opportunity Attacks: "While Frightened in this way, ... it can't make Opportunity Attacks" (Mace of Terror). */
 export const noOpportunityWhile = text => CONDITION_MAP[/\bWhile (\w+) in this way, [^.]*\bit can[’']t make Opportunity Attacks\b/u
-  .exec(String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"))?.[1].toLowerCase()] ?? null;
+  .exec(referenced(text))?.[1].toLowerCase()] ?? null;
 
 /**
  * The condition under which a text lets its creature do one thing a turn: "While Frightened in this way, a target can do only one of
  * the following on its turns: move, take an action, or take a Bonus Action" (Abjure Foes).
  */
 export const oneThingWhile = text => CONDITION_MAP[new RegExp(String.raw`\bWhile (\w+) in this way, (?:a|the) (?:target|creature) can do only one of the following on its turns: `
-  + String.raw`move, take an action, or take a Bonus Action\b`, "u").exec(String(text ?? "")
-  .replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"))?.[1].toLowerCase()] ?? null;
+  + String.raw`move, take an action, or take a Bonus Action\b`, "u").exec(referenced(text))?.[1].toLowerCase()] ?? null;
 
 /**
  * The rules an effect with none of its own takes from its item's text (Antitoxin's Advantage on saves against Poisoned)
@@ -8020,7 +7973,7 @@ function textEffect(document, told) {
  * (one "Failure:"): in several (Cataclysmic Event's) a marker may be another save's.
  */
 function eitherOutcome(document, effect) {
-  const first = String(effect?.description ?? "").replace(/<[^>]+>/gu, " ").replace(/\s+/gu, " ").trim().split(/(?<=\.) /u)[0];
+  const first = wordsOf(effect?.description).trim().split(/(?<=\.) /u)[0];
   const text = plainText(document);
   const at = (first && ((text.match(/\bFailure\s*:/gu) ?? []).length === 1)) ? text.indexOf(first) : -1;
   return (at >= 0) && ([...text.slice(0, at).matchAll(/\b(Failure or Success|Failure|Success)\s*:|\bOn a (?:failed|successful) save\b/giu)]
@@ -8879,15 +8832,7 @@ const TRAITS = Object.freeze({
     data: {kind: "zero-hp", event: "health.reduced", hostileOnly: true, temporaryHitPoints: {type: "max", terms: [{type: "constant", value: 1},
       {type: "add", terms: [{type: "ability-modifier", ability: "presence"}, {type: "class-level", class: "warlock"}]}]}}}],
   consumes: activities.filter(entry => entry.type === "heal"), notes: []}),
-  "sneak-attack": (document, {activities, scales}) => {
-    const activity = activities.find(entry => entry.type === "damage");
-    const notes = [];
-    const expression = activity ? partExpression(activity.damage?.parts?.[0], {spell: false, ability: null, scales, notes,
-      label: "Sneak Attack"}) : null;
-    if ( !expression ) return null;
-    return {rules: [{schemaVersion: 1, id: "sneak-attack", type: "ExtraDamage", predicate: SNEAK_ATTACK,
-      data: {domains: ["damage.weapon"], expression, once: "turn"}}], consumes: [activity], notes};
-  },
+  "sneak-attack": (document, {activities, scales}) => weaponExtra(activities, scales, "Sneak Attack", SNEAK_ATTACK),
   // "While in sunlight, the drider has Disadvantage on ability checks and attack rolls" (2014: Perception checks that rely
   // on sight); Sunlight Weakness, on D20 Tests; Sunlight Hypersensitivity also burns it at the start of its turn there.
   "sunlight-sensitivity": (document, options) => sunlightTrait(document, options),
@@ -9271,7 +9216,7 @@ const objectTraits = (text, prefix) => SECTION_TRAITS.flatMap(([word, type]) => 
  * shortcut: "entirely inside" is any of its creature's fields in the area.
  */
 function heldEffects(document) {
-  const text = plainText(document).replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  const text = referenced(plainText(document));
   const held = {metadata: {endsWhen: "leavesArea"}};
   const conditions = [...text.matchAll(/\bhave the (\w+) condition while (?:entirely )?inside\b/giu)].map(match => CONDITION_MAP[match[1].toLowerCase()])
     .concat(/\bCasting a spell that includes a Verbal component is impossible there\b/iu.test(text) ? ["silenced"] : []).filter(Boolean);
@@ -9850,7 +9795,7 @@ const CASTER_TURN_WORDING = /\bat the (start|end) of each of your turns\b[^.]*?\
 const ON_THE_GROUND = /\bcreatures? on the ground in the area\b/iu;
 
 /** Its text with each inline roll as its formula ("[[/r 1d10 * 10]]": "1d10 * 10"; "[[/damage 50 type=bludgeoning]]": "50 bludgeoning"). */
-const rolledText = document => inlineRolls(plainText(document).replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"),
+const rolledText = document => inlineRolls(referenced(plainText(document)),
   formula => formula.replace(/\btype=/u, ""));
 /** "A total of 1d6 fissures open in the spell's area at the end of the turn you cast it": how many, what, and when. */
 const OPENINGS_WORDING = /\ba total of (\d+d\d+|\d+) (\w+?)s? open in the (?:spell['’]s )?area at the (start|end) of the turn you cast it\b/iu;
@@ -10325,6 +10270,13 @@ function siblingAreaMove({document, activity, activities, system, items}) {
   return placed?.area?.persistence ? {of: id, distance: Number(wording[2])} : null;
 }
 
+/** `text` with each "&Reference[prone]{Prone}" as its key. Not for a reader that needs the label's words. */
+const referenced = text => String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+/** HTML as plain words, one space between them. */
+const wordsOf = html => String(html ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+/** `text` as a RegExp source matching it as written. */
+const literal = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 /** A feature's description as plain text, one space between words. */
 // A reference written with its key ("&Reference[condition=frightened]{frightened}": a 2014 Banshee's) is read as the
 // usual "&Reference[frightened]".
@@ -10334,7 +10286,7 @@ function plainText(document) {
   const html = String(document.system?.description?.value ?? "");
   let text = PLAIN_TEXTS.get(html);
   if ( text === undefined ) {
-    text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/(&(?:amp;)?Reference\[)\w+=/gu, "$1");
+    text = wordsOf(html).replace(/(&(?:amp;)?Reference\[)\w+=/gu, "$1");
     PLAIN_TEXTS.set(html, text);
   }
   return text;
@@ -11329,7 +11281,7 @@ const REMOVALS = Object.freeze({
  * one. Null when there is no such list, or one of its conditions is not WildPath's.
  */
 export function listedRemoval(text) {
-  const plain = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  const plain = referenced(text);
   const list = /\bend one of the following conditions\b[^:.]{0,80}:\s*([^.]+)/iu.exec(plain)?.[1];
   const conditions = list ? list.split(/,\s*(?:or\s+)?|\s+or\s+/u).map(word => CONDITION_MAP[word.trim().toLowerCase()]) : [];
   if ( conditions.length && conditions.every(Boolean) ) return {conditions, chooseOne: "Condition"};
@@ -11586,7 +11538,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
   const spends = charge?.[1] ?? (used ? "1" : null);
   const paying = spends ? {...activity, consumption: {...activity.consumption, targets: [{type: "itemUses", value: spends}]}} : activity;
   // "duplicating the effect of the Grease spell in that area for 8 hours": a length its text gives other than the spell's.
-  const spellName = spellDocument.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const spellName = literal(spellDocument.name);
   const lasts = new RegExp(`\\b${spellName}\\}? spell\\b[^.]*?\\bfor (\\d+(?:d\\d+)?) (minute|hour)s?\\b`, "i").exec(plainText(document));
   const spellRounds = (Number(spellDocument.system?.duration?.value) || 0) * (ROUNDS[spellDocument.system?.duration?.units] ?? 0);
   const textRounds = lasts ? Number(lasts[1]) * ROUNDS[lasts[2].toLowerCase()] : null;
@@ -12206,7 +12158,7 @@ export function aimedFiring(document) {
   if ( !count ) return null;
   const names = Object.values(document.system?.activities ?? {}).map(activity => activity?.name ?? "");
   const aim = names.find(name => /^aim$/iu.test(name));
-  const fires = names.filter(name => name && new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\(Requires (?:[^)]{1,30} and )?Aim\\)`, "iu")
+  const fires = names.filter(name => name && new RegExp(`\\b${literal(name)} \\(Requires (?:[^)]{1,30} and )?Aim\\)`, "iu")
     .test(text));
   return (aim && fires.length) ? {aims: COUNTS[count] ?? 1, aim, fires} : null;
 }
@@ -12251,7 +12203,7 @@ function withAimedPool(document, items, allNotes) {
  */
 function laterTurnUse(document, activity, index) {
   if ( (document.type !== "spell") || !(index > 0) || !activity.name || (activity.consumption?.spellSlot === false) ) return activity;
-  const name = new RegExp(`\\b${activity.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "iu");
+  const name = new RegExp(`\\b${literal(activity.name)}\\b`, "iu");
   const later = plainText(document).split(/(?<=[.!?])\s+/u)
     .some(sentence => /\bon (?:each of )?your (?:next|later) turns?\b/iu.test(sentence) && name.test(sentence));
   // `laterTurn`: its spell's cast leaves a marker this use requires (laterTurnMarker), so it is not offered without the cast.
@@ -13874,7 +13826,7 @@ const PULLER = /\bAs an action, a creature within \d+ (?:ft\.|feet) of the [\w ]
 /** Read 9 on a stat block's Items: each PULLER sentence's damage on Free from its holds of that DC (escapeAdds). */
 function pullers(items) {
   for ( const item of items ) {
-    const read = PULLER.exec(String(item.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+    const read = PULLER.exec(wordsOf(item.system?.description));
     if ( !read ) continue;
     const dc = Number(read[1]);
     const damage = {id: "puller", expression: {type: "dice", number: Number(read[2]), faces: Number(read[3])}, damageType: read[4].toLowerCase()};
@@ -13907,7 +13859,7 @@ export function enteredSpaceRead(text) {
  */
 function enteredSpaces(items, notes) {
   for ( const item of items ) {
-    const read = enteredSpaceRead(String(item.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+    const read = enteredSpaceRead(wordsOf(item.system?.description));
     const named = read && items.find(other => ((other.name === read.action) || other.name.startsWith(`${read.action} (`))
       && other.system?.definition?.save);
     if ( !named ) continue;
@@ -15296,7 +15248,7 @@ const extraReactionPool = (id, label, data) => ({schemaVersion: 1, id, type: "Gr
  */
 function splitTrigger(text) {
   const match = /\bis (\w+)(?: or (\w+))? and has (\d+)\+ Hit Points, it becomes Bloodied or is subjected to (\w+)(?: or (\w+))? damage\b/iu
-    .exec(text.replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"));
+    .exec(referenced(text));
   const [sizes, types] = match ? [[match[1], match[2]], [match[4], match[5]]].map(words => words.filter(Boolean).map(word => word.toLowerCase())) : [[], []];
   if ( !match || !sizes.every(size => CREATURE_SIZES.includes(size)) || !types.every(type => DAMAGE_TYPES.includes(type)) ) return null;
   return {schemaVersion: 1, id: "splits", type: "Trigger", data: {kind: "automation", event: "damage.subjected", predicate: {all: [
@@ -16302,7 +16254,7 @@ const TURNS = /\bTurn (?:Undead|the Unholy|the Faithless)\b/u;
 const BREAKS_CONCENTRATION = /\b(?:its|their) Concentration is broken\b|(?<!(?:\byou|not|n['’]t) )\bloses? Concentration\b/iu;
 function concentrationEnds(document, activity, definition) {
   if ( definition.attack ) return null;
-  const text = activityText(document, activity).replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  const text = referenced(activityText(document, activity));
   const breaks = text.split(/(?<=\.)\s/u).some(sentence => BREAKS_CONCENTRATION.test(sentence)
     && (!/\b(?:saves?|saving throws?)\b/iu.test(sentence)
       || (definition.save && (!/\bsaving throw\b/iu.test(sentence) || namesActivity(sentence, {save: activity.save})))));
@@ -16844,7 +16796,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( ENDS_ON_ACTING.test(ownWords) ) for ( const entry of effects.slice(first) ) withEndings(entry, ACTING_ENDINGS);
     else if ( ENDS_ON_DAMAGING.test(ownWords) ) for ( const entry of effects.slice(first) ) withEndings(entry, ["damages"]);
     if ( effects.length > first ) groups.push({label: effect?.name ?? `Effect ${groups.length + 1}`, ids: effects.slice(first).map(entry => entry.id),
-      opening: String(effect?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 30)});
+      opening: wordsOf(effect?.description).trim().slice(0, 30)});
   }
   // An attack's "one of the following effects:" (a Warrior Commander's Greatsword: Sap or Maneuver, Q65) whose options
   // dnd5e gives effects to only some of: each option its user's choice, one with no effect keeping none, the first that
@@ -17583,7 +17535,7 @@ function spendsRecharge(item) {
  * "when" is none, nor is a staged failure's.
  */
 export function outcomesOf(text) {
-  const plain = lookupsRead(String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"));
+  const plain = lookupsRead(referenced(text));
   const parts = {hit: /(?:\bHit:|\[\[\/damage[^\]]*\]\])(.*)/su.exec(plain.split(/\bSaving Throw\s*:/u)[0])?.[1],
     failure: /(?<!\b(?:First|Second) )\bFailure\s*:(.*?)(?=\b(?:Success|Second Failure|Failure or Success|Failure by [^:.]*)\s*:|$)/su.exec(plain)?.[1]};
   const read = [];
@@ -17624,7 +17576,7 @@ export function outcomesOf(text) {
  * same part, which any size takes. Everything after it hangs on it ("... until the grapple ends"). Null without one.
  */
 export function sizeStopOf(text) {
-  const plain = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  const plain = referenced(text);
   const found = /\b(?:If the target is (?:an? )?|An? (?=\w+ or smaller creature adhered )|swallows an? )(Tiny|Small|Medium|Large|Huge) or smaller\b/u.exec(plain);
   if ( !found ) return null;
   const ahead = plain.slice(0, found.index);
@@ -17635,7 +17587,7 @@ export function sizeStopOf(text) {
 /** Gives a stat block item's Actions (`items`) the size its hit or failure stops at (sizeStopOf), on what they put on a creature. */
 function giveSizes(document, items) {
   // Its lookups resolved: dnd5e keeps some sizes in one ("[[lookup @target.affects.special]]").
-  const stop = sizeStopOf(describe(document).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+  const stop = sizeStopOf(describedText(document));
   if ( stop ) for ( const {system: {definition}} of items ) for ( const effect of definition?.effects ?? [] ) {
     // Not what ends or lands on its user, nor what a successful save gives.
     if ( effect.maxSize || (effect.appliesTo === "source") || (effect.levels < 0) || !["condition", "effect"].includes(effect.type)
@@ -18267,7 +18219,7 @@ export function multiattackCount(description) {
 /** A name as whole words, each its plural too ("Claws" matches "Claw attacks", "Gears Launcher" "Gear Launcher"), ignoring a parenthetical. */
 const nameWord = name => {
   const words = String(name).replace(/\s*\(.*\)\s*$/, "").trim().split(/\s+/);
-  return new RegExp(`\\b${words.map(word => `${word.replace(/s$/i, "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}s?`).join("\\s+")}\\b`, "i");
+  return new RegExp(`\\b${words.map(word => `${literal(word.replace(/s$/i, ""))}s?`).join("\\s+")}\\b`, "i");
 };
 
 const COUNT = "(one|two|three|four|five|six|seven|eight|\\d+)";
@@ -18283,7 +18235,7 @@ const COUNT = "(one|two|three|four|five|six|seven|eight|\\d+)";
  */
 export function multiattackPlans(description, attackNames=[]) {
   // Sentences end at a period, with or without a space after it ("attacks.It can replace...").
-  const sentences = String(description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").split(/(?<=\.)\s*/);
+  const sentences = wordsOf(description).split(/(?<=\.)\s*/);
   const sentence = sentences.find(text => /\bmakes\b/i.test(text)) ?? sentences.find(text => /\battacks\b/i.test(text)) ?? "";
   if ( !sentence ) return null;
   const find = words => attackNames.find(entry => nameWord(entry).test(words));
@@ -18360,7 +18312,7 @@ const HALF_CONTROLLER_PROFICIENCY = Object.freeze({type: "divide", numerator: {t
  * Each is null when its text says nothing of it, or names an Action the creature does not have (`unknown`).
  */
 export function multiattackExtras(description, actionNames=[]) {
-  const text = String(description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const text = wordsOf(description);
   const find = phrase => {
     const words = phrase.replace(/^(?:a use of|an?|its|the)\s+/i, "").replace(/\s*\(level \d+ version\)/i, "").replace(/\s+if available$/i, "")
       .replace(/\s+attacks?$/i, "").replace(new RegExp(`\\s+(?:twice|${COUNT} times)$`, "i"), "").trim();
@@ -18434,7 +18386,7 @@ function multiattack(items, notes) {
   const attacks = items.filter(action => (action !== item) && action.system?.definition?.attack && !action.flags?.wildpath?.source?.castBy
     && costsAction(action));
   // "Makes three Rend." (2024 Ancient Bronze Dragon): a count before one of its attacks' names is that many of those attacks.
-  const attackNames = attacks.map(action => bare(action.name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const attackNames = attacks.map(action => literal(bare(action.name)));
   // The books' enrichers glued to the next word: a link its own label repeats ("Dread ScytheDread Scythe"), a link or the
   // creature's name run into it ("Psionic Lanceattacks", "abominationmakes"). "Alternatively, it can use Hurl Flame
   // twice", an attack, is another alternative of two of those attacks.
@@ -18445,7 +18397,7 @@ function multiattack(items, notes) {
     .replace(new RegExp(`\\b${COUNT}\\s+(${names})\\b(?!(?:\\s+or\\s+(?:${names}))*\\s+attacks?\\b)`, "gi"), "$1 $2 attacks")
     .replace(new RegExp(`\\.\\s*Alternatively,\\s*it\\s+(?:can\\s+use|uses)\\s+(?:its\\s+)?(${names})\\s+(?:(twice)|${COUNT}\\s+times)\\s*\\.`, "gi"),
       (_, name, twice, count) => `, or it makes ${twice ? "two" : count} ${name} attacks.`) : unglued;
-  const text = description.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const text = wordsOf(description);
   const count = multiattackCount(description);
   // A summoned spirit's: "a number of attacks equal to half this spell's level (round down)", by the level it was
   // summoned at (`flags.wildpath.summonLevel`, set when it is summoned); a summoned avatar's: "equal to half the
@@ -18595,10 +18547,10 @@ function multiattack(items, notes) {
 function moveThenAttack(items, notes, {self=null}={}) {
   const attacks = items.filter(action => action.system?.definition?.attack);
   const bare = name => name.replace(/\s*\(.*\)\s*$/, "").toLowerCase();
-  const subject = self ? new RegExp(`(?:^|[.,;!?]\\s+)(?:the (?:${self.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})|it|you)\\s+(?:can\\s+)?$`, "iu") : null;
+  const subject = self ? new RegExp(`(?:^|[.,;!?]\\s+)(?:the (?:${self.map(name => literal(name)).join("|")})|it|you)\\s+(?:can\\s+)?$`, "iu") : null;
   for ( const action of items.filter(entry => entry.type === "action") ) {
     if ( self && !(action.flags.wildpath.conversion.notes ?? []).some(note => note.startsWith("not automated (utility")) ) continue;
-    const text = String(action.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    const text = wordsOf(action.system?.description).trim();
     // The describer leaves "Opportunity" of "&Reference[Opportunity Attacks]" (and "OpportunityAttacks" unspaced).
     const moving = /moves? (?:up to )?(?<half>half )?(?:its|their|your) Speed(?: or less)?(?<free> without provoking Opportunity(?: ?Attacks)?)?,? (?:and|then) (?:it |you )?(?:can )?makes? one (?<names>[\w' -]+?) attack/i.exec(text);
     const jumping = moving ? null : (/\bcan teleport up to (?<feet>\d+) feet\b[^.]*?, (?:and|then) (?:it |you )?(?:can )?makes? one (?<names>[\w' -]+?) attack/i.exec(text)
@@ -18694,7 +18646,7 @@ const RESPONSE_USES = /^\s*Trigger: An attack roll hits the (?<who>[\w' -]+?)\. 
 function reactionUses(items, notes) {
   for ( const reacting of items.filter(entry => entry.type === "action") ) {
     const definition = reacting.system?.definition;
-    const used = RESPONSE_USES.exec(String(reacting.system?.description ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " "))?.groups?.used;
+    const used = RESPONSE_USES.exec(wordsOf(reacting.system?.description))?.groups?.used;
     if ( !used || !(definition?.costs?.allOf ?? []).some(cost => cost.capability === "reaction")
       || reacting.system.ruleElements?.some(rule => rule.type === "Trigger") ) continue;
     const named = items.find(entry => (entry !== reacting) && (entry.type === "action") && (entry.name.toLowerCase() === used.toLowerCase()));
