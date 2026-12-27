@@ -1915,6 +1915,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-blinding-gaze",
+                "amount": 1
               }
             ]
           },
@@ -1957,7 +1961,19 @@
           ],
           "label": "Blinding Gaze"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-blinding-gaze-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-blinding-gaze",
+              "label": "Blinding Gaze",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

@@ -421,6 +421,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-freezing-burst",
+                "amount": 1
               }
             ]
           },
@@ -540,7 +544,19 @@
           ],
           "label": "Freezing Burst"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-freezing-burst-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-freezing-burst",
+              "label": "Freezing Burst",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -585,6 +601,10 @@
             "allOf": [
               {
                 "capability": "legendary-action",
+                "amount": 1
+              },
+              {
+                "capability": "once-frightful-presence",
                 "amount": 1
               }
             ]
@@ -634,7 +654,19 @@
           },
           "label": "Fear"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-frightful-presence-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-frightful-presence",
+              "label": "Frightful Presence",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

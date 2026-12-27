@@ -1674,6 +1674,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-weight-of-years",
+                "amount": 1
               }
             ]
           },
@@ -1711,7 +1715,19 @@
           ],
           "label": "Weight of Years (Save)"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-weight-of-years-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-weight-of-years",
+              "label": "Weight of Years",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

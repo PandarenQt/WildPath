@@ -1822,6 +1822,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-chill",
+                "amount": 1
               }
             ]
           },
@@ -1869,7 +1873,19 @@
           },
           "label": "Hold Monster"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-chill-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-chill",
+              "label": "Chill",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -1907,6 +1923,10 @@
             "allOf": [
               {
                 "capability": "legendary-action",
+                "amount": 1
+              },
+              {
+                "capability": "once-cold-gale",
                 "amount": 1
               }
             ]
@@ -1952,7 +1972,19 @@
           ],
           "label": "Cold Gale"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-cold-gale-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-cold-gale",
+              "label": "Cold Gale",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

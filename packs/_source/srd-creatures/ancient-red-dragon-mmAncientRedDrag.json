@@ -2105,6 +2105,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-commanding-presence",
+                "amount": 1
               }
             ]
           },
@@ -2371,7 +2375,19 @@
           },
           "label": "Command"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-commanding-presence-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-commanding-presence",
+              "label": "Commanding Presence",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -2427,11 +2443,19 @@
                 {
                   "capability": "legendary-action",
                   "amount": 1
+                },
+                {
+                  "capability": "once-fiery-rays",
+                  "amount": 1
                 }
               ],
               [
                 {
                   "capability": "legendary-action",
+                  "amount": 1
+                },
+                {
+                  "capability": "once-fiery-rays",
                   "amount": 1
                 }
               ]
@@ -2504,7 +2528,19 @@
           },
           "label": "Scorching Ray"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-fiery-rays-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-fiery-rays",
+              "label": "Fiery Rays",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

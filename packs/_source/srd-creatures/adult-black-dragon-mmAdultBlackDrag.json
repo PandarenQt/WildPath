@@ -1026,6 +1026,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-cloud-of-insects",
+                "amount": 1
               }
             ]
           },
@@ -1098,7 +1102,19 @@
           ],
           "label": "Cloud of Insects"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-cloud-of-insects-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-cloud-of-insects",
+              "label": "Cloud of Insects",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -1143,6 +1159,10 @@
             "allOf": [
               {
                 "capability": "legendary-action",
+                "amount": 1
+              },
+              {
+                "capability": "once-frightful-presence",
                 "amount": 1
               }
             ]
@@ -1192,7 +1212,19 @@
           },
           "label": "Fear"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-frightful-presence-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-frightful-presence",
+              "label": "Frightful Presence",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

@@ -16699,6 +16699,22 @@ function giveGrappleEndings(document, items) {
   }
 }
 
+/** A Legendary Action's own limit: "The lich can't take this action again until the start of its next turn." */
+export const oncePerRound = text => /\bcan(?:not|[’']t) take this action again until the start of its next turn\b/iu.test(String(text ?? "")) || null;
+
+/**
+ * Gives a stat block item with that limit (oncePerRound, its own text: a cast one's Action has the spell's) a pool of one,
+ * back at its creature's turn start, that each of its Actions paid as a Legendary Action also spends.
+ */
+function onceARound(document, items) {
+  const paid = items.filter(item => (item.system?.definition?.costs?.allOf ?? []).some(cost => cost.capability === "legendary-action"));
+  if ( !paid.length || !oncePerRound(describedText(document)) ) return;
+  const pool = `once-${slugify(document.name)}`;
+  for ( const {system: {definition}} of paid ) definition.costs.allOf.push({capability: pool, amount: 1});
+  paid[0].system.ruleElements.push({schemaVersion: 1, id: `${pool}-uses`, type: "GrantResource",
+    data: {resourceId: pool, label: document.name, maximum: 1, recovery: "turn"}});
+}
+
 /** An item's note on its creature, under the item's name unless the note already starts with it. */
 const itemNote = (name, note) => (note.startsWith(`${name}: `) ? note : `${name}: ${note}`);
 
@@ -16776,6 +16792,9 @@ export function convertActor(document, options={}) {
       // Legendary Actions are paid from the creature's own pool, not a pool per item.
       converted.system.ruleElements = converted.system.ruleElements.filter(rule => rule.type !== "GrantResource" || !converted.system
         .definition?.costs.allOf.some(cost => cost.capability === "legendary-action"));
+    }
+    onceARound(item, result.items);
+    for ( const converted of result.items ) {
       items.push({...converted, _key: `!actors.items!${actorId}.${converted._id}`});
     }
   }

@@ -1549,6 +1549,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-giggling-magic",
+                "amount": 1
               }
             ]
           },
@@ -1594,7 +1598,19 @@
           ],
           "label": "Giggling Magic"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-giggling-magic-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-giggling-magic",
+              "label": "Giggling Magic",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -1648,11 +1664,19 @@
                 {
                   "capability": "legendary-action",
                   "amount": 1
+                },
+                {
+                  "capability": "once-mind-jolt",
+                  "amount": 1
                 }
               ],
               [
                 {
                   "capability": "legendary-action",
+                  "amount": 1
+                },
+                {
+                  "capability": "once-mind-jolt",
                   "amount": 1
                 }
               ]
@@ -1752,7 +1776,19 @@
           },
           "label": "Mind Spike"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-mind-jolt-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-mind-jolt",
+              "label": "Mind Jolt",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

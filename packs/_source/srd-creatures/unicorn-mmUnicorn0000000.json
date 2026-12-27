@@ -1515,6 +1515,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-shimmering-shield",
+                "amount": 1
               }
             ]
           },
@@ -1570,7 +1574,19 @@
           ],
           "label": "Shimmering Shield"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-shimmering-shield-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-shimmering-shield",
+              "label": "Shimmering Shield",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

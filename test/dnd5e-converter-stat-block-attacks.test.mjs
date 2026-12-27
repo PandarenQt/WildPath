@@ -1,8 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertActor} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertActor, oncePerRound} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {attackAbility} from "../module/helpers/combat-statistics.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {resolveActorResourcePayment} from "../module/resolvers/resource-resolver.mjs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Synthetic stat blocks in dnd5e 6.x's shape (mechanics only), not copies of its compendium.
 const SRD = {license: "CC-BY-4.0", rules: "2024"};
@@ -16,9 +18,9 @@ const strike = (name, {range={reach: 5}, properties=[], attack={}, type={value: 
   activities: {a: activity("attack", {attack: {type: {value: "", classification: ""}, ability: "", ...attack}, damage: {includeBase: true, parts: []}})}});
 const feature = (name, text, activities) => item("feat", name, text, {type: {value: "monster"}, activities});
 const multiattack = (text, name="Multiattack") => feature(name, text, {a: activity("utility")});
-const creature = (items, _id="testStatBlock001") => {
+const creature = (items, _id="testStatBlock001", options={}) => {
   const result = convertActor({_id, name: "Test Beast", type: "npc", items, system: {source: SRD, details: {cr: 5},
-    abilities: {str: {value: 18}, dex: {value: 12}}, attributes: {}, traits: {}}}, {creatures: {mmTestSpawn00000: "Compendium.wildpath.srd-creatures.Actor.mmTestSpawn00000"}});
+    abilities: {str: {value: 18}, dex: {value: 12}}, attributes: {}, traits: {}}}, {creatures: {mmTestSpawn00000: "Compendium.wildpath.srd-creatures.Actor.mmTestSpawn00000"}, ...options});
   assert.equal(result.ok, true, result.reason);
   const actions = result.actor.items.filter(entry => entry.system.definition);
   for ( const entry of actions ) assert.equal(validateActionDefinition(entry.system.definition).ok, true, entry.name);
@@ -84,4 +86,33 @@ test("a Multiattack for one form is read as any, keeps its name, and does not pa
   assert.deepEqual(ways(action("Test Bite (Beast Form Only) (save)")), ["multiattack-test-bite", "action"]);
   assert.deepEqual(ways(action("Test Bite (Beast Form Only) (Test Spawn Rises)")), ["action"]);
   assert.deepEqual(notes.filter(note => note.startsWith("Multiattack")), []);
+});
+
+test("a Legendary Action's once-a-round limit is read from its own words only", () => {
+  assertReads(oncePerRound, {
+    reads: [{text: "Failure or Success: The lich can't take this action again until the start of its next turn.", expected: true},
+      {text: "The dragon can’t take this action again until the start of its next turn.", expected: true}],
+    misses: [{text: "The target can't take Reactions until the start of its next turn."}, {text: "It can't take this action again until it finishes a Long Rest."}]
+  });
+});
+
+test("a Legendary Action limited to once a round is used once until its creature's turn, a cast one too; the same spell cast otherwise is not", () => {
+  const legendary = {activation: {type: "legendary", value: 1}, consumption: {targets: [{type: "attribute", target: "resources.legact.value", value: "1"}]}};
+  const save = {save: {ability: ["con"], dc: {calculation: "cha"}}, damage: {parts: [], onSave: "none"},
+    target: {override: false, template: {}, affects: {type: "creature", count: "1"}}};
+  const fright = {...item("spell", "Test Fright", "Each creature.", {level: 1, activation: {type: "action"}, range: {value: 30, units: "ft"},
+    activities: {a: activity("save", save)}}), _id: "testFright000001"};
+  const casts = data => ({a: activity("cast", {spell: {uuid: "Compendium.dnd5e.spells24.Item.testFright000001"}, ...data})});
+  const once = "The beast can't take this action again until the start of its next turn.";
+  const {actor} = creature([feature("Test Burst", once, {a: activity("save", {...save, ...legendary})}),
+    feature("Test Gaze", `The beast casts Test Fright. ${once}`, casts(legendary)), feature("Test Roar", "", {a: activity("save", {...save, ...legendary})}),
+    feature("Spellcasting", "", casts({}))], undefined, {spells: {testFright000001: fright}});
+  const costs = actor.items.filter(entry => entry.system.definition).map(entry => entry.system.definition.costs.allOf);
+  const leg = {capability: "legendary-action", amount: 1};
+  assert.deepEqual(costs, [[leg, {capability: "once-test-burst", amount: 1}], [leg, {capability: "once-test-gaze", amount: 1}], [leg],
+    [{capability: "action", amount: 1}]]);
+  const pools = actor.items.flatMap(entry => entry.system.ruleElements).filter(rule => rule.type === "GrantResource").map(rule => rule.data);
+  assert.deepEqual(pools.map(({resourceId, maximum, recovery}) => [resourceId, maximum, recovery]), [["once-test-burst", 1, "turn"], ["once-test-gaze", 1, "turn"]]);
+  const system = left => ({resources: {}, pools: [{id: "legendary-action", value: 2, max: 3}, {id: "once-test-burst", value: left, max: 1}]});
+  assert.deepEqual([1, 0].map(left => resolveActorResourcePayment({actorSystem: system(left), cost: {allOf: costs[0]}}).ok), [true, false]);
 });

@@ -1665,6 +1665,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-banish",
+                "amount": 1
               }
             ]
           },
@@ -1734,7 +1738,19 @@
           ],
           "label": "Banish"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-banish-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-banish",
+              "label": "Banish",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

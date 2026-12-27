@@ -968,6 +968,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-noxious-miasma",
+                "amount": 1
               }
             ]
           },
@@ -1040,7 +1044,19 @@
           ],
           "label": "Noxious Miasma"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-noxious-miasma-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-noxious-miasma",
+              "label": "Noxious Miasma",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

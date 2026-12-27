@@ -1479,6 +1479,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
     Only)" is read as any Multiattack. What a Bite's victim rises as (its `summon`) is not one of the attacks.
   - A `recharge` with no number in dnd5e's data is Recharge 5-6, and `SOURCE_AREA` corrects six breaths dnd5e left at
     another creature's area. Both were read in the SRD 5.2.1 PDF for each of the creatures concerned.
+  - "The <creature> can't take this action again until the start of its next turn" (`oncePerRound`, 40 Legendary Actions, 18 of
+    them cast) is a pool of 1, `once-<item name>`, back at the creature's turn start, spent beside `legendary-action`. The same
+    spell cast through Spellcasting or a Multiattack does not spend it.
 - **Spells a class learns (2026-12-27).** `spellcasting.cantrips` is the "Cantrips Known" scale (`preparedTable`), and
   `spellcasting.spellbook` is read from a granted feature's "It starts with six level 1 ... spells" and "Whenever you gain a ...
   level after 1, add two ... to your spellbook" (`spellbookTable`). Each is left out when the class has none.

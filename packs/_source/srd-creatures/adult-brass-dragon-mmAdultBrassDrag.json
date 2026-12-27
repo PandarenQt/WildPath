@@ -1904,6 +1904,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-scorching-sands",
+                "amount": 1
               }
             ]
           },
@@ -2025,7 +2029,19 @@
           ],
           "label": "Scorching Sands"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-scorching-sands-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-scorching-sands",
+              "label": "Scorching Sands",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

@@ -996,6 +996,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-world-shaking-movement",
+                "amount": 1
               }
             ]
           },
@@ -1025,7 +1029,19 @@
           ],
           "label": "World-Shaking Movement"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-world-shaking-movement-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-world-shaking-movement",
+              "label": "World-Shaking Movement",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

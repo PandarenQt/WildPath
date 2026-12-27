@@ -1860,12 +1860,28 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-cloaked-flight",
+                "amount": 1
               }
             ]
           },
           "label": "Cloaked Flight"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-cloaked-flight-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-cloaked-flight",
+              "label": "Cloaked Flight",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -1923,11 +1939,19 @@
                 {
                   "capability": "legendary-action",
                   "amount": 1
+                },
+                {
+                  "capability": "once-sonic-boom",
+                  "amount": 1
                 }
               ],
               [
                 {
                   "capability": "legendary-action",
+                  "amount": 1
+                },
+                {
+                  "capability": "once-sonic-boom",
                   "amount": 1
                 }
               ]
@@ -1977,7 +2001,19 @@
           },
           "label": "Shatter"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-sonic-boom-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-sonic-boom",
+              "label": "Sonic Boom",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

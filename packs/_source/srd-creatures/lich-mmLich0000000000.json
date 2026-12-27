@@ -3159,6 +3159,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-disrupt-life",
+                "amount": 1
               }
             ]
           },
@@ -3199,7 +3203,19 @@
           ],
           "label": "Disrupt Life"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-disrupt-life-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-disrupt-life",
+              "label": "Disrupt Life",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -3244,6 +3260,10 @@
             "allOf": [
               {
                 "capability": "legendary-action",
+                "amount": 1
+              },
+              {
+                "capability": "once-frightening-gaze",
                 "amount": 1
               }
             ]
@@ -3293,7 +3313,19 @@
           },
           "label": "Fear"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-frightening-gaze-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-frightening-gaze",
+              "label": "Frightening Gaze",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

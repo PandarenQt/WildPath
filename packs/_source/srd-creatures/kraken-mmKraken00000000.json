@@ -863,6 +863,10 @@
               {
                 "capability": "legendary-action",
                 "amount": 1
+              },
+              {
+                "capability": "once-toxic-ink",
+                "amount": 1
               }
             ]
           },
@@ -911,7 +915,19 @@
           ],
           "label": "Toxic Ink"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "once-toxic-ink-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "once-toxic-ink",
+              "label": "Toxic Ink",
+              "maximum": 1,
+              "recovery": "turn"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
