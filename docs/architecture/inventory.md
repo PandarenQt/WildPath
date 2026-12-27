@@ -197,9 +197,11 @@ An object dropped on a creature's sheet from another creature the user owns is m
 `helpers/crafting.mjs`; it also decides which sheets offer Craft and Buy) is gear, or an Action with a price in its
 flags (a Longsword, a Potion of Healing). Anything else (a feature, a spell, an Action its gear brought) is copied as
 before, as is what comes from a compendium or the Items directory.
-- One object may be several Items (Longsword and Longsword (Two-Handed), a Rope's three Actions): the giver's others
-  converted from the same source Item (`flags.wildpath.source.id`) go too, one of each (`otherForms`), so a second
-  Longsword stays. shortcut: variants of one source Item (Elemental Gems) go as one object.
+- One object may be several Items (Longsword and Longsword (Two-Handed), a Staff of Healing's attacks and spells): the
+  giver's others go too, one of each (`otherForms`): those converted from the same source Item
+  (`flags.wildpath.source.id`; for a spell it casts, the object's name, `source.castBy`) and those sharing its pool
+  (`kinOf`). An Item with the name or `compendiumSource` of one already going is another copy, so a second Longsword
+  stays. shortcut: variants of one source Item (Elemental Gems) go as one object.
 - shortcut: a pool is the creature's, not the Item's, so a wand's charges, or a drunk potion's use, start full on the
   new holder.
 - shortcut: a player can't give to a creature they don't own; the GM drags it. Upgrade: a Give button through the GM.

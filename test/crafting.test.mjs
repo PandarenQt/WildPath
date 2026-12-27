@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {buyPrice, coinsInCopper, craftingPlan, craftingPlanOf, isObject, newItemData, spendGold} from "../module/helpers/crafting.mjs";
+import {buyPrice, coinsInCopper, craftingPlan, craftingPlanOf, isObject, newItemData, otherForms, spendGold} from "../module/helpers/crafting.mjs";
 
 test("2024 crafting: mundane by price, magic by rarity (half for consumables), a scroll by its spell's level", () => {
   assert.deepEqual(craftingPlan({price: 50}), {days: 5, cost: 25}, "a Longbow");
@@ -75,6 +75,40 @@ test("an object is gear or an Action with a price, not one its gear brought", ()
   assert.equal(isObject({type: "action", flags: {wildpath: {price: 15}}}), true);
   assert.equal(isObject({type: "action", flags: {wildpath: {price: 4000, grantedBy: "wand"}}}), false);
   assert.equal(isObject({type: "action", flags: {}}), false);
+});
+
+/** The names of what goes with the `dragged` of a holder's Items, each `[name, source, {pool, from, price}]`. */
+function formsOf(dragged, rows) {
+  const holder = {};
+  holder.items = rows.map(([name, source, {pool=null, from=`pack.${name}`, price=50}={}], index) => ({id: `i${index}`, name, type: "action",
+    actor: holder, parent: holder, _stats: {compendiumSource: from}, flags: {wildpath: {price, source}},
+    system: {ruleElements: pool ? [{id: `${pool}-uses`, type: "GrantResource", data: {resourceId: pool}}] : []}}));
+  return otherForms(holder.items[dragged]).map(item => item.name).sort();
+}
+
+test("an object's spells go with it whichever Item is dragged: they share its pool or are cast by it", () => {
+  const spell = (id, castBy) => ({id, type: "spell", castBy});
+  const staff = [["Staff (attack)", {id: "staff", type: "weapon"}, {pool: "staff"}], ["Staff (Two-Handed)", {id: "staff", type: "weapon"}, {pool: "staff"}],
+    ["Staff: Cure Wounds", spell("cure", "Staff"), {pool: "staff"}], ["Staff: Restoration", spell("restore", "Staff"), {pool: "staff"}]];
+  const others = [["Cure Wounds", {id: "cure", type: "spell"}, {price: NaN}], ["Rod: Cure Wounds", spell("cure", "Rod"), {pool: "rod"}],
+    ["Ward", {id: "ward", type: "feat"}, {pool: "staff", price: NaN}]];
+  for ( const index of staff.keys() ) {
+    assert.deepEqual(formsOf(index, [...staff, ...others]), staff.map(([name]) => name).filter((_, at) => at !== index).sort());
+  }
+  // A follow-up has no pool: its cast's `castBy` links it, and the cast's pool the object's own Action.
+  const candle = [["Candle (Light)", {id: "candle", type: "consumable"}, {pool: "candle"}], ["Candle: Gate", spell("gate", "Candle"), {pool: "candle"}],
+    ["Candle: Gate (Small)", spell("gate", "Candle")]];
+  assert.deepEqual(formsOf(0, candle), ["Candle: Gate", "Candle: Gate (Small)"]);
+  assert.deepEqual(formsOf(2, candle), ["Candle (Light)", "Candle: Gate"]);
+});
+
+test("a second object of the same name or compendium Item stays, wherever each came from", () => {
+  const potion = {id: "potion", type: "consumable"};
+  const rows = [["Potion", potion, {pool: "potion", from: "srd.potion"}], ["Potion", potion, {pool: "potion", from: null}],
+    ["Potion", {id: "older", type: "consumable"}, {pool: "potion", from: "book.potion"}], ["Red Potion", potion, {pool: "potion", from: "srd.potion"}]];
+  assert.deepEqual(formsOf(0, rows), []);
+  assert.deepEqual(formsOf(1, rows.slice(0, 3)), []);
+  assert.deepEqual(formsOf(2, rows.slice(0, 3)), []);
 });
 
 test("a new copy of a compendium's item names it, so its granted Actions are found", t => {

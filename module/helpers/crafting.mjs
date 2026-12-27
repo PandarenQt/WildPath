@@ -7,6 +7,7 @@
  * shortcut: the tool proficiency it needs, its formula and any rare ingredient are the GM's to check; upgrade with tool
  * proficiencies on items.
  */
+import {kinOf} from "../adapters/foundry-v14-item-outcomes.mjs";
 
 const MAGIC = Object.freeze({common: [5, 50], uncommon: [10, 200], rare: [50, 2000], veryRare: [125, 20000], legendary: [250, 100000]});
 const SCROLLS = Object.freeze([[1, 15], [1, 25], [3, 100], [5, 150], [10, 1000], [25, 1500], [40, 10000], [50, 12500], [60, 15000], [120, 50000]]);
@@ -49,20 +50,34 @@ export function isObject(item) {
   return (item.type === "gear") || (Number.isFinite(Number(flags?.price)) && !flags.grantedBy);
 }
 
+/** Whether two Items were converted from one: one source Item, or, for spells an object casts, that object (`castBy`). */
+function convertedTogether(one, other) {
+  const [a, b] = [one, other].map(item => item.flags?.wildpath?.source ?? {});
+  if ( a.castBy || b.castBy ) return a.castBy === b.castBy;
+  // A spell's id is its spell's, not an object's.
+  return !!a.id && (a.id === b.id) && (a.type !== "spell") && (b.type !== "spell");
+}
+
 /**
- * The other Items its holder has of the same object (a Longsword's two-handed Action, a Rope's knots), one of each: they
- * are converted from one source Item (`flags.wildpath.source.id`), and a second Longsword is another object.
+ * The other Items its holder has of the same object, one of each: those converted together (a Longsword's two-handed
+ * Action, a Rope's knots) and those sharing a pool (kinOf: a staff's attack and its spells), and theirs in turn. One with
+ * the name or the compendium Item of one already taken is another copy (a second Longsword), so it stays.
  * shortcut: variants converted from one Item (Elemental Gems) count as one object, and of two alike objects the first
  * one's forms go; upgrade when an object's Items share an id of their own.
  */
 export function otherForms(item) {
-  const source = item.flags?.wildpath?.source;
-  // A spell's id is its spell's: Potions of Growth and of Diminution share Enlarge/Reduce.
-  if ( !source?.id || (source.type === "spell") ) return [];
-  const form = each => each._stats?.compendiumSource ?? each.name;
-  const seen = new Set([form(item)]);
-  return [...item.parent.items].filter(each => isObject(each) && (each.flags?.wildpath?.source?.id === source.id)
-    && !seen.has(form(each)) && seen.add(form(each)));
+  const marks = each => [each.name, each._stats?.compendiumSource].filter(Boolean);
+  const taken = new Set(marks(item));
+  const family = new Set([item]);
+  // A Set's iteration also visits what is added during it.
+  for ( const member of family ) {
+    for ( const other of [...[...item.parent.items].filter(each => convertedTogether(member, each)), ...kinOf(member)] ) {
+      if ( !isObject(other) || marks(other).some(mark => taken.has(mark)) ) continue;
+      for ( const mark of marks(other) ) taken.add(mark);
+      family.add(other);
+    }
+  }
+  return [...family].slice(1);
 }
 
 /** The data of a new copy of `item`; one from a compendium names it, as its granted Actions are found there. */

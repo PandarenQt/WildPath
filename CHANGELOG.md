@@ -78,7 +78,7 @@
 - A monk's Slow Fall is offered when the monk falls and takes the damage off the fall. Before, it was a heal to use at any time.
 - Ray of Enfeeblement and Irresistible Dance give the effect that fits the save, without asking the caster to pick one. A creature that succeeds against Ray of Enfeeblement now has Disadvantage on its next attack.
 - A dragonborn's Breath Weapon, and a thrown Acid, Alchemist's Fire, Holy Water, Net or Oil, take the place of one attack, so a character with Extra Attack still has the others.
-- Gear dragged from one creature's sheet to another's is handed over, not copied, when you own both. A weapon or tool with several Actions goes with all of them.
+- Gear dragged from one creature's sheet to another's is handed over, not copied, when you own both. A weapon, tool or magic staff with several Actions or spells goes with all of them, and a second one of the same kind stays.
 - The GM can buy an item for a character from the item's sheet. The coins are spent, a magic item with no price costs what its rarity does, and Arrows come by the bundle.
 - Crafting an item straight from a compendium now brings its Actions, such as a wand's spells.
 - Ready is a common Action. Until your next turn you are Readied: on another creature's turn, the first Action you use costs your Reaction, and a weapon attack is one attack. Moving as the response, and holding a readied spell, stay by hand.

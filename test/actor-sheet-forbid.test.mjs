@@ -64,7 +64,7 @@ test("an enchanted Item handed over from another creature moves: its original is
   const {sheet} = sheetOf(null);
   const deletes = [];
   const binding = {id: "vessel", flags: {wildpath: {enchantment: {key: "vessel", creatorRef: "Actor.wizard"}}}};
-  const gem = {type: "gear", parent: {documentName: "Actor", uuid: "Actor.wizard", isOwner: true}, effects: [binding],
+  const gem = {type: "gear", parent: {documentName: "Actor", uuid: "Actor.wizard", isOwner: true, items: []}, effects: [binding],
     created: {type: "gear", system: {}, effects: [binding]}, delete: async options => void deletes.push(options)};
   await sheet._onDropItem({}, gem);
   assert.deepEqual(deletes, [{wildpath: {ended: false}}]);

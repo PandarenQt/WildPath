@@ -126,7 +126,7 @@ export async function makeNonmagical(item: OutcomeItem, {keepAttack=false}: {kee
  * shortcut: two identical such staves on one creature share one pool already, so destroying one deletes both families;
  * upgrade when weapon-staves become gear that grants its Actions.
  */
-function kinOf(item: OutcomeItem) {
+export function kinOf(item: OutcomeItem) {
   const keys = new Set(grantKeys(item));
   if ( !keys.size || (item.type !== "action") || item.flags?.wildpath?.grantedBy ) return [];
   return [...(item.actor?.items ?? [])].filter(other => (other.id !== item.id) && (other.type === "action")
