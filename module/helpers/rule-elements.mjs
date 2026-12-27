@@ -333,7 +333,8 @@ function evaluateValidated(validation, ruleElement, context, registry) {
 /**
  * What the active rules of `ruleElements` contribute, by kind. With `types`, only of those types: a reading that only they
  * can add to doesn't evaluate a creature's every rule. Each keeps its place in the list, which names a rule without an id.
- * With `sound`, the rules that contributed are added to it, and one in it is read again only when `again` says so.
+ * With `sound`, the rules that contributed are added to it (but those that may fail later, readsCreature), and one in it is
+ * read again only when `again` says so.
  */
 export function collectRuleElementContributions({
   ruleElements=[],
@@ -363,7 +364,7 @@ export function collectRuleElementContributions({
       failures.push(result);
       continue;
     }
-    if ( result.active ) sound?.add(definitions.get(ruleElement));
+    if ( sound && result.active && !readsCreature(ruleElement) ) sound.add(definitions.get(ruleElement));
     mergeContributions(contributions, result.contributions);
   }
 
@@ -383,6 +384,18 @@ export function collectRuleElementContributions({
 function mayBeOfTypes(rule, types) {
   const type = normalizeRuleElementType(rule?.type ?? rule?.key ?? rule?.rule);
   return !type || types.includes(type);
+}
+
+/** Rules whose value expressions are kept for a later reader to work out, not worked out as the rule is read. */
+const VALUED_LATER_TYPES = [RULE_ELEMENT_TYPES.MODIFIER, RULE_ELEMENT_TYPES.TRIGGER, RULE_ELEMENT_TYPES.EXTRA_DAMAGE];
+
+/**
+ * Whether reading a rule works a value out from its creature, so one that worked can fail later: any value expression in its
+ * data (each has a `type`) but a constant, or the pool a DamageAbsorption reads.
+ */
+function readsCreature({type, data}) {
+  return (type === RULE_ELEMENT_TYPES.DAMAGE_ABSORPTION)
+    || (!VALUED_LATER_TYPES.includes(type) && /"type":(?!"constant")/.test(JSON.stringify(Object.values(data))));
 }
 
 /** What the `types` rules of `owners` contribute under `key`, in one list. */
@@ -610,8 +623,8 @@ export function grantedMovementFromRuleElements(owners=[], context={}) {
 
 /**
  * Rules a reading of modifiers found sound. A creature is read once per domain, and every rule is read so a broken one is
- * reported; one that contributed is then left out where it adds no modifier. A changed rule is a new object, so it is
- * read again; one changed in place still gives its modifiers, only its failure goes unreported.
+ * reported; one that contributed is then left out where it adds no modifier, unless its values read the creature. A changed
+ * rule is a new object, so it is read again; one changed in place still gives its modifiers, only its failure goes unreported.
  */
 const SOUND_RULES = new WeakSet();
 

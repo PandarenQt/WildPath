@@ -91,8 +91,10 @@ export function createWeaponSizeContext({
 export function resolveWeaponDamageScaling(contextOrOptions={}, policyOptions={}) {
   const context = createWeaponSizeContext(contextOrOptions);
   const {RULES_2014, RULES_2024, HOUSE} = WEAPON_SIZE_POLICY_IDS;
-  const neutral = context.ruleset === RULES_2024;
-  const house = context.ruleset === HOUSE ? [HOUSE] : [];
+  // An Action's stored `weaponSize.ruleset` may be `{id}` too.
+  const ruleset = context.ruleset?.id ?? context.ruleset;
+  const neutral = ruleset === RULES_2024;
+  const house = ruleset === HOUSE ? [HOUSE] : [];
   const {damageMultipliers} = {...context.policyOptions, ...policyOptions};
   const multiplier = neutral ? 1 : getOversizedWeaponDamageMultiplier(context.effectiveWeaponSize, damageMultipliers ?? undefined);
   const sourcePolicy = neutral ? RULES_2024 : RULES_2014;

@@ -58,6 +58,18 @@ test("weapon-size scaling handles Large, Huge, Gargantuan, and multiple base dic
   assert.deepEqual(diceOf(gargantuan.scaledComponents, "greatsword"), {number: 8, faces: 6});
 });
 
+test("a ruleset stored as {id} scales as its id does", () => {
+  const scaled = ruleset => resolveWeaponDamageScaling({
+    ruleset,
+    effectiveWeaponSize: CREATURE_SIZES.LARGE,
+    damageComponents: [component("base", 1, 8, "slashing", WEAPON_DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE)]
+  });
+  for ( const id of Object.values(WEAPON_SIZE_POLICY_IDS) ) {
+    assert.deepEqual(scaled({id}), {...scaled(id), ruleset: {id}});
+  }
+  assert.equal(scaled({id: WEAPON_SIZE_POLICY_IDS.RULES_2024}).multiplier, 1);
+});
+
 test("additional components scale only when their metadata opts in", () => {
   const result = resolveWeaponDamageScaling({
     ruleset: WEAPON_SIZE_POLICY_IDS.RULES_2014,

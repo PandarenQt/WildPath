@@ -240,6 +240,20 @@ test("a reading of modifiers leaves out the sound rules that add none, and repor
   assert.equal(read(rules, "save.might").modifiers.length, 2, "a rule changed in place still counts where it now applies");
 });
 
+test("a rule whose values read the creature is reported once they can't be read, though it worked before", () => {
+  const level = {type: "context", path: "monk.level"};
+  const rules = [
+    {type: "GrantResource", data: {resourceId: "focus", maximum: level}},
+    {type: "GrantSense", sense: "darkvision", range: {type: "multiply", terms: [level, 10]}},
+    {type: "DamageAbsorption", data: {pool: "ward"}}
+  ];
+  const context = {monk: {level: 3}, resources: {ward: {value: 5, max: 5}}};
+  for ( const rule of rules ) {
+    const read = context => modifiersFromRuleElements({ruleElements: [rule], domain: "save.might", context});
+    assert.deepEqual([read(context).ok, read({}).ok, read(context).ok], [true, false, true], rule.type);
+  }
+});
+
 test("resource RuleElements evaluate ValueExpressions without mutating Actor resources", () => {
   const result = collectRuleElementContributions({
     context: {
