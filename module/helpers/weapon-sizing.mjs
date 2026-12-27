@@ -84,80 +84,47 @@ export function createWeaponSizeContext({
 
 /* -------------------------------------------- */
 
-export function getWeaponSizePolicy(ruleset=WEAPON_SIZE_POLICY_IDS.RULES_2014, options={}) {
-  const id = typeof ruleset === "object" ? ruleset.id : ruleset;
-  if ( typeof ruleset === "object" && typeof ruleset.resolveDamageScaling === "function" ) return ruleset;
-  switch ( id ) {
-    case WEAPON_SIZE_POLICY_IDS.RULES_2024:
-      return createRules2024WeaponSizePolicy(options);
-    case WEAPON_SIZE_POLICY_IDS.HOUSE:
-      return createHouseRuleWeaponSizePolicy(options);
-    case WEAPON_SIZE_POLICY_IDS.RULES_2014:
-    default:
-      return createRules2014WeaponSizePolicy(options);
-  }
-}
-
-/* -------------------------------------------- */
-
+/**
+ * The damage components with their weapon dice multiplied by the weapon's size, as `ruleset` has it: 2024 leaves them alone
+ * (it has no such rule), "house" and anything else use `damageMultipliers`, else OVERSIZED_WEAPON_DAMAGE_MULTIPLIERS.
+ */
 export function resolveWeaponDamageScaling(contextOrOptions={}, policyOptions={}) {
   const context = createWeaponSizeContext(contextOrOptions);
-  const policy = getWeaponSizePolicy(context.ruleset, {...context.policyOptions, ...policyOptions});
-  return policy.resolveDamageScaling(context);
-}
-
-/* -------------------------------------------- */
-
-export function createRules2014WeaponSizePolicy(options={}) {
-  const policyOptions = {
-    damageMultipliers: OVERSIZED_WEAPON_DAMAGE_MULTIPLIERS,
-    ...clonePlain(options)
-  };
-  return createPolicy({
-    id: WEAPON_SIZE_POLICY_IDS.RULES_2014,
-    options: policyOptions,
-    damageMultiplierForSize: size => getOversizedWeaponDamageMultiplier(size, policyOptions.damageMultipliers)
-  });
-}
-
-/* -------------------------------------------- */
-
-export function createRules2024WeaponSizePolicy(options={}) {
-  const policyOptions = {
-    damageMultipliers: {},
-    ...clonePlain(options)
-  };
+  const {RULES_2014, RULES_2024, HOUSE} = WEAPON_SIZE_POLICY_IDS;
+  // An Action's stored `weaponSize.ruleset` may be `{id}` too.
+  const ruleset = context.ruleset?.id ?? context.ruleset;
+  const neutral = ruleset === RULES_2024;
+  const house = ruleset === HOUSE ? [HOUSE] : [];
+  const {damageMultipliers} = {...context.policyOptions, ...policyOptions};
+  const multiplier = neutral ? 1 : getOversizedWeaponDamageMultiplier(context.effectiveWeaponSize, damageMultipliers ?? undefined);
+  const sourcePolicy = neutral ? RULES_2024 : RULES_2014;
+  const reasonCode = neutral ? WEAPON_SIZE_REASON_CODES.POLICY_2024_NEUTRAL
+    : (multiplier === 1 ? WEAPON_SIZE_REASON_CODES.WEAPON_SIZE_MATCH : WEAPON_SIZE_REASON_CODES.WEAPON_SIZE_DAMAGE_SCALING);
+  const components = context.damageComponents;
+  const scaledComponents = components.map(component => (isWeaponSizeScalableComponent(component)
+    ? scaleComponentDice(component, multiplier) : clonePlain(component)));
+  const {designedWeaponSize, effectiveWeaponSize, effectiveWielderSize} = context;
   return {
-    id: WEAPON_SIZE_POLICY_IDS.RULES_2024,
-    resolveDamageScaling(context) {
-      return createDamageScalingResult({
-        policyId: WEAPON_SIZE_POLICY_IDS.RULES_2024,
-        context,
-        multiplier: 1,
-        reasonCodes: [WEAPON_SIZE_REASON_CODES.POLICY_2024_NEUTRAL]
-      });
-    },
-    options: policyOptions
-  };
-}
-
-/* -------------------------------------------- */
-
-export function createHouseRuleWeaponSizePolicy(options={}) {
-  const policy = createRules2014WeaponSizePolicy({
-    damageMultipliers: options.damageMultipliers ?? OVERSIZED_WEAPON_DAMAGE_MULTIPLIERS
-  });
-  return {
-    ...policy,
-    id: WEAPON_SIZE_POLICY_IDS.HOUSE,
-    resolveDamageScaling(context) {
-      const result = policy.resolveDamageScaling(context);
-      return {
-        ...result,
-        policyId: WEAPON_SIZE_POLICY_IDS.HOUSE,
-        appliedPolicies: [...new Set([...result.appliedPolicies, WEAPON_SIZE_POLICY_IDS.HOUSE])],
-        reasonCodes: [...new Set([...result.reasonCodes, WEAPON_SIZE_REASON_CODES.HOUSE_RULE_OVERRIDE])]
-      };
+    ok: true,
+    code: WEAPON_SIZE_CODES.OK,
+    policyId: house[0] ?? sourcePolicy,
+    ruleset: context.ruleset,
+    designedWeaponSize,
+    effectiveWeaponSize,
+    effectiveWielderSize,
+    multiplier,
+    baseComponents: components.filter(isWeaponSizeScalableComponent),
+    unscaledComponents: components.filter(component => !isWeaponSizeScalableComponent(component)),
+    scaledComponents,
+    sourcePolicy,
+    reasonCodes: [reasonCode, ...(house.length ? [WEAPON_SIZE_REASON_CODES.HOUSE_RULE_OVERRIDE] : [])],
+    appliedPolicies: [sourcePolicy, ...house],
+    trace: {
+      designedWeaponSize,
+      effectiveWeaponSize,
+      effectiveWielderSize,
+      multiplier,
+      scaledComponentIds: scaledComponents.filter(isWeaponSizeScalableComponent).map(component => component.id).filter(Boolean)
     }
   };
 }
@@ -174,54 +141,6 @@ export function isWeaponSizeScalableComponent(component) {
 
 export function normalizeCreatureSize(size) {
   return String(size ?? CREATURE_SIZES.MEDIUM).toLowerCase();
-}
-
-function createPolicy({id, options, damageMultiplierForSize}) {
-  return {
-    id,
-    resolveDamageScaling(context) {
-      const multiplier = damageMultiplierForSize(context.effectiveWeaponSize);
-      return createDamageScalingResult({
-        policyId: id,
-        context,
-        multiplier,
-        reasonCodes: [multiplier === 1
-          ? WEAPON_SIZE_REASON_CODES.WEAPON_SIZE_MATCH
-          : WEAPON_SIZE_REASON_CODES.WEAPON_SIZE_DAMAGE_SCALING]
-      });
-    },
-    options: clonePlain(options) ?? {}
-  };
-}
-
-function createDamageScalingResult({policyId, context, multiplier, reasonCodes}) {
-  const components = context.damageComponents.map(clonePlain);
-  const scaledComponents = components.map(component => {
-    return isWeaponSizeScalableComponent(component) ? scaleComponentDice(component, multiplier) : clonePlain(component);
-  });
-  return {
-    ok: true,
-    code: WEAPON_SIZE_CODES.OK,
-    policyId,
-    ruleset: context.ruleset,
-    designedWeaponSize: context.designedWeaponSize,
-    effectiveWeaponSize: context.effectiveWeaponSize,
-    effectiveWielderSize: context.effectiveWielderSize,
-    multiplier,
-    baseComponents: components.filter(isWeaponSizeScalableComponent),
-    unscaledComponents: components.filter(component => !isWeaponSizeScalableComponent(component)),
-    scaledComponents,
-    sourcePolicy: policyId,
-    reasonCodes,
-    appliedPolicies: [policyId],
-    trace: {
-      designedWeaponSize: context.designedWeaponSize,
-      effectiveWeaponSize: context.effectiveWeaponSize,
-      effectiveWielderSize: context.effectiveWielderSize,
-      multiplier,
-      scaledComponentIds: scaledComponents.filter(isWeaponSizeScalableComponent).map(component => component.id).filter(Boolean)
-    }
-  };
 }
 
 function scaleComponentDice(component, multiplier) {

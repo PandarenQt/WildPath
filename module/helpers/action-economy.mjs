@@ -87,24 +87,6 @@ export const BUILTIN_ECONOMY_RESOURCE_DEFINITIONS = Object.freeze({
     refreshPolicies: [ECONOMY_REFRESH.TURN_START],
     priority: 10,
     source: {type: "base", slug: "movement"}
-  }),
-  "economy.legendary-action": Object.freeze({
-    id: "economy.legendary-action",
-    category: ECONOMY_CAPABILITIES.LEGENDARY_ACTION,
-    unit: ECONOMY_UNITS.POINTS,
-    paymentCapabilities: [ECONOMY_CAPABILITIES.LEGENDARY_ACTION],
-    refreshPolicies: [ECONOMY_REFRESH.TURN_START],
-    priority: 10,
-    source: {type: "base", slug: "legendary-action"}
-  }),
-  "economy.lair-action": Object.freeze({
-    id: "economy.lair-action",
-    category: ECONOMY_CAPABILITIES.LAIR_ACTION,
-    unit: ECONOMY_UNITS.USES,
-    paymentCapabilities: [ECONOMY_CAPABILITIES.LAIR_ACTION],
-    refreshPolicies: [ECONOMY_REFRESH.ROUND_START],
-    priority: 10,
-    source: {type: "base", slug: "lair-action"}
   })
 });
 

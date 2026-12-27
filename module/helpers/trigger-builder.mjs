@@ -10,7 +10,8 @@
  * A moment is offered only when the engine raises it to the Trigger's own creature: reactions by the reaction provider,
  * the rest by the automation dispatcher (rule-elements.md, "Reaction triggers" and "Automatic triggers").
  */
-import { builderGaps, builderToDefinition, definitionToBuilder, nextRowId } from "./action-builder.mjs";
+import { builderGaps, builderToDefinition, definitionToBuilder } from "./action-builder.mjs";
+import { clone, loose, nextRowId } from "./builder-rows.mjs";
 const AROUND = ["owner", "others", "enemies"];
 const MINE = { phase: "interrupt", sourceTokenId: "{self}" };
 const AT_ME = { phase: "interrupt", targetTokenId: "{self}" };
@@ -66,7 +67,6 @@ const THIS_ITEM = "item:{item}";
 const HEAD_FIELDS = ["when", "own", "attack", "withThis", "damageTypes", "damageAtLeast", "pool", "every", "everyUnits", "while", "ask", "oncePerTurn", "who", "radius"];
 const ROW_SECTIONS = ["costs", "damage", "healing", "effects"];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-const clone = (value) => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
 const listOf = (value) => (Array.isArray(value) ? value : []);
 const text = (value) => String(value ?? "").trim();
 const typesOf = (value) => text(value).split(",").map(type => type.trim().toLowerCase()).filter(Boolean);
@@ -328,8 +328,6 @@ const defaultAction = (id, label) => ({ schemaVersion: 1, id: `action:${id}`, ..
     damage: [{ id: "damage-1", expression: { type: "dice", number: 1, faces: 6 }, damageType: "fire", provenance: "additional" }] });
 /** A form's list, by posted index. */
 const posted = (rows, index) => rows?.[index];
-const loose = (value) => (((value === null) || (value === undefined) || (value === "")) ? null
-    : ((typeof value === "string") && value.trim() && Number.isFinite(Number(value))) ? Number(value) : value);
 /** `stored` with a submitted Trigger row (of the row `model`) folded in; mistakes in its formulas are added to `errors`. */
 export function writeTrigger(stored, row, model, field, errors, options = {}) {
     const rule = { ...stored, data: { ...stored.data } };

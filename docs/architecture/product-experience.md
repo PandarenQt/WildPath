@@ -24,8 +24,7 @@ The combat carousel should show turn order, current/next actors, resource refres
 availability, and important statuses. It should call into the same turn/resource services as the
 automation layer rather than maintaining its own combat state.
 
-The first implementation slice is `module/helpers/ui-view-models.mjs`, which creates carousel
-entries from combat timeline data and opaque entity refs.
+It is `module/helpers/combat-carousel-context.mts`, which reads Foundry's Combat.
 
 ## Point-Budget Randomizer Loop
 

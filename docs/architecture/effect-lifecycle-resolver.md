@@ -43,7 +43,7 @@ Actors and explicit authority.
 `executeEffectLifecycleCommit()`:
 
 - runs `planEffectLifecycle()` for supplied target Actors
-- normalizes supplied concentration save decisions before lifecycle planning
+- turns concentration save events into break events before lifecycle planning
 - builds a target Actor lookup from opaque `actor:` and `uuid:` refs
 - refuses mutation commits without explicit GM/authority data
 - batches committed condition removals through the existing transaction path

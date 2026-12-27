@@ -4,6 +4,7 @@ import {deathSavesView} from "./death-saves.mjs";
 import {remainingOf} from "./effect-views.mjs";
 import {actorRef, itemRef, normalizeEntityRef, uuidRef} from "./entity-refs.mjs";
 import {clonePlain} from "./values.mjs";
+import {collectionContents} from "./collections.mjs";
 
 export const CHARACTER_SHEET_SECTIONS = Object.freeze([
   {id: "overview", label: "WILDPATH.SHEET.Section.Overview"},
@@ -279,14 +280,6 @@ function hasStatus(statuses, id) {
   if ( typeof statuses.has === "function" ) return statuses.has(id);
   if ( Array.isArray(statuses) ) return statuses.includes(id);
   return !!statuses[id];
-}
-
-function collectionContents(collection) {
-  if ( !collection ) return [];
-  if ( Array.isArray(collection) ) return collection;
-  if ( Array.isArray(collection.contents) ) return collection.contents;
-  if ( typeof collection.values === "function" ) return [...collection.values()];
-  return [];
 }
 
 const AVAILABILITY_KEYS = Object.freeze({INSUFFICIENT_RESOURCE: "WILDPATH.SHEET.Availability.Spent",

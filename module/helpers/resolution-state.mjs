@@ -1,4 +1,4 @@
-import {finiteNumber, stringOrNull} from "./values.mjs";
+import {findNonPlainData, finiteNumber, isPlainObject, stringOrDefault, stringOrNull} from "./values.mjs";
 
 export const RESOLUTION_STATE_SCHEMA_VERSION = 1;
 
@@ -624,7 +624,7 @@ export function createChildResolutionState(parentState, {
 export function validateResolutionStateSerializable(state) {
   const failure = state !== undefined && copyPlainData(state, []) !== NOT_PLAIN_DATA
     ? null
-    : firstNonSerializable(state, "state", new WeakSet());
+    : findNonPlainData(state, "state");
   if ( failure ) {
     return {
       ok: false,
@@ -662,66 +662,37 @@ function applyStageResult(current, stage, result, stages, index) {
     }))
   ];
 
+  const next = (status, patch) => patchOwnState(base, {
+    status,
+    currentStageId: stage.id,
+    pendingRequests: [],
+    stageStatuses: {...base.stageStatuses, [stage.id]: stageStatusForResult(result)},
+    trace,
+    ...patch
+  });
+
   if ( result.type === RESOLUTION_STAGE_RESULT.WAIT ) {
     const requests = normalizeArray(result.requests).map((request, requestIndex) => normalizeResolutionRequest(request, {
       resolutionId: base.id,
       stageId: stage.id,
       path: `requests.${requestIndex}`
     }));
-    return patchOwnState(base, {
-      status: result.status ?? statusForRequests(requests),
-      currentStageId: stage.id,
-      pendingRequests: requests,
-      stageStatuses: {
-        ...base.stageStatuses,
-        [stage.id]: RESOLUTION_STAGE_STATUS.WAITING
-      },
-      trace
-    });
+    return next(result.status ?? statusForRequests(requests), {pendingRequests: requests});
   }
 
   if ( result.type === RESOLUTION_STAGE_RESULT.FAIL ) {
     const normalizedErrors = normalizeArray(result.errors).length
       ? normalizeArray(result.errors)
       : [{code: result.code ?? RESOLUTION_PIPELINE_CODES.FAILED, reason: result.reason, data: result.data ?? {}}];
-    return patchOwnState(base, {
-      status: RESOLUTION_STATE_STATUS.FAILED,
-      currentStageId: stage.id,
-      pendingRequests: [],
-      stageStatuses: {
-        ...base.stageStatuses,
-        [stage.id]: RESOLUTION_STAGE_STATUS.FAILED
-      },
-      errors: [...base.errors, ...normalizedErrors.map((error, errorIndex) => cloneSerializable(error, `errors.${errorIndex}`))],
-      trace
-    });
+    return next(RESOLUTION_STATE_STATUS.FAILED,
+      {errors: [...base.errors, ...normalizedErrors.map((error, errorIndex) => cloneSerializable(error, `errors.${errorIndex}`))]});
   }
 
+  const completedStageIds = appendUnique(base.completedStageIds, stage.id);
   if ( result.type === RESOLUTION_STAGE_RESULT.COMPLETE ) {
-    return patchOwnState(base, {
-      status: result.status ?? RESOLUTION_STATE_STATUS.COMPLETED,
-      currentStageId: stage.id,
-      pendingRequests: [],
-      completedStageIds: appendUnique(base.completedStageIds, stage.id),
-      stageStatuses: {
-        ...base.stageStatuses,
-        [stage.id]: RESOLUTION_STAGE_STATUS.COMPLETED
-      },
-      trace
-    });
+    return next(result.status ?? RESOLUTION_STATE_STATUS.COMPLETED, {completedStageIds});
   }
-
-  return patchOwnState(base, {
-    status: result.status ?? RESOLUTION_STATE_STATUS.RUNNING,
-    currentStageId: stages[index + 1]?.id ?? stage.id,
-    pendingRequests: [],
-    completedStageIds: appendUnique(base.completedStageIds, stage.id),
-    stageStatuses: {
-      ...base.stageStatuses,
-      [stage.id]: RESOLUTION_STAGE_STATUS.COMPLETED
-    },
-    trace
-  });
+  return next(result.status ?? RESOLUTION_STATE_STATUS.RUNNING, {completedStageIds, currentStageId: stages[index + 1]?.id ?? stage.id});
 }
 
 function createStageResult({
@@ -1023,7 +994,7 @@ function createRequestId(type, stageId) {
 }
 
 function assertSerializable(value, path) {
-  const failure = firstNonSerializable(value, path, new WeakSet());
+  const failure = findNonPlainData(value, path);
   if ( failure ) throw new TypeError(failure.reason);
 }
 
@@ -1062,42 +1033,6 @@ function copyPlainData(value, ancestors) {
   return copy;
 }
 
-function firstNonSerializable(value, path, seen) {
-  if ( value == null ) return null;
-  const type = typeof value;
-  if ( type === "string" || type === "number" || type === "boolean" ) {
-    return Number.isFinite(value) || type !== "number"
-      ? null
-      : {path, reason: `${path} must be finite JSON-serializable data.`};
-  }
-  if ( type === "function" || type === "symbol" || type === "bigint" || type === "undefined" ) {
-    return {path, reason: `${path} must be JSON-serializable data, not ${type}.`};
-  }
-  if ( seen.has(value) ) return {path, reason: `${path} must not contain circular references.`};
-  seen.add(value);
-
-  if ( Array.isArray(value) ) {
-    for ( const [index, entry] of value.entries() ) {
-      const failure = firstNonSerializable(entry, `${path}.${index}`, seen);
-      if ( failure ) return failure;
-    }
-    seen.delete(value);
-    return null;
-  }
-
-  if ( !isPlainObject(value) ) {
-    seen.delete(value);
-    return {path, reason: `${path} must be plain JSON-serializable data.`};
-  }
-
-  for ( const [key, entry] of Object.entries(value) ) {
-    const failure = firstNonSerializable(entry, `${path}.${key}`, seen);
-    if ( failure ) return failure;
-  }
-  seen.delete(value);
-  return null;
-}
-
 function normalizeArray(value) {
   if ( value == null ) return [];
   if ( Array.isArray(value) ) return value;
@@ -1111,14 +1046,4 @@ function uniqueStrings(values) {
 
 function appendUnique(values, value) {
   return uniqueStrings([...values, value]);
-}
-
-function stringOrDefault(value, fallback) {
-  return stringOrNull(value) ?? fallback;
-}
-
-function isPlainObject(value) {
-  return typeof value === "object"
-    && value !== null
-    && Object.getPrototypeOf(value) === Object.prototype;
 }

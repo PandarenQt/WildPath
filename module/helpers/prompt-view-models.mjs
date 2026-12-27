@@ -2,7 +2,7 @@ import {ACTION_CHOICE_TYPES} from "./action-configuration.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "./resolution-state.mjs";
 import {ROLL_INPUT_MODES, rollBounds, rollFormulaForRequest, simpleFormulaBounds} from "./rolls.mjs";
 import {attackedName, rollLabel} from "./multiplayer-authority.mjs";
-import {normalizeArray, stringOrNull} from "./values.mjs";
+import {findNonPlainData, labelFromId, normalizeArray, stringOrDefault, stringOrNull} from "./values.mjs";
 
 export const PROMPT_VIEW_SCHEMA_VERSION = 1;
 
@@ -331,45 +331,9 @@ function requestRequired(request) {
 
 export function clonePromptData(value, path="promptData") {
   if ( value == null ) return value;
-  const failure = firstNonSerializable(value, path, new WeakSet());
+  const failure = findNonPlainData(value, path, {data: "plain serializable data"});
   if ( failure ) throw new TypeError(failure.reason);
   return JSON.parse(JSON.stringify(value));
-}
-
-function firstNonSerializable(value, path, seen) {
-  if ( value == null ) return null;
-  const type = typeof value;
-  if ( type === "string" || type === "boolean" ) return null;
-  if ( type === "number" ) return Number.isFinite(value)
-    ? null
-    : {path, reason: `${path} must contain only finite numbers.`};
-  if ( type === "function" || type === "symbol" || type === "bigint" || type === "undefined" ) {
-    return {path, reason: `${path} must be plain serializable data, not ${type}.`};
-  }
-  if ( seen.has(value) ) return {path, reason: `${path} must not contain circular references.`};
-  seen.add(value);
-  if ( Array.isArray(value) ) {
-    for ( const [index, entry] of value.entries() ) {
-      const failure = firstNonSerializable(entry, `${path}.${index}`, seen);
-      if ( failure ) return failure;
-    }
-    seen.delete(value);
-    return null;
-  }
-  if ( !isPlainObject(value) ) {
-    seen.delete(value);
-    return {path, reason: `${path} must be plain serializable data.`};
-  }
-  for ( const [key, entry] of Object.entries(value) ) {
-    const failure = firstNonSerializable(entry, `${path}.${key}`, seen);
-    if ( failure ) return failure;
-  }
-  seen.delete(value);
-  return null;
-}
-
-function stringOrDefault(value, fallback) {
-  return stringOrNull(value) ?? fallback;
 }
 
 function finiteNumber(value) {
@@ -377,18 +341,4 @@ function finiteNumber(value) {
   if ( typeof value === "object" || typeof value === "function" || typeof value === "boolean" ) return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
-}
-
-function labelFromId(id) {
-  return String(id ?? "unknown")
-    .split(/[.\-_]/)
-    .filter(Boolean)
-    .map(part => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
-}
-
-function isPlainObject(value) {
-  return typeof value === "object"
-    && value !== null
-    && Object.getPrototypeOf(value) === Object.prototype;
 }

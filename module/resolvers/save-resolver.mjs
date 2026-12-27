@@ -1,3 +1,4 @@
+import {normalizeTargetContexts, normalizeTargetRef, targetContextSkipped} from "../helpers/target-contexts.mjs";
 import {clonePlain, finiteNumber} from "../helpers/values.mjs";
 
 export const SAVE_RESOLVER_CODES = Object.freeze({
@@ -94,7 +95,7 @@ export function resolveSaveTargets({
   policy={},
   context={}
 }={}) {
-  const contexts = normalizeTargetContexts({targetContexts, targets});
+  const contexts = normalizeTargetContexts({targetContexts, targets}, saveFields);
   if ( !contexts.length ) {
     return {
       ok: false,
@@ -156,8 +157,7 @@ export function succeedInstead(result, name=null) {
 }
 
 function resolveSaveTargetRoll({roll, targetContext, dc, dcKey, saveKey, policy, context}) {
-  const normalizedContext = normalizeTargetContext(targetContext);
-  if ( !normalizedContext.selected || normalizedContext.excluded || normalizedContext.resolutionState === "excluded" ) {
+  if ( targetContextSkipped(targetContext) ) {
     return {
       ok: true,
       code: SAVE_RESOLVER_CODES.TARGET_SKIPPED,
@@ -167,16 +167,16 @@ function resolveSaveTargetRoll({roll, targetContext, dc, dcKey, saveKey, policy,
       margin: null,
       roll: normalizeSaveRoll(roll),
       dc: null,
-      target: normalizeTargetRef(normalizedContext.target),
-      targetContext: normalizedContext,
+      target: normalizeTargetRef(targetContext.target),
+      targetContext,
       context: clonePlain(context) ?? {},
       reason: "target is not selected for this resolution"
     };
   }
 
-  const targetDC = resolveTargetSaveDC(normalizedContext, dcKey, dc);
+  const targetDC = resolveTargetSaveDC(targetContext, dcKey, dc);
   // An automatic success (Careful Spell) needs no roll either.
-  if ( normalizedContext.overrides.some(override => override?.type === "automatic-success") ) return {
+  if ( targetContext.overrides.some(override => override?.type === "automatic-success") ) return {
     ok: true,
     code: SAVE_RESOLVER_CODES.OK,
     outcome: SAVE_OUTCOMES.SUCCESS,
@@ -186,12 +186,12 @@ function resolveSaveTargetRoll({roll, targetContext, dc, dcKey, saveKey, policy,
     margin: null,
     roll: null,
     dc: normalizeSaveDC(targetDC),
-    target: normalizeTargetRef(normalizedContext.target),
-    targetContext: normalizedContext,
+    target: normalizeTargetRef(targetContext.target),
+    targetContext,
     context: clonePlain(context) ?? {}
   };
   // An automatic failure (a Stunned creature's Might save) needs no roll.
-  if ( normalizedContext.overrides.some(override => override?.type === "automatic-failure") ) return {
+  if ( targetContext.overrides.some(override => override?.type === "automatic-failure") ) return {
     ok: true,
     code: SAVE_RESOLVER_CODES.OK,
     outcome: SAVE_OUTCOMES.FAILURE,
@@ -201,20 +201,20 @@ function resolveSaveTargetRoll({roll, targetContext, dc, dcKey, saveKey, policy,
     margin: null,
     roll: null,
     dc: normalizeSaveDC(targetDC),
-    target: normalizeTargetRef(normalizedContext.target),
-    targetContext: normalizedContext,
+    target: normalizeTargetRef(targetContext.target),
+    targetContext,
     context: clonePlain(context) ?? {}
   };
-  const targetRoll = resolveTargetSaveRoll(normalizedContext, saveKey, roll);
+  const targetRoll = resolveTargetSaveRoll(targetContext, saveKey, roll);
   return {
     ...resolveSaveAgainstDC({
       roll: targetRoll,
       dc: targetDC,
-      target: normalizedContext.target,
+      target: targetContext.target,
       policy,
       context
     }),
-    targetContext: normalizedContext
+    targetContext
   };
 }
 
@@ -311,37 +311,16 @@ function normalizePolicy(policy={}) {
   };
 }
 
-function normalizeTargetContexts({targetContexts, targets}) {
-  if ( targetContexts.length ) return targetContexts.map(normalizeTargetContext);
-  return targets.map(target => normalizeTargetContext({target, selected: true}));
-}
-
-function normalizeTargetContext(targetContext={}) {
+/** What a save reads of a target's context beyond the shared fields. */
+function saveFields(context) {
   return {
-    target: clonePlain(targetContext.target ?? targetContext) ?? {},
-    selected: targetContext.selected ?? true,
-    excluded: !!targetContext.excluded,
-    resolutionState: targetContext.resolutionState ?? "normal",
-    overrides: (targetContext.overrides ?? []).map(clonePlain),
-    results: (targetContext.results ?? []).map(clonePlain),
-    roll: targetContext.roll != null ? clonePlain(targetContext.roll) : null,
-    save: targetContext.save != null ? clonePlain(targetContext.save) : null,
-    saves: clonePlain(targetContext.saves ?? null),
-    dc: targetContext.dc != null ? clonePlain(targetContext.dc) : null,
-    dcs: clonePlain(targetContext.dcs ?? null),
-    ability: targetContext.ability ?? null,
-    saveKey: targetContext.saveKey ?? null
-  };
-}
-
-function normalizeTargetRef(target={}) {
-  return {
-    id: target.target?.id ?? target.id ?? target.uuid ?? null,
-    uuid: target.target?.uuid ?? target.uuid ?? null,
-    actorId: target.target?.actorId ?? target.actorId ?? target.actor?.id ?? null,
-    tokenId: target.target?.tokenId ?? target.tokenId ?? target.token?.id ?? null,
-    name: target.target?.name ?? target.name ?? target.actor?.name ?? target.token?.name ?? null,
-    type: target.target?.type ?? target.type ?? target.kind ?? null
+    roll: context.roll != null ? clonePlain(context.roll) : null,
+    save: context.save != null ? clonePlain(context.save) : null,
+    saves: clonePlain(context.saves ?? null),
+    dc: context.dc != null ? clonePlain(context.dc) : null,
+    dcs: clonePlain(context.dcs ?? null),
+    ability: context.ability ?? null,
+    saveKey: context.saveKey ?? null
   };
 }
 

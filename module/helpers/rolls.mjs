@@ -1,4 +1,4 @@
-import {normalizeArray, stringOrNull} from "./values.mjs";
+import {clonePlainData, findNonPlainData, isPlainObject, normalizeArray, stringOrDefault, stringOrNull, uniqueStrings} from "./values.mjs";
 
 export const ROLL_SCHEMA_VERSION = 1;
 
@@ -174,7 +174,7 @@ export function createDamageRollRequest({
 /* -------------------------------------------- */
 
 export function validateRollRequest(request) {
-  const serializableIssue = findNonPlainData(request, "rollRequest");
+  const serializableIssue = findNonPlainData(request, "rollRequest", {data: "plain serializable data"});
   if ( serializableIssue ) {
     return validationFailure(ROLL_CODES.NON_SERIALIZABLE_ROLL_DATA, serializableIssue.reason, serializableIssue.path);
   }
@@ -247,7 +247,7 @@ export function validateRollResult(result, {
   request=null,
   completedRequestIds=[]
 }={}) {
-  const serializableIssue = findNonPlainData(result, "rollResult");
+  const serializableIssue = findNonPlainData(result, "rollResult", {data: "plain serializable data"});
   if ( serializableIssue ) {
     return validationFailure(ROLL_CODES.NON_SERIALIZABLE_ROLL_DATA, serializableIssue.reason, serializableIssue.path);
   }
@@ -662,7 +662,7 @@ function normalizeRollDiceTerms(dice) {
       id: stringOrDefault(data.id ?? data.key, `die:${index}`),
       number: Math.max(finiteInteger(data.number ?? data.count ?? 1) ?? 1, 0),
       faces: Math.max(finiteInteger(data.faces ?? data.sides) ?? 0, 0),
-      modifiers: normalizeStrings(data.modifiers ?? []),
+      modifiers: uniqueStrings(data.modifiers ?? []),
       purpose: stringOrNull(data.purpose ?? data.type),
       ...(Number(data.sign) < 0 ? {sign: -1} : {}),
       source: clonePlainData(data.source ?? null, `dice.${index}.source`),
@@ -679,7 +679,7 @@ function normalizeRollResultDice(dice) {
       id: stringOrDefault(data.id ?? data.key, `die:${index}`),
       number: Math.max(finiteInteger(data.number ?? data.count ?? data.results?.length ?? 0) ?? 0, 0),
       faces,
-      modifiers: normalizeStrings(data.modifiers ?? []),
+      modifiers: uniqueStrings(data.modifiers ?? []),
       purpose: stringOrNull(data.purpose ?? data.type),
       results: normalizeArray(data.results ?? data.values).map((entry, resultIndex) => normalizeDieResult(entry, resultIndex)),
       source: clonePlainData(data.source ?? null, `resultDice.${index}.source`),
@@ -1133,64 +1133,6 @@ function validationFailure(code, reason, path=null) {
 function createGeneratedRollRequestId(resolutionId, type) {
   const prefix = resolutionId ? `roll:${resolutionId}` : "roll";
   return `${prefix}:${stringOrDefault(type, ROLL_TYPES.CUSTOM)}:${nextRollRequestSequence++}`;
-}
-
-function clonePlainData(value, path) {
-  const issue = findNonPlainData(value, path);
-  if ( issue ) throw new TypeError(issue.reason);
-  return clonePlainDataUnchecked(value);
-}
-
-function clonePlainDataUnchecked(value) {
-  if ( value == null || typeof value !== "object" ) return value;
-  if ( Array.isArray(value) ) return value.map(clonePlainDataUnchecked);
-  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, clonePlainDataUnchecked(entry)]));
-}
-
-function findNonPlainData(value, path="value", seen=new WeakSet()) {
-  if ( value == null ) return null;
-  const type = typeof value;
-  if ( type === "string" || type === "boolean" ) return null;
-  if ( type === "number" ) return Number.isFinite(value)
-    ? null
-    : {path, reason: `${path} must be finite plain data.`};
-  if ( type === "function" || type === "symbol" || type === "bigint" || type === "undefined" ) {
-    return {path, reason: `${path} must be plain serializable data, not ${type}.`};
-  }
-  if ( seen.has(value) ) return {path, reason: `${path} must not contain circular references.`};
-  seen.add(value);
-  if ( Array.isArray(value) ) {
-    for ( const [index, entry] of value.entries() ) {
-      const issue = findNonPlainData(entry, `${path}.${index}`, seen);
-      if ( issue ) return issue;
-    }
-    seen.delete(value);
-    return null;
-  }
-  if ( !isPlainObject(value) ) {
-    seen.delete(value);
-    return {path, reason: `${path} must be plain serializable data.`};
-  }
-  for ( const [key, entry] of Object.entries(value) ) {
-    const issue = findNonPlainData(entry, `${path}.${key}`, seen);
-    if ( issue ) return issue;
-  }
-  seen.delete(value);
-  return null;
-}
-
-function isPlainObject(value) {
-  return typeof value === "object"
-    && value !== null
-    && Object.getPrototypeOf(value) === Object.prototype;
-}
-
-function normalizeStrings(values) {
-  return [...new Set(normalizeArray(values).filter(value => value != null && value !== "").map(String))];
-}
-
-function stringOrDefault(value, fallback) {
-  return stringOrNull(value) ?? fallback;
 }
 
 function finiteNumber(value) {

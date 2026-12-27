@@ -2,7 +2,7 @@ import {
   FOUNDRY_PERSISTENCE_CODES,
   createFoundryV14EffectPersistenceAdapter
 } from "../adapters/foundry-v14-persistence-adapter.mjs";
-import {CONDITION_EFFECT_ACTIONS, conditionEffectSourceKey, conditionSourceKey} from "./effect-resolver.mjs";
+import {clampLevel, conditionEffectSourceKey, conditionSourceKey, normalizeExistingLevel} from "./effect-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
 import {startedCombats} from "../helpers/combat.mjs";
 import {effectGiverActor} from "../helpers/effect-sources.mjs";
@@ -507,16 +507,6 @@ function findConditionEffect(actor, planOrSnapshot) {
       && (effect.flags.wildpath.conditionEffect.conditionId === conditionId)
       && (!planOrSnapshot?.definition?.replacesEarlier || (effect.flags.wildpath.conditionEffect.sourceRef === (planOrSnapshot.sourceRef ?? null)));
   }) ?? null;
-}
-
-function normalizeExistingLevel(value) {
-  const number = Number(value);
-  return Number.isFinite(number) && number >= 1 ? Math.floor(number) : 1;
-}
-
-function clampLevel(level, maxLevel) {
-  const max = Number.isFinite(maxLevel) ? maxLevel : Infinity;
-  return Math.min(Math.max(Math.floor(level), 1), max);
 }
 
 function applyUpdatesToData(data, updates) {

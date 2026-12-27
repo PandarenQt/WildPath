@@ -737,7 +737,6 @@ test("concurrent resolution request identities do not collide", async () => {
   const firstWaiting = runResolutionPipeline({state: createResolutionState({id: "resolution:first"}), stages});
   const secondWaiting = runResolutionPipeline({state: createResolutionState({id: "resolution:second"}), stages});
   const coordinator = createChoiceCoordinator({
-    queuePrompts: false,
     promptPorts: [createTestPromptAdapter({
       responses: {
         "resolution:first:request:same": "first-value",

@@ -6,7 +6,7 @@ import {
   tokenRef,
   uuidRef
 } from "./entity-refs.mjs";
-import {clonePlain} from "./values.mjs";
+import {clonePlain, uniqueStrings} from "./values.mjs";
 
 /* -------------------------------------------- */
 
@@ -84,6 +84,15 @@ export function resolveTargetLookupValue(lookup, target, payload=null, {selectVa
 
 /* -------------------------------------------- */
 
+/** The system data of the Actor `target` names, from a lookup of systems, Actors or snapshots; null when it has none. */
+export function resolveTargetActorSystem(targetSystems, target, payload=null) {
+  return resolveTargetLookupValue(targetSystems, target, payload, {
+    selectValue: entry => entry?.system ?? entry?.actorSystem ?? entry ?? null
+  });
+}
+
+/* -------------------------------------------- */
+
 function resolveTargetLookupValueFromArray(entries, refs, selectValue) {
   for ( const entry of entries ) {
     const entryRefs = targetLookupRefs(entry.target ?? entry);
@@ -94,8 +103,4 @@ function resolveTargetLookupValueFromArray(entries, refs, selectValue) {
 
 function defaultSelectValue(entry) {
   return entry ?? null;
-}
-
-function uniqueStrings(values) {
-  return [...new Set(values.filter(value => value != null && value !== "").map(String))];
 }

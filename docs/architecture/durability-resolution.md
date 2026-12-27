@@ -76,7 +76,6 @@ healing.
 - returns ordered absorption mutation plans when a damage adjustment converts incoming damage into
   healing, shields, or another Actor resource
 - returns adjusted damage results for downstream audit and concentration planning
-- can attach concentration check requests using final adjusted damage totals
 - reports missing target Actor systems explicitly
 - skips already-skipped damage targets without creating no-op document updates
 

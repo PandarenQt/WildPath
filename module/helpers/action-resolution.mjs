@@ -8,7 +8,7 @@ import {
   normalizeEntityRef as normalizeEntityRefString,
   parseEntityRef
 } from "./entity-refs.mjs";
-import {clonePlain} from "./values.mjs";
+import {clonePlain, uniqueStrings} from "./values.mjs";
 
 export const ACTION_RESOLUTION_STAGES = Object.freeze({
   DECLARATION: "declaration",
@@ -312,8 +312,4 @@ function normalizeEntityRef(entity={}) {
     disposition: data.disposition ?? null,
     tags: uniqueStrings(data.tags ?? [])
   };
-}
-
-function uniqueStrings(values) {
-  return [...new Set(values.filter(value => value != null).map(String))];
 }

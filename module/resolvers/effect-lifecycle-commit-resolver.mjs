@@ -1,4 +1,3 @@
-import {WILDPATH} from "../config.mjs";
 import {
   actorRef,
   uuidRef
@@ -8,7 +7,7 @@ import {planEffectLifecycle} from "./effect-lifecycle-resolver.mjs";
 import {executeResolutionTransaction} from "./resolution-transaction-resolver.mjs";
 import {prepareTargetMutationCommitOperations} from "./target-mutation-commit-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
-import {clonePlain} from "../helpers/values.mjs";
+import {clonePlain, uniqueStrings} from "../helpers/values.mjs";
 
 export const EFFECT_LIFECYCLE_COMMIT_CODES = Object.freeze({
   OK: "OK",
@@ -24,20 +23,11 @@ export const EFFECT_LIFECYCLE_COMMIT_CODES = Object.freeze({
 export async function executeEffectLifecycleCommit({
   actors=[],
   events=[],
-  concentrationBreaks=[],
-  concentrationDecisions=[],
-  targetActors=null,
   authority=null,
-  conditionDefinitions=WILDPATH.CONDITIONS,
   metadata={}
 }={}) {
-  const concentration = resolveConcentrationDecisions({
-    decisions: concentrationDecisions,
-    events,
-    metadata
-  });
+  const concentration = resolveConcentrationDecisions({events, metadata});
   const lifecycleEvents = [...collectionContents(events), ...concentration.breakEvents];
-  const lifecycleBreaks = collectionContents(concentrationBreaks);
   const actorList = uniqueActors(collectionContents(actors));
   if ( !actorList.length ) {
     return lifecycleCommitResult({
@@ -58,8 +48,6 @@ export async function executeEffectLifecycleCommit({
       actor,
       effects: actor.effects ?? [],
       events: lifecycleEvents,
-      concentrationBreaks: lifecycleBreaks,
-      conditionDefinitions,
       metadata: {
         ...(clonePlain(metadata) ?? {}),
         targetActorRef: actorRef(actor.id) ?? actor.uuid ?? null
@@ -95,7 +83,7 @@ export async function executeEffectLifecycleCommit({
 
   const targetOperations = prepareTargetMutationCommitOperations({
     mutationPlans,
-    targetActors: targetActors ?? targetActorLookupFromActors(actorList),
+    targetActors: targetActorLookupFromActors(actorList),
     authority,
     metadata: {
       ...(clonePlain(metadata) ?? {}),
@@ -193,9 +181,4 @@ function uniqueActors(actors) {
     result.push(actor);
   }
   return result;
-}
-
-
-function uniqueStrings(values) {
-  return [...new Set(values.filter(value => value != null && value !== "").map(String))];
 }

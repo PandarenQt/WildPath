@@ -4,12 +4,14 @@ import assert from "node:assert/strict";
 import {
   RULE_ELEMENT_CODES,
   RULE_ELEMENT_TRACE_STATUS,
+  RULE_ELEMENT_TYPES,
   RuleElementRegistry,
   collectRuleElementContributions,
   conditionImmunitiesFromRuleElements,
   evaluateRuleElement,
   grantedResourcesFromRuleElements,
   modifiersFromRuleElements,
+  normalizeRuleElementType,
   serializeRuleElementDefinition,
   validateRuleElementDefinition
 } from "../module/helpers/rule-elements.mjs";
@@ -218,6 +220,38 @@ test("RuleElement definitions round-trip as persisted JSON without changing beha
   assert.equal(result.ok, true);
   assert.equal(statistic.totalModifier, 10);
   assert.equal(result.traces[0].schemaVersion, 1);
+});
+
+test("a reading of modifiers leaves out the sound rules that add none, and reports a broken one every time", () => {
+  const attack = {type: "Modifier", data: {domains: ["attack.melee"], value: 1}};
+  const all = {type: "Modifier", domains: ["all"], value: 3};
+  const other = {type: "GrantResistance", data: {damageTypes: ["fire"]}};
+  const situational = {type: "GrantResistance", predicate: {equals: {path: "raging", value: true}}, data: {damageTypes: ["cold"]}};
+  const read = (ruleElements, domain) => modifiersFromRuleElements({ruleElements, domain});
+  const rules = [attack, all, other, situational];
+  assert.equal(read(rules, "save.might").traces.length, 4, "each rule is read once");
+  assert.deepEqual(read(rules, "save.might").traces.map(trace => trace.status), ["predicate-failed", "contributed"],
+    "then only what adds to the domain, and a rule not yet seen to work");
+  assert.deepEqual(read(rules, "attack.melee").modifiers.map(modifier => [modifier.id, modifier.value]), [["Modifier:0", 1], ["Modifier:1", 3]]);
+  const broken = {type: "NoSuchRule"};
+  assert.deepEqual([read([...rules, broken], "attack.melee").ok, read([...rules, broken], "attack.melee").ok], [false, false]);
+  assert.equal(read([attack, {...other, type: "NoSuchRule"}], "attack.melee").ok, false, "a changed rule is a new object, read again");
+  attack.data.domains = ["save.might"];
+  assert.equal(read(rules, "save.might").modifiers.length, 2, "a rule changed in place still counts where it now applies");
+});
+
+test("a rule whose values read the creature is reported once they can't be read, though it worked before", () => {
+  const level = {type: "context", path: "monk.level"};
+  const rules = [
+    {type: "GrantResource", data: {resourceId: "focus", maximum: level}},
+    {type: "GrantSense", sense: "darkvision", range: {type: "multiply", terms: [level, 10]}},
+    {type: "DamageAbsorption", data: {pool: "ward"}}
+  ];
+  const context = {monk: {level: 3}, resources: {ward: {value: 5, max: 5}}};
+  for ( const rule of rules ) {
+    const read = context => modifiersFromRuleElements({ruleElements: [rule], domain: "save.might", context});
+    assert.deepEqual([read(context).ok, read({}).ok, read(context).ok], [true, false, true], rule.type);
+  }
 });
 
 test("resource RuleElements evaluate ValueExpressions without mutating Actor resources", () => {
@@ -612,4 +646,16 @@ test("a Trigger's around.includeAnchor is a boolean, beside a trigger-target anc
   const trigger = around => evaluateRuleElement({schemaVersion: 1, id: "spray", type: "Trigger", data: {event: "action.completed", around}}).ok;
   assert.deepEqual([{radius: 5, anchor: "trigger-target", includeAnchor: false}, {radius: 5, anchor: "trigger-target", includeAnchor: "no"},
     {radius: 5, includeAnchor: false}, {radius: 5, anchor: "self", includeAnchor: true}].map(trigger), [true, false, false, false]);
+});
+
+test("a reading of one kind of rule leaves the others alone, and a rule without an id keeps the name its place gives it", () => {
+  let reads = 0;
+  const other = {id: "other", type: "Modifier", data: {domains: ["save"], get value() { reads++; return 1; }}};
+  const owners = [{ruleElements: [other, {type: "grantresource", data: {maximum: 2}}, {data: {type: "GrantResource", resourceId: "ki", maximum: 1}}]}];
+  assert.deepEqual(grantedResourcesFromRuleElements(owners).map(({id, maximum}) => [id, maximum]), [["GrantResource:1", 2], ["ki", 1]]);
+  assert.equal(reads, 0, "the Modifier is never evaluated for them");
+});
+
+test("every rule type is also read by its name in lower case", () => {
+  for ( const type of Object.values(RULE_ELEMENT_TYPES) ) assert.equal(normalizeRuleElementType(type.toLowerCase()), type);
 });

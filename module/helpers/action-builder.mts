@@ -10,6 +10,7 @@
 import {formatFormula, parseFormula} from "./formula.mjs";
 import {AREA_PERSISTENCE_EVENTS, AREA_TURN_UNITS, AREA_WALL_SENSES, EFFECT_ENDS_WHEN, REPEAT_SAVE_TIMINGS, validateActionDefinition} from "./action-definitions.mjs";
 import {ruleGaps, rowsToRules, rulesToRows} from "./rule-builder.mjs";
+import {clone, loose, nextRowId, number, rowsOf} from "./builder-rows.mjs";
 
 type Data = Record<string, any>;
 export interface BuilderError {field: string; key: string; data: Record<string, string>}
@@ -19,20 +20,6 @@ export interface BuilderOptions {abilities?: readonly string[] | null; condition
 
 const ROW_SECTIONS = ["costs", "restores", "triggers", "damage", "healing", "effects"] as const;
 type RowSection = typeof ROW_SECTIONS[number];
-
-/** `{0: {...}, 1: {...}}` (a form's rows) or an array, as an array in index order. */
-function rowsOf(value: unknown): Data[] {
-  if ( Array.isArray(value) ) return value;
-  if ( !value || (typeof value !== "object") ) return [];
-  return Object.keys(value).filter(key => /^\d+$/.test(key)).sort((a, b) => Number(a) - Number(b)).map(key => (value as Data)[key]);
-}
-
-/** A form value as compared: "", null and undefined are all empty, and numeric text is its number. */
-function loose(value: unknown) {
-  if ( (value === undefined) || (value === null) || (value === "") ) return null;
-  if ( (typeof value === "string") && value.trim() && Number.isFinite(Number(value)) ) return Number(value);
-  return value;
-}
 
 /** Whether a submitted value differs from the builder's own value; only fields the form sent are compared. */
 function differs(submitted: unknown, model: unknown): boolean {
@@ -47,9 +34,6 @@ function differs(submitted: unknown, model: unknown): boolean {
   }
   return loose(submitted) !== loose(model);
 }
-
-const number = (value: unknown) => (loose(value) === null || !Number.isFinite(Number(value)) ? null : Number(value));
-const clone = <T,>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
 
 /** Comma-separated text as its list, and back. */
 const listOf = (text: unknown) => String(text ?? "").split(",").map(entry => entry.trim()).filter(Boolean);
@@ -1266,14 +1250,6 @@ function triggerAction({next, view, value, changed, options, action: stored, fai
   }
   for ( const error of errors ) fail(error.field === "roll.dc" ? "dc" : error.field, error);
   return action;
-}
-
-/** A row id not yet used in `rows`: `<prefix>-<n>`. */
-export function nextRowId(rows: Array<{id?: unknown}>, prefix: string) {
-  const used = new Set(rows.map(row => row?.id));
-  let index = rows.length + 1;
-  while ( used.has(`${prefix}-${index}`) ) index += 1;
-  return `${prefix}-${index}`;
 }
 
 /** The definition with one more row in `section`, filled with a valid default. */

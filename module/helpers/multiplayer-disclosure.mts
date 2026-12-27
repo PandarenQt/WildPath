@@ -8,6 +8,7 @@
  * enforce that selection. Every envelope emitted on the `system.wildpath` broadcast bus must be
  * BROADCAST_SAFE; anything else fails closed here or in the adapters with a structured code.
  */
+import {normalizeArray, stringOrNull} from "./values.mjs";
 
 export const DISCLOSURE_CLASSIFICATIONS = Object.freeze({
   BROADCAST_SAFE: "BROADCAST_SAFE",
@@ -215,15 +216,4 @@ function describe(envelope: DisclosureEnvelope | null | undefined): string {
   const type = envelope?.messageType ?? envelope?.type ?? "<unknown type>";
   const id = envelope?.messageId ?? envelope?.id ?? "<no id>";
   return `${String(type)} [${String(id)}]`;
-}
-
-function normalizeArray<T>(value: T | readonly T[] | null | undefined): readonly T[] {
-  if ( value == null ) return [];
-  return Array.isArray(value) ? value : [value as T];
-}
-
-function stringOrNull(value: unknown): string | null {
-  if ( value == null ) return null;
-  const string = String(value).trim();
-  return string ? string : null;
 }

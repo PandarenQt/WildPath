@@ -39,72 +39,20 @@ export function resolveActorResourcePayment({
 }={}) {
   const resources = economyResourcesFromActorResources(actorSystem);
   const discovery = resolvePaymentOptions({cost, resources, action, policies});
-  if ( discovery.status !== "available" ) {
-    return {
-      ok: false,
-      code: RESOURCE_RESOLUTION_CODES.PAYMENT_UNAVAILABLE,
-      discovery,
-      paymentPlan: null,
-      resourcesBefore: resources,
-      resourcesAfter: resources,
-      mutationPlan: null
-    };
-  }
+  const failed = (code, data={}) => ({ok: false, code, discovery, paymentPlan: null, resourcesAfter: resources, mutationPlan: null, ...data});
+  if ( discovery.status !== "available" ) return failed(RESOURCE_RESOLUTION_CODES.PAYMENT_UNAVAILABLE);
 
   const paymentPlan = selectPaymentOption(discovery.options, {
     selectedPaymentOptionId,
     selectedPaymentPlan
   });
-  if ( !paymentPlan ) {
-    return {
-      ok: false,
-      code: RESOURCE_RESOLUTION_CODES.PAYMENT_OPTION_NOT_FOUND,
-      discovery,
-      paymentPlan: null,
-      resourcesBefore: resources,
-      resourcesAfter: resources,
-      mutationPlan: null
-    };
-  }
+  if ( !paymentPlan ) return failed(RESOURCE_RESOLUTION_CODES.PAYMENT_OPTION_NOT_FOUND);
 
-  const committed = commitPaymentPlan(resources, paymentPlan);
-  if ( !committed.ok ) {
-    return {
-      ok: false,
-      code: RESOURCE_RESOLUTION_CODES.COMMIT_FAILED,
-      discovery,
-      paymentPlan,
-      resourcesBefore: resources,
-      resourcesAfter: committed.resources,
-      mutationPlan: null,
-      commit: committed
-    };
-  }
+  const commit = commitPaymentPlan(resources, paymentPlan);
+  if ( !commit.ok ) return failed(RESOURCE_RESOLUTION_CODES.COMMIT_FAILED, {paymentPlan, resourcesAfter: commit.resources, commit});
 
   const mutationPlan = createActorResourceMutationPlan(actorSystem, paymentPlan);
-  if ( !mutationPlan.ok ) {
-    return {
-      ok: false,
-      code: mutationPlan.code,
-      discovery,
-      paymentPlan,
-      resourcesBefore: resources,
-      resourcesAfter: committed.resources,
-      mutationPlan,
-      commit: committed
-    };
-  }
-
-  return {
-    ok: true,
-    code: RESOURCE_RESOLUTION_CODES.OK,
-    discovery,
-    paymentPlan,
-    resourcesBefore: resources,
-    resourcesAfter: committed.resources,
-    mutationPlan,
-    commit: committed
-  };
+  return {ok: mutationPlan.ok, code: mutationPlan.code, discovery, paymentPlan, resourcesAfter: commit.resources, mutationPlan, commit};
 }
 
 /* -------------------------------------------- */

@@ -1,4 +1,5 @@
-import {clonePlain, finiteNumber} from "../helpers/values.mjs";
+import {normalizeTargetContexts, normalizeTargetRef, resolveComponentAmounts, targetContextSkipped} from "../helpers/target-contexts.mjs";
+import {clonePlain, finiteNumber, uniqueStrings} from "../helpers/values.mjs";
 
 export const DAMAGE_RESOLVER_CODES = Object.freeze({
   OK: "OK",
@@ -26,60 +27,9 @@ export const DAMAGE_SCALING_CATEGORIES = Object.freeze({
 
 /* -------------------------------------------- */
 
-export function resolveDamageComponents({
-  components=[],
-  context={},
-  minimumComponentAmount=0
-}={}) {
-  const normalized = components.map(component => normalizeDamageComponent(component));
-  if ( !normalized.length ) {
-    return {
-      ok: false,
-      code: DAMAGE_RESOLVER_CODES.NO_COMPONENTS,
-      components: [],
-      total: 0,
-      byDamageType: {},
-      scalableComponents: [],
-      unscaledComponents: [],
-      failures: [],
-      context: clonePlain(context) ?? {}
-    };
-  }
-
-  const resolved = [];
-  const failures = [];
-  for ( const component of normalized ) {
-    const validation = validateDamageComponent(component);
-    if ( !validation.ok ) {
-      failures.push({
-        ...component,
-        ok: false,
-        code: validation.code,
-        reason: validation.reason
-      });
-      continue;
-    }
-    const amount = Math.max(component.amount, minimumComponentAmount);
-    resolved.push({
-      ...component,
-      ok: true,
-      code: DAMAGE_RESOLVER_CODES.OK,
-      amount
-    });
-  }
-
-  const byDamageType = groupByDamageType(resolved);
-  return {
-    ok: failures.length === 0,
-    code: failures[0]?.code ?? DAMAGE_RESOLVER_CODES.OK,
-    components: resolved,
-    total: resolved.reduce((sum, component) => sum + component.amount, 0),
-    byDamageType,
-    scalableComponents: resolved.filter(isWeaponSizeScalable),
-    unscaledComponents: resolved.filter(component => !isWeaponSizeScalable(component)),
-    failures,
-    context: clonePlain(context) ?? {}
-  };
+export function resolveDamageComponents({components=[], context={}}={}) {
+  return resolveComponentAmounts(components.map(normalizeDamageComponent),
+    {codes: DAMAGE_RESOLVER_CODES, noun: "damage", type: "damageType", byType: "byDamageType", context});
 }
 
 /* -------------------------------------------- */
@@ -91,7 +41,7 @@ export function resolveDamageTargets({
   context={},
   componentsForTarget=null
 }={}) {
-  const contexts = normalizeTargetContexts({targetContexts, targets});
+  const contexts = normalizeTargetContexts({targetContexts, targets}, damageFields);
   if ( !contexts.length ) {
     return {
       ok: false,
@@ -111,7 +61,7 @@ export function resolveDamageTargets({
     const own = (typeof componentsForTarget === "function") ? componentsForTarget(targetContext, components) : components;
     // None of its damage is meant for this creature (each part another creature's: the rays they drew): it takes none.
     if ( components.length && !own.length ) return [{ok: true, code: DAMAGE_RESOLVER_CODES.TARGET_SKIPPED,
-      target: normalizeTargetRef(targetContext.target ?? targetContext), targetContext: normalizeTargetContext(targetContext),
+      target: normalizeTargetRef(targetContext.target), targetContext,
       components: [], total: 0, byDamageType: {}, reason: "none of its damage is for this target"}];
     // A part one creature gets (`metadata.oneTarget`: a held die) is dealt with its first instance only.
     return Array.from({length: targetContext.instances ?? 1}, (_, i) => damageInstanceGroups(i ? own.filter(component => !component?.metadata?.oneTarget) : own)
@@ -136,14 +86,6 @@ export function resolveDamageTargets({
 
 /* -------------------------------------------- */
 
-export function isWeaponSizeScalable(component) {
-  return component?.weaponSizeScalable === true
-    || component?.scalingCategory === DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE
-    || (component?.scalingCategories ?? []).includes(DAMAGE_SCALING_CATEGORIES.WEAPON_SIZE);
-}
-
-/* -------------------------------------------- */
-
 /** Components grouped by `metadata.damageInstance`, untagged ones with the first group; one group when one or none is named. */
 function damageInstanceGroups(components) {
   const groups = new Map();
@@ -158,13 +100,12 @@ function damageInstanceGroups(components) {
 }
 
 function resolveDamageTarget({components, targetContext, context}) {
-  const normalizedContext = normalizeTargetContext(targetContext);
-  if ( !normalizedContext.selected || normalizedContext.excluded || normalizedContext.resolutionState === "excluded" ) {
+  if ( targetContextSkipped(targetContext) ) {
     return {
       ok: true,
       code: DAMAGE_RESOLVER_CODES.TARGET_SKIPPED,
-      target: normalizeTargetRef(normalizedContext.target),
-      targetContext: normalizedContext,
+      target: normalizeTargetRef(targetContext.target),
+      targetContext,
       components: [],
       total: 0,
       byDamageType: {},
@@ -176,32 +117,14 @@ function resolveDamageTarget({components, targetContext, context}) {
     components,
     context: {
       ...context,
-      target: normalizeTargetRef(normalizedContext.target)
+      target: normalizeTargetRef(targetContext.target)
     }
   });
   return {
     ...damage,
-    target: normalizeTargetRef(normalizedContext.target),
-    targetContext: normalizedContext
+    target: normalizeTargetRef(targetContext.target),
+    targetContext
   };
-}
-
-function validateDamageComponent(component) {
-  if ( component.amount == null ) {
-    return {
-      ok: false,
-      code: DAMAGE_RESOLVER_CODES.MISSING_AMOUNT,
-      reason: "damage component amount is required"
-    };
-  }
-  if ( component.amount < 0 ) {
-    return {
-      ok: false,
-      code: DAMAGE_RESOLVER_CODES.INVALID_COMPONENT,
-      reason: "damage component amount cannot be negative"
-    };
-  }
-  return {ok: true, code: DAMAGE_RESOLVER_CODES.OK};
 }
 
 function normalizeDamageComponent(component={}) {
@@ -241,44 +164,11 @@ function normalizeDamageDice(dice={}) {
   };
 }
 
-function groupByDamageType(components) {
-  const groups = {};
-  for ( const component of components ) {
-    groups[component.damageType] = (groups[component.damageType] ?? 0) + component.amount;
-  }
-  return groups;
-}
-
-function normalizeTargetContexts({targetContexts, targets}) {
-  if ( targetContexts.length ) return targetContexts.map(normalizeTargetContext);
-  return targets.map(target => normalizeTargetContext({target, selected: true}));
-}
-
-function normalizeTargetContext(targetContext={}) {
+/** What damage reads of a target's context beyond the shared fields. */
+function damageFields(context) {
   return {
-    target: clonePlain(targetContext.target ?? targetContext) ?? {},
-    selected: targetContext.selected ?? true,
-    excluded: !!targetContext.excluded,
-    resolutionState: targetContext.resolutionState ?? "normal",
-    overrides: (targetContext.overrides ?? []).map(clonePlain),
-    ...(Number.isInteger(targetContext.instances) && (targetContext.instances > 0) ? {instances: targetContext.instances} : {}),
+    ...(Number.isInteger(context.instances) && (context.instances > 0) ? {instances: context.instances} : {}),
     // Which of them it is, when each was its own attack (Scorching Ray's rays): its own damage roll (`damage.byInstance`).
-    ...(Number.isInteger(targetContext.instance) ? {instance: targetContext.instance} : {}),
-    results: (targetContext.results ?? []).map(clonePlain)
+    ...(Number.isInteger(context.instance) ? {instance: context.instance} : {})
   };
-}
-
-function normalizeTargetRef(target={}) {
-  return {
-    id: target.target?.id ?? target.id ?? target.uuid ?? null,
-    uuid: target.target?.uuid ?? target.uuid ?? null,
-    actorId: target.target?.actorId ?? target.actorId ?? target.actor?.id ?? null,
-    tokenId: target.target?.tokenId ?? target.tokenId ?? target.token?.id ?? null,
-    name: target.target?.name ?? target.name ?? target.actor?.name ?? target.token?.name ?? null,
-    type: target.target?.type ?? target.type ?? target.kind ?? null
-  };
-}
-
-function uniqueStrings(values) {
-  return [...new Set(values.filter(value => value != null).map(String))];
 }

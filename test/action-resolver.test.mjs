@@ -12,6 +12,7 @@ import {
 } from "../module/resolvers/damage-resolver.mjs";
 import {executeStagedActionResolution, planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {ACTION_RESOLVER_CODES} from "../module/resolvers/action-resolver.mjs";
+import {planConcentrationChecks} from "../module/resolvers/concentration-resolver.mjs";
 
 /** What the staged pipeline planned: its ActionResult, with the outcome's own ok, code and state. */
 function plan(options) {
@@ -391,7 +392,7 @@ test("ActionResolver can attach target durability plans to resolved damage", () 
   assert.equal(orcSystem.resources.health.value, 14);
 });
 
-test("ActionResolver can attach concentration check requests after adjusted damage", () => {
+test("ActionResolver's damage step gives concentration checks its adjusted damage", () => {
   const mageSystem = targetActorSystem(40, 40);
   const result = plan({
     actorSystem: actorSystem(1),
@@ -399,16 +400,7 @@ test("ActionResolver can attach concentration check requests after adjusted dama
     source: {actorId: "actor-a"},
     targets: [{id: "mage", actorId: "actor-mage"}],
     damage: {
-      components: [damageComponent("force", 28, "force")],
-      concentration: {
-        states: {
-          "actor:actor-mage": {
-            active: true,
-            actorId: "actor-mage",
-            originRef: "item:spell"
-          }
-        }
-      }
+      components: [damageComponent("force", 28, "force")]
     },
     durability: {
       targetSystems: {
@@ -419,7 +411,17 @@ test("ActionResolver can attach concentration check requests after adjusted dama
 
   assert.equal(result.ok, true);
   const damageStep = result.steps.find(step => step.stage === ACTION_RESOLUTION_STAGES.CONSEQUENCE);
-  const concentration = damageStep.data.durabilityResolution.concentration;
+  const concentration = planConcentrationChecks({
+    damageResolution: damageStep.data.damageResolution,
+    durabilityResolution: damageStep.data.durabilityResolution,
+    concentrationStates: {
+      "actor:actor-mage": {
+        active: true,
+        actorId: "actor-mage",
+        originRef: "item:spell"
+      }
+    }
+  });
   assert.equal(concentration.checkRequests.length, 1);
   assert.equal(concentration.checkRequests[0].dc, 14);
   assert.equal(concentration.checkRequests[0].originRef, "item:spell");

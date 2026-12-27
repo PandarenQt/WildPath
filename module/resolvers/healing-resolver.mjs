@@ -1,4 +1,5 @@
-import {clonePlain, finiteNumber} from "../helpers/values.mjs";
+import {normalizeTargetContexts, normalizeTargetRef, resolveComponentAmounts, targetContextSkipped} from "../helpers/target-contexts.mjs";
+import {clonePlain, finiteNumber, uniqueStrings} from "../helpers/values.mjs";
 
 export const HEALING_RESOLVER_CODES = Object.freeze({
   OK: "OK",
@@ -12,54 +13,9 @@ export const HEALING_RESOLVER_CODES = Object.freeze({
 
 /* -------------------------------------------- */
 
-export function resolveHealingComponents({
-  components=[],
-  context={},
-  minimumComponentAmount=0
-}={}) {
-  const normalized = components.map(component => normalizeHealingComponent(component));
-  if ( !normalized.length ) {
-    return {
-      ok: false,
-      code: HEALING_RESOLVER_CODES.NO_COMPONENTS,
-      components: [],
-      total: 0,
-      byHealingType: {},
-      failures: [],
-      context: clonePlain(context) ?? {}
-    };
-  }
-
-  const resolved = [];
-  const failures = [];
-  for ( const component of normalized ) {
-    const validation = validateHealingComponent(component);
-    if ( !validation.ok ) {
-      failures.push({
-        ...component,
-        ok: false,
-        code: validation.code,
-        reason: validation.reason
-      });
-      continue;
-    }
-    resolved.push({
-      ...component,
-      ok: true,
-      code: HEALING_RESOLVER_CODES.OK,
-      amount: Math.max(component.amount, minimumComponentAmount)
-    });
-  }
-
-  return {
-    ok: failures.length === 0,
-    code: failures[0]?.code ?? HEALING_RESOLVER_CODES.OK,
-    components: resolved,
-    total: resolved.reduce((sum, component) => sum + component.amount, 0),
-    byHealingType: groupByHealingType(resolved),
-    failures,
-    context: clonePlain(context) ?? {}
-  };
+export function resolveHealingComponents({components=[], context={}}={}) {
+  return resolveComponentAmounts(components.map(normalizeHealingComponent),
+    {codes: HEALING_RESOLVER_CODES, noun: "healing", type: "healingType", byType: "byHealingType", context});
 }
 
 /* -------------------------------------------- */
@@ -106,13 +62,12 @@ export function resolveHealingTargets({
 
 // `unmeant`: none of its Action's components is meant for it (componentsForTarget), so it is skipped as an unselected one.
 function resolveHealingTarget({components, targetContext, context, unmeant=false}) {
-  const normalizedContext = normalizeTargetContext(targetContext);
-  if ( !normalizedContext.selected || normalizedContext.excluded || normalizedContext.resolutionState === "excluded" || unmeant ) {
+  if ( targetContextSkipped(targetContext) || unmeant ) {
     return {
       ok: true,
       code: HEALING_RESOLVER_CODES.TARGET_SKIPPED,
-      target: normalizeTargetRef(normalizedContext.target),
-      targetContext: normalizedContext,
+      target: normalizeTargetRef(targetContext.target),
+      targetContext,
       components: [],
       total: 0,
       byHealingType: {},
@@ -124,32 +79,14 @@ function resolveHealingTarget({components, targetContext, context, unmeant=false
     components,
     context: {
       ...context,
-      target: normalizeTargetRef(normalizedContext.target)
+      target: normalizeTargetRef(targetContext.target)
     }
   });
   return {
     ...healing,
-    target: normalizeTargetRef(normalizedContext.target),
-    targetContext: normalizedContext
+    target: normalizeTargetRef(targetContext.target),
+    targetContext
   };
-}
-
-function validateHealingComponent(component) {
-  if ( component.amount == null ) {
-    return {
-      ok: false,
-      code: HEALING_RESOLVER_CODES.MISSING_AMOUNT,
-      reason: "healing component amount is required"
-    };
-  }
-  if ( component.amount < 0 ) {
-    return {
-      ok: false,
-      code: HEALING_RESOLVER_CODES.INVALID_COMPONENT,
-      reason: "healing component amount cannot be negative"
-    };
-  }
-  return {ok: true, code: HEALING_RESOLVER_CODES.OK};
 }
 
 function normalizeHealingComponent(component={}) {
@@ -167,43 +104,4 @@ function normalizeHealingComponent(component={}) {
     tags: uniqueStrings(component.tags ?? []),
     metadata: clonePlain(component.metadata ?? {}) ?? {}
   };
-}
-
-function groupByHealingType(components) {
-  const groups = {};
-  for ( const component of components ) {
-    groups[component.healingType] = (groups[component.healingType] ?? 0) + component.amount;
-  }
-  return groups;
-}
-
-function normalizeTargetContexts({targetContexts, targets}) {
-  if ( targetContexts.length ) return targetContexts.map(normalizeTargetContext);
-  return targets.map(target => normalizeTargetContext({target, selected: true}));
-}
-
-function normalizeTargetContext(targetContext={}) {
-  return {
-    target: clonePlain(targetContext.target ?? targetContext) ?? {},
-    selected: targetContext.selected ?? true,
-    excluded: !!targetContext.excluded,
-    resolutionState: targetContext.resolutionState ?? "normal",
-    overrides: (targetContext.overrides ?? []).map(clonePlain),
-    results: (targetContext.results ?? []).map(clonePlain)
-  };
-}
-
-function normalizeTargetRef(target={}) {
-  return {
-    id: target.target?.id ?? target.id ?? target.uuid ?? null,
-    uuid: target.target?.uuid ?? target.uuid ?? null,
-    actorId: target.target?.actorId ?? target.actorId ?? target.actor?.id ?? null,
-    tokenId: target.target?.tokenId ?? target.tokenId ?? target.token?.id ?? null,
-    name: target.target?.name ?? target.name ?? target.actor?.name ?? target.token?.name ?? null,
-    type: target.target?.type ?? target.type ?? target.kind ?? null
-  };
-}
-
-function uniqueStrings(values) {
-  return [...new Set(values.filter(value => value != null).map(String))];
 }

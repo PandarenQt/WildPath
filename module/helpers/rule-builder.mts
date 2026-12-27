@@ -12,6 +12,7 @@ import {WILDPATH} from "../config.mjs";
 import {DEFAULT_RULE_ELEMENT_REGISTRY, SITUATIONAL_DOMAINS, evaluateRuleElement, normalizeRuleElementType, validateRuleElementDefinition}
   from "./rule-elements.mjs";
 import {defaultTriggerData, triggerGaps, triggerToRow, writeTrigger} from "./trigger-builder.mjs";
+import {clone, loose, nextRowId, number, rowsOf} from "./builder-rows.mjs";
 
 type Data = Record<string, any>;
 export interface RuleError {field: string; key: string; data: Record<string, string>}
@@ -187,17 +188,6 @@ const whileOf = (predicate: Data | null) => (predicate ? (Object.entries(WHILE_P
 const ROOT_KEYS = new Set(["schemaVersion", "id", "slug", "type", "key", "rule", "label", "name", "predicate", "priority", "order",
   "enabled", "suppressed", "source", "metadata", "data"]);
 
-const clone = <T,>(value: T): T => (value === undefined ? value : JSON.parse(JSON.stringify(value)));
-const rowsOf = (value: unknown): Data[] => {
-  if ( Array.isArray(value) ) return value;
-  if ( !value || (typeof value !== "object") ) return [];
-  return Object.keys(value).filter(key => /^\d+$/.test(key)).sort((a, b) => Number(a) - Number(b)).map(key => (value as Data)[key]);
-};
-const loose = (value: unknown) => {
-  if ( (value === undefined) || (value === null) || (value === "") ) return null;
-  if ( (typeof value === "string") && value.trim() && Number.isFinite(Number(value)) ) return Number(value);
-  return value;
-};
 function differs(submitted: unknown, model: unknown): boolean {
   if ( Array.isArray(model) ) {
     const rows = rowsOf(submitted);
@@ -208,7 +198,6 @@ function differs(submitted: unknown, model: unknown): boolean {
   }
   return loose(submitted) !== loose(model);
 }
-const number = (value: unknown) => (loose(value) === null || !Number.isFinite(Number(value)) ? null : Number(value));
 const listText = (value: unknown) => (Array.isArray(value) ? value : (value == null ? [] : [value])).join(", ");
 const listOf = (text: unknown) => String(text ?? "").split(",").map(entry => entry.trim().toLowerCase()).filter(Boolean);
 
@@ -446,20 +435,12 @@ function outcomeData(outcome: string): Data {
     ...((types && !key) ? {damageTypes: ["fire"]} : {})};
 }
 
-/** A rule id not yet used in `rules`. */
-function nextRuleId(rules: Data[], prefix="rule") {
-  const used = new Set(rules.map(rule => rule?.id));
-  let index = rules.length + 1;
-  while ( used.has(`${prefix}-${index}`) ) index += 1;
-  return `${prefix}-${index}`;
-}
-
 /** Fold one submitted row into its stored rule. */
 function writeRule(stored: Data | undefined, row: Data, model: Data | undefined, field: string, errors: RuleError[], options: RuleOptions,
   index: number, siblings: Data[]): Data {
   const changed = (key: string) => (row[key] !== undefined) && (!model || differs(row[key], model[key]));
   if ( !stored || !model || changed("kind") ) {
-    const id = stored?.id ?? nextRuleId(siblings);
+    const id = stored?.id ?? nextRowId(siblings, "rule");
     const fresh = defaultRule(String(row.kind || "bonus"), id);
     // A Trigger's condition is part of its data: the engine reads none at its root.
     if ( fresh.type === "Trigger" ) return {...fresh, data: defaultTriggerData(id, {label: options.label ?? null,
@@ -815,7 +796,7 @@ function nestedList(rules: Data[], path: readonly number[]): Data[] | null {
 export function addRule(rules: unknown, kind: string, path: readonly number[] = []) {
   const next: Data[] = clone(Array.isArray(rules) ? rules : []);
   const list = nestedList(next, path);
-  if ( list ) list.push(defaultRule(kind, nextRuleId(list, path.length ? "aura-rule" : "rule")));
+  if ( list ) list.push(defaultRule(kind, nextRowId(list, path.length ? "aura-rule" : "rule")));
   return next;
 }
 

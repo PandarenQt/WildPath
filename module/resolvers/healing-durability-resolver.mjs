@@ -1,6 +1,6 @@
 import {
   preferredTargetRef,
-  resolveTargetLookupValue,
+  resolveTargetActorSystem,
   targetLabel,
   targetLookupRefs
 } from "../helpers/target-actor-refs.mjs";
@@ -32,7 +32,6 @@ export function planHealingDurabilityMutations({
   if ( !healingResolution ) {
     return healingDurabilityFailure(HEALING_DURABILITY_RESOLUTION_CODES.NO_HEALING_RESOLUTION, {
       reason: "healing resolution is required",
-      targetSystems,
       resourceId,
       source,
       metadata
@@ -41,7 +40,6 @@ export function planHealingDurabilityMutations({
   if ( healingResolution.ok === false ) {
     return healingDurabilityFailure(HEALING_DURABILITY_RESOLUTION_CODES.HEALING_RESOLUTION_FAILED, {
       reason: healingResolution.code,
-      targetSystems,
       resourceId,
       source,
       metadata,
@@ -111,13 +109,7 @@ export function planHealingDurabilityMutations({
 
 /* -------------------------------------------- */
 
-function resolveTargetActorSystem(targetSystems, target, healingResult) {
-  return resolveTargetLookupValue(targetSystems, target, healingResult, {
-    selectValue: entry => entry?.system ?? entry?.actorSystem ?? entry ?? null
-  });
-}
-
-function healingDurabilityFailure(code, {reason, targetSystems, resourceId, source, metadata, healingResolution=null}) {
+function healingDurabilityFailure(code, {reason, resourceId, source, metadata, healingResolution=null}) {
   return {
     ok: false,
     code,
@@ -132,15 +124,6 @@ function healingDurabilityFailure(code, {reason, targetSystems, resourceId, sour
     skipped: [],
     resourceId,
     healingResolution: healingResolution ? clonePlain(healingResolution) : null,
-    metadata: {
-      targetSystemCount: targetSystemCount(targetSystems),
-      ...(clonePlain(metadata) ?? {})
-    }
+    metadata: clonePlain(metadata) ?? {}
   };
-}
-
-function targetSystemCount(targetSystems) {
-  if ( targetSystems instanceof Map || Array.isArray(targetSystems) ) return targetSystems.size ?? targetSystems.length;
-  if ( targetSystems && typeof targetSystems === "object" ) return Object.keys(targetSystems).length;
-  return typeof targetSystems === "function" ? null : 0;
 }

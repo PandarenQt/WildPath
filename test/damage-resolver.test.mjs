@@ -4,10 +4,13 @@ import {
   DAMAGE_COMPONENT_PROVENANCE,
   DAMAGE_RESOLVER_CODES,
   DAMAGE_SCALING_CATEGORIES,
-  isWeaponSizeScalable,
   resolveDamageComponents,
   resolveDamageTargets
 } from "../module/resolvers/damage-resolver.mjs";
+import {isWeaponSizeScalableComponent} from "../module/helpers/weapon-sizing.mjs";
+
+const scalable = result => result.components.filter(isWeaponSizeScalableComponent);
+const unscaled = result => result.components.filter(component => !isWeaponSizeScalableComponent(component));
 
 test("DamageResolver totals components and groups damage by type", () => {
   const result = resolveDamageComponents({
@@ -50,11 +53,11 @@ test("DamageResolver preserves structural dice and weapon-size scaling provenanc
   };
   const result = resolveDamageComponents({components: [base, fire]});
 
-  assert.equal(isWeaponSizeScalable(base), true);
-  assert.equal(isWeaponSizeScalable(fire), false);
-  assert.deepEqual(result.scalableComponents.map(component => component.id), ["base"]);
-  assert.deepEqual(result.unscaledComponents.map(component => component.id), ["fire"]);
-  assert.deepEqual(result.scalableComponents[0].dice, {
+  assert.equal(isWeaponSizeScalableComponent(base), true);
+  assert.equal(isWeaponSizeScalableComponent(fire), false);
+  assert.deepEqual(scalable(result).map(component => component.id), ["base"]);
+  assert.deepEqual(unscaled(result).map(component => component.id), ["fire"]);
+  assert.deepEqual(scalable(result)[0].dice, {
     number: 1,
     faces: 8,
     formula: null,
@@ -81,8 +84,8 @@ test("DamageResolver follows metadata rather than damage type for scalable compo
     ]
   });
 
-  assert.deepEqual(result.scalableComponents.map(component => component.id), ["weapon-fire"]);
-  assert.deepEqual(result.unscaledComponents.map(component => component.id), ["extra-slashing"]);
+  assert.deepEqual(scalable(result).map(component => component.id), ["weapon-fire"]);
+  assert.deepEqual(unscaled(result).map(component => component.id), ["extra-slashing"]);
 });
 
 test("DamageResolver can derive amount from rolled dice plus bonus", () => {

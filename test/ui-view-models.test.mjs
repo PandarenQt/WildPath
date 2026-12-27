@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   ACTION_BAR_ENTRY_STATES,
   createActionBarViewModel,
-  createCombatCarouselViewModel,
   UI_COMMAND_TYPES
 } from "../module/helpers/ui-view-models.mjs";
 import {commonAction} from "../module/helpers/common-actions.mjs";
@@ -96,90 +95,14 @@ test("action bar can derive action entries from actor item collections", () => {
     actor: {
       id: "actor-a",
       system: actorSystem(),
-      items: {
-        contents: [
-          {id: "strike", type: "action", name: "Strike", activationCost: {allOf: []}},
-          {id: "rope", type: "gear", name: "Rope"}
-        ]
-      }
+      items: new Map([
+        ["strike", {id: "strike", type: "action", name: "Strike", activationCost: {allOf: []}}],
+        ["rope", {id: "rope", type: "gear", name: "Rope"}]
+      ])
     }
   });
 
   assert.deepEqual(model.actions.map(action => action.id), ["strike"]);
-});
-
-test("combat carousel view model exposes turn order through opaque refs", () => {
-  const model = createCombatCarouselViewModel({
-    timeline: {
-      id: "combat-a",
-      round: 2,
-      turn: 1,
-      combatants: [
-        {id: "c1", actorId: "actor-a", tokenId: "token-a", initiative: 18, metadata: {label: "Rook"}},
-        {id: "c2", actorId: "actor-b", tokenId: "token-b", initiative: 12, metadata: {label: "Mire"}},
-        {id: "c3", actorId: "actor-c", tokenId: "token-c", initiative: 8, metadata: {label: "Sable"}}
-      ]
-    },
-    resourcesByActorRef: {
-      "actor:actor-b": [{id: "economy.action", category: "action", current: 0, maximum: 1}]
-    },
-    statusesByActorRef: {
-      "actor:actor-b": ["poisoned"]
-    }
-  });
-
-  assert.equal(model.combatRef, "combat:combat-a");
-  assert.equal(model.activeRef, "combatant:combat-a.c2");
-  assert.equal(model.activeActorRef, "actor:actor-b");
-  assert.equal(model.previous.ref, "combatant:combat-a.c1");
-  assert.equal(model.next.ref, "combatant:combat-a.c3");
-  assert.equal(model.turns[1].active, true);
-  assert.equal(model.turns[0].distanceFromActive, -1);
-  assert.equal(model.turns[2].distanceFromActive, 1);
-  assert.equal(model.turns[1].resources[0].depleted, true);
-  assert.deepEqual(model.turns[1].statuses, ["poisoned"]);
-  assert.equal(model.commands.startActiveTurn, undefined);
-  assert.equal(model.turns.every(turn => turn.command === null), true);
-});
-
-test("combat carousel can hide hidden combatants for player-facing views", () => {
-  const model = createCombatCarouselViewModel({
-    timeline: {
-      id: "combat-a",
-      combatants: [
-        {id: "visible", actorId: "actor-a"},
-        {id: "hidden", actorId: "actor-b", hidden: true}
-      ]
-    },
-    includeHidden: false
-  });
-
-  assert.deepEqual(model.turns.map(turn => turn.id), ["visible"]);
-  assert.equal(model.summary.hiddenCount, 1);
-});
-
-test("combat carousel accepts Foundry-shaped combat turns", () => {
-  const model = createCombatCarouselViewModel({
-    combat: {
-      id: "combat-a",
-      round: 1,
-      turn: 0,
-      scene: {id: "scene-a"},
-      turns: [
-        {
-          id: "turn-a",
-          tokenId: "token-a",
-          actor: {id: "actor-a", name: "Rook"},
-          token: {name: "Rook Token"},
-          initiative: 20
-        }
-      ]
-    }
-  });
-
-  assert.equal(model.turns[0].label, "Rook");
-  assert.equal(model.turns[0].actorRef, "actor:actor-a");
-  assert.equal(model.turns[0].tokenRef, "token:scene-a.token-a");
 });
 
 test("an Action whose required slot choice can't be paid (no slot left) is greyed, saying what ran out", () => {

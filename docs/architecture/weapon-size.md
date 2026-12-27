@@ -26,7 +26,7 @@ properties, attack definitions, Actor features, RuleElements, or tactical range 
 
 `module/helpers/weapon-sizing.mjs` now provides:
 
-- `WeaponSizePolicy` provider objects
+- `resolveWeaponDamageScaling`, which picks the multiplier by ruleset
 - 2014 oversized weapon behavior
 - independent neutral 2024 behavior
 - configurable house-rule behavior

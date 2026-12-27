@@ -135,35 +135,8 @@ export function planConditionEffect({
 
 /* -------------------------------------------- */
 
-export async function executeConditionEffect({
-  actor=null,
-  conditionId=null,
-  type=null,
-  levels=1,
-  target=null,
-  existingConditions=null,
-  conditionDefinitions=WILDPATH.CONDITIONS,
-  duration=null,
-  concentration=null,
-  source=null,
-  origin=null,
-  commitConditionPlan=null,
-  metadata={}
-}={}) {
-  const conditionPlan = planConditionEffect({
-    conditionId,
-    type,
-    levels,
-    actor,
-    target,
-    existingConditions,
-    conditionDefinitions,
-    duration,
-    concentration,
-    source,
-    origin,
-    metadata
-  });
+export async function executeConditionEffect({actor=null, conditionId=null, levels=1, commitConditionPlan=null}={}) {
+  const conditionPlan = planConditionEffect({conditionId, levels, actor});
   if ( !conditionPlan.ok ) return conditionPlan;
 
   if ( conditionPlan.action === CONDITION_EFFECT_ACTIONS.NOOP ) {
@@ -391,7 +364,8 @@ function normalizeLevels(value) {
   return number;
 }
 
-function normalizeExistingLevel(value) {
+/** The level a condition has, 1 when it names none. */
+export function normalizeExistingLevel(value) {
   const number = Number(value);
   if ( !Number.isFinite(number) || number < 1 ) return 1;
   return Math.floor(number);
@@ -403,8 +377,9 @@ function normalizeMaxLevel(value) {
   return Math.floor(number);
 }
 
-function clampLevel(level, maxLevel) {
-  return Math.min(Math.max(Math.floor(level), 1), maxLevel);
+/** A stacking condition's level from 1 to its maximum; a plan that travelled as data holds an endless one as null. */
+export function clampLevel(level, maxLevel) {
+  return Math.min(Math.max(Math.floor(level), 1), Number.isFinite(maxLevel) ? maxLevel : Infinity);
 }
 
 function conditionFailure(code, {reason, conditionId, levels, target, duration, concentration, source, origin, metadata}) {

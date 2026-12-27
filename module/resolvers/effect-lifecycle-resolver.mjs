@@ -1,7 +1,6 @@
 import {
   DURATION_TICK_TIMING,
   DURATION_UNITS,
-  TIMELINE_EVENT_TYPES,
   createDuration,
   updateDurationsForEvents
 } from "../helpers/combat-timeline.mjs";
@@ -11,7 +10,8 @@ import {
   normalizeEntityRef
 } from "../helpers/entity-refs.mjs";
 import {WILDPATH} from "../config.mjs";
-import {planConditionEffect} from "./effect-resolver.mjs";
+import {CONCENTRATION_EVENT_TYPES} from "./concentration-resolver.mjs";
+import {normalizeExistingLevel, planConditionEffect} from "./effect-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
 import {clonePlain} from "../helpers/values.mjs";
 
@@ -25,12 +25,6 @@ export const EFFECT_LIFECYCLE_REASONS = Object.freeze({
   CONCENTRATION_BROKEN: "concentrationBroken"
 });
 
-const CONCENTRATION_BREAK_EVENT_TYPES = new Set([
-  "concentration.broken",
-  "concentrationBroken",
-  "concentration.lost"
-]);
-
 /* -------------------------------------------- */
 
 export function planEffectLifecycle({
@@ -38,13 +32,11 @@ export function planEffectLifecycle({
   target=null,
   effects=null,
   events=[],
-  concentrationBreaks=[],
-  conditionDefinitions=WILDPATH.CONDITIONS,
   metadata={}
 }={}) {
   const fallbackTarget = normalizeTargetRef(target ?? actorTarget(actor));
   const entries = normalizeConditionLifecycleEntries(effects ?? actor?.effects ?? [], fallbackTarget);
-  const concentrationMatcher = createConcentrationBreakMatcher({concentrationBreaks, events});
+  const concentrationMatcher = createConcentrationBreakMatcher(events);
   const conditionPlans = [];
   const mutationPlans = [];
   const expired = [];
@@ -84,8 +76,7 @@ export function planEffectLifecycle({
       levels: -Math.max(entry.level, 1),
       target: entry.target,
       existingConditions: [entry.effect],
-      conditionDefinitions: entry.definition ? {...normalizeDefinitionMap(conditionDefinitions), [entry.conditionId]: entry.definition}
-        : conditionDefinitions,
+      conditionDefinitions: {...WILDPATH.CONDITIONS, ...(entry.definition ? {[entry.conditionId]: entry.definition} : {})},
       duration: entry.lifecycle.duration,
       concentration: entry.lifecycle.concentration,
       source: entry.lifecycle.sourceRef,
@@ -133,12 +124,6 @@ export function planEffectLifecycle({
 
 /* -------------------------------------------- */
 
-/** Condition definitions as an id-keyed object, whether given as a list or an object. */
-function normalizeDefinitionMap(definitions) {
-  if ( Array.isArray(definitions) ) return Object.fromEntries(definitions.filter(entry => entry?.id).map(entry => [entry.id, entry]));
-  return definitions && (typeof definitions === "object") ? definitions : {};
-}
-
 function normalizeConditionLifecycleEntries(effects, fallbackTarget) {
   return collectionContents(effects)
     .map(effect => normalizeConditionLifecycleEntry(effect, fallbackTarget))
@@ -171,7 +156,7 @@ function normalizeConditionLifecycleEntry(effect, fallbackTarget) {
       flags: clonePlain(source.flags ?? effect?.flags ?? {}) ?? {}
     },
     conditionId,
-    level: normalizeConditionLevel(source.system?.level ?? flag.level ?? 1),
+    level: normalizeExistingLevel(source.system?.level ?? flag.level ?? 1),
     target,
     // A custom effect's own definition, so ending it (concentration broken) can be planned like a condition.
     definition: flag.definition?.custom ? clonePlain(flag.definition) : null,
@@ -306,11 +291,12 @@ function concentrationBreakForEntry(entry, matcher) {
   ]);
 }
 
-function createConcentrationBreakMatcher({concentrationBreaks, events}) {
-  const breaks = [
-    ...collectionContents(concentrationBreaks),
-    ...events.filter(event => CONCENTRATION_BREAK_EVENT_TYPES.has(event?.type))
-  ].map(normalizeConcentrationBreak).filter(Boolean);
+function createConcentrationBreakMatcher(events) {
+  const breaks = events.filter(event => event?.type === CONCENTRATION_EVENT_TYPES.BROKEN).map(event => {
+    const refs = [event.ref, event.sourceRef, event.originRef, event.actorRef, event.itemRef, event.actorId ? actorRef(event.actorId) : null]
+      .map(normalizeRef).filter(Boolean);
+    return {refs: new Set(refs), ids: new Set(refs.map(refId).filter(Boolean)), event: clonePlain(event)};
+  });
   return {
     findMatch(values) {
       const refs = values.map(normalizeRef).filter(Boolean);
@@ -321,36 +307,6 @@ function createConcentrationBreakMatcher({concentrationBreaks, events}) {
       }) ?? null;
     }
   };
-}
-
-function normalizeConcentrationBreak(value) {
-  const refs = [];
-  if ( typeof value === "string" ) refs.push(value);
-  else if ( value && typeof value === "object" ) {
-    refs.push(
-      value.ref,
-      value.sourceRef,
-      value.originRef,
-      value.actorRef,
-      value.itemRef,
-      value.data?.ref,
-      value.data?.sourceRef,
-      value.data?.originRef,
-      value.data?.actorRef,
-      value.data?.itemRef,
-      value.source?.ref,
-      value.source?.actorId ? actorRef(value.source.actorId) : null,
-      value.actorId ? actorRef(value.actorId) : null,
-      value.data?.actorId ? actorRef(value.data.actorId) : null
-    );
-  }
-
-  const normalizedRefs = refs.map(normalizeRef).filter(Boolean);
-  return normalizedRefs.length ? {
-    refs: new Set(normalizedRefs),
-    ids: new Set(normalizedRefs.map(refId).filter(Boolean)),
-    event: clonePlain(value) ?? value
-  } : null;
 }
 
 function normalizeTargetRef(target) {
@@ -394,9 +350,4 @@ function refId(value) {
 
 function plainEffect(effect) {
   return effect?.toObject ? effect.toObject() : effect;
-}
-
-function normalizeConditionLevel(value) {
-  const number = Number(value);
-  return Number.isFinite(number) && number >= 1 ? Math.floor(number) : 1;
 }

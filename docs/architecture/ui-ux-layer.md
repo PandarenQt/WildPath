@@ -203,21 +203,11 @@ Action Economy so the previewed configuration is the same configuration later co
 
 ## Combat Carousel
 
-The combat carousel view model turns combat timeline data into:
-
-- combat and combatant refs
-- active, previous, and next turn entries
-- actor/token refs
-- initiative, defeated, and hidden state
-- per-combatant resource/status summaries
-- command payloads such as `combat.advanceTurn`
-
-The carousel must share the same timeline and resource services as automation. It should not keep a
-separate authoritative turn order or refresh model, and it should not expose a manual Actor start
-turn command. Advancing real Combat is the player-facing way to reach turn recovery.
+The carousel reads Foundry's own Combat. It should not keep a separate authoritative turn order or refresh model, and it
+should not expose a manual Actor start turn command. Advancing real Combat is the player-facing way to reach turn recovery.
 
 **In play (M6, 2026-10-14).** `WildPathCombatCarousel` (`module/applications/combat-carousel.mts`) renders
-the shared view model through `combatCarouselContext` (`helpers/combat-carousel-context.mts`).
+`combatCarouselContext` (`helpers/combat-carousel-context.mts`).
 - **Placement:** a frameless strip at the top centre, shown while the viewed combat has started.
 - **Contents:** the round, then each turn in Foundry's order: portrait, name, active turn, and defeated
   combatants dimmed. Each portrait also shows the creature's active conditions, as its Token already does.
