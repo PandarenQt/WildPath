@@ -77,7 +77,7 @@
       "img": "icons/weapons/sickles/sickle-hooked-silver.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +3, reach 5 ft. Hit: 3 (1d4 + 1) plus 1 Necrotic damage.</p>",
+        "description": "<p class=\"feature\">Melee Attack Roll: +3, reach 5 ft. Hit: 3 (1d4 + 1) Slashing plus 1 Necrotic damage.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-ritual-sickle",
@@ -116,7 +116,7 @@
                 "number": 1,
                 "faces": 4
               },
-              "damageType": "untyped",
+              "damageType": "slashing",
               "provenance": "weapon-base"
             },
             {

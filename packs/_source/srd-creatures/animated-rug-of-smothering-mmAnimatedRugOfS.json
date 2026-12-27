@@ -236,7 +236,7 @@
                   }
                 ]
               },
-              "damageType": "untyped",
+              "damageType": "bludgeoning",
               "provenance": "additional"
             }
           ],

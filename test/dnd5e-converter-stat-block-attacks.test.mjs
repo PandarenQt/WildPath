@@ -2,7 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readdirSync, readFileSync} from "node:fs";
 import {convertActor, multiattackPlans, oncePerRound} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {attackAbility} from "../module/helpers/combat-statistics.mjs";
+import {attackAbility, damageMultiplier} from "../module/helpers/combat-statistics.mjs";
+import {rollOutcomesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActorResourcePayment} from "../module/resolvers/resource-resolver.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
@@ -167,15 +168,65 @@ test("a Multiattack's use is the Action it names, not an attack whose name is pa
   assert.deepEqual(ways(action("Test Summon Chain")), ["multiattack-test-summon-chain", "action"]);
 });
 
+const FOLDER = new URL("../packs/_source/srd-creatures/", import.meta.url);
+const srdCreatures = () => readdirSync(FOLDER).filter(name => name.endsWith(".json")).map(file => JSON.parse(readFileSync(new URL(file, FOLDER), "utf8")));
+
 test("every attack an SRD creature's Multiattack names can be paid from it", () => {
-  const folder = new URL("../packs/_source/srd-creatures/", import.meta.url);
   const bare = name => name.replace(/\s*\(.*\)\s*$/u, "");
   const unpaid = [];
-  for ( const file of readdirSync(folder).filter(name => name.endsWith(".json")) ) {
-    const {name, items=[]} = JSON.parse(readFileSync(new URL(file, folder), "utf8"));
+  for ( const {name, items=[]} of srdCreatures() ) {
     const text = items.find(entry => entry.name.startsWith("Multiattack"))?.system.description ?? "";
     for ( const entry of items ) if ( entry.system.definition?.attack && !entry.flags.wildpath.source.castBy && text.includes(bare(entry.name))
       && !JSON.stringify(entry.system.definition.costs).includes('"multiattack') ) unpaid.push(`${name}: ${entry.name}`);
   }
   assert.deepEqual(unpaid, []);
+});
+
+test("damage dnd5e left without a type has the SRD's, in its text too; the same item elsewhere is untouched", () => {
+  const axe = {...strike("Frost Axe"), _id: "mmFrostAxe000000"};
+  axe.system.damage.base.types = [];
+  axe.system.activities.a.damage.parts = [{number: 2, denomination: 8, types: ["cold"]}];
+  axe.system.description.value = "[[/attack extended]]. [[/damage average extended]].";
+  const types = system => system.definition.damage.map(part => part.damageType);
+  const giant = creature([axe], "mmFrostGiant0000").action("Frost Axe");
+  assert.deepEqual(types(giant), ["slashing", "cold"]);
+  assert.match(giant.description, /Slashing/u);
+  assert.deepEqual(types(creature([axe]).action("Frost Axe")), ["untyped", "cold"]);
+});
+
+test("a Recharge its only activity spends nothing of is spent by it; one of several activities, or other uses, are left", () => {
+  const rock = (uses, activities) => {
+    const thrown = strike("Rock", {range: {value: 25, long: 50, reach: null}});
+    return creature([{...thrown, system: {...thrown.system, uses, activities: activities ?? thrown.system.activities}}]).actor.items
+      .find(entry => entry.system.definition?.attack).system.definition.costs;
+  };
+  const recharge = {max: "1", recovery: [{period: "recharge", type: "recoverAll", formula: "6"}]};
+  const action = {capability: "action", amount: 1};
+  assert.deepEqual(rock(recharge), {allOf: [action, {capability: "rock", amount: 1}]});
+  assert.deepEqual(rock({max: "1", recovery: [{period: "lr", type: "recoverAll"}]}), {allOf: [action]});
+  const [throwIt] = Object.values(strike("Rock").system.activities);
+  assert.deepEqual(rock(recharge, {a: throwIt, b: activity("utility", {name: "Gather"})}), {allOf: [action]});
+});
+
+test("Siege Monster doubles its creature's damage to an object, not to a creature", () => {
+  const trait = item("feat", "Siege Monster", "The beast deals double damage to objects and structures.", {identifier: "siege-monster", activities: {}});
+  const {actor} = creature([trait, strike("Slam")]);
+  const beast = {items: actor.items, effects: [], getRollOutcomes: (domains, {context}) => rollOutcomesFromRuleElements(
+    actor.items.map(entry => ({ruleElements: entry.system.ruleElements ?? []})), {domains, context})};
+  const slam = actor.items.find(entry => entry.name === "Slam").system.definition;
+  const times = targetType => damageMultiplier(beast, slam, {contextOf: () => ({attack: {targetType}})});
+  assert.deepEqual([times("object"), times("humanoid")], [2, 1]);
+});
+
+test("an SRD creature's damage has a type, but for a wound's lost Hit Points, and some Action spends each Recharge", () => {
+  const untyped = [], unspent = [];
+  for ( const {name, items=[]} of srdCreatures() ) {
+    const costs = JSON.stringify(items.map(entry => entry.system.definition?.costs ?? null));
+    for ( const entry of items ) {
+      if ( JSON.stringify(entry.system).includes('"damageType":"untyped"') ) untyped.push(`${name}: ${entry.name}`);
+      for ( const {data} of entry.system.ruleElements ?? [] ) if ( data?.recharge && !costs.includes(`"${data.resourceId}"`) ) unspent.push(`${name}: ${data.label}`);
+    }
+  }
+  assert.deepEqual(untyped, ["Bearded Devil: Infernal Glaive (save)", "Horned Devil: Infernal Tail (Save)"]);
+  assert.deepEqual(unspent, []);
 });

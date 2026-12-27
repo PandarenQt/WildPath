@@ -64,7 +64,7 @@
       "img": "icons/creatures/abilities/fangs-teeth-bite.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +1, reach 5 ft. Hit: 1 damage.</p>",
+        "description": "<p>Melee Attack Roll: +1, reach 5 ft. Hit: 1 Fire damage.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-bite",
@@ -101,7 +101,7 @@
                 "type": "constant",
                 "value": 1
               },
-              "damageType": "untyped",
+              "damageType": "fire",
               "provenance": "additional"
             }
           ],

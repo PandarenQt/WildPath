@@ -1469,7 +1469,8 @@ Modifiers").
   `critical-on-hit` (`attackForcedOutcome`, combat-statistics.mjs, one a target).
 - `double` on `damage.*` (2026-12-25), the damage its creature's Actions deal counts twice, judged against each target by
   the same facts (`damageMultiplier`, combat-statistics.mjs). It is doubled before the target's own Immunity, reductions
-  and Resistance, and several do not add up (never ×4). Objects with a stat block have the type `object`.
+  and Resistance, and several do not add up (never ×4). Objects with a stat block have the type `object`
+  (the trait `siege-monster`: `double` on `damage` with the predicate `attack.targetType` `object`).
   shortcut: only the creature's own Items and effects are asked, not a rule an aura lends it.
   `double` on `healing.hitDie` (its Hit Point Dice) is older and unchanged.
 - `evasion` on its saves (2026-10-14, G5): damage a success halves becomes none on a success and half on a failure.

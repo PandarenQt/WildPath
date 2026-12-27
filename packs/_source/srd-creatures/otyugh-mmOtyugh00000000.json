@@ -435,7 +435,7 @@
       "img": "icons/creatures/tentacles/tentacles-thing-green.webp",
       "system": {
         "active": true,
-        "description": "<p><em>Constitution Saving Throw:</em> DC 14, each creature Grappled by the otyugh.</p><p><em>Failure:</em> 13 (3d8) damage, and the target has the Stunned condition until the start of the otyugh's next turn.</p><p><em>Success:</em> Half damage only.</p>",
+        "description": "<p><em>Constitution Saving Throw:</em> DC 14, each creature Grappled by the otyugh.</p><p><em>Failure:</em> 13 (3d8) Bludgeoning damage, and the target has the Stunned condition until the start of the otyugh's next turn.</p><p><em>Success:</em> Half damage only.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-tentacle-slam-save",
@@ -479,7 +479,7 @@
                   }
                 ]
               },
-              "damageType": "untyped",
+              "damageType": "bludgeoning",
               "provenance": "additional",
               "saveOutcomePolicy": {
                 "success": "half",

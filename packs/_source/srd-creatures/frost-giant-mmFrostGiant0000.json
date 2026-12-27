@@ -145,7 +145,7 @@
       "img": "icons/weapons/axes/axe-battle-worn.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +9, reach 10 ft. Hit: 19 (2d12 + 6) plus 9 (2d8) Cold damage.</p>",
+        "description": "<p class=\"feature\">Melee Attack Roll: +9, reach 10 ft. Hit: 19 (2d12 + 6) Slashing plus 9 (2d8) Cold damage.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-frost-axe",
@@ -200,7 +200,7 @@
                 "number": 2,
                 "faces": 12
               },
-              "damageType": "untyped",
+              "damageType": "slashing",
               "provenance": "weapon-base"
             },
             {

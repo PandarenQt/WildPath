@@ -298,7 +298,7 @@
       "img": "icons/commodities/biological/stinger-insect-grey.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +14, reach 10 ft. Hit: 16 (2d6 + 9) plus 35 (10d6) Poison damage.</p>",
+        "description": "<p class=\"feature\">Melee Attack Roll: +14, reach 10 ft. Hit: 16 (2d6 + 9) Piercing plus 35 (10d6) Poison damage.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-tail-stinger",
@@ -345,7 +345,7 @@
                 "number": 2,
                 "faces": 6
               },
-              "damageType": "untyped",
+              "damageType": "piercing",
               "provenance": "weapon-base"
             },
             {

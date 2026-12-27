@@ -8424,6 +8424,9 @@ const TRAITS = Object.freeze({
   // 2024 Primal Bond (a Beast Master's beast): its controller's Proficiency Bonus on the beast's checks and saves.
   "primal-bond": () => ({rules: [{schemaVersion: 1, id: "primal-bond", type: "Modifier",
     data: {domains: ["check", "save"], modifierType: "untyped", valueExpression: {type: "controller-proficiency-bonus"}}}], notes: []}),
+  // "The <monster> deals double damage to objects and structures."
+  "siege-monster": () => ({rules: [{schemaVersion: 1, id: "siege-monster", type: "RollOutcome",
+    predicate: {equals: {path: "attack.targetType", value: "object"}}, data: {domains: ["damage"], outcome: "double"}}], notes: []}),
   // A monster's Avoidance: Evasion on every save, not only Dexterity's, unless Incapacitated.
   avoidance: () => ({rules: [{schemaVersion: 1, id: "avoidance", type: "RollOutcome", predicate: NOT_INCAPACITATED,
     data: {domains: ["save"], outcome: "evasion"}}], notes: []}),
@@ -17325,6 +17328,37 @@ const withArea = (item, template) => ({...item, system: {...item.system,
   activities: Object.fromEntries(Object.entries(item.system.activities)
     .map(([id, activity]) => [id, {...activity, target: {...activity.target, template: {...activity.target?.template, ...template}}}]))}});
 
+/** Damage dnd5e left without a type, by creature and item id: SRD 5.2.1's type, for each of the item's parts that has none. */
+const SOURCE_DAMAGE_TYPE = Object.freeze({
+  "mmAnimatedRugOfS/mmSmother0000000": "bludgeoning",
+  "mmCultist0000000/mmRitualSickle00": "slashing",
+  "mmFrostGiant0000/mmFrostAxe000000": "slashing",
+  "mmGiantFireBeetl/mmBite0000000000": "fire",
+  "mmOtyugh00000000/mmTentacleSlam00": "bludgeoning",
+  "mmPurpleWorm0000/mmTailStinger000": "piercing",
+  "mmVampireFamilia/mmUmbralDagger00": "piercing",
+  "mmWight000000000/mmLifeDrain00000": "necrotic"
+});
+
+/** A stat block item whose untyped damage is of `type` (SOURCE_DAMAGE_TYPE). */
+function withDamageType(item, type) {
+  const typed = part => (part.types?.length ? part : {...part, types: [type]});
+  const {damage, activities} = item.system;
+  return {...item, system: {...item.system, ...(damage?.base ? {damage: {...damage, base: typed(damage.base)}} : {}),
+    activities: Object.fromEntries(Object.entries(activities).map(([id, activity]) => [id, activity.damage?.parts
+      ? {...activity, damage: {...activity.damage, parts: activity.damage.parts.map(typed)}} : activity]))}};
+}
+
+/** A stat block item with a Recharge its only activity spends nothing of (an Ape's Rock): using it spends its one use. */
+function spendsRecharge(item) {
+  const entries = Object.entries(item.system?.activities ?? {});
+  const [id, activity] = entries[0] ?? [];
+  if ( (entries.length !== 1) || activity.consumption?.targets?.length
+    || !(item.system.uses?.recovery ?? []).some(entry => entry.period === "recharge") ) return item;
+  return {...item, system: {...item.system, activities: {[id]: {...activity,
+    consumption: {...activity.consumption, targets: [{type: "itemUses", value: "1"}]}}}}};
+}
+
 /**
  * What a 2024 stat block's text says its hit (`on: "hit"`) or its failed save (`"failure"`) gives, which dnd5e's data may
  * lack: "the target has the Poisoned condition until the start of the wyvern's next turn", "If the target is a Medium or
@@ -17573,7 +17607,9 @@ export function convertActor(document, options={}) {
     const described = fixed ? {...inherited, system: {...inherited.system, description: {...inherited.system?.description, value: fixed}}} : inherited;
     const area = SOURCE_AREA[`${actorId}/${source._id}`];
     const shaped = area ? withArea(described, area) : described;
-    const item = ACTIVATED.has(actorId) ? activatedBySummoner(shaped) : shaped;
+    const type = SOURCE_DAMAGE_TYPE[`${actorId}/${source._id}`];
+    const paid = spendsRecharge(type ? withDamageType(shaped, type) : shaped);
+    const item = ACTIVATED.has(actorId) ? activatedBySummoner(paid) : paid;
     const result = convertItem(item, {scales, pack, saveDC, names, creature, licensed, book, images, spells, creatures, forms, tables, rollTables});
     if ( !result.ok ) {
       notes.push(itemNote(item.name, result.reason));

@@ -1584,7 +1584,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - A Multiattack pays for every Action of a weapon it names: thrown, two-handed and at range. "Multiattack (Vampire Form
     Only)" is read as any Multiattack. What a Bite's victim rises as (its `summon`) is not one of the attacks.
   - A `recharge` with no number in dnd5e's data is Recharge 5-6, and `SOURCE_AREA` corrects six breaths dnd5e left at
-    another creature's area. Both were read in the SRD 5.2.1 PDF for each of the creatures concerned.
+    another creature's area. `SOURCE_DAMAGE_TYPE` gives eight creatures' attacks the damage type dnd5e left out (a Frost
+    Giant's Frost Axe). All were read in the SRD 5.2.1 PDF for each of the creatures concerned.
+  - A Recharge that an item's only activity spends nothing of in dnd5e's data (an Ape's Rock) is spent by that activity.
   - "The <creature> can't take this action again until the start of its next turn" (`oncePerRound`, 40 Legendary Actions, 18 of
     them cast) is a pool of 1, `once-<item name>`, back at the creature's turn start, spent beside `legendary-action`. The same
     spell cast through Spellcasting or a Multiattack does not spend it.

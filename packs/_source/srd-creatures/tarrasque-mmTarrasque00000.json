@@ -1072,7 +1072,25 @@
       "system": {
         "active": true,
         "description": "<p>The tarrasque deals double damage to objects and structures.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "siege-monster",
+            "type": "RollOutcome",
+            "predicate": {
+              "equals": {
+                "path": "attack.targetType",
+                "value": "object"
+              }
+            },
+            "data": {
+              "domains": [
+                "damage"
+              ],
+              "outcome": "double"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
