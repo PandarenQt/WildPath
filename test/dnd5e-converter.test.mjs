@@ -1529,6 +1529,14 @@ test("classes, subclasses, species and backgrounds (G8): their fields and what e
     grants: ["saves:might", "saves:fortitude"], choices: []});
   assert.deepEqual(item.system.advancement[2].choices, [{count: 2, pool: ["skills:acrobatics", "skills:athletics"]}]);
   assert.equal(item.system.advancement[3].feat, true, "a class's ability increase may be a feat instead");
+  assert.equal("max" in item.system.advancement[3], false);
+  // One with no points is its feature's, whose text gives its maximum: no feat instead.
+  const capstone = structuredClone(fighter);
+  capstone.system.advancement = {asi: {type: "AbilityScoreImprovement", level: 20, configuration: {points: 0, cap: 2, locked: [], fixed: {dex: 4, wis: 4}}},
+    grant: {type: "ItemGrant", level: 20, configuration: {items: [{uuid: "x.Mind"}]}}, other: {type: "ItemGrant", level: 19, configuration: {items: [{uuid: "x.Else"}]}}};
+  const texts = {"x.Mind": "Your Dexterity and Wisdom scores increase by 4, to a maximum of 25.", "x.Else": "Your Strength score increases by 2, to a maximum of 30."};
+  const [step] = convertProgression(capstone, {uuidOf, documentOf: uuid => ({system: {description: {value: texts[uuid]}}})}).item.system.advancement;
+  assert.deepEqual([step.fixed, step.max, step.feat], [{agility: 4, wits: 4}, 25, false]);
   assert.deepEqual(notes, ["grant: Missing was not converted"]);
   assert.deepEqual(convertProgression(fighter, {uuidOf}).notes, ["grant: Missing is not in the source (left out)"]);
   // Another book's document is outside the names though it exists: still a real gap.

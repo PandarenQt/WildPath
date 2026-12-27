@@ -132,12 +132,16 @@ function stepHtml(step, index, actor, view) {
         }
         case "improvement": {
             const { ABILITIES } = globals().CONFIG.WILDPATH;
+            const fixed = Object.entries(entry.fixed ?? {}).map(([ability, value]) => `${escape(localize(ABILITIES[ability]?.label ?? ability))} +${value}`).join(", ");
+            const raises = fixed ? `<p>${format("WILDPATH.LEVELUP.IncreaseFixed", { abilities: fixed, max: entry.max ?? 20 })}</p>` : "";
+            if (!entry.points)
+                return raises ? `<fieldset>${legend}${raises}</fieldset>` : "";
             const inputs = (entry.abilities ?? []).map(ability => `<label class="level-up-ability">${escape(localize(ABILITIES[ability]?.label ?? ability))}
         <span>${storedScore(actor.system.abilities?.[ability])}</span> +
         <input type="number" name="${name}.${ability}" value="0" min="0" max="${entry.cap ?? 2}" step="1"></label>`).join("");
             const feats = entry.feat ? `<label>${localize("WILDPATH.LEVELUP.Feat")} <select name="${name}.feat"><option value="">${localize("WILDPATH.LEVELUP.NoFeat")}</option>${view.feats.map(feat => `<option value="${escape((feat.uuids ?? [feat.uuid]).join(","))}">${escape(labelOf(feat.uuid, view)
                 .replace(/ \([^)]*\)$/, (suffix) => ((feat.uuids?.length ?? 1) > 1 ? "" : suffix)))}</option>`).join("")}</select></label>` : "";
-            return `<fieldset data-points="${entry.points ?? 0}">${legend}<p class="hint">${format(`WILDPATH.LEVELUP.${entry.feat ? "Increase" : "IncreaseOnly"}`, { points: entry.points ?? 0, cap: entry.cap ?? 2, max: entry.max ?? 20 })}</p><div class="level-up-abilities">${inputs}</div>${feats}</fieldset>`;
+            return `<fieldset data-points="${entry.points}">${legend}${raises}<p class="hint">${format(`WILDPATH.LEVELUP.${entry.feat ? "Increase" : "IncreaseOnly"}`, { points: entry.points, cap: entry.cap ?? 2, max: entry.max ?? 20 })}</p><div class="level-up-abilities">${inputs}</div>${feats}</fieldset>`;
         }
         case "subclass": return `<fieldset>${legend}<select name="${name}" required><option value=""></option>${view.subclasses.map(entry => `<option value="${escape(entry.uuid)}">${escape(entry.name)}</option>`).join("")}</select></fieldset>`;
         case "size": {

@@ -297,7 +297,9 @@ gated by sources and prerequisites, and at class level 0. Tasha's feats, through
 - **A feat's ability increase (2026-12-27):** its own `improvement` step at level 0 (`featSteps`), beside its other steps:
   `{type: "improvement", points, cap, abilities, fixed, max?}`, `max` the score it may reach (20, an Epic Boon's 30). A
   feat of Actions alone gets a feature of its own to carry the step. shortcut: Resilient's ability and its save are picked
-  apart; a feat already taken is not raised afterwards.
+  apart; a feat already taken is not raised afterwards. A class feature may carry one too (Primal Champion's fixed 4 and
+  4, `max` 25), applied without a window as the class gives it. The Monk's level 20 step is its class's, with the maximum
+  its feature's text names. A step with no `points` shows its `fixed` increases and offers neither points nor a feat.
 - shortcut: Artificer Initiate's cantrip, spell and tool are taken by hand.
 
 Live (14.369): the converted Eldritch Adept on QA Caster offered Armor of Shadows, Eldritch Mind and the Pacts. None

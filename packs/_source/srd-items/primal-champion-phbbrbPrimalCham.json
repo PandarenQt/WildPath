@@ -7,7 +7,22 @@
   "system": {
     "active": true,
     "description": "<p>You embody primal power. Your Strength and Constitution scores increase by 4, to a maximum of 25.</p>",
-    "ruleElements": []
+    "ruleElements": [],
+    "advancement": [
+      {
+        "level": 0,
+        "type": "improvement",
+        "title": "Ability Score Increase",
+        "points": 0,
+        "cap": 1,
+        "max": 25,
+        "abilities": [],
+        "fixed": {
+          "might": 4,
+          "fortitude": 4
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

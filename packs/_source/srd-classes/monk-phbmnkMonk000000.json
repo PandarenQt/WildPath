@@ -217,6 +217,7 @@
         "type": "improvement",
         "points": 0,
         "cap": 2,
+        "max": 25,
         "abilities": [
           "might",
           "agility",
@@ -229,7 +230,7 @@
           "agility": 4,
           "wits": 4
         },
-        "feat": true
+        "feat": false
       },
       {
         "level": 3,

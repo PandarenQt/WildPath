@@ -7932,6 +7932,9 @@ export function speciesSpells(document, {names={}}={}) {
   };
 }
 
+/** The maximum a feature's text gives the scores it raises ("scores increase by 4, to a maximum of 25"), or null. */
+const raisedMaximum = document => Number(/\bscores? increases? by \d+, to a maximum of (\d+)\b/iu.exec(document ? plainText(document) : "")?.[1]) || null;
+
 /**
  * A dnd5e class, subclass, species or background as its WildPath Item (G8): its fields and its by-level advancement,
  * with what it grants found through `uuidOf` (a dnd5e uuid to the WildPath uuids it converted to), and the granted dnd5e
@@ -7980,11 +7983,16 @@ export function convertProgression(document, {uuidOf=() => [], documentOf=() => 
       }
       case "AbilityScoreImprovement": {
         const locked = new Set(config.locked ?? []);
-        return [{...base, type: "improvement", points: Number(config.points) || 0, cap: Number(config.cap) || 2,
+        const points = Number(config.points) || 0;
+        // One with no points is its feature's own increase, whose text names its maximum (Body and Mind: "by 4, to a maximum of 25").
+        const max = Number(config.max) || (points ? 0 : Object.values(system.advancement)
+          .filter(other => (other.type === "ItemGrant") && (Number(other.level) === base.level)).flatMap(other => other.configuration?.items ?? [])
+          .map(({uuid}) => raisedMaximum(documentOf(uuid))).find(Boolean));
+        return [{...base, type: "improvement", points, cap: Number(config.cap) || 2, ...((max > 20) ? {max} : {}),
           abilities: Object.keys(ABILITY_MAP).filter(key => !locked.has(key)).map(key => ABILITY_MAP[key]),
           fixed: Object.fromEntries(Object.entries(config.fixed ?? {}).filter(([, value]) => Number(value)).map(([key, value]) => [ABILITY_MAP[key], Number(value)])),
-          // An ability increase may be a feat instead (2024), unless it is a background's.
-          feat: type !== "background"}];
+          // An ability increase may be a feat instead (2024), unless it is a background's or has no points to give up.
+          feat: (type !== "background") && (points > 0)}];
       }
       case "Subclass": return [{...base, type: "subclass"}];
       case "Size": return [{...base, type: "size", sizes: (config.sizes ?? []).map(size => DND_SIZES[size] ?? size)}];
@@ -17229,15 +17237,16 @@ export function prerequisitesOf(system) {
  */
 /**
  * What a feat asks as it is taken, its own level 0: its FEAT_ADVANCEMENT steps, else the proficiencies its data offers
- * (Skilled's three skills or tools), and its ability increase ("Increase your
- * Strength or Dexterity score by 1, to a maximum of 20"; an Epic Boon's 30). Not the Ability Score Improvement feat, which is a class's step.
+ * (Skilled's three skills or tools), and its ability increase ("Increase your Strength or Dexterity score by 1, to a maximum
+ * of 20"; an Epic Boon's 30), or a class feature's (Primal Champion's 4 and 4, to 25). Not the Ability Score Improvement
+ * feat, which is a class's step.
  */
 function featSteps(document) {
-  const entries = ((document.type === "feat") && (document.system?.type?.value === "feat") && (identifierOf(document) !== "ability-score-improvement"))
-    ? Object.values(document.system.advancement ?? {}) : [];
+  const kind = ((document.type === "feat") && (identifierOf(document) !== "ability-score-improvement")) ? document.system?.type?.value : null;
+  const entries = ["feat", "class"].includes(kind) ? Object.values(document.system.advancement ?? {}) : [];
   const increases = entries.filter(entry => entry?.type === "AbilityScoreImprovement");
-  const traits = entries.filter(entry => entry?.type === "Trait").map(entry => ({level: 0, type: "trait", title: entry.title || null,
-    ...traitsOf(entry.configuration ?? {})})).filter(step => step.grants.length || step.choices.length);
+  const traits = entries.filter(entry => (kind === "feat") && (entry?.type === "Trait")).map(entry => ({level: 0, type: "trait",
+    title: entry.title || null, ...traitsOf(entry.configuration ?? {})})).filter(step => step.grants.length || step.choices.length);
   return [...structuredClone(FEAT_ADVANCEMENT[identifierOf(document)]?.advancement ?? traits), ...increases.map(({configuration: config={}}) => {
     const locked = new Set(config.locked ?? []);
     return {level: 0, type: "improvement", title: "Ability Score Increase", points: Number(config.points) || 0, cap: Number(config.cap) || 1,

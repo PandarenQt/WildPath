@@ -598,7 +598,8 @@ species, 4 backgrounds) and each book package's own `classes` pack.
   - `trait`: skills, saves, armor, weapons, tools and Weapon Mastery to grant or choose (`skills:athletics`,
     `saves:might`, `armor:heavy`, `weapons:martial`, `masteries:martial:*`), some only for the original class
     (`classRestriction: "primary"`) or when multiclassing (`"secondary"`);
-  - `improvement`: ability increases (`points`, `cap`, the `abilities` allowed), or a feat for a class's;
+  - `improvement`: ability increases (`points`, `cap`, the `abilities` allowed, `fixed` ones, `max` when above 20), or a feat
+    for a class's with points;
   - `subclass`, and a species' `size`.
 - Hit points (from the Hit Die) and scale values (the features' own tables) need no entry. Languages are trait keys
   (`languages:elvish`, pools `languages:standard:*`, `languages:rare:*`).

@@ -2252,6 +2252,8 @@ test("a feat asks its ability increase as it is taken: from the abilities it nam
   assert.deepEqual(boon[1].system.advancement, [{...step, max: 30}]);
   const [half] = feat("Half Feat", "half-feat", {advancement: increase([], {points: 0, fixed: {cha: 1}})}).items;
   assert.deepEqual(half.system.advancement[0].fixed, {presence: 1}, "2014: the ability it names");
+  const [champion] = convertItem(doc("feat", "Test Champion", "test-champion", {type: {value: "class"}, advancement: increase([], {points: 0, fixed: {str: 4, con: 4}, max: 25})})).items;
+  assert.deepEqual([champion.system.advancement[0].fixed, champion.system.advancement[0].max], [{might: 4, fortitude: 4}, 25], "a class feature's own");
   const [none] = feat("Plain Feat", "plain-feat", {}).items;
   assert.equal(none.system.advancement, undefined);
 });
