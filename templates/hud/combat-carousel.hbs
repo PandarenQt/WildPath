@@ -5,7 +5,7 @@
       {{#each turns as |turn|}}
         <li class="carousel-turn {{#if turn.active}}active{{/if}} {{#if turn.defeated}}defeated{{/if}} {{#if turn.hidden}}concealed{{/if}}"
             data-combatant-id="{{turn.id}}">
-          <button type="button" data-action="pan" data-tooltip="{{turn.name}}" {{#if turn.active}}aria-current="true"{{/if}}>
+          <button type="button" name="pan:{{turn.id}}" data-action="pan" data-tooltip="{{turn.name}}" {{#if turn.active}}aria-current="true"{{/if}}>
           {{#if turn.img}}<img src="{{turn.img}}" alt="" width="48" height="48">{{/if}}
           <span class="turn-name">{{turn.name}}</span>
           {{#if turn.health}}

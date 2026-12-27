@@ -1,11 +1,13 @@
 import {combatCarouselContext, unspentOnTurn} from "../helpers/combat-carousel-context.mjs";
+import {followKeyboardFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
 type CarouselCombat = Parameters<typeof combatCarouselContext>[0]["combat"] & {
   started?: boolean; nextTurn(): Promise<unknown>; combatants: {get(id: string): {token?: {object?: TokenObject | null} | null} | undefined};
 };
 interface TokenObject {visible?: boolean; center: {x: number; y: number}; control?(options?: Data): unknown; isOwner?: boolean}
-interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(): Promise<unknown>}
+interface AppInstance {element: HTMLElement; rendered: boolean; render(options?: Data): Promise<unknown>; close(): Promise<unknown>;
+  _onFirstRender(context: Data, options: Data): Promise<void>; _onRender(context: Data, options: Data): Promise<void>}
 type AppClass = new (options?: Data) => AppInstance;
 interface Globals {
   foundry: {applications: {api: {ApplicationV2: AppClass; HandlebarsApplicationMixin(base: AppClass): AppClass}}};
@@ -38,7 +40,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
     actions: {next: WildPathCombatCarousel.#onNext, pan: WildPathCombatCarousel.#onPan}
   };
 
-  static PARTS = {carousel: {template: "systems/wildpath/templates/hud/combat-carousel.hbs"}};
+  static PARTS = {carousel: {template: "systems/wildpath/templates/hud/combat-carousel.hbs", scrollable: [".carousel-turns"]}};
 
   async _prepareContext() {
     const combat = globals.game.combat;
@@ -50,6 +52,29 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
       movement ? i18n.format("WILDPATH.CAROUSEL.MovementLeft", {feet: movement}) : ""].filter(Boolean);
     return {shown: true, ...context, asking: this.#asks(combat) && (this.#asked?.turn === turnOf(combat)),
       unspentText: left.length ? i18n.format("WILDPATH.CAROUSEL.Unspent", {list: new Intl.ListFormat(i18n.lang, {type: "unit"}).format(left)}) : ""};
+  }
+
+  /** @inheritDoc */
+  override async _onFirstRender(context: Data, options: Data) {
+    await super._onFirstRender(context, options);
+    followKeyboardFocus(this.element);
+  }
+
+  /** The turn last scrolled to. */
+  #scrolledTo: string | null = null;
+
+  /** @inheritDoc A new turn's creature comes to the middle; any other redraw keeps the place the user scrolled to. */
+  override async _onRender(context: Data, options: Data) {
+    await super._onRender(context, options);
+    const combat = globals.game.combat;
+    const turn = combat?.started ? turnOf(combat) : null;
+    if ( turn === this.#scrolledTo ) return;
+    this.#scrolledTo = turn;
+    const strip = this.element.querySelector<HTMLElement>(".carousel-turns");
+    const tile = strip?.querySelector<HTMLElement>(".carousel-turn.active");
+    if ( !strip || !tile ) return;
+    const [view, at] = [strip.getBoundingClientRect(), tile.getBoundingClientRect()];
+    strip.scrollLeft += (at.left + (at.width / 2)) - (view.left + (view.width / 2));
   }
 
   /** The turn End Turn has asked about, and when: the next click on that turn ends it. */

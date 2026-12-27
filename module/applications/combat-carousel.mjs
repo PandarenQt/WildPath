@@ -1,4 +1,5 @@
 import { combatCarouselContext, unspentOnTurn } from "../helpers/combat-carousel-context.mjs";
+import { followKeyboardFocus } from "./hud-focus.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
 /** A second click this soon after the question is a double click (or a held Enter), not an answer. */
@@ -18,7 +19,7 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
         window: { frame: false, positioned: false },
         actions: { next: WildPathCombatCarousel.#onNext, pan: WildPathCombatCarousel.#onPan }
     };
-    static PARTS = { carousel: { template: "systems/wildpath/templates/hud/combat-carousel.hbs" } };
+    static PARTS = { carousel: { template: "systems/wildpath/templates/hud/combat-carousel.hbs", scrollable: [".carousel-turns"] } };
     async _prepareContext() {
         const combat = globals.game.combat;
         if (!combat?.started)
@@ -30,6 +31,28 @@ export class WildPathCombatCarousel extends HandlebarsApplicationMixin(Applicati
             movement ? i18n.format("WILDPATH.CAROUSEL.MovementLeft", { feet: movement }) : ""].filter(Boolean);
         return { shown: true, ...context, asking: this.#asks(combat) && (this.#asked?.turn === turnOf(combat)),
             unspentText: left.length ? i18n.format("WILDPATH.CAROUSEL.Unspent", { list: new Intl.ListFormat(i18n.lang, { type: "unit" }).format(left) }) : "" };
+    }
+    /** @inheritDoc */
+    async _onFirstRender(context, options) {
+        await super._onFirstRender(context, options);
+        followKeyboardFocus(this.element);
+    }
+    /** The turn last scrolled to. */
+    #scrolledTo = null;
+    /** @inheritDoc A new turn's creature comes to the middle; any other redraw keeps the place the user scrolled to. */
+    async _onRender(context, options) {
+        await super._onRender(context, options);
+        const combat = globals.game.combat;
+        const turn = combat?.started ? turnOf(combat) : null;
+        if (turn === this.#scrolledTo)
+            return;
+        this.#scrolledTo = turn;
+        const strip = this.element.querySelector(".carousel-turns");
+        const tile = strip?.querySelector(".carousel-turn.active");
+        if (!strip || !tile)
+            return;
+        const [view, at] = [strip.getBoundingClientRect(), tile.getBoundingClientRect()];
+        strip.scrollLeft += (at.left + (at.width / 2)) - (view.left + (view.width / 2));
     }
     /** The turn End Turn has asked about, and when: the next click on that turn ends it. */
     #asked = null;

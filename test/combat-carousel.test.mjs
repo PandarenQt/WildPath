@@ -83,3 +83,50 @@ test("End Turn asks a player once while their creature's Action is unspent; the 
   await click();
   assert.equal(ended, 4, "the setting off");
 });
+
+test("the turn order comes to a new turn's creature, and otherwise stays where the user scrolled it", async t => {
+  const keys = ["foundry", "game", "CONFIG", "Hooks"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.foundry = {applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class { async _onRender() {} }}}};
+  const combat = {id: "c", started: true, round: 1, turn: 0};
+  globalThis.game = {combat};
+  const {WildPathCombatCarousel} = await import(`../module/applications/combat-carousel.mjs?scroll`);
+  assert.deepEqual(WildPathCombatCarousel.PARTS.carousel.scrollable, [".carousel-turns"], "Foundry keeps its place on a redraw");
+  const carousel = new WildPathCombatCarousel();
+  const strip = {scrollLeft: 0, getBoundingClientRect: () => ({left: 100, width: 300}),
+    querySelector: () => ({getBoundingClientRect: () => ({left: 720 - strip.scrollLeft, width: 60})})};
+  carousel.element = {querySelector: () => strip};
+  await carousel._onRender({}, {});
+  assert.equal(strip.scrollLeft, 500, "its middle in the strip's middle");
+  strip.scrollLeft = 40;
+  await carousel._onRender({}, {});
+  assert.equal(strip.scrollLeft, 40, "the same turn, drawn again");
+  combat.turn = 1;
+  await carousel._onRender({}, {});
+  assert.equal(strip.scrollLeft, 500);
+});
+
+test("a HUD button the keyboard focused keeps the canvas's keys away until it loses the focus; a clicked one does not", async () => {
+  const {followKeyboardFocus} = await import("../module/applications/hud-focus.mjs");
+  const on = {};
+  followKeyboardFocus({addEventListener: (type, listener) => { on[type] = listener; }});
+  const button = visible => ({dataset: {}, blurred: 0, matches: selector => visible && (selector === ":focus-visible"), blur() { this.blurred += 1; }});
+  const [tabbed, clicked] = [button(true), button(false)];
+  for ( const target of [tabbed, clicked] ) on.focusin({target});
+  assert.deepEqual([tabbed.dataset, clicked.dataset], [{keyboardFocus: "true"}, {}]);
+  on.keydown({target: tabbed, key: "Tab"});
+  on.keydown({target: tabbed, key: "Escape"});
+  assert.equal(tabbed.blurred, 1);
+  on.focusout({target: tabbed});
+  assert.deepEqual(tabbed.dataset, {});
+});
+
+test("every HUD button has a name or an id, by which Foundry gives it the focus back when it is drawn again", async () => {
+  const {readFileSync} = await import("node:fs");
+  for ( const file of ["action-bar", "combat-carousel"] ) {
+    const buttons = readFileSync(new URL(`../templates/hud/${file}.hbs`, import.meta.url), "utf8").match(/<button\b[^>]*?data-action/gu);
+    assert.ok(buttons.length);
+    for ( const button of buttons ) assert.match(button, / (?:name|id)="/u, button);
+  }
+});

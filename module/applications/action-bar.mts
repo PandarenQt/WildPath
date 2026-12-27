@@ -7,6 +7,7 @@ import {REACTION_POLICIES, reactionPolicyOf} from "../helpers/automation-events.
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
 import {controllerPaid} from "../helpers/action-definitions.mjs";
+import {followKeyboardFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
 interface BarActor {
@@ -115,6 +116,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
   /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
   override async _onFirstRender(context: Data, options: Data) {
     await super._onFirstRender(context, options);
+    followKeyboardFocus(this.element);
     for ( const type of ["pointerover", "focusin"] ) this.element.addEventListener(type, event => this.#markSpent(event.target as Element));
     for ( const type of ["pointerleave", "focusout"] ) this.element.addEventListener(type, () => this.#markSpent(null));
   }

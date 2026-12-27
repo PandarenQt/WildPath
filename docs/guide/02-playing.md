@@ -32,6 +32,8 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **End Turn** is in the turn order at the top of the screen. Hover it to see what you haven't spent. If you still have your Action, the first click asks and a second click ends the turn. Turn the question off with **Ask before ending a turn with an Action left** in the settings.
 
+**From the keyboard.** Shift+B goes to the action bar. Tab moves from button to button, Enter uses the Action, and Escape leaves the bar. Shift+N presses End Turn. Change both keys in Foundry's Configure Controls.
+
 **Common actions** are in the Common group: Dash, Disengage, Dodge, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. To Hide, you make a Stealth check against DC 15; on a success you become Invisible.
 
 ## Reactions

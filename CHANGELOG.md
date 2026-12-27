@@ -16,6 +16,8 @@
 - No reroll is offered on a save that passed or failed without a roll.
 - The odds of a save count bonuses to the caster's spell DC.
 - Using an Action while the last one is still being resolved says so.
+- The action bar works from the keyboard: Shift+B goes to it, Tab moves, Enter uses an Action, Escape leaves. Shift+N ends the turn. Both keys can be changed in Configure Controls.
+- The turn order moves to the creature whose turn begins, and otherwise stays where you scrolled it.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 
 ## 0.10.0 (2026-12-27)

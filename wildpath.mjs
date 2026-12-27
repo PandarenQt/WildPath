@@ -7,6 +7,7 @@ import {registerBlindsight, registerDarknessSight} from "./module/adapters/found
 import {registerLanguages} from "./module/applications/languages.mjs";
 import {registerTokenRuler} from "./module/applications/token-ruler.mjs";
 import {registerClickAttack} from "./module/applications/click-attack.mjs";
+import {focusActionBar, pressEndTurn} from "./module/applications/hud-focus.mjs";
 import {registerSunlightConfig} from "./module/applications/sunlight-config.mjs";
 import {registerEnvironmentConfig} from "./module/applications/environment-config.mjs";
 import {registerPartyRest} from "./module/applications/party-rest.mjs";
@@ -353,6 +354,17 @@ Hooks.once("init", () => {
     editable: [{key: "KeyI", modifiers: ["Shift"]}],
     restricted: true,
     onDown: () => { void game.wildpath?.inspect?.(); return true; }
+  });
+  game.keybindings.register("wildpath", "focusActionBar", {
+    name: "WILDPATH.ACTIONBAR.Focus",
+    hint: "WILDPATH.ACTIONBAR.FocusHint",
+    editable: [{key: "KeyB", modifiers: ["Shift"]}],
+    onDown: () => focusActionBar()
+  });
+  game.keybindings.register("wildpath", "endTurn", {
+    name: "WILDPATH.CAROUSEL.EndTurn",
+    editable: [{key: "KeyN", modifiers: ["Shift"]}],
+    onDown: () => pressEndTurn()
   });
 
   DocumentSheetConfig.registerSheet(WildPathActiveEffect, "wildpath", WildPathEffectSheet, {

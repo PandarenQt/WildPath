@@ -154,7 +154,9 @@
   Checked live.
 - Gap batch 5 (2026-12-27): "a creature you can see" is a target rule (`targetsSeen`, refusal `NotSeen`) and a creature's
   type passes or fails a save (`typedSaveOutcomes`); an automatic result offers no reroll. SRD packs reconverted. Checked
-  live. Next: batch 6 (turn order scroll, the action bar from the keyboard).
+  live.
+- Gap batch 6 (2026-12-27): the action bar and the turn order work from the keyboard (`hud-focus.mts`; Shift+B, Shift+N) and
+  the turn order scrolls to a new turn only. Checked live. Next: batch 7 (the gap census counts gear and plurals), then 8.
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.

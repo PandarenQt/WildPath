@@ -6,6 +6,7 @@ import { REACTION_POLICIES, reactionPolicyOf } from "../helpers/automation-event
 import { placeContext } from "../adapters/foundry-v14-senses.mjs";
 import { eligibleTargetInRange } from "../adapters/foundry-v14-auras.mjs";
 import { controllerPaid } from "../helpers/action-definitions.mjs";
+import { followKeyboardFocus } from "./hud-focus.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
 /** The creatures controlling it (a summon's caster, a companion's): those who pay its `controllerCosts` (companions.md). */
@@ -83,6 +84,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     /** @inheritDoc Pointing at or focusing an Action marks the counters it spends. */
     async _onFirstRender(context, options) {
         await super._onFirstRender(context, options);
+        followKeyboardFocus(this.element);
         for (const type of ["pointerover", "focusin"])
             this.element.addEventListener(type, event => this.#markSpent(event.target));
         for (const type of ["pointerleave", "focusout"])

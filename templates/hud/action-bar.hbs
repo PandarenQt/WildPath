@@ -16,7 +16,7 @@
       {{#each resources as |resource|}}
         <span class="bar-resource {{#if resource.depleted}}depleted{{/if}}" data-resource-id="{{resource.id}}"{{#if resource.capped}} data-tooltip="{{localize "WILDPATH.ACTIONBAR.Capped"}}"{{/if}}>{{resource.label}} {{resource.current}}/{{resource.maximum}}
           {{#if resource.policy}}
-            <button type="button" class="bar-policy policy-{{resource.policy.id}}" data-action="reactionPolicy" data-item-id="{{resource.id}}"
+            <button type="button" class="bar-policy policy-{{resource.policy.id}}" name="policy:resource:{{resource.id}}" data-action="reactionPolicy" data-item-id="{{resource.id}}"
                     data-tooltip="{{resource.policy.label}}" aria-label="{{localize resource.policy.label}}">
               <i class="fa-solid {{resource.policy.icon}}" inert></i></button>
           {{/if}}
@@ -28,7 +28,7 @@
         <div class="bar-group" data-group="{{group.id}}"{{#if group.actorUuid}} data-actor-uuid="{{group.actorUuid}}"{{/if}}>
           <span class="bar-group-label">{{localize group.label}}</span>
           {{#each group.actions as |action|}}
-            <button type="button" class="bar-action" data-action="use" data-item-id="{{action.id}}" data-spends="{{action.spends}}"
+            <button type="button" class="bar-action" name="use:{{group.id}}:{{action.id}}" data-action="use" data-item-id="{{action.id}}" data-spends="{{action.spends}}"
                     {{#unless action.enabled}}aria-disabled="true" data-tooltip="{{action.label}}<br>{{localize action.reason.key name=action.reason.name by=action.reason.by}}"{{else}}data-tooltip="{{action.label}}{{#if action.odds}}<br>{{action.odds.tooltip}}{{/if}}{{#if action.known}}<br>{{action.known}}{{/if}}"{{/unless}}
                     aria-label="{{action.label}}">
               <img src="{{action.img}}" alt="" width="28" height="28">
@@ -38,13 +38,13 @@
             {{#if action.slots}}
               <span class="bar-slots">
                 {{#each action.slots as |slot|}}
-                  <button type="button" class="bar-slot" data-action="useSlot" data-item-id="{{action.id}}" data-spends="{{slot.spends}}" data-choice-id="{{slot.choiceId}}"
+                  <button type="button" class="bar-slot" name="slot:{{group.id}}:{{action.id}}:{{slot.optionId}}" data-action="useSlot" data-item-id="{{action.id}}" data-spends="{{slot.spends}}" data-choice-id="{{slot.choiceId}}"
                           data-option-id="{{slot.optionId}}" data-tooltip="{{localize slot.label level=slot.labelData.level}}" aria-label="{{action.label}}: {{localize slot.label level=slot.labelData.level}}">{{slot.level}}</button>
                 {{/each}}
               </span>
             {{/if}}
             {{#if action.policy}}
-              <button type="button" class="bar-policy policy-{{action.policy.id}}" data-action="reactionPolicy" data-item-id="{{action.id}}"
+              <button type="button" class="bar-policy policy-{{action.policy.id}}" name="policy:{{group.id}}:{{action.id}}" data-action="reactionPolicy" data-item-id="{{action.id}}"
                       data-tooltip="{{action.policy.label}}" aria-label="{{localize action.policy.label}}">
                 <i class="fa-solid {{action.policy.icon}}" inert></i></button>
             {{/if}}
