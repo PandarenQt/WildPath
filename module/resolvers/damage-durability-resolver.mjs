@@ -1,5 +1,6 @@
 import {
   preferredTargetRef,
+  resolveTargetActorSystem,
   resolveTargetLookupValue,
   targetLabel,
   targetLookupRefs
@@ -9,7 +10,6 @@ import {
   mergeDamageAdjustmentProfiles,
   withChosenDamageTypes
 } from "./damage-adjustment-resolver.mjs";
-import {planConcentrationChecks} from "./concentration-resolver.mjs";
 import {DAMAGE_RESOLVER_CODES} from "./damage-resolver.mjs";
 import {
   createActorDamageMutationPlan,
@@ -41,7 +41,6 @@ export function planDamageDurabilityMutations({
   reductionsByTarget={},
   multipliersByTarget={},
   absorptionsByTarget={},
-  concentration=null,
   resourceId="health",
   source=null,
   metadata={}
@@ -49,7 +48,6 @@ export function planDamageDurabilityMutations({
   if ( !damageResolution ) {
     return damageDurabilityFailure(DAMAGE_DURABILITY_RESOLUTION_CODES.NO_DAMAGE_RESOLUTION, {
       reason: "damage resolution is required",
-      targetSystems,
       resourceId,
       source,
       metadata
@@ -58,7 +56,6 @@ export function planDamageDurabilityMutations({
   if ( damageResolution.ok === false ) {
     return damageDurabilityFailure(DAMAGE_DURABILITY_RESOLUTION_CODES.DAMAGE_RESOLUTION_FAILED, {
       reason: damageResolution.code,
-      targetSystems,
       resourceId,
       source,
       metadata,
@@ -175,12 +172,6 @@ export function planDamageDurabilityMutations({
     code: failures[0]?.code ?? DAMAGE_DURABILITY_RESOLUTION_CODES.OK,
     mutationPlans,
     adjustedDamageResults,
-    concentration: planConcentrationForAdjustedDamage({
-      concentration,
-      adjustedDamageResults,
-      targetSystems,
-      metadata
-    }),
     failures,
     skipped,
     resourceId,
@@ -189,50 +180,6 @@ export function planDamageDurabilityMutations({
 }
 
 /* -------------------------------------------- */
-
-function planConcentrationForAdjustedDamage({concentration, adjustedDamageResults, targetSystems, metadata}) {
-  const options = normalizeConcentrationPlanningOptions(concentration);
-  if ( !options ) return null;
-  return planConcentrationChecks({
-    damageResults: adjustedDamageResults,
-    concentrationStates: options.states,
-    targetSystems,
-    policy: options.policy,
-    metadata: {
-      ...(clonePlain(metadata) ?? {}),
-      ...(clonePlain(options.metadata) ?? {})
-    }
-  });
-}
-
-function normalizeConcentrationPlanningOptions(concentration) {
-  if ( concentration === true ) return {states: true, policy: {}, metadata: {}};
-  if ( !concentration ) return null;
-  if ( typeof concentration !== "object" ) return null;
-
-  const policyKeys = ["minimumDC", "maximumDC", "baseDC", "damageDivisor", "halfDamageDivisor", "rounding", "minimumDamage", "damageAmountPath", "saveKey", "ability"];
-  const hasExplicitShape = Object.hasOwn(concentration, "states")
-    || Object.hasOwn(concentration, "concentrationStates")
-    || Object.hasOwn(concentration, "policy");
-  const hasOnlyPolicyShape = policyKeys.some(key => Object.hasOwn(concentration, key));
-  if ( hasExplicitShape || hasOnlyPolicyShape ) {
-    return {
-      states: concentration.states ?? concentration.concentrationStates ?? true,
-      policy: concentration.policy ?? (hasOnlyPolicyShape ? concentration : {}),
-      metadata: concentration.metadata ?? {}
-    };
-  }
-
-  return {states: concentration, policy: {}, metadata: {}};
-}
-
-/* -------------------------------------------- */
-
-function resolveTargetActorSystem(targetSystems, target, damageResult) {
-  return resolveTargetLookupValue(targetSystems, target, damageResult, {
-    selectValue: entry => entry?.system ?? entry?.actorSystem ?? entry ?? null
-  });
-}
 
 /**
  * The profile with each pool's absorption (`metadata.fromPool`: DamageAbsorption) holding what that pool holds in the
@@ -351,7 +298,7 @@ function setByPath(object, path, value) {
   if ( cursor && parts.length ) cursor[parts.at(-1)] = value;
 }
 
-function damageDurabilityFailure(code, {reason, targetSystems, resourceId, source, metadata, damageResolution=null}) {
+function damageDurabilityFailure(code, {reason, resourceId, source, metadata, damageResolution=null}) {
   return {
     ok: false,
     code,
@@ -366,15 +313,6 @@ function damageDurabilityFailure(code, {reason, targetSystems, resourceId, sourc
     skipped: [],
     resourceId,
     damageResolution: damageResolution ? clonePlain(damageResolution) : null,
-    metadata: {
-      targetSystemCount: targetSystemCount(targetSystems),
-      ...(clonePlain(metadata) ?? {})
-    }
+    metadata: clonePlain(metadata) ?? {}
   };
-}
-
-function targetSystemCount(targetSystems) {
-  if ( targetSystems instanceof Map || Array.isArray(targetSystems) ) return targetSystems.size ?? targetSystems.length;
-  if ( targetSystems && typeof targetSystems === "object" ) return Object.keys(targetSystems).length;
-  return typeof targetSystems === "function" ? null : 0;
 }

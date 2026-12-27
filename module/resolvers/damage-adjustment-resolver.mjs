@@ -16,13 +16,12 @@ export const DAMAGE_ADJUSTMENT_KINDS = Object.freeze({
   THRESHOLD: "threshold"
 });
 
+/** How a reduction or an absorption gets its amount. */
 export const DAMAGE_REDUCTION_TYPES = Object.freeze({
   FLAT: "flat",
   SCALED: "scaled",
   ROLLED: "rolled"
 });
-
-export const DAMAGE_ABSORPTION_TYPES = DAMAGE_REDUCTION_TYPES;
 
 /* -------------------------------------------- */
 
@@ -40,14 +39,14 @@ export function adjustDamageResult(damageResult, profile={}) {
   const normalizedProfile = causedProfile(normalizeDamageAdjustmentProfile(profile), damageResult.context?.causes);
   const failures = [
     ...normalizedProfile.reductions
-      .filter(reduction => !isValidReduction(reduction))
+      .filter(reduction => !hasValidAmount(reduction))
       .map(reduction => ({
         code: DAMAGE_ADJUSTMENT_CODES.INVALID_REDUCTION,
         reason: `damage reduction ${reduction.id ?? reduction.type} requires a finite non-negative amount or scale`,
         reduction
       })),
     ...normalizedProfile.absorptions
-      .filter(absorption => !isValidAbsorption(absorption))
+      .filter(absorption => !hasValidAmount(absorption))
       .map(absorption => ({
         code: DAMAGE_ADJUSTMENT_CODES.INVALID_ABSORPTION,
         reason: `damage absorption ${absorption.id ?? absorption.type} requires a finite non-negative amount or scale`,
@@ -175,8 +174,10 @@ export function normalizeDamageAdjustmentProfile(profile={}) {
       kind: DAMAGE_ADJUSTMENT_KINDS.VULNERABILITY,
       multiplier: 2
     }),
-    absorptions: normalizeAbsorptions(profile.absorptions ?? profile.damageAbsorptions ?? profile.absorption),
-    reductions: normalizeReductions(profile.reductions ?? profile.damageReductions ?? profile.reduction),
+    absorptions: normalizeAmountAdjustments(profile.absorptions ?? profile.damageAbsorptions ?? profile.absorption, "absorption",
+      entry => ({resourceId: String(entry.resourceId ?? entry.resource ?? entry.targetResourceId ?? "health")})),
+    reductions: normalizeAmountAdjustments(profile.reductions ?? profile.damageReductions ?? profile.reduction, "reduction",
+      entry => ({...(entry.attackOnly === true ? {attackOnly: true} : {}), ...causesOf(entry)})),
     // Damage types whose Resistance the damage ignores (its attacker's: Boon of Irresistible Offense).
     ignoresResistance: [...new Set((profile.ignoresResistance ?? []).map(String))],
     // ... and whose Immunity it ignores (`ignore-immunity`); absent for almost all damage.
@@ -233,7 +234,7 @@ function applyImmunities(components, profile) {
     applications.push(...adjusted.adjustments);
     const healing = immunities.find(adjustment => adjustment.heals);
     if ( healing && (component.amount > 0) ) absorptionResults.push({kind: DAMAGE_ADJUSTMENT_KINDS.ABSORPTION, id: healing.id,
-      absorptionType: DAMAGE_ABSORPTION_TYPES.FLAT, resourceId: "health", requestedAmount: component.amount, absorbedAmount: component.amount,
+      absorptionType: DAMAGE_REDUCTION_TYPES.FLAT, resourceId: "health", requestedAmount: component.amount, absorbedAmount: component.amount,
       remainingAmount: 0, metadata: clonePlain(healing.metadata) ?? {}});
     return adjusted;
   });
@@ -328,7 +329,7 @@ function applyAbsorptions(components, profile) {
     const payer = absorption.metadata?.payer;
     const pool = absorption.metadata?.fromPool
       ? `${payer?.tokenId ?? payer?.actorId ?? ""}:${absorption.metadata.fromPool}` : null;
-    const own = absorptionAmountFor(absorption, matchingTotal, profile.rounding);
+    const own = adjustmentAmountFor(absorption, matchingTotal, profile.rounding);
     const absorptionAmount = poolsLeft.has(pool) ? Math.min(own, poolsLeft.get(pool)) : own;
     if ( absorptionAmount <= 0 || matchingTotal <= 0 ) {
       const result = {
@@ -389,7 +390,7 @@ function applyReductions(components, profile) {
     const matchingTotal = adjustedComponents
       .filter(component => matchesComponent(component, reduction))
       .reduce((sum, component) => sum + component.amount, 0);
-    const reductionAmount = reductionAmountFor(reduction, matchingTotal, profile.rounding);
+    const reductionAmount = adjustmentAmountFor(reduction, matchingTotal, profile.rounding);
     if ( reductionAmount <= 0 || matchingTotal <= 0 ) {
       applications.push({
         kind: DAMAGE_ADJUSTMENT_KINDS.REDUCTION,
@@ -453,36 +454,14 @@ function adjustedComponent(component, amount, adjustments) {
   };
 }
 
-function reductionAmountFor(reduction, matchingTotal, rounding) {
-  switch ( reduction.type ) {
-    case DAMAGE_REDUCTION_TYPES.SCALED:
-      return roundAmount(matchingTotal * reduction.scale, reduction.rounding ?? rounding);
-    case DAMAGE_REDUCTION_TYPES.ROLLED:
-    case DAMAGE_REDUCTION_TYPES.FLAT:
-    default:
-      return reduction.amount;
-  }
+function adjustmentAmountFor(adjustment, matchingTotal, rounding) {
+  return (adjustment.type === DAMAGE_REDUCTION_TYPES.SCALED)
+    ? roundAmount(matchingTotal * adjustment.scale, adjustment.rounding ?? rounding) : adjustment.amount;
 }
 
-function absorptionAmountFor(absorption, matchingTotal, rounding) {
-  switch ( absorption.type ) {
-    case DAMAGE_ABSORPTION_TYPES.SCALED:
-      return roundAmount(matchingTotal * absorption.scale, absorption.rounding ?? rounding);
-    case DAMAGE_ABSORPTION_TYPES.ROLLED:
-    case DAMAGE_ABSORPTION_TYPES.FLAT:
-    default:
-      return absorption.amount;
-  }
-}
-
-function isValidReduction(reduction) {
-  if ( reduction.type === DAMAGE_REDUCTION_TYPES.SCALED ) return finiteNumber(reduction.scale) != null && reduction.scale >= 0;
-  return finiteNumber(reduction.amount) != null && reduction.amount >= 0;
-}
-
-function isValidAbsorption(absorption) {
-  if ( absorption.type === DAMAGE_ABSORPTION_TYPES.SCALED ) return finiteNumber(absorption.scale) != null && absorption.scale >= 0;
-  return finiteNumber(absorption.amount) != null && absorption.amount >= 0;
+function hasValidAmount(adjustment) {
+  const amount = (adjustment.type === DAMAGE_REDUCTION_TYPES.SCALED) ? adjustment.scale : adjustment.amount;
+  return finiteNumber(amount) != null && amount >= 0;
 }
 
 function matchesComponent(component, adjustment) {
@@ -517,82 +496,31 @@ function normalizeTypedAdjustments(value, defaults) {
   });
 }
 
-function normalizeReductions(value) {
-  return normalizeAdjustmentEntries(value).map((entry, index) => {
-    if ( typeof entry === "number" ) {
-      return {
-        id: `reduction:${index}`,
-        type: DAMAGE_REDUCTION_TYPES.FLAT,
-        amount: entry,
-        scale: null,
-        damageTypes: [],
-        tags: [],
-        metadata: {}
-      };
-    }
-
-    const type = normalizeReductionType(entry.type, entry);
+/** Reductions or absorptions (`kind`): a plain number is a flat amount of any damage. `own` gives what only that kind has. */
+function normalizeAmountAdjustments(value, kind, own) {
+  return normalizeAdjustmentEntries(value).map((given, index) => {
+    const entry = typeof given === "number" ? {amount: given} : given;
     return {
-      id: entry.id ?? `reduction:${index}`,
-      type,
+      id: entry.id ?? `${kind}:${index}`,
+      type: normalizeAmountType(entry),
       amount: finiteNumber(entry.amount ?? entry.value ?? entry.flat ?? entry.rolled ?? entry.roll),
       scale: finiteNumber(entry.scale ?? entry.multiplier ?? entry.percent ?? entry.percentage),
       formula: entry.formula ?? entry.dice?.formula ?? null,
       damageTypes: uniqueStrings(entry.damageTypes ?? entry.types ?? entry.damageType),
       tags: uniqueStrings(entry.tags ?? []),
       rounding: entry.rounding ?? null,
-      ...(entry.attackOnly === true ? {attackOnly: true} : {}),
-      ...causesOf(entry),
+      ...own(entry),
       metadata: clonePlain(entry.metadata ?? {}) ?? {}
     };
   });
 }
 
-function normalizeAbsorptions(value) {
-  return normalizeAdjustmentEntries(value).map((entry, index) => {
-    if ( typeof entry === "number" ) {
-      return {
-        id: `absorption:${index}`,
-        type: DAMAGE_ABSORPTION_TYPES.FLAT,
-        amount: entry,
-        scale: null,
-        resourceId: "health",
-        damageTypes: [],
-        tags: [],
-        metadata: {}
-      };
-    }
-
-    const type = normalizeAbsorptionType(entry.type, entry);
-    return {
-      id: entry.id ?? `absorption:${index}`,
-      type,
-      amount: finiteNumber(entry.amount ?? entry.value ?? entry.flat ?? entry.rolled ?? entry.roll),
-      scale: finiteNumber(entry.scale ?? entry.multiplier ?? entry.percent ?? entry.percentage),
-      formula: entry.formula ?? entry.dice?.formula ?? null,
-      resourceId: String(entry.resourceId ?? entry.resource ?? entry.targetResourceId ?? "health"),
-      damageTypes: uniqueStrings(entry.damageTypes ?? entry.types ?? entry.damageType),
-      tags: uniqueStrings(entry.tags ?? []),
-      rounding: entry.rounding ?? null,
-      metadata: clonePlain(entry.metadata ?? {}) ?? {}
-    };
-  });
-}
-
-function normalizeReductionType(type, entry) {
-  const normalized = String(type ?? "").toLowerCase();
+function normalizeAmountType(entry) {
+  const normalized = String(entry.type ?? "").toLowerCase();
   if ( Object.values(DAMAGE_REDUCTION_TYPES).includes(normalized) ) return normalized;
   if ( entry.scale != null || entry.percent != null || entry.percentage != null ) return DAMAGE_REDUCTION_TYPES.SCALED;
   if ( entry.rolled != null || entry.roll != null || entry.formula != null || entry.dice ) return DAMAGE_REDUCTION_TYPES.ROLLED;
   return DAMAGE_REDUCTION_TYPES.FLAT;
-}
-
-function normalizeAbsorptionType(type, entry) {
-  const normalized = String(type ?? "").toLowerCase();
-  if ( Object.values(DAMAGE_ABSORPTION_TYPES).includes(normalized) ) return normalized;
-  if ( entry.scale != null || entry.percent != null || entry.percentage != null ) return DAMAGE_ABSORPTION_TYPES.SCALED;
-  if ( entry.rolled != null || entry.roll != null || entry.formula != null || entry.dice ) return DAMAGE_ABSORPTION_TYPES.ROLLED;
-  return DAMAGE_ABSORPTION_TYPES.FLAT;
 }
 
 function normalizeAdjustmentEntries(value) {

@@ -1,3 +1,4 @@
+import {normalizeTargetContexts, normalizeTargetRef, targetContextSkipped} from "../helpers/target-contexts.mjs";
 import {clonePlain, finiteNumber} from "../helpers/values.mjs";
 
 export const ATTACK_RESOLVER_CODES = Object.freeze({
@@ -97,7 +98,7 @@ export function resolveAttackTargets({
   policy={},
   context={}
 }={}) {
-  const contexts = normalizeTargetContexts({targetContexts, targets});
+  const contexts = normalizeTargetContexts({targetContexts, targets}, attackFields);
   if ( !contexts.length ) {
     return {
       ok: false,
@@ -142,10 +143,9 @@ export function resolveAttackTargets({
 /* -------------------------------------------- */
 
 function resolveAttackTarget({roll: shared, targetContext, defense, defenseKey, policy, context}) {
-  const normalizedContext = normalizeTargetContext(targetContext);
   // One of several attacks, each with its own roll (Scorching Ray's rays: `targetContext.roll`).
-  const roll = normalizedContext.roll ?? shared;
-  if ( !normalizedContext.selected || normalizedContext.excluded || normalizedContext.resolutionState === "excluded" ) {
+  const roll = targetContext.roll ?? shared;
+  if ( targetContextSkipped(targetContext) ) {
     return {
       ok: true,
       code: ATTACK_RESOLVER_CODES.TARGET_SKIPPED,
@@ -155,49 +155,49 @@ function resolveAttackTarget({roll: shared, targetContext, defense, defenseKey, 
       margin: null,
       roll: normalizeAttackRoll(roll),
       defense: null,
-      target: normalizeTargetRef(normalizedContext.target),
-      targetContext: normalizedContext,
+      target: normalizeTargetRef(targetContext.target),
+      targetContext,
       context: clonePlain(context) ?? {},
       reason: "target is not selected for this resolution"
     };
   }
 
   // A bonus to this target's defense against this attack only (its cover: +2 or +5 AC).
-  const sum = type => normalizedContext.overrides.filter(override => override?.type === type)
+  const sum = type => targetContext.overrides.filter(override => override?.type === type)
     .reduce((total, override) => total + (Number(override.value) || 0), 0);
   const raised = sum("defense-bonus");
-  const baseDefense = resolveTargetDefense(normalizedContext, defenseKey, defense);
+  const baseDefense = resolveTargetDefense(targetContext, defenseKey, defense);
   const targetDefense = (raised && Number.isFinite(baseDefense.value)) ? {...baseDefense, value: baseDefense.value + raised} : baseDefense;
   // A bonus against this target only (high ground, Baldur's Gate 3); the natural die stays as rolled.
   const bonus = sum("attack-bonus");
   const total = Number(normalizeAttackRoll(roll).total);
   // No attack on this target is a critical hit (`no-critical`): its natural 20 only hits.
-  const uncritical = normalizedContext.overrides.some(override => override?.type === "no-critical");
+  const uncritical = targetContext.overrides.some(override => override?.type === "no-critical");
   const against = (bonus && Number.isFinite(total)) ? {...roll, total: total + bonus} : roll;
   const result = resolveAttackAgainstDefense({
     roll: uncritical ? {...normalizeAttackRoll(against), metadata: {...(against?.metadata ?? {}), notCritical: true}} : against,
     defense: targetDefense,
-    target: normalizedContext.target,
+    target: targetContext.target,
     policy,
     context
   });
   // Every attack on this target misses (`automatic-miss`), a natural 20 or a roll made a hit too.
-  if ( result.ok && normalizedContext.overrides.some(override => override?.type === "automatic-miss") ) {
-    return {...result, outcome: ATTACK_OUTCOMES.MISS, hit: false, critical: false, targetContext: normalizedContext};
+  if ( result.ok && targetContext.overrides.some(override => override?.type === "automatic-miss") ) {
+    return {...result, outcome: ATTACK_OUTCOMES.MISS, hit: false, critical: false, targetContext};
   }
   // A hit on this target lands on a decoy instead (Mirror Image's duplicate): a miss on the creature.
-  const decoyOverride = normalizedContext.overrides.find(override => override?.type === "decoy");
+  const decoyOverride = targetContext.overrides.find(override => override?.type === "decoy");
   const decoy = Boolean(result.ok && result.hit && decoyOverride);
   // A hit on this target is a critical hit (an Unconscious creature struck from within 5 ft), unless made a normal one.
   const critical = !decoy && result.ok && result.hit && !result.roll?.metadata?.notCritical
-    && normalizedContext.overrides.some(override => override?.type === "critical-on-hit");
+    && targetContext.overrides.some(override => override?.type === "critical-on-hit");
   return {
     ...result,
     ...(critical ? {outcome: ATTACK_OUTCOMES.CRITICAL_HIT, critical: true} : {}),
     // Which reaction made it (`decoyFrom`: its Action's id), so only that one's effect is spent (Illusory Self is no duplicate).
     ...(decoy ? {outcome: ATTACK_OUTCOMES.MISS, hit: false, critical: false, decoy: true,
       ...(decoyOverride.from ? {decoyFrom: decoyOverride.from} : {})} : {}),
-    targetContext: normalizedContext
+    targetContext
   };
 }
 
@@ -274,34 +274,13 @@ function normalizePolicy(policy={}) {
   };
 }
 
-function normalizeTargetContexts({targetContexts, targets}) {
-  if ( targetContexts.length ) return targetContexts.map(normalizeTargetContext);
-  return targets.map(target => normalizeTargetContext({target, selected: true}));
-}
-
-function normalizeTargetContext(targetContext={}) {
+/** What an attack reads of a target's context beyond the shared fields. */
+function attackFields(context) {
   return {
-    target: clonePlain(targetContext.target ?? targetContext) ?? {},
-    selected: targetContext.selected ?? true,
-    excluded: !!targetContext.excluded,
-    resolutionState: targetContext.resolutionState ?? "normal",
-    overrides: (targetContext.overrides ?? []).map(clonePlain),
-    results: (targetContext.results ?? []).map(clonePlain),
-    defense: targetContext.defense ? clonePlain(targetContext.defense) : null,
-    defenses: clonePlain(targetContext.defenses ?? null),
-    ...(Number.isInteger(targetContext.instance) ? {instance: targetContext.instance} : {}),
-    ...(targetContext.roll != null ? {roll: clonePlain(targetContext.roll)} : {})
-  };
-}
-
-function normalizeTargetRef(target={}) {
-  return {
-    id: target.target?.id ?? target.id ?? target.uuid ?? null,
-    uuid: target.target?.uuid ?? target.uuid ?? null,
-    actorId: target.target?.actorId ?? target.actorId ?? target.actor?.id ?? null,
-    tokenId: target.target?.tokenId ?? target.tokenId ?? target.token?.id ?? null,
-    name: target.target?.name ?? target.name ?? target.actor?.name ?? target.token?.name ?? null,
-    type: target.target?.type ?? target.type ?? target.kind ?? null
+    defense: context.defense ? clonePlain(context.defense) : null,
+    defenses: clonePlain(context.defenses ?? null),
+    ...(Number.isInteger(context.instance) ? {instance: context.instance} : {}),
+    ...(context.roll != null ? {roll: clonePlain(context.roll)} : {})
   };
 }
 
