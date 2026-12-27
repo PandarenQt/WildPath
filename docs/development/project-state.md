@@ -255,8 +255,10 @@
   The seventh round has 14 batches (vault `Planning/Gap Batches 7 2026-12-27`), all in
   (`3f5ca9769`; 4,357 tests, 0 failures; Quench 113 of 113; mostly checked live). The eighth round (vault
   `Planning/Gap Batches 8 2026-12-27`: sheets that save what they show, creature and class conversion) is in
-  (4,398 tests, 0 failures; mostly checked live). A ponytail audit and an impeccable run found 51 things (vault
-  `Planning/Audit Batches 2026-12-27`, approved by the owner); its two broken screens are fixed, the rest is being built. 0.11.0 is not published yet.
+  (4,398 tests, 0 failures; mostly checked live), and later its last three batches. A ponytail audit and an impeccable run
+  found 51 things (vault `Planning/Audit Batches 2026-12-27`, approved by the owner). All are in but the merges of small
+  copied helpers (lean-tests-9): `6dbb1bcd0`, 4,362 tests (fewer, as unused code went with its tests), 0 failures; Quench
+  113 of 113; mostly checked live. 0.11.0 is not published yet.
 
 Older states (M0 to M6, the Quench phases, staged movement) are in this file's git history, up to 2026-12-27; what they
 decided is in `docs/architecture/`.
