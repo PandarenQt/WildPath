@@ -1851,40 +1851,6 @@ export interface ActionBarViewModel {
   readonly summary: Readonly<Record<string, number>>;
 }
 
-export interface CombatCarouselTurnViewModel {
-  readonly id: string;
-  readonly ref: CombatantRef | null;
-  readonly actorRef: ActorRef | null;
-  readonly tokenRef: TokenRef | null;
-  readonly label: string;
-  readonly index: number;
-  readonly initiative: number | null;
-  readonly active: boolean;
-  readonly previous: boolean;
-  readonly next: boolean;
-  readonly distanceFromActive: number | null;
-  readonly defeated: boolean;
-  readonly hidden: boolean;
-  readonly resources: readonly ResourceViewModel[];
-  readonly statuses: readonly unknown[];
-  readonly command: UICommand | null;
-  readonly metadata: Readonly<Record<string, unknown>>;
-}
-
-export interface CombatCarouselViewModel {
-  readonly combatRef: CombatRef | null;
-  readonly round: number;
-  readonly turn: number;
-  readonly activeRef: CombatantRef | null;
-  readonly activeActorRef: ActorRef | null;
-  readonly activeTokenRef: TokenRef | null;
-  readonly turns: readonly CombatCarouselTurnViewModel[];
-  readonly previous: CombatCarouselTurnViewModel | null;
-  readonly next: CombatCarouselTurnViewModel | null;
-  readonly commands: Readonly<Record<string, UICommand | null>>;
-  readonly summary: Readonly<Record<string, number>>;
-}
-
 export interface CharacterSheetViewModel {
   readonly actor: {
     readonly id: string;
