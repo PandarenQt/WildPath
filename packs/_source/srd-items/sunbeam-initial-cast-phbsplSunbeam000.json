@@ -92,6 +92,20 @@
             "expiry": "sourceTurnStart"
           },
           "concentration": true
+        },
+        {
+          "id": "effect-2",
+          "type": "effect",
+          "name": "Sunbeam",
+          "slug": "sunbeam",
+          "img": "icons/magic/light/beam-rays-orange-large.webp",
+          "appliesTo": "source",
+          "duration": {
+            "value": 1,
+            "units": "minutes"
+          },
+          "concentration": true,
+          "ruleElements": []
         }
       ],
       "configuration": [

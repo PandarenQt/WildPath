@@ -61,7 +61,8 @@
     "details": {
       "threat": 15,
       "type": "undead",
-      "subtype": "cleric"
+      "subtype": "cleric",
+      "spellcastingAbility": "wits"
     },
     "dyingMode": "auto"
   },

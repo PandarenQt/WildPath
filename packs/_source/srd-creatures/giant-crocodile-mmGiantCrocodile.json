@@ -181,7 +181,7 @@
       "img": "icons/creatures/abilities/fangs-teeth-bite.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +8, reach 5 ft. Hit: 21 (3d10 + 5) Piercing damage.If the target is a Large or smaller creature, it has the Grappled condition (escape DC ). While Grappled, the target has the Restrained condition and can't be targeted by the giant crocodile's Tail.</p>",
+        "description": "<p>Melee Attack Roll: +8, reach 5 ft. Hit: 21 (3d10 + 5) Piercing damage.If the target is a Large or smaller creature, it has the Grappled condition (escape DC 15). While Grappled, the target has the Restrained condition and can't be targeted by the giant crocodile's Tail.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-bite",

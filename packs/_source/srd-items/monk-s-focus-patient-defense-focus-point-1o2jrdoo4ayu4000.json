@@ -58,6 +58,39 @@
               "schemaVersion": 1,
               "id": "dodge-attacked",
               "type": "RollMode",
+              "predicate": {
+                "all": [
+                  {
+                    "missingCondition": "incapacitated"
+                  },
+                  {
+                    "missingCondition": "stunned"
+                  },
+                  {
+                    "missingCondition": "paralyzed"
+                  },
+                  {
+                    "missingCondition": "petrified"
+                  },
+                  {
+                    "missingCondition": "unconscious"
+                  },
+                  {
+                    "missingCondition": "grappled"
+                  },
+                  {
+                    "missingCondition": "restrained"
+                  },
+                  {
+                    "not": {
+                      "equals": {
+                        "path": "attack.seenByTarget",
+                        "value": false
+                      }
+                    }
+                  }
+                ]
+              },
               "data": {
                 "domains": [
                   "attacked"
@@ -69,6 +102,31 @@
               "schemaVersion": 1,
               "id": "dodge-agility",
               "type": "RollMode",
+              "predicate": {
+                "all": [
+                  {
+                    "missingCondition": "incapacitated"
+                  },
+                  {
+                    "missingCondition": "stunned"
+                  },
+                  {
+                    "missingCondition": "paralyzed"
+                  },
+                  {
+                    "missingCondition": "petrified"
+                  },
+                  {
+                    "missingCondition": "unconscious"
+                  },
+                  {
+                    "missingCondition": "grappled"
+                  },
+                  {
+                    "missingCondition": "restrained"
+                  }
+                ]
+              },
               "data": {
                 "domains": [
                   "save.agility"

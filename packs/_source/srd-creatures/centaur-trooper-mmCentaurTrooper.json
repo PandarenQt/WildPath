@@ -77,7 +77,7 @@
       "img": "icons/weapons/polearms/spear-hooked-spike.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +6, reach 5 ft. Hit: 9 (1d10 + 4) Piercing damage.</p>",
+        "description": "<p>Melee Attack Roll: +6, reach 10 ft. Hit: 9 (1d10 + 4) Piercing damage.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-pike",

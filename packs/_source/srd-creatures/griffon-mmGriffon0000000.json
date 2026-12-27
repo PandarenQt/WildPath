@@ -134,7 +134,7 @@
       "img": "icons/skills/melee/shield-damaged-broken-orange.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +6, reach 5 ft. Hit: 8 (1d8 + 4) Piercing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC ) from both of the griffon's front claws.</p>",
+        "description": "<p>Melee Attack Roll: +6, reach 5 ft. Hit: 8 (1d8 + 4) Piercing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC 14) from both of the griffon's front claws.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-rend",

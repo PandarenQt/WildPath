@@ -51,7 +51,8 @@
     "details": {
       "threat": 2,
       "type": "fey",
-      "subtype": ""
+      "subtype": "",
+      "spellcastingAbility": "fortitude"
     },
     "dyingMode": "auto"
   },

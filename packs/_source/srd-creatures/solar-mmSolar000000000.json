@@ -54,7 +54,8 @@
     "details": {
       "threat": 21,
       "type": "celestial",
-      "subtype": ""
+      "subtype": "",
+      "spellcastingAbility": "presence"
     },
     "dyingMode": "auto"
   },
@@ -1003,7 +1004,8 @@
                 "value": 10,
                 "units": "rounds"
               },
-              "concentration": true
+              "concentration": true,
+              "slug": "dispel-evil-and-good"
             }
           ],
           "metadata": {
@@ -1115,7 +1117,10 @@
               "concentration": true
             }
           ],
-          "label": "Dispel Evil and Good (Dismissal)"
+          "label": "Dispel Evil and Good (Dismissal)",
+          "requires": {
+            "hasCondition": "dispel-evil-and-good"
+          }
         },
         "ruleElements": []
       },
@@ -1197,7 +1202,10 @@
             "followUp": true,
             "spellLevel": 5
           },
-          "label": "Dispel Evil and Good (Break Enchantment)"
+          "label": "Dispel Evil and Good (Break Enchantment)",
+          "requires": {
+            "hasCondition": "dispel-evil-and-good"
+          }
         },
         "ruleElements": []
       },

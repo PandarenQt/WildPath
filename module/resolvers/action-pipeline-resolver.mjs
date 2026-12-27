@@ -369,10 +369,10 @@ function skippedWithoutTargets(stage) {
     const resolution = state.results?.targetResolution;
     const covered = heals && (coveredCandidates(resolution).length > 0)
       && normalizeArray((state.configuration?.effectiveDefinition ?? state.actionDefinition)?.healing).some(entry => entry?.appliesTo?.from === "area");
-    // Its user's own Item rows (Retributive Strike's staff destroyed with nobody near) still happen: the effects stage then
-    // runs them alone (ownItemRows).
+    // Its user's own rows (Retributive Strike's staff destroyed, Sunbeam's marker, with nobody in the area) still happen: the
+    // effects stage then runs them alone (ownUserRows).
     const nobody = targetedNobody(state);
-    const owns = nobody && (stage.id === ACTION_PIPELINE_STAGE_IDS.EFFECTS) && (ownItemRows(preparedResolverInput(state).effects, state) !== null);
+    const owns = nobody && (stage.id === ACTION_PIPELINE_STAGE_IDS.EFFECTS) && (ownUserRows(preparedResolverInput(state).effects, state) !== null);
     return (nobody && !covered && !owns) ? continueResolutionStage({state, data: {skipped: "no-targets"}}) : stage.run(state, ...rest);
   }};
 }
@@ -385,15 +385,18 @@ function targetedNobody(state) {
 }
 
 /**
- * Only its item rows on its own user (`appliesTo: "source"`), no condition, or null when it has none. A row its draw keeps
- * is left out: with nobody targeted nothing was drawn (the draw stage is skipped too).
+ * Only its item rows and the concentration effects it leaves on its own user (`appliesTo: "source"`: the spell runs whoever
+ * it caught), no other condition, or null when it has none. A row its draw keeps is left out: with nobody targeted nothing
+ * was drawn (the draw stage is skipped too).
  */
-function ownItemRows(effects, state) {
+function ownUserRows(effects, state) {
   const definition = state.configuration?.effectiveDefinition ?? state.actionDefinition;
   const choice = definition?.draw ? normalizeArray(definition.configuration).find(entry => entry?.id === definition.draw.choiceId) : null;
   const drawn = new Set(normalizeArray(choice?.effects).filter(isKeepEffect).flatMap(effect => normalizeArray(effect.effectIds)));
-  const items = normalizeArray(effects?.items).filter(entry => (entry?.appliesTo === "source") && !drawn.has(entry.id));
-  return items.length ? {...effects, conditions: [], condition: null, items} : null;
+  const own = entries => normalizeArray(entries).filter(entry => (entry?.appliesTo === "source") && !drawn.has(entry.id));
+  const items = own(effects?.items);
+  const conditions = own(effects?.conditions).filter(entry => entry.concentration);
+  return (items.length || conditions.length) ? {...effects, conditions, condition: null, items} : null;
 }
 
 /**
@@ -4027,9 +4030,9 @@ function createEffectStage() {
     id: ACTION_PIPELINE_STAGE_IDS.EFFECTS,
     run(state, services={}) {
       const input = preparedResolverInput(state);
-      // With nobody targeted it runs only its user's own item rows (skippedWithoutTargets); a condition on its user is
-      // still skipped there, as before.
-      const effects = targetedNobody(state) ? ownItemRows(input.effects, state) : input.effects;
+      // With nobody targeted it runs only its user's own item rows and concentration effects (skippedWithoutTargets); any
+      // other condition on its user is still skipped there.
+      const effects = targetedNobody(state) ? ownUserRows(input.effects, state) : input.effects;
       if ( !shouldResolveEffects(effects) ) return continueResolutionStage({
         state: updateResolutionState(state, {input})
       });

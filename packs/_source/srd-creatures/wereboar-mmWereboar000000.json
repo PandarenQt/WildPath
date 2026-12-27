@@ -343,7 +343,7 @@
       "img": "icons/skills/wounds/bone-broken-tooth-fang-red.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +5, reach 5 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect.</p><p><em>Constitution Saving Throw:</em> DC .</p><p><em>Failure:</em> The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a <strong>Wereboar</strong> under the DM's control and has 10 Hit Points.</p><p><em>Success:</em> The target is immune to this wereboar's curse for 24 hours.</p>",
+        "description": "<p>Melee Attack Roll: +5, reach 5 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect.</p><p><em>Constitution Saving Throw:</em> DC 12.</p><p><em>Failure:</em> The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a <strong>Wereboar</strong> under the DM's control and has 10 Hit Points.</p><p><em>Success:</em> The target is immune to this wereboar's curse for 24 hours.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-gore-boar-or-hybrid-form-only-attack",
@@ -431,7 +431,7 @@
       "img": "icons/skills/wounds/bone-broken-tooth-fang-red.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +5, reach 5 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect.</p><p><em>Constitution Saving Throw:</em> DC .</p><p><em>Failure:</em> The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a <strong>Wereboar</strong> under the DM's control and has 10 Hit Points.</p><p><em>Success:</em> The target is immune to this wereboar's curse for 24 hours.</p>",
+        "description": "<p>Melee Attack Roll: +5, reach 5 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect.</p><p><em>Constitution Saving Throw:</em> DC 12.</p><p><em>Failure:</em> The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a <strong>Wereboar</strong> under the DM's control and has 10 Hit Points.</p><p><em>Success:</em> The target is immune to this wereboar's curse for 24 hours.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-gore-boar-or-hybrid-form-only",
@@ -454,7 +454,8 @@
                     "value": 8
                   },
                   {
-                    "type": "spellcasting-modifier"
+                    "type": "ability-modifier",
+                    "ability": "fortitude"
                   },
                   {
                     "type": "proficiency-bonus"
@@ -567,7 +568,7 @@
       "img": "icons/skills/wounds/bone-broken-tooth-fang-red.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +5, reach 5 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect.</p><p><em>Constitution Saving Throw:</em> DC .</p><p><em>Failure:</em> The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a <strong>Wereboar</strong> under the DM's control and has 10 Hit Points.</p><p><em>Success:</em> The target is immune to this wereboar's curse for 24 hours.</p>",
+        "description": "<p>Melee Attack Roll: +5, reach 5 ft. Hit: 12 (2d8 + 3) Piercing damage. If the target is a Humanoid, it is subjected to the following effect.</p><p><em>Constitution Saving Throw:</em> DC 12.</p><p><em>Failure:</em> The target is cursed. If the cursed target drops to 0 Hit Points, it instead becomes a <strong>Wereboar</strong> under the DM's control and has 10 Hit Points.</p><p><em>Success:</em> The target is immune to this wereboar's curse for 24 hours.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-gore-boar-or-hybrid-form-only-become-wereboar",

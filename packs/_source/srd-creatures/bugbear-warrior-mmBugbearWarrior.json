@@ -328,7 +328,7 @@
       "img": "icons/magic/unholy/hand-claw-glow-orange.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +4, reach 10 ft. Hit: 9 (2d6 + 2) Bludgeoning damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC ).</p>",
+        "description": "<p class=\"feature\">Melee Attack Roll: +4, reach 10 ft. Hit: 9 (2d6 + 2) Bludgeoning damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC 12).</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-grab",

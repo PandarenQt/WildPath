@@ -534,7 +534,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Essence of Ether | equipment24 | Essence of Ether (automated) | — |
 | Etherealness | spells24 | Etherealness (automated) | — |
 | Ettercap | actors24 | Ettercap (8 items) | — |
-| Ettin | actors24 | Ettin (5 items) | — |
+| Ettin | actors24 | Ettin (4 items) | — |
 | Euryale | equipment24 | Euryale (gear), Euryale (automated) | — |
 | Evasion | classes24 | Evasion (feature) | — |
 | Evasion | classes24 | Evasion (feature) | — |
@@ -1397,7 +1397,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Sorcerous Restoration | classes24 | Sorcerous Restoration (automated) | — |
 | Sorcery Incarnate | classes24 | Sorcery Incarnate (automated) | — |
 | Sovereign Glue | equipment24 | Sovereign Glue (gear), Sovereign Glue (Apply Glue) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Spare the Dying | spells24 | Spare the Dying (automated) | — |
+| Spare the Dying | spells24 | Spare the Dying (automated) | range: its growth at levels 5, 11 and 17 is by hand |
 | Speak with Animals | spells24 | Speak with Animals (automated) | — |
 | Speak with Dead | spells24 | Speak with Dead (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Speak with Plants | spells24 | Speak with Plants (automated) | effect: "Speaking with Plants" marks its creature (narrative) |

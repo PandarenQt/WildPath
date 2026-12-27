@@ -216,7 +216,23 @@
           "ranger"
         ]
       },
-      "label": "Conjure Woodland Beings (Cast)"
+      "label": "Conjure Woodland Beings (Cast)",
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Conjure Woodland Beings",
+          "slug": "conjure-woodland-beings",
+          "img": "icons/magic/nature/instrument-recorder-leaves.webp",
+          "appliesTo": "source",
+          "duration": {
+            "value": 10,
+            "units": "minutes"
+          },
+          "concentration": true,
+          "ruleElements": []
+        }
+      ]
     },
     "ruleElements": []
   },

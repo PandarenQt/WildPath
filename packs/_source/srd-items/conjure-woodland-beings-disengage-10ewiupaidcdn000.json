@@ -53,7 +53,10 @@
           "ruleElements": []
         }
       ],
-      "label": "Conjure Woodland Beings (Disengage)"
+      "label": "Conjure Woodland Beings (Disengage)",
+      "requires": {
+        "hasCondition": "conjure-woodland-beings"
+      }
     },
     "ruleElements": []
   },

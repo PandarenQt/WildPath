@@ -64,7 +64,8 @@
     "details": {
       "threat": 3,
       "type": "fey",
-      "subtype": ""
+      "subtype": "",
+      "spellcastingAbility": "wits"
     },
     "dyingMode": "auto"
   },

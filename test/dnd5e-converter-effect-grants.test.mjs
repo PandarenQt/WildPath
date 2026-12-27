@@ -90,7 +90,8 @@ test("a follow-up is left its own document without the wording, at range, or whe
   const ensnared = breath({text: "<p>Until the spell ends, it can take an action to make a Strength (Athletics) check against your"
     + " spell save DC.</p>", exhale: followUp("Escape")});
   assert.deepEqual(names(ensnared), ["Dragon's Breath (Cast)", "Dragon's Breath (Escape)"]);
-  assert.equal(ensnared.items[0].system.definition.effects, undefined);
+  // Only its caster's marker, which its later use requires (gateFollowUps).
+  assert.deepEqual(ensnared.items[0].system.definition.effects.map(effect => [effect.appliesTo, effect.grantedActions]), [["source", undefined]]);
   // A type its text never has chosen at the cast is asked at each use.
   const unchosen = breath({text: BREATH.replace(", and choose Acid, Cold, Fire, Lightning, or Poison", "")});
   const exhale = unchosen.items[0].system.definition.effects[0].grantedActions[0].system.definition;

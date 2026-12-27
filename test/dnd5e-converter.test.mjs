@@ -1344,15 +1344,15 @@ test("a cast keeps every Action of its spell, each spending the cast's own pool 
   assert.deepEqual([heldItems[2].system.definition.requires, heldItems[2].system.definition.costs], [{hasCondition: "test-sky"}, {allOf: []}]);
   heldItems.slice(1).forEach(valid);
   assert.ok(!heldItems[1].flags.wildpath.conversion.notes.some(note => note.includes("with no cost of its own")));
-  // One that sustains an effect keeps it, and its costless later use stays by hand.
+  // One that sustains an effect keeps it beside the marker, which its costless later use requires too.
   const blessing = {_id: "testSkyEffect001", name: "Test Sky Ward", changes: [], duration: {}, flags: {}, statuses: ["blinded"]};
   const sustaining = {...held, _id: "testSkySpell0002", effects: [blessing], system: {...held.system, identifier: "test-sky-ward",
     activities: {...held.system.activities, a: utility("actSky", "Cast", {effects: [{_id: "testSkyEffect001"}]})}}};
   const [wardCast, wardShift] = convertItem(sustaining).items;
   assert.deepEqual([wardCast.system.definition.effects.length > 0, wardCast.system.definition.effects.some(effect => effect.slug === "test-sky-ward"),
-    wardShift.system.definition.requires], [true, false, undefined]);
+    wardShift.system.definition.requires], [true, true, {hasCondition: "test-sky-ward"}]);
   const wardItems = convertItem(ring, {spells: {testWallSpell001: sustaining}}).items;
-  assert.ok(wardItems[1].flags.wildpath.conversion.notes.some(note => note.includes("with no cost of its own")));
+  assert.deepEqual([wardItems.length, wardItems[2].system.definition.requires], [3, {hasCondition: "test-sky-ward"}]);
   // An item whose cast is its only activity spends one of its uses on it though dnd5e's activity spends nothing (Cape of the
   // Mountebank), and so does each other Action of the spell.
   const lone = convertItem({...ring, _id: "testRingOfWalls2", system: {...ring.system, activities: {c: activity("cast", {spell: {uuid:
@@ -4640,12 +4640,12 @@ test("an Item whose passive effect dnd5e left blank takes its skill roll mode fr
   assert.match(odd.notes[0], /^text: "While you wear this cloak/u);
 });
 
-test("a change on a class's scale reads its table: Rage's damage (Strength-based melee), Unarmored Movement", async () => {
+test("a change on a class's scale reads its table: Rage's damage (Strength-based), Unarmored Movement", async () => {
   const {effectRules} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
   const table = (owner, rows) => Object.defineProperty(rows, "key", {value: {type: "class-level", class: owner}, enumerable: false});
   const scales = {"barbarian.rage-damage": table("barbarian", {1: 2, 9: 3, 16: 4}), "monk.unarmored-movement": table("monk", {2: 10, 6: 15})};
   const [rage] = effectRules({name: "Rage", changes: [{key: "system.bonuses.mwak.damage", mode: 2, value: "+ @scale.barbarian.rage-damage"}]}, [], {scales});
-  assert.deepEqual([rage.type, rage.data.valueExpression.rows, rage.predicate], ["Modifier", {1: 2, 9: 3, 16: 4}, {tagsAll: ["melee", "might"]}]);
+  assert.deepEqual([rage.type, rage.data.valueExpression.rows, rage.predicate], ["Modifier", {1: 2, 9: 3, 16: 4}, {tagsAll: ["might"]}]);
   const [move] = effectRules({name: "Unarmored Movement", changes: [{key: "system.attributes.movement.walk", mode: 2,
     value: "@scale.monk.unarmored-movement"}]}, [], {scales});
   assert.deepEqual([move.data.domains, move.data.valueExpression.rows], [["resources.movement.max"], {2: 10, 6: 15}]);

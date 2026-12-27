@@ -242,14 +242,22 @@
               }
             }
           ]
+        },
+        {
+          "id": "effect-3",
+          "type": "effect",
+          "name": "Heat Metal",
+          "slug": "heat-metal",
+          "img": "icons/magic/fire/flame-burning-chain.webp",
+          "appliesTo": "source",
+          "duration": {
+            "value": 1,
+            "units": "minutes"
+          },
+          "concentration": true,
+          "ruleElements": []
         }
       ],
-      "concentration": {
-        "duration": {
-          "value": 1,
-          "units": "minutes"
-        }
-      },
       "metadata": {
         "spellLevel": 2,
         "spellLists": [

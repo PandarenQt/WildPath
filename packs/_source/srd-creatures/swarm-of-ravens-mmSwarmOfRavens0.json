@@ -234,7 +234,7 @@
       "img": "icons/magic/sonic/projectile-sound-rings-wave.webp",
       "system": {
         "active": true,
-        "description": "<p><em>Wisdom Saving Throw:</em> DC , one creature in the swarm of ravens's space.</p><p><em>Failure:</em> The target has the Deafened condition until the start of the swarm of ravens's next turn. While Deafened, the target also has Disadvantage on ability checks and attack rolls.</p>",
+        "description": "<p><em>Wisdom Saving Throw:</em> DC 10, one creature in the swarm of ravens's space.</p><p><em>Failure:</em> The target has the Deafened condition until the start of the swarm of ravens's next turn. While Deafened, the target also has Disadvantage on ability checks and attack rolls.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-cacophony",

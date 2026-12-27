@@ -2361,7 +2361,7 @@
         "RemoveSummonImport": "removing a summoned creature's world Actor",
         "RestoreSummonImport": "importing a restored summon's creature again",
         "Initiative": "an initiative trigger",
-        "RefillMovement": "refilling movement",
+        "RefillTurn": "giving Actions and movement back",
         "Ammunition": "Ammunition",
         "Contagion": "Contagion",
         "Carry": "carrying a creature",

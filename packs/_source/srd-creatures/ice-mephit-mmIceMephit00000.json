@@ -57,7 +57,8 @@
     "details": {
       "threat": 0.5,
       "type": "elemental",
-      "subtype": ""
+      "subtype": "",
+      "spellcastingAbility": "presence"
     },
     "dyingMode": "auto"
   },

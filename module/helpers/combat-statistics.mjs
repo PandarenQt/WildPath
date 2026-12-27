@@ -372,7 +372,7 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
     return [...byKey.values()].map(({rollModes, ...entry}) => ((rollModes.length < modes.length) ? {...entry, rollModes} : entry));
   };
   const markedOn = creature => ((components.length && attackDefinition && (typeof creature?.getExtraDamage === "function"))
-    ? anyRollMode(context => creature.getExtraDamage(["attacked", `attacked.${attackDefinition.type}`], {tags: extraTags, context})) : []);
+    ? anyRollMode(context => creature.getExtraDamage(["attacked", `attacked.${attackDefinition.type}`], {tags: extraTags, context, attacker: actor})) : []);
   const unused = entry => !((entry.once === "turn") && turn && (actor.flags?.wildpath?.onceUsed?.[onceKey(entry)] === turn));
   const found = [...((components.length && (typeof actor?.getExtraDamage === "function"))
     ? anyRollMode(context => actor.getExtraDamage(damageDomains(attackDefinition, tags), {item, tags: extraTags, context})) : []),

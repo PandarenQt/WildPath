@@ -46,7 +46,7 @@
     },
     "defenses": {
       "ac": {
-        "value": 12
+        "value": 15
       }
     },
     "resources": {
@@ -62,7 +62,8 @@
     "details": {
       "threat": 6,
       "type": "humanoid",
-      "subtype": "wizard"
+      "subtype": "wizard",
+      "spellcastingAbility": "intellect"
     },
     "dyingMode": "auto"
   },

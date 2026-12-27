@@ -173,6 +173,21 @@ itself is `dnd5e-to-wildpath.mjs`.
   - a cube area (the user picks the targets instead);
   - conditions WildPath lacks (Paralyzed, Grappled, Frightened...);
   - Recharge (the pool is refilled by hand).
+- **Save DCs of stat blocks (2026-12-27).** A DC written as a formula ("8 + @mod + @prof") takes `@mod` from its save's
+  ability (`saveModAbility`), in the Action and in its text. A check's DC is written there too (`@check.dc.value`: the
+  Cloaker). A creature with spells gets `details.spellcastingAbility`: dnd5e's
+  own ability, unless its text names only others (`spellcastingAbilities`: dnd5e keeps "str" on an Imp that casts with Charisma).
+- **Numbers of stat blocks (2026-12-27).**
+  - A flat attack with a number (Violet Fungus, Floating Whip) has it as `attack.fixedBonus`: no ability in its damage.
+    One flat with no number (Spiritual Weapon) uses its caster's bonus. shortcut: Bless or Bane on such a creature
+    doesn't change its attack roll.
+  - A stat block's attack that overrides its range has that reach (Bugbear Stalker's 10 feet); a magic item's doesn't.
+    A weapon that names no reach has 10 feet with the Reach property, in its text too (Centaur Trooper).
+  - Speeds are read from `movement` and `movement.speeds` (`speedsOf`: the Steeds, Giant Insect).
+  - A creature's own effects that are on: `invisible` only (Arcane Eye), and an AC set to "mage" or "mage + N" (Mage,
+    Archmage). Its other statuses are not read: an Invisible Sensor's are the senses its caster picks between.
+  - A versatile weapon whose two-handed dice are weaker than its own has no two-handed form (Ettin).
+  - A push written as a lookup is read (Adult Silver Dragon). Spare the Dying's growing range is by hand, with a note.
 - **Proficiency.** Converted attacks are proficient (`attack.proficient`), and a creature's proficient saves carry
   over (`saveProficient`). So a stat block's to-hit matches: the Bandit Captain's Scimitar is +5.
 - **Descriptions** are the SRD's own text, copied as placeholders (maintainer decision; AGENTS §22 forbids only
@@ -537,12 +552,11 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
     requiring the marker its cast leaves on its caster, not begun this turn, as Telekinesis (Again) does, so a Potion of
     Mind Reading's drinker probes deeper too,
     Prismatic Spray's Indigo save, which spends no Helm gem), and one that moves an area one of the cast's Actions
-    leaves (Moonbeam (Move), its `moveArea.of` re-pointed to that Action's cast). It keeps its own notes. shortcut: a
-    later use nothing of its cast gates is offered without the cast, as the spell's own is; upgrade when its cast
-    leaves a marker it can require, as Telekinesis (Again) does. A later use with no cost of its own would be free and
-    unlimited, so it stays by hand (`cast: <it>, with no cost of its own, is by hand`), unless its spell's cast is a
-    concentration that sustains nothing: that cast then leaves its marker and the use requires it (Control Weather's
-    10-minute Change Conditions, `gateUnpaidFollowUps`), and the cast carries it gated. Where the text gives "the effect of" the spell (Potion of Mind Reading), the drinker gains
+    leaves (Moonbeam (Move), its `moveArea.of` re-pointed to that Action's cast). It keeps its own notes. A
+    concentration spell's later use is offered only while the spell runs (`gateFollowUps`, below), here and on the spell
+    itself. shortcut: a later use of a spell with no concentration (Create Undead's command, Faithful Hound's move) is
+    offered without the cast; upgrade when its cast leaves a marker for its duration. One of those with no cost of its
+    own would be free and unlimited, so it stays by hand (`cast: <it>, with no cost of its own, is by hand`). Where the text gives "the effect of" the spell (Potion of Mind Reading), the drinker gains
     the first Action only and the note `cast: only <first> is offered; <others> is (are) by hand` stays. An item whose
     cast is its only activity spends one of the item's uses on it though dnd5e's activity spends nothing (Cape of the
     Mountebank's 1/dawn Dimension Door, a Succubus's Recharge 5-6 Charm). Other uses of the same read: a homebrew
@@ -1618,6 +1632,18 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Flame Blade's attack, Heat Metal's reheat, Sunbeam's new beam, and more (Dragon's Breath's exhale was one until
     wave E C12 made it an Action its effect gives the creature touched, above).
   - shortcut: such a follow-up rolls its base level's dice.
+- **A later use needs its spell running (2026-12-27, `gateFollowUps`).** A concentration spell's later use that nothing
+  else gates requires a marker its cast leaves on its caster, held by the same concentration: Hunter's Mark and its
+  Favored Enemy copy, Hex, Flame Blade, Heat Metal, Sunbeam, Eyebite, Alter Self, Dispel Evil and Good, Conjure Woodland
+  Beings, Control Weather.
+  - The marker is the spell's identifier, or `<identifier>-caster` where the mark on the target has that one (Hunter's
+    Mark, Hex). A cast whose own effect is on its caster (Flame Blade) is marked by that effect.
+  - Of several casts, the ones whose paragraph names the later use's thing leave it: Alter Self's claws need Natural
+    Weapons.
+  - "On a later turn" (Hex) and "on each of your later turns" (Heat Metal) also wait for the turn after the cast.
+  - A later use giving the mark its cast gave moves it (`replacesEarlier`), so the first creature is no longer marked.
+  - The marker stays with nobody in the spell's area, so Sunbeam and Call Lightning can be used again after a miss.
+  - Not read: that using one of Dispel Evil and Good's two functions ends the spell.
 - **Weapon kind (G8).** A weapon's attack carries `attack.weapon`: its base weapon (`longsword`, `light-crossbow`),
   `simple` or `martial`, and its 2024 mastery (`sap`), which weapon training and Weapon Mastery read. 93 SRD weapon
   Actions have one.

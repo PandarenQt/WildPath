@@ -58,7 +58,10 @@
           "paladin"
         ]
       },
-      "label": "Dispel Evil and Good (Break Enchantment)"
+      "label": "Dispel Evil and Good (Break Enchantment)",
+      "requires": {
+        "hasCondition": "dispel-evil-and-good"
+      }
     },
     "ruleElements": []
   },

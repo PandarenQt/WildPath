@@ -64,7 +64,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "range: its growth at levels 5, 11 and 17 is by hand"
+        ]
       }
     }
   }

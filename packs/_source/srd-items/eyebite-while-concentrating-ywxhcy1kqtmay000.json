@@ -163,7 +163,10 @@
           ]
         }
       ],
-      "label": "Eyebite (While Concentrating)"
+      "label": "Eyebite (While Concentrating)",
+      "requires": {
+        "hasCondition": "eyebite"
+      }
     },
     "ruleElements": []
   },

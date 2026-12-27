@@ -60,7 +60,8 @@
     "details": {
       "threat": 13,
       "type": "fiend",
-      "subtype": ""
+      "subtype": "",
+      "spellcastingAbility": "presence"
     },
     "dyingMode": "auto"
   },

@@ -58,7 +58,8 @@
     "details": {
       "threat": 0.25,
       "type": "fey",
-      "subtype": ""
+      "subtype": "",
+      "spellcastingAbility": "presence"
     },
     "dyingMode": "auto"
   },

@@ -59,7 +59,8 @@
     "details": {
       "threat": 24,
       "type": "dragon",
-      "subtype": "chromatic"
+      "subtype": "chromatic",
+      "spellcastingAbility": "presence"
     },
     "dyingMode": "auto"
   },

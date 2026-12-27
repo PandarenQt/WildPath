@@ -87,7 +87,8 @@
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "concentration": true
+          "concentration": true,
+          "replacesEarlier": true
         }
       ],
       "configuration": [
@@ -175,7 +176,10 @@
           "ranger"
         ]
       },
-      "label": "Hunter's Mark (Move Mark)"
+      "label": "Hunter's Mark (Move Mark)",
+      "requires": {
+        "hasCondition": "hunters-mark-caster"
+      }
     },
     "ruleElements": []
   },

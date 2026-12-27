@@ -72,7 +72,10 @@
           "wizard"
         ]
       },
-      "label": "Alter Self (Attack: Claws)"
+      "label": "Alter Self (Attack: Claws)",
+      "requires": {
+        "hasCondition": "alter-self"
+      }
     },
     "ruleElements": []
   },

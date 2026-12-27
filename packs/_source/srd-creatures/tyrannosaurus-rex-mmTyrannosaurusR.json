@@ -153,7 +153,7 @@
       "img": "icons/creatures/abilities/fangs-teeth-bite.webp",
       "system": {
         "active": true,
-        "description": "<p>Melee Attack Roll: +10, reach 10 ft. Hit: 33 (4d12 + 7) Piercing damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC )). While Grappled, the target has the Restrained condition and can't be targeted by the tyrannosaurus rex's Tail.</p>",
+        "description": "<p>Melee Attack Roll: +10, reach 10 ft. Hit: 33 (4d12 + 7) Piercing damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 17)). While Grappled, the target has the Restrained condition and can't be targeted by the tyrannosaurus rex's Tail.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-bite",

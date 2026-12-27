@@ -292,7 +292,7 @@
           "range": {
             "type": "reach",
             "distance": {
-              "value": 5,
+              "value": 10,
               "unit": "ft"
             }
           },
@@ -472,7 +472,7 @@
       "img": "icons/skills/melee/hand-grip-staff-yellow-brown.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\"><em>Dexterity Saving Throw:</em> DC 12, one Medium or smaller creature the bugbear stalker can see within 10 ft.</p><p><em>Failure:</em> The target has the Grappled condition (escape DC ).</p>",
+        "description": "<p class=\"feature\"><em>Dexterity Saving Throw:</em> DC 12, one Medium or smaller creature the bugbear stalker can see within 10 ft.</p><p><em>Failure:</em> The target has the Grappled condition (escape DC 13).</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-quick-grapple-save",

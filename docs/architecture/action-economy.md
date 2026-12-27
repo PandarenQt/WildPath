@@ -83,7 +83,7 @@ the Action's `actionTags`. Two fixed semantics:
   starts from it: 2024 Haste's "Attack (one attack only)". Its other restores are the Action's effect and still
   happen (an extra Bonus Action for Flurry of Blows still fills its strikes). Haste's predicate never matches a
   Multiattack (no `attack` tag). An unrestricted extra Action that takes the whole Attack action (Action Surge)
-  stays on `resources.action.max`.
+  stays on `resources.action.max`; that it can't be a second Magic action is a Forbid (rule-elements.md).
 
 ```js
 {type: "GrantResource", data: {resourceId: "haste-extra-action", label: "WILDPATH.RESOURCES.ExtraAction", maximum: 1,
@@ -128,6 +128,16 @@ semantic `turnStart` event, and recovers only the incoming Combatant's actual Ac
 or custom pools use `recovery: "turn"`. The Actor sheet and UI view models do not expose a manual
 Start Turn command, and Wild Path does not model exploration as a player-controlled turn loop. If
 turn-by-turn restrictions matter, play should be in Combat.
+
+**Outside an encounter (2026-12-27)** no turn starts to give anything back, so nothing of a turn stays spent. "Outside" is
+`movementTracked`: the creature, or one that controls it, is no combatant of a started combat.
+- A write that spends the Action, Bonus Action, Reaction or movement stores it as full, and a once-a-turn pool
+  (`recovery: "turn"`, or a grant's `atTurnStart`) goes back to what a turn's start sets it to (the Actor data model's
+  `_preUpdate`). The Action must still be affordable: a creature with no Action (Stunned) has none here either.
+- A Multiattack's or Extra Attack's pool is only spent, never refilled or emptied: its attacks follow as in a fight.
+- Deleting a combat, or a combatant, gives its creatures a turn's refill (`refillAfterEncounter`, `Actor#refillTurn`), those
+  they control without a combatant too, by the active GM. A creature still in another started combat waits for its turn.
+- A Short or Long Rest gives the counters and once-a-turn pools back as well.
 
 ## Available and Spent Counters
 

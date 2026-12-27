@@ -60,7 +60,8 @@
     "details": {
       "threat": 2,
       "type": "humanoid",
-      "subtype": ""
+      "subtype": "",
+      "spellcastingAbility": "wits"
     },
     "dyingMode": "auto"
   },

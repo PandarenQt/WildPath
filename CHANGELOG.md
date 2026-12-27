@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- When two casters mark the same creature with Hunter's Mark or Hex, each adds only their own extra die.
+- The Centaur Trooper's Pike text says its 10-foot reach, and the Cloaker's Attach text names the DC to pull it off.
+- Later uses of a concentration spell need the spell running: moving Hunter's Mark or Hex, and the later turns of Flame Blade, Heat Metal, Sunbeam, Eyebite, Alter Self, Dispel Evil and Good and Conjure Woodland Beings. Moving a mark clears the first creature's mark. Hex and Heat Metal wait for the turn after the cast. Use Refresh items on characters that have these spells.
+- Sunbeam and Call Lightning can be used again on later turns when their first use caught nobody.
+- Stat blocks match their text: a Mage has AC 15 and an Archmage AC 17, a Violet Fungus and a Floating Whip hit with their own bonus, a Bugbear Stalker's Morningstar reaches 10 feet, an Adult Silver Dragon's Cold Gale pushes 30 feet, and an Ettin has no weaker two-handed Battleaxe.
+- The four Steeds have a Speed of 60 feet, and a Giant Insect moves and climbs 40 feet. An Arcane Eye, Faithful Hound, Unseen Servant and Invisible Sensor are Invisible. Import or summon these creatures again to get this; Refresh items doesn't change a creature's AC or Speed.
 - Ctrl+Z takes back a player's own last move and, in a fight, gives its movement back. It is refused once an Action, a reaction, an area or a new turn has followed the move, and for a move that dragged or carried another creature. The GM can always undo a move, and also gets its movement back in the same turn.
 - Pressing Next Turn twice quickly no longer loses the start of the turn in between: its death save, its Reaction and effects that end then. The second press waits until the first turn change is done, prompts to players included, and a notice says so. Shift+I lets the GM answer for a player or cancel the Action.
 - A trap the GM sets is hidden: players see its square once it springs, and the card of setting it goes to GMs only. Hazards and a player's Hunting Trap stay visible. Import the trap again to get this, or use Refresh items; a trap already on a map stays visible.
@@ -151,6 +157,12 @@
 - A journey's pace counts for 1 hour after the party arrives. Before, it ended with the journey and changed no roll. Fast and Normal now also give Disadvantage on Stealth checks.
 - Passive Perception is shown under the Perception skill on a character's or monster's sheet, and for each creature in the GM's Ask for a Roll window. Advantage and Disadvantage are counted.
 - Whoever charmed a creature has Advantage on Deception, Intimidation, Performance and Persuasion checks with it: target it before you roll. Creatures charmed before this update need to be charmed again.
+- Seven monster saves have their DC again: the Tarrasque's Thunderous Bellow, the Rust Monster's Antennae and the curses of the five lycanthropes. Before, the save was refused. Stat blocks also show DCs that were left blank, such as the escape DC of a grapple. Refresh items fixes creatures already in your world.
+- A spell added to an SRD monster that casts spells, such as an Archmage, uses that monster's spell save DC. A monster already in your world needs its spellcasting ability set on its sheet; or import it again.
+- Outside a fight, an Action, Bonus Action or Reaction you use is there again at once, and so is a once-a-turn feature. When a fight ends, everyone gets theirs back. Before, they stayed spent until the creature's next turn in a fight. A character whose Action is still spent from before gets it back with a Short or Long Rest, or in its next fight.
+- Dodge follows its limits: it gives nothing while you are Grappled, Restrained, Incapacitated, Stunned, Paralyzed, Petrified or Unconscious, and no Disadvantage to an attacker you can't see.
+- Rage adds its damage to thrown weapons that use Strength, such as a Handaxe or Javelin. The 2014 Rage still counts melee attacks only.
+- After Action Surge you can cast only one spell with an Action that turn; the other Action is for something else. Use Refresh items to update Rage, Action Surge and Patient Defense on characters you already have.
 
 ## 0.10.0 (2026-12-27)
 

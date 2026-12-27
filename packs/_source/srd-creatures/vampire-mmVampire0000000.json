@@ -60,7 +60,8 @@
     "details": {
       "threat": 13,
       "type": "undead",
-      "subtype": ""
+      "subtype": "",
+      "spellcastingAbility": "presence"
     },
     "dyingMode": "auto"
   },
@@ -272,7 +273,7 @@
       "img": "icons/magic/unholy/hand-claw-fire-blue.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +9, reach 5 ft. Hit: 8 (1d8 + 4) Bludgeoning plus 7 (2d6) Necrotic damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC ) from one of two hands.</p>",
+        "description": "<p class=\"feature\">Melee Attack Roll: +9, reach 5 ft. Hit: 8 (1d8 + 4) Bludgeoning plus 7 (2d6) Necrotic damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 14) from one of two hands.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-grave-strike-vampire-form-only",

@@ -96,7 +96,7 @@
       "img": "icons/creatures/abilities/fangs-teeth-bite.webp",
       "system": {
         "active": true,
-        "description": "<p><em>Melee Attack Roll:</em> Melee Attack Roll: +5, reach 5 ft (with Advantage if the target is Grappled by the ankheg), reach 5 ft. Hit: 10 (2d6 + 3) Piercing plus 3 (1d6) Acid damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC ).</p>",
+        "description": "<p><em>Melee Attack Roll:</em> Melee Attack Roll: +5, reach 5 ft (with Advantage if the target is Grappled by the ankheg), reach 5 ft. Hit: 10 (2d6 + 3) Piercing plus 3 (1d6) Acid damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 13).</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-bite",

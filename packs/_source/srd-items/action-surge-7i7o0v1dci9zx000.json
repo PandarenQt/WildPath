@@ -47,6 +47,25 @@
                 "modifierType": "untyped",
                 "value": 1
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "one-magic-action",
+              "type": "Forbid",
+              "predicate": {
+                "equals": {
+                  "path": "magicActionThisTurn",
+                  "value": true
+                }
+              },
+              "data": {
+                "actions": {
+                  "tagsAll": [
+                    "spell",
+                    "cost:action"
+                  ]
+                }
+              }
             }
           ]
         }

@@ -106,6 +106,20 @@
             "expiry": "turnStart"
           },
           "concentration": true
+        },
+        {
+          "id": "effect-4",
+          "type": "effect",
+          "name": "Eyebite",
+          "slug": "eyebite",
+          "img": "icons/skills/wounds/injury-eyes-blood-red.webp",
+          "appliesTo": "source",
+          "duration": {
+            "value": 1,
+            "units": "minutes"
+          },
+          "concentration": true,
+          "ruleElements": []
         }
       ],
       "configuration": [

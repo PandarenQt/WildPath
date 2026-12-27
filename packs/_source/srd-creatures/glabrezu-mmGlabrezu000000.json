@@ -60,7 +60,8 @@
     "details": {
       "threat": 9,
       "type": "fiend",
-      "subtype": "demon"
+      "subtype": "demon",
+      "spellcastingAbility": "intellect"
     },
     "dyingMode": "auto"
   },
@@ -240,7 +241,7 @@
       "img": "icons/commodities/claws/claw-pincer-grey.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +9, reach 10 ft. Hit: 16 (2d10 + 5) Slashing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC ) from one of two pincers.</p>",
+        "description": "<p class=\"feature\">Melee Attack Roll: +9, reach 10 ft. Hit: 16 (2d10 + 5) Slashing damage. If the target is a Medium or smaller creature, it has the Grappled condition (escape DC 15) from one of two pincers.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-pincer",

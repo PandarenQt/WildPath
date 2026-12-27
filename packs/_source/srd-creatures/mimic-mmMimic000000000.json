@@ -68,7 +68,7 @@
       "img": "icons/creatures/slimes/slime-movement-pseudopods-blue.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">The mimic adheres to anything that touches it. A Huge or smaller creature adhered to the mimic has the Grappled condition (escape DC ). Ability checks made to escape this grapple have Disadvantage.</p>",
+        "description": "<p class=\"feature\">The mimic adheres to anything that touches it. A Huge or smaller creature adhered to the mimic has the Grappled condition (escape DC 13). Ability checks made to escape this grapple have Disadvantage.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-adhesive-object-form-only-expend-use",
@@ -280,7 +280,7 @@
       "img": "icons/creatures/slimes/slime-movement-pseudopods-blue.webp",
       "system": {
         "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +5, reach 30 ft. Hit: 7 (1d8 + 3) Bludgeoning plus 2 (1d4) Acid damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC ). Ability checks made to escape this grapple have Disadvantage.</p>",
+        "description": "<p class=\"feature\">Melee Attack Roll: +5, reach 30 ft. Hit: 7 (1d8 + 3) Bludgeoning plus 2 (1d4) Acid damage. If the target is a Large or smaller creature, it has the Grappled condition (escape DC 13). Ability checks made to escape this grapple have Disadvantage.</p>",
         "definition": {
           "schemaVersion": 1,
           "id": "action:srd-pseudopod",

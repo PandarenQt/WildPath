@@ -42,8 +42,8 @@
         "value": 5
       },
       "movement": {
-        "base": 30,
-        "value": 30
+        "base": 60,
+        "value": 60
       }
     },
     "details": {
