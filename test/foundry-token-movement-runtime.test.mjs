@@ -3941,3 +3941,19 @@ test("outside an encounter a move is not limited by Speed; in a started combat i
   assert.equal(movementTracked({...eye, system: {companion: {controllers: ["Actor.other"]}}}, {game: fight(true)}), false,
     "controlled by another, not fighting");
 });
+
+test("whose turn it is never makes an unlinked Token's Actor that isn't there yet: preparing one asks, without end", async () => {
+  const {movementTracked, movementTurn, requiresContext} = await import("../module/helpers/combat.mjs");
+  // As a world loads with a combat under way: Foundry's Combatant#actor makes a lazy Token's Actor, which prepares it.
+  const lazy = id => ({tokenId: id, actorId: "goblin", token: {isLazyDelta: true, uuid: `Scene.s.Token.${id}`},
+    get actor() { throw new Error("made too soon"); }});
+  const goblin = id => ({uuid: `Scene.s.Token.${id}.Actor.goblin`, isToken: true, token: {id}, system: {}, effects: [], items: []});
+  const combat = {id: "c", started: true, round: 1, turn: 0, combatants: [lazy("a"), lazy("b")]};
+  combat.combatant = combat.combatants[0];
+  const game = {combat, combats: [combat]};
+  assert.deepEqual(["a", "b", "elsewhere"].map(id => movementTracked(goblin(id), {game})), [true, true, false]);
+  assert.deepEqual(["a", "b"].map(id => movementTurn(goblin(id), {game})), [true, false]);
+  assert.deepEqual(["a", "b"].map(id => requiresContext(goblin(id), {game}).ownTurn), [true, false]);
+  const pet = {...goblin("pet"), system: {companion: {controllers: [goblin("a").uuid]}}};
+  assert.deepEqual([movementTracked(pet, {game}), movementTurn(pet, {game})], [true, true], "its controller's turn");
+});

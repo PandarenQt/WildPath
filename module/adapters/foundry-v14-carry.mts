@@ -93,6 +93,18 @@ export function dragPolicy(mover: CarryToken | null | undefined, {game=(globalTh
   return fields => places.some(({footprint, feet}) => (apart(fields, footprint.fields, footprint.topology) * feetPerField(scene)) > feet);
 }
 
+/**
+ * Walks `token` through `waypoints` as forced movement, one space an update: a longer move may be committed one checkpoint at
+ * a time, the rest after its update returns (prepareFoundryReactionCheckpoints), when the carry would count as run too soon.
+ */
+async function walk(token: CarryToken, waypoints: (Point & {elevation?: number})[]) {
+  for ( const point of waypoints ) {
+    await token.update({...point}, {wildpath: {movementKind: "forced"}});
+    const at = standingAt(token);
+    if ( (at.x !== point.x) || (at.y !== point.y) ) return;
+  }
+}
+
 export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?: {activeGM?: {id?: string} | null};
   scenes?: {get(id: string): PushScene | undefined}}}) {
   const isActiveGM = () => Boolean(game.user?.id) && (game.users?.activeGM?.id === game.user?.id);
@@ -154,9 +166,8 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
         at = next;
       }
       while ( waypoints.length && onCarrier(token, waypoints.at(-1)!) ) waypoints.pop();
-      const last = waypoints.at(-1);
-      if ( !last ) continue;
-      await token.update({...last}, {movement: {[token.id]: {waypoints, showRuler: false}}, wildpath: {movementKind: "forced"}});
+      if ( !waypoints.length ) continue;
+      await walk(token, waypoints);
       moved.push(token);
     }
 
@@ -203,7 +214,7 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
         for ( const hold of holds ) await hold.update?.({"flags.wildpath.aloft": true});
         waypoints.push({...(waypoints.pop() ?? at), elevation: own!.bottom * feetPerField(scene)});
       }
-      await token.update({...waypoints.at(-1)}, {movement: {[token.id]: {waypoints, showRuler: false}}, wildpath: {movementKind: "forced"}});
+      await walk(token, waypoints);
       moved.push(token);
     }
     return moved;

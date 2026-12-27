@@ -38,11 +38,20 @@ export function movementTracked(actor, {game=globalThis.game}={}) {
     isCombatantOf(combatant, actor) || controls(combatant, actor)));
 }
 
-const isCombatantOf = (combatant, actor) => (combatant?.actor === actor) || Boolean(actor.uuid && (combatant?.actor?.uuid === actor.uuid))
+/**
+ * A Combatant's creature's uuid, without making an unlinked Token's Actor that isn't there yet (`Combatant#actor` does):
+ * preparing one asks whose turn it is, so as a world loads with a combat under way it would make itself again, without end.
+ */
+const combatantActorUuid = combatant => (combatant?.token?.isLazyDelta ? `${combatant.token.uuid}.Actor.${combatant.actorId}`
+  : combatant?.actor?.uuid);
+
+const isCombatantOf = (combatant, actor) => (actor.uuid ? (combatantActorUuid(combatant) === actor.uuid) : (combatant?.actor === actor))
   || Boolean(actor.isToken && actor.token?.id && (combatant?.tokenId === actor.token.id));
 
-const controls = (combatant, actor) => Boolean(combatant?.actor?.uuid
-  && (actor.system?.companion?.controllers ?? []).includes(combatant.actor.uuid));
+const controls = (combatant, actor) => {
+  const controllers = actor.system?.companion?.controllers ?? [];
+  return controllers.length > 0 && controllers.includes(combatantActorUuid(combatant));
+};
 
 /**
  * Whether the running turn is the one whose movement a creature spends: its own in its started combat, or its controller's
@@ -115,7 +124,7 @@ export function requiresContext(actor, {game=globalThis.game, controller=null}={
 
 /** Whether a started combat's running combatant is this creature (an unlinked Token's by its synthetic Actor's uuid). */
 function runningTurnOf(actor, game) {
-  return Boolean(game?.combat?.started && actor?.uuid && (game.combat.combatant?.actor?.uuid === actor.uuid));
+  return Boolean(game?.combat?.started && actor?.uuid && (combatantActorUuid(game.combat.combatant) === actor.uuid));
 }
 
 export function getIncomingCombatant(combat, updateData) {
