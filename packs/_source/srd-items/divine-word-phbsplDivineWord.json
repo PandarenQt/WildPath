@@ -32,9 +32,12 @@
         }
       },
       "targeting": {
-        "type": "single",
+        "type": "multiple",
         "required": true,
-        "count": 1
+        "count": 20,
+        "refinementPolicy": {
+          "minSelections": 1
+        }
       },
       "save": {
         "ability": "presence",
@@ -61,7 +64,13 @@
           "id": "effect-1",
           "type": "condition",
           "conditionId": "dead",
-          "saveOutcomePolicy": "failure"
+          "saveOutcomePolicy": "failure",
+          "predicate": {
+            "atMost": {
+              "path": "actorSystem.resources.health.value",
+              "value": 20
+            }
+          }
         },
         {
           "id": "effect-2",
@@ -72,6 +81,22 @@
             "value": 3600,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "predicate": {
+            "all": [
+              {
+                "atLeast": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 21
+                }
+              },
+              {
+                "atMost": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 30
+                }
+              }
+            ]
           }
         },
         {
@@ -83,6 +108,22 @@
             "value": 3600,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "predicate": {
+            "all": [
+              {
+                "atLeast": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 21
+                }
+              },
+              {
+                "atMost": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 30
+                }
+              }
+            ]
           }
         },
         {
@@ -94,6 +135,22 @@
             "value": 3600,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "predicate": {
+            "all": [
+              {
+                "atLeast": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 21
+                }
+              },
+              {
+                "atMost": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 30
+                }
+              }
+            ]
           }
         },
         {
@@ -105,6 +162,22 @@
             "value": 600,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "predicate": {
+            "all": [
+              {
+                "atLeast": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 31
+                }
+              },
+              {
+                "atMost": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 40
+                }
+              }
+            ]
           }
         },
         {
@@ -116,6 +189,22 @@
             "value": 600,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "predicate": {
+            "all": [
+              {
+                "atLeast": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 31
+                }
+              },
+              {
+                "atMost": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 40
+                }
+              }
+            ]
           }
         },
         {
@@ -127,6 +216,22 @@
             "value": 60,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "predicate": {
+            "all": [
+              {
+                "atLeast": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 41
+                }
+              },
+              {
+                "atMost": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 50
+                }
+              }
+            ]
           }
         }
       ],
@@ -164,65 +269,6 @@
             "spell-slot.9": 9
           },
           "effects": []
-        },
-        {
-          "id": "effect-choice",
-          "type": "option",
-          "label": "Effect",
-          "required": true,
-          "options": [
-            {
-              "id": "effect-option-1",
-              "label": "Death",
-              "value": "effect-option-1"
-            },
-            {
-              "id": "effect-option-2",
-              "label": "Blinded, Deafened, Stunned",
-              "value": "effect-option-2"
-            },
-            {
-              "id": "effect-option-3",
-              "label": "Blinded, Deafened",
-              "value": "effect-option-3"
-            },
-            {
-              "id": "effect-option-4",
-              "label": "Deafened",
-              "value": "effect-option-4"
-            }
-          ],
-          "effects": [
-            {
-              "type": "keepEffect",
-              "effectIds": [
-                "effect-1",
-                "effect-2",
-                "effect-3",
-                "effect-4",
-                "effect-5",
-                "effect-6",
-                "effect-7"
-              ],
-              "keep": {
-                "effect-option-1": [
-                  "effect-1"
-                ],
-                "effect-option-2": [
-                  "effect-2",
-                  "effect-3",
-                  "effect-4"
-                ],
-                "effect-option-3": [
-                  "effect-5",
-                  "effect-6"
-                ],
-                "effect-option-4": [
-                  "effect-7"
-                ]
-              }
-            }
-          ]
         }
       ],
       "metadata": {
@@ -249,7 +295,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "save: sending a Celestial, Elemental, Fey, or Fiend that fails to its plane of origin is by hand"
+        ]
       }
     }
   }

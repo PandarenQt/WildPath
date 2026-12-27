@@ -805,6 +805,12 @@
                 "units": "seconds",
                 "expiry": "turnStart"
               },
+              "predicate": {
+                "atMost": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 20
+                }
+              },
               "metadata": {
                 "endsWhen": [
                   "damaged"
@@ -848,7 +854,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "damage: none on a target with 20 Hit Points or fewer is by hand"
+            ]
           }
         }
       }
@@ -930,7 +938,8 @@
         "notes": [
           "Succubus Form: \"Shape-Shift: Succubus\" is passive or triggered (narrative): not automated",
           "Spellcasting: effect: \"Disguised\" marks its creature (narrative)",
-          "Spellcasting: activation: 1 minute is not an action-economy cost"
+          "Spellcasting: activation: 1 minute is not an action-economy cost",
+          "Nightmare: damage: none on a target with 20 Hit Points or fewer is by hand"
         ]
       }
     }

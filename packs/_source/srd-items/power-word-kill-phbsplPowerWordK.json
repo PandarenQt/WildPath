@@ -55,6 +55,19 @@
           "provenance": "spell-base"
         }
       ],
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "dead",
+          "predicate": {
+            "atMost": {
+              "path": "actorSystem.resources.health.value",
+              "value": 100
+            }
+          }
+        }
+      ],
       "configuration": [
         {
           "id": "spell-slot",

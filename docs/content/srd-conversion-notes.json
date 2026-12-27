@@ -290,6 +290,9 @@
   "Divine Intervention [phbclcDivineInte]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
+  "Divine Word [phbsplDivineWord]": [
+    "save: sending a Celestial, Elemental, Fey, or Fiend that fails to its plane of origin is by hand"
+  ],
   "Donjon [dmgDmtDonjon0000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"
   ],
@@ -530,7 +533,8 @@
     "area: what else its description says is by hand"
   ],
   "Incubus [mmIncubus0000000]": [
-    "Succubus Form: \"Shape-Shift: Succubus\" is passive or triggered (narrative): not automated"
+    "Succubus Form: \"Shape-Shift: Succubus\" is passive or triggered (narrative): not automated",
+    "Nightmare: damage: none on a target with 20 Hit Points or fewer is by hand"
   ],
   "Instant Fortress [dmgDaernsInstant]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
@@ -903,6 +907,9 @@
     "activation: 10 minute is not an action-economy cost",
     "save: a failure marks its creature (narrative)",
     "\"Create Sensor\" is passive or triggered (narrative): not automated"
+  ],
+  "Sea Hag [mmSeaHag00000000]": [
+    "Death Glare: save: a target with 20 Hit Points or fewer dropping to 0 is by hand"
   ],
   "Secret Chest [phbsplLeomundsSe]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

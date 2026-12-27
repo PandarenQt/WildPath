@@ -58,7 +58,8 @@
           "duration": {
             "value": 1,
             "units": "minutes"
-          }
+          },
+          "repeatSave": "turnEnd"
         }
       ],
       "label": "Wand of Paralysis"

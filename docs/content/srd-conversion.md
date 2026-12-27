@@ -427,7 +427,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Divine Order: Protector | classes24 | Divine Order: Protector (feature) | — |
 | Divine Order: Thaumaturge | classes24 | Divine Order: Thaumaturge (feature) | — |
 | Divine Smite | spells24 | Divine Smite (automated), Divine Smite (Undead or Fiend) (automated) | — |
-| Divine Word | spells24 | Divine Word (automated) | — |
+| Divine Word | spells24 | Divine Word (automated) | save: sending a Celestial, Elemental, Fey, or Fiend that fails to its plane of origin is by hand |
 | Djinni | actors24 | Djinni (19 items) | Spellcasting: effect: "Detect Evil and Good" marks its creature (narrative); Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: effect: "Gaseous Form" change img (override) not converted; Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest |
 | Dominate Beast | spells24 | Dominate Beast (automated) | — |
 | Dominate Monster | spells24 | Dominate Monster (automated) | — |
@@ -837,7 +837,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Improved Cunning Strike | classes24 | Improved Cunning Strike (feature) | — |
 | Improved Elemental Fury | classes24 | Improved Elemental Fury (feature) | — |
 | Incendiary Cloud | spells24 | Incendiary Cloud (Create Cloud) (automated) | area: what else its description says is by hand |
-| Incubus | actors24 | Incubus (9 items) | Succubus Form: "Shape-Shift: Succubus" is passive or triggered (narrative): not automated; Spellcasting: effect: "Disguised" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost |
+| Incubus | actors24 | Incubus (9 items) | Succubus Form: "Shape-Shift: Succubus" is passive or triggered (narrative): not automated; Spellcasting: effect: "Disguised" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Nightmare: damage: none on a target with 20 Hit Points or fewer is by hand |
 | Indomitable | classes24 | Indomitable (feature) | — |
 | Indomitable Might | classes24 | Indomitable Might (feature) | — |
 | Inflict Wounds | spells24 | Inflict Wounds (automated) | — |
@@ -1330,7 +1330,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Scroll | equipment24 | Scroll (gear) | — |
 | Scrying | spells24 | Scrying (Secondhand and Picture) (automated), Scrying (Secondhand and Garment) (automated), Scrying (Secondhand and Body Part) (automated), Scrying (Firsthand and Picture) (automated), Scrying (Firsthand and Garment) (automated), Scrying (Firsthand and Body Part) (automated), Scrying (Extensive and Picture) (automated), Scrying (Extensive and Garment) (automated), Scrying (Extensive and Body Part) (automated) | activation: 10 minute is not an action-economy cost; save: a failure marks its creature (narrative); "Create Sensor" is passive or triggered (narrative): not automated |
 | Sculpt Spells | classes24 | Sculpt Spells (feature) | — |
-| Sea Hag | actors24 | Sea Hag (20 items) | Coven Magic: not automated (utility, narrative): using it spends its cost; its description says the rest; Coven Magic: activation: 1 minute is not an action-economy cost; Coven Magic: activation: 1 hour is not an action-economy cost; Coven Magic: concentration: its caster concentrates; what it sustains is by hand; Coven Magic: activation: 10 minute is not an action-economy cost; Coven Magic: save: a failure marks its creature (narrative); Coven Magic: "Create Sensor" is passive or triggered (narrative): not automated; Illusory Appearance: effect: "Disguised" marks its creature (narrative) |
+| Sea Hag | actors24 | Sea Hag (20 items) | Coven Magic: not automated (utility, narrative): using it spends its cost; its description says the rest; Coven Magic: activation: 1 minute is not an action-economy cost; Coven Magic: activation: 1 hour is not an action-economy cost; Coven Magic: concentration: its caster concentrates; what it sustains is by hand; Coven Magic: activation: 10 minute is not an action-economy cost; Coven Magic: save: a failure marks its creature (narrative); Coven Magic: "Create Sensor" is passive or triggered (narrative): not automated; Death Glare: save: a target with 20 Hit Points or fewer dropping to 0 is by hand; Illusory Appearance: effect: "Disguised" marks its creature (narrative) |
 | Seahorse | actors24 | Seahorse (3 items) | — |
 | Sear Undead | classes24 | Sear Undead (automated) | — |
 | Searing Smite | spells24 | Searing Smite (Damage) (automated) | — |

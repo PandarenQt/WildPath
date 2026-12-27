@@ -82,9 +82,10 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   once the Action has committed, unless the creature already had three failed death saves; it counts among the
   creatures the Action killed (`summon.fromKilled`). A rolled-back Action kills no one. A Dead the GM toggles from the
   Token HUD is no Action's and stays a status only: health, death saves and Combatants are left as they are, and
-  `creature.died` is not raised. Neither converted row checks its target's Hit Points (Divine Word's 20 or fewer,
-  Consume Life's 0), so either now kills a creature at any health that fails the save, where before it gave the
-  status only.
+  `creature.died` is not raised. A row that kills by Hit Points has a `predicate` on
+  `actorSystem.resources.health.value`, read before the Action's own damage: Divine Word at 20 or fewer, Power Word Kill and
+  the Solar's Slaying Bow at 100 or fewer (the converter's `hitPointBands`, 2026-12-27). Consume Life's row doesn't check
+  its target's 0 Hit Points yet, so it kills a creature at any health that fails the save.
 - **Regaining 1 health while stable (2024, 2026-10-14).** Becoming stable stores
   `flags.wildpath.stableSince {worldTime, hours}`; the hours are 1d4, rolled then. This happens on the third success
   or from a `stabilize` Action.

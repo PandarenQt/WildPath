@@ -1232,6 +1232,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
   was `cursed` is tagged `curse`. SRD utility activities by hand fell from 581 to 408, saves by hand from 35 to 21.
 - **Repeated saves (2026-10-19).** An effect its text lets the creature save against at the end (or start) of each of
   its turns carries `repeatSave` (rule-elements.md): 18 SRD Actions, Hold Person and Paralyzing Breath among them.
+  Since 2026-12-27 also "makes another <ability> saving throw at the end of each of its turns, ending the effect" (Sunburst)
+  and "each of the target's turns" or "the Frightened creature's turns" (Wand of Paralysis, Intimidating Presence, whose
+  Frightened lasts its text's minute, not dnd5e's 1 round).
 - **Command and Bestow Curse (2026-10-19).** Command's five commands are a choice when it is used (`CHOICES_BY_HAND`):
   Grovel is Prone; Halt caps movement, Action and Bonus Action at 0 until the end of the caster's next turn; Approach,
   Drop and Flee mark the creature ("Commanded: Flee").
@@ -1482,6 +1485,15 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - "The <creature> can't take this action again until the start of its next turn" (`oncePerRound`, 40 Legendary Actions, 18 of
     them cast) is a pool of 1, `once-<item name>`, back at the creature's turn start, spent beside `legendary-action`. The same
     spell cast through Spellcasting or a Multiattack does not spend it.
+- **What a target's Hit Points decide (2026-12-27).** "If the target has N Hit Points or fewer, it dies" or "it has the <X>
+  condition", "Otherwise, its Speed is 0", and Divine Word's table are read by `hitPointBands`: each effect row gets a
+  `predicate` on its target's current Hit Points, a Dead row is added where dnd5e has none, and the rows are no longer a choice
+  (Power Word Kill and Stun, also the Lich's and the Glabrezu's, Divine Word, Slaying Bow, the Incubus's Nightmare).
+  - By hand, each noted: Nightmare's damage is dealt at 20 or fewer too (no damage part reads its target's Hit Points), the
+    Sea Hag's Death Glare dropping its target to 0, and Divine Word's banishment.
+  - Power Word Stun has no save before its repeated one: `saveOutOf` puts that save's ability and DC on the Stunned row
+    (`metadata.repeatSave`).
+  - "Each creature of your choice in range makes" is several targets, not one.
 - **Spells a class learns (2026-12-27).** `spellcasting.cantrips` is the "Cantrips Known" scale (`preparedTable`), and
   `spellcasting.spellbook` is read from a granted feature's "It starts with six level 1 ... spells" and "Whenever you gain a ...
   level after 1, add two ... to your spellbook" (`spellbookTable`). Each is left out when the class has none.
@@ -1552,9 +1564,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - A rolled change (a Shadow's "−1d4 Strength") is a choice of its −1 to −4 effects (below).
 - **One of several effects (2026-10-19).** dnd5e lists an activity's effects as options its user applies. When an
   activity names more than one, the converted Action asks which ("Effect"). Each option keeps every condition its
-  dnd5e effect brings (Divine Word's "Blinded, Deafened, Stunned").
-  - 38 SRD Actions ask: Blindness/Deafness, Enlarge/Reduce, Bestow Curse, Contagion, Enhance Ability, Protection from
-    Energy, Guidance, Power Word Stun (by the target's hit points), Unarmed Strike's Grapple or Prone, a Shadow's drain.
+  dnd5e effect brings (a "Blinded, Deafened, Stunned").
+  - 38 SRD Actions asked then: Blindness/Deafness, Enlarge/Reduce, Bestow Curse, Contagion, Enhance Ability, Protection from
+    Energy, Guidance, Unarmed Strike's Grapple or Prone, a Shadow's drain.
     Before, all of them applied at once.
   - A staged effect (a Gorgon's Restrained, then Petrified) is chosen at its first stage.
   - shortcut: an effect dnd5e names for its user ("Self: ...", a Darkmantle's Crush) is an option that applies nothing,

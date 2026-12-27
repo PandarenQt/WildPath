@@ -46,7 +46,36 @@
         {
           "id": "effect-1",
           "type": "condition",
-          "conditionId": "stunned"
+          "conditionId": "stunned",
+          "predicate": {
+            "atMost": {
+              "path": "actorSystem.resources.health.value",
+              "value": 150
+            }
+          },
+          "metadata": {
+            "repeatSave": {
+              "timing": "turnEnd",
+              "ability": "fortitude",
+              "dc": {
+                "valueExpression": {
+                  "type": "add",
+                  "terms": [
+                    {
+                      "type": "constant",
+                      "value": 8
+                    },
+                    {
+                      "type": "proficiency-bonus"
+                    },
+                    {
+                      "type": "spellcasting-modifier"
+                    }
+                  ]
+                }
+              }
+            }
+          }
         },
         {
           "id": "effect-2",
@@ -70,6 +99,12 @@
             "value": 1,
             "units": "rounds",
             "expiry": "sourceTurnStart"
+          },
+          "predicate": {
+            "atLeast": {
+              "path": "actorSystem.resources.health.value",
+              "value": 151
+            }
           }
         }
       ],
@@ -100,41 +135,6 @@
             "spell-slot.9": 9
           },
           "effects": []
-        },
-        {
-          "id": "effect-choice",
-          "type": "option",
-          "label": "Effect",
-          "required": true,
-          "options": [
-            {
-              "id": "effect-option-1",
-              "label": "Stunned",
-              "value": "effect-option-1"
-            },
-            {
-              "id": "effect-option-2",
-              "label": "No Movement",
-              "value": "effect-option-2"
-            }
-          ],
-          "effects": [
-            {
-              "type": "keepEffect",
-              "effectIds": [
-                "effect-1",
-                "effect-2"
-              ],
-              "keep": {
-                "effect-option-1": [
-                  "effect-1"
-                ],
-                "effect-option-2": [
-                  "effect-2"
-                ]
-              }
-            }
-          ]
         }
       ],
       "metadata": {

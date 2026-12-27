@@ -1022,7 +1022,11 @@ function repeatSaveFields(document, damage=[]) {
   // "it makes another Wisdom saving throw. The target has Advantage on ... . On a successful save, the spell ends."
   const another = String.raw`(?:the target|it) (?:can make|makes) another \w+ saving throw\b[^.]*\.(?: [^.]*\.)? On a success(?:ful save)?, the (?:spell|effect) ends`;
   const found = /repeats? the sav(?:e|ing throw) at the (end|start) of each of its turns[^.]*\b(?:ending|ends?)\b[^.]*on a success/i.exec(text)
-    ?? /at the (end|start) of each of its turns,? [^.]*repeats? the save[^.]*\b(?:ending|ends?)\b[^.]*on a success/i.exec(text)
+    // "makes another Constitution saving throw at the end of each of its turns, ending the effect on itself on a success"
+    // (Sunburst); without that ending it counts its saves (Flesh to Stone).
+    ?? /makes another [^.]{1,40}? at the (end|start) of each of its turns, ending the (?:effect|condition|spell)\b[^.]*on a success/i.exec(text)
+    // "each of the target's turns" (Wand of Paralysis), "each of the Frightened creature's turns" (Intimidating Presence).
+    ?? /at the (end|start) of each of (?:its|the (?:target|(?:\w+ )?creature)[’']s) turns,? [^.]*repeats? the save[^.]*\b(?:ending|ends?)\b[^.]*on a success/i.exec(text)
     ?? new RegExp(String.raw`at the (end|start) of each of its turns(?:,? and each time it takes damage)?,? ${another}`, "i").exec(text);
   const onDamage = /\brepeats? the save whenever it takes damage\b[^.]*\bon a success/i.test(text)
     || /\b(?:whenever|each time) (?:the target|it) takes damage, it repeats the save\b[^.]*\bon a success/i.test(text)
@@ -1034,6 +1038,61 @@ function repeatSaveFields(document, damage=[]) {
     ...(onDamage ? {repeatOnDamage: true} : {}),
     ...(qualifier ? {qualifier: `${qualifier[1] ? "Disadvantage" : "Advantage"} if ${qualifier[2]}`} : {})};
 }
+/**
+ * A save its condition's creature makes with none before it ("The Stunned target makes a [[/save ability=con]] saving throw
+ * at the end of each of its turns, ending the condition on itself on a success": Power Word Stun): `{conditionId, timing,
+ * ability}`, else null.
+ */
+export function saveOutOf(text) {
+  const read = /\bThe (\w+) (?:target|creature) makes an? (\w+) saving throw at the (end|start) of each of its turns, ending the condition on itself on a success\b/iu
+    .exec(repeatText(String(text ?? "").replace(/\[\[\/save (?:ability=)?(\w+)[^\]]*\]\]/gu, "$1")));
+  const conditionId = CONDITION_MAP[read?.[1].toLowerCase()];
+  const ability = ABILITY_MAP[read?.[2].toLowerCase()] ?? ABILITY_NAMES[read?.[2].toLowerCase()];
+  return (conditionId && ability) ? {conditionId, timing: (read[3].toLowerCase() === "end") ? "turnEnd" : "turnStart", ability} : null;
+}
+
+/**
+ * What a text gives by its target's current Hit Points: "If the target has 100 Hit Points or fewer, it dies" (Power Word
+ * Kill) or "it has the Stunned condition", with "Otherwise, its Speed is 0" above that limit (Power Word Stun), or a table's
+ * rows ("21-30 The target has the Blinded, Deafened, and Stunned conditions": Divine Word). Each `{min?, max?, conditions}`,
+ * none for the Speed. Not its Hit Points "after taking this damage" (DESTROYED_AFTER).
+ */
+export function hitPointBands(text) {
+  const read = String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1");
+  const one = /\bIf the (?:target|creature) has (\d+) Hit Points or fewer, it (?:(dies)|has the (\w+) condition)\b/iu.exec(read);
+  const rows = /\bbased on its current Hit Points\b/iu.test(read)
+    ? [...read.matchAll(/\b(\d+)[–-](\d+) The target (?:(dies)|has the ([^.]*?) conditions?)\b/gu)] : [];
+  const given = (dies, names) => (dies ? ["dead"] : names.match(/\w+/gu).map(name => CONDITION_MAP[name.toLowerCase()]).filter(Boolean));
+  return [...(one ? [{max: Number(one[1]), conditions: given(one[2], one[3])}] : []),
+    ...((one && /\bfewer, [^.]*\. Otherwise, its Speed is 0\b/iu.test(read)) ? [{min: Number(one[1]) + 1, conditions: []}] : []),
+    ...rows.map(([, min, max, dies, names]) => ({...(Number(min) ? {min: Number(min)} : {}), max: Number(max), conditions: given(dies, names)}))];
+}
+
+/**
+ * Puts each of an Action's effect rows its text gives by its target's Hit Points (hitPointBands) on those Hit Points, read
+ * before its damage (effectEntrySkip), with a Dead row where dnd5e has none. The rows are then no option of its user's.
+ */
+function gateByHitPoints(document, definition, effects, groups, damage, notes) {
+  const text = describedText(document);
+  const path = "actorSystem.resources.health.value";
+  const conditionsOf = group => effects.filter(effect => group.ids.includes(effect.id) && (effect.type === "condition")).map(effect => effect.conditionId);
+  for ( const {min, max, conditions} of hitPointBands(text) ) {
+    const bounds = [...(min ? [{atLeast: {path, value: min}}] : []), ...(max ? [{atMost: {path, value: max}}] : [])];
+    const predicate = (bounds.length > 1) ? {all: bounds} : bounds[0];
+    const own = groups.filter(group => conditionsOf(group).sort().join() === [...conditions].sort().join());
+    for ( const effect of effects.filter(entry => own.some(group => group.ids.includes(entry.id))) ) effect.predicate = structuredClone(predicate);
+    if ( !own.length && conditions.includes("dead") ) effects.push({id: `effect-${effects.length + 1}`, type: "condition", conditionId: "dead",
+      ...(definition.save ? {saveOutcomePolicy: "failure"} : {}), predicate});
+    // shortcut: no damage part reads its target's Hit Points; upgrade when one's `predicate` is judged.
+    if ( max && damage.length && !conditions.includes("dead") ) notes.push(`damage: none on a target with ${max} Hit Points or fewer is by hand`);
+    groups.splice(0, groups.length, ...groups.filter(group => !own.includes(group)));
+  }
+  const drops = /\bIf the target has (\d+) Hit Points or fewer, it drops to 0 Hit Points\b/iu.exec(text);
+  if ( drops ) notes.push(`save: a target with ${drops[1]} Hit Points or fewer dropping to 0 is by hand`);
+  const home = /\bRegardless of its Hit Points, an? (.{1,80}?) target that fails its save is forced back to its plane of origin\b/iu.exec(text);
+  if ( home ) notes.push(`save: sending a ${home[1].replace(/\ban? /gu, "")} that fails to its plane of origin is by hand`);
+}
+
 /**
  * A repeated save that counts its outcomes (the dispatcher's tallyRepeatSave), from its text: its turn boundary ("must
  * repeat the save at the start of each of its turns", "makes a [[/save con]] saving throw at the end of each of its
@@ -3883,6 +3942,10 @@ export function targetingOf({activity, system, notes, level=0, scales={}}) {
   // an Emanation would leave out.
   const andChosen = SELF_AND_CHOSEN.exec(plainText({system}));
   if ( andChosen && !affects.type && (rangeUnits === "ft") && (Number(pick(activity, system, "range").value) === Number(andChosen[1])) ) {
+    return {targeting: {type: "multiple", required: true, count: 20, ...UP_TO}};
+  }
+  // "Each creature of your choice in range makes a Charisma saving throw" (Divine Word).
+  if ( !affects.count && /\beach creature of your choice in range (?:makes|must)\b/iu.test(plainText({system})) ) {
     return {targeting: {type: "multiple", required: true, count: 20, ...UP_TO}};
   }
   return {targeting: {type: "single", required: true, count: 1}};
@@ -16001,6 +16064,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
       notes.splice(0, notes.length, ...notes.filter(note => note !== `effect: "${effect.name}" marks its creature only; its rules are by hand`));
     }
   }
+  gateByHitPoints(document, definition, effects, groups, damage, notes);
   const twoStages = definition.save ? stagesOf(ownText) : null;
   // "At the end of each of its turns, the target repeats the save, ending the spell on itself on a success" (Hold
   // Person): each effect a failed save gives is saved against again then, or as its creature takes damage.
@@ -16009,6 +16073,16 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( qualifier ) notes.push(`save: its repeat's ${qualifier} is by hand`);
   const repeating = effects.filter(effect => (effect.saveOutcomePolicy === "failure") && !((effect.levels ?? 1) < 0));
   for ( const effect of repeating ) Object.assign(effect, repeat);
+  // A repeated save outlasts the one round dnd5e gives a condition its words give a minute (Intimidating Presence).
+  const worded = repeat.repeatSave ? failedSaveOutcome(document).duration : null;
+  if ( worded ) for ( const effect of repeating ) {
+    if ( (effect.duration?.units === "rounds") && (effect.duration.value === 1) ) effect.duration = {...worded};
+  }
+  const unsaved = (spell && !definition.save) ? saveOutOf(plainText(ownText)) : null;
+  if ( unsaved ) for ( const effect of effects.filter(entry => entry.conditionId === unsaved.conditionId) ) {
+    const fixed = spellDC ?? creature?.spellDC;
+    effect.metadata = {...(effect.metadata ?? {}), repeatSave: {timing: unsaved.timing, ability: unsaved.ability, dc: fixed ?? {valueExpression: structuredClone(SPELL_DC)}}};
+  }
   // A failure's damage once per repeat: on its first effect (repeatSaveGroups takes it from there).
   if ( repeatDamage && repeating.length ) repeating[0].repeatDamage = repeatDamage;
   // Or one counting its outcomes (countedRepeat: 2024 Burnt Othur Fumes' three successes, damage on each failure): on the

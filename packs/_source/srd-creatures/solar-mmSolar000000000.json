@@ -393,6 +393,20 @@
               }
             }
           ],
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "condition",
+              "conditionId": "dead",
+              "saveOutcomePolicy": "failure",
+              "predicate": {
+                "atMost": {
+                  "path": "actorSystem.resources.health.value",
+                  "value": 100
+                }
+              }
+            }
+          ],
           "label": "Slaying Bow"
         },
         "ruleElements": []

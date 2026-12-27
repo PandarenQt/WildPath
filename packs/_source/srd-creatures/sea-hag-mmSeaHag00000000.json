@@ -1946,7 +1946,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "save: a target with 20 Hit Points or fewer dropping to 0 is by hand"
+            ]
           }
         }
       }
@@ -2088,6 +2090,7 @@
           "Coven Magic: activation: 10 minute is not an action-economy cost",
           "Coven Magic: save: a failure marks its creature (narrative)",
           "Coven Magic: \"Create Sensor\" is passive or triggered (narrative): not automated",
+          "Death Glare: save: a target with 20 Hit Points or fewer dropping to 0 is by hand",
           "Illusory Appearance: effect: \"Disguised\" marks its creature (narrative)"
         ]
       }

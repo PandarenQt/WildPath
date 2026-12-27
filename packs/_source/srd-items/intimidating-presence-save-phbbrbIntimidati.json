@@ -67,9 +67,9 @@
           "saveOutcomePolicy": "failure",
           "duration": {
             "value": 1,
-            "units": "rounds",
-            "expiry": "turnStart"
-          }
+            "units": "minutes"
+          },
+          "repeatSave": "turnEnd"
         }
       ],
       "label": "Intimidating Presence (save)"
