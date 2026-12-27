@@ -1,0 +1,40 @@
+{
+  "_id": "syp5wiwz72so0000",
+  "_key": "!items!syp5wiwz72so0000",
+  "name": "Adamantine Armor",
+  "type": "gear",
+  "img": "icons/equipment/chest/breastplate-layered-leather-blue.webp",
+  "system": {
+    "active": false,
+    "description": "<p><em>Armor (Any Medium or Heavy, Except Hide Armor), Uncommon</em></p><p>This suit of armor is reinforced with adamantine, one of the hardest substances in existence. While you're wearing it, any Critical Hits against you becomes a normal hit.</p><p></p>",
+    "quantity": 1,
+    "weight": 0,
+    "slot": "",
+    "ruleElements": [],
+    "attunement": "",
+    "armor": "",
+    "price": 400,
+    "rarity": "uncommon"
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "equipment24",
+        "id": "dmgAdamantineArm",
+        "type": "equipment",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "adamantine-armor",
+        "subtype": null
+      },
+      "conversion": {
+        "notes": []
+      },
+      "grants": [
+        "dmgAdamantineArm"
+      ]
+    }
+  }
+}

@@ -45,14 +45,25 @@
           "ruleElements": [
             {
               "schemaVersion": 1,
-              "id": "concealed-1",
-              "type": "Modifier",
+              "id": "concealed",
+              "type": "Aura",
               "data": {
-                "domains": [
-                  "check.stealth"
-                ],
-                "modifierType": "untyped",
-                "value": 10
+                "radius": 30,
+                "affects": "allies",
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "concealed-1",
+                    "type": "Modifier",
+                    "data": {
+                      "domains": [
+                        "check.stealth"
+                      ],
+                      "modifierType": "untyped",
+                      "value": 10
+                    }
+                  }
+                ]
               }
             }
           ],

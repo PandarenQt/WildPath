@@ -1983,7 +1983,10 @@ save made Exhaustion 2. Sight Rot blinded its creature at once, and ending Blind
   conditionId: "banished", duration: {value: 10, units: "minutes"}, concentration: true, metadata: {escapeDC: 20,
   escapeSkills: ["investigation"], escapeEndsAll: true}}` on a cast that spends its slot; another use is a homebrew
   "banished to a pocket plane until it solves the puzzle" curse, or Banishment carrying it beside its Incapacitated. The
-  SRD converter gives it to a spell that banishes its target "into a ... demiplane" with a Study escape (Maze).
+  SRD converter gives it to a spell that banishes its target "into a ... demiplane" with a Study escape (Maze), and beside
+  the Incapacitated of a failed save that has its creature "transported to a ... demiplane" (`sentToDemiplane`: Banishment, a
+  gold dragon's Banish), with the same save outcome, duration and concentration. By hand ("banished:" notes): the kinds
+  Banishment doesn't return after its full minute, and the space a gold dragon chooses for its creature's return.
 - **Surprised** (2024): its Initiative roll has Disadvantage (`initiative` RollMode). The GM marks it from the Token HUD;
   once its Combatant's initiative is set, the active GM ends it. Live (14.369): a Surprised creature rolled `2d20kl`, and
   Surprised was gone after.

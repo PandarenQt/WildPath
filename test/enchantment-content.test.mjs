@@ -147,6 +147,17 @@ test("the SRD Mithral Armor binds a creature's armor and drops its drawbacks", (
   assert.deepEqual(action.flags.wildpath.conversion.notes, []);
 });
 
+test("the SRD Adamantine Armor makes a creature's armor one no hit on it is critical against", async () => {
+  const {attackForcedOutcome} = await import("../module/helpers/combat-statistics.mjs");
+  const {rollOutcomesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const {definition} = srd("adamantine-armor-dmgAdamantineArm.json").system;
+  assert.equal(validateActionDefinition(definition).ok, true);
+  assert.deepEqual(definition.configuration[0].optionsFrom, {type: "gear", kinds: ["medium", "heavy"], notBases: ["hide-armor"]});
+  const {ruleElements} = definition.enchant.effects[0];
+  const wearer = rules => ({getRollOutcomes: (domains, options={}) => rollOutcomesFromRuleElements([{ruleElements: rules}], {domains, ...options})});
+  assert.deepEqual([attackForcedOutcome(wearer(ruleElements), {type: "melee"}), attackForcedOutcome(wearer([]), {type: "melee"})], ["no-critical", null]);
+});
+
 const holderActor = () => ({documentName: "Actor", created: [], deleted: [], items: [],
   async createEmbeddedDocuments(type, data, options) {
     this.created.push([type, data, options]);

@@ -1723,6 +1723,17 @@
                 "units": "rounds",
                 "expiry": "sourceTurnStart"
               }
+            },
+            {
+              "id": "effect-2",
+              "type": "condition",
+              "conditionId": "banished",
+              "saveOutcomePolicy": "failure",
+              "duration": {
+                "value": 1,
+                "units": "rounds",
+                "expiry": "sourceTurnStart"
+              }
             }
           ],
           "label": "Banish"
@@ -1743,7 +1754,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "banished: it reappears where it was; the space its text lets its user choose is by hand"
+            ]
           }
         }
       }
@@ -2124,7 +2137,8 @@
       "conversion": {
         "notes": [
           "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
-          "Spellcasting: effect: \"Cannot Lie\" marks its creature (narrative)"
+          "Spellcasting: effect: \"Cannot Lie\" marks its creature (narrative)",
+          "Banish: banished: it reappears where it was; the space its text lets its user choose is by hand"
         ]
       }
     }

@@ -66,6 +66,7 @@ const RULES = [
   [/^draw: what else its result's text says/, () => "draw: what else a drawn result says (by hand)"],
   [/^draw: results .* are named only/, () => "draw: results named only (by hand)"],
   [/^save: a second failure's outcome/, () => "save: a second failure's outcome (by hand)"],
+  [/^banished: /, () => "banished: whether or where its creature returns (by hand)"],
   [/^push: /, () => "push: a move its text adds (a throw, objects, height: by hand)"],
   [/^common action: /, () => "common action: what else its text adds (by hand)"],
   [/^trigger: ".*" after a spell cast as a Reaction/, () => "trigger: after a spell cast as a Reaction (by hand)"],

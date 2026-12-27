@@ -76,6 +76,18 @@
             "expiry": "turnStart"
           },
           "concentration": true
+        },
+        {
+          "id": "effect-2",
+          "type": "condition",
+          "conditionId": "banished",
+          "saveOutcomePolicy": "failure",
+          "duration": {
+            "value": 60,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "concentration": true
         }
       ],
       "configuration": [
@@ -170,7 +182,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "banished: a creature its text says doesn't return comes back (by hand)"
+        ]
       }
     }
   }

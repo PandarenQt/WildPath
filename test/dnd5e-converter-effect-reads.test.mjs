@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {compelRules, convertItem, corpseEscape, damageTakenRider, droppedStable, elapsedSave, heldDeathHeal, summonDamageTypes, summonMarkDamage, withLongUses} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import fs from "node:fs";
+import {compelRules, convertItem, corpseEscape, damageTakenRider, droppedStable, elapsedSave, heldDeathHeal, sentToDemiplane, sharedBonusAura, summonDamageTypes, summonMarkDamage, withLongUses} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -710,4 +711,34 @@ test("withLongUses: a spell whose cast is an Action of its own keeps its later d
   const time = {value: 1, units: "hours"};
   assert.deepEqual(times({b: blast, c: activity("actcast000000000", "utility", {name: "Draw"})}).sort(), [[false, time, false], [true, null, true]]);
   assert.deepEqual(times({b: blast}), [[true, time, false]]);
+});
+
+test("a failed save that sends its creature to a demiplane gives Banished beside its Incapacitated, for as long", () => {
+  assertReads(sentToDemiplane, {reads: [
+    {name: "Banishment", text: "must succeed on a Charisma saving throw or be transported to a harmless demiplane for the duration.", expected: true},
+    {name: "a dragon's Banish", text: "the target has the Incapacitated condition and is transported to a harmless demiplane until the start of", expected: true}
+  ], misses: [
+    {name: "its later sentence alone", text: "The target is instead transported to a random location on a plane (DM's choice)."},
+    {name: "Demiplane's door", text: "You create a shadowy Medium door on a flat solid surface. This door opens to a demiplane that appears to be an empty room."}
+  ]});
+  const pack = path => JSON.parse(fs.readFileSync(`packs/_source/${path}`, "utf8"));
+  const banishment = pack("srd-items/banishment-phbsplBanishment.json");
+  const [incapacitated, banished, ...rest] = banishment.system.definition.effects;
+  assert.deepEqual([incapacitated.conditionId, rest], ["incapacitated", []]);
+  assert.deepEqual(banished, {...incapacitated, id: "effect-2", conditionId: "banished"}, "the same save, duration and concentration");
+  assert.equal(banished.concentration, true);
+  assert.deepEqual(banishment.flags.wildpath.conversion.notes, ["banished: a creature its text says doesn't return comes back (by hand)"]);
+  valid(banishment.system.definition);
+  const banish = pack("srd-creatures/adult-gold-dragon-mmAdultGoldDrago.json").items.find(item => item.name === "Banish");
+  assert.deepEqual(banish.system.definition.effects.map(row => [row.conditionId, row.duration.expiry]),
+    [["incapacitated", "sourceTurnStart"], ["banished", "sourceTurnStart"]]);
+});
+
+test("a bonus its caster shares in an Emanation is one Aura for its allies (Pass without Trace)", () => {
+  assertReads(sharedBonusAura, {reads: [
+    {name: "Pass without Trace", text: "You radiate a concealing aura in a 30-foot Emanation for the duration. While in the aura, you and each creature you choose have a +10 bonus to Dexterity (Stealth) checks and leave no tracks.", expected: 30}
+  ], misses: [
+    {name: "creatures inside only", text: "in a 30-foot Emanation for the duration. While in the aura, creatures of your choice have Advantage on saving throws."},
+    {name: "its caster alone", text: "For the duration, you have a +10 bonus to Dexterity (Stealth) checks."}
+  ]});
 });

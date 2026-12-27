@@ -1612,6 +1612,11 @@ content including what i have in paper".
   - Bountiful Luck: Halfling; an ally's natural 1 on a check or save within 30 ft may be rerolled for its Reaction,
     never its own roll (`testOffer.others`, `natural`).
 
+- **Text not carried out (2026-12-27, gap batch 15).** Pass without Trace's +10 is one `Aura` on allies within its 30 feet
+  (`sharedBonusAura`), its caster among them (also the Dryad's, the Unicorn's and a Staff of the Woodlands' casts). shortcut:
+  "each creature you choose" is every ally. Banishment and a gold dragon's Banish also give Banished (rule-elements.md).
+  Adamantine Armor is an Action that makes a Medium or Heavy armor never critically hit.
+
 ## Source gating (2026-10-20)
 
 The level-up dialog offers feats and subclasses only from the sources the world allows. There are five world settings,

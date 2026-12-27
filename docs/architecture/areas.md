@@ -1392,7 +1392,7 @@ it on its own object Token (AC 11, 10 Hit Points) and uses its free, GM-set Acti
 - **Shattered**: the mirror's death (its 10 Hit Points gone) settles through `settleDeaths`: its area ends first, then
   every `trapped` it gave ends, and each prisoner lands beside it in a space of its own.
 
-Other uses, as data only: an Iron Flask (`returns: "source"`), Banishment or Maze (`trapped` without `returns`), a
+Other uses, as data only: an Iron Flask (`returns: "source"`), or a
 homebrew soul gem whose area ends with its holder.
 
 **Converted (2026-11-22, wave D MI1).** The converter's `captureRole` and `captureDefinition` read any item whose text

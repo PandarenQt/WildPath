@@ -1393,7 +1393,9 @@ const ENCHANT_TEXT_RULES = Object.freeze({
     data: {domains: ["cover.ignored"], modifierType: "untyped", value: 1}}],
   // Dragon Slayer: "an extra 3d6 damage of the weapon's type if the target is a Dragon" (the attack's `targetType`), which
   // W1's "When you hit a <type>" wording (typeExtraDamage: Giant Slayer's) does not read.
-  "dragon-slayer": [slayerDamage("dragon", 3)]
+  "dragon-slayer": [slayerDamage("dragon", 3)],
+  // "While you're wearing it, any Critical Hits against you becomes a normal hit."
+  "adamantine-armor": [{schemaVersion: 1, id: "adamantine-armor", type: "RollOutcome", data: {domains: ["attacked"], outcome: "no-critical"}}]
 });
 
 /** Extra d6s of its weapon's own type on its hits against one creature type (a Dragon Slayer's). */
@@ -4521,7 +4523,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const enchantByName = ENCHANTS[`${identifierOf(document)}/${activity.name}`] ?? null;
     const enchant = (document.type !== "weapon") ? (enchantByName ?? ENCHANTS[identifierOf(document)] ?? null) : null;
     if ( enchant && !enchantByName && (activity.type !== "enchant") ) continue;
-    // A template's enchantment is an Action even with no activation (null when it changes nothing: Adamantine Armor).
+    // A template's enchantment is an Action even with no activation (null when it changes nothing).
     // Only its enchantment: a made-from item's other activities are its own.
     const template = (activity.type === "enchant") && templateEnchant(document, activities)
       ? itemEnchantDefinition({document, activity, activities, system, spell, level, pool, usesOf, scales, notes}) : null;
@@ -12951,6 +12953,22 @@ const HOLDER_ELSEWHERE = /\bReducing the ([\w ]+?) to 0 Hit Points frees\b[^.]*?
 /** Read 10: "You banish a creature that you can see within range into a labyrinthine demiplane" (Maze). */
 const BANISHED_TO_DEMIPLANE = /\bYou banish [^.]*\binto an? [^.]*\bdemiplane\b/iu;
 
+/**
+ * A failed save that sends its creature off the scene while it is Incapacitated: "be transported to a harmless demiplane"
+ * (Banishment), "is transported to a harmless demiplane until the start of the dragon's next turn" (Banish).
+ */
+export const sentToDemiplane = text => /\b(?:be|is) transported to an? [^.]*?\bdemiplane\b/iu.test(text) || null;
+
+/**
+ * "While in the aura, you and each creature you choose have a +10 bonus to" (Pass without Trace): the feet of the
+ * Emanation around its user that shares its bonus. shortcut: "each creature you choose" is every ally; upgrade when an
+ * Aura can name its creatures.
+ */
+export function sharedBonusAura(text) {
+  const feet = /\bin an? (\d+)-foot Emanation\b[^.]*\. While in the aura, you and each creature you choose have a \+\d+ bonus to\b/iu.exec(text)?.[1];
+  return feet ? Number(feet) : null;
+}
+
 /** A hold's body (metadata.holder: {name, ac, hp, ruleElements?}) from HOLDER_STATS or HOLDER_ELSEWHERE; null for none. */
 function holderOf(document, names={}) {
   const text = plainText(document);
@@ -15708,6 +15726,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
         && floors.some(floor => floor.data.threshold >= rule.data.threshold)
         && rule.data.domains.every(domain => covered.has(domain.split(".")[0])))), ...floors);
     }
+    const shares = (effect && rules.length && (definition.targeting?.type === "self")) ? sharedBonusAura(plainText(document)) : null;
+    if ( shares ) rules.splice(0, rules.length, {schemaVersion: 1, id: slugify(effect.name), type: "Aura",
+      data: {radius: shares, affects: "allies", ruleElements: [...rules]}});
     if ( rules.length || named?.slug || named?.restsLeft || byHand?.slug ) {
       // "before the end of your next turn": its caster's.
       const untilNextTurnEnd = nextAttack && /before the end of your next turn/i.test(plainText(document))
@@ -16148,6 +16169,15 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // dropped, unequipped and kept (an item row, Q151 (a) default). Not Command's "drops whatever it is holding", its status.
   if ( definition.save && DROPS_HELD.test(plainText(ownText)) ) definition.effects = [...(definition.effects ?? []),
     {id: "drops", type: "item", item: "held", outcome: "drop", saveOutcomePolicy: "failure"}];
+  const sent = (definition.save && sentToDemiplane(plainText(ownText)))
+    ? definition.effects?.find(effect => (effect.conditionId === "incapacitated") && (effect.saveOutcomePolicy === "failure")) : null;
+  if ( sent ) {
+    definition.effects = [...definition.effects, {...structuredClone(sent), id: `effect-${definition.effects.length + 1}`, conditionId: "banished"}];
+    if ( /\bthe target doesn['’]t return if\b/iu.test(plainText(ownText)) ) notes.push("banished: a creature its text says doesn't return comes back (by hand)");
+    if ( /\breappears in an unoccupied space of [^.]*? choice\b/iu.test(plainText(ownText).replaceAll("\u00ad", "")) ) {
+      notes.push("banished: it reappears where it was; the space its text lets its user choose is by hand");
+    }
+  }
   const heated = (activity.type === "damage") ? heatedObject(definition, document, ownText, spellDC ?? creature?.spellDC, notes) : null;
   if ( heated ) Object.assign(definition, heated);
   // "If lit, the oil burns ... and deals 5 Fire damage to any creature that enters the area or ends its turn there" (Oil's

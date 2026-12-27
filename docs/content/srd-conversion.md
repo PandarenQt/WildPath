@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1158 automated, 165 manual, 231 features. Creatures: 383.
+Items: 1159 automated, 165 manual, 231 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -23,7 +23,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Acrobatic Movement | classes24 | Acrobatic Movement (feature) | — |
 | Action Surge | classes24 | Action Surge (feature), Action Surge (automated) | — |
 | Activate Folding Boat | equipment24 | Activate Folding Boat (gear), Activate Folding Boat (1st and 2nd Command) (automated), Activate Folding Boat (3rd Command) (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Adamantine Armor | equipment24 | Adamantine Armor (gear) | "Adamantine Armor" is passive or triggered (narrative): not automated |
+| Adamantine Armor | equipment24 | Adamantine Armor (gear), Adamantine Armor (automated) | — |
 | Additional Fighting Style | classes24 | Additional Fighting Style (feature) | — |
 | Adrenaline Rush | origins24 | Adrenaline Rush (automated) | — |
 | Adult Black Dragon | actors24 | Adult Black Dragon (14 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest |
@@ -31,7 +31,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Adult Brass Dragon | actors24 | Adult Brass Dragon (19 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: activation: 10 minute is not an action-economy cost; Blazing Light: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Adult Bronze Dragon | actors24 | Adult Bronze Dragon (18 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: effect: "Water Breathing" marks its creature (narrative) |
 | Adult Copper Dragon | actors24 | Adult Copper Dragon (15 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Spiked" marks its creature (narrative); Mind Jolt: effect: "Spiked" marks its creature (narrative) |
-| Adult Gold Dragon | actors24 | Adult Gold Dragon (15 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Cannot Lie" marks its creature (narrative) |
+| Adult Gold Dragon | actors24 | Adult Gold Dragon (15 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Cannot Lie" marks its creature (narrative); Banish: banished: it reappears where it was; the space its text lets its user choose is by hand |
 | Adult Green Dragon | actors24 | Adult Green Dragon (12 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Spiked" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Mind Invasion: effect: "Spiked" marks its creature (narrative) |
 | Adult Red Dragon | actors24 | Adult Red Dragon (12 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative) |
 | Adult Silver Dragon | actors24 | Adult Silver Dragon (15 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Cannot Lie" marks its creature (narrative) |
@@ -59,7 +59,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Ancient Brass Dragon | actors24 | Ancient Brass Dragon (19 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative) |
 | Ancient Bronze Dragon | actors24 | Ancient Bronze Dragon (29 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated; Spellcasting: effect: "Water Breathing" marks its creature (narrative) |
 | Ancient Copper Dragon | actors24 | Ancient Copper Dragon (16 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Spiked" marks its creature (narrative); Mind Jolt: effect: "Spiked" marks its creature (narrative) |
-| Ancient Gold Dragon | actors24 | Ancient Gold Dragon (17 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: effect: "Cannot Lie" marks its creature (narrative) |
+| Ancient Gold Dragon | actors24 | Ancient Gold Dragon (17 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: effect: "Cannot Lie" marks its creature (narrative); Banish: banished: it reappears where it was; the space its text lets its user choose is by hand |
 | Ancient Green Dragon | actors24 | Ancient Green Dragon (13 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: effect: "Spiked" marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: effect: its end if "is targeted by another spell" is by hand; Mind Invasion: effect: "Spiked" marks its creature (narrative) |
 | Ancient Red Dragon | actors24 | Ancient Red Dragon (21 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated |
 | Ancient Silver Dragon | actors24 | Ancient Silver Dragon (18 items) | Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest; Spellcasting: effect: "Cannot Lie" marks its creature (narrative) |
@@ -135,7 +135,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Bandit | actors24 | Bandit (2 items) | — |
 | Bandit Captain | actors24 | Bandit Captain (4 items) | — |
 | Bane | spells24 | Bane (automated) | — |
-| Banishment | spells24 | Banishment (automated) | — |
+| Banishment | spells24 | Banishment (automated) | banished: a creature its text says doesn't return comes back (by hand) |
 | Barbarian | classes24 | Barbarian (class) | — |
 | Barbed Devil | actors24 | Barbed Devil (9 items) | — |
 | Bard | classes24 | Bard (class) | — |

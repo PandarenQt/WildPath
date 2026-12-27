@@ -220,3 +220,16 @@ test("a reaction's predicate judges its own creature's part now and leaves the e
   assert.equal(holds({not: {hasCondition: "prone"}}, ["prone"]), false);
   assert.equal(holds({missingCondition: "prone", ...event}, ["prone"]), false);
 });
+
+test("the SRD Pass without Trace gives +10 Stealth to an ally in its aura, and to its caster once", async () => {
+  const {readFileSync} = await import("node:fs");
+  const {evaluateRuleElement} = await import("../module/helpers/rule-elements.mjs");
+  const spell = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/pass-without-trace-phbsplPasswithou.json", import.meta.url), "utf8"));
+  const {ruleElements} = spell.system.definition.effects[0];
+  const [aura, ...others] = evaluateRuleElement(ruleElements[0], {}).contributions.auras;
+  assert.deepEqual([aura.radius, aura.affects, others, ruleElements.length], [30, "allies", [], 1]);
+  const stealth = actor => resolveActorCheckStatistic(actor, {skill: "stealth"}).totalModifier;
+  const bare = stealth(creature());
+  assert.equal(stealth(creature([], {auras: aura.ruleElements})), bare + 10, "an ally in it");
+  assert.equal(stealth(creature(ruleElements, {auras: aura.ruleElements})), bare + 10, "its caster, who is in it too");
+});

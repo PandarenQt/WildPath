@@ -83,6 +83,7 @@
 - The GM can buy an item for a character from the item's sheet. The coins are spent, a magic item with no price costs what its rarity does, and Arrows come by the bundle.
 - Crafting an item straight from a compendium now brings its Actions, such as a wand's spells.
 - Ready is a common Action. Until your next turn you are Readied: on another creature's turn, the first Action you use costs your Reaction, and a weapon attack is one attack. Moving as the response, and holding a readied spell, stay by hand.
+- Pass without Trace helps your allies within 30 feet too. Banishment, and a gold dragon's Banish, take the creature off the map until they end. Adamantine Armor turns Critical Hits on its wearer into normal hits: use it on the armor it is made from.
 
 ## 0.10.0 (2026-12-27)
 

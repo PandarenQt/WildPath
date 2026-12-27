@@ -8,14 +8,14 @@
   "Activate Folding Boat [dmgBoatUtility00]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
-  "Adamantine Armor [dmgAdamantineArm]": [
-    "\"Adamantine Armor\" is passive or triggered (narrative): not automated"
-  ],
   "Adult Blue Dragon [mmAdultBlueDrago]": [
     "Cloaked Flight: not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Adult Brass Dragon [mmAdultBrassDrag]": [
     "Blazing Light: not automated (utility, narrative): using it spends its cost; its description says the rest"
+  ],
+  "Adult Gold Dragon [mmAdultGoldDrago]": [
+    "Banish: banished: it reappears where it was; the space its text lets its user choose is by hand"
   ],
   "Alarm [phbsplAlarm00000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
@@ -30,6 +30,9 @@
   ],
   "Amulet of Proof against Detection and Location [dmgAmuletOfProof]": [
     "silent: its text names a rule that is not converted (by hand)"
+  ],
+  "Ancient Gold Dragon [mmAncientGoldDra]": [
+    "Banish: banished: it reappears where it was; the space its text lets its user choose is by hand"
   ],
   "Animal Friendship [phbsplAnimalFrie]": [
     "effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
@@ -104,6 +107,9 @@
   "Ball Bearings [KbVt56CK4ud3FUk3]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest",
     "activation: 10 minute is not an action-economy cost"
+  ],
+  "Banishment [phbsplBanishment]": [
+    "banished: a creature its text says doesn't return comes back (by hand)"
   ],
   "Bead of Nourishment [dmgBeadOfNourish]": [
     "\"Consume\" is passive or triggered (narrative): not automated"

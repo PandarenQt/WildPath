@@ -357,7 +357,8 @@ the local book module.
     or raised to (`upgrade`).
   - A template whose enchant dnd5e left with no activation (Armor, Weapon or Wand of the War Mage +1/+2/+3, Vorpal
     Sword, Armor of Vulnerability, Dragon Scale Mail) is that Action too (2026-10-31, `templateEnchant`): before, it was
-    only a "passive" note. One that changes nothing the rules read (Adamantine Armor) stays narrative.
+    only a "passive" note. One that changes nothing the rules read stays narrative. One dnd5e gives no change for takes its
+    rules from its text (`ENCHANT_TEXT_RULES`: Adamantine Armor's `no-critical` on `attacked`).
   - Its riders with rules come only with the enchantment: they are no longer also the gear's own passive rules, which
     gave Armor of Resistance all ten Resistances at once and the Wand of the War Mage +6. A rider with no rules (Demon
     Armor's Abyssal, a language) stays the gear's.
