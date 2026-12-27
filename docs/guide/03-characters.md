@@ -7,7 +7,7 @@
 3. Drop a class on the sheet and answer its dialog.
 4. Press **Ability Scores**: the standard array, point buy, or rolls. You can also type the scores.
 5. Drop a species and a background, which raises your scores. If you drop the background first and your scores are all still 10, it asks for them before it is added.
-6. Drop weapons, armor and other gear.
+6. Drop weapons, armor and other gear. A weapon brings all its attacks: a Dagger comes with its throw, a Staff of Healing with its spells.
 
 The order is up to you: your Hit Points end up full either way. The next section says what each dialog asks.
 

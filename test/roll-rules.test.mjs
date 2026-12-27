@@ -173,6 +173,10 @@ test("proficientTool: any case, a rule's grant too, half is none; a weapon by a 
   assert.equal(knows(creature([], {training: {tools: ["clay drum"]}})), false);
   assert.equal(knows(creature([rule("Proficiency", {domains: ["tool.Glass Lute"], level: "proficient"})], {training: {tools: []}})), true);
   assert.equal(knows(creature([rule("Proficiency", {domains: ["tool.glass lute"], level: "half"})], {training: {tools: []}})), false);
+  assert.deepEqual([knows(creature([], {training: {tools: ["smith"]}}), "smith's tools"), knows(creature([], {training: {tools: ["Smith's Tools"]}}), "smith")], [true, true],
+    "a tool of the table by its key or its name");
+  // A proficiency that asks for the same tool ends its own question.
+  assert.equal(knows(creature([rule("Proficiency", {domains: ["tool.smith"]}, {proficientTool: "smith's tools"})], {training: {tools: []}}), "smith"), false);
   assert.equal(evaluatePredicate({proficientTool: ""}, {actor: creature()}).ok, false, "no tool named");
   // A bonus gated on it, read through the real Actor.
   const bard = creature([rule("Modifier", {domains: ["check"], value: 2}, {proficientTool: "Glass Lute"})], {training: {tools: ["Glass Lute"]}});

@@ -7,6 +7,7 @@ import {validateActionDefinition} from "../module/helpers/action-definitions.mjs
 import {conditionImmunitiesFromRuleElements, forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {ruleIssues} from "../module/helpers/rule-builder.mjs";
+import {poolOptions} from "../module/helpers/level-up.mjs";
 import {noteReason, realGapNotes} from "../module/helpers/conversion-notes.mjs";
 
 // Synthetic documents in dnd5e 6.x's shape (mechanics only), not copies of its compendium. Identifiers name the converter
@@ -2227,6 +2228,16 @@ test("a feat with Actions keeps its passive rules on its feature, which count fo
   assert.equal(evaluatePredicate(definition.requires, {}).ok, true);
   assert.deepEqual(ruleElements.map(rule => rule.type), ["GrantResistance"]);
   assert.equal(["psychic", "radiant"].some(type => ruleElements[0].data.damageTypes.includes(type)), false);
+});
+
+test("a feat asks the proficiencies its data offers as it is taken: Skilled's three skills or tools", () => {
+  const [skilled] = convertItem(doc("feat", "Skilled", "skilled", {type: {value: "feat", subtype: "origin"}, advancement: {a: {type: "Trait", level: 0,
+    title: "", configuration: {mode: "default", grants: [], choices: [{count: 3, pool: ["skills:*", "tool:*"]}]}}}})).items;
+  assert.deepEqual(skilled.system.advancement, [{level: 0, type: "trait", title: null, grants: [], choices: [{count: 3, pool: ["skills:*", "tools:*"]}]}]);
+  const shipped = JSON.parse(readFileSync("packs/_source/srd-items/skilled-phbftSkilled0000.json", "utf8"));
+  assert.deepEqual(shipped.system.advancement, skilled.system.advancement);
+  const options = poolOptions(shipped.system.advancement[0].choices[0].pool, {skills: ["stealth"]});
+  assert.ok(options.includes("skills:stealth") && options.includes("tools:thief"));
 });
 
 test("a feat asks its ability increase as it is taken: from the abilities it names, an Epic Boon's to 30; one with only Actions by its own feature", () => {

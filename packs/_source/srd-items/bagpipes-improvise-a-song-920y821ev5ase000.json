@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "presence",
+        "tool": "bagpipes",
         "dc": {
           "value": 15
         }

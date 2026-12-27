@@ -289,8 +289,8 @@
           {
             "count": 1,
             "pool": [
-              "tools:*",
-              "tools:*"
+              "tools:art:*",
+              "tools:music:*"
             ]
           }
         ]

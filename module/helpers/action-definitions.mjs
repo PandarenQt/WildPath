@@ -1071,7 +1071,7 @@ export function actionDefinitionToResolverInput(definition, {
     attack: resolverRequestFromAttackDefinition(normalized.attack, attack),
     save: resolverRequestFromSaveDefinition(normalized.save, save, evaluationContext),
     check: normalized.check ? mergeResolverRequest({ability: normalized.check.ability ?? null, skill: normalized.check.skill ?? null,
-      dc: resolveSaveDCDefinition(normalized.check.dc, evaluationContext), policy: normalized.check.policy ?? {}}, check) : check ?? null,
+      ...(normalized.check.tool ? {tool: normalized.check.tool} : {}), dc: resolveSaveDCDefinition(normalized.check.dc, evaluationContext), policy: normalized.check.policy ?? {}}, check) : check ?? null,
     damage: resolverRequestFromDamageDefinition(normalized, damage, evaluationContext, attack?.magical === true),
     healing: resolverRequestFromHealingDefinition(normalized, healing, evaluationContext),
     effects: resolverRequestFromEffectsDefinition(normalized, effects, evaluationContext),
@@ -1260,7 +1260,7 @@ function resolverRequestFromDamageDefinition(definition, runtimeDamage, evaluati
 function resolverRequestFromHealingDefinition(definition, runtimeHealing, evaluationContext) {
   if ( !definition.healing.length ) return runtimeHealing ?? null;
   // Its targets' only: its own user's (`appliesTo`) is `ownHealing`.
-  // shortcut: a runtime healing bonus (Disciple of Life) reaches only its targets' healing; upgrade if one should reach its user's.
+  // shortcut: a runtime healing bonus, reroll or maximum (Disciple of Life) reaches only its targets' healing; upgrade if one should reach its user's.
   const healing = definition.healing.filter(component => !component.appliesTo);
   if ( !healing.length ) return null;
   const runtimeComponents = normalizeArray(runtimeHealing?.components);
@@ -1274,9 +1274,11 @@ function resolverRequestFromHealingDefinition(definition, runtimeHealing, evalua
   const withDice = (component, index) => ((index === 0) ? {...component, expression: normalizeArray(runtimeHealing?.dice)
     .reduce((left, {number, faces, sign}) => ({type: (sign < 0) ? "subtract" : "add", terms: [left, {type: "dice", number, faces}]}),
       component.expression)} : component);
+  const maximized = runtimeHealing?.maximumDice === true;
   const components = healing.map(withDice).map((component, index) => healingComponentForResolver({
-    // Temporary Hit Points restore none, so their dice keep theirs.
-    component: (reroll && (component.healingType !== "temporary")) ? {...component, expression: rerolled(component.expression)} : component,
+    // Temporary Hit Points restore none, so their dice are rolled and keep theirs.
+    component: ((component.healingType === "temporary") || !(reroll || maximized)) ? component : {...component,
+      ...(reroll ? {expression: rerolled(component.expression)} : {}), ...(maximized ? {metadata: {...component.metadata, maximized: true}} : {})},
     index,
     runtimeComponents,
     evaluationContext
@@ -2564,7 +2566,7 @@ function validateSave(save, errors) {
   });
 }
 
-/** The acting creature's own ability check against a DC (2024: stabilizing, hiding, escaping a grapple). */
+/** The acting creature's own ability check against a DC (2024: stabilizing, hiding, escaping a grapple), with a `tool` or not. */
 function validateCheck(check, errors) {
   if ( !check ) return;
   if ( !check.ability && !check.skill ) {

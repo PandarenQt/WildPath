@@ -9,12 +9,12 @@ import {levelUp} from "./level-up.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {restTags} from "../documents/actor.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
-import {isObject, otherForms} from "../helpers/crafting.mjs";
+import {isObject, otherForms, wholeObject} from "../helpers/crafting.mjs";
 import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unattunedOnArrival, unmetAttunement} from "../helpers/effect-sources.mjs";
 import {ownPools} from "../adapters/foundry-v14-item-outcomes.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
-import {LANGUAGES} from "../helpers/level-up.mjs";
+import {LANGUAGES, TOOLS, toolKey} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {fitsSpellChoice, preparedSpellCount, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
@@ -82,6 +82,18 @@ const LANGUAGE_KEYS = [...LANGUAGES.standard, ...LANGUAGES.rare, "telepathy"];
 function languageLabel(name) {
   const key = `WILDPATH.LANGUAGES.${name}`;
   return game.i18n.has(key) ? game.i18n.localize(key) : name;
+}
+
+/** A tool's name from its key or its English name; a tool of the world's own stays as it is. */
+function toolLabel(name) {
+  const key = toolKey(name);
+  return Object.hasOwn(TOOLS, key) ? game.i18n.localize(`WILDPATH.TOOLS.${key}`) : name;
+}
+
+/** A tool typed by its name as its key; anything else as typed. */
+function trainedTool(entry) {
+  const key = Object.hasOwn(TOOLS, toolKey(entry)) ? toolKey(entry) : null;
+  return key ?? Object.keys(TOOLS).find(tool => toolLabel(tool).toLowerCase() === entry.toLowerCase()) ?? entry;
 }
 
 /** A language typed by its name as its key; anything else as typed. */
@@ -237,11 +249,11 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     })).map(({breakdown, ...skill}) => ({...skill, modifierText: signed(breakdown.total), parts: parts(breakdown)}));
     context.proficiencyLevels = {0: "WILDPATH.SHEET.SkillProficiency.None", 1: "WILDPATH.SHEET.SkillProficiency.Proficient",
       2: "WILDPATH.SHEET.SkillProficiency.Expertise"};
-    // Languages by their names; what its rules give beside them ("Telepathy 120 ft.", "Any language (spoken)").
-    const named = (key, names) => ((key === "languages") ? names.map(languageLabel) : names);
+    // Languages and tools by their names; what its rules give beside them ("Telepathy 120 ft.", "Any language (spoken)").
+    const named = (key, names) => ((key === "languages") ? names.map(languageLabel) : (key === "tools") ? names.map(toolLabel) : names);
     // Its rules' tools by name (`tool.<name>`), with how proficient when not simply so.
     const tools = () => (this.actor.getProficiencies?.() ?? []).flatMap(({domains, level}) => domains.filter(domain => domain.startsWith("tool."))
-      .map(domain => domain.slice("tool.".length) + ((level === "proficient") ? ""
+      .map(domain => toolLabel(domain.slice("tool.".length)) + ((level === "proficient") ? ""
         : ` (${game.i18n.localize(`WILDPATH.SHEET.SkillProficiency.${level.capitalize()}`)})`)));
     const grants = (key) => ((key === "languages") ? (this.actor.getGrantedLanguages?.() ?? []).map(grantedLanguageLabel)
       : (key === "tools") ? tools() : []);
@@ -428,7 +440,8 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     const from = item.parent;
     const given = !moved && (from?.documentName === "Actor") && !from.pack && from.isOwner
       && (isObject(item) || [...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment));
-    const forms = given ? otherForms(item) : [];
+    // A weapon from a compendium comes with all its attacks and spells.
+    const [first, ...forms] = given ? [item, ...otherForms(item)] : await wholeObject(item);
     const receive = async dropped => {
       const copy = await super._onDropItem(event, dropped);
       if ( !copy || moved ) return copy;
@@ -449,7 +462,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     // Stored before the Items come, so none of their pools starts full or is rolled again.
     const pools = (given && this.actor.isOwner) ? carriedPools([item, ...forms]) : [];
     if ( pools.length ) await this.actor.addPools(() => pools);
-    const created = await receive(item);
+    const created = await receive(first);
     if ( !created && pools.length ) await this.actor.syncItemRecords({prune: true});
     if ( created ) for ( const form of forms ) await receive(form);
     if ( !created || !asks ) return created;
@@ -476,8 +489,8 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     for ( const key of TRAINING ) {
       const value = data.system?.training?.[key];
       if ( typeof value === "string" ) data.system.training[key] = value.split(",").map(entry => entry.trim()).filter(Boolean)
-        // A language typed by its name is stored as its key ("Elvish": "elvish"); anything else as typed.
-        .map(entry => ((key === "languages") ? languageKey(entry) : entry));
+        // A language or tool typed by its name is stored as its key ("Elvish": "elvish"); anything else as typed.
+        .map(entry => ((key === "languages") ? languageKey(entry) : (key === "tools") ? trainedTool(entry) : entry));
     }
     const pools = data.system?.pools;
     if ( pools && !Array.isArray(pools) ) {

@@ -3,6 +3,7 @@ import {WILDPATH} from "../config.mjs";
 import {evaluateValueExpression, selectTableRows, warnUnknownAbility} from "./value-expressions.mjs";
 import {PROFICIENCY_LEVELS} from "./rule-elements.mjs";
 import {itemCounts, workingEnchantmentKeys} from "./effect-sources.mjs";
+import {toolProficiencyLevels} from "./predicates.mjs";
 import {firedAmmunition} from "../adapters/foundry-v14-ammunition.mjs";
 
 /**
@@ -435,8 +436,10 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
   const healing = healingBonus?.value ?? 0;
   const healingDice = healingBonus?.dice ?? [];
   // Its healing dice showing that or lower rolled once more (`reroll`: Healer's Healing Rerolls), the highest that applies.
-  const healingReroll = (definition?.healing ?? []).length ? Math.max(0, ...(actor?.getRollOutcomes?.(healingDomains, {item, context: {...context, tags}})
-    ?? []).filter(outcome => outcome.outcome === "reroll").map(outcome => outcome.threshold)) : 0;
+  const healingOutcomes = (definition?.healing ?? []).length ? (actor?.getRollOutcomes?.(healingDomains, {item, context: {...context, tags}}) ?? []) : [];
+  const healingReroll = Math.max(0, ...healingOutcomes.filter(outcome => outcome.outcome === "reroll").map(outcome => outcome.threshold));
+  // Its healing dice at their highest, unrolled (`maximum`: Supreme Healing).
+  const maximumHealing = healingOutcomes.some(outcome => outcome.outcome === "maximum");
   return {
     defenseKey: attackDefinition ? (attackDefinition.defenseKey ?? "ac") : null,
     damage: (components.length && (weapon || bonus || extraComponents.length || replaced || dieMinimums.length || bestOfTwo
@@ -447,7 +450,8 @@ export function actionCombatStatistics(actor, definition, {item=null, turn=null,
         ...(criticalUndoubled ? {criticalUndoubled} : {}),
         ...(rerollDice.length ? {rerollDice} : {}), ...(maximumDice ? {maximumDice} : {}),
         ...(damageTypeOptions.length ? {damageTypeOptions} : {}), ...(forcedDamageTypes.length ? {forcedDamageTypes} : {})} : null,
-    ...((healing || healingReroll || healingDice.length) ? {healing: {modifierTotal: healing, ...(healingDice.length ? {dice: healingDice} : {}), ...(healingReroll ? {reroll: healingReroll} : {})}} : {}),
+    ...((healing || healingReroll || healingDice.length || maximumHealing) ? {healing: {modifierTotal: healing, ...(healingDice.length ? {dice: healingDice} : {}),
+      ...(healingReroll ? {reroll: healingReroll} : {}), ...(maximumHealing ? {maximumDice: true} : {})}} : {}),
     attack: statistic ? {
       statistic,
       modifierTotal: statistic.totalModifier,
@@ -531,6 +535,16 @@ function proficiencyLevel(actor, domains, own) {
 /** Its proficiency in a skill: its training's (`skills.<skill>.proficiency`: 1, or 2 for expertise) or its rules'. */
 export function skillProficiency(actor, skill) {
   return skill ? proficiencyLevel(actor, [`check.${skill}`], Number(actor?.system?.skills?.[skill]?.proficiency) || 0) : 0;
+}
+
+/** Its proficiency with a tool, by its key or name: its training's (`training.tools`) or its rules' (`tool.<name>`), the highest. */
+export function toolProficiency(actor, tool) {
+  return Math.max(0, ...toolProficiencyLevels(actor, tool).map(level => PROFICIENCY_LEVELS[level] ?? 0));
+}
+
+/** Its proficiency in a check: the higher of its skill's and its tool's, so having both adds the bonus once. */
+export function checkProficiency(actor, {skill=null, tool=null}={}) {
+  return Math.max(skillProficiency(actor, skill), toolProficiency(actor, tool));
 }
 
 /** Its proficiency in an ability's saves: its training's (`abilities.<ability>.saveProficient`) or its rules'. */
@@ -623,25 +637,25 @@ export function slotRecallFor(actor) {
 
 /**
  * The domains a check's Advantage and Disadvantage are read in: `check`, its ability's and its skill's, and
- * `check.proficient` for a skill it is proficient in (a Commoner's Training: Advantage with its chosen skill).
+ * `check.proficient` for a skill or tool it is proficient in (a Commoner's Training: Advantage with its chosen skill).
  */
-export function checkRollModeDomains(actor, {ability=null, skill=null}={}) {
+export function checkRollModeDomains(actor, {ability=null, skill=null, tool=null}={}) {
   const used = ability ?? WILDPATH.SKILLS?.[skill]?.ability ?? null;
-  const proficient = skillProficiency(actor, skill) >= 1;
+  const proficient = checkProficiency(actor, {skill, tool}) >= 1;
   return ["check", used ? `check.${used}` : null, skill ? `check.${skill}` : null, proficient ? "check.proficient" : null].filter(Boolean);
 }
 
 /**
  * A creature's check bonus: its ability modifier (the skill's own ability when the check names none), every Modifier
- * on `check.<skill>`, `check.<ability>` and `check`, and its proficiency bonus once for a proficient skill or twice
- * for expertise (skillProficiency); half of it, rounded down, for half proficiency. `context`: what else its rules see
+ * on `check.<skill>`, `check.<ability>` and `check`, and its proficiency bonus once for a proficient skill or tool or
+ * twice for expertise (checkProficiency); half of it, rounded down, for half proficiency. `context`: what else its rules see
  * (`situations`, those its roller said hold).
  */
-export function resolveActorCheckStatistic(actor, {ability=null, skill=null}={}, context={}) {
+export function resolveActorCheckStatistic(actor, {ability=null, skill=null, tool=null}={}, context={}) {
   const used = ability ?? WILDPATH.SKILLS?.[skill]?.ability ?? null;
   // A save's ability may be no score at all (a death save's "death"); a check's always names one.
   warnUnknownAbility(used, actor?.system?.abilities);
-  const level = skillProficiency(actor, skill);
+  const level = checkProficiency(actor, {skill, tool});
   // A skill check without its proficiency also reads `check.unproficient` (Jack of All Trades: half the Proficiency Bonus).
   const check = withAbilityModifier(resolveActorStatisticModifier(actor, [skill ? `check.${skill}` : null,
     used ? `check.${used}` : null, (skill && !level) ? "check.unproficient" : null, "check"].filter(Boolean),

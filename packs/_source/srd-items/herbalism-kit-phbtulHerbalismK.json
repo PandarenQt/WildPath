@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "intellect",
+        "tool": "herb",
         "dc": {
           "value": 10
         }

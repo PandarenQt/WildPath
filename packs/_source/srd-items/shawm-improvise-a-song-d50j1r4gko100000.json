@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "presence",
+        "tool": "shawm",
         "dc": {
           "value": 15
         }

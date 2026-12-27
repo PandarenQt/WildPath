@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "wits",
+        "tool": "cartographer",
         "dc": {
           "value": 15
         }

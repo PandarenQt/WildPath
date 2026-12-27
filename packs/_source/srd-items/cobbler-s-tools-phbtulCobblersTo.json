@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "agility",
+        "tool": "cobbler",
         "dc": {
           "value": 10
         }

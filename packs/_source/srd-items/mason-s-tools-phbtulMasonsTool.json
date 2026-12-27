@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "might",
+        "tool": "mason",
         "dc": {
           "value": 10
         }

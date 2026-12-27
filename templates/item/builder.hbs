@@ -387,6 +387,8 @@
         <select name="wildpath.builder.roll.checkAbility">{{selectOptions b.choices.checkAbilities selected=b.values.roll.checkAbility localize=true}}</select></label>
       <label>{{localize "WILDPATH.BUILDER.Roll.Skill"}}
         <input type="text" name="wildpath.builder.roll.checkSkill" value="{{b.values.roll.checkSkill}}"></label>
+      <label>{{localize "WILDPATH.BUILDER.Roll.Tool"}}
+        <input type="text" name="wildpath.builder.roll.checkTool" value="{{b.values.roll.checkTool}}"></label>
     {{/if}}
     {{#if b.rollHasDC}}
       {{#if b.values.dcReadOnly}}<span class="hint">{{localize "WILDPATH.BUILDER.EditInAdvanced"}}</span>{{else}}

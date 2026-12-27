@@ -186,8 +186,17 @@ Beside it, "Buy for a character" (2026-12-27) spends the item's price and gives 
 crafting it takes (`buyPrice`: 2024 Common 100 GP to Legendary 200,000, half for a consumable); one with no rarity
 either, or an artifact, is refused. The coins are put back when the item can't be made (`writeInOrder`). An item bought
 or crafted from a compendium keeps its `compendiumSource` (`newItemData`), by which its granted Actions are found.
-shortcut: only ammunition is sold by its stack (20 Arrows); anything else one at a time. One Item is made: a Longsword's
-two-handed Action is bought or dropped separately.
+shortcut: only ammunition is sold by its stack (20 Arrows); anything else one at a time.
+
+**A weapon comes with all its attacks (2026-12-27).** A weapon is often several Items in its compendium (Dagger and Dagger
+(Thrown), Spear's three), each with the full price. Dropped on a sheet, bought or crafted, one brings the others for one
+price (`wholeObject`): the Items of its pack with the same `flags.wildpath.source.id` whose source type is `weapon` and
+whose name is the same without its brackets, as a renamed copy (a Frost Brand made from the Longsword) keeps the source id
+but is another weapon. The spells it casts (`source.castBy`, that name: a Staff of Healing's) come too, and taking one of
+them brings the weapon. Those its gear brings (`flags.wildpath.grants`: a Sun Blade's attacks, a Staff of Fire's spells) are
+left to it, so taking one of them gives the gear.
+Other kinds stay one Item, as variants share a source (Elemental Gems). A weapon in the Items directory, not a compendium,
+comes alone.
 
 ## Handing gear over (2026-12-27)
 
@@ -196,7 +205,7 @@ An object dropped on a creature's sheet from another creature the user owns is m
 `{wildpath: {ended: false}}` (no ending of its enchantments). A stack moves whole. An object (`isObject`,
 `helpers/crafting.mjs`; it also decides which sheets offer Craft and Buy) is gear, or an Action with a price in its
 flags (a Longsword, a Potion of Healing). Anything else (a feature, a spell, an Action its gear brought) is copied as
-before, as is what comes from a compendium or the Items directory.
+before, as is what comes from a compendium or the Items directory (a weapon with its other attacks, above).
 - One object may be several Items (Longsword and Longsword (Two-Handed), a Staff of Healing's attacks and spells): the
   giver's others go too, one of each (`otherForms`): those converted from the same source Item
   (`flags.wildpath.source.id`; for a spell it casts, the object's name, `source.castBy`) and those sharing its pool

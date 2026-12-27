@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "presence",
+        "tool": "horn",
         "dc": {
           "value": 15
         }

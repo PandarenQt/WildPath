@@ -129,14 +129,14 @@ import {
   resolveActorCheckStatistic,
   resolveActorSaveStatistic,
   resolveActorDefense,
-  skillProficiency,
+  checkProficiency,
   slotRecallFor
 } from "../helpers/combat-statistics.mjs";
 import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "./roll-provider-resolver.mjs";
 import {poolChanges, resolveActorResourcePayment} from "./resource-resolver.mjs";
 import {configurationDeclined, resolveActionConfiguration} from "../helpers/action-configuration.mjs";
-import {zeroHpFor, beginPhase} from "../adapters/foundry-v14-zero-hp.mjs";
+import {zeroHpFor, zeroHpAgainst, beginPhase} from "../adapters/foundry-v14-zero-hp.mjs";
 export {zeroHpFor};
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {createMultiplayerMovementAuthority} from "./multiplayer-movement-authority.mjs";
@@ -221,15 +221,17 @@ export function registerFoundryV14MultiplayerResolution({
       falling.onReaction({state});
       // The lasting areas under those it struck (Hellish Rebuke at a webbed creature), before a push moves them.
       await areas.reach({state});
+      // Who its damage, healing, conditions or `deathSaves` dropped, woke or killed, by the dying rules of a declared Action.
+      const killed = await dying.afterResolution({state});
+      const dropped = await dying.droppedBy({state});
       // What its push drives into something is hurt apart, as its parent waits for it here.
       await pushes.afterResolution({state, apart: true});
-      // What its `deathSaves` or its Exhaustion 6 killed dies as it completes, not when its parent does: a parent it stops
-      // never completes.
-      await dying.settleDeaths(await dying.changeDeathSaves({state}));
       // What its `ends` ends on its own targets, which its parent never reads.
       await endEffectsOnTargets({options: {actor}, state}, endings);
       // What its attack, save, damage, healing or being used ends (Turn Undead's turned creature hurt by an Opportunity Attack).
       await endEffectsAfterAction({state, used: reactionUsed(state)}, {game});
+      // What ends with those it killed ends as it completes, not when its parent does: a parent it stops never completes.
+      await dying.settleDeaths(killed, state.sourceEvent ?? {});
       // Its own item rows (Reflexive Antennae's Antennae wearing down the attacker's gear): its parent never reads them.
       const recharged = [];
       await applyItemOutcomes({options: {actor}, state, initiatorUserId}, {fromUuid: globalThis.fromUuid ?? (() => null), game, recharged});
@@ -238,11 +240,7 @@ export function registerFoundryV14MultiplayerResolution({
       const poolFailed = error => logger.warn("Wild Path | A pool trigger failed", error);
       raiseActionPoolChanges({resolutionId, state, recharged}, {automation, fromUuid: globalThis.fromUuid ?? (() => null), onError: poolFailed})
         ?.catch(poolFailed);
-      // Nor what its damage tells those it hit (an ooze splitting on an Opportunity Attack), not awaited: those run Actions.
-      dying.damagedBy({state}).catch(error => logger.warn("Wild Path | A damage trigger failed", error));
       // Nor its `creature.dropped` Triggers, for what its own damage dropped.
-      const dropped = await dying.droppedBy({state});
-      await dying.tellSummoners(dropped);
       reportDropped({resolutionId, options: {actor}, state, initiatorUserId}, dropped,
         {automation, fromUuid: globalThis.fromUuid ?? (() => null)}).catch(error => logger.warn("Wild Path | A drop trigger failed", error));
       // Nor the `test.resolved` Triggers of what it rolled or made roll.
@@ -983,12 +981,12 @@ function notifyMultiplayerMovementFailure(event={}, {logger=globalThis.console}=
  * The acting creature's own check: its bonus, and its advantage or disadvantage on the same domains. `situations`: those
  * its roller said hold; without, those its rules ask about are listed as its own `situations` (situationChoices).
  */
-function actionCheckInput(actor, {ability=null, skill=null, escapes=null}={}, sourceToken=null, situations=null) {
-  const bonus = resolveActorCheckStatistic(actor, {ability, skill}, {situations});
+function actionCheckInput(actor, {ability=null, skill=null, tool=null, escapes=null}={}, sourceToken=null, situations=null) {
+  const bonus = resolveActorCheckStatistic(actor, {ability, skill, tool}, {situations});
   // A skill check uses its skill's ability unless it names another (`check.might` reaches an Athletics check).
-  const domains = checkRollModeDomains(actor, {ability, skill});
+  const domains = checkRollModeDomains(actor, {ability, skill, tool});
   // What it escapes (Powerful Build: Advantage to end Grappled).
-  const context = {check: {ability, skill, ...(escapes ? {escapes} : {})}, ...sunlightContext(sourceToken), ...environmentContext(sourceToken),
+  const context = {check: {ability, skill, ...(tool ? {tool} : {}), ...(escapes ? {escapes} : {})}, ...sunlightContext(sourceToken), ...environmentContext(sourceToken),
     ...fearContext(sourceToken), situations};
   const asked = situations ? [] : (actor.getSituations?.([...domains, "check.unproficient"], {context: {...context,
     tags: [ability ?? globalThis.CONFIG?.WILDPATH?.SKILLS?.[skill]?.ability, skill].filter(Boolean)}}) ?? []);
@@ -1319,15 +1317,13 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         register: payer => { allyPayers.push(payer); }});
       if ( modeOffer ) rollModeOfferByTarget[key] = modeOffer;
     }
-    // What keeps it from an effect that kills with no damage (Death Ward), for this Action's Dead rows.
-    const deathWard = definition?.effects?.length ? zeroHpFor(targetActor, systemSnapshots.get(targetActor), {instantDeath: true}) : null;
+    // What keeps it from an effect that kills with no damage (Death Ward), for this Action's Dead rows, and up at 0 Hit
+    // Points. A use its effect's giver pays (Gift of the Protectors' warlock) commits on that giver, a payer like an ally offer's.
+    const {zeroHp, deathWard} = zeroHpAgainst(targetActor, systemSnapshots.get(targetActor), definition, payer => { allyPayers.push(payer); });
     if ( deathWard ) deathWardsByTarget[target.tokenId ?? target.id] = deathWard;
+    if ( zeroHp ) zeroHpByTarget[target.tokenId ?? target.id] = zeroHp;
     if ( definition?.damage?.length ) {
       const key = target.tokenId ?? target.id;
-      // A use its effect's giver pays (Gift of the Protectors' warlock) commits on that giver, a payer like an ally offer's.
-      const zero = zeroHpFor(targetActor, systemSnapshots.get(targetActor), {definition,
-        register: payer => { allyPayers.push(payer); }});
-      if ( zero ) zeroHpByTarget[key] = zero;
       // An attack's own turn to hostility counts already (hostileTurns): Dark One's Blessing on a neutral creature it drops.
       const targetToken = targetTokenFor(targetActor, hint, game);
       if ( tokensHostile(sourceToken, targetToken, game, definition.attack ? hostileTurns(sourceToken, [targetToken], game) : []) ) hostileKeys.push(key);
@@ -1716,6 +1712,11 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         const entry = targetEntries.find(candidate => candidate.actor === actor);
         return clonePlainData(actor.getDamageProfile?.({token: entry ? targetTokenFor(actor, entry.hint, game) : null}) ?? null,
           "target.damageProfile");
+      },
+      // What keeps a target up, read again as its damage is planned: a reaction to this Action may have used it up.
+      zeroHpOf: (tokenId, against) => {
+        const held = scene?.tokens?.get?.(tokenId)?.actor ?? null;
+        return held ? zeroHpAgainst(held, foundryActorSystemSnapshot(held), against, payer => { targetActors[payer.uuid] ??= payer; }) : null;
       },
       // Its save (a reaction's own, by its reaction services) prepared again as its options made it (`set-save`: its own modes
       // and outcomes), over what was prepared from the Action as written.
@@ -3115,7 +3116,7 @@ export function withAddedDice(offer, roller, game, {chooser, target, test=null, 
 }
 
 /** Its reward for reducing a creature to 0 Hit Points (Dark One's Blessing: Temporary Hit Points), or null. */
-function reducedToZeroFor(actor, actorSystem) {
+export function reducedToZeroFor(actor, actorSystem) {
   for ( const item of actor?.items ?? [] ) {
     if ( !itemCounts(item, actor) ) continue;
     const rule = (item?.system?.ruleElements ?? []).find(entry => (entry?.type === "Trigger") && (entry.data?.event === "health.reduced"));
@@ -3651,12 +3652,12 @@ export function bestSaveAbility({definition, targetActor, saverToken, cover="non
 
 /**
  * What a test offer's predicate sees of a check, an Action's or a sheet roll's alike (test-offer-card): `ability` (its
- * skill's when not named), `skill` and `proficient` (a skill it is proficient in, as resolveActorCheckStatistic counts it:
+ * skill's when not named), `skill` and `proficient` (a skill or `tool` it is proficient in, as resolveActorCheckStatistic counts it:
  * Psi-Bolstered Knack).
  */
-export function checkContext(actor, {ability=null, skill=null}={}) {
+export function checkContext(actor, {ability=null, skill=null, tool=null}={}) {
   return {ability: ability ?? globalThis.CONFIG?.WILDPATH?.SKILLS?.[skill]?.ability ?? null, skill,
-    proficient: skillProficiency(actor, skill) >= 1};
+    ...(tool ? {tool} : {}), proficient: checkProficiency(actor, {skill, tool}) >= 1};
 }
 
 /**

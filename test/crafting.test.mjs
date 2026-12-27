@@ -143,6 +143,22 @@ test("buying from an item sheet spends the price and gives one, a bundle for amm
   assert.equal(coinsInCopper(actor.system.currency), 100);
   assert.equal(actor.items.length, 2);
   assert.deepEqual(said, ["WILDPATH.BUY.Done", "WILDPATH.BUY.Done", "WILDPATH.BUY.TooPoor", "WILDPATH.BUY.NoPrice"]);
+  // A Javelin is two Items in its compendium: one price buys both attacks, and neither is kept when one is refused.
+  const pair = ["Javelin", "Javelin (Thrown)"].map((name, index) => ({_id: `j${index}`, id: `j${index}`, name, inCompendium: true, pack: "srd",
+    system: {}, flags: {wildpath: {price: 0.5, source: {id: "javelin", type: "weapon"}}}, toObject: () => ({_id: `j${index}`, name, system: {}})}));
+  Object.assign(globalThis.game, {items: {fromCompendium: item => item.toObject()},
+    packs: {get: () => ({getIndex: async () => pair, getDocument: async id => pair.find(({_id}) => _id === id)})}});
+  const buyJavelin = () => WildPathItemSheet.DEFAULT_OPTIONS.actions.buy.call({item: pair[1]});
+  await buyJavelin();
+  assert.deepEqual([actor.items.slice(2).map(item => item.name), coinsInCopper(actor.system.currency)], [["Javelin (Thrown)", "Javelin"], 50]);
+  const removed = [];
+  actor.createEmbeddedDocuments = async () => [{id: "half"}];
+  actor.deleteEmbeddedDocuments = async (type, ids) => void removed.push(...ids);
+  const {error} = console;
+  console.error = () => {};
+  await buyJavelin();
+  console.error = error;
+  assert.deepEqual([removed, coinsInCopper(actor.system.currency), said.pop()], [["half"], 50, "WILDPATH.BUY.Failed"]);
   // In a locked compendium, where a GM shops, Foundry disables every control of the sheet: these stay usable.
   const controls = ["craft", "buy", "makeScroll", "delete"].map(action => ({action, disabled: false}));
   Object.getPrototypeOf(WildPathItemSheet.prototype)._toggleDisabled = disabled => { for ( const control of controls ) control.disabled = disabled; };

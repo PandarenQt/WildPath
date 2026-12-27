@@ -173,7 +173,9 @@ lengthened once, with the weapon's own tags (`opportunity` is not among them). N
 Trigger or an effect, which no Item of its creature carries.
 
 **Dropping to 0 Hit Points (2026-10-20).** A `Trigger` with `kind: "zero-hp"` marks what happens then; the runtime
-reads it, and no dispatcher runs it.
+reads it, and no dispatcher runs it. A declared Action and a reaction (an Opportunity Attack, Hellish Rebuke) read it alike
+(`zeroHpAgainst`, 2026-12-27). It is read again as the damage is planned (the `zeroHpOf` service), so an Action whose own
+reaction used it up finds none left.
 - **`event: "health.zero"`** (its own creature): `zeroHp: {mode: "set"|"save", hitPoints, pool?, ability?, dc?, whileStatus?,
   notOn?}`.
   - `set` keeps it at `hitPoints` for a use of `pool` (Relentless Endurance). `hitPoints` is a number or a value
@@ -895,14 +897,14 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   predicate: {equals: {path: "event.data.killed", value: true}}, action: {restores: [...]}}`.
   Not raised: for an object (type `object`) or a vehicle, which are no creatures; for a creature dropping itself; for damage no Action of the causer deals (a condition's at turn start, a
   fall, a repeated save's, which runs as the creature it hurts); for a Dead condition given without damage; for a
-  possessed body. shortcut: a reaction's own damage does not run the dying rules, so its `killed` is false.
+  possessed body.
 - `summon.ended` (lane "economy", 2026-12-25) is raised on a summoner for each creature it summoned (a Token's summon
   link, whatever summoned it) that ends: `event.data` is `{reason, targetType, targetSubtype}`, `reason` "dropped" when
   damage or a death took it from above 0 Hit Points to 0 and nothing kept it up, or "left" when its Token goes while it
   has Hit Points (its spell ended, its rounds ran out, dismissed, deleted by hand). One that dropped and then goes raises
   only "dropped". Its tags are the summoning Action's (`id:<definition id>`, `spell`), so `match.tagsAny` picks one
-  summon; the creature is its first target only when it dropped. Raised by the dying adapter's `afterPlans` and `die` and
-  by `onTokenDeleted` (`summonEnded`, summons adapter); a reaction's own damage by the runtime (`tellSummoners`), on the active GM, not awaited; not for a dead summoner. The sheet's
+  summon; the creature is its first target only when it dropped. Raised by the dying adapter's `afterPlans` and `die` (after a
+  reaction too) and by `onTokenDeleted` (`summonEnded`, summons adapter), on the active GM, not awaited; not for a dead summoner. The sheet's
   Trigger row has it as "a creature you summoned drops to 0 Hit Points or leaves". Example: `{event: "summon.ended",
   match: {tagsAny: ["id:action:call-hound"]}, predicate: {equals: {path: "event.data.reason", value: "dropped"}}, action:
   {restores: [{resourceId: "hound-whistle", amount: 1}], ...}}`. shortcut: Hit Points the GM sets to 0 on a sheet raise
@@ -1694,6 +1696,12 @@ A golem's Immutable Form is `ConditionImmunity {conditions: ["transformed"]}`: P
   Validation refuses it on any other domain (nothing else reads it); Temporary Hit Points' dice are not rerolled.
   Other uses: a homebrew healer rerolling 1s and 2s on every heal (`healing`, threshold 2). shortcut: a creature's damage
   dice have no such reroll (Tavern Brawler's stays by hand).
+- `maximum` on `healing` or `healing.spell` (2026-12-27; the healer's), with no other fields: its healing dice are at their
+  highest, unrolled, those its healing Modifiers add too (`actionCombatStatistics`: the healing statistic's `maximumDice`;
+  each component's `metadata.maximized`, which `rollEachComponent` reads). Temporary Hit Points' dice are rolled. Supreme Healing:
+  `{domains: ["healing"], outcome: "maximum"}` with `{tagsAny: ["spell", "channel-divinity"], notTagsAny: ["spell-effect"]}`
+  (the converter's `highestHealingRule`; it tags a healing Action paid with `channel-divinity` so). Other uses: a homebrew
+  shrine or relic that makes its bearer's heals certain. shortcut: healing for the Action's own user (`appliesTo`) still rolls.
 - `maximum` (2026-11-29, gap-analysis fw-objects) on `damage.*`, with no other fields: the attack's own damage dice (its
   definition's components, not extra damage such as Sneak Attack or a 20's extra) are at their highest, unrolled
   (`actionCombatStatistics`: `maximumDice`; each own component's `metadata.maximized`, which `rollEachComponent` reads as
@@ -1731,8 +1739,7 @@ fields, change the Hit Point Dice its creature spends:
 own rules. A Short Rest's spend (`spendHitDice`) passes them to `hitDiceSpend`, whose `fixed` is the unrolled total under
 `maximum`: no dice prompt, the healing posted as a plain chat line (`WILDPATH.REST.HitDice`), the ruleset minimum still
 applied. Example: `{"type": "RollOutcome", "data": {"domains": ["healing.hitDie"], "outcome": "maximum"}}` on an
-effect lasting an hour. Other uses: a shrine or tonic doubling rest healing; Supreme Healing's "highest number possible"
-could later read `maximum` on `healing.spell`. shortcut: a doubled heal also doubles the Fortitude modifier part (Q154
+effect lasting an hour. Other uses: a shrine or tonic doubling rest healing. shortcut: a doubled heal also doubles the Fortitude modifier part (Q154
 (b) default).
 
 An Action reads them too (wave E B33). Its authority sets `context.hitDie = {maximum, factor}` from its creature's
@@ -2753,10 +2760,10 @@ It is a level, not a bonus: the highest of the creature's own training and its r
 `saveProficiency` in combat-statistics.mjs), so an item never adds to a proficiency its bearer already has. A `Modifier` of
 `prof` would. `proficient` and above also make `check.proficient` rules apply; any level turns off `check.unproficient`.
 Since 2026-12-25 also `weapon.<simple|martial>` and `weapon.<weapon>`, which attacks count (`attackProficient`). The predicate
-`{proficientTool: "<name>"}` (any case; half counts as none) holds for a creature proficient with that tool, by its training
+`{proficientTool: "<key or name>"}` (any case; half counts as none) holds for a creature proficient with that tool, by its training
 or by such a rule, so a bonus, a grant or `targeting.eligible` can ask for one.
-No roll in the engine uses a tool, so a `tool.<name>` only shows among the creature's tools on its sheet. An aura grants
-none.
+A `tool.<key or name>` counts in an Action's check that names that tool (`check.tool`, classes-and-spellcasting.md "Tools";
+2026-12-27) and shows among the creature's tools on its sheet. An aura grants none.
 
 ## AttunementRequirement (2026-12-25)
 

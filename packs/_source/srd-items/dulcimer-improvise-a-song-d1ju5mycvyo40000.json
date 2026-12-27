@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "presence",
+        "tool": "dulcimer",
         "dc": {
           "value": 15
         }

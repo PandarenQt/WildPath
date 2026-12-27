@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "intellect",
+        "tool": "alchemist",
         "dc": {
           "value": 15
         }

@@ -176,3 +176,18 @@ test("a \"double\" rule on an effect one of its Items carries doubles its damage
   assert.equal(damageMultiplier(actor, {damage: [{}]}), 2);
   assert.equal(damageMultiplier({...actor, allApplicableEffects: () => []}, {damage: [{}]}), 1);
 });
+
+test("a check with a tool adds the proficiency bonus once: the higher of its skill's and its tool's, none untrained", async () => {
+  const {proficienciesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const {checkRollModeDomains, resolveActorCheckStatistic} = await import("../module/helpers/combat-statistics.mjs");
+  const rogue = ({tools=[], skill=0, grant=null}={}) => ({system: {details: {level: 1}, abilities: {agility: {value: 16}}, training: {tools},
+    skills: {"sleight-of-hand": {proficiency: skill}}},
+    getProficiencies: domains => proficienciesFromRuleElements([{ruleElements: grant ? [{id: "p", type: "Proficiency", data: grant}] : []}], {domains})});
+  const bonus = (who, check={}) => resolveActorCheckStatistic(who, {ability: "agility", tool: "thief", ...check}).totalModifier;
+  assert.deepEqual([bonus(rogue()), bonus(rogue({tools: ["thief"]})), bonus(rogue({tools: ["Thieves' Tools"]})), bonus(rogue({tools: ["smith"]}))], [3, 5, 5, 3]);
+  assert.deepEqual([bonus(rogue({tools: ["thief"], skill: 1}), {skill: "sleight-of-hand"}), bonus(rogue({tools: ["thief"], skill: 2}), {skill: "sleight-of-hand"}),
+    bonus(rogue({skill: 1}), {skill: "sleight-of-hand"})], [5, 7, 5], "never added up");
+  assert.deepEqual([bonus(rogue({grant: {domains: ["tool.thieves' tools"]}})), bonus(rogue({grant: {domains: ["tool.thief"], level: "half"}}))], [5, 4]);
+  assert.ok(checkRollModeDomains(rogue({tools: ["thief"]}), {ability: "agility", tool: "thief"}).includes("check.proficient"));
+  assert.ok(!checkRollModeDomains(rogue(), {ability: "agility", tool: "thief"}).includes("check.proficient"));
+});

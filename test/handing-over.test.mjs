@@ -119,3 +119,49 @@ test("a drop that makes nothing leaves no pool", async () => {
   assert.deepEqual(cleric.pools(), {});
   assert.ok(wizard.item("Wand of Fireballs"));
 });
+
+/** The SRD items as their compendium gives them. */
+const inPack = data => ({...structuredClone(data), id: data._id, uuid: `Compendium.srd.Item.${data._id}`, inCompendium: true, pack: "srd", parent: null,
+  effects: [], toObject: () => structuredClone(data)});
+const srdPack = {getIndex: async () => [...srd.values()], getDocument: async id => inPack(srd.get(id))};
+
+test("a weapon dropped from the compendium comes with all its attacks, once each, and nothing its gear brings itself", async () => {
+  globalThis.game.packs = {get: id => ((id === "srd") ? srdPack : undefined)};
+  const drop = async (name, changes={}) => {
+    const hero = creature("hero");
+    await hero.take({...inPack(named(name)), ...changes});
+    return hero.actor.items.map(item => item.name).sort();
+  };
+  assert.deepEqual(await drop("Dagger"), ["Dagger", "Dagger (Thrown)"]);
+  assert.deepEqual(await drop("Dagger (Thrown)"), ["Dagger", "Dagger (Thrown)"], "whichever is taken");
+  assert.deepEqual(await drop("Spear"), ["Spear", "Spear (Thrown)", "Spear (Two-Handed)"]);
+  assert.deepEqual(await drop("Elemental Gem (Emerald)"), ["Elemental Gem (Dismiss)", "Elemental Gem (Emerald)"], "a variant is another object; what it brings comes");
+  const blade = ["Sun Blade", "Sun Blade", "Sun Blade (Two-Handed)"];
+  assert.deepEqual(await drop("Sun Blade (Two-Handed)"), blade, "its gear, which brings its attacks");
+  const gear = [...srd.values()].find(item => (item.name === "Sun Blade") && (item.type === "gear"));
+  const hero = creature("hero");
+  await hero.take(inPack(gear));
+  assert.deepEqual(hero.actor.items.map(item => item.name).sort(), blade);
+  const healing = ["Staff of Healing (attack)", "Staff of Healing (attack) (Two-Handed)", "Staff of Healing: Cure Wounds",
+    "Staff of Healing: Lesser Restoration", "Staff of Healing: Mass Cure Wounds"];
+  assert.deepEqual(await drop("Staff of Healing (attack)"), healing, "with the spells it casts");
+  assert.deepEqual(await drop("Staff of Healing: Cure Wounds"), healing, "whichever is taken");
+  const fire = ["Staff of Fire", "Staff of Fire (attack)", "Staff of Fire (attack) (Two-Handed)", "Staff of Fire: Burning Hands", "Staff of Fire: Fireball",
+    "Staff of Fire: Wall of Fire", "Staff of Fire: Wall of Fire (Create Ring)"];
+  for ( const name of ["Staff of Fire (attack)", "Staff of Fire: Fireball"] ) assert.deepEqual(await drop(name), fire, "its gear brings its spells, once each");
+  assert.deepEqual(await drop("Potion of Speed: Haste"), ["Potion of Speed: Haste"], "cast by no weapon");
+  assert.deepEqual(await drop("Dagger", {inCompendium: false, pack: null}), ["Dagger"], "from the Items directory: that Item");
+  assert.deepEqual(await drop("Dagger", {parent: {documentName: "Actor", pack: "srd"}}), ["Dagger"], "from a compendium's creature: its own");
+});
+
+test("weapons made from copies of one weapon, kept in one compendium, are each their own", async () => {
+  const copies = ["Frost Brand Longsword", "Longsword +2", "Longsword +2 (Two-Handed)"].map((name, index) => ({...named("Longsword"), _id: `copy${index}`, name}));
+  globalThis.game.packs = {get: () => ({getIndex: async () => copies, getDocument: async id => inPack(copies.find(copy => copy._id === id))})};
+  const taken = async copy => {
+    const hero = creature("hero");
+    await hero.take(inPack(copy));
+    return hero.actor.items.map(item => item.name);
+  };
+  assert.deepEqual(await taken(copies[0]), ["Frost Brand Longsword"]);
+  assert.deepEqual(await taken(copies[1]), ["Longsword +2", "Longsword +2 (Two-Handed)"]);
+});

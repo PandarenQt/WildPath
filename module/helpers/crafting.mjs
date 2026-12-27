@@ -80,6 +80,33 @@ export function otherForms(item) {
   return [...family].slice(1);
 }
 
+/** An object's name without what tells its Items apart ("Dagger (Thrown)", "Staff of Healing (attack) (Two-Handed)"). */
+const objectName = name => String(name).replace(/(?:\s*\([^()]*\))+$/, "");
+
+/**
+ * What taking `item` from a compendium gives: every Item of its pack that is the same weapon, `item` first: those
+ * converted from it under its name (a Dagger and its thrown attack; a renamed copy keeps the source but is another weapon)
+ * and the spells it casts (a Staff of Healing's), whichever was taken. None its gear brings along itself (a Sun Blade's
+ * attacks: the gear alone). Anything else is `item` alone, as variants share a source too (Elemental Gems).
+ */
+export async function wholeObject(item) {
+  const source = item.flags?.wildpath?.source;
+  const pack = (item.inCompendium && !item.parent) ? globalThis.game.packs.get(item.pack) : null;
+  if ( !pack || !(source?.castBy || ((source?.type === "weapon") && source.id)) ) return [item];
+  const object = source.castBy ?? objectName(item.name);
+  const index = await pack.getIndex({fields: ["flags.wildpath.source", "flags.wildpath.grants"]});
+  const sourceOf = entry => entry.flags?.wildpath?.source ?? {};
+  const weapons = index.filter(entry => (sourceOf(entry).type === "weapon") && (objectName(entry.name) === object));
+  const id = source.castBy ? sourceOf(weapons[0] ?? {}).id : source.id;
+  // Cast by something else (a potion, a feature).
+  if ( !id ) return [item];
+  const family = [...weapons.filter(entry => sourceOf(entry).id === id), ...index.filter(entry => sourceOf(entry).castBy === object)];
+  const brought = new Set(family.flatMap(entry => entry.flags.wildpath.grants ?? []));
+  const others = await Promise.all(family.filter(entry => (entry._id !== item.id) && !brought.has(entry._id))
+    .map(entry => pack.getDocument(entry._id)));
+  return brought.has(item.id) ? others : [item, ...others];
+}
+
 /** The data of a new copy of `item`; one from a compendium names it, as its granted Actions are found there. */
 export function newItemData(item, quantity=1) {
   const {_id, ...data} = item.inCompendium ? globalThis.game.items.fromCompendium(item, {clearFolder: true}) : item.toObject();
@@ -133,9 +160,12 @@ export async function writeInOrder(writes) {
   }
 }
 
-/** Gives `actor` the Item `data`, as writeInOrder's last step. */
-export async function giveItem(actor, data) {
-  // Foundry resolves a refused creation (a _preCreate or hook returning false, invalid data) with none made.
-  const created = await actor.createEmbeddedDocuments("Item", [data]);
-  if ( !created?.length ) throw new Error(`${data.name} could not be created on ${actor.name}.`);
+/** Gives `actor` a new copy of `item` and its other forms (wholeObject), as writeInOrder's last step. */
+export async function giveItem(actor, item, quantity=1) {
+  const data = (await wholeObject(item)).map(form => newItemData(form, quantity));
+  // Foundry leaves a refused creation (a _preCreate or hook returning false, invalid data) out of what it made.
+  const created = await actor.createEmbeddedDocuments("Item", data);
+  if ( created?.length === data.length ) return;
+  if ( created?.length ) await actor.deleteEmbeddedDocuments("Item", created.map(made => made.id));
+  throw new Error(`${item.name} could not be created on ${actor.name}.`);
 }

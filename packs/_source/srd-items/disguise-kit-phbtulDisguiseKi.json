@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "presence",
+        "tool": "disg",
         "dc": {
           "value": 10
         }

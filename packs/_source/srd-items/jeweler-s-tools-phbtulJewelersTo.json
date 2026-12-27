@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "intellect",
+        "tool": "jeweler",
         "dc": {
           "value": 15
         }

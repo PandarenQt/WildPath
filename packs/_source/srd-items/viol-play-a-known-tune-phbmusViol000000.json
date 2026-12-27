@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "presence",
+        "tool": "viol",
         "dc": {
           "value": 10
         }

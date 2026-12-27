@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "wits",
+        "tool": "three-dragon-ante",
         "dc": {
           "value": 20
         }

@@ -119,19 +119,19 @@ test("a reaction's deathSaves count on its state alone, by the active GM only", 
   const state = {actionDefinition: {deathSaves: {failures: {set: 0}}}, targets: [{actorRef: "Actor.ally", tokenId: "ally"}], mutationPlans: [], results: {}};
   globalThis.fromUuid = async uuid => (uuid === "Actor.ally") ? ally : null;
   try {
-    assert.deepEqual(await dyingFor({}, "player").dying.changeDeathSaves({state}), []);
+    assert.deepEqual(await dyingFor({}, "player").dying.afterResolution({state}), []);
     assert.equal(ally.system.deathSaves.failures, 2);
-    assert.deepEqual(await dyingFor({}).dying.changeDeathSaves({state}), []);
+    assert.deepEqual(await dyingFor({}).dying.afterResolution({state}), []);
     assert.deepEqual(ally.system.deathSaves, {successes: 1, failures: 0});
     state.actionDefinition.deathSaves = {failures: {add: 3}};
-    assert.deepEqual(await dyingFor({}).dying.changeDeathSaves({state}), ["Actor.ally"]);
+    assert.deepEqual(await dyingFor({}).dying.afterResolution({state}), ["Actor.ally"]);
   } finally { globalThis.fromUuid = before; }
   // afterChildCompleted has no harness of its own; what it calls is read from its source.
   const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
   assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")),
     /areas\.reach\(\{state\}\)[^]*pushes\.afterResolution/u, "a reaction's fire reaches the webs its target stands in, before a push");
   assert.match(runtime.slice(runtime.indexOf("afterChildCompleted: async"), runtime.indexOf("afterCompleted: async")),
-    /settleDeaths\(await dying\.changeDeathSaves\(\{state\}\)\)/u);
+    /const killed = await dying\.afterResolution\(\{state\}\);[^]*settleDeaths\(killed, state\.sourceEvent \?\? \{\}\)/u);
 });
 
 test("a death save made to succeed, or decided without its roll, counts as decided", async () => {

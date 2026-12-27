@@ -56,7 +56,7 @@ export const ROLL_OUTCOMES: Readonly<Record<string, {on: "saves" | "tests" | "d2
   "damage-types": {on: DAMAGE_DOMAINS, types: true},
   "ignore-resistance": {on: DAMAGE_DOMAINS, types: true},
   "ignore-immunity": {on: DAMAGE_DOMAINS, types: true},
-  maximum: {on: [...DAMAGE_DOMAINS, "healing.received", "healing.hitDie"]},
+  maximum: {on: [...DAMAGE_DOMAINS, "healing", "healing.spell", "healing.received", "healing.hitDie"]},
   double: {on: [...DAMAGE_DOMAINS, "healing.hitDie"]},
   "automatic-success": {on: "tests"},
   "automatic-failure": {on: "tests"},

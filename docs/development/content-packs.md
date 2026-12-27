@@ -638,7 +638,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   becomes its user's own check (`definition.check`, `checkOf`): its ability, or the first skill it names, and its DC.
   The card shows success or failure. A spell's check stays by hand, because it is its target's (Maze's is its target's
   escape, read as a `banished` hold since wave E C7).
-  - shortcut: a tool's proficiency bonus is not added yet.
+  - A tool Item's check names its tool (`check.tool`, from its `baseItem`, else its name; 2026-12-27), so its proficiency
+    counts. A tool choice keeps its category (`tools:music:*`).
   - The census row fell from 179 to 10; automated SRD Items went from 522 to 607, and the Player's Handbook's from
     400 to 475.
 - **Saves and attacks with nothing else converted (2026-10-18)** still roll: Command, Counterspell, Zone of Truth, a
@@ -1084,8 +1085,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - SRD reconverted: only Arcane Vigor (Cast), Lifedrinker (damage), Potion of Vitality and Periapt of Wound Closure
     change; no cost changes. Census: SRD real gaps 151 to 148 (four closed, the Periapt's honest death-save note added),
     informational 313.
-  - Limits: a doubled heal also doubles its flat part (Q154 (b) default); Supreme Healing is still a silent gap (not in
-    this slice); Lifedrinker still answers any weapon; the premium books are not reconverted; nothing checked in live
+  - Limits: a doubled heal also doubles its flat part (Q154 (b) default); Supreme Healing was built on
+    2026-12-27 (`highestHealingRule`); Lifedrinker still answers any weapon; the premium books are not reconverted; nothing checked in live
     Foundry.
 - **Actions an effect gives (2026-11-29, wave E C12, effect-grants-action).** Two reads onto a custom effect's existing
   `grantedActions` (action-definitions.md, "Actions an effect gives"), in `withEffectGrants`, only on a spell whose cast
@@ -1129,7 +1130,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
   - Every removal the plan listed happened (True Strike's two Spellcasting Attacks, Dragon's Breath (Exhale), Searing
     Smite (Start of Turn Save), the Horn's Explosion Damage, Falling Net's four Escape Checks, the Darkmantle's Crush
     (check), the Bearded Devil's Stanch Wound, the folded area activities). Flame Tongue's attunement note is gone.
-    Still open from the plan's findings, not built: Supreme Healing (a silent gap), Shield of the Cavalier's Protective
+    Still open from the plan's findings, not built: Shield of the Cavalier's Protective
     Field as an area ward, the Giant Frog's Swallow aimed at itself, reaction Actions offered with an unmet `requires`.
   - Two-browser live check of one converted document per design: `docs/development/wave-e-live-qa.md` (plan section 5,
     Phase 4); not run yet.

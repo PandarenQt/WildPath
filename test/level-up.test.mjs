@@ -291,7 +291,7 @@ test("spells picked at level-up are the creature's own; those past what it prepa
 });
 
 /** A creature with an SRD class and the SRD Items `held` it picked itself, leveled up to `level`: its Items by name, given by whom. */
-async function srdLevelUp(name, {level, held=[], picks={}}) {
+async function srdLevelUp(name, {level, held=[], picks={}, traits=[], training={}}) {
   await casterLevelUp(new FormData());
   const {readdirSync, readFileSync} = await import("node:fs");
   const documents = new Map(["srd-items", "srd-classes"].flatMap(pack => readdirSync(`packs/_source/${pack}`).map(file => {
@@ -315,16 +315,21 @@ async function srdLevelUp(name, {level, held=[], picks={}}) {
   for ( const wanted of held ) own(globalThis.game.items.fromCompendium(documents.get(uuidOf(wanted))));
   const form = new FormData();
   for ( const [kind, wanted] of Object.entries(picks) ) form.append(`s${stepsForLevel(classItem, level).findIndex(step => step.kind === kind)}`, uuidOf(wanted));
-  const answers = [form];
-  globalThis.foundry.applications.api.DialogV2.wait = async () => answers.shift() ?? new FormData();
+  // Each trait picked where its choice is offered: the first box with its key.
+  const answers = [content => {
+    for ( const key of traits ) form.append(content.split(`" value="${key}"`)[0].split('name="').at(-1), key);
+    return form;
+  }];
+  let content = "";
+  globalThis.foundry.applications.api.DialogV2.wait = async config => { content ||= config.content; return answers.shift()?.(config.content) ?? new FormData(); };
   const {levelUp} = await import("../module/applications/level-up.mjs");
   const {preparedSpellCount} = await import("../module/helpers/spellcasting.mjs");
   const actor = {name: "Hero", items: {filter: fn => items.filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
-    update: async () => {}, system: {abilities: {}, resources: {health: {base: 0, value: 0}}},
+    update: async () => {}, system: {abilities: {}, training, resources: {health: {base: 0, value: 0}}},
     createEmbeddedDocuments: async (_type, data) => data.map(own)};
   assert.equal(await levelUp(actor, classItem, {level}), true);
   return {copies: wanted => items.filter(item => item.name === wanted).map(item => [items.find(({id}) => id === item.flags?.wildpath?.grantedBy)?.name ?? null,
-    item.system.prepared !== false]), prepared: preparedSpellCount(items)};
+    item.system.prepared !== false]), prepared: preparedSpellCount(items), content, training: classItem.flags?.wildpath?.training ?? []};
 }
 
 test("a picked spell the class gives later becomes the given one, no longer counted as prepared; a feature is still added", async () => {
@@ -345,4 +350,20 @@ test("the spell steps of a level-up can be left open", async () => {
   const {content, created} = await casterLevelUp(new FormData());
   assert.deepEqual(created, [["given", "mage", null]]);
   assert.equal(content.match(/ data-optional>/gu)?.length, 2);
+});
+
+test("tools: a choice offers its category's tools by name, a Bard picks three, and a tool is known by key or name", async () => {
+  const {TOOLS, toolKey} = await import("../module/helpers/level-up.mjs");
+  const offered = pool => poolOptions([pool], {skills: []});
+  assert.deepEqual(offered("tools:game:*"), ["tools:dice", "tools:chess", "tools:card", "tools:three-dragon-ante"]);
+  assert.deepEqual([offered("tools:*").length, offered("tools:music:*").length, offered("tools:art:*").length], [Object.keys(TOOLS).length, 10, 17]);
+  assert.deepEqual(["thief", "Thieves’ Tools", " Smith's tools ", "Glass Lute"].map(toolKey), ["thief", "thief", "smith", "glass lute"]);
+  const {TOOLS: labels} = JSON.parse((await import("node:fs")).readFileSync("lang/en.json", "utf8")).WILDPATH;
+  assert.deepEqual(Object.fromEntries(Object.entries(labels).map(([key, label]) => [key, label.toLowerCase()])),
+    Object.fromEntries(Object.entries(TOOLS).map(([key, {name}]) => [key, name])), "every tool has its label");
+  const picks = ["tools:lute", "tools:drum", "tools:viol"];
+  const {content, training} = await srdLevelUp("Bard", {level: 1, traits: picks, training: {tools: ["pan flute"]}});
+  assert.ok(content.includes("WILDPATH.TOOLS.lute") && !content.includes("tools:smith") && !content.includes('value="tools:*"'), "instruments only");
+  assert.ok(!content.includes("tools:panflute"), "not the one typed on its sheet by name");
+  assert.deepEqual(training.filter(key => key.startsWith("tools:")), picks);
 });

@@ -577,6 +577,7 @@
           },
           "check": {
             "ability": "agility",
+            "tool": "thief",
             "dc": {
               "value": 15
             }

@@ -2683,6 +2683,12 @@ test("one roll, two creatures: one that regains the most any healing gives (Beac
   // Temporary Hit Points are not healing: the hopeful creature keeps the roll.
   const temporary = answerFirst(plan("resolution:beacon-temporary", {component: {healingType: "temporary"}}), {total: 8}).state;
   assert.equal(temporary.input.healing.components[0].metadata.maximum, undefined);
+  // The healer's own dice at their highest (Supreme Healing's `maximumDice`): no roll is asked, its bonuses and their dice counted.
+  const supreme = (id, more, component) => plan(id, {healing: {maximumDice: true, ...more}, component});
+  const unrolled = supreme("resolution:supreme", {modifierTotal: 2, dice: [{number: 1, faces: 4, sign: 1}]});
+  assert.equal(unrolled.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(unrolled.errors));
+  assert.deepEqual(["token-ally", "token-friend"].map(id => healingPlansOn(unrolled, id)), [[[2, 27]], [[2, 27]]], "16 + 3, 2 more and a d4's 4");
+  assert.equal(supreme("resolution:supreme-temporary", {}, {healingType: "temporary"}).pendingRequests.length, 1, "Temporary Hit Points are rolled");
 });
 
 test("divided healing's cap clips each creature's share, and an effect whenHealed lands only on a creature given some", () => {

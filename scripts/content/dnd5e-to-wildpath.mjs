@@ -18,6 +18,7 @@ import {assistedEffect, commonAction} from "../../module/helpers/common-actions.
 import {isKeepEffect, runsUnaimed} from "../../module/helpers/action-definitions.mjs";
 import {applyKeepEffectEffect, withDuration} from "../../module/helpers/action-configuration.mjs";
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
+import {TOOLS, toolKey} from "../../module/helpers/level-up.mjs";
 import {ATTUNEMENT_SLOTS, endsOn} from "../../module/helpers/effect-sources.mjs";
 import {LEGACY_METAMAGIC} from "../../module/helpers/cast-options.mjs";
 import {VARIANT_PATH} from "../../module/helpers/variants.mjs";
@@ -2493,8 +2494,7 @@ const TEST_OFFERS = Object.freeze({
   // Energy Die, spent only if it then hits.
   "soul-blades/Homing Strikes": PSYCHIC_BLADE_MISS, "homing-strikes": PSYCHIC_BLADE_MISS,
   // Psi-Bolstered Knack (2024 Soulknife's Psionic Power's; Tasha's own feature): a failed check with a skill it is
-  // proficient in adds a Psionic Energy Die, spent only if it then succeeds. shortcut: tool checks are not Actions, so
-  // "or tool" is never matched; upgrade when an Action rolls a tool check.
+  // proficient in adds a Psionic Energy Die, spent only if it then succeeds (or a tool: `check.proficient` counts both).
   "psionic-power/Psi-Bolstered Knack": PROFICIENT_CHECK, "psi-bolstered-knack": PROFICIENT_CHECK,
   // Tasha's Magical Guidance: a failed ability check rerolled for 1 Sorcery Point (its activity's).
   "magical-guidance": {tests: ["check"], reroll: true},
@@ -6061,6 +6061,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   const healingReroll = healingRerollRule(plainText(document));
   if ( healingReroll && !passive.some(entry => entry.id === healingReroll.id) ) passive.push(healingReroll);
+  const highestHealing = highestHealingRule(plainText(document));
+  if ( highestHealing && !passive.some(entry => entry.id === highestHealing.id) ) passive.push(highestHealing);
   const deathFloor = deathSaveFloorRule(plainText(document), identifierOf(document));
   if ( deathFloor && !passive.some(entry => entry.id === deathFloor.id) ) passive.push(deathFloor);
   else if ( !deathFloor && /\bDeath Saving Throw, you can change a roll\b/u.test(plainText(document)) ) {
@@ -7213,6 +7215,18 @@ export function healingRerollRule(text) {
 }
 
 /**
+ * The dice of the Hit Points its creature restores with a spell, and with a Channel Divinity where the text says so, at
+ * their highest instead of rolled (Supreme Healing): a RollOutcome `maximum` on `healing`, or null. A potion that only
+ * gives a spell's effect casts none (`spell-effect`).
+ */
+export function highestHealingRule(text) {
+  const [, channel] = /\bWhen you would normally roll one or more dice to restore Hit Points\b[^.]*? with a spell( or Channel Divinity)?,[^.]*?\buse the highest number possible for each die\b/iu
+    .exec(String(text ?? "")) ?? [null, null];
+  return (channel === null) ? null : {schemaVersion: 1, id: "highest-healing", type: "RollOutcome",
+    predicate: {tagsAny: ["spell", ...(channel ? ["channel-divinity"] : [])], notTagsAny: ["spell-effect"]}, data: {domains: ["healing"], outcome: "maximum"}};
+}
+
+/**
  * A feature giving a d20 roll Advantage or Disadvantage before it is rolled (`rollModeOffer` with `add`), one spec per
  * whole sentence: its own roll ("When you roll a d20 for a D20 Test, you can spend 1 Luck Point to give yourself
  * Advantage on the roll": 2024 Lucky, `side: "self"`), an attack on it ("When a creature rolls a d20 for an attack roll
@@ -7825,7 +7839,7 @@ const WEAPON_TRAINING = Object.freeze({sim: "simple", mar: "martial"});
 /**
  * A dnd5e trait key as WildPath's (G8): `skills:ath` is `skills:athletics`, `saves:str` `saves:might`, `armor:lgt`
  * `armor:light`, `weapon:mar` `weapons:martial` (or `masteries:martial` for Weapon Mastery), `tool:art:calligrapher`
- * `tools:calligrapher`. Languages are not tracked: null.
+ * `tools:calligrapher` (a choice keeps its category: `tools:music:*`).
  */
 export function traitKey(key, {mastery=false}={}) {
   const [kind, ...rest] = String(key).split(":");
@@ -7838,7 +7852,7 @@ export function traitKey(key, {mastery=false}={}) {
     // attack names it (`hand-crossbow`).
     case "weapon": return `${mastery ? "masteries" : "weapons"}:${((rest.length === 2) && (rest[1] !== "*"))
       ? (WEAPON_BASES[rest[1]] ?? rest[1]) : rest.map(part => WEAPON_TRAINING[part] ?? part).join(":")}`;
-    case "tool": return `tools:${rest.at(-1)}`;
+    case "tool": return `tools:${(rest.at(-1) === "*") ? tail : rest.at(-1)}`;
     // A language (`languages:standard:elvish`, `languages:exotic:primordial:aquan`) is its own key; a choice of any
     // standard or rare (dnd5e's exotic) language keeps its pool.
     case "languages": {
@@ -7848,6 +7862,17 @@ export function traitKey(key, {mastery=false}={}) {
     }
     default: return String(key);
   }
+}
+
+/** What a dnd5e Trait advancement gives and lets its creature choose, as WildPath trait keys. */
+function traitsOf(config) {
+  const mastery = config.mode === "mastery";
+  // An Expertise step (Rogue, Bard, Ranger): its skills become Expertise (`expertise:<skill>`).
+  const expertise = ["expertise", "forcedExpertise"].includes(config.mode);
+  const keys = list => list.map(key => traitKey(key, {mastery})).filter(Boolean)
+    .map(key => (expertise ? key.replace(/^skills:/, "expertise:") : key));
+  return {grants: keys(config.grants ?? []),
+    choices: (config.choices ?? []).map(choice => ({count: Number(choice.count) || 1, pool: keys(choice.pool ?? [])})).filter(choice => choice.pool.length)};
 }
 
 /**
@@ -7920,14 +7945,7 @@ export function convertProgression(document, {uuidOf=() => [], documentOf=() => 
           replacement: (choice.replacement === true) || (infusions && (level >= 3)), items: uuids(config.pool ?? [])}));
       }
       case "Trait": {
-        const mastery = config.mode === "mastery";
-        // An Expertise step (Rogue, Bard, Ranger): its skills become Expertise (`expertise:<skill>`).
-        const expertise = ["expertise", "forcedExpertise"].includes(config.mode);
-        const keys = list => list.map(key => traitKey(key, {mastery})).filter(Boolean)
-          .map(key => (expertise ? key.replace(/^skills:/, "expertise:") : key));
-        const grants = keys(config.grants ?? []);
-        const choices = (config.choices ?? []).map(choice => ({count: Number(choice.count) || 1, pool: keys(choice.pool ?? [])}))
-          .filter(choice => choice.pool.length);
+        const {grants, choices} = traitsOf(config);
         return (grants.length || choices.length) ? [{...base, type: "trait", grants, choices}] : [];
       }
       case "AbilityScoreImprovement": {
@@ -15683,7 +15701,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
     // One whose DC the GM sets (Fast Hands' Sleight of Hand): its skill, chosen and checked when it is used, the GM judging
     // it (Search's shape: `metadata.test`).
     const judged = judgedCheck(activity.check ?? {});
-    const check = judged ? null : checkOf(activity.check ?? {}, {spell, scales, notes, type: document.type});
+    const check = judged ? null : checkOf(activity.check ?? {}, {spell, scales, notes, type: document.type,
+      tool: (document.type === "tool") ? (document.system?.type?.baseItem || document.name) : null});
     if ( !check && !judged ) return null;
     if ( check ) definition.check = check;
     else definition.metadata = {...(definition.metadata ?? {}), test: judged};
@@ -16047,6 +16066,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
 
   if ( damage.length ) definition.damage = damage.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
   if ( healing.length ) definition.healing = healing.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
+  // Its healer's rules know a Channel Divinity's healing from any other's (highestHealingRule).
+  if ( healing.length && definition.costs?.allOf?.some(cost => cost.capability === "channel-divinity") ) {
+    definition.tags = [...new Set([...(definition.tags ?? []), "channel-divinity"])];
+  }
   // 2024 Mirror Image: dnd5e's "Duplicate" effects (each adds 1 to a `mirrorImages` flag) are one effect with a level for
   // each duplicate, whose reaction rolls a d6 per duplicate left when its creature is hit.
   const duplicates = (document.effects ?? []).filter(effect => effectChanges(effect).some(change => /\.mirrorImages$/u.test(String(change.key))));
@@ -16466,10 +16489,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
 
 /**
  * A dnd5e check activity as a WildPath check (G8): its ability, its skill (the first of `associated` that is a skill),
- * and its DC. Null, with a note, when either is missing.
- * shortcut: a tool's proficiency bonus is not added; add it when tool training feeds checks.
+ * its tool (`associated`'s, else `tool`: the tool Item it is made with) and its DC. Null, with a note, without an ability
+ * or skill, or a DC.
  */
-export function checkOf(check, {spell=false, scales={}, notes=[], type=null}={}) {
+export function checkOf(check, {spell=false, scales={}, notes=[], type=null, tool=null}={}) {
   const skills = [].concat(check.associated ?? []).filter(key => DND_SKILLS[key]);
   if ( skills.length > 1 ) notes.push(`check: a choice of ${skills.join("/")} uses ${skills[0]}`);
   const skill = skills[0] ? slugify(DND_SKILLS[skills[0]]) : null;
@@ -16479,7 +16502,8 @@ export function checkOf(check, {spell=false, scales={}, notes=[], type=null}={})
     if ( !blankCheck(check, type) ) notes.push(`check: ${check.ability || skills.join("/") || "?"} DC (${check.dc?.formula || check.dc?.calculation || "?"}) not converted`);
     return null;
   }
-  return {...(ability ? {ability} : {}), ...(skill ? {skill} : {}), dc: dc.type === "constant" ? {value: dc.value} : {valueExpression: dc}};
+  const used = [...[].concat(check.associated ?? []), tool].filter(Boolean).map(toolKey).find(key => Object.hasOwn(TOOLS, key));
+  return {...(ability ? {ability} : {}), ...(skill ? {skill} : {}), ...(used ? {tool: used} : {}), dc: dc.type === "constant" ? {value: dc.value} : {valueExpression: dc}};
 }
 
 /**
@@ -16489,8 +16513,8 @@ export function checkOf(check, {spell=false, scales={}, notes=[], type=null}={})
 const blankCheck = (check, type) => (type !== "tool") && !check?.ability && ![].concat(check?.associated ?? []).length && !check?.dc?.formula && !check?.dc?.calculation;
 
 /**
- * Tools whose check stands in as a skill's. shortcut: Thieves' Tools is checked as Sleight of Hand; upgrade when tool
- * checks exist.
+ * Tools whose check stands in as a skill's where the GM judges it. shortcut: Thieves' Tools is checked as Sleight of Hand;
+ * upgrade when a judged check (`metadata.test`) takes a tool.
  */
 const TOOL_SKILLS = Object.freeze({thief: "sleight-of-hand"});
 
@@ -17155,13 +17179,17 @@ export function prerequisitesOf(system) {
  * spell and tool are taken by hand.
  */
 /**
- * What a feat asks as it is taken, its own level 0: its FEAT_ADVANCEMENT steps and its ability increase ("Increase your
+ * What a feat asks as it is taken, its own level 0: its FEAT_ADVANCEMENT steps, else the proficiencies its data offers
+ * (Skilled's three skills or tools), and its ability increase ("Increase your
  * Strength or Dexterity score by 1, to a maximum of 20"; an Epic Boon's 30). Not the Ability Score Improvement feat, which is a class's step.
  */
 function featSteps(document) {
-  const increases = ((document.type === "feat") && (document.system?.type?.value === "feat") && (identifierOf(document) !== "ability-score-improvement"))
-    ? Object.values(document.system.advancement ?? {}).filter(entry => entry?.type === "AbilityScoreImprovement") : [];
-  return [...structuredClone(FEAT_ADVANCEMENT[identifierOf(document)]?.advancement ?? []), ...increases.map(({configuration: config={}}) => {
+  const entries = ((document.type === "feat") && (document.system?.type?.value === "feat") && (identifierOf(document) !== "ability-score-improvement"))
+    ? Object.values(document.system.advancement ?? {}) : [];
+  const increases = entries.filter(entry => entry?.type === "AbilityScoreImprovement");
+  const traits = entries.filter(entry => entry?.type === "Trait").map(entry => ({level: 0, type: "trait", title: entry.title || null,
+    ...traitsOf(entry.configuration ?? {})})).filter(step => step.grants.length || step.choices.length);
+  return [...structuredClone(FEAT_ADVANCEMENT[identifierOf(document)]?.advancement ?? traits), ...increases.map(({configuration: config={}}) => {
     const locked = new Set(config.locked ?? []);
     return {level: 0, type: "improvement", title: "Ability Score Increase", points: Number(config.points) || 0, cap: Number(config.cap) || 1,
       ...((Number(config.max) > 20) ? {max: Number(config.max)} : {}),

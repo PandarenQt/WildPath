@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "agility",
+        "tool": "tinker",
         "dc": {
           "value": 20
         }

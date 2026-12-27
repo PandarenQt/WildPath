@@ -23,6 +23,7 @@
       },
       "check": {
         "ability": "agility",
+        "tool": "calligrapher",
         "dc": {
           "value": 15
         }

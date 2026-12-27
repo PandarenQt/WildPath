@@ -63,7 +63,7 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   "success"`: that made it), those its attack hit, else all its targets; a failed check withholds it. A third failure
   kills and a third success makes stable, as a rolled one does; `{successes: {set: 3}}` stabilizes. A creature above 0 is left
   alone. `changeDeathSaves` applies it when the Action completes, after its damage (so a hit that drops a creature may add a
-  failure too), once a creature however often it was hit; a reaction's as the reaction completes (`afterChildCompleted`). `ResourceCap` 0 on `deathSaves` skips the save at the
+  failure too), once a creature however often it was hit. `ResourceCap` 0 on `deathSaves` skips the save at the
   start of a turn, while damage at 0 still gives failures. A Trigger answers a save by `deathSave.resolved`
   (rule-elements.md). Before this date the Item's data model had no field for `killsAtZero`, `stableAtZero` and
   `grantItems`, so Foundry pruned them from stored Items; it has now, and no stored value changes.
@@ -137,6 +137,9 @@ When it runs:
   `afterCompleted`, after `endLostConcentration`, so the pushes, masteries and effect endings that run before still
   find the dead creature's Tokens. It is before the follow-ups `afterCompleted` starts and does not await (they may
   wait on a prompt), so an `action.completed` Trigger aimed at a killed creature whose Token leaves finds none.
+- **A reaction's deaths** settle in `afterChildCompleted`, once its pushes and effect endings have run: its parent may never
+  complete. The leaving Tokens of a creature in the event it answers (the attacker, the creature hit, the mover) wait for
+  the next Action to settle, normally that parent, as it still writes to them.
 - **A death in a turn start** settles last in it, from the dying adapter's `onTurnStart` (Combat's last turn-start
   step): a condition's damage at turn start (`afterPlans` returns it, and Combat passes it on as `died`), Regeneration
   that did not save it, a released swarm, a third failed death save. Removing a leaving Token and its Combatant starts
@@ -147,8 +150,7 @@ When it runs:
   settle then finds them gone.
 - **Exhaustion 6** settles as it is given. Exhaustion 6 an Action gives dies among that Action's killed and settles
   with them: the Action's effect writes carry `{wildpath: {byAction: true}}` (executeActionMutationTransaction), so the
-  effect hook on the client that made them leaves the creature to `afterResolution`. One no `afterResolution` took (a
-  reaction's, whose `afterChildCompleted` runs `settleDeaths` as it completes, as its parent may never complete) dies
+  effect hook on the client that made them leaves the creature to `afterResolution`. One no `afterResolution` took dies
   and settles at the next `settleDeaths`, if it still has Exhaustion 6 (a rolled-back Action's does not).
 
 ## Data and hooks
@@ -157,6 +159,11 @@ When it runs:
 - **After an Action** (the coordinator's `afterCompleted`): each damage or healing plan the Action
   committed, with its target found the way the commit found it. A critical hit on that target counts. Each Dead it
   gave a target too, and each it gave Exhaustion 6.
+- **After a reaction** (`afterChildCompleted`, 2026-12-27): the same `afterResolution`, on the reaction's own state, before
+  its parent goes on. Its targets are found by their refs, and their `damage.taken` and `damage.subjected` Triggers are not
+  awaited, as they run Actions its parent would wait for. shortcut: extra damage given as a reaction to its creature's own
+  hit counts as damage of its own, so a character it drops takes the hit itself at 0, a failed death save; upgrade by
+  joining it to the hit's damage.
 - **At turn start** (`WildPathCombat#_onStartTurn`): first a condition's damage that turn, then the death
   save.
 - **Effect hooks** (`createActiveEffect`, `updateActiveEffect`): Exhaustion reaching level 6, except an Action's own

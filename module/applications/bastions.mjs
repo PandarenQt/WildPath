@@ -1,5 +1,5 @@
 import {BUILD_COST, ENLARGE_COST, bastionGroups, canAddSpecial, coverLosses, defendersLost, recruited, tradeSale} from "../helpers/bastions.mjs";
-import {craftingPlanOf, giveItem, newItemData, spendGold, writeInOrder} from "../helpers/crafting.mjs";
+import {craftingPlanOf, giveItem, spendGold, writeInOrder} from "../helpers/crafting.mjs";
 import {partyMembers} from "./party-rest.mjs";
 
 /**
@@ -53,7 +53,7 @@ export async function carryOut(actor, facility, order) {
     const coins = spendGold(actor.system.currency ?? {}, plan.cost);
     if ( !coins ) return format("WILDPATH.BASTION.CraftPoor", {name, item: made.name, cost: plan.cost});
     await writeInOrder([[facility, {"system.current.craft": "", "system.current.progress": 0}], [actor, {"system.currency": coins}],
-      () => giveItem(actor, newItemData(made))]);
+      () => giveItem(actor, made)]);
     return format("WILDPATH.BASTION.Crafted", {name, facility: facility.name, item: made.name, cost: plan.cost});
   }
   // Stocking an Armory: 100 GP plus 100 per Bastion Defender, half with a Smithy; stocked, defenders are harder to kill.

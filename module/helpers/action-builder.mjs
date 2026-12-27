@@ -418,6 +418,7 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             saveAbility: d.save?.ability ?? "",
             checkAbility: d.check?.ability ?? "",
             checkSkill: d.check?.skill ?? "",
+            checkTool: d.check?.tool ?? "",
             dc: dc ?? "",
             onSuccess: saveSuccessDamage(damage)
         },
@@ -981,6 +982,12 @@ const WRITERS = {
                     else
                         delete roll.skill;
                 }
+                if (set("checkTool")) {
+                    if (value("checkTool"))
+                        roll.tool = String(value("checkTool")).trim();
+                    else
+                        delete roll.tool;
+                }
             }
             if (set("dc")) {
                 // An empty DC becomes a valid default: a spell's save DC, or 13.
@@ -1450,7 +1457,7 @@ const GAP_SPEC = {
     attack: { type: true, statistic: true, defenseKey: true, proficient: true, ability: true, weapon: { category: true, base: true, mastery: true, melee: true },
         properties: (properties) => gapIf(properties.some(property => !Object.values(ATTACK_PROPERTIES).includes(property))) },
     save: { ability: true, dc: dcSpec },
-    check: { ability: true, skill: true, dc: dcSpec },
+    check: { ability: true, skill: true, tool: true, dc: dcSpec },
     damage: [{ id: true, expression: formulaSpec, damageType: true, provenance: true, saveOutcomePolicy: true }],
     healing: [{ id: true, expression: formulaSpec, healingType: true, appliesTo: (who) => gapIf(who !== "source") }],
     effects: [{ id: true, type: (type) => gapIf(!["condition", "effect"].includes(type)), conditionId: true, levels: true, concentration: true,

@@ -230,7 +230,7 @@
           {
             "count": 3,
             "pool": [
-              "tools:*"
+              "tools:music:*"
             ]
           }
         ]
@@ -269,7 +269,7 @@
           {
             "count": 1,
             "pool": [
-              "tools:*"
+              "tools:music:*"
             ]
           }
         ]
