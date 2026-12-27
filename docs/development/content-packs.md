@@ -589,6 +589,10 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
     Elemental's 1d8 per level). A sum ("modifier + 2d12", Conjure Fey's) becomes a Modifier worked out with the caster's
     numbers and an ExtraDamage for its dice. A Dancing Sword's wielder modifier and Find Steed's Hit Dice and healing
     stay by hand.
+  - The activity's own effects become `summon.rules` (`summonGrants`, 2026-12-27): the flying Find Steed, the Horns of
+    Valhalla, the Onyx Dog, the Chain Master's familiar, and a Treant's trees, which "lack this action" by a Forbid on it.
+    The swimming familiar's effect is the flying one's in dnd5e; its text's Swim Speed is used. A Treant still animates one
+    tree of its "up to two" at each use, and that they can't speak is by hand.
   - A summoned creature's own damage may name the level it was summoned at and its summoner's spellcasting modifier
     (dnd5e's `@flags.dnd5e.summon.level` and `.mod`: an Animated Object's Slam, "(level − 3)d6 + Strength + the
     summoner's modifier"). They convert to `summon.level` and `summon.mod`, which the summons adapter writes in as

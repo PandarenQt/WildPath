@@ -646,13 +646,17 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                     await companions.setControllers(token.actor, { controllers: [caster.uuid], kind: "summon" });
         // What it gains: a spell's by its level, a feature's by its caster (an artificer's level and Intelligence). A copy gains
         // nothing here and keeps its own summonLevel (a copied Giant Insect's), its changes being its rules and system data.
-        if (!copied && (spec.bonuses || spec.match?.attacks || spec.match?.saves))
+        // `rules` are what its summoning gives it whatever the level (a flying steed's Fly Speed, a Horn of Valhalla's Immunities).
+        const given = spec.rules ?? [];
+        if (!copied && (spec.bonuses || given.length || spec.match?.attacks || spec.match?.saves))
             for (const token of tokens) {
                 // `summon.hp`: the creature's own Hit Points, so a bonus can set them outright (Split: half its caster's, as
                 // "-summon.hp + floor(its caster's / 2)").
-                if (spec.bonuses)
-                    await applySummonBonuses(token, summonBonusesAt(spec.bonuses, level, { actor: caster, actorSystem: caster.system,
-                        summon: { hp: Number(token.actor?.system?.resources?.health?.value) || 0 } }), level);
+                if (spec.bonuses || given.length) {
+                    const bonuses = summonBonusesAt(spec.bonuses, level, { actor: caster, actorSystem: caster.system,
+                        summon: { hp: Number(token.actor?.system?.resources?.health?.value) || 0 } });
+                    await applySummonBonuses(token, { ...bonuses, rules: [...bonuses.rules, ...given] }, (spec.bonuses ? game.i18n?.format("WILDPATH.SUMMON.Level", { level: String(level) }) : definition?.label) ?? `Level ${level}`);
+                }
                 // One after the other: an attack with a save is updated by both, the second reading the first's result.
                 // A number is its caster's own, fixed when the spell was stored (a spell gear holds: its storer's).
                 for (const [match, own] of [[spec.match?.attacks && matchedAttacks, spec.match?.attacks], [spec.match?.saves && matchedSaves, spec.match?.saves]]) {
@@ -735,8 +739,8 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         if ((typeof rolled === "number") && rest.length)
             await combat.updateEmbeddedDocuments?.("Combatant", rest.map(combatant => ({ _id: combatant.id, initiative: rolled })));
     }
-    /** Its Hit Points and AC on the summoned Token's own Actor, and its damage rules as a feature of it. */
-    async function applySummonBonuses(token, bonuses, level) {
+    /** Its Hit Points and AC on the summoned Token's own Actor, and its rules as a feature of it named `label`. */
+    async function applySummonBonuses(token, bonuses, label) {
         const actor = token.actor;
         if (!actor?.update)
             return;
@@ -754,8 +758,7 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
             await actor.update(updates, { wildpath: { notHealing: true } });
         if (bonuses.rules.length)
             await actor.createEmbeddedDocuments?.("Item", [{ type: "feature", img: "icons/svg/upgrade.svg",
-                    name: game.i18n?.format("WILDPATH.SUMMON.Level", { level: String(level) }) ?? `Level ${level}`,
-                    system: { active: true, ruleElements: bonuses.rules } }]);
+                    name: label, system: { active: true, ruleElements: structuredClone(bonuses.rules) } }]);
     }
     /** Its caster's summons from one Action, oldest first, beyond the `keep` newest: dismissed. */
     async function dismissPastLimit(casterUuid, actionId, keep) {

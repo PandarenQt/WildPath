@@ -133,6 +133,17 @@
       "summon": {
         "choiceId": "summon-creature",
         "count": 1,
+        "rules": [
+          {
+            "schemaVersion": 1,
+            "id": "investment-of-flight-1",
+            "type": "GrantMovement",
+            "data": {
+              "mode": "fly",
+              "distance": 40
+            }
+          }
+        ],
         "match": {
           "saves": true
         }

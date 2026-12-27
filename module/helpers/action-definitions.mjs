@@ -1705,8 +1705,8 @@ export function validateCarriedArea(rule) {
 
 /**
  * A summon that copies its target (`copyTarget`: true or {pools: {<pool family>: "full" | "empty"}}) is one creature, and
- * what it becomes (`rules`, rule elements on it; `system`, system data merged into it) is read for a copy only. `system`
- * never sets `companion`: who controls it is set as it is placed, as for every summon.
+ * what it becomes (`system`, system data merged into it) is read for a copy only; `rules`, rule elements on each creature,
+ * are any summon's. `system` never sets `companion`: who controls it is set as it is placed, as for every summon.
  */
 function validateSummonCopy(summon, errors) {
   const fail = (path, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, path, message));
@@ -1719,8 +1719,8 @@ function validateSummonCopy(summon, errors) {
   if ( (copy != null) && (((summon.count ?? 1) !== 1) || ["counts", "fromKilled", "bonuses", "match"].some(key => summon[key] != null)) ) {
     fail("summon.copyTarget", "A summon copying its target is one creature changed by its rules and system: no count, counts, fromKilled, bonuses or match.");
   }
-  if ( (copy == null) && ((summon.rules != null) || (summon.system != null)) ) {
-    fail("summon", "A summon's rules and system apply to a copy (copyTarget) only.");
+  if ( (copy == null) && (summon.system != null) ) {
+    fail("summon", "A summon's system applies to a copy (copyTarget) only.");
   }
   if ( (summon.system != null) && (!isPlainObject(summon.system) || Object.hasOwn(summon.system, "companion")) ) {
     fail("summon.system", "A summon's system is an object of system data, without companion.");

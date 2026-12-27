@@ -200,6 +200,10 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
   - Live (two browsers): Player1 cast the SRD Find Steed with a 2nd-level slot and chose the Celestial Steed. It
     arrived where Player1 clicked, owned by Player1, with 25 Hit Points (5 + 20) and AC 13 (11 + 2). Its Otherworldly
     Slam added +2 damage.
+- **What its summoning gives it, whatever the level (2026-12-27).** `summon.rules` is a list of rule elements each summoned
+  creature gains, in one feature with its damage bonuses when it has any, else named after the Action: a flying steed's Fly
+  Speed, a Horn of Valhalla's Immunities. The converter writes them from the summon activity's own effects
+  (`summonGrants`), leaving out one dnd5e has switched off (a Troll's Exhaustion).
 - **What its summoner's features give it (2026-12-05).** A `SummonRules` rule on its caster whose predicate holds for
   the summoning Action's tags (kept on its summon link, `flags.wildpath.summon.tags`) gives each summoned creature its
   `rules`, read live while it stays (Bestial Fury's extra damage on a Primal Companion beast; rule-elements.md "What a
@@ -421,9 +425,9 @@ shortcut: a passive row, a Speed ("Fly 40 ft. (Wasp Only)") and an Animal Lord's
   covers `spell-slot.1` to `.9` and `spell-slot.pact`. A pool not named keeps the original's value (Q137 (b)). A copy is
   one creature changed by its rules and system: `count` other than 1, `counts`, `fromKilled`, `bonuses` and `match` are
   refused beside it rather than ignored. The Action Builder shows it as Advanced only.
-- **What it becomes.** `summon.system` (system data merged into the copy, never `companion`) and `summon.rules` (rule
-  elements, made into one active feature named after the Action, which the GM can turn off) are read for a copy only;
-  validation refuses them on any other summon until a later slice gives token summons them.
+- **What it becomes.** `summon.system` (system data merged into the copy, never `companion`) is read for a copy only, and
+  validation refuses it on any other summon. `summon.rules` are rule elements, made into one active feature named after the
+  Action, which the GM can turn off; since 2026-12-27 any summon may have them.
 - **Made by the active GM** (`copyActor` in `foundry-v14-summons.mts`), from the first target's Token on its caster's
   Scene. Its Actor's data as that Token shows it (`token.actor.toObject()`: an unlinked Token's own) goes through
   `copiedActorData`:

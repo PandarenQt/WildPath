@@ -1561,7 +1561,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Trance | origins24 | Trance (feature) | — |
 | Transmuted Spell | classes24 | Transmuted Spell (feature) | — |
 | Transport via Plants | spells24 | Transport via Plants (manual) | not automated (teleport, narrative): using it spends its cost; its description says the rest |
-| Treant | actors24 | Treant (6 items) | — |
+| Treant | actors24 | Treant (6 items) | Animate Trees: summon: it can't speak, which is by hand |
 | Tree Stride | spells24 | Tree Stride (automated) | concentration: nothing it sustains was converted |
 | Triceratops | actors24 | Triceratops (2 items) | — |
 | Trident | equipment24 | Trident (automated), Trident (Thrown) (automated), Trident (Two-Handed) (automated) | — |

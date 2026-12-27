@@ -13008,6 +13008,29 @@ function extraActionGrant(document) {
 }
 
 /**
+ * What a summon activity's own effects give its creatures (`summon.rules`): a flying steed's Fly Speed, a Horn of
+ * Valhalla's Immunities, an animated tree's scores of 1, which also "lacks this action". One dnd5e leaves switched off is its
+ * summoner's (a Troll's Exhaustion for a lost limb).
+ */
+function summonGrants({document, activity, actionId, scales, notes}) {
+  const text = plainText(document);
+  const rules = (activity.effects ?? []).map(ref => (document.effects ?? []).find(effect => effect._id === ref._id))
+    .filter(effect => effect && !effect.disabled)
+    // None is its item's own while carried, so a language is the creature's too (an Onyx Dog's Common).
+    .flatMap(effect => effectRules({...effect, transfer: false}, notes, {scales, text}))
+    // dnd5e gives the Chain Master's swimming familiar its flying one's effect.
+    .map(rule => (((rule.data.mode === "fly") && /\bSwimming$/u.test(activity.name ?? "") && /\ba Fly Speed or a Swim Speed\b/u.test(text))
+      ? {...rule, data: {...rule.data, mode: "swim"}} : rule));
+  const mute = rules.filter(rule => (rule.type === "GrantLanguage") && /^can['’]t speak$/u.test(rule.data.language));
+  if ( mute.length ) {
+    notes.splice(0, notes.length, ...notes.filter(note => !/traits\.languages\.value \(override\)/u.test(note)), "summon: it can't speak, which is by hand");
+  }
+  if ( rules.length && /\bit lacks this action\b/u.test(text) ) rules.push({schemaVersion: 1, id: "lacks-this-action", type: "Forbid",
+    data: {actions: {tagsAny: [`id:${actionId}`]}}});
+  return rules.filter(rule => !mute.includes(rule));
+}
+
+/**
  * A summon activity (G4) as an Action whose creatures appear where its caster chooses, for the spell's duration (in
  * rounds) or while it concentrates: its creature, or a choice of its creatures, from `creatures` (dnd5e Actor id to
  * WildPath uuid). Null when it chooses by Challenge Rating, or names a creature not converted.
@@ -13110,10 +13133,11 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
   if ( COMMANDED_SUMMON.test(plainText(document)) ) notes.push("summon: its common actions (Dash, Help) need no command, and any other way "
     + "to command it (in place of an attack, while you are Incapacitated) is by hand");
   const rules = SUMMON_RULES[identifierOf(document)] ?? {};
+  const grants = summonGrants({document, activity, actionId: definition.id, scales, notes});
   const limit = (rules.limit === "uses") ? formulaExpression(String(system.uses?.max ?? ""), {scales}) : rules.limit;
   const timing = {count: uniform ? counts[0] : 1, ...(byCreature ? {counts: byCreature} : {}), ...(rounds ? {rounds} : {}),
     ...(concentration ? {concentration: true} : {}),
-    ...(Object.keys(bonuses).length ? {bonuses} : {}), ...((spell && level) ? {spellLevel: level} : {}),
+    ...(Object.keys(bonuses).length ? {bonuses} : {}), ...(grants.length ? {rules: grants} : {}), ...((spell && level) ? {spellLevel: level} : {}),
     // A spell's or class feature's creature attacks with its summoner's spell attack bonus (dnd5e `match.attacks`,
     // matchedAttack); a magic item's (Dancing Sword: its wielder's attack) keeps its own.
     // Its save DCs too (dnd5e `match.saves`: Arcane Hand's Grasping Hand, Summon Dragon's Breath Weapon; matchedSaves).

@@ -34,7 +34,36 @@
       },
       "summon": {
         "actorRef": "Compendium.wildpath.srd-creatures.Actor.mmMastiff0000000",
-        "count": 1
+        "count": 1,
+        "rules": [
+          {
+            "schemaVersion": 1,
+            "id": "mastiff-figurine-1",
+            "type": "GrantLanguage",
+            "data": {
+              "language": "common"
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "mastiff-figurine-2",
+            "type": "GrantSense",
+            "data": {
+              "sense": "blindsight",
+              "range": 60
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "mastiff-figurine-3",
+            "type": "AbilityScore",
+            "data": {
+              "ability": "intellect",
+              "mode": "upgrade",
+              "value": 8
+            }
+          }
+        ]
       },
       "label": "Onyx Dog"
     },

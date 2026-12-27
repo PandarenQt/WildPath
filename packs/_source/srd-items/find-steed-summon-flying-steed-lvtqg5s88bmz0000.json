@@ -215,6 +215,17 @@
             "path": "castLevel"
           }
         },
+        "rules": [
+          {
+            "schemaVersion": 1,
+            "id": "flying-steed-1",
+            "type": "GrantMovement",
+            "data": {
+              "mode": "fly",
+              "distance": 60
+            }
+          }
+        ],
         "spellLevel": 2,
         "match": {
           "attacks": true,

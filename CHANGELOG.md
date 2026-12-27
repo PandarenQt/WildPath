@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Summoned creatures get what their summoning gives them. A flying steed (Find Steed with a level 4 slot or higher) has a Fly Speed of 60 feet, a Horn of Valhalla's warriors are immune to Charmed and Frightened, an Onyx Dog has Blindsight, Intelligence 8 and Common, a Chain Master's familiar has its Fly or Swim Speed of 40 feet, and a tree a Treant animates cannot animate more trees. A creature already summoned keeps what it had: summon it again.
 - Repeated saves come when the text says. Dust of Sneezing and Choking asks for its save again at the end of each turn, and a Sphinx of Valor's First and Third Roar no longer do. A Harpy's Luring Song reaches only Humanoids and Giants, lasts while the harpy concentrates, and is saved against each turn. A creature under Irresistible Dance gets an Action to repeat the save and stop dancing.
 - A failed save now does all it says. A Gold Dragon's Weakening Breath and Ray of Enfeeblement give Disadvantage on every Strength check, save and attack, and the breath takes its die off each damage roll. A confused creature has no Bonus Action or Reaction. A Copper Dragon's Giggling Magic takes a die off ability checks and attack rolls, a Swarm of Ravens' Cacophony gives Disadvantage on both, and a Mace of Terror stops Opportunity Attacks.
 - Protection from Poison gives Advantage on saves against being Poisoned.

@@ -348,7 +348,41 @@
           },
           "summon": {
             "actorRef": "Compendium.wildpath.srd-creatures.Actor.mmTreant00000000",
-            "count": 1
+            "count": 1,
+            "rules": [
+              {
+                "schemaVersion": 1,
+                "id": "animate-trees-2",
+                "type": "AbilityScore",
+                "data": {
+                  "ability": "presence",
+                  "mode": "override",
+                  "value": 1
+                }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "animate-trees-3",
+                "type": "AbilityScore",
+                "data": {
+                  "ability": "intellect",
+                  "mode": "override",
+                  "value": 1
+                }
+              },
+              {
+                "schemaVersion": 1,
+                "id": "lacks-this-action",
+                "type": "Forbid",
+                "data": {
+                  "actions": {
+                    "tagsAny": [
+                      "id:action:srd-animate-trees"
+                    ]
+                  }
+                }
+              }
+            ]
           },
           "label": "Animate Trees"
         },
@@ -383,7 +417,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "summon: it can't speak, which is by hand"
+            ]
           }
         }
       }
@@ -457,7 +493,9 @@
         "challenge": 9
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "Animate Trees: summon: it can't speak, which is by hand"
+        ]
       }
     }
   }

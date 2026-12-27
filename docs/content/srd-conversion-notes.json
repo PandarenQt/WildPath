@@ -1079,6 +1079,9 @@
   "Transport via Plants [phbsplTransportv]": [
     "not automated (teleport, narrative): using it spends its cost; its description says the rest"
   ],
+  "Treant [mmTreant00000000]": [
+    "Animate Trees: summon: it can't speak, which is by hand"
+  ],
   "Tree Stride [phbsplTreeStride]": [
     "concentration: nothing it sustains was converted"
   ],
