@@ -182,17 +182,73 @@
               "provenance": "weapon-base"
             }
           ],
-          "effects": [
-            {
-              "id": "effect-1",
-              "type": "condition",
-              "conditionId": "prone",
-              "maxSize": "huge"
-            }
+          "tags": [
+            "hit:gore"
           ],
           "label": "Gore"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "charge",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "attack.hit",
+              "match": {
+                "phase": "interrupt",
+                "sourceTokenId": "{self}",
+                "tagsAll": [
+                  "hit:gore"
+                ]
+              },
+              "policy": "always",
+              "triggerPredicate": {
+                "all": [
+                  {
+                    "atLeast": {
+                      "path": "toTarget.{self}.movedToward",
+                      "value": 20
+                    }
+                  },
+                  {
+                    "not": {
+                      "oneOf": {
+                        "path": "event.data.targetSize",
+                        "values": [
+                          "gargantuan"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-gore-attack:charge",
+                "label": "Gore",
+                "costs": {
+                  "allOf": []
+                },
+                "range": {
+                  "type": "special"
+                },
+                "targeting": {
+                  "type": "single",
+                  "required": true,
+                  "count": 1
+                },
+                "effects": [
+                  {
+                    "id": "effect-1",
+                    "type": "condition",
+                    "conditionId": "prone"
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

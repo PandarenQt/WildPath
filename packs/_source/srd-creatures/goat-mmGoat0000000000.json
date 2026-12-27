@@ -64,7 +64,7 @@
     {
       "_id": "mmRam00000000000",
       "_key": "!actors.items!mmGoat0000000000.mmRam00000000000",
-      "name": "Ram (attack)",
+      "name": "Ram",
       "type": "action",
       "img": "icons/creatures/mammals/goat-horned-blue.webp",
       "system": {
@@ -111,82 +111,41 @@
               "provenance": "additional"
             }
           ],
-          "label": "Ram (attack)"
+          "label": "Ram"
         },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmRam00000000000",
-            "type": "weapon",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "ram",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "jpnuvedr78420000",
-      "_key": "!actors.items!mmGoat0000000000.jpnuvedr78420000",
-      "name": "Ram (Moving Attack)",
-      "type": "action",
-      "img": "icons/creatures/mammals/goat-horned-blue.webp",
-      "system": {
-        "active": true,
-        "description": "<p>Melee Attack Roll: +2, reach 5 ft. Hit: 1 Bludgeoning damage, or 2 (1d4) Bludgeoning damage if the goat moved 20+ feet straight toward the target immediately before the hit.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-ram-moving-attack",
-          "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "conditional-1",
+            "type": "ExtraDamage",
+            "predicate": {
+              "atLeast": {
+                "path": "attack.movedToward",
+                "value": 20
               }
-            ]
-          },
-          "attack": {
-            "type": "melee",
-            "statistic": "weapon",
-            "defenseKey": "ac",
-            "proficient": true
-          },
-          "range": {
-            "type": "reach",
-            "distance": {
-              "value": 5,
-              "unit": "ft"
-            }
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "damage": [
-            {
-              "id": "base",
+            },
+            "data": {
+              "domains": [
+                "damage"
+              ],
               "expression": {
-                "type": "dice",
-                "number": 1,
-                "faces": 4
+                "type": "add",
+                "terms": [
+                  {
+                    "type": "dice",
+                    "number": 1,
+                    "faces": 4
+                  },
+                  {
+                    "type": "constant",
+                    "value": -1
+                  }
+                ]
               },
-              "damageType": "bludgeoning",
-              "provenance": "weapon-base"
+              "damageType": "bludgeoning"
             }
-          ],
-          "label": "Ram (Moving Attack)"
-        },
-        "ruleElements": []
+          }
+        ]
       },
       "flags": {
         "wildpath": {

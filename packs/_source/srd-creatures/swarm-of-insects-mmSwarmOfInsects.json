@@ -144,7 +144,7 @@
     {
       "_id": "mmBites000000000",
       "_key": "!actors.items!mmSwarmOfInsects.mmBites000000000",
-      "name": "Bites (attack)",
+      "name": "Bites",
       "type": "action",
       "img": "icons/creatures/abilities/mouth-teeth-rows-white.webp",
       "system": {
@@ -185,99 +185,38 @@
               "id": "base",
               "expression": {
                 "type": "dice",
-                "number": 2,
+                "number": 1,
                 "faces": 4
               },
               "damageType": "piercing",
               "provenance": "weapon-base"
             }
           ],
-          "label": "Bites (attack)"
+          "label": "Bites"
         },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmBites000000000",
-            "type": "weapon",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "bites",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "pq291zw2equp0000",
-      "_key": "!actors.items!mmSwarmOfInsects.pq291zw2equp0000",
-      "name": "Bites (Bloodied Attack)",
-      "type": "action",
-      "img": "icons/creatures/abilities/mouth-teeth-rows-white.webp",
-      "system": {
-        "active": true,
-        "description": "<p>Melee Attack Roll: +3, reach 5 ft. Hit: 6 (2d4 + 1) Piercing damage, or 3 (1d4 + 1) Piercing if the swarm is Bloodied</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-bites-bloodied-attack",
-          "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "conditional-1",
+            "type": "ExtraDamage",
+            "predicate": {
+              "not": {
+                "bloodied": true
               }
-            ]
-          },
-          "attack": {
-            "type": "melee",
-            "statistic": "weapon",
-            "defenseKey": "ac",
-            "proficient": true,
-            "ability": "agility"
-          },
-          "range": {
-            "type": "reach",
-            "distance": {
-              "value": 5,
-              "unit": "ft"
-            }
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "damage": [
-            {
-              "id": "damage-1",
+            },
+            "data": {
+              "domains": [
+                "damage"
+              ],
               "expression": {
-                "type": "add",
-                "terms": [
-                  {
-                    "type": "dice",
-                    "number": 1,
-                    "faces": 4
-                  },
-                  {
-                    "type": "ability-modifier",
-                    "ability": "agility"
-                  }
-                ]
+                "type": "dice",
+                "number": 1,
+                "faces": 4
               },
-              "damageType": "piercing",
-              "provenance": "additional"
+              "damageType": "piercing"
             }
-          ],
-          "label": "Bites (Bloodied Attack)"
-        },
-        "ruleElements": []
+          }
+        ]
       },
       "flags": {
         "wildpath": {

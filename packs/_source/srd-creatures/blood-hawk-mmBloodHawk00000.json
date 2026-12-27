@@ -111,7 +111,7 @@
     {
       "_id": "mmBeak0000000000",
       "_key": "!actors.items!mmBloodHawk00000.mmBeak0000000000",
-      "name": "Beak (attack)",
+      "name": "Beak",
       "type": "action",
       "img": "icons/commodities/bones/beak-hooked-red.webp",
       "system": {
@@ -159,92 +159,32 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Beak (attack)"
+          "label": "Beak"
         },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmBeak0000000000",
-            "type": "weapon",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "beak",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "8a9eabbkuhe50000",
-      "_key": "!actors.items!mmBloodHawk00000.8a9eabbkuhe50000",
-      "name": "Beak (Bloodied Attack)",
-      "type": "action",
-      "img": "icons/commodities/bones/beak-hooked-red.webp",
-      "system": {
-        "active": true,
-        "description": "<p>Melee Attack Roll: +4, reach 5 ft. Hit: 4 (1d4 + 2) Piercing damage, or 6 (1d8 + 2) Piercing damage if the target is Bloodied.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-beak-bloodied-attack",
-          "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "conditional-1",
+            "type": "ExtraDamage",
+            "predicate": {
+              "equals": {
+                "path": "attack.targetBloodied",
+                "value": true
               }
-            ]
-          },
-          "attack": {
-            "type": "melee",
-            "statistic": "weapon",
-            "defenseKey": "ac",
-            "proficient": true,
-            "ability": "agility"
-          },
-          "range": {
-            "type": "reach",
-            "distance": {
-              "value": 5,
-              "unit": "ft"
-            }
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "damage": [
-            {
-              "id": "damage-1",
+            },
+            "data": {
+              "domains": [
+                "damage"
+              ],
               "expression": {
-                "type": "add",
-                "terms": [
-                  {
-                    "type": "dice",
-                    "number": 1,
-                    "faces": 8
-                  },
-                  {
-                    "type": "ability-modifier",
-                    "ability": "agility"
-                  }
-                ]
+                "type": "dice",
+                "number": 1,
+                "faces": 8
               },
-              "damageType": "piercing",
-              "provenance": "additional"
+              "replacesBase": true
             }
-          ],
-          "label": "Beak (Bloodied Attack)"
-        },
-        "ruleElements": []
+          }
+        ]
       },
       "flags": {
         "wildpath": {

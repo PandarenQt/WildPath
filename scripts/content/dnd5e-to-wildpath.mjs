@@ -2705,6 +2705,94 @@ function attackRider(document, activity, activities) {
     definition: definition => ({...definition, costs: {allOf: []}})};
 }
 
+/** When a stat block's conditional damage or Advantage counts (`conditionalHit`), as a predicate on its attack; null when unread. */
+function hitCondition(when) {
+  const equals = (path, value) => ({equals: {path: `attack.${path}`, value}});
+  const moved = /^the [\w' -]+? moved (\d+)\+ feet straight toward the target immediately before the hit$/u.exec(when);
+  if ( moved ) return {atLeast: {path: "attack.movedToward", value: Number(moved[1])}};
+  if ( /^the target is Bloodied$/u.test(when) ) return equals("targetBloodied", true);
+  if ( /^the [\w' -]+? is Bloodied$/u.test(when) ) return {bloodied: true};
+  if ( /^the (?:attack roll had Advantage|[\w' -]+? had Advantage on the attack roll)$/u.test(when) ) return equals("rollMode", "advantage");
+  if ( /^the target is Grappled by the [\w' -]+$/u.test(when) ) return equals("fromAttacker.grappled", true);
+  if ( /^the target doesn['’]t have all its Hit Points?$/u.test(when) ) return equals("targetDamaged", true);
+  return (when === "during the first round of each combat") ? equals("round", 1) : null;
+}
+
+/** "11 (2d6 + 4) Bludgeoning plus 5 (2d4) Radiant" as its dice, number and type each; a lone number has no dice. */
+const hitParts = text => [...text.matchAll(/(\d+)(?: \((\d+)d(\d+)(?: ?\+ ?(\d+))?\))?(?: ([A-Z][a-z]+))?/gu)].map(([, flat, count, faces, bonus, type]) => ({
+  number: Number(count ?? 0), faces: Number(faces ?? 0), bonus: Number(faces ? (bonus ?? 0) : flat),
+  damageType: DAMAGE_TYPES.includes(type?.toLowerCase()) ? type.toLowerCase() : null}));
+
+const CHARGE_HIT = new RegExp(String.raw`\bIf the target is an? (?<size>Tiny|Small|Medium|Large|Huge) or smaller creature and the [^.]+? moved (?<feet>\d+)\+ feet straight [^.]*?immediately before the hit, `
+  + String.raw`the target (?:takes an extra (?<extra>[^.]+?)(?: damage)? and )?has the Prone condition(?:, and the [^.]+? can make one (?<attack>[\w' -]+?) attack against it)?\.`, "u");
+
+/**
+ * What a 2024 stat block's attack text makes conditional, from its plain words (dnd5e gives it as a second attack to pick):
+ * `plus` ("plus 2 (1d4) Slashing damage if the attack roll had Advantage"), `or` ("4 (1d4 + 2) ... or 6 (1d8 + 2) ... if the
+ * target is Bloodied": both amounts), `charge` ("If the target is a Medium or smaller creature and the boar moved 20+ feet
+ * straight toward it ...": more damage, Prone, and one more attack it can make) and `advantage` ("(with Advantage if the
+ * target is Grappled by the bugbear)"). Null for none, or an attack text with several hits.
+ */
+export function conditionalHit(text) {
+  const words = String(text ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ");
+  if ( (words.match(/\bHit: /gu) ?? []).length !== 1 ) return null;
+  const plus = /\bdamage, plus ([^.]+?) damage if ([^.]+?)(?:\.|$)/u.exec(words.trim());
+  const or = /\bHit: ([^.]+?) damage(?:, |—)or ([^.]+?)(?: damage)? if ([^.]+?)(?:\.|$)/u.exec(words.trim());
+  const charge = CHARGE_HIT.exec(words)?.groups;
+  const mode = hitCondition(/\bAttack Roll: [^.(]*\(with Advantage (?:if )?([^)]+)\)/u.exec(words)?.[1] ?? "");
+  const read = {
+    ...((plus && hitCondition(plus[2])) ? {plus: {parts: hitParts(plus[1]), when: hitCondition(plus[2])}} : {}),
+    ...((or && hitCondition(or[3])) ? {or: {plain: hitParts(or[1]), other: hitParts(or[2]), when: hitCondition(or[3])}} : {}),
+    ...(charge ? {charge: {size: charge.size.toLowerCase(), feet: Number(charge.feet), extra: hitParts(charge.extra ?? ""), attack: charge.attack ?? null}} : {}),
+    ...(mode ? {advantage: mode} : {})};
+  return Object.keys(read).length ? read : null;
+}
+
+/**
+ * An attack's Action as `conditionalHit` reads it: its `definition`, dealing the lower of two amounts, and the `rules` adding
+ * the rest while its condition holds. Two amounts of one die differ by dice; of two dice, the larger replaces the
+ * weapon's own (`replacesBase`); a number becomes dice less that number. A charge's damage and Prone are its Trigger's
+ * (chargeRider), which knows its target's size.
+ */
+function withConditionalHit(definition, read) {
+  if ( !read || !definition.attack ) return {definition, rules: []};
+  const rules = [];
+  const rule = (type, predicate, data) => rules.push({schemaVersion: 1, id: `conditional-${rules.length + 1}`, type, predicate, data});
+  const extra = (parts, when) => { for ( const part of parts ) rule("ExtraDamage", when, {domains: ["damage"], expression: rolledPart(part),
+    ...(part.damageType ? {damageType: part.damageType} : {})}); };
+  if ( read.advantage ) rule("RollMode", read.advantage, {domains: ["attack"], mode: "advantage"});
+  if ( read.plus ) extra(read.plus.parts, read.plus.when);
+  const [own, ...others] = definition.damage ?? [];
+  if ( !read.or || !own ) return {definition, rules};
+  const {plain: [plain], other: [other, ...more], when} = read.or;
+  const average = part => (part.number * (part.faces + 1) / 2) + part.bonus;
+  const less = average(other) < average(plain);
+  const [low, high, higher] = less ? [other, plain, {not: when}] : [plain, other, when];
+  if ( !low.number ) extra([{...high, bonus: high.bonus - low.bonus}], higher);
+  else if ( low.faces === high.faces ) extra([{number: high.number - low.number, faces: low.faces, bonus: 0, damageType: high.damageType}], higher);
+  else rule("ExtraDamage", higher, {domains: ["damage"], expression: dice(high.number, high.faces), replacesBase: true});
+  // Its weapon's ability modifier is in both amounts, unless its text leaves it out of one (a Swarm of Ravens' "2 (1d4)").
+  if ( low.number && (other.bonus !== plain.bonus) ) rule("Modifier", when, {domains: ["damage"], modifierType: "untyped", value: other.bonus - plain.bonus});
+  extra(more, when);
+  return {definition: low.number ? {...definition, damage: [{...own, expression: dice(low.number, low.faces)}, ...others]} : definition, rules};
+}
+
+/** One of hitParts' amounts, its dice with its number. */
+const rolledPart = ({number, faces, bonus}) => (!number ? {type: "constant", value: bonus}
+  : (bonus ? add([dice(number, faces), {type: "constant", value: bonus}]) : dice(number, faces)));
+
+/** A charge (conditionalHit) on its attack's own hits: more damage on that hit and Prone, as an automatic Trigger. */
+function chargeRider({size, feet, extra}, tag, definition) {
+  return {schemaVersion: 1, id: "charge", type: "Trigger", data: {kind: "reaction", event: "attack.hit",
+    match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: [tag]}, policy: "always",
+    triggerPredicate: {all: [{atLeast: {path: "toTarget.{self}.movedToward", value: feet}}, sizeAtMost(size)]},
+    action: {schemaVersion: 1, id: `${definition.id}:charge`, label: definition.label, costs: {allOf: []}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1},
+      ...(extra.length ? {rider: {damage: extra.map((part, index) => ({id: `charge-${index + 1}`, expression: rolledPart(part),
+        ...(part.damageType ? {damageType: part.damageType} : {})}))}} : {}),
+      effects: [{id: "effect-1", type: "condition", conditionId: "prone"}]}}};
+}
+
 /**
  * A save activity's abilities (dnd5e's: `str`, `dex`, ...). None set: the one its text names, in a spell's wording ("a
  * Dexterity saving throw": 2024 Lightning Arrow) or a stat block's ("Constitution Saving Throw: DC 21": a Pit Fiend's Bite).
@@ -4116,7 +4204,8 @@ export function baseWeapons(documents) {
  * damage or effect, on an item with no damage of its own: a Book of Shadows, a Wand of Fear beside its casts); a nameless
  * save with no wording beside a cast, on an item whose text names no save (the cast spell's save restated); and an attack
  * of a "(Self Only)" spell (SELF_ONLY), which has no one to attack (a 2014 Plane Shift's banishing touch); and a spell's
- * nameless damage beside its save, restating it in a storm (STORM_BONUS), which that save's own choice adds (stormChoice).
+ * nameless damage beside its save, restating it in a storm (STORM_BONUS), which that save's own choice adds (stormChoice);
+ * and a stat block's second attack for what its one hit adds under a condition (a Boar's "Moving Attack": conditionalHit).
  */
 export function restatedActivity(document, activity) {
   const system = document.system ?? {};
@@ -4129,6 +4218,10 @@ export function restatedActivity(document, activity) {
     && !/\bsav(?:e|ing throw)s?\b/iu.test(plainText(document)) ) return true;
   if ( (activity.type === "damage") && (document.type === "spell") && wordless && STORM_BONUS.test(plainText(document))
     && Object.values(system.activities ?? {}).some(entry => entry.type === "save") ) return true;
+  const [, ...variants] = (activity.type === "attack") ? Object.values(system.activities ?? {}).filter(entry => entry?.type === "attack")
+    .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)) : [];
+  const read = variants.includes(activity) ? conditionalHit(describe(document)) : null;
+  if ( read?.plus || read?.or || read?.charge ) return true;
   return (activity.type === "attack") && (document.type === "spell") && SELF_ONLY.test(document.name ?? "");
 }
 
@@ -4290,7 +4383,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // The tag a stat block attack's own save answers (attackRider), or an item's own "On a hit" rider (hitOffer: a Staff of
   // Withering's charge), on that attack's Action.
   // A non-template weapon's W5 rider (slainRider) answers its own attacks the same way.
-  const riderTag = [...activities.flatMap(entry => (attackRider(document, entry, activities) ?? hitOffer(document, entry, activities))?.tagsAll ?? []),
+  const conditional = activities.some(entry => entry.type === "attack") ? conditionalHit(description) : null;
+  const riderTag = [...(conditional?.charge ? [`hit:${slugify(document.name)}`] : []), ...activities.flatMap(entry => (attackRider(document, entry, activities) ?? hitOffer(document, entry, activities))?.tagsAll ?? []),
     ...(SLAIN_ON_20.test(riderText(document)) ? [slainTag(document, activities)] : [])].find(tag => tag.startsWith("hit:")) ?? null;
   // Its W5 riders (slainRider), for its carrier Item once every activity is converted.
   const slainRiders = [];
@@ -5435,7 +5529,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         system: {active: true, description, definition: {...actionDefinition, label: name, ...(requires ? {requires} : {})},
           ruleElements: [pool?.rule, energy?.rule, activityPool({document, activity, scales})?.rule,
             ...(byHand?.rules?.({document, activities, scales}) ?? []), ...attackModifiers({activity, system,
-            definition: actionDefinition, notes, document}), ownCoverIgnored(document, actionDefinition)].filter(Boolean)},
+            definition: actionDefinition, notes, document}), ...(actionDefinition.attack ? structuredClone(varied.rules) : []), ownCoverIgnored(document, actionDefinition)].filter(Boolean)},
         flags: {wildpath: {source, conversion: {notes}, ...(contributes ? {choiceFor: contributes} : {})}}};
     };
     // "Disengage or Hide" (Nimble Escape): this Action is the first, and each other is an Action of its own.
@@ -5582,6 +5676,15 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // dnd5e's "0" part of W1's type (Mace of Disruption's Radiant) is its extra dice against those creatures instead (attackModifiers).
     if ( typedHit && (activity.type === "attack") && definition.damage ) definition = {...definition, damage: definition.damage.filter(component =>
       !((component.expression?.type === "constant") && (component.expression.value === 0) && (component.damageType === (typedHit.damageType ?? component.damageType))))};
+    // What its hit adds under a condition (conditionalHit); a charge's Prone is that charge's, not every hit's.
+    const varied = withConditionalHit(definition, conditional);
+    ({definition} = varied);
+    const charge = (definition.attack && conditional?.charge) || null;
+    if ( charge ) {
+      const {effects=[], ...rest} = definition;
+      const others = effects.filter(effect => effect.conditionId !== "prone");
+      definition = {...rest, ...(others.length ? {effects: others} : {})};
+    }
     if ( breaksItself ) definition = {...definition, effects: [...(definition.effects ?? []), destroysOwn()]};
     const named = smite ? (/unholy/i.test(activity.name ?? "") ? " (Undead or Fiend)" : "") : suffix;
     const reacting = action(id, `${itemName}${named}${choices ? title(choices[0]) : ""}`, definition);
@@ -5603,6 +5706,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...(trigger.once ? {once: trigger.once} : {}), ...(trigger.whileStatus ? {whileStatus: trigger.whileStatus} : {}),
         ...(trigger.ownTurn ? {ownTurn: true} : {}),
         ...(trigger.onceKey ? {onceKey: trigger.onceKey} : {}), ...(trigger.uses ? {uses: trigger.uses} : {})}});
+    if ( charge ) reacting.system.ruleElements.push(chargeRider(charge, riderTag, reacting.system.definition));
     const slain = slainRider(document, activity, activities, reacting.system.definition);
     // The save is then its rider's alone (as Mace of Disruption's): no Item of its own, a save-or-die Action to use by hand,
     // and none of its notes; its charges ride the carrier, which the rider spends.
@@ -16384,6 +16488,7 @@ export function convertActor(document, options={}) {
     if ( trigger ) item.system.ruleElements = [...(item.system.ruleElements ?? []), trigger];
   }
   moveThenAttack(items, notes);
+  chargeAttacks(items);
   reactionUses(items, notes);
   pullers(items);
   enteredSpaces(items, notes);
@@ -17106,14 +17211,34 @@ function moveThenAttack(items, notes, {self=null}={}) {
     }
     notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith(`${action.name}: not automated`)),
       ...(before ? [`${action.name}: its attack before the teleport is by hand`] : []));
-    for ( const each of struck ) {
-      const costs = each.system.definition.costs;
-      const options = costs.anyOf ?? [costs.allOf ?? []];
-      // Its other costs (a use) still paid: those beside its Action, not another pool's option (a Multiattack's).
-      const own = options.find(option => option.some(cost => cost.capability === "action")) ?? [];
-      const rest = own.filter(cost => cost.capability !== "action");
-      each.system.definition.costs = {anyOf: [[{capability: pool, amount: 1}, ...rest], ...options]};
-    }
+    for ( const each of struck ) paidFrom(each, pool);
+  }
+}
+
+/** Lets an Action be paid from `pool` in place of its Action, its other costs (a use) still paid. */
+function paidFrom(item, pool) {
+  const costs = item.system.definition.costs;
+  const options = costs.anyOf ?? [costs.allOf ?? []];
+  // Those beside its Action, not another pool's option (a Multiattack's).
+  const own = options.find(option => option.some(cost => cost.capability === "action")) ?? [];
+  item.system.definition.costs = {anyOf: [[{capability: pool, amount: 1}, ...own.filter(cost => cost.capability !== "action")], ...options]};
+}
+
+/**
+ * "... and the allosaurus can make one Bite attack against it": its charge (chargeRider) fills a one-attack pool that attack
+ * is paid from, until its next turn starts. shortcut: that it is against the same creature is its player's to keep.
+ */
+function chargeAttacks(items) {
+  for ( const action of items ) {
+    const charge = action.system?.ruleElements?.find(rule => rule.id === "charge");
+    const attack = charge ? conditionalHit(action.system.description)?.charge.attack : null;
+    const struck = attack ? items.find(entry => entry.system?.definition?.attack && (entry.name.replace(/\s*\(.*\)\s*$/, "") === attack)) : null;
+    if ( !struck ) continue;
+    const pool = `move-attack-${slugify(attack)}`;
+    charge.data.action.restores = [{resourceId: pool, amount: 1}];
+    action.system.ruleElements.push({schemaVersion: 1, id: `${pool}-uses`, type: "GrantResource", data: {resourceId: pool,
+      label: `${action.name} (${struck.name})`, maximum: 1, current: 0, recovery: "none", emptiesAtTurnStart: true}});
+    paidFrom(struck, pool);
   }
 }
 

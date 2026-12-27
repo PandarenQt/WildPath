@@ -73,11 +73,19 @@
           "schemaVersion": 1,
           "id": "action:srd-bite",
           "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
+            "anyOf": [
+              [
+                {
+                  "capability": "move-attack-bite",
+                  "amount": 1
+                }
+              ],
+              [
+                {
+                  "capability": "action",
+                  "amount": 1
+                }
+              ]
             ]
           },
           "attack": {
@@ -183,17 +191,93 @@
               "provenance": "weapon-base"
             }
           ],
-          "effects": [
-            {
-              "id": "effect-1",
-              "type": "condition",
-              "conditionId": "prone",
-              "maxSize": "large"
-            }
+          "tags": [
+            "hit:claws"
           ],
           "label": "Claws"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "charge",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "attack.hit",
+              "match": {
+                "phase": "interrupt",
+                "sourceTokenId": "{self}",
+                "tagsAll": [
+                  "hit:claws"
+                ]
+              },
+              "policy": "always",
+              "triggerPredicate": {
+                "all": [
+                  {
+                    "atLeast": {
+                      "path": "toTarget.{self}.movedToward",
+                      "value": 30
+                    }
+                  },
+                  {
+                    "not": {
+                      "oneOf": {
+                        "path": "event.data.targetSize",
+                        "values": [
+                          "huge",
+                          "gargantuan"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-claws:charge",
+                "label": "Claws",
+                "costs": {
+                  "allOf": []
+                },
+                "range": {
+                  "type": "special"
+                },
+                "targeting": {
+                  "type": "single",
+                  "required": true,
+                  "count": 1
+                },
+                "effects": [
+                  {
+                    "id": "effect-1",
+                    "type": "condition",
+                    "conditionId": "prone"
+                  }
+                ],
+                "restores": [
+                  {
+                    "resourceId": "move-attack-bite",
+                    "amount": 1
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "move-attack-bite-uses",
+            "type": "GrantResource",
+            "data": {
+              "resourceId": "move-attack-bite",
+              "label": "Claws (Bite)",
+              "maximum": 1,
+              "current": 0,
+              "recovery": "none",
+              "emptiesAtTurnStart": true
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

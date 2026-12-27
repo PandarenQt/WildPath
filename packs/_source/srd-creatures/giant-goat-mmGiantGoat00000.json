@@ -64,7 +64,7 @@
     {
       "_id": "mmRam00000000000",
       "_key": "!actors.items!mmGiantGoat00000.mmRam00000000000",
-      "name": "Ram (attack)",
+      "name": "Ram",
       "type": "action",
       "img": "icons/creatures/mammals/goat-horned-blue.webp",
       "system": {
@@ -112,101 +112,87 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Ram (attack)"
+          "tags": [
+            "hit:ram"
+          ],
+          "label": "Ram"
         },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmRam00000000000",
-            "type": "weapon",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "ram",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "jpnuvedr78420000",
-      "_key": "!actors.items!mmGiantGoat00000.jpnuvedr78420000",
-      "name": "Ram (Moving Attack)",
-      "type": "action",
-      "img": "icons/creatures/mammals/goat-horned-blue.webp",
-      "system": {
-        "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +5, reach 5 ft. Hit: 6 (1d6 + 3) Bludgeoning damage. If the target is a Large or smaller creature and the giant goat moved 20+ feet straight toward it immediately before the hit, the target takes an extra 5 (2d4) Bludgeoning damage and has the Prone condition.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-ram-moving-attack",
-          "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "charge",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "attack.hit",
+              "match": {
+                "phase": "interrupt",
+                "sourceTokenId": "{self}",
+                "tagsAll": [
+                  "hit:ram"
+                ]
+              },
+              "policy": "always",
+              "triggerPredicate": {
+                "all": [
+                  {
+                    "atLeast": {
+                      "path": "toTarget.{self}.movedToward",
+                      "value": 20
+                    }
+                  },
+                  {
+                    "not": {
+                      "oneOf": {
+                        "path": "event.data.targetSize",
+                        "values": [
+                          "huge",
+                          "gargantuan"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-ram:charge",
+                "label": "Ram",
+                "costs": {
+                  "allOf": []
+                },
+                "range": {
+                  "type": "special"
+                },
+                "targeting": {
+                  "type": "single",
+                  "required": true,
+                  "count": 1
+                },
+                "rider": {
+                  "damage": [
+                    {
+                      "id": "charge-1",
+                      "expression": {
+                        "type": "dice",
+                        "number": 2,
+                        "faces": 4
+                      },
+                      "damageType": "bludgeoning"
+                    }
+                  ]
+                },
+                "effects": [
+                  {
+                    "id": "effect-1",
+                    "type": "condition",
+                    "conditionId": "prone"
+                  }
+                ]
               }
-            ]
-          },
-          "attack": {
-            "type": "melee",
-            "statistic": "weapon",
-            "defenseKey": "ac",
-            "proficient": true,
-            "ability": "might"
-          },
-          "range": {
-            "type": "reach",
-            "distance": {
-              "value": 5,
-              "unit": "ft"
             }
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "damage": [
-            {
-              "id": "base",
-              "expression": {
-                "type": "dice",
-                "number": 1,
-                "faces": 6
-              },
-              "damageType": "bludgeoning",
-              "provenance": "weapon-base"
-            },
-            {
-              "id": "damage-1",
-              "expression": {
-                "type": "dice",
-                "number": 2,
-                "faces": 4
-              },
-              "damageType": "bludgeoning",
-              "provenance": "additional"
-            }
-          ],
-          "effects": [
-            {
-              "id": "effect-1",
-              "type": "condition",
-              "conditionId": "prone",
-              "maxSize": "large"
-            }
-          ],
-          "label": "Ram (Moving Attack)"
-        },
-        "ruleElements": []
+          }
+        ]
       },
       "flags": {
         "wildpath": {

@@ -1404,6 +1404,17 @@ equipped. Equipping it (`system.active`) turns its rules on.
   (`riddenTypes`); an elf a Ghoul's text spares is by hand. A hit that lowers an ability score by dice rolls them as it lands
   (`scoreDrain`: a Shadow, its target dying at 0 by hand). By hand still: the Brass Dragons' Sleep Breath, the
   Silver Dragons' Paralyzing Breath, and whether a Death Dog's second bite refreshes its Poisoned.
+- **What a hit adds under a condition (2026-12-27, `conditionalHit`).** dnd5e gives it as a second attack to pick ("Moving
+  Attack", "Attack with Advantage", "Bloodied Attack"); the converter reads the text into the one attack and leaves the second
+  out (`restatedActivity`), its dice the text's (a Boar's charge is 2d8, dnd5e's 1d6). "plus ... if the attack roll had
+  Advantage" and "or ... if" are `ExtraDamage` rules on `attack.rollMode`, `attack.targetBloodied`, `attack.movedToward`,
+  `attack.fromAttacker.grappled` or its own `bloodied`: the difference for one kind of die, `replacesBase` for another. A swarm's
+  Bloodied dice are its base and the rest is added while it is not. "(with Advantage if ...)" beside the reach is a `RollMode`
+  (Ankheg, the Bugbears, Mimic, the sharks and piranhas, Doppelganger). A charge ("moved 20+ feet straight toward it") is an
+  automatic `attack.hit` Trigger (`chargeRider`) with its damage and Prone, only on a creature small enough, and an
+  Allosaurus's then fills a one-attack pool its Bite is paid from (`chargeAttacks`). `movedToward` is 0 outside its creature's
+  own turn of a started combat, so a charge there adds nothing. By hand: a Darkmantle covering its target only when it had
+  Advantage.
 - **Effects that end on damage (2026-12-27, `endsOnDamageOf`).** "The spell ends on a target if it takes damage" puts
   `endsWhen: "damaged"` on every effect its Action's failure gives, a custom one too (Hypnotic Pattern's Speed 0); "for 1
   minute or until it takes any damage" and "wakes up if it takes damage" on that condition's row only (Abjure Foes, Eyebite's

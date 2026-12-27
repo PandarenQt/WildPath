@@ -188,11 +188,11 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Blink | spells24 | Blink (automated) | roll: "Roll 1d6 at the end of each of your turns" is by hand; its effect starts when it is used |
 | Blink Dog | actors24 | Blink Dog (3 items) | — |
 | Block and Tackle | equipment24 | Block and Tackle (gear) | — |
-| Blood Hawk | actors24 | Blood Hawk (4 items) | — |
+| Blood Hawk | actors24 | Blood Hawk (3 items) | — |
 | Blowgun | equipment24 | Blowgun (automated) | — |
 | Blue Dragon Wyrmling | actors24 | Blue Dragon Wyrmling (4 items) | — |
 | Blur | spells24 | Blur (automated) | — |
-| Boar | actors24 | Boar (3 items) | — |
+| Boar | actors24 | Boar (2 items) | — |
 | Body and Mind | classes24 | Body and Mind (feature) | — |
 | Bolts | equipment24 | Bolts (gear) | — |
 | Bone Devil | actors24 | Bone Devil (6 items) | — |
@@ -276,7 +276,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Chest | equipment24 | Chest (gear) | — |
 | Chill Touch | spells24 | Chill Touch (automated) | — |
 | Chime of Opening | equipment24 | Chime of Opening (gear), Chime of Opening: Knock (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Chimera | actors24 | Chimera (7 items) | — |
+| Chimera | actors24 | Chimera (6 items) | — |
 | Chromatic Orb | spells24 | Chromatic Orb (automated) | — |
 | Chuul | actors24 | Chuul (6 items) | — |
 | Circle of Death | spells24 | Circle of Death (automated) | — |
@@ -501,7 +501,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Elf, High | origins24 | Elf, High (species) | — |
 | Elf, Wood | origins24 | Elf, Wood (species) | — |
 | Elixir of Health | equipment24 | Elixir of Health (automated) | — |
-| Elk | actors24 | Elk (3 items) | — |
+| Elk | actors24 | Elk (2 items) | — |
 | Elusive | classes24 | Elusive (feature) | — |
 | Elven Chain | equipment24 | Elven Chain (gear), Elven Chain (automated) | — |
 | Elven Lineage, Drow | origins24 | Elven Lineage, Drow (feature) | — |
@@ -660,16 +660,16 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Giant Ape | actors24 | Giant Ape (5 items) | Leap: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Giant Badger | actors24 | Giant Badger (2 items) | — |
 | Giant Bat | actors24 | Giant Bat (2 items) | — |
-| Giant Boar | actors24 | Giant Boar (3 items) | — |
+| Giant Boar | actors24 | Giant Boar (2 items) | — |
 | Giant Constrictor Snake | actors24 | Giant Constrictor Snake (4 items) | — |
 | Giant Crab | actors24 | Giant Crab (3 items) | — |
 | Giant Crocodile | actors24 | Giant Crocodile (5 items) | — |
 | Giant Eagle | actors24 | Giant Eagle (3 items) | — |
-| Giant Elk | actors24 | Giant Elk (3 items) | — |
+| Giant Elk | actors24 | Giant Elk (2 items) | — |
 | Giant Fire Beetle | actors24 | Giant Fire Beetle (3 items) | — |
 | Giant Fly | actors24 | Giant Fly (1 items) | — |
 | Giant Frog | actors24 | Giant Frog (6 items) | Swallow: activation: turnEnd is not an action-economy cost |
-| Giant Goat | actors24 | Giant Goat (3 items) | — |
+| Giant Goat | actors24 | Giant Goat (2 items) | — |
 | Giant Hyena | actors24 | Giant Hyena (3 items) | — |
 | Giant Insect | spells24 | Giant Insect (automated) | — |
 | Giant Insect | actors24 | Giant Insect (6 items) | — |
@@ -678,7 +678,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Giant Owl | actors24 | Giant Owl (6 items) | Spellcasting: effect: "Detect Evil and Good" marks its creature (narrative); Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: activation: 10 minute is not an action-economy cost |
 | Giant Rat | actors24 | Giant Rat (3 items) | — |
 | Giant Scorpion | actors24 | Giant Scorpion (4 items) | — |
-| Giant Seahorse | actors24 | Giant Seahorse (5 items) | — |
+| Giant Seahorse | actors24 | Giant Seahorse (4 items) | — |
 | Giant Shark | actors24 | Giant Shark (4 items) | — |
 | Giant Slayer | equipment24 | Giant Slayer (Giant Slayer) (automated) | — |
 | Giant Spider | actors24 | Giant Spider (5 items) | — |
@@ -707,11 +707,11 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Gnomish Cunning | origins24 | Gnomish Cunning (feature) | — |
 | Gnomish Lineage, Forest | origins24 | Gnomish Lineage, Forest (feature) | — |
 | Gnomish Lineage, Rock | origins24 | Gnomish Lineage, Rock (feature) | — |
-| Goat | actors24 | Goat (3 items) | — |
+| Goat | actors24 | Goat (2 items) | — |
 | Goat of Traveling | actors24 | Goat of Traveling (1 items) | — |
-| Goblin Boss | actors24 | Goblin Boss (9 items) | — |
+| Goblin Boss | actors24 | Goblin Boss (7 items) | — |
 | Goblin Minion | actors24 | Goblin Minion (5 items) | — |
-| Goblin Warrior | actors24 | Goblin Warrior (7 items) | — |
+| Goblin Warrior | actors24 | Goblin Warrior (5 items) | — |
 | Goggles of Night | equipment24 | Goggles of Night (gear) | — |
 | Gold Dragon Wyrmling | actors24 | Gold Dragon Wyrmling (6 items) | — |
 | Golden Lions | equipment24 | Golden Lions (gear), Golden Lions (Use First Lion) (automated), Golden Lions (Use Second Lion) (automated) | — |
@@ -998,13 +998,13 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Metamagic | classes24 | Metamagic (feature) | — |
 | Meteor Swarm | spells24 | Meteor Swarm (automated) | — |
 | Midnight Tears | equipment24 | Midnight Tears (automated) | — |
-| Mimic | actors24 | Mimic (6 items) | Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest |
+| Mimic | actors24 | Mimic (5 items) | Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Mind Blank | spells24 | Mind Blank (automated) | — |
 | Mind Spike | spells24 | Mind Spike (automated) | effect: "Spiked" marks its creature (narrative) |
 | Mindless Rage | classes24 | Mindless Rage (feature) | — |
 | Minor Illusion | spells24 | Minor Illusion (automated) | — |
-| Minotaur of Baphomet | actors24 | Minotaur of Baphomet (4 items) | — |
-| Minotaur Skeleton | actors24 | Minotaur Skeleton (4 items) | — |
+| Minotaur of Baphomet | actors24 | Minotaur of Baphomet (3 items) | — |
+| Minotaur Skeleton | actors24 | Minotaur Skeleton (3 items) | — |
 | Mirage Arcane | spells24 | Mirage Arcane (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 10 minute is not an action-economy cost |
 | Mirror | equipment24 | Mirror (gear) | — |
 | Mirror | equipment24 | Mirror (gear) | — |
@@ -1248,7 +1248,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Retaliation | classes24 | Retaliation (automated) | — |
 | Reverse Gravity | spells24 | Reverse Gravity (automated) | save: a failure marks its creature (narrative) |
 | Revivify | spells24 | Revivify (automated) | — |
-| Rhinoceros | actors24 | Rhinoceros (2 items) | — |
+| Rhinoceros | actors24 | Rhinoceros (1 items) | — |
 | Riding Horse | actors24 | Riding Horse (1 items) | — |
 | Ring | equipment24 | Ring (gear) | — |
 | Ring Mail | equipment24 | Ring Mail (gear) | — |
@@ -1495,13 +1495,13 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Supreme Healing | classes24 | Supreme Healing (feature) | — |
 | Supreme Sneak | classes24 | Supreme Sneak (feature) | — |
 | Survivor | classes24 | Survivor (feature) | — |
-| Swarm of Bats | actors24 | Swarm of Bats (4 items) | — |
-| Swarm of Crawling Claws | actors24 | Swarm of Crawling Claws (4 items) | — |
-| Swarm of Insects | actors24 | Swarm of Insects (5 items) | — |
-| Swarm of Piranhas | actors24 | Swarm of Piranhas (5 items) | — |
-| Swarm of Rats | actors24 | Swarm of Rats (4 items) | — |
-| Swarm of Ravens | actors24 | Swarm of Ravens (5 items) | — |
-| Swarm of Venomous Snakes | actors24 | Swarm of Venomous Snakes (4 items) | — |
+| Swarm of Bats | actors24 | Swarm of Bats (3 items) | — |
+| Swarm of Crawling Claws | actors24 | Swarm of Crawling Claws (3 items) | — |
+| Swarm of Insects | actors24 | Swarm of Insects (4 items) | — |
+| Swarm of Piranhas | actors24 | Swarm of Piranhas (4 items) | — |
+| Swarm of Rats | actors24 | Swarm of Rats (3 items) | — |
+| Swarm of Ravens | actors24 | Swarm of Ravens (4 items) | — |
+| Swarm of Venomous Snakes | actors24 | Swarm of Venomous Snakes (3 items) | — |
 | Sword of Life Stealing | equipment24 | Sword of Life Stealing (automated) | — |
 | Sword of Sharpness | equipment24 | Sword of Sharpness (automated) | — |
 | Sword of Wounding | equipment24 | Sword of Wounding (Sword of Wounding) (automated), Sword of Wounding (Sword of Wounding Save) (automated) | — |
@@ -1563,7 +1563,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Transport via Plants | spells24 | Transport via Plants (manual) | not automated (teleport, narrative): using it spends its cost; its description says the rest |
 | Treant | actors24 | Treant (6 items) | — |
 | Tree Stride | spells24 | Tree Stride (automated) | concentration: nothing it sustains was converted |
-| Triceratops | actors24 | Triceratops (3 items) | — |
+| Triceratops | actors24 | Triceratops (2 items) | — |
 | Trident | equipment24 | Trident (automated), Trident (Thrown) (automated), Trident (Two-Handed) (automated) | — |
 | Trident of Fish Command | equipment24 | Trident of Fish Command (attack) (automated), Trident of Fish Command (attack) (Thrown) (automated), Trident of Fish Command (attack) (Two-Handed) (automated), Trident of Fish Command: Dominate Beast (automated) | — |
 | Troll | actors24 | Troll (6 items) | Charge: not automated (utility, narrative): using it spends its cost; its description says the rest |
@@ -1629,8 +1629,8 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | War Pick | equipment24 | War Pick (automated), War Pick (Two-Handed) (automated) | — |
 | Warding Bond | spells24 | Warding Bond (automated) | — |
 | Warhammer | equipment24 | Warhammer (automated), Warhammer (Two-Handed) (automated) | — |
-| Warhorse | actors24 | Warhorse (2 items) | — |
-| Warhorse Skeleton | actors24 | Warhorse Skeleton (3 items) | — |
+| Warhorse | actors24 | Warhorse (1 items) | — |
+| Warhorse Skeleton | actors24 | Warhorse Skeleton (2 items) | — |
 | Warlock | classes24 | Warlock (class) | — |
 | Warrior Infantry | actors24 | Warrior Infantry (4 items) | — |
 | Warrior of the Open Hand | classes24 | Warrior of the Open Hand (subclass) | — |
@@ -1666,7 +1666,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Weird | spells24 | Weird (save) (automated) | — |
 | Well of Many Worlds | equipment24 | Well of Many Worlds (gear), Well of Many Worlds (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Werebear | actors24 | Werebear (9 items) | — |
-| Wereboar | actors24 | Wereboar (10 items) | — |
+| Wereboar | actors24 | Wereboar (9 items) | — |
 | Wererat | actors24 | Wererat (8 items) | Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Weretiger | actors24 | Weretiger (9 items) | Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Werewolf | actors24 | Werewolf (9 items) | — |

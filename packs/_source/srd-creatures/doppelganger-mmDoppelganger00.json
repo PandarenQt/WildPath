@@ -212,7 +212,25 @@
           ],
           "label": "Slam"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "conditional-1",
+            "type": "RollMode",
+            "predicate": {
+              "equals": {
+                "path": "attack.round",
+                "value": 1
+              }
+            },
+            "data": {
+              "domains": [
+                "attack"
+              ],
+              "mode": "advantage"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

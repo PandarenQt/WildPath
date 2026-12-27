@@ -185,7 +185,7 @@
     {
       "_id": "mmBite0000000000",
       "_key": "!actors.items!mmChimera0000000.mmBite0000000000",
-      "name": "Bite (attack)",
+      "name": "Bite",
       "type": "action",
       "img": "icons/creatures/abilities/fangs-teeth-bite.webp",
       "system": {
@@ -240,92 +240,32 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Bite (attack)"
+          "label": "Bite"
         },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmBite0000000000",
-            "type": "weapon",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "bite",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "2yhunondknwq0000",
-      "_key": "!actors.items!mmChimera0000000.2yhunondknwq0000",
-      "name": "Bite (Attack with Advantage)",
-      "type": "action",
-      "img": "icons/creatures/abilities/fangs-teeth-bite.webp",
-      "system": {
-        "active": true,
-        "description": "<p>Melee Attack Roll: +7, reach 5 ft. Hit: 11 (2d6 + 4) Piercing damage, or 18 (4d6 + 4) Piercing damage if the chimera had Advantage on the attack roll.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-bite-attack-with-advantage",
-          "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "conditional-1",
+            "type": "ExtraDamage",
+            "predicate": {
+              "equals": {
+                "path": "attack.rollMode",
+                "value": "advantage"
               }
-            ]
-          },
-          "attack": {
-            "type": "melee",
-            "statistic": "weapon",
-            "defenseKey": "ac",
-            "proficient": true,
-            "ability": "might"
-          },
-          "range": {
-            "type": "reach",
-            "distance": {
-              "value": 5,
-              "unit": "ft"
-            }
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "damage": [
-            {
-              "id": "damage-1",
+            },
+            "data": {
+              "domains": [
+                "damage"
+              ],
               "expression": {
-                "type": "add",
-                "terms": [
-                  {
-                    "type": "dice",
-                    "number": 4,
-                    "faces": 6
-                  },
-                  {
-                    "type": "ability-modifier",
-                    "ability": "might"
-                  }
-                ]
+                "type": "dice",
+                "number": 2,
+                "faces": 6
               },
-              "damageType": "piercing",
-              "provenance": "additional"
+              "damageType": "piercing"
             }
-          ],
-          "label": "Bite (Attack with Advantage)"
-        },
-        "ruleElements": []
+          }
+        ]
       },
       "flags": {
         "wildpath": {

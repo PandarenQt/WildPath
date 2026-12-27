@@ -59,7 +59,7 @@
     {
       "_id": "mmRam00000000000",
       "_key": "!actors.items!mmGiantSeahorse0.mmRam00000000000",
-      "name": "Ram (attack)",
+      "name": "Ram",
       "type": "action",
       "img": "icons/creatures/fish/jellyfish-swarm-eyed-teal.webp",
       "system": {
@@ -107,92 +107,32 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Ram (attack)"
+          "label": "Ram"
         },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmRam00000000000",
-            "type": "weapon",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "ram",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "jpnuvedr78420000",
-      "_key": "!actors.items!mmGiantSeahorse0.jpnuvedr78420000",
-      "name": "Ram (Moving Attack)",
-      "type": "action",
-      "img": "icons/creatures/fish/jellyfish-swarm-eyed-teal.webp",
-      "system": {
-        "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +4, reach 5 ft. Hit: 9 (2d6 + 2) Bludgeoning damage, or 11 (2d8 + 2) damage if the seahorse moved 20+ feet straight toward the target immediately before the hit.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-ram-moving-attack",
-          "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "conditional-1",
+            "type": "ExtraDamage",
+            "predicate": {
+              "atLeast": {
+                "path": "attack.movedToward",
+                "value": 20
               }
-            ]
-          },
-          "attack": {
-            "type": "melee",
-            "statistic": "weapon",
-            "defenseKey": "ac",
-            "proficient": true,
-            "ability": "might"
-          },
-          "range": {
-            "type": "reach",
-            "distance": {
-              "value": 5,
-              "unit": "ft"
-            }
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "damage": [
-            {
-              "id": "damage-1",
+            },
+            "data": {
+              "domains": [
+                "damage"
+              ],
               "expression": {
-                "type": "add",
-                "terms": [
-                  {
-                    "type": "dice",
-                    "number": 2,
-                    "faces": 8
-                  },
-                  {
-                    "type": "ability-modifier",
-                    "ability": "might"
-                  }
-                ]
+                "type": "dice",
+                "number": 2,
+                "faces": 8
               },
-              "damageType": "untyped",
-              "provenance": "additional"
+              "replacesBase": true
             }
-          ],
-          "label": "Ram (Moving Attack)"
-        },
-        "ruleElements": []
+          }
+        ]
       },
       "flags": {
         "wildpath": {

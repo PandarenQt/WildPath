@@ -119,7 +119,7 @@
     {
       "_id": "mmSwarmOfGraspin",
       "_key": "!actors.items!mmSwarmOfCrawlin.mmSwarmOfGraspin",
-      "name": "Swarm of Grasping Hands (attack)",
+      "name": "Swarm of Grasping Hands",
       "type": "action",
       "img": "icons/magic/death/hand-withered-gray.webp",
       "system": {
@@ -160,7 +160,7 @@
               "id": "base",
               "expression": {
                 "type": "dice",
-                "number": 4,
+                "number": 2,
                 "faces": 8
               },
               "damageType": "necrotic",
@@ -175,100 +175,31 @@
               "maxSize": "medium"
             }
           ],
-          "label": "Swarm of Grasping Hands (attack)"
+          "label": "Swarm of Grasping Hands"
         },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmSwarmOfGraspin",
-            "type": "weapon",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "swarm-of-grasping-hands",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "1nvuakdihpiez000",
-      "_key": "!actors.items!mmSwarmOfCrawlin.1nvuakdihpiez000",
-      "name": "Swarm of Grasping Hands (Bloodied Attack)",
-      "type": "action",
-      "img": "icons/magic/death/hand-withered-gray.webp",
-      "system": {
-        "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +4, reach 5 ft. Hit: 20 (4d8 + 2) Necrotic damage, or 11 (2d8 + 2) Necrotic damage if the swarm is Bloodied. If the target is a Medium or smaller creature, it has the Prone condition.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-swarm-of-grasping-hands-bloodied-attack",
-          "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "conditional-1",
+            "type": "ExtraDamage",
+            "predicate": {
+              "not": {
+                "bloodied": true
               }
-            ]
-          },
-          "attack": {
-            "type": "melee",
-            "statistic": "weapon",
-            "defenseKey": "ac",
-            "proficient": true,
-            "ability": "agility"
-          },
-          "range": {
-            "type": "reach",
-            "distance": {
-              "value": 5,
-              "unit": "ft"
-            }
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "damage": [
-            {
-              "id": "damage-1",
+            },
+            "data": {
+              "domains": [
+                "damage"
+              ],
               "expression": {
-                "type": "add",
-                "terms": [
-                  {
-                    "type": "dice",
-                    "number": 2,
-                    "faces": 8
-                  },
-                  {
-                    "type": "ability-modifier",
-                    "ability": "agility"
-                  }
-                ]
+                "type": "dice",
+                "number": 2,
+                "faces": 8
               },
-              "damageType": "necrotic",
-              "provenance": "additional"
+              "damageType": "necrotic"
             }
-          ],
-          "effects": [
-            {
-              "id": "effect-1",
-              "type": "condition",
-              "conditionId": "prone",
-              "maxSize": "medium"
-            }
-          ],
-          "label": "Swarm of Grasping Hands (Bloodied Attack)"
-        },
-        "ruleElements": []
+          }
+        ]
       },
       "flags": {
         "wildpath": {

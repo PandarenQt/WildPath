@@ -163,7 +163,7 @@
     {
       "_id": "mmGore0000000000",
       "_key": "!actors.items!mmMinotaurOfBaph.mmGore0000000000",
-      "name": "Gore (Attack)",
+      "name": "Gore",
       "type": "action",
       "img": "icons/skills/wounds/bone-broken-tooth-fang-red.webp",
       "system": {
@@ -214,7 +214,10 @@
               "provenance": "weapon-base"
             }
           ],
-          "label": "Gore (Attack)"
+          "tags": [
+            "hit:gore"
+          ],
+          "label": "Gore"
         },
         "ruleElements": [
           {
@@ -231,116 +234,79 @@
               "recovery": "none",
               "recharge": 6
             }
-          }
-        ]
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmGore0000000000",
-            "type": "weapon",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "gore",
-            "subtype": null
           },
-          "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "1k50nf18n13c7000",
-      "_key": "!actors.items!mmMinotaurOfBaph.1k50nf18n13c7000",
-      "name": "Gore (Moving Attack)",
-      "type": "action",
-      "img": "icons/skills/wounds/bone-broken-tooth-fang-red.webp",
-      "system": {
-        "active": true,
-        "description": "<p>Melee Attack Roll: +6, reach 5 ft. Hit: 18 (4d6 + 4) Piercing damage. If the target is a Large or smaller creature and the minotaur of baphomet moved 10+ feet straight toward it immediately before the hit, the target takes an extra 10 (3d6) Piercing damage and has the Prone condition.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-gore-moving-attack",
-          "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
+          {
+            "schemaVersion": 1,
+            "id": "charge",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "attack.hit",
+              "match": {
+                "phase": "interrupt",
+                "sourceTokenId": "{self}",
+                "tagsAll": [
+                  "hit:gore"
+                ]
               },
-              {
-                "capability": "gore",
-                "amount": 1
+              "policy": "always",
+              "triggerPredicate": {
+                "all": [
+                  {
+                    "atLeast": {
+                      "path": "toTarget.{self}.movedToward",
+                      "value": 10
+                    }
+                  },
+                  {
+                    "not": {
+                      "oneOf": {
+                        "path": "event.data.targetSize",
+                        "values": [
+                          "huge",
+                          "gargantuan"
+                        ]
+                      }
+                    }
+                  }
+                ]
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-gore-attack:charge",
+                "label": "Gore",
+                "costs": {
+                  "allOf": []
+                },
+                "range": {
+                  "type": "special"
+                },
+                "targeting": {
+                  "type": "single",
+                  "required": true,
+                  "count": 1
+                },
+                "rider": {
+                  "damage": [
+                    {
+                      "id": "charge-1",
+                      "expression": {
+                        "type": "dice",
+                        "number": 3,
+                        "faces": 6
+                      },
+                      "damageType": "piercing"
+                    }
+                  ]
+                },
+                "effects": [
+                  {
+                    "id": "effect-1",
+                    "type": "condition",
+                    "conditionId": "prone"
+                  }
+                ]
               }
-            ]
-          },
-          "attack": {
-            "type": "melee",
-            "statistic": "weapon",
-            "defenseKey": "ac",
-            "proficient": true
-          },
-          "range": {
-            "type": "reach",
-            "distance": {
-              "value": 5,
-              "unit": "ft"
-            }
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "damage": [
-            {
-              "id": "base",
-              "expression": {
-                "type": "dice",
-                "number": 4,
-                "faces": 6
-              },
-              "damageType": "piercing",
-              "provenance": "weapon-base"
-            },
-            {
-              "id": "damage-1",
-              "expression": {
-                "type": "dice",
-                "number": 3,
-                "faces": 6
-              },
-              "damageType": "piercing",
-              "provenance": "additional"
-            }
-          ],
-          "effects": [
-            {
-              "id": "effect-1",
-              "type": "condition",
-              "conditionId": "prone",
-              "maxSize": "large"
-            }
-          ],
-          "label": "Gore (Moving Attack)"
-        },
-        "ruleElements": [
-          {
-            "schemaVersion": 1,
-            "id": "gore-uses",
-            "type": "GrantResource",
-            "data": {
-              "resourceId": "gore",
-              "label": "Gore",
-              "maximum": {
-                "type": "constant",
-                "value": 1
-              },
-              "recovery": "none",
-              "recharge": 6
             }
           }
         ]
