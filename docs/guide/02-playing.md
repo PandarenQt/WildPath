@@ -9,7 +9,11 @@ The action bar sits above Foundry's hotbar. It shows the creature whose Token yo
 - **Conditions**: shown with their stacks. Hover one for its rules and the time it has left.
 - **Groups**: Actions, Bonus Actions, Reactions, Common, Items, then your spells by level.
 
-To use an Action, target the creatures you mean with Foundry's targeting, then click its button. For an Action used on one creature you can click the button first: with nothing targeted, the next creature you click is its target.
+To use an Action, target the creatures you mean with Foundry's targeting, then click its button. Or click the button first: with nothing targeted, the next creatures you click are its targets.
+
+- For an Action used on several creatures, the message at the top shows how many you have chosen. Press Enter when you have enough. The last one you may choose finishes by itself.
+- Click a creature again to remove it. For darts and rays, such as Magic Missile, clicking it again sends it another one.
+- Escape or right-click cancels, and nothing is spent.
 
 **Click an enemy to attack.** On your turn in combat, with one Token selected, click a hostile creature. Your first usable weapon attack that reaches it is made, melee before ranged, or else an Unarmed Strike.
 

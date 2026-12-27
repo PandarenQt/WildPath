@@ -101,6 +101,17 @@ test("two creatures and three darts: its user shares them in the prompt, and onl
   assert.deepEqual(damagePlans(all.state).map(([token]) => token), ["token-orc", "token-orc", "token-orc"], "all three at one of the two");
 });
 
+test("darts already shared as they were aimed are not asked about; shares that don't add up are ignored and asked", () => {
+  const aimed = (id, shares) => plan(id, ["orc", "goblin"], {targeting: {required: true, candidates: ["orc", "goblin"].map(candidate), shares}}).state;
+  const done = aimed("resolution:darts-aimed", {"token-orc": 1, "token-goblin": 2});
+  assert.equal(done.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(done.errors));
+  assert.deepEqual(damagePlans(done), [["token-orc", 30, 27], ["token-goblin", 30, 27], ["token-goblin", 27, 24]]);
+  const wrong = [{"token-orc": 3, "token-goblin": 3}, {"token-orc": 3}, {"token-orc": 3, "token-goblin": 0}, {"token-orc": 1.5, "token-goblin": 1.5}];
+  for ( const [index, shares] of wrong.entries() ) {
+    assert.equal(aimed(`resolution:darts-wrong-${index}`, shares).pendingRequests[0]?.type, RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT, JSON.stringify(shares));
+  }
+});
+
 test("darts reflected by a creature turn on their caster: it is not offered a share, and takes the reflecting creature's", () => {
   const names = ["orc", "goblin", "caster"];
   const waiting = plan("resolution:darts-reflected", names, {context: {unaffected: [target("orc")],

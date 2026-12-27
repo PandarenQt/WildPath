@@ -198,7 +198,7 @@ const ACTION_INTENT_KEYS = Object.freeze([
 ]);
 const INTENT_SOURCE_KEYS = Object.freeze(["actorRef", "uuid", "tokenId", "tokenRef", "sceneId"]);
 const INTENT_CONFIGURATION_KEYS = Object.freeze(["choices", "responses", "selectedPaymentOptionId"]);
-const INTENT_TARGET_KEYS = Object.freeze(["actorRef", "uuid", "actorUuid", "actorId", "id", "tokenId", "sceneId"]);
+const INTENT_TARGET_KEYS = Object.freeze(["actorRef", "uuid", "actorUuid", "actorId", "id", "tokenId", "sceneId", "count"]);
 
 export function sanitizeActionIntentPayload(payload={}) {
   const intent = clonePlainData(payload.intent ?? payload, "actionIntent") ?? {};

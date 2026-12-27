@@ -887,6 +887,9 @@
     },
     "AIM": {
       "Choose": "Click the target. Press Esc to cancel.",
+      "Several": "Click the targets: {chosen} of {count} chosen. Click one again to remove it. Press Enter to finish, Esc to cancel.",
+      "Any": "Click the targets: {chosen} chosen. Click one again to remove it. Press Enter to finish, Esc to cancel.",
+      "Shares": "Click the targets: {chosen} of {count} aimed. Click one again to send it another. Press Enter to finish, Esc to cancel.",
       "NoCreature": "Click a creature."
     },
     "KNOWN": {

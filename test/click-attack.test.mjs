@@ -1,8 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {discoverActionConfigurationChoices} from "../module/helpers/action-configuration.mjs";
 import {chooseClickAttack, isPlainWeaponAttack} from "../module/helpers/click-attack.mjs";
 import {clickAttack, clickAttackOn, registerClickAttack} from "../module/applications/click-attack.mjs";
-import {pickFoundryTarget} from "../module/applications/area-placement.mjs";
+import {pickFoundryTargets} from "../module/applications/area-placement.mjs";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 
 class FakeSquareGrid {
@@ -178,8 +180,8 @@ test("the attack waits for the release: a drag, a long press, a key held and a d
   assert.deepEqual(used, ["Sword"], "a double click attacks once");
 });
 
-test("aiming takes the next creature clicked in range, and Escape cancels", async t => {
-  const {me, foe, warned, sword} = table(t);
+/** What aiming listens to on the board (`heard`), and an `event` there. */
+function board(t) {
   const saved = [globalThis.addEventListener, globalThis.removeEventListener];
   t.after(() => { [globalThis.addEventListener, globalThis.removeEventListener] = saved; });
   const heard = {};
@@ -188,18 +190,108 @@ test("aiming takes the next creature clicked in range, and Escape cancels", asyn
   Object.assign(canvas, {app: {view}, canvasCoordinatesFromClient: point => point, grid: {getTopLeftPoint: () => ({x: 0, y: 0})},
     interface: {grid: {addHighlightLayer() {}, clearHighlightLayer() {}, destroyHighlightLayer() {}, highlightPosition() {}}}});
   const event = more => ({button: 0, target: view, stopImmediatePropagation() {}, preventDefault() {}, ...more});
-  const aim = () => pickFoundryTarget({definition: sword.system.definition, sourceToken: me.document, tokens: () => canvas.tokens.placeables});
+  return {heard, event};
+}
+
+test("aiming takes the next creature clicked in range, and Escape cancels", async t => {
+  const {me, foe, warned, sword} = table(t);
+  const {heard, event} = board(t);
+  const aim = (more={}) => pickFoundryTargets({definition: sword.system.definition, sourceToken: me.document, tokens: () => canvas.tokens.placeables, ...more});
   const picked = aim();
   assert.equal(clickAttackOn(foe), null, "a click is the aim's while it is open");
   heard.pointerdown(event({clientX: 950, clientY: 50}));
   heard.pointerdown(event({clientX: 50, clientY: 50}));
   assert.deepEqual(warned, ["WILDPATH.AIM.NoCreature", "WILDPATH.AIM.NoCreature"], "nobody, and the attacker itself");
   heard.pointerdown(event({clientX: 150, clientY: 50}));
-  assert.equal(await picked, foe);
+  assert.deepEqual([...await picked], [[foe, 1]]);
+  // Up to three, each targeted as it is clicked: a second click lets one go, and Enter finishes early.
+  const targeted = new Set();
+  for ( const token of [me, foe] ) token.setTarget = on => { targeted[on ? "add" : "delete"](token); };
+  const enter = () => { let kept = 0; heard.keydown(event({key: "Enter", preventDefault() { kept++; }})); return kept; };
+  const at = x => heard.pointerdown(event({clientX: x, clientY: 50}));
+  const open = {definition: {range: sword.system.definition.range}, count: 3, min: 1};
+  const bless = aim(open);
+  warned.length = 0;
+  enter();
+  assert.deepEqual(warned, ["WILDPATH.AIM.NoCreature"], "nobody chosen yet");
+  at(50); at(150);
+  assert.deepEqual([...targeted], [me, foe]);
+  at(50);
+  assert.deepEqual([...targeted], [foe], "a second click lets it go and keeps the other");
+  assert.equal(enter(), 1, "the bar's focused button is not pressed too");
+  assert.deepEqual([...await bless], [[foe, 1]]);
+  const darts = aim({...open, repeatable: true});
+  at(150); at(150); at(50);
+  assert.deepEqual([...await darts], [[foe, 2], [me, 1]], "again is another dart, and the last one finishes");
+  const given = aim(open);
+  at(150);
+  heard.keydown(event({key: "Escape"}));
+  assert.equal(await given, null);
+  assert.deepEqual([...targeted], [me], "cancelled: what it targeted is let go");
   const replaced = aim();
   const cancelled = aim();
   assert.equal(await replaced, null, "another button is a change of mind");
   heard.keydown(event({key: "Escape"}));
   assert.equal(await cancelled, null);
   assert.ok(clickAttackOn(foe), "clicks attack again");
+});
+
+test("Item#use aims with the chosen slot's count and sends each creature's darts; with targets already it aims at nothing", async t => {
+  const {me, foe, hero} = table(t);
+  const {heard, event} = board(t);
+  const savedItem = globalThis.Item;
+  t.after(() => { globalThis.Item = savedItem; });
+  globalThis.Item = class { constructor(data) { Object.assign(this, data); } };
+  const {default: WildPathItem} = await import("../module/documents/item.mjs");
+  const targets = new Set();
+  for ( const token of [me, foe] ) token.setTarget = on => { targets[on ? "add" : "delete"](token); };
+  const declared = [];
+  Object.assign(game, {wildpath: {executeActionIntent: async intent => { declared.push(intent); return {ok: true}; }}});
+  game.user.targets = targets;
+  hero.system.pools = [1, 2].map(level => ({id: `spell-slot.${level}`, value: 1, max: 1}));
+  hero.toObject = () => ({system: hero.system});
+  const spell = JSON.parse(readFileSync("packs/_source/srd-items/magic-missile-phbsplMagicMissi.json", "utf8"));
+  const missile = new WildPathItem({...spell, id: "missile", uuid: "Actor.hero.Item.missile", actor: hero});
+  missile.system.getActivationCost = () => spell.system.definition.costs;
+  const {options} = discoverActionConfigurationChoices({definition: spell.system.definition, actorSystem: hero.system}).requests[0];
+  const cast = level => missile.use({aim: true, configuration: {choices: {"spell-slot":
+    {paymentOptionId: options.find(option => JSON.stringify(option).includes(`spell-slot.${level}`)).id}}}});
+  const click = async (...xs) => {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    for ( const x of xs ) heard.pointerdown(event({clientX: x, clientY: 50}));
+  };
+  const sent = async (level, ...xs) => {
+    targets.clear();
+    const used = cast(level);
+    await click(...xs);
+    assert.equal(await used, true);
+    return declared.pop().targetRefs.map(ref => [ref.tokenId, ref.count]);
+  };
+  assert.deepEqual(await sent(1, 150, 150, 50), [["foe", 2], ["me", 1]]);
+  assert.deepEqual(await sent(2, 50, 150, 150, 150), [["me", 1], ["foe", 3]], "a level 2 slot has a fourth dart");
+  assert.deepEqual(await cast(1), true, "with targets already, it is used on them");
+  assert.deepEqual(declared.pop().targetRefs.map(ref => [ref.tokenId, ref.count]), [["me", undefined], ["foe", undefined]]);
+  targets.clear();
+  const early = cast(1);
+  await click(150);
+  heard.keydown(event({key: "Enter"}));
+  await early;
+  assert.deepEqual(declared.pop().targetRefs.map(ref => [ref.tokenId, ref.count]), [["foe", undefined]], "finished early: the authority shares the darts");
+  targets.clear();
+  const cancelled = cast(1);
+  await click(150);
+  heard.keydown(event({key: "Escape"}));
+  assert.deepEqual([await cancelled, declared.length, targets.size], [false, 0, 0]);
+  // Another press while aiming starts over: nothing is cast at the half-chosen.
+  const first = cast(1);
+  await click(150);
+  const second = cast(1);
+  assert.equal(await first, false);
+  await click(50, 50);
+  // Targeted another way meanwhile (Foundry's T key): not one of those aimed at.
+  targets.add(foe);
+  await click(50);
+  assert.equal(await second, true);
+  assert.deepEqual(declared.splice(0).map(intent => intent.targetRefs.map(ref => [ref.tokenId, ref.count])), [[["me", 3]]]);
+  assert.deepEqual([...targets], [me]);
 });

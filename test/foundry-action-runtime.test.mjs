@@ -2620,6 +2620,14 @@ test("the SRD Wand of Magic Missiles at one creature sends it all three darts, a
   assert.equal(fixture.targetActor.system.resources.health.value, 14, "three darts of 2, not one");
   assert.deepEqual(record.posts.map(post => post.result.outcomes.shares?.map(entry => [entry.target.tokenId, entry.count])),
     [[["target-token", 3]]], "its card shows the creature's three darts");
+  // Shared as they were aimed: the shares cross to the authority with its targets.
+  assert.deepEqual(sanitizeActionIntentPayload({targetRefs: [{tokenId: "a", count: 2, shares: "x"}]}).targetRefs, [{tokenId: "a", count: 2}]);
+  assert.deepEqual(record.options.targeting.shares, undefined);
+  const aimed = syntheticRuntimeFixture(t, structuredClone(definition));
+  aimed.intent.targetRefs = aimed.intent.targetRefs.map(ref => ({...ref, count: 3}));
+  const shared = await declaredRecord(aimed.game, aimed.intent, {rolls: []});
+  assert.deepEqual(shared.options.targeting.shares, {"target-token": 3});
+  assert.equal(shared.state.input.targeting.decisions?.length ?? 0, 1, "used as its user's own decision");
 });
 
 test("Unaffected's reflect: a caster Unaffected by its own reflected spell is untouched by it", async t => {

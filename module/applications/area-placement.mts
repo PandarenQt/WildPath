@@ -31,8 +31,8 @@ interface Canvas {
 }
 interface Globals {
   canvas: Canvas & {grid: {getOffset(point: Point): unknown; getTopLeftPoint(offset: unknown): Point}};
-  game: {user: {color: number; isGM?: boolean}; i18n: {localize(key: string): string}};
-  ui: {notifications: {info(message: string): unknown; warn(message: string): unknown}};
+  game: {user: {color: number; isGM?: boolean}; i18n: {localize(key: string): string; format(key: string, data: Record<string, unknown>): string}};
+  ui: {notifications: {info(message: string, options?: Record<string, unknown>): unknown; warn(message: string): unknown}};
 }
 
 const LAYER = "wildpath-area-placement";
@@ -90,23 +90,37 @@ export function placeFoundryArea({definition, sourceToken, marked=[]}: {definiti
 }
 
 /** A Token on the canvas, as aiming reads it. */
-export interface AimedToken {document: CoveredToken; actor?: unknown; visible?: boolean; bounds: {contains(x: number, y: number): boolean}}
+export interface AimedToken {document: CoveredToken; actor?: unknown; visible?: boolean; bounds: {contains(x: number, y: number): boolean};
+  setTarget?(targeted: boolean, options: {releaseOthers: boolean}): void}
+interface AimNotice {update?(change: {message: string}): void; remove?(): void}
 
 /**
- * Choose the one creature an Action is used on (the action bar, with nothing targeted): a click on a Token in its range.
- * The authority checks the target again.
- * @returns the Token, or null when cancelled.
+ * Choose the creatures an Action is used on (the action bar, with nothing targeted): a click on each Token in its range, up
+ * to `count` (null: any number). Each is targeted as it is clicked, and none stays so when cancelled. Clicking a creature
+ * again lets it go, or sends it another of a `repeatable` Action's hits (Magic Missile's darts). Enter finishes once `min`
+ * are chosen. The authority checks the targets again.
+ * shortcut: a touch screen has no Enter, so there fewer than `count` are targeted before the button; add a button when asked for.
+ * @returns each Token and how many times it was chosen, or null when cancelled.
  */
-export async function pickFoundryTarget<Aimed extends AimedToken>({definition, sourceToken, tokens}: {definition: {range?: unknown; attack?: unknown};
-  sourceToken: unknown; tokens: () => Iterable<Aimed>}): Promise<Aimed | null> {
-  const {canvas} = globalThis as unknown as Globals;
+export async function pickFoundryTargets<Aimed extends AimedToken>({definition, sourceToken, tokens, count = 1, min = count ?? 1, repeatable = false}: {
+  definition: {range?: unknown; attack?: unknown}; sourceToken: unknown; tokens: () => Iterable<Aimed>; count?: number | null; min?: number;
+  repeatable?: boolean}): Promise<Map<Aimed, number> | null> {
+  const {canvas, game, ui} = globalThis as unknown as Globals;
   // The last drawn lies on top.
   const under = (point: Point) => [...tokens()].filter(token => token.actor && token.visible && token.bounds.contains(point.x, point.y)).at(-1) ?? null;
-  const picked = await pickPoints({
-    needed: 1,
-    hint: "WILDPATH.AIM.Choose",
-    highlight: (_points, cursor) => (under(cursor)?.document.getOccupiedGridSpaceOffsets() ?? []).map(offset =>
-      ({...canvas.grid.getTopLeftPoint(offset), color: OTHER})),
+  const fieldsOf = (token: Aimed | null) => (token?.document.getOccupiedGridSpaceOffsets() ?? []).map(offset => canvas.grid.getTopLeftPoint(offset));
+  const picked = new Map<Aimed, number>();
+  const chosen = () => [...picked.values()].reduce((sum, times) => sum + times, 0);
+  const several = count !== 1;
+  const hint = () => (several ? game.i18n.format(repeatable ? "WILDPATH.AIM.Shares" : count ? "WILDPATH.AIM.Several" : "WILDPATH.AIM.Any",
+    {chosen: chosen(), count: count ?? 0}) : game.i18n.localize("WILDPATH.AIM.Choose"));
+  // The count stays on screen until it is done.
+  const notice = ui.notifications.info(hint(), several ? {permanent: true, console: false} : {}) as AimNotice | undefined;
+  const done = await pickPoints({
+    needed: count ?? Infinity,
+    hint: null,
+    highlight: (_points, cursor) => [...[...picked.keys()].filter(token => token.visible).flatMap(fieldsOf).map(point => ({...point, color: ALLY})),
+      ...fieldsOf(under(cursor)).map(point => ({...point, color: OTHER}))],
     accept: (_points, point) => {
       const token = under(point);
       // Nobody aims an attack at itself: a click on its own Token is a slip.
@@ -114,9 +128,20 @@ export async function pickFoundryTarget<Aimed extends AimedToken>({definition, s
       const distance = (token.document === sourceToken) ? 0 : tokenDistance(sourceToken as never, token.document as never);
       return ((distance === null) || (rangeBandForDistance as (range: unknown, distance: number) => {ok: boolean})(definition.range, distance).ok)
         ? null : "WILDPATH.REFUSAL.OutOfRange";
-    }
+    },
+    take: point => {
+      const token = under(point)!;
+      if ( picked.has(token) && !repeatable ) picked.delete(token);
+      else picked.set(token, (picked.get(token) ?? 0) + 1);
+      token.setTarget?.(picked.has(token), {releaseOthers: false});
+      if ( several ) notice?.update?.({message: hint()});
+      return chosen();
+    },
+    enough: () => picked.size >= min,
+    release: () => { for ( const token of picked.keys() ) token.setTarget?.(false, {releaseOthers: false}); }
   });
-  return picked ? under(picked.points[0]!) : null;
+  if ( several ) notice?.remove?.();
+  return done ? picked : null;
 }
 
 /**
@@ -205,9 +230,17 @@ function placeLanding({token, hint, landingAt}: {token: TeleportToken; hint: str
 let cancelPick: (() => void) | null = null;
 /** Whether the user is choosing a place or a creature on the canvas now: clicks are that choice's. */
 export const isPicking = () => cancelPick !== null;
+/** End the aim or placement under way, if any, as Escape does: what it targeted is let go before this returns. */
+export const cancelPicking = () => cancelPick?.();
 
-function pickPoints({needed, hint, highlight, accept}: {needed: number; hint: string;
-  highlight(points: Point[], cursor: Point): Highlight[]; accept(points: Point[], point: Point): string | null}) {
+function pickPoints({needed, hint, highlight, accept, take, enough, release}: {needed: number; hint: string | null;
+  highlight(points: Point[], cursor: Point): Highlight[]; accept(points: Point[], point: Point): string | null;
+  /** What an accepted click does, and how many are chosen after it (default: one more). */
+  take?(point: Point): number;
+  /** Whether Enter may finish before `needed` are chosen; without it, Enter does nothing here. */
+  enough?(): boolean;
+  /** Undo what `take` did, when cancelled. */
+  release?(): void}) {
   const {canvas, game, ui} = globalThis as unknown as Globals;
   const board = canvas.app.view;
   const grid = canvas.interface.grid;
@@ -215,7 +248,7 @@ function pickPoints({needed, hint, highlight, accept}: {needed: number; hint: st
   // One at a time: another button clicked while aiming is a change of mind.
   cancelPick?.();
   grid.addHighlightLayer(LAYER);
-  ui.notifications.info(game.i18n.localize(hint));
+  if ( hint ) ui.notifications.info(game.i18n.localize(hint));
 
   return new Promise<{points: Point[]} | null>(resolve => {
     const toCanvas = (event: PointerEvent) => canvas.canvasCoordinatesFromClient({x: event.clientX, y: event.clientY});
@@ -233,6 +266,7 @@ function pickPoints({needed, hint, highlight, accept}: {needed: number; hint: st
       globalThis.removeEventListener("keydown", onKey, true);
       grid.destroyHighlightLayer(LAYER);
       cancelPick = null;
+      if ( !value ) release?.();
       resolve(value);
     };
     cancelPick = () => finish(null);
@@ -247,13 +281,20 @@ function pickPoints({needed, hint, highlight, accept}: {needed: number; hint: st
       const refused = accept(points, point);
       if ( refused ) return void ui.notifications.warn(game.i18n.localize(refused));
       points.push(point);
-      if ( points.length >= needed ) finish({points});
+      if ( (take?.(point) ?? points.length) >= needed ) return finish({points});
+      draw(point);
     };
     const onContextMenu = (event: Event) => {
       event.stopImmediatePropagation();
       event.preventDefault();
     };
     const onKey = (event: KeyboardEvent) => {
+      if ( enough && (event.key === "Enter") && !event.repeat && !(event.target as HTMLElement | null)?.closest?.("input, textarea, select, [contenteditable], dialog, .application.dialog") ) {
+        // Kept from the bar's button, which still has the focus.
+        event.stopImmediatePropagation();
+        event.preventDefault();
+        return enough() ? finish({points}) : void ui.notifications.warn(game.i18n.localize("WILDPATH.AIM.NoCreature"));
+      }
       if ( event.key !== "Escape" ) return;
       event.stopImmediatePropagation();
       finish(null);

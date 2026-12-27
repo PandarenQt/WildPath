@@ -60,18 +60,29 @@ export function placeFoundryArea({ definition, sourceToken, marked = [] }) {
     });
 }
 /**
- * Choose the one creature an Action is used on (the action bar, with nothing targeted): a click on a Token in its range.
- * The authority checks the target again.
- * @returns the Token, or null when cancelled.
+ * Choose the creatures an Action is used on (the action bar, with nothing targeted): a click on each Token in its range, up
+ * to `count` (null: any number). Each is targeted as it is clicked, and none stays so when cancelled. Clicking a creature
+ * again lets it go, or sends it another of a `repeatable` Action's hits (Magic Missile's darts). Enter finishes once `min`
+ * are chosen. The authority checks the targets again.
+ * shortcut: a touch screen has no Enter, so there fewer than `count` are targeted before the button; add a button when asked for.
+ * @returns each Token and how many times it was chosen, or null when cancelled.
  */
-export async function pickFoundryTarget({ definition, sourceToken, tokens }) {
-    const { canvas } = globalThis;
+export async function pickFoundryTargets({ definition, sourceToken, tokens, count = 1, min = count ?? 1, repeatable = false }) {
+    const { canvas, game, ui } = globalThis;
     // The last drawn lies on top.
     const under = (point) => [...tokens()].filter(token => token.actor && token.visible && token.bounds.contains(point.x, point.y)).at(-1) ?? null;
-    const picked = await pickPoints({
-        needed: 1,
-        hint: "WILDPATH.AIM.Choose",
-        highlight: (_points, cursor) => (under(cursor)?.document.getOccupiedGridSpaceOffsets() ?? []).map(offset => ({ ...canvas.grid.getTopLeftPoint(offset), color: OTHER })),
+    const fieldsOf = (token) => (token?.document.getOccupiedGridSpaceOffsets() ?? []).map(offset => canvas.grid.getTopLeftPoint(offset));
+    const picked = new Map();
+    const chosen = () => [...picked.values()].reduce((sum, times) => sum + times, 0);
+    const several = count !== 1;
+    const hint = () => (several ? game.i18n.format(repeatable ? "WILDPATH.AIM.Shares" : count ? "WILDPATH.AIM.Several" : "WILDPATH.AIM.Any", { chosen: chosen(), count: count ?? 0 }) : game.i18n.localize("WILDPATH.AIM.Choose"));
+    // The count stays on screen until it is done.
+    const notice = ui.notifications.info(hint(), several ? { permanent: true, console: false } : {});
+    const done = await pickPoints({
+        needed: count ?? Infinity,
+        hint: null,
+        highlight: (_points, cursor) => [...[...picked.keys()].filter(token => token.visible).flatMap(fieldsOf).map(point => ({ ...point, color: ALLY })),
+            ...fieldsOf(under(cursor)).map(point => ({ ...point, color: OTHER }))],
         accept: (_points, point) => {
             const token = under(point);
             // Nobody aims an attack at itself: a click on its own Token is a slip.
@@ -80,9 +91,25 @@ export async function pickFoundryTarget({ definition, sourceToken, tokens }) {
             const distance = (token.document === sourceToken) ? 0 : tokenDistance(sourceToken, token.document);
             return ((distance === null) || rangeBandForDistance(definition.range, distance).ok)
                 ? null : "WILDPATH.REFUSAL.OutOfRange";
-        }
+        },
+        take: point => {
+            const token = under(point);
+            if (picked.has(token) && !repeatable)
+                picked.delete(token);
+            else
+                picked.set(token, (picked.get(token) ?? 0) + 1);
+            token.setTarget?.(picked.has(token), { releaseOthers: false });
+            if (several)
+                notice?.update?.({ message: hint() });
+            return chosen();
+        },
+        enough: () => picked.size >= min,
+        release: () => { for (const token of picked.keys())
+            token.setTarget?.(false, { releaseOthers: false }); }
     });
-    return picked ? under(picked.points[0]) : null;
+    if (several)
+        notice?.remove?.();
+    return done ? picked : null;
 }
 /**
  * Choose where a summon's creatures appear (2024: spaces the caster can see within range): one click per creature,
@@ -164,7 +191,9 @@ function placeLanding({ token, hint, landingAt }) {
 let cancelPick = null;
 /** Whether the user is choosing a place or a creature on the canvas now: clicks are that choice's. */
 export const isPicking = () => cancelPick !== null;
-function pickPoints({ needed, hint, highlight, accept }) {
+/** End the aim or placement under way, if any, as Escape does: what it targeted is let go before this returns. */
+export const cancelPicking = () => cancelPick?.();
+function pickPoints({ needed, hint, highlight, accept, take, enough, release }) {
     const { canvas, game, ui } = globalThis;
     const board = canvas.app.view;
     const grid = canvas.interface.grid;
@@ -172,7 +201,8 @@ function pickPoints({ needed, hint, highlight, accept }) {
     // One at a time: another button clicked while aiming is a change of mind.
     cancelPick?.();
     grid.addHighlightLayer(LAYER);
-    ui.notifications.info(game.i18n.localize(hint));
+    if (hint)
+        ui.notifications.info(game.i18n.localize(hint));
     return new Promise(resolve => {
         const toCanvas = (event) => canvas.canvasCoordinatesFromClient({ x: event.clientX, y: event.clientY });
         const draw = (cursor) => {
@@ -189,6 +219,8 @@ function pickPoints({ needed, hint, highlight, accept }) {
             globalThis.removeEventListener("keydown", onKey, true);
             grid.destroyHighlightLayer(LAYER);
             cancelPick = null;
+            if (!value)
+                release?.();
             resolve(value);
         };
         cancelPick = () => finish(null);
@@ -207,14 +239,21 @@ function pickPoints({ needed, hint, highlight, accept }) {
             if (refused)
                 return void ui.notifications.warn(game.i18n.localize(refused));
             points.push(point);
-            if (points.length >= needed)
-                finish({ points });
+            if ((take?.(point) ?? points.length) >= needed)
+                return finish({ points });
+            draw(point);
         };
         const onContextMenu = (event) => {
             event.stopImmediatePropagation();
             event.preventDefault();
         };
         const onKey = (event) => {
+            if (enough && (event.key === "Enter") && !event.repeat && !event.target?.closest?.("input, textarea, select, [contenteditable], dialog, .application.dialog")) {
+                // Kept from the bar's button, which still has the focus.
+                event.stopImmediatePropagation();
+                event.preventDefault();
+                return enough() ? finish({ points }) : void ui.notifications.warn(game.i18n.localize("WILDPATH.AIM.NoCreature"));
+            }
             if (event.key !== "Escape")
                 return;
             event.stopImmediatePropagation();

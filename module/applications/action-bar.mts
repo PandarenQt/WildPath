@@ -6,13 +6,12 @@ import {COMMON_ACTION_IDS, commonAction} from "../helpers/common-actions.mjs";
 import {REACTION_POLICIES, reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
-import {actionDefinitionFromAction, controllerPaid} from "../helpers/action-definitions.mjs";
-import {pickFoundryTarget, type AimedToken} from "./area-placement.mjs";
+import {controllerPaid} from "../helpers/action-definitions.mjs";
 
 type Data = Record<string, unknown>;
 interface BarActor {
   uuid: string; name?: string; img?: string; isOwner?: boolean; system?: Data;
-  items: {get(id: string): {use(options?: {configuration?: unknown; controllerRef?: string}): Promise<unknown>;
+  items: {get(id: string): {use(options?: {configuration?: unknown; controllerRef?: string; aim?: boolean}): Promise<unknown>;
     setFlag(scope: string, key: string, value: unknown): Promise<unknown>; system?: {definition?: unknown}} | undefined}
     & Iterable<{id?: string | null; flags?: Data}>;
   effects: Iterable<{system?: {type?: string; level?: number}; disabled?: boolean}>;
@@ -32,7 +31,7 @@ interface Globals {
     i18n: {localize(key: string): string; format(key: string, data: Record<string, unknown>): string; has(key: string): boolean};
     tooltip?: {activate(element: HTMLElement): void}};
   CONFIG: {WILDPATH: {CONDITIONS: Record<string, {id: string; name: string; img: string; stacking?: boolean}>};
-    Item: {documentClass: {prototype: {use(this: unknown): Promise<unknown>}}}};
+    Item: {documentClass: {prototype: {use(this: unknown, options?: {aim?: boolean}): Promise<unknown>}}}};
   Hooks: {on(name: string, callback: (...args: unknown[]) => unknown): number};
 }
 
@@ -196,24 +195,6 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     return lines.length ? lines.join("<br>") : null;
   }
 
-  /**
-   * Aim an Action used on one creature while its user targets none: the next Token clicked becomes the target. False when
-   * cancelled, so nothing is used. An Action with other targeting, or one that can end an area instead, is used as it is.
-   */
-  async #aim(actor: BarActor, action: unknown): Promise<boolean> {
-    const result = (actionDefinitionFromAction as (action: unknown, options: Data) => {ok: boolean;
-      definition?: {targeting?: {type?: string}; ends?: {areas?: unknown}; range?: {type?: string}}})(action, {actorSystem: actor.system});
-    const definition = result.ok ? result.definition! : null;
-    const {canvas, game} = globals;
-    const sourceToken = this.#sourceToken(actor);
-    if ( (definition?.targeting?.type !== "single") || definition.ends?.areas || (definition.range?.type === "self")
-      || [...(game.user?.targets ?? [])].length || !sourceToken || (sourceToken.parent !== canvas?.scene) ) return true;
-    const target = await pickFoundryTarget({definition, sourceToken,
-      tokens: () => (canvas?.tokens?.placeables ?? []) as unknown as Array<BarToken & AimedToken>});
-    target?.setTarget(true, {releaseOthers: true});
-    return !!target;
-  }
-
   static async #onUse(this: WildPathActionBar, event: Event, target: HTMLElement) {
     const id = target.closest<HTMLElement>("[data-item-id]")?.dataset.itemId;
     const actor = this.shownActor;
@@ -225,19 +206,17 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     // A vehicle's or a controlled creature's Action: it acts, this creature pays as its crew or controller.
     const hostUuid = target.closest<HTMLElement>("[data-actor-uuid]")?.dataset.actorUuid;
     const host = hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : null;
-    if ( !(await this.#aim(host ?? actor, common ?? (host ?? actor).items.get(id))) ) return;
-    if ( host ) await host.items.get(id)?.use({controllerRef: actor.uuid});
-    else if ( common ) await globals.CONFIG.Item.documentClass.prototype.use.call(common);
-    else await actor.items.get(id)?.use();
+    // With nothing targeted, the next creatures clicked are its targets.
+    if ( host ) await host.items.get(id)?.use({controllerRef: actor.uuid, aim: true});
+    else if ( common ) await globals.CONFIG.Item.documentClass.prototype.use.call(common, {aim: true});
+    else await actor.items.get(id)?.use({aim: true});
   }
 
   /** Cast a spell with the slot its button names: no dialog, the authority checks the slot like any choice. */
   static async #onUseSlot(this: WildPathActionBar, event: Event, target: HTMLElement) {
     const {itemId, choiceId, optionId} = target.dataset;
     if ( !itemId || !choiceId || !optionId ) return;
-    const actor = this.shownActor;
-    if ( !actor || !(await this.#aim(actor, actor.items.get(itemId))) ) return;
-    await actor.items.get(itemId)?.use({configuration: {choices: {[choiceId]: {paymentOptionId: optionId}}}});
+    await this.shownActor?.items.get(itemId)?.use({aim: true, configuration: {choices: {[choiceId]: {paymentOptionId: optionId}}}});
   }
 
   /** Cycle a reaction between Ask, Always and Never (Baldur's Gate 3's reaction settings). */

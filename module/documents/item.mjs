@@ -1,6 +1,6 @@
-import {buildFoundryActionUseIntent} from "../resolvers/foundry-multiplayer-runtime.mjs";
-import {actionDefinitionFromAction} from "../helpers/action-definitions.mjs";
-import {placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
+import {buildFoundryActionUseIntent, foundryUserTargetRefs} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {actionDefinitionFromAction, actionDefinitionToResolverInput} from "../helpers/action-definitions.mjs";
+import {cancelPicking, pickFoundryTargets, placeFoundryArea, placeFoundryPush, placeFoundrySummons, placeFoundryTeleport} from "../applications/area-placement.mjs";
 import {areaClickCount, areaPlacementCount} from "../adapters/foundry-v14-area-placement.mjs";
 import {areaOfFlag, areasLeftBy, spellAreasWithin} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {enchantedObjectsWithin} from "../adapters/foundry-v14-enchantments.mjs";
@@ -17,6 +17,7 @@ import {admitFacility, payFacility} from "../applications/bastions.mjs";
 import {resolveActionConfiguration} from "../helpers/action-configuration.mjs";
 import {actionUnavailableReason} from "../helpers/action-bar-context.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
+import {evaluateValueExpressionNumber} from "../helpers/value-expressions.mjs";
 import {createEffectGrantedItems} from "../helpers/effect-sources.mjs";
 
 /** Which of `skills` the creature checks (Search, Study, Influence), each with its bonus; null when closed. */
@@ -54,6 +55,35 @@ async function chooseDispelTarget(sourceToken, feet, name) {
     window: {title: game.i18n.format("WILDPATH.DISPEL.Choose", {name})}, content: `<select name="target">${options}</select>`,
     ok: {label: game.i18n.localize("WILDPATH.PROMPT.Confirm")}, rejectClose: false});
   return choices.find(choice => choice.value === answer?.target)?.intent ?? null;
+}
+
+/**
+ * Aim an Action used on creatures while its user targets none (the action bar): the next Tokens clicked are its targets, as
+ * many as its configured definition takes (a higher slot's more). An Action with other targeting, or one that can end an
+ * area instead, is used as it is.
+ * @returns the intent's `targetRefs`, each with its share (`count`) of a repeatable Action's hits when all are given out;
+ *   undefined when nothing is aimed, null when cancelled.
+ */
+async function aimTargets({definition, choices, actor, sourceToken}) {
+  const {canvas} = globalThis;
+  if ( game.user?.targets?.size || !canvas?.ready || !sourceToken || (sourceToken.parent !== canvas.scene) || definition.ends?.areas ) return undefined;
+  const actorSystem = foundryActorSystemSnapshot(actor);
+  const chosen = choices ? resolveActionConfiguration({definition, actorSystem, choices}) : null;
+  const aimed = chosen?.ok ? (chosen.configuration?.effectiveDefinition ?? definition) : definition;
+  const {type, required, repeatable} = aimed.targeting ?? {};
+  if ( (aimed.range?.type === "self") || !((type === "single") || ((type === "multiple") && required)) ) return undefined;
+  // As the authority works them out.
+  const policy = actionDefinitionToResolverInput(aimed, {actorSystem}).targeting?.refinementPolicy ?? {};
+  const limit = value => ((value == null) ? null : Math.max(1, Math.floor(evaluateValueExpressionNumber(value, {actorSystem}, 1))));
+  const count = (type === "single") ? (limit(policy.maxSelections) ?? 1) : limit(policy.maxSelections);
+  const picked = await pickFoundryTargets({definition: aimed, sourceToken, tokens: () => canvas.tokens?.placeables ?? [], count,
+    min: repeatable ? 1 : (limit(policy.minSelections) ?? 1), repeatable: repeatable === true});
+  if ( !picked ) return null;
+  // Only those: a creature targeted another way meanwhile is not one of them.
+  for ( const token of [...(game.user?.targets ?? [])] ) if ( !picked.has(token) ) token.setTarget(false, {releaseOthers: false});
+  const shares = new Map([...picked].map(([token, times]) => [token.document.id, times]));
+  const shared = repeatable && ([...picked.values()].reduce((sum, times) => sum + times, 0) === count);
+  return foundryUserTargetRefs().map(ref => (shared ? {...ref, count: shares.get(ref.tokenId)} : ref));
 }
 
 /** Item types whose changes rebuild their creature's class records (G8). */
@@ -198,7 +228,7 @@ export default class WildPathItem extends Item {
    * `configuration` (`{choices}`) is given; the authority checks them like everything else. `controllerRef` names the
    * creature paying its controller costs (a vehicle's crew member, from its own action bar).
    */
-  async use({configuration=null, controllerRef=null}={}) {
+  async use({configuration=null, controllerRef=null, aim=false}={}) {
     if ( (this.type !== "action") || !this.actor ) return false;
     const runtime = globalThis.game?.wildpath;
     if ( typeof runtime?.executeActionIntent !== "function" ) {
@@ -225,6 +255,8 @@ export default class WildPathItem extends Item {
         reason: i18n.format(unavailable.key, {name: unavailable.name, by: unavailable.by ?? ""})}));
       return false;
     }
+    // Another Action used while aiming is a change of mind: the half-chosen targets are not its own.
+    cancelPicking();
     const built = buildFoundryActionUseIntent({actor: this.actor, action: this});
     if ( !built.ok ) {
       globalThis.ui?.notifications?.warn?.(built.reason ?? globalThis.game?.i18n?.format?.("WILDPATH.ITEM.CannotUse", {name: this.name}));
@@ -236,9 +268,6 @@ export default class WildPathItem extends Item {
       return false;
     }
     const definition = actionDefinitionFromAction(this, {actorSystem: this.actor.system});
-    // A Spell Scroll (helpers/spell-scrolls.mjs): a creature that casts no spells can't read it; above its highest level
-    // it rolls its spellcasting ability, DC 10 + the spell's level, and a failure loses the spell (the scroll crumbles).
-    if ( definition.ok && definition.definition?.scroll && !(await this.#readScroll(definition.definition)) ) return false;
     // Search, Study, Influence: the skill is chosen first, and checked once the Action is taken.
     const test = definition.ok ? definition.definition?.metadata?.test : null;
     const skill = test?.skills?.length ? await chooseTestSkill(this.actor, test.skills, this.name) : null;
@@ -260,6 +289,16 @@ export default class WildPathItem extends Item {
       if ( choices === null ) return false;
       if ( choices ) built.intent.configuration = {choices};
     }
+    // Aimed once its slot is chosen, as a higher one can reach more creatures.
+    if ( aim && definition.ok ) {
+      const targetRefs = await aimTargets({definition: definition.definition, choices: built.intent.configuration?.choices, actor: this.actor,
+        sourceToken});
+      if ( targetRefs === null ) return false;
+      if ( targetRefs ) built.intent.targetRefs = targetRefs;
+    }
+    // A Spell Scroll (helpers/spell-scrolls.mjs): a creature that casts no spells can't read it; above its highest level
+    // it rolls its spellcasting ability, DC 10 + the spell's level, and a failure loses the spell (the scroll crumbles).
+    if ( definition.ok && definition.definition?.scroll && !(await this.#readScroll(definition.definition)) ) return false;
     // Moving its lasting area (Moonbeam's Magic action): the new spot is placed with the area's own shape and size.
     const moving = definition.ok ? definition.definition?.moveArea : null;
     if ( moving ) {

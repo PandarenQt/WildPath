@@ -1,5 +1,6 @@
 import {
-  TARGET_DEFAULT_SELECTION
+  TARGET_DEFAULT_SELECTION,
+  TARGET_OPERATIONS
 } from "../helpers/targeting.mjs";
 import {resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {relatedContext} from "../helpers/related-creatures.mjs";
@@ -1175,7 +1176,8 @@ function createTargetingStage() {
         state = updateResolutionState(state, {input});
       }
 
-      const targeting = withReflectedUser(input.targeting, input.context?.reflected);
+      const reflectedTargeting = withReflectedUser(input.targeting, input.context?.reflected);
+      const targeting = accepted ? reflectedTargeting : withAimedShares(reflectedTargeting);
       if ( !accepted && needsTargetInput({targeting, targets: input.targets ?? []}) ) {
         // A required target with no creature targeted and no candidates offered: a chooser would open empty and could
         // only confirm nothing (its answer is decisions about offered candidates), so it is refused here instead.
@@ -6339,6 +6341,20 @@ function targetingWithDefaultSelection(state, input, targeting) {
     ...(targeting.candidates ? {candidates: targeting.candidates.map(mark)} : {}),
     ...(targeting.targetSet ? {targetSet: {...targeting.targetSet, candidates: (targeting.targetSet.candidates ?? []).map(mark)}} : {})
   };
+}
+
+/**
+ * Its user already gave each target its share of the Action's instances as it aimed (`shares`, by Token id: Magic Missile's
+ * darts), so how they are shared is not asked again. Shares that don't fit its targets and count are ignored: it is asked.
+ */
+function withAimedShares(targeting) {
+  const {instances, sharesOf} = targeting?.refinementPolicy ?? {};
+  const candidates = (targeting?.candidates ?? []).filter(candidate => !sharesOf?.[candidate.id]);
+  if ( !targeting?.shares || (instances == null) || !candidates.length || targeting.decisions?.length ) return targeting;
+  const counts = candidates.map(candidate => targeting.shares[rollModeTargetKey(candidate)]);
+  if ( counts.some(count => !Number.isInteger(count) || (count < 1))
+    || (counts.reduce((sum, count) => sum + count, 0) !== finiteNumber(instances)) ) return targeting;
+  return {...targeting, decisions: candidates.map((candidate, index) => ({operation: TARGET_OPERATIONS.SELECT, targetId: candidate.id, count: counts[index]}))};
 }
 
 function needsTargetRefinement(targeting) {

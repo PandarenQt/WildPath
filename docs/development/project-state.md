@@ -140,10 +140,14 @@
   `askEndTurn`), counters an Action would spend (`spends` in `action-bar-context`), odds with reasons
   (`rollModeReasons`, `contribution-names`), the sheet's number breakdowns (`breakdowns`). No rule changed. Each has
   tests of its helper and was checked live as a player in `wildpath-live-qa`.
+- Aim several targets from the bar (2026-12-27, unreleased): `Item#use({aim: true})` aims after the slot is chosen
+  (`aimTargets`, `pickFoundryTargets`), and Magic Missile's shares travel as `targetRefs[].count` (`action-definitions.md`,
+  "Repeatable targets"). 3,887 Node tests pass, 2 skipped. Checked live as a player: Bless at slot 2 on two of four,
+  Magic Missile two and one, Escape. A touch screen can't finish early (no Enter key).
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.
-- Next: the display upgrades and targeting follow-ups (reaction buttons first), as 0.11.0.
+- Next: combat sounds and effects, then walking to an enemy and attacking. 0.11.0 is not published yet.
 
 ## State as of 2026-10-31 (history)
 

@@ -529,7 +529,7 @@ test("a controller's bar lists the Actions its summons take at its cost; a summo
   paidMove.use = async options => { used.push(options); };
   const button = {getAttribute: () => null, closest: selector => ({dataset: (selector === "[data-item-id]") ? {itemId: "move"} : {actorUuid: eye.uuid}})};
   await WildPathActionBar.DEFAULT_OPTIONS.actions.use.call(bar, {}, button);
-  assert.deepEqual(used, [{controllerRef: "Actor.caster"}]);
+  assert.deepEqual(used, [{controllerRef: "Actor.caster", aim: true}]);
   // Shared control: a friend the caster adds as a controller has the group too; a controller removed loses it.
   const friend = {...caster, uuid: "Actor.friend", name: "Friend"};
   eye.system.companion.controllers = ["Actor.caster", "Actor.friend"];

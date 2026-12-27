@@ -6,6 +6,7 @@
 - End Turn shows what you have not spent, and asks once while your Action is left. A setting for each player turns the question off.
 - Hovering an Action or a spell slot outlines the counters it would spend.
 - The odds say what gives Advantage or Disadvantage, without naming anything the player can't see.
+- Click an Action used on several creatures with nothing targeted, then click each target. Magic Missile's darts are shared by clicking a creature more than once.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 
 ## 0.10.0 (2026-12-27)

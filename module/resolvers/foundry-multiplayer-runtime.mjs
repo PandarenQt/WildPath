@@ -881,7 +881,8 @@ export function buildFoundryActionUseIntent({actor=null, action=null, game=globa
   };
 }
 
-function foundryUserTargetRefs(game=globalThis.game) {
+/** The user's Foundry targets as an intent's `targetRefs`, in the order they were targeted. */
+export function foundryUserTargetRefs(game=globalThis.game) {
   const targets = game?.user?.targets;
   if ( !targets || typeof targets.values !== "function" ) return [];
   const refs = [];
@@ -1611,7 +1612,10 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       // `refinementPolicy`); left unoffered, it stays chosen.
       targeting: spatial?.targetFootprints.length ? {candidates: spatial.targetFootprints.map(footprint => ((footprint?.metadata?.foundry?.hidden
         && actor?.hasPlayerOwner) ? {...footprint, undisclosed: true} : footprint)), ...((landingIds.size || reflected.length)
-        ? {refinementPolicy: {minSelections: targets.length, maxSelections: targets.length}} : {})} : null,
+        ? {refinementPolicy: {minSelections: targets.length, maxSelections: targets.length}} : {}),
+        // How many of its hits the user aimed at each (Magic Missile's darts), which the targeting stage checks add up.
+        ...((!authorityAction && chosenTargets.some(ref => Number.isInteger(ref?.count)))
+          ? {shares: Object.fromEntries(chosenTargets.map(ref => [ref.tokenId, ref.count]))} : {})} : null,
       context: {
         ...(spatial ? {spatial: spatial.context} : {}),
         ...(coverByTarget.length ? {cover: coverByTarget} : {}),

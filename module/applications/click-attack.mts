@@ -6,7 +6,7 @@ import {eligibleTargetInRange, tokenDistance} from "../adapters/foundry-v14-aura
 import {deadCreature, ownTurnCombat} from "../adapters/foundry-v14-creature-tokens.mjs";
 import {tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {rangeBandForDistance} from "../resolvers/action-pipeline-resolver.mjs";
-import {isPicking} from "./area-placement.mjs";
+import {cancelPicking, isPicking} from "./area-placement.mjs";
 import {foundryActionOdds} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
 /**
@@ -225,6 +225,8 @@ export function registerClickAttack(config: {Token?: {objectClass?: unknown}}) {
   for ( const hook of ["controlToken", "updateToken", "deleteToken", "updateActor", "updateCombat", "deleteCombat"] ) {
     globals.Hooks.on(hook, () => { if ( shown || globals.canvas?.tokens?.hover ) refreshCard(); });
   }
+  // Another Scene has none of the creatures being aimed at.
+  globals.Hooks.on("canvasTearDown", cancelPicking);
   // The card stands on the screen, not on the canvas: a pan or zoom leaves it behind.
   for ( const hook of ["canvasPan", "canvasTearDown"] ) globals.Hooks.on(hook, () => { if ( shown ) hideCard(); });
 }

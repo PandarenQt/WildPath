@@ -621,6 +621,9 @@ result, so every hit on one creature is its own damage for its Concentration, a 
 saves. The damage dice are rolled once for the Action and every hit deals that roll, as every target of any Action does.
 A reaction to the damage answers one hit: its reduction (Stone's Endurance) comes off a creature's first damage result and
 its redirect (Protective Bond) moves only that one.
+A user who aimed from the action bar with nothing targeted already gave the shares by clicking a creature more than once
+(`pickFoundryTargets`): they travel as each `targetRefs[].count`, and the targeting stage takes them as its decisions
+(`withAimedShares`) only when every target has one and they add up to the count. Any others are ignored, and it asks.
 Magic Missile's more darts per level raise the count (`scaleTargets`), and so its instances; no die is added to a dart.
 A target named in `refinementPolicy.sharesOf` (`{id: [ids]}`, set by the pipeline for an Action reflected onto its
 user: rule-elements.md, Unaffected) is not shared among nor counted for the prompt: its share is the sum of the listed
