@@ -603,6 +603,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
         provenances: values.damage.reduce((map, row) => keep(map, row.provenance),
           choices([...(values.damage.some(row => !row.provenance) ? [""] : []), "weapon-base", "spell-base", "additional"], "WILDPATH.BUILDER.Damage.")),
         effectKinds: choices(["condition", "effect"], "WILDPATH.BUILDER.Effects."),
+        effectModes: choices(values.effectModes, "WILDPATH.BUILDER.Effects.Mode."),
         conditions: conditionNames,
         durationUnits: choices(["", ...CUSTOM_EFFECT_DURATION_UNITS], "WILDPATH.BUILDER.Units."),
         expiry: choices(["", ...CUSTOM_EFFECT_EXPIRY_EVENTS], "WILDPATH.BUILDER.Expiry.")

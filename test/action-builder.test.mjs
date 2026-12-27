@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync, readdirSync} from "node:fs";
 import {ACTION_TEMPLATES, EFFECT_ENDINGS, addBuilderRow, applyActionTemplate, builderGaps, builderIssues, builderToDefinition, definitionToBuilder,
   nextRowId, removeBuilderRow} from "../module/helpers/action-builder.mjs";
+import {previewAction} from "../module/helpers/action-preview.mjs";
 import {AREA_PERSISTENCE_EVENTS, normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
 const folder = new URL("../packs/_source/actions/", import.meta.url);
@@ -373,27 +374,76 @@ test("the Builder edits a damage row's type chosen when used, and \"apply one of
       options: [{id: "effect-option-1", label: "Blindness", value: "effect-option-1"}, {id: "effect-option-2", label: "Deafness", value: "effect-option-2"}],
       effects: [{type: "keepEffect", effectIds: ["effect-1", "effect-2"], keep: {"effect-option-1": ["effect-1"], "effect-option-2": ["effect-2"]}}]}]};
   assert.deepEqual(builderGaps(blindness), []);
-  assert.equal(definitionToBuilder(blindness).choices.effectOne, true);
-  assert.deepEqual(submit(blindness, {choices: {effectOne: false}}).definition.configuration, []);
+  assert.equal(definitionToBuilder(blindness).choices.effectMode, "user");
+  assert.deepEqual(submit(blindness, {choices: {effectMode: "all"}}).definition.configuration, []);
   const added = addBuilderRow(blindness, "effects", {conditions: ["prone"]});
   assert.deepEqual(added.configuration[0].options.map(option => option.label), ["Blindness", "Deafness", "prone"],
     "a new effect joins the choice; the others keep their labels");
   const plain = {...blindness, configuration: []};
-  assert.deepEqual(submit(plain, {choices: {effectOne: true}}).definition.configuration[0].options.map(option => option.label),
+  assert.deepEqual(submit(plain, {choices: {effectMode: "user"}}).definition.configuration[0].options.map(option => option.label),
     ["blinded", "deafened"]);
 
   const word = {...blindness, configuration: [{...blindness.configuration[0],
     effects: [{type: "keepEffect", effectIds: ["effect-1", "effect-2"], keep: {"effect-option-1": ["effect-1", "effect-2"], "effect-option-2": []}}]}]};
   assert.equal(definitionToBuilder(word).effectChoiceReadOnly, true);
   assert.deepEqual(builderGaps(word), ["configuration"]);
-  assert.deepEqual(submit(word, {choices: {effectOne: false}}).definition.configuration, word.configuration, "read-only: kept");
+  assert.deepEqual(submit(word, {choices: {effectMode: "all"}}).definition.configuration, word.configuration, "read-only: kept");
 
   // One its dice choose (Prismatic Spray's rays) looks simple, one effect an option, but is shown read-only and kept whole.
   const rolled = {...blindness, draw: {choiceId: "effect-choice", formula: "1d2", perTarget: true}, configuration: [{...blindness.configuration[0],
     options: blindness.configuration[0].options.map((option, index) => ({...option, range: [index + 1, index + 1]}))}]};
   assert.equal(definitionToBuilder(rolled).effectChoiceReadOnly, true);
-  assert.deepEqual(submit(rolled, {choices: {effectOne: false}}).definition.configuration, rolled.configuration, "read-only: kept");
+  assert.deepEqual(submit(rolled, {choices: {effectMode: "all"}}).definition.configuration, rolled.configuration, "read-only: kept");
   assert.deepEqual(addBuilderRow(rolled, "effects", {conditions: ["prone"]}).configuration, rolled.configuration, "not rebuilt without its ranges");
+  // One about two of three effects: the third always applies, so an edit never sweeps it into the choice.
+  const partly = {...blindness, effects: [...blindness.effects, {id: "effect-3", type: "condition", conditionId: "prone"}]};
+  assert.equal(definitionToBuilder(partly).effectChoiceReadOnly, true);
+  assert.deepEqual(submit(partly, {effects: {2: {conditionId: "poisoned"}}}).definition.configuration, partly.configuration);
+});
+
+test("a die may pick the effect: one number each, kept as rows come and go, and rolled as the Action is used", async () => {
+  const potion = {schemaVersion: 1, id: "action:chaos", label: "Potion of Chaos", costs: {allOf: [{capability: "bonus-action", amount: 1}]},
+    range: {type: "self"}, targeting: {type: "self"}, effects: ["invisible", "poisoned", "blinded", "frightened"].map((conditionId, index) =>
+      ({id: `effect-${index + 1}`, type: "condition", conditionId}))};
+  const valid = definition => { assert.deepEqual(validateActionDefinition(definition).errors ?? [], []); return definition; };
+  const ranges = definition => definition.configuration[0].options.map(option => option.range);
+  const dice = valid(submit(potion, {choices: {effectMode: "dice"}}).definition);
+  assert.deepEqual(dice.draw, {choiceId: "effect-choice", formula: "1d4"});
+  assert.deepEqual(ranges(dice), [[1, 1], [2, 2], [3, 3], [4, 4]]);
+  assert.deepEqual([definitionToBuilder(dice).choices.effectMode, definitionToBuilder(dice).effectChoiceReadOnly, builderGaps(dice)], ["dice", false, []]);
+  assert.equal(submit(dice, {}).changed, false);
+  // The preview's d4 shows its average, 2.
+  const {rolls, effects} = await previewAction(dice);
+  assert.deepEqual([rolls.map(roll => [roll.kind, roll.formula, roll.total]), effects.map(entry => entry.effect)],
+    [[["draw", "1d4", 2]], ["WILDPATH.CONDITIONS.Poisoned"]]);
+
+  const five = valid(addBuilderRow(dice, "effects", {conditions: ["prone"]}));
+  assert.deepEqual([five.draw.formula, ranges(five).at(-1)], ["1d5", [5, 5]]);
+  const three = valid(removeBuilderRow(dice, "effects", 0));
+  assert.deepEqual([three.draw.formula, ranges(three), three.configuration[0].options[0].label], ["1d3", [[1, 1], [2, 2], [3, 3]], "poisoned"]);
+  const one = valid([0, 0, 0].reduce(definition => removeBuilderRow(definition, "effects", 0), dice));
+  assert.deepEqual([one.configuration, one.draw], [[], undefined], "one effect needs no die");
+  // An edited row keeps the die.
+  assert.deepEqual(submit(dice, {effects: {1: {conditionId: "prone"}}}).definition.draw, dice.draw);
+
+  const picked = valid(submit(dice, {choices: {effectMode: "user"}}).definition);
+  assert.deepEqual([picked.draw, picked.configuration[0].options.some(option => "range" in option)], [undefined, false]);
+  const all = valid(submit(dice, {choices: {effectMode: "all"}}).definition);
+  assert.deepEqual([all.draw, all.configuration], [undefined, []]);
+
+  // Any other draw is Advanced's: other numbers, a roll for each target, a table, or one filling another choice.
+  const uneven = structuredClone(dice);
+  uneven.draw.formula = "1d6";
+  uneven.configuration[0].options[3].range = [4, 6];
+  for ( const other of [uneven, {...dice, draw: {...dice.draw, perTarget: true}}, {...picked, draw: {choiceId: "effect-choice", table: "Compendium.x.y.RollTable.z"}}] ) {
+    assert.equal(definitionToBuilder(other).effectChoiceReadOnly, true);
+    assert.deepEqual(builderGaps(other), ["configuration", "draw"]);
+    assert.deepEqual(submit(other, {choices: {effectMode: "all"}, effects: {1: {conditionId: "prone"}}}).definition.draw, other.draw);
+  }
+  const bag = {...potion, draw: {choiceId: "creature", table: "Compendium.x.y.RollTable.z"}, configuration: [{id: "creature", type: "option", options: []}]};
+  assert.deepEqual(definitionToBuilder(bag).effectModes, ["all", "user"]);
+  assert.deepEqual(submit(bag, {choices: {effectMode: "dice"}}).definition.draw, bag.draw);
+  assert.deepEqual(submit(bag, {choices: {effectMode: "user"}}).definition.draw, bag.draw);
 });
 
 test("a Grappled or Restrained row keeps its escape DC (a Tentacle's 14)", () => {

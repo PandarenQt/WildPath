@@ -1892,7 +1892,12 @@
         "Expiry": "Ends at",
         "Rules": "While it lasts:",
         "OnFailedSave": "Only on a failed save",
-        "ChooseOne": "The user applies one of these, chosen when used",
+        "Mode": {
+          "Label": "Which of these apply",
+          "all": "All of them",
+          "user": "One, picked by the user",
+          "dice": "One, picked by a die roll (each as likely)"
+        },
         "Removes": "Ends it instead",
         "RepeatSave": "Save again",
         "RepeatNever": "Never",

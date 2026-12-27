@@ -297,8 +297,10 @@ Then (the second round):
 - **At least N targets** of a multiple-target Action ("up to three creatures").
 - **Can hover**, on a speed row.
 - **Choices when used (2026-10-19):** a damage row's "Or a type chosen when used, from" (a Breath Weapon's acid,
-  cold, fire...), and "The user applies one of these" over the effect rows (Blindness or Deafness). A converted choice
-  whose option brings several conditions (Divine Word) stays Advanced.
+  cold, fire...), and "Which of these apply" over the effect rows: all, one the user picks (Blindness or Deafness), or one
+  a die picks (2026-12-27: `draw: {choiceId, formula: "1dN"}` with one number for each effect in order, one roll for all
+  targets, rebuilt as rows come and go). Advanced keeps a choice whose option brings several conditions (Divine Word), one
+  about only some of the effects or about damage too, and any other draw (uneven numbers, `perTarget`, `pick`, a table).
 - **Ability scores** are a rule row ("An ability score": is at least / rises by / is at most / becomes).
 - **Teleport** ("Does it teleport its user?", up to N feet).
 - **Skill checks** are rule-row domains ("Stealth checks"), from `CONFIG.WILDPATH.SKILLS`.

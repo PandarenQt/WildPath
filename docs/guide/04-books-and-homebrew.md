@@ -24,6 +24,8 @@ A book you own on paper can be typed in as JSON documents under `<Foundry Data>/
 
 An Action's sheet opens on its **Builder** tab, a set of tabletop questions: its cost, range, targets, area, attack, save or check, damage, healing and effects. Formulas like `2d6 + mod(wits)` work. The **Test** tab previews the result, and the **Advanced** tab holds the raw data.
 
+With two or more effects, **Which of these apply** says whether all of them do, the user picks one, or a die roll picks one. Each effect is one number on the die, in the order listed.
+
 Other items have a **Rules** tab of rows: bonuses, Advantage or Disadvantage, resistances, speeds, light and more. Input that isn't valid isn't saved.
 
 Only the GM changes what an item or effect does. Players see the Builder, Rules and Advanced tabs read-only; they can still rename their items, write their descriptions and equip them.

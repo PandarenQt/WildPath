@@ -535,9 +535,9 @@
       </li>
       {{/each}}
     </ol>
-    {{#if b.values.effectChoiceReadOnly}}<p class="hint">{{localize "WILDPATH.BUILDER.Effects.ChooseOne"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</p>
-    {{else}}<label class="checkbox"><input type="checkbox" name="wildpath.builder.choices.effectOne" {{checked b.values.choices.effectOne}}>
-      {{localize "WILDPATH.BUILDER.Effects.ChooseOne"}}</label>{{/if}}
+    {{#if b.values.effectChoiceReadOnly}}<p class="hint">{{localize "WILDPATH.BUILDER.Effects.Mode.Label"}}: {{localize "WILDPATH.BUILDER.EditInAdvanced"}}</p>
+    {{else if b.effects.[1]}}<label>{{localize "WILDPATH.BUILDER.Effects.Mode.Label"}}
+      <select name="wildpath.builder.choices.effectMode">{{selectOptions b.choices.effectModes selected=b.values.choices.effectMode localize=true}}</select></label>{{/if}}
     {{#if b.editable}}<button type="button" data-action="builderAdd" data-section="effects">{{localize "WILDPATH.BUILDER.Effects.Add"}}</button>{{/if}}
   </fieldset>
 

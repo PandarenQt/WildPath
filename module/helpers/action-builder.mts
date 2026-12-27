@@ -193,24 +193,48 @@ function damageTypeChoiceOf(configuration: unknown, componentId: string) {
     && ((entry.effects[0].damageTypeChoiceId ?? entry.id) === entry.id)) ?? null;
 }
 
-/** "Apply one of these effects" (Blindness or Deafness): the keepEffect choice, `simple` when each option keeps one effect. */
-function effectChoiceOf(configuration: unknown) {
+/** Who says which of an Action's effects apply: nobody (all do), its user (Blindness or Deafness) or a die with one side for each. */
+type EffectMode = "all" | "user" | "dice";
+
+/**
+ * "Apply one of these effects": the keepEffect choice and its `mode`. It is `simple` when the Builder can rebuild it whole:
+ * it is about every effect and nothing else, each option keeps one, and dice choosing it are 1dN for its N effects in order.
+ */
+function effectChoiceOf(definition: Data) {
+  const configuration: unknown = definition.configuration;
   const entry = ((Array.isArray(configuration) ? configuration : []) as Data[]).find(choice => ["option", "select-one"].includes(choice?.type)
     && (choice.effects?.length === 1) && ["keepEffect", "keep-effect"].includes(choice.effects[0]?.type));
   if ( !entry ) return null;
-  const keep = entry.effects[0].keep;
-  // One its dice choose (an option's `range`: Prismatic Spray's rays) is shown, never rebuilt without its ranges and damage.
-  const rolled = ((entry.options ?? []) as Data[]).some(option => Array.isArray(option?.range));
-  return {entry, simple: !rolled && (!keep || Object.values(keep as Record<string, unknown>).every(ids => Array.isArray(ids) && (ids.length === 1)))};
+  const {keep, effectIds} = entry.effects[0] as {keep?: Record<string, unknown>; effectIds?: string[]};
+  const options: Data[] = entry.options ?? [];
+  const effects = ((Array.isArray(definition.effects) ? definition.effects : []) as Data[]).map(effect => effect?.id);
+  const draw: Data | null = (definition.draw?.choiceId === entry.id) ? definition.draw : null;
+  const mode: EffectMode = (draw?.formula || options.some(option => Array.isArray(option?.range))) ? "dice" : "user";
+  // One about some of its effects (another always applies) or about damage too is never rebuilt over all of them.
+  const whole = !effectIds || ((effectIds.length === effects.length) && effects.every(id => effectIds.includes(id)));
+  const single = !keep || Object.values(keep).every(ids => Array.isArray(ids) && (ids.length === 1));
+  const only = (value: Data, keys: string[]) => Object.keys(value).every(key => (value[key] == null) || keys.includes(key));
+  const known = (mode === "user") ? !draw : (draw && only(draw, ["choiceId", "formula"]) && (draw.formula === `1d${effects.length}`)
+    && (options.length === effects.length) && options.every((option, index) => only(option, ["id", "label", "value", "range"])
+      && same(option.range, [index + 1, index + 1]) && same(keep?.[option.value], [effects[index]])));
+  return {entry, mode, simple: Boolean(whole && single && known)};
 }
 
-/** The "apply one of these" choice rebuilt over the effects `next` has now, keeping each remaining option's label. */
-function syncEffectChoice(next: Data, {create=false}: {create?: boolean}={}) {
-  const found = effectChoiceOf(next.configuration);
-  if ( (found && !found.simple) || (!found && !create) ) return;
+/**
+ * The "apply one of these" choice of `was` (the definition before its effects changed) rebuilt over the effects `next` has now,
+ * keeping each remaining option's label; as `mode` when given, else as it was.
+ */
+function syncEffectChoice(next: Data, was: Data, mode?: EffectMode) {
+  const found = effectChoiceOf(was);
+  const kind = mode ?? found?.mode ?? "all";
+  if ( found ? !found.simple : (kind === "all") ) return;
+  // An Action has one draw: another choice's stays.
+  if ( next.draw && (next.draw.choiceId !== found?.entry.id) ) {
+    if ( kind === "dice" ) return;
+  } else delete next.draw;
   const effects: Data[] = Array.isArray(next.effects) ? next.effects : [];
-  const configuration: Data[] = [...(next.configuration ?? [])].filter(entry => entry !== found?.entry);
-  if ( effects.length < 2 ) {
+  const configuration: Data[] = [...(next.configuration ?? [])].filter(entry => !found || (entry.id !== found.entry.id));
+  if ( (effects.length < 2) || (kind === "all") ) {
     next.configuration = configuration;
     return;
   }
@@ -218,12 +242,14 @@ function syncEffectChoice(next: Data, {create=false}: {create?: boolean}={}) {
   const labels = new Map<string, string>((found?.entry.options ?? []).map((option: Data) =>
     [String(keep?.[option.value]?.[0] ?? option.value), option.label]));
   const option = (index: number) => `effect-option-${index + 1}`;
-  configuration.push({...(found?.entry ?? {id: "effect-choice", type: "option", label: "WILDPATH.BUILDER.EffectChoice", required: true}),
+  const entry: Data = {...(found?.entry ?? {id: "effect-choice", type: "option", label: "WILDPATH.BUILDER.EffectChoice", required: true}),
     options: effects.map((effect, index) => ({id: option(index), value: option(index),
-      label: labels.get(effect.id) ?? effect.name ?? effect.conditionId ?? `Effect ${index + 1}`})),
+      label: labels.get(effect.id) ?? effect.name ?? effect.conditionId ?? `Effect ${index + 1}`,
+      ...(kind === "dice" ? {range: [index + 1, index + 1]} : {})})),
     effects: [{type: "keepEffect", effectIds: effects.map(effect => effect.id),
-      keep: Object.fromEntries(effects.map((effect, index) => [option(index), [effect.id]]))}]});
-  next.configuration = configuration;
+      keep: Object.fromEntries(effects.map((effect, index) => [option(index), [effect.id]]))}]};
+  next.configuration = [...configuration, entry];
+  if ( kind === "dice" ) next.draw = {choiceId: entry.id, formula: `1d${effects.length}`};
 }
 
 /** Spell slot levels a resource choice offers, by `spell-slot.<level>` (Foundry may store the map nested). */
@@ -350,6 +376,7 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
   const rolls = [d.attack && "attack", d.save && "save", d.check && "check"].filter(Boolean) as string[];
   const damage: Data[] = Array.isArray(d.damage) ? d.damage : [];
   const dc = dcText(d.save?.dc ?? d.check?.dc);
+  const effectChoice = effectChoiceOf(d);
   const slot = spellSlotChoice(d.configuration);
   const charges = chargeChoice(d.configuration);
   const reroll = d.rider?.rerollDamage?.count ?? null;
@@ -444,9 +471,11 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
     summon: {creature: d.summon?.actorRef ?? "", count: d.summon?.count ?? 1, rounds: d.summon?.rounds ?? null,
       concentration: d.summon?.concentration === true},
     summonReadOnly: Boolean(d.summon?.choiceId) || (d.summon?.copyTarget != null),
-    // The user applies one of the effects, chosen when used; read-only when an option brings several.
-    choices: {effectOne: Boolean(effectChoiceOf(d.configuration))},
-    effectChoiceReadOnly: effectChoiceOf(d.configuration)?.simple === false,
+    // Which of the effects apply; read-only when the choice is more than one effect each. An Action has one draw, so with
+    // another choice's (a table's) the dice are not offered.
+    choices: {effectMode: effectChoice?.mode ?? "all"},
+    effectChoiceReadOnly: effectChoice?.simple === false,
+    effectModes: ["all", "user", ...((d.draw && (d.draw.choiceId !== effectChoice?.entry.id)) ? [] : ["dice"])],
     // Teleports its user up to this many feet (Misty Step).
     teleport: {distance: d.teleport?.distance ?? null, withTargets: d.teleport?.withTargets === true},
     // What it ends on its targets, beside a condition an effect row ends.
@@ -1055,6 +1084,7 @@ const WRITERS = {
   },
 
   effects({next, submitted, model, options, errors}: WriteContext) {
+    const was = {...next};
     const stored = new Map<string, Data>((next.effects ?? []).map((effect: Data) => [effect.id, effect]));
     next.effects = rowsOf(submitted).map((row, index) => {
       const modelRow = (model as Data[]).find(entry => entry.id === row.id) ?? null;
@@ -1156,17 +1186,14 @@ const WRITERS = {
       }
       return effect;
     });
-    syncEffectChoice(next);
+    syncEffectChoice(next, was);
   },
 
   choices({next, submitted, model, view}: WriteContext) {
     if ( view.effectChoiceReadOnly ) return;
     const {value} = fields(submitted, model);
-    if ( value("effectOne") ) syncEffectChoice(next, {create: true});
-    else {
-      const found = effectChoiceOf(next.configuration);
-      if ( found ) next.configuration = (next.configuration ?? []).filter((entry: Data) => entry !== found.entry);
-    }
+    const mode = value("effectMode");
+    if ( view.effectModes.includes(mode) ) syncEffectChoice(next, next, mode);
   }
 };
 
@@ -1253,7 +1280,7 @@ export function addBuilderRow(definition: Data, section: RowSection, {conditions
   } else if ( section === "healing" ) rows.push({id, expression: {type: "dice", number: 1, faces: 8}, healingType: "healing"});
   else rows.push({id, type: "condition", conditionId: conditions?.[0] ?? "prone", ...(next.save ? {saveOutcomePolicy: "failure"} : {})});
   next[section] = rows;
-  if ( section === "effects" ) syncEffectChoice(next);
+  if ( section === "effects" ) syncEffectChoice(next, definition);
   return next;
 }
 
@@ -1274,7 +1301,7 @@ export function removeBuilderRow(definition: Data, section: RowSection, index: n
     next.costs = withCostGroups(next.costs, groups);
   } else if ( section === "triggers" ) next.area?.persistence?.triggers?.splice(index, 1);
   else if ( Array.isArray(next[section]) ) next[section].splice(index, 1);
-  if ( section === "effects" ) syncEffectChoice(next);
+  if ( section === "effects" ) syncEffectChoice(next, definition);
   // A removed damage row takes its chosen type with it.
   if ( (section === "damage") && Array.isArray(next.configuration) ) {
     const ids = new Set((next.damage ?? []).map((component: Data) => component.id));
@@ -1370,8 +1397,8 @@ const GAP_SPEC: GapSpec = {
     duration: {value: true, units: true, expiry: true}, metadata: {escapeDC: (dc: unknown) => gapIf(["save", "none"].includes(dc as string)), tags: true, endsWhen: endingGap}, repeatSave: true,
     appliesTo: true, maxSize: true, repeatOnDamage: true, stack: true, toggle: true, endsWhen: endingGap,
     ruleElements: (rules: unknown, {abilities}: BuilderOptions) => ruleGaps(rules, {abilities: abilities ?? null}).map(gap => `.${gap}`)}],
-  // The spell slot choice is checked whole, below.
-  configuration: true
+  // The spell slot choice, and a draw, are checked whole, below.
+  configuration: true, draw: true
 };
 
 function specGaps(value: unknown, spec: GapSpec, path: string, gaps: Set<string>, options: BuilderOptions) {
@@ -1410,7 +1437,8 @@ export function builderGaps(definition: Data | null | undefined, options: Builde
   const view = definitionToBuilder(d, options);
   const slot = spellSlotChoice(d.configuration);
   // The Builder edits a spell slot, a choice of charges, a damage row's chosen type and "apply one of these effects"; any other choice is Advanced.
-  const effectChoice = effectChoiceOf(d.configuration);
+  const effectChoice = effectChoiceOf(d);
+  if ( d.draw && !((effectChoice?.mode === "dice") && effectChoice.simple) ) gaps.add("draw");
   const charges = chargeChoice(d.configuration);
   const editable = (entry: Data) => (entry === slot?.entry) || (entry === charges?.entry) || ((entry === effectChoice?.entry) && effectChoice.simple)
     || damage.some(component => damageTypeChoiceOf(d.configuration, component.id) === entry);
