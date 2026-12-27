@@ -607,6 +607,8 @@ export function createMultiplayerActionCoordinator({
         request,
         users: userDirectory(),
         initiatorUserId: execution.nested ? null : record.initiatorUserId,
+        // An Action a user used themselves, or a ray drawn by it; one the authority started asks its creature's player.
+        preferInitiator: !execution.nested && Boolean(record.intentId || record.holdsActor),
         authorityUserId: record.authorityUserId,
         activeGMUserId: activeGMId(),
         sourceControllerUserIds,

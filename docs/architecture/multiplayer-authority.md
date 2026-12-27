@@ -65,6 +65,11 @@ Supported chooser policies are:
 - `automatic`
 - `local`
 
+A `source-controller` request of an Action a user used (its drawn rays included) goes to that user while they are
+connected: a co-owner, or the GM acting for a player's creature (`preferInitiator`). It goes to its creature's
+controllers when that user has left, when the authority started the Action, and in a reaction. An offer of another
+creature's names its users (`specific`), so it never goes to who acted.
+
 Chooser resolution happens at the application/infrastructure boundary using active user ids. No live
 Foundry `User` document is stored in `ResolutionState`.
 

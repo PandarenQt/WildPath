@@ -795,6 +795,7 @@ export function resolveRequestChooser({
   request=null,
   users=[],
   initiatorUserId=null,
+  preferInitiator=false,
   authorityUserId=null,
   activeGMUserId=null,
   sourceControllerUserIds=[],
@@ -838,11 +839,13 @@ export function resolveRequestChooser({
       unavailableReason: "Target controller is unavailable."
     });
   }
+  // Who used the Action answers for its creature, not whichever of its controllers the directory lists first.
+  const initiator = preferInitiator ? activeUserById(directory, initiatorUserId) : null;
   return resolveControllerChooser({
     kind: REQUEST_AUTHORITY_POLICIES.SOURCE_CONTROLLER,
     policy,
     directory,
-    controllerUserIds: uniqueStrings([...normalizeArray(sourceControllerUserIds), initiatorUserId]),
+    controllerUserIds: initiator ? [initiator.id] : uniqueStrings([...normalizeArray(sourceControllerUserIds), initiatorUserId]),
     activeGMId,
     allowGMFallback,
     unavailableReason: "Source controller is unavailable."

@@ -605,6 +605,50 @@ test("wrong user, wrong request, and stale responses are rejected before resume"
   assert.equal(fixture.targetActor.system.resources.health.value, 11);
 });
 
+test("an Action's rolls are asked of whoever used it, a co-owner or the GM, whichever user id sorts first", async () => {
+  // Who the attack roll is asked of: `acting` used it, player-a and player-b both control its creature.
+  const askedFor = async ({acting=null, gmId="gm-a", authority=null, ownerIds=["player-a", "player-b"]}) => {
+    const fixture = attackFixture();
+    const hub = createTestResolutionTransportHub({users: [{id: gmId, active: true, isGM: true, isActiveGM: true},
+      ...users().filter(user => !user.isGM)]});
+    const gm = createMultiplayerActionCoordinator({userId: gmId, users: () => hub.userDirectory(), activeGMUserId: gmId,
+      transport: hub.createEndpoint({userId: gmId}), rollProviders: [createTestRollProvider({result: {natural: 18, total: 18}})],
+      actionIntentResolver: intent => {
+        const resolved = createFixtureResolver(fixture, {sourceControllerUserIds: ownerIds})(intent);
+        if ( authority ) resolved.options.attack = {...resolved.options.attack, authority};
+        // As in play, where the reaction services know the acting creature's controllers too.
+        resolved.services.reactions = {controllerUserIdsByActor: {[fixture.actor.uuid]: ownerIds}};
+        return resolved;
+      }});
+    gm.register();
+    const asked = [];
+    const clients = {[gmId]: gm};
+    for ( const userId of ["player-a", "player-b"] ) {
+      const transport = hub.createEndpoint({userId});
+      clients[userId] = createMultiplayerActionCoordinator({userId, users: () => hub.userDirectory(), activeGMUserId: gmId, transport});
+      transport.register(envelope => {
+        if ( envelope.messageType !== MULTIPLAYER_MESSAGE_TYPES.PENDING_REQUEST ) return clients[userId].handleEnvelope(envelope);
+        asked.push(userId);
+        return {ok: true};
+      });
+    }
+    if ( acting ) await clients[acting].declareActionIntent({intentId: "intent:own", resolutionId: "resolution:own",
+      actorRef: fixture.actor.uuid, actionRef: fixture.action.uuid, targetRefs: [fixture.target.actorRef]});
+    else await gm.resolveAuthorityAction({resolutionId: "resolution:own",
+      resolved: createFixtureResolver(fixture, {sourceControllerUserIds: ownerIds})({intent: {}})});
+    if ( gm.getRecord("resolution:own").state.status === RESOLUTION_STATE_STATUS.COMPLETED ) asked.push(gmId);
+    return asked;
+  };
+  assert.deepEqual(await askedFor({acting: "player-b"}), ["player-b"], "the co-owner who acted");
+  assert.deepEqual(await askedFor({acting: "player-a"}), ["player-a"]);
+  for ( const gmId of ["gm-a", "zz-gm"] ) {
+    assert.deepEqual(await askedFor({acting: gmId, gmId}), [gmId], "the GM who acted for a player's creature");
+    assert.deepEqual(await askedFor({acting: gmId, gmId, authority: {kind: "specific", userIds: ["player-a"]}}), ["player-a"],
+      "another creature's own users are still asked");
+  }
+  assert.deepEqual(await askedFor({gmId: "zz-gm"}), ["player-a"], "an Action the authority starts asks its player");
+});
+
 test("disconnected chooser falls back only to GM when policy allows", async () => {
   const fixture = attackFixture();
   const fallback = setupClients({
