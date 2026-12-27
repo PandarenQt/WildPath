@@ -10,6 +10,8 @@ import { isDying } from "./death-saves.mjs";
 import { sourceRefDocument } from "./effect-sources.mjs";
 import { WILDPATH } from "../config.mjs";
 const definitionOf = actionDefinitionFromAction;
+/** Its definition at its own costs, whatever its creature has readied (withReadiedCost). */
+const unreadied = (item) => definitionOf(item, { readied: false }).definition;
 const costOf = actionDefinitionActivationCost;
 const ACTION = { allOf: [{ capability: "action", amount: 1 }] };
 const BONUS_ACTION = { allOf: [{ capability: "bonus-action", amount: 1 }] };
@@ -22,6 +24,7 @@ const GRAB = { ...TOUCH, targeting: { ...TOUCH.targeting, maxSizeAboveSource: 1 
 const UNTIL_TURN_END = { value: 0, units: "turns", expiry: "turnEnd" };
 /** Where 2024 Hide may be taken: Heavily Obscured, or no foe with a line to it at less than Three-Quarters Cover. */
 const HIDDEN_PLACE = { any: [{ equals: { path: "obscured", value: "heavily" } }, { not: { oneOf: { path: "coverFromFoes", values: ["none", "half"] } } }] };
+const OWN_TURN = { equals: { path: "movementTurn", value: true } };
 const UNTIL_NEXT_TURN = { value: 1, units: "rounds", expiry: "sourceTurnStart" };
 /** An Unarmed Strike's save DC: 8 + Might modifier + Proficiency Bonus. */
 const STRIKE_DC = { valueExpression: { type: "add", terms: [{ type: "constant", value: 8 }, { type: "ability-modifier", ability: "might" },
@@ -61,6 +64,12 @@ const COMMON = {
                         { schemaVersion: 1, id: "dodge-attacked", type: "RollMode", data: { domains: ["attacked"], mode: "disadvantage" } },
                         { schemaVersion: 1, id: "dodge-agility", type: "RollMode", data: { domains: ["save.agility"], mode: "advantage" } }
                     ] }] } },
+    // 2024 Ready: on its own turn, an Action kept for later. Until the start of its next turn, while the turn is another's,
+    // each of its Actions costs its Reaction instead (withReadiedCost, action-definitions.mjs), and using one ends Readied.
+    // shortcut: moving as the response, and holding a readied spell (its slot and Concentration), are by hand.
+    ready: { name: "WILDPATH.COMMON.Ready", img: "icons/svg/clockwork.svg", definition: { costs: ACTION, ...SELF, requires: OWN_TURN,
+            effects: [{ id: "readied", type: "effect", name: "WILDPATH.COMMON.Readied", slug: "readied", img: "icons/svg/clockwork.svg",
+                    duration: UNTIL_NEXT_TURN, endsWhen: { when: "acts", actions: { tagsAll: ["readied", "cost:reaction"] } }, ruleElements: [] }] } },
     // 2024 Help, assisting an attack: "the first attack roll that the ally makes against the enemy" beside you has
     // Advantage, until the start of your next turn: only an ally of the helper's (`attack.helpedByAlly`), and its attack
     // ends it (`attackedByAllyOfSource`).
@@ -114,7 +123,7 @@ const COMMON = {
     // Standing up from Prone: half its Speed, spent as movement (commonAction). Offered only while Prone, and not on
     // another's turn: the movement left then is last turn's, so standing up would cost nothing.
     stand: { name: "WILDPATH.COMMON.Stand", img: "icons/svg/up.svg", definition: { costs: { allOf: [] }, ...SELF,
-            requires: { equals: { path: "movementTurn", value: true } } } },
+            requires: OWN_TURN } },
     // 2024 Utilize: using an object that takes an action (a lever, a door's lock); the card says it was used.
     utilize: { name: "WILDPATH.COMMON.Utilize", img: "icons/svg/lever.svg", definition: { costs: ACTION, ...SELF } }
 };
@@ -129,12 +138,12 @@ export const COMMON_ACTION_IDS = Object.freeze([...Object.keys(COMMON), "opportu
  */
 function opportunityDefinition(actor, meets = () => true) {
     const melee = [...(actor.items ?? [])].filter(item => (item.type === "action") && (item.system?.active !== false)
-        && (definitionOf(item).definition?.attack?.type === "melee"));
-    const armed = melee.filter(item => (definitionOf(item).definition.attack.statistic ?? "weapon") === "weapon");
-    if (!armed.length && (actor.type !== "character") && melee.some(item => !definitionOf(item).definition.tags?.includes("spell")))
+        && (unreadied(item)?.attack?.type === "melee"));
+    const armed = melee.filter(item => (unreadied(item).attack.statistic ?? "weapon") === "weapon");
+    if (!armed.length && (actor.type !== "character") && melee.some(item => !unreadied(item).tags?.includes("spell")))
         return null;
-    const weapon = armed.find(item => meets(definitionOf(item).definition));
-    const definition = weapon ? definitionOf(weapon).definition : { schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed.definition) };
+    const weapon = armed.find(item => meets(unreadied(item)));
+    const definition = weapon ? unreadied(weapon) : { schemaVersion: 1, id: "common:unarmed", ...structuredClone(COMMON.unarmed.definition) };
     // Tagged as one (Sentinel's Halt answers its hits).
     return { weapon: weapon?.name ?? null, definition: { ...definition, costs: { allOf: [{ capability: "reaction", amount: 1 }] },
             tags: [...new Set([...(definition.tags ?? []), "opportunity"])] } };
@@ -286,6 +295,9 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
     const name = localize(entry.name);
     const definition = { schemaVersion: 1, id: `common:${id}`, label: name, ...structuredClone(entry.definition),
         ...((bonusShove && SHOVES.has(id)) ? { costs: structuredClone(BONUS_ACTION) } : {}) };
+    for (const effect of (definition.effects ?? []))
+        if (effect.name)
+            effect.name = localize(String(effect.name));
     // What it applies came from its creature, as an Item's Action names its Actor: a Grapple's Grappled names its grappler.
     if (creature.uuid)
         definition.source = { type: "actor", ref: `uuid:${creature.uuid}`, uuid: creature.uuid };

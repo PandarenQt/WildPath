@@ -91,6 +91,23 @@ the Action's `actionTags`. Two fixed semantics:
   "id:common:hide", "id:common:utilize"], notTagsAny: ["spell", "cost:bonus-action"]}}}
 ```
 
+**A readied Action (2026-12-27).** The common Ready costs the Action on its creature's own turn and gives the effect
+Readied (status `readied`) until the start of its next turn. While it lasts and the running turn is another creature's
+(`movementTurn`), `actionDefinitionFromItem` reads each Action of its creature that costs the Action as costing the
+Reaction, tagged `readied` (`withReadiedCost`), so the bar, the prompts and the authority see the same cost:
+
+- Its other ways to pay (a Multiattack's pool) are left out, and no Extra Attack pool is drawn on or filled: a readied
+  weapon attack is one attack. A readied Multiattack still fills its own pool, so its attacks follow.
+- Completing it ends Readied (`endsWhen` `acts` on the tags `readied` and `cost:reaction`). Ready itself, another
+  reaction, or a free use of the Action by something else does not.
+- The bar keeps it in its usual group. Without a Reaction it is refused as any Action that can't be paid.
+- A creature's own reactions (`readied: false`: its Opportunity Attack, War Caster's spells) read their Actions at their
+  own costs.
+- Which Action was readied, and for what, is said at the table: nothing stores it.
+
+By hand: moving as the response, and holding a readied spell (its slot spent on readying it, Concentration until it is
+released). The slot is spent as the spell is cast on the other creature's turn.
+
 The legacy non-staged `action-resolver.mjs` payment and `WildPathActor#resolveActionPayment` still pass raw tags.
 
 ## Refresh

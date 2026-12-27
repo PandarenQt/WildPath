@@ -6,7 +6,7 @@ import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
-  assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
+  assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "ready", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
     "search", "study", "influence", "escape", "free", "slip", "stand", "utilize", "opportunity"]);
   assert.deepEqual(commonAction({uuid: "Actor.hero"}, "search").system.definition.metadata.test.skills,
     ["insight", "medicine", "perception", "survival"], "2024 Search: the Action, then one of these checks");
@@ -702,4 +702,107 @@ test("Slip by the escaper's own power: slipHolds names the conditions it leaves 
   const tar = conditionHold("tar", "restrained", {escapeMove: {feet: 10}});
   assert.equal(commonAction(holder("Actor.hero", [tar]), "slip").system.definition.costs.allOf[0].amount, 10);
   assert.equal(commonAction(holder("Actor.hero", [power, tar]), "slip").system.definition.costs.allOf[0].amount, 5);
+});
+
+/* Ready */
+
+const ARCHER = "Actor.archer";
+/** While `running` has the turn, an archer with Extra Attack, Readied unless `statuses` says otherwise, and its Actions by name. */
+async function readied(t, {running="Actor.ogre", statuses=["readied"], reaction=1, extra=0, definitions={}}={}) {
+  const saved = globalThis.game;
+  t.after(() => { globalThis.game = saved; });
+  const combatants = [ARCHER, "Actor.ogre"].map(uuid => ({actor: {uuid}}));
+  globalThis.game = {combats: [{started: true, combatants, combatant: combatants.find(entry => entry.actor.uuid === running)}]};
+  const {actionDefinitionActivationCost, actionDefinitionFromItem} = await import("../module/helpers/action-definitions.mjs");
+  const actor = {uuid: ARCHER, name: "Archer", type: "character", flags: {}, effects: [], statuses: new Set(statuses), getExtraAttacks: () => ["extra-attack"],
+    system: {resources: {action: {value: 0, max: 1}, bonus: {value: 1, max: 1}, reaction: {value: reaction, max: 1}, movement: {value: 30, max: 30}},
+      pools: [{id: "extra-attack", label: "Extra Attack", value: extra, max: 1}]}};
+  const bow = {label: "Longbow", attack: {type: "ranged", statistic: "weapon", defenseKey: "ac"}, costs: {allOf: [{capability: "action", amount: 1}]}};
+  actor.items = Object.entries({bow, ...definitions}).map(([id, definition]) => {
+    const item = {id, uuid: `${ARCHER}.Item.${id}`, type: "action", name: definition.label ?? id, actor,
+      system: {active: true, definition: {schemaVersion: 1, id: `action:${id}`, label: id, targeting: {type: "none"}, ...definition}}};
+    item.system.getActionDefinition = options => actionDefinitionFromItem(item, options);
+    item.system.getActivationCost = () => actionDefinitionActivationCost(actionDefinitionFromItem(item).definition);
+    return item;
+  });
+  const read = id => actionDefinitionFromItem(actor.items.find(item => item.id === id));
+  return {actor, read, bow: actor.items[0]};
+}
+const capabilities = costs => (costs.anyOf ?? [costs.allOf]).map(way => way.map(cost => cost.capability));
+
+test("Ready: an Action on its own turn, Readied until its next turn starts", async t => {
+  const {actor} = await readied(t, {statuses: []});
+  const ready = commonAction(actor, "ready", {localize: key => key.split(".").pop()});
+  const {definition} = ready.system;
+  assert.equal(validateActionDefinition(definition).ok, true, JSON.stringify(validateActionDefinition(definition).errors));
+  assert.deepEqual([ready.name, definition.costs, definition.effects[0].name, definition.effects[0].duration],
+    ["Ready", {allOf: [{capability: "action", amount: 1}]}, "Readied", {value: 1, units: "rounds", expiry: "sourceTurnStart"}]);
+  const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
+  const {requiresContext} = await import("../module/helpers/combat.mjs");
+  assert.equal(evaluatePredicate(definition.requires, requiresContext(actor)).ok, false, "not on the ogre's turn");
+  game.combats[0].combatant = {actor};
+  assert.equal(evaluatePredicate(definition.requires, requiresContext(actor)).ok, true);
+});
+
+test("a readied attack on another's turn costs the Reaction and is one attack; its own turn's costs are unchanged", async t => {
+  const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+  const planned = ({actor, bow}) => planStagedActionResolution({id: "resolution:bow", action: {...bow, system: {...bow.system,
+    definition: {...bow.system.definition, attack: undefined, replacesAttack: true}}}, actor, source: {actorId: "archer"}, actorSystem: actor.system}).state;
+  const off = await readied(t, {extra: 1});
+  const {definition} = off.read("bow");
+  assert.deepEqual([capabilities(definition.costs), definition.restores ?? [], definition.tags], [[["reaction"]], [], ["readied"]],
+    "Extra Attack's pool, one attack left in it, is neither drawn on nor filled");
+  const paid = planned(off);
+  assert.equal(paid.status, "ready-to-commit", JSON.stringify(paid.errors));
+  assert.deepEqual(Object.keys(paid.mutationPlans.find(entry => entry.type === "resourcePayment").plan.updates), ["system.resources.reaction.value"]);
+  const spent = planned(await readied(t, {reaction: 0}));
+  assert.deepEqual([spent.status, spent.errors[0].code], ["failed", "PAYMENT_UNAVAILABLE"], "no Reaction left");
+
+  const usual = [["extra-attack"], ["action"]];
+  assert.deepEqual(capabilities((await readied(t, {running: ARCHER})).read("bow").definition.costs), usual, "its own turn");
+  assert.deepEqual(capabilities((await readied(t, {statuses: []})).read("bow").definition.costs), usual, "not Readied");
+  assert.deepEqual(capabilities(commonAction(off.actor, "dash").activationCost), [["reaction"]], "a common Action too");
+});
+
+test("Readied changes only what costs the Action: a Multiattack keeps its attacks, a Bonus Action and a reaction their cost", async t => {
+  const cost = capability => ({allOf: [{capability, amount: 1}]});
+  const {read} = await readied(t, {definitions: {multiattack: {costs: cost("action"), restores: [{resourceId: "attacks", amount: 2}]},
+    claw: {costs: {anyOf: [[{capability: "attacks", amount: 1}], [{capability: "action", amount: 1}]]}},
+    breath: {costs: cost("action"), replacesAttack: true}, jab: {costs: cost("bonus-action")}, parry: {costs: cost("reaction")}}});
+  const costs = Object.fromEntries(["multiattack", "claw", "breath", "jab", "parry"].map(id => {
+    const result = read(id);
+    assert.equal(result.ok, true, `${id}: ${JSON.stringify(result.errors)}`);
+    return [id, [capabilities(result.definition.costs), result.definition.tags.includes("readied")]];
+  }));
+  assert.deepEqual(costs, {multiattack: [[["reaction"]], true], claw: [[["reaction"]], true], breath: [[["reaction"]], true],
+    jab: [[["bonus-action"]], false], parry: [[["reaction"]], false]});
+  assert.deepEqual(read("multiattack").definition.restores.map(entry => entry.resourceId), ["attacks"]);
+});
+
+test("the bar keeps a readied Action in its group, marks the Reaction it spends, and offers it no reaction setting", async t => {
+  const entry = async options => {
+    const groups = actionBarContext({actor: (await readied(t, options)).actor}).groups;
+    return groups.map(group => [group.id, group.actions.map(({label, enabled, spends, policy, reason}) => ({label, enabled, spends, policy, reason: reason?.key}))]);
+  };
+  assert.deepEqual(await entry({}), [["action", [{label: "Longbow", enabled: true, spends: "economy.reaction", policy: undefined, reason: undefined}]]]);
+  assert.deepEqual(await entry({reaction: 0}), [["action", [{label: "Longbow", enabled: false, spends: "", policy: undefined,
+    reason: "WILDPATH.ACTIONBAR.Reason.Spent"}]]]);
+});
+
+test("the readied Action ends Readied; Ready itself, another reaction or the Action used free does not", async t => {
+  const {endEffectsOnActing} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const {usedDefinition} = await import("../module/helpers/action-definitions.mjs");
+  const {actor, read} = await readied(t, {definitions: {shield: {costs: {allOf: [{capability: "reaction", amount: 1}]}}}});
+  const {endsWhen} = commonAction(actor, "ready").system.definition.effects[0];
+  const ended = async (actionDefinition, resolutionIds=[]) => {
+    const holder = {uuid: ARCHER, effects: [{id: "readied", flags: {wildpath: {conditionEffect: {definition: {endsWhen}, metadata: {resolutionIds}}}}}],
+      deleteEmbeddedDocuments: async () => {}};
+    return endEffectsOnActing({state: {id: "r", source: {tokenRef: "Scene.s.Token.a"}, actionDefinition}, ownUse: true},
+      {fromUuid: async () => ({id: "a", actor: holder})});
+  };
+  const shot = read("bow").definition;
+  assert.deepEqual(await ended(shot), ["readied"]);
+  assert.deepEqual(await ended(usedDefinition(shot, {})), [], "used by another Action, free");
+  assert.deepEqual(await ended(read("shield").definition), []);
+  assert.deepEqual(await ended(commonAction(actor, "ready").system.definition, ["r"]), [], "the use that gave it");
 });

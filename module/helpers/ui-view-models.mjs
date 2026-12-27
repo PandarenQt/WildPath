@@ -254,7 +254,8 @@ function createActionBarEntry({
     label: action?.name ?? action?.label ?? ref ?? "Action",
     img: action?.img ?? action?.icon ?? null,
     type: actionData.type,
-    group: primaryCostCapability(cost) ?? actionData.type,
+    // A readied Action stays where it was: it costs the Reaction, but nothing offers it as one.
+    group: definition?.tags?.includes("readied") ? "action" : (primaryCostCapability(cost) ?? actionData.type),
     tags: actionData.tags,
     enabled,
     selected,

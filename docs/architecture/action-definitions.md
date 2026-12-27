@@ -924,6 +924,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Dash | Dashing until the end of the turn: its Speed once more after its Modifiers and factors, for each Dash this turn (`speed.dash` 1; 2026-10-21) |
 | Disengage | Disengaged until the end of the turn |
 | Dodge | Dodging until the start of its next turn: attacks against it have disadvantage, its Agility saves advantage |
+| Ready | On its own turn: Readied until the start of its next turn. On another's turn each Action it takes costs its Reaction instead, and the first ends Readied (action-economy.md, "A readied Action"; 2026-12-27) |
 | Help | An enemy within 5 ft is Distracted until the start of your next turn: an ally's next attack against it has advantage |
 | Help (a check) | `assist`: an ally within 30 ft has advantage on its next check with one of the helper's skill proficiencies, until the start of the helper's next turn (2026-10-20) |
 | Stabilize | While its user targets another creature within 5 ft that is dying (`isDying`: at 0 Hit Points, making death saves, neither stable nor dead): a DC 10 Wits (Medicine) check; a success makes it stable, a failure only spends the Action (2026-12-27) |
@@ -1187,7 +1188,7 @@ its Action.
 Help covers the 2024 attack assist; Help (a check) the other half. Live (two browsers): Player1's Help on the Bandit Captain, then an Unarmed Strike while Prone, rolled `1d20 + 1`
 (the advantage cancelled Prone's disadvantage) and Distracted ended.
 
-Not yet: Magic (a spell or magic item's own Action already is one) and Ready (the GM's call).
+Not yet: Magic (a spell or magic item's own Action already is one).
 
 **An Item's Action that takes common actions (2026-11-14).** A utility activity that takes common actions is those
 actions' own rules at the activity's cost (`commonActivity`, `commonRules`): Dash's effect, Hide's check, Help's

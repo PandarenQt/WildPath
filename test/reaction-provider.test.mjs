@@ -757,6 +757,7 @@ function warCasterWorld({policy, moverStatuses = [], forbids = false, avoidance,
     spell("telekinesis-again", {extra: {requires: {hasCondition: "telekinesis"}}})]);
   caster.actor.system = {details: {level}};
   caster.actor.statuses = new Set(casterStatuses);
+  for ( const item of caster.actor.items ) item.actor = caster.actor;
   if ( forbids ) caster.actor.forbiddingRule = definition => (definition.tags.includes("component:verbal") ? {id: "silenced"} : null);
   const mover = {...token("mover", 1), actor: {id: "actor-mover", uuid: "Actor.mover", items: [], statuses: new Set(moverStatuses),
     ...(avoidance ? {getOpportunityAttackAvoidance: () => avoidance} : {})}};
@@ -794,6 +795,17 @@ test("War Caster: each one-action spell at one creature is a Reaction option bes
   const flyby = warCasterWorld({avoidance: {always: false, movementModes: ["fly"]}}).reactions.triggers[0];
   assert.equal(evaluatePredicate(flyby.predicate, leaving({movementMode: "fly"})).ok, false, "not against Flyby's flight");
   assert.equal(evaluatePredicate(flyby.predicate, leaving()).ok, true);
+});
+
+test("a Readied creature's own reactions read their Actions at their own costs on another's turn: War Caster, its Opportunity Attack", t => {
+  const saved = globalThis.game;
+  t.after(() => { globalThis.game = saved; });
+  const offered = casterStatuses => warCasterWorld({casterStatuses}).reactions.triggers.map(({id, reaction}) => [id, reaction.action.costs, reaction.action.tags]);
+  const combatants = ["Scene.s.Token.caster.Actor.actor-caster", "Actor.mover"].map(uuid => ({actor: {uuid}}));
+  globalThis.game = {combats: [{started: true, combatants: combatants, combatant: combatants[1]}]};
+  const usual = offered([]);
+  assert.equal(usual.length, 5);
+  assert.deepEqual(offered(["readied"]), usual);
 });
 
 test("War Caster offers a spell only while its own `requires` holds (Telekinesis (Again) with Telekinesis running)", () => {

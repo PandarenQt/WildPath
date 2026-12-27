@@ -100,7 +100,9 @@ const OPPORTUNITY_PREDICATE = {all: [
   {not: {oneOf: {path: "event.data.movementKind", values: ["forced", "teleport"]}}},
   {equals: {path: "toSource.{self}.sees", value: true}}
 ]};
-const definitionFor = actionDefinitionFromAction as (item: ItemLike, options?: {actor: ActorLike}) => {ok: boolean; definition?: Data | null};
+// At its own costs: a creature's Readied (common Ready) swaps only the Actions it uses itself, not those its reactions answer with.
+const definitionFor = (item: ItemLike, options: {actor?: ActorLike} = {}) => (actionDefinitionFromAction as (item: ItemLike, options: Data) =>
+  {ok: boolean; definition?: Data | null})(item, {...options, readied: false});
 
 /**
  * Production reaction services, derived from the world: every other Token on the acting Token's Scene whose

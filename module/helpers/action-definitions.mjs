@@ -15,6 +15,7 @@ import {diceRerollModifiers, isCompoundRoll, simpleFormulaBounds} from "./rolls.
 import {attackProficient, withForcedDamageType} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
 import {effectsFrom, endsOn, withCarrier} from "./effect-sources.mjs";
+import {movementTurn} from "./combat.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions} from "./cast-options.mjs";
 import {fitsSpellChoice, isFollowUp, isUnprepared, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoices} from "./spellcasting.mjs";
@@ -496,7 +497,9 @@ export function actionDefinitionFromItem(item, options={}) {
   const system = item?.system ?? {};
   // Its range bonus before its cast options, so Distant Spell doubles the longer range.
   const actor = item?.actor ?? null;
-  const stored = withCarrier(system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null, item);
+  const written = withCarrier(system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null, item);
+  // Before Extra Attack's pool: a readied attack is one attack.
+  const stored = (options.readied === false) ? written : withReadiedCost(written, actor);
   const ranged = withAreaSize(withHalfOnSuccess(withRangeBonus(withOwnSpells(withOwnWeapons(withWeaponMastery(withExtraAttacks(stored, item), actor), actor), item), item), actor), actor);
   const raw = withItemCounts(withToggledOff(withContributedChoices(withGrantedRarity(withSummonLevels(withFreeCasts(withSpellChoices(withCastOptions(
     withGrantedCastingAbility(ranged, item), actor, item), item), item), actor), item), item), item), actor ?? options.actor ?? null);
@@ -535,6 +538,21 @@ export function actionDefinitionFromItem(item, options={}) {
 }
 
 /* -------------------------------------------- */
+
+/**
+ * An Action costing the Action, while its creature is Readied and the turn is another's (movementTurn): it costs the
+ * Reaction instead, tagged `readied`, which ends Readied (the common Ready). Its other ways to pay are left out, and it
+ * stands in for no attack. Read here, as withToggledOff, so the bar and the authority agree. Not with `readied: false`:
+ * the Actions a creature's own reactions answer with (War Caster), which cost the Reaction already.
+ */
+function withReadiedCost(raw, actor) {
+  if ( !raw?.costs || !actor?.statuses?.has?.("readied") || movementTurn(actor) ) return raw;
+  const ways = (raw.costs.anyOf ?? [raw.costs.allOf]).map(normalizeArray).filter(way => way.some(cost => cost?.capability === "action"))
+    .map(way => way.map(cost => ((cost?.capability === "action") ? {...cost, capability: "reaction"} : cost)));
+  if ( !ways.length ) return raw;
+  const {replacesAttack: _replaces, ...rest} = raw;
+  return {...rest, costs: (ways.length > 1) ? {anyOf: ways} : {allOf: ways[0]}, tags: [...normalizeArray(raw.tags), "readied"]};
+}
 
 /** Whether an effect row lands on its Action's user, whoever it targets: what `toggle` needs. */
 const onItsUser = (effect, definition) => (effect?.appliesTo === "source") || ((definition?.targeting?.type ?? definition?.targeting) === "self");
