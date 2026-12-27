@@ -5600,15 +5600,25 @@ test("Smite of Protection: Divine Smite alone gives its paladin and the allies i
   const covered = () => [sourceActor, targetActor, far, foe].map(actor => [...actor.effects].filter(effect => effect.statuses?.has?.("coverHalf")
     || (effect.system?.type === "coverHalf")).length);
   const aura = () => [...sourceActor.effects].filter(effect => effect.name === "Smite of Protection");
+  // The tags a completed cast of the shipped spell tells: its own Action's, never written by hand.
+  const casting = file => actionCompletedEvent({state: {actionDefinition:
+    JSON.parse(readFileSync(`packs/_source/srd-items/${file}.json`, "utf8")).system.definition}}).tags;
   let key = 0;
-  const cast = spell => automation.dispatch("action.cast", {actor: sourceActor, token: sourceToken, targets: [], tags: ["spell", "cast", `spell:${spell}`],
+  const cast = file => automation.dispatch("action.cast", {actor: sourceActor, token: sourceToken, targets: [], tags: casting(file),
     key: `cast-${++key}`});
   for ( const {data: {action}} of feature.system.ruleElements ) {
     assert.deepEqual([validateActionDefinition(action).errors, validateCarriedArea(action.effects[0].ruleElements[0]).errors], [[], []]);
   }
-  assert.deepEqual([(await cast("searing-smite")).length, aura().length], [0, 0], "another smite does nothing");
-  await cast("divine-smite");
-  assert.equal(aura().length, 1);
+  assert.deepEqual([(await cast("shining-smite-phbsplShiningSmi")).length, aura().length], [0, 0], "another smite does nothing");
+  // Paladin's Smite is Divine Smite too, cast by the 2014 rules.
+  for ( const smite of ["divine-smite-phbsplDivineSmit", "divine-smite-undead-or-fiend-1whw1n114z2zon00",
+    "paladin-s-smite-1llhn9z4a3md1000", "paladin-s-smite-undead-or-fiend-9aib641e65tp2000"] ) {
+    sourceActor.effects = [];
+    await cast(smite);
+    assert.equal(aura().length, 1, smite);
+  }
+  await cast("paladin-s-smite-1llhn9z4a3md1000");
+  assert.equal(aura().length, 1, "a second smite refreshes the one aura");
   assert.deepEqual([aura()[0].duration, aura()[0].flags.wildpath.conditionEffect.metadata.endsWhen],
     [{value: 1, units: "rounds", expiry: "turnStart"}, "incapacitated"], "until its next turn starts, or it is Incapacitated");
   await areas.ownAreas(sourceToken);
@@ -5626,7 +5636,7 @@ test("Smite of Protection: Divine Smite alone gives its paladin and the allies i
   await areas.onRegionDeleted(region);
   assert.deepEqual(covered(), [0, 0, 0, 0]);
   level(18);
-  await cast("divine-smite");
+  await cast("divine-smite-phbsplDivineSmit");
   await areas.ownAreas(sourceToken);
   assert.deepEqual([scene.regions.length, covered()], [1, [1, 1, 1, 0]], "30 feet from level 18, once");
 });

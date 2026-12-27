@@ -3488,7 +3488,8 @@ function brutalStrikeActions(document, img, source, scales) {
  * every Divine Smite's slot choice, as a 1st-level cast. It also lets its paladin cast Divine Smite by the 2014 rules
  * (SRD 5.1): no action, 2d8 radiant and 1d8 more a slot level above 1st, at most 5d8 (a slot above 4th adds nothing, so
  * it is not offered), as often as it hits, while it has cast no other spell with a slot this turn
- * (`onlyWithoutOtherSlotSpell`, reactions.md). The 2024 spell is offered beside it: both are options.
+ * (`onlyWithoutOtherSlotSpell`, reactions.md). The 2024 spell is offered beside it: both are options. Both are tagged
+ * `spell:divine-smite`, so what answers a cast of Divine Smite (Smite of Protection, Inspiring Smite) answers either.
  */
 const PALADINS_SMITE = Object.freeze({resourceId: "paladins-smite",
   pool: {schemaVersion: 1, id: "paladins-smite-uses", type: "GrantResource",
@@ -3511,7 +3512,7 @@ function paladinsSmiteActions(document, img, source) {
     const id = stableId(`${document._id}:smite${suffix}`);
     const damage = [{id: "damage-1", expression: {type: "dice", number: dice, faces: 8}, damageType: "radiant", provenance: "spell-base"}];
     const definition = smiteDefinition({schemaVersion: 1, id: `action:srd-paladins-smite${suffix ? "-undead-or-fiend" : ""}`,
-      label: `${document.name}${suffix}`, tags: ["spell"], costs: {allOf: []},
+      label: `${document.name}${suffix}`, tags: ["spell", "spell:divine-smite"], costs: {allOf: []},
       damage, configuration: slotConfiguration(1, [{id: "damage-1", scaleDice: {number: 1, faces: 8}}]), metadata: {spellLevel: 1}},
       {highest: 4});
     return {_id: id, _key: `!items!${id}`, name: `${document.name}${suffix}`, type: "action", img,

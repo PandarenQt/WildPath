@@ -378,7 +378,8 @@ Live (two browsers, 2026-10-19):
   offered only while its creature has cast no spell with a slot this combat turn other than one tagged `smite`
   (`recordSlotSpell` keeps the turn in `flags.wildpath.slotSpellTurn`; outside combat there is no turn, so nothing
   blocks it). Its creature's other `smite` reactions (the 2024 spell) are offered beside it, as options (2026-10-20,
-  the maintainer's choice).
+  the maintainer's choice). It is a cast of Divine Smite too, tagged `spell:divine-smite` (2026-12-27), so what answers
+  that cast (Smite of Protection) answers it.
 - **Searing, Shining and Ensnaring Strike (2026-12-27):** the converter reads a spell's activation condition "immediately
   after hitting a creature with a Melee weapon or an Unarmed Strike" or "with a weapon" (`castOnHit`) into the same own-hit
   Trigger, the second for a ranged weapon's hit too and not an Unarmed Strike's. The slot, the Bonus Action, the save,

@@ -13,6 +13,7 @@
       "label": "Paladin's Smite",
       "tags": [
         "spell",
+        "spell:divine-smite",
         "smite"
       ],
       "costs": {
