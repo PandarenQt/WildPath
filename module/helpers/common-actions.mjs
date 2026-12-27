@@ -6,6 +6,7 @@
  */
 import { actionDefinitionActivationCost, actionDefinitionFromAction } from "./action-definitions.mjs";
 import { actorAbilityModifier, actorProficiencyBonus, resolveActorCheckStatistic, skillProficiency } from "./combat-statistics.mjs";
+import { isDying } from "./death-saves.mjs";
 import { sourceRefDocument } from "./effect-sources.mjs";
 import { WILDPATH } from "../config.mjs";
 const definitionOf = actionDefinitionFromAction;
@@ -73,6 +74,10 @@ const COMMON = {
     assist: { name: "WILDPATH.COMMON.Assist", img: "icons/svg/upgrade.svg", definition: { costs: ACTION,
             range: { type: "ranged", normal: { value: 30, unit: "ft" } }, targeting: { type: "single", required: true, count: 1 },
             effects: [assistedEffect("check.{{skill}}")] } },
+    // 2024 Help, first aid: a DC 10 Wits (Medicine) check makes a dying creature stable. Offered only while its user targets
+    // one (commonAction).
+    stabilize: { name: "WILDPATH.COMMON.Stabilize", img: "icons/svg/heal.svg", definition: { costs: ACTION, ...TOUCH,
+            check: { ability: "wits", skill: "medicine", dc: { value: 10 } }, stabilize: true } },
     // 2024 Hide: only while Heavily Obscured or behind Three-Quarters or Total Cover from every foe (Q118 (b) default; the
     // place's `obscured` and `coverFromFoes`, foundry-v14-senses.mts placeContext). A feature's own place requirement
     // replaces it (Nature's Mantle: Lightly Obscured), as the converter writes it. "Make note of your check's total, which is
@@ -226,8 +231,8 @@ export function commonActionId(ref) {
  * The common action `id` as an Action Item of `actor`, built fresh: `{id, uuid: "common:<id>", type: "action",
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
- * Bonus Action. Free needs `target`, the held creature it would free (its first target). The Opportunity Attack takes
- * only a melee Action `meets` allows (the reaction provider's `requires` check).
+ * Bonus Action. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one. The
+ * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
 export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, target = null, meets } = {}) {
     const creature = (actor ?? {});
@@ -251,6 +256,8 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
     const holds = (id === "escape") ? escapable(creature, { query })
         : ((id === "free") && other && (other.uuid !== creature.uuid)) ? escapable(other, { byOthers: true, attempter: creature, query }) : [];
     if (["escape", "free"].includes(id) && !holds.length)
+        return null;
+    if ((id === "stabilize") && ((other?.uuid === creature.uuid) || !isDying(other)))
         return null;
     const slipped = (id === "slip") ? slippable(creature) : null;
     if ((id === "slip") && !slipped)

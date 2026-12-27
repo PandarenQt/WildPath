@@ -1,7 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {createFoundryDying, deathSaveResult, dyingAfterChange, makesDeathSaves, stableRecovered} from "../module/adapters/foundry-v14-dying.mjs";
+import {createFoundryDying, deathSaveResult, dyingAfterChange, stableRecovered} from "../module/adapters/foundry-v14-dying.mjs";
+import {commonAction} from "../module/helpers/common-actions.mjs";
+import {makesDeathSaves} from "../module/helpers/death-saves.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 
 const damage = (from, amount, max=20) => ({type: "damage", from, to: Math.max(from - amount, 0), max, amount,
@@ -289,6 +291,20 @@ test("2024 stability: the third success resets the failures, and damage while st
     {deathSaves: {successes: 0, failures: 1}});
   assert.deepEqual(dyingAfterChange({change: damage(0, 2), critical: true, deathSaves: {successes: 3, failures: 0}}),
     {deathSaves: {successes: 0, failures: 2}});
+});
+
+test("the common Stabilize makes its dying target stable on a success, and changes nothing on a failure", async () => {
+  const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []},
+    coordinator: {}, resolveAction: async () => ({ok: false})});
+  const hero = creature({health: 0, saves: {successes: 1, failures: 2}});
+  const actionDefinition = commonAction({uuid: "Actor.medic"}, "stabilize", {target: hero}).system.definition;
+  const used = success => dying.afterResolution({options: {targetActors: {"token:hero": hero}}, state: {actionDefinition, mutationPlans: [],
+    results: {checkResolution: {success}, actionResult: {context: {targets: [{actorRef: "Actor.hero", tokenId: "hero"}]}}}}});
+  await used(false);
+  assert.deepEqual(hero.system.deathSaves, {successes: 1, failures: 2});
+  await used(true);
+  assert.deepEqual(hero.system.deathSaves, {successes: 3, failures: 0});
+  assert.equal(commonAction({uuid: "Actor.medic"}, "stabilize", {target: hero}), null, "stable now: no longer offered");
 });
 
 test("a stabilize Action makes a dying target stable, unless its check failed; the living and the dead are left alone", async () => {

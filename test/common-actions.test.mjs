@@ -6,12 +6,12 @@ import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
-  assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "help", "assist", "hide", "grapple", "shove", "push", "unarmed",
+  assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
     "search", "study", "influence", "escape", "free", "slip", "utilize", "opportunity"]);
   assert.deepEqual(commonAction({uuid: "Actor.hero"}, "search").system.definition.metadata.test.skills,
     ["insight", "medicine", "perception", "survival"], "2024 Search: the Action, then one of these checks");
   const actor = {uuid: "Actor.hero"};
-  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "assist"].includes(id)) ) {
+  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "assist", "stabilize"].includes(id)) ) {
     const action = commonAction(actor, id, {localize: key => key.split(".").pop()});
     assert.equal(validateActionDefinition(action.system.definition).ok, true, id);
     assert.deepEqual([action.uuid, action.type, action.actor], [`common:${id}`, "action", actor]);
@@ -55,6 +55,26 @@ test("every creature's common actions are valid Actions, built fresh from their 
   assert.equal(made({type: "npc", items: [summoned]}), null, "a Spiritual Weapon has nothing else to strike with");
   assert.equal(made({type: "npc", items: [summoned, axe]}), "action:axe");
   assert.equal(made({type: "character", items: [summoned]}), "common:unarmed");
+});
+
+test("2024 first aid: Stabilize is offered only for another creature that is dying", () => {
+  const down = ({health = 0, successes = 0, failures = 2, type = "character", statuses = [], ...rest} = {}) => ({uuid: "Actor.cleric", type,
+    statuses: new Set(statuses), system: {resources: {health: {value: health}}, deathSaves: {successes, failures}}, ...rest});
+  const offered = (target, actor = {uuid: "Actor.fighter"}) => commonAction(actor, "stabilize", {target});
+  const {definition} = offered(down()).system;
+  assert.equal(validateActionDefinition(definition).ok, true);
+  assert.deepEqual([definition.costs.allOf[0].capability, definition.range.distance.value, definition.check, definition.stabilize],
+    ["action", 5, {ability: "wits", skill: "medicine", dc: {value: 10}}, true]);
+  assert.equal(offered(null), null, "no target");
+  assert.equal(offered(down(), {uuid: "Actor.cleric"}), null, "itself");
+  assert.equal(offered(down({health: 4})), null, "still up");
+  assert.equal(offered(down({successes: 3, failures: 0})), null, "already stable");
+  assert.equal(offered(down({failures: 3})), null, "three failures are death");
+  assert.equal(offered(down({statuses: ["dead"]})), null, "dead");
+  assert.equal(offered(down({type: "npc"})), null, "a creature that makes no death saves");
+  const beast = down({type: "npc", hasPlayerOwner: true});
+  beast.system.companion = {controllers: ["Actor.ranger"]};
+  assert.ok(offered(beast), "a Player's companion makes them");
 });
 
 test("with Extra Attack, the Unarmed Strike's cost on the bar includes its pool", () => {

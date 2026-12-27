@@ -35,8 +35,9 @@ The rules are in `module/adapters/foundry-v14-dying.mts`: a pure core (`dyingAft
   - A stable creature that takes damage stops being stable, and its death saves start over from that failure.
 - **Stabilizing (2024).** An Action with `stabilize: true` makes each dying target stable. Spare the Dying (15 feet)
   and a Healer's Kit (touch, a use) do it outright; the converter gives them `stabilize` (`STABILIZES`, 2026-10-23;
-  before, Spare the Dying only left a marker). An ally's Help needs a DC 10 Wits (Medicine) `check` (action-definitions.md), and a failed check
-  stabilizes no one.
+  before, Spare the Dying only left a marker). Every creature has the common Action Stabilize (2026-12-27): touch, a DC 10
+  Wits (Medicine) `check` (action-definitions.md), offered while its user targets another creature that is dying
+  (`isDying`, helpers/death-saves.mts). A failed check stabilizes no one.
   - Damage of at least the maximum health kills outright.
 - **Killed outright at 0 (2026-12-05, gap framework 6).** An Action with `killsAtZero` kills each creature its damage
   leaves at 0 health: `true` any creature (Disintegrate), `{types: [...]}` only creatures of those types

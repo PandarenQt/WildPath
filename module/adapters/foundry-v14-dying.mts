@@ -13,6 +13,7 @@ import {damageFacts} from "../helpers/damage-facts.mjs";
 import {tokensHostile, type SidedToken} from "./foundry-v14-hostility.mjs";
 import {foundryTokenCreatureSize} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {rolledTargets} from "../helpers/forced-movement.mjs";
+import {savesForDeath} from "../helpers/death-saves.mjs";
 
 /**
  * Dying and death (maintainer decision, 2026-10-14: the 2024 rules, with Pathfinder 2e's conventions where they
@@ -48,17 +49,6 @@ const lookupActor = resolveTargetLookupValue as unknown as (lookup: unknown, tar
   options: {selectValue(value: unknown): unknown}) => unknown;
 const refsOf = targetLookupRefs as unknown as (target: Data) => string[];
 const HEALING = new Set(["healing", "durabilityHealing"]);
-
-/**
- * Whether a creature makes death saves at 0 health (else it dies): its own `dyingMode` setting, or under
- * `auto` a character, or a companion or sidekick a Player controls (it follows its character).
- */
-export function makesDeathSaves({type, dyingMode="auto", companion=null, playerControlled=false}: {type?: string | undefined;
-  dyingMode?: string | undefined; companion?: {controllers?: readonly string[]} | null; playerControlled?: boolean}) {
-  if ( dyingMode === "deathSaves" ) return true;
-  if ( dyingMode === "dies" ) return false;
-  return (type === "character") || (!!companion?.controllers?.length && playerControlled);
-}
 
 /** What a change to a creature's health means under the dying rules, or null when nothing follows. */
 export function dyingAfterChange({change, critical=false, character=true, deathSaves=RESET}: {
@@ -174,8 +164,6 @@ const diesOfExhaustion = (effect: {system?: {type?: string; level?: number}}) =>
 const exhaustedToDeath = (actor: DyingActor) => [...actor.effects].some(diesOfExhaustion);
 const deathSavesOf = (actor: DyingActor): DeathSaves => ({successes: Number(actor.system.deathSaves?.successes) || 0,
   failures: Number(actor.system.deathSaves?.failures) || 0});
-const savesForDeath = (actor: DyingActor) => makesDeathSaves({type: actor.type, dyingMode: actor.system.dyingMode,
-  companion: actor.system.companion ?? null, playerControlled: actor.hasPlayerOwner === true});
 
 /** 1d4 hours, rolled with Foundry's dice. */
 async function rollStableHours() {

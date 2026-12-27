@@ -13,6 +13,7 @@ import { damageFacts } from "../helpers/damage-facts.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { rolledTargets } from "../helpers/forced-movement.mjs";
+import { savesForDeath } from "../helpers/death-saves.mjs";
 export const DEATH_SAVE_DC = 10;
 const RESET = Object.freeze({ successes: 0, failures: 0 });
 const STABLE = Object.freeze({ successes: 3, failures: 0 });
@@ -26,17 +27,6 @@ const factsOf = damageFacts;
 const lookupActor = resolveTargetLookupValue;
 const refsOf = targetLookupRefs;
 const HEALING = new Set(["healing", "durabilityHealing"]);
-/**
- * Whether a creature makes death saves at 0 health (else it dies): its own `dyingMode` setting, or under
- * `auto` a character, or a companion or sidekick a Player controls (it follows its character).
- */
-export function makesDeathSaves({ type, dyingMode = "auto", companion = null, playerControlled = false }) {
-    if (dyingMode === "deathSaves")
-        return true;
-    if (dyingMode === "dies")
-        return false;
-    return (type === "character") || (!!companion?.controllers?.length && playerControlled);
-}
 /** What a change to a creature's health means under the dying rules, or null when nothing follows. */
 export function dyingAfterChange({ change, critical = false, character = true, deathSaves = RESET }) {
     const from = Number(change.from) || 0;
@@ -114,8 +104,6 @@ const diesOfExhaustion = (effect) => (effect.system?.type === "exhaustion")
 const exhaustedToDeath = (actor) => [...actor.effects].some(diesOfExhaustion);
 const deathSavesOf = (actor) => ({ successes: Number(actor.system.deathSaves?.successes) || 0,
     failures: Number(actor.system.deathSaves?.failures) || 0 });
-const savesForDeath = (actor) => makesDeathSaves({ type: actor.type, dyingMode: actor.system.dyingMode,
-    companion: actor.system.companion ?? null, playerControlled: actor.hasPlayerOwner === true });
 /** 1d4 hours, rolled with Foundry's dice. */
 async function rollStableHours() {
     const Roll = globalThis.Roll;

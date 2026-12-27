@@ -42,7 +42,7 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
 
 **From the keyboard.** Shift+B goes to the action bar. Tab moves from button to button, Enter uses the Action, and Escape leaves the bar. Shift+N presses End Turn. Change both keys in Foundry's Configure Controls.
 
-**Common actions** are in the Common group: Dash, Disengage, Dodge, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. To Hide, you make a Stealth check against DC 15; on a success you become Invisible.
+**Common actions** are in the Common group: Dash, Disengage, Dodge, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. Target a dying creature within 5 feet and Stabilize appears there too: a DC 10 Medicine check. To Hide, you make a Stealth check against DC 15; on a success you become Invisible.
 
 ## Reactions
 
@@ -54,7 +54,7 @@ Each reaction on the bar has a toggle that cycles through three policies:
 
 A reaction is offered only when you can pay for it. Its prompt has one button for each option, with its cost, so one click answers. A spell you can cast at several levels has a button for each slot. **No reaction** is last and is the default: Enter, Escape or closing the prompt spends nothing. Prompts have no time limit. If you're away, the GM can answer for you, and you'll see "The GM answered this for you."
 
-**Opportunity Attacks** come built in. Every creature makes one with its first melee attack (or an Unarmed Strike) when a hostile creature leaves its reach during combat. Disengage prevents it. While you drag your Token, the ruler warns you of each Opportunity Attack your path would provoke. Its policy is in the Common group.
+**Opportunity Attacks** come built in. Every creature makes one with its first melee weapon attack (or an Unarmed Strike) when a hostile creature it can see leaves its reach during combat. Disengage prevents it. While you drag your Token, the ruler warns you of each Opportunity Attack your path would provoke. Its policy is in the Common group.
 
 ## After an Action
 

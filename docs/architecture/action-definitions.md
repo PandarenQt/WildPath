@@ -919,6 +919,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Dodge | Dodging until the start of its next turn: attacks against it have disadvantage, its Agility saves advantage |
 | Help | An enemy within 5 ft is Distracted until the start of your next turn: an ally's next attack against it has advantage |
 | Help (a check) | `assist`: an ally within 30 ft has advantage on its next check with one of the helper's skill proficiencies, until the start of the helper's next turn (2026-10-20) |
+| Stabilize | While its user targets another creature within 5 ft that is dying (`isDying`: at 0 Hit Points, making death saves, neither stable nor dead): a DC 10 Wits (Medicine) check; a success makes it stable, a failure only spends the Action (2026-12-27) |
 | Hide | Only while Heavily Obscured or behind Three-Quarters or Total Cover from every foe (`requires`, Q118 (b) default); a DC 15 Agility (Stealth) check; on a success, Invisible, keeping the check's total as the DC to find it (`metadata.foundDC`, Q18.2), until it makes an attack roll or casts a spell with a Verbal component (`metadata.endsWhen`) |
 | Grapple | The target makes a Might or Agility save (the one it is likelier to pass), DC 8 + Might modifier + Proficiency Bonus; on a failure, Grappled. Not on a creature more than one size larger |
 | Shove: Prone | The same save; on a failure, Prone |
@@ -1462,7 +1463,7 @@ An effect row may act on an Item instead of a creature:
 ## Ability checks (2026-10-14)
 
 `check` is the acting creature's own ability check against a DC, the 2024 pattern: stabilizing an ally (DC 10
-Wits, Medicine), hiding (DC 15), escaping a grapple.
+Wits, Medicine: the common Stabilize), hiding (DC 15), escaping a grapple.
 
 ```js
 {check: {ability: "wits", skill: "medicine", dc: {value: 10}}, stabilize: true,
