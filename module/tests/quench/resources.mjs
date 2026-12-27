@@ -80,6 +80,7 @@ export function registerResourceTests(quench) {
 
       it("persists an affordable action and bonus spend together", async function () {
         const actor = await fixtures.createActor({name:"multi-resource success"});
+        await fixtures.startEncounter([actor]);
         assert.isTrue(await actor.spendResources({action:1,bonus:1}),"Affordable multi-resource spending should succeed");
         assertBuiltin(actor,"action",0);
         assertBuiltin(actor,"bonus",0);
