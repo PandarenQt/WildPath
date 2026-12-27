@@ -50,7 +50,30 @@
               }
             ]
           }
-        }
+        },
+        "rollModes": [
+          {
+            "schemaVersion": 1,
+            "id": "saver-advantage",
+            "type": "RollMode",
+            "data": {
+              "domains": [
+                "save"
+              ],
+              "mode": "advantage"
+            },
+            "predicate": {
+              "oneOf": {
+                "path": "save.saverSize",
+                "values": [
+                  "large",
+                  "huge",
+                  "gargantuan"
+                ]
+              }
+            }
+          }
+        ]
       },
       "effects": [
         {

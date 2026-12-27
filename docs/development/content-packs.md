@@ -589,6 +589,10 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
     Elemental's 1d8 per level). A sum ("modifier + 2d12", Conjure Fey's) becomes a Modifier worked out with the caster's
     numbers and an ExtraDamage for its dice. A Dancing Sword's wielder modifier and Find Steed's Hit Dice and healing
     stay by hand.
+  - The activity's own effects become `summon.rules` (`summonGrants`, 2026-12-27): the flying Find Steed, the Horns of
+    Valhalla, the Onyx Dog, the Chain Master's familiar, and a Treant's trees, which "lack this action" by a Forbid on it.
+    The swimming familiar's effect is the flying one's in dnd5e; its text's Swim Speed is used. A Treant still animates one
+    tree of its "up to two" at each use, and that they can't speak is by hand.
   - A summoned creature's own damage may name the level it was summoned at and its summoner's spellcasting modifier
     (dnd5e's `@flags.dnd5e.summon.level` and `.mod`: an Animated Object's Slam, "(level − 3)d6 + Strength + the
     summoner's modifier"). They convert to `summon.level` and `summon.mod`, which the summons adapter writes in as
@@ -1281,6 +1285,16 @@ equipped. Equipping it (`system.active`) turns its rules on.
   and "each of the target's turns" or "the Frightened creature's turns" (Wand of Paralysis, Intimidating Presence, whose
   Frightened lasts its text's minute, not dnd5e's 1 round). Flesh to Stone counts its saves to three of a kind
   (`countedRepeat`), and an effect whose own words open "On a successful save," lands on a success only, so it asks no choice.
+  - An activity named for its paragraph's save ("Second Roar: Save", `OWN_SAVE`) repeats it only as that paragraph says (the
+    Sphinx of Valor), and an inline save's label is read as words (Dust of Sneezing and Choking).
+  - "until the song ends and repeats the save at the end of each of its turns" (a Harpy) needs no "on a success". "lasts until
+    the harpy's Concentration ends on it" makes its effects last as long as the Concentration, and "each Humanoid and Giant in a
+    300-foot Emanation" is the area's `eligible`. Moving toward the harpy is by hand.
+    Its "Success: The target is immune" holds for a repeated save too (`saveImmunity`): a marker beside the Charmed repeats
+    that save, and its `effect.ended` Trigger gives the immunity when `endedBy` is `"repeatSave"`, not when the song ends.
+  - "can take an action to collect itself and repeat the save" (Irresistible Dance, `REPEATS_BY_ACTION`) is an Action the
+    effect grants (`grantedActions`), at its caster's DC, whose success ends all that save gave. It is `magical`, not a spell.
+  - Compulsion's save follows the move its caster directs, which is by hand, so that save is too.
 - **Command and Bestow Curse (2026-10-19).** Command's five commands are a choice when it is used (`CHOICES_BY_HAND`):
   Grovel is Prone; Halt caps movement, Action and Bonus Action at 0 until the end of the caster's next turn; Approach,
   Drop and Flee mark the creature ("Commanded: Flee").
@@ -1441,6 +1455,18 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Elemental, Giant Ape, Gibbering Mouther), one ending with the grapple beside it (`statusEnds`: Roper), `burning`
   (Magmin), or Advantage on the next attack against the target (Worg). One already given but with no end takes the time its
   text says (Lion, Merrow, Oni, Quasit). Sentences with any other "if", "while" or "when" are not read, nor are spells.
+  "The target rolls 1d8 whenever it makes an ability check or attack roll and subtracts the number rolled" is a die off both
+  (the Copper Dragons' Giggling Magic, whose effect dnd5e attaches to nothing; the die is the text's).
+- **What a failed save does beyond its condition (2026-12-27).**
+  - "Disadvantage on Strength-based D20 Tests and subtracts 3 (1d6) from its damage rolls" (`abilityTestRules`: Weakening
+    Breath, Ray of Enfeeblement) is Disadvantage on that ability's attacks, checks and saves, and the die off damage. dnd5e's own
+    change for the breath, a die off Strength checks, is left out. The repeated Strength save has the Disadvantage too.
+  - "can't take Bonus Actions or Reactions" (Confusion) caps both at 0. "While Deafened, the target also has Disadvantage on ..."
+    (Cacophony) is an effect beside the condition, holding only under it.
+  - "While Frightened in this way, ... it can't make Opportunity Attacks" (`noOpportunityWhile`: Mace of Terror) is the
+    `no-opportunity-attacks` effect, ending with Frightened. Fleeing with only the Dash action stays by hand (noted).
+  - An Adult Gold Dragon's Weakening Breath has DC 13 in dnd5e's data and text, the wyrmling's number: likely a source
+    error, kept as it is.
 - **The size an ability stops at (2026-12-27).** "If the target is a Medium or smaller creature, ..." puts that `maxSize` on
   every row its Action gives from there on, the ones "until the grapple ends" too (`sizeStopOf`: a Wolf's Prone, a Roc's
   Grappled and Restrained); a condition named before it lands on any size. A save on "one Large or smaller creature", on
@@ -1511,6 +1537,13 @@ equipped. Equipping it (`system.active`) turns its rules on.
   user, and its range (the template's size when none is said). A feature that turns creatures reaches those of its type its
   user chooses in its Emanation (`turnedCreatures`: Turn Undead, Sear Undead) and ends on damage or once its user is
   Incapacitated or dies.
+  - What its text asks of that creature is checked too (`targetLimitsOf`): "that has the Prone condition" (Trample), "Grappled
+    by the kraken" (Swallow), "each creature Grappled by the otyugh" (Tentacle Slam: up to all it holds), "Charmed or Grappled
+    by the aboleth" (Consume Memories: `fromSource.<condition>`). The Vampires' Bite is not: a willing creature carries no
+    condition to check.
+- **A saver's type or size (2026-12-27, `typedSaveModes`).** "A Construct has Disadvantage on the save" (Shatter), "If the target
+  is a Fiend or an Undead, it has ..." (the Talismans) and "A Large or larger creature has Advantage" (Ensnaring Strike)
+  are the save's `rollModes`, beside its fighting one, which also reads "If you are fighting the creature" (Modify Memory).
 - **Until its user is Incapacitated (2026-12-27).** "until you ... have the Incapacitated condition" and "ends early if you ...
   have the Incapacitated condition" end what a self Action gives its user (`endsWhenIncapacitated`, the `incapacitated`
   ending: Rage, Superior Defense, Draconic Flight, Divine Sense, Animated Shield). "You can't maintain Concentration, and you

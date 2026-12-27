@@ -50,7 +50,20 @@
       },
       "summon": {
         "actorRef": "Compendium.wildpath.srd-creatures.Actor.mmBerserker00000",
-        "count": 1
+        "count": 1,
+        "rules": [
+          {
+            "schemaVersion": 1,
+            "id": "horn-of-valhalla-condition-immunity-1",
+            "type": "ConditionImmunity",
+            "data": {
+              "conditions": [
+                "charmed",
+                "frightened"
+              ]
+            }
+          }
+        ]
       },
       "label": "Horn of Valhalla"
     },

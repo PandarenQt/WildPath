@@ -1595,25 +1595,31 @@
               "ruleElements": [
                 {
                   "schemaVersion": 1,
-                  "id": "weakened-1",
-                  "type": "Modifier",
+                  "id": "might-tests",
+                  "type": "RollMode",
                   "data": {
                     "domains": [
-                      "check.might"
+                      "attack.might",
+                      "check.might",
+                      "save.might"
                     ],
-                    "modifierType": "untyped",
-                    "valueExpression": {
-                      "type": "subtract",
-                      "left": {
-                        "type": "constant",
-                        "value": 0
-                      },
-                      "right": {
-                        "type": "dice",
-                        "number": 1,
-                        "faces": 4
-                      }
-                    }
+                    "mode": "disadvantage"
+                  }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "damage-penalty",
+                  "type": "ExtraDamage",
+                  "data": {
+                    "domains": [
+                      "damage"
+                    ],
+                    "expression": {
+                      "type": "dice",
+                      "number": 1,
+                      "faces": 6
+                    },
+                    "subtract": true
                   }
                 }
               ],

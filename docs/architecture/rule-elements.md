@@ -562,7 +562,7 @@ ordinary Actions (`action.declared`, `attack.hit`, `attack.miss`, `check.succeed
 
 **Reactions an effect carries.** A reaction Trigger with an inline `data.action` may sit on an effect's `ruleElements`
 (a custom effect an Action applies). While the effect is on a creature, that creature has the reaction
-(`effectReactionItems`): `save.dc.fromSource` is the DC of the creature that gave the effect, and `"{{level}}"` the
+(`effectReactionItems`): `save.dc.fromSource` is the DC of the creature that gave the effect, frozen as the effect lands, and `"{{level}}"` the
 effect's own level (`effectActionDefinition`, shared with a custom effect's `grantedActions`, the Actions it gives its
 creature to use from the bar: action-definitions.md). A melee hit answered at once is the retaliation shape, the same Trigger a stat block's Corrosive
 Form has, here carried by a spell's effect for as long as it lasts (2026-11-07):
@@ -1149,7 +1149,9 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   make Opportunity Attacks" is the `no-opportunity-attacks` slug, "Speed is halved" a 0.5 `speed.multiplier` Modifier,
   "can't take Reactions" a reaction ResourceCap, and "has Disadvantage on ability checks and attack rolls [for the
   duration]" (2026-11-12, Phantasmal Killer) a RollMode on `check`, `attack` and/or `save`; not one that goes on to name
-  whose or which rolls ("against you", "that rely on sight") or one in a sentence with if, when or while.
+  whose or which rolls ("against you", "that rely on sight") or one in a sentence with if, when or while. Since 2026-12-27
+  a sentence beginning "While <condition>," is read, its RollMode holding only under that condition (Cacophony), and "can't
+  take Bonus Actions or Reactions" caps both (Confusion).
   Since 2026-11-14 (`rollsOf`) that reader takes Advantage too (id `advantage`, beside `disadvantage`), "has", "have",
   "gains" or "gaining", and named rolls: "Strength checks" `check.might`, "Charisma saving throws" `save.presence`,
   "Dexterity (Stealth) checks" `check.stealth`, a bare ability taking the next one's noun ("Intelligence, Wisdom, and
@@ -1794,8 +1796,10 @@ automatically" is the same with `automatic-failure` and `save.saverType`. Action
 read. The converter writes it from the text (`typedSaveOutcomes`): automatic success on the Vrock's Stunning Screech (demons),
 Flesh to Stone (Constructs), Dust of Sneezing and Choking and the Nine Lives Stealer's slaying rider; automatic failure on
 Blight (Plants) and the Sprite's Heart Sight (Celestials, Fiends and Undead). "After 1 minute, it succeeds
-automatically" (the dragons, the Chuul) is another mechanic, and the Net's "Huge or larger" needs a saver-size fact this
-does not add. Like `save.rollModes`, only the first save reads it, not a repeated one; and other outcomes (a
+automatically" (the dragons, the Chuul) is another mechanic. `save.saverSize` (2026-12-27) is the size of the saver's Token,
+null without one: Ensnaring Strike's "A Large or larger creature has Advantage on this save" is a `save.rollModes` entry with
+`{oneOf: {path: "save.saverSize", values: ["large", "huge", "gargantuan"]}}` (`typedSaveModes`); the Net's "Huge or larger"
+outcome is not converted yet. Like `save.rollModes`, only the first save reads it, not a repeated one; and other outcomes (a
 `minimum-score`) are the saver's statistic's, not read from here.
 The context also carries `save.allied` (2026-12-06, gap cluster fw-transform): the saver's Token is the user's own or of
 its disposition (`alliedTokens`, not a neutral one). The converter writes one read with it, "An unwilling creature can make

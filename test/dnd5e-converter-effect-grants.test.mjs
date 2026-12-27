@@ -5,7 +5,7 @@ import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {effectGrantedItems} from "../module/helpers/effect-sources.mjs";
-import {actionFacts} from "../module/helpers/rule-elements.mjs";
+import {actionFacts, forbiddingRule} from "../module/helpers/rule-elements.mjs";
 
 // Wave E C12 (effect-grants-action, the converter): an Action a spell's effect gives its holder, read from its wording.
 // Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
@@ -171,4 +171,35 @@ test("the reconverted SRD: Dragon's Breath's grant, no Exhale document, Draconic
   const berries = read("srd-items/goodberry-phbsplGoodberry0").system.definition;
   valid(berries);
   assert.equal(berries.effects[0].grantedActions[0].name, "Goodberry (Eat)");
+});
+
+test("the reconverted SRD: what a summon activity's effects give its creatures", () => {
+  const read = path => JSON.parse(readFileSync(`packs/_source/${path}.json`, "utf8"));
+  const summonOf = path => {
+    const {definition} = read(path).system;
+    valid(definition);
+    return definition.summon;
+  };
+  const gives = path => summonOf(path).rules.map(({type, data}) => [type, data]);
+  const steed = summonOf("srd-items/find-steed-summon-flying-steed-lvtqg5s88bmz0000");
+  assert.deepEqual(steed.rules.map(({type, data}) => [type, data]), [["GrantMovement", {mode: "fly", distance: 60}]]);
+  // From a level 4 slot: a lower one brings none of its creatures.
+  assert.ok(steed.counts.every(({count}) => (count.default.value === 0) && (Object.keys(count.rows).join() === "4")));
+  assert.equal(summonOf("srd-items/find-steed-summon-steed-phbsplFindSteed0").rules, undefined);
+  for ( const horn of ["horn-of-valhalla-dmgHornofValhall", "brass-horn-of-valhalla-dmgBrassHornOfVa", "bronze-horn-of-valhalla-dmgBronzeHornOfV",
+    "iron-horn-of-valhalla-dmgIronHornOfVal", "silver-horn-of-valhalla-dmgSilverHornOfV"] ) {
+    assert.deepEqual(gives(`srd-items/${horn}`), [["ConditionImmunity", {conditions: ["charmed", "frightened"]}]], horn);
+  }
+  assert.deepEqual(gives("srd-items/onyx-dog-dmgFwpOnyxDogRar"), [["GrantLanguage", {language: "common"}], ["GrantSense", {sense: "blindsight", range: 60}],
+    ["AbilityScore", {ability: "intellect", mode: "upgrade", value: 8}]]);
+  // dnd5e gives the swimming familiar its flying one's effect; its text says "either a Fly Speed or a Swim Speed".
+  assert.deepEqual(["flight-phbinvInvestment", "swimming-14w89b0y6gpd6000"].map(name => gives(`srd-items/investment-of-the-chain-master-find-familiar-with-${name}`)[0][1]),
+    [{mode: "fly", distance: 40}, {mode: "swim", distance: 40}]);
+  const treant = read("srd-creatures/treant-mmTreant00000000").items.find(item => item.name === "Animate Trees").system.definition;
+  valid(treant);
+  assert.deepEqual(treant.summon.rules.slice(0, 2).map(({data}) => data), [{ability: "presence", mode: "override", value: 1}, {ability: "intellect", mode: "override", value: 1}]);
+  const tree = {ruleElements: treant.summon.rules};
+  assert.deepEqual([treant.id, "action:slam"].map(id => Boolean(forbiddingRule([tree], {...treant, id}))), [true, false], "a tree animates no trees");
+  const troll = read("srd-creatures/troll-mmTroll000000000").items.find(item => item.name.startsWith("Loathsome")).system.definition;
+  assert.equal(troll.summon.rules, undefined, "its Exhaustion is the troll's, not the limb's");
 });

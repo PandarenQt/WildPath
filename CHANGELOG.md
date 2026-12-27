@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- The save to stop an Irresistible Dance, a Dragon's Breath and a Sanctuary use the save DC of the cast: a Spell Scroll's own, or the caster's with a bonus such as a Robe of the Archmagi's. That bonus no longer raises a Spell Scroll's save DC. Make a scroll again to get this for the Dance and the Breath.
+- A creature that shakes off a Harpy's Luring Song at the end of its turn is immune to it for 24 hours, as one that saves at once is. Import the Harpy again, or use Refresh items.
+- Summoned creatures get what their summoning gives them. A flying steed (Find Steed with a level 4 slot or higher) has a Fly Speed of 60 feet, a Horn of Valhalla's warriors are immune to Charmed and Frightened, an Onyx Dog has Blindsight, Intelligence 8 and Common, a Chain Master's familiar has its Fly or Swim Speed of 40 feet, and a tree a Treant animates cannot animate more trees. A creature already summoned keeps what it had: summon it again.
+- Repeated saves come when the text says. Dust of Sneezing and Choking asks for its save again at the end of each turn, and a Sphinx of Valor's First and Third Roar no longer do. A Harpy's Luring Song reaches only Humanoids and Giants, lasts while the harpy concentrates, and is saved against each turn. A creature under Irresistible Dance gets an Action to repeat the save and stop dancing.
+- A failed save now does all it says. A Gold Dragon's Weakening Breath and Ray of Enfeeblement give Disadvantage on every Strength check, save and attack, and the breath takes its die off each damage roll. A confused creature has no Bonus Action or Reaction. A Copper Dragon's Giggling Magic takes a die off ability checks and attack rolls, a Swarm of Ravens' Cacophony gives Disadvantage on both, and a Mace of Terror stops Opportunity Attacks.
+- Protection from Poison gives Advantage on saves against being Poisoned.
+- Trample needs a Prone target, a Kraken swallows and an Otyugh slams only creatures it has Grappled (the Otyugh all of them at once), and an Aboleth consumes the memories only of a creature it has Charmed or Grappled.
+- A Construct has Disadvantage on its save against Shatter, a Fiend or Undead against a Talisman of Pure Good, and a Celestial against a Talisman of Ultimate Evil. A Large or larger creature has Advantage against Ensnaring Strike, and a creature you are fighting against Modify Memory.
 - When two casters mark the same creature with Hunter's Mark or Hex, each adds only their own extra die.
 - The Centaur Trooper's Pike text says its 10-foot reach, and the Cloaker's Attach text names the DC to pull it off.
 - Later uses of a concentration spell need the spell running: moving Hunter's Mark or Hex, and the later turns of Flame Blade, Heat Metal, Sunbeam, Eyebite, Alter Self, Dispel Evil and Good and Conjure Woodland Beings. Moving a mark clears the first creature's mark. Hex and Heat Metal wait for the turn after the cast. Use Refresh items on characters that have these spells.

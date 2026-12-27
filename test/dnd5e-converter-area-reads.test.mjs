@@ -1,9 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {convertItem, oneCreatureSave, severalAreas, targetLimitsOf, turnedCreatures} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, oneCreatureSave, severalAreas, targetLimitsOf, turnedCreatures, typedSaveModes} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Wave E C1 (srd-area-reads): a creature's own areas and occupancy, behaviour rows, a set trap, a held zone and panel walls.
@@ -330,8 +331,17 @@ test("a save dnd5e aims at one creature takes the size and hold its text asks of
       expected: {maxSize: "large", sourceCondition: "grappled"}},
     {name: "in its space", text: "Constitution Saving Throw: DC 14, one Large or smaller creature in the stalker's space.", expected: {maxSize: "large"}},
     {name: "each in its space", text: "Strength Saving Throw: DC 13, each Medium or smaller creature in the elemental's space.", expected: {maxSize: "medium"}},
-    {name: "run through", text: "The rider can move through the spaces of Medium or smaller creatures. Strength Saving Throw: DC 14.", expected: {maxSize: "medium"}}
+    {name: "run through", text: "The rider can move through the spaces of Medium or smaller creatures. Strength Saving Throw: DC 14.", expected: {maxSize: "medium"}},
+    {name: "held, its creature's label missing", text: "Dexterity Saving Throw: DC 15,  Grappled by the eel (it can have up to two creatures swallowed at a time).",
+      expected: {sourceCondition: "grappled"}},
+    {name: "each it holds", text: "Constitution Saving Throw: DC 14, each creature Grappled by the eel.",
+      expected: {type: "multiple", count: 20, refinementPolicy: {minSelections: 1}, sourceCondition: "grappled"}},
+    {name: "under a condition", text: "Dexterity Saving Throw: DC 16, within 5 feet that has the Prone condition.", expected: {eligible: {hasCondition: "prone"}}},
+    {name: "one of two conditions from its user", text: "Intelligence Saving Throw: DC 16, within 30 feet. that is Charmed or Grappled by the eel.",
+      expected: {eligible: {any: [{equals: {path: "fromSource.charmed", value: true}}, {equals: {path: "fromSource.grappled", value: true}}]}}}
   ], misses: [
+    {name: "willing, or under one of several", text: "Constitution Saving Throw: DC 17, one creature within 5 feet that is willing or that has the Grappled, Incapacitated, or Restrained condition."},
+    {name: "a condition it gives", text: "Dexterity Saving Throw: DC 16, one creature within 5 feet. Failure: It falls. A creature that has the Prone condition stays down."},
     {name: "any creature", text: "Dexterity Saving Throw: DC 13, one creature the crab can see within 30 feet."},
     {name: "each creature", text: "Dexterity Saving Throw: DC 13, each creature in a 10-foot Emanation originating from the crab."},
     {name: "a hit", text: "If the target is a Medium or smaller creature, it has the Prone condition."}
@@ -340,6 +350,57 @@ test("a save dnd5e aims at one creature takes the size and hold its text asks of
     {a: activity("save", {activation: {type: "action", override: false}, save: {ability: ["dex"], dc: {calculation: "", formula: "17"}},
       target: {override: false, template: {}, affects: {type: "creature", count: "1"}}})}).items[0].system.definition;
   assert.deepEqual(pummel.targeting, {type: "single", required: true, count: 1, sourceCondition: "grappled"});
+});
+
+test("a save only a Prone, held or Charmed creature makes refuses any other (Trample, Swallow, Tentacle Slam, Consume Memories)", () => {
+  const targetingOf = (file, item) => {
+    const {definition} = committed(`srd-creatures/${file}`).items.find(entry => entry.name.startsWith(item) && entry.system.definition?.save).system;
+    assert.equal(validateActionDefinition(definition).ok, true, file);
+    return definition.targeting;
+  };
+  const token = (statuses, effects=[]) => ({id: "t", actor: {statuses: new Set(statuses), effects}});
+  for ( const file of ["elephant-mmElephant000000", "mammoth-mmMammoth0000000", "gorgon-mmGorgon00000000"] ) {
+    const {eligible} = targetingOf(file, "Trample");
+    assert.deepEqual([ineligibleTarget(eligible, token([]), null), ineligibleTarget(eligible, token(["prone"]), null)], [true, false], file);
+  }
+  assert.deepEqual(targetingOf("kraken-mmKraken00000000", "Swallow"), {type: "single", required: true, count: 1, sourceCondition: "grappled"});
+  assert.deepEqual(targetingOf("otyugh-mmOtyugh00000000", "Tentacle Slam"),
+    {type: "multiple", required: true, count: 20, refinementPolicy: {minSelections: 1}, sourceCondition: "grappled"});
+  const {eligible} = targetingOf("aboleth-mmAboleth0000000", "Consume Memories");
+  const aboleth = {id: "a", actor: {uuid: "Actor.aboleth"}};
+  const from = (status, sourceRef) => token([status], [{id: "e", statuses: new Set([status]), flags: {wildpath: {conditionEffect: {sourceRef}}}}]);
+  assert.deepEqual([from("charmed", "Actor.aboleth"), from("grappled", "Actor.aboleth"), from("grappled", "Actor.other"), token([])]
+    .map(target => ineligibleTarget(eligible, target, aboleth)), [false, false, true, true], "by it, not by another");
+});
+
+test("a saver's type or size gives its save Advantage or Disadvantage (Shatter, the Talismans, Ensnaring Strike)", async () => {
+  const mode = (predicate, way="disadvantage") => [{schemaVersion: 1, id: `saver-${way}`, type: "RollMode", data: {domains: ["save"], mode: way}, predicate}];
+  assertReads(typedSaveModes, {none: [], reads: [
+    {name: "one type", text: "It makes a save. A Construct has Disadvantage on the save.", expected: mode({equals: {path: "save.saverType", value: "construct"}})},
+    {name: "either of two", text: "It makes a save. If the target is a Fiend or an Undead, it has Disadvantage on the save.",
+      expected: mode({oneOf: {path: "save.saverType", values: ["fiend", "undead"]}})},
+    {name: "a size", text: "It makes a save. A Huge or larger creature has Advantage on this save.",
+      expected: mode({oneOf: {path: "save.saverSize", values: ["huge", "gargantuan"]}}, "advantage")}
+  ], misses: [
+    {name: "other saves", text: "A Construct has Disadvantage on saving throws against spells."},
+    {name: "no type", text: "The target has Advantage on the save if you or your allies are fighting it."},
+    {name: "a held creature", text: "A creature that does so has Disadvantage on the saving throw."}
+  ]});
+  const {saveRollModesFor} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const modes = (file, type, width=1) => {
+    const {definition} = committed(`srd-items/${file}`).system;
+    assert.equal(validateActionDefinition(definition).ok, true, file);
+    return saveRollModesFor({targetActor: {statuses: new Set(), items: [], effects: [], system: {details: {type}}}, definition,
+      ability: definition.save.ability, token: {id: "t", width, height: width}, game: {}}).map(entry => entry.mode);
+  };
+  assert.deepEqual([modes("shatter-phbsplShatter000", "construct"), modes("shatter-phbsplShatter000", "humanoid")], [["disadvantage"], []]);
+  const [good, evil] = ["talisman-of-pure-good-pure-rebuke-dmgTalismanOfPur", "talisman-of-ultimate-evil-ultimate-end-dmgTalismanOfUlt"];
+  assert.deepEqual([modes(good, "undead"), modes(good, "celestial"), modes(evil, "celestial"), modes(evil, "fiend")], [["disadvantage"], [], ["disadvantage"], []]);
+  const vines = "ensnaring-strike-save-phbsplEnsnaringS";
+  assert.deepEqual([modes(vines, "beast", 1), modes(vines, "beast", 2)], [[], ["advantage"]], "Medium, then Large");
+  for ( const file of ["adult-blue-dragon-mmAdultBlueDrago", "ancient-blue-dragon-mmAncientBlueDra"] ) for ( const item of committed(`srd-creatures/${file}`).items ) {
+    if ( item.name === "Shatter" ) assert.equal(item.system.definition.save.rollModes[0].predicate.equals.value, "construct", file);
+  }
 });
 
 test("a swallow with no save dnd5e leaves at self is on the creature its user grapples", () => {

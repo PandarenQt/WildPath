@@ -536,6 +536,32 @@ test("match.saves alone is applied as the summon appears (Guardian of Faith has 
   assert.deepEqual(updated.map(update => update["system.definition"].save.dc), [{value: 16}], "a fixed DC (a held spell's storer's)");
 });
 
+test("summon.rules: what its summoning gives a creature is a feature of it, with or without bonuses", async () => {
+  const {createFoundrySummons} = await import("../module/adapters/foundry-v14-summons.mjs");
+  const run = async summon => {
+    const made = [];
+    const tokens = new Map();
+    const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
+      grid: {getOffset: () => ({i: 0, j: 0}), getAdjacentOffsets: square, getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100})},
+      createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `s${i}`, parent: scene,
+        actor: {items: [], system: {}, update: async () => {}, createEmbeddedDocuments: async (kind, list) => made.push(...list)}}; tokens.set(token.id, token); return token; }),
+      deleteEmbeddedDocuments: async () => {}};
+    const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
+    tokens.set("caster", casterToken);
+    const steed = {uuid: "Actor.steed", getTokenDocument: async data => ({toObject: () => ({...data})})};
+    const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]},
+      companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.steed": steed})[uuid] ?? null});
+    await summons.afterResolution({options: {actor: {uuid: "Actor.caster", system: {}}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
+      actionDefinition: {label: "Horn", summon: {actorRef: "Actor.steed", ...summon}}}});
+    return made.map(item => [item.type, item.name, item.system.ruleElements.map(rule => rule.id)]);
+  };
+  const rules = [{schemaVersion: 1, id: "fly", type: "GrantMovement", data: {mode: "fly", distance: 60}}];
+  assert.deepEqual(await run({count: 2, rules}), [["feature", "Horn", ["fly"]], ["feature", "Horn", ["fly"]]], "each creature");
+  const damage = {type: "constant", value: 4};
+  assert.deepEqual(await run({rules, bonuses: {attackDamage: damage}}), [["feature", "Level 0", ["summon-attackDamage", "fly"]]], "one feature with its bonuses");
+  assert.deepEqual(await run({}), [], "a summon without either gains nothing");
+});
+
 test("summon.controllerCosts: a commanded summon's Actions costing its Action also cost its controller that, as it appears (Primal Companion)", async () => {
   const {createFoundrySummons, commandedActions} = await import("../module/adapters/foundry-v14-summons.mjs");
   const cost = capability => ({allOf: [{capability, amount: 1}]});
@@ -1117,7 +1143,7 @@ test("a copy ends whole, its Tokens on every Scene and then its Actor: by its li
   }
 });
 
-test("copyTarget's shape: one creature source, pools full or empty, and rules and system only on a copy, never its companion", () => {
+test("copyTarget's shape: one creature source, pools full or empty, and system only on a copy, never its companion", () => {
   const valid = summon => validateActionDefinition({schemaVersion: 1, id: "action:s", label: "S", costs: {allOf: []}, summon}).ok;
   const halve = {schemaVersion: 1, id: "half", type: "Modifier", data: {domains: ["resources.health.max.multiplier"], value: 0.5}};
   assert.equal(valid({copyTarget: true}), true);
@@ -1129,7 +1155,9 @@ test("copyTarget's shape: one creature source, pools full or empty, and rules an
   assert.equal(valid({copyTarget: true, fromKilled: {types: ["humanoid"]}}), false);
   assert.equal(valid({copyTarget: true, bonuses: {ac: 2}}), false, "a copy's changes are its rules and system, not refused silently");
   assert.equal(valid({copyTarget: true, match: {attacks: true}}), false);
-  assert.equal(valid({actorRef: "Actor.wolf", rules: [halve]}), false, "rules only on a copy this wave");
+  assert.equal(valid({actorRef: "Actor.wolf", rules: [halve]}), true, "rules on any summon");
+  assert.equal(valid({actorRef: "Actor.wolf", rules: [{schemaVersion: 1, id: "x", type: "NoSuchRule", data: {}}]}), false);
+  assert.equal(valid({actorRef: "Actor.wolf", system: {dyingMode: "dies"}}), false, "system only on a copy");
   assert.equal(valid({copyTarget: true, system: {companion: {kind: "companion"}}}), false, "control is set as it is placed");
   assert.equal(valid({copyTarget: true, system: "construct"}), false);
   assert.equal(valid({copyTarget: true, rules: [{schemaVersion: 1, id: "x", type: "NoSuchRule", data: {}}]}), false);

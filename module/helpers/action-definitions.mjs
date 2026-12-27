@@ -14,7 +14,7 @@ import {WILDPATH} from "../config.mjs";
 import {diceRerollModifiers, isCompoundRoll, simpleFormulaBounds} from "./rolls.mjs";
 import {attackProficient, weaponForms, withForcedDamageType} from "./combat-statistics.mjs";
 import {withWeaponMastery} from "./weapon-mastery.mjs";
-import {effectsFrom, endsOn, withCarrier} from "./effect-sources.mjs";
+import {effectsFrom, endsOn, withCarrier, withSourceDC} from "./effect-sources.mjs";
 import {movementTurn} from "./combat.mjs";
 import {durationSeconds} from "./combat-timeline.mjs";
 import {freeSlotBranch, grantFacts, withCastOptions} from "./cast-options.mjs";
@@ -1331,6 +1331,11 @@ function repeatSaveMetadata(effect, evaluationContext, dcBonus=0) {
 
 function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evaluationContext) {
   if ( !definition.effects.length ) return runtimeEffects ?? null;
+  // The DC of a save its effect carries is this cast's, a number from here on, its caster's bonus and all (Exhale, Sanctuary).
+  const landed = value => withSourceDC(value, dc => {
+    const own = resolveSaveDCDefinition(dc, evaluationContext).value;
+    return Number.isFinite(own) ? own + (Number(runtimeEffects?.dcBonus) || 0) : null;
+  });
   const conditions = definition.effects
     .filter(effect => (effect.type === "condition") || (effect.type === "effect"))
     .map(effect => ({
@@ -1341,7 +1346,7 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
         id: customEffectId(definition.id, effect), name: effect.name, img: effect.img ?? null, custom: true,
         // One that starts at several levels counts them down (Mirror Image's three duplicates).
         ...((effect.levels > 1) ? {stacking: true, maxLevel: effect.levels} : {stacking: false}),
-        ruleElements: clonePlain(effect.ruleElements ?? []), duration: clonePlain(effect.duration ?? null),
+        ruleElements: landed(clonePlain(effect.ruleElements ?? [])), duration: clonePlain(effect.duration ?? null),
         ...(effect.statuses?.length ? {statuses: [...effect.statuses]} : {}),
         ...(effect.endsWhen ? {endsWhen: clonePlain(effect.endsWhen)} : {}),
         // Applied again, a new one beside it rather than the old one refreshed (a second Dash: `stack: "separate"`).
@@ -1353,7 +1358,7 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
         // Its ending takes back the Temporary Hit Points it gave (endEffectsOnStatusChange's vanishing, the runtime).
         ...(effect.temporaryHealthVanishes ? {temporaryHealthVanishes: true} : {}),
         // Its amount is worked out for each creature as it lands, then written into its rules (stampEffectAmount).
-        ...customEffectContent(effect)}}} : {}),
+        ...landed(customEffectContent(effect))}}} : {}),
       levels: ((effect.type === "effect") && !(effect.levels > 1)) ? 1 : effect.levels,
       saveOutcomePolicy: effect.application?.saveOutcomePolicy ?? effect.saveOutcomePolicy ?? null,
       duration: (effect.type === "effect") ? null : (effect.duration ?? definition.duration),
@@ -1705,8 +1710,8 @@ export function validateCarriedArea(rule) {
 
 /**
  * A summon that copies its target (`copyTarget`: true or {pools: {<pool family>: "full" | "empty"}}) is one creature, and
- * what it becomes (`rules`, rule elements on it; `system`, system data merged into it) is read for a copy only. `system`
- * never sets `companion`: who controls it is set as it is placed, as for every summon.
+ * what it becomes (`system`, system data merged into it) is read for a copy only; `rules`, rule elements on each creature,
+ * are any summon's. `system` never sets `companion`: who controls it is set as it is placed, as for every summon.
  */
 function validateSummonCopy(summon, errors) {
   const fail = (path, message) => errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, path, message));
@@ -1719,8 +1724,8 @@ function validateSummonCopy(summon, errors) {
   if ( (copy != null) && (((summon.count ?? 1) !== 1) || ["counts", "fromKilled", "bonuses", "match"].some(key => summon[key] != null)) ) {
     fail("summon.copyTarget", "A summon copying its target is one creature changed by its rules and system: no count, counts, fromKilled, bonuses or match.");
   }
-  if ( (copy == null) && ((summon.rules != null) || (summon.system != null)) ) {
-    fail("summon", "A summon's rules and system apply to a copy (copyTarget) only.");
+  if ( (copy == null) && (summon.system != null) ) {
+    fail("summon", "A summon's system applies to a copy (copyTarget) only.");
   }
   if ( (summon.system != null) && (!isPlainObject(summon.system) || Object.hasOwn(summon.system, "companion")) ) {
     fail("summon.system", "A summon's system is an object of system data, without companion.");

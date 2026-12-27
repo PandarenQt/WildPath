@@ -4430,6 +4430,9 @@ test("a save its text repeats as the creature takes damage (Dominate Person, Hid
   const charm2014 = converted("<p>It must make a Wisdom saving throw, and does so with advantage if you or your companions are fighting it.</p>");
   assert.equal(charm2014.items[0].system.definition.save.rollModes[0].id, "fighting-advantage");
   assert.deepEqual(charm2014.notes, []);
+  // Modify Memory's: "If you are fighting the creature, it has Advantage on the save."
+  const memory = converted("<p>If you are fighting the creature, it has Advantage on the save.</p>");
+  assert.deepEqual([memory.items[0].system.definition.save.rollModes[0].id, memory.notes], ["fighting-advantage", []]);
   // Any other case its text names stays a note, in either wording.
   for ( const text of ["<p>The target has Advantage on the save if it can see you.</p>", "<p>It does so with Advantage if it can see you.</p>"] ) {
     const other = converted(text);

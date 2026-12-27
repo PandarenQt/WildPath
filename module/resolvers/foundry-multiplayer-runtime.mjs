@@ -1671,8 +1671,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
         ...(Object.keys(inspirationByTarget).length ? {inspirationByTarget} : {}),
         ...(Object.keys(portentByTarget).length ? {portentByTarget} : {}),
         ...(Object.keys(rollModeOfferByTarget).length ? {rollModeOfferByTarget} : {})}} : {}),
-      // That bonus to an effect row's own repeated save DC too (Searing Smite's Seared, whose Action has no save).
-      ...((spellDcBonus && ownRepeatSaveDC(definition)) ? {effects: {dcBonus: spellDcBonus}} : {}),
+      // That bonus to the save DCs its effect rows carry too (Searing Smite's Seared, Dragon's Breath's Exhale).
+      ...((spellDcBonus && definition?.effects?.length) ? {effects: {dcBonus: spellDcBonus}} : {}),
       ...(definition?.check ? {check: {...actionCheckInput(actor, definition.check, sourceToken),
         ...(ownInspiration ? {inspiration: ownInspiration} : {}), ...(ownPortent ? {portent: ownPortent} : {}),
         ...(checkModeOffer ? {rollModeOffer: checkModeOffer} : {})}} : {}),
@@ -3591,15 +3591,12 @@ export function prepareTargetSave(save, key, {definition, targetActor, targetSys
   return {ability, covered: Boolean(covered)};
 }
 
-/** An effect row's own repeated save DC worked out as it lands (`metadata.repeatSave.dc: {valueExpression}`: Seared). */
-const ownRepeatSaveDC = definition => normalizeArray(definition?.effects).some(effect => effect?.metadata?.repeatSave?.dc?.valueExpression);
-
 /**
  * `actor`'s bonus to the save DC of its spell `definition` (`dc.spell`: Innate Sorcery's +1, a Robe of the Archmagi's +2):
- * its own save's, or an effect row's own repeated save's (repeatSaveMetadata).
+ * its own save's, or one an effect row carries (its repeated save, repeatSaveMetadata; an Action it gives, withSourceDC).
  */
 export function spellSaveDcBonus(actor, definition, item) {
-  if ( !((definition?.save || ownRepeatSaveDC(definition)) && definition.tags?.includes("spell")) ) return 0;
+  if ( !((definition?.save || definition?.effects?.length) && definition.tags?.includes("spell")) ) return 0;
   // A spell cast with another's numbers (a spell gear holds) keeps its storer's bonus, fixed: `spellDcBonus`.
   if ( Number.isFinite(definition.spellDcBonus) ) return definition.spellDcBonus;
   return Number(actor?.getStatistic?.("dc.spell", {item, tags: definition.tags ?? []})?.totalModifier) || 0;
@@ -3699,14 +3696,14 @@ export function saveContext(definition, ability, token=null, {saver=null, source
   const fighting = Boolean(tokensHostile(sourceToken, token, game) && combatOf(token?.document ?? token, game)?.started);
   // `save.sourceType` and `save.sourceSubtype`: what the Action's user is (Scarab of Protection: "a harmful effect originating from an Undead");
   // `save.saverType` and `save.saverSubtype`: what the saver is, for its Action's `save.rollOutcomes` ("demons succeed
-  // automatically").
+  // automatically"); `save.saverSize`: its Token's size (Ensnaring Strike: "A Large or larger creature has Advantage").
   const allied = Boolean(token && sourceToken && ((token.id === sourceToken.id) || alliedTokens(sourceToken, token)));
   // `save.distance`: feet from the saver to the Action's user (absent when not measured); `save.immune`: the conditions the
   // saver can't be given by that user (`save.immune.charmed`).
   const distance = (token?.parent && sourceToken && (token.parent === sourceToken.parent)) ? tokenDistance(token, sourceToken) : null;
   return {context: {save: {ability, fighting, allied, ...(Number.isFinite(distance) ? {distance} : {}), immune: conditionImmunityFacts(saver, source), fromSource: (saver && source) ? conditionsFrom(saver, source, game) : {},
     sourceType: source?.system?.details?.type || null, sourceSubtype: source?.system?.details?.subtype || null, saverType: saver?.system?.details?.type || null,
-    saverSubtype: saver?.system?.details?.subtype || null},
+    saverSubtype: saver?.system?.details?.subtype || null, saverSize: token ? foundryTokenCreatureSize(token) : null},
     tags: [...tags, ...(tags.includes("spell") && !tags.includes("magical") ? ["magical"] : []), ...against],
     ...(situations ? {situations} : {}), ...sunlightContext(token), ...environmentContext(token), ...fearContext(token)}};
 }

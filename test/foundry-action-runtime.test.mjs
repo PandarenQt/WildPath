@@ -8194,6 +8194,23 @@ test("a spell's effect row with its own repeated save DC expression gets its cas
   assert.equal(await landedDC(seared(11), 2), 11, "a fixed DC is not raised");
 });
 
+test("the save an effect gives or answers with keeps the DC of its cast, its caster's spell save DC bonus and all", async () => {
+  const save = {ability: "agility", dc: {fromSource: true, valueExpression: {type: "constant", value: 13}}};
+  const carried = {schemaVersion: 1, id: "action:carried", label: "Carried", costs: {allOf: []}, save};
+  const spell = {schemaVersion: 1, id: "action:breath", label: "Breath", costs: {allOf: []}, tags: ["spell"],
+    targeting: {type: "single", required: true, count: 1}, effects: [{id: "breath", type: "effect", name: "Breath",
+      grantedActions: [{name: "Exhale", type: "action", system: {definition: carried}}],
+      ruleElements: [{schemaVersion: 1, id: "ward", type: "Trigger", data: {kind: "reaction", event: "action.declared", action: carried}}]}]};
+  const landed = async (definition, bonus) => {
+    const {state} = await plannedWithConditions(definition, {prepareSource: actor => withSaveBonus(actor, "dc.spell", bonus)});
+    const effect = state.mutationPlans.find(entry => entry.type === "conditionEffect");
+    const {grantedActions: [given], ruleElements: [ward]} = effect.definition;
+    return [given.system.definition.save.dc, ward.data.action.save.dc];
+  };
+  assert.deepEqual(await landed(spell, 2), [{value: 15}, {value: 15}], "13 + the Robe of the Archmagi's 2");
+  assert.deepEqual(await landed({...spell, tags: []}, 2), [{value: 13}, {value: 13}], "not a spell: no spell save DC bonus");
+});
+
 test("a reaction's save asks its saver's controller about Legendary Resistance, not its caster's", async t => {
   // The attacker's failed save (a 2): its own player, not the GM whose creature casts Hellish Rebuke, spends a use.
   const {sourceActor, gm, player, offers, asked, intent} = counterattackFixture(t, {holderItems: [reactionSaveSpell("agility")],

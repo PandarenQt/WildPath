@@ -158,7 +158,16 @@
             "type": "self"
           },
           "targeting": {
-            "type": "area"
+            "type": "area",
+            "eligible": {
+              "oneOf": {
+                "path": "actor.system.details.type",
+                "values": [
+                  "humanoid",
+                  "giant"
+                ]
+              }
+            }
           },
           "area": {
             "shape": "emanation",
@@ -179,22 +188,16 @@
               "type": "condition",
               "conditionId": "charmed",
               "saveOutcomePolicy": "failure",
-              "duration": {
-                "value": 1,
-                "units": "rounds",
-                "expiry": "turnStart"
-              }
+              "concentration": true,
+              "repeatSave": "turnEnd"
             },
             {
               "id": "effect-2",
               "type": "condition",
               "conditionId": "incapacitated",
               "saveOutcomePolicy": "failure",
-              "duration": {
-                "value": 1,
-                "units": "rounds",
-                "expiry": "turnStart"
-              }
+              "concentration": true,
+              "repeatSave": "turnEnd"
             },
             {
               "id": "effect-3",
@@ -223,6 +226,68 @@
                   }
                 }
               ]
+            },
+            {
+              "id": "effect-4",
+              "type": "effect",
+              "name": "Luring Song",
+              "saveOutcomePolicy": "failure",
+              "concentration": true,
+              "repeatSave": "turnEnd",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "immune-once-ended",
+                  "type": "Trigger",
+                  "data": {
+                    "kind": "automation",
+                    "event": "effect.ended",
+                    "triggerPredicate": {
+                      "equals": {
+                        "path": "event.data.endedBy",
+                        "value": "repeatSave"
+                      }
+                    },
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:srd-luring-song-save:immune",
+                      "label": "Luring Song",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "effects": [
+                        {
+                          "id": "effect-1",
+                          "type": "effect",
+                          "name": "Luring Song: immune",
+                          "duration": {
+                            "value": 24,
+                            "units": "hours"
+                          },
+                          "ruleElements": [
+                            {
+                              "schemaVersion": 1,
+                              "id": "immune",
+                              "type": "Unaffected",
+                              "data": {
+                                "actions": {
+                                  "tagsAll": [
+                                    "id:action:srd-luring-song-save",
+                                    "creature:harpy"
+                                  ],
+                                  "notTagsAny": [
+                                    "attack"
+                                  ]
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
             }
           ],
           "tags": [
@@ -246,7 +311,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand"
+            ]
           }
         }
       }
@@ -294,7 +361,9 @@
         "challenge": 1
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "Luring Song: save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand"
+        ]
       }
     }
   }

@@ -19,7 +19,7 @@ import {MAX_AREA_PLACEMENTS, isKeepEffect, runsUnaimed} from "../../module/helpe
 import {applyKeepEffectEffect, withDuration} from "../../module/helpers/action-configuration.mjs";
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
 import {TOOLS, toolKey} from "../../module/helpers/level-up.mjs";
-import {ATTUNEMENT_SLOTS, endsOn} from "../../module/helpers/effect-sources.mjs";
+import {ATTUNEMENT_SLOTS, endsOn, withSourceDC} from "../../module/helpers/effect-sources.mjs";
 import {LEGACY_METAMAGIC} from "../../module/helpers/cast-options.mjs";
 import {VARIANT_PATH} from "../../module/helpers/variants.mjs";
 
@@ -1030,6 +1030,8 @@ function repeatSaveFields(document, damage=[]) {
     ?? /makes another [^.]{1,40}? at the (end|start) of each of its turns, ending the (?:effect|condition|spell)\b[^.]*on a success/i.exec(text)
     // "each of the target's turns" (Wand of Paralysis), "each of the Frightened creature's turns" (Intimidating Presence).
     ?? /at the (end|start) of each of (?:its|the (?:target|(?:\w+ )?creature)[’']s) turns,? [^.]*repeats? the save[^.]*\b(?:ending|ends?)\b[^.]*on a success/i.exec(text)
+    // Its success ends it without saying so (a Harpy's song).
+    ?? /\bcondition until the \w+ ends and repeats the save at the (end|start) of each of its turns\./i.exec(text)
     ?? new RegExp(String.raw`at the (end|start) of each of its turns(?:,? and each time it takes damage)?,? ${another}`, "i").exec(text);
   const onDamage = /\brepeats? the save whenever it takes damage\b[^.]*\bon a success/i.test(text)
     || /\b(?:whenever|each time) (?:the target|it) takes damage, it repeats the save\b[^.]*\bon a success/i.test(text)
@@ -1163,6 +1165,8 @@ const describedText = document => describe(document).replace(/<[^>]+>/g, " ").re
 /** An item's two stages (stagedFailure). */
 const stagesOf = document => stagedFailure(describedText(document));
 
+/** A save its creature may repeat with an action of its own (Irresistible Dance's "collect itself and repeat the save"). */
+const REPEATS_BY_ACTION = /\bcan take an action to (?:[^.,]*? and )?repeat the save, ending the \w+ on itself on a success\b/iu;
 const TAKES_DAMAGE = "takes (?:any )?damage";
 /**
  * The wordings of an effect that ends as its creature takes damage: what ends (`condition`, or the word after "This":
@@ -1231,10 +1235,12 @@ function withCountedRepeat(effect, {repeatSave, damage, ...own}) {
     metadata: {...(effect.metadata ?? {}), repeatSave: {...(effect.metadata?.repeatSave ?? {}), ...own}}};
 }
 
-// An inline save ("another [[/save ability=wis dc=@attributes.spell.dc]] saving throw") is a word, its dots no sentence end;
+// An inline save ("another [[/save ability=wis dc=@attributes.spell.dc]] saving throw") is a word, its dots no sentence end,
+// or its label's words ("[[/save ability=con dc=15]]{repeats the save}": Dust of Sneezing and Choking);
 // an inline damage roll ("[[/damage 5d10 type=psychic]]") its dice and type.
 const repeatText = text => text.replace(/&amp;Reference\[(\w+)[^\]]*\]/g, "$1")
-  .replace(/\[\[\/damage (\d+d\d+) (?:type=)?(\w+)[^\]]*\]\](?:\{[^}]*\})?/g, "$1 $2").replace(/\[\[[^\]]*\]\](?:\{[^}]*\})?/g, "it");
+  .replace(/\[\[\/damage (\d+d\d+) (?:type=)?(\w+)[^\]]*\]\](?:\{[^}]*\})?/g, "$1 $2")
+  .replace(/\[\[\/save [^\]]*\]\]\{([^}]*)\}/g, "$1").replace(/\[\[[^\]]*\]\](?:\{[^}]*\})?/g, "it");
 
 /**
  * Reactions an effect gives the creatures it is on, by "<feature>/<effect name>" (reaction-provider effectReactionItems).
@@ -2600,19 +2606,23 @@ const PLAIN_RESULT = (() => {
 /**
  * The paragraph of an item's 2024 text its activity names ("Thunderclap. You can take a Magic action ..."), up to the
  * next one another activity names; the whole text when it names none. So one property's "when you hit" (a Staff of
- * Thunder and Lightning's Lightning) does not make its Magic actions hit offers.
+ * Thunder and Lightning's Lightning) does not make its Magic actions hit offers. "First Roar: Save" is headed "First Roar."
+ * (a Sphinx of Valor's).
  */
 export function activityText(document, activity) {
   return activityParagraph(document, activity) ?? plainText(document);
 }
 
+/** An activity named for its paragraph's save ("First Roar: Save"). */
+const OWN_SAVE = /: Save$/u;
 /** The paragraph of an item's text its activity names (activityText); null when it names none. */
 function activityParagraph(document, activity) {
   const text = plainText(document);
   const escape = name => name.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-  const at = name => {
+  const at = full => {
+    const name = full.replace(OWN_SAVE, "");
     // A numbered one ("1: Charm Ray", right after its list's heading) may follow any space.
-    const before = NUMBERED_ACTIVITY.test(name) ? "(?:^|\\s)" : "(?:^\\s*|[.)]\\s+)";
+    const before = NUMBERED_ACTIVITY.test(name) ? "(?:^|\\s)" : "(?:^\\s*|[.):]\\s+)";
     const found = new RegExp(`${before}${escape(name)}\\.\\s`, "u").exec(text);
     return found ? found.index + found[0].indexOf(name) : -1;
   };
@@ -3840,12 +3850,21 @@ export function oneCreatureSave(text) {
  * What a stat block's save says of each creature it is on: the largest it takes and the condition it must have from its
  * user, read from its one creature (oneCreatureSave), from "each Medium or smaller creature in the air elemental's space",
  * or from the spaces its user moves into ("can move through the spaces of Large or smaller creatures"). Null without either.
+ * dnd5e's own "one creature" label is no text here (labels.statblock), so its condition may stand alone: "DC 25, Grappled by the
+ * kraken", "within 5 feet that has the Prone condition" and "that is Charmed or Grappled by the aboleth" (`eligible`).
  */
 export function targetLimitsOf(text) {
   const {feet: _feet, ...one} = oneCreatureSave(text) ?? {};
   const entered = /\bSaving Throw\s*:\s*DC\b[^,.]*, each (Tiny|Small|Medium|Large|Huge) or smaller creature\b/u.exec(String(text ?? ""))?.[1]
     ?? /\bthrough the spaces of (Tiny|Small|Medium|Large|Huge) or smaller creatures\b/u.exec(String(text ?? ""))?.[1];
-  const limits = {...(entered ? {maxSize: entered.toLowerCase()} : {}), ...one};
+  const held = /\bSaving Throw\s*:\s*DC\b[^,.]*,\s+(each creature )?(Grappled|Restrained) by the\b/u.exec(String(text ?? ""));
+  const bears = /\bSaving Throw\s*:\s*DC\b[^,.]*, [^.]*?(?:\. )?that (?:has the (\w+) condition\.|is (\w+)(?: or (\w+))? by the\b)/u.exec(String(text ?? ""));
+  const [has, ...from] = (bears?.slice(1) ?? []).map(name => CONDITION_MAP[name?.toLowerCase()]);
+  const borne = [...(has ? [{hasCondition: has}] : []),
+    ...from.filter(Boolean).map(condition => ({equals: {path: `fromSource.${condition}`, value: true}}))];
+  const limits = {...(entered ? {maxSize: entered.toLowerCase()} : {}), ...one,
+    ...(held?.[1] ? {type: "multiple", count: 20, ...UP_TO} : {}), ...(held ? {sourceCondition: held[2].toLowerCase()} : {}),
+    ...(borne.length ? {eligible: (borne.length > 1) ? {any: borne} : borne[0]} : {})};
   return Object.keys(limits).length ? limits : null;
 }
 
@@ -5082,6 +5101,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // "one living creature the will-o'-wisp can see within 5 feet that has 0 Hit Points" (Consume Life): no other is a target.
     if ( definition?.save && (definition.targeting?.type === "single")
       && /\bSaving Throw\s*:\s*DC\b[^.]*?\bone (?:living )?creature\b[^.]*\.? that has 0 Hit Points\b/u.test(describedText(document)) ) sights.push(...AT_ZERO_ALIVE.all);
+    // What its save's text already asked of it (targetLimitsOf: "that has the Prone condition") stays.
+    if ( sights.length && definition.targeting.eligible ) sights.unshift(definition.targeting.eligible);
     const sight = (sights.length > 1) ? {all: sights} : (sights[0] ?? null);
     if ( sight ) definition = {...definition, targeting: {...definition.targeting, eligible: structuredClone(sight)}};
     // A 2014 "Each creature within 10 feet of it that can hear it and that isn't a demon must" (upgradeLegacy's emanation):
@@ -5099,7 +5120,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( turnTable && definition?.effects?.length && /\bat the start of each of its turns to determine its behavior\b/iu.test(plainText(document)) ) {
       const marked = definition.effects.filter(effect => effect.type === "effect").map(effect => effect.name);
       definition = {...definition, effects: definition.effects.map(effect => ((effect.type === "effect") ? {...effect, drawsAtTurnStart: turnTable} : effect))};
-      notes.splice(0, notes.length, ...notes.filter(note => !marked.some(name => note === `effect: "${name}" marks its creature only; its rules are by hand`)));
+      notes.splice(0, notes.length, ...notes.filter(note => !marked.some(name => (note === `effect: "${name}" marks its creature only; its rules are by hand`)
+        || note.startsWith(`effect: "${name}" takes no-bonus-or-reaction `))));
     }
     definition = drawnOptions(definition, document, rollTables, notes);
     if ( summonArea && definition?.summon ) definition = withCarriedArea(definition, summonArea, document, notes);
@@ -7563,7 +7585,13 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
   const held = new Set(given.flatMap(kinds));
   // What each sentence says of its creature's own d20 rolls (rollsOf), by sentence. In a failed save's words "you" is the
   // Action's user, not the creature the effect lands on.
-  const readings = sentences.map(part => rollsOf(part)).map(reading => (reading && (own.trim() || itemWords || !reading.you)) ? reading : null);
+  // "While Deafened, the target also has Disadvantage on ..." (Cacophony) holds only under that condition.
+  const readings = sentences.map(part => {
+    const [, name, rest] = /^\s*While (\w+), (.*)$/su.exec(part) ?? [];
+    const under = CONDITION_MAP[name?.toLowerCase()];
+    const reading = rollsOf(under ? rest : part);
+    return (reading && under) ? {...reading, under} : reading;
+  }).map(reading => (reading && !(reading.under && reading.next) && (own.trim() || itemWords || !reading.you)) ? reading : null);
   const lists = readings.filter(reading => reading && !reading.next);
   const next = readings.find(reading => reading?.next);
   const others = sentences.find(part => OTHERS_THAN_SOURCE.test(part));
@@ -7580,6 +7608,7 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
     ...rule(SPEED_ZERO, {id: "speed-zero", type: "ResourceCap", data: {resources: ["movement"], maximum: 0}}),
     ...rule(NO_REACTION, {id: "no-reaction", type: "ResourceCap",
       data: {resources: ["reaction"], maximum: 0}}),
+    ...rule(NO_BONUS_OR_REACTION, {id: "no-bonus-or-reaction", type: "ResourceCap", data: {resources: ["bonus", "reaction"], maximum: 0}}),
     ...rule(NO_SPELLS_OR_MAGIC, {id: "no-spells-or-magic", type: "Forbid", data: {actions: structuredClone(SPELLS_OR_MAGIC)}}),
     ...((others && slug) ? [{schemaVersion: 1, id: "others-disadvantage", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"},
       predicate: {not: {equals: {path: `attack.fromTarget.${slug}`, value: true}}}}] : []),
@@ -7603,8 +7632,8 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
   const time = until ? {value: 1, units: "rounds", expiry: (until === "end") ? "sourceTurnEnd" : "sourceTurnStart"}
     : ((base.length || others) ? null : (lists[0]?.duration ?? null));
   const timed = lists.filter(reading => JSON.stringify(reading.duration ?? null) === JSON.stringify(time));
-  const read = [...base, ...["advantage", "disadvantage"].map(mode => timed.filter(reading => reading.mode === mode))
-    .filter(same => same.length).map(same => rollModeRule(same[0].mode, [...new Set(same.flatMap(reading => reading.domains))], same[0].mode))];
+  const read = [...base, ...[...Map.groupBy(timed, ({mode, under}) => `${mode}${under ? `-while-${under}` : ""}`)].sort(([a], [b]) => (a < b ? -1 : 1))
+    .map(([id, same]) => rollModeRule(id, [...new Set(same.flatMap(reading => reading.domains))], same[0].mode, same[0].under ? {hasCondition: same[0].under} : null))];
   const ruleElements = read.filter(made => !kinds(made).some(kind => held.has(kind)));
   // "the next attack roll": only alone, on an effect nothing else converts (textEffect), which then ends on that attack;
   // beside any other rule it would end that one too, so it is then left unread.
@@ -7749,6 +7778,8 @@ const OTHERS_THAN_SOURCE = /\bdisadvantage on attack rolls against (?:targets|cr
 // effect's duration, which textBoundExpiry takes from the same words).
 const NO_REACTION = /\bcan(?:not|[’']t) (?:use|take) (?:a )?reactions?\b/iu;
 const NO_REACTION_ONLY = sayingOnly(NO_REACTION, String.raw`(?: until the (?:start|end) of its next turn)?`);
+// "can't take Bonus Actions or Reactions" (effectTextRules: Confusion).
+const NO_BONUS_OR_REACTION = /\bcan(?:not|[’']t) take (?:a )?Bonus Actions? or Reactions?\b/iu;
 // "can't cast spells or take the Magic action" (effectTextRules: the River Styx's failure), Befuddled's Forbid.
 const NO_SPELLS_OR_MAGIC = /\bcan(?:not|[’']t) cast spells or take the Magic action\b/iu;
 // The Actions those words forbid, one filter for both (a magic item's Actions are tagged `magical`).
@@ -7823,6 +7854,28 @@ function rollsOf(sentence) {
   }
   return {mode: mode.toLowerCase(), domains: [...new Set(domains)], duration, plain, you, alsoUser};
 }
+
+/**
+ * An effect's `rules` with what "has Disadvantage on Strength-based D20 Tests" gives beyond them (Weakening Breath, Ray of
+ * Enfeeblement): Disadvantage on that ability's attack rolls, checks and saves, and "subtracts 3 (1d6) from its damage
+ * rolls". Its own words say it; the die is its item's (`text`), as dnd5e copies one creature's effect to the others.
+ * dnd5e writes the Weakening Breath's penalty as a die off Strength checks, which its text does not take: left out.
+ */
+export function abilityTestRules(words, text, rules=[]) {
+  const ability = ABILITY_NAMES[/\bhas Disadvantage on (\w+)-based D20 Tests\b/iu.exec(words ?? "")?.[1].toLowerCase()];
+  if ( !ability ) return rules;
+  const kept = rules.filter(({type, data}) => !((type === "Modifier") && data.domains.includes(`check.${ability}`)));
+  const given = kept.filter(({type, data}) => (type === "RollMode") && (data.mode === "disadvantage")).flatMap(({data}) => data.domains);
+  const domains = ["attack", "check", "save"].map(kind => `${kind}.${ability}`).filter(domain => !given.includes(domain));
+  const [, number, faces] = /\bsubtracts (?:\d+ \()?(\d+)d(\d+)\)? from (?:all )?its damage rolls\b/iu.exec(text ?? "") ?? [];
+  return [...kept, ...(domains.length ? [rollModeRule(`${ability}-tests`, domains, "disadvantage")] : []),
+    ...((faces && !kept.some(({type}) => type === "ExtraDamage")) ? [{schemaVersion: 1, id: "damage-penalty", type: "ExtraDamage",
+      data: {domains: ["damage"], expression: {type: "dice", number: Number(number), faces: Number(faces)}, subtract: true}}] : [])];
+}
+
+/** The condition under which a text bars Opportunity Attacks: "While Frightened in this way, ... it can't make Opportunity Attacks" (Mace of Terror). */
+export const noOpportunityWhile = text => CONDITION_MAP[/\bWhile (\w+) in this way, [^.]*\bit can[’']t make Opportunity Attacks\b/u
+  .exec(String(text ?? "").replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\](?:\{[^}]*\})?/gu, "$1"))?.[1].toLowerCase()] ?? null;
 
 /**
  * The rules an effect with none of its own takes from its item's text (Antitoxin's Advantage on saves against Poisoned)
@@ -11241,14 +11294,6 @@ function chargedSpellCopy(document, activity, spells, names={}) {
   return spell ? {...activity, type: "cast", spell: {uuid: spell._id, level: spell.system?.level}} : null;
 }
 
-/** `value` with each save DC worked out from the creature that gave it (`fromSource` with a `valueExpression`) as `dc`. */
-function fixedSourceDC(value, dc) {
-  if ( Array.isArray(value) ) return value.map(entry => fixedSourceDC(entry, dc));
-  if ( !value || (typeof value !== "object") ) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key,
-    ((key === "dc") && entry?.fromSource && entry.valueExpression) ? {value: dc} : fixedSourceDC(entry, dc)]));
-}
-
 /** A push of its own length for each charge or use spent. */
 const PUSH_PER_CHARGE = /\bfor each \w+ you (?:spend|expend), [^.]*?\bpushed \d+ feet\b/iu;
 
@@ -11453,7 +11498,7 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     }
     if ( definition.attack && casting ) definition.attack = {...definition.attack, ability: casting};
     // An item's own DC is also the one its spell's effects ask at their caster's (`fromSource`: Sanctuary's Warded ward).
-    if ( (fixedDC != null) && definition.effects ) definition.effects = fixedSourceDC(definition.effects, fixedDC);
+    if ( (fixedDC != null) && definition.effects ) definition.effects = withSourceDC(definition.effects, () => fixedDC);
     return definition;
   };
   const definition = castOf(action, `${base.id}-${slugify(spellDocument.name)}`, name, notes);
@@ -12955,6 +13000,29 @@ function extraActionGrant(document) {
 }
 
 /**
+ * What a summon activity's own effects give its creatures (`summon.rules`): a flying steed's Fly Speed, a Horn of
+ * Valhalla's Immunities, an animated tree's scores of 1, which also "lacks this action". One dnd5e leaves switched off is its
+ * summoner's (a Troll's Exhaustion for a lost limb).
+ */
+function summonGrants({document, activity, actionId, scales, notes}) {
+  const text = plainText(document);
+  const rules = (activity.effects ?? []).map(ref => (document.effects ?? []).find(effect => effect._id === ref._id))
+    .filter(effect => effect && !effect.disabled)
+    // None is its item's own while carried, so a language is the creature's too (an Onyx Dog's Common).
+    .flatMap(effect => effectRules({...effect, transfer: false}, notes, {scales, text}))
+    // dnd5e gives the Chain Master's swimming familiar its flying one's effect.
+    .map(rule => (((rule.data.mode === "fly") && /\bSwimming$/u.test(activity.name ?? "") && /\ba Fly Speed or a Swim Speed\b/u.test(text))
+      ? {...rule, data: {...rule.data, mode: "swim"}} : rule));
+  const mute = rules.filter(rule => (rule.type === "GrantLanguage") && /^can['’]t speak$/u.test(rule.data.language));
+  if ( mute.length ) {
+    notes.splice(0, notes.length, ...notes.filter(note => !/traits\.languages\.value \(override\)/u.test(note)), "summon: it can't speak, which is by hand");
+  }
+  if ( rules.length && /\bit lacks this action\b/u.test(text) ) rules.push({schemaVersion: 1, id: "lacks-this-action", type: "Forbid",
+    data: {actions: {tagsAny: [`id:${actionId}`]}}});
+  return rules.filter(rule => !mute.includes(rule));
+}
+
+/**
  * A summon activity (G4) as an Action whose creatures appear where its caster chooses, for the spell's duration (in
  * rounds) or while it concentrates: its creature, or a choice of its creatures, from `creatures` (dnd5e Actor id to
  * WildPath uuid). Null when it chooses by Challenge Rating, or names a creature not converted.
@@ -13057,10 +13125,11 @@ function summonDefinition({document, activity, system, spell, level, notes, pool
   if ( COMMANDED_SUMMON.test(plainText(document)) ) notes.push("summon: its common actions (Dash, Help) need no command, and any other way "
     + "to command it (in place of an attack, while you are Incapacitated) is by hand");
   const rules = SUMMON_RULES[identifierOf(document)] ?? {};
+  const grants = summonGrants({document, activity, actionId: definition.id, scales, notes});
   const limit = (rules.limit === "uses") ? formulaExpression(String(system.uses?.max ?? ""), {scales}) : rules.limit;
   const timing = {count: uniform ? counts[0] : 1, ...(byCreature ? {counts: byCreature} : {}), ...(rounds ? {rounds} : {}),
     ...(concentration ? {concentration: true} : {}),
-    ...(Object.keys(bonuses).length ? {bonuses} : {}), ...((spell && level) ? {spellLevel: level} : {}),
+    ...(Object.keys(bonuses).length ? {bonuses} : {}), ...(grants.length ? {rules: grants} : {}), ...((spell && level) ? {spellLevel: level} : {}),
     // A spell's or class feature's creature attacks with its summoner's spell attack bonus (dnd5e `match.attacks`,
     // matchedAttack); a magic item's (Dancing Sword: its wielder's attack) keeps its own.
     // Its save DCs too (dnd5e `match.saves`: Arcane Hand's Grasping Hand, Summon Dragon's Breath Weapon; matchedSaves).
@@ -14413,15 +14482,33 @@ export function unwillingSaveOutcomes(text) {
  * automatically)" (a Vrock's screech), "A Plant creature automatically fails the save" (Blight), as `save.rollOutcomes`.
  */
 export function typedSaveOutcomes(text) {
-  const types = "(?:aberration|beast|celestial|construct|dragon|elemental|fey|fiend|giant|humanoid|monstrosity|monstrositie|ooze|plant|undead|demon|devil)s?";
-  const read = new RegExp(`(?:^|[.(]\\s*)((?:an? )?${types}(?:(?:,? and |,? or |, )${types})*)(?: creatures?)? (?:automatically (succeed|fail)s?|(succeed|fail)s? (?:on )?(?:(?:the|this|their|its) (?:save|saving throw) )?automatically)\\b`, "giu");
-  return [...String(text ?? "").matchAll(read)].flatMap(([, list, before, after]) => {
-    const named = [...list.toLowerCase().matchAll(new RegExp(types, "gu"))].map(([type]) => type.replace(/ies$/u, "y").replace(/s$/u, ""));
-    return Object.entries({saverType: named.filter(type => !["demon", "devil"].includes(type)), saverSubtype: named.filter(type => ["demon", "devil"].includes(type))})
-      .filter(([, values]) => values.length).map(([key, values]) => ({type: "RollOutcome",
-        data: {domains: ["save"], outcome: `automatic-${((before ?? after).toLowerCase() === "fail") ? "failure" : "success"}`},
-        predicate: (values.length > 1) ? {oneOf: {path: `save.${key}`, values}} : {equals: {path: `save.${key}`, value: values[0]}}}));
-  });
+  const read = new RegExp(`(?:^|[.(]\\s*)(${SAVER_TYPES})(?: creatures?)? (?:automatically (succeed|fail)s?|(succeed|fail)s? (?:on )?(?:(?:the|this|their|its) (?:save|saving throw) )?automatically)\\b`, "giu");
+  return [...String(text ?? "").matchAll(read)].flatMap(([, list, before, after]) => saverTypes(list).map(predicate => ({type: "RollOutcome",
+    data: {domains: ["save"], outcome: `automatic-${((before ?? after).toLowerCase() === "fail") ? "failure" : "success"}`}, predicate})));
+}
+
+const SAVER_TYPE = "(?:aberration|beast|celestial|construct|dragon|elemental|fey|fiend|giant|humanoid|monstrosity|monstrositie|ooze|plant|undead|demon|devil)s?";
+const SAVER_TYPES = `(?:an? )?${SAVER_TYPE}(?:(?:,? and |,? or |, )(?:an? )?${SAVER_TYPE})*`;
+
+/** The predicates on a save's saver a list of creature types gives: its types, and its subtypes. */
+function saverTypes(list) {
+  const named = [...list.toLowerCase().matchAll(new RegExp(`\\b${SAVER_TYPE}\\b`, "gu"))].map(([type]) => type.replace(/ies$/u, "y").replace(/s$/u, ""));
+  return Object.entries({saverType: named.filter(type => !["demon", "devil"].includes(type)), saverSubtype: named.filter(type => ["demon", "devil"].includes(type))})
+    .filter(([, values]) => values.length).map(([key, values]) => (values.length > 1)
+      ? {oneOf: {path: `save.${key}`, values}} : {equals: {path: `save.${key}`, value: values[0]}});
+}
+
+/**
+ * The creatures whose type or size gives their save Advantage or Disadvantage: "A Construct has Disadvantage on the save"
+ * (Shatter), "If the target is a Fiend or an Undead, it has Disadvantage on the save" (Talisman of Pure Good), "A Large or
+ * larger creature has Advantage on this save" (Ensnaring Strike), as `save.rollModes`.
+ */
+export function typedSaveModes(text) {
+  const read = new RegExp(`(?:^|[.(]\\s*)(?:if the target is (${SAVER_TYPES}), it|(${SAVER_TYPES})(?: creatures?)?|an? (tiny|small|medium|large|huge) or larger creature) ha(?:s|ve) (advantage|disadvantage) on (?:the|this|its|their) sav(?:e|ing throw)s?(?=[.)])`, "giu");
+  return [...String(text ?? "").matchAll(read)].flatMap(([, target, list, size, mode]) => (size
+    ? [{oneOf: {path: "save.saverSize", values: CREATURE_SIZES.slice(CREATURE_SIZES.indexOf(size.toLowerCase()))}}] : saverTypes(target ?? list))
+    .map((predicate, index) => ({schemaVersion: 1, id: `saver-${mode.toLowerCase()}${index ? `-${index + 1}` : ""}`, type: "RollMode",
+      data: {domains: ["save"], mode: mode.toLowerCase()}, predicate})));
 }
 
 function administered(definition, document) {
@@ -15804,7 +15891,10 @@ export function weaponOf(document) {
  * is immune ... for the next 24 hours", Possession's "When the possession ends, ... the target is immune ... for 24
  * hours"): a marker on those that failed, ended once its creature has none of the conditions the failure gave
  * (`endsWhen: {when: "statusEnds", status}`), whose `effect.ended` Trigger gives its creature that immunity, so a repeated
- * save's success, the condition's duration or the GM removing it all lead to it. The effects to add (none, one or both);
+ * save's success, the condition's duration or the GM removing it all lead to it. A success that comes when the save is
+ * repeated (a Harpy's song: "repeats the save at the end of each of its turns", "Success: The target is immune ...") gives it
+ * too: a marker repeating that save beside what the failure gave, whose Trigger answers only that success (`endedBy:
+ * "repeatSave"`), not the song ending. The effects to add;
  * what it does not cover is noted.
  * shortcut: the tags name the stat block, not the one creature, so one ghost's success makes a creature immune to every
  * ghost's Visage; upgrade when an Unaffected can name the Token whose Action it was.
@@ -15825,7 +15915,9 @@ function saveImmunity(document, definition, {spell, creature, notes}) {
     .map(effect => effect.conditionId))];
   if ( ending && !(afterEnd && watched.length) ) notes.push("save: immunity once its effect ends is by hand");
   if ( !immunity && !(afterEnd && watched.length) ) return [];
-  if ( immunity && /\bOnce it succeeds\b/iu.test(text) ) notes.push("save: immunity after a later repeated save's success is by hand");
+  const watches = Boolean(afterEnd && watched.length);
+  const repeating = (immunity && !watches) ? (definition.effects ?? []).find(effect => effect.repeatSave && (effect.saveOutcomePolicy === "failure")) : null;
+  if ( immunity && !repeating && /\bOnce it succeeds\b/iu.test(text) ) notes.push("save: immunity after a later repeated save's success is by hand");
   const others = /\bof all [\w ]{1,40}? and [\w ]{1,40}?(?= for\b)/iu.exec((immunity ?? afterEnd).input);
   if ( others ) notes.push(`save: immunity "${others[0]}" covers this stat block only; the other is by hand`);
   const own = (!spell && creature?.name) ? `creature:${slugify(creature.name)}` : null;
@@ -15839,11 +15931,17 @@ function saveImmunity(document, definition, {spell, creature, notes}) {
         tagsAll: spell ? [`spell:${identifierOf(document)}`] : [`id:${definition.id}`, ...(own ? [own] : [])],
         ...(definition.attack ? {} : {notTagsAny: ["attack"]})}}}]};
   };
+  const marker = (lasting, ending, asks={}) => ({type: "effect", name: document.name, saveOutcomePolicy: "failure", ...ending,
+    ruleElements: [{schemaVersion: 1, id: "immune-once-ended", type: "Trigger", data: {kind: "automation", event: "effect.ended", ...asks,
+      action: {schemaVersion: 1, id: `${definition.id}:immune`, label: document.name, costs: {allOf: []},
+        effects: [{id: "effect-1", ...immune(lasting)}]}}}]});
+  // The marker keeps the time, Concentration and repeated save of the row it repeats beside, so one save ends both.
+  const beside = repeating ? structuredClone(Object.fromEntries(["duration", "concentration", "repeatSave", "repeatOnDamage"]
+    .filter(key => repeating[key] != null).map(key => [key, repeating[key]])
+    .concat(repeating.metadata?.repeatSave ? [["metadata", {repeatSave: repeating.metadata.repeatSave}]] : []))) : null;
   return [...(immunity ? [immune(immunity, "success")] : []),
-    ...((afterEnd && watched.length) ? [{type: "effect", name: document.name, saveOutcomePolicy: "failure",
-      endsWhen: {when: "statusEnds", status: watched}, ruleElements: [{schemaVersion: 1, id: "immune-once-ended", type: "Trigger",
-        data: {kind: "automation", event: "effect.ended", action: {schemaVersion: 1, id: `${definition.id}:immune`, label: document.name,
-          costs: {allOf: []}, effects: [{id: "effect-1", ...immune(afterEnd)}]}}}]}] : [])];
+    ...(watches ? [marker(afterEnd, {endsWhen: {when: "statusEnds", status: watched}})] : []),
+    ...(repeating ? [marker(immunity, beside, {triggerPredicate: {equals: {path: "event.data.endedBy", value: "repeatSave"}}})] : [])];
 }
 
 /** Immunity once its effect ends ("or the effect ends for it, ... immune to", "immune to ... after the possession ends"). */
@@ -15915,9 +16013,9 @@ function heatedObject(definition, document, ownText, fixed, notes) {
 function convertActivity({document, activity, system, spell, level, scales, notes, pool, saveDC, spellDC=null, creature=null, beasts=[], forms=[],
   names={}}) {
   const definition = baseDefinition({document, activity, system, spell, notes, pool, names, scales});
-  // A numbered result of a roll (a Beholder's "2: Paralyzing Ray") repeats a save only as its own paragraph says.
+  // A numbered result of a roll (a Beholder's "2: Paralyzing Ray") repeats a save only as its own paragraph says; so does "Second Roar: Save".
   const numbered = NUMBERED_ACTIVITY.test(activity.name ?? "");
-  const ownText = numbered ? {system: {description: {value: activityText(document, activity)}}} : document;
+  const ownText = (numbered || OWN_SAVE.test(activity.name ?? "")) ? {system: {description: {value: activityText(document, activity)}}} : document;
 
   const attackData = activity.type === "attack" ? activity.attack ?? {} : null;
   // An attack dnd5e leaves untyped is its weapon's: melee for a Melee weapon, whatever range it is thrown at (a Javelin), and
@@ -15986,6 +16084,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // So is the one creature of a save dnd5e aims already (a Behir's Constrict, "one creature Grappled by the glabrezu").
   const saver = ((activity.type === "save") && !one && (definition.targeting?.type === "single")) ? targetLimitsOf(describe(document).replace(/<[^>]+>/g, " ")) : null;
   if ( saver ) definition.targeting = {...definition.targeting, ...saver};
+  // "Saving Throw: DC 11, each Humanoid and Giant in a 300-foot Emanation" (a Harpy's song): only those creature types.
+  const kinds = ((activity.type === "save") && (definition.targeting?.type === "area"))
+    ? creatureTypesIn(/\bSaving Throw\s*:\s*DC\b[^,.]*, each ([\w, ]+?) in an? \d+-foot\b/u.exec(describe(document).replace(/<[^>]+>/g, " "))?.[1] ?? "") : null;
+  if ( kinds ) definition.targeting = {...definition.targeting, eligible: {oneOf: {path: "actor.system.details.type", values: kinds}}};
   if ( one ) Object.assign(definition, {range: {type: "ranged", normal: {value: one.feet ?? number(aimedAt.template.size), unit: "ft"}},
     targeting: {type: "single", required: true, count: 1, ...(one.maxSize ? {maxSize: one.maxSize} : {}),
       ...(one.sourceCondition ? {sourceCondition: one.sourceCondition} : {})}});
@@ -16189,7 +16291,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // Its Dash beside its Temporary Hit Points (Adrenaline Rush).
   const effects = healing.some(entry => entry.healingType === "temporary") && dashesForTemporary(plainText(document))
     ? structuredClone(commonRules("dash").effects) : [];
-  const concentration = (system.properties ?? []).includes("concentration");
+  // "sings a magical melody, which lasts until the harpy's Concentration ends on it": what it gives lasts that long, whatever dnd5e says.
+  const sung = /\blasts until the [^.]*?['’]s Concentration ends on it\b/u.test(plainText(document));
+  const concentration = sung || (system.properties ?? []).includes("concentration");
   // A condition its text reads is held by its caster's concentration only when its sentence times it (failedSaveOutcome's
   // `untimed`): Earthquake's Prone stays when the spell ends, Hideous Laughter's "for the duration" does not.
   const sustains = (outcome, conditionId) => concentration && !outcome?.untimed?.includes(conditionId);
@@ -16247,7 +16351,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     // the start of its next turn", a Sea Hag's Vile Appearance): that long, when the words name each of its conditions.
     const worded = (effect && definition.save && !effectDuration(effect.duration)) ? failedSaveOutcome(document) : null;
     const wordedLasts = (worded?.duration && known.every(status => worded.conditions.includes(CONDITION_MAP[status]))) ? worded.duration : null;
-    const lasts = effect ? (textBoundExpiry(effectDuration(effect.duration), plainText(document)) ?? wordedLasts) : null;
+    const lasts = (effect && !sung) ? (textBoundExpiry(effectDuration(effect.duration), plainText(document)) ?? wordedLasts) : null;
     const textual = (effect && !known.length && !statuses.length) ? failedSaveOutcome(document, {onHit: !definition.save}) : null;
     const textLasts = outcomeLasts(textual, lasts);
     // "Creatures in that area ... if Medium or smaller, have the Prone condition" (the Tarrasque): none bigger takes it.
@@ -16299,7 +16403,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( named && !known.length && !EFFECTS_BY_NAME[effect.name] && (effect.name !== "Lingering Acid") && read.length && unread.length ) {
       notes.push(`effect: "${effect.name}" takes ${read.join(", ")} from its words; anything else they say is by hand`);
     }
-    const rules = [...(named?.ruleElements ?? [...converted, ...(hand ? [] : told.ruleElements)]), ...(byHand?.extraRules ?? []),
+    const rules = [...abilityTestRules(effect?.description, describedText(document), named?.ruleElements ?? [...converted, ...(hand ? [] : told.ruleElements)]), ...(byHand?.extraRules ?? []),
+      // "Advantage on saving throws to avoid or end the Poisoned condition" beside its changes (Protection from Poison).
+      ...((converted.length && !hand) ? savesAgainstRules(effect?.description, slugify(effect?.name)) : []),
       ...structuredClone(EFFECT_REACTIONS[`${identifierOf(document)}/${effect?.name}`] ?? []),
       // Each check's roll mode on that ability's saves as well, while `savesToo` holds (Eldritch Hex on Hex).
       ...(byHand?.savesToo ? converted.filter(rule => (rule.type === "RollMode") && rule.data.domains.some(domain => domain.startsWith("check.")))
@@ -16474,6 +16580,14 @@ function convertActivity({document, activity, system, spell, level, scales, note
       notes.splice(0, notes.length, ...notes.filter(note => note !== `effect: "${effect.name}" marks its creature only; its rules are by hand`));
     }
   }
+  // shortcut: a creature immune to that condition loses its Opportunity Attacks too; upgrade when a row's predicate reads immunities.
+  const unwatchful = definition.save ? effects.find(effect => (effect.type === "condition") && (effect.conditionId === noOpportunityWhile(plainText(document)))) : null;
+  if ( unwatchful ) {
+    effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "No Opportunity Attacks", slug: "no-opportunity-attacks", img: "icons/svg/daze.svg",
+      ruleElements: [], saveOutcomePolicy: "failure", ...(unwatchful.duration ? {duration: structuredClone(unwatchful.duration)} : {}),
+      metadata: {endsWhen: {when: "statusEnds", status: unwatchful.conditionId}}});
+    if ( /\bFor its action, it can use only the Dash action\b/u.test(plainText(document)) ) notes.push("effect: moving away on its turns, with only Dash or an escape as its action, is by hand");
+  }
   gateByHitPoints(document, definition, effects, groups, notes);
   const twoStages = definition.save ? stagesOf(ownText) : null;
   // "At the end of each of its turns, the target repeats the save, ending the spell on itself on a success" (Hold
@@ -16488,6 +16602,31 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( worded ) for ( const effect of repeating ) {
     if ( (effect.duration?.units === "rounds") && (effect.duration.value === 1) ) effect.duration = {...worded};
   }
+  // "the target can take an action to collect itself and repeat the save, ending the spell on itself on a success"
+  // (Irresistible Dance): an Action its failed save's effect gives it, at its giver's DC, ending all that save gave.
+  const bySelf = definition.save ? REPEATS_BY_ACTION.test(plainText(ownText)) : false;
+  const carrier = bySelf ? repeating.find(effect => effect.type === "effect") : null;
+  if ( carrier ) {
+    const {ability, dc} = definition.save;
+    const name = `${document.name} (Repeat Save)`;
+    carrier.slug ??= slugify(document.name);
+    carrier.grantedActions = [{name, type: "action", ...(document.img ? {img: document.img} : {}), system: {description: describe(document), ruleElements: [],
+      definition: {schemaVersion: 1, id: `${definition.id}-repeat-save`, label: name,
+        // Against magic (Magic Resistance), but no casting: nothing counters it, and a Rage does not bar it.
+        ...((spell || definition.tags?.includes("magical")) ? {tags: ["magical"]} : {}),
+        costs: {allOf: [{capability: "action", amount: 1}]}, range: {type: "self"}, targeting: {type: "self"},
+        save: {ability, dc: dc.valueExpression ? {...structuredClone(dc), fromSource: true} : {...dc},
+          against: repeating.filter(effect => effect.type === "condition").map(effect => effect.conditionId)},
+        ends: {statuses: [carrier.slug], on: "success"}}}}];
+  } else if ( bySelf ) notes.push("save: repeating it with an action is by hand");
+  if ( definition.save && /\bAfter moving in this way, a target repeats the save\b/u.test(plainText(ownText)) ) {
+    notes.push("save: the directed move, and the save repeated after it, are by hand");
+  }
+  if ( sung && definition.save && /\bthe target moves on its turn toward the\b/u.test(plainText(ownText)) ) {
+    notes.push("save: moving toward its user on its turns, and the save repeated before damaging terrain or on another creature's damage, are by hand");
+  }
+  const restored = definition.save ? /\bThe effect also ends on any creature targeted by an? (?:@UUID\[[^\]]*\]\{)?([\w ]+)\}? spell\b/u.exec(plainText(ownText))?.[1] : null;
+  if ( restored ) notes.push(`effect: ${restored} ending it is by hand`);
   const unsaved = (spell && !definition.save) ? saveOutOf(plainText(ownText)) : null;
   if ( unsaved ) for ( const effect of effects.filter(entry => entry.conditionId === unsaved.conditionId) ) {
     const fixed = spellDC ?? creature?.spellDC;
@@ -16534,7 +16673,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
   } else if ( !firstStage && numbered && /\bSecond Failure:/u.test(plainText(ownText)) ) notes.push("save: a second failure's outcome is by hand");
   const repeated = effects.find(effect => effect.repeatOnDamage);
   const advantageIf = definition.save
-    ? /\b(?:has Advantage on the sav(?:e|ing throw)|does so with Advantage) if ([^.]+)\./i.exec(plainText(document))?.[1] : null;
+    ? (/\b(?:has Advantage on the sav(?:e|ing throw)|does so with Advantage) if ([^.]+)\./i.exec(plainText(document))
+      ?? /\bIf (you are fighting the creature), it has Advantage on the sav(?:e|ing throw)\./i.exec(plainText(document)))?.[1] : null;
   // "The target has Advantage on the save if the save is triggered by damage" (Hideous Laughter; 2014 "on the saving throw
   // if it's triggered by damage"): a marker its repeated save ends with the rest, giving Advantage on the save its damage
   // brings (`repeat:damaged`). The repeated save keeps its spell's tags, so `spell:<identifier>` keeps the Advantage off
@@ -16545,13 +16685,15 @@ function convertActivity({document, activity, system, spell, level, scales, note
       predicate: {tagsAll: ["repeat:damaged", `spell:${identifierOf(document)}`]}}],
       saveOutcomePolicy: "failure", ...(repeated.duration ? {duration: structuredClone(repeated.duration)} : {}),
       ...(repeated.concentration ? {concentration: true} : {}), ...repeat});
-  } else if ( /^you or your (?:allies|companions) are fighting it$/i.test(advantageIf ?? "") ) {
+  } else if ( /^you (?:or your (?:allies|companions) )?are fighting (?:it|the creature)$/i.test(advantageIf ?? "") ) {
     // "The target has Advantage on the save if you or your allies are fighting it" (the Dominate spells; Charm Person's
     // "It does so with Advantage if ...", 2014 "your companions"): the Action's own RollMode for its saver, while it is
-    // fighting the caster's side (`save.fighting`). Only the first save: a repeated one keeps no roll modes of its Action.
+    // fighting the caster's side (`save.fighting`; Modify Memory's "If you are fighting the creature" too). Only the first save: a repeated one keeps no roll modes of its Action.
     definition.save.rollModes = [{schemaVersion: 1, id: "fighting-advantage", type: "RollMode",
       data: {domains: ["save"], mode: "advantage"}, predicate: {equals: {path: "save.fighting", value: true}}}];
   } else if ( advantageIf ) notes.push(`save: its Advantage if ${advantageIf} is by hand`);
+  const modes = definition.save ? typedSaveModes(plainText(document)) : [];
+  if ( modes.length ) definition.save.rollModes = [...(definition.save.rollModes ?? []), ...modes];
   // A save only an unwilling creature makes (True Polymorph, Enlarge/Reduce): its user and its allies fail it.
   const unwilling = definition.save ? unwillingSaveOutcomes(plainText(document)) : null;
   const typed = definition.save ? typedSaveOutcomes(plainText(document)) : [];
@@ -17046,7 +17188,8 @@ const withArea = (item, template) => ({...item, system: {...item.system,
  * lack: "the target has the Poisoned condition until the start of the wyvern's next turn", "If the target is a Medium or
  * smaller creature, it has the Prone condition", "it starts burning", "the next attack roll made against the target before
  * the start of the worg's next turn has Advantage" (`attacked`), "the pirate captain has Advantage on the next attack roll
- * it makes before the end of this turn" (`attacks`), "the target's Speed is halved until ..." (`halved`). Each
+ * it makes before the end of this turn" (`attacks`), "the target's Speed is halved until ..." (`halved`), "the target rolls 1d8
+ * whenever it makes an ability check or attack roll and subtracts the number rolled" (`subtracts`). Each
  * with its `duration`, `maxSize` and the condition it ends with (`endsWith`). A sentence with any other "if", "while" or
  * "when" is none, nor is a staged failure's.
  */
@@ -17072,6 +17215,8 @@ export function outcomesOf(text) {
     if ( halved ) row({halved: true}, halved[1]);
     const next = /\bthe next attack roll made against the target before (the (?:start|end) of [^.,]*? next turn) has (Advantage|Disadvantage)\b/iu.exec(sentence);
     if ( next ) row({attacked: next[2].toLowerCase()}, next[1]);
+    const less = /\b(until the end of its next turn), the target rolls (?:\[\[\/r )?(\d+)d(\d+)(?:\]\])? whenever it makes an ability check or attack roll and subtracts the number rolled from the D20 Test\b/iu.exec(sentence);
+    if ( less ) row({subtracts: {type: "dice", number: Number(less[2]), faces: Number(less[3])}}, less[1]);
     const own = (on === "hit") && /\b(?:it|the [^.,]*?) has (Advantage|Disadvantage) on the next attack roll it makes before the end of this turn\b/iu.exec(sentence);
     if ( own ) read.push({on, attacks: own[1].toLowerCase(), duration: {value: 0, units: "turns", expiry: "turnEnd"}});
   }
@@ -17138,14 +17283,16 @@ function giveOutcomes(document, items) {
     }
     const rule = (effect, test) => (effect.ruleElements ?? []).some(({data}) => (data?.domains ?? []).some(test));
     const gives = effect => (read.conditionId ? (effect.conditionId === read.conditionId)
-      : rule(effect, domain => (read.attacked ? (domain === "attacked") : /^speed\.(?:\w+\.)?multiplier$/u.test(domain))));
+      : read.subtracts ? rule(effect, domain => domain === "attack") : rule(effect, domain => (read.attacked ? (domain === "attacked") : /^speed\.(?:\w+\.)?multiplier$/u.test(domain))));
     const given = definitions.flatMap(entry => entry.effects ?? []).filter(gives);
     for ( const effect of given ) {
       if ( read.duration && !effect.duration && !effect.repeatSave && !effect.metadata?.endsWhen ) effect.duration = {...read.duration};
     }
     if ( given.length || read.halved ) continue;
     definition.effects = [...(definition.effects ?? []), {id: `effect-${(definition.effects?.length ?? 0) + 1}`,
-      ...(read.conditionId ? {type: "condition", conditionId: read.conditionId} : {type: "effect", name: document.name,
+      ...(read.conditionId ? {type: "condition", conditionId: read.conditionId} : read.subtracts ? {type: "effect", name: document.name,
+        ruleElements: [{schemaVersion: 1, id: "subtracts", type: "Modifier", data: {domains: ["attack", "check"], modifierType: "untyped",
+          valueExpression: {type: "subtract", left: {type: "constant", value: 0}, right: read.subtracts}}}]} : {type: "effect", name: document.name,
         ruleElements: [rollModeRule("next-attacked", ["attacked"], read.attacked)], endsWhen: "attacked"}),
       ...((read.on === "failure") ? {saveOutcomePolicy: "failure"} : {}), ...(read.maxSize ? {maxSize: read.maxSize} : {}),
       ...(read.duration ? {duration: read.duration} : {}),
