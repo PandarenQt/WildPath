@@ -96,14 +96,17 @@ async function aimTargets({definition, choices, actor, sourceToken}) {
 export default class WildPathItem extends Item {
 
   /**
-   * A spell cast from a scroll, or held by gear, needs no components (`castFromItem`), one made before that rule too.
+   * A spell cast from a scroll, held by gear or given by an Item's binding (a Luck Blade's Wish) needs no components
+   * (`castFromItem`), one made before that rule too: Refresh items reaches none of them.
    * An unidentified magic item (`system.identified: false`) shows players only what it looks like: its unidentified
    * name and description, on its sheet, its rows and its Actions (theirs take its name too). The GM sees it all.
    */
   prepareDerivedData() {
     super.prepareDerivedData();
     const definition = this.system?.definition;
-    if ( definition?.scroll || definition?.held ) Object.assign(definition, castFromItem(definition));
+    const {grantedBy, grantedByEffect} = this.flags?.wildpath ?? {};
+    const bound = grantedBy && grantedByEffect && definition?.tags?.includes("spell");
+    if ( definition?.scroll || definition?.held || bound ) Object.assign(definition, castFromItem(definition));
     if ( globalThis.game?.user?.isGM !== false ) return;
     const gear = (this.type === "gear") ? this : (this.actor?.items?.get?.(this.flags?.wildpath?.grantedBy) ?? null);
     if ( (gear?.type !== "gear") || (gear._source?.system?.identified !== false) ) return;

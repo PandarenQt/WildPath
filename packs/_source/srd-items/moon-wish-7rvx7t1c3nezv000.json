@@ -14,7 +14,7 @@
         "spell",
         "school:conjuration",
         "spell:wish",
-        "component:none"
+        "component:verbal"
       ],
       "costs": {
         "allOf": [

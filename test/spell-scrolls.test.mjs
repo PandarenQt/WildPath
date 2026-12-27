@@ -1,6 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
+import {assertReads} from "./fixtures/converter-reads.mjs";
+import {castsAsOwn} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {WILDPATH} from "../module/config.mjs";
 import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {consumeScrollOf, heldSpellEntry, highestSpellLevel, scrollDefinition, scrollItemData, spellLevelOf} from "../module/helpers/spell-scrolls.mjs";
@@ -47,8 +49,25 @@ test("a spell cast from an item needs no components: a wand's, a scroll's and a 
     item.prepareDerivedData();
     assert.deepEqual(components(item.system.definition), expected);
   }
+  // A bound Luck Blade's Wish, from a binding made before that rule; an effect on a creature gives its own spell.
+  for ( const [flags, tags, expected] of [[{grantedBy: "blade", grantedByEffect: "luck"}, ["spell", "component:verbal"], ["component:none"]],
+    [{grantedBy: "boots", grantedByEffect: "infusion"}, ["attack"], []], [{grantedByEffect: "effect"}, ["spell", "component:verbal"], ["component:verbal"]]] ) {
+    const item = new WildPathItem({type: "action", flags: {wildpath: flags}, system: {definition: {id: "action:x", tags}}});
+    item.prepareDerivedData();
+    assert.deepEqual(components(item.system.definition), expected);
+  }
+  assert.deepEqual(components(source("srd-items", "moon-wish-7rvx7t1c3nezv000").system.definition), ["component:verbal"], "the Moon's is its creature's own");
   const mage = source("srd-creatures", "mage-mmMage0000000000").items.find(item => item.name === "Fly");
   assert.ok(components(mage.system.definition).includes("component:verbal"), "a stat block's cast keeps its own");
+});
+
+test("castsAsOwn reads a spell an item's text gives the creature itself, not one cast from the item", () => {
+  assertReads(text => castsAsOwn(text, "Wish"), {none: false, reads: [
+    {text: "You gain the ability to cast Wish 1d3 times. Use this ability before you draw another card.", expected: true},
+    {text: "You gain the ability to cast @UUID[Compendium.dnd5e.spells24.Item.phbsplWish000000]{Wish} 1d3 times.", expected: true}
+  ], misses: [{text: "While in raven form, the figurine grants you the ability to cast Wish on it."}, {text: "You can cast Wish from the blade."},
+    {text: "While holding the staff, you gain the ability to cast Wish."}, {text: "You gain the ability to cast Wish while you wear the ring."},
+    {text: "You gain the ability to cast Fly 1d3 times."}]});
 });
 
 test("a scroll's DC is the scroll's for a save its effect gives too, and its reader's bonus raises neither", () => {

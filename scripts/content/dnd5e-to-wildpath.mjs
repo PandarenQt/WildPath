@@ -474,6 +474,14 @@ export function creatureFormsOf(documents, uuidOf) {
  * other spell can, a homebrew one whose components aren't tagged included.
  */
 const UNCOUNTERABLE = "component:none";
+/**
+ * Whether an item's `text` gives its creature `spell` to cast as its own, components and all ("You gain the ability to cast
+ * Wish 1d3 times": the Moon card), not one cast from the item, or only while it is held or worn.
+ */
+export function castsAsOwn(text, spell) {
+  const name = spell.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`\\bYou gain the ability to cast (?:the )?(?:@UUID\\[[^\\]]*\\]\\{)?${name}\\b(?![^.]*\\b(?:while|from|using)\\b)`).test(text);
+}
 const withoutComponentTags = tags => [...tags.filter(tag => !tag.startsWith("component:")), UNCOUNTERABLE];
 
 /**
@@ -11415,7 +11423,8 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
     && new RegExp(`\\beffect of the (?:@UUID\\[[^\\]]*\\]\\{)?${spellName}\\}? spell\\b`, "i").test(plainText(document));
   // Not a spell its drinker casts, so what bars casting (Rage) lets it be; it stays a spell's effect to all else (dispelling).
   // An item's spell needs no components (the owner, 2026-12-06), one a creature's own item casts too.
-  const fromItem = GEAR_TYPES.has(document.type) || ((document.type === "weapon") && (document.system?.type?.value !== "natural"));
+  const fromItem = (GEAR_TYPES.has(document.type) || ((document.type === "weapon") && (document.system?.type?.value !== "natural")))
+    && !castsAsOwn(plainText(document), spellDocument.name);
   const tagsOf = ({system: {definition: {tags=[]}}}) => [...((fromItem && tags.includes("spell")) ? withoutComponentTags(tags) : tags),
     ...(effectOf ? ["spell-effect"] : [])];
   const gainOf = spellAction => {

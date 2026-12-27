@@ -1886,7 +1886,8 @@ Asked by the wave E srd-area-reads design.
   Scrolls and spells stored in gear, so Silenced doesn't stop one and Counterspell doesn't answer it. Three texts ask for
   something else and follow the answer too, unless you narrow it: a Spell Scroll ("without Material components" only), the
   Hat of Many Spells ("gains a special Somatic component") and the Helm of Brilliance (a gem "as a component", which is
-  still spent). (b) to (d) are open.
+  still spent). The Moon card's Wish keeps its components: its text gives the ability to the creature, not the card.
+  (b) to (d) are open.
 
 ### Q161. Creatures, companions and gear (2026-12-27)
 - (a) Does another failed save against a Death Dog's bite start its Poisoned anew? (b) When several players control one
