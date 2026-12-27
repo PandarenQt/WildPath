@@ -452,8 +452,8 @@ block:
 
   A form that changes only size and Speed (2026-12-27, the converter's `speedForm`: the SRD Vampire's Shape-Shift into a
   bat) is a fixed form with `takes: ["resources.movement.base"]`, `copies: []`, `keepItemTypes: ["feature", "gear",
-  "action"]`, `keepsSpellcasting: true` and a `status`. The Item's own rules, while that status is on, give the form's Fly
-  Speed and make the creature's Climb, Swim and Burrow Speeds 0. An Action named "(Vampire Form Only)" `requires` the
+  "action"]`, `keepsSpellcasting: true` and a `status`. The creature's Traits feature, while that status is on, gives the form's
+  Fly Speed and makes its Climb, Swim and Burrow Speeds 0 (standing rules on an Action Item are never read). An Action named "(Vampire Form Only)" `requires` the
   status to be off. A Revert Action ends it. The mist form, sunlight and running water, and not speaking are by hand.
 
   `hitPoints: "form"` (wave D B14) makes the body's Hit Points its creature's, for a possession whose "Hit Points are
@@ -569,7 +569,10 @@ block:
     death when the container is destroyed, Magic Circle's ward, returning from the container to the caster's body (the
     GM or its player ends its "Magic Jar" effect), and destroying the container when the spell ends.
 
-  **After a reload.** Foundry prepares world documents while a lazy Token delta's Actor cannot be read
+  **After a reload.** `transform` stores what the form gives on the transformation (`statistics`, optional: `[path,
+  value]` pairs, the form's own stored values for each of `takes`), and preparation reads those. So a compendium form
+  needs no cached document, and a later edit of the form reaches the creature when it takes it again. A transformation
+  from before 2026-12-27 has none and still reads its form with `fromUuidSync`. For those, Foundry prepares world documents while a lazy Token delta's Actor cannot be read
   (`TokenDocument._preventActorDeltaAccess`, released at the end of `Game#initializeDocuments`), so a world creature
   whose form is a Token's Actor misses its form's statistics at load. The `ready` hook calls `reset()` once, on every
   client, on each world creature whose `formRef` names a Token's Actor (`tokenFormCreatures`). A synthetic creature is

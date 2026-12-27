@@ -47,7 +47,7 @@ function world({others=[], bodySize=1}={}) {
     async update(data) { log.push(["move", id, data.x, data.y]); Object.assign(this, data); },
     async move([{width, height}]) { log.push(["size", id, width, height]); Object.assign(this, {width, height}); }});
   const given = (id, sourceRef, actionDefinitionId) => ({id, flags: {wildpath: {conditionEffect: {sourceRef, metadata: {actionDefinitionId}}}}});
-  const guard = {uuid: "Scene.s.Token.guard.Actor.guard", name: "Guard", statuses: new Set(["trapped"]), prototypeToken: {width: bodySize, height: bodySize},
+  const guard = {uuid: "Scene.s.Token.guard.Actor.guard", name: "Guard", toObject: () => ({system: {}}), statuses: new Set(["trapped"]), prototypeToken: {width: bodySize, height: bodySize},
     items: [], effects: [given("soul", "Actor.ana", "action:possess"), given("bless", "Actor.cleric", "action:bless")], flags: {},
     async update(changes) { this.flags = {wildpath: {possessedBy: changes["flags.wildpath.possessedBy"]}}; },
     async deleteEmbeddedDocuments(type, ids) {

@@ -19,6 +19,8 @@ export interface TransformationPolicy {
   readonly formRef: string;
   readonly takes?: readonly string[];
   readonly keepItemTypes?: readonly string[];
+  /** What the form gave when it was taken (formOverrides); absent on a transformation from before it was stored. */
+  readonly statistics?: ReadonlyArray<[string, unknown]>;
 }
 
 /**

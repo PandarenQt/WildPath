@@ -4,7 +4,6 @@ import {readFileSync} from "node:fs";
 import {convertItem, creatureFormsOf, speedForm, teleportBurst, unwillingSaveOutcomes} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
-import {grantedMovementFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Gap-analysis fw-transform: True Polymorph's creature into creature and Animal Shapes' willing targets.
@@ -117,15 +116,13 @@ test("speedForm reads a form that changes only size and Speed, and no other shap
 test("the Vampire's Shape-Shift is its own transformation: the bat's Speeds, its statistics kept, its vampire-form attacks barred", () => {
   const vampire = JSON.parse(readFileSync("packs/_source/srd-creatures/vampire-mmVampire0000000.json", "utf8"));
   const named = name => vampire.items.find(item => item.name.startsWith(name));
-  const {definition, ruleElements} = named("Shape-Shift").system;
+  const {definition} = named("Shape-Shift").system;
   assert.deepEqual(validateActionDefinition(definition).errors, []);
   const {formRef, ...policy} = definition.transform;
   assert.deepEqual([definition.summon, formRef.endsWith("mmBat00000000000"), policy], [undefined, true, {takes: ["resources.movement.base"],
     keepItemTypes: ["feature", "gear", "action"], copies: [], keepsSpellcasting: true, status: "shape-shift"}]);
   const revert = vampire.items.find(item => item.name === "Shape-Shift (Revert)").system.definition;
   assert.deepEqual([revert.transform, revert.costs], [{revert: true}, {allOf: [{capability: "bonus-action", amount: 1}]}]);
-  const flies = conditions => grantedMovementFromRuleElements([{ruleElements}], {conditions});
-  assert.deepEqual([flies([]), flies(["shape-shift"]).map(({mode, distance}) => [mode, distance])], [[], [["fly", 30]]], "only in the form");
   const usable = (name, conditions) => {
     const {requires} = named(name).system.definition;
     return !requires || evaluatePredicate(requires, {conditions}).ok;

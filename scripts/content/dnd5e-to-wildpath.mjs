@@ -5891,7 +5891,6 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...(trigger.onceKey ? {onceKey: trigger.onceKey} : {}), ...(trigger.uses ? {uses: trigger.uses} : {})}});
     if ( away ) reacting.system.ruleElements.push(...away.pools);
     if ( burst?.rule ) reacting.system.ruleElements.push(burst.rule);
-    if ( shaped ) reacting.system.ruleElements.push(...shaped.rules);
     if ( charge ) reacting.system.ruleElements.push(chargeRider(charge, riderTag, reacting.system.definition));
     const slain = slainRider(document, activity, activities, reacting.system.definition);
     // The save is then its rider's alone (as Mace of Disruption's): no Item of its own, a save-or-die Action to use by hand,
@@ -15229,37 +15228,40 @@ export function speedForm(text) {
 
 /**
  * That form (speedForm) as its creature's own transformation, where dnd5e summons the form beside it: its size and Speed
- * (`rules` give its Fly Speed and end its other Speeds while its status is on), everything else kept, for as long as it
- * likes.
+ * (formOnly gives its creature the form's Fly Speed), everything else kept, for as long as it likes.
  */
 function speedFormTransform(document, definition, notes) {
   const formRef = definition.summon?.actorRef;
   const shape = formRef ? speedForm(describedText(document)) : null;
   if ( !shape ) return null;
   const {summon: _summon, ...rest} = definition;
-  const status = featureStatus(document.name);
-  const predicate = {hasCondition: status};
   notes.push(`transform: ${shape.other ? `its form as a ${shape.other}, ` : ""}where its text bars the change and what it can't do in its form (speak) are by hand`);
   return {definition: {...rest, range: {type: "self"}, targeting: {type: "self"}, transform: {formRef, takes: ["resources.movement.base"],
-    keepItemTypes: ["feature", "gear", "action"], copies: [], keepsSpellcasting: true, status}},
-  rules: [{schemaVersion: 1, id: "form-fly", type: "GrantMovement", data: {mode: "fly", distance: shape.fly}, predicate},
-    {schemaVersion: 1, id: "form-speeds", type: "Modifier", data: {domains: ["climb", "swim", "burrow"].map(mode => `speed.${mode}.multiplier`),
-      modifierType: "untyped", value: 0}, predicate: structuredClone(predicate)}]};
+    keepItemTypes: ["feature", "gear", "action"], copies: [], keepsSpellcasting: true, status: featureStatus(document.name)}}};
 }
 
 /**
  * A stat block's "(Vampire Form Only)" on an Action, beside a Shape-Shift that is its own transformation (speedForm): barred
- * while that form is on, unless its brackets name the form ("Bat or Vampire Form Only").
+ * while that form is on, unless its brackets name the form ("Bat or Vampire Form Only"). Returns what the form gives its
+ * creature while its status is on, its Fly Speed and no other: rules for its Traits, as standing rules on an Action are not read.
  */
 function formOnly(items) {
+  const rules = [];
   for ( const {system} of items.filter(item => item.system?.definition?.transform?.formRef) ) {
-    const form = speedForm(describedText({system: {description: {value: system.description}}}))?.form;
-    for ( const item of form ? items : [] ) {
+    const shape = speedForm(describedText({system: {description: {value: system.description}}}));
+    if ( !shape ) continue;
+    const {form, fly} = shape;
+    const predicate = {hasCondition: system.definition.transform.status};
+    rules.push({schemaVersion: 1, id: "form-fly", type: "GrantMovement", data: {mode: "fly", distance: fly}, predicate},
+      {schemaVersion: 1, id: "form-speeds", type: "Modifier", data: {domains: ["climb", "swim", "burrow"].map(mode => `speed.${mode}.multiplier`),
+        modifierType: "untyped", value: 0}, predicate: structuredClone(predicate)});
+    for ( const item of items ) {
       const only = /\(([\w ]+) Form Only\)/iu.exec(item.name)?.[1].toLowerCase();
       if ( only && item.system.definition && !only.split(" ").includes(form) ) item.system.definition.requires = bothPredicates(
         item.system.definition.requires, {not: {hasCondition: system.definition.transform.status}});
     }
   }
+  return rules;
 }
 
 /** "If you reduce the damage to 0" (2024 Deflect Attacks), "if that damage is reduced to 0" (a Stone Giant's Deflect Missile). */
@@ -17083,7 +17085,7 @@ export function convertActor(document, options={}) {
   }
 
   multiattack(items, notes);
-  formOnly(items);
+  const formRules = formOnly(items);
   partReactions(items, notes);
   // An Action that splits its creature answers what splits it.
   for ( const item of items ) {
@@ -17099,7 +17101,7 @@ export function convertActor(document, options={}) {
   variantRows(items, notes);
   trueForms(items, notes);
 
-  const traits = traitRules(system, notes);
+  const traits = [...traitRules(system, notes), ...formRules];
   lairActions(document, items, traits, notes);
   // A trait saying it "can't use its blindsight while deafened" (Echolocation): that sense of its stat block's only while
   // it lacks the condition, and the trait is read.

@@ -233,12 +233,13 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
     }
     // A transformation replaces the statistics it lists with its form's; everything else stays the creature's.
     const transformation = this.parent?.transformation;
-    const form = transformation ? globalThis.fromUuidSync?.(transformation.policy.formRef) : null;
-    if ( form?.toObject ) {
-      for ( const [path, value] of formOverrides(form.toObject(true).system, transformation.policy.takes) ) {
-        foundry.utils.setProperty(this, path, value);
-      }
+    // Stored as the form was taken: fromUuidSync gives only the index entry of a compendium form that is not cached.
+    let statistics = transformation?.policy.statistics;
+    if ( transformation && !statistics ) {
+      const form = globalThis.fromUuidSync?.(transformation.policy.formRef);
+      statistics = form?.toObject ? formOverrides(form.toObject(true).system, transformation.policy.takes) : [];
     }
+    for ( const [path, value] of statistics ?? [] ) foundry.utils.setProperty(this, path, structuredClone(value));
     // Where rules start: the creature's own score, or its form's.
     for ( const ability of Object.values(this.abilities ?? {}) ) ability.formed = ability.value;
   }

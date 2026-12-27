@@ -646,7 +646,7 @@ test("transform copies: the form's Item types its creature gets copies of (featu
   globalThis.game = {i18n: {format: (key, data) => `${key} ${data.form}`}};
   const {default: WildPathActor} = await import("../module/documents/actor.mjs");
   const item = (type, name) => ({type, toObject: () => ({_id: name, name, type})});
-  const form = {name: "Mage", uuid: "Scene.s.Token.host.Actor.mage", prototypeToken: {width: 1, height: 1},
+  const form = {name: "Mage", uuid: "Scene.s.Token.host.Actor.mage", toObject: () => ({system: {}}), prototypeToken: {width: 1, height: 1},
     items: [item("feature", "Magic Resistance"), item("action", "Arcane Burst"), item("gear", "Staff")]};
   const creature = () => ({transformation: null, isToken: true, token: null, system: {resources: {health: {temp: 0}}}, created: [],
     async createEmbeddedDocuments(type, data) { this.created.push([type, data]); return data.map((entry, index) => ({id: `e${index}`, ...entry})); }});

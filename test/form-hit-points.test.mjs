@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 
 // Only the globals needed to import the real Actor, ActiveEffect and vehicle model; a field records what it holds.
 class Field { constructor(options) { this.options = options; } }
@@ -20,6 +21,7 @@ Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {default: WildPathActiveEffect} = await import("../module/documents/active-effect.mjs");
 const {default: WildPathVehicle} = await import("../module/data/actor/vehicle.mjs");
+const {default: WildPathActorBase} = await import("../module/data/actor/base.mjs");
 const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
 const {applyActionTransformation, registerFoundryV14MultiplayerResolution} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
 
@@ -42,8 +44,8 @@ function withHealth(target, value, temp=0, max=value) {
  * the real `_preDeleteOperation` first, as V14's client backend does, and records its operation and Ana's Hit Points then.
  */
 function scene() {
-  const host = withHealth({name: "Guard", uuid: "Scene.s.Token.host.Actor.guard", prototypeToken: {width: 1, height: 1}, items: []}, 7, 3, 27);
-  const bandit = withHealth({name: "Bandit", uuid: "Scene.s.Token.bandit.Actor.bandit", prototypeToken: {width: 1, height: 1}, items: []}, 11);
+  const host = withHealth({name: "Guard", uuid: "Scene.s.Token.host.Actor.guard", prototypeToken: {width: 1, height: 1}, items: [], toObject: () => ({system: {}})}, 7, 3, 27);
+  const bandit = withHealth({name: "Bandit", uuid: "Scene.s.Token.bandit.Actor.bandit", prototypeToken: {width: 1, height: 1}, items: [], toObject: () => ({system: {}})}, 11);
   const deletes = [];
   let made = 0;
   const caster = withHealth(Object.assign(Object.create(WildPathActor.prototype), {id: "ana", uuid: "Actor.ana", name: "Ana",
@@ -255,6 +257,38 @@ test("its creature's Hit Point maximum is the stored one, with the form unresolv
       "its Hit Points are clamped to it");
     assert.deepEqual(prepared({formRef: "Actor.bear"}), [30, 7], "a form without it");
     assert.deepEqual(prepared(null), [30, 7]);
+  } finally {
+    delete globalThis.fromUuidSync;
+  }
+});
+
+test("the SRD Vampire as a bat has the bat's Speeds, after a reload too, when only the Bat's index entry can be read", async () => {
+  const pack = id => JSON.parse(readFileSync(new URL(`../packs/_source/srd-creatures/${id}.json`, import.meta.url), "utf8"));
+  const [vampire, bat] = [pack("vampire-mmVampire0000000"), pack("bat-mmBat00000000000")];
+  const {caster: actor} = scene();
+  asUser("gm");
+  Object.assign(actor, {type: "npc", items: vampire.items.map(item => ({...item, id: item._id, uuid: `Actor.ana.Item.${item._id}`}))});
+  actor.allApplicableEffects = () => actor.effects;
+  const speeds = () => {
+    const {system} = structuredClone(vampire);
+    actor.system = Object.assign(new WildPathActorBase(), {parent: actor, pools: [], classes: [], ...system});
+    actor._source = {system: vampire.system};
+    actor.statuses = new Set(actor.effects.flatMap(effect => effect.statuses ?? []));
+    actor.system.prepareBaseData();
+    actor.system.prepareDerivedData();
+    return actor.system.speeds;
+  };
+  assert.deepEqual(speeds(), {walk: 40, climb: 40});
+  const {formRef, ...policy} = vampire.items.find(item => item.name === "Shape-Shift").system.definition.transform;
+  const form = {...bat, uuid: formRef, toObject: () => structuredClone(bat)};
+  await actor.transform(form, policy);
+  try {
+    globalThis.fromUuidSync = () => ({_id: bat._id, uuid: formRef, name: bat.name});
+    assert.deepEqual(speeds(), {walk: 5, fly: 30, climb: 0});
+    // One taken before its statistics were stored still reads its form, when it can.
+    delete actor.effects[0].flags.wildpath.transformation.statistics;
+    globalThis.fromUuidSync = () => form;
+    assert.equal(speeds().walk, 5);
   } finally {
     delete globalThis.fromUuidSync;
   }

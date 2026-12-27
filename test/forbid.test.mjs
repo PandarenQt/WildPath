@@ -134,7 +134,7 @@ test("Shapechange: a form that keeps spellcasting forbids no spell, and its crea
       async update(changes) { this.system.resources.health.temp = changes["system.resources.health.temp"]; },
       async deleteEmbeddedDocuments(type, ids) { this.deleted.push(...ids); }});
     const action = (name, summon) => ({type: "action", system: {definition: {summon}}, toObject: () => ({name, type: "action"})});
-    const bear = {uuid: "Actor.bear", name: "Bear", img: "bear.webp", items: [action("Split", {replacesSource: true}), action("Bite")]};
+    const bear = {uuid: "Actor.bear", name: "Bear", img: "bear.webp", toObject: () => ({system: {}}), items: [action("Split", {replacesSource: true}), action("Bite")]};
     await druid.transform(bear, {temporaryHealth: 34, untilTemporaryHealthLost: false, concentrationRef: "token:caster-token",
       keepsSpellcasting: true, duration: {value: 1, units: "hours"}});
     assert.deepEqual(druid.copied, ["Bite"], "never an Action that would replace its Token (Split)");
@@ -171,7 +171,7 @@ test("Shapechange's end clears only the Temporary Hit Points its form gave, not 
         return made;
       },
       async update(changes) { this.system.resources.health.temp = changes["system.resources.health.temp"]; }});
-    await caster.transform({uuid: "Actor.wolf", name: "Wolf", items: []}, {temporaryHealth: 34, keepsSpellcasting: true});
+    await caster.transform({uuid: "Actor.wolf", name: "Wolf", items: [], toObject: () => ({system: {}})}, {temporaryHealth: 34, keepsSpellcasting: true});
     return caster;
   };
   try {
@@ -216,7 +216,7 @@ test("a transformation's status (Wild Shape's) is on its effect, so its creature
         if ( type === "ActiveEffect" ) this.effects.push(...made);
         return made;
       }});
-    await druid.transform({uuid: "Actor.wolf", name: "Wolf", items: []}, policy);
+    await druid.transform({uuid: "Actor.wolf", name: "Wolf", items: [], toObject: () => ({system: {}})}, policy);
     return druid.effects[0];
   };
   try {

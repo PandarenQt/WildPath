@@ -773,37 +773,7 @@
           },
           "label": "Shape-Shift"
         },
-        "ruleElements": [
-          {
-            "schemaVersion": 1,
-            "id": "form-fly",
-            "type": "GrantMovement",
-            "data": {
-              "mode": "fly",
-              "distance": 30
-            },
-            "predicate": {
-              "hasCondition": "shape-shift"
-            }
-          },
-          {
-            "schemaVersion": 1,
-            "id": "form-speeds",
-            "type": "Modifier",
-            "data": {
-              "domains": [
-                "speed.climb.multiplier",
-                "speed.swim.multiplier",
-                "speed.burrow.multiplier"
-              ],
-              "modifierType": "untyped",
-              "value": 0
-            },
-            "predicate": {
-              "hasCondition": "shape-shift"
-            }
-          }
-        ]
+        "ruleElements": []
       },
       "flags": {
         "wildpath": {
@@ -1461,6 +1431,35 @@
               "maximum": 1,
               "recovery": "none",
               "refillsAtInitiative": 100
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "form-fly",
+            "type": "GrantMovement",
+            "data": {
+              "mode": "fly",
+              "distance": 30
+            },
+            "predicate": {
+              "hasCondition": "shape-shift"
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "form-speeds",
+            "type": "Modifier",
+            "data": {
+              "domains": [
+                "speed.climb.multiplier",
+                "speed.swim.multiplier",
+                "speed.burrow.multiplier"
+              ],
+              "modifierType": "untyped",
+              "value": 0
+            },
+            "predicate": {
+              "hasCondition": "shape-shift"
             }
           },
           {
