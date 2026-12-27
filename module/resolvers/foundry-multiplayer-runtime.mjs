@@ -474,7 +474,7 @@ export function registerFoundryV14MultiplayerResolution({
     if ( changedScene(token, options) ) void summons.onTokenMoved(token, options.replacements[token.id])
       .catch(error => logger?.warn?.("Wild Path | A summon's marker could not follow it to its new Scene", error));
     else void summons.onTokenDeleted(token)
-      .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.RemoveSummonImport") ?? "RemoveSummonImport"}, error));
+      .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.EndConcentration") ?? "EndConcentration"}, error));
   });
   globalThis.Hooks?.on?.("createToken", token => void summons.onTokenCreated(token)
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.RestoreSummonImport") ?? "RestoreSummonImport"}, error)));

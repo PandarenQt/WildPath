@@ -73,7 +73,8 @@ test("an Item that goes with its whole creature (an Actor deleted, an unlinked T
     assert.deepEqual([looked.splice(0), dispatched], [["Actor.caster"], []],
       "a creature on another Scene now has not gone: no Item, hold or summon ends, its caster's marker follows it");
     await fire("deleteToken", body, {replacements: {other: "Scene.other.Token.other"}});
-    assert.deepEqual([looked.splice(0).sort(), dispatched], [["Actor.held.ActiveEffect.net", "Actor.wizard"], ["summon.ended"]], "one deleted has");
+    assert.deepEqual([looked.splice(0).sort(), dispatched], [["Actor.caster", "Actor.held.ActiveEffect.net", "Actor.wizard"], ["summon.ended"]],
+      "one deleted has: its caster's concentration is looked at too");
     delete globalThis.fromUuidSync;
     await fire("deleteToken", {actorLink: false, actor: summon()});
     assert.deepEqual(looked, ["Actor.wizard"], "an unlinked Token takes its own Actor's Items with it");

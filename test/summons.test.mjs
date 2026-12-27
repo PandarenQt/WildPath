@@ -656,7 +656,8 @@ test("a lasting spell's summon keeps its cast level; its cast leaves together, a
       async update(data) { for ( const [path, uuid] of Object.entries(data) ) (this.flags.wildpath.summonTokens.moved ??= {})[path.split(".").at(-1)] = uuid; }}))); },
     deleteEmbeddedDocuments: async (type, ids) => { caster.effects = caster.effects.filter(effect => !ids.includes(effect.id)); }};
   const scenes = [scene];
-  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes},
+  let gm = "gm";
+  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {get activeGM() { return {id: gm}; }}, scenes},
     companions: {setControllers: async () => {}},
     fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.wolf": wolf, "Actor.caster": caster})[uuid] ?? null});
   const cast = async (spec, castingLevel=null, metadata=undefined) => {
@@ -689,6 +690,32 @@ test("a lasting spell's summon keeps its cast level; its cast leaves together, a
   assert.deepEqual(markers(), [first], "one of two dismissed: the spell, and its concentration, go on");
   await summons.dismiss(scene, [first[1]]);
   assert.deepEqual(markers(), [], "its last creature dismissed: its caster's concentration ends");
+  // Deleted by hand: V14's deleteToken hook, once for each Token after all of them are gone.
+  const deletions = [];
+  const remove = caster.deleteEmbeddedDocuments;
+  caster.deleteEmbeddedDocuments = async (type, ids) => { deletions.push(ids); await new Promise(resolve => setImmediate(resolve)); await remove(type, ids); };
+  const byHand = async (...ids) => {
+    const gone = ids.map(id => tokens.get(id));
+    for ( const id of ids ) tokens.delete(id);
+    await Promise.all(gone.map(token => summons.onTokenDeleted(token)));
+  };
+  const deleted = await cast(conjure);
+  await byHand(deleted[0]);
+  assert.deepEqual([markers(), deletions.length], [[deleted], 0], "the first of two deleted: the spell goes on");
+  gm = "other";
+  await byHand(deleted[1]);
+  assert.deepEqual(markers(), [deleted], "another client leaves it to the active GM");
+  gm = "gm";
+  await summons.onTokenDeleted({flags: {wildpath: {summon: {casterUuid: "Actor.caster"}}}});
+  assert.deepEqual([markers(), deletions.length], [[], 1], "the last deleted: its concentration ends");
+  await byHand(...await cast(conjure));
+  assert.deepEqual([markers(), deletions.length], [[], 2], "both at once end it once");
+  // A dismissal deletes its Tokens through the same hook.
+  const removeTokens = scene.deleteEmbeddedDocuments;
+  scene.deleteEmbeddedDocuments = async (type, ids) => byHand(...ids);
+  await summons.dismiss(scene, await cast(conjure));
+  assert.deepEqual([markers(), deletions.length], [[], 3], "and a dismissal ends it once");
+  scene.deleteEmbeddedDocuments = removeTokens;
   // One of a cast went through a portal to another Scene.
   const [stays, goes] = await cast(conjure);
   const there = new Map();

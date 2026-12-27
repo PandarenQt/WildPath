@@ -154,8 +154,10 @@ An ActionDefinition's `summon` brings creatures when the Action completes:
     again after the triggers, so one removed meanwhile is not deleted twice. A Token deleted by hand raises nothing on
     itself. A failing trigger is logged and the summon still leaves. Its summoner is told apart, by `summon.ended`
     (rule-elements.md), whether it dropped to 0 Hit Points or left, a Token deleted by hand too.
-  - A concentration summon's spell ends with its last creature (2026-11-21): `dismiss` deletes its caster's marker once
-    none of the Tokens it names is left, whatever dismissed them (dispelled, a carried area's budget, rounds).
+  - A concentration summon's spell ends with its last creature (2026-11-21): its caster's marker goes once none of the
+    Tokens it names is left (`endEmptySpells`), whatever took them: dispelled, a carried area's budget, rounds, or a GM
+    deleting the Tokens by hand (2026-12-27, `onTokenDeleted`). Known limit: undoing that deletion brings the creature
+    back without its concentration.
   - Taken to another Scene (a portal, cut and paste), V14 makes its Token there and deletes the old one with
     `replacements`: that deletion ends nothing (nor a hold's body, nor its Items' effects), and the marker ending
     dismisses it there (`standing`). The marker keeps where each went as `summonTokens.moved.<its first Token id>`, the uuid

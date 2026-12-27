@@ -347,15 +347,28 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
                 await combat.deleteEmbeddedDocuments?.("Combatant", combatantIds);
         }
         await scene.deleteEmbeddedDocuments("Token", tokenIds);
-        for (const uuid of casters) {
-            const caster = await fromUuid(String(uuid));
+        for (const uuid of casters)
+            await endEmptySpells(String(uuid));
+    }
+    /** What endEmptySpells is still doing, by caster. */
+    const emptying = new Map();
+    /**
+     * The concentration markers of `casterUuid` whose summons are all gone end. One call at a time for a caster: a dismissal
+     * and the deletion hook of each of its Tokens all come here.
+     */
+    function endEmptySpells(casterUuid) {
+        const end = async () => {
+            const caster = await fromUuid(casterUuid);
             const ended = [...(caster?.effects ?? [])].filter(effect => {
                 const link = effect.flags?.wildpath?.summonTokens;
                 return link && !standing(link).length;
             }).map(effect => effect.id);
             if (ended.length)
                 await caster?.deleteEmbeddedDocuments?.("ActiveEffect", ended);
-        }
+        };
+        const run = (emptying.get(casterUuid) ?? Promise.resolve()).catch(() => undefined).then(end);
+        emptying.set(casterUuid, run);
+        return run;
     }
     /**
      * Summons dismissed (`removeTokens`); a copy's (its flag's `of`) whole creature with them (`dismissCopy`), so every
@@ -897,8 +910,9 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         }
     }
     /**
-     * A summon's Token gone (dismissed or deleted by hand): its compendium creature's import goes with its last Token.
-     * Only a summon's: a Token the GM placed of an Actor by hand never removes it.
+     * A summon's Token gone (dismissed or deleted by hand): its compendium creature's import goes with its last Token, and
+     * its spell's concentration with its last creature. Only a summon's: a Token the GM placed of an Actor by hand never
+     * removes it. Not one taken to another Scene (onTokenMoved).
      */
     async function onTokenDeleted(token) {
         // Every way it leaves ends here: dismissed, its time up, or deleted by hand. One at 0 Hit Points was already told.
@@ -907,6 +921,9 @@ export function createFoundrySummons({ game, companions, fromUuid, logger = glob
         // A summon's, or what an ooze split into (`replaced`): never one the GM placed of the import by hand.
         if (token.actorId && (token.flags?.wildpath?.summon || token.flags?.wildpath?.replaced))
             await removeUnusedImport(token.actorId);
+        const casterUuid = summonerUuid(token);
+        if (casterUuid && isActiveGM())
+            await endEmptySpells(String(casterUuid));
     }
     /**
      * A summon's Token created with no Actor (its deletion undone after its import went): its compendium creature is

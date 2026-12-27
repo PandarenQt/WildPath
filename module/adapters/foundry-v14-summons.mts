@@ -440,15 +440,29 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
       if ( combatantIds.length ) await combat.deleteEmbeddedDocuments?.("Combatant", combatantIds);
     }
     await scene.deleteEmbeddedDocuments("Token", tokenIds);
-    for ( const uuid of casters ) {
-      const caster = await fromUuid(String(uuid)) as {effects?: Iterable<{id: string; flags?: {wildpath?: {summonTokens?: SummonLink}}}>;
+    for ( const uuid of casters ) await endEmptySpells(String(uuid));
+  }
+
+  /** What endEmptySpells is still doing, by caster. */
+  const emptying = new Map<string, Promise<void>>();
+
+  /**
+   * The concentration markers of `casterUuid` whose summons are all gone end. One call at a time for a caster: a dismissal
+   * and the deletion hook of each of its Tokens all come here.
+   */
+  function endEmptySpells(casterUuid: string) {
+    const end = async () => {
+      const caster = await fromUuid(casterUuid) as {effects?: Iterable<{id: string; flags?: {wildpath?: {summonTokens?: SummonLink}}}>;
         deleteEmbeddedDocuments?(type: string, ids: string[]): Promise<unknown>} | null;
       const ended = [...(caster?.effects ?? [])].filter(effect => {
         const link = effect.flags?.wildpath?.summonTokens;
         return link && !standing(link).length;
       }).map(effect => effect.id);
       if ( ended.length ) await caster?.deleteEmbeddedDocuments?.("ActiveEffect", ended);
-    }
+    };
+    const run = (emptying.get(casterUuid) ?? Promise.resolve()).catch(() => undefined).then(end);
+    emptying.set(casterUuid, run);
+    return run;
   }
 
   /**
@@ -952,14 +966,17 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
   }
 
   /**
-   * A summon's Token gone (dismissed or deleted by hand): its compendium creature's import goes with its last Token.
-   * Only a summon's: a Token the GM placed of an Actor by hand never removes it.
+   * A summon's Token gone (dismissed or deleted by hand): its compendium creature's import goes with its last Token, and
+   * its spell's concentration with its last creature. Only a summon's: a Token the GM placed of an Actor by hand never
+   * removes it. Not one taken to another Scene (onTokenMoved).
    */
   async function onTokenDeleted(token: Pick<SummonToken, "actorId" | "flags">) {
     // Every way it leaves ends here: dismissed, its time up, or deleted by hand. One at 0 Hit Points was already told.
     if ( Number((token as EndedSummon).actor?.system?.resources?.health?.value) > 0 ) summonEnded(token as EndedSummon, "left", {game, logger});
     // A summon's, or what an ooze split into (`replaced`): never one the GM placed of the import by hand.
     if ( token.actorId && (token.flags?.wildpath?.summon || token.flags?.wildpath?.replaced) ) await removeUnusedImport(token.actorId);
+    const casterUuid = summonerUuid(token);
+    if ( casterUuid && isActiveGM() ) await endEmptySpells(String(casterUuid));
   }
 
   /**
