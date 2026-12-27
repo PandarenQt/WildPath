@@ -290,7 +290,7 @@ Corners are gently rounded, and their radius follows the size of the element:
 - **Pills** ({rounded.pill}): summary chips. Condition stack counts are small rounded tabs on the icon's corner.
 
 Borders are 1px Ink Rule throughout. A dashed border means "not available" or "empty". Death-save pips are
-circles.
+circles, on the action bar in the HUD colours.
 
 ## Components
 
@@ -344,8 +344,8 @@ Tactile and confident: a control you press.
   Inspector.
 
 ### Action Bar (signature)
-- A translucent HUD Ink panel, 6px corners, above the hotbar. It shows the creature, its condition icons, and the
-  action-economy counters, then action groups labelled in HUD Faded text.
+- A translucent HUD Ink panel, 6px corners, above the hotbar. It shows the creature, its Hit Points (its death
+  saves too at 0), its condition icons, and the action-economy counters, then action groups labelled in HUD Faded text.
 - Common actions are icons only, named in their tooltips. A spent resource shows at 50% opacity with a
   strikethrough. An unaffordable action is at 45% opacity, and its tooltip gives the engine's reason. Clicking or
   tapping it opens that tooltip and spends nothing.

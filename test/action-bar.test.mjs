@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 
 const action = (id, capability) => ({id, type: "action", name: id, img: `icons/${id}.svg`,
@@ -24,6 +25,26 @@ test("the action bar shows the economy counters first, then pools, and Actions g
   assert.deepEqual(bar.groups.map(group => [group.id, group.label, group.actions.map(entry => [entry.label, entry.enabled])]), [
     ["action", "WILDPATH.ACTIONBAR.Group.action", [["Strike", true]]],
     ["bonus-action", "WILDPATH.ACTIONBAR.Group.bonus", [["Jab", true]]]], "gear is not an Action");
+});
+
+test("the action bar shows Hit Points, Temporary Hit Points, and at 0 the death saves of a creature that makes them", () => {
+  const bar = (health, {type="character", deathSaves={successes: 1, failures: 2}}={}) => {
+    const actor = {...creature(), type};
+    actor.system.resources.health = health;
+    actor.system.deathSaves = deathSaves;
+    return actionBarContext({actor, conditions});
+  };
+  const hurt = bar({value: 7, max: 44, temp: 5});
+  assert.deepEqual([hurt.health, hurt.deathSaves], [{value: 7, max: 44, temp: 5}, null], "no death saves while standing");
+  assert.equal(bar({value: 7, max: 44}).health.temp, 0);
+  assert.equal(actionBarContext({actor: creature(), conditions}).health, null, "a creature without Hit Points");
+  const down = bar({value: 0, max: 44, temp: 0});
+  assert.deepEqual([down.deathSaves.successPips, down.deathSaves.failurePips], [[true, false, false], [true, true, false]]);
+  assert.equal(bar({value: 0, max: 7}, {type: "npc"}).deathSaves, null, "a monster at 0 dies");
+  const template = readFileSync(new URL("../templates/hud/action-bar.hbs", import.meta.url), "utf8");
+  for ( const shown of ["value=health.value max=health.max", "temp=health.temp", "deathSaves.successPips", "deathSaves.failurePips"] ) {
+    assert.ok(template.includes(shown), shown);
+  }
 });
 
 test("a spent Action greys out its Actions with the reason, and the bar shows active conditions with levels", () => {

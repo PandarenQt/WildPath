@@ -17,6 +17,16 @@ interface MortalActor {type?: string; hasPlayerOwner?: boolean; statuses?: Itera
 export const savesForDeath = (actor: MortalActor) => makesDeathSaves({type: actor.type, dyingMode: actor.system?.dyingMode,
   companion: actor.system?.companion ?? null, playerControlled: actor.hasPlayerOwner === true});
 
+/** A creature's death saves as pips; null while it stands with none marked. */
+export function deathSavesView(system: MortalActor["system"]) {
+  const successes = Number(system?.deathSaves?.successes) || 0;
+  const failures = Number(system?.deathSaves?.failures) || 0;
+  const dying = (Number(system?.resources?.health?.value) || 0) <= 0;
+  if ( !system?.deathSaves || (!dying && !successes && !failures) ) return null;
+  const pips = (count: number) => [0, 1, 2].map(index => index < count);
+  return {successes, failures, successPips: pips(successes), failurePips: pips(failures), stable: successes >= 3, dead: failures >= 3};
+}
+
 /** Whether the creature lies dying: at 0 Hit Points, making death saves, neither stable (three successes) nor dead. */
 export function isDying(actor: MortalActor | null | undefined): boolean {
   const saves = actor?.system?.deathSaves;

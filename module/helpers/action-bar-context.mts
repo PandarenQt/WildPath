@@ -4,6 +4,7 @@ import {activeEffectViews} from "./effect-views.mjs";
 import {discoverActionConfigurationChoices, withoutComponents} from "./action-configuration.mjs";
 import {actionDefinitionFromAction, actionDefinitionActivationCost} from "./action-definitions.mjs";
 import {economyResourcesFromActorResources, resolvePaymentOptions} from "./action-economy.mjs";
+import {deathSavesView, savesForDeath} from "./death-saves.mjs";
 import {isUnprepared} from "./spellcasting.mjs";
 import {spellLevelOf} from "./spell-scrolls.mjs";
 import {evaluatePredicate} from "./predicates.mjs";
@@ -286,9 +287,12 @@ export function actionBarContext({actor, conditions=[], odds={}, common=[], loca
   };
   // The actions every creature has come last, in their own group (Baldur's Gate 3's common actions).
   const commonActions = common.length ? viewModel({actor, actions: common}).actions : [];
+  const health = (actor.system?.resources as {health?: {value?: number; max?: number; temp?: number}} | undefined)?.health;
   return {
     name: actor.name ?? bar.actorName ?? "",
     img: actor.img ?? null,
+    health: health ? {value: Number(health.value) || 0, max: Number(health.max) || 0, temp: Number(health.temp) || 0} : null,
+    deathSaves: health && !((Number(health.value) || 0) > 0) && savesForDeath(actor) ? deathSavesView(actor.system) : null,
     resources: [...bar.resources].sort((a, b) => order(a) - order(b)).map(resource => ({id: resource.id, label: resource.label,
       current: resource.current, maximum: resource.maximum, depleted: resource.depleted, capped: resource.capped,
       // Legendary Resistance has a setting like a reaction's: the creature's own, as a common reaction's is.

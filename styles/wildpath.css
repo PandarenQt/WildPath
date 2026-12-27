@@ -640,11 +640,11 @@
   position: absolute; right: -2px; bottom: -2px; min-width: 1rem; padding: 0 2px; border-radius: 0.5rem;
   background: var(--wp-text); color: var(--wp-surface-strong); font-size: 0.7rem; text-align: center;
 }
-.wildpath.actor .death-saves { display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; }
-.wildpath.actor .death-saves .pips { display: inline-flex; gap: 0.25rem; }
-.wildpath.actor .death-saves .pip { width: 0.8rem; height: 0.8rem; border: 1px solid var(--wp-muted); border-radius: 50%; }
-.wildpath.actor .death-saves .pip.marked { background: var(--wp-success); }
-.wildpath.actor .death-saves .pip.failure.marked { background: var(--wp-danger); }
+:is(.wildpath.actor, #wildpath-action-bar) .death-saves { display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap; }
+:is(.wildpath.actor, #wildpath-action-bar) .death-saves .pips { display: inline-flex; gap: 0.25rem; }
+:is(.wildpath.actor, #wildpath-action-bar) .death-saves .pip { width: 0.8rem; height: 0.8rem; border: 1px solid var(--wp-muted); border-radius: 50%; }
+:is(.wildpath.actor, #wildpath-action-bar) .death-saves .pip.marked { background: var(--wp-success); }
+:is(.wildpath.actor, #wildpath-action-bar) .death-saves .pip.failure.marked { background: var(--wp-danger); }
 .wildpath.actor .dying-mode { display: flex; gap: 0.5rem; align-items: center; margin-top: 0.25rem; }
 /* Names that open their Item or effect: buttons (keyboard-reachable) that read as text. */
 /* Not core's flex button, which centres the name and cuts a long one at both ends. */
@@ -668,9 +668,11 @@
   display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 6px;
   background: var(--wp-hud-bg); color: var(--wp-hud-text); font-size: 0.85rem;
 }
-#wildpath-action-bar .bar-header { display: flex; align-items: center; gap: 6px; }
+#wildpath-action-bar .bar-header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 #wildpath-action-bar .bar-header img { border: none; }
 #wildpath-action-bar .bar-name { font-weight: bold; }
+#wildpath-action-bar .bar-health { white-space: nowrap; font-variant-numeric: tabular-nums; }
+#wildpath-action-bar .death-saves { --wp-muted: var(--wp-hud-muted); --wp-success: var(--wp-hud-health); --wp-danger: var(--wp-hud-danger); }
 #wildpath-action-bar .bar-condition { position: relative; display: inline-block; }
 #wildpath-action-bar .condition-level {
   position: absolute; right: -2px; bottom: -2px; min-width: 0.9rem; padding: 0 2px; border-radius: 0.5rem;

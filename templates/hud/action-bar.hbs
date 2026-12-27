@@ -3,6 +3,19 @@
     <header class="bar-header">
       {{#if img}}<img src="{{img}}" alt="{{name}}" width="32" height="32">{{/if}}
       <span class="bar-name">{{name}}</span>
+      {{#if health}}
+        <span class="bar-health">{{localize "WILDPATH.SHEET.Health" value=health.value max=health.max}}{{#if health.temp}} {{localize "WILDPATH.SHEET.TempHealth" temp=health.temp}}{{/if}}</span>
+      {{/if}}
+      {{#if deathSaves}}
+        <span class="death-saves">
+          <strong>{{localize "WILDPATH.SHEET.DeathSaves"}}</strong>
+          <span>{{localize "WILDPATH.SHEET.Successes"}}</span>
+          <span class="pips" role="img" aria-label="{{localize "WILDPATH.SHEET.PipCount" count=deathSaves.successes}}">{{#each deathSaves.successPips as |marked|}}<span class="pip {{#if marked}}marked{{/if}}"></span>{{/each}}</span>
+          <span>{{localize "WILDPATH.SHEET.Failures"}}</span>
+          <span class="pips" role="img" aria-label="{{localize "WILDPATH.SHEET.PipCount" count=deathSaves.failures}}">{{#each deathSaves.failurePips as |marked|}}<span class="pip failure {{#if marked}}marked{{/if}}"></span>{{/each}}</span>
+          {{#if deathSaves.stable}}<span>{{localize "WILDPATH.SHEET.Stable"}}</span>{{/if}}
+        </span>
+      {{/if}}
       <span class="bar-conditions">
         {{#each conditions as |condition|}}
           <span class="bar-condition" data-tooltip="<strong>{{localize condition.name}}</strong>{{#if condition.summary}}<br>{{localize condition.summary}}{{/if}}{{#if condition.remaining}}<br>{{condition.remaining}}{{/if}}">

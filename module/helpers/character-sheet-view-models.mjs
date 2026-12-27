@@ -1,5 +1,6 @@
 import {ACTION_BAR_ENTRY_STATES, createActionBarViewModel} from "./ui-view-models.mjs";
 import {EXTRA_GROUPS, actionBarContext, actionGroupLabel, actionGroupOf} from "./action-bar-context.mjs";
+import {deathSavesView} from "./death-saves.mjs";
 import {remainingOf} from "./effect-views.mjs";
 import {actorRef, itemRef, normalizeEntityRef, uuidRef} from "./entity-refs.mjs";
 
@@ -138,15 +139,6 @@ function createHeaderView(actor, system, summary, effectiveAc=null) {
     activeConditionCount: summary.activeConditionCount,
     effectCount: summary.effectCount
   };
-}
-
-function deathSavesView(system) {
-  const successes = Number(system?.deathSaves?.successes) || 0;
-  const failures = Number(system?.deathSaves?.failures) || 0;
-  const dying = (Number(system?.resources?.health?.value) || 0) <= 0;
-  if ( !system?.deathSaves || (!dying && !successes && !failures) ) return null;
-  const pips = count => [0, 1, 2].map(index => index < count);
-  return {successes, failures, successPips: pips(successes), failurePips: pips(failures), stable: successes >= 3, dead: failures >= 3};
 }
 
 /**

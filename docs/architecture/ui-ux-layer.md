@@ -27,6 +27,7 @@ model through `actionBarContext` (`helpers/action-bar-context.mts`).
 - **Creature shown:** the controlled Token's creature, else the user's assigned character. It shows only for
   an owner, and hides when there is none.
 - **Contents:**
+  - its Hit Points and Temporary Hit Points, and at 0 the death saves of a creature that makes them (`savesForDeath`);
   - the Action, Bonus Action, Reaction and movement counters, then pools;
   - the creature's Actions grouped by their cost; an unaffordable one is greyed, and its tooltip says why
     ("Fireball: no 3rd-level slot left", or that its magic item must be equipped and attuned);

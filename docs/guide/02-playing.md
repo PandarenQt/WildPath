@@ -4,6 +4,7 @@
 
 The action bar sits above Foundry's hotbar. It shows the creature whose Token you control, or else your assigned character.
 
+- **Hit Points**: beside the name, with your Temporary Hit Points. At 0, your death saves show there too.
 - **Counters**: your Action, Bonus Action, Reaction and movement, then pools such as Heroic Inspiration and Hit Dice.
   Hover an Action or a spell slot button and the counters it would spend are outlined.
   Its tooltip says what it does: range or area, your attack bonus or save DC, damage or healing, and how long it lasts. A choice is shown at its first option,
