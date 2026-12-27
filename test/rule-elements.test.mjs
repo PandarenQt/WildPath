@@ -4,12 +4,14 @@ import assert from "node:assert/strict";
 import {
   RULE_ELEMENT_CODES,
   RULE_ELEMENT_TRACE_STATUS,
+  RULE_ELEMENT_TYPES,
   RuleElementRegistry,
   collectRuleElementContributions,
   conditionImmunitiesFromRuleElements,
   evaluateRuleElement,
   grantedResourcesFromRuleElements,
   modifiersFromRuleElements,
+  normalizeRuleElementType,
   serializeRuleElementDefinition,
   validateRuleElementDefinition
 } from "../module/helpers/rule-elements.mjs";
@@ -612,4 +614,16 @@ test("a Trigger's around.includeAnchor is a boolean, beside a trigger-target anc
   const trigger = around => evaluateRuleElement({schemaVersion: 1, id: "spray", type: "Trigger", data: {event: "action.completed", around}}).ok;
   assert.deepEqual([{radius: 5, anchor: "trigger-target", includeAnchor: false}, {radius: 5, anchor: "trigger-target", includeAnchor: "no"},
     {radius: 5, includeAnchor: false}, {radius: 5, anchor: "self", includeAnchor: true}].map(trigger), [true, false, false, false]);
+});
+
+test("a reading of one kind of rule leaves the others alone, and a rule without an id keeps the name its place gives it", () => {
+  let reads = 0;
+  const other = {id: "other", type: "Modifier", data: {domains: ["save"], get value() { reads++; return 1; }}};
+  const owners = [{ruleElements: [other, {type: "grantresource", data: {maximum: 2}}, {data: {type: "GrantResource", resourceId: "ki", maximum: 1}}]}];
+  assert.deepEqual(grantedResourcesFromRuleElements(owners).map(({id, maximum}) => [id, maximum]), [["GrantResource:1", 2], ["ki", 1]]);
+  assert.equal(reads, 0, "the Modifier is never evaluated for them");
+});
+
+test("every rule type is also read by its name in lower case", () => {
+  for ( const type of Object.values(RULE_ELEMENT_TYPES) ) assert.equal(normalizeRuleElementType(type.toLowerCase()), type);
 });

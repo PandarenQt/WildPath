@@ -67,49 +67,17 @@ export const RULE_ELEMENT_TRACE_STATUS = Object.freeze({
   FAILED: "failed"
 });
 
+/** Every type in lower case, and the short names some are written by. */
 const TYPE_ALIASES = Object.freeze({
-  modifier: RULE_ELEMENT_TYPES.MODIFIER,
-  grantresource: RULE_ELEMENT_TYPES.GRANT_RESOURCE,
+  ...Object.fromEntries(Object.values(RULE_ELEMENT_TYPES).map(type => [type.toLowerCase(), type])),
   resource: RULE_ELEMENT_TYPES.GRANT_RESOURCE,
-  grantresistance: RULE_ELEMENT_TYPES.GRANT_RESISTANCE,
   resistance: RULE_ELEMENT_TYPES.GRANT_RESISTANCE,
-  grantimmunity: RULE_ELEMENT_TYPES.GRANT_IMMUNITY,
   immunity: RULE_ELEMENT_TYPES.GRANT_IMMUNITY,
-  grantvulnerability: RULE_ELEMENT_TYPES.GRANT_VULNERABILITY,
   vulnerability: RULE_ELEMENT_TYPES.GRANT_VULNERABILITY,
-  damagereduction: RULE_ELEMENT_TYPES.DAMAGE_REDUCTION,
-  damageabsorption: RULE_ELEMENT_TYPES.DAMAGE_ABSORPTION,
-  conditionimmunity: RULE_ELEMENT_TYPES.CONDITION_IMMUNITY,
-  avoidopportunityattacks: RULE_ELEMENT_TYPES.AVOID_OPPORTUNITY_ATTACKS,
-  extraattack: RULE_ELEMENT_TYPES.EXTRA_ATTACK,
-  armorclass: RULE_ELEMENT_TYPES.ARMOR_CLASS,
-  reveal: RULE_ELEMENT_TYPES.REVEAL,
-  grantmovement: RULE_ELEMENT_TYPES.GRANT_MOVEMENT,
-  grantsense: RULE_ELEMENT_TYPES.GRANT_SENSE,
   sense: RULE_ELEMENT_TYPES.GRANT_SENSE,
-  grantlight: RULE_ELEMENT_TYPES.GRANT_LIGHT,
   light: RULE_ELEMENT_TYPES.GRANT_LIGHT,
-  grantlanguage: RULE_ELEMENT_TYPES.GRANT_LANGUAGE,
   language: RULE_ELEMENT_TYPES.GRANT_LANGUAGE,
-  movement: RULE_ELEMENT_TYPES.GRANT_MOVEMENT,
-  rollmode: RULE_ELEMENT_TYPES.ROLL_MODE,
-  resourcecap: RULE_ELEMENT_TYPES.RESOURCE_CAP,
-  abilityscore: RULE_ELEMENT_TYPES.ABILITY_SCORE,
-  rolloutcome: RULE_ELEMENT_TYPES.ROLL_OUTCOME,
-  extradamage: RULE_ELEMENT_TYPES.EXTRA_DAMAGE,
-  damagedieminimum: RULE_ELEMENT_TYPES.DAMAGE_DIE_MINIMUM,
-  proficiency: RULE_ELEMENT_TYPES.PROFICIENCY,
-  forbid: RULE_ELEMENT_TYPES.FORBID,
-  allow: RULE_ELEMENT_TYPES.ALLOW,
-  unaffected: RULE_ELEMENT_TYPES.UNAFFECTED,
-  suppress: RULE_ELEMENT_TYPES.SUPPRESS,
-  aura: RULE_ELEMENT_TYPES.AURA,
-  trigger: RULE_ELEMENT_TYPES.TRIGGER,
-  phase: RULE_ELEMENT_TYPES.PHASE,
-  carriedarea: RULE_ELEMENT_TYPES.CARRIED_AREA,
-  summonrules: RULE_ELEMENT_TYPES.SUMMON_RULES,
-  testoffer: RULE_ELEMENT_TYPES.TEST_OFFER,
-  attunementrequirement: RULE_ELEMENT_TYPES.ATTUNEMENT_REQUIREMENT
+  movement: RULE_ELEMENT_TYPES.GRANT_MOVEMENT
 });
 
 /* -------------------------------------------- */
@@ -158,9 +126,10 @@ export function createDefaultRuleElementRegistry() {
     [RULE_ELEMENT_TYPES.SUPPRESS, actionsRuleElement("Suppress", "suppressions")],
     [RULE_ELEMENT_TYPES.AURA, auraRuleElement],
     [RULE_ELEMENT_TYPES.GRANT_RESOURCE, grantResourceRuleElement],
-    [RULE_ELEMENT_TYPES.GRANT_RESISTANCE, withCauses(grantResistanceRuleElement)],
-    [RULE_ELEMENT_TYPES.GRANT_IMMUNITY, withCauses(grantImmunityRuleElement)],
-    [RULE_ELEMENT_TYPES.GRANT_VULNERABILITY, withCauses(grantVulnerabilityRuleElement)],
+    [RULE_ELEMENT_TYPES.GRANT_RESISTANCE, damageGrantRuleElement("resistances", data => ({
+      multiplier: finiteNumber(data.multiplier ?? data.amountMultiplier) ?? 0.5, ...(data.wholeHit === true ? {wholeHit: true} : {})}))],
+    [RULE_ELEMENT_TYPES.GRANT_IMMUNITY, damageGrantRuleElement("immunities", data => (data.heals === true ? {heals: true} : {}))],
+    [RULE_ELEMENT_TYPES.GRANT_VULNERABILITY, damageGrantRuleElement("vulnerabilities")],
     [RULE_ELEMENT_TYPES.DAMAGE_REDUCTION, withCauses(damageReductionRuleElement)],
     [RULE_ELEMENT_TYPES.DAMAGE_ABSORPTION, damageAbsorptionRuleElement],
     [RULE_ELEMENT_TYPES.CONDITION_IMMUNITY, conditionImmunityRuleElement],
@@ -361,14 +330,19 @@ function evaluateValidated(validation, ruleElement, context, registry) {
 
 /* -------------------------------------------- */
 
+/**
+ * What the active rules of `ruleElements` contribute, by kind. With `types`, only of those types: a reading that only they
+ * can add to doesn't evaluate a creature's every rule. Each keeps its place in the list, which names a rule without an id.
+ */
 export function collectRuleElementContributions({
   ruleElements=[],
   context={},
   source=null,
-  registry=DEFAULT_RULE_ELEMENT_REGISTRY
+  registry=DEFAULT_RULE_ELEMENT_REGISTRY,
+  types=null
 }={}) {
   const normalized = collectionContents(ruleElements)
-    .map((definition, index) => normalizeRuleElementDefinition(definition, {source, index}))
+    .flatMap((definition, index) => (types && !mayBeOfTypes(definition, types)) ? [] : [normalizeRuleElementDefinition(definition, {source, index})])
     .sort(compareRuleElements);
 
   const contributions = emptyContributions();
@@ -398,6 +372,21 @@ export function collectRuleElementContributions({
 
 /* -------------------------------------------- */
 
+/** Whether a rule may be of one of `types`: one with its type inside its data is kept for the reading to settle. */
+function mayBeOfTypes(rule, types) {
+  const type = normalizeRuleElementType(rule?.type ?? rule?.key ?? rule?.rule);
+  return !type || types.includes(type);
+}
+
+/** What the `types` rules of `owners` contribute under `key`, in one list. */
+function contributionsOf(owners, types, key, context) {
+  return owners.flatMap(({ruleElements=[], source=null}) =>
+    collectRuleElementContributions({ruleElements, context, source, types}).contributions[key]);
+}
+
+const DAMAGE_PROFILE_TYPES = [RULE_ELEMENT_TYPES.GRANT_RESISTANCE, RULE_ELEMENT_TYPES.GRANT_IMMUNITY, RULE_ELEMENT_TYPES.GRANT_VULNERABILITY,
+  RULE_ELEMENT_TYPES.DAMAGE_REDUCTION, RULE_ELEMENT_TYPES.DAMAGE_ABSORPTION];
+
 /**
  * A creature's damage profile from its own grants: every damage adjustment (`GrantResistance`,
  * `GrantImmunity`, ...) its active owners contribute. `owners` are `{ruleElements, source}`, one per Item
@@ -406,7 +395,7 @@ export function collectRuleElementContributions({
 export function damageProfileFromRuleElements(owners=[], context={}) {
   const profile = emptyContributions().damageAdjustments;
   for ( const {ruleElements=[], source=null} of owners ) {
-    const {contributions} = collectRuleElementContributions({ruleElements, context, source});
+    const {contributions} = collectRuleElementContributions({ruleElements, context, source, types: DAMAGE_PROFILE_TYPES});
     for ( const [kind, entries] of Object.entries(contributions.damageAdjustments) ) profile[kind].push(...entries);
   }
   return Object.values(profile).some(entries => entries.length) ? profile : null;
@@ -417,8 +406,7 @@ export function damageProfileFromRuleElements(owners=[], context={}) {
  * its damage profile. Each backs the creature's pool of the same id.
  */
 export function grantedResourcesFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.resources);
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_RESOURCE], "resources", context);
 }
 
 /**
@@ -439,9 +427,9 @@ export function rollOutcomesFromRuleElements(owners=[], {domains=[], context={}}
  * `{conditions, giver}` instead, `giver` the `{conditions, from}` immunities that hold only against some givers.
  */
 export function conditionImmunitiesFromRuleElements(owners=[], context={}, {byGiver=false}={}) {
-  const contributions = owners.map(({ruleElements=[], source=null}) => collectRuleElementContributions({ruleElements, context, source}).contributions);
-  const conditions = [...new Set(contributions.flatMap(entry => entry.conditionImmunities))];
-  return byGiver ? {conditions, giver: contributions.flatMap(entry => entry.giverConditionImmunities)} : conditions;
+  const of = key => contributionsOf(owners, [RULE_ELEMENT_TYPES.CONDITION_IMMUNITY], key, context);
+  const conditions = [...new Set(of("conditionImmunities"))];
+  return byGiver ? {conditions, giver: of("giverConditionImmunities")} : conditions;
 }
 
 /**
@@ -449,8 +437,7 @@ export function conditionImmunitiesFromRuleElements(owners=[], context={}, {byGi
  * names no movement mode, else the modes in which it does not (`["fly"]`: Flyby); `feet` when only a move's first feet don't.
  */
 export function opportunityAttackAvoidanceFromRuleElements(owners=[], context={}) {
-  const entries = owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.opportunityAttackAvoidance);
+  const entries = contributionsOf(owners, [RULE_ELEMENT_TYPES.AVOID_OPPORTUNITY_ATTACKS], "opportunityAttackAvoidance", context);
   const feet = Math.max(0, ...entries.map(entry => entry.feet ?? 0));
   return {always: entries.some(entry => !entry.movementModes.length && !entry.feet),
     movementModes: [...new Set(entries.flatMap(entry => entry.movementModes))], ...(feet ? {feet} : {})};
@@ -458,43 +445,32 @@ export function opportunityAttackAvoidanceFromRuleElements(owners=[], context={}
 
 /** The pools a creature's further attacks of an Attack action are paid from (`ExtraAttack`), as resource ids. */
 export function extraAttacksFromRuleElements(owners=[], context={}) {
-  return [...new Set(owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.extraAttacks))];
+  return [...new Set(contributionsOf(owners, [RULE_ELEMENT_TYPES.EXTRA_ATTACK], "extraAttacks", context))];
 }
 
 /** The ways a creature's owners give it to work out its Armor Class (`ArmorClass`), as `{id, label, value, armor}`. */
 export function armorClassesFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.armorClasses);
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.ARMOR_CLASS], "armorClasses", context);
 }
 
 /** The `Suppress` rules a creature's owners give it: the source tags of its other rules that count for nothing. */
 export function suppressionsFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.suppressions);
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.SUPPRESS], "suppressions", context);
 }
 
 /** The auras (`Aura`) a creature's owners give it: each grants its rules to creatures within its radius. */
 export function aurasFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements: rulesOfType(ruleElements, RULE_ELEMENT_TYPES.AURA), context, source}).contributions.auras);
-}
-
-/** The rules of one type, so a reading that only that type can add to doesn't evaluate a creature's every rule; one
- * with its type inside its data is kept for the reading to settle. */
-function rulesOfType(ruleElements, type) {
-  return collectionContents(ruleElements).filter(rule => (normalizeRuleElementType(rule?.type ?? rule?.key ?? rule?.rule) ?? type) === type);
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.AURA], "auras", context);
 }
 
 /** The changes to a d20 test a creature's owners let it pay for (`TestOffer`), as `{id, name, spec}`, for the roll's `context`. */
 export function testOffersFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements: rulesOfType(ruleElements, RULE_ELEMENT_TYPES.TEST_OFFER), context, source}).contributions.testOffers);
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.TEST_OFFER], "testOffers", context);
 }
 
 /** What a creature's owners give the creatures it summons (`SummonRules`), for the summoning Action's `context.tags`. */
 export function summonRulesFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) => collectRuleElementContributions({ruleElements, context, source}).contributions.summonRules);
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.SUMMON_RULES], "summonRules", context);
 }
 
 /**
@@ -535,9 +511,7 @@ export function extraDamageFromRuleElements(owners=[], {domains=[], context={}}=
 
 function contributionsInDomains(owners, type, key, domains, context) {
   const wanted = domains && new Set(domains);
-  return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements: rulesOfType(ruleElements, type), context, source}).contributions[key]
-      .filter(entry => !wanted || entry.domains.some(domain => wanted.has(domain))));
+  return contributionsOf(owners, [type], key, context).filter(entry => !wanted || entry.domains.some(domain => wanted.has(domain)));
 }
 
 /** The damage die minimums (`DamageDieMinimum`) a creature's owners give in any of `domains`. */
@@ -586,18 +560,15 @@ export function proficienciesFromRuleElements(owners=[], {domains=null, context=
 /** The lowest ceiling each resource has from a creature's owners (`ResourceCap`), as `{resourceId: maximum}`. */
 export function resourceCapsFromRuleElements(owners=[], context={}) {
   const caps = {};
-  for ( const {ruleElements=[], source=null} of owners ) {
-    for ( const cap of collectRuleElementContributions({ruleElements, context, source}).contributions.resourceCaps ) {
-      for ( const id of cap.resources ) caps[id] = Math.min(caps[id] ?? Infinity, cap.maximum);
-    }
+  for ( const cap of contributionsOf(owners, [RULE_ELEMENT_TYPES.RESOURCE_CAP], "resourceCaps", context) ) {
+    for ( const id of cap.resources ) caps[id] = Math.min(caps[id] ?? Infinity, cap.maximum);
   }
   return caps;
 }
 
 /** The changes a creature's owners make to its ability scores (`AbilityScore`): `{ability, mode, value, maximum}`. */
 export function abilityScoreChangesFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.abilityScores);
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.ABILITY_SCORE], "abilityScores", context);
 }
 
 export const ABILITY_SCORE_MODES = Object.freeze(["add", "upgrade", "downgrade", "override"]);
@@ -624,9 +595,8 @@ export function abilityScoreAfter(base, changes=[]) {
 
 /** The Speeds a creature's grants give (`GrantMovement`): `{mode, distance}`, one per grant. */
 export function grantedMovementFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.movement
-      .map(entry => (entry.hover ? {...entry.capability, hover: true} : entry.capability)));
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_MOVEMENT], "movement", context)
+    .map(entry => (entry.hover ? {...entry.capability, hover: true} : entry.capability));
 }
 
 /* -------------------------------------------- */
@@ -649,12 +619,12 @@ function modifierRuleElement(ruleElement) {
   const data = ruleElement.data;
   const domains = normalizeStrings(data.domains ?? data.domain ?? data.selector);
   if ( !domains.length ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Modifier RuleElement requires a selector or domain.");
+    return handlerFailure("Modifier RuleElement requires a selector or domain.");
   }
   // `pool`: a use of that pool of its creature it spends each time it counts (`metadata.fromPool`; read by the healing a
   // creature receives, WildPathActor#_preUpdate, the only reader, so another domain is refused rather than never spent).
   if ( (data.pool != null) && ((typeof data.pool !== "string") || !data.pool || domains.some(domain => domain !== "healing.received")) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Modifier RuleElement pool must be a pool id, on healing.received only.");
+    return handlerFailure("Modifier RuleElement pool must be a pool id, on healing.received only.");
   }
   const selector = data.selector ?? domains[0] ?? null;
   return success({
@@ -692,19 +662,19 @@ function grantResourceRuleElement(ruleElement, context) {
   // over the Action's tags (actionTags) it pays only for.
   const pays = data.pays ?? [];
   if ( !Array.isArray(pays) || pays.some(entry => (typeof entry !== "string") || !entry) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantResource pays must be an array of capability ids.");
+    return handlerFailure("GrantResource pays must be an array of capability ids.");
   }
   // Set anew as a turn starts, its own or anyone's: read then, from pools that may not be stored yet now, so only the shape
   // is checked here.
   for ( const key of ["atTurnStart", "atEveryTurn"] ) {
     if ( (data[key] != null) && !Number.isFinite(data[key]) && (typeof data[key]?.type !== "string") ) {
-      return handlerFailure(RULE_ELEMENT_CODES.INVALID, `GrantResource ${key} must be a number or a ValueExpression.`);
+      return handlerFailure(`GrantResource ${key} must be a number or a ValueExpression.`);
     }
   }
   const actions = data.actions ?? null;
   if ( (actions !== null) && ((typeof actions !== "object") || Array.isArray(actions)
     || (evaluatePredicate(actions, {tags: []}).code === PREDICATE_CODES.INVALID)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantResource actions must be a predicate over Action tags.");
+    return handlerFailure("GrantResource actions must be a predicate over Action tags.");
   }
 
   return success({
@@ -754,56 +724,29 @@ function withCauses(handler) {
   return (ruleElement, context) => {
     const {notFrom} = ruleElement.data;
     return ((notFrom != null) && !(Array.isArray(notFrom) && notFrom.length && notFrom.every(cause => (typeof cause === "string") && cause)))
-      ? handlerFailure(RULE_ELEMENT_CODES.INVALID, `${ruleElement.type} RuleElement notFrom must list causes.`) : handler(ruleElement, context);
+      ? handlerFailure(`${ruleElement.type} RuleElement notFrom must list causes.`) : handler(ruleElement, context);
   };
 }
 
-function grantResistanceRuleElement(ruleElement) {
-  const data = ruleElement.data;
-  return success({
-    damageAdjustments: {
-      resistances: [{
-        id: data.adjustmentId ?? data.id ?? ruleElement.id,
-        damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
-        tags: normalizeStrings(data.tags),
-        ...causesOf(data),
-        multiplier: finiteNumber(data.multiplier ?? data.amountMultiplier) ?? 0.5,
-        ...(data.wholeHit === true ? {wholeHit: true} : {}),
-        metadata: contributionMetadata(ruleElement, data.metadata)
-      }]
-    }
-  });
-}
-
-/** Immunity to damage; with `heals: true` its creature regains as many Hit Points as it would have taken (a golem's Absorption). */
-function grantImmunityRuleElement(ruleElement) {
-  const data = ruleElement.data;
-  return success({
-    damageAdjustments: {
-      immunities: [{
-        id: data.adjustmentId ?? data.id ?? ruleElement.id,
-        damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
-        tags: normalizeStrings(data.tags),
-        ...causesOf(data),
-        ...(data.heals === true ? {heals: true} : {}),
-        metadata: contributionMetadata(ruleElement, data.metadata)
-      }]
-    }
-  });
-}
-
-function grantVulnerabilityRuleElement(ruleElement) {
-  const data = ruleElement.data;
-  return success({
-    damageAdjustments: {
-      vulnerabilities: [{
-        id: data.adjustmentId ?? data.id ?? ruleElement.id,
-        damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
-        tags: normalizeStrings(data.tags),
-        ...causesOf(data),
-        metadata: contributionMetadata(ruleElement, data.metadata)
-      }]
-    }
+/**
+ * A Resistance, Immunity or Vulnerability to damage, with what `extras` reads of its own: an Immunity with `heals: true`
+ * has its creature regain as many Hit Points as it would have taken (a golem's Absorption).
+ */
+function damageGrantRuleElement(kind, extras=() => ({})) {
+  return withCauses(ruleElement => {
+    const data = ruleElement.data;
+    return success({
+      damageAdjustments: {
+        [kind]: [{
+          id: data.adjustmentId ?? data.id ?? ruleElement.id,
+          damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
+          tags: normalizeStrings(data.tags),
+          ...causesOf(data),
+          ...extras(data),
+          metadata: contributionMetadata(ruleElement, data.metadata)
+        }]
+      }
+    });
   });
 }
 
@@ -841,7 +784,7 @@ function damageReductionRuleElement(ruleElement, context) {
 function damageAbsorptionRuleElement(ruleElement, context) {
   const data = ruleElement.data;
   if ( !data.pool || (typeof data.pool !== "string") ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "DamageAbsorption RuleElement requires a pool id.");
+    return handlerFailure("DamageAbsorption RuleElement requires a pool id.");
   }
   const held = evaluateNumeric({type: "resource-current", resource: data.pool}, context);
   if ( !held.ok ) return held;
@@ -869,14 +812,14 @@ function damageAbsorptionRuleElement(ruleElement, context) {
  */
 function conditionImmunityRuleElement(ruleElement) {
   const conditions = normalizeStrings(ruleElement.data.conditions ?? ruleElement.data.conditionIds);
-  if ( !conditions.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ConditionImmunity RuleElement requires conditions.");
+  if ( !conditions.length ) return handlerFailure("ConditionImmunity RuleElement requires conditions.");
   const {from, suppressOnly} = ruleElement.data;
   if ( (suppressOnly !== undefined) && ((typeof suppressOnly !== "boolean") || (from === undefined)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ConditionImmunity RuleElement's suppressOnly must be a boolean beside from.");
+    return handlerFailure("ConditionImmunity RuleElement's suppressOnly must be a boolean beside from.");
   }
   if ( from === undefined ) return success({conditionImmunities: conditions});
   if ( !from || (typeof from !== "object") || Array.isArray(from) || (evaluatePredicate(from, {}).code === PREDICATE_CODES.INVALID) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ConditionImmunity RuleElement's from must be a predicate.");
+    return handlerFailure("ConditionImmunity RuleElement's from must be a predicate.");
   }
   return success({giverConditionImmunities: [{conditions, from: clonePlain(from), ...(suppressOnly ? {suppressOnly} : {})}]});
 }
@@ -888,7 +831,7 @@ function conditionImmunityRuleElement(ruleElement) {
  */
 function extraAttackRuleElement(ruleElement) {
   const resourceId = ruleElement.data.resourceId ?? ruleElement.data.resource ?? null;
-  if ( !resourceId ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ExtraAttack RuleElement requires a resourceId.");
+  if ( !resourceId ) return handlerFailure("ExtraAttack RuleElement requires a resourceId.");
   return success({extraAttacks: [String(resourceId)]});
 }
 
@@ -914,7 +857,7 @@ function armorClassRuleElement(ruleElement, context) {
 function avoidOpportunityAttacksRuleElement(ruleElement) {
   const {feet, movementModes} = ruleElement.data;
   if ( feet != null ) {
-    if ( !(Number.isFinite(feet) && (feet > 0)) || normalizeStrings(movementModes).length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID,
+    if ( !(Number.isFinite(feet) && (feet > 0)) || normalizeStrings(movementModes).length ) return handlerFailure(
       "AvoidOpportunityAttacks feet is a number above 0, without movementModes.");
     return success({opportunityAttackAvoidance: [{movementModes: [], feet}]});
   }
@@ -923,26 +866,22 @@ function avoidOpportunityAttacksRuleElement(ruleElement) {
 
 /** The details a creature's grants let it know of another (`Reveal` with `toBearer`), judged with `context`. */
 export function knownDetailsFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.knows);
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.REVEAL], "knows", context);
 }
 
 /** The senses a creature's grants give (`GrantSense`): `{sense, range}`, one per grant. */
 export function grantedSensesFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.senses);
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_SENSE], "senses", context);
 }
 
 /** The light a creature's grants shed (`GrantLight`): `{bright, dim, angle}`, one per grant. */
 export function grantedLightsFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.lights);
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_LIGHT], "lights", context);
 }
 
 /** The languages a creature's grants give (`GrantLanguage`): `{language, range, spokenOnly, writtenOnly, understood, bond}`, one each. */
 export function grantedLanguagesFromRuleElements(owners=[], context={}) {
-  return owners.flatMap(({ruleElements=[], source=null}) =>
-    collectRuleElementContributions({ruleElements, context, source}).contributions.languages);
+  return contributionsOf(owners, [RULE_ELEMENT_TYPES.GRANT_LANGUAGE], "languages", context);
 }
 
 /**
@@ -955,7 +894,7 @@ export function grantedLanguagesFromRuleElements(owners=[], context={}) {
 function grantLanguageRuleElement(ruleElement, context) {
   const data = ruleElement.data;
   const language = String(data.language ?? "").trim();
-  if ( !language ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantLanguage RuleElement requires a language.");
+  if ( !language ) return handlerFailure("GrantLanguage RuleElement requires a language.");
   const range = (data.range == null) ? {ok: true, value: null} : evaluateNumeric(data.range, context);
   if ( !range.ok ) return range;
   return success({languages: [{language, range: range.value, spokenOnly: data.spokenOnly === true, writtenOnly: data.writtenOnly === true,
@@ -972,10 +911,10 @@ function revealRuleElement(ruleElement) {
   const {details=["defenses"], toBearer} = ruleElement.data;
   const known = normalizeStrings(details);
   if ( !known.length || known.some(detail => !REVEAL_DETAILS.includes(detail)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `Reveal details must be among ${REVEAL_DETAILS.join(", ")}.`);
+    return handlerFailure(`Reveal details must be among ${REVEAL_DETAILS.join(", ")}.`);
   }
   if ( (toBearer !== undefined) && (typeof toBearer !== "boolean") ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Reveal toBearer must be a boolean.");
+    return handlerFailure("Reveal toBearer must be a boolean.");
   }
   return success(toBearer ? {knows: known} : {reveals: known});
 }
@@ -988,12 +927,12 @@ const REVEAL_DETAILS = ["defenses", "damage"];
  */
 function grantSenseRuleElement(ruleElement, context) {
   const data = ruleElement.data;
-  if ( (data.add !== undefined) && (typeof data.add !== "boolean") ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantSense add must be a boolean.");
+  if ( (data.add !== undefined) && (typeof data.add !== "boolean") ) return handlerFailure("GrantSense add must be a boolean.");
   if ( (data.extend !== undefined) && ((typeof data.extend !== "boolean") || (data.extend && data.add)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantSense extend must be a boolean, and not beside add.");
+    return handlerFailure("GrantSense extend must be a boolean, and not beside add.");
   }
-  if ( data.extend && (data.sense === "blindBeyond") ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantSense extend does not apply to blindBeyond, a limit.");
-  if ( data.add && (data.sense === "blindBeyond") ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantSense add does not apply to blindBeyond, a limit.");
+  if ( data.extend && (data.sense === "blindBeyond") ) return handlerFailure("GrantSense extend does not apply to blindBeyond, a limit.");
+  if ( data.add && (data.sense === "blindBeyond") ) return handlerFailure("GrantSense add does not apply to blindBeyond, a limit.");
   const range = evaluateNumeric(data.range ?? data.value ?? 0, context);
   if ( !range.ok ) return range;
   return success({senses: [{sense: String(data.sense ?? ""), range: range.value, ...(data.add ? {add: true} : {}), ...(data.extend ? {extend: true} : {}), source: ruleElementSource(ruleElement)}]});
@@ -1007,7 +946,7 @@ function grantSenseRuleElement(ruleElement, context) {
 function grantLightRuleElement(ruleElement, context) {
   const data = ruleElement.data;
   if ( (data.sunlight !== undefined) && (typeof data.sunlight !== "boolean") ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "GrantLight sunlight must be a boolean.");
+    return handlerFailure("GrantLight sunlight must be a boolean.");
   }
   const bright = evaluateNumeric(data.bright ?? 0, context);
   if ( !bright.ok ) return bright;
@@ -1054,22 +993,22 @@ function extraDamageRuleElement(ruleElement) {
   const data = ruleElement.data;
   const domains = normalizeStrings(data.domains ?? data.domain);
   const expression = data.expression ?? data.valueExpression ?? null;
-  if ( !domains.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ExtraDamage RuleElement requires domains.");
+  if ( !domains.length ) return handlerFailure("ExtraDamage RuleElement requires domains.");
   if ( !expression || (typeof expression !== "object") ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ExtraDamage RuleElement requires a damage expression.");
+    return handlerFailure("ExtraDamage RuleElement requires a damage expression.");
   }
   if ( (data.once != null) && (data.once !== "turn") ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ExtraDamage RuleElement once must be \"turn\".");
+    return handlerFailure("ExtraDamage RuleElement once must be \"turn\".");
   }
   // Only against a creature whose attack's kept d20 shows at least this ("roll a 20": Mace of Smiting), the resolver's gate.
   if ( (data.natural != null) && !(Number.isInteger(data.natural) && (data.natural >= 1) && (data.natural <= 20)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ExtraDamage RuleElement natural must be a whole number from 1 to 20.");
+    return handlerFailure("ExtraDamage RuleElement natural must be a whole number from 1 to 20.");
   }
   // Types its user picks from as it attacks (Conjure Minor Elementals' Acid, Cold, Fire or Lightning): the damage
   // adjustment takes, for each creature, the one that deals it the most (withChosenDamageTypes).
   const damageTypes = normalizeStrings(data.damageTypes ?? []);
   if ( (data.damageTypes != null) && !damageTypes.length ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ExtraDamage RuleElement damageTypes must list damage types.");
+    return handlerFailure("ExtraDamage RuleElement damageTypes must list damage types.");
   }
   return success({
     extraDamage: [{id: data.id ?? ruleElement.id, domains, expression: clonePlain(expression), damageType: data.damageType ?? damageTypes[0] ?? null,
@@ -1094,10 +1033,10 @@ function proficiencyRuleElement(ruleElement) {
   const domains = normalizeStrings(data.domains ?? data.domain);
   const level = data.level ?? "proficient";
   if ( !domains.length || domains.some(domain => (domain !== "save") && !/^(check|save|tool|weapon)\../.test(domain)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Proficiency RuleElement requires domains: check.<skill>, save, save.<ability>, tool.<name> or weapon.<category or weapon>.");
+    return handlerFailure("Proficiency RuleElement requires domains: check.<skill>, save, save.<ability>, tool.<name> or weapon.<category or weapon>.");
   }
   if ( !Object.hasOwn(PROFICIENCY_LEVELS, level) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Proficiency RuleElement level must be half, proficient or expertise.");
+    return handlerFailure("Proficiency RuleElement level must be half, proficient or expertise.");
   }
   return success({proficiencies: [{id: data.id ?? ruleElement.id, domains, level, source: ruleElementSource(ruleElement),
     metadata: contributionMetadata(ruleElement, data.metadata)}]});
@@ -1112,8 +1051,8 @@ function damageDieMinimumRuleElement(ruleElement) {
   const data = ruleElement.data;
   const domains = normalizeStrings(data.domains ?? data.domain);
   const minimum = Math.trunc(Number(data.minimum));
-  if ( !domains.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "DamageDieMinimum RuleElement requires domains.");
-  if ( !(minimum >= 2) ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "DamageDieMinimum RuleElement requires a minimum of 2 or more.");
+  if ( !domains.length ) return handlerFailure("DamageDieMinimum RuleElement requires domains.");
+  if ( !(minimum >= 2) ) return handlerFailure("DamageDieMinimum RuleElement requires a minimum of 2 or more.");
   return success({dieMinimums: [{id: data.id ?? ruleElement.id, domains, minimum, damageTypes: normalizeStrings(data.damageTypes ?? []),
     source: ruleElementSource(ruleElement), metadata: contributionMetadata(ruleElement, data.metadata)}]});
 }
@@ -1135,10 +1074,10 @@ function actionsRuleElement(type, key, {lifts=false, reflects=false}={}) {
     const actions = data.actions;
     if ( !actions || (typeof actions !== "object") || Array.isArray(actions)
       || (evaluatePredicate(actions, {tags: []}).code === PREDICATE_CODES.INVALID) ) {
-      return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${type} RuleElement requires an actions predicate.`);
+      return handlerFailure(`${type} RuleElement requires an actions predicate.`);
     }
     if ( lifts && !((typeof data.lifts === "string") && data.lifts) ) {
-      return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${type} RuleElement requires the id of the Forbid it lifts.`);
+      return handlerFailure(`${type} RuleElement requires the id of the Forbid it lifts.`);
     }
     // Unaffected's `reflect`: an Action aimed at its creature is turned on its own user, always ({}) or when its creature's
     // `formula` rolls at least `atLeast` (a Tarrasque's 1d6, on a 6).
@@ -1146,7 +1085,7 @@ function actionsRuleElement(type, key, {lifts=false, reflects=false}={}) {
     if ( (reflect !== undefined) && !(reflects && reflect && (typeof reflect === "object") && !Array.isArray(reflect)
       && ((reflect.formula === undefined) ? (reflect.atLeast === undefined)
         : ((typeof reflect.formula === "string") && reflect.formula.trim() && Number.isFinite(reflect.atLeast)))) ) {
-      return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${type} RuleElement's reflect must be {} or {formula, atLeast}.`);
+      return handlerFailure(`${type} RuleElement's reflect must be {} or {formula, atLeast}.`);
     }
     return success({[key]: [{id: data.id ?? ruleElement.id, actions: clonePlain(actions), ...(lifts ? {lifts: data.lifts} : {}),
       ...(reflect ? {reflect: clonePlain(reflect)} : {}),
@@ -1217,10 +1156,11 @@ export function actionFacts(definition, castLevel=null, pools=[]) {
       ?? finiteNumber(definition.metadata?.spellLevel)) : null};
 }
 
-/** What each of a creature's owners contributes (`{source, contributions}`), whichever Action is asked about. */
+/** The Forbid, Allow and Unaffected rules of each of a creature's owners (`{source, contributions}`), whichever Action is asked about. */
 export function ownerContributions(owners=[], context={}) {
+  const types = [RULE_ELEMENT_TYPES.FORBID, RULE_ELEMENT_TYPES.ALLOW, RULE_ELEMENT_TYPES.UNAFFECTED];
   return owners.map(({ruleElements=[], source=null}) =>
-    ({source, contributions: collectRuleElementContributions({ruleElements, context, source}).contributions}));
+    ({source, contributions: collectRuleElementContributions({ruleElements, context, source, types}).contributions}));
 }
 
 /**
@@ -1278,8 +1218,8 @@ function auraRuleElement(ruleElement, context={}) {
   const radius = evaluated.ok ? Number(evaluated.value) : Number(data.radius);
   const affects = data.affects ?? "allies";
   const ruleElements = Array.isArray(data.ruleElements) ? data.ruleElements : [];
-  if ( !(radius > 0) ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Aura RuleElement requires a radius in feet.");
-  if ( !AURA_AFFECTS.includes(affects) ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Aura RuleElement affects allies, enemies or all.");
+  if ( !(radius > 0) ) return handlerFailure("Aura RuleElement requires a radius in feet.");
+  if ( !AURA_AFFECTS.includes(affects) ) return handlerFailure("Aura RuleElement affects allies, enemies or all.");
   const invalid = nestedRulesInvalid(ruleElements, "Aura");
   if ( invalid ) return invalid;
   // Its bonuses are its bearer's (Aura of Protection: the paladin's Charisma modifier), worked out here, not by whoever
@@ -1297,9 +1237,9 @@ function rollModeRuleElement(ruleElement) {
   const data = ruleElement.data;
   const domains = normalizeStrings(data.domains ?? data.domain);
   if ( !["advantage", "disadvantage"].includes(data.mode) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollMode RuleElement mode must be advantage or disadvantage.");
+    return handlerFailure("RollMode RuleElement mode must be advantage or disadvantage.");
   }
-  if ( !domains.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollMode RuleElement requires domains.");
+  if ( !domains.length ) return handlerFailure("RollMode RuleElement requires domains.");
   return success({
     rollModes: [{id: data.id ?? ruleElement.id, mode: data.mode, domains, source: ruleElementSource(ruleElement),
       metadata: contributionMetadata(ruleElement, data.metadata)}]
@@ -1313,7 +1253,7 @@ function rollModeRuleElement(ruleElement) {
 function resourceCapRuleElement(ruleElement, context) {
   const data = ruleElement.data;
   const resources = normalizeStrings(data.resources ?? data.resource);
-  if ( !resources.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "ResourceCap RuleElement requires resources.");
+  if ( !resources.length ) return handlerFailure("ResourceCap RuleElement requires resources.");
   const maximum = evaluateNumeric(data.maximum ?? data.max ?? 0, context);
   if ( !maximum.ok ) return maximum;
   return success({
@@ -1329,10 +1269,10 @@ function resourceCapRuleElement(ruleElement, context) {
 function abilityScoreRuleElement(ruleElement, context) {
   const data = ruleElement.data;
   const ability = String(data.ability ?? "").trim();
-  if ( !ability ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "AbilityScore RuleElement requires an ability.");
+  if ( !ability ) return handlerFailure("AbilityScore RuleElement requires an ability.");
   const mode = String(data.mode ?? "add");
   if ( !ABILITY_SCORE_MODES.includes(mode) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `AbilityScore mode must be one of ${ABILITY_SCORE_MODES.join(", ")}.`);
+    return handlerFailure(`AbilityScore mode must be one of ${ABILITY_SCORE_MODES.join(", ")}.`);
   }
   const value = evaluateNumeric(data.value ?? 0, context);
   if ( !value.ok ) return value;
@@ -1405,46 +1345,46 @@ function rollOutcomeRuleElement(ruleElement) {
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
     "no-advantage", "no-disadvantage", "minimum-score", "half-on-success", "ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "maximum", "double",
     "damage-types", "reroll", "automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled"].includes(data.outcome) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
+    return handlerFailure("RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
       + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, no-disadvantage, minimum-score, half-on-success, ignore-resistance, ignore-immunity, "
       + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, automatic-miss, no-critical, critical-on-doubles or critical-undoubled.");
   }
   const read = OUTCOME_DOMAINS[data.outcome];
   const unread = domains.filter(domain => /^initiative(\.|$)/.test(domain) || (read && !read.test(domain)));
   // An older rule also on a domain that is read keeps working there.
-  if ( unread.length && ((unread.length === domains.length) || NEW_OUTCOMES.includes(data.outcome)) ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A ${data.outcome} RollOutcome is not read on ${unread.join(", ")}.`);
+  if ( unread.length && ((unread.length === domains.length) || NEW_OUTCOMES.includes(data.outcome)) ) return handlerFailure(`A ${data.outcome} RollOutcome is not read on ${unread.join(", ")}.`);
   const count = (data.count == null) ? 1 : Number(data.count);
   if ( (data.outcome === "reroll-damage-die") && !(Number.isInteger(count) && (count >= 1) && (count <= 10)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A reroll-damage-die RollOutcome needs a count from 1 to 10.");
+    return handlerFailure("A reroll-damage-die RollOutcome needs a count from 1 to 10.");
   }
   if ( (data.outcome === "reroll-damage-die") && (data.once != null) && (data.once !== "turn") ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A reroll-damage-die RollOutcome's once must be \"turn\".");
+    return handlerFailure("A reroll-damage-die RollOutcome's once must be \"turn\".");
   }
   const dice = Number(data.dice);
   if ( (data.outcome === "critical-dice") && !(Number.isInteger(dice) && (dice >= 1) && (dice <= 10)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A critical-dice RollOutcome needs dice from 1 to 10.");
+    return handlerFailure("A critical-dice RollOutcome needs dice from 1 to 10.");
   }
-  if ( !domains.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement requires domains.");
+  if ( !domains.length ) return handlerFailure("RollOutcome RuleElement requires domains.");
   const damageTypes = normalizeStrings(data.damageTypes);
   if ( ["ignore-resistance", "ignore-immunity", "damage-types"].includes(data.outcome) && !damageTypes.length ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A${data.outcome.startsWith("ignore") ? "n" : ""} ${data.outcome} RollOutcome needs damageTypes.`);
+    return handlerFailure(`A${data.outcome.startsWith("ignore") ? "n" : ""} ${data.outcome} RollOutcome needs damageTypes.`);
   }
   const threshold = Number(data.threshold);
   const widen = Number(data.widen);
   const widens = (data.outcome === "critical-range") && (data.threshold == null) && Number.isInteger(widen) && (widen >= 1) && (widen <= 18);
   if ( (data.outcome === "critical-range") && !widens && !(Number.isInteger(threshold) && (threshold >= 2) && (threshold <= 20)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A critical-range RollOutcome needs a threshold from 2 to 20 or a widen from 1 to 18.");
+    return handlerFailure("A critical-range RollOutcome needs a threshold from 2 to 20 or a widen from 1 to 18.");
   }
   if ( (data.outcome === "minimum-natural") && !(Number.isInteger(threshold) && (threshold >= 1) && (threshold <= 20)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A minimum-natural RollOutcome needs a threshold from 1 to 20.");
+    return handlerFailure("A minimum-natural RollOutcome needs a threshold from 1 to 20.");
   }
   // A die is never rerolled on every face, so the reader keeps it below each die's faces.
   if ( (data.outcome === "reroll") && !(Number.isInteger(threshold) && (threshold >= 1) && (threshold <= 19)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A reroll RollOutcome needs a threshold from 1 to 19.");
+    return handlerFailure("A reroll RollOutcome needs a threshold from 1 to 19.");
   }
   // Only healing reads it (actionCombatStatistics); on any other domain it would never fire.
   if ( (data.outcome === "reroll") && domains.some(domain => !["healing", "healing.spell"].includes(domain)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A reroll RollOutcome applies to healing or healing.spell only.");
+    return handlerFailure("A reroll RollOutcome applies to healing or healing.spell only.");
   }
   const thresholded = ["critical-range", "minimum-natural", "reroll"].includes(data.outcome) && !widens;
   return success({
@@ -1464,11 +1404,11 @@ function rollOutcomeRuleElement(ruleElement) {
  */
 function phaseRuleElement(ruleElement) {
   const data = ruleElement.data;
-  if ( data.on !== "zero-hp" ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Phase RuleElement begins on zero-hp.");
-  if ( data.restore == null ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Phase RuleElement requires the Hit Points it restores.");
+  if ( data.on !== "zero-hp" ) return handlerFailure("A Phase RuleElement begins on zero-hp.");
+  if ( data.restore == null ) return handlerFailure("A Phase RuleElement requires the Hit Points it restores.");
   // The only flag anything reads (the `mythic` Forbid, actor.mjs): another would begin a phase that unlocks nothing.
   if ( (data.flag != null) && (data.flag !== "mythicPhase") ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Phase RuleElement's flag is mythicPhase.");
+    return handlerFailure("A Phase RuleElement's flag is mythicPhase.");
   }
   return success(emptyContributions());
 }
@@ -1482,13 +1422,13 @@ function phaseRuleElement(ruleElement) {
 function carriedAreaRuleElement(ruleElement) {
   const area = ruleElement.data.area;
   if ( !isPlainObject(area) || (area.shape !== "emanation") ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A CarriedArea RuleElement's area is an emanation.");
+    return handlerFailure("A CarriedArea RuleElement's area is an emanation.");
   }
   // It lasts as its owner counts: none of its own lifetime. Its predicate is refused by validateCarriedArea, which reads
   // the raw rule: a failing predicate is skipped before any handler runs, so a check here would depend on the context.
   const persistence = area.persistence ?? {};
   if ( (persistence.concentration === true) || ["duration", "onObject", "budget", "endsWhen", "endsBeyond"].some(key => persistence[key] != null) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID,
+    return handlerFailure(
       "A CarriedArea lasts as its owner counts: no concentration, duration, onObject, budget, endsWhen or endsBeyond of its own.");
   }
   return success(emptyContributions());
@@ -1504,7 +1444,7 @@ const ATTUNEMENT_KEYS = Object.freeze(["label", "classes", "species", "spellcast
  */
 function attunementRequirementRuleElement(ruleElement) {
   const {data} = ruleElement, listed = list => (list === undefined) || (Array.isArray(list) && list.length && list.every(entry => (typeof entry === "string") && entry));
-  const fail = reason => handlerFailure(RULE_ELEMENT_CODES.INVALID, `AttunementRequirement RuleElement ${reason}`);
+  const fail = reason => handlerFailure(`AttunementRequirement RuleElement ${reason}`);
   const unknown = Object.keys(data).filter(key => !ATTUNEMENT_KEYS.includes(key));
   if ( unknown.length ) return fail(`has no ${unknown.join(", ")}.`);
   if ( (typeof data.label !== "string") || !data.label.trim() || (data.label.length > 80) ) return fail("requires a label of 1 to 80 characters.");
@@ -1535,16 +1475,16 @@ export const COMPEL_ATTACKS = Object.freeze(["nearest"]);
  */
 function compelRuleElement(ruleElement) {
   const {move, feet, attack} = ruleElement.data;
-  if ( (move == null) && (attack == null) ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Compel RuleElement requires move or attack.");
+  if ( (move == null) && (attack == null) ) return handlerFailure("A Compel RuleElement requires move or attack.");
   if ( (move != null) && !COMPEL_MOVES.includes(move) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A Compel RuleElement's move is one of ${COMPEL_MOVES.join(", ")}.`);
+    return handlerFailure(`A Compel RuleElement's move is one of ${COMPEL_MOVES.join(", ")}.`);
   }
   const banded = ["within", "outside"].includes(move);
   if ( banded !== (feet != null) || (banded && !(Number.isFinite(feet) && (feet > 0))) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Compel RuleElement's feet (a positive number) goes with move within or outside only.");
+    return handlerFailure("A Compel RuleElement's feet (a positive number) goes with move within or outside only.");
   }
   if ( (attack != null) && !COMPEL_ATTACKS.includes(attack) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A Compel RuleElement's attack is one of ${COMPEL_ATTACKS.join(", ")}.`);
+    return handlerFailure(`A Compel RuleElement's attack is one of ${COMPEL_ATTACKS.join(", ")}.`);
   }
   return success({compulsions: [{id: ruleElement.id, ...(move ? {move} : {}), ...(banded ? {feet} : {}), ...(attack ? {attack} : {}),
     source: ruleElementSource(ruleElement)}]});
@@ -1554,9 +1494,9 @@ function compelRuleElement(ruleElement) {
 function nestedRulesInvalid(rules, label) {
   for ( const [index, nested] of rules.entries() ) {
     const validation = validateRuleElementDefinition(nested, {index});
-    if ( !validation.ok ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${label} rule ${index}: ${validation.reason ?? validation.code}`);
+    if ( !validation.ok ) return handlerFailure(`${label} rule ${index}: ${validation.reason ?? validation.code}`);
     if ( !DEFAULT_RULE_ELEMENT_REGISTRY.has(validation.ruleElement.type) ) {
-      return handlerFailure(RULE_ELEMENT_CODES.INVALID, `${label} rule ${index}: unknown RuleElement type ${nested.type}`);
+      return handlerFailure(`${label} rule ${index}: unknown RuleElement type ${nested.type}`);
     }
   }
   return null;
@@ -1599,7 +1539,7 @@ function numbersWritten(expression, context) {
  */
 function summonRulesRuleElement(ruleElement, context={}) {
   const rules = ruleElement.data.rules;
-  if ( !Array.isArray(rules) || !rules.length ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A SummonRules RuleElement requires rules.");
+  if ( !Array.isArray(rules) || !rules.length ) return handlerFailure("A SummonRules RuleElement requires rules.");
   const invalid = nestedRulesInvalid(rules, "SummonRules");
   if ( invalid ) return invalid;
   // A summon reads its Triggers as its Items' (summonedOwners), but has no document of them to end, to count an interval
@@ -1607,7 +1547,7 @@ function summonRulesRuleElement(ruleElement, context={}) {
   const unrun = rules.findIndex(({type, data={}}) => (normalizeRuleElementType(type) === RULE_ELEMENT_TYPES.TRIGGER)
     && (!["automation", "reaction"].includes(data.kind ?? data.triggerKind ?? "automation") || (data.endsEffect === true) || data.stoppedBy || data.deferDeath
       || [AUTOMATION_EVENT_TYPES.EFFECT_ENDED, AUTOMATION_EVENT_TYPES.TIME_ELAPSED].includes(data.event ?? data.eventType ?? data.match?.type)));
-  if ( unrun >= 0 ) return handlerFailure(RULE_ELEMENT_CODES.INVALID, `SummonRules rule ${unrun}: a summon's Trigger is automatic or a reaction, not `
+  if ( unrun >= 0 ) return handlerFailure(`SummonRules rule ${unrun}: a summon's Trigger is automatic or a reaction, not `
     + "effect.ended or time.elapsed, without endsEffect, stoppedBy or deferDeath; give the summon an effect or an Item of its own for those.");
   const granted = rules.map(nested => nestedWorkedOut(nested, context));
   return success({summonRules: [{id: ruleElement.id, rules: granted, source: ruleElementSource(ruleElement)}]});
@@ -1621,7 +1561,7 @@ const TEST_OFFER_CHANGES = ["faces", "add", "addAbility", "reroll", "setNatural"
  * use giving its `add` (1 without one) or its dice `per` times (1).
  */
 function testOfferRuleElement(ruleElement, context) {
-  const invalid = reason => handlerFailure(RULE_ELEMENT_CODES.INVALID, `A TestOffer ${reason}`);
+  const invalid = reason => handlerFailure(`A TestOffer ${reason}`);
   // Its predicate is the rule's own, already met.
   const {predicate: _predicate, ...spec} = ruleElement.data;
   const whole = (value, max=Infinity) => Number.isInteger(value) && (value >= 1) && (value <= max);
@@ -1662,41 +1602,41 @@ function triggerRuleElement(ruleElement) {
   const event = data.event ?? data.eventType ?? null;
   const match = data.match ?? {};
   if ( !event && !match.type ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "Trigger RuleElement requires an event type.");
+    return handlerFailure("Trigger RuleElement requires an event type.");
   }
   if ( (event === AUTOMATION_EVENT_TYPES.TIME_ELAPSED) && !(durationSeconds(data.every) > 0) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A time.elapsed Trigger needs every: {value, units}.");
+    return handlerFailure("A time.elapsed Trigger needs every: {value, units}.");
   }
   // A shared-healing Trigger (Life Bond) is shared from its creature's summoner; no other source exists yet.
   if ( ((data.kind ?? data.triggerKind) === "shared-healing") && (data.from != null) && (data.from !== "summoner") ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A shared-healing Trigger's from must be summoner.");
+    return handlerFailure("A shared-healing Trigger's from must be summoner.");
   }
   // A reaction offered as its creature's Opportunity Attack (War Caster's spell), or beside it, answers movement only.
   if ( (data.asOpportunity === true) && (event !== "movement.transition-proposed") ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "An asOpportunity Trigger's event is movement.transition-proposed.");
+    return handlerFailure("An asOpportunity Trigger's event is movement.transition-proposed.");
   }
   if ( (data.besideOpportunity === true) && (event !== "movement.transition-proposed") ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A besideOpportunity Trigger's event is movement.transition-proposed.");
+    return handlerFailure("A besideOpportunity Trigger's event is movement.transition-proposed.");
   }
   if ( (data.eachAction != null) && ((typeof data.eachAction !== "object") || Array.isArray(data.eachAction)
     || (evaluatePredicate(data.eachAction, {tags: []}).code === PREDICATE_CODES.INVALID)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's eachAction must be a predicate over its creature's Actions.");
+    return handlerFailure("A Trigger's eachAction must be a predicate over its creature's Actions.");
   }
   if ( (data.replaceCost != null) && !(data.replaceCost.from && data.replaceCost.to
     && (typeof data.replaceCost.from === "string") && (typeof data.replaceCost.to === "string")) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's replaceCost needs the capability it pays from and to.");
+    return handlerFailure("A Trigger's replaceCost needs the capability it pays from and to.");
   }
   // An Emanation centred on its event's first target (Ice Knife's shard), or on its own creature (`self`, the default).
   if ( (data.around?.anchor != null) && (!["self", "trigger-target"].includes(data.around.anchor) || !(Number(data.around.radius) > 0)) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's around.anchor is \"self\" or \"trigger-target\", with a radius.");
+    return handlerFailure("A Trigger's around.anchor is \"self\" or \"trigger-target\", with a radius.");
   }
   // `includeAnchor: false`: the creature it is centred on is not in it ("each other creature within 5 feet of the target").
   if ( (data.around?.includeAnchor !== undefined) && ((typeof data.around.includeAnchor !== "boolean") || (data.around.anchor !== "trigger-target")) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, "A Trigger's around.includeAnchor is a boolean, beside anchor \"trigger-target\".");
+    return handlerFailure("A Trigger's around.includeAnchor is a boolean, beside anchor \"trigger-target\".");
   }
   // An automatic Trigger acting as one of its rule's related creatures (an effect's giver healing as its creature dies).
   if ( (data.actsFor != null) && !ACTING_CREATURES.includes(data.actsFor) ) {
-    return handlerFailure(RULE_ELEMENT_CODES.INVALID, `A Trigger's actsFor is one of ${ACTING_CREATURES.join(", ")}.`);
+    return handlerFailure(`A Trigger's actsFor is one of ${ACTING_CREATURES.join(", ")}.`);
   }
   return success({
     triggers: [createTriggerDefinition({
@@ -1730,8 +1670,8 @@ function success(contributions) {
   return {ok: true, code: RULE_ELEMENT_CODES.OK, contributions};
 }
 
-function handlerFailure(code, reason) {
-  return {ok: false, code, reason, contributions: emptyContributions()};
+function handlerFailure(reason) {
+  return {ok: false, code: RULE_ELEMENT_CODES.INVALID, reason, contributions: emptyContributions()};
 }
 
 function ruleElementSkipped(ruleElement, code, status, reason=null, predicateResult=null) {
@@ -1808,41 +1748,9 @@ function normalizeContributions(contributions={}) {
 }
 
 function mergeContributions(target, source={}) {
-  target.modifiers.push(...(source.modifiers ?? []));
-  target.resources.push(...(source.resources ?? []));
-  target.movement.push(...(source.movement ?? source.movements ?? []));
-  target.senses.push(...(source.senses ?? []));
-  target.lights.push(...(source.lights ?? []));
-  target.languages.push(...(source.languages ?? []));
-  target.rollModes.push(...(source.rollModes ?? []));
-  target.resourceCaps.push(...(source.resourceCaps ?? []));
-  target.abilityScores.push(...(source.abilityScores ?? []));
-  target.rollOutcomes.push(...(source.rollOutcomes ?? []));
-  target.extraDamage.push(...(source.extraDamage ?? []));
-  target.dieMinimums.push(...(source.dieMinimums ?? []));
-  target.proficiencies.push(...(source.proficiencies ?? []));
-  target.forbids.push(...(source.forbids ?? []));
-  target.allows.push(...(source.allows ?? []));
-  target.unaffected.push(...(source.unaffected ?? []));
-  target.suppressions.push(...(source.suppressions ?? []));
-  target.auras.push(...(source.auras ?? []));
-  target.conditionImmunities.push(...(source.conditionImmunities ?? []));
-  target.giverConditionImmunities.push(...(source.giverConditionImmunities ?? []));
-  target.opportunityAttackAvoidance.push(...(source.opportunityAttackAvoidance ?? []));
-  target.extraAttacks.push(...(source.extraAttacks ?? []));
-  target.armorClasses.push(...(source.armorClasses ?? []));
-  target.reveals.push(...(source.reveals ?? []));
-  target.knows.push(...(source.knows ?? []));
-  target.compulsions.push(...(source.compulsions ?? []));
-  target.summonRules.push(...(source.summonRules ?? []));
-  target.testOffers.push(...(source.testOffers ?? []));
-  target.triggers.push(...(source.triggers ?? []));
-
-  const damage = source.damageAdjustments ?? {};
-  for ( const key of Object.keys(target.damageAdjustments) ) {
-    target.damageAdjustments[key].push(...(damage[key] ?? []));
-  }
-  return target;
+  const {damageAdjustments, ...lists} = target;
+  for ( const key of Object.keys(lists) ) lists[key].push(...(source[key] ?? []));
+  for ( const key of Object.keys(damageAdjustments) ) damageAdjustments[key].push(...(source.damageAdjustments?.[key] ?? []));
 }
 
 function sortContributions(contributions) {
