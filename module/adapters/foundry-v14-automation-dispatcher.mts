@@ -532,8 +532,13 @@ export function automationTriggers(actor: AutomationActor, event: Data, context:
 type SuffocatingActor = AutomationActor & {system?: {abilities?: {fortitude?: {value?: number}}};
   toggleCondition?(type: string, options: {levels: number}): Promise<unknown>;
   getConditionImmunities?(giver?: unknown): string[]};
-interface SuffocatingEffect {disabled?: boolean; statuses?: Set<string>; parent?: unknown;
+interface SuffocatingEffect {disabled?: boolean; statuses?: Set<string>; parent?: unknown; system?: {ruleElements?: ReadonlyArray<{id?: string}>};
+  update?(data: Data): Promise<unknown>;
   flags?: {wildpath?: {breathLeft?: number; exhaustionGained?: number}}; setFlag?(scope: string, key: string, value: unknown): Promise<unknown>}
+
+/** 2014: out of breath, "it can't regain hit points or be stabilized until it can breathe again" (on its suffocating effect). */
+const OUT_OF_BREATH = {schemaVersion: 1, id: "out-of-breath", type: "ResourceCap", label: "out-of-breath",
+  data: {resources: ["healing", "stabilizing"], maximum: 0}};
 
 /**
  * 2024 Suffocating: a creature holds its breath for 1 + its Constitution modifier minutes (30 seconds at least), counted
@@ -541,8 +546,12 @@ interface SuffocatingEffect {disabled?: boolean; statuses?: Set<string>; parent?
  * the end of each of its turns (`exhaustionGained`). One that needs no air (`ConditionImmunity` to `suffocating`) does
  * neither, nor one that breathes water (to `drowning`) while its Token stands in water or the effect is a drowning one (a
  * `drowning` status); what suffocating cost it before then is given back.
+ *
+ * 2014 (`dropToZero`, the dying adapter's): out of breath, it lasts its Constitution modifier in turns more (1 at least,
+ * `breathLeft` counting on below 0), then drops to 0 Hit Points instead, and again at each turn's end it is back up.
  */
-export async function suffocate(actor: SuffocatingActor, token: AutomationToken | null = null) {
+export async function suffocate(actor: SuffocatingActor, token: AutomationToken | null = null,
+  dropToZero: ((actor: never) => Promise<unknown>) | null = null) {
   // The first it can't breathe through: one in water and in smoke at once may still choke on the smoke.
   let effect: SuffocatingEffect | undefined;
   for ( const entry of [...(actor.effects ?? [])] as SuffocatingEffect[] ) {
@@ -556,6 +565,8 @@ export async function suffocate(actor: SuffocatingActor, token: AutomationToken 
     await breatheAgain(entry);
     if ( entry.flags?.wildpath?.exhaustionGained ) await entry.setFlag("wildpath", "exhaustionGained", 0);
     if ( entry.flags?.wildpath?.breathLeft != null ) await entry.setFlag("wildpath", "breathLeft", null);
+    const rules = entry.system?.ruleElements ?? [];
+    if ( rules.some(rule => rule.id === OUT_OF_BREATH.id) ) await entry.update?.({"system.ruleElements": rules.filter(rule => rule.id !== OUT_OF_BREATH.id)});
   }
   if ( !effect?.setFlag ) return false;
   const fortitude = Math.floor(((Number(actor.system?.abilities?.fortitude?.value) || 10) - 10) / 2);
@@ -563,6 +574,16 @@ export async function suffocate(actor: SuffocatingActor, token: AutomationToken 
   if ( breath > 0 ) {
     await effect.setFlag("wildpath", "breathLeft", breath - 1);
     return false;
+  }
+  if ( dropToZero ) {
+    if ( (1 - breath) < fortitude ) {
+      await effect.setFlag("wildpath", "breathLeft", breath - 1);
+      return false;
+    }
+    const rules = effect.system?.ruleElements ?? [];
+    if ( !rules.some(rule => rule.id === OUT_OF_BREATH.id) ) await effect.update?.({"system.ruleElements": [...rules, OUT_OF_BREATH]});
+    await dropToZero(actor as never);
+    return true;
   }
   await actor.toggleCondition?.("exhaustion", {levels: 1});
   await effect.setFlag("wildpath", "exhaustionGained", (effect.flags?.wildpath?.exhaustionGained ?? 0) + 1);
@@ -582,12 +603,14 @@ export async function breatheAgain(effect: SuffocatingEffect) {
  * GM dispatches; another client reports a rest through a user query, which the GM accepts for an owned Actor.
  */
 export function createFoundryAutomationDispatcher({game, coordinator, resolveAction, logger=globalThis.console,
-  fromUuid=null}: {
+  fromUuid=null, dropToZero=null}: {
   game: {user: {id: string}; users?: {activeGM?: QueryUser | null; values?(): Iterable<{id: string; active?: boolean; isGM?: boolean}>};
     actors?: Iterable<PlacedActor>;
     scenes?: Iterable<{tokens?: Iterable<{actor?: PlacedActor | null}>}>};
   coordinator: Coordinator; resolveAction: ResolveAction; logger?: Logger;
   fromUuid?: ((uuid: string) => Promise<unknown> | unknown) | null;
+  /** The dying adapter's: a creature out of breath in a 2014 world (suffocate). */
+  dropToZero?: ((actor: never) => Promise<unknown>) | null;
 }) {
   let sequence = 0;
   // A swallower's Hit Points as each creature it swallowed starts its turn (`on: "swallowed"`), by swallower and creature.
@@ -595,6 +618,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
   // The effects an `endsEffect` Trigger is deleting (`<actor uuid>:<effect id>`).
   const ending = new Set<string>();
   const isActiveGM = () => game.users?.activeGM?.id === game.user.id;
+  const legacyRules = () => (game as {settings?: {get(scope: string, key: string): unknown}}).settings?.get("wildpath", "rulesVersion") === "2014";
 
   /**
    * `tags` and `targets` are the event's (an `action.completed`'s Action: its tags, its targets), which a Trigger's
@@ -750,8 +774,8 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     }
     // A table its effect draws as its turn starts (2024 Confusion's behavior), posted as its creature's.
     if ( type === "turn.started" ) await drawTurnTables(actor, token);
-    // Suffocating, out of breath: a level of Exhaustion as its turn ends.
-    if ( type === "turn.ended" ) await suffocate(actor as SuffocatingActor, token);
+    // Suffocating, out of breath: a level of Exhaustion as its turn ends, or 0 Hit Points in 2014.
+    if ( type === "turn.ended" ) await suffocate(actor as SuffocatingActor, token, legacyRules() ? dropToZero : null);
     // Repeated saves: the creature rolls each again as its own Action; a success ends what that save let in.
     for ( const group of repeatSaveGroups([...((actor.effects ?? []) as Iterable<RepeatSaveEffect>)].filter(effect => !hadEffects || hadEffects.has(effect.id)),
       type, data.resolutionId) ) {
@@ -893,7 +917,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
       notice=(use ? "WILDPATH.NOTICE.UseFailed" : "WILDPATH.NOTICE.UsedActionFailed")} of uses ) {
       const localize = (text: string) => i18n?.localize?.(text) ?? text;
       const listed = actionId.startsWith("common:") ? commonAction(actor, actionId.slice("common:".length), {localize,
-        legacyRules: (game as {settings?: {get(scope: string, key: string): unknown}}).settings?.get("wildpath", "rulesVersion") === "2014"}) as
+        legacyRules: legacyRules()}) as
         {name?: string; system: {definition: Data}} | null : null;
       // An attack used as part of another (Glorious Defense's after a miss) is not an Opportunity Attack: neither tagged one
       // (Sentinel's Halt answers those) nor named one, but its weapon, as the reaction provider's Retaliation drops it.

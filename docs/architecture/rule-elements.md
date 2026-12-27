@@ -1338,7 +1338,7 @@ Its predicate sees `attack.type` and `attack.adjacent` (the attacker within 5 ft
   reads that 2024 wording (`savesAgainstRules`), unless it says "not".
 
 **Can't regain Hit Points (2026-10-31).** `ResourceCap` on `healing` at 0 keeps a creature's Hit Points from rising
-(Chill Touch); on `temporaryHealth` at 0, its Temporary Hit Points (`WildPathActor#_preUpdate`, with a notice). The
+(Chill Touch); on `stabilizing` at 0, an Action from making it stable (its own death saves still can); on `temporaryHealth` at 0, its Temporary Hit Points (`WildPathActor#_preUpdate`, with a notice). The
 converter reads a creature's own trait, "can't regain Hit Points or gain Temporary Hit Points" (2024 swarms), into both
 (`bearerHealingRules`); a sentence about a target, or one starting "While" or "Until", belongs to an effect instead.
 
@@ -2037,10 +2037,16 @@ save made Exhaustion 2. Sight Rot blinded its creature at once, and ending Blind
   levels go (`suffocate`, `breatheAgain`). Live (14.369): QA Fighter held one turn, reached Exhaustion 2, and was back to
   0 once it could breathe. shortcut: its breath is counted in its turns, not in time out of combat.
 
+  **In a 2014 world (2026-12-27)** `breathLeft` counts on below 0 for max(1, Constitution modifier) turns; as the last of
+  them ends the dying adapter's `dropToZero` takes the creature to 0 Hit Points, whatever its resistances and Temporary Hit
+  Points, under its own dying rule (Relentless Endurance may keep it up; it drops again as its next turn ends). Its effect then gets the rule `out-of-breath`,
+  a `ResourceCap` of 0 on `healing` and `stabilizing`, until it can breathe. The text says "at the start of its next turn"; a turn's
+  end gives it the same number of turns.
+
   **What stops it (2026-12-25).** `ConditionImmunity {conditions: ["suffocating"]}` is a creature that needs no air;
   `{conditions: ["drowning"]}` one that breathes water: it does not suffocate while its Token stands in `environment.water`
   or under an effect that also has the status `drowning`, and still does in smoke. Either way it gets back the breath and
-  the Exhaustion that suffocating cost it. Each effect is judged alone: another it can't breathe through still counts. Limit: water alone starts nothing, only an effect with slug `suffocating` does.
+  the Exhaustion that suffocating cost it (in 2014, it can be healed and stabilized again). Each effect is judged alone: another it can't breathe through still counts. Limit: water alone starts nothing, only an effect with slug `suffocating` does.
 
 Another damage type is one more entry. Poisoned is now the 2024 condition only: disadvantage on attack
 rolls and ability checks, and no damage.

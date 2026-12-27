@@ -415,6 +415,8 @@ export function registerFoundryV14MultiplayerResolution({
     .catch(error => gmNotice("WILDPATH.NOTICE.StepFailed", {step: game.i18n?.localize?.("WILDPATH.NOTICE.Step.AreaClock") ?? "AreaClock"}, error)));
   // Items' and effects' automatic triggers: turns and rests reach them from Combat and Actor#rest.
   const automation = createFoundryAutomationDispatcher({game, coordinator, logger, fromUuid: globalThis.fromUuid ?? null,
+    // Built below; only called as a turn ends.
+    dropToZero: actor => dying.dropToZero(actor),
     resolveAction: options => foundryActionIntentToStagedOptions({...options, game, persistencePort})});
   if ( globalThis.CONFIG?.queries ) globalThis.CONFIG.queries[AUTOMATION_QUERY] = automation.handleQuery;
   // The GM's Release of a stored cast (Contingency), pressed on another GM's client.

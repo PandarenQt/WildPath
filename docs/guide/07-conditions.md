@@ -53,7 +53,8 @@ With **Rules** set to 2014, these use the 2014 versions:
 - a Long Rest gives back only half your Hit Dice, and a Hit Die can heal 0;
 - a Short Rest works at 0 Hit Points;
 - the save to keep Concentration has no highest DC (2024 stops at 30);
-- a creature you knock out is stable at 0 Hit Points instead of keeping 1.
+- a creature you knock out is stable at 0 Hit Points instead of keeping 1;
+- suffocating: out of breath, you last as many turns more as your Constitution modifier (at least 1), then drop to 0 Hit Points instead of gaining Exhaustion. Until you can breathe again, you can't regain Hit Points or be stabilized.
 
 Grapple, Shove, Escape and Hide still work as in 2024.
 

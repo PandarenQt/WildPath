@@ -11,7 +11,7 @@ export function makesDeathSaves({type, dyingMode="auto", companion=null, playerC
 
 interface MortalActor {type?: string; hasPlayerOwner?: boolean; statuses?: Iterable<string> | null; system?: {dyingMode?: string;
   companion?: {controllers?: readonly string[]} | null; resources?: {health?: {value?: number | null}};
-  deathSaves?: {successes?: number; failures?: number}}}
+  deathSaves?: {successes?: number; failures?: number}; resourceCaps?: Record<string, number>}}
 
 /** The Action giving a knocked-out creature its Unconscious (2024). */
 export const KNOCKED_OUT = "action:knocked-out";
@@ -38,9 +38,12 @@ export function deathSavesView(system: MortalActor["system"]) {
   return {successes, failures, successPips: pips(successes), failurePips: pips(failures), stable: successes >= 3, dead: failures >= 3};
 }
 
-/** Whether the creature lies dying: at 0 Hit Points, making death saves, neither stable (three successes) nor dead. */
+/**
+ * Whether the creature lies dying and can be stabilized: at 0 Hit Points, making death saves, neither stable (three
+ * successes) nor dead, and no `ResourceCap` of 0 on `stabilizing` (2014: out of breath).
+ */
 export function isDying(actor: MortalActor | null | undefined): boolean {
   const saves = actor?.system?.deathSaves;
   return !!actor && (actor.system?.resources?.health?.value === 0) && savesForDeath(actor) && !new Set(actor.statuses ?? []).has("dead")
-    && ((Number(saves?.successes) || 0) < 3) && ((Number(saves?.failures) || 0) < 3);
+    && (actor.system?.resourceCaps?.stabilizing !== 0) && ((Number(saves?.successes) || 0) < 3) && ((Number(saves?.failures) || 0) < 3);
 }

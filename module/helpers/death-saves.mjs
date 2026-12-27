@@ -29,9 +29,12 @@ export function deathSavesView(system) {
     const pips = (count) => [0, 1, 2].map(index => index < count);
     return { successes, failures, successPips: pips(successes), failurePips: pips(failures), stable: successes >= 3, dead: failures >= 3 };
 }
-/** Whether the creature lies dying: at 0 Hit Points, making death saves, neither stable (three successes) nor dead. */
+/**
+ * Whether the creature lies dying and can be stabilized: at 0 Hit Points, making death saves, neither stable (three
+ * successes) nor dead, and no `ResourceCap` of 0 on `stabilizing` (2014: out of breath).
+ */
 export function isDying(actor) {
     const saves = actor?.system?.deathSaves;
     return !!actor && (actor.system?.resources?.health?.value === 0) && savesForDeath(actor) && !new Set(actor.statuses ?? []).has("dead")
-        && ((Number(saves?.successes) || 0) < 3) && ((Number(saves?.failures) || 0) < 3);
+        && (actor.system?.resourceCaps?.stabilizing !== 0) && ((Number(saves?.successes) || 0) < 3) && ((Number(saves?.failures) || 0) < 3);
 }

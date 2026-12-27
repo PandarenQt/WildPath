@@ -1,6 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
+import {createFoundryDying} from "../module/adapters/foundry-v14-dying.mjs";
+import {commonAction} from "../module/helpers/common-actions.mjs";
+import {resourceCapsFromRuleElements} from "../module/helpers/rule-elements.mjs";
 
 test("a Confused creature draws its behavior table as its turn starts, and only then", async () => {
   const posted = [];
@@ -50,4 +54,79 @@ test("a suffocating creature holds its breath, then gains Exhaustion each turn, 
   assert.deepEqual([await suffocate(actor), await suffocate(actor), exhaustion], [true, true, 2]);
   await breatheAgain(effect);
   assert.equal(exhaustion, 0);
+});
+
+/** A creature out of breath, its turns ended by the real dispatcher and dying rules under `rulesVersion`. */
+function smothered({type="character", fortitude=12, rulesVersion="2014", items=[], health=9}={}) {
+  const write = (target, path, value) => { const keys = path.split("."); const last = keys.pop(); keys.reduce((at, key) => at[key] ??= {}, target)[last] = value; };
+  const effect = {id: "smother", statuses: new Set(["suffocating"]), flags: {wildpath: {breathLeft: 0}}, system: {ruleElements: []},
+    async setFlag(_scope, key, value) { this.flags.wildpath[key] = value; },
+    async update(data) { for ( const [path, value] of Object.entries(data) ) write(this, path, value); }};
+  const actor = {uuid: "Actor.wizard", id: "wizard", type, items, effects: [effect], flags: {}, conditions: [],
+    system: {abilities: {fortitude: {value: fortitude}}, resources: {health: {value: health, max: 20}}, deathSaves: {successes: 0, failures: 0},
+      pools: [{id: "relentless-endurance", value: 1, max: 1}],
+      get resourceCaps() { return resourceCapsFromRuleElements(actor.effects.map(entry => ({ruleElements: entry.system.ruleElements ?? []})), {}); }},
+    toObject() { return {system: {resources: structuredClone(this.system.resources), pools: structuredClone(this.system.pools)}}; },
+    async update(data) { for ( const [path, value] of Object.entries(data) ) write(this, path, value); },
+    async setFlag(scope, key, value) { this.flags[scope] = {...this.flags[scope], [key]: value}; },
+    async unsetFlag(scope, key) { delete this.flags[scope]?.[key]; },
+    async toggleCondition(id, {levels=1}={}) { this.conditions.push([id, levels]); this.effects.push({system: {type: id}}); },
+    async toggleStatusEffect(id) { this.conditions.push([id, 1]); this.effects.push({system: {type: id}}); }};
+  effect.parent = actor;
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: [], settings: {get: () => rulesVersion}};
+  const dying = createFoundryDying({game, coordinator: {}, resolveAction: async () => ({ok: false})});
+  const automation = createFoundryAutomationDispatcher({game, coordinator: {}, resolveAction: () => null, dropToZero: dying.dropToZero});
+  return {actor, effect, dying, endTurn: async (count=1) => { for ( let i = 0; i < count; i++ ) await automation.dispatch("turn.ended", {actor}); }};
+}
+
+test("2014: out of breath, a creature lasts its Constitution modifier in turns (1 at least), then drops to 0 and is dying", async () => {
+  for ( const [fortitude, turns] of [[8, 1], [12, 1], [16, 3]] ) {
+    const {actor, endTurn} = smothered({fortitude});
+    await endTurn(turns - 1);
+    assert.equal(actor.system.resources.health.value, 9, `Constitution ${fortitude}: still up`);
+    await endTurn();
+    assert.deepEqual([actor.system.resources.health.value, actor.conditions], [0, [["unconscious", 1]]], `Constitution ${fortitude}: dying, no Exhaustion`);
+  }
+  const monster = smothered({type: "npc"});
+  await monster.endTurn();
+  assert.deepEqual([monster.actor.conditions, monster.actor.system.deathSaves.failures], [[["dead", 1]], 3], "an NPC dies");
+});
+
+test("2014: a creature out of breath can't be healed or stabilized until it can breathe, and one freed in time keeps nothing", async () => {
+  const {actor, effect, dying, endTurn} = smothered();
+  await endTurn();
+  const stabilize = () => dying.afterResolution({options: {targetActors: {"token:w": actor}}, state: {actionDefinition: {stabilize: true}, mutationPlans: [],
+    results: {actionResult: {context: {targets: [{actorRef: actor.uuid, tokenId: "w"}]}}}}});
+  await stabilize();
+  assert.deepEqual([actor.system.resourceCaps.healing, actor.system.deathSaves.successes, commonAction({uuid: "Actor.medic"}, "stabilize", {target: actor})], [0, 0, null]);
+  actor.getConditionImmunities = () => ["suffocating"];
+  await endTurn();
+  assert.deepEqual([effect.system.ruleElements, effect.flags.wildpath.breathLeft], [[], null], "it breathes: the effect holds nothing");
+  await stabilize();
+  assert.equal(actor.system.deathSaves.successes, 3);
+
+  const freed = smothered({fortitude: 16});
+  await freed.endTurn(2);
+  freed.actor.effects = [];
+  await freed.endTurn(3);
+  assert.deepEqual([freed.actor.system.resources.health.value, freed.actor.conditions, freed.actor.system.resourceCaps], [9, [], {}]);
+});
+
+test("2014: Relentless Endurance keeps a creature out of breath up once; its next turn's end drops it. 2024 gives Exhaustion", async () => {
+  const {actor, endTurn} = smothered({items: [{name: "Relentless Endurance", system: {active: true, ruleElements: [{type: "Trigger",
+    data: {kind: "zero-hp", event: "health.zero", zeroHp: {mode: "set", hitPoints: 1, pool: "relentless-endurance"}}}]}}]});
+  await endTurn();
+  assert.deepEqual([actor.system.resources.health.value, actor.conditions], [1, []]);
+  actor.system.pools[0].value = 0;
+  await endTurn();
+  assert.deepEqual([actor.system.resources.health.value, actor.conditions], [0, [["unconscious", 1]]]);
+
+  const modern = smothered({rulesVersion: "2024"});
+  await modern.endTurn();
+  assert.deepEqual([modern.actor.system.resources.health.value, modern.actor.conditions, modern.effect.system.ruleElements], [9, [["exhaustion", 1]], []]);
+});
+
+test("the runtime hands the dispatcher the dying rules drop to 0", () => {
+  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
+  assert.match(runtime, /createFoundryAutomationDispatcher\(\{[^]{0,200}dropToZero: actor => dying\.dropToZero\(actor\)/u);
 });

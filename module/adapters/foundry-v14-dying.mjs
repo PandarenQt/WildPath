@@ -13,7 +13,7 @@ import { damageFacts } from "../helpers/damage-facts.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { rolledTargets } from "../helpers/forced-movement.mjs";
-import { KNOCKED_OUT, knockOutEffects, savesForDeath } from "../helpers/death-saves.mjs";
+import { KNOCKED_OUT, isDying, knockOutEffects, savesForDeath } from "../helpers/death-saves.mjs";
 export const DEATH_SAVE_DC = 10;
 const RESET = Object.freeze({ successes: 0, failures: 0 });
 const STABLE = Object.freeze({ successes: 3, failures: 0 });
@@ -422,6 +422,21 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         return died;
     }
     /**
+     * "It drops to 0 Hit Points" with no damage (2014: out of breath): nothing reduces it, but its own drop-to-0 rule may
+     * keep it up, and what follows is its own dying rule. True when it died of it.
+     */
+    async function dropToZero(actor) {
+        const health = actor.system.resources?.health;
+        const from = Number(health?.value) || 0;
+        if (!isActiveGM() || (from <= 0) || isDead(actor))
+            return false;
+        await actor.update({ "system.resources.health.value": 0 });
+        const died = await afterPlans(actor, [{ type: "damage", from, to: 0, max: Number(health?.max) || from, amount: from, overflow: 0 }], { rescue: true });
+        if (died)
+            await settle(actor);
+        return died;
+    }
+    /**
      * What a health change means for `actor` under its own dying rule. Damage that `kills` at 0 (killsAtZeroFor) is any creature's
      * death there, as if it made no death saves, and no Regeneration puts it off. Damage that leaves it `stable` at 0
      * (stableAtZero) drops any creature Unconscious and stable instead, as one it `knockOut`s in 2014, which keeps 1 in 2024; massive damage still kills.
@@ -637,7 +652,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
             return;
         for (const target of results?.actionResult?.context?.targets ?? []) {
             const actor = await targetActor(options, mutationTargetIdentity(target), target);
-            if (!actor || !savesForDeath(actor) || isDead(actor) || ((Number(actor.system.resources?.health?.value) || 0) > 0))
+            if (!actor || isDead(actor) || !isDying(actor))
                 continue;
             await actor.update({ "system.deathSaves": { ...STABLE } });
             await markStable(actor);
@@ -828,5 +843,5 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const document = (ref ? await fromUuid(String(ref)) : null);
         return (document?.actor ?? document);
     }
-    return { onDeadEnded, afterResolution, droppedBy, afterPlans, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
+    return { onDeadEnded, afterResolution, droppedBy, afterPlans, dropToZero, onTurnStart, onTurnEnd, onEffectChanged, die, endAreas, settleDeaths, restHours, onWorldTime };
 }
