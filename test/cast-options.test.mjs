@@ -45,6 +45,8 @@ test("Cast options: Sculpt Spells is on every Evocation spell with a save, askin
   const fireball = withCastOptions(spell("fireball"), caster([sculpt]));
   assert.deepEqual(fireball.save.spared, {type: "add", terms: [{type: "constant", value: 1}, {type: "context", path: "castLevel"}]});
   assert.equal(choice(fireball, "cast-option"), undefined);
+  const [explosion] = withCastOptions(spell("delayed-blast-fireball-create-bead"), caster([sculpt])).area.persistence.triggers;
+  assert.deepEqual(explosion.action.save.spared, fireball.save.spared, "the save its lasting area asks for later");
   assert.equal(withCastOptions(spell("hold-person"), caster([sculpt])).save.spared, undefined, "an Enchantment spell");
   assert.equal(withCastOptions(spell("fire-bolt"), caster([sculpt])).save, undefined, "an attack is given no save");
 });

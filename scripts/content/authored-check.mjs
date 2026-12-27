@@ -46,7 +46,7 @@ const ALSO_READ_AT = {
   DamageReduction: "amount damageTypes tags attackOnly from notFrom",
   DamageAbsorption: "amount damageTypes tags attackOnly pool",
   GrantResistance: "from notFrom tags",
-  GrantImmunity: "from notFrom",
+  GrantImmunity: "from notFrom heals",
   GrantVulnerability: "from notFrom",
   GrantSense: "add extend",
   GrantLight: "sunlight",

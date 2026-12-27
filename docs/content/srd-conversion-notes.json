@@ -150,7 +150,6 @@
     "activation: 10 minute is not an action-economy cost"
   ],
   "Clay Golem [mmClayGolem00000]": [
-    "Acid Absorption: silent: its text names a rule that is not converted (by hand)",
     "Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand"
   ],
   "Climber's Kit [phbagClimbersKit]": [
@@ -379,8 +378,7 @@
   ],
   "Flesh Golem [mmFleshGolem0000]": [
     "Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand",
-    "Berserk: \"Calm Check\" is passive or triggered: not automated",
-    "Lightning Absorption: silent: its text names a rule that is not converted (by hand)"
+    "Berserk: \"Calm Check\" is passive or triggered: not automated"
   ],
   "Forbiddance [phbsplForbiddanc]": [
     "area: what else its description says is by hand",
@@ -548,9 +546,6 @@
     "rolled (save, narrative): who failed is all there is; its description says the rest",
     "not automated (summon, narrative): using it spends its cost; its description says the rest",
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Iron Golem [mmIronGolem00000]": [
-    "Fire Absorption: silent: its text names a rule that is not converted (by hand)"
   ],
   "Ivory Goats [dmgFwpIvoryGoats]": [
     "save: the save it describes, and the immunity its success gives, are by hand"
@@ -803,7 +798,7 @@
     "activation: 1 hour is not an action-economy cost"
   ],
   "Rakshasa [mmRakshasa000000]": [
-    "Greater Magic Resistance: silent: its text names a rule that is not converted (by hand)"
+    "Greater Magic Resistance: text: spells that observe it remotely or read its thoughts, creature type or alignment are by hand"
   ],
   "Ram, Portable [phbagRamPortable]": [
     "\"Ram, Portable\" is passive or triggered (narrative): not automated"
@@ -907,9 +902,6 @@
   ],
   "Sending [phbsplSending000]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
-  ],
-  "Shambling Mound [mmShamblingMound]": [
-    "Lightning Absorption: silent: its text names a rule that is not converted (by hand)"
   ],
   "Shield of the Cavalier [dmgShieldOfTheCa]": [
     "not automated (utility): using it spends its cost; its description says the rest"

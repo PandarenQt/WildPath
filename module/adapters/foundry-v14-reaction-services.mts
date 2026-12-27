@@ -3,7 +3,7 @@ import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-a
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
 import {createActionResolutionState, createActionReactionChildState} from "../resolvers/action-pipeline-resolver.mjs";
 import {reactionTargetTokenId} from "../resolvers/reaction-resolver.mjs";
-import {actionCombatStatistics, attackAbility, attackBarsCritical, attackForcesCritical, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, resolveActorDefense, slotRecallFor} from "../helpers/combat-statistics.mjs";
+import {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, resolveActorDefense, slotRecallFor} from "../helpers/combat-statistics.mjs";
 import {conditionsFrom} from "../helpers/effect-sources.mjs";
 import {combatTurnContext} from "./foundry-v14-creature-tokens.mjs";
 import {movedToward} from "./foundry-v14-forced-movement.mjs";
@@ -151,8 +151,7 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
   const rollMode = definition.attack ? (attackRollMode as unknown as (a: unknown, t: unknown, o: Data) => string)(reactor.actor, actor,
     {type, statistic: definition.attack.statistic ?? null, item: reactionItem, ability, context}) : null;
   const criticalBy = {type, context, attacker: reactor.actor, definition, item: reactionItem};
-  const critical = !!definition.attack && (attackForcesCritical as unknown as (t: unknown, o: Data) => boolean)(actor, criticalBy);
-  const uncritical = !!definition.attack && (attackBarsCritical as unknown as (t: unknown, o: Data) => boolean)(actor, criticalBy);
+  const forced = definition.attack ? (attackForcedOutcome as unknown as (t: unknown, o: Data) => string | null)(actor, criticalBy) : null;
   // Its target's own Modifiers on attacks against it (`attacked`), as a declared attack's (foundryAttackBonuses).
   const attackedBonus = definition.attack ? Number((actor as unknown as {getStatistic?(domain: string, options: Data): {totalModifier?: number}})
     .getStatistic?.("attacked", {context, auras: true, tags: [...tags, ...Object.keys(context.attack.fromAttacker).map(id => `from:${id}`)]})?.totalModifier) || 0 : 0;
@@ -212,7 +211,7 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
         ...(statistics.attack.enchantments ? {enchantments: statistics.attack.enchantments} : {}),
         ...(statistics.attack.magical ? {magical: true} : {})} : {}),
       ...(attackedBonus ? {bonusByTarget: {[target.id]: attackedBonus}} : {}),
-      ...(rollMode ? {rollMode} : {}), ...((critical || uncritical) ? {outcomesByTarget: {[target.id]: uncritical ? "no-critical" : "critical-on-hit"}} : {})} : null,
+      ...(rollMode ? {rollMode} : {}), ...(forced ? {outcomesByTarget: {[target.id]: forced}} : {})} : null,
     save,
     // Damage added to its own critical hit (2014 Divine Smite) has its dice doubled too.
     damage: ((definition.damage?.length ?? 0) && ownCriticalHit(base.sourceEvent, reactor, target))

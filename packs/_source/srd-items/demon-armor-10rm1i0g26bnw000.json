@@ -10,7 +10,16 @@
     "quantity": 1,
     "weight": 0,
     "slot": "",
-    "ruleElements": [],
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "demon-armor-senses",
+        "type": "GrantLanguage",
+        "data": {
+          "language": "abyssal"
+        }
+      }
+    ],
     "attunement": "required",
     "armor": "",
     "price": 40000,

@@ -87,7 +87,8 @@
                   }
                 },
                 "push": {
-                  "distance": 15
+                  "distance": 15,
+                  "from": "line"
                 }
               }
             }
@@ -195,7 +196,8 @@
         ]
       },
       "push": {
-        "distance": 15
+        "distance": 15,
+        "from": "line"
       },
       "label": "Gust of Wind"
     },

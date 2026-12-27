@@ -3826,6 +3826,9 @@ function numberedDraw({document, activities, items, itemName, system, notes, mad
   // shortcut: a row the draw runs (the wand's Invisibility) stays its holder's own Action at the use's cost, as Eye Rays'
   // rays (Q26), so a player may pick it; upgrade with a "follow-up only" Action (Q26's cost if no).
   const unkept = rows ? results.filter(result => result.item && !runs(result)).map(result => result.item) : [];
+  // Nor one moving the area such a row would have left (its Gust of Wind's).
+  const gone = new Set(unkept.map(item => item.system.definition.id));
+  if ( gone.size ) unkept.push(...items.filter(item => gone.has(item.system.definition?.moveArea?.of)));
   const unkeptNotes = new Set(unkept.flatMap(item => item.flags?.wildpath?.conversion?.notes ?? []));
   items.splice(0, items.length, ...items.filter(item => !unkept.includes(item)));
   for ( const result of results ) if ( unkept.includes(result.item) ) result.item = null;
@@ -5870,8 +5873,6 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   // An Item with Actions carries its automatic triggers on its first (Tireless' Short Rest trigger).
   if ( initiativeRules.length && items.length && (items[0].type !== "feature") ) items[0].system.ruleElements.push(...initiativeRules);
-  // So does a feat with Actions its own passive rules (Boon of the Night Spirit's Shadowy Form), so it stays one Item.
-  if ( trait?.rules?.length && (document.type === "feat") && (items[0]?.type === "action") ) items[0].system.ruleElements.push(...trait.rules);
   // A light source dnd5e gives no Light activity (a Torch): lighting it, a Bonus Action with a Tinderbox.
   const unlit = LIGHT_SOURCES[knownIdentifier(document)];
   if ( unlit && !activities.some(lightActivity) ) {
@@ -5952,12 +5953,13 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   // And its test offer (Luck Blade's Luck): the offer's `requires`, over the same context.
   if ( binding ) for ( const item of items.filter(entry => entry.flags?.wildpath?.testOffer) ) item.flags.wildpath.testOffer.requires = bound;
-  // A feat with only Actions gives its ability increase by a feature of its own, taken with them (level-up.mts groups a feat's Items).
+  // A feat with only Actions gives its ability increase and its passive rules (Boon of the Night Spirit's Shadowy Form) by a
+  // feature of its own, taken with them (level-up.mts groups a feat's Items): an Action's own rules never count for its creature.
   const steps = featSteps(document);
   if ( steps.length && items.length && !items.some(item => item.type === "feature") ) {
     const id = stableId(`${document._id}:feat`);
     items.push({_id: id, _key: `!items!${id}`, name: document.name, type: "feature", img,
-      system: {active: true, description, ruleElements: [], advancement: steps}, flags: {wildpath: {source, conversion: {notes: []}}}});
+      system: {active: true, description, ruleElements: structuredClone(trait?.rules ?? []), advancement: steps}, flags: {wildpath: {source, conversion: {notes: []}}}});
   }
   // What it costs and how rare it is, on Actions that stand for it with no gear (an SRD Longbow, a Potion of Healing).
   const price = priceInGold(system.price);
@@ -7572,6 +7574,10 @@ function armorRules(document, notes) {
  * Common monster traits (G5), by dnd5e identifier: the rules each gives its creature, and what is left to the GM.
  * The activities a trait automates (`consumes`: Regeneration's healing, however dnd5e activates it) are not Actions.
  */
+/** "it takes no damage and instead regains a number of Hit Points equal to the Acid damage dealt" (a golem's Absorption). */
+const ABSORBED = /\bregains a number of Hit Points equal to the (\w+) damage dealt\b/u;
+/** A trait that is only a condition its creature has: "The invisible stalker has the Invisible condition." */
+const HAS_CONDITION = /^The [^.]+? has the (?:&amp;Reference\[)?(\w+)(?: [^\]]*)?\]? condition\.$/u;
 const TRAITS = Object.freeze({
   // A Draconic Spirit's Shared Resistances: its summoner's choice as Summon Dragon is cast (SUMMON_RULES), not the spirit's.
   "shared-resistances": (document, {activities}) => ({rules: [], consumes: [...activities], notes: []}),
@@ -7608,6 +7614,15 @@ const TRAITS = Object.freeze({
   // Every spell is magical, and so is an Action tagged `magical` (a magic item's).
   "magic-resistance": () => ({rules: [{schemaVersion: 1, id: "magic-resistance", type: "RollMode",
     predicate: {tagsAny: ["magical"]}, data: {domains: ["save"], mode: "advantage"}}], notes: []}),
+  // A Rakshasa's: it succeeds unrolled, and the attack rolls of spells miss it.
+  "greater-magic-resistance": () => ({rules: [
+    {schemaVersion: 1, id: "greater-magic-resistance", type: "RollOutcome", predicate: {tagsAny: ["magical"]}, data: {domains: ["save"], outcome: "automatic-success"}},
+    {schemaVersion: 1, id: "greater-magic-resistance-attacks", type: "RollOutcome", predicate: {tagsAny: ["spell"]}, data: {domains: ["attacked"], outcome: "automatic-miss"}}],
+  notes: ["text: spells that observe it remotely or read its thoughts, creature type or alignment are by hand"]}),
+  ...Object.fromEntries(["acid", "fire", "lightning"].map(type => [`${type}-absorption`, document => (ABSORBED.exec(plainText(document))?.[1]?.toLowerCase() === type
+    ? {rules: [{schemaVersion: 1, id: `${type}-absorption`, type: "GrantImmunity", data: {damageTypes: [type], heals: true}}], notes: []} : null)])),
+  agile: document => (/\bdoesn[’']t provoke an? [^.]*?\bOpportunity Attack\}? when it moves out of an enemy[’']s reach\b/u.test(plainText(document))
+    ? {rules: [{schemaVersion: 1, id: "agile", type: "AvoidOpportunityAttacks", data: {}}], notes: []} : null),
   // Its uses are the creature's ("3/Day"); a failed save may succeed instead, at once or when its controller chooses.
   "legendary-resistance": (document, {creature}) => (creature?.legendaryResistances ? {rules: [{schemaVersion: 1,
     id: "legendary-resistance", type: "GrantResource", data: {resourceId: "legendary-resistance", label: "Legendary Resistance",
@@ -7829,6 +7844,9 @@ const TRAITS = Object.freeze({
     match: {phase: "before", targetTokenId: "{self}", tagsAll: ["damage:cold"]}, policy: "always",
     action: {schemaVersion: 1, id: "action:srd-ring-of-warmth", label: document.name, tags: ["magical"], costs: {allOf: []}, range: {type: "self"},
       targeting: {type: "self"}, rider: {reduceDamage: {types: ["cold"], dice: {type: "dice", number: 2, faces: 8}}}}}}], notes: []}),
+  // The Water Ring's "You know Aquan", which its dnd5e effect leaves out though the other three's give theirs.
+  "ring-of-elemental-command": document => ({rules: /^Water\b/u.test(document.name) ? [{schemaVersion: 1, id: "water-ring-aquan", type: "GrantLanguage",
+    data: {language: "aquan"}}] : [], notes: []}),
   "ring-of-feather-falling": () => ({rules: [{schemaVersion: 1, id: "ring-of-feather-falling", type: "GrantImmunity", data: {from: ["fall"]}}], notes: []}),
   // What only one who is no dwarf gains, a dwarf has already (Dwarven Resilience, a longer Darkvision), so it isn't asked.
   "belt-of-dwarvenkind": () => ({rules: [
@@ -9492,6 +9510,8 @@ function forcedMovement(document, definition, {creature=null}={}) {
   // summoner's, written in as it is summoned (`summon.mod`).
   const plus = [...text.matchAll(/\bpush(?:es)? (?:the target|it|the creature) up to (\d+) feet plus a number of feet equal to (one|two|three|four|five|six|seven|eight|nine|ten) times your spellcasting ability modifier\b/gi)]
     .map(match => ({index: match.index, feet: match[1], way: "away", times: COUNTS[match[2].toLowerCase()]}));
+  // ... or "pushed 15 feet away from you in a direction following the Line" (Gust of Wind): along its Line.
+  const along = /\bin a direction following the Line\b/iu.test(text) && (definition.area?.shape === "line");
   const found = [...straight, ...aimed, ...plus].sort((a, b) => a.index - b.index);
   if ( new Set(found.map(({feet, way, inRange, times}) => `${feet}:${way}:${Boolean(inRange)}:${times ?? 0}`)).size !== 1 ) return null;
   const {feet, way, inRange, times} = found[0];
@@ -9508,7 +9528,7 @@ function forcedMovement(document, definition, {creature=null}={}) {
   const mod = creature ? {type: "context", path: "summon.mod"} : {type: "spellcasting-modifier"};
   return {distance: Number(feet), ...(times ? {distanceExpression: {type: "add", terms: [{type: "constant", value: Number(feet)},
     {type: "multiply", terms: [{type: "constant", value: times}, mod]}]}} : {}),
-    ...((way === "toward") ? {toward: true} : {}), ...(choose ? {choose} : {}), ...(inRange ? {inRange: true} : {}),
+    ...((way === "toward") ? {toward: true} : {}), ...((along && (way === "away")) ? {from: "line"} : {}), ...(choose ? {choose} : {}), ...(inRange ? {inRange: true} : {}),
     ...(size ? {maxSize: size} : {}), ...((definition.save && ["success", "on a successful save"].includes(outcome)) ? {on: "success"} : {})};
 }
 
@@ -15966,6 +15986,16 @@ export function convertActor(document, options={}) {
     }
   }
 
+  // A trait that is only a condition its creature has for good ("The invisible stalker has the Invisible condition."): that
+  // condition on the creature itself, as a GM's own toggle puts it there.
+  const effects = [];
+  for ( const source of document.items ?? [] ) {
+    const status = CONDITION_MAP[HAS_CONDITION.exec(plainText(source).trim())?.[1].toLowerCase()];
+    if ( !status ) continue;
+    const _id = stableId(`${actorId}:${status}`);
+    effects.push({_id, _key: `!actors.effects!${actorId}.${_id}`, name: source.name, img: `icons/svg/${status}.svg`, type: "effect", statuses: [status]});
+  }
+
   multiattack(items, notes);
   moveThenAttack(items, notes);
   reactionUses(items, notes);
@@ -16034,7 +16064,7 @@ export function convertActor(document, options={}) {
   const holds = [...new Set((document.items ?? []).flatMap(own => [own._id, own._stats?.compendiumSource, own.flags?.core?.sourceId]
     .filter(Boolean).map(id => String(id).split(".").pop())))];
   return {ok: true, notes, castNotes: [...new Set(castNotes)], holds, actor: {
-    _id: actorId, _key: `!actors!${actorId}`, name: document.name, type: "npc",
+    ...(effects.length ? {effects} : {}), _id: actorId, _key: `!actors!${actorId}`, name: document.name, type: "npc",
     img: kept(document.img, images) ?? "icons/svg/mystery-man.svg",
     system: {
       abilities: Object.fromEntries(Object.entries(ABILITY_MAP).map(([key, ability]) => [ability, {value: score(key),

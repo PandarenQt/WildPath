@@ -399,7 +399,19 @@
       "system": {
         "active": true,
         "description": "<p class=\"feature\">Whenever the flesh golem is subjected to Lightning damage, it regains a number of Hit Points equal to the Lightning damage dealt.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "lightning-absorption",
+            "type": "GrantImmunity",
+            "data": {
+              "damageTypes": [
+                "lightning"
+              ],
+              "heals": true
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -415,9 +427,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "silent: its text names a rule that is not converted (by hand)"
-            ]
+            "notes": []
           }
         }
       }
@@ -697,8 +707,7 @@
       "conversion": {
         "notes": [
           "Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand",
-          "Berserk: \"Calm Check\" is passive or triggered: not automated",
-          "Lightning Absorption: silent: its text names a rule that is not converted (by hand)"
+          "Berserk: \"Calm Check\" is passive or triggered: not automated"
         ]
       }
     }

@@ -81,7 +81,40 @@
       "system": {
         "active": true,
         "description": "<p class=\"feature\">The rakshasa automatically succeeds on saving throws against spells and other magical effects, and the attack rolls of spells automatically miss it. Without the rakshasa's permission, no spell can observe the rakshasa remotely or detect its thoughts, creature type, or alignment.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "greater-magic-resistance",
+            "type": "RollOutcome",
+            "predicate": {
+              "tagsAny": [
+                "magical"
+              ]
+            },
+            "data": {
+              "domains": [
+                "save"
+              ],
+              "outcome": "automatic-success"
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "greater-magic-resistance-attacks",
+            "type": "RollOutcome",
+            "predicate": {
+              "tagsAny": [
+                "spell"
+              ]
+            },
+            "data": {
+              "domains": [
+                "attacked"
+              ],
+              "outcome": "automatic-miss"
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -98,7 +131,7 @@
           },
           "conversion": {
             "notes": [
-              "silent: its text names a rule that is not converted (by hand)"
+              "text: spells that observe it remotely or read its thoughts, creature type or alignment are by hand"
             ]
           }
         }
@@ -1381,7 +1414,7 @@
       },
       "conversion": {
         "notes": [
-          "Greater Magic Resistance: silent: its text names a rule that is not converted (by hand)",
+          "Greater Magic Resistance: text: spells that observe it remotely or read its thoughts, creature type or alignment are by hand",
           "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
           "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest",
           "Spellcasting: concentration: its caster concentrates; what it sustains is by hand",

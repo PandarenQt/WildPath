@@ -143,9 +143,15 @@ export function withCastOptions(raw: Data | null, actor: Data | null | undefined
   for ( const {option} of offered.filter(entry => entry.option.slot && entry.option.cost) ) {
     definition = withPaidSlot(definition, option, costAmount(option, facts)!, facts.castLevel ?? spellBaseLevel(raw), actor, pools);
   }
-  // As written: an amount by the level its slot is yet to choose is worked out at the save.
+  // As written: an amount by the level its slot is yet to choose is worked out at the save. A save its lasting area asks for
+  // later too (Delayed Blast Fireball's explosion), its level written in as the area is placed.
   for ( const {option} of offered.filter(entry => entry.option.always) ) for ( const effect of option.effects ?? [] ) {
-    if ( (effect.type === "set-save") && definition.save ) definition = {...definition, save: {...definition.save, [effect.key]: effect.value}};
+    if ( effect.type !== "set-save" ) continue;
+    const saving = (action: Data): Data => (action?.save ? {...action, save: {...action.save, [effect.key]: effect.value}} : action);
+    definition = saving(definition);
+    const triggers = definition.area?.persistence?.triggers;
+    if ( triggers?.length ) definition = {...definition, area: {...definition.area, persistence: {...definition.area.persistence,
+      triggers: triggers.map((trigger: Data) => (trigger.action?.save ? {...trigger, action: saving(trigger.action)} : trigger))}}};
   }
   const groups = new Map<string, {choice: Data; options: Option[]}>();
   const known = new Set<string>();

@@ -14,7 +14,7 @@ globalThis.CONFIG = {WILDPATH};
 globalThis.game = {i18n: {localize: key => key, format: key => key}};
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {default: WildPathCombatant} = await import("../module/documents/combatant.mjs");
-const {actionCombatStatistics, attackAbility, attackBarsCritical, attackForcesCritical, attackRollModeSources, attackTags, checkRollModeDomains, damageMultiplier, ignoredDefenses,
+const {actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollModeSources, attackTags, checkRollModeDomains, damageMultiplier, ignoredDefenses,
   resolveActorCheckStatistic, resolveActorDefense} = await import("../module/helpers/combat-statistics.mjs");
 const {prepareTargetSave} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
 const {AURA_KINDS, ROLL_OUTCOMES, WHILE_PREDICATES, defaultRule, readableWhiles, ruleDomains, ruleIssues, rulesToRows} =
@@ -45,8 +45,7 @@ function everyRoll(actor, {context={attack: {}}}={}) {
     const ability = attackAbility(attacker, definition.attack);
     const seen = {...context, tags: attackTags(attacker, definition, {ability}).tags};
     return [attackRollModeSources(attacker, target, {...definition.attack, ability, context: seen}).map(entry => entry.mode),
-      actionCombatStatistics(attacker, definition, {context, target}), attackForcesCritical(target, {type: definition.attack.type, context: seen, attacker, definition}),
-      attackBarsCritical(target, {type: definition.attack.type, context: seen, attacker, definition}),
+      actionCombatStatistics(attacker, definition, {context, target}), attackForcedOutcome(target, {type: definition.attack.type, context: seen, attacker, definition}),
       damageMultiplier(attacker, definition, {contextOf: () => context}),
       ignoredDefenses(attacker, {tags: definition.tags, attack: definition.attack, context})];
   });

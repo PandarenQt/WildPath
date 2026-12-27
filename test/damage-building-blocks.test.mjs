@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {RESOLUTION_REQUEST_TYPES, RESOLUTION_STATE_STATUS} from "../module/helpers/resolution-state.mjs";
 import {createActionResolutionState, planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {adjustDamageResult} from "../module/resolvers/damage-adjustment-resolver.mjs";
+import {planDamageDurabilityMutations} from "../module/resolvers/damage-durability-resolver.mjs";
 import {actionDefinitionToResolverInput, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {damageProfileFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {ruleIssues} from "../module/helpers/rule-builder.mjs";
@@ -197,6 +198,18 @@ test("a part with missOutcomePolicy deals half on a miss, counts as no hit, and 
 const profileOf = (type, data) => damageProfileFromRuleElements([{ruleElements: [{schemaVersion: 1, id: "r", type, data}]}]);
 const takes = (profile, causes, more={}) => adjustDamageResult({ok: true, target: {id: "t"}, components: [{id: "p", amount: 10, damageType: "piercing"}],
   total: 10, ...(causes ? {context: {causes}} : {})}, {...profile, ...more}).damageResult.total;
+
+test("an Immunity that heals gives back what it stopped, from a creature's own Immunity too; one that is ignored heals nothing", () => {
+  const golem = {...profileOf("GrantImmunity", {damageTypes: ["piercing"], heals: true})};
+  const both = {...golem, immunities: [{damageTypes: ["piercing"]}, ...golem.immunities]};
+  const hurt = {ok: true, target: {id: "t"}, components: [{id: "p", amount: 10, damageType: "piercing"}, {id: "f", amount: 4, damageType: "fire"}], total: 14};
+  for ( const profile of [golem, both] ) {
+    const {mutationPlans} = planDamageDurabilityMutations({damageResolution: {ok: true, results: [hurt]}, adjustments: profile,
+      targetSystems: {t: {resources: {health: {value: 20, max: 40}}}}});
+    assert.deepEqual(mutationPlans.map(({type, plan}) => [type, plan.to]), [["durabilityDamage", 16], ["durabilityAbsorption", 26]]);
+  }
+  assert.deepEqual(adjustDamageResult({...hurt, components: hurt.components.map(part => ({...part, ignoreImmunity: true}))}, golem).absorptionResults, []);
+});
 
 test("notFrom leaves some causes out: a Resistance to nonmagical attacks only", () => {
   const hide = profileOf("GrantResistance", {damageTypes: ["piercing"], from: ["attack"], notFrom: ["magical"]});

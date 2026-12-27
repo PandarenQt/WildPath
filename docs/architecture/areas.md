@@ -1538,6 +1538,9 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
 - **From the nearest part of an area (2026-12-25).** `from: "nearest"` measures from the part of that area nearest the
   creature (the middle of several as near), so a wall or a line pushes straight off its face. A creature standing in the
   area itself stays: `out: true` brings those out. Refused as `"area"` is.
+- **Along a Line (2026-12-27).** `from: "line"` moves every creature the way the Action's Line runs, or the Line of the lasting
+  area whose trigger runs it (`flags.wildpath.area.direction`, kept as the Line is aimed again), wherever it stands across a
+  wide one (Gust of Wind). An area that is no Line moves nobody and the GM is told; so does a Line placed before this.
 - **A random direction (2026-12-25).** `random: true` rolls a direction for each creature on the GM's client, by the dice
   policy (`rollAmount`, so typed dice count): a d8 on squares, 1 up and then clockwise, else a d6. Closed unrolled, the
   creature stays. Refused beside `toward`, `from`, `choose` and `out`.

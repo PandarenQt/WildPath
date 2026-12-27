@@ -90,6 +90,7 @@ test("scores, Speeds, senses, languages, light, terrain and Hit Points", () => {
   assert.deepEqual(rules("you have darkvision out to a range of 60 feet"), [["GrantSense", {sense: "darkvision", range: 60}]]);
   assert.deepEqual(rules("you can understand and speak Giant"), [["GrantLanguage", {language: "giant", spokenOnly: true}]]);
   assert.deepEqual(rules("This armor sheds bright light in a 10-foot radius and dim light for an additional 5 feet"), [["GrantLight", {bright: 10, dim: 15}]]);
+  assert.deepEqual(rules("you know Abyssal"), [["GrantLanguage", {language: "abyssal"}]]);
   assert.deepEqual(rules("you ignore difficult terrain created by ice or snow"), [bonus(["terrain.ignore.ice", "terrain.ignore.snow"], 1)]);
   assert.deepEqual(rules("your hit point maximum increases by 10"), [bonus(["resources.health.max"], 10)]);
   assert.deepEqual(rules("your spell attacks score a critical hit on a roll of 19 or 20"), [["RollOutcome", {domains: ["attack.spell"], outcome: "critical-range", threshold: 19}]]);
@@ -145,7 +146,7 @@ test("a limit no rule can tell refuses the whole", () => {
 });
 
 test("damage from ranged weapons or one spell, spell attacks, and a creature type's attacks both ways", () => {
-  assert.deepEqual(rules("you have resistance to damage from attacks made with ranged weapons"), [["GrantResistance", {from: ["ranged"], notFrom: ["spell"]}]]);
+  assert.deepEqual(rules("you have resistance to damage from attacks made with ranged weapons"), [["GrantResistance", {from: ["ranged-weapon"]}]]);
   assert.deepEqual(rules("you have immunity to damage from the Spark Rain spell"), [["Unaffected", {actions: {tagsAny: ["spell:spark-rain"]}}]]);
   assert.deepEqual(rules("you have advantage on initiative rolls, and spell attack rolls have disadvantage against you"),
     [["RollMode", {domains: ["initiative"], mode: "advantage"}], ["RollMode", {domains: ["attacked"], mode: "disadvantage"}, {tagsAny: ["spell"]}]]);

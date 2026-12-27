@@ -1422,6 +1422,9 @@ Modifiers").
   - On its attacker's own `attack.*` domains (2026-12-25), the attacker's hits are critical, judged against each target:
     `{domains: ["attack.weapon"], outcome: "critical-on-hit"}` with `predicate: {equals: {path: "attack.targetType",
     value: "undead"}}`.
+- `automatic-miss` on `attacked` (2026-12-27): every attack on it misses, a natural 20 too, and the odds say 0%. Limited by its
+  predicate (`{tagsAny: ["spell"]}`: a Rakshasa). Of the outcomes on one attack it wins over `no-critical`, and that over
+  `critical-on-hit` (`attackForcedOutcome`, combat-statistics.mjs, one a target).
 - `double` on `damage.*` (2026-12-25), the damage its creature's Actions deal counts twice, judged against each target by
   the same facts (`damageMultiplier`, combat-statistics.mjs). It is doubled before the target's own Immunity, reductions
   and Resistance, and several do not add up (never ×4). Objects with a stat block have the type `object`.
@@ -2701,11 +2704,16 @@ Two damage wards on a creature's active features, gear and enabled effects, read
 ```
 
 The causes are the Action's tags and `spell` and `magical` (a spell is both), `attack`, its type (`melee`, `ranged`) and
-statistic (`weapon`, `spell`), `save`, `area` (a lasting area's triggers too), and `fall` for a fall's damage (`damageCauses`, action-definitions.mjs). Damage
+statistic (`weapon`, `spell`), `ranged-weapon` (an attack made with a Ranged weapon, not a thrown Melee one), `save`, `area` (a lasting area's triggers too), and `fall` for a fall's damage (`damageCauses`, action-definitions.mjs). Damage
 with no known cause meets no `from`. `notFrom` is the opposite: causes the rule never holds against, alone or beside
 `from`. `{damageTypes: ["piercing"], from: ["attack"], notFrom: ["magical"]}` is Resistance to nonmagical attacks. An attack
 is `magical` by its Action's tag, or by an enchantment on its weapon (a binding, or an effect naming it `magicWeapon`).
 Damage with no known cause meets every `notFrom`. A `notFrom` that is not a list of causes is refused. The older `tags` (a damage part's tags) stays, and both must hold when both are there.
+
+**An Immunity that heals (2026-12-27).** `{type: "GrantImmunity", data: {damageTypes: ["fire"], heals: true}}`: its creature
+takes none of that damage and regains as many Hit Points as it would have taken (a golem's Absorption), also when another
+rule makes it immune already. It is an absorption with no pool (`absorptionResults`), so it is healing: a "can't regain Hit
+Points" stops it. Damage that ignores the Immunity heals nothing.
 
 ## Proficiency (2026-12-25)
 

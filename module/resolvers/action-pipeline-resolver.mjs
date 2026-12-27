@@ -102,7 +102,7 @@ import {
 } from "./action-resolver.mjs";
 import {createActorResourceMutationPlan, resolveActorResourcePayment, withResourceRestores} from "./resource-resolver.mjs";
 import {ACTOR_RESOURCE_TO_ECONOMY_ID} from "../helpers/action-economy.mjs";
-import {PACT_SLOT_POOL, pactMagic, spellBaseLevel} from "../helpers/spellcasting.mjs";
+import {PACT_SLOT_POOL, pactMagic} from "../helpers/spellcasting.mjs";
 import {createActorHealingMutationPlan, dropsToZero, keptUp} from "./durability-resolver.mjs";
 import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
@@ -2324,7 +2324,7 @@ function metamagicSaves(state, input, saveTargets) {
     const against = {friendly: ["hostile", "enemy"], hostile: ["friendly", "ally"], enemy: ["friendly", "ally"]}[side] ?? [];
     const own = target => Boolean(target?.actorId) && (target.actorId === (input.source?.actorId ?? state.source?.actorId));
     const spareable = save.spared ? saveTargets.filter(target => !own(target) && !against.includes(sideOf(target))) : [];
-    const castLevel = state.configuration?.castingLevel ?? spellBaseLevel(state.actionDefinition) ?? 0;
+    const castLevel = castLevelOf(state) ?? 0;
     for ( const [id, amount, among] of [["spared", evaluateValueExpression(save.spared, {castLevel}).value, spareable],
       ["careful", save.careful, saveTargets]] ) {
       if ( !save[id] || !among.length ) continue;

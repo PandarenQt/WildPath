@@ -119,8 +119,7 @@ import {commonAction, commonActionId, effectGroupKey} from "../helpers/common-ac
 import {
   actionCombatStatistics,
   attackAbility,
-  attackBarsCritical,
-  attackForcesCritical,
+  attackForcedOutcome,
   attackRollModeSources,
   attackTags,
   checkRollModeDomains,
@@ -2917,17 +2916,15 @@ function foundryAttackBonuses({actor, action, definition, targets, targetEntries
     ...(Object.keys(defenses).length ? {defenseBonusByTarget: defenses} : {})};
 }
 
-/** Outcomes forced on hits against each target (`critical-on-hit`, or `no-critical`, which wins: its own, or its attacker's), keyed by Token like the targets. */
+/** The outcome forced on the attack against each target (attackForcedOutcome), keyed by Token like the targets. */
 function foundryAttackOutcomes({actor, action, definition, targets, targetEntries, spatial, game, sourceToken}) {
   const type = definition.attack.type ?? null;
   const {tags} = attackTags(actor, definition, {item: action, ability: attackAbility(actor, definition.attack, {tags: definition.tags ?? []})});
   const outcomes = {};
   targetEntries.forEach((entry, index) => {
     const judged = {type, attacker: actor, definition, item: action, context: {...attackContext(type, spatial, entry, game, sourceToken, actor), tags}};
-    if ( attackForcesCritical(entry.actor, judged) ) {
-      outcomes[targets[index].tokenId ?? targets[index].id] = "critical-on-hit";
-    }
-    if ( attackBarsCritical(entry.actor, judged) ) outcomes[targets[index].tokenId ?? targets[index].id] = "no-critical";
+    const forced = attackForcedOutcome(entry.actor, judged);
+    if ( forced ) outcomes[targets[index].tokenId ?? targets[index].id] = forced;
   });
   return Object.keys(outcomes).length ? outcomes : null;
 }
@@ -3730,9 +3727,10 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
         spatial, game, sourceToken});
       const defense = armor + (bonuses.defenseBonusByTarget?.[entry.token.id] ?? 0);
       const total = (statistics.attack?.modifierTotal ?? 0) + (bonuses.bonusByTarget?.[entry.token.id] ?? 0);
+      const forced = foundryAttackOutcomes({actor, action, definition, targets: [{tokenId: entry.token.id}], targetEntries: [entry], spatial, game, sourceToken});
       return [{tokenId: entry.token.id, name: entry.token.name, kind: "attack", modifier: total, defense, rollMode,
         reasons: rollModeReasons(sources, {user, scene: entry.token.parent, action}),
-        chance: d20Chance({modifier: total, target: defense, rollMode, natural: true,
+        chance: (forced?.[entry.token.id] === "automatic-miss") ? 0 : d20Chance({modifier: total, target: defense, rollMode, natural: true,
           naturalMinimum: statistics.attack?.naturalMinimum, dice: statistics.attack?.dice})}];
     });
   }
@@ -4349,7 +4347,8 @@ function areaMoveTo({definition, found, points, sourceToken}) {
     return {ok: false, key: "WILDPATH.REFUSAL.AreaTooFar", data: {distance: definition.moveArea.distance},
       reason: `The area moves at most ${definition.moveArea.distance} feet.`};
   }
-  return {ok: true, move: {sceneId: scene.id, regionId: found.region.id, fields: placed.footprint.fields}};
+  return {ok: true, move: {sceneId: scene.id, regionId: found.region.id, fields: placed.footprint.fields,
+    ...(placed.footprint.direction ? {direction: placed.footprint.direction} : {})}};
 }
 
 /**

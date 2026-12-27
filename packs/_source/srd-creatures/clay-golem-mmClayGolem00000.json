@@ -71,7 +71,19 @@
       "system": {
         "active": true,
         "description": "<p>Whenever the clay golem is subjected to Acid damage, it takes no damage and instead regains a number of Hit Points equal to the Acid damage dealt.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "acid-absorption",
+            "type": "GrantImmunity",
+            "data": {
+              "damageTypes": [
+                "acid"
+              ],
+              "heals": true
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -87,9 +99,7 @@
             "subtype": null
           },
           "conversion": {
-            "notes": [
-              "silent: its text names a rule that is not converted (by hand)"
-            ]
+            "notes": []
           }
         }
       }
@@ -837,7 +847,6 @@
       },
       "conversion": {
         "notes": [
-          "Acid Absorption: silent: its text names a rule that is not converted (by hand)",
           "Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand"
         ]
       }

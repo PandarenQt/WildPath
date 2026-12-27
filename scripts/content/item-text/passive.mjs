@@ -30,7 +30,7 @@ const defenses = {
     const types = damage && damageTypesOf(damage[2]);
     // "from attacks made with Ranged weapons", "from the Magic Missile spell".
     if ( whole(`${HAVE} (?:resistance|resistant) to damage from attacks made with ranged weapons`, clause) ) {
-      return rules(rule("GrantResistance", {from: ["ranged"], notFrom: ["spell"]}));
+      return rules(rule("GrantResistance", {from: ["ranged-weapon"]}));
     }
     const spell = whole(`${HAVE} (?:immunity|immune) to damage from the ([\\w' ]+) spell`, clause);
     if ( spell ) return rules(rule("Unaffected", {actions: {tagsAny: [`spell:${slugify(spell[1])}`]}}));
@@ -170,6 +170,8 @@ const senses = {
     if ( sense ) return rules(rule("GrantSense", {sense: sense.toLowerCase(), range: Number(feet)}));
     const reach = whole(`you (?:also )?(?:have|gain) telepathy (?:(?:out )?to(?: a range of)?|with a range of) (\\d+) feet`, clause)?.[1];
     if ( reach ) return rules(rule("GrantLanguage", {language: "telepathy", range: Number(reach)}));
+    const known = whole(`you (?:also )?know (${LANGUAGE})`, clause)?.[1];
+    if ( known ) return rules(rule("GrantLanguage", {language: known.toLowerCase()}));
     const [, verbs, named] = whole(`you (?:also )?(?:can|know how to) (speak and understand|understand and speak|speak, read,? and write|read, speak,? and write|read, write,? and speak) (${LANGUAGE}(?: and ${LANGUAGE})?|all languages|any language)`, clause) ?? [];
     if ( !named ) return null;
     const languages = /language/i.test(named) ? ["any"] : named.toLowerCase().split(" and ");
@@ -197,7 +199,7 @@ const light = {
     if ( /\b(?:extinguish|snuff|douse|ignite|while (?:it(?:'s| is) )?lit|command word|(?:light|unlight|turn) (?:it|the \w+)|if (?:it|the))/i.test(textOf(context)) ) return null;
     const bright = Number(found[1] ?? found[2] ?? 0), dim = Number(found[3] ?? found[4] ?? 0), more = Number(found[5] ?? 0);
     if ( more && !bright ) return null;
-    return rules(rule("GrantLight", {bright, dim: dim || (bright + more)}));
+    return rules(rule("GrantLight", {bright, dim: dim || (bright + more), ...(/\bthe light is sunlight\b/i.test(textOf(context)) ? {sunlight: true} : {})}));
   }
 };
 

@@ -46,36 +46,7 @@
         }
       }
     },
-    "ruleElements": [
-      {
-        "schemaVersion": 1,
-        "id": "shadowy-form",
-        "type": "GrantResistance",
-        "predicate": {
-          "not": {
-            "equals": {
-              "path": "inBrightLight",
-              "value": true
-            }
-          }
-        },
-        "data": {
-          "damageTypes": [
-            "acid",
-            "bludgeoning",
-            "cold",
-            "fire",
-            "force",
-            "lightning",
-            "necrotic",
-            "piercing",
-            "poison",
-            "slashing",
-            "thunder"
-          ]
-        }
-      }
-    ]
+    "ruleElements": []
   },
   "flags": {
     "wildpath": {

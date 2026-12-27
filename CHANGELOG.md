@@ -24,6 +24,8 @@
 - Gust of Wind, Aura of Life and Wind Wall stay on the map for their duration and keep acting: Gust pushes again at the end of a turn and can be aimed again, Aura of Life gives its Resistance and raises an ally at 0 Hit Points. Holy Nimbus lasts, sheds sunlight, and burns enemies that start their turn in it.
 - A Line 10 feet wide (an ancient dragon's breath, Gust of Wind) covers 10 feet, not 5.
 - Feats and Epic Boons ask for their ability increase when you take them. Feats a character already has are not changed.
+- Golems and Shambling Mounds regain Hit Points from the damage they absorb. A Rakshasa succeeds on saves against magic, and spell attacks miss it. The Invisible Stalker is Invisible, and Deer and Rats provoke no Opportunity Attacks.
+- Gust of Wind blows every creature the way its Line runs. Before, those beside its middle were blown out of it.
 - An item whose text has a rule WildPath does not run says so to the GM on its sheet.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 

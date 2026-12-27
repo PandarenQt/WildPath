@@ -40,6 +40,7 @@ export const ROLL_OUTCOMES = Object.freeze({
     "critical-undoubled": { on: DAMAGE_DOMAINS },
     "critical-on-doubles": { on: ATTACK_DOMAINS },
     "no-critical": { on: ["attacked", ...ATTACK_DOMAINS] },
+    "automatic-miss": { on: ["attacked"] },
     "minimum-natural": { on: "d20", number: "threshold", min: 1, max: 20, initial: 10 },
     "damage-types": { on: DAMAGE_DOMAINS, types: true },
     "ignore-resistance": { on: DAMAGE_DOMAINS, types: true },

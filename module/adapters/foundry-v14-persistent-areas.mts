@@ -103,6 +103,8 @@ export interface AreaFlag {
   actionDefinitionId: string | null; label: string;
   sourceActorRef: string; sourceTokenId: string | null;
   topology: string; fields: Field[]; shape: string; size: number; attached: boolean;
+  /** The way a Line runs, one field's step (`push.from: "line"`). */
+  direction?: Field;
   /** Its `area.width` in feet: a hollow radial area's or a thick wall's (createRadialFootprint, createWallFootprint), so a moved area keeps it. */
   width?: number;
   band: {bottom: number | null; top: number | null};
@@ -177,7 +179,7 @@ export interface AreaFlag {
 interface OpeningsEntry {opens: {label?: string; count: unknown; depth: unknown; width?: {value?: number}; persistence: Data};
   parentArea: ParentArea; actionId: string; name: string; tags?: string[] | null}
 /** The lasting area whose trigger ran an Action, as it stood then (parentAreaOf). */
-export interface ParentArea {sceneId: string; regionId: string; topology: string; fields: Field[]; castLevel: number | null; depth?: number}
+export interface ParentArea {sceneId: string; regionId: string; topology: string; fields: Field[]; castLevel: number | null; depth?: number; direction?: Field}
 /**
  * `persistence.bars`: the creatures `who` holds for (every creature when absent), judged with the caster as source, may not
  * cross the area's edge by the `moves` listed (default voluntary) in the `way` barred: "in" (the default), "out" or "both".
@@ -270,10 +272,10 @@ const aged = (action: Data, flag: AreaFlag) => fillContextPaths(action, {"area.t
 /** The Token an attached area surrounds and follows: the object it was cast on, else its caster. */
 const anchorOf = (flag: AreaFlag) => flag.anchorTokenId ?? flag.sourceTokenId;
 /** `more`: the other areas of a use placing several (`persistence.count`), each its own Region as the first. */
-interface Placement {footprint: {topology: string; fields: Field[]}; definition: Data; sourceTokenId: string; sceneId: string;
+interface Placement {footprint: {topology: string; fields: Field[]; direction?: Field | null}; definition: Data; sourceTokenId: string; sceneId: string;
   more?: Array<{topology: string; fields: Field[]}>}
 /** A lasting area an Action moves (`moveArea`): its Region and its new fields. */
-interface AreaMove {sceneId: string; regionId: string; fields: Field[]}
+interface AreaMove {sceneId: string; regionId: string; fields: Field[]; direction?: Field}
 
 export const AREA_EVENTS = Object.freeze({CREATED: "area.created", ENTERED: "area.entered", EXITED: "area.exited", MOVED: "area.moved",
   RAMMED: "area.rammed", ENDED: "area.ended", TURN_STARTED: "turn.started", TURN_ENDED: "turn.ended"});
@@ -407,6 +409,7 @@ export function persistentAreaRegionData({placement, sourceToken, combat, color}
     sourceActorRef: sourceToken.actor?.uuid ?? "", sourceTokenId: sourceToken.id,
     topology: placement.footprint.topology, fields: placement.footprint.fields, shape: String(area.shape),
     size: Number(area.size?.value) || 0, attached, band,
+    ...((area.shape === "line") && placement.footprint.direction ? {direction: placement.footprint.direction} : {}),
     ...((Number(area.width?.value) > 0) ? {width: Number(area.width?.value)} : {}),
     persistence: {oncePerTurn: persistence.oncePerTurn !== false, concentration: persistence.concentration === true,
       duration: turnBound ? null : (lasting as {unit: string; value: number} | undefined) ?? null, triggers: persistence.triggers ?? [], light: persistence.light ?? null,
@@ -721,6 +724,14 @@ export function spellAreasWithin(token: AreaToken, feet: number) {
   return sceneAreas(token.parent).filter(({flag}) => Number.isFinite(flag.castLevel ?? NaN) && ((feetToArea(token, flag) ?? Infinity) <= feet));
 }
 
+/** One field's step along a Line, in canvas coordinates; null for an area that runs no way. */
+export function areaHeading(area: {fields?: Field[]; topology?: string; direction?: Field | null} | null | undefined, scene: AreaScene) {
+  const field = area?.fields?.[0];
+  if ( !field || !area?.direction ) return null;
+  const [from, to] = [field, offsetGridField(field, area.direction, area.topology) as Field].map(at => areaFieldsCenter([at], scene));
+  return (from && to) ? {x: to.x - from.x, y: to.y - from.y} : null;
+}
+
 /** Where a placed area's fields are centered, in canvas coordinates; null with no fields. */
 export function areaFieldsCenter(fields: Field[], scene: AreaScene) {
   return areaCenter({fields} as AreaFlag, scene);
@@ -743,7 +754,7 @@ export function parentAreaOf(scene: AreaScene | null | undefined, regionId: stri
   const flag = [...(scene?.regions ?? [])].find(region => region.id === regionId)?.flags?.wildpath?.area;
   if ( !scene || !flag ) return null;
   return {sceneId: scene.id, regionId, topology: flag.topology, fields: areaFields(flag, scene), castLevel: flag.castLevel ?? null,
-    ...((Number(flag.depth) > 0) ? {depth: Number(flag.depth)} : {})};
+    ...(flag.direction ? {direction: flag.direction} : {}), ...((Number(flag.depth) > 0) ? {depth: Number(flag.depth)} : {})};
 }
 
 /** A once-per-turn key: the current combat turn, or null outside combat (no limit). */
@@ -845,12 +856,13 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
    * A duration that is a ValueExpression of rounds (Magic Circle's hour more for each slot level above 3), worked out once
    * as the area is placed (create, deriveArea) with its caster and the level it was cast at, its dice (1d4 rounds) rolled by
    * the dice policy; one that can't be read, or whose roll is closed, is told
-   * to the GM and lasts until ended. Its caster's rules (`sourceRules`) get that level written in here too (an upcast's dice),
+   * to the GM and lasts until ended. Its caster's rules (`sourceRules`) and its triggers get that level written in here too (an upcast's dice),
    * the level it was cast at rather than `flag.castLevel`, which an undispellable area keeps none of.
    */
   async function workDuration(flag: AreaFlag, caster: AreaToken, castLevel: number | null) {
-    if ( flag.persistence.sourceRules?.length && (castLevel !== null) ) {
-      flag.persistence.sourceRules = fillContextPaths(flag.persistence.sourceRules, {castLevel}) as Data[];
+    if ( castLevel !== null ) {
+      if ( flag.persistence.sourceRules?.length ) flag.persistence.sourceRules = fillContextPaths(flag.persistence.sourceRules, {castLevel}) as Data[];
+      flag.persistence.triggers = fillContextPaths(flag.persistence.triggers, {castLevel}) as Trigger[];
     }
     const lasting = flag.persistence.duration?.value as unknown;
     if ( !lasting || (typeof lasting !== "object") ) return;
@@ -2182,16 +2194,16 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
    * fields, and each creature newly inside it is entered ("when the Cylinder moves into its space"), once per turn.
    * Its triggers, cast level included, go with it.
    */
-  async function relocate(region: AreaRegion, fields: Field[], {drawn=false, before=null}: {drawn?: boolean;
-    before?: Set<string> | null}={}) {
+  async function relocate(region: AreaRegion, fields: Field[], {drawn=false, before=null, direction=null}: {drawn?: boolean;
+    before?: Set<string> | null; direction?: Field | null}={}) {
     const flag = region.flags?.wildpath?.area;
     const scene = region.parent;
     if ( !flag || flag.attached || !scene ) return [];
     // `before`: whom it covered before its creatures moved along with it (driftArea), else whom it covers now.
     before ??= new Set([...scene.tokens].filter(token => areaCovers(flag, token)).map(token => token.id));
     const offsets = fields.map(field => toOffset(field, {grid: scene.grid}).offset).filter(Boolean);
-    await region.update({...(drawn ? {} : {shapes: [{type: "grid", offsets}]}), "flags.wildpath.area.fields": fields},
-      {wildpath: {areaMove: true}});
+    await region.update({...(drawn ? {} : {shapes: [{type: "grid", offsets}]}), "flags.wildpath.area.fields": fields,
+      ...(direction ? {"flags.wildpath.area.direction": direction} : {})}, {wildpath: {areaMove: true}});
     if ( flag.persistence.walls === "open" ) await syncOpenedWalls(region);
     const states = await rehome(region, before, {...flag, fields});
     await endBeyond(scene);
@@ -2225,7 +2237,7 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     const states: unknown[] = [];
     for ( const moving of moves ) {
       const region = [...(game.scenes?.get(moving.sceneId)?.regions ?? [])].find(entry => entry.id === moving.regionId);
-      if ( region ) states.push(...await relocate(region, moving.fields));
+      if ( region ) states.push(...await relocate(region, moving.fields, {direction: moving.direction ?? null}));
     }
     return states;
   }

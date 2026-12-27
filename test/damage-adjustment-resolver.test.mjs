@@ -228,6 +228,8 @@ test("a Resistance only from some causes (`from`) halves damage dealt that way; 
     {id: "c", amount: 6, damageType: "cold"}], total: 15, ...(causes ? {context: {causes}} : {})}, profile).damageResult.total;
   assert.deepEqual([taken(["spell", "save"]), taken(["fall"]), taken(["weapon"]), taken(null)], [10, 10, 15, 15]);
   assert.deepEqual(damageCauses({tags: ["ember"], attack: {type: "melee", statistic: "weapon"}}).sort(), ["attack", "ember", "melee", "weapon"]);
+  const thrown = melee => damageCauses({attack: {type: "ranged", statistic: "weapon", weapon: {melee}}}).includes("ranged-weapon");
+  assert.deepEqual([thrown(true), thrown(false)], [false, true], "a thrown Dagger is no Ranged weapon");
   assert.equal(damageCauses({tags: ["spell"], save: {ability: "agility"}, targeting: {type: "area"}}).filter(cause =>
     ["spell", "magical", "save", "area"].includes(cause)).length, 4);
 });

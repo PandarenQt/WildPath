@@ -2211,9 +2211,11 @@ test("2024 worn items: Displacement off after damage and at Speed 0, Warmth's 2d
   assert.deepEqual(rulesOf("Test Band", "ring-of-feather-falling").map(({type, data}) => [type, data]), [["GrantImmunity", {from: ["fall"]}]]);
 });
 
-test("a feat with Actions keeps its passive rules on its Action; Merge with Shadows ends as its creature acts, out of bright light only", () => {
+test("a feat with Actions keeps its passive rules on its feature, which count for its creature; Merge with Shadows ends as its creature acts, out of bright light only", () => {
   const boon = JSON.parse(readFileSync("packs/_source/srd-items/boon-of-the-night-spirit-phbBoonoftheNigh.json", "utf8"));
-  const {definition, ruleElements} = boon.system;
+  const {definition} = boon.system;
+  const {system: {ruleElements}, type} = JSON.parse(readFileSync("packs/_source/srd-items/boon-of-the-night-spirit-1jv9twj1d2tkxl00.json", "utf8"));
+  assert.deepEqual([boon.system.ruleElements, type], [[], "feature"]);
   assert.deepEqual(definition.effects[0].metadata.endsWhen, ["acts"]);
   assert.equal(evaluatePredicate(definition.requires, {inBrightLight: true}).ok, false);
   assert.equal(evaluatePredicate(definition.requires, {}).ok, true);

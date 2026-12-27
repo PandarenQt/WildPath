@@ -57,6 +57,14 @@ test("a critical hit made a normal one (Guardian Emblem's notCritical) still hit
     ATTACK_OUTCOMES.HIT);
 });
 
+test("automatic-miss: a natural 20, or a roll made a hit, misses that target", () => {
+  const safe = {target: {id: "safe", defenses: {ac: {value: 5}}}, selected: true, overrides: [{type: "automatic-miss"}]};
+  for ( const roll of [{total: 30, die: 20}, {total: 12, die: 3, metadata: {forcedHit: true}}] ) {
+    const {results: [result], hits} = resolveAttackTargets({roll, targetContexts: [safe]});
+    assert.deepEqual([result.outcome, result.hit, result.critical, hits.length], [ATTACK_OUTCOMES.MISS, false, false, 0]);
+  }
+});
+
 test("natural critical miss can miss even above defense", () => {
   const result = resolveAttackAgainstDefense({
     roll: {total: 40, die: 1},

@@ -1143,13 +1143,15 @@ function resolverRequestFromSaveDefinition(saveDefinition, runtimeSave, evaluati
 /**
  * What an Action's damage is caused by, as a Resistance, Immunity, Vulnerability or reduction limited by cause reads it
  * (`from`): its own tags (`spell`, `magical`, `fall`, a homebrew one), `magical` for every spell, and how it is dealt:
- * `attack` with its attack's kind (`melee`, `ranged`) and statistic (`weapon`, `spell`), `save`, `area` (a lasting area's
+ * `attack` with its attack's kind (`melee`, `ranged`) and statistic (`weapon`, `spell`), `ranged-weapon` for an attack made
+ * with a Ranged weapon (not a thrown Melee one), `save`, `area` (a lasting area's
  * triggers too: `metadata.fromArea`, runAuthorityAction).
  */
 export function damageCauses(definition) {
   const tags = definition?.tags ?? [];
   const attack = definition?.attack;
   return [...new Set([...tags, tags.includes("spell") ? "magical" : null, attack ? "attack" : null, attack?.type, attack?.statistic,
+    ((attack?.type === "ranged") && (attack.statistic === "weapon") && !attack.weapon?.melee) ? "ranged-weapon" : null,
     definition?.save ? "save" : null, ((definition?.targeting?.type === "area") || definition?.metadata?.fromArea) ? "area" : null]
     .filter(cause => (typeof cause === "string") && cause))];
 }
@@ -1911,8 +1913,8 @@ function validatePush(push, errors, targeting, targetChoice) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.choose", "An aimed push lands on a chosen space or on its line."));
   }
   // An area it neither targets nor is run by (a lasting area's trigger targets one creature) moves nobody, with a notice.
-  if ( (push.from != null) && (!["area", "nearest"].includes(push.from) || push.choose) ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.from", "A push is from its area's centre (\"area\") or nearest part (\"nearest\"), unless its landing is aimed."));
+  if ( (push.from != null) && (!["area", "nearest", "line"].includes(push.from) || push.choose) ) {
+    errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "push.from", "A push is from its area's centre (\"area\") or nearest part (\"nearest\"), or along its Line (\"line\"), unless its landing is aimed."));
   }
   if ( push.random ) for ( const key of ["toward", "from", "choose"] ) if ( push[key] ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_DEFINITION, `push.${key}`, `A push in a random direction has no ${key}.`));

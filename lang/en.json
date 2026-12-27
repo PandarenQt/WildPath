@@ -1110,6 +1110,7 @@
         "critical-undoubled": "A Critical Hit does not double the weapon's own dice",
         "critical-on-doubles": "Critical Hit when both d20s show the same number",
         "no-critical": "Never a Critical Hit",
+        "automatic-miss": "Always misses",
         "minimum-natural": "A lower d20 counts as",
         "damage-types": "Weapon or spell damage can be",
         "ignore-resistance": "Damage ignores Resistance",

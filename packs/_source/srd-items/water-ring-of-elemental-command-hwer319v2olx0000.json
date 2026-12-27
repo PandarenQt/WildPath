@@ -13,6 +13,14 @@
     "ruleElements": [
       {
         "schemaVersion": 1,
+        "id": "water-ring-aquan",
+        "type": "GrantLanguage",
+        "data": {
+          "language": "aquan"
+        }
+      },
+      {
+        "schemaVersion": 1,
         "id": "water-focus-1",
         "type": "GrantMovement",
         "data": {

@@ -205,6 +205,10 @@ function resolveAttackTarget({roll: shared, targetContext, defense, defenseKey, 
     policy,
     context
   });
+  // Every attack on this target misses (`automatic-miss`), a natural 20 or a roll made a hit too.
+  if ( result.ok && normalizedContext.overrides.some(override => override?.type === "automatic-miss") ) {
+    return {...result, outcome: ATTACK_OUTCOMES.MISS, hit: false, critical: false, targetContext: normalizedContext};
+  }
   // A hit on this target lands on a decoy instead (Mirror Image's duplicate): a miss on the creature.
   const decoyOverride = normalizedContext.overrides.find(override => override?.type === "decoy");
   const decoy = Boolean(result.ok && result.hit && decoyOverride);

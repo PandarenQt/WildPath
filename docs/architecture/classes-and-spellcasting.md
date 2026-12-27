@@ -1343,6 +1343,8 @@ attuned when it needs it.
   applies to. Sculpt Spells is `{always: true, when: {tagsAll: ["school:evocation"]}, effects: [{type: "set-save", key:
   "spared", value: <1 + castLevel>}]}`: at the save its caster picks that many of the creatures caught that are neither
   itself nor its enemies (allies ticked), and they succeed and take no damage; with none caught, nothing is asked.
+  A save its lasting area asks for later (Delayed Blast Fireball's explosion, Gust of Wind's turn end) has it too, asked
+  again each time. A spell with no slot to choose (a wand's) counts its own level.
   shortcut: whether its caster sees them is not checked.
 - **Ritual (2024 Rules Glossary).** A spell whose dnd5e properties hold `ritual` is tagged `ritual`. Every creature has
   the slot option `RITUAL_CAST` (helpers/spellcasting.mts, the ruleset module): `{slot: true, when: {all: [{tagsAll:

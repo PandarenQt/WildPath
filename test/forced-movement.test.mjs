@@ -594,6 +594,19 @@ test("push from nearest: straight away from the closest part of a wall, not from
   assert.deepEqual([wide.tokens.get("ogre").x, wide.tokens.get("ogre").y], [600, 700], "a Large one faces two fields of it: between them");
 });
 
+test("push from line: every creature goes the way the Line runs, wherever it stands across it (Gust of Wind)", async () => {
+  // East, two lanes (`{x: row, y: column}`); the caster's row is 10 and the orc's the one above.
+  const line = {topology: "square", direction: {x: 0, y: 1}, fields: [{x: 9, y: 11}, {x: 10, y: 11}]};
+  for ( const options of [{areaFootprints: {footprints: [line]}}, {parentArea: line}] ) {
+    const world = scene([["caster", 1000, 1000], ["orc", 1100, 900]]);
+    await pushing(world, {distance: 15, from: "line"}, ["orc"], {options});
+    assert.deepEqual([world.tokens.get("orc").x, world.tokens.get("orc").y], [1400, 900]);
+  }
+  const {direction: _direction, ...round} = line;
+  const world = scene([["caster", 1000, 1000], ["orc", 1100, 900]]);
+  assert.deepEqual((await pushing(world, {distance: 15, from: "line"}, ["orc"], {options: {parentArea: round}})).moved, [], "an area with no way moves nobody");
+});
+
 test("a throw with on: only who failed is set down, on a free space near its user", async () => {
   const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
   const push = {distance: 10, choose: "space", thrown: true, on: "failure"};

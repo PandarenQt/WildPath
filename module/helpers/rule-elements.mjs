@@ -764,6 +764,7 @@ function grantResistanceRuleElement(ruleElement) {
   });
 }
 
+/** Immunity to damage; with `heals: true` its creature regains as many Hit Points as it would have taken (a golem's Absorption). */
 function grantImmunityRuleElement(ruleElement) {
   const data = ruleElement.data;
   return success({
@@ -773,6 +774,7 @@ function grantImmunityRuleElement(ruleElement) {
         damageTypes: normalizeStrings(data.damageTypes ?? data.types ?? data.damageType),
         tags: normalizeStrings(data.tags),
         ...causesOf(data),
+        ...(data.heals === true ? {heals: true} : {}),
         metadata: contributionMetadata(ruleElement, data.metadata)
       }]
     }
@@ -1327,12 +1329,12 @@ function abilityScoreRuleElement(ruleElement, context) {
   });
 }
 
-const NEW_OUTCOMES = Object.freeze(["no-critical", "critical-on-doubles", "critical-undoubled"]);
+const NEW_OUTCOMES = Object.freeze(["automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled"]);
 /** The domains each of these outcomes is read on: a RollOutcome on none of its own is refused, a new outcome's on any other. */
 const OUTCOME_DOMAINS = Object.freeze({
   "automatic-success": /^(save|check|concentration)(\.|$)/, "automatic-failure": /^(save|check)(\.|$)/,
   evasion: /^save(\.|$)/, "none-on-success": /^save(\.|$)/,
-  "no-critical": /^(attack|attacked)(\.|$)/, "critical-on-doubles": /^attack(\.|$)/, "critical-undoubled": /^damage(\.|$)/
+  "automatic-miss": /^attacked(\.|$)/, "no-critical": /^(attack|attacked)(\.|$)/, "critical-on-doubles": /^attack(\.|$)/, "critical-undoubled": /^damage(\.|$)/
 });
 
 /**
@@ -1366,6 +1368,8 @@ function rollOutcomeRuleElement(ruleElement) {
   // `attacked`, each hit against it. `double` on `damage.*`: the damage its creature's Actions deal counts twice, before the
   // damaged creature's Immunity and Resistance (a siege weapon against an object). Both are judged for each target, their
   // predicate seeing it (`attack.targetType`).
+  // `automatic-miss`: on `attacked`, every attack on it misses, whatever the d20 (a Rakshasa against spells); it wins over the
+  // two that change a hit.
   // `no-critical`: on `attack` or `attacked`, its hits, or hits on it, are never Critical Hits (a natural 20 still hits), and
   // it wins over `critical-on-hit`. `critical-on-doubles`: on `attack`, its hit is a Critical Hit when both d20s of its
   // Advantage or Disadvantage show the same number. `critical-undoubled`: on `damage.*`, a Critical Hit does not double the
@@ -1383,10 +1387,10 @@ function rollOutcomeRuleElement(ruleElement) {
   // the dice term's own `reroll` (Healer's Healing Rerolls: 1, on its spells).
   if ( !["automatic-failure", "automatic-success", "critical-on-hit", "evasion", "none-on-success", "critical-range", "minimum-natural",
     "no-advantage", "no-disadvantage", "minimum-score", "half-on-success", "ignore-resistance", "ignore-immunity", "reroll-damage-die", "critical-dice", "maximum", "double",
-    "damage-types", "reroll", "no-critical", "critical-on-doubles", "critical-undoubled"].includes(data.outcome) ) {
+    "damage-types", "reroll", "automatic-miss", "no-critical", "critical-on-doubles", "critical-undoubled"].includes(data.outcome) ) {
     return handlerFailure(RULE_ELEMENT_CODES.INVALID, "RollOutcome RuleElement outcome must be automatic-failure, automatic-success, "
       + "critical-on-hit, evasion, none-on-success, critical-range, minimum-natural, no-advantage, no-disadvantage, minimum-score, half-on-success, ignore-resistance, ignore-immunity, "
-      + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, no-critical, critical-on-doubles or critical-undoubled.");
+      + "reroll-damage-die, critical-dice, maximum, double, damage-types, reroll, automatic-miss, no-critical, critical-on-doubles or critical-undoubled.");
   }
   const read = OUTCOME_DOMAINS[data.outcome];
   const unread = domains.filter(domain => /^initiative(\.|$)/.test(domain) || (read && !read.test(domain)));

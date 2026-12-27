@@ -232,14 +232,9 @@ function criticalPolicy(actor, attackDefinition, context) {
 }
 
 /**
- * Whether every hit on `target` is a critical hit (`critical-on-hit`): the target's own (Paralyzed or Unconscious, within
- * 5 ft), or its `attacker`'s with this Action's attack (`definition`, its `item`), whose predicate sees the target too.
+ * Whether an attack on `target` has `wanted`: its target's own (`attacked`: Paralyzed or Unconscious, within 5 ft), or its
+ * `attacker`'s (`attack`) with this Action's attack (`definition`, its `item`), whose predicate sees the target too.
  */
-export function attackForcesCritical(target, options={}) {
-  return forcesOutcome("critical-on-hit", target, options);
-}
-
-/** Whether an attack on `target` has `wanted`, its target's own (`attacked`) or its attacker's (`attack`). */
 function forcesOutcome(wanted, target, {type=null, context={}, attacker=null, definition=null, item=null}) {
   const forced = outcomes => (outcomes ?? []).some(outcome => outcome.outcome === wanted);
   return forced(target?.getRollOutcomes?.(["attacked", `attacked.${type}`], {context}))
@@ -247,9 +242,12 @@ function forcesOutcome(wanted, target, {type=null, context={}, attacker=null, de
       {item, context: {...context, tags: dealingTags(attacker, definition, item)}})));
 }
 
-/** Whether no hit on `target` is a critical hit (`no-critical`), read as attackForcesCritical reads its own; it wins over that. */
-export function attackBarsCritical(target, options={}) {
-  return forcesOutcome("no-critical", target, options);
+/**
+ * What the rules of `target` or its attacker make of an attack on it, as its per-target outcome: `automatic-miss` (the
+ * target's own), else `no-critical`, else `critical-on-hit`, else null.
+ */
+export function attackForcedOutcome(target, options={}) {
+  return ["automatic-miss", "no-critical", "critical-on-hit"].find(outcome => forcesOutcome(outcome, target, options)) ?? null;
 }
 
 /**

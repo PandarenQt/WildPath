@@ -17,7 +17,8 @@
         "type": "GrantLight",
         "data": {
           "bright": 15,
-          "dim": 30
+          "dim": 30,
+          "sunlight": true
         }
       }
     ],

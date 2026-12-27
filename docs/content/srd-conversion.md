@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1159 automated, 165 manual, 231 features. Creatures: 383.
+Items: 1158 automated, 165 manual, 231 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -285,7 +285,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Circlet of Blasting | equipment24 | Circlet of Blasting (gear), Circlet of Blasting: Scorching Ray (automated) | — |
 | Clairvoyance | spells24 | Clairvoyance (automated) | activation: 10 minute is not an action-economy cost |
 | Clawed Gauntlet | equipment24 | Clawed Gauntlet (automated) | — |
-| Clay Golem | actors24 | Clay Golem (9 items) | Acid Absorption: silent: its text names a rule that is not converted (by hand); Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand |
+| Clay Golem | actors24 | Clay Golem (9 items) | Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand |
 | Cleric | classes24 | Cleric (class) | — |
 | Climber's Kit | equipment24 | Climber's Kit (gear) | "Climber's Kit" is passive or triggered (narrative): not automated |
 | Cloak of Arachnida | equipment24 | Cloak of Arachnida (gear), Cloak of Arachnida: Web (automated) | save: a failure gives restrained (its text); the rest is by hand |
@@ -616,7 +616,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Flaming Sphere | actors24 | Flaming Sphere (2 items) | — |
 | Flask | equipment24 | Flask (gear) | — |
 | Fleet Step | classes24 | Fleet Step (feature) | — |
-| Flesh Golem | actors24 | Flesh Golem (8 items) | Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand; Berserk: "Calm Check" is passive or triggered: not automated; Lightning Absorption: silent: its text names a rule that is not converted (by hand) |
+| Flesh Golem | actors24 | Flesh Golem (8 items) | Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand; Berserk: "Calm Check" is passive or triggered: not automated |
 | Flesh to Stone | spells24 | Flesh to Stone (automated) | — |
 | Floating Disk | spells24 | Floating Disk (automated) | — |
 | Floating Disk | actors24 | Floating Disk (1 items) | — |
@@ -874,7 +874,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Ioun Stone of Sustenance | equipment24 | Ioun Stone of Sustenance (gear) | — |
 | Iron Bands | equipment24 | Iron Bands (gear), Iron Bands (Throw Bands) (automated), Iron Bands (Release) (automated) | — |
 | Iron Flask | equipment24 | Iron Flask (gear), Iron Flask (Attempt to Trap Creature) (automated), Iron Flask (Release Creature) (manual), Iron Flask (Add Trapped Creature) (manual) | rolled (save, narrative): who failed is all there is; its description says the rest; not automated (summon, narrative): using it spends its cost; its description says the rest; not automated (utility, narrative): using it spends its cost; its description says the rest |
-| Iron Golem | actors24 | Iron Golem (8 items) | Fire Absorption: silent: its text names a rule that is not converted (by hand) |
+| Iron Golem | actors24 | Iron Golem (8 items) | — |
 | Iron Horn of Valhalla | equipment24 | Iron Horn of Valhalla (gear), Iron Horn of Valhalla (automated) | — |
 | Irresistible Dance | spells24 | Irresistible Dance (automated) | — |
 | Ivory Goats | equipment24 | Ivory Goats (gear), Ivory Goats (Goat of Terror) (automated), Ivory Goats (Goat of Traveling) (automated), Ivory Goats (Revert or Recall Goat of Traveling) (automated), Ivory Goats (Goat of Travail) (automated) | save: the save it describes, and the immunity its success gives, are by hand |
@@ -1211,7 +1211,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Radiant Strikes | classes24 | Radiant Strikes (feature) | — |
 | Rage | classes24 | Rage (automated) | — |
 | Raise Dead | spells24 | Raise Dead (automated) | activation: 1 hour is not an action-economy cost |
-| Rakshasa | actors24 | Rakshasa (16 items) | Greater Magic Resistance: silent: its text names a rule that is not converted (by hand); Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: effect: "Disguised" marks its creature (narrative); Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest |
+| Rakshasa | actors24 | Rakshasa (16 items) | Greater Magic Resistance: text: spells that observe it remotely or read its thoughts, creature type or alignment are by hand; Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: effect: "Disguised" marks its creature (narrative); Spellcasting: not automated (teleport, narrative): using it spends its cost; its description says the rest |
 | Ram, Portable | equipment24 | Ram, Portable (gear) | "Ram, Portable" is passive or triggered (narrative): not automated |
 | Ranger | classes24 | Ranger (class) | — |
 | Rapier | equipment24 | Rapier (automated) | — |
@@ -1348,7 +1348,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Serpent Venom | equipment24 | Serpent Venom (automated) | — |
 | Serpentine Owl | equipment24 | Serpentine Owl (gear), Serpentine Owl (automated) | — |
 | Shadow | actors24 | Shadow (7 items) | — |
-| Shambling Mound | actors24 | Shambling Mound (5 items) | Lightning Absorption: silent: its text names a rule that is not converted (by hand) |
+| Shambling Mound | actors24 | Shambling Mound (5 items) | — |
 | Shapechange | spells24 | Shapechange (automated) | — |
 | Shatter | spells24 | Shatter (automated) | — |
 | Shawm | equipment24 | Shawm (gear), Shawm (Play a Known Tune) (automated), Shawm (Improvise a Song) (automated) | — |
@@ -1625,7 +1625,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Wand of Secrets | equipment24 | Wand of Secrets (gear), Wand of Secrets (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Wand of the War Mage, +1, +2, or +3 | equipment24 | Wand of the War Mage, +1, +2, or +3 (gear), Wand of the War Mage, +1, +2, or +3 (automated) | — |
 | Wand of Web | equipment24 | Wand of Web (gear), Wand of Web: Web (automated) | save: a failure gives restrained (its text); the rest is by hand |
-| Wand of Wonder | equipment24 | Wand of Wonder (gear), Wand of Wonder: Gust of Wind (Move) (automated), Wand of Wonder (Burst of Colorful Light (78-82)) (automated), Wand of Wonder: Invisibility (automated), Wand of Wonder (automated) | "cast" is passive or triggered: not automated; area: what else its description says is by hand; draw: results 1–20, 21–25, Gust of Wind, 31–35, Heavy Rain, Cloud of Oversized Butterflies, Lightning Bolt, 51–55, 56–60, Grass Cover, 65–68, 69–72, 73–77, Stream of Gems, 93–97, 98–100 are named only; the GM applies them (the table's text); draw: what else its result's text says is by hand |
+| Wand of Wonder | equipment24 | Wand of Wonder (gear), Wand of Wonder (Burst of Colorful Light (78-82)) (automated), Wand of Wonder: Invisibility (automated), Wand of Wonder (automated) | "cast" is passive or triggered: not automated; draw: results 1–20, 21–25, Gust of Wind, 31–35, Heavy Rain, Cloud of Oversized Butterflies, Lightning Bolt, 51–55, 56–60, Grass Cover, 65–68, 69–72, 73–77, Stream of Gems, 93–97, 98–100 are named only; the GM applies them (the table's text); draw: what else its result's text says is by hand |
 | War Pick | equipment24 | War Pick (automated), War Pick (Two-Handed) (automated) | — |
 | Warding Bond | spells24 | Warding Bond (automated) | — |
 | Warhammer | equipment24 | Warhammer (automated), Warhammer (Two-Handed) (automated) | — |

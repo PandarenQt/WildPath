@@ -29,10 +29,7 @@
         "type": "GrantResistance",
         "data": {
           "from": [
-            "ranged"
-          ],
-          "notFrom": [
-            "spell"
+            "ranged-weapon"
           ]
         }
       }

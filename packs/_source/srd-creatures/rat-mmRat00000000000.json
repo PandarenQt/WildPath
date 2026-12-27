@@ -69,7 +69,14 @@
       "system": {
         "active": true,
         "description": "<p>The rat doesn't provoke an Opportunity Attack when it moves out of an enemy's reach.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "agile",
+            "type": "AvoidOpportunityAttacks",
+            "data": {}
+          }
+        ]
       },
       "flags": {
         "wildpath": {

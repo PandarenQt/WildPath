@@ -78,6 +78,7 @@ export function adjustDamageResult(damageResult, profile={}) {
     reductions: normalizedProfile.reductions.filter(reduction => !reduction.attackOnly || (damageResult.context?.attackHit === true))});
   const typed = applyMultipliers(reduced.components, normalizedProfile);
   const absorbed = applyAbsorptions(typed.components, normalizedProfile);
+  absorbed.absorptionResults.push(...immune.absorptionResults);
   const held = applyDamageThreshold(absorbed.components, normalizedProfile);
   const adjustedComponents = held.components.map(component => ({
     ...component,
@@ -211,6 +212,8 @@ export function mergeDamageAdjustmentProfiles(...profiles) {
 
 function applyImmunities(components, profile) {
   const applications = [];
+  // What an Immunity that `heals` gives back: an absorption of its whole damage with no pool, so it heals (damage-durability).
+  const absorptionResults = [];
   const adjustedComponents = components.map(component => {
     // Damage that ignores Immunity to its type (Overchannel's backlash: `ignoreImmunity`).
     // Its attacker's damage of a type it ignores Immunity to skips only an Immunity naming that type, as for Resistance below.
@@ -226,9 +229,13 @@ function applyImmunities(components, profile) {
       adjustedAmount: 0
     }]);
     applications.push(...adjusted.adjustments);
+    const healing = immunities.find(adjustment => adjustment.heals);
+    if ( healing && (component.amount > 0) ) absorptionResults.push({kind: DAMAGE_ADJUSTMENT_KINDS.ABSORPTION, id: healing.id,
+      absorptionType: DAMAGE_ABSORPTION_TYPES.FLAT, resourceId: "health", requestedAmount: component.amount, absorbedAmount: component.amount,
+      remainingAmount: 0, metadata: clonePlain(healing.metadata) ?? {}});
     return adjusted;
   });
-  return {components: adjustedComponents, applications};
+  return {components: adjustedComponents, applications, absorptionResults};
 }
 
 /**
@@ -501,6 +508,7 @@ function normalizeTypedAdjustments(value, defaults) {
       multiplier: finiteNumber(data.multiplier ?? data.amountMultiplier) ?? defaults.multiplier,
       // Over the hit's total across types rather than each type's (Uncanny Dodge's halving of the attack: Q94 (b)).
       wholeHit: data.wholeHit === true,
+      ...(data.heals === true ? {heals: true} : {}),
       ...causesOf(data),
       metadata: clonePlain(data.metadata ?? {}) ?? {}
     };

@@ -8,7 +8,7 @@ import {rollAmount} from "./foundry-digital-roll-provider.mjs";
 import {runAuthorityAction} from "./foundry-v14-automation-dispatcher.mjs";
 import {foundryPointInRange} from "./foundry-v14-area-placement.mjs";
 import {deadCreature, liesOnCreature, ownTurnCombat, planeOf} from "./foundry-v14-creature-tokens.mjs";
-import {areaBarsLanding, areaFieldsCenter} from "./foundry-v14-persistent-areas.mjs";
+import {areaBarsLanding, areaFieldsCenter, areaHeading} from "./foundry-v14-persistent-areas.mjs";
 /**
  * Forced movement (G6, areas.md): when an Action with `push` completes, the active GM moves each creature it pushed
  * (a hit, or a failed save) straight away from its source, or toward it (`toward`: a pull), a field at a time. The
@@ -306,7 +306,9 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
     if ( spec.self && !others.length ) return [];
     // The centres of its area's placements, else of the lasting area whose trigger ran it: each creature moves from (or
     // toward) the one nearest it, and stays when it stands right on it.
-    const centres = spec.from ? (options?.areaFootprints?.footprints ?? [options?.parentArea ?? {}])
+    // Along a Line: every creature the way it runs, wherever it stands across it.
+    const line = (spec.from === "line") ? areaHeading((options?.areaFootprints?.footprints[0] ?? options?.parentArea) as never, scene as never) : null;
+    const centres = (spec.from === "line") ? (line ? [own] : []) : spec.from ? (options?.areaFootprints?.footprints ?? [options?.parentArea ?? {}])
       .flatMap(({fields}) => ((spec.from === "nearest") ? (fields ?? []).map(field => [field]) : [fields ?? []]))
       .flatMap(fields => areaFieldsCenter(fields as never, scene as never) ?? []) : spec.self ? others.map(token => token.getCenterPoint()) : [own];
     if ( !centres.length ) {
@@ -370,7 +372,8 @@ export function createFoundryForcedMovement({game, logger=console, fromUuid, coo
         if ( stop ) stopped = {origin, destination: end, position};
         return stop;
       };
-      let origin = fromOf(token);
+      const at = token.getCenterPoint();
+      let origin = line ? {x: at.x - line.x, y: at.y - line.y} : fromOf(token);
       if ( spec.random ) {
         const ways = randomDirections(scene.grid);
         const rolled = await rollAmount({type: "dice", number: 1, faces: ways.length}, {}, game.i18n?.localize?.("WILDPATH.PUSH.Direction") ?? null,

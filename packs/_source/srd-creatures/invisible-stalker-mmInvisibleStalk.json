@@ -1,4 +1,16 @@
 {
+  "effects": [
+    {
+      "_id": "18u5ztsxkixec000",
+      "_key": "!actors.effects!mmInvisibleStalk.18u5ztsxkixec000",
+      "name": "Invisibility",
+      "img": "icons/svg/invisible.svg",
+      "type": "effect",
+      "statuses": [
+        "invisible"
+      ]
+    }
+  ],
   "_id": "mmInvisibleStalk",
   "_key": "!actors!mmInvisibleStalk",
   "name": "Invisible Stalker",

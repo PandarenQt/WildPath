@@ -13,7 +13,7 @@ globalThis.Actor = class {};
 globalThis.foundry = {data: {fields: {}, ActiveEffectTypeDataModel: class {}}, utils: {isEmpty: value => Object.keys(value).length === 0}};
 Math.clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
-const {actionCombatStatistics, attackBarsCritical, attackForcesCritical, attackProficient} = await import("../module/helpers/combat-statistics.mjs");
+const {actionCombatStatistics, attackForcedOutcome, attackProficient} = await import("../module/helpers/combat-statistics.mjs");
 const {actionDefinitionToResolverInput, withRuleCriticalDice} = await import("../module/helpers/action-definitions.mjs");
 const {ineligibleTarget, targetFacts} = await import("../module/adapters/foundry-v14-senses.mjs");
 
@@ -137,8 +137,10 @@ test("critical-on-doubles: a hit whose two d20s match is critical, typed or roll
 test("no-critical: a natural 20 is a plain hit on that target alone, and wins over critical-on-hit", () => {
   assert.deepEqual(strike(creature(), {rolls: [{natural: 20}], outcomesByTarget: {"t-orc": "no-critical"}}).results, ["hit", "criticalHit"]);
   const warded = creature([outcome("no-critical", ["attacked"])]);
-  assert.deepEqual([attackBarsCritical(warded, {type: "melee"}), attackForcesCritical(warded, {type: "melee"}), attackBarsCritical(creature(), {type: "melee"})], [true, false, false]);
-  assert.equal(attackBarsCritical(creature(), {type: "melee", attacker: creature([outcome("no-critical", ["attack.weapon"])]), definition: maul}), true, "the attacker's own");
+  assert.deepEqual([attackForcedOutcome(warded, {type: "melee"}), attackForcedOutcome(creature(), {type: "melee"})], ["no-critical", null]);
+  const safe = creature([outcome("critical-on-hit", ["attacked"]), outcome("no-critical", ["attacked"]), outcome("automatic-miss", ["attacked"])]);
+  assert.equal(attackForcedOutcome(safe, {type: "ranged"}), "automatic-miss", "a miss wins over both");
+  assert.equal(attackForcedOutcome(creature(), {type: "melee", attacker: creature([outcome("no-critical", ["attack.weapon"])]), definition: maul}), "no-critical", "the attacker's own");
 });
 
 test("a forced outcome on a check asks no roll; one on Initiative or an unread domain is refused by name", () => {

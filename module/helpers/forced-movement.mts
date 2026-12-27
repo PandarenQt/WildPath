@@ -21,7 +21,7 @@ type Data = Record<string, unknown>;
  * for each creature, a d8 on squares and a d6 on hexes. `impact`: what stops it short hurts it (PushImpact).
  */
 export interface PushSpec {distance?: number; distanceExpression?: unknown; toward?: boolean; maxSize?: string; on?: string;
-  choose?: "space" | "line"; inRange?: boolean; thrown?: boolean; seen?: boolean; out?: boolean; from?: "area" | "nearest";
+  choose?: "space" | "line"; inRange?: boolean; thrown?: boolean; seen?: boolean; out?: boolean; from?: "area" | "nearest" | "line";
   half?: boolean; self?: boolean; random?: boolean; impact?: PushImpact}
 
 /**
