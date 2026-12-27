@@ -134,7 +134,8 @@ A rule on an effect also sees that effect's level as `source.level`, wherever it
 included. The 2014 Exhaustion table gates each of its rules this way: `{oneOf: {path: "source.level", values: [2, 3, 4]}}`.
 A Modifier's predicate does not see it when a statistic is read, so its value reads the level instead: 2014
 Exhaustion's "Speed halved" is a `speed.multiplier` Modifier of `{type: "table", key: effect.system.level, rows: {1: 1,
-2: 0.5, 5: 1}}`, each Speed its own half (2026-10-21; before, every Speed was capped at half the walking Speed).
+2: 0.5, 5: 1}}`, each Speed its own half (2026-10-21; before, every Speed was capped at half the walking Speed). Its
+halved Hit Point maximum is one too ("Resource maximum factors").
 
 **The 2014 rule set (2026-10-21).** Besides its conditions (`WILDPATH.CONDITIONS_2014`), the `rulesVersion` setting at
 2014 makes:
@@ -1501,7 +1502,9 @@ counts as an effect. Factors multiply (two halvings quarter it); only Modifiers 
 their Speed factors, which still come after every bonus. It is derived only: the stored Hit Points are never written, and what remains is clamped to the new
 maximum as any lower maximum clamps it. Each maximum's factors are read on their own (after one read finds whether any
 exist), since typed Modifiers stack within one read; as with Speed, a typed factor still competes with a typed wildcard
-bonus of its type. Custom pools (`pools.<id>.max`) take no factor. Other uses: a homebrew "Elite" (x1.5 Hit Points) or
+bonus of its type. Custom pools (`pools.<id>.max`) take no factor. `resources.<id>.max.total.multiplier` (2026-12-27)
+scales the finished maximum instead, its effects' Modifiers and a possessed form's maximum included: 2014 Exhaustion halves
+the Hit Point maximum from level 4, so 114 with Tough is 57 and 84 drained to 50 is 25. For a Speed use `speed.multiplier`. Other uses: a homebrew "Elite" (x1.5 Hit Points) or
 "Minion" (x0.25) template, a curse halving a Hit Point maximum.
 
 **Unproficient skill checks (2026-10-19).** A skill check its creature lacks the skill's proficiency for also reads the

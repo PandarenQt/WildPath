@@ -57,4 +57,4 @@ With **Rules** set to 2014, these use the 2014 versions:
 
 Grapple, Shove, Escape and Hide still work as in 2024.
 
-Exhaustion's "Speed halved" halves each of your Speeds.
+Exhaustion's "Speed halved" halves each of your Speeds. Its half Hit Point maximum halves your whole maximum, with Tough, Aid or a drain counted in.
