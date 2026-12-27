@@ -172,6 +172,21 @@ const sleep = () => item("spell", "Slumber", "<p>Each creature of your choice mu
   + " effect.</p>", {a: activity("actcast000000000", "save", {effects: [{_id: "effslumber000000"}], ...saved})},
 [effect("effslumber000000", "Drowsy", ["incapacitated"])]).items[0].system.definition;
 
+/** The statuses left on a creature under these effect rows once the one giving `gone` ends. */
+async function run(rows, gone) {
+  const {endEffectsOnStatusChange} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const held = rows.map((row, index) => ({id: String(index), statuses: new Set([row.slug ?? row.conditionId]),
+    flags: {wildpath: {conditionEffect: {metadata: row.metadata, definition: row}}}}));
+  const actor = {uuid: "Actor.goblin", documentName: "Actor", effects: held.filter(effect => !effect.statuses.has(gone)),
+    get statuses() { return new Set(this.effects.flatMap(effect => [...effect.statuses])); },
+    async deleteEmbeddedDocuments(_type, ids) { this.effects = this.effects.filter(effect => !ids.includes(effect.id)); return ids; }};
+  const lost = held.find(effect => effect.statuses.has(gone));
+  lost.parent = actor;
+  const user = {id: "gm"};
+  await endEffectsOnStatusChange(lost, {}, {game: {user, users: {activeGM: user}, actors: [actor], scenes: []}});
+  return [...actor.statuses];
+}
+
 test("Sleep: Incapacitated, then Unconscious on a second failure, both ending with one marker its damage or a shake ends", async () => {
   const definition = sleep();
   valid(definition);
@@ -185,19 +200,6 @@ test("Sleep: Incapacitated, then Unconscious on a second failure, both ending wi
     ["slumber", true, 3600, [{when: "statusEnds", status: ["incapacitated", "unconscious"]}, "damaged"]]);
 
   // On a creature: which effects stay as each goes.
-  const {endEffectsOnStatusChange} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const run = async (rows, gone) => {
-    const held = rows.map((row, index) => ({id: String(index), statuses: new Set([row.slug ?? row.conditionId]),
-      flags: {wildpath: {conditionEffect: {metadata: row.metadata, definition: row}}}}));
-    const actor = {uuid: "Actor.goblin", documentName: "Actor", effects: held.filter(effect => !effect.statuses.has(gone)),
-      get statuses() { return new Set(this.effects.flatMap(effect => [...effect.statuses])); },
-      async deleteEmbeddedDocuments(_type, ids) { this.effects = this.effects.filter(effect => !ids.includes(effect.id)); return ids; }};
-    const lost = held.find(effect => effect.statuses.has(gone));
-    lost.parent = actor;
-    const user = {id: "gm"};
-    await endEffectsOnStatusChange(lost, {}, {game: {user, users: {activeGM: user}, actors: [actor], scenes: []}});
-    return [...actor.statuses];
-  };
   assert.deepEqual(await run([first, marker], "incapacitated"), [], "a success on the second save ends the spell on it");
   assert.deepEqual(await run([first, marker, second], "incapacitated"), ["slumber", "unconscious"], "a failure leaves it asleep");
   assert.deepEqual(await run([marker, second], "slumber"), [], "damage, a shake or lost Concentration wakes it");
@@ -210,6 +212,23 @@ test("Sleep: Incapacitated, then Unconscious on a second failure, both ending wi
   assert.ok(free, "a friend can");
   assert.equal(free.check ?? null, null);
   assert.equal(commonAction(sleeper, "escape"), null, "the sleeper can't");
+});
+
+test("Flesh to Stone: Restrained until three of a kind, then Petrified while the spell lasts; Speed 0 on a success, no choice", async () => {
+  const {system: {definition}, flags} = JSON.parse(readFileSync("packs/_source/srd-items/flesh-to-stone-phbsplFleshtoSto.json", "utf8"));
+  valid(definition);
+  assert.deepEqual(definition.configuration.map(choice => choice.id), ["spell-slot"], "the save decides, not its caster");
+  const [restrained, still, marker] = definition.effects;
+  const {failed: [petrified], ...counts} = restrained.metadata.repeatSave;
+  assert.deepEqual([restrained.conditionId, restrained.saveOutcomePolicy, restrained.repeatSave, restrained.duration, counts, petrified.conditionId],
+    ["restrained", "failure", "turnEnd", undefined, {ability: "fortitude", successes: 3, failures: 3}, "petrified"]);
+  assert.deepEqual([still.name, still.saveOutcomePolicy, still.concentration, still.duration], ["Unable to Move", "success", undefined,
+    {value: 1, units: "rounds", expiry: "sourceTurnStart"}]);
+  assert.deepEqual([marker.slug, marker.saveOutcomePolicy, marker.concentration, marker.duration.value], ["flesh-to-stone", "failure", true, 60]);
+  assert.deepEqual(await run([restrained, marker], "restrained"), [], "three successes end the spell");
+  assert.deepEqual(await run([restrained, marker, petrified], "restrained"), ["flesh-to-stone", "petrified"], "three failures leave it stone");
+  assert.deepEqual(await run([marker, petrified], "flesh-to-stone"), [], "lost Concentration frees it");
+  assert.deepEqual(flags.wildpath.conversion.notes, ["save: Petrified for good, once its whole duration is concentrated on, is by hand"]);
 });
 
 test("a spell that ends on damage ends every effect of its failure, its Speed 0 too, and one shake ends them all", () => {

@@ -687,8 +687,10 @@ effects they carry it (the damage on the first); with none, a marker named for t
 Fumes), and a passive damage activity of those dice is folded in. On a table row rolled for each creature (Prismatic
 Spray's rays, Prismatic Wall's layers) the effects the row names carry it, and a follow-up save named for that row on
 its ability ("Indigo Save (Con)") is no Action of its own. "saves against this spell three times ... Petrified condition
-for the duration" (Flesh to Stone) is not read: its Petrified would have to last the caster's concentration. Not yet
-checked in live Foundry.
+for the duration" (Flesh to Stone, 2026-12-27) is the spell's own second condition, as Sleep's Unconscious is: a marker of
+the spell on the creature holds its duration and the caster's concentration, and Restrained or Petrified ends with it
+(`statusEnds`; the converter's `sustainStages`). Petrified for good after a full Concentration is by hand. Not yet checked
+in live Foundry.
 
 **Automatic triggers.** A `Trigger` of kind `automation` (the default) on a creature's active Item or
 enabled non-condition effect runs without asking anyone. The general automation dispatcher

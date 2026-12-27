@@ -7028,12 +7028,15 @@ test("a counted repeated save (countedRepeat): its timing, own ability, counts, 
     // Synthetic, in a 2014 book's manner: the ability's full name, two successes, acid on each failure.
     {name: "synthetic venom", text: "The victim makes a Constitution saving throw at the end of each of its turns. On each failed save, the"
       + " victim takes 2 (1d4) acid damage. After two successful saves, the venom ends.",
-    expected: {repeatSave: "turnEnd", ability: "fortitude", successes: 2, damage: d(1, 4, "acid")}}],
-  misses: [
-    {name: "a plain repeat (Hold Person)", text: "At the end of each of its turns, the target repeats the save, ending the spell on itself on a success."},
+    expected: {repeatSave: "turnEnd", ability: "fortitude", successes: 2, damage: d(1, 4, "acid")}},
     {name: "Flesh to Stone's spell-long Petrified", text: "A Restrained target makes another Constitution saving throw at the end of each of its"
       + " turns. If it successfully saves against this spell three times, the spell ends. If it fails its saves three times, it is turned to"
-      + " stone and has the Petrified condition for the duration."},
+      + " stone and has the Petrified condition for the duration.",
+    expected: {repeatSave: "turnEnd", ability: "fortitude", successes: 3, failures: 3, failed: petrified, lasts: true}}],
+  misses: [
+    {name: "a plain repeat (Hold Person)", text: "At the end of each of its turns, the target repeats the save, ending the spell on itself on a success."},
+    {name: "another save ending it at once (Sunburst)", text: "A creature Blinded by this spell makes another Constitution saving throw at the end"
+      + " of each of its turns, ending the effect on itself on a success."},
     {name: "a count with no turn boundary", text: "After three successful saves, the poison ends."}]});
 });
 

@@ -617,7 +617,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Flask | equipment24 | Flask (gear) | — |
 | Fleet Step | classes24 | Fleet Step (feature) | — |
 | Flesh Golem | actors24 | Flesh Golem (8 items) | Berserk: draw: its result attacks only the nearest creature it can see; what else its text says is by hand; Berserk: "Calm Check" is passive or triggered: not automated |
-| Flesh to Stone | spells24 | Flesh to Stone (automated) | — |
+| Flesh to Stone | spells24 | Flesh to Stone (automated) | save: Petrified for good, once its whole duration is concentrated on, is by hand |
 | Floating Disk | spells24 | Floating Disk (automated) | — |
 | Floating Disk | actors24 | Floating Disk (1 items) | — |
 | Floating Whip | actors24 | Floating Whip (1 items) | — |

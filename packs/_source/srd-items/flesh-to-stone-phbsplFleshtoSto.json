@@ -87,12 +87,36 @@
           "type": "condition",
           "conditionId": "restrained",
           "saveOutcomePolicy": "failure",
-          "duration": {
-            "value": 60,
-            "units": "seconds",
-            "expiry": "turnStart"
+          "concentration": true,
+          "metadata": {
+            "endsWhen": [
+              {
+                "when": "statusEnds",
+                "status": "flesh-to-stone"
+              }
+            ],
+            "repeatSave": {
+              "ability": "fortitude",
+              "successes": 3,
+              "failures": 3,
+              "failed": [
+                {
+                  "id": "failed-1",
+                  "type": "condition",
+                  "conditionId": "petrified",
+                  "metadata": {
+                    "endsWhen": [
+                      {
+                        "when": "statusEnds",
+                        "status": "flesh-to-stone"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
           },
-          "concentration": true
+          "repeatSave": "turnEnd"
         },
         {
           "id": "effect-2",
@@ -117,7 +141,33 @@
             "units": "rounds",
             "expiry": "sourceTurnStart"
           },
-          "concentration": true
+          "saveOutcomePolicy": "success"
+        },
+        {
+          "id": "effect-3",
+          "type": "effect",
+          "name": "Flesh to Stone",
+          "slug": "flesh-to-stone",
+          "img": "icons/magic/earth/strike-body-stone-crumble.webp",
+          "ruleElements": [],
+          "saveOutcomePolicy": "failure",
+          "duration": {
+            "value": 60,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "concentration": true,
+          "metadata": {
+            "endsWhen": [
+              {
+                "when": "statusEnds",
+                "status": [
+                  "restrained",
+                  "petrified"
+                ]
+              }
+            ]
+          }
         }
       ],
       "configuration": [
@@ -161,41 +211,6 @@
             "spell-slot.9": 9
           },
           "effects": []
-        },
-        {
-          "id": "effect-choice",
-          "type": "option",
-          "label": "Effect",
-          "required": true,
-          "options": [
-            {
-              "id": "effect-option-1",
-              "label": "Turning to Stone",
-              "value": "effect-option-1"
-            },
-            {
-              "id": "effect-option-2",
-              "label": "Unable to Move",
-              "value": "effect-option-2"
-            }
-          ],
-          "effects": [
-            {
-              "type": "keepEffect",
-              "effectIds": [
-                "effect-1",
-                "effect-2"
-              ],
-              "keep": {
-                "effect-option-1": [
-                  "effect-1"
-                ],
-                "effect-option-2": [
-                  "effect-2"
-                ]
-              }
-            }
-          ]
         }
       ],
       "metadata": {
@@ -224,7 +239,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "save: Petrified for good, once its whole duration is concentrated on, is by hand"
+        ]
       }
     }
   }

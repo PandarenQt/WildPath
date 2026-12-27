@@ -1102,20 +1102,20 @@ function gateByHitPoints(document, definition, effects, groups, notes) {
  * turns", that ability its own), the successes that end it ("After three successful saves, the poison ends", "If it
  * successfully saves three times, the condition ends"), the failures that end it and the condition they give ("If it
  * fails three times, it has the Petrified condition"), and the damage each failure deals ("On each successive failed
- * save, the creature takes 3 (1d6) Poison damage"). `{repeatSave, ability?, successes?, failures?, failed?, damage?}`, or
- * null without a turn boundary or a count or damage. "saves against this spell three times" (Flesh to Stone, whose
- * Petrified lasts the spell's duration) is not read.
+ * save, the creature takes 3 (1d6) Poison damage"). `{repeatSave, ability?, successes?, failures?, failed?, damage?, lasts?}`,
+ * or null without a turn boundary or a count or damage. `lasts` when that last condition is the spell's own ("it is turned to
+ * stone and has the Petrified condition for the duration": Flesh to Stone; sustainStages).
  */
 export function countedRepeat(text) {
   const read = repeatText(String(text ?? "").replace(/\[\[\/save (\w+)[^\]]*\]\]/gu, "$1")
     .replace(/&(?:amp;)?Reference\[(\w+)[^\]]*\]/gu, "$1"));
   const count = word => COUNTS[word.toLowerCase()] ?? (Number(word) || null);
   const timing = /\brepeats? the sav(?:e|ing throw) at the (start|end) of each of its turns\b/iu.exec(read)
-    ?? /\bmakes an? (\w+) saving throw at the (end|start) of each of its turns\b/iu.exec(read);
+    ?? /\bmakes an?(?:other)? (\w+) saving throw at the (end|start) of each of its turns\b/iu.exec(read);
   const successes = /\bAfter (\w+) successful saves, the \w+ ends\b/iu.exec(read)
     ?? /\bIf the target succeeds on (\w+) of these saves, the \w+ ends on the target\b/iu.exec(read)
-    ?? /\bIf it successfully saves (\w+) times, the \w+ ends\b/iu.exec(read);
-  const failures = /\bIf it fails (\w+) times, it has the (\w+) condition\b/iu.exec(read);
+    ?? /\bIf it successfully saves (?:against this \w+ )?(\w+) times, the \w+ ends\b/iu.exec(read);
+  const failures = /\bIf it fails (?:its saves )?(\w+) times, it (?:is turned to stone and )?has the (\w+) condition( for the duration)?\b/iu.exec(read);
   // Its failures only stop the saves (Contagion: "If the target fails three of the saves, the spell lasts for 7 days on it").
   const settles = /\bIf the target fails (\w+) of the saves, the \w+ lasts for \d+ days on it\b/iu.exec(read);
   const hurt = /\bOn each (?:successive )?failed save, the \w+ takes \d+ \((\d+)d(\d+)\) (\w+) damage\b/iu.exec(read);
@@ -1123,7 +1123,7 @@ export function countedRepeat(text) {
   const type = hurt?.[3].toLowerCase();
   const counted = {...(successes && count(successes[1]) ? {successes: count(successes[1])} : {}),
     ...(failures && count(failures[1]) ? {failures: count(failures[1]),
-      failed: [{id: "failed-1", type: "condition", conditionId: failures[2].toLowerCase()}]} : {}),
+      failed: [{id: "failed-1", type: "condition", conditionId: failures[2].toLowerCase()}], ...(failures[3] ? {lasts: true} : {})} : {}),
     ...(settles && count(settles[1]) ? {failures: count(settles[1])} : {}),
     ...(DAMAGE_TYPES.includes(type) ? {damage: [{id: "repeat-damage-1", expression: dice(Number(hurt[1]), Number(hurt[2])), damageType: type}]} : {})};
   if ( !timing || !Object.keys(counted).length || ((timing.length === 3) && !ability) ) return null;
@@ -1204,6 +1204,23 @@ function secondStageSave(document, activity) {
     .map(status => CONDITION_MAP[status]);
   return Boolean(staged) && (gives(activity).join() === staged.failed[0].conditionId)
     && Object.values(document.system?.activities ?? {}).some(entry => (entry?.type === "save") && gives(entry).includes(staged.condition));
+}
+
+/**
+ * A failure's condition (`first`) whose repeats give another for as long as the spell lasts (`failed`: Sleep's Unconscious,
+ * Flesh to Stone's Petrified): what a failed repeat gives is its creature's, so a marker of the spell, added to `effects`,
+ * holds its duration and its caster's concentration, and either condition lasts as long as it does. Changes `failed`'s rows;
+ * `{first, marker}`.
+ */
+function sustainStages(document, effects, {duration, ...first}, failed) {
+  const slug = slugify(document.name);
+  const whileMarked = [{when: "statusEnds", status: slug}];
+  for ( const row of failed ) withEndings(row, whileMarked);
+  const marker = withEndings({id: `effect-${effects.length + 1}`, type: "effect", name: document.name, slug, ...(document.img ? {img: document.img} : {}),
+    ruleElements: [], saveOutcomePolicy: "failure", ...(duration ? {duration} : {}), ...(first.concentration ? {concentration: true} : {})},
+  [{when: "statusEnds", status: [first.conditionId, ...failed.map(row => row.conditionId)]}]);
+  effects.push(marker);
+  return {first: withEndings(first, whileMarked), marker};
 }
 
 /** An effect row repeating its save as a counted repeat says (countedRepeat): its timing and damage, its counts its own. */
@@ -16123,7 +16140,9 @@ function convertActivity({document, activity, system, spell, level, scales, note
       // One a rest ends by name (Spell Taxed: "until you finish a Long Rest") has no time limit besides.
       const duration = named?.restsLeft ? null : ((hand ?? named)?.duration ?? textBoundExpiry(effectDuration(effect.duration), plainText(document)) ?? untilNextTurnEnd);
       const onUser = (hand ?? named)?.appliesTo === "source";
-      const onSuccess = Boolean(definition.save) && (named?.saveOutcomePolicy === "success");
+      // Its effect's own words say so too ("On a successful save, its Speed is 0": Flesh to Stone).
+      const onSuccess = Boolean(definition.save) && ((named?.saveOutcomePolicy === "success")
+        || (reference.onSave && /^\s*(?:<p>)?On a successful save,/iu.test(effect.description ?? "")));
       const slug = byHand?.slug ?? named?.slug ?? (gaseous ? "gaseous" : null) ?? (hand ? null : told.slug);
       // As many Long Rests as it lasts: Raise Dead's "Resurrection Sickness (Day 3)" (each rest lifts 1 of its -4).
       const restsLeft = (hand ?? named)?.restsLeft ?? (Number(/\(Day (\d+)\)$/u.exec(effect.name ?? "")?.[1]) || null);
@@ -16262,7 +16281,15 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( repeatDamage && repeating.length ) repeating[0].repeatDamage = repeatDamage;
   // Or one counting its outcomes (countedRepeat: 2024 Burnt Othur Fumes' three successes, damage on each failure): on the
   // effects a failure gives (its damage on the first), or, with none, on a marker of its own named for it.
-  const counted = (definition.save && !repeat.repeatSave) ? countedRepeat(plainText(ownText)) : null;
+  const {lasts: lastsWithSpell, ...counts} = ((definition.save && !repeat.repeatSave) ? countedRepeat(plainText(ownText)) : null) ?? {};
+  const counted = counts.repeatSave ? counts : null;
+  if ( lastsWithSpell && repeating.length ) {
+    const {first} = sustainStages(document, effects, repeating[0], counted.failed);
+    effects.splice(effects.indexOf(repeating[0]), 1, first);
+    repeating[0] = first;
+  }
+  const forGood = /\bIf you maintain your Concentration on this spell for the entire possible duration, the target is (\w+) until the condition is ended\b/iu.exec(plainText(ownText));
+  if ( forGood ) notes.push(`save: ${forGood[1]} for good, once its whole duration is concentrated on, is by hand`);
   if ( counted ) {
     if ( !repeating.length ) effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: document.name, ruleElements: [],
       saveOutcomePolicy: "failure"});
@@ -16278,20 +16305,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const secondStage = firstStage ? effects.find(effect => effect.conditionId === staged.failed[0].conditionId) : null;
   let stages = null;
   if ( firstStage ) {
-    const {duration, ...lasting} = firstStage;
+    let {duration: _duration, ...lasting} = firstStage;
     // A second stage's own repeat has no Action's save to take its ability and DC from: it is the creature's own.
     for ( const row of staged.failed ) if ( row.repeatSave ) row.metadata = {repeatSave: {ability: definition.save.ability, dc: definition.save.dc.value}};
-    // One whose second stage is the spell's own (Sleep): what a failed repeat gives is its creature's, so a marker of the
-    // spell holds its duration and its caster's concentration, and either stage lasts as long as it does.
-    if ( stageLasts ) {
-      const slug = slugify(document.name);
-      staged.failed = staged.failed.map(row => withEndings(row, [{when: "statusEnds", status: slug}]));
-      withEndings(lasting, [{when: "statusEnds", status: slug}]);
-      stages = {id: `effect-${effects.length + 1}`, type: "effect", name: document.name, slug, ...(document.img ? {img: document.img} : {}),
-        ruleElements: [], saveOutcomePolicy: "failure", ...(duration ? {duration} : {}), ...(lasting.concentration ? {concentration: true} : {})};
-      withEndings(stages, [{when: "statusEnds", status: [stagedFirst, ...staged.failed.map(row => row.conditionId)]}]);
-      effects.push(stages);
-    }
+    if ( stageLasts ) ({first: lasting, marker: stages} = sustainStages(document, effects, firstStage, staged.failed));
     effects.splice(effects.indexOf(firstStage), 1, withCountedRepeat(lasting, staged));
   }
   if ( secondStage ) {

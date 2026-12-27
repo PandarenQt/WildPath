@@ -122,10 +122,9 @@ test("repeated saves in other words: another save, each of the target's or creat
     const {repeatSave, duration} = row(`${failed} ${said}`);
     assert.deepEqual([repeatSave, duration], ["turnEnd", {value: 1, units: "minutes"}], said);
   }
-  // Flesh to Stone's counts its saves, and a creature's own turn is not its target's.
-  for ( const said of ["A Restrained target makes another Constitution saving throw at the end of each of its turns. If it successfully saves against this spell three times, the spell ends.",
-    "At the end of each of the balor's turns, each creature repeats the save against its aura, ending it on a success."] ) {
-    const {repeatSave, duration} = row(`${failed} ${said}`);
-    assert.deepEqual([repeatSave, duration.units], [undefined, "rounds"], said);
-  }
+  // Flesh to Stone's counts its saves (one success does not end it), and a creature's own turn is not its target's.
+  const counted = row(`${failed} A Restrained target makes another Constitution saving throw at the end of each of its turns. If it successfully saves against this spell three times, the spell ends.`);
+  assert.deepEqual([counted.repeatSave, counted.metadata.repeatSave.successes, counted.duration.units], ["turnEnd", 3, "rounds"]);
+  const aura = row(`${failed} At the end of each of the balor's turns, each creature repeats the save against its aura, ending it on a success.`);
+  assert.deepEqual([aura.repeatSave, aura.duration.units], [undefined, "rounds"]);
 });

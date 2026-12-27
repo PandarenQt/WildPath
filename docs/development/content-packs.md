@@ -1236,7 +1236,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   its turns carries `repeatSave` (rule-elements.md): 18 SRD Actions, Hold Person and Paralyzing Breath among them.
   Since 2026-12-27 also "makes another <ability> saving throw at the end of each of its turns, ending the effect" (Sunburst)
   and "each of the target's turns" or "the Frightened creature's turns" (Wand of Paralysis, Intimidating Presence, whose
-  Frightened lasts its text's minute, not dnd5e's 1 round).
+  Frightened lasts its text's minute, not dnd5e's 1 round). Flesh to Stone counts its saves to three of a kind
+  (`countedRepeat`), and an effect whose own words open "On a successful save," lands on a success only, so it asks no choice.
 - **Command and Bestow Curse (2026-10-19).** Command's five commands are a choice when it is used (`CHOICES_BY_HAND`):
   Grovel is Prone; Halt caps movement, Action and Bonus Action at 0 until the end of the caster's next turn; Approach,
   Drop and Flee mark the creature ("Commanded: Flee").
