@@ -13,6 +13,7 @@ import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
+import {restoreBlankNumbers} from "./sheet-form.mjs";
 import {previewAction} from "../helpers/action-preview.mjs";
 import {actionCombatStatistics, resolveActorCheckStatistic} from "../helpers/combat-statistics.mjs";
 import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
@@ -175,6 +176,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
    * @inheritDoc
    */
   _processFormData(event, form, formData) {
+    restoreBlankNumbers(form, formData.object);
     const submitData = super._processFormData(event, form, formData);
     const modifiers = submitData.system?.modifiers;
     if ( modifiers && !Array.isArray(modifiers) ) {

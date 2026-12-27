@@ -1,7 +1,7 @@
 import {ABOARD_ROLES} from "../data/actor/vehicle.mjs";
 import {isObject} from "../helpers/crafting.mjs";
 import {receiveItem} from "./hand-over.mjs";
-import {keepEdited} from "./sheet-form.mjs";
+import {keepEdited, restoreBlankNumbers} from "./sheet-form.mjs";
 
 const {HandlebarsApplicationMixin} = foundry.applications.api;
 const {ActorSheetV2} = foundry.applications.sheets;
@@ -77,6 +77,7 @@ export default class WildPathVehicleSheet extends HandlebarsApplicationMixin(Act
   /** @override Only the edited field is saved. Immunities are typed as comma-separated lists. */
   _processFormData(event, form, formData) {
     keepEdited(event, form, formData.object);
+    restoreBlankNumbers(form, formData.object);
     const data = super._processFormData(event, form, formData);
     for ( const key of LISTS ) {
       const value = data.system?.immunities?.[key];

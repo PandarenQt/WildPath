@@ -9,7 +9,7 @@ globalThis.Actor = class {};
 globalThis.foundry = {
   abstract: {TypeDataModel: class {static defineSchema() { return {}; } prepareBaseData() {} prepareDerivedData() {}}},
   applications: {api: {HandlebarsApplicationMixin: Base => class extends Base {}, ApplicationV2: class {}, DialogV2: class {}},
-    sheets: {ActorSheetV2: class { _processFormData(event, form, data) { return data; } }, ItemSheetV2: class {}}},
+    sheets: {ActorSheetV2: class { _processFormData(event, form, {object}) { return object; } }, ItemSheetV2: class {}}},
   data: {fields: {SchemaField: Container, ArrayField: Container, SetField: Container, NumberField: Field, StringField: Field,
     BooleanField: Field, HTMLField: Field, ObjectField: Field, AnyField: Field}, ActiveEffectTypeDataModel: class {}},
   utils: {isEmpty: value => Object.keys(value).length === 0}
@@ -70,7 +70,7 @@ test("a cantrip's dice go by an NPC's Challenge Rating when it has no level, a f
 
 test("the NPC sheet sets a creature type, a subtype in the lower case rules compare, and a spellcasting ability", () => {
   const sheet = Object.create(WildPathActorSheet.prototype);
-  assert.deepEqual(sheet._processFormData(null, null, {system: {details: {type: "undead", subtype: " Goblinoid "}}}).system.details,
+  assert.deepEqual(sheet._processFormData(null, null, {object: {system: {details: {type: "undead", subtype: " Goblinoid "}}}}).system.details,
     {type: "undead", subtype: "goblinoid"});
   const template = readFileSync(new URL("../templates/actor/actor-sheet.hbs", import.meta.url), "utf8");
   for ( const key of ["type", "subtype", "spellcastingAbility"] ) assert.ok(template.includes(`name="system.details.${key}"`), key);
@@ -80,7 +80,7 @@ test("a character's sheet stores only an experience someone typed, never the lea
   const sheet = Object.create(WildPathActorSheet.prototype);
   const post = (stored, xp) => {
     Object.defineProperty(sheet, "actor", {configurable: true, value: {type: "character", system: {details: {level: 5, xp: stored}}}});
-    return sheet._processFormData(null, null, {name: "Ana", system: {details: {xp}}}).system.details;
+    return sheet._processFormData(null, null, {object: {name: "Ana", system: {details: {xp}}}}).system.details;
   };
   assert.deepEqual(post(0, 6500), {}, "another field was edited: 0 stays stored");
   assert.deepEqual(post(9000, 9000), {});

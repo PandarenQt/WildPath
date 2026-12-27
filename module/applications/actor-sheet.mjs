@@ -18,7 +18,7 @@ import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {LANGUAGES, TOOLS, toolKey} from "../helpers/level-up.mjs";
 import {chooseAbilityScores} from "./ability-scores.mjs";
-import {keepEdited} from "./sheet-form.mjs";
+import {keepEdited, restoreBlankNumbers} from "./sheet-form.mjs";
 import {longUseText} from "../helpers/action-definition-summary.mjs";
 import {fitsSpellChoice, preparedSpellCount, preparedSpellLimit, preparesSpell, spellBaseLevel, spellChoiceMark, spellChoicePool, spellChoiceToggle,
   spellChoiceProblem, spellChoices} from "../helpers/spellcasting.mjs";
@@ -379,6 +379,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     for ( const input of this.element.querySelectorAll("input[data-item-field]") ) {
       input.addEventListener("change", event => {
         event.stopPropagation();
+        if ( input.value === "" ) return void (input.value = input.defaultValue);
         const item = this.actor.items.get(input.closest("[data-item-id]")?.dataset.itemId);
         const value = Number(input.value);
         if ( item && Number.isFinite(value) ) void item.update({[input.dataset.itemField]: Math.max(0, value)});
@@ -481,6 +482,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
    */
   _processFormData(event, form, formData) {
     keepEdited(event, form, formData.object);
+    restoreBlankNumbers(form, formData.object);
     const data = super._processFormData(event, form, formData);
     // Training is typed as a comma-separated list.
     for ( const key of TRAINING ) {
