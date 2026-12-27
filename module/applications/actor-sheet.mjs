@@ -145,13 +145,15 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
       bastionMap: WildPathActorSheet.#onBastionMap,
       foundBastion: WildPathActorSheet.#onFoundBastion,
       joinBastion: WildPathActorSheet.#onJoinBastion,
-      leaveBastion: WildPathActorSheet.#onLeaveBastion
+      leaveBastion: WildPathActorSheet.#onLeaveBastion,
+      // Buttons, not links: Foundry opens every `a[href]` in a new tab, a second client of the same user.
+      section(_event, target) { this.element.querySelector(`[data-section="${target.dataset.sectionId}"]`)?.scrollIntoView(); }
     }
   };
 
   /** @override */
   static PARTS = {
-    sheet: {template: "systems/wildpath/templates/actor/actor-sheet.hbs"}
+    sheet: {template: "systems/wildpath/templates/actor/actor-sheet.hbs", scrollable: [""]}
   };
 
   /* -------------------------------------------- */
@@ -366,7 +368,7 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
   /** Foundry disables every control of a sheet it can't edit; these only open, explain or search. */
   _toggleDisabled(disabled) {
     super._toggleDisabled(disabled);
-    for ( const control of this.element.querySelectorAll('[data-action="openItem"], [data-action="openEffect"], [data-action="explain"], [data-action="bastionMap"], [data-action-filter]') ) control.disabled = false;
+    for ( const control of this.element.querySelectorAll('[data-action="section"], [data-action="openItem"], [data-action="openEffect"], [data-action="explain"], [data-action="bastionMap"], [data-action-filter]') ) control.disabled = false;
   }
 
   /**

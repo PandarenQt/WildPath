@@ -99,12 +99,12 @@
 
   <nav class="sheet-nav" aria-label="{{localize "WILDPATH.SHEET.Sections"}}">
     {{#each sections as |section|}}
-      <a href="#{{section.anchor}}">{{localize section.label}}</a>
+      <button type="button" class="section-link" data-action="section" data-section-id="{{section.id}}">{{localize section.label}}</button>
     {{/each}}
   </nav>
 
   <div class="sheet-body">
-    <section id="wildpath-{{actor.id}}-overview" class="sheet-section overview-section">
+    <section data-section="overview" class="sheet-section overview-section">
       <div class="section-heading">
         <h3>{{localize "WILDPATH.SHEET.Section.Overview"}}</h3>
       </div>
@@ -240,7 +240,7 @@
       </div>
     </section>
 
-    <section id="wildpath-{{actor.id}}-actions" class="sheet-section">
+    <section data-section="actions" class="sheet-section">
       <div class="section-heading">
         <h3>{{localize "WILDPATH.SHEET.Section.Actions"}}</h3>
         <span>{{summary.actionCount}}</span>
@@ -293,7 +293,7 @@
       {{/each}}
     </section>
 
-    <section id="wildpath-{{actor.id}}-inventory" class="sheet-section">
+    <section data-section="inventory" class="sheet-section">
       <div class="section-heading">
         <h3>{{localize "WILDPATH.SHEET.Section.Inventory"}}</h3>
         <span>{{summary.featureCount}} / {{summary.gearCount}}</span>
@@ -436,7 +436,7 @@
       </div>
     </section>
 
-    <section id="wildpath-{{actor.id}}-effects" class="sheet-section">
+    <section data-section="effects" class="sheet-section">
       <div class="section-heading">
         <h3>{{localize "WILDPATH.SHEET.ActiveEffects"}}</h3>
         <span>{{summary.effectCount}}</span>
@@ -467,7 +467,7 @@
       </ol>
     </section>
 
-    <section id="wildpath-{{actor.id}}-biography" class="sheet-section biography">
+    <section data-section="biography" class="sheet-section biography">
       <div class="section-heading">
         <h3>{{localize "WILDPATH.SHEET.Section.Biography"}}</h3>
       </div>

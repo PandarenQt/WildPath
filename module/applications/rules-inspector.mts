@@ -29,6 +29,8 @@ const RECENT = 25;
  */
 export class WildPathRulesInspector extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
+    // Foundry leaves Tab to a focused button only inside a form.
+    tag: "form",
     id: "wildpath-rules-inspector",
     classes: ["wildpath", "rules-inspector", "themed", "theme-light"],
     window: {title: "WILDPATH.INSPECTOR.Title", resizable: true},
@@ -38,8 +40,9 @@ export class WildPathRulesInspector extends HandlebarsApplicationMixin(Applicati
   };
 
   static PARTS = {body: {template: "systems/wildpath/templates/apps/rules-inspector.hbs",
-    templates: ["systems/wildpath/templates/apps/resolution-detail.hbs"]}};
+    templates: ["systems/wildpath/templates/apps/resolution-detail.hbs"], scrollable: [".inspector-list", ".inspector-detail"]}};
 
+  declare element: HTMLElement;
   selectedId: string | null = null;
   /** The resolution the window shows: the one chosen, or else the newest. */
   #shownId: string | null = null;
@@ -109,6 +112,7 @@ export class WildPathRulesInspector extends HandlebarsApplicationMixin(Applicati
   static async #onSelect(this: WildPathRulesInspector, event: Event, target: HTMLElement) {
     this.selectedId = target.closest<HTMLElement>("[data-resolution-id]")?.dataset.resolutionId ?? null;
     await this.render();
+    this.element.querySelector(".inspector-detail")?.scrollTo(0, 0);
   }
 }
 

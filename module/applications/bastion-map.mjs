@@ -18,6 +18,8 @@ const colorOf = index => `hsl(${(index * 67) % 360} 55% 45%)`;
  */
 export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2) {
   static DEFAULT_OPTIONS = {
+    // Foundry leaves Tab to a focused button only inside a form.
+    tag: "form",
     classes: ["wildpath", "bastion-map", "themed", "theme-light"],
     window: {title: "WILDPATH.BASTION.MapTitle", resizable: true},
     position: {width: 820, height: 700},
@@ -25,7 +27,7 @@ export class WildPathBastionMap extends HandlebarsApplicationMixin(ApplicationV2
       clear: WildPathBastionMap.#onClear}
   };
 
-  static PARTS = {body: {template: "systems/wildpath/templates/apps/bastion-map.hbs"}};
+  static PARTS = {body: {template: "systems/wildpath/templates/apps/bastion-map.hbs", scrollable: [".bastion-facilities"]}};
 
   /** One map window per Bastion: a shared one is the same window from any member's sheet. */
   static idOf(actor) {

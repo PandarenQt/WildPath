@@ -1,4 +1,4 @@
-<section class="tab builder{{#if tab.active}} active{{/if}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
+<section class="tab builder scrollable{{#if tab.active}} active{{/if}}" data-group="{{tab.group}}" data-tab="{{tab.id}}">
   <p class="hint">{{localize "WILDPATH.RULES.Intro"}}</p>
   {{#if rulesIssues.length}}
   <ul class="builder-issues">{{#each rulesIssues as |issue|}}<li class="error">{{issue}}</li>{{/each}}</ul>

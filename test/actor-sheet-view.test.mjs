@@ -53,7 +53,7 @@ test("a Limited viewer's sheet is given and shows who a creature is, not its num
 
 test("a sheet its viewer can't edit still opens, explains and searches; it uses, rolls and deletes nothing", () => {
   for ( const [Sheet, file, readable] of [
-    [WildPathActorSheet, sheets[0], ["openItem", "openEffect", "explain", "bastionMap", "filter"]], [WildPathVehicleSheet, sheets[1], ["openItem"]]] ) {
+    [WildPathActorSheet, sheets[0], ["section", "openItem", "openEffect", "explain", "bastionMap", "filter"]], [WildPathVehicleSheet, sheets[1], ["openItem"]]] ) {
     const controls = [...read(file).matchAll(/<(?:button|input|select)\b[^>]*?(?:data-action="(\w+)"|(data-action-filter))/gu)]
       .map(([, action, filter]) => ({action: filter ? "filter" : action}));
     const element = {controls, querySelectorAll: selector => controls.filter(({action}) => selector.split(", ")

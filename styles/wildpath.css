@@ -45,17 +45,17 @@
   border: 1px solid var(--wp-border-strong);
 }
 /* Controls are things you press (DESIGN.md): a firm edge, a lighter fill on hover, a pressed state. No shadows. */
-.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(.explained) {
+.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(.explained):not(.section-link) {
   background: var(--wp-surface);
   color: var(--wp-text);
   border: 1px solid var(--wp-border-strong);
   transition: background-color 120ms ease-out, border-color 120ms ease-out;
 }
-.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(.explained):not(:disabled):hover {
+.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(.explained):not(.section-link):not(:disabled):hover {
   border-color: var(--wp-accent);
   background: var(--wp-surface-strong);
 }
-.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(.explained):not(:disabled):active {
+.application.wildpath .window-content :is(button, .button):not(.row-name):not(.condition):not(.skill-name):not(.explained):not(.section-link):not(:disabled):active {
   border-color: var(--wp-accent);
   background: var(--wp-accent-tint);
   transform: translateY(1px);
@@ -211,8 +211,10 @@
   background: var(--wp-surface-strong);
 }
 
-.wildpath.actor-sheet .sheet-nav a {
+.wildpath.actor-sheet .sheet-nav .section-link {
   display: flex;
+  border: 0;
+  background: transparent;
   min-height: 2rem;
   align-items: center;
   justify-content: center;
@@ -223,8 +225,8 @@
   text-decoration: none;
 }
 
-.wildpath.actor-sheet .sheet-nav a:hover,
-.wildpath.actor-sheet .sheet-nav a:focus {
+.wildpath.actor-sheet .sheet-nav .section-link:hover,
+.wildpath.actor-sheet .sheet-nav .section-link:focus {
   background: var(--wp-accent-tint);
 }
 
@@ -237,7 +239,7 @@
 .wildpath.actor-sheet .sheet-section {
   display: grid;
   gap: 0.65rem;
-  scroll-margin-top: 3.25rem;
+  scroll-margin-top: 3.75rem;
   border: 1px solid var(--wp-border);
   border-radius: 8px;
   padding: 0.75rem;
@@ -515,6 +517,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .wildpath.actor-sheet .sheet-section { scroll-margin-top: 8rem; }
+
   .wildpath.actor-sheet .row-commands {
     grid-column: 1 / -1;
   }
@@ -640,8 +644,8 @@
 .wildpath .level-up-missing { margin: 0; min-height: 1.25rem; }
 .wildpath.vehicle-sheet .resource .label { white-space: normal; line-height: 1.2; }
 .wildpath.vehicle-sheet .resource.wide { grid-column: span 2; }
-/* Foundry clips a dialog taller than the screen: its buttons would be out of reach. */
-.application.wildpath.dialog .window-content { overflow: hidden auto; }
+/* Foundry clips a window's content that is taller than the window: what is below would be out of reach. */
+.application.wildpath:is(.dialog, .item, .refresh-items) .window-content { overflow: hidden auto; }
 .wildpath.dialog .form-footer button:disabled { opacity: 0.55; cursor: not-allowed; }
 .wildpath.level-up .level-up-abilities { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.25rem; flex-basis: 100%; }
 .wildpath.level-up .level-up-ability input { width: 3rem; }
@@ -955,7 +959,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
   #wildpath-action-bar .bar-group[data-group="common"] .bar-action { min-width: 44px; justify-content: center; }
   #wildpath-combat-carousel .carousel-next { min-height: 44px; }
   .wildpath.actor-sheet :is(button, .row-command):not(.condition):not(.icon-roll),
-  .wildpath.actor-sheet .sheet-nav a,
+  .wildpath.actor-sheet .sheet-nav .section-link,
   .wildpath.actor-sheet :is(input:not([type="checkbox"]):not([type="radio"]), select) { min-height: 44px; }
   .wildpath.actor .icon-roll { width: 36px; height: 36px; }
   .wildpath.actor-sheet input[type="checkbox"] { --checkbox-size: 32px; }

@@ -80,7 +80,7 @@ export function createActorSheetViewModel({
     actor: actorModel,
     system: actorSystem,
     header: {...createHeaderView(actorModel, actorSystem, summary, effectiveAc), proficiency},
-    sections: CHARACTER_SHEET_SECTIONS.map(section => ({...section, anchor: `wildpath-${actorModel.id}-${section.id}`})),
+    sections: CHARACTER_SHEET_SECTIONS,
     abilities: normalizeAbilities(actorSystem.abilities, abilityLabels),
     resources: normalizeResources(actorSystem.resources, resourceLabels),
     pools: normalizePools(actorSystem.pools),

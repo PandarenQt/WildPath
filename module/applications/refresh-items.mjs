@@ -9,6 +9,8 @@ const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applicatio
  */
 export class WildPathRefreshItems extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
+        // Foundry leaves Tab to a focused button only inside a form.
+        tag: "form",
         id: "wildpath-refresh-items",
         classes: ["wildpath", "refresh-items", "themed", "theme-light"],
         window: { title: "WILDPATH.REFRESH.Title", resizable: true },

@@ -29,7 +29,7 @@ export default class WildPathVehicleSheet extends HandlebarsApplicationMixin(Act
   };
 
   /** @override */
-  static PARTS = {sheet: {template: "systems/wildpath/templates/actor/vehicle-sheet.hbs"}};
+  static PARTS = {sheet: {template: "systems/wildpath/templates/actor/vehicle-sheet.hbs", scrollable: [""]}};
 
   /** @override */
   async _prepareContext(options) {
