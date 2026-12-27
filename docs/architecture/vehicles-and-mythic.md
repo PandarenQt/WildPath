@@ -63,6 +63,14 @@ creature. Mythic traits are from Mythic Odysseys of Theros (2014). Build the sea
    the world's Actors and the viewed Scene's Tokens (a ship's Token is unlinked, so its own Actor holds who boarded there).
    Miles are `travelSpeed` times hours, with no forced march or pace effect and nothing added to the day's hours on foot.
    Only those aboard travel; the chat names the player characters left behind.
+   **Cargo built 2026-12-27.** Both sheets receive an Item through `receiveItem` (`applications/hand-over.mjs`): the copy is
+   made, then the original and its other forms are deleted, with their pools carried over. An object (`isObject`) arriving on a
+   vehicle is stowed, `system.active` false, so it gives the vehicle no rules and the authority refuses its Actions. The sheet
+   lists stowed Actions and every non-Action Item under Cargo, and hides the Actions a stowed Item brought. A weapon or potion
+   Action taken off is active again; gear stays unequipped. An Action turned active by the GM is the vehicle's own (a mounted
+   weapon). The rows of both sheets are `.draggable` (what V14's ActorSheetV2 binds) for owners only, and not for an Item
+   another brought. shortcut: the load is not weighed against `capacity.cargo`, and a crew member's action bar still lists a
+   stowed Action, refused when used.
 5. **Converter.** dnd5e `vehicle` Actors with a CC-BY-4.0 2024 source become `vehicle` Actors: numbers from
    `system.attributes` (`ac.flat`, `hp.max`, `hp.dt`, `capacity`), immunities from `traits`, items as Actions.
    **Built 2026-11-01** (`convertVehicle`): the 8 SRD vehicles are in the creature pack. dnd5e keeps a ship's travel Speed,

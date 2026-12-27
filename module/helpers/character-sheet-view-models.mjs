@@ -201,6 +201,8 @@ function normalizeItemEntry(item) {
     activationCost: clonePlain(item?.system?.getActivationCost?.() ?? item?.activationCost ?? item?.system?.activationCost ?? null),
     cost: clonePlain(item?.cost ?? item?.system?.cost ?? null),
     active: item?.system?.active !== false,
+    // Brought by another Item, it goes where that goes, so its row can't be dragged off the sheet.
+    granted: !!item?.flags?.wildpath?.grantedBy,
     quantity: Number.isFinite(Number(item?.system?.quantity)) ? Number(item.system.quantity) : null,
     weight: Number.isFinite(Number(item?.system?.weight)) ? Number(item.system.weight) : null,
     // A magic item that needs attunement: "required" (not attuned) or "attuned".

@@ -74,7 +74,7 @@
       <div class="section-heading"><h3>{{localize "WILDPATH.VEHICLE.Actions"}}</h3></div>
       <ol class="sheet-list">
         {{#each actions as |item|}}
-          <li class="sheet-row action-row" data-item-id="{{item.id}}">
+          <li class="sheet-row action-row{{#unless item.granted}} draggable{{/unless}}" data-item-id="{{item.id}}">
             <img class="row-image" src="{{item.img}}" width="32" height="32" alt="{{item.name}}">
             <div class="row-main"><button type="button" class="row-name" data-action="openItem">{{item.name}}</button></div>
             <div class="row-commands">
@@ -85,6 +85,27 @@
           </li>
         {{else}}
           <li class="empty-row">{{localize "WILDPATH.SHEET.Empty.Actions"}}</li>
+        {{/each}}
+      </ol>
+    </section>
+
+    <section class="sheet-section">
+      <div class="section-heading"><h3>{{localize "WILDPATH.VEHICLE.CargoList"}}</h3></div>
+      <ol class="sheet-list">
+        {{#each cargo as |item|}}
+          <li class="sheet-row gear-row draggable" data-item-id="{{item.id}}">
+            <img class="row-image" src="{{item.img}}" width="32" height="32" alt="{{item.name}}">
+            <div class="row-main">
+              <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
+              {{#if item.quantity}}<span class="row-detail">{{localize "WILDPATH.VEHICLE.CargoQuantity" count=item.quantity}}</span>{{/if}}
+            </div>
+            <div class="row-commands">
+              <button type="button" class="row-command" data-action="deleteItem" title="{{localize "WILDPATH.SHEET.Delete"}}"
+                      aria-label="{{localize "WILDPATH.SHEET.Delete"}}">✕</button>
+            </div>
+          </li>
+        {{else}}
+          <li class="empty-row">{{localize "WILDPATH.VEHICLE.NoCargo"}}</li>
         {{/each}}
       </ol>
     </section>

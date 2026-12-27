@@ -261,7 +261,7 @@
       <h4>{{localize group.label}}</h4>
       <ol class="sheet-list action-list">
         {{#each group.items as |item|}}
-          <li class="sheet-row action-row {{#unless item.availability.enabled}}unavailable{{/unless}}" data-item-id="{{item.id}}">
+          <li class="sheet-row action-row {{#unless item.availability.enabled}}unavailable{{/unless}}{{#unless item.granted}} draggable{{/unless}}" data-item-id="{{item.id}}">
             <img class="row-image" src="{{item.img}}" width="32" height="32" alt="{{item.name}}">
             <div class="row-main">
               <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
@@ -306,7 +306,7 @@
           </h4>
           <ol class="sheet-list">
             {{#each featureItems as |item|}}
-              <li class="sheet-row" data-item-id="{{item.id}}">
+              <li class="sheet-row{{#unless item.granted}} draggable{{/unless}}" data-item-id="{{item.id}}">
                 <img class="row-image" src="{{item.img}}" width="28" height="28" alt="{{item.name}}">
                 <div class="row-main">
                   <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
@@ -334,7 +334,7 @@
           </h4>
           <ol class="sheet-list">
             {{#each gearItems as |item|}}
-              <li class="sheet-row gear-row {{#unless item.active}}unavailable{{/unless}}" data-item-id="{{item.id}}">
+              <li class="sheet-row gear-row draggable {{#unless item.active}}unavailable{{/unless}}" data-item-id="{{item.id}}">
                 <img class="row-image" src="{{item.img}}" width="28" height="28" alt="{{item.name}}">
                 <div class="row-main">
                   <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>
@@ -421,7 +421,7 @@
         <h4>{{localize "WILDPATH.SHEET.Other"}}</h4>
         <ol class="sheet-list">
           {{#each otherItems as |item|}}
-            <li class="sheet-row" data-item-id="{{item.id}}">
+            <li class="sheet-row{{#unless item.granted}} draggable{{/unless}}" data-item-id="{{item.id}}">
               <img class="row-image" src="{{item.img}}" width="28" height="28" alt="{{item.name}}">
               <div class="row-main">
                 <button type="button" class="row-name" data-action="openItem">{{item.name}}</button>

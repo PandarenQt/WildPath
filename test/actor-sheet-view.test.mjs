@@ -7,7 +7,7 @@ const sheets = ["templates/actor/actor-sheet.hbs", "templates/actor/vehicle-shee
 
 test("the commands of an Action, gear or effect row are one group, so they never each take a row of their own", () => {
   const rows = sheets.flatMap(file => read(file).match(/<li class="sheet-row (?:action|gear|effect)-row[\s\S]*?<\/li>/gu));
-  assert.equal(rows.length, 4);
+  assert.equal(rows.length, 5);
   for ( const row of rows ) {
     const [before, commands] = row.split('<div class="row-commands">');
     assert.ok(commands, row);

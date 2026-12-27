@@ -1,6 +1,7 @@
 import {experienceOf, xpForLevel} from "../helpers/encounters.mjs";
 import {ENLARGE_COST, bastionGroups, pooledSquares, sharedGrid, specialSlots} from "../helpers/bastions.mjs";
 import {canCraft, enlargeFacility, shareBastion} from "./bastions.mjs";
+import {receiveItem} from "./hand-over.mjs";
 import {WildPathBastionMap} from "./bastion-map.mjs";
 import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.mjs";
 import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
@@ -12,9 +13,7 @@ import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {restTags} from "../documents/actor.mjs";
 import {movementTracked} from "../helpers/combat.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
-import {isObject, otherForms, wholeObject} from "../helpers/crafting.mjs";
-import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unattunedOnArrival, unmetAttunement} from "../helpers/effect-sources.mjs";
-import {ownPools} from "../adapters/foundry-v14-item-outcomes.mjs";
+import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unmetAttunement} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
 import {storedCastOf, storedReleaseLabel} from "../adapters/foundry-v14-automation-dispatcher.mjs";
 import {LANGUAGES, TOOLS, toolKey} from "../helpers/level-up.mjs";
@@ -61,24 +60,6 @@ function keepingFull(actor) {
       await actor.update({"system.resources.health.value": max}, {wildpath: {notHealing: true}});
     }
   };
-}
-
-/**
- * The stored pools of `items` (a wand's charges, a drunk potion's use), to go with them to another creature. Not one named
- * by a brought Action's own id, as that Action is made anew there; nor what was added to a maximum by hand, which would
- * keep the pool after its Item has gone (stalePoolIds). A pool nothing refills stays behind with another Item that grants it
- * (a second Potion of Healing): the spent use was that one's.
- */
-function carriedPools(items) {
-  const actor = items[0]?.parent;
-  const ids = new Set(items.flatMap(ownPools));
-  if ( !ids.size ) return [];
-  const brought = [...actor.items].filter(other => items.some(item => other.flags?.wildpath?.grantedBy === item.id)).map(other => other.id);
-  const kept = new Set([...actor.items].filter(other => !items.includes(other) && !brought.includes(other.id)).flatMap(ownPools));
-  const stays = new Set(actor.getGrantedResources().filter(grant => kept.has(grant.id) && (grant.recovery === "none") && !grant.regain && !grant.recharge)
-    .map(grant => grant.id));
-  return actor.toObject(true).system.pools.filter(pool => ids.has(pool.id) && !stays.has(pool.id) && !brought.some(id => pool.id.includes(id)))
-    .map(pool => ({...pool, base: 0, bonus: 0}));
 }
 
 /** What the sheet's training fields list (comma-separated names). */
@@ -446,6 +427,11 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     }
   }
 
+  /** Only its owner hands over what a creature holds: dragged by an observer, it would arrive as a second one. */
+  _canDragStart() {
+    return this.actor.isOwner;
+  }
+
   /**
    * A class, species or background dropped from elsewhere asks its level's choices (G8), and a feat its own; closed
    * unanswered, it is not added.
@@ -465,37 +451,13 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     // A class's level is barred where it starts (`level-up`), before the Item exists; levelUp also runs for a species's,
     // a background's or a feat's own choices, which stay open.
     if ( !moved && (item.type === "class") && this.actor.forbidsActivity(["level-up"]) ) return null;
-    // An object handed over from another creature this user owns moves, not copies, with its other forms (a Longsword's
-    // two-handed Action). So does any enchanted Item (an infusion): two copies would both count against its creator's
-    // limit. A compendium's creature keeps its own.
-    const from = item.parent;
-    const given = !moved && (from?.documentName === "Actor") && !from.pack && from.isOwner
-      && (isObject(item) || [...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment));
-    // A weapon from a compendium comes with all its attacks and spells.
-    const [first, ...forms] = given ? [item, ...otherForms(item)] : await wholeObject(item);
-    const receive = async dropped => {
-      const copy = await super._onDropItem(event, dropped);
-      if ( !copy || moved ) return copy;
-      // Its giver loses it only once it is here; moving it ends none of its enchantments (`effect.ended`).
-      if ( given ) await dropped.delete({wildpath: {ended: false}});
-      // Attunement belongs to a creature: what arrives attuned needs attuning again (Q107 (a)'s default).
-      const unattuned = unattunedOnArrival(copy);
-      if ( unattuned.system ) await copy.update(unattuned.system);
-      if ( unattuned.effects.length ) await copy.updateEmbeddedDocuments("ActiveEffect", unattuned.effects);
-      return copy;
-    };
     // A feat's own choices (the ability it increases) are asked as when a level gives it.
     const asks = !moved && (LEVELLED.has(item.type) || ((item.type === "feature") && !!item.system.advancement?.length));
     const refill = asks ? keepingFull(this.actor) : null;
     // A background raises the scores, so untouched ones are generated before it comes; closed, they can still be typed.
     if ( asks && (item.type === "background") && this.isEditable && scoresPending(this.actor)
       && Object.values(this.actor.system.abilities).every(ability => (ability.base ?? ability.value) === 10) ) await chooseAbilityScores(this.actor);
-    // Stored before the Items come, so none of their pools starts full or is rolled again.
-    const pools = (given && this.actor.isOwner) ? carriedPools([item, ...forms]) : [];
-    if ( pools.length ) await this.actor.addPools(() => pools);
-    const created = await receive(first);
-    if ( !created && pools.length ) await this.actor.syncItemRecords({prune: true});
-    if ( created ) for ( const form of forms ) await receive(form);
+    const {created, given} = await receiveItem(this.actor, item, dropped => super._onDropItem(event, dropped));
     if ( !created || !asks ) return created;
     const answered = await levelUp(this.actor, created, LEVELLED.has(created.type)
       ? {level: created.type === "class" ? (Number(created.system.levels) || 1) : 0} : {level: 0, confirm: false});

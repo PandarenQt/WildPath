@@ -1,4 +1,6 @@
 import {ABOARD_ROLES} from "../data/actor/vehicle.mjs";
+import {isObject} from "../helpers/crafting.mjs";
+import {receiveItem} from "./hand-over.mjs";
 
 const {HandlebarsApplicationMixin} = foundry.applications.api;
 const {ActorSheetV2} = foundry.applications.sheets;
@@ -7,8 +9,8 @@ const {ActorSheetV2} = foundry.applications.sheets;
 const LISTS = ["damage", "conditions"];
 
 /**
- * A vehicle's sheet (vehicles-and-mythic.md): its numbers, who is aboard and in what role, and its Actions. An Actor dropped
- * on it comes aboard as crew. Its Actions are used by a creature aboard (the authority picks one the user owns whose role
+ * A vehicle's sheet (vehicles-and-mythic.md): its numbers, who is aboard and in what role, its Actions and its cargo. An Actor
+ * dropped on it comes aboard as crew, an Item is loaded. Its Actions are used by a creature aboard (the authority picks one the user owns whose role
  * the Action requires), at that creature's cost.
  */
 export default class WildPathVehicleSheet extends HandlebarsApplicationMixin(ActorSheetV2) {
@@ -41,7 +43,14 @@ export default class WildPathVehicleSheet extends HandlebarsApplicationMixin(Act
     context.roles = Object.fromEntries(ABOARD_ROLES.map(role => [role, `WILDPATH.VEHICLE.Role.${role}`]));
     context.aboard = system.aboard.map((entry, index) => ({index, role: entry.role,
       name: fromUuidSync(entry.actorUuid, {strict: false})?.name ?? game.i18n.localize("WILDPATH.VEHICLE.Missing")}));
-    context.actions = this.actor.items.filter(item => item.type === "action").map(item => ({id: item.id, name: item.name, img: item.img}));
+    const items = [...this.actor.items].sort((a, b) => (a.sort || 0) - (b.sort || 0));
+    const stowed = item => isObject(item) && (item.system.active === false);
+    const row = item => ({id: item.id, name: item.name, img: item.img, granted: !!item.flags?.wildpath?.grantedBy});
+    // A stowed wand's spells are no Actions of the vehicle's.
+    context.actions = items.filter(item => (item.type === "action") && !stowed(item)
+      && !stowed(this.actor.items.get(item.flags?.wildpath?.grantedBy) ?? {})).map(row);
+    context.cargo = items.filter(item => (item.type !== "action") || stowed(item))
+      .map(item => ({...row(item), quantity: item.system.quantity ?? null}));
     return context;
   }
 
@@ -81,6 +90,16 @@ export default class WildPathVehicleSheet extends HandlebarsApplicationMixin(Act
     if ( aboard.some(entry => entry.actorUuid === actor.uuid) ) return null;
     await this.actor.update({"system.aboard": [...aboard, {actorUuid: actor.uuid, role: "crew"}]});
     return actor;
+  }
+
+  /** Only its owner unloads it: dragged by an observer, its cargo would arrive as a second one. */
+  _canDragStart() {
+    return this.actor.isOwner;
+  }
+
+  /** @override An object from another sheet is loaded, not copied. */
+  async _onDropItem(event, item) {
+    return (await receiveItem(this.actor, item, dropped => super._onDropItem(event, dropped))).created;
   }
 
   /** @this {WildPathVehicleSheet} */

@@ -204,7 +204,7 @@ comes alone.
 ## Handing gear over (2026-12-27)
 
 An object dropped on a creature's sheet from another creature the user owns is moved, not copied
-(`WildPathActorSheet#_onDropItem`): the copy is made first, and the original deleted only once it exists, with
+(`receiveItem`, `applications/hand-over.mjs`, a vehicle's sheet too): the copy is made first, and the original deleted only once it exists, with
 `{wildpath: {ended: false}}` (no ending of its enchantments). A stack moves whole. An object (`isObject`,
 `helpers/crafting.mjs`; it also decides which sheets offer Craft and Buy) is gear, or an Action with a price in its
 flags (a Longsword, a Potion of Healing). Anything else (a feature, a spell, an Action its gear brought) is copied as

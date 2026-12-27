@@ -2495,7 +2495,10 @@
         "passenger": "Passenger"
       },
       "Leave": "Leave",
-      "Actions": "Actions"
+      "Actions": "Actions",
+      "CargoList": "Cargo",
+      "CargoQuantity": "Quantity {count}",
+      "NoCargo": "No cargo. Drop an item here to load it."
     },
     "JOURNEY": {
       "Title": "Journey",

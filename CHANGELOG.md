@@ -3,6 +3,8 @@
 ## Unreleased
 
 - A WildPath window taller than the screen can be scrolled. Before, its last rows and its button could be out of reach.
+- Vehicles carry cargo. Drag gear, weapons and potions from a character's sheet to a vehicle's: they move there, listed under Cargo, and you drag them back the same way. You must own both. Cargo gives the vehicle no bonuses and can't be used until someone takes it. A weapon you added to a vehicle before stays among its Actions. To arm a vehicle with a new one, a GM opens it from Cargo and ticks Active.
+- Items can be dragged off a character's or vehicle's sheet, to hand them over or to change their order. Before, the guide said so, but the rows didn't move. Only an owner can do it.
 - Journeys by ship: Journey lists each vehicle that has a travel Speed and a player character aboard. The party goes at the vehicle's Speed (a Sailing Ship covers 48 miles in 24 hours) with no forced march. Only those aboard travel, and the chat names anyone left behind.
 - Journeys on the same day add up: after 8 hours on the road, the next journey asks for forced-march saves from its first hour. Journey has a new field, Hours already travelled today, which you can change. A Long Rest, or 8 hours without travel, starts a new day.
 - Charm Person, Charm Monster, Suggestion, Mass Suggestion, Animal Friendship, the items that cast them and a Rod of Rulership now end only when the caster or an ally of the caster damages the creature. A trap or another foe's hit leaves the charm. The Dryad's, Oni's and Vampire's charms do the same. Use Refresh items on characters and monsters that have them.

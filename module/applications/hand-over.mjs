@@ -1,0 +1,63 @@
+import {ownPools} from "../adapters/foundry-v14-item-outcomes.mjs";
+import {isObject, otherForms, wholeObject} from "../helpers/crafting.mjs";
+import {unattunedOnArrival} from "../helpers/effect-sources.mjs";
+
+/**
+ * The stored pools of `items` (a wand's charges, a drunk potion's use), to go with them to another creature. Not one named
+ * by a brought Action's own id, as that Action is made anew there; nor what was added to a maximum by hand, which would
+ * keep the pool after its Item has gone (stalePoolIds). A pool nothing refills stays behind with another Item that grants it
+ * (a second Potion of Healing): the spent use was that one's.
+ */
+function carriedPools(items) {
+  const actor = items[0]?.parent;
+  const ids = new Set(items.flatMap(ownPools));
+  if ( !ids.size ) return [];
+  const brought = [...actor.items].filter(other => items.some(item => other.flags?.wildpath?.grantedBy === item.id)).map(other => other.id);
+  const kept = new Set([...actor.items].filter(other => !items.includes(other) && !brought.includes(other.id)).flatMap(ownPools));
+  const stays = new Set(actor.getGrantedResources().filter(grant => kept.has(grant.id) && (grant.recovery === "none") && !grant.regain && !grant.recharge)
+    .map(grant => grant.id));
+  return actor.toObject(true).system.pools.filter(pool => ids.has(pool.id) && !stays.has(pool.id) && !brought.some(id => pool.id.includes(id)))
+    .map(pool => ({...pool, base: 0, bonus: 0}));
+}
+
+/**
+ * An Item dropped on `actor`'s sheet (a creature's or a vehicle's), whose `create` makes the copy (null when it may not).
+ * An object from another Actor this user owns moves, not copies, with its other forms (a Longsword's two-handed Action).
+ * So does any enchanted Item (an infusion): two copies would both count against its creator's limit. A compendium's
+ * creature keeps its own.
+ * On a vehicle an object is stowed (`system.active` false): cargo gives the vehicle no rules and is no Action of its.
+ * @param {Actor} actor
+ * @param {Item} item
+ * @param {(item: Item) => Promise<Item|null>} create
+ * @returns {Promise<{created: Item|null, given: boolean}>}
+ */
+export async function receiveItem(actor, item, create) {
+  const from = item.parent;
+  if ( from?.uuid === actor.uuid ) return {created: await create(item), given: false};
+  const given = (from?.documentName === "Actor") && !from.pack && from.isOwner
+    && (isObject(item) || [...(item.effects ?? [])].some(effect => effect.flags?.wildpath?.enchantment));
+  // A weapon from a compendium comes with all its attacks and spells.
+  const [first, ...forms] = given ? [item, ...otherForms(item)] : await wholeObject(item);
+  const receive = async dropped => {
+    const copy = await create(dropped);
+    if ( !copy ) return copy;
+    // Its giver loses it only once it is here; moving it ends none of its enchantments (`effect.ended`).
+    if ( given ) await dropped.delete({wildpath: {ended: false}});
+    // Attunement belongs to a creature: what arrives attuned needs attuning again (Q107 (a)'s default).
+    const unattuned = unattunedOnArrival(copy);
+    const changes = {...unattuned.system};
+    if ( isObject(copy) && (actor.type === "vehicle") ) changes["system.active"] = false;
+    // Gear is equipped on the sheet; a weapon or potion Action has no such switch there, so it is ready again.
+    else if ( isObject(copy) && (copy.type === "action") && (from?.type === "vehicle") ) changes["system.active"] = true;
+    if ( Object.keys(changes).length ) await copy.update(changes);
+    if ( unattuned.effects.length ) await copy.updateEmbeddedDocuments("ActiveEffect", unattuned.effects);
+    return copy;
+  };
+  // Stored before the Items come, so none of their pools starts full or is rolled again.
+  const pools = (given && actor.isOwner) ? carriedPools([item, ...forms]) : [];
+  if ( pools.length ) await actor.addPools(() => pools);
+  const created = await receive(first);
+  if ( !created && pools.length ) await actor.syncItemRecords({prune: true});
+  if ( created ) for ( const form of forms ) await receive(form);
+  return {created, given};
+}

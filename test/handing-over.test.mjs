@@ -10,25 +10,30 @@ class ActorBase {
   _onCreateDescendantDocuments() {}
   _onDeleteDescendantDocuments() {}
 }
-class SheetBase { async _onDropItem(_event, item) { return refuses ? null : this.actor.add(item.toObject()); } }
+class SheetBase {
+  async _onDropItem(_event, item) { return (refuses || !this.actor.isOwner) ? null : this.actor.add(item.toObject()); }
+  async _prepareContext() { return {}; }
+}
 globalThis.Actor = ActorBase;
 globalThis.foundry = {
   applications: {api: {HandlebarsApplicationMixin: Base => class extends Base {}, ApplicationV2: class {}, DialogV2: class {}},
     sheets: {ActorSheetV2: SheetBase, ItemSheetV2: class {}}},
   documents: {Combat: class {}, Combatant: class {}},
+  abstract: {TypeDataModel: class {}},
   data: {fields: {}, ActiveEffectTypeDataModel: class {}},
   utils: {isEmpty: value => Object.keys(value).length === 0, escapeHTML: String}
 };
 globalThis.game = {user: {id: "me"}, i18n: {localize: key => key, format: key => key}, settings: {get: () => null}};
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {default: WildPathActorSheet} = await import("../module/applications/actor-sheet.mjs");
+const {default: WildPathVehicleSheet} = await import("../module/applications/vehicle-sheet.mjs");
 
 /** A creature holding what is added to it, as Foundry calls its hooks; an Item's own Actions come unawaited, as in WildPathItem. */
-function creature(id) {
+function creature(id, {type="character", Sheet=WildPathActorSheet, isOwner=true}={}) {
   const items = Object.assign([], {get: wanted => items.find(item => item.id === wanted)});
   const source = {system: {pools: []}};
   let made = 0;
-  const actor = Object.assign(new WildPathActor(), {id, uuid: `Actor.${id}`, name: id, type: "character", documentName: "Actor", isOwner: true,
+  const actor = Object.assign(new WildPathActor(), {id, uuid: `Actor.${id}`, name: id, type, documentName: "Actor", isOwner,
     items, effects: [], statuses: new Set(), flags: {}, system: {abilities: {}, resources: {}, details: {}}, rolled: 0,
     toObject: () => structuredClone(source), update: async data => { source.system.pools = structuredClone(data["system.pools"]); }});
   actor.rolledPoolsMissing = async pools => {
@@ -45,7 +50,10 @@ function creature(id) {
     const item = {...structuredClone(data), id: `${id}-${made++}`, parent: actor, actor, effects: [], documentName: "Item"};
     item.toObject = () => { const {parent, actor: _actor, toObject, delete: _delete, update, ...rest} = item; return structuredClone(rest); };
     item.delete = async () => remove(item);
-    item.update = async () => {};
+    item.update = async changes => { for ( const [path, value] of Object.entries(changes) ) {
+      const keys = path.split("."), last = keys.pop();
+      keys.reduce((object, key) => object[key] ??= {}, item)[last] = value;
+    } };
     items.push(item);
     actor._onCreateDescendantDocuments(actor, "items", [item], [data], {}, "me");
     for ( const granted of data.flags?.wildpath?.grants ?? [] ) void Promise.resolve().then(() => {
@@ -55,10 +63,10 @@ function creature(id) {
     });
     return item;
   };
-  const sheet = Object.assign(Object.create(WildPathActorSheet.prototype), {actor});
+  const sheet = Object.assign(Object.create(Sheet.prototype), {actor});
   Object.defineProperty(sheet, "isEditable", {value: true});
   const settled = async () => { for ( let turn = 0; turn < 5; turn++ ) { await new Promise(resolve => setImmediate(resolve)); await actor.recordsSettled(); } };
-  return {actor, settled, item: name => items.find(item => item.name === name),
+  return {actor, sheet, settled, item: name => items.find(item => item.name === name),
     pools: () => Object.fromEntries(source.system.pools.map(pool => [pool.id, pool.value])),
     take: async item => { await sheet._onDropItem({}, item); await settled(); }};
 }
@@ -164,4 +172,63 @@ test("weapons made from copies of one weapon, kept in one compendium, are each t
   };
   assert.deepEqual(await taken(copies[0]), ["Frost Brand Longsword"]);
   assert.deepEqual(await taken(copies[1]), ["Longsword +2", "Longsword +2 (Two-Handed)"]);
+});
+
+
+const ship = options => creature("ship", {type: "vehicle", Sheet: WildPathVehicleSheet, ...options});
+/** What a vehicle's sheet lists: the names of its Actions and of its cargo. */
+async function lists(vehicle) {
+  Object.assign(vehicle.actor.system, {immunities: {damage: [], conditions: []}, aboard: []});
+  const {actions, cargo} = await vehicle.sheet._prepareContext({});
+  return {actions: actions.map(item => item.name), cargo: cargo.map(item => [item.name, item.quantity])};
+}
+
+test("rations dragged to a ship leave the character and are listed as its cargo; dragged back they leave the ship", async () => {
+  const [hero, vessel] = [creature("hero"), ship()];
+  hero.actor.add({name: "Rations", type: "gear", system: {quantity: 10, active: true}, flags: {}});
+  await vessel.take(hero.item("Rations"));
+  assert.equal(hero.item("Rations"), undefined);
+  assert.deepEqual(await lists(vessel), {actions: [], cargo: [["Rations", 10]]});
+  await hero.take(vessel.item("Rations"));
+  assert.deepEqual([vessel.actor.items.length, hero.item("Rations").system.quantity], [0, 10]);
+});
+
+test("a stowed weapon, potion or wand is cargo and none of the ship's Actions, gives it no rules, and is ready again once taken back", async () => {
+  const [hero, vessel] = [creature("hero"), ship()];
+  const names = ["Longsword", "Potion of Healing", "Wand of Fireballs"];
+  for ( const name of [...names, "Longsword (Two-Handed)"] ) hero.actor.add(named(name));
+  vessel.actor.add({name: "Claw", type: "action", system: {active: true, definition: {}}, flags: {}});
+  await hero.settled();
+  for ( const name of names ) await vessel.take(hero.item(name));
+  assert.deepEqual(hero.actor.items.map(item => item.name), []);
+  const {actions, cargo} = await lists(vessel);
+  assert.deepEqual(actions, ["Claw"]);
+  assert.deepEqual(cargo.map(([name]) => name), ["Longsword", "Longsword (Two-Handed)", "Potion of Healing", "Wand of Fireballs"]);
+  assert.ok(vessel.actor.items.filter(item => names.includes(item.name)).every(item => item.system.active === false));
+  await vessel.item("Longsword").update({"system.active": true});
+  assert.deepEqual((await lists(vessel)).actions, ["Claw", "Longsword"], "a GM turns it on: the ship's own weapon");
+  await vessel.item("Longsword").update({"system.active": false});
+  await hero.take(vessel.item("Longsword"));
+  assert.deepEqual(hero.actor.items.map(item => [item.name, item.system.active]), [["Longsword", true], ["Longsword (Two-Handed)", true]]);
+});
+
+test("cargo that can't be loaded stays where it was: a failed copy, a player who doesn't own the ship", async () => {
+  const hero = creature("hero");
+  hero.actor.add({name: "Rations", type: "gear", system: {quantity: 10}, flags: {}});
+  refuses = true;
+  await ship().take(hero.item("Rations"));
+  refuses = false;
+  const theirs = ship({isOwner: false});
+  await theirs.take(hero.item("Rations"));
+  assert.ok(hero.item("Rations"));
+  assert.equal(theirs.actor.items.length, 0);
+  assert.deepEqual([theirs.sheet._canDragStart(), hero.sheet._canDragStart()], [false, true], "an observer drags nothing off it");
+});
+
+test("the rows of both sheets can be dragged (V14 binds `.draggable`), but not what another Item brought", () => {
+  const rows = file => [...readFileSync(`templates/actor/${file}`, "utf8").matchAll(/<li class="(sheet-row[^>]*)" data-item-id="\{\{item\.id\}\}"/gu)].map(match => match[1]);
+  const [character, vehicle] = [rows("actor-sheet.hbs"), rows("vehicle-sheet.hbs")];
+  assert.deepEqual([character.length, vehicle.length], [4, 2]);
+  assert.ok([...character, ...vehicle].every(row => row.includes("draggable")));
+  assert.equal([...character, ...vehicle].filter(row => row.includes("{{#unless item.granted}} draggable{{/unless}}")).length, 4, "not gear or cargo");
 });
