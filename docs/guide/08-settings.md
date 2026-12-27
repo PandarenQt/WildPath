@@ -4,7 +4,7 @@ World settings, under Game Settings → Configure Settings → WildPath. The GM 
 
 | Setting | What it does |
 | --- | --- |
-| Rules | Which edition's conditions and rules apply: 2024 (the default) or 2014. Takes effect after a reload. |
+| Rules | Which edition's conditions and rules apply: 2024 (the default) or 2014. The page Conditions and rules lists what 2014 changes. Takes effect after a reload. |
 | Dice | How rolls are made: digitally, or with physical dice whose totals the roller types in. |
 | Movement Measurement | Whether a turn's movement is counted as distance on the Scene or as grid spaces crossed. |
 | Several saves at once | When many creatures save at once: one window for all of them, or every save rolled for you. |

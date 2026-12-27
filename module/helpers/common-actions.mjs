@@ -46,13 +46,19 @@ const strikeSave = (effect) => ({ ...GRAB, save: STRIKE_SAVE,
     effects: [{ id: "on-fail", type: "condition", saveOutcomePolicy: "failure", ...effect }] });
 /**
  * Help's Assisted, on an ability check: Advantage on its bearer's next check in `domain`, ending with it or at the start of
- * the helper's next turn (the 2024 Assist's skill, `check.{{skill}}`; the converter's 2014 Help, any `check`).
+ * the helper's next turn (the 2024 Assist's skill, `check.{{skill}}`; 2014 Help, any `check`).
  */
 export function assistedEffect(domain) {
     return { id: "assisted", type: "effect", name: "Assisted", slug: "assisted", img: "icons/svg/upgrade.svg",
         duration: { value: 1, units: "rounds", expiry: "sourceTurnStart" }, endsWhen: "checks",
         ruleElements: [{ schemaVersion: 1, id: "assist-check", type: "RollMode", data: { domains: [domain], mode: "advantage" } }] };
 }
+/**
+ * 2014 Help on an ability check (Q119 (a) default): another creature, not a foe, at any distance, has Advantage on its next
+ * check of any kind, and its helper needs no proficiency.
+ */
+export const HELP_CHECK = Object.freeze({ range: { type: "special" }, targeting: { type: "single", required: true, count: 1, notHostile: true, notSelf: true },
+    effects: [assistedEffect("check")] });
 /** Each common action: its lang key, icon and definition (without id and label, which `commonAction` adds). */
 const COMMON = {
     // 2024 Dash: "extra movement for the current turn ... equal to your Speed after applying any modifiers": its Speed
@@ -88,7 +94,8 @@ const COMMON = {
                     ruleElements: [{ schemaVersion: 1, id: "help-attacked", type: "RollMode", predicate: { equals: { path: "attack.helpedByAlly", value: true } },
                             data: { domains: ["attacked"], mode: "advantage" } }] }] } },
     // 2024 Help, assisting an ability check: an ally near enough (30 feet) has Advantage on its next check with one of the
-    // helper's skills, until the start of the helper's next turn (`endsWhen: "checks"`). Its skill is chosen when used.
+    // helper's skills, until the start of the helper's next turn (`endsWhen: "checks"`). Its skill is chosen when used. A
+    // 2014 world's is HELP_CHECK (`legacyRules`).
     assist: { name: "WILDPATH.COMMON.Assist", img: "icons/svg/upgrade.svg", definition: { costs: ACTION,
             range: { type: "ranged", normal: { value: 30, unit: "ft" } }, targeting: { type: "single", required: true, count: 1 },
             effects: [assistedEffect("check.{{skill}}")] } },
@@ -264,10 +271,10 @@ export function commonActionId(ref) {
  * The common action `id` as an Action Item of `actor`, built fresh: `{id, uuid: "common:<id>", type: "action",
  * name, img, system: {definition}, actor}`. `localize` turns its lang key into its name. Its reaction setting
  * (Always, Ask, Never) is the creature's own, `flags.wildpath.commonPolicies.<id>`. With `bonusShove`, Shove costs a
- * Bonus Action. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one. The
+ * Bonus Action; with `legacyRules` (a world on the 2014 rules), Assist is 2014 Help. Free needs `target`, the held creature it would free (its first target), and Stabilize a dying one. The
  * Opportunity Attack takes only a melee Action `meets` allows (the reaction provider's `requires` check).
  */
-export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, target = null, meets } = {}) {
+export function commonAction(actor, id, { localize = (key) => key, bonusShove = false, legacyRules = false, target = null, meets } = {}) {
     const creature = (actor ?? {});
     const flags = { wildpath: { reactionPolicy: creature.flags?.wildpath?.commonPolicies?.[id] } };
     if (id === "opportunity") {
@@ -296,13 +303,15 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
     const slipped = (id === "slip") ? slippable(creature) : ((id === "stand") ? standing(creature) : null);
     if (["slip", "stand"].includes(id) && !slipped)
         return null;
-    // Assist: one of its skill proficiencies, chosen when used; none, no Assist.
-    const skills = (id === "assist") ? Object.entries(creature.system?.skills ?? {})
+    // Assist: one of its skill proficiencies, chosen when used; none, no Assist (2014 Help asks for neither).
+    const choosesSkill = (id === "assist") && !legacyRules;
+    const skills = choosesSkill ? Object.entries(creature.system?.skills ?? {})
         .filter(([key]) => skillProficiency(creature, key) >= 1).map(([key]) => key) : [];
-    if ((id === "assist") && !skills.length)
+    if (choosesSkill && !skills.length)
         return null;
     const name = localize(entry.name);
     const definition = { schemaVersion: 1, id: `common:${id}`, label: name, ...structuredClone(entry.definition),
+        ...(((id === "assist") && legacyRules) ? structuredClone(HELP_CHECK) : {}),
         ...((bonusShove && SHOVES.has(id)) ? { costs: structuredClone(BONUS_ACTION) } : {}) };
     for (const effect of (definition.effects ?? []))
         if (effect.name)

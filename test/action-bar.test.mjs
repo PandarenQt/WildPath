@@ -731,8 +731,9 @@ test("a group folded in this browser stays folded over a redraw, and unfolding i
   globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {HandlebarsApplicationMixin: base => base,
     ApplicationV2: class {}}}};
   let folded = [];
+  let rules = "2024";
   const writes = [];
-  const settings = {get: (_scope, key) => ((key === "foldedBarGroups") ? folded : null),
+  const settings = {get: (_scope, key) => ((key === "foldedBarGroups") ? folded : ((key === "rulesVersion") ? rules : null)),
     set: async (_scope, key, value) => { writes.push(value); folded = value; }};
   globalThis.game = {user: {targets: []}, settings, i18n: {localize: key => key, format: key => key}};
   globalThis.canvas = {tokens: {controlled: [], placeables: []}};
@@ -754,6 +755,11 @@ test("a group folded in this browser stays folded over a redraw, and unfolding i
   assert.equal(await isFolded(), true);
   toggle(true);
   assert.deepEqual([writes, await isFolded()], [[["common"], []], false]);
+  // 2014 Help on a check, for a creature with no skill proficiency.
+  const offersAssist = async () => JSON.stringify((await bar._prepareContext()).groups).includes("common-assist");
+  assert.equal(await offersAssist(), false);
+  rules = "2014";
+  assert.equal(await offersAssist(), true);
 });
 
 test("Knock out is off until its button is pressed, for that creature only, and goes along with its Actions", async t => {

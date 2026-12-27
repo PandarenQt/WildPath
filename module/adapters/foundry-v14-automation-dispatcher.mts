@@ -892,7 +892,8 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
     for ( const {actionId, label=null, targets, castLevel=null, confirm=false, use=null, index=0,
       notice=(use ? "WILDPATH.NOTICE.UseFailed" : "WILDPATH.NOTICE.UsedActionFailed")} of uses ) {
       const localize = (text: string) => i18n?.localize?.(text) ?? text;
-      const listed = actionId.startsWith("common:") ? commonAction(actor, actionId.slice("common:".length), {localize}) as
+      const listed = actionId.startsWith("common:") ? commonAction(actor, actionId.slice("common:".length), {localize,
+        legacyRules: (game as {settings?: {get(scope: string, key: string): unknown}}).settings?.get("wildpath", "rulesVersion") === "2014"}) as
         {name?: string; system: {definition: Data}} | null : null;
       // An attack used as part of another (Glorious Defense's after a miss) is not an Opportunity Attack: neither tagged one
       // (Sentinel's Halt answers those) nor named one, but its weapon, as the reaction provider's Retaliation drops it.

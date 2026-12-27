@@ -83,7 +83,7 @@
       },
       "RulesVersion": {
         "Name": "Rules",
-        "Hint": "Which edition's conditions apply in this world: the 2024 rules, or the 2014 rules (Exhaustion's six levels, Grappled, Incapacitated, Invisible). Takes effect after a reload, for conditions applied from then on.",
+        "Hint": "Which edition this world plays by. The 2014 rules change the conditions (Exhaustion's six levels, Grappled, Incapacitated, Invisible, Stunned, Petrified), surprise, Help on a check, Hit Dice on a rest, Short Rests at 0 Hit Points and high Concentration DCs. Grapple, Shove and Hide stay as in 2024. Takes effect after a reload; conditions change for those applied from then on.",
         "Modern": "2024 rules",
         "Legacy": "2014 rules"
       },
@@ -303,6 +303,9 @@
         "Bleeding": "Bleeding damage at the start of each of your turns.",
         "Stunned2014": "Incapacitated, Speed 0. You fail Might and Agility saves; attacks against you have advantage.",
         "Grappled2014": "Speed 0.",
+        "Incapacitated2014": "No actions, Bonus Actions or Reactions; your concentration ends.",
+        "Petrified2014": "Turned to stone: Incapacitated, Speed 0, resistance to all damage, immune to Poison damage and Poisoned. You fail Might and Agility saves; attacks against you have advantage.",
+        "Invisible2014": "Your attacks have advantage; attacks against you have disadvantage.",
         "Exhaustion2014": "Level 1: disadvantage on checks. 2: half Speed. 3: disadvantage on attacks and saves. 4: half Hit Point maximum. 5: Speed 0. 6: death.",
         "Burning": "1d4 Fire damage at the start of each of your turns, until the fire is put out.",
         "Cursed": "A curse is on you; its effect or text says what it does. Remove Curse ends it.",

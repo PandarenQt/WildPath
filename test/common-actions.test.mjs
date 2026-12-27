@@ -19,6 +19,11 @@ test("every creature's common actions are valid Actions, built fresh from their 
   assert.equal(commonAction(actor, "dash").system.definition.label, "WILDPATH.COMMON.Dash", "named by its lang key");
   // 2024 Help with a check (Assist): one of its own skill proficiencies, chosen when used; none, no Assist.
   assert.equal(commonAction(actor, "assist"), null);
+  // A 2014 world's Help needs no proficiency and names no skill; it keeps the Assist's cost.
+  const helped = commonAction(actor, "assist", {legacyRules: true}).system.definition;
+  assert.deepEqual([helped.range.type, helped.targeting.notHostile, helped.targeting.notSelf, helped.configuration, helped.costs.allOf[0].capability,
+    helped.effects[0].ruleElements[0].data.domains], ["special", true, true, undefined, "action", ["check"]]);
+  assert.equal(validateActionDefinition(helped).ok, true);
   const assist = commonAction({...actor, system: {skills: {stealth: {proficiency: 1}, arcana: {proficiency: 0}}}}, "assist").system.definition;
   assert.equal(validateActionDefinition(assist).ok, true);
   assert.deepEqual([assist.configuration[0].options.map(option => option.value), assist.effects[0].endsWhen,

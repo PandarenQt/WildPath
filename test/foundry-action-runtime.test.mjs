@@ -591,6 +591,25 @@ test("2024 Range: an attack beyond its normal range has Disadvantage, which a ru
   assert.equal(await at(5, lift), "normal");
 });
 
+test("in a 2014 world the authority runs Help on a check as 2014 Help: no proficiency, any distance", async () => {
+  const assist = async rules => {
+    const scene = fakeScene(new FakeSquareGrid(), {id: "scene-assist"});
+    const helper = fakeActor("helper", {system: actorSystem()});
+    const ally = fakeActor("ally", {system: actorSystem()});
+    const tokens = [fakeTokenDocument({id: "helper", actor: helper, scene, offset: {i: 0, j: 0}}), fakeTokenDocument({id: "ally", actor: ally, scene, offset: {i: 12, j: 0}})];
+    helper.tokens = [tokens[0]];
+    ally.tokens = [tokens[1]];
+    scene.tokens = tokens;
+    scene.tokens.get = id => tokens.find(token => token.id === id);
+    const game = Object.assign(fakeGame({actors: [helper, ally], scenes: [scene]}), {settings: {get: (_scope, key) => ((key === "rulesVersion") ? rules : null)}});
+    const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player-a", game, intent: {actorRef: helper.uuid, actionRef: "common:assist",
+      targetRefs: [{actorRef: ally.uuid, tokenId: "ally", sceneId: scene.id}]}});
+    return resolved.ok ? planStagedActionResolution(resolved.options).state.status : false;
+  };
+  assert.equal(await assist("2014"), RESOLUTION_STATE_STATUS.READY_TO_COMMIT);
+  assert.equal(await assist("2024"), false);
+});
+
 test("2024 Underwater Combat: weapon attacks have Disadvantage and reach only their normal range; Water alone changes nothing", async () => {
   const weapon = {category: "martial", base: "greatsword", melee: true};
   const sword = {...meleeStrikeDefinition(), attack: {...meleeStrikeDefinition().attack, weapon}};

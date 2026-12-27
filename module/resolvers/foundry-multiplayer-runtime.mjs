@@ -4929,7 +4929,8 @@ async function resolveFoundryAction(ref, actor, {game=globalThis.game, targetRef
   try { bonusShove = game?.settings?.get("wildpath", "bonusActionShove") === true; } catch (_error) {}
   if ( common ) {
     const target = targetRef ? await resolveFoundryDocumentRef(targetRef, {game, kind: "actor"}) : null;
-    return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, bonusShove, target});
+    return commonAction(actor, common, {localize: key => game?.i18n?.localize?.(key) ?? key, bonusShove, target,
+      legacyRules: game?.settings?.get("wildpath", "rulesVersion") === "2014"});
   }
   const value = ref && await resolveFoundryDocumentRef(ref, {game, kind: "item"});
   if ( value ) return value;

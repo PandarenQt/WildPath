@@ -2,6 +2,9 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {activeEffectViews} from "../module/helpers/effect-views.mjs";
 import {WILDPATH} from "../module/config.mjs";
+import {readFileSync} from "node:fs";
+
+const en = JSON.parse(readFileSync(new URL("../lang/en.json", import.meta.url), "utf8"));
 
 test("a creature's condition icons explain themselves: rules summary, level and time left, then its custom effects", () => {
   const effects = [
@@ -19,4 +22,9 @@ test("a creature's condition icons explain themselves: rules summary, level and 
     ["e2", null, null, "1 Round"]
   ], "an endless duration shows no time; a sheet-made effect and a disabled one are not shown");
   assert.equal(WILDPATH.CONDITIONS_2014.exhaustion.summary, "WILDPATH.CONDITIONS.Summary.Exhaustion2014");
+  const text = key => key.split(".").reduce((node, part) => node[part], en);
+  for ( const [id, condition] of Object.entries(WILDPATH.CONDITIONS_2014) ) {
+    assert.equal(/on initiative/i.test(text(condition.summary)), false, `${id}: its 2014 rules have no initiative rule`);
+  }
+  assert.match(text(WILDPATH.CONDITIONS_2014.petrified.summary), /Poison damage/);
 });
