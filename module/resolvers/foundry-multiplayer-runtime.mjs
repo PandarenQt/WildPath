@@ -679,6 +679,16 @@ export function registerFoundryV14MultiplayerResolution({
 /* -------------------------------------------- */
 
 /**
+ * A move held at checkpoints is one Token update a step, and Foundry keeps an undo for each: a later step's is dropped, so
+ * Ctrl+Z takes back the whole move. One with another change between keeps its own.
+ */
+function joinMoveHistory(token, movement, history=globalThis.canvas?.tokens?.history) {
+  if ( !movement?.chain?.length || !(history?.length > 1) ) return;
+  const [before, last] = history.slice(-2);
+  if ( (last.data.length === 1) && last.options?.movement?.[token.id] && before.options?.movement?.[token.id] ) history.pop();
+}
+
+/**
  * Observe Foundry's post-update Token movement hook and route verified progress to the existing
  * WildPath movement authority. The hook's source snapshot survives later Token updates while the
  * authority queue runs. Documents are not stored in authority records or socket payloads.
@@ -701,6 +711,7 @@ export function onFoundryV14MoveToken(document, movement, operation={}, user=nul
   // Hooks are synchronous. Establish the initiator's hold before any observation awaits.
   if ( (user?.id ?? movement?.user?.id) === (game?.user?.id ?? game?.userId) ) {
     movementRuntime(game)?.pauseReactionBoundary?.(document, movement.id);
+    joinMoveHistory(document, movement);
   }
   return observeFoundryV14MoveToken(document, movement, operation, user, {game, logger})
     .catch(error => {

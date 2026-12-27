@@ -2283,6 +2283,7 @@
       "StillResolving": "This creature's last Action is still being resolved. The GM can finish or cancel it in the Rules Inspector.",
       "SeveralTokens": "This creature has several tokens on the scene. Select the one that acts.",
       "MovementGeneric": "That move can't be made. The GM can see why.",
+      "MoveUndo": "That move can't be undone: only your last move can, before an Action, a reaction, an area or a new turn follows it. Ask the GM.",
       "NoMovement": "Not enough movement left for that.",
       "MovementMode": "This creature can't move that way.",
       "MovementProne": "A Prone creature can only crawl. To move this way, first use Stand Up in the Common group on the action bar.",

@@ -12,7 +12,7 @@ export async function prepareFoundryReactionCheckpoints(token, changed, operatio
     if (classifyFoundryTokenOperation({ origin, destination: waypoints.at(-1), waypoints }).type !== "translation")
         return;
     const built = buildFoundryMovementIntent({ tokenDocument: token,
-        movement: { id: movementId, origin, waypoints }, operation, user });
+        movement: { id: movementId, origin, waypoints, method: configured?.method }, operation, user });
     if (!built.ok || !built.intent)
         throw new Error(built.reason);
     const approval = await runtime.requestMovementApproval({ ...built.intent,

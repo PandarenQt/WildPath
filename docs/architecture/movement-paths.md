@@ -35,7 +35,28 @@ Deferred:
 - auras, hazards, and Regions.
 - terrain, squeezing, ally/enemy occupancy, and mode-specific collision rules beyond supplied
   policy functions.
-- movement undo/refund, new-subpath continuation, and durable handoff/reload recovery.
+- new-subpath continuation, and durable handoff/reload recovery.
+
+## Undoing a move
+
+Foundry's Ctrl+Z sends the Token back as a `displace` waypoint with method `undo`, a teleport (2026-12-27). The authority
+matches it to its records: the Token's last move, made by the same user, ending where the Token stands now, and starting
+where the undo returns to. A Player's undo is approved only then, and is refused once something has answered the move:
+
+- a reaction offered on one of its steps, used or declined;
+- an area it entered, left, moved in, pressed or carried over a creature;
+- in an encounter, any Action declared or started since, or a new turn.
+
+The refusal comes in the preparation, before Foundry's update, so nothing is written. The GM's undo is never refused.
+
+Once the undo commits, what the move paid is taken off `movement.spent`, once, and only in an encounter and in the turn it
+was paid in. Each operation keeps what it paid (`paidFeet`) and whether it is `undone`, so the move before can be undone next.
+
+In an encounter most moves are held at a checkpoint each step, which Foundry keeps as one undo a step. The mover's client
+joins them in its Token history (`joinMoveHistory`), so one Ctrl+Z takes back the whole move. Where another change
+came between two steps, they stay apart: each Ctrl+Z then takes back, and gives back, its own steps. The records are
+session-local, so a Player's move made before the active GM reloaded or changed can't be undone. A creature dragged or
+carried along stays where the move left it.
 
 ## Canonical Path
 
