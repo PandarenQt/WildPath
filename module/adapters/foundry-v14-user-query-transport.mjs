@@ -1,6 +1,8 @@
 import { MULTIPLAYER_AUTHORITY_CODES, clonePlainData, validateResolutionSocketEnvelope } from "../helpers/multiplayer-authority.mjs";
 import { DISCLOSURE_CODES, classifyEnvelopeDisclosure } from "../helpers/multiplayer-disclosure.mjs";
+import { stringOrNull } from "../helpers/values.mjs";
 const DEFAULT_TIMEOUT_MS = 15000;
+const TRANSPORT_ID = "foundry-v14-user-query";
 /** The envelope validator is untyped JavaScript; this is the single place its result gets a shape. */
 export function validateEnvelope(value) {
     return validateResolutionSocketEnvelope(value);
@@ -23,12 +25,12 @@ export function validateEnvelope(value) {
  * the server relays the payload and is trusted; the guarantee is that no unrelated connected client
  * receives it.
  */
-export function createFoundryV14UserQueryTransport({ id = "foundry-v14-user-query", game = null, systemId = "wildpath", queryName = null, queries = null, timeoutMs = DEFAULT_TIMEOUT_MS, logger = null } = {}) {
-    const name = queryName ?? `${systemId}.resolutionEnvelope`;
+export function createFoundryV14UserQueryTransport({ game = null, systemId = "wildpath", queries = null, timeoutMs = DEFAULT_TIMEOUT_MS, logger = null } = {}) {
+    const name = `${systemId}.resolutionEnvelope`;
     const handlers = new Set();
     let registered = false;
     const adapter = {
-        id,
+        id: TRANSPORT_ID,
         type: "foundry-v14-user-query",
         queryName: name,
         register(nextHandler) {
@@ -53,7 +55,7 @@ export function createFoundryV14UserQueryTransport({ id = "foundry-v14-user-quer
                     queryName: name
                 };
             const existing = registry[name];
-            if (existing && existing.wildpathTransportId !== id)
+            if (existing && existing.wildpathTransportId !== TRANSPORT_ID)
                 return {
                     ok: false,
                     code: DISCLOSURE_CODES.TARGETED_TRANSPORT_UNAVAILABLE,
@@ -61,7 +63,7 @@ export function createFoundryV14UserQueryTransport({ id = "foundry-v14-user-quer
                     queryName: name
                 };
             const queryHandler = (queryData, context = {}) => receiveQuery(queryData, context);
-            queryHandler.wildpathTransportId = id;
+            queryHandler.wildpathTransportId = TRANSPORT_ID;
             registry[name] = queryHandler;
             handlers.add(handler);
             registered = true;
@@ -193,20 +195,14 @@ function resolveQueries(queries) {
     config.queries ??= {};
     return config.queries;
 }
-function resolveGame(game) {
+export function resolveGame(game) {
     return game ?? globalThis.game ?? null;
 }
 function currentUserId(foundryGame) {
     return stringOrNull(foundryGame?.user?.id ?? foundryGame?.userId ?? null);
 }
-function logWarning(logger, ...args) {
+export function logWarning(logger, ...args) {
     const target = logger ?? globalThis.console;
     if (typeof target?.warn === "function")
         target.warn(...args);
-}
-function stringOrNull(value) {
-    if (value == null)
-        return null;
-    const string = String(value).trim();
-    return string ? string : null;
 }
