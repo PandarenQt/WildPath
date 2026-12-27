@@ -37,6 +37,10 @@ Foundry's Compendium Packs sidebar tab.
     id and name, then its place among the same-named ones, then name and definition id (`packItemFor`, 2026-12-27).
     Before that each took the first one's rules; the next refresh puts such a creature right. A form the copy no longer has
     (a Boar's "Gore (Moving Attack)" from 0.10.0) takes no other form's rules, and is listed for removal.
+  - Parts a rebuild added (2026-12-27, `missingParts`) are listed apart, and the GM adds the checked ones: what the copy of an
+    imported stat block has of a source the creature has another Item of (a Stirge's Detach, a Mummy Lord's Teleport), and
+    the same for a spell from a compendium (Vampiric Touch (Again)). Each takes its sibling's `grantedBy` and prepared. A
+    character's weapon attacks are not offered. A part the GM deleted is offered again.
   - A summoned creature's Items are left alone (2026-12-26): summoning writes its summoner's attack bonus, save DC, costs and
     level into them, and a refresh undid that (a Steel Defender's Rend fell from +6 to +4). Summon it again for new rules.
   - An Item whose own compendium copy a rebuild removed, from a pack still installed, is listed apart (one that only
@@ -1520,7 +1524,7 @@ equipped. Equipping it (`system.active`) turns its rules on.
     (`meleeOrRanged`): one melee Action at its reach, one "(Ranged)" or "(Thrown)" Action at its range, both with its melee
     ability, as the stat block's one attack bonus says (Arcane Burst, Eldritch Burst, Flying Sword). One with a long range,
     converted as ranged only before (Ice Spear, Flame Spear, Harpoon, Ocean Spear), keeps its Item at range and gets a
-    "(Melee)" one, as Refresh items rewrites an Item but adds none.
+    "(Melee)" one, so a creature already in a world keeps its thrown spear when refreshed; Refresh items offers the other.
   - A Multiattack pays for every Action of a weapon it names: thrown, two-handed and at range. "Multiattack (Vampire Form
     Only)" is read as any Multiattack. What a Bite's victim rises as (its `summon`) is not one of the attacks.
   - A `recharge` with no number in dnd5e's data is Recharge 5-6, and `SOURCE_AREA` corrects six breaths dnd5e left at

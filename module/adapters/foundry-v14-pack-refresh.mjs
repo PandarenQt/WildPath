@@ -1,6 +1,7 @@
 /**
  * Plan 4.2: the world's Items whose compendium copy (`_stats.compendiumSource`) now differs (helpers/pack-refresh.mjs),
- * and refreshing them; and those whose compendium copy a rebuild removed, for the GM to remove. World Items, world
+ * and refreshing them; those whose compendium copy a rebuild removed, for the GM to remove; and the new parts of a
+ * creature's stat block and spells, for the GM to add. World Items, world
  * Actors' Items and an unlinked Token's own Items are walked.
  */
 import { packItemFor, refreshChanges, sourceKey } from "../helpers/pack-refresh.mjs";
@@ -11,6 +12,7 @@ import { everyActor } from "../helpers/migrations.mjs";
  * shortcut: a converter fix reaches it when it is summoned again; write those numbers in anew here if that proves too late.
  */
 const isSummoned = (actor) => Boolean(actor.token?.flags?.wildpath?.summon || actor.flags?.wildpath?.summonLevel);
+const copyOf = (actor) => actor.flags?.wildpath?.summonSource ?? actor._stats?.compendiumSource;
 /**
  * Every Item a refresh reaches (none of a summoned creature's), an Actor's with its Actor's compendium copy (a summon's `summonSource`, else its own
  * `_stats.compendiumSource`). An unlinked Token's synthetic Actor counts only the Items its ActorDelta manages (its
@@ -18,7 +20,7 @@ const isSummoned = (actor) => Boolean(actor.token?.flags?.wildpath?.summon || ac
  */
 function worldItems(game) {
     const owned = [...everyActor(game)].filter(actor => !isSummoned(actor)).flatMap((actor) => {
-        const actorSource = actor.flags?.wildpath?.summonSource ?? actor._stats?.compendiumSource;
+        const actorSource = copyOf(actor);
         return [...(actor.items ?? [])].filter((item) => !actor.isToken || actor.token?.delta?.items?.manages?.(item.id))
             .map((item) => ({ item, actorSource }));
     });
@@ -28,7 +30,7 @@ const isPackUuid = (uuid) => (typeof uuid === "string") && uuid.startsWith("Comp
 /**
  * Each Item whose compendium copy differs in what a refresh takes, with those changes (`stale`), and each whose
  * compendium copy a rebuild dropped, so it can never refresh (`removed`): gone from a pack still installed, or a stat
- * block's form its Actor's copy no longer has, though it has others of the same source.
+ * block's form its Actor's copy no longer has, though it has others of the same source. `missing`: see `missingParts`.
  * An Item with no link of its own (a stat block's: Foundry links only the imported Actor) is matched to the Item of
  * the same converted source id on its Actor's compendium copy that it came from (`packItemFor`), as in `fillFeatureShapes`.
  */
@@ -82,7 +84,49 @@ export async function staleItems(game, fromUuid) {
         if (changes)
             stale.push({ item, changes: changes });
     }
-    return { stale, removed };
+    return { stale, removed, missing: await missingParts(game, load, indexOf) };
+}
+/**
+ * What each creature lacks by id and name of a source it has another Item of: of its imported stat block (a Stirge's
+ * Detach), and of its spells from a compendium (Vampiric Touch (Again)). Never a weapon of a character's: which of its
+ * attacks it keeps is the table's. An unlinked Token takes its world Actor's.
+ * shortcut: a part the GM deleted is offered again, as nothing records that; record it if that proves a nuisance.
+ */
+async function missingParts(game, load, indexOf) {
+    const missing = [];
+    for (const actor of [...everyActor(game)].filter(entry => !entry.isToken && !isSummoned(entry))) {
+        const items = [...(actor.items ?? [])];
+        const lacks = (entry) => !items.some(item => (item.name === entry.name) && (item.flags?.wildpath?.source?.id === entry.flags?.wildpath?.source?.id));
+        const link = (item) => item._stats?.compendiumSource;
+        const uuid = copyOf(actor);
+        if (isPackUuid(uuid) && (actor.type !== "character")) {
+            const copies = [...((await load(uuid))?.items ?? [])];
+            const own = items.filter(item => !isPackUuid(link(item)));
+            const matched = new Set(own.map(item => packItemFor(item, items, copies)));
+            for (const source of copies) {
+                const like = own.find(item => sourceKey(item) && (sourceKey(item) === sourceKey(source)));
+                if (like && !matched.has(source) && lacks(source))
+                    missing.push({ actor, source, like });
+            }
+        }
+        const asked = new Set();
+        for (const like of items.filter(item => isPackUuid(link(item)) && (item.flags?.wildpath?.source?.type === "spell"))) {
+            const packId = link(like).split(".").slice(1, 3).join(".");
+            // The copy's own source: one from before a wand's spells named their wand (`castBy`) would pass for the plain spell.
+            const key = sourceKey(await load(link(like)));
+            if (!key || asked.has(`${packId}|${key}`))
+                continue;
+            asked.add(`${packId}|${key}`);
+            for (const entry of (await indexOf(packId)).filter(part => sourceKey(part) === key)) {
+                if (items.some(item => link(item) === entry.uuid) || !lacks(entry))
+                    continue;
+                const source = await load(entry.uuid);
+                if (source)
+                    missing.push({ actor, source, like, uuid: entry.uuid });
+            }
+        }
+    }
+    return missing;
 }
 /** `items` grouped by their parent (null for world Items); a synthetic Actor's Items under it, which writes its delta. */
 function byParent(items, item) {
@@ -112,6 +156,20 @@ export async function refreshItems(stale, { ForcedReplacement, Item }) {
             await Item.updateDocuments(updates);
     }
     return stale.length;
+}
+/** Create the `missing` parts, a batch per creature, each granted and prepared as the form it already has. */
+export async function addParts(missing) {
+    for (const actor of new Set(missing.map(part => part.actor))) {
+        await actor.createEmbeddedDocuments("Item", missing.filter(part => part.actor === actor).map(({ source, like, uuid }) => {
+            const { _id, folder, sort, ownership, _stats, ...data } = source.toObject();
+            const { grantedBy } = like.flags?.wildpath ?? {};
+            const { prepared } = like.system ?? {};
+            return { ...data, system: { ...data.system, ...((typeof prepared === "boolean") ? { prepared } : {}) },
+                flags: { ...data.flags, wildpath: { ...data.flags?.wildpath, ...(grantedBy ? { grantedBy } : {}) } },
+                ...(uuid ? { _stats: { compendiumSource: uuid } } : {}) };
+        }));
+    }
+    return missing.length;
 }
 /** Delete `items` (those whose compendium copy is gone), a batch per parent. */
 export async function removeItems(items, { Item }) {

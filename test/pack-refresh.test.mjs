@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {packItemFor, refreshChanges} from "../module/helpers/pack-refresh.mjs";
 import {readFile} from "node:fs/promises";
-import {refreshItems, removeItems, staleItems} from "../module/adapters/foundry-v14-pack-refresh.mjs";
+import {addParts, refreshItems, removeItems, staleItems} from "../module/adapters/foundry-v14-pack-refresh.mjs";
 
 const packed = {type: "action", name: "Fireball", system: {definition: {id: "fireball", damage: [{faces: 6}]}, ruleElements: [],
   description: "<p>new</p>", active: true}, flags: {wildpath: {source: {id: "f"}, reactionPolicy: "never"}}};
@@ -133,7 +133,7 @@ test("each form one source gives refreshes from its own copy, and a form an earl
     ["adult-black-dragon-mmAdultBlackDrag", "Fear", "Fear"], ["nightmare-mmNightmare00000", "Confer Fire Resistance", "Confer Fire Resistance"]] ) {
     const data = await creature(file);
     const fromUuid = async () => imported(data);
-    assert.deepEqual(await staleItems({actors: [imported(data)]}, fromUuid), {stale: [], removed: []}, `${file}: an up-to-date import has nothing to refresh`);
+    assert.deepEqual(await staleItems({actors: [imported(data)]}, fromUuid), {stale: [], removed: [], missing: []}, `${file}: an up-to-date import has nothing to refresh`);
     const copy = data.items.find(item => (item.name === first) && (item.type === "action"));
     const damaged = data.items.findLast(item => (item.name === form) && (item.type === "action"));
     if ( copy === damaged ) continue;
@@ -230,6 +230,47 @@ test("a Balor's aura that was an Action becomes the feature it is now", async ()
   const {stale, removed} = await staleItems({actors: [imported(data, items)]}, async () => imported(data));
   assert.deepEqual([stale.map(entry => [entry.item.id, entry.changes.type, entry.changes.system.ruleElements]), removed],
     [[[aura._id, "feature", aura.system.ruleElements]], []]);
+});
+
+test("a Stirge without its Detach is offered it, and only it; an unlinked Token takes its world Actor's", async () => {
+  const data = await creature("stirge-mmStirge00000000");
+  const stirge = imported(data, data.items.filter(item => item.name !== "Proboscis (Detach)"));
+  const token = Object.assign(imported(data, []), {isToken: true});
+  token.items = stirge.items.map(item => ({...item, parent: token}));
+  token.token = {actorLink: false, actor: token, delta: {items: {manages: () => false}}};
+  const game = {actors: [stirge], scenes: [{tokens: [token.token]}]};
+  const {missing} = await staleItems(game, async () => imported(data));
+  assert.deepEqual(missing.map(part => [part.actor === stirge, part.source.name]), [[true, "Proboscis (Detach)"]]);
+  const created = [];
+  stirge.createEmbeddedDocuments = async (type, parts) => created.push(...parts);
+  assert.equal(await addParts(missing), 1);
+  assert.deepEqual([created[0].name, created[0].system, created[0]._id], ["Proboscis (Detach)", data.items.find(item => item.name === "Proboscis (Detach)").system, undefined]);
+  stirge.items.push({...created[0], id: "added", parent: stirge, _stats: {}, toObject: () => created[0]});
+  assert.deepEqual((await staleItems(game, async () => imported(data))).missing, [], "added once");
+});
+
+test("a spell's new part is offered to who has the spell, granted and prepared as it is; a weapon's is not", async () => {
+  const PACK = "Compendium.wildpath.srd-items.Item.";
+  const entry = (id, name, source, flags={}) => ({uuid: `${PACK}${id}`, name, type: "action", flags: {wildpath: {source, ...flags}}});
+  const touch = {id: "touch", type: "spell"};
+  const index = [entry("touch", "Vampiric Touch", touch), entry("again", "Vampiric Touch (Again)", touch),
+    entry("wand", "Wand: Vampiric Touch", {...touch, castBy: "Wand"}), entry("dagger", "Dagger", {id: "dagger", type: "weapon"}),
+    entry("thrown", "Dagger (Thrown)", {id: "dagger", type: "weapon"})];
+  const fromUuid = async uuid => { const found = index.find(part => part.uuid === uuid);
+    return found && {...found, toObject: () => ({...structuredClone(found), _id: "x", folder: "f", system: {definition: {}}})}; };
+  const created = [];
+  const warlock = {name: "Ana", type: "character", createEmbeddedDocuments: async (type, parts) => created.push(...parts)};
+  // The wand's spell as an older version stored it, not naming its wand.
+  const held = (id, flags) => { const {uuid, ...data} = index.find(part => part.uuid === `${PACK}${id}`);
+    return {...data, id, parent: warlock, flags: {wildpath: {source: {...data.flags.wildpath.source, castBy: undefined}, ...flags}}, system: {definition: {}, prepared: false},
+      _stats: {compendiumSource: uuid}, toObject() { return {type: this.type, name: this.name, system: this.system, flags: this.flags}; }}; };
+  warlock.items = [held("wand"), held("dagger")];
+  const game = {packs: new Map([["wildpath.srd-items", {getIndex: async () => index}]]), actors: [warlock]};
+  assert.deepEqual((await staleItems(game, fromUuid)).missing, [], "neither the plain spell for the wand's nor the thrown Dagger");
+  warlock.items.push(held("touch", {grantedBy: "patron"}));
+  await addParts((await staleItems(game, fromUuid)).missing);
+  assert.deepEqual(created.map(({name, system, flags, _stats, folder}) => ({name, prepared: system.prepared, grantedBy: flags.wildpath.grantedBy, link: _stats.compendiumSource, folder})),
+    [{name: "Vampiric Touch (Again)", prepared: false, grantedBy: "patron", link: `${PACK}again`, folder: undefined}]);
 });
 
 test("a class from before cantrip and spellbook tables gets them, and is then offered both; what it has stays", async () => {

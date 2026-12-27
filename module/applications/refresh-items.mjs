@@ -1,10 +1,11 @@
-import { refreshItems, removeItems, staleItems } from "../adapters/foundry-v14-pack-refresh.mjs";
+import { addParts, refreshItems, removeItems, staleItems } from "../adapters/foundry-v14-pack-refresh.mjs";
 const globals = globalThis;
 const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applications.api;
 /**
  * Plan 4.2: the GM's "Refresh items from compendiums" (a settings menu). It lists the world's Items whose compendium
  * copy changed (a converter fix) and what each would take, and refreshes them on the GM's word; and those whose
- * compendium copy a rebuild removed, of which it deletes the checked ones on the GM's confirmed word.
+ * compendium copy a rebuild removed, of which it deletes the checked ones on the GM's confirmed word. New parts of a
+ * creature's stat block and spells have a button of their own.
  */
 export class WildPathRefreshItems extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
@@ -12,17 +13,21 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
         classes: ["wildpath", "refresh-items", "themed", "theme-light"],
         window: { title: "WILDPATH.REFRESH.Title", resizable: true },
         position: { width: 520, height: 480 },
-        actions: { refresh: WildPathRefreshItems.#onRefresh, remove: WildPathRefreshItems.#onRemove }
+        actions: { refresh: WildPathRefreshItems.#onRefresh, remove: WildPathRefreshItems.#onRemove,
+            add: WildPathRefreshItems.#onAdd }
     };
     static PARTS = { body: { template: "systems/wildpath/templates/apps/refresh-items.hbs" } };
     #stale = [];
     #removed = [];
+    #missing = [];
     async _prepareContext() {
-        ({ stale: this.#stale, removed: this.#removed } = await staleItems(globals.game, uuid => globals.fromUuid(uuid)));
+        ({ stale: this.#stale, removed: this.#removed, missing: this.#missing } = await staleItems(globals.game, uuid => globals.fromUuid(uuid)));
         const { i18n } = globals.game;
         return { count: this.#stale.length, entries: this.#stale.map(({ item, changes }) => ({ name: item.name,
                 owner: item.parent?.name ?? null, parts: changes.type ? i18n.format("WILDPATH.REFRESH.Retyped", { type: i18n.localize(`TYPES.Item.${changes.type}`) }) : [...Object.keys(changes.system), ...Object.keys(changes.flags).map(key => `flags.${key}`)].join(", ") })),
-            removedCount: this.#removed.length, removed: this.#removed.map(item => ({ name: item.name, owner: item.parent?.name ?? null })) };
+            removed: this.#removed.map(item => ({ name: item.name, owner: item.parent?.name ?? null })),
+            missing: this.#missing.map(({ actor, source }) => ({ name: source.name, owner: actor.name })),
+            upToDate: !this.#stale.length && !this.#removed.length && !this.#missing.length };
     }
     /** Those of `entries` whose checkbox (`name`, its value the place in the list) is checked. */
     #checked(name, entries) {
@@ -35,6 +40,15 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
         const count = await refreshItems(this.#stale, { ForcedReplacement: globals.foundry.data.operators.ForcedReplacement,
             Item: globals.Item.implementation });
         ui.notifications?.info(game.i18n.format("WILDPATH.REFRESH.Done", { count }));
+        await this.render();
+    }
+    static async #onAdd() {
+        const { game, ui } = globals;
+        const checked = this.#checked("add", this.#missing);
+        if (!game.user?.isGM || !checked.length)
+            return;
+        const count = await addParts(checked);
+        ui.notifications?.info(game.i18n.format("WILDPATH.REFRESH.AddDone", { count }));
         await this.render();
     }
     static async #onRemove() {
