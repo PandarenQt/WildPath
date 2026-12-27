@@ -93,7 +93,7 @@ function preparedWith(...entries) {
   vehicle.system = system;
   system.prepareBaseData();
   system.prepareDerivedData();
-  return {health: system.resources.health, movement: system.resources.movement.max, speeds: system.speeds};
+  return {health: system.resources.health, movement: system.resources.movement.max, speeds: system.speeds, walkingSpeed: system.walkingSpeed};
 }
 
 test("`resources.<id>.max.multiplier` factors a maximum after its bonuses, rounded down; factors multiply", () => {
@@ -128,6 +128,9 @@ test("each maximum's factors are read alone, so typed factors on two maxima both
 test("speed.dash.feet adds its feet for each Dash, after the Speed's factors, and nothing without one or at Speed 0", () => {
   const feet = [["speed.dash.feet"], 10], dash = [["speed.dash"], 1], twice = [["speed.multiplier"], 2];
   assert.equal(preparedWith(feet).movement, 30, "no Dash");
+  const boots = {type: "GrantMovement", data: {mode: "walk", distance: 40}};
+  assert.deepEqual([[dash, feet], [twice, dash], [boots, dash], [dash, {type: "ResourceCap", data: {resources: ["movement"], maximum: 5}}]]
+    .map(rules => preparedWith(...rules).walkingSpeed), [30, 60, 40, 5], "its Speed itself has no Dash in it");
   assert.equal(preparedWith(feet, dash).movement, 70);
   assert.equal(preparedWith(feet, dash, dash).movement, 110, "two Dashes");
   assert.equal(preparedWith(feet, dash, twice).movement, 130, "the feet are not doubled");

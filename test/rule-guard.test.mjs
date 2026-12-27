@@ -61,6 +61,23 @@ test("a locked effect (metadata.locked) is one its player cannot end: deleting i
   assert.equal(messages.length, 2);
 });
 
+test("in an encounter a player can't take Prone off for free: the common Stand pays for it", () => {
+  const {messages, ui, game} = told();
+  const actor = {uuid: "Actor.hero", system: {}};
+  Object.assign(game, {users: {activeGM: {id: "gm"}}, combats: [{started: true, combatants: [{actor}]}]});
+  const lying = (type, parent=actor) => ({name: "Prone", parent, statuses: new Set([type]), system: {type}});
+  const refused = (effect, options={}, user={isGM: false}) => refuseLockedEnding(effect, user, {ui, game, ...options});
+  assert.equal(refused(lying("prone")), true, "deleted");
+  assert.equal(refused(lying("prone"), {changes: {disabled: true}}), true, "switched off");
+  assert.match(messages[0], /WILDPATH\.RULES\.StandUp/);
+  assert.equal(refused(lying("prone"), {}, {isGM: true}), false, "the GM");
+  assert.equal(refused(lying("prone"), {options: {wildpath: {endedBy: "damaged"}}}), false, "its own ending");
+  assert.equal(refused(lying("poisoned")), false);
+  assert.equal(refused(lying("prone", {uuid: "Actor.other", system: {}})), false, "a creature in no encounter");
+  game.users.activeGM = null;
+  assert.equal(refused(lying("prone")), false, "without a GM its own Actions end it on this client");
+});
+
 test("a locked effect's sheet edits that end it are refused; a move to a possessed body is no ending", () => {
   const {ui, game} = told();
   const player = {isGM: false};

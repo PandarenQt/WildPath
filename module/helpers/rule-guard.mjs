@@ -1,3 +1,4 @@
+import {movementTracked} from "./combat.mjs";
 import {ruleIssues} from "./rule-builder.mjs";
 import {spellChoiceProblem} from "./spellcasting.mjs";
 
@@ -92,6 +93,7 @@ export function refusePlayerMechanics(document, changes, user, {game=globalThis.
  * leaves it. A GM may, and its own endings (its duration, a repeated save, concentration) run on the active GM; its
  * `endsWhen` endings (`{wildpath: {endedBy}}`, from endEffects on whichever client commits them) and a move that is no
  * ending (`{wildpath: {ended: false}}`, a condition handed to a possessed body) pass. Its player is told so.
+ * So is a Prone in an encounter, which its creature leaves by paying for it (the common Stand).
  * @param {{name?: string, flags?: object, statuses?: Iterable<string>}} effect
  * @param {{isGM?: boolean}|null} user
  * @param {{changes?: object, options?: object, game?: any, ui?: any}} [options]   `changes` for an update, none for a
@@ -99,11 +101,17 @@ export function refusePlayerMechanics(document, changes, user, {game=globalThis.
  * @returns {boolean}
  */
 export function refuseLockedEnding(effect, user, {changes=null, options=null, game=globalThis.game, ui=globalThis.ui}={}) {
-  if ( !user || user.isGM || (effect?.flags?.wildpath?.conditionEffect?.metadata?.locked !== true) ) return false;
+  if ( !user || user.isGM ) return false;
+  const locked = effect?.flags?.wildpath?.conditionEffect?.metadata?.locked === true;
+  // shortcut: with no active GM an Action's own commit runs on this client and looks the same, so Prone is then left free;
+  // mark the commit's deletions if GM-less play needs it.
+  const unpaid = !locked && (effect?.system?.type === "prone") && Boolean(game?.users?.activeGM) && movementTracked(effect.parent, {game});
+  if ( !locked && !unpaid ) return false;
   // Its own endsWhen ending (endEffects' `endedBy`) may commit on a player's client (a potion's `healed`).
   if ( (options?.wildpath?.ended === false) || (typeof options?.wildpath?.endedBy === "string") ) return false;
   if ( changes && !endsLocked(effect, changes) ) return false;
-  ui?.notifications?.warn?.(game?.i18n?.format?.("WILDPATH.RULES.Locked", {name: effect.name ?? ""}) ?? "Only the GM can end that.");
+  ui?.notifications?.warn?.(game?.i18n?.format?.(unpaid ? "WILDPATH.RULES.StandUp" : "WILDPATH.RULES.Locked", {name: effect.name ?? ""})
+    ?? "Only the GM can end that.");
   return true;
 }
 

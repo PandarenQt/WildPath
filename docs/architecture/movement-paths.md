@@ -199,6 +199,9 @@ Decided by the maintainer on 2026-10-14: 2024 rules.
   - Swimming or climbing without that Speed uses walking Speed, and each foot costs 2.
   - Crawling always costs 2 per foot.
   - Jumping moves at walking Speed.
+  - A Prone creature's willing walk or jump is budgeted as a crawl (`willingMode`, 2026-12-27), for the authority, the feet
+    left of click to attack and, through Foundry's `getCostFunction` of those actions, the ruler. Outside an encounter it
+    is as free as any move. shortcut: its other modes (swim, climb, fly, burrow) are not refused or slowed.
   - Flying or burrowing without that Speed is refused (`MOVEMENT_MODE_NOT_SUPPORTED`).
   - An action WildPath does not know, such as Foundry's blink, moves at walking Speed.
 

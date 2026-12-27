@@ -533,6 +533,7 @@
       "Escape": "Escape",
       "Free": "Free a Creature",
       "Slip": "Slip Free",
+      "Stand": "Stand Up",
       "EscapeHold": "Which hold",
       "EscapeHoldOption": "{condition} (DC {dc})",
       "EscapeHoldFree": "{condition} (no check)",
@@ -1463,6 +1464,7 @@
       },
       "Refused": "{name} was not changed. {problems}",
       "Locked": "Only the GM can end {name}.",
+      "StandUp": "In combat, standing up costs half your Speed. Use Stand Up in the Common group on the action bar. It is not offered while your Speed is 0.",
       "ResourceLabelExample": "Spirit Points"
     },
     "BUILDER": {

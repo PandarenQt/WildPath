@@ -932,6 +932,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Escape | Only while held: an enabled effect (a Grappled, a Restrained, any condition or a custom effect) with a numeric escape DC. The better of Athletics and Acrobatics (or of its `escapeSkills`) against it; a success ends that hold (a condition by its removal row, a custom effect by its id in `check.endsEffects`) (2026-10-19; any effect, ESC P1) |
 | Free | While its user targets a creature within 5 ft whose hold (as for Escape) has `escapeByOthers`: that hold's check (its skills, the helper's better one) against its escape DC; a success ends it, and with `escapeEndsAll` the rest of that Action's effects on the held creature (2026-11-07) |
 | Slip | Only while held by an effect with `metadata.escapeMove` (with `sourceDead`, once its giver is dead), or by a condition its own `metadata.slipHolds` names: its feet of movement, no check; it ends that hold and, with `escapeEndsAll`, its group, and applies its `escapeAdds.slip` (2026-11-29) |
+| Stand | "Stand Up", only while Prone, with a Speed above 0 and no `locked` Prone: half its Speed of movement, rounded down (`system.walkingSpeed`: its Speed without a Dash's extra), no check; every source's Prone ends (`metadata.endsEffects`, as Slip) (2026-12-27) |
 | Opportunity Attack | A reaction: the creature's first melee weapon attack Action (else its Unarmed Strike), for its Reaction, against a creature it can see (reactions.md) |
 
 - **Built by the authority.** An intent names one as `actionRef: "common:<id>"`. The authority builds the Action
@@ -981,7 +982,12 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 - **Dash:** a ×2 factor on every Speed, so Exhaustion, Slow and Haste count.
   A flat number of extra feet for each Dash is a Modifier on `speed.dash.feet` (2026-12-25), added to every Speed above 0
   after its factors; a share of the Speed is `speed.dash` itself (0.5: half its Speed more until the effect ends).
-- **Standing up:** nothing charges it, so it is the player's to pay. An Item that makes it cost something else is an Action
+- **Standing up (2026-12-27):** the common Stand (above). Until then a willing walk or jump is a crawl at 2 per foot
+  (movement-paths.md "Movement modes"). In a started encounter `refuseLockedEnding` (rule-guard.mjs) refuses a player's
+  own ending of Prone (the Token HUD, the sheet) and names Stand Up; the GM's toggle, and anyone's outside an encounter,
+  stay free. shortcut: with no active GM connected it is not refused, as an Action's own commit then runs on the player's
+  client and looks the same; mark the commit's deletions if GM-less play needs it.
+  An Item that makes standing cost something else is an Action
   with `costs: {allOf: [{capability: "movement", amount: 5}]}`, targets self, and the effect row `{type: "condition",
   conditionId: "prone", levels: -1}`.
 - **Help:** its Distracted gives Advantage only to an ally of the helper (`attack.helpedByAlly`), and ends with that
@@ -1367,8 +1373,7 @@ end itself: Hideous Laughter's Prone ("it can't end the Prone condition on itsel
   which may commit on a player's client (a `healed` ending), so a locked row may carry C8's endings too.
 - **Converter.** `lockedCondition` reads "can't end the <condition> condition on itself" and locks that condition's row;
   with no such row the old by-hand note stays.
-- shortcut: standing up from Prone is not a modelled move, so the lock forbids only a player's ending of it by hand;
-  upgrade when a stand-up cost lands, which should ask the same key.
+- The common Stand asks the same key: it is not offered while any Prone of its creature is locked (2026-12-27).
 - Other uses: a homebrew curse its bearer cannot shake off, a glue trap's Restrained only a GM or its escape ends.
 
 Live (two browsers, 2026-10-19): Player1's QA Fighter used Utilize from the bar; its Action went from 1 to 0 and a

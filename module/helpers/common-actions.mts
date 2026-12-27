@@ -16,7 +16,7 @@ interface CommonActor {uuid?: string; type?: string; items?: Iterable<{type?: st
   effects?: Iterable<HeldEffect>; forbiddingRule?(definition: unknown): unknown}
 interface HeldEffect {id?: string; name?: string; disabled?: boolean; origin?: string | null; system?: {type?: string};
   flags?: {wildpath?: {conditionEffect?: {sourceRef?: string; originRef?: string | null;
-  metadata?: {escapeDC?: unknown; escapeSkills?: unknown[]; escapeEndsAll?: boolean; escapeByOthers?: boolean | "only"; actionDefinitionId?: string;
+  metadata?: {locked?: unknown; escapeDC?: unknown; escapeSkills?: unknown[]; escapeEndsAll?: boolean; escapeByOthers?: boolean | "only"; actionDefinitionId?: string;
     escapeItem?: unknown; escapeMove?: {feet?: unknown; sourceDead?: boolean}; slipHolds?: {feet?: unknown; conditions?: unknown[]};
     escapeAdds?: Record<string, {effects?: unknown; sourceDamage?: unknown} | undefined>}}}}}
 const definitionOf = actionDefinitionFromAction as (item: unknown) => {ok: boolean; definition?: Data & {attack?: {type?: string; statistic?: string}; tags?: string[]}};
@@ -123,6 +123,8 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   free: {name: "WILDPATH.COMMON.Free", img: "icons/svg/net.svg", definition: {...ESCAPE, ...TOUCH}},
   // A hold left by spending movement instead (`metadata.escapeMove`: a dead swallower's corpse); its cost is the hold's feet.
   slip: {name: "WILDPATH.COMMON.Slip", img: "icons/svg/wingfoot.svg", definition: {costs: {allOf: []}, ...SELF}},
+  // Standing up from Prone: half its Speed, spent as movement (commonAction). Offered only while Prone.
+  stand: {name: "WILDPATH.COMMON.Stand", img: "icons/svg/up.svg", definition: {costs: {allOf: []}, ...SELF}},
   // 2024 Utilize: using an object that takes an action (a lever, a door's lock); the card says it was used.
   utilize: {name: "WILDPATH.COMMON.Utilize", img: "icons/svg/lever.svg", definition: {costs: ACTION, ...SELF}}
 };
@@ -239,6 +241,17 @@ function slippable(actor: CommonActor) {
     adds: held.effect.flags?.wildpath?.conditionEffect?.metadata?.escapeAdds?.slip};
 }
 
+/**
+ * What standing up takes of a Prone creature: half its Speed, rounded down (`system.walkingSpeed`, no Dash's extra), ending
+ * every source's Prone. Null while its Speed is 0, or while one is locked (Hideous Laughter's: it can't end that itself).
+ */
+function standing(actor: CommonActor & {system?: {walkingSpeed?: number}}) {
+  const prone = [...(actor.effects ?? [])].filter(effect => !effect.disabled && effect.id && (effect.system?.type === "prone"));
+  const speed = Number(actor.system?.walkingSpeed) || 0;
+  if ( !prone.length || !(speed > 0) || prone.some(effect => effect.flags?.wildpath?.conditionEffect?.metadata?.locked === true) ) return null;
+  return {feet: Math.floor(speed / 2), endsEffects: prone.map(effect => effect.id!), adds: undefined};
+}
+
 /** An Action ref naming a common action, `common:<id>`; its id, or null. */
 export function commonActionId(ref: unknown): string | null {
   const match = /^common:([a-z]+)$/.exec(String(ref ?? ""));
@@ -274,8 +287,9 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
     : ((id === "free") && other && (other.uuid !== creature.uuid)) ? escapable(other, {byOthers: true, attempter: creature, query}) : [];
   if ( ["escape", "free"].includes(id) && !holds.length ) return null;
   if ( (id === "stabilize") && ((other?.uuid === creature.uuid) || !isDying(other as Parameters<typeof isDying>[0])) ) return null;
-  const slipped = (id === "slip") ? slippable(creature) : null;
-  if ( (id === "slip") && !slipped ) return null;
+  // Both end what they name for feet of movement.
+  const slipped = (id === "slip") ? slippable(creature) : ((id === "stand") ? standing(creature) : null);
+  if ( ["slip", "stand"].includes(id) && !slipped ) return null;
   // Assist: one of its skill proficiencies, chosen when used; none, no Assist.
   const skills = (id === "assist") ? Object.entries((creature as {system?: {skills?: Record<string, {proficiency?: number}>}}).system?.skills ?? {})
     .filter(([key]) => (skillProficiency as (actor: unknown, skill: string) => number)(creature, key) >= 1).map(([key]) => key) : [];
@@ -348,7 +362,7 @@ export function commonAction(actor: unknown, id: string, {localize=(key: string)
       if ( damage.length ) definition.sourceDamage = damage;
     }
   }
-  // Slip: the hold's feet of movement, no check; the runtime deletes what it ends (endEffectsWhenEscaped), and its
+  // Slip and Stand: their feet of movement, no check; the runtime deletes what it ends (endEffectsWhenEscaped), and its
   // `escapeAdds.slip` rows apply (a corpse's exit, Prone).
   if ( slipped ) {
     definition.costs = {allOf: [{capability: "movement", amount: slipped.feet}]};

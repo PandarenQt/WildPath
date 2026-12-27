@@ -7,11 +7,11 @@ import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
 
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
   assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
-    "search", "study", "influence", "escape", "free", "slip", "utilize", "opportunity"]);
+    "search", "study", "influence", "escape", "free", "slip", "stand", "utilize", "opportunity"]);
   assert.deepEqual(commonAction({uuid: "Actor.hero"}, "search").system.definition.metadata.test.skills,
     ["insight", "medicine", "perception", "survival"], "2024 Search: the Action, then one of these checks");
   const actor = {uuid: "Actor.hero"};
-  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "assist", "stabilize"].includes(id)) ) {
+  for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "stand", "assist", "stabilize"].includes(id)) ) {
     const action = commonAction(actor, id, {localize: key => key.split(".").pop()});
     assert.equal(validateActionDefinition(action.system.definition).ok, true, id);
     assert.deepEqual([action.uuid, action.type, action.actor], [`common:${id}`, "action", actor]);
@@ -626,6 +626,34 @@ test("Slip: a hold with escapeMove is left by spending its feet of movement, no 
   assert.deepEqual(await endEffectsWhenEscaped({options: {actor, action: {uuid: "Item.authored"}}, state}), [], "not the common Slip");
   assert.deepEqual(await endEffectsWhenEscaped({options: {actor, action: {uuid: "common:slip"}}, state}), ["tar"]);
   assert.deepEqual(removed, ["ActiveEffect", "tar"]);
+});
+
+test("Stand: a Prone creature pays half its Speed and every source's Prone ends; not at Speed 0, nor from a locked Prone", async () => {
+  const fallen = (walkingSpeed, ...effects) => ({...holder("Actor.hero", effects), system: {walkingSpeed, speeds: {walk: 60}}});
+  const [shoved, tripped] = [conditionHold("shoved", "prone", {}, "uuid:Actor.orc"), conditionHold("tripped", "prone", {}, "uuid:Actor.wolf")];
+  const stand = commonAction(fallen(30, shoved, tripped), "stand");
+  const {definition} = stand.system;
+  assert.equal(validateActionDefinition(definition).ok, true);
+  assert.deepEqual([stand.uuid, definition.costs, definition.metadata.endsEffects],
+    ["common:stand", {allOf: [{capability: "movement", amount: 15}]}, ["shoved", "tripped"]], "half its Speed, not of what a Dash makes it");
+  assert.equal(commonAction(fallen(25, shoved), "stand").system.definition.costs.allOf[0].amount, 12, "rounded down");
+  assert.equal(commonAction(fallen(30), "stand"), null, "not Prone");
+  assert.equal(commonAction(fallen(30, {...shoved, disabled: true}), "stand"), null);
+  assert.equal(commonAction(fallen(0, shoved), "stand"), null, "Speed 0");
+  assert.equal(commonAction(fallen(30, shoved, conditionHold("laughing", "prone", {locked: true})), "stand"), null, "it can't end that Prone itself");
+
+  // Paid as movement: 15 of 30 feet left, refused with 10.
+  const {planStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+  const planned = value => planStagedActionResolution({id: "resolution:stand", action: stand, source: {actorId: "hero"},
+    actorSystem: {resources: {movement: {value, max: 30, spent: 30 - value}}, pools: []}});
+  assert.equal(planned(30).state.status, "ready-to-commit", JSON.stringify(planned(30).state.errors));
+  assert.deepEqual(planned(30).state.mutationPlans.find(entry => entry.type === "resourcePayment").plan.updates, {"system.resources.movement.spent": 15});
+  assert.deepEqual([planned(10).state.status, planned(10).state.errors[0].code], ["failed", "PAYMENT_UNAVAILABLE"], "not enough movement");
+
+  const {endEffectsWhenEscaped} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const actor = {effects: [shoved, tripped, conditionHold("grip", "grappled")], deleteEmbeddedDocuments: async () => {}};
+  assert.deepEqual(await endEffectsWhenEscaped({options: {actor, action: {uuid: "common:stand"}}, state: {actionDefinition: definition, results: {}}}),
+    ["shoved", "tripped"]);
 });
 
 test("escapeMove and escapeAdds.slip are validated on an effect row", () => {

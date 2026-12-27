@@ -19,6 +19,11 @@ const MODE_RULES: Readonly<Record<string, ModeRule>> = Object.freeze({
   burrow: {speed: "burrow"}
 });
 
+/** The mode a willing move is made in: a Prone creature crawls where it would walk or jump (2024). */
+export function willingMode(mode: string, actor: {statuses?: {has(status: string): boolean}} | null | undefined) {
+  return (["walk", "jump"].includes(mode) && actor?.statuses?.has("prone")) ? "crawl" : mode;
+}
+
 /** A creature's Speeds: its walking Speed, and the fastest grant for each mode (a walk grant can raise walking). */
 export function movementSpeeds(walk: number, grants: readonly {mode?: string; distance?: number}[] = []): Record<string, number> {
   const speeds: Record<string, number> = {walk: Math.max(Number(walk) || 0, 0)};

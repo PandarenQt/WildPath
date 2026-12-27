@@ -280,8 +280,10 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       // A walking grant is walking Speed, so it takes the movement maximum's factor too.
       const own = Number(grant.distance) || 0;
       const speed = (own + bonus) * ((mode === "walk") ? this.#maxFactor("movement") : 1);
-      return {...grant, distance: Math.min(this.#withDashFeet(Math.max(Math.floor(this.#finalSpeed(mode, speed, own)), 0)),
-        this.resourceCaps.movement ?? Infinity)};
+      const final = this.#finalSpeed(mode, speed, own);
+      const cap = this.resourceCaps.movement ?? Infinity;
+      if ( mode === "walk" ) this.walkingSpeed = Math.max(this.walkingSpeed, Math.min(Math.floor(final), cap));
+      return {...grant, distance: Math.min(this.#dashed(Math.max(final, 0)), cap)};
     });
     this.speeds = movementSpeeds(this.resources.movement.max, grants);
     // A faster walking grant (Boots of Striding and Springing) is the movement maximum, so what is left of it, the sheet,
@@ -389,7 +391,10 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
       const max = ((id === "health") && Number.isFinite(formMax)) ? Math.max(formMax, 0)
         : Math.max((computeResourceMax(resource, resource.modifierBonus - later) * scale) + later, 0);
       // Walking Speed (the movement maximum) times its Speed's factors (Haste, Slow), after its bonuses.
-      const final = (id === "movement") ? this.#withDashFeet(Math.floor(this.#finalSpeed("walk", max, computeResourceMax(resource, 0)))) : Math.floor(max);
+      const speed = (id === "movement") ? this.#finalSpeed("walk", max, computeResourceMax(resource, 0)) : null;
+      // Its Speed itself, without the extra movement of a Dash (standing up costs half of it).
+      if ( speed !== null ) this.walkingSpeed = Math.min(Math.floor(speed), this.resourceCaps[id] ?? Infinity);
+      const final = (speed !== null) ? this.#dashed(speed) : Math.floor(max);
       resource.max = Math.min(final, this.resourceCaps[id] ?? Infinity);
       resource.value = COUNTED_RESOURCES.includes(id) ? remainingFromSpent(resource.max, resource.spent)
         : clampResourceValue(resource.value, resource.max);
@@ -412,17 +417,20 @@ export default class WildPathBaseActor extends foundry.abstract.TypeDataModel {
    */
   #finalSpeed(mode, speed, own) {
     const factor = this.#productOf(this.#namedModifiers(["speed.multiplier", `speed.${mode}.multiplier`]));
-    // Each Dash this turn adds its Speed after its other factors once more (`speed.dash`, common-actions.mts).
-    const dashes = this.#namedModifiers(["speed.dash"]).reduce((sum, modifier) => sum + modifierNumber(modifier, 0), 0);
     const floors = this.#namedModifiers(["speed.minimum", `speed.${mode}.minimum`]).map(modifier => modifierNumber(modifier, 0));
-    return flooredSpeed(speed * factor, own, floors) * (1 + Math.max(dashes, 0));
+    return flooredSpeed(speed * factor, own, floors);
   }
 
-  /** A Speed after its factors, with the feet each Dash this turn adds as they are (`speed.dash.feet`); a Speed of 0 stays. */
-  #withDashFeet(speed) {
+  /**
+   * The movement a Speed after its factors gives, in whole feet: the Speed once more for each Dash this turn (`speed.dash`,
+   * common-actions.mts), and the feet each adds as they are (`speed.dash.feet`); a Speed of 0 stays.
+   */
+  #dashed(speed) {
     const total = domain => this.#namedModifiers([domain]).reduce((sum, modifier) => sum + modifierNumber(modifier, 0), 0);
-    const feet = (speed > 0) ? total("speed.dash.feet") : 0;
-    return feet ? Math.max(Math.floor(speed + (feet * Math.max(total("speed.dash"), 0))), 0) : speed;
+    const dashes = Math.max(total("speed.dash"), 0);
+    const movement = Math.floor(speed * (1 + dashes));
+    const feet = (movement > 0) ? total("speed.dash.feet") : 0;
+    return feet ? Math.max(Math.floor(movement + (feet * dashes)), 0) : movement;
   }
 
   /** A resource maximum's factor: the product of its `resources.<id>.max.multiplier` Modifiers, 1 with none. */

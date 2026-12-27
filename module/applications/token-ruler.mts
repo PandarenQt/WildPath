@@ -3,6 +3,7 @@ import {observersLeftBehind} from "../helpers/movement-transition.mjs";
 import {areaCovers, sceneAreas} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {rulesVersion} from "../documents/actor.mjs";
 import {economyResourcesFromActorResources, resolvePaymentOptions} from "../helpers/action-economy.mjs";
+import {movementAllowance, willingMode} from "../helpers/movement-modes.mjs";
 import {onGround, perceives} from "../helpers/senses.mjs";
 import type {MovementObserver} from "../helpers/movement-transition.mjs";
 import type {TokenGridFootprint} from "../types/contracts.js";
@@ -16,7 +17,7 @@ import type {TokenGridFootprint} from "../types/contracts.js";
  */
 
 type Data = Record<string, unknown>;
-interface TokenDocumentLike {id: string; name?: string; hidden?: boolean; parent?: unknown; actor?: {system?: Data} | null; toObject(source: boolean): Data}
+interface TokenDocumentLike {id: string; name?: string; hidden?: boolean; parent?: unknown; actor?: {system?: Data; statuses?: Set<string>} | null; toObject(source: boolean): Data}
 interface TokenLike {document: TokenDocumentLike; actor?: {system?: {resources?: {movement?: {value?: number}}}} | null;
   getSnappedPosition(position: {x: number; y: number}): {x: number; y: number}}
 interface Waypoint {x: number; y: number; next?: unknown; previous?: Waypoint | null; measurement: {cost: number}}
@@ -24,7 +25,7 @@ interface Observer {id: string; token: TokenDocumentLike & {object?: {visible?: 
 interface Globals {
   foundry: {canvas: {placeables: {tokens: {TokenRuler: new (...args: never[]) => {token: TokenLike;
     _getWaypointLabelContext(waypoint: Waypoint, state: object): Data | void}}}}};
-  CONFIG: {Token: {rulerClass: unknown}};
+  CONFIG: {Token: {rulerClass: unknown; movement: {actions: Record<string, {getCostFunction?: (token: TokenDocumentLike) => (cost: number) => number}>}}};
   canvas: {grid: {size: number; units: string}};
   CONST: {REGION_VISIBILITY: {ALWAYS: number}};
   game: {user?: {isGM?: boolean}; i18n: {format(key: string, data: Data): string; localize(key: string): string};
@@ -133,4 +134,12 @@ export function registerTokenRuler() {
     }
   }
   globals.CONFIG.Token.rulerClass = WildPathTokenRuler;
+  // Foundry's own cost of a walk or a jump, on the ruler: what the authority charges a Prone creature, which crawls.
+  for ( const mode of ["walk", "jump"] ) {
+    const action = globals.CONFIG.Token.movement.actions[mode];
+    if ( action ) action.getCostFunction = token => {
+      const allowance = movementAllowance(willingMode(mode, token.actor), {});
+      return cost => cost * (allowance.ok ? allowance.costMultiplier : 1);
+    };
+  }
 }

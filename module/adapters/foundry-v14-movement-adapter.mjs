@@ -13,7 +13,7 @@ import {
   createMovementCapability,
   deriveMovementBudget
 } from "../helpers/movement.mjs";
-import {movementAllowance} from "../helpers/movement-modes.mjs";
+import {movementAllowance, willingMode} from "../helpers/movement-modes.mjs";
 import {movementTracked} from "../helpers/combat.mjs";
 import {directedMovementPolicy} from "./foundry-v14-fear.mjs";
 import {difficultTerrainPolicy} from "./foundry-v14-terrain.mjs";
@@ -1218,7 +1218,8 @@ function movementBudgetForActor({actor=null, movementMode="walk", movementKind=M
 
   // 2024 rules: the mode's Speed minus what was already spent this turn, at that mode's cost per foot.
   const walk = Math.max(Number(resource.max ?? resource.value ?? 0) || 0, 0);
-  const allowance = movementAllowance(movementMode, actor.system.speeds ?? {walk});
+  const allowance = movementAllowance((movementKind === MOVEMENT_KINDS.VOLUNTARY) ? willingMode(movementMode, actor) : movementMode,
+    actor.system.speeds ?? {walk});
   if ( !allowance.ok ) return failure(allowance.code, allowance.reason);
   const spent = Number.isFinite(resource.spent) ? resource.spent : Math.max(walk - (Number(resource.value) || 0), 0);
   // Outside an encounter a move is not limited by Speed (exploration): a budget no move reaches.

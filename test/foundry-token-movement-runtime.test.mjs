@@ -909,6 +909,21 @@ test("the runtime supplies creatures' spaces: a hostile Token blocks a Player's 
   assert.equal((await approve({user: GM})).approved, true, "the GM's own drag");
 });
 
+test("the authority charges a Prone creature's walk as a crawl, and refuses one its Speed can't pay", async () => {
+  const approve = async (steps, ...statuses) => {
+    const fixture = createMovementRuntimeFixture();
+    fixture.actor.statuses = new Set(statuses);
+    const {intent} = buildFoundryMovementIntent({tokenDocument: fixture.token, user: PLAYER, game: fixture.playerGame,
+      movement: movementOperation(fixture.token, {offsets: Array.from({length: steps}, (_, index) => ({i: index + 1, j: 0}))})});
+    const {approved, payment} = await fixture.playerAuthority.requestMovementApproval(intent);
+    return [approved, payment?.actorResourceAmount];
+  };
+  assert.deepEqual(await approve(3), [true, 15]);
+  assert.deepEqual(await approve(3, "prone"), [true, 30]);
+  assert.equal((await approve(4))[0], true);
+  assert.equal((await approve(4, "prone"))[0], false, "20 feet of crawling costs 40 of 30");
+});
+
 test("the runtime supplies area bars: a ward refuses a creature's walk into it, the GM's drag too", async () => {
   const approve = async ({user=PLAYER, bars={}, to=2}={}) => {
     const fixture = createMovementRuntimeFixture();

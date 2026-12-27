@@ -15,6 +15,10 @@ const MODE_RULES = Object.freeze({
     fly: { speed: "fly" },
     burrow: { speed: "burrow" }
 });
+/** The mode a willing move is made in: a Prone creature crawls where it would walk or jump (2024). */
+export function willingMode(mode, actor) {
+    return (["walk", "jump"].includes(mode) && actor?.statuses?.has("prone")) ? "crawl" : mode;
+}
 /** A creature's Speeds: its walking Speed, and the fastest grant for each mode (a walk grant can raise walking). */
 export function movementSpeeds(walk, grants = []) {
     const speeds = { walk: Math.max(Number(walk) || 0, 0) };
