@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- A reaction prompt has a button for each option, with its cost: one click answers. A spell has a button for each slot it can use.
+- End Turn shows what you have not spent, and asks once while your Action is left. A setting for each player turns the question off.
+- Hovering an Action or a spell slot outlines the counters it would spend.
+- The odds say what gives Advantage or Disadvantage, without naming anything the player can't see.
+- The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
+
 ## 0.10.0 (2026-12-27)
 
 The first release you can install from a link. It needs Foundry Virtual Tabletop 14.

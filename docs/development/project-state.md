@@ -135,6 +135,11 @@
     Curse's lost turns; on 2026-12-27 also Contagion's three successes, Hex at level 3 and `targetTurnEnd` (Daze).
   - By hand: Contagion's save when something would end Poisoned, Bestow Curse's extra damage from the caster's spells.
   - Tests: 3,874, 3,872 passed, 2 skipped, 0 failed; typecheck clean.
+- Display upgrades (2026-12-27, unreleased, for 0.11.0; `CHANGELOG.md` "Unreleased"): reaction prompts as buttons with one
+  per slot (`reactionButtons`, `slotOptions`), End Turn's unspent list and question (`unspentOnTurn`, client setting
+  `askEndTurn`), counters an Action would spend (`spends` in `action-bar-context`), odds with reasons
+  (`rollModeReasons`, `contribution-names`), the sheet's number breakdowns (`breakdowns`). No rule changed. Each has
+  tests of its helper and was checked live as a player in `wildpath-live-qa`.
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.

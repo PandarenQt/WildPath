@@ -5,6 +5,7 @@
 The action bar sits above Foundry's hotbar. It shows the creature whose Token you control, or else your assigned character.
 
 - **Counters**: your Action, Bonus Action, Reaction and movement, then pools such as Heroic Inspiration and Hit Dice.
+  Hover an Action or a spell slot button and the counters it would spend are outlined.
 - **Conditions**: shown with their stacks. Hover one for its rules and the time it has left.
 - **Groups**: Actions, Bonus Actions, Reactions, Common, Items, then your spells by level.
 
@@ -25,6 +26,8 @@ To use an Action, target the creatures you mean with Foundry's targeting, then c
   - Escape or right-click cancels, and nothing is spent.
 - **Greyed out.** Hover a greyed-out button to see why: no slot left, an item not equipped or attuned, or it can't be used now. Spells you haven't prepared don't appear at all.
 
+**End Turn** is in the turn order at the top of the screen. Hover it to see what you haven't spent. If you still have your Action, the first click asks and a second click ends the turn. Turn the question off with **Ask before ending a turn with an Action left** in the settings.
+
 **Common actions** are in the Common group: Dash, Disengage, Dodge, Help, Hide, Grapple, Shove (Prone or Push), Unarmed Strike, Search, Study, Influence, Escape and Utilize. To Hide, you make a Stealth check against DC 15; on a success you become Invisible.
 
 ## Reactions
@@ -35,7 +38,7 @@ Each reaction on the bar has a toggle that cycles through three policies:
 - **Always**: it is used for you, without asking.
 - **Never**: it is never offered.
 
-A reaction is offered only when you can pay for it. Its prompt lists your options, with **Decline** chosen by default. Prompts have no time limit. If you're away, the GM can answer for you, and you'll see "The GM answered this for you."
+A reaction is offered only when you can pay for it. Its prompt has one button for each option, with its cost, so one click answers. A spell you can cast at several levels has a button for each slot. **No reaction** is last and is the default: Enter, Escape or closing the prompt spends nothing. Prompts have no time limit. If you're away, the GM can answer for you, and you'll see "The GM answered this for you."
 
 **Opportunity Attacks** come built in. Every creature makes one with its first melee attack (or an Unarmed Strike) when a hostile creature leaves its reach during combat. Disengage prevents it. While you drag your Token, the ruler warns you of each Opportunity Attack your path would provoke. Its policy is in the Common group.
 
@@ -43,7 +46,7 @@ A reaction is offered only when you can pay for it. Its prompt lists your option
 
 Each Action posts one chat card: one row per target with its outcome (Hit, Critical hit, Miss, Saved, Failed save, Immune), and the rolls. Damage and misses also float over the Tokens. Reactions post cards of their own. If an Action can't be done, only you see why.
 
-**Odds.** When targets are chosen, attack and save buttons can show the odds before you act, such as "56% to hit (+4 vs AC 15, disadvantage)". The GM always sees them. Players see them if the GM turns on **Players see the odds**, or against a creature an effect has revealed to them.
+**Odds.** When targets are chosen, attack and save buttons can show the odds before you act, such as "56% to hit (+4 vs AC 15, disadvantage)". Below it is what gives the Advantage or Disadvantage: "Advantage: Prone". Something you can't see is never named. The GM always sees them. Players see them if the GM turns on **Players see the odds**, or against a creature an effect has revealed to them.
 
 ## Dice
 
