@@ -4,7 +4,7 @@ import {join} from "node:path";
 import {spellListsOf, PROGRESSION_TYPES, baseWeapons, bringingItems, censusNotes, creatureFormsOf, convertActor, convertItem, convertProgression, convertTable, isSrd2024, mapGrantItems,
   nameIndex, scaleTables, slugify, withRedirects} from "./dnd5e-to-wildpath.mjs";
 import {readItemText} from "./item-text.mjs";
-import {readPack} from "./packs.mjs";
+import {readPack as readPackFiles} from "./packs.mjs";
 import {censusDocuments} from "../../module/helpers/conversion-notes.mjs";
 
 /**
@@ -24,6 +24,9 @@ if ( !from ) throw new Error("Usage: convert-dnd5e-srd.mjs <extracted-dir> [--on
 const onlyIndex = rest.indexOf("--only");
 const only = onlyIndex >= 0 ? new Set(rest[onlyIndex + 1].split(",").map(name => name.trim()).filter(Boolean)) : null;
 
+// Each pack is read once: nothing here changes a source document.
+const packs = new Map();
+const readPack = (root, pack) => packs.get(pack) ?? packs.set(pack, readPackFiles(root, pack)).get(pack);
 const ITEM_PACKS = ["equipment24", "spells24", "classes24", "feats24", "origins24"];
 // Classes', subclasses', features' and species' scale values (Sneak Attack, Land's Aid, Divine Spark, Breath Weapon).
 const scales = scaleTables(["classes24", "origins24", "feats24"].flatMap(pack => readPack(from, pack)));
