@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- When a fight ends, or a creature leaves it, what would have run out within a round ends: Dodge, Disengage, Shield. Before, it stayed until the GM moved world time on. An effect with more rounds left keeps them and runs out by world time, 6 seconds a round. A creature still in a fight keeps the effect, counted by its own turns there.
+- Outside a fight, an effect of several rounds lasts as long as it says when world time moves on. Before, the first second ended it.
 - The save to stop an Irresistible Dance, a Dragon's Breath and a Sanctuary use the save DC of the cast: a Spell Scroll's own, or the caster's with a bonus such as a Robe of the Archmagi's. That bonus no longer raises a Spell Scroll's save DC. Make a scroll again to get this for the Dance and the Breath.
 - A creature that shakes off a Harpy's Luring Song at the end of its turn is immune to it for 24 hours, as one that saves at once is. Import the Harpy again, or use Refresh items.
 - Summoned creatures get what their summoning gives them. A flying steed (Find Steed with a level 4 slot or higher) has a Fly Speed of 60 feet, a Horn of Valhalla's warriors are immune to Charmed and Frightened, an Onyx Dog has Blindsight, Intelligence 8 and Common, a Chain Master's familiar has its Fly or Swim Speed of 40 feet, and a tree a Treant animates cannot animate more trees. A creature already summoned keeps what it had: summon it again.

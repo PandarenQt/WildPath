@@ -59,7 +59,8 @@ An effect with a V14 duration (`duration: {value, units, expiry}`) also ends by 
 `duration.expired` is the turn-start lifecycle above: a condition effect stored already marked expired (from a world
 saved before this setting) counts as ended, so its Actor's next turn start removes it. V14 marks the effect's own
 `duration`, never the copy in `flags.wildpath.conditionEffect.duration` that WildPath's timed conditions carry, so the
-lifecycle reads the mark from the effect itself, whatever that flag's duration says.
+lifecycle reads the mark from the effect itself, whatever that flag's duration says. What a fight's end or a removed
+Combatant does to effects counted in rounds is in combat-timeline.md, "Rounds after a fight".
 
 ## What It Does Not Do Yet
 
