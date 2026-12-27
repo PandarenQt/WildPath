@@ -257,6 +257,24 @@ test("a linked Actor with Tokens on two Scenes speaks on its card as the Token i
       "with no source Token, Foundry picks as before");
   });
 
+test("a GM-hidden creature's public card does not name it; a whispered one does", async t => {
+  const previous = globalThis.fromUuidSync;
+  t.after(() => { globalThis.fromUuidSync = previous; });
+  const token = {id: "t", uuid: "Scene.s.Token.t", hidden: true};
+  globalThis.fromUuidSync = uuid => (uuid === token.uuid ? token : null);
+  const foundry = fakeFoundry();
+  const publish = createFoundryV14ChatCardAdapter(foundry);
+  const speaker = async messageMode => {
+    await publish({resolutionId: "resolution:card", initiatorUserId: "gm-a", messageMode, actor: {id: "assassin", name: "Assassin"},
+      action: {id: "shortbow"}, result: {...publicResult(), source: {actorRef: "Actor.assassin", tokenRef: token.uuid}}});
+    return foundry.created.at(-1).speaker;
+  };
+  assert.deepEqual(await speaker("public"), {scene: null, actor: null, token: null, alias: "Someone"});
+  assert.deepEqual(await speaker("gm"), {actor: "assassin", alias: "Assassin"}, "only GMs read it");
+  token.hidden = false;
+  assert.deepEqual(await speaker("public"), {actor: "assassin", alias: "Assassin"});
+});
+
 test("the chat card adapter whispers a gm-mode card to the GMs and skips non-Action or unfinished results", async () => {
   const foundry = fakeFoundry();
   const publish = createFoundryV14ChatCardAdapter(foundry);

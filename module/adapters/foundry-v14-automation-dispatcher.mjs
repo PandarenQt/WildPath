@@ -13,6 +13,7 @@ import { conditionsFrom, effectGiverActor, effectsFrom, itemCounts, sourceSuppre
 import { durationSeconds } from "../helpers/combat-timeline.mjs";
 import { creatureToken, creatureTokens, deadCreature, firstTurnOf } from "./foundry-v14-creature-tokens.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
+import { hiddenSpeaker } from "../helpers/entity-refs.mjs";
 import { atCastLevel } from "../helpers/spellcasting.mjs";
 import { configurationDeclined } from "../helpers/action-configuration.mjs";
 import { enchantmentsOf } from "./foundry-v14-enchantments.mjs";
@@ -1013,6 +1014,7 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
     }
     /** Each table its creature's enabled effects draw as its turn starts (`drawsAtTurnStart`), to chat as its creature's. */
     async function drawTurnTables(actor, token) {
+        const { i18n } = game;
         const drawn = [];
         for (const effect of [...(actor.effects ?? [])]) {
             const uuid = effect.flags?.wildpath?.conditionEffect?.definition?.drawsAtTurnStart;
@@ -1022,8 +1024,9 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
             const result = await table?.draw?.({ displayChat: false });
             if (!result?.results?.length)
                 continue;
-            // Its turn's Token speaks (an Actor alone would get a linked Token on the GM's canvas).
-            const speaker = globalThis.ChatMessage?.getSpeaker?.({ actor, token });
+            // Its turn's Token speaks (an Actor alone would get a linked Token on the GM's canvas), unnamed while hidden.
+            const speaker = hiddenSpeaker(token, i18n?.localize?.("WILDPATH.REACTIONS.Event.Someone") ?? "")
+                ?? globalThis.ChatMessage?.getSpeaker?.({ actor, token });
             await table?.toMessage?.(result.results, { roll: result.roll, messageData: { speaker } });
             drawn.push(result);
         }

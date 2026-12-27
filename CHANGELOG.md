@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The chat card of a creature the GM keeps hidden says "A creature" instead of its name. A card only the GM reads still names it.
 - A Hidden Pit or Spiked Pit drops the creature that walks onto it: it lands at the bottom, Prone, and Feather Fall and Slow Fall can answer. Import the trap again to get this, or use Refresh items on the creature that holds it.
 - When two players share a creature, or the GM acts for a player's character, the rolls and choices of its Action open for whoever used it.
 - Previous Turn and then Next no longer runs a turn's end and start twice: one death save, one save at the end of a turn, one burn and one recharge roll each round.

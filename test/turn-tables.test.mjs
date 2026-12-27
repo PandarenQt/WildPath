@@ -33,6 +33,8 @@ test("a drawn turn table is posted as its turn's Token, not one the Actor has on
     getActiveTokens: () => [{id: "viewed-scene-token"}]};
   await automation.dispatch("turn.started", {actor, token: {id: "fighting-token"}});
   assert.deepEqual(speakers, [{token: "fighting-token"}]);
+  await automation.dispatch("turn.started", {actor, token: {id: "fighting-token", hidden: true}});
+  assert.deepEqual(speakers[1], {scene: null, actor: null, token: null, alias: ""}, "a GM-hidden one is not named");
 });
 
 test("a suffocating creature holds its breath, then gains Exhaustion each turn, and loses it when it breathes again", async () => {

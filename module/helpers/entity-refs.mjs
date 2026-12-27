@@ -145,6 +145,16 @@ export function publicName(token) {
   return name ? {name} : {};
 }
 
+/**
+ * Who speaks a public card for a GM-hidden Token: `alias` ("A creature") and no document, which would name it; null for
+ * any other Token. Every key is set, as `RollTable#toMessage` merges it over the GM's controlled Token.
+ * @param {{hidden?: boolean} | null | undefined} token
+ * @param {string} alias
+ */
+export function hiddenSpeaker(token, alias) {
+  return (token?.hidden === true) ? {scene: null, actor: null, token: null, alias} : null;
+}
+
 /* -------------------------------------------- */
 
 function splitScopedKey(kind, key) {
