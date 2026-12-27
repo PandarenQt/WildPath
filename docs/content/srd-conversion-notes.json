@@ -851,6 +851,9 @@
   "Ring of Elemental Command [dmgRingOfElement]": [
     "\"Ring of Elemental Command\" is passive or triggered (narrative): not automated"
   ],
+  "Ring of Free Action [dmgRingOfFreeAct]": [
+    "text: magic that lowers its wearer's Speed still does (by hand)"
+  ],
   "Ring of Mind Shielding [dmgRingOfMindShi]": [
     "\"Ring of Mind Shielding\" is passive or triggered (narrative): not automated"
   ],

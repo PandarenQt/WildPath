@@ -13,6 +13,17 @@
     "ruleElements": [
       {
         "schemaVersion": 1,
+        "id": "free-action-conditions",
+        "type": "ConditionImmunity",
+        "data": {
+          "conditions": [
+            "paralyzed",
+            "restrained"
+          ]
+        }
+      },
+      {
+        "schemaVersion": 1,
         "id": "free-action-1",
         "type": "Modifier",
         "data": {
@@ -43,7 +54,9 @@
         "subtype": null
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "text: magic that lowers its wearer's Speed still does (by hand)"
+        ]
       }
     }
   }

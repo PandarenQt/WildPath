@@ -1,10 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readdirSync, readFileSync} from "node:fs";
-import {convertItem, effectRules, hitsWithItself, lengthensSense, namedWeaponTags, rangedHitDamage, withLimitsInText} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertItem, effectRules, hitsWithItself, lengthensSense, namedWeaponTags, rangedHitDamage, turnsWearerInvisible, withEffectInText,
+  withLimitsInText} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {attackTags, resolveActorAttackStatistic} from "../module/helpers/combat-statistics.mjs";
+import {endEffectsOnTargets} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {bestSenses} from "../module/helpers/senses.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
@@ -161,6 +163,61 @@ test("the Helm of Telepathy casts each of its spells once a day; probing deeper 
   const once = id => [[{capability: id, amount: 1}], [[id, 1, "longRest"]]];
   assert.deepEqual(helm, {"Detect Thoughts": once("helm-of-telepathy-phbspldetectthou"), "Detect Thoughts (Probe Deeper)": [[], []],
     Suggestion: once("helm-of-telepathy-phbsplsuggestion")});
+});
+
+const srdItem = file => JSON.parse(readFileSync(`packs/_source/srd-items/${file}.json`, "utf8")).system;
+
+test("a ring turns its wearer Invisible until it is removed or they end it, and ending it leaves another Invisible alone", async () => {
+  const TEXT = "While wearing this ring, you can take a Magic action to give yourself the &amp;Reference[Invisible] condition. You remain Invisible until the ring is removed or until you take a Bonus Action to become visible again.";
+  assertReads(turnsWearerInvisible, {reads: [{text: TEXT, expected: true}],
+    misses: [{text: "While wearing the cloak, you can take a Magic action to give yourself the Invisible condition for 1 hour."},
+      {text: "While wearing this ring, you can turn invisible as an action. You remain invisible until the ring is removed, until you attack or cast a spell."}]});
+  const {gear, actions: [ring, visible], notes} = convert("equipment", TEXT, [], {system: {type: {value: "ring"}, attunement: "required"}});
+  assert.deepEqual([gear._id, gear.flags.wildpath.grants, notes], ["testNumbers00001", [ring._id, visible._id], []]);
+  const [row, ends] = [ring.system.definition.effects[0], visible.system.definition];
+  assert.deepEqual([ring.system.definition.costs.allOf, row.conditionId, row.duration, row.metadata.endsWhen], [[{capability: "action", amount: 1}], "invisible", undefined, "itemGone"]);
+  assert.deepEqual([ends.costs.allOf, ends.requires], [[{capability: "bonus-action", amount: 1}], {hasCondition: "invisible"}]);
+
+  const worn = (id, tags) => ({id, name: id, statuses: new Set(["invisible"]), flags: {wildpath: {conditionEffect: {conditionId: "invisible", sourceRef: "Actor.thief", metadata: {tags}}}}});
+  const actor = {uuid: "Actor.thief", effects: [worn("ring", ["magical", ...row.metadata.tags]), worn("spell", ["magical", "spell"])],
+    deleteEmbeddedDocuments: async (_type, ids) => { actor.effects = actor.effects.filter(effect => !ids.includes(effect.id)); }};
+  const token = {id: "thief", name: "Thief", actor};
+  token.parent = {tokens: new Map([["thief", token]])};
+  const previous = globalThis.ChatMessage;
+  globalThis.ChatMessage = {create: async data => data};
+  try {
+    const targets = [{tokenId: "thief", actorId: "thief"}];
+    await endEffectsOnTargets({state: {actionDefinition: ends, source: {tokenRef: "thief"}, targets, results: {actionResult: {context: {targets}}}}},
+      {fromUuid: async () => token, game: {actors: [], scenes: []}});
+  } finally {
+    globalThis.ChatMessage = previous;
+  }
+  assert.deepEqual(actor.effects.map(effect => effect.id), ["spell"]);
+});
+
+test("a potion under a spell's effect gives that effect with its other use, and asks no Concentration", () => {
+  const blessed = {_id: "testEffect000001"};
+  const linked = (text, activities=[activity("heal")], effects=[blessed]) => {
+    const {system} = withEffectInText({type: "consumable", effects, system: {description: {value: `<p>${text}</p>`}, activities}});
+    return Object.values(system.activities)[0].effects[0]?._id;
+  };
+  const TEXT = "For the same duration, you are under the effect of the @UUID[Compendium.dnd5e.spells24.Item.phbsplBless00000]{Bless} spell (no Concentration required).";
+  assertReads(linked, {reads: [{text: TEXT, expected: "testEffect000001"}],
+    misses: [{text: "You regain Hit Points."}, {text: "You gain the effect of the Haste spell."}]});
+  assert.equal(linked(TEXT, [activity("heal"), activity("utility")]), undefined, "which of two uses gives it is not said");
+  assert.equal(linked(TEXT, undefined, [{...blessed, transfer: true}]), undefined);
+
+  const {healing, effects: [row, ...rest]} = srdItem("potion-of-heroism-dmgPotionOfHeroi").definition;
+  assert.deepEqual([healing[0].healingType, rest, row.concentration, row.duration.value], ["temporary", [], undefined, 3600]);
+  assert.deepEqual(row.ruleElements.map(({type, data}) => [type, data.domains.join(), data.valueExpression]),
+    ["save", "attack"].map(domain => ["Modifier", domain, {type: "dice", number: 1, faces: 4}]));
+});
+
+test("an Ioun Stone of Awareness helps Perception beside Initiative; a Ring of Free Action keeps off Paralyzed and Restrained", () => {
+  assert.deepEqual(srdItem("ioun-stone-of-awareness-dmgAwarenessIoun").ruleElements.map(({type, data}) => [type, data.domains.join(), data.mode]),
+    [["RollMode", "check.perception", "advantage"], ["RollMode", "initiative", "advantage"]]);
+  assert.deepEqual(srdItem("ring-of-free-action-dmgRingOfFreeAct").ruleElements.map(({type, data}) => [type, data.conditions ?? data.domains]),
+    [["ConditionImmunity", ["paralyzed", "restrained"]], ["Modifier", ["terrain.ignore"]]]);
 });
 
 test("Foresight's wording: Advantage on attack rolls and death saves too, and attacks against it have Disadvantage", () => {

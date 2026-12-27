@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Four magic items do what their text says. A Ring of Invisibility turns you Invisible with an Action, until you take it off or become visible with a Bonus Action. A Potion of Heroism also gives Bless for an hour, without Concentration. An Ioun Stone of Awareness gives Advantage on Perception checks too. A Ring of Free Action keeps you from being Paralyzed or Restrained. Use Refresh items on characters you already have, and add the new parts it lists.
 - The Helm of Telepathy casts Detect Thoughts and Suggestion once each between Long Rests; before, as often as you liked. Wings of Flying, a Ring of Djinni Summoning and a Well of Many Worlds work again after a Long Rest, and a Rod of Security after ten; before, they worked once and never again. Use Refresh items on characters you already have. An unused Rod of Security then shows 1 of 10 uses: type 10 on your sheet.
 - A second species replaces the first. Dropping a species on a character that has one asks first; the old one goes, with its features and training, once you confirm the new one's choices. Its skills and feats can be chosen again. Before, both stayed.
 - Magic item numbers follow their text. The Circlet of Blasting attacks at +5 and the Ring of the Ram at +7, whoever uses them; before, your ability and proficiency were added to them. Goggles of Night add 60 feet to the Darkvision you already have. Bracers of Archery add their +2 damage with a Longbow or Shortbow only. Use Refresh items on characters you already have.

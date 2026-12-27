@@ -1,0 +1,67 @@
+{
+  "_id": "fmgehd1gggq69000",
+  "_key": "!items!fmgehd1gggq69000",
+  "name": "Ring of Invisibility",
+  "type": "action",
+  "img": "icons/equipment/finger/ring-eye-gold-red.webp",
+  "system": {
+    "active": true,
+    "description": "<p><em>Ring, Legendary (Requires Attunement)</em></p><p>While wearing this ring, you can take a Magic action to give yourself the Invisible condition. You remain Invisible until the ring is removed or until you take a Bonus Action to become visible again.</p>",
+    "ruleElements": [],
+    "definition": {
+      "schemaVersion": 1,
+      "id": "action:srd-ring-of-invisibility-invisible",
+      "tags": [
+        "magical"
+      ],
+      "range": {
+        "type": "self"
+      },
+      "targeting": {
+        "type": "self"
+      },
+      "costs": {
+        "allOf": [
+          {
+            "capability": "action",
+            "amount": 1
+          }
+        ]
+      },
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "condition",
+          "conditionId": "invisible",
+          "metadata": {
+            "tags": [
+              "ring-of-invisibility"
+            ],
+            "endsWhen": "itemGone"
+          }
+        }
+      ],
+      "label": "Ring of Invisibility"
+    }
+  },
+  "flags": {
+    "wildpath": {
+      "source": {
+        "system": "dnd5e",
+        "pack": "equipment24",
+        "id": "dmgRingOfInvisib",
+        "type": "equipment",
+        "book": "SRD 5.2",
+        "license": "CC-BY-4.0",
+        "rules": "2024",
+        "identifier": "ring-of-invisibility",
+        "subtype": null
+      },
+      "conversion": {
+        "notes": []
+      },
+      "price": 200000,
+      "rarity": "legendary"
+    }
+  }
+}

@@ -5,7 +5,7 @@ says CC-BY-4.0, what it became, and what WildPath does not automate. An **automa
 Action spends its cost (an Action, a Reaction, a spell slot) and its description says the rest; a **feature** is a
 passive ability with its text. Descriptions are the SRD's own text, copied as placeholders.
 
-Items: 1159 automated, 165 manual, 231 features. Creatures: 383.
+Items: 1161 automated, 165 manual, 231 features. Creatures: 383.
 
 This work includes material from the System Reference Document 5.2 ("SRD 5.2") by Wizards of the Coast LLC, available at
 https://www.dndbeyond.com/srd. The SRD 5.2 is licensed under the Creative Commons Attribution 4.0 International License,
@@ -1257,8 +1257,8 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Ring of Elemental Command | equipment24 | Ring of Elemental Command (gear) | "Ring of Elemental Command" is passive or triggered (narrative): not automated |
 | Ring of Evasion | equipment24 | Ring of Evasion (gear), Ring of Evasion (feature) | — |
 | Ring of Feather Falling | equipment24 | Ring of Feather Falling (gear) | — |
-| Ring of Free Action | equipment24 | Ring of Free Action (gear) | — |
-| Ring of Invisibility | equipment24 | Ring of Invisibility (gear) | — |
+| Ring of Free Action | equipment24 | Ring of Free Action (gear) | text: magic that lowers its wearer's Speed still does (by hand) |
+| Ring of Invisibility | equipment24 | Ring of Invisibility (gear), Ring of Invisibility (automated), Ring of Invisibility (Become Visible) (automated) | — |
 | Ring of Jumping | equipment24 | Ring of Jumping (gear), Ring of Jumping: Jump (automated) | effect: "Jump" marks its creature (narrative) |
 | Ring of Mind Shielding | equipment24 | Ring of Mind Shielding (gear) | "Ring of Mind Shielding" is passive or triggered (narrative): not automated |
 | Ring of Protection | equipment24 | Ring of Protection (gear) | — |

@@ -587,6 +587,11 @@ Flyby on 6 and Regeneration on 4. The book packages convert the same way.
   Summoning, Wings of Flying, Well of Many Worlds). "Until 10 days have passed" (Rod of Security) is 10 uses, all spent at once,
   one back on each Long Rest, as dnd5e counts an Onyx Dog's 7 days. "Once either spell is cast ..., that spell can't be cast from
   it again until the next dawn" (Helm of Telepathy) gives each spell a use of its own.
+- **Effects only the text gives (2026-12-27).** A potion "under the effect of the Bless spell" whose only use leaves out its one
+  effect gives it with that use (`withEffectInText`: Potion of Heroism). Gear that turns its wearer Invisible "until the ring is
+  removed or until you take a Bonus Action to become visible again" gets both Actions (`turnsWearerInvisible`): the condition ends
+  with its item (`itemGone`), and the second Action ends only the one that ring gave (`ends.tags`). shortcut: a Ring of Free Action
+  keeps off every Paralyzed and Restrained, not magic's alone, as Freedom of Movement does.
 - **Uses.**
   - Each activity with uses has a pool of its own.
   - "Day" and "dawn" recover on a long rest.

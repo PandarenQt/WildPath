@@ -3619,6 +3619,18 @@ export function withLimitsInText(document) {
       consumption: {...activity.consumption, targets: [{type: "activityUses", value: "1"}]}} : activity))}};
   return document;
 }
+
+/** "you are under the effect of the Bless spell (no Concentration required)" (2024 Potion of Heroism). */
+const UNDER_THE_EFFECT = /\byou are under the effect of the (?:@UUID\[[^\]]*\]\{)?[^.{}]+?\}? spell\b/u;
+/** An item whose only activity leaves out the one effect its text says its user is under: that effect, on the activity. */
+export function withEffectInText(document) {
+  const activities = Object.entries(document.system?.activities ?? {});
+  const given = (document.effects ?? []).filter(effect => !effect.transfer && !effect.disabled);
+  if ( (document.type === "spell") || (activities.length !== 1) || activities[0][1].effects?.length || (given.length !== 1)
+    || !UNDER_THE_EFFECT.test(plainText(document)) ) return document;
+  const [[key, activity]] = activities;
+  return {...document, system: {...document.system, activities: {[key]: {...activity, effects: [{_id: given[0]._id}]}}}};
+}
 const ACTIVITIES = new Set(["attack", "save", "check", "damage", "heal", "utility"]);
 const SPELL_DC = {type: "add", terms: [{type: "constant", value: 8}, {type: "proficiency-bonus"}, {type: "spellcasting-modifier"}]};
 const SLOT_MODES = new Set(["prepared", "always", "spell", "pact", "ritual"]);
@@ -4578,7 +4590,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   const upgraded = upgradeLegacy(document);
   // Older (2014) text writes its rule words in lower case ("has advantage"), so the silent check below reads any case.
   const silentMechanics = (upgraded === document) ? SILENT_MECHANICS : SILENT_MECHANICS_ANY_CASE;
-  document = foldAppliedEnchantments(withLimitsInText(upgraded));
+  document = foldAppliedEnchantments(withEffectInText(withLimitsInText(upgraded)));
   scales = textScales(document, scales);
   // A magic weapon dnd5e leaves without damage of its own (an Energy Bow): its base weapon's, as dnd5e fills it when used.
   const baseWeapon = ((document.type === "weapon") && !number(document.system?.damage?.base?.denomination))
@@ -6397,6 +6409,20 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       flags: {wildpath: {source, conversion: {notes: [HELD_SPELL_NOTE]}}}};
     if ( utility.length === 1 ) items.splice(items.indexOf(utility[0]), 1, store);
     else items.push(store);
+  }
+  // Gear that turns its wearer Invisible until it is removed or they end it (turnsWearerInvisible): dnd5e gives it no activity.
+  if ( GEAR_TYPES.has(document.type) && !activities.length && turnsWearerInvisible(plainText(document)) ) {
+    const tag = slugify(document.name);
+    const make = (key, name, rest) => {
+      const id = stableId(`${document._id}:${key}`);
+      items.push({_id: id, _key: `!items!${id}`, name, type: "action", img, system: {active: true, description, ruleElements: [],
+        definition: {schemaVersion: 1, id: `action:srd-${tag}-${key}`, tags: ["magical"], range: {type: "self"}, targeting: {type: "self"}, ...rest, label: name}},
+      flags: {wildpath: {source, conversion: {notes: []}}}});
+    };
+    make("invisible", document.name, {costs: {allOf: [{capability: "action", amount: 1}]},
+      effects: [{id: "effect-1", type: "condition", conditionId: "invisible", metadata: {tags: [tag], endsWhen: "itemGone"}}]});
+    make("visible", `${document.name} (Become Visible)`, {costs: {allOf: [{capability: "bonus-action", amount: 1}]},
+      requires: {hasCondition: "invisible"}, ends: {tags: [tag], fromSource: true}});
   }
   // Equipment is gear its owner equips (G7): armor's AC, and its passive effects. A potion or scroll is only its Actions.
   // So is a weapon that gives its holder something while held (a Staff of Fire's Resistance): its Actions alone would lose it.
@@ -8774,6 +8800,11 @@ const TRAITS = Object.freeze({
   // The Water Ring's "You know Aquan", which its dnd5e effect leaves out though the other three's give theirs.
   "ring-of-elemental-command": document => ({rules: /^Water\b/u.test(document.name) ? [{schemaVersion: 1, id: "water-ring-aquan", type: "GrantLanguage",
     data: {language: "aquan"}}] : [], notes: []}),
+  // Its Initiative is dnd5e's own effect's.
+  "awareness-ioun-stone": () => ({rules: [{schemaVersion: 1, id: "awareness-perception", type: "RollMode", data: {domains: ["check.perception"], mode: "advantage"}}], notes: []}),
+  // shortcut: against any Paralyzed or Restrained, not magic's alone, as Freedom of Movement's; upgrade when an immunity can ask for its cause's tags.
+  "ring-of-free-action": () => ({rules: [{schemaVersion: 1, id: "free-action-conditions", type: "ConditionImmunity", data: {conditions: ["paralyzed", "restrained"]}}],
+    notes: ["text: magic that lowers its wearer's Speed still does (by hand)"]}),
   "ring-of-feather-falling": () => ({rules: [{schemaVersion: 1, id: "ring-of-feather-falling", type: "GrantImmunity", data: {from: ["fall"]}}], notes: []}),
   // What only one who is no dwarf gains, a dwarf has already (Dwarven Resilience, a longer Darkvision), so it isn't asked.
   "belt-of-dwarvenkind": () => ({rules: [
@@ -12610,6 +12641,9 @@ export function heldSpellCapacity(text) {
 const HELD_SPELL_NOTE = "held spells: storing one spends an Action whatever its casting time and is not a cast (Counterspell, its "
   + "components and \"when you cast\" effects are by hand); a creature other than its bearer casting a spell into it, and the "
   + "spells it holds when found, are by hand";
+
+/** "take a Magic action to give yourself the Invisible condition. You remain Invisible until the ring is removed or until you take a Bonus Action to become visible again" (2024 Ring of Invisibility). */
+export const turnsWearerInvisible = text => /\btake a Magic action to give yourself the (?:&(?:amp;)?Reference\[)?Invisible(?: apply=false)?\]? condition\. You remain Invisible until the \w+ is removed or until you take a Bonus Action to become visible again\b/iu.test(text) || null;
 
 /**
  * The Action storing a spell in gear (heldSpellCapacity): one of its user's own spells of level 1 to `maxLevel` and a slot

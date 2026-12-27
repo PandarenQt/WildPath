@@ -49,6 +49,53 @@
           "healingType": "temporary"
         }
       ],
+      "effects": [
+        {
+          "id": "effect-1",
+          "type": "effect",
+          "name": "Blessed",
+          "img": "icons/magic/holy/chalice-glowing-gold-water.webp",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "blessed-1",
+              "type": "Modifier",
+              "data": {
+                "domains": [
+                  "save"
+                ],
+                "modifierType": "untyped",
+                "valueExpression": {
+                  "type": "dice",
+                  "number": 1,
+                  "faces": 4
+                }
+              }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "blessed-2",
+              "type": "Modifier",
+              "data": {
+                "domains": [
+                  "attack"
+                ],
+                "modifierType": "untyped",
+                "valueExpression": {
+                  "type": "dice",
+                  "number": 1,
+                  "faces": 4
+                }
+              }
+            }
+          ],
+          "duration": {
+            "value": 3600,
+            "units": "seconds",
+            "expiry": "turnStart"
+          }
+        }
+      ],
       "label": "Potion of Heroism"
     },
     "ruleElements": [
