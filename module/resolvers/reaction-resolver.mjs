@@ -7,7 +7,6 @@ import {
 import {ACTION_CHOICE_TYPES, discoverActionConfigurationChoices} from "../helpers/action-configuration.mjs";
 import {withEventNumbers} from "../helpers/value-expressions.mjs";
 import {
-  RESOLUTION_PIPELINE_CODES,
   RESOLUTION_REQUEST_TYPES,
   RESOLUTION_STATE_STATUS,
   cancelResolutionState,
@@ -1021,10 +1020,9 @@ function createReactionChoiceRequest({parentState, window, stageId=null, candida
 }
 
 function latestReactionChoiceResponse(state, {stageId=null, windowId=null}={}) {
-  const current = createResolutionState(state);
-  return Object.values(current.requestResponses ?? {}).reverse().find(entry => {
+  return Object.values(state.requestResponses ?? {}).reverse().find(entry => {
     const request = entry?.request ?? {};
-    if ( current.metadata.handledReactionRequestIds?.includes(request.id) ) return false;
+    if ( state.metadata.handledReactionRequestIds?.includes(request.id) ) return false;
     if ( request.type !== RESOLUTION_REQUEST_TYPES.REACTION_CHOICE ) return false;
     if ( stageId != null && request.stageId !== stageId ) return false;
     const requestWindowId = request.validation?.reactionWindowId
@@ -1089,11 +1087,10 @@ function requestSafeCandidate(candidate, event=null) {
 }
 
 function putReactionWindow(state, window) {
-  const current = createResolutionState(state);
-  const windows = reactionWindows(current).filter(entry => entry.id !== window.id);
-  return updateResolutionState(current, {
+  const windows = reactionWindows(state).filter(entry => entry.id !== window.id);
+  return updateResolutionState(state, {
     metadata: {
-      ...current.metadata,
+      ...state.metadata,
       reactionWindows: [...windows, createReactionWindowState(window)]
     }
   });
@@ -1111,9 +1108,8 @@ function reactionWindows(state) {
 }
 
 function clearActiveReactionChild(state) {
-  const current = createResolutionState(state);
-  const {activeChildResolution: _activeChildResolution, ...metadata} = current.metadata ?? {};
-  return updateResolutionState(current, {metadata});
+  const {activeChildResolution: _activeChildResolution, ...metadata} = state.metadata ?? {};
+  return updateResolutionState(state, {metadata});
 }
 
 function upsertReactionResult(current, entry) {
@@ -1330,14 +1326,13 @@ function reactionTriggerIdentity(candidate) {
 }
 
 function appendReactionTrace(state, {stageId=null, code=REACTION_RESOLVER_CODES.OK, reason=null, requestIds=[], data={}}={}) {
-  const current = createResolutionState(state);
-  return updateResolutionState(current, {
+  return updateResolutionState(state, {
     trace: [
-      ...current.trace,
+      ...state.trace,
       {
-        id: `trace:${current.id}:reaction:${current.trace.length + 1}`,
-        stageId: stageId ?? current.currentStageId,
-        status: current.status,
+        id: `trace:${state.id}:reaction:${state.trace.length + 1}`,
+        stageId: stageId ?? state.currentStageId,
+        status: state.status,
         result: code === REACTION_RESOLVER_CODES.WAITING ? "wait" : "continue",
         code,
         reason,

@@ -6,8 +6,7 @@ import {
   createRollResultFromManualInput,
   normalizeRollResponseValue,
   rollFormulaForRequest,
-  validateRollRequest,
-  validateRollResult
+  validateRollRequest
 } from "../helpers/rolls.mjs";
 import {clonePlain, normalizeArray, stringOrNull} from "../helpers/values.mjs";
 
@@ -237,8 +236,6 @@ function normalizeProviderOutcome(outcome, provider, request, completedRequestId
     result: rawResult,
     validation: normalized.validation
   });
-  const validation = validateRollResult(normalized.result, {request, completedRequestIds});
-  if ( !validation.ok ) return providerFailure(provider, validation.code, validation.reason, {request, validation});
 
   return {
     ok: true,
@@ -247,7 +244,7 @@ function normalizeProviderOutcome(outcome, provider, request, completedRequestId
     provider: providerRef,
     request: clonePlain(request),
     result: normalized.result,
-    validation
+    validation: normalized.validation
   };
 }
 

@@ -23,7 +23,6 @@ This layer does not create a new pending-request system. The canonical envelope 
 - choose a pending request from `ResolutionState`
 - check local authority metadata
 - choose a prompt/input port
-- queue local prompts by request/resolution identity
 - normalize prompt-port outcomes
 - validate request id, resolution id, request type, and expected response type
 - submit the response through the existing resume function
@@ -136,8 +135,7 @@ request is currently pending, then the coordinator resumes and lets the pipeline
 request.
 
 Multiple resolutions may have pending requests at the same time. The coordinator does not use a
-global `currentPrompt`; it uses resolution/request identity and a small application-level queue for
-local prompt ordering.
+global `currentPrompt`; it uses resolution/request identity.
 
 ## Serialization And Mutation
 

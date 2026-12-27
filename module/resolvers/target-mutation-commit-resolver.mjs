@@ -26,8 +26,6 @@ export function prepareTargetMutationCommitOperations({
   mutationPlans=[],
   targetActors={},
   authority=null,
-  commitPlan=defaultCommitPlan,
-  rollbackPlan=null,
   persistencePort=null,
   snapshotActor=null,
   commitOperation=null,
@@ -71,7 +69,7 @@ export function prepareTargetMutationCommitOperations({
     }
 
     const innerPlan = mutationPlan.plan ?? mutationPlan;
-    const rollbackCommitPlan = rollbackPlan ?? defaultRollbackPlanFor(mutationPlan, {persistencePort});
+    const rollbackPlan = rollbackPlanFor(mutationPlan, {persistencePort});
     let commitResult = null;
     operations.push(createActorUpdateTransactionOperation({
       id: `target:${index}:${mutationPlan.type}`,
@@ -108,14 +106,14 @@ export function prepareTargetMutationCommitOperations({
           rollbackUpdates: revertActorDurabilityMutationPlan(snapshotActor(actor), commitResult.plan, commitResult.landed)}))
       } : {
         commit: async () => {
-          commitResult = await commitPlan(actor, innerPlan, mutationPlan, {persistencePort, deferEndings: true,
+          commitResult = await commitPlan(actor, innerPlan, {persistencePort, deferEndings: true,
             ...(commitOperation ? {operation: commitOperation} : {})});
           if ( commitResult?.ok === false ) throw new Error(commitResult.reason ?? commitResult.code ?? "Target mutation commit failed.");
           return commitResult !== false;
         },
         afterCommit: () => endEffectsAfterCommit(commitResult),
-        ...(rollbackCommitPlan ? {
-          rollback: () => rollbackCommitPlan(actor, innerPlan, mutationPlan, commitResult)
+        ...(rollbackPlan ? {
+          rollback: () => rollbackPlan(actor, innerPlan, mutationPlan, commitResult)
         } : {})
       })
     }));
@@ -221,12 +219,12 @@ function normalizeAuthorityResult(result) {
   };
 }
 
-async function defaultCommitPlan(actor, mutationPlan, _outerMutationPlan=null, {persistencePort=null, deferEndings=false, operation=null}={}) {
+async function commitPlan(actor, mutationPlan, {persistencePort=null, deferEndings=false, operation=null}={}) {
   if ( mutationPlan?.type === "conditionEffect" ) return commitConditionEffectMutationPlan(actor, mutationPlan, {persistencePort, deferEndings, operation});
   return commitActorDurabilityMutationPlan(actor, mutationPlan, {persistencePort});
 }
 
-function defaultRollbackPlanFor(mutationPlan, {persistencePort=null}={}) {
+function rollbackPlanFor(mutationPlan, {persistencePort=null}={}) {
   const type = mutationPlan.type ?? mutationPlan.plan?.type ?? null;
   if ( type === "conditionEffect" ) {
     return (actor, innerPlan, outerMutationPlan, commitResult) =>

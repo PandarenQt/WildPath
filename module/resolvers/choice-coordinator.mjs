@@ -41,53 +41,9 @@ export const CHOICE_COORDINATOR_CODES = Object.freeze({
 
 /* -------------------------------------------- */
 
-export function createChoiceCoordinator({
-  promptPorts=[],
-  context={},
-  resume=resumeResolutionPipeline,
-  stages=[],
-  services={},
-  queuePrompts=true,
-  cancelRequiredRequests=true
-}={}) {
-  const ports = normalizePromptPorts(promptPorts);
-  const queues = new Map();
-  return {
-    promptPorts: ports,
-    async coordinate(options={}) {
-      const selected = selectPendingResolutionRequest({
-        state: options.state,
-        request: options.request,
-        requestId: options.requestId
-      });
-      if ( !selected.ok ) return selected;
-
-      const mergedContext = {
-        ...context,
-        ...(options.context ?? {})
-      };
-      const task = () => coordinateResolutionPrompt({
-        ...options,
-        state: selected.state,
-        request: selected.request,
-        promptPorts: options.promptPorts ?? ports,
-        context: mergedContext,
-        resume: options.resume ?? resume,
-        stages: options.stages ?? stages,
-        services: options.services ?? services,
-        cancelRequiredRequests: options.cancelRequiredRequests ?? cancelRequiredRequests
-      });
-
-      if ( !queuePrompts || options.queuePrompts === false ) return task();
-      return enqueuePrompt(queues, promptQueueKey(selected.request, mergedContext), task);
-    },
-    selectRequest(options={}) {
-      return selectPendingResolutionRequest(options);
-    },
-    queueSize() {
-      return queues.size;
-    }
-  };
+/** A coordinator with its PromptPorts and resume given once; each `coordinate` call adds the state it answers. */
+export function createChoiceCoordinator(defaults={}) {
+  return {coordinate: options => coordinateResolutionPrompt({...defaults, ...options})};
 }
 
 /* -------------------------------------------- */
@@ -100,8 +56,7 @@ export async function coordinateResolutionPrompt({
   context={},
   resume=resumeResolutionPipeline,
   stages=[],
-  services={},
-  cancelRequiredRequests=true
+  services={}
 }={}) {
   const selected = selectPendingResolutionRequest({state, request, requestId});
   if ( !selected.ok ) return selected;
@@ -189,7 +144,7 @@ export async function coordinateResolutionPrompt({
   }
 
   if ( normalized.status === PROMPT_PORT_OUTCOMES.CANCELLED ) {
-    if ( cancelRequiredRequests && requestRequired(pendingRequest) ) {
+    if ( requestRequired(pendingRequest) ) {
       const cancelled = cancelResolutionState(current, {
         stageId: pendingRequest.stageId,
         code: CHOICE_COORDINATOR_CODES.REQUIRED_REQUEST_CANCELLED,
@@ -510,12 +465,6 @@ function evaluateLocalAuthority(request, context) {
   const authority = normalizeAuthority(request.authority ?? request.chooser ?? request.payload?.rollRequest?.authority ?? request.payload?.rollRequest?.chooser);
   const kind = authority.kind;
   if ( !kind ) return {ok: true, kind: null, reason: null};
-  const remoteKinds = uniqueStrings(context.remoteAuthorityKinds ?? []);
-  if ( remoteKinds.includes(kind) ) return {
-    ok: false,
-    kind,
-    reason: `Prompt requires remote authority: ${kind}`
-  };
   if ( kind === "automatic" || kind === "local" ) return {ok: true, kind, reason: null};
   if ( kind === "gm" ) {
     // The coordinator passes the current user's id and the user directory (each with `isGM`).
@@ -544,15 +493,6 @@ function evaluateLocalAuthority(request, context) {
     }
     return {ok: true, kind, reason: null};
   }
-  const localKinds = uniqueStrings(context.localAuthorityKinds ?? context.authorityKinds ?? []);
-  if ( localKinds.length ) return localKinds.includes(kind)
-    ? {ok: true, kind, reason: null}
-    : {ok: false, kind, reason: `Prompt authority is not local: ${kind}`};
-  if ( context.enforceLocalAuthority === true ) return {
-    ok: false,
-    kind,
-    reason: `Prompt authority could not be proven local: ${kind}`
-  };
   return {ok: true, kind, reason: null};
 }
 
@@ -590,23 +530,6 @@ function requestRequired(request) {
   if ( request.type === RESOLUTION_REQUEST_TYPES.ROLL ) return true;
   if ( request.type === RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION ) return true;
   return request.metadata?.required === true;
-}
-
-function promptQueueKey(request, context) {
-  const authority = normalizeAuthority(request.authority ?? request.chooser);
-  const user = context.currentUserId ?? context.currentUser?.id ?? null;
-  if ( user ) return `user:${user}`;
-  if ( authority.kind ) return `authority:${authority.kind}`;
-  return "local";
-}
-
-function enqueuePrompt(queues, key, task) {
-  const previous = queues.get(key) ?? Promise.resolve();
-  const next = previous.catch(() => null).then(task);
-  queues.set(key, next.finally(() => {
-    if ( queues.get(key) === next ) queues.delete(key);
-  }));
-  return next;
 }
 
 function coordinatorFailure({
