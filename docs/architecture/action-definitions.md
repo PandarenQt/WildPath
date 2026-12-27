@@ -126,7 +126,8 @@ debuff with its own rules.
   becomes an ordinary effect (`type: "effect"`) with its rules and the status `slug`. Without a slug the status is
   `<definition id>:<effect id>`.
   - A predicate can test it: `{hasCondition: "raging"}` for 2024 Rage.
-  - Applying the same effect again refreshes it instead of stacking.
+  - Applying the same effect again refreshes it instead of stacking: its duration and its `time.elapsed` Triggers'
+    intervals count from then.
   - Its definition is stored in `flags.wildpath.conditionEffect.definition`.
   - **Content keys (2026-11-21).** A key saying what the effect does that its readers find on that stored definition
     while it lasts sits at the top level of the effect entry and is on one list, `CUSTOM_EFFECT_CONTENT_KEYS`
@@ -328,7 +329,8 @@ debuff with its own rules.
     a save at each Long Rest while Poisoned, is a `rest.completed` Trigger beside that condition (wave E C6a;
     content-packs.md); the Death Dog's, a save repeated every 24 hours while Poisoned, is the same companion on a
     `time.elapsed` Trigger, its drains held through Long Rests while Poisoned (gap F3); a new Bite failure while
-    Poisoned drains as well, by a gated row ("Gated on its creature" below).
+    Poisoned drains as well, by a gated row ("Gated on its creature" below), and starts the Poisoned and its 24 hours
+    anew (the owner, 2026-12-06).
     Its "and the vampire regains Hit Points equal to that amount" is a healing entry on its user by the same damage
     (`appliesTo: "source"`, `amount: {damage}`, the drain's outcome: "Healing for its user" under Component Model); a
     drain by dice keeps that by hand. The converter also reads a user's own share ("you regain Hit Points equal to half

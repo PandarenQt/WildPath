@@ -166,7 +166,9 @@ async function applyBinaryConditionDelta(actor, plan, existingEffect, levels, pe
   }
   const effect = existingEffect ?? await createConditionEffect(actor, plan, null, persistence);
   if ( existingEffect && effect && shouldPersistLifecycleMetadata(plan) ) {
-    await updateConditionEffect(effect, lifecycleUpdates(plan, null, actor), persistence);
+    // Its `time.elapsed` Triggers count from now too (a Death Dog's 24 hours).
+    const clocks = Object.keys(effect.flags?.wildpath?.elapsed ?? {}).map(key => [`flags.wildpath.elapsed.${key}`, 0]);
+    await updateConditionEffect(effect, {...lifecycleUpdates(plan, null, actor), ...Object.fromEntries(clocks)}, persistence);
   }
   return effect;
 }

@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {executeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {createTestDocumentPersistenceAdapter} from "../module/adapters/test-persistence-adapter.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
@@ -75,6 +76,39 @@ test("an effect row's predicate on its creature before the Action: a first failu
   assert.deepEqual(await resolveFailing(creature()), ["poisoned"], "first failure: Poisoned only");
   assert.deepEqual(await resolveFailing(creature({statuses: ["poisoned"]})), ["Bite (Hit Point maximum) 6"],
     "a failure while Poisoned: the drain only, its 1d10 rolled");
+});
+
+test("a Death Dog's Bite as converted: a failure while Poisoned gives Poisoned and its 24-hour save anew, beside the drain", async () => {
+  const dog = JSON.parse(readFileSync("packs/_source/srd-creatures/death-dog-mmDeathDog000000.json", "utf8"));
+  const {range: _range, damage: _damage, ...definition} = dog.items.map(item => item.system.definition).find(entry => entry?.save && entry.effects?.length);
+  const bitten = creature();
+  bitten.system.abilities = {fortitude: {value: 10}};
+  const {planStagedActionResolution, resumeStagedActionResolution} = await import("../module/resolvers/action-pipeline-resolver.mjs");
+  const bite = async id => {
+    const targetActors = {"actor:actor-orc": bitten};
+    const action = {id: definition.id, type: "action", name: definition.label, system: {definition}};
+    let {state} = planStagedActionResolution({id, actor: structuredClone(source), action, source: {actorId: "actor-source"},
+      targets: [{id: "orc", actorId: "actor-orc", disposition: "enemy"}], targetActors});
+    while ( state.pendingRequests?.length ) {
+      const [request] = state.pendingRequests;
+      ({state} = resumeStagedActionResolution({state, services: {targetActors}, response: {resolutionId: state.id, requestId: request.id,
+        type: "roll", value: {ok: true, total: 4, natural: 4}}}));
+    }
+    const result = await executeStagedActionResolution({state, actor: structuredClone(source), targetActors, authority: true,
+      persistencePort: createTestDocumentPersistenceAdapter()});
+    assert.equal(result.ok, true, JSON.stringify(result.state?.errors ?? result));
+  };
+  const names = () => bitten.effects.map(effect => effect.name ?? effect.system.type);
+  await bite("resolution:first");
+  const [poison, clock] = bitten.effects;
+  assert.deepEqual(names(), ["WILDPATH.CONDITIONS.Poisoned", "Bite (every 24 hours)"], "a first failure: Poisoned and its 24-hour save, no drain");
+  // 23 hours later it is bitten again.
+  bitten.statuses.add("poisoned");
+  clock.flags.wildpath.elapsed = {"bite-elapsed-save": 82800};
+  await bite("resolution:second");
+  assert.deepEqual(names(), ["WILDPATH.CONDITIONS.Poisoned", "Bite (every 24 hours)", "Bite (Hit Point maximum)"], "the drain beside the same Poisoned");
+  assert.ok((bitten.effects[0] === poison) && (bitten.effects[1] === clock), "given again in place");
+  assert.deepEqual(clock.flags.wildpath.elapsed, {"bite-elapsed-save": 0}, "the next save is 24 hours from this bite");
 });
 
 test("an effect row's predicate reads its creature's target context too (tags), and a row on its user refuses whenDropped", async () => {

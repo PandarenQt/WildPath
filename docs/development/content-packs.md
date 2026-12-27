@@ -1494,8 +1494,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   Basilisk, Medusa, Cockatrice). The save after "it is subjected to the following effect" is free and asked on the hit even
   where dnd5e gives it an Action (Ghast, Death Dog, the lycanthropes), only on the creature types its text names
   (`riddenTypes`); an elf a Ghoul's text spares is by hand. A hit that lowers an ability score by dice rolls them as it lands
-  (`scoreDrain`: a Shadow, its target dying at 0 by hand). By hand still: whether a Death Dog's second bite refreshes its
-  Poisoned.
+  (`scoreDrain`: a Shadow, its target dying at 0 by hand). A Death Dog's second bite starts its Poisoned anew beside the
+  drain (the owner, 2026-12-06).
 - **Breaths of two stages (2026-12-27).** The Silver Dragons' Paralyzing Breath and the Brass Dragons' Sleep Breath are read
   by `stagedFailure` too: Incapacitated, its save repeated once at the end of the creature's next turn, then the second
   condition with its own duration. Paralyzed repeats the save itself, at the breath's ability and DC (written on the row, as

@@ -770,7 +770,8 @@ absent without one (so Magic Jar's "returns to the container if it is within 100
   heals a 10-minute interval for 4 hours only. Time counts only while its owner counts (gear equipped) and its
   predicate holds, checked again before each run once any Action of that time change has run on the creature. While it
   fails the count stands still and is kept, not begun anew: an hour's cooldown asked as `missingCondition` of an hour's
-  marker therefore comes after two hours. Put such an interval on the marker effect itself.
+  marker therefore comes after two hours. Put such an interval on the marker effect itself. An effect given again
+  counts anew.
   With `around` it acts on the creatures around its creature's Token. V14 moves no world time in combat by default and WildPath's rests count their
   hours apart, so only the GM advancing time runs it. Ring of Regeneration: `{type: "Trigger", data: {event:
   "time.elapsed", every: {value: 10, units: "minutes"}, predicate: {all: [{equals: {path: "damaged", value: true}},
