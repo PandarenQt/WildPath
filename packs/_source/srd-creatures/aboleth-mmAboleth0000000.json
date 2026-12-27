@@ -432,7 +432,17 @@
               "type": "condition",
               "conditionId": "grappled",
               "metadata": {
-                "escapeDC": 15
+                "escapeDC": 15,
+                "endsWhen": [
+                  {
+                    "when": "incapacitated",
+                    "of": "source"
+                  },
+                  {
+                    "when": "sourceFar",
+                    "feet": 10
+                  }
+                ]
               },
               "maxSize": "large"
             }

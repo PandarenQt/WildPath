@@ -112,19 +112,47 @@
               "id": "effect-1",
               "type": "condition",
               "conditionId": "grappled",
-              "maxSize": "medium"
+              "maxSize": "medium",
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "incapacitated",
+                    "of": "source"
+                  },
+                  {
+                    "when": "sourceFar",
+                    "feet": 5
+                  }
+                ]
+              }
             },
             {
               "id": "effect-2",
               "type": "condition",
               "conditionId": "blinded",
-              "maxSize": "medium"
+              "maxSize": "medium",
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
+              }
             },
             {
               "id": "effect-3",
               "type": "condition",
               "conditionId": "restrained",
-              "maxSize": "medium"
+              "maxSize": "medium",
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
+              }
             },
             {
               "id": "effect-4",
@@ -132,7 +160,15 @@
               "name": "Suffocating",
               "slug": "suffocating",
               "ruleElements": [],
-              "maxSize": "medium"
+              "maxSize": "medium",
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
+              }
             }
           ],
           "label": "Smother (attack)"

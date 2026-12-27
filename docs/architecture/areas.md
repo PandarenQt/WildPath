@@ -1610,8 +1610,8 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
   - Without `on` it moves whatever its roll (`pushedTargets`: its one target), as forced movement in one Blink waypoint (no walk,
     no Opportunity Attack) onto its Level's floor ("not in the air"), so only an area at its landing sees it arrive
     (Q106 (c) default). No before-push window opens for it (Dwarven Plate works along the ground).
-  - shortcut: the thrower's Grappled and the Restrained "until the grapple ends" stay on the thrown creature (Q106 (b)'s
-    default, a grapple ending once its creature is beyond its grappler's reach, is not built: by hand).
+  - The thrower's Grappled ends once the creature lands beyond its reach, and the Restrained "until the grapple ends" with
+    it (Q106 (b) default, 2026-12-27: `sourceFar` and `statusEnds`).
 - **Stepping out of fields (2026-11-21, wave D S4).** `stepOut(token, fields, movementKind)` moves a creature to the
   nearest free space beside its space whose footprint lies outside an area's fields and that no wall cuts off from it,
   as a Blink of that kind, or leaves

@@ -18,6 +18,7 @@ import {movementTracked} from "../helpers/combat.mjs";
 import {directedMovementPolicy} from "./foundry-v14-fear.mjs";
 import {difficultTerrainPolicy} from "./foundry-v14-terrain.mjs";
 import {creatureOccupancyPolicy, creatureSpaceTerrainPolicy} from "./foundry-v14-occupancy.mjs";
+import {dragPolicy} from "./foundry-v14-carry.mjs";
 import {areaBarPolicy} from "./foundry-v14-persistent-areas.mjs";
 import {
   createMovementPath,
@@ -470,15 +471,18 @@ export function voluntaryMovementPolicies(token, {game=globalThis.game, elevatio
   const policies = [directedMovementPolicy(token), bars].filter(Boolean);
   const terrain = creatureSpaceTerrainPolicy(token, difficultTerrainPolicy(token),
     {always: setting("creatureSpaceDifficultTerrain") === true, elevation, seen});
+  const drags = dragPolicy(token, {game});
   return {bars,
     transitionPolicy: policies.length ? step => policies.map(policy => policy(step)).find(result => result?.ok === false) ?? {ok: true} : null,
     // 2024 Difficult Terrain: a step into it costs 1 extra foot per foot (foundry-v14-terrain.mts); another creature's
     // space too, with the world's optional rule on (foundry-v14-occupancy.mts). The payment multiplies a step by its mode's
-    // cost, so the extra is divided by it here: a crawl's extra foot and terrain's add up, 3 per foot.
-    stepCostPolicy: terrain && (step => {
-      const cost = terrain(step);
-      return cost && {...cost, amount: step.defaultAmount
-        + ((cost.amount - step.defaultAmount) / willingCostMultiplier(step.movementMode ?? "walk", token.actor))};
+    // cost, so the extra is divided by it here: a crawl's extra foot and terrain's add up, 3 per foot. So does a dragged
+    // creature's (foundry-v14-carry.mts).
+    stepCostPolicy: (terrain || drags) && (step => {
+      const cost = terrain?.(step);
+      const extra = (cost ? cost.amount - step.defaultAmount : 0) + (drags?.(step.toFootprint?.fields ?? []) ? step.defaultAmount : 0);
+      return extra ? {source: "dragging", ...cost, amount: step.defaultAmount
+        + (extra / willingCostMultiplier(step.movementMode ?? "walk", token.actor))} : null;
     }),
     // 2024 creatures' spaces: not through a hostile one, never ending in one. The world may turn it off; the GM's own
     // drags place a Token anywhere.

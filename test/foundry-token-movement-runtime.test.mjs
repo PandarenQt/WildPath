@@ -924,6 +924,28 @@ test("the authority charges a Prone creature's walk as a crawl, and refuses one 
   assert.equal((await approve(4, "prone"))[0], false, "20 feet of crawling costs 40 of 30");
 });
 
+test("the authority charges a grappler's walk double as it drags its creature, on top of a crawl or Difficult Terrain", async () => {
+  const approve = async (steps, {size="medium", statuses=[], rubble=false}={}) => {
+    const fixture = createMovementRuntimeFixture();
+    fixture.actor.statuses = new Set(statuses);
+    if ( rubble ) fixture.scene.regions = [{behaviors: [{type: "modifyMovementCost", system: {difficulties: {walk: 2}}}], testPoint: () => true}];
+    const hold = {statuses: new Set(["grappled"]), flags: {wildpath: {conditionEffect: {sourceRef: fixture.actor.uuid,
+      metadata: {endsWhen: {when: "sourceFar", feet: 5}}}}}};
+    // Beside the space the walk starts on, one along the other axis: the first step stays within reach.
+    fakeTokenDocument({id: "held", scene: fixture.scene, offset: {i: 0, j: 1},
+      actor: {id: "held", uuid: "Actor.held", effects: [hold], statuses: new Set(["grappled"]), system: {traits: {size}}}});
+    const {intent} = buildFoundryMovementIntent({tokenDocument: fixture.token, user: PLAYER, game: fixture.playerGame,
+      movement: movementOperation(fixture.token, {offsets: Array.from({length: steps}, (_, index) => ({i: index + 1, j: 0}))})});
+    const {approved, payment} = await fixture.playerAuthority.requestMovementApproval(intent);
+    return [approved, payment?.actorResourceAmount];
+  };
+  assert.deepEqual(await approve(1), [true, 5], "still beside it");
+  assert.deepEqual(await approve(2), [true, 15]);
+  assert.deepEqual(await approve(2, {size: "tiny"}), [true, 10], "a Tiny creature");
+  assert.deepEqual(await approve(2, {statuses: ["prone"]}), [true, 25], "crawling");
+  assert.deepEqual(await approve(2, {rubble: true}), [true, 25], "through rubble");
+});
+
 test("Difficult Terrain and a mode's extra cost add up: 3 feet a foot for a Prone creature, in feet or in fields", async () => {
   const approve = async (steps, {statuses=[], mode="distance", action="walk", speed=30}={}) => {
     const fixture = createMovementRuntimeFixture({measurementMode: mode});

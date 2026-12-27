@@ -322,6 +322,12 @@ test("a flyer falls when its last Fly Speed ends, or it is Incapacitated or dies
   assert.equal(await ended([], {mode: "swim"}), 30, "an effect that never held it up");
   assert.equal(await ended([], {options: {wildpath: {ended: false}}}), 30, "a replacement is no ending");
   assert.equal(await ended([], {options: {wildpath: {rollback: true}}}), 30);
+  const dropped = async movement => {
+    const parent = flyer(movement);
+    await onFlightEnded({parent, flags: {wildpath: {aloft: true}}, system: {ruleElements: []}});
+    return parent.token.elevation;
+  };
+  assert.deepEqual([await dropped([]), await dropped([fly])], [0, 30], "let go by the grappler that lifted it: it falls, unless it flies");
   // A safe descent (Wind Walk, Winged Boots): down, with no fall to resolve.
   const falls = [];
   const gentle = createFoundryFalling({game, resolveAction: async options => ({ok: true, action: options.action}), coordinator: {resolveAuthorityAction: async options => {

@@ -90,6 +90,7 @@
 - A Mummy Lord hit by an attack is offered Whirlwind of Sand: +2 AC against that attack, then a free teleport and Blinded around where it lands. Before, the AC went to the creatures around it.
 - A Pirate Captain that hits with its Rapier has Advantage on its next attack roll that turn.
 - Rage stops you from casting spells, ends your Concentration as it starts, and ends when you are Incapacitated or drop to 0 Hit Points. Superior Defense, Draconic Flight and Divine Sense end then too, and Turn Undead ends when the cleric is Incapacitated.
+- A Grapple ends when the grappler is Incapacitated or the two are farther apart than its reach, and what lasts until the grapple ends (Restrained by a Kraken's Tentacle) ends with it. Walking away drags the creature along at double the movement; Tiny and much smaller creatures cost nothing extra. A flyer carries it up, and letting go drops it.
 
 ## 0.10.0 (2026-12-27)
 

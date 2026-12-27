@@ -38,7 +38,15 @@ test("the ruler's own cost of a move is the authority's: a mode's extra feet, a 
   const paid = (mode, terrainCost, statuses, speeds={walk: 30}) =>
     actions[mode].getCostFunction({actor: {statuses: new Set(statuses), system: {speeds}}})(terrainCost, {}, {}, 5);
   const cost = (mode, ...statuses) => paid(mode, 5, statuses);
-  assert.deepEqual([cost("walk"), cost("walk", "prone"), cost("jump", "prone"), actions.fly.getCostFunction], [5, 10, 10, undefined]);
+  assert.deepEqual([cost("walk"), cost("walk", "prone"), cost("jump", "prone"), cost("fly")], [5, 10, 10, 5]);
   assert.deepEqual([paid("walk", 10, []), paid("walk", 10, ["prone"]), paid("crawl", 10, [])], [10, 15, 15], "in Difficult Terrain");
   assert.deepEqual([cost("climb"), paid("climb", 5, [], {walk: 30, climb: 30}), paid("swim", 5, ["prone"], {walk: 30, swim: 30})], [10, 5, 10]);
+  // A creature it Grapples, one space east: the step west that drags it costs double.
+  const scene = {grid: {type: FOUNDRY_GRID_TYPES.SQUARE, size: 100, distance: 5,
+    getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)})}, dimensions: {size: 100, distance: 5}};
+  const hold = {statuses: new Set(["grappled"]), flags: {wildpath: {conditionEffect: {sourceRef: "Actor.ogre", metadata: {endsWhen: {when: "sourceFar", feet: 5}}}}}};
+  const [ogre, thug] = [["ogre", 3], ["thug", 4]].map(([id, column]) => ({id, x: column * 100, y: 0, width: 1, height: 1, parent: scene,
+    actor: {uuid: `Actor.${id}`, statuses: new Set(), effects: (id === "thug") ? [hold] : [], system: {speeds: {walk: 30}}}}));
+  scene.tokens = [ogre, thug];
+  assert.deepEqual([4, 2].map(j => actions.walk.getCostFunction(ogre)(5, {i: 0, j: 3}, {i: 0, j}, 5)), [5, 10]);
 });

@@ -1,10 +1,12 @@
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
-import {effectsFrom} from "../helpers/effect-sources.mjs";
+import {collectionContents} from "../helpers/collections.mjs";
+import {effectEndings, effectsFrom} from "../helpers/effect-sources.mjs";
 import {parseEntityRef} from "../helpers/entity-refs.mjs";
-import {createFoundryV14TacticalGridAdapter, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
-import {footprintDistance} from "../helpers/grid-footprints.mjs";
+import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
+import {CREATURE_SIZE_ORDER, fieldDistance, footprintDistance, offsetGridField} from "../helpers/grid-footprints.mjs";
 import {forcedStepBlocker, type PushScene, type PushToken} from "./foundry-v14-forced-movement.mjs";
 import {blink} from "./foundry-v14-teleport.mjs";
+import {planeOf} from "./foundry-v14-creature-tokens.mjs";
 /**
  * Carrying a creature along (2024 Heightened Focus' Step of the Wind: a `carried` effect from the mover). When a creature
  * finishes a voluntary move, or is interrupted in one, the active GM walks each creature carrying its `carried` effect
@@ -15,6 +17,14 @@ import {blink} from "./foundry-v14-teleport.mjs";
  * stricter than 5e's moving through an ally) and keeps its own elevation; upgrade with a route evaluation of its own.
  * shortcut: without an active GM, nothing is carried (as pushes and teleports).
  *
+ * Dragging (2024 Grappled): the same for each creature the mover Grapples, whose Grappled says how far it holds (its
+ * `sourceFar` ending's feet). It steps only when its grappler's step would leave it farther away than that: by the same
+ * step, or, when that is blocked, into the space its grappler just left. One that can't follow stays, and the hold ends by
+ * its own `sourceFar`. A grappler that ends its move higher or lower than its hold reaches takes the creature to its own
+ * height; the hold is flagged `aloft`, so its end drops the creature (foundry-v14-falling's onFlightEnded).
+ * shortcut: a move straight up tells no movement event, so the creature comes along with the next move that crosses a
+ * space; upgrade when a pure change of elevation raises one.
+ *
  * Riding along (vehicles-and-mythic.md, owner's Q6): when a vehicle (an Actor with an `aboard` list) finishes a voluntary
  * move, every other Token standing wholly on the spaces it set out from moves with it by the same offset, at once, as a
  * forced move: no Speed spent, no Opportunity Attack. Its deck shares spaces (`occupancy.share`), so nothing blocks it.
@@ -24,17 +34,63 @@ import {blink} from "./foundry-v14-teleport.mjs";
 
 type Data = Record<string, unknown>;
 interface Point {x: number; y: number}
-interface CarryToken extends PushToken {actor?: {uuid?: string; effects?: unknown; system?: {aboard?: unknown}} | null}
+interface CarryActor {uuid?: string; effects?: object | null; statuses?: Set<string>; system?: {aboard?: unknown};
+  getStatistic?(domains: string[]): {totalModifier?: number} | null}
+interface CarryToken extends PushToken {actor?: CarryActor | null}
+interface Hold {statuses?: Set<string>; flags?: {wildpath?: {conditionEffect?: {metadata?: {dragsFree?: boolean}}}}; update?(data: Data): Promise<unknown>}
+interface Levels {bottom: number; top: number}
+interface Footprint {fields: Data[]; anchor: Data; topology: string; levels?: Levels}
 interface CarryEvent {type?: string; data?: {movementKind?: string; tokenRef?: string; completedAnchors?: Data[];
-  origin?: {footprint?: {fields?: Data[]}}; actualDestination?: {footprint?: {fields?: Data[]}}}}
+  origin?: {footprint?: {fields?: Data[]}}; actualDestination?: {footprint?: {fields?: Data[]; levels?: Levels}}}}
 interface GridAdapter {
   fieldToCenterPoint(field: Data): {ok: boolean; point?: Point};
   fieldToOffset(field: Data): {ok: boolean; offset?: {i: number; j: number}};
-  tokenToFootprint(token: unknown): {ok: boolean; footprint?: Data};
+  tokenToFootprint(token: unknown): {ok: boolean; footprint?: Footprint};
 }
 
 const ENDS = new Set<string>([AUTOMATION_EVENT_TYPES.MOVEMENT_COMPLETED, AUTOMATION_EVENT_TYPES.MOVEMENT_INTERRUPTED]);
 const key = (offset: {i: number; j: number}) => `${offset.i}.${offset.j}`;
+const feetPerField = (scene: unknown) => Number((scene as {grid?: {distance?: number}} | null)?.grid?.distance) || 5;
+const apart = (a: Data[], b: Data[], topology: string) => footprintDistance({topology, fields: a} as never, {topology, fields: b} as never);
+
+/** The creatures `mover` Grapples with a hold that says its reach, on its Scene and plane: `{token, feet, holds}`. */
+function grappledBy(mover: CarryToken | null | undefined, game: unknown) {
+  if ( !mover?.actor || !mover.parent?.tokens ) return [];
+  return (collectionContents(mover.parent.tokens) as CarryToken[]).flatMap(token => {
+    const grappled = (effect: Hold) => effect.statuses?.has("grappled");
+    if ( (token === mover) || !token.actor || !(collectionContents(token.actor.effects) as Hold[]).some(grappled)
+      || (planeOf(token.actor) !== planeOf(mover.actor)) ) return [];
+    const holds = (effectsFrom(token.actor, mover.actor, game as never) as Hold[]).filter(grappled);
+    const feet = Math.max(...holds.flatMap(effect => effectEndings(effect)).filter(ending => ending.when === "sourceFar").map(ending => Number(ending.feet)));
+    return Number.isFinite(feet) ? [{token, feet, holds}] : [];
+  });
+}
+
+/**
+ * Whether a step of `mover` ending on `fields` drags a creature it Grapples at a cost (2024: each foot costs 1 extra foot,
+ * unless the creature is Tiny or two or more sizes smaller), for the authority and the ruler; null when no step can. A
+ * Modifier on the mover spares it: `grapple.drag` (a Bugbear), or `grapple.drag.smaller` for a creature its size or
+ * smaller (Fast Wrestler). So does the hold's own `metadata.dragsFree` (a Shambling Mound's Engulf).
+ * shortcut: judged from where the creature stands as the move starts, so doubling back past it costs nothing extra; upgrade
+ * when a step cost policy may remember the steps before it.
+ */
+export function dragPolicy(mover: CarryToken | null | undefined, {game=(globalThis as {game?: unknown}).game}: {game?: unknown} = {}): ((fields: Data[]) => boolean) | null {
+  const sizeOf = (token: unknown) => CREATURE_SIZE_ORDER.indexOf((foundryTokenCreatureSize as (token: unknown) => string)(token) as never);
+  const has = (domain: string) => (Number(mover?.actor?.getStatistic?.([domain])?.totalModifier) || 0) > 0;
+  const held = grappledBy(mover, game).filter(({token, holds}) => {
+    const [own, size] = [sizeOf(mover), sizeOf(token)];
+    return (size !== 0) && (own - size < 2) && !holds.some(hold => hold.flags?.wildpath?.conditionEffect?.metadata?.dragsFree)
+      && !has("grapple.drag") && !((size <= own) && has("grapple.drag.smaller"));
+  });
+  if ( !held.length ) return null;
+  const scene = mover!.parent;
+  const adapter = createFoundryV14TacticalGridAdapter({scene} as never) as unknown as GridAdapter;
+  const places = held.flatMap(({token, feet}) => {
+    const footprint = adapter.tokenToFootprint(token).footprint;
+    return footprint ? [{footprint, feet}] : [];
+  });
+  return fields => places.some(({footprint, feet}) => (apart(fields, footprint.fields, footprint.topology) * feetPerField(scene)) > feet);
+}
 
 export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?: {activeGM?: {id?: string} | null};
   scenes?: {get(id: string): PushScene | undefined}}}) {
@@ -60,7 +116,8 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
     if ( Array.isArray(carrier.actor.system?.aboard) ) return rideAlong(scene, carrier, data);
     const carried = [...scene.tokens as Iterable<CarryToken>].filter(token => (token !== carrier) && effectsFrom(token.actor, carrier.actor, game)
       .some((effect: {statuses?: Set<string>}) => effect.statuses?.has("carried")));
-    if ( !carried.length ) return [];
+    const held = grappledBy(carrier, game).filter(({token}) => !carried.includes(token));
+    if ( !carried.length && !held.length ) return [];
     // A gridless Scene has no tactical anchors to follow: nothing is carried there.
     const adapter = createFoundryV14TacticalGridAdapter({scene}) as GridAdapter;
     const points = anchors.map(anchor => adapter.fieldToCenterPoint(anchor).point);
@@ -73,9 +130,11 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
     const besideOrigin = (token: CarryToken) => {
       const footprint = adapter.tokenToFootprint(token).footprint;
       return Boolean(origin && footprint) && ((footprintDistance(origin as never, footprint as never)
-        * (Number((scene as {grid?: {distance?: number}}).grid?.distance) || 5)) <= 5);
+        * feetPerField(scene)) <= 5);
     };
     const occupied = new Set(carrierSpace.map(offset => key(offset!)));
+    const onCarrier = (token: CarryToken, position: Point) =>
+      (token.getOccupiedGridSpaceOffsets?.(position) ?? []).some(offset => occupied.has(key(offset)));
     const moved = [];
     for ( const token of carried.filter(besideOrigin) ) {
       // It passes through its carrier's spaces on the way, but never stops on the one the carrier ends in.
@@ -89,11 +148,57 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
         waypoints.push(next);
         at = next;
       }
-      const onCarrier = (position: Point) => (token.getOccupiedGridSpaceOffsets?.(position) ?? []).some(offset => occupied.has(key(offset)));
-      while ( waypoints.length && onCarrier(waypoints.at(-1)!) ) waypoints.pop();
+      while ( waypoints.length && onCarrier(token, waypoints.at(-1)!) ) waypoints.pop();
       const last = waypoints.at(-1);
       if ( !last ) continue;
       await token.update({...last}, {movement: {[token.id]: {waypoints, showRuler: false}}, wildpath: {movementKind: "forced"}});
+      moved.push(token);
+    }
+
+    for ( const {token, feet, holds} of held ) {
+      const footprint = adapter.tokenToFootprint(token).footprint;
+      if ( !footprint || !origin?.fields ) continue;
+      const {topology} = footprint;
+      const beyond = (a: Data[], b: Data[]) => (apart(a, b, topology) * feetPerField(scene)) > feet;
+      const axes = ("q" in footprint.anchor) ? ["q", "r"] : ["x", "y"];
+      const shifted = (fields: Data[], from: Data, to: Data) => fields.map(field => offsetGridField(field as never,
+        Object.fromEntries(axes.map(axis => [axis, Number(to[axis]) - Number(from[axis])])) as never, topology as never) as unknown as Data);
+      let [mover, fields, anchor] = [origin.fields, footprint.fields, footprint.anchor];
+      // Left behind before this move: the hold's own ending judges it.
+      if ( beyond(mover, fields) ) continue;
+      const blocked = forcedStepBlocker(scene, token, {except: [carrier]});
+      const waypoints: (Point & {elevation?: number})[] = [];
+      let at: Point = {x: standingAt(token).x, y: standingAt(token).y};
+      let follows = true;
+      for ( const [index, to] of anchors.entries() ) {
+        if ( !index ) continue;
+        const from = anchors[index - 1]!;
+        mover = shifted(mover, from, to);
+        if ( !beyond(mover, fields) ) continue;
+        const ways = [[from, to], ...((fieldDistance(anchor as never, from as never, topology as never) === 1) ? [[anchor, from]] : [])] as [Data, Data][];
+        const step = ways.map(([start, end]) => {
+          const [a, b] = [start, end].map(field => adapter.fieldToCenterPoint(field).point);
+          return {start, end, next: (a && b) ? {x: at.x + b.x - a.x, y: at.y + b.y - a.y} : null};
+        }).find(({next}) => next && !blocked(token.getCenterPoint(at), token.getCenterPoint(next), next, at));
+        if ( !step ) {
+          follows = false;
+          break;
+        }
+        [anchor] = shifted([anchor], step.start, step.end) as [Data];
+        fields = shifted(fields, step.start, step.end);
+        at = step.next!;
+        waypoints.push(at);
+      }
+      while ( waypoints.length && onCarrier(token, waypoints.at(-1)!) ) waypoints.pop();
+      const [own, levels] = [data.actualDestination?.footprint?.levels, footprint.levels];
+      const lifted = Boolean(follows && own && levels
+        && ((Math.max(own.bottom - levels.top, levels.bottom - own.top) * feetPerField(scene)) > feet));
+      if ( !waypoints.length && !lifted ) continue;
+      if ( lifted ) {
+        for ( const hold of holds ) await hold.update?.({"flags.wildpath.aloft": true});
+        waypoints.push({...(waypoints.pop() ?? at), elevation: own!.bottom * feetPerField(scene)});
+      }
+      await token.update({...waypoints.at(-1)}, {movement: {[token.id]: {waypoints, showRuler: false}}, wildpath: {movementKind: "forced"}});
       moved.push(token);
     }
     return moved;

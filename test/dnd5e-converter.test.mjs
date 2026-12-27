@@ -2407,7 +2407,7 @@ test("a grapple or restraint keeps its escape DC, from the Escape Check activity
     attack: {ability: "", bonus: "", type: {value: "melee", classification: "weapon"}}, damage: {includeBase: true, parts: []}});
   const [tentacle] = convertItem(strike("testTentacle0001", "Tentacle", [grappled], {a: attack("grappled")},
     "<p>The target has the Grappled condition (escape DC 14).</p>")).items;
-  assert.deepEqual(tentacle.system.definition.effects.map(effect => [effect.conditionId, effect.metadata]), [["grappled", {escapeDC: 14}]]);
+  assert.deepEqual(tentacle.system.definition.effects.map(effect => [effect.conditionId, effect.metadata.escapeDC]), [["grappled", 14]]);
 
   const [net] = convertItem(strike("testNetEscape001", "Net", [restrained], {a: attack("restrained"),
     b: activity("check", {_id: "actescape", name: "Escape Check", check: {ability: "str", dc: {formula: "10"}}})}, "<p>Escape DC 99 is not it.</p>")).items;
@@ -2427,7 +2427,7 @@ test("a grapple or restraint keeps its escape DC, from the Escape Check activity
     "2024 Initiative: twice its proficiency, beyond Agility");
   assert.deepEqual(converted.system.skills, {athletics: {proficiency: 1}, stealth: {proficiency: 2}}, "its skills; half proficiency is none");
   const constrict = convertActor(snake).actor.items.find(item => item.name.startsWith("Constrict"));
-  assert.deepEqual(constrict.system.definition.effects[0].metadata, {escapeDC: 10 + 4 + 2}, "its passive Athletics");
+  assert.deepEqual(constrict.system.definition.effects[0].metadata.escapeDC, 10 + 4 + 2, "its passive Athletics");
 });
 
 test("an effect with nothing WildPath maps still marks its creature, for its duration and concentration (Alter Self)", () => {

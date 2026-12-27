@@ -356,7 +356,20 @@
       "system": {
         "active": true,
         "description": "<p>The bugbear stalker needn't spend extra movement to move a creature it is grappling.</p>",
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "abduct-grapple-drag",
+            "type": "Modifier",
+            "data": {
+              "domains": [
+                "grapple.drag"
+              ],
+              "modifierType": "untyped",
+              "value": 1
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -495,7 +508,17 @@
               "conditionId": "grappled",
               "saveOutcomePolicy": "failure",
               "metadata": {
-                "escapeDC": 13
+                "escapeDC": 13,
+                "endsWhen": [
+                  {
+                    "when": "incapacitated",
+                    "of": "source"
+                  },
+                  {
+                    "when": "sourceFar",
+                    "feet": 10
+                  }
+                ]
               }
             }
           ],

@@ -295,7 +295,17 @@
               "saveOutcomePolicy": "failure",
               "maxSize": "huge",
               "metadata": {
-                "escapeDC": 5
+                "escapeDC": 5,
+                "endsWhen": [
+                  {
+                    "when": "incapacitated",
+                    "of": "source"
+                  },
+                  {
+                    "when": "sourceFar",
+                    "feet": 5
+                  }
+                ]
               }
             }
           ],

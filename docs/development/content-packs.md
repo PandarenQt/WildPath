@@ -1463,6 +1463,11 @@ equipped. Equipping it (`system.active`) turns its rules on.
   can't cast spells" (`NO_CONCENTRATION_OR_SPELLS`: Rage) forbids spells while it lasts and ends its user's concentration as
   it starts (`ends.concentration`). Persistent Rage's exception (only Unconscious ends the Rage) is noted by hand, and so is
   Wild Shape's end, which nothing reads.
+- **Grapples (2026-12-27).** Each Grappled row ends with its grappler Incapacitated, or beyond the Action's own reach
+  (`giveGrappleEndings`; no reach for one with no range in feet: Water Elemental's Whelm, Invisible Stalker's Vortex).
+  In a text saying "until the grapple ends", that Action's other effects end with the Grappled (`statusEnds`). "Needn't
+  spend extra movement to move a creature it is grappling" is `grapple.drag`, "costing it no extra movement" the hold's
+  `dragsFree`. A Mimic's Pseudopod holds from 30 feet, as dnd5e 6.0.2's data gives its reach.
 - **Class and species features (2026-12-27).** A save its text puts in an attack's place ("When you take the Attack action, you
   can replace one of your attacks with ...") costing one Action gets `replacesAttack` (`replacesAnAttack`: Breath Weapon, and
   thrown Acid, Alchemist's Fire, Holy Water, Net and Oil; not Oil poured on the ground). A Dash that gives Temporary Hit Points

@@ -47,6 +47,18 @@
           "once": "turn",
           "onceKey": "punch-and-grab"
         }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "fast-wrestler",
+        "type": "Modifier",
+        "data": {
+          "domains": [
+            "grapple.drag.smaller"
+          ],
+          "modifierType": "untyped",
+          "value": 1
+        }
       }
     ],
     "advancement": [

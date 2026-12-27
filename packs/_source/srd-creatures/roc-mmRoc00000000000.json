@@ -294,7 +294,17 @@
               "type": "condition",
               "conditionId": "grappled",
               "metadata": {
-                "escapeDC": 19
+                "escapeDC": 19,
+                "endsWhen": [
+                  {
+                    "when": "incapacitated",
+                    "of": "source"
+                  },
+                  {
+                    "when": "sourceFar",
+                    "feet": 5
+                  }
+                ]
               },
               "maxSize": "huge"
             },
@@ -303,7 +313,13 @@
               "type": "condition",
               "conditionId": "restrained",
               "metadata": {
-                "escapeDC": 19
+                "escapeDC": 19,
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
               },
               "maxSize": "huge"
             }

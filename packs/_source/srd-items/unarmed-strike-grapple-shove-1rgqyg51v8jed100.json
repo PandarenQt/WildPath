@@ -53,7 +53,19 @@
           "id": "effect-1",
           "type": "condition",
           "conditionId": "grappled",
-          "saveOutcomePolicy": "failure"
+          "saveOutcomePolicy": "failure",
+          "metadata": {
+            "endsWhen": [
+              {
+                "when": "incapacitated",
+                "of": "source"
+              },
+              {
+                "when": "sourceFar",
+                "feet": 5
+              }
+            ]
+          }
         },
         {
           "id": "effect-2",

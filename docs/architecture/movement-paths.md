@@ -797,3 +797,24 @@ asked; out of combat Carried doesn't expire (the GM removes it); the carried
 creature keeps its own elevation and stops at occupied spaces; nothing is carried without an active GM or on a gridless
 Scene. Live (2026-10-31): the authority approved the walking forced update; the QA Fighter moved 2 squares and the
 carried Bandit Captain followed, so the fallback (one forced `{x, y}` update to the last free position) is not needed.
+
+### Dragging a Grappled creature (2026-12-27)
+
+The same adapter moves each creature the mover Grapples. How far a hold reaches is its Grappled's own `sourceFar` ending
+(a Roper's 60 feet); a Grappled without one is never dragged, as in Items made before this. The creature steps only when
+its grappler's step would leave it beyond that reach, so walking around it moves nothing. It takes the same step, or, when
+that is blocked, goes into the space its grappler just left. One that can't follow stays, and `endEffectsBeyondGiver`,
+which runs after the carry, ends the hold. A push, a teleport or a creature's own escape past the reach ends it the same way.
+
+Each step ending beyond the reach costs its grappler 1 extra foot per foot (`dragPolicy`, added to the terrain's extra in
+`voluntaryMovementPolicies`, and to the ruler's cost). It costs nothing extra for a Tiny creature or one two or more sizes
+smaller, with a Modifier `grapple.drag` (a Bugbear) or `grapple.drag.smaller` (a creature of its size or smaller: the
+Grappler feat), or with `metadata.dragsFree` on the hold (a Shambling Mound).
+
+A grappler that ends its move higher or lower than its hold reaches takes the creature to its own height. The hold gets
+`flags.wildpath.aloft`, and its end drops the creature unless it flies (foundry-v14-falling).
+
+shortcuts: a move that only changes elevation tells no event, so the creature comes up with the next move that crosses a
+space; doubling back past where the creature stood is not charged; another creature's space stops a dragged creature, as a
+carried one; a larger grappler's ruler can show the extra cost a step early (V14 takes the median of its spaces). Not
+verified live.

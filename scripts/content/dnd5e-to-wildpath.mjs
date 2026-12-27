@@ -6334,6 +6334,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   }
   withTextPools(document, items);
   withAimedPool(document, items, allNotes);
+  // A creature's own waits for its text's outcomes and sizes (convertActor).
+  if ( !creature ) giveGrappleEndings(document, items);
   // A move-then-attack read alone (an MM option document); a creature's own reads it with its attacks (convertActor).
   // Alone, "[[lookup @name]]{monster}" renders as its label ("The monster"), so each label names the creature too.
   if ( !creature ) moveThenAttack(items, allNotes, {self: [document.name, ...[...String(document.system?.description?.value ?? "")
@@ -7200,14 +7202,16 @@ function bearerHealingRules(text, base) {
  * space and vice versa" (`occupancy.share`); Incorporeal Movement "can move through other creatures and objects as if they
  * were Difficult Terrain" (`occupancy.pass`, `occupancy.difficult`); an elemental "can enter a creature's space and stop
  * there" (`occupancy.enter`: Fire Form) or "an enemy's space" or 2014's "a hostile creature's space" (`occupancy.enter.hostile`:
- * Water Form, Q155 (c) default).
+ * Water Form, Q155 (c) default); a grappler that "needn't spend extra movement to move a creature it is grappling"
+ * (`grapple.drag`: a Bugbear's Abduct, foundry-v14-carry).
  */
 function occupancyRules(text, base) {
   const plain = String(text ?? "");
   const enters = /\bcan enter an? (creature|enemy|hostile creature)[’']s space and stop there\b/u.exec(plain)?.[1];
   const domains = [...(/\bcan occupy another creature[’']s space\b/u.test(plain) ? ["occupancy.share"] : []),
     ...(/\bcan move through other creatures\b/u.test(plain) ? ["occupancy.pass", "occupancy.difficult"] : []),
-    ...(enters ? [(enters === "creature") ? "occupancy.enter" : "occupancy.enter.hostile"] : [])];
+    ...(enters ? [(enters === "creature") ? "occupancy.enter" : "occupancy.enter.hostile"] : []),
+    ...(/\bneedn[’']t spend extra movement to move a creature it is grappling\b/u.test(plain) ? ["grapple.drag"] : [])];
   return domains.map(domain => ({schemaVersion: 1, id: `${base || "rule"}-${domain.replaceAll(".", "-")}`, type: "Modifier",
     data: {domains: [domain], modifierType: "untyped", value: 1}}));
 }
@@ -8226,7 +8230,9 @@ const TRAITS = Object.freeze({
       // Not a Flurry of Blows strike, which is no Attack action. shortcut: a Martial Arts Bonus Action strike still counts;
       // upgrade when attacks carry an Attack-action tag.
       match: {phase: "interrupt", sourceTokenId: "{self}", tagsAll: ["unarmed"], notTagsAny: ["flurry"]}, commonAction: "grapple", free: true,
-      once: "turn", onceKey: "punch-and-grab"}}], notes: []}),
+      once: "turn", onceKey: "punch-and-grab"}},
+    // Fast Wrestler: no extra movement for a creature its size or smaller.
+    {schemaVersion: 1, id: "fast-wrestler", type: "Modifier", data: {domains: ["grapple.drag.smaller"], modifierType: "untyped", value: 1}}], notes: []}),
   // 2024 Boon of Combat Prowess: Peerless Aim's use, once until the start of its next turn (its test offer is TEST_OFFERS').
   "boon-of-combat-prowess": () => ({rules: [{schemaVersion: 1, id: "boon-of-combat-prowess-uses", type: "GrantResource",
     data: {resourceId: "boon-of-combat-prowess", label: "Peerless Aim", maximum: 1, recovery: "turn"}}], notes: []}),
@@ -16608,6 +16614,30 @@ function giveOutcomes(document, items) {
   }
 }
 
+/**
+ * What ends a grapple (2024): each Grappled row of `items` ends once its grappler is Incapacitated, or farther away than
+ * its Action reached (none for a reach that is no number of feet: a creature in its grappler's space). What its text gives
+ * "until the grapple ends" ends with it. "Costing it no extra movement" is `metadata.dragsFree` (foundry-v14-carry.mts).
+ */
+function giveGrappleEndings(document, items) {
+  const text = plainText(document);
+  for ( const {system: {definition}} of items ) {
+    const grapples = (definition?.effects ?? []).filter(effect => (effect.conditionId === "grappled") && !(effect.levels < 0));
+    if ( !grapples.length ) continue;
+    // An Action with no range is an Unarmed Strike's: 5 feet.
+    const feet = definition.range ? number(definition.range.distance?.value ?? definition.range.normal?.value) : 5;
+    for ( const effect of grapples ) {
+      withEndings(effect, [{when: "incapacitated", of: "source"}, ...(feet ? [{when: "sourceFar", feet}] : [])]);
+      if ( /\bGrappled target moves with it, costing it no extra movement\b/u.test(text) ) effect.metadata.dragsFree = true;
+    }
+    if ( !/\buntil the grapple ends\b/iu.test(text) ) continue;
+    for ( const effect of definition.effects ) {
+      if ( grapples.includes(effect) || effect.endsWhen || effect.metadata?.endsWhen || (effect.appliesTo === "source") ) continue;
+      withEndings(effect, [{when: "statusEnds", status: "grappled"}]);
+    }
+  }
+}
+
 /** An item's note on its creature, under the item's name unless the note already starts with it. */
 const itemNote = (name, note) => (note.startsWith(`${name}: `) ? note : `${name}: ${note}`);
 
@@ -16676,6 +16706,7 @@ export function convertActor(document, options={}) {
       continue;
     }
     if ( item.type !== "spell" ) { giveOutcomes(item, result.items); giveSizes(item, result.items); }
+    giveGrappleEndings(item, result.items);
     notes.push(...result.notes.map(note => itemNote(item.name, note)));
     castNotes.push(...result.castNotes.map(note => itemNote(item.name, note)));
     for ( const converted of result.items ) {

@@ -380,13 +380,16 @@ export function commonAction(actor, id, { localize = (key) => key, bonusShove = 
         definition.configuration = [{ id: "skill", type: "select-one", label: "WILDPATH.COMMON.AssistSkill", required: true,
                 options: skills.map(skill => ({ id: skill, value: skill, label: localize(WILDPATH.SKILLS?.[skill]?.label
                         ?? skill) })), effects: [{ type: "bindChoice" }] }];
-    // A grapple's escape DC is the grappler's own: 8 + Might modifier + Proficiency Bonus (2024), kept on its Grappled.
+    // A grapple's escape DC is the grappler's own: 8 + Might modifier + Proficiency Bonus (2024), kept on its Grappled, which
+    // ends once its grappler is Incapacitated or farther away than it reached.
     if (id === "grapple") {
+        const reach = GRAB.range.distance.value + (Number(creature.getStatistic?.(["reach"])?.totalModifier) || 0);
+        const metadata = { endsWhen: [{ when: "incapacitated", of: "source" }, { when: "sourceFar", feet: reach }] };
         const might = actorAbilityModifier(creature, "might");
         const proficiency = actorProficiencyBonus(creature);
-        if (Number.isFinite(might) && Number.isFinite(proficiency)) {
-            definition.effects[0].metadata = { escapeDC: 8 + Number(might) + Number(proficiency) };
-        }
+        if (Number.isFinite(might) && Number.isFinite(proficiency))
+            metadata.escapeDC = 8 + Number(might) + Number(proficiency);
+        definition.effects[0].metadata = metadata;
     }
     const action = { id: `common-${id}`, uuid: `common:${id}`, type: "action", name, img: entry.img, flags, activationCost: {},
         system: { active: true, definition }, actor };

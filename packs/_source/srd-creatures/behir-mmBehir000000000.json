@@ -327,7 +327,17 @@
               "conditionId": "grappled",
               "saveOutcomePolicy": "failure",
               "metadata": {
-                "escapeDC": 16
+                "escapeDC": 16,
+                "endsWhen": [
+                  {
+                    "when": "incapacitated",
+                    "of": "source"
+                  },
+                  {
+                    "when": "sourceFar",
+                    "feet": 5
+                  }
+                ]
               }
             },
             {
@@ -336,7 +346,13 @@
               "conditionId": "restrained",
               "saveOutcomePolicy": "failure",
               "metadata": {
-                "escapeDC": 16
+                "escapeDC": 16,
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
               }
             }
           ],

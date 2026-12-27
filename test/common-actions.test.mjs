@@ -128,8 +128,11 @@ test("Escape: only while grappled or restrained with an escape DC, its better of
   assert.equal(commonAction(mighty, "escape").system.definition.check.skill, "athletics");
 
   const grappler = {uuid: "Actor.ogre", items: [], system: {abilities: {might: {value: 19}}, details: {level: 5}}};
-  assert.deepEqual(commonAction(grappler, "grapple").system.definition.effects[0].metadata, {escapeDC: 8 + 4 + 3},
-    "the grappler's escape DC: 8 + Might modifier + Proficiency Bonus");
+  assert.deepEqual(commonAction(grappler, "grapple").system.definition.effects[0].metadata, {escapeDC: 8 + 4 + 3,
+    endsWhen: [{when: "incapacitated", of: "source"}, {when: "sourceFar", feet: 5}]},
+    "the grappler's escape DC: 8 + Might modifier + Proficiency Bonus; it ends with its grappler Incapacitated, or beyond its reach");
+  const longArmed = {...grappler, getStatistic: ([domain]) => ({totalModifier: (domain === "reach") ? 5 : 0})};
+  assert.equal(commonAction(longArmed, "grapple").system.definition.effects[0].metadata.endsWhen[1].feet, 10, "a longer reach holds farther");
 });
 
 test("Escape from two holds: the player picks one, the highest DC preselected, and a success ends that hold alone (Q19 (a), Q93 (a))", async () => {

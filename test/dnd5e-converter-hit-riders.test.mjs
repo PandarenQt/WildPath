@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {convertActor, convertItem, hitTeleport, outcomesOf, riddenTypes, scoreDrain, sizeStopOf, stagedFailure} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
@@ -285,7 +286,35 @@ test("a stat block's hit gives the condition its text names, once, and times the
     {a: attack()});
   assert.deepEqual(roper.effects.find(effect => effect.conditionId === "poisoned").metadata.endsWhen, {when: "statusEnds", status: "grappled"});
   valid(roper);
+  // The grapple ends with its grappler Incapacitated, or beyond the Action's own reach.
+  const ends = feet => [{when: "incapacitated", of: "source"}, {when: "sourceFar", feet}];
+  assert.deepEqual(roper.effects.find(effect => effect.conditionId === "grappled").metadata.endsWhen, ends(5));
   assert.equal(beast(`${HIT}.`, {a: attack()}).effects, undefined);
+});
+
+test("the committed grapples end beyond their own reach, and what lasts until the grapple ends with them", () => {
+  const read = (file, item) => {
+    const document = JSON.parse(readFileSync(new URL(`../packs/_source/${file}.json`, import.meta.url), "utf8"));
+    return (document.items ?? [document]).find(entry => entry.name.startsWith(item)).system;
+  };
+  const endings = (file, item) => {
+    const {definition} = read(file, item);
+    valid(definition);
+    return Object.fromEntries(definition.effects.map(effect => [effect.conditionId ?? effect.slug,
+      [effect.metadata?.endsWhen ?? []].flat().map(ending => ending.feet ?? ending.status ?? ending.when)]));
+  };
+  assert.deepEqual(endings("srd-creatures/roper-mmRoper000000000", "Tentacle"), {grappled: ["incapacitated", 60], poisoned: ["grappled"]});
+  assert.deepEqual(endings("srd-creatures/roc-mmRoc00000000000", "Talons"), {grappled: ["incapacitated", 5], restrained: ["grappled"]});
+  // A creature in its grappler's own space: no reach to leave.
+  assert.deepEqual(endings("srd-creatures/water-elemental-mmWaterElemental", "Whelm"), {grappled: ["incapacitated"], restrained: ["grappled"]});
+  assert.deepEqual(endings("srd-items/unarmed-strike-grapple-shove-1rgqyg51v8jed100", "Unarmed Strike").grappled, ["incapacitated", 5]);
+  // A swallow is no grapple: its Restrained stays as it was.
+  assert.equal(endings("srd-creatures/purple-worm-mmPurpleWorm0000", "Swallow").restrained?.includes("grappled") ?? false, false);
+  assert.equal(read("srd-creatures/shambling-mound-mmShamblingMound", "Engulf (Save)").definition.effects.find(effect => effect.conditionId === "grappled")
+    .metadata.dragsFree, true);
+  assert.deepEqual([read("srd-creatures/bugbear-warrior-mmBugbearWarrior", "Abduct"), read("srd-items/grappler-phbftGrappler000", "Grappler")]
+    .map(({ruleElements}) => ruleElements.filter(rule => rule.data.domains?.[0].startsWith("grapple.")).flatMap(rule => rule.data.domains)),
+  [["grapple.drag"], ["grapple.drag.smaller"]]);
 });
 
 test("sizeStopOf: the size a stat block's hit or failure stops at, and the conditions any size takes", () => {

@@ -181,7 +181,19 @@
               "id": "effect-1",
               "type": "condition",
               "conditionId": "grappled",
-              "maxSize": "medium"
+              "maxSize": "medium",
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "incapacitated",
+                    "of": "source"
+                  },
+                  {
+                    "when": "sourceFar",
+                    "feet": 5
+                  }
+                ]
+              }
             }
           ],
           "label": "Bite"

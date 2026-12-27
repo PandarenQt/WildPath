@@ -398,7 +398,13 @@
               "conditionId": "grappled",
               "saveOutcomePolicy": "failure",
               "metadata": {
-                "escapeDC": 13
+                "escapeDC": 13,
+                "endsWhen": [
+                  {
+                    "when": "incapacitated",
+                    "of": "source"
+                  }
+                ]
               }
             },
             {
@@ -424,7 +430,15 @@
                     }
                   }
                 }
-              ]
+              ],
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
+              }
             }
           ],
           "label": "Vortex (Save)"

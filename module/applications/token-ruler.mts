@@ -3,6 +3,8 @@ import {observersLeftBehind} from "../helpers/movement-transition.mjs";
 import {areaCovers, sceneAreas} from "../adapters/foundry-v14-persistent-areas.mjs";
 import {rulesVersion} from "../documents/actor.mjs";
 import {economyResourcesFromActorResources, resolvePaymentOptions} from "../helpers/action-economy.mjs";
+import {dragPolicy} from "../adapters/foundry-v14-carry.mjs";
+import {foundryOffsetToGridField} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {willingCostMultiplier} from "../helpers/movement-modes.mjs";
 import {onGround, perceives} from "../helpers/senses.mjs";
 import type {MovementObserver} from "../helpers/movement-transition.mjs";
@@ -135,12 +137,20 @@ export function registerTokenRuler() {
     }
   }
   globals.CONFIG.Token.rulerClass = WildPathTokenRuler;
-  // Foundry's own cost of these moves, on the ruler: what the authority charges, the mode's extra feet beside the terrain's.
-  for ( const mode of ["walk", "jump", "crawl", "swim", "climb"] ) {
+  // Foundry's own cost of these moves, on the ruler: what the authority charges, the mode's extra feet beside the terrain's
+  // and those of a creature it drags.
+  // shortcut: V14 costs a larger Token space by space and takes the median, so its ruler can show a drag a step early;
+  // upgrade when the ruler shows the authority's own cost.
+  for ( const mode of ["walk", "jump", "crawl", "swim", "climb", "fly", "burrow"] ) {
     const action = globals.CONFIG.Token.movement.actions[mode];
     if ( action ) action.getCostFunction = token => {
       const extra = willingCostMultiplier(mode, token.actor) - 1;
-      return (cost, _from, _to, distance) => cost + (distance * extra);
+      const drags = dragPolicy(token as never);
+      const dragged = (to: unknown) => {
+        const {field} = foundryOffsetToGridField(to as never, {scene: token.parent} as never) as {field?: Data};
+        return Boolean(field && drags?.([field]));
+      };
+      return (cost, _from, to, distance) => cost + (distance * (extra + ((drags && dragged(to)) ? 1 : 0)));
     };
   }
 }

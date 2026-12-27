@@ -335,14 +335,28 @@
               "conditionId": "restrained",
               "saveOutcomePolicy": "failure",
               "metadata": {
-                "escapeDC": 14
+                "escapeDC": 14,
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
               }
             },
             {
               "id": "effect-2",
               "type": "condition",
               "conditionId": "blinded",
-              "saveOutcomePolicy": "failure"
+              "saveOutcomePolicy": "failure",
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
+              }
             },
             {
               "id": "effect-3",
@@ -350,7 +364,18 @@
               "conditionId": "grappled",
               "saveOutcomePolicy": "failure",
               "metadata": {
-                "escapeDC": 14
+                "escapeDC": 14,
+                "endsWhen": [
+                  {
+                    "when": "incapacitated",
+                    "of": "source"
+                  },
+                  {
+                    "when": "sourceFar",
+                    "feet": 5
+                  }
+                ],
+                "dragsFree": true
               }
             },
             {
@@ -393,7 +418,15 @@
                     }
                   }
                 }
-              ]
+              ],
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
+              }
             }
           ],
           "label": "Engulf (Save)"

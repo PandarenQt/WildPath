@@ -606,7 +606,8 @@ test("a failed save's conditions from its text: 'or the target has', its size li
     + "creature within 5 feet of it. The target must succeed on a Dexterity saving throw, or the target has the &amp;Reference[Grappled] condition, "
     + "with an escape DC equal to your spell save DC.</p>"}, activities: {a: save("dex", "15")}}));
   assert.deepEqual(actions(hand)[0].system.definition.effects, [{id: "effect-1", type: "condition", conditionId: "grappled",
-    saveOutcomePolicy: "failure", maxSize: "huge", metadata: {escapeDC: 15}}]);
+    saveOutcomePolicy: "failure", maxSize: "huge", metadata: {escapeDC: 15,
+      endsWhen: [{when: "incapacitated", of: "source"}, {when: "sourceFar", feet: 5}]}}]);
   assert.deepEqual(hand.notes, []);
   const net = convertItem(doc("weapon", "Net", "net", {description: {value: "<p>The target must succeed on a Dexterity saving throw or have the "
     + "&amp;Reference[Restrained] condition until it escapes. The target succeeds automatically if it is Huge or larger. To escape, the target "

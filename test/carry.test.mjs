@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createFoundryCarry} from "../module/adapters/foundry-v14-carry.mjs";
+import {createFoundryCarry, dragPolicy} from "../module/adapters/foundry-v14-carry.mjs";
 
 /**
  * A square 100-px, 5-ft grid Scene of 1x1 Tokens (`[id, row, column, carriedBy]`), a wall along `wallX` if given. A
@@ -116,6 +116,73 @@ test("two quick moves carry in order: the second starts where the first left the
   const second = carry.onMovementEvent(ended([[10, 11], [10, 12]]));
   await Promise.all([first, second]);
   assert.deepEqual(scene.tokens.get("ally").updates.map(update => update.data), [{x: 1000, y: 1000}, {x: 1100, y: 1000}]);
+});
+
+/** `held` (`[id, row, column, feet]`) Grappled by the monk at `at`, each hold reaching its feet. */
+function grappling(at, held, options={}) {
+  const made = world([["monk", ...at], ...held.map(([id, row, column]) => [id, row, column]), ...(options.others ?? [])], options);
+  for ( const [id, , , feet] of held ) {
+    const hold = {statuses: new Set(["grappled"]), flags: {wildpath: {conditionEffect: {sourceRef: "Actor.monk",
+      metadata: {endsWhen: [{when: "sourceFar", feet}]}}}}, updates: [], update: async data => { hold.updates.push(data); }};
+    made.scene.tokens.get(id).actor.effects = [hold];
+    made.scene.tokens.get(id).hold = hold;
+  }
+  return made;
+}
+
+test("a grappler drags the creature it holds only once a step would leave it out of the hold's reach", async () => {
+  const around = grappling([9, 11], [["thug", 10, 11, 5]]);
+  assert.deepEqual(await around.carry.onMovementEvent(ended([[10, 10], [9, 10], [9, 11]])), [], "walking around it, within reach");
+  const away = grappling([10, 7], [["thug", 10, 11, 5]]);
+  await away.carry.onMovementEvent(ended([[10, 10], [10, 9], [10, 8], [10, 7]]));
+  assert.deepEqual(away.scene.tokens.get("thug").updates, [{data: {x: 800, y: 1000}, operation: {movement: {thug: {waypoints:
+    [{x: 1000, y: 1000}, {x: 900, y: 1000}, {x: 800, y: 1000}], showRuler: false}}, wildpath: {movementKind: "forced"}}}], "dragged behind it");
+  const roper = grappling([10, 8], [["thug", 10, 21, 60]]);
+  await roper.carry.onMovementEvent(ended([[10, 10], [10, 9], [10, 8]]));
+  assert.deepEqual(position(roper.scene.tokens.get("thug")), {x: 2000, y: 1000}, "a tentacle 60 feet long: from 55 feet only its last step pulls");
+  const lost = grappling([10, 9], [["thug", 10, 13, 5]]);
+  assert.deepEqual(await lost.carry.onMovementEvent(ended([[10, 10], [10, 9]])), [], "already out of its reach: not brought back");
+});
+
+test("a dragged creature its grappler's own step would press against a wall follows into the space its grappler left", async () => {
+  // Out through a gap: the monk goes north from beside the wall, the thug east of it would walk along the wall's far side.
+  const crowded = grappling([7, 10], [["thug", 10, 11, 5]], {others: [["pillar", 9, 11]]});
+  await crowded.carry.onMovementEvent(ended([[10, 10], [9, 10], [8, 10], [7, 10]]));
+  assert.deepEqual(crowded.scene.tokens.get("thug").updates[0].operation.movement.thug.waypoints, [{x: 1000, y: 900}, {x: 1000, y: 800}]);
+});
+
+test("a dragged creature that can't follow stays where it is stopped, for its hold to end", async () => {
+  const {scene, carry} = grappling([10, 7], [["thug", 10, 11, 5]], {wallX: 1100});
+  assert.deepEqual(await carry.onMovementEvent(ended([[10, 10], [10, 9], [10, 8], [10, 7]])), []);
+  assert.deepEqual(scene.tokens.get("thug").updates, []);
+});
+
+test("a grappler that flies off takes the creature to its own height, its hold marked to drop it as it ends", async () => {
+  const {scene, carry} = grappling([10, 9], [["thug", 10, 11, 5]]);
+  Object.assign(scene.tokens.get("thug"), {elevation: 0, depth: 1});
+  const flown = ended([[10, 10], [10, 9]]);
+  flown.data.actualDestination.footprint.levels = {bottom: 6, top: 6};
+  await carry.onMovementEvent(flown);
+  assert.deepEqual(scene.tokens.get("thug").updates[0].data, {x: 1000, y: 1000, elevation: 30});
+  assert.deepEqual(scene.tokens.get("thug").hold.updates, [{"flags.wildpath.aloft": true}]);
+});
+
+test("dragging costs extra, unless the creature is Tiny, two sizes smaller, or its grappler or hold spares it", () => {
+  const costs = ({size="medium", own="medium", modifier=null, dragsFree=false, feet=5, to=8}={}) => {
+    const {scene, game} = grappling([10, 10], [["thug", 10, 11, feet]]);
+    const [monk, thug] = ["monk", "thug"].map(id => scene.tokens.get(id));
+    monk.actor.system = {traits: {size: own}};
+    monk.actor.getStatistic = ([domain]) => ({totalModifier: (domain === modifier) ? 1 : 0});
+    thug.actor.system = {traits: {size}};
+    if ( dragsFree ) thug.hold.flags.wildpath.conditionEffect.metadata.dragsFree = true;
+    return Boolean(dragPolicy(monk, {game})?.([{x: 10, y: to}]));
+  };
+  assert.equal(costs(), true);
+  assert.equal(costs({to: 10}), false, "a step within its reach");
+  assert.equal(costs({feet: 60}), false, "a Roper's tentacle");
+  assert.deepEqual([costs({size: "tiny"}), costs({size: "tiny", own: "tiny"}), costs({own: "huge"}), costs({own: "large"})], [false, false, false, true]);
+  assert.deepEqual([costs({modifier: "grapple.drag"}), costs({dragsFree: true})], [false, false]);
+  assert.deepEqual([costs({modifier: "grapple.drag.smaller"}), costs({modifier: "grapple.drag.smaller", own: "small"})], [false, true]);
 });
 
 test("riding along: Tokens standing on a vehicle where it set out move with it by its offset, at once, as forced movement", async () => {
