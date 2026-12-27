@@ -1414,6 +1414,9 @@ equipped. Equipping it (`system.active`) turns its rules on.
   by `stagedFailure` too: Incapacitated, its save repeated once at the end of the creature's next turn, then the second
   condition with its own duration. Paralyzed repeats the save itself, at the breath's ability and DC (written on the row, as
   no Action's save gives them then); Unconscious ends on damage or another creature's shake. The 2nd Save is no Action.
+- **Teleport bursts and the bat form (2026-12-27).** `teleportBurst` reads a burst where its creature was or lands (the
+  Lich's Deathly Teleport, the Solar's Radiant Teleport: areas.md, "Teleport"). `speedForm` turns the Vampire's summoned Bat
+  into its own transformation (classes-and-spellcasting.md), its form as a cloud of mist noted by hand.
 - **AC against a hit, then a teleport (2026-12-27, `hitTeleport`: the Mummy Lord's Whirlwind of Sand).** The AC is its own
   creature's, offered as it is hit, until that attack is over. A reaction has no landing to place, so its teleport and the
   condition around its landing are two free Actions, each paid from a pool the step before fills and its next turn empties.

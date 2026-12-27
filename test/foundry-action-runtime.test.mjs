@@ -11256,6 +11256,37 @@ test("the authority refuses a teleport landing across an area's teleport bar (Fo
   assert.deepEqual(outside.options.teleport, {sceneId: fixture.scene.id, tokenId: "source-token", x: 150, y: 0});
 });
 
+test("a teleport that bursts where it was hurts those beside it there, and lands (a Lich's Deathly Teleport)", async t => {
+  const fixture = areaFixture(t);
+  teleportWard(fixture, null);
+  const {system: {definition}} = packCreatureItem("lich-mmLich0000000000", "Deathly Teleport");
+  fixture.action.system.definition = {...definition, costs: {allOf: [{capability: "action", amount: 1}]}};
+  // From field 0 to field 6, beside the bystander on field 5 and out of the target's reach on field 1.
+  const intent = {...fixture.intent, area: {points: []}, teleport: {point: {x: 325, y: 25}}};
+  const built = await foundryActionIntentToStagedOptions({intent, senderUserId: "player-a", game: fixture.game});
+  assert.equal(built.ok, true, JSON.stringify(built.reason));
+  assert.deepEqual([built.options.targets.map(target => target.tokenId), built.options.teleport],
+    [["target-token"], {sceneId: fixture.scene.id, tokenId: "source-token", x: 300, y: 0}]);
+  const record = await declaredRecord(fixture.game, intent, {rolls: [{total: 11}]});
+  assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors));
+  assert.deepEqual([fixture.targetActor, fixture.far].map(actor => actor.system.resources.health.value), [19, 30]);
+});
+
+test("a teleport that bursts where it lands runs its save around its creature once it is there (a Solar's Radiant Teleport)", async t => {
+  const {sourceActor, sourceToken, targetToken, farToken, automation} = lastingAreaFixture(t, {rollProviders: [createTestRollProvider({result: {natural: 1, total: 1}})]});
+  const item = packCreatureItem("solar-mmSolar000000000", "Radiant Teleport");
+  assert.deepEqual([item.system.definition.targeting.type, item.system.definition.teleport, item.system.definition.save, item.system.definition.damage],
+    ["self", {distance: 60}, undefined, undefined]);
+  sourceActor.items = [item];
+  let key = 0;
+  const completed = async (tags = [`id:${item.system.definition.id}`]) => (await automation.dispatch("action.completed", {actor: sourceActor,
+    token: sourceToken, targets: [], key: `radiant-${++key}`, tags})).flatMap(state => state.targets.map(entry => entry.tokenId));
+  assert.deepEqual(await completed(), [targetToken.id], "around it, not on itself");
+  assert.deepEqual(await completed(["id:action:other"]), [], "another of its Actions brings none");
+  sourceToken.getOccupiedGridSpaceOffsets = () => [{i: 6, j: 0}];
+  assert.deepEqual(await completed(), [farToken.id], "where it has landed");
+});
+
 test("the authority refuses a swap (swap: Bait and Switch) when either creature would land across an area's teleport bar", async t => {
   const definition = {schemaVersion: 1, id: "action:bait-and-switch", label: "Bait and Switch", costs: {allOf: [{capability: "action", amount: 1}]},
     range: {type: "ranged", normal: {value: 30, unit: "ft"}}, targeting: {type: "single", required: true, count: 1, notHostile: true}, swap: true};

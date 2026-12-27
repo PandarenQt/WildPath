@@ -1590,7 +1590,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Unseen Servant | spells24 | Unseen Servant (automated) | — |
 | Unseen Servant | actors24 | Unseen Servant (0 items) | — |
 | Use Magic Device | classes24 | Use Magic Device (feature) | — |
-| Vampire | actors24 | Vampire (13 items) | Misty Escape: "Paralyzed" is passive or triggered (narrative): not automated; Charm: effect: it ends on any damage; only its user's or their allies' damage ending it is by hand |
+| Vampire | actors24 | Vampire (14 items) | Misty Escape: "Paralyzed" is passive or triggered (narrative): not automated; Charm: effect: it ends on any damage; only its user's or their allies' damage ending it is by hand; Shape-Shift: transform: its form as a cloud of mist, where its text bars the change and what it can't do in its form (speak) are by hand |
 | Vampire Familiar | actors24 | Vampire Familiar (7 items) | — |
 | Vampire Spawn | actors24 | Vampire Spawn (8 items) | — |
 | Vampiric Touch | spells24 | Vampiric Touch (automated), Vampiric Touch (Again) (automated) | — |

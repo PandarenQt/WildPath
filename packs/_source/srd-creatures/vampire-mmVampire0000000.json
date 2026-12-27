@@ -209,7 +209,12 @@
               "resourceId": "multiattack-bite",
               "amount": 1
             }
-          ]
+          ],
+          "requires": {
+            "not": {
+              "hasCondition": "shape-shift"
+            }
+          }
         },
         "ruleElements": [
           {
@@ -354,7 +359,12 @@
               "maxSize": "large"
             }
           ],
-          "label": "Grave Strike (Vampire Form Only) (attack)"
+          "label": "Grave Strike (Vampire Form Only) (attack)",
+          "requires": {
+            "not": {
+              "hasCondition": "shape-shift"
+            }
+          }
         },
         "ruleElements": []
       },
@@ -744,11 +754,108 @@
           "range": {
             "type": "self"
           },
-          "summon": {
-            "actorRef": "Compendium.wildpath.srd-creatures.Actor.mmBat00000000000",
-            "count": 1
+          "targeting": {
+            "type": "self"
+          },
+          "transform": {
+            "formRef": "Compendium.wildpath.srd-creatures.Actor.mmBat00000000000",
+            "takes": [
+              "resources.movement.base"
+            ],
+            "keepItemTypes": [
+              "feature",
+              "gear",
+              "action"
+            ],
+            "copies": [],
+            "keepsSpellcasting": true,
+            "status": "shape-shift"
           },
           "label": "Shape-Shift"
+        },
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "form-fly",
+            "type": "GrantMovement",
+            "data": {
+              "mode": "fly",
+              "distance": 30
+            },
+            "predicate": {
+              "hasCondition": "shape-shift"
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "form-speeds",
+            "type": "Modifier",
+            "data": {
+              "domains": [
+                "speed.climb.multiplier",
+                "speed.swim.multiplier",
+                "speed.burrow.multiplier"
+              ],
+              "modifierType": "untyped",
+              "value": 0
+            },
+            "predicate": {
+              "hasCondition": "shape-shift"
+            }
+          }
+        ]
+      },
+      "flags": {
+        "wildpath": {
+          "source": {
+            "system": "dnd5e",
+            "pack": "actors24",
+            "id": "mmShapeshift0000",
+            "type": "feat",
+            "book": "SRD 5.2",
+            "license": "CC-BY-4.0",
+            "rules": "2024",
+            "identifier": "shape-shift",
+            "subtype": null
+          },
+          "conversion": {
+            "notes": [
+              "transform: its form as a cloud of mist, where its text bars the change and what it can't do in its form (speak) are by hand"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "_id": "1jl24mc1g36m8000",
+      "_key": "!actors.items!mmVampire0000000.1jl24mc1g36m8000",
+      "name": "Shape-Shift (Revert)",
+      "type": "action",
+      "img": "icons/magic/control/silhouette-grow-shrink-tan.webp",
+      "system": {
+        "active": true,
+        "description": "<p class=\"feature\">If the vampire isn't in sunlight or running water, it shape-shifts into a Tiny bat (Speed 5 ft., Fly Speed 30 ft.) or a Medium cloud of mist (Speed 5 ft., Fly Speed 20 ft. [hover]), or it returns to its vampire form. Anything it is wearing transforms with it.</p><p class=\"feature\">While in bat form, the vampire can't speak. Its game statistics, other than its size and Speed, are unchanged.</p><p class=\"feature\">While in mist form, the vampire can't take any actions, speak, or manipulate objects. It is weightless and can enter an enemy's space and stop there. If air can pass through a space, the mist can do so, but it can't pass through liquid. It has Resistance to all damage, except the damage it takes from sunlight.</p>",
+        "definition": {
+          "schemaVersion": 1,
+          "id": "action:srd-shape-shift-transform-into-bat-revert",
+          "costs": {
+            "allOf": [
+              {
+                "capability": "bonus-action",
+                "amount": 1
+              }
+            ]
+          },
+          "range": {
+            "type": "self"
+          },
+          "targeting": {
+            "type": "self"
+          },
+          "transform": {
+            "revert": true
+          },
+          "label": "Shape-Shift (Revert)"
         },
         "ruleElements": []
       },
@@ -766,7 +873,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "transform: its form as a cloud of mist, where its text bars the change and what it can't do in its form (speak) are by hand"
+            ]
           }
         }
       }
@@ -1403,7 +1512,8 @@
       "conversion": {
         "notes": [
           "Misty Escape: \"Paralyzed\" is passive or triggered (narrative): not automated",
-          "Charm: effect: it ends on any damage; only its user's or their allies' damage ending it is by hand"
+          "Charm: effect: it ends on any damage; only its user's or their allies' damage ending it is by hand",
+          "Shape-Shift: transform: its form as a cloud of mist, where its text bars the change and what it can't do in its form (speak) are by hand"
         ]
       }
     }

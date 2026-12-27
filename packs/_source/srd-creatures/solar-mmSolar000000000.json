@@ -2041,47 +2041,66 @@
             ]
           },
           "range": {
-            "type": "ranged",
-            "normal": {
-              "value": 60,
-              "unit": "ft"
-            }
+            "type": "self"
           },
           "targeting": {
-            "type": "area"
+            "type": "self"
           },
-          "area": {
-            "shape": "radial",
-            "size": {
-              "value": 10,
-              "unit": "ft"
-            }
+          "teleport": {
+            "distance": 60
           },
-          "save": {
-            "ability": "agility",
-            "dc": {
-              "value": 25
-            }
-          },
-          "damage": [
-            {
-              "id": "damage-1",
-              "expression": {
-                "type": "dice",
-                "number": 2,
-                "faces": 10
-              },
-              "damageType": "radiant",
-              "provenance": "additional",
-              "saveOutcomePolicy": {
-                "success": "half",
-                "failure": "full"
-              }
-            }
-          ],
           "label": "Radiant Teleport"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "teleport-burst",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "action.completed",
+              "match": {
+                "tagsAll": [
+                  "id:action:srd-radiant-teleport-save"
+                ]
+              },
+              "around": {
+                "radius": 10,
+                "affects": "others"
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-radiant-teleport-save-burst",
+                "label": "Radiant Teleport",
+                "costs": {
+                  "allOf": []
+                },
+                "save": {
+                  "ability": "agility",
+                  "dc": {
+                    "value": 25
+                  }
+                },
+                "damage": [
+                  {
+                    "id": "damage-1",
+                    "expression": {
+                      "type": "dice",
+                      "number": 2,
+                      "faces": 10
+                    },
+                    "damageType": "radiant",
+                    "provenance": "additional",
+                    "saveOutcomePolicy": {
+                      "success": "half",
+                      "failure": "full"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

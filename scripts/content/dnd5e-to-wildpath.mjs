@@ -5646,6 +5646,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       definition = {...definition, area: {...definition.area, persistence: {...persistence, triggers: persistence.triggers.map(trigger =>
         (trigger.action.save ? {...trigger, action: {...trigger.action, push: structuredClone(definition.push)}} : trigger))}}};
     }
+    const burst = withTeleportBurst(document, definition);
+    if ( burst ) ({definition} = burst);
+    const shaped = speedFormTransform(document, definition, notes);
+    if ( shaped ) ({definition} = shaped);
     // A repeat its text gives (repeatedUse) names only itself: its spell's cast keeps the spell's name.
     const suffix = (activity.again || (usable.filter(entry => !entry.again).length > 1)) ? ` (${label})` : "";
     // dnd5e left that energy's slots passive, so its item kept its id: it still does (its gear is not moved to a new one).
@@ -5863,6 +5867,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...((trigger.ownTurn || bonusOnHit) ? {ownTurn: true} : {}),
         ...(trigger.onceKey ? {onceKey: trigger.onceKey} : {}), ...(trigger.uses ? {uses: trigger.uses} : {})}});
     if ( away ) reacting.system.ruleElements.push(...away.pools);
+    if ( burst?.rule ) reacting.system.ruleElements.push(burst.rule);
+    if ( shaped ) reacting.system.ruleElements.push(...shaped.rules);
     if ( charge ) reacting.system.ruleElements.push(chargeRider(charge, riderTag, reacting.system.definition));
     const slain = slainRider(document, activity, activities, reacting.system.definition);
     // The save is then its rider's alone (as Mace of Disruption's): no Item of its own, a save-or-die Action to use by hand,
@@ -5944,8 +5950,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const moveArea = moveAreaDefinition(document, definition);
     if ( moveArea ) items.push(action(stableId(`${id}:move`), `${document.name}${suffix} (Move)`, moveArea));
     // Wild Shape's "leave the form early as a Bonus Action" (its class level's limits): its own Action. A concentration
-    // form (Shapechange) ends as its concentration does.
-    if ( definition.transform?.limits?.rows ) items.push(action(stableId(`${id}:revert`), `${document.name}${suffix} (Revert)`,
+    // form (Shapechange) ends as its concentration does. "or it returns to its vampire form" (speedForm) too.
+    if ( definition.transform?.limits?.rows || shaped ) items.push(action(stableId(`${id}:revert`), `${document.name}${suffix} (Revert)`,
       {schemaVersion: 1, id: `${definition.id}-revert`, costs: {allOf: [{capability: "bonus-action", amount: 1}]},
         range: {type: "self"}, targeting: {type: "self"}, transform: {revert: true}}));
     // Its Bonus Action attack (Scimitar of Speed), once a turn as the Bonus Action is.
@@ -15152,6 +15158,87 @@ function targetBurstTrigger({document, activity, activities, system, spell, leve
       ...(definition.effects?.length ? {effects: definition.effects} : {})}}};
 }
 
+/**
+ * An Action that teleports its creature and bursts where it was ("teleports up to 60 ft. to an unoccupied space it can see,
+ * and each creature within 10 ft. of the space it left takes": a Lich's Deathly Teleport) or where it lands ("each creature
+ * in a 10-foot Emanation originating from the solar at its destination space": Radiant Teleport), on its text as described:
+ * `{distance, around, at: "start"|"landing"}`, or null.
+ */
+export function teleportBurst(text) {
+  const read = String(text ?? "");
+  const distance = Number(/\bteleports up to (\d+) (?:ft\.|feet) to an unoccupied space it can see\b/u.exec(read)?.[1]);
+  const left = /\band each creature within (\d+) (?:ft\.|feet) of the space it left\b/u.exec(read)?.[1];
+  const landing = /\beach creature in an? (\d+)-foot Emanation originating from [^.]*? at its destination space\b/u.exec(read)?.[1];
+  return (distance && (left || landing)) ? {distance, around: Number(left ?? landing), at: left ? "start" : "landing"} : null;
+}
+
+/**
+ * That Action (teleportBurst), its area no longer placed by hand. One bursting where it was is an Emanation, judged before
+ * its creature moves (a teleport is made as its Action completes); one bursting where it lands is the teleport alone, and
+ * `rule` deals the rest around its creature once it is there, on the same Item, so a creature refreshed later has both.
+ */
+function withTeleportBurst(document, definition) {
+  const burst = definition.area ? teleportBurst(describedText(document)) : null;
+  if ( !burst ) return null;
+  const {area: _area, save, damage, effects, ...rest} = definition;
+  const moving = {range: {type: "self"}, teleport: {distance: burst.distance}};
+  if ( burst.at === "start" ) return {definition: {...definition, ...moving, targeting: {type: "area"},
+    area: {shape: "emanation", size: {value: burst.around, unit: "ft"}}}};
+  return {definition: {...rest, ...moving, targeting: {type: "self"}},
+    rule: {schemaVersion: 1, id: "teleport-burst", type: "Trigger", data: {kind: "automation", event: "action.completed",
+      match: {tagsAll: [`id:${definition.id}`]}, around: {radius: burst.around, affects: "others"},
+      action: {schemaVersion: 1, id: `${definition.id}-burst`, label: document.name, costs: {allOf: []}, ...(save ? {save} : {}),
+        ...(damage?.length ? {damage} : {}), ...(effects?.length ? {effects} : {})}}}};
+}
+
+/**
+ * The form a stat block's creature turns into keeping its statistics: "it shape-shifts into a Tiny bat (Speed 5 ft., Fly
+ * Speed 30 ft.) or a Medium cloud of mist ... Its game statistics, other than its size and Speed, are unchanged" (a
+ * Vampire's Shape-Shift): `{form, fly, other}`, its second form's name when it has one. Null for one that changes nothing
+ * else, or more (a Werewolf's hybrid, a Doppelganger's Humanoid).
+ */
+export function speedForm(text) {
+  const read = String(text ?? "");
+  const form = /\bit shape-shifts into an? (?:Tiny|Small|Medium|Large|Huge) (\w+) \(Speed \d+ ft\., Fly Speed (\d+) ft\.\)(?: or an? \w+ ([\w ]+?) \()?/u.exec(read);
+  return (form && /\bgame statistics, other than its size and Speed, are unchanged\b/u.test(read))
+    ? {form: form[1], fly: Number(form[2]), ...(form[3] ? {other: form[3]} : {})} : null;
+}
+
+/**
+ * That form (speedForm) as its creature's own transformation, where dnd5e summons the form beside it: its size and Speed
+ * (`rules` give its Fly Speed and end its other Speeds while its status is on), everything else kept, for as long as it
+ * likes.
+ */
+function speedFormTransform(document, definition, notes) {
+  const formRef = definition.summon?.actorRef;
+  const shape = formRef ? speedForm(describedText(document)) : null;
+  if ( !shape ) return null;
+  const {summon: _summon, ...rest} = definition;
+  const status = featureStatus(document.name);
+  const predicate = {hasCondition: status};
+  notes.push(`transform: ${shape.other ? `its form as a ${shape.other}, ` : ""}where its text bars the change and what it can't do in its form (speak) are by hand`);
+  return {definition: {...rest, range: {type: "self"}, targeting: {type: "self"}, transform: {formRef, takes: ["resources.movement.base"],
+    keepItemTypes: ["feature", "gear", "action"], copies: [], keepsSpellcasting: true, status}},
+  rules: [{schemaVersion: 1, id: "form-fly", type: "GrantMovement", data: {mode: "fly", distance: shape.fly}, predicate},
+    {schemaVersion: 1, id: "form-speeds", type: "Modifier", data: {domains: ["climb", "swim", "burrow"].map(mode => `speed.${mode}.multiplier`),
+      modifierType: "untyped", value: 0}, predicate: structuredClone(predicate)}]};
+}
+
+/**
+ * A stat block's "(Vampire Form Only)" on an Action, beside a Shape-Shift that is its own transformation (speedForm): barred
+ * while that form is on, unless its brackets name the form ("Bat or Vampire Form Only").
+ */
+function formOnly(items) {
+  for ( const {system} of items.filter(item => item.system?.definition?.transform?.formRef) ) {
+    const form = speedForm(describedText({system: {description: {value: system.description}}}))?.form;
+    for ( const item of form ? items : [] ) {
+      const only = /\(([\w ]+) Form Only\)/iu.exec(item.name)?.[1].toLowerCase();
+      if ( only && item.system.definition && !only.split(" ").includes(form) ) item.system.definition.requires = bothPredicates(
+        item.system.definition.requires, {not: {hasCondition: system.definition.transform.status}});
+    }
+  }
+}
+
 /** "If you reduce the damage to 0" (2024 Deflect Attacks), "if that damage is reduced to 0" (a Stone Giant's Deflect Missile). */
 const REDUCED_TO_ZERO = /\b(?:reduce the damage to 0|(?:that|the) damage is reduced to 0)\b/iu;
 
@@ -16973,6 +17060,7 @@ export function convertActor(document, options={}) {
   }
 
   multiattack(items, notes);
+  formOnly(items);
   partReactions(items, notes);
   // An Action that splits its creature answers what splits it.
   for ( const item of items ) {

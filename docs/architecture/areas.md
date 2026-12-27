@@ -1471,6 +1471,11 @@ Dimension Door's 500).
   Shift and Word of Recall have no distance and stay by hand. A spell with no teleport activity whose text says "You
   teleport ... to a location / any other spot / an unoccupied space ... within range", with a range in feet, gets one
   first (`missingTeleport`): the Player's Handbook module's Dimension Door, whose older data holds only its damage.
+- **With a burst (2026-12-27, `teleportBurst`).** An Action may have both an area and a `teleport`: its area is judged from
+  where its creature stands, and the creature moves once the Action completes. "Each creature within 10 ft. of the space
+  it left" (a Lich's Deathly Teleport) is so one Action with a 10-foot Emanation. "At its destination space" (a Solar's
+  Radiant Teleport) is the teleport alone, and an `action.completed` Trigger on the same Item (`match` its own `id:` tag,
+  `around: {radius: 10}`) runs the save around where it landed.
 - **Bringing creatures along.** With `teleport: {distance, withTargets: true}` the Action's targets go too, each
   Blinked to the free space beside the landing nearest it (`spaceBeside`) that no teleport bar keeps it from. The converter gives Dimension Door and a
   Fey Steed's or Otherworldly Steed's Fey Step one optional, non-hostile target other than itself within 5 feet; with

@@ -450,6 +450,12 @@ block:
   `["feature", "action"]`, as before. `copies: []` copies nothing, for a possession where "you otherwise keep your game
   statistics". It is read once, when the form is taken, and is not stored on the transformation.
 
+  A form that changes only size and Speed (2026-12-27, the converter's `speedForm`: the SRD Vampire's Shape-Shift into a
+  bat) is a fixed form with `takes: ["resources.movement.base"]`, `copies: []`, `keepItemTypes: ["feature", "gear",
+  "action"]`, `keepsSpellcasting: true` and a `status`. The Item's own rules, while that status is on, give the form's Fly
+  Speed and make the creature's Climb, Swim and Burrow Speeds 0. An Action named "(Vampire Form Only)" `requires` the
+  status to be off. A Revert Action ends it. The mist form, sunlight and running water, and not speaking are by hand.
+
   `hitPoints: "form"` (wave D B14) makes the body's Hit Points its creature's, for a possession whose "Hit Points are
   replaced by the creature's". It needs `formFrom: "target"` and no `temporaryHealth`: the Hit Points left are written
   back to the body when it ends, so a fixed or chosen form, a stat block many creatures share, is refused (a shortcut; a

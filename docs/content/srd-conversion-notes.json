@@ -1081,7 +1081,8 @@
     "not automated (utility, narrative): using it spends its cost; its description says the rest"
   ],
   "Vampire [mmVampire0000000]": [
-    "Misty Escape: \"Paralyzed\" is passive or triggered (narrative): not automated"
+    "Misty Escape: \"Paralyzed\" is passive or triggered (narrative): not automated",
+    "Shape-Shift: transform: its form as a cloud of mist, where its text bars the change and what it can't do in its form (speak) are by hand"
   ],
   "Void [dmgDmtVoid000000]": [
     "\"Card Effect\" is passive or triggered (narrative): not automated"

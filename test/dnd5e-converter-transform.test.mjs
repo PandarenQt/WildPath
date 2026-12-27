@@ -1,7 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertItem, creatureFormsOf, unwillingSaveOutcomes} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {readFileSync} from "node:fs";
+import {convertItem, creatureFormsOf, speedForm, teleportBurst, unwillingSaveOutcomes} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {grantedMovementFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 
 // Gap-analysis fw-transform: True Polymorph's creature into creature and Animal Shapes' willing targets.
@@ -92,4 +95,41 @@ test("creatureFormsOf keeps a creature's size, when it has one", () => {
   const npc = (_id, size) => ({_id, name: _id, type: "npc", system: {details: {cr: 1, type: {value: "beast"}}, traits: {size}}});
   assert.deepEqual(creatureFormsOf([npc("tiger", "lg"), npc("odd", "")], document => document._id).map(entry => entry.size),
     [undefined, "large"]);
+});
+
+test("teleportBurst reads a burst where its creature was or lands, and neither a plain teleport nor a burst elsewhere", () => {
+  assertReads(teleportBurst, {reads: [
+    {name: "Deathly Teleport", text: "The lich teleports up to 60 ft. to an unoccupied space it can see, and each creature within 10 ft. of the space it left takes 11 (2d10) Necrotic damage.",
+      expected: {distance: 60, around: 10, at: "start"}},
+    {name: "Radiant Teleport", text: "The solar teleports up to 60 feet to an unoccupied space it can see. Dexterity Saving Throw: DC 25, each creature in a 10-foot Emanation originating from the solar at its destination space.",
+      expected: {distance: 60, around: 10, at: "landing"}}],
+  misses: [{name: "a teleport alone", text: "The mage teleports up to 30 feet to an unoccupied space it can see."},
+    {name: "an Emanation where it stands", text: "The azer teleports up to 30 feet to an unoccupied space it can see. Each creature in a 5-foot Emanation originating from the azer burns."}]});
+});
+
+test("speedForm reads a form that changes only size and Speed, and no other shape-shift", () => {
+  const bat = "it shape-shifts into a Tiny bat (Speed 5 ft., Fly Speed 30 ft.) or a Medium cloud of mist (Speed 5 ft., Fly Speed 20 ft. [hover]), or it returns to its vampire form.";
+  assertReads(speedForm, {reads: [{text: `${bat} Its game statistics, other than its size and Speed, are unchanged.`, expected: {form: "bat", fly: 30, other: "cloud of mist"}}],
+    misses: [{name: "nothing said of its statistics", text: bat},
+      {name: "a Werewolf's", text: "The werewolf shape-shifts into a Large wolf-humanoid hybrid form or a Medium wolf. Its game statistics, other than its size, are the same in each form."}]});
+});
+
+test("the Vampire's Shape-Shift is its own transformation: the bat's Speeds, its statistics kept, its vampire-form attacks barred", () => {
+  const vampire = JSON.parse(readFileSync("packs/_source/srd-creatures/vampire-mmVampire0000000.json", "utf8"));
+  const named = name => vampire.items.find(item => item.name.startsWith(name));
+  const {definition, ruleElements} = named("Shape-Shift").system;
+  assert.deepEqual(validateActionDefinition(definition).errors, []);
+  const {formRef, ...policy} = definition.transform;
+  assert.deepEqual([definition.summon, formRef.endsWith("mmBat00000000000"), policy], [undefined, true, {takes: ["resources.movement.base"],
+    keepItemTypes: ["feature", "gear", "action"], copies: [], keepsSpellcasting: true, status: "shape-shift"}]);
+  const revert = vampire.items.find(item => item.name === "Shape-Shift (Revert)").system.definition;
+  assert.deepEqual([revert.transform, revert.costs], [{revert: true}, {allOf: [{capability: "bonus-action", amount: 1}]}]);
+  const flies = conditions => grantedMovementFromRuleElements([{ruleElements}], {conditions});
+  assert.deepEqual([flies([]), flies(["shape-shift"]).map(({mode, distance}) => [mode, distance])], [[], [["fly", 30]]], "only in the form");
+  const usable = (name, conditions) => {
+    const {requires} = named(name).system.definition;
+    return !requires || evaluatePredicate(requires, {conditions}).ok;
+  };
+  assert.deepEqual(["Multiattack", "Grave Strike", "Bite"].map(name => [usable(name, []), usable(name, ["shape-shift"])]),
+    [[true, false], [true, false], [true, true]], "\"Bat or Vampire Form Only\" stays usable");
 });

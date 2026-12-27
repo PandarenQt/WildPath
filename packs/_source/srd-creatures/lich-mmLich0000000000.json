@@ -3110,17 +3110,13 @@
             ]
           },
           "range": {
-            "type": "ranged",
-            "normal": {
-              "value": 60,
-              "unit": "ft"
-            }
+            "type": "self"
           },
           "targeting": {
             "type": "area"
           },
           "area": {
-            "shape": "radial",
+            "shape": "emanation",
             "size": {
               "value": 10,
               "unit": "ft"
@@ -3138,6 +3134,9 @@
               "provenance": "additional"
             }
           ],
+          "teleport": {
+            "distance": 60
+          },
           "label": "Deathly Teleport"
         },
         "ruleElements": []
