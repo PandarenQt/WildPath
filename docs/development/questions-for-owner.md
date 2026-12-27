@@ -1925,3 +1925,12 @@ Asked by the wave E srd-area-reads design.
   grappler roll against the target's passive Athletics or Acrobatics (the better), or should both roll?
 - Default until answered: the 2024 saves stay.
 - Recommendation: passive, as 2014 Hide already works (Q91); a rolled contest is a much larger change.
+
+### Q166. Four small rules from the eighth gap round (2026-12-27)
+- (a) A Cleric/Paladin has one shared pool of Channel Divinity uses, the larger class's number. Should each class have its own?
+- (b) Arcane Apotheosis: outside combat every spell gets a free Metamagic option while Innate Sorcery lasts, because there are
+  no turns to count. Is that right?
+- (c) Paladin's Smite carries no school or verbal component, so Silence does not stop it. Is that right?
+- (d) A Wight's Life Drain deals 1d8 + 3 in the dnd5e data and 1d8 + 2 in the SRD text. Which one?
+- Default until answered: (a) shared; (b) and (c) as described; (d) 1d8 + 3, as converted.
+- Recommendation: (a) shared, as the 2024 multiclass rules say; (b) yes; (c) yes; (d) the SRD's 1d8 + 2.
