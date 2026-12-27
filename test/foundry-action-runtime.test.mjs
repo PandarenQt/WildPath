@@ -10934,7 +10934,7 @@ test("only an eligible target (targeting.eligible): sight one way or the other, 
   assert.equal(await use(glare(seesSource), {source: ["invisible"]}), "WILDPATH.COMMON.NotEligible", "an Invisible mummy is unseen");
   // 2024: "one creature the mummy can see": the other way.
   const seenBySource = glare({equals: {path: "seenBySource", value: true}});
-  assert.equal(await use(seenBySource, {source: ["blinded"]}), "WILDPATH.COMMON.NotEligible");
+  assert.equal(await use(seenBySource, {source: ["blinded"]}), "WILDPATH.COMMON.NotSeen", "the refusal says why");
   assert.equal(await use(seenBySource, {target: ["blinded"]}), true);
   // What else it reads of the target: its conditions and its creature data.
   const screech = glare({all: [{missingCondition: "deafened"}, {not: {equals: {path: "actor.system.details.subtype", value: "demon"}}}]});

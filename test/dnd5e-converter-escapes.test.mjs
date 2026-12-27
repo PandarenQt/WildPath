@@ -303,7 +303,8 @@ test("reads 1, 3 and 10: a Study check escapes an illusion's marker at the spell
     check: {associated: "inv", ability: "", dc: {calculation: "", formula: "20"}}, effects: [{_id: "effbanished00000"}]})},
   [effect("effbanished00000", "Banished")]).items[0];
   const banished = maze(MAZE);
-  assert.deepEqual([banished.system.definition.targeting, banished.system.definition.effects], [{type: "single", required: true, count: 1},
+  assert.deepEqual([banished.system.definition.targeting, banished.system.definition.effects], [{type: "single", required: true, count: 1,
+    eligible: {equals: {path: "seenBySource", value: true}}},
     [{id: "effect-1", type: "condition", conditionId: "banished", duration: {value: 1, units: "minutes"}, concentration: true,
       metadata: {escapeDC: 20, escapeSkills: ["investigation"], escapeEndsAll: true}}]]);
   assert.equal(banished.system.definition.check, undefined, "the check is its target's escape, not the caster's");

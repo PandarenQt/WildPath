@@ -50,8 +50,8 @@ test("the SRD's Mass Heal divides its 700 Hit Points among any number of creatur
   const pack = prefix => JSON.parse(readFileSync(`packs/_source/srd-items/${readdirSync("packs/_source/srd-items")
     .find(file => file.startsWith(prefix))}`, "utf8")).system.definition;
   const massHeal = pack("mass-heal-");
-  assert.deepEqual([massHeal.targeting, massHeal.healing[0].divided], [{type: "multiple", required: true, refinementPolicy: {minSelections: 1}},
-    true], "dnd5e gives it no count: any number, at least one");
+  assert.deepEqual([massHeal.targeting, massHeal.healing[0].divided], [{type: "multiple", required: true, refinementPolicy: {minSelections: 1},
+    eligible: {equals: {path: "seenBySource", value: true}}}, true], "dnd5e gives it no count: any number, at least one");
   assert.deepEqual(massHeal.effects.map(effect => [effect.conditionId, effect.levels, effect.whenHealed]),
     [["blinded", -1, true], ["deafened", -1, true], ["poisoned", -1, true]], "the three conditions end on a creature given a share");
   assert.deepEqual(validateActionDefinition(massHeal).errors, []);

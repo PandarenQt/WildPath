@@ -185,8 +185,11 @@ above:
   - A 2014 "Each creature within 10 feet of it that can hear it and that isn't a demon must" (a Vrock's Stunning
     Screech): its self emanation with each qualifier read (content-packs.md).
   - A 2024 carried area's "a creature you can see" (Conjure Animals): `seenBySource` on its triggers' Actions.
-  Not yet read: a spell's "a creature you can see within range" (Q127's default asks for every such text; the reader is
-  its own item), and a turn aura's "that can hear it" (Whispering Aura), which its Trigger's Action could carry but the
+  - A spell's or an item's "a creature (of your choice) that you can see within range" (Hold Person, Healing Word, Acid;
+    `targetsSeen`): `seenBySource`, refused as "Only a creature you can see." (`WILDPATH.COMMON.NotSeen`). Only a chosen
+    target at range: a Reaction's Trigger reads its own sight. Not "you can see or hear" (Vicious Mockery), one the user may
+    have detected instead (Detect Thoughts), nor a chain's targets, whose later ones need not be seen (Chain Lightning).
+  Not yet read: a turn aura's "that can hear it" (Whispering Aura), which its Trigger's Action could carry but the
   converter does not write yet.
   The Action Builder keeps it on edit but does not show it.
   Since 2026-12-25 it also sees `immune.<condition>` (what the user can't give it: `{not: {equals: {path: "immune.charmed",

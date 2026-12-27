@@ -522,11 +522,11 @@ test("a foe's offer on saves: asked on a rolled success only, never an automatic
   // The same bearer's option paid from elsewhere (its Heroic Inspiration) is still asked after its pool is spent.
   const other = {...fate, value: "foe-offer:Actor.seer:hi", plan: {ok: true, updates: {"system.resources.inspiration.value": 0}, payments: []}};
   const offer = {own: true, chooser: "target-controller", label: "x", options: [fate, other]};
-  const run = (id, outcomesByTarget=null) => {
+  const run = (id, outcomesByTarget=null, offered=offer) => {
     let state = planStagedActionResolution({id, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []},
       action: {id: blast.id, type: "action", name: blast.label, system: {definition: blast}}, source: {actorId: "actor-source"},
       targets: ["orc", "goblin"].map(name => ({id: name, actorId: `actor-${name}`, tokenId: `token-${name}`, disposition: "enemy"})),
-      save: {inspirationByTarget: {"token-orc": offer, "token-goblin": offer}, ...(outcomesByTarget ? {outcomesByTarget} : {})}}).state;
+      save: {inspirationByTarget: {"token-orc": offered, "token-goblin": offered}, ...(outcomesByTarget ? {outcomesByTarget} : {})}}).state;
     const asked = [];
     for ( let step = 0; state.pendingRequests.length && (step < 12); step += 1 ) {
       const request = state.pendingRequests[0];
@@ -548,6 +548,12 @@ test("a foe's offer on saves: asked on a rolled success only, never an automatic
   // A save it can't fail rolls nothing to take dice off.
   const automatic = run("resolution:foe-automatic", {"token-orc": "automatic-success", "token-goblin": "automatic-success"});
   assert.deepEqual([automatic.asked.length, automatic.state.results.saveResolution.successes.length], [0, 2]);
+  // Nor is a reroll offered on one it can't pass (a Plant against Blight); succeeding instead still is.
+  const {succeededOnly: _foes, addDice: _dice, ...reroll} = fate;
+  const failed = {"token-orc": "automatic-failure", "token-goblin": "automatic-success"};
+  assert.equal(run("resolution:failed-reroll", failed, {...offer, options: [reroll]}).asked.length, 0);
+  const instead = run("resolution:failed-instead", failed, {...offer, options: [{...reroll, succeed: true}]});
+  assert.deepEqual([instead.asked.length, instead.state.results.saveResolution.successes.length], [1, 2]);
 });
 
 test("an ally's offer is its own controller's to decide, asked after the saver's own options are kept", () => {

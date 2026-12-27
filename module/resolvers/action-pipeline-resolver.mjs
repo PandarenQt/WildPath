@@ -2544,7 +2544,8 @@ function inspirationReroll(state, input, {offer: offered, failed, key, stageId, 
   // (`succeededOnly`) only on a rolled success; one for any result (`anyResult`: Ambush) whatever it shows. A critical hit
   // made normal only on one (`criticalOnly`), dice or a number taken off never from a natural one's (it hits anyway). An option
   // spending what its payer already spent in this stage (`paid`: the same pool or its Reaction) is not asked again.
-  const offer = offered ? {...offered, options: (offered.options ?? []).filter(option => (!(Number(option.natural) > 0)
+  // An automatic result rolled no d20 to change: only success instead (`succeed`) helps.
+  const offer = offered ? {...offered, options: (offered.options ?? []).filter(option => (!automatic || option.succeed) && (!(Number(option.natural) > 0)
     || (Number(option.natural) === natural)) && (option.succeededOnly ? (!failed && !automatic)
       : (failed || option.anyResult || !(option.failedOnly || offered.own)))
     && (!option.criticalOnly || critical) && !((option.addDice?.subtract || (option.succeededOnly && (Number(option.addFlat) < 0))) && naturalCritical) && !spentPaths(option).some(path => paid.has(path)))}
@@ -2896,6 +2897,8 @@ function createSaveOutcomeStage() {
       const rerolls = [];
       const foretelling = new Set();
       for ( const result of saveResolution.ok ? [...saveResolution.failures, ...saveResolution.successes] : [] ) {
+        // An automatic result rolls no d20 to replace.
+        if ( result.automatic ) continue;
         const target = result.targetContext?.target ?? result.target;
         const portent = portentReplace(state, input, {offer: input.save.portentByTarget?.[rollModeTargetKey(result.target)],
           roll: result.roll ?? input.save.rollsByTarget?.[saveTargetKey(target)] ?? null, key: saveTargetKey(target),

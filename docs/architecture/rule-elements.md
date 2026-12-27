@@ -1761,15 +1761,9 @@ Vrock's Stunning Screech "(demons succeed automatically)" is `{type: "RollOutcom
 "automatic-success"}, predicate: {equals: {path: "save.saverSubtype", value: "demon"}}}`; a homebrew "constructs fail
 automatically" is the same with `automatic-failure` and `save.saverType`. Action validation checks each entry (a
 `RollOutcome`, its outcome's own data, domains `save` or `save.<ability>`), since the save itself skips a rule it cannot
-read. Not written by the converter yet; the SRD documents a converter read would reach (`packs/_source/`), each by its
-saver's type: automatic success on the Vrock's Stunning Screech (`srd-creatures/vrock-mmVrock000000000.json`, demons),
-Flesh to Stone (`srd-items/flesh-to-stone-phbsplFleshtoSto.json`, Constructs), the Mirror of Life Trapping's Activate
-(`srd-items/mirror-of-life-trapping-activate-dmgMirrorOfLifeT.json`, Constructs; its trigger's `targeting.eligible` "not
-construct" already gives the same outcome, which this would replace), Dust of Sneezing and Choking (`srd-items/dust-of-sneezing-and-choking-dmgDustOfSneezin.json`, Constructs,
-Elementals, Oozes, Plants and Undead) and the Nine Lives Stealer's carrier, whose slaying rider holds its save
-(`srd-items/nine-lives-stealer-nine-lives-stealer-4dajk6ysskx80000.json`, Constructs and Undead); automatic failure on
-Blight (`srd-items/blight-phbsplBlight0000.json`, Plants) and the Sprite's Heart Sight
-(`srd-creatures/sprite-mmSprite00000000.json`, Celestials, Fiends and Undead). "After 1 minute, it succeeds
+read. The converter writes it from the text (`typedSaveOutcomes`): automatic success on the Vrock's Stunning Screech (demons),
+Flesh to Stone (Constructs), Dust of Sneezing and Choking and the Nine Lives Stealer's slaying rider; automatic failure on
+Blight (Plants) and the Sprite's Heart Sight (Celestials, Fiends and Undead). "After 1 minute, it succeeds
 automatically" (the dragons, the Chuul) is another mechanic, and the Net's "Huge or larger" needs a saver-size fact this
 does not add. Like `save.rollModes`, only the first save reads it, not a repeated one; and other outcomes (a
 `minimum-score`) are the saver's statistic's, not read from here.

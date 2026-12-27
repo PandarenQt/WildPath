@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, withKnownActivations, creatureRef, describe, formulaExpression, houseText, lastingArea, linksOwnItem, moveAreaDefinition, isSrd2024, nameIndex,
+import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, withKnownActivations, creatureRef, describe, formulaExpression, houseText, lastingArea, linksOwnItem, typedSaveOutcomes, moveAreaDefinition, isSrd2024, nameIndex,
   blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, endsOnDamageOf, failureByMargin, legacyCreatureIds, healingBlockedWhile, immuneConditions, lockedCondition, readsThoughts, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, stagedFailure, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
@@ -1934,6 +1934,31 @@ test("a follow-up attack of a spell is at the level the spell was cast, answered
   assert.deepEqual(castLevelChoices(slash.system.definition, action, {flags: {wildpath: {castLevels: {testFlameBlade01: 4}}}}), {"cast-level": 4});
   assert.deepEqual(castLevelChoices(slash.system.definition, action, {flags: {}}), {"cast-level": 2}, "never cast: its own level");
   assert.equal(castLevelChoices({configuration: []}, action, {}), null);
+});
+
+test("a creature its caster must see is only a target when seen, by its own words (Q127)", async () => {
+  const {readFileSync} = await import("node:fs");
+  const eligible = file => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${file}.json`, import.meta.url), "utf8")).system.definition.targeting.eligible;
+  const seen = {equals: {path: "seenBySource", value: true}};
+  for ( const file of ["hold-person-phbsplHoldPerson", "eyebite-initial-cast-phbsplEyebite000", "mass-heal-phbsplMassHeal00",
+    "acid-phbagAcid0000000", "channel-divinity-divine-spark-heal-phbclcChannelDiv"] ) assert.deepEqual(eligible(file), seen, file);
+  // "you can see or hear"; one detected instead of seen; a chain's later targets; Turn Undead beside Divine Spark.
+  for ( const file of ["vicious-mockery-phbsplViciousMoc", "detect-thoughts-probe-deeper-14j4oxk1aj731k00", "chain-lightning-phbsplChainLight"] ) {
+    assert.equal(eligible(file), undefined, file);
+  }
+});
+
+test("creatures whose type decides their save pass or fail it on their own (Q126)", () => {
+  const read = text => typedSaveOutcomes(text).map(({data, predicate}) => [data.outcome, predicate]);
+  assert.deepEqual(read("It must save. Constructs automatically succeed on the save."),
+    [["automatic-success", {equals: {path: "save.saverType", value: "construct"}}]]);
+  assert.deepEqual(read("DC 15, each creature near it (demons succeed automatically). Failure: Stunned."),
+    [["automatic-success", {equals: {path: "save.saverSubtype", value: "demon"}}]]);
+  assert.deepEqual(read("Constructs, Oozes, Monstrosities, and Undead succeed on the save automatically."),
+    [["automatic-success", {oneOf: {path: "save.saverType", values: ["construct", "ooze", "monstrosity", "undead"]}}]]);
+  assert.deepEqual(read("A Plant creature automatically fails the save."), [["automatic-failure", {equals: {path: "save.saverType", value: "plant"}}]]);
+  assert.deepEqual(read("The rakshasa automatically succeeds on saving throws against spells. After 1 minute, it succeeds automatically. "
+    + "The target succeeds automatically if it is Huge or larger."), [], "no creature type");
 });
 
 test("a Fly Speed whose user descends safely when it ends says so (Wind Walk, Winged Boots); the Fly spell's does not", async () => {
@@ -7508,7 +7533,9 @@ test("A capturing object's passive save is a lasting emanation that traps, and i
   assert.deepEqual(definition.tags, ["magical"]);
   const [trigger] = triggers;
   assert.deepEqual(trigger.on, ["area.entered", "turn.started"]);
-  assert.deepEqual([trigger.action.costs, trigger.action.save, trigger.action.targeting], [{allOf: []}, {ability: "wits", dc: {value: 14}},
+  assert.deepEqual([trigger.action.costs, trigger.action.save, trigger.action.targeting], [{allOf: []}, {ability: "wits", dc: {value: 14},
+    rollOutcomes: [{type: "RollOutcome",
+    data: {domains: ["save"], outcome: "automatic-success"}, predicate: {oneOf: {path: "save.saverType", values: ["construct", "ooze", "undead"]}}}]},
     {eligible: {all: [{equals: {path: "seesSource", value: true}},
       {not: {oneOf: {path: "actor.system.details.type", values: ["construct", "ooze", "undead"]}}}]}}]);
   assert.deepEqual(trigger.action.effects, [{id: "trapped", type: "condition", conditionId: "trapped", saveOutcomePolicy: "failure",

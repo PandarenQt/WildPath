@@ -508,6 +508,7 @@
       "NotWilling": "Only a willing creature: not one hostile to you.",
       "NotSelf": "Only another creature: not yourself.",
       "NotEligible": "That creature isn't a valid target for this action.",
+      "NotSeen": "Only a creature you can see.",
       "NotHeld": "Only a creature {condition} by you.",
       "NotMarked": "Only a creature you marked.",
       "ChooseSkill": "{name}: which skill?"

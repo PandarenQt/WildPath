@@ -156,7 +156,8 @@ test("W5: a 20's slaying save rides its carrier inline from the save it names, w
   assert.ok(enchantOf(stealer).system.ruleElements.some(rule => (rule.type === "GrantResource")
     && (rule.data.resourceId === "nine-lives-stealer-life-stealing")), "its charges ride the carrier");
   assert.equal(new Set(enchantOf(stealer).system.ruleElements.map(rule => rule.id)).size, enchantOf(stealer).system.ruleElements.length, "no rule twice");
-  assert.deepEqual(rider.data.action.save, {ability: "fortitude", dc: {value: 15}});
+  assert.deepEqual(rider.data.action.save, {ability: "fortitude", dc: {value: 15}, rollOutcomes: [{type: "RollOutcome",
+    data: {domains: ["save"], outcome: "automatic-success"}, predicate: {oneOf: {path: "save.saverType", values: ["construct", "undead"]}}}]});
   assert.deepEqual(rider.data.action.effects, [{id: "effect-1", type: "condition", conditionId: "dead", saveOutcomePolicy: "failure"}]);
   assert.match(rider.data.action.id, /:slain$/u);
   valid(rider.data.action);

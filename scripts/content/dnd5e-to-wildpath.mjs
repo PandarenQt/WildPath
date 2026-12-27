@@ -156,6 +156,19 @@ const SEES_ITS_USER = /\bIf the target can see (?:the|it|you)\b/iu;
 const SEEN_BY_SOURCE = Object.freeze({equals: Object.freeze({path: "seenBySource", value: true})});
 const SEEN_BY_ITS_USER = /\b(?:Saving Throw|Attack Roll)\s*:[^.]*?\b(?:it|creatures?|targets?)(?: within it (?:feet|it))? the it can see\b/u;
 /**
+ * A target its user sees, in a spell's or an item's words (Q127 default): "One creature that you can see within range",
+ * "One creature of your choice within 60 feet of you that you can see". Not one its user may also find another way ("or one
+ * creature within 30 feet of yourself that you detected": Detect Thoughts; "you can see or hear": Vicious Mockery). An activity named by a paragraph of its own
+ * ("Divine Spark.") is read by that paragraph alone, so its document's other uses (Turn Undead) ask no sight.
+ */
+const SEEN_BY_YOU = /\b(?:creatures?|target|object|humanoid|beast|aberration|celestial|construct|dragon|elemental|fey|fiend|giant|monstrosity|ooze|plant|undead)(?: of your choice| \([^)]*\)| equal to [^.]*?)?(?: within (?:range|\d+ feet of (?:you|yourself)))?(?: that)? you can see\b(?! or hear\b|[^.]*\bor one creature within\b)/iu;
+const targetsSeen = (document, activity) => {
+  const names = [activity.name, activity.name?.split(":")[0]].filter(Boolean).map(name => `<strong>${name}`.toLowerCase());
+  const html = String(document.system?.description?.value ?? "");
+  const own = html.split(/<\/p>/iu).find(part => names.some(name => part.toLowerCase().includes(`${name}.`)));
+  return SEEN_BY_YOU.test(own ? plainText({system: {description: {value: own}}}) : plainText(document));
+};
+/**
  * The sight a turn aura's text asks (turnAreaTrigger): its creature seen by the one whose turn it is ("any Beast or Humanoid
  * that starts its turn within 30 feet of the hag and can see the hag": SEES_SOURCE), or seeing it ("if the spirit can see
  * it", "a creature the spirit can see starts its turn": SEEN_BY_SOURCE); not its summoner's ("you can see") nor a target's.
@@ -4639,6 +4652,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       ? [SEES_ITS_USER.test(plainText(document)) && SEES_SOURCE,
         (SEEN_BY_ITS_USER.test(lookupsRead(plainText(document))) || TARGETS_SEEN.test(plainText(document))) && SEEN_BY_SOURCE].filter(Boolean)
       : [];
+    // A Reaction's own Trigger reads its sight; a creature touched, or a target its cast already marked, needs none, nor do
+    // the other targets of a chain (Chain Lightning's bolts leap from its first).
+    if ( ["single", "multiple"].includes(definition?.targeting?.type) && (definition.range?.type === "ranged") && !definition.targeting.within && !sights.includes(SEEN_BY_SOURCE)
+      && ![...(definition.costs?.allOf ?? []), ...(definition.costs?.anyOf ?? [])].some(cost => cost.capability === "reaction")
+      && targetsSeen(document, activity) ) sights.push(SEEN_BY_SOURCE);
     // "Saving Throw: DC 13, one Humanoid the ghost can see": only a creature of that type (dnd5e misspells the Ghost's
     // "Humanioid"), its words read with their lookups resolved ("one [[lookup @target.affects.special]]").
     const kind = (["single", "multiple"].includes(definition?.targeting?.type) && (definition.save || definition.attack))
@@ -11641,7 +11659,8 @@ export function dividedPool(text) {
 function dividedHealing(definition, text) {
   const single = (definition.targeting?.type === "single") && (definition.targeting.count === 1);
   const limits = dividedHealingLimits(text);
-  const targeting = single ? {type: "multiple", required: true, ...UP_TO} : definition.targeting;
+  const targeting = single ? {type: "multiple", required: true, ...UP_TO,
+    ...(definition.targeting.eligible ? {eligible: definition.targeting.eligible} : {})} : definition.targeting;
   return {...definition, healing: definition.healing.map(entry => (entry.appliesTo ? entry
     : {...entry, divided: true, ...(limits?.cap ? {cap: limits.cap} : {})})),
     ...((single || limits?.eligible) ? {targeting: {...targeting, ...(limits?.eligible ? {eligible: targeting?.eligible
@@ -13440,6 +13459,23 @@ const WILLING = /\bwilling creatures?\b/iu;
 export function unwillingSaveOutcomes(text) {
   return /\b(?:an unwilling (?:creature|target) (?:can make|must succeed on|that succeeds on)|if the target is an unwilling creature, it can make) an? \w+ saving throw\b/iu.test(text) ? [{type: "RollOutcome",
     data: {domains: ["save"], outcome: "automatic-failure"}, predicate: {equals: {path: "save.allied", value: true}}}] : null;
+}
+
+/**
+ * The creatures whose type decides a save: "Constructs automatically succeed on the save" (Flesh to Stone), "Constructs,
+ * Elementals, Oozes, Plants, and Undead succeed on the save automatically" (Dust of Sneezing and Choking), "(demons succeed
+ * automatically)" (a Vrock's screech), "A Plant creature automatically fails the save" (Blight), as `save.rollOutcomes`.
+ */
+export function typedSaveOutcomes(text) {
+  const types = "(?:aberration|beast|celestial|construct|dragon|elemental|fey|fiend|giant|humanoid|monstrosity|monstrositie|ooze|plant|undead|demon|devil)s?";
+  const read = new RegExp(`(?:^|[.(]\\s*)((?:an? )?${types}(?:(?:,? and |,? or |, )${types})*)(?: creatures?)? (?:automatically (succeed|fail)s?|(succeed|fail)s? (?:on )?(?:(?:the|this|their|its) (?:save|saving throw) )?automatically)\\b`, "giu");
+  return [...String(text ?? "").matchAll(read)].flatMap(([, list, before, after]) => {
+    const named = [...list.toLowerCase().matchAll(new RegExp(types, "gu"))].map(([type]) => type.replace(/ies$/u, "y").replace(/s$/u, ""));
+    return Object.entries({saverType: named.filter(type => !["demon", "devil"].includes(type)), saverSubtype: named.filter(type => ["demon", "devil"].includes(type))})
+      .filter(([, values]) => values.length).map(([key, values]) => ({type: "RollOutcome",
+        data: {domains: ["save"], outcome: `automatic-${((before ?? after).toLowerCase() === "fail") ? "failure" : "success"}`},
+        predicate: (values.length > 1) ? {oneOf: {path: `save.${key}`, values}} : {equals: {path: `save.${key}`, value: values[0]}}}));
+  });
 }
 
 function administered(definition, document) {
@@ -15314,7 +15350,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
   } else if ( advantageIf ) notes.push(`save: its Advantage if ${advantageIf} is by hand`);
   // A save only an unwilling creature makes (True Polymorph, Enlarge/Reduce): its user and its allies fail it.
   const unwilling = definition.save ? unwillingSaveOutcomes(plainText(document)) : null;
-  if ( unwilling ) definition.save.rollOutcomes = unwilling;
+  const typed = definition.save ? typedSaveOutcomes(plainText(document)) : [];
+  if ( unwilling || typed.length ) definition.save.rollOutcomes = [...(unwilling ?? []), ...typed];
   // "it can't end the Prone condition on itself" (Hideous Laughter): that condition's row is locked, so its player cannot
   // take it off (refuseLockedEnding); only a row it can't find is left by hand.
   const kept = definition.save ? lockedCondition(plainText(document)) : null;

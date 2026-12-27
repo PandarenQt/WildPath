@@ -42,7 +42,30 @@
         "ability": "fortitude",
         "dc": {
           "value": 15
-        }
+        },
+        "rollOutcomes": [
+          {
+            "type": "RollOutcome",
+            "data": {
+              "domains": [
+                "save"
+              ],
+              "outcome": "automatic-success"
+            },
+            "predicate": {
+              "oneOf": {
+                "path": "save.saverType",
+                "values": [
+                  "construct",
+                  "elemental",
+                  "ooze",
+                  "plant",
+                  "undead"
+                ]
+              }
+            }
+          }
+        ]
       },
       "effects": [
         {

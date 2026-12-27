@@ -2039,7 +2039,13 @@
             "refinementPolicy": {
               "minSelections": 1
             },
-            "repeatable": true
+            "repeatable": true,
+            "eligible": {
+              "equals": {
+                "path": "seenBySource",
+                "value": true
+              }
+            }
           },
           "damage": [
             {
@@ -2158,7 +2164,13 @@
           "targeting": {
             "type": "single",
             "required": true,
-            "count": 1
+            "count": 1,
+            "eligible": {
+              "equals": {
+                "path": "seenBySource",
+                "value": true
+              }
+            }
           },
           "save": {
             "ability": "wits",

@@ -1380,6 +1380,9 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       ["WILDPATH.COMMON.TargetTooLarge", {size: globalThis.game?.i18n?.localize?.(`WILDPATH.SIZES.${maxSize}`) ?? maxSize}]],
     // A willing creature only (`targeting.notHostile`): none on the other side from its source.
     [entry => configuredTargeting?.notHostile && sourceToken && tokensHostile(sourceToken, tokenOf(entry), game), ["WILDPATH.COMMON.NotWilling"]],
+    // One its user can't see, when its targeting asks that among the rest: said so.
+    [entry => (definition?.targeting?.type !== "area") && [definition?.targeting?.eligible, ...(definition?.targeting?.eligible?.all ?? [])]
+      .some(part => (part?.equals?.path === "seenBySource") && ineligibleTarget(part, tokenOf(entry), sourceToken)), ["WILDPATH.COMMON.NotSeen"]],
     // Only a creature its `targeting.eligible` admits (Dreadful Glare: one that sees the mummy); refused, nothing spent (Q127
     // default). An area leaves the others out instead (foundryActionArea).
     [entry => (definition?.targeting?.type !== "area") && ineligible(definition, tokenOf(entry), sourceToken), ["WILDPATH.COMMON.NotEligible"]],

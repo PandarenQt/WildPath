@@ -170,7 +170,27 @@
               "ability": "fortitude",
               "dc": {
                 "value": 15
-              }
+              },
+              "rollOutcomes": [
+                {
+                  "type": "RollOutcome",
+                  "data": {
+                    "domains": [
+                      "save"
+                    ],
+                    "outcome": "automatic-success"
+                  },
+                  "predicate": {
+                    "oneOf": {
+                      "path": "save.saverType",
+                      "values": [
+                        "construct",
+                        "undead"
+                      ]
+                    }
+                  }
+                }
+              ]
             },
             "label": "Nine Lives Stealer (Life Stealing)",
             "range": {

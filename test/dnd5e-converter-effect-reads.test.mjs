@@ -385,7 +385,8 @@ test("R8a: Phantasmal Force's cast is one creature, its marker a status, and its
   [effect("effseeing0000000", "Seeing Illusions", [], {value: 60, units: "seconds", expiry: "turnStart"})],
   {level: 2, school: "ill", activation: {type: "action", condition: ""}, range: {units: "ft", value: 60}, properties: ["vocal", "concentration"]});
   const [cast, phantasm] = result.items;
-  assert.deepEqual([cast.system.definition.targeting, cast.system.definition.area], [{type: "single", required: true, count: 1}, undefined],
+  assert.deepEqual([cast.system.definition.targeting, cast.system.definition.area], [{type: "single", required: true, count: 1,
+    eligible: {equals: {path: "seenBySource", value: true}}}, undefined],
     "the 10-foot Cube is the phantasm's size, not an area");
   assert.equal(cast.system.definition.effects[0].slug, "seeing-illusions");
   const {definition} = phantasm.system;

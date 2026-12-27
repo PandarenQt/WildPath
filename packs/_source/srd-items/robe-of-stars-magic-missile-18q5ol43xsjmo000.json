@@ -44,7 +44,13 @@
         "refinementPolicy": {
           "minSelections": 1
         },
-        "repeatable": true
+        "repeatable": true,
+        "eligible": {
+          "equals": {
+            "path": "seenBySource",
+            "value": true
+          }
+        }
       },
       "damage": [
         {

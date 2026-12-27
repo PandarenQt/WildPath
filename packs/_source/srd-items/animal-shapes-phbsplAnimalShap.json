@@ -396,7 +396,13 @@
         "refinementPolicy": {
           "minSelections": 1
         },
-        "notHostile": true
+        "notHostile": true,
+        "eligible": {
+          "equals": {
+            "path": "seenBySource",
+            "value": true
+          }
+        }
       },
       "transform": {
         "choiceId": "form",

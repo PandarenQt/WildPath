@@ -11,6 +11,9 @@
 - The odds count Modifiers on attacks against the target, and use the save the target would choose against Grapple and Shove.
 - A flying creature falls when its flight ends, when it is Incapacitated and when it dies. Wind Walk and Winged Boots lower their user safely.
 - Vampiric Touch and Call Lightning can be used again on later turns without another spell slot. Call Lightning strikes 5 feet around its point, not 60, and asks if you are outdoors in a storm.
+- Spells and items that ask for a creature you can see refuse one you can't, and spend nothing.
+- Creatures that automatically pass or fail a save because of their type now do: Constructs against Flesh to Stone, Plants against Blight, demons against a Vrock's screech.
+- No reroll is offered on a save that passed or failed without a roll.
 - The odds of a save count bonuses to the caster's spell DC.
 - Using an Action while the last one is still being resolved says so.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.

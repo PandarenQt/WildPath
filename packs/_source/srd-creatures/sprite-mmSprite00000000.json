@@ -274,7 +274,28 @@
             "ability": "presence",
             "dc": {
               "value": 10
-            }
+            },
+            "rollOutcomes": [
+              {
+                "type": "RollOutcome",
+                "data": {
+                  "domains": [
+                    "save"
+                  ],
+                  "outcome": "automatic-failure"
+                },
+                "predicate": {
+                  "oneOf": {
+                    "path": "save.saverType",
+                    "values": [
+                      "celestial",
+                      "fiend",
+                      "undead"
+                    ]
+                  }
+                }
+              }
+            ]
           },
           "label": "Heart Sight"
         },
