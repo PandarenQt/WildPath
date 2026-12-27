@@ -1,7 +1,7 @@
 /**
  * Plan 4.2: the world's Items whose compendium copy (`_stats.compendiumSource`) now differs (helpers/pack-refresh.mjs),
  * and refreshing them; those whose compendium copy a rebuild removed, for the GM to remove; and the new parts of a
- * creature's stat block and spells, for the GM to add. World Items, world
+ * creature's stat block, spells and items, for the GM to add. World Items, world
  * Actors' Items and an unlinked Token's own Items are walked.
  */
 
@@ -10,8 +10,11 @@ import {everyActor} from "../helpers/migrations.mjs";
 
 type Data = Record<string, any>;
 export interface StaleItem {item: Data; changes: {type?: string; system: Data; flags: Data}}
-/** A compendium Item (`source`) `actor` lacks, though it has another form of the same source (`like`); `uuid`: a spell's link. */
-export interface MissingPart {actor: Data; source: Data; like: Data; uuid?: string}
+/**
+ * A compendium Item (`source`) `actor` lacks, though it has another form of the same source or the Item that brings it
+ * (`like`, then `grantedBy`: its id); `uuid`: its link, but for a stat block's.
+ */
+export interface MissingPart {actor: Data; source: Data; like: Data; uuid?: string; grantedBy?: string}
 
 /**
  * A summoned creature (its Token's `summon` flag), or a copy of one (it keeps `summonLevel`): summoning wrote its
@@ -37,6 +40,12 @@ function worldItems(game: Data): {item: Data; actorSource?: unknown}[] {
 }
 
 const isPackUuid = (uuid: unknown): uuid is string => (typeof uuid === "string") && uuid.startsWith("Compendium.");
+const packIdOf = (uuid: string) => uuid.split(".").slice(1, 3).join(".");
+
+/** Whether its creature has this part now: by its link, or its name and source id; one an Item brings, from that Item. */
+const holds = ({actor, source, uuid, grantedBy}: Omit<MissingPart, "like">) => [...(actor.items ?? [])].some((item: Data) =>
+  (!grantedBy || (item.flags?.wildpath?.grantedBy === grantedBy)) && ((uuid && (item._stats?.compendiumSource === uuid))
+    || ((item.name === source.name) && (item.flags?.wildpath?.source?.id === source.flags?.wildpath?.source?.id))));
 
 /**
  * Each Item whose compendium copy differs in what a refresh takes, with those changes (`stale`), and each whose
@@ -59,6 +68,18 @@ export async function staleItems(game: Data, fromUuid: (uuid: string) => Promise
       .then((index: Iterable<Data> | undefined) => [...(index ?? [])], () => []));
     return indexes.get(packId)!;
   };
+  // The entry `item` came from. Its id may now be another form's (an armor's its Action's), the entry of its own type under
+  // a new one. Gear with no such entry has none (undefined): as another type it would lose its quantity, slot and price.
+  const entryOf = async (item: Data) => {
+    const uuid = item._stats.compendiumSource;
+    const source = await load(uuid);
+    const own = item.toObject();
+    if ( !source || (source.toObject().type === own.type) ) return source;
+    const twins = (await indexOf(packIdOf(uuid))).filter(entry => (entry.type === own.type) && sourceKey(entry) && (sourceKey(entry) === sourceKey(own)));
+    const gear = own.type === "gear";
+    const twin = twins.find(entry => entry.name === own.name) ?? ((gear && (twins.length === 1)) ? twins[0] : null);
+    return twin ? load(twin.uuid) : (gear ? undefined : source);
+  };
   const stale: StaleItem[] = [];
   const removed: Data[] = [];
   for ( const {item, actorSource} of worldItems(game) ) {
@@ -66,16 +87,9 @@ export async function staleItems(game: Data, fromUuid: (uuid: string) => Promise
     const own = item.toObject?.();
     let source: Data | null | undefined = null;
     if ( isPackUuid(uuid) ) {
-      source = await load(uuid);
+      source = await entryOf(item);
       // A pack no longer installed (a book module turned off) refreshes and reports nothing.
-      const packId = uuid.split(".").slice(1, 3).join(".");
-      if ( (source === null) && game.packs?.get?.(packId) ) removed.push(item);
-      // Its id may now be another form's (an armor's its Action's), the entry of its own type under a new one.
-      if ( source && (source.toObject().type !== own.type) ) {
-        const twin = (await indexOf(packId)).find(entry => (entry.type === own.type) && (entry.name === own.name) && sourceKey(entry)
-          && (sourceKey(entry) === sourceKey(own)));
-        if ( twin ) source = await load(twin.uuid);
-      }
+      if ( (source === null) && game.packs?.get?.(packIdOf(uuid)) ) removed.push(item);
     }
     else if ( isPackUuid(actorSource) ) {
       // shortcut: one whose source its Actor's copy lacks is not reported removed (it may have been dropped on from
@@ -89,20 +103,21 @@ export async function staleItems(game: Data, fromUuid: (uuid: string) => Promise
     const changes = refreshChanges(own, source.toObject());
     if ( changes ) stale.push({item, changes: changes as StaleItem["changes"]});
   }
-  return {stale, removed, missing: await missingParts(game, load, indexOf)};
+  return {stale, removed, missing: await missingParts(game, load, indexOf, entryOf)};
 }
 
 /**
  * What each creature lacks by id and name of a source it has another Item of: of its imported stat block (a Stirge's
- * Detach), and of its spells from a compendium (Vampiric Touch (Again)). Never a weapon of a character's: which of its
- * attacks it keeps is the table's. An unlinked Token takes its world Actor's.
+ * Detach), and of its spells from a compendium (Vampiric Touch (Again)). Also the Actions the compendium copy of an Item it
+ * has now brings (`flags.wildpath.grants`: Adamantine Armor's), which only a new Item adds itself. Never a weapon of a
+ * character's: which of its attacks it keeps is the table's. An unlinked Token takes its world Actor's.
  * shortcut: a part the GM deleted is offered again, as nothing records that; record it if that proves a nuisance.
  */
-async function missingParts(game: Data, load: (uuid: string) => Promise<Data | null | undefined>, indexOf: (packId: string) => Promise<Data[]>) {
+async function missingParts(game: Data, load: (uuid: string) => Promise<Data | null | undefined>, indexOf: (packId: string) => Promise<Data[]>,
+  entryOf: (item: Data) => Promise<Data | null | undefined>) {
   const missing: MissingPart[] = [];
   for ( const actor of [...everyActor(game)].filter(entry => !entry.isToken && !isSummoned(entry)) ) {
     const items: Data[] = [...(actor.items ?? [])];
-    const lacks = (entry: Data) => !items.some(item => (item.name === entry.name) && (item.flags?.wildpath?.source?.id === entry.flags?.wildpath?.source?.id));
     const link = (item: Data) => item._stats?.compendiumSource;
     const uuid = copyOf(actor);
     if ( isPackUuid(uuid) && (actor.type !== "character") ) {
@@ -111,18 +126,27 @@ async function missingParts(game: Data, load: (uuid: string) => Promise<Data | n
       const matched = new Set(own.map(item => packItemFor(item, items, copies)));
       for ( const source of copies ) {
         const like = own.find(item => sourceKey(item) && (sourceKey(item) === sourceKey(source)));
-        if ( like && !matched.has(source) && lacks(source) ) missing.push({actor, source, like});
+        if ( like && !matched.has(source) && !holds({actor, source}) ) missing.push({actor, source, like});
+      }
+    }
+    for ( const like of items.filter(item => isPackUuid(link(item))) ) {
+      for ( const id of (await entryOf(like))?.flags?.wildpath?.grants ?? [] ) {
+        const uuid = `Compendium.${packIdOf(link(like))}.Item.${id}`;
+        const source = await load(uuid);
+        const part = source && {actor, source, like, uuid, grantedBy: like.id as string};
+        if ( part && !part.source.system?.definition?.attack?.weapon?.category && !holds(part) ) missing.push(part);
       }
     }
     const asked = new Set<string>();
     for ( const like of items.filter(item => isPackUuid(link(item)) && (item.flags?.wildpath?.source?.type === "spell")) ) {
-      const packId = link(like).split(".").slice(1, 3).join(".");
+      const packId = packIdOf(link(like));
       // The copy's own source: one from before a wand's spells named their wand (`castBy`) would pass for the plain spell.
       const key = sourceKey(await load(link(like)));
       if ( !key || asked.has(`${packId}|${key}`) ) continue;
       asked.add(`${packId}|${key}`);
       for ( const entry of (await indexOf(packId)).filter(part => sourceKey(part) === key) ) {
-        if ( items.some(item => link(item) === entry.uuid) || !lacks(entry) ) continue;
+        // One its wand brings is listed above.
+        if ( holds({actor, source: entry, uuid: entry.uuid}) || missing.some(part => (part.actor === actor) && (part.uuid === entry.uuid)) ) continue;
         const source = await load(entry.uuid);
         if ( source ) missing.push({actor, source, like, uuid: entry.uuid});
       }
@@ -186,12 +210,15 @@ export async function refreshItems(stale: readonly StaleItem[], {ForcedReplaceme
   return stale.length;
 }
 
-/** Create the `missing` parts, a batch per creature, each granted and prepared as the form it already has. */
-export async function addParts(missing: readonly MissingPart[]) {
+/**
+ * Create the `missing` parts, a batch per creature, each brought by its Item, or granted and prepared as the form it
+ * already has. One its creature has by now is skipped: another GM's open window may have added it.
+ */
+export async function addParts(parts: readonly MissingPart[]) {
+  const missing = parts.filter(part => !holds(part));
   for ( const actor of new Set(missing.map(part => part.actor)) ) {
-    await actor.createEmbeddedDocuments("Item", missing.filter(part => part.actor === actor).map(({source, like, uuid}) => {
+    await actor.createEmbeddedDocuments("Item", missing.filter(part => part.actor === actor).map(({source, like, uuid, grantedBy=like.flags?.wildpath?.grantedBy}) => {
       const {_id, folder, sort, ownership, _stats, ...data} = source.toObject();
-      const {grantedBy} = like.flags?.wildpath ?? {};
       const {prepared} = like.system ?? {};
       return {...data, system: {...data.system, ...((typeof prepared === "boolean") ? {prepared} : {})},
         flags: {...data.flags, wildpath: {...data.flags?.wildpath, ...(grantedBy ? {grantedBy} : {})}},

@@ -5,7 +5,7 @@ const { ApplicationV2, HandlebarsApplicationMixin } = globals.foundry.applicatio
  * Plan 4.2: the GM's "Refresh items from compendiums" (a settings menu). It lists the world's Items whose compendium
  * copy changed (a converter fix) and what each would take, and refreshes them on the GM's word; and those whose
  * compendium copy a rebuild removed, of which it deletes the checked ones on the GM's confirmed word. New parts of a
- * creature's stat block and spells have a button of their own.
+ * creature's stat block, spells and items have a button of their own.
  */
 export class WildPathRefreshItems extends HandlebarsApplicationMixin(ApplicationV2) {
     static DEFAULT_OPTIONS = {
@@ -42,14 +42,20 @@ export class WildPathRefreshItems extends HandlebarsApplicationMixin(Application
         ui.notifications?.info(game.i18n.format("WILDPATH.REFRESH.Done", { count }));
         await this.render();
     }
-    static async #onAdd() {
+    static async #onAdd(_event, button) {
         const { game, ui } = globals;
         const checked = this.#checked("add", this.#missing);
         if (!game.user?.isGM || !checked.length)
             return;
-        const count = await addParts(checked);
-        ui.notifications?.info(game.i18n.format("WILDPATH.REFRESH.AddDone", { count }));
-        await this.render();
+        // A second click before the new list is drawn would add them twice; drawing it brings a new button, after a failure too.
+        button.disabled = true;
+        try {
+            const count = await addParts(checked);
+            ui.notifications?.info(game.i18n.format("WILDPATH.REFRESH.AddDone", { count }));
+        }
+        finally {
+            await this.render();
+        }
     }
     static async #onRemove() {
         const { game, ui } = globals;

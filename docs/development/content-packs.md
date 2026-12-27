@@ -30,7 +30,9 @@ Foundry's Compendium Packs sidebar tab.
     table's own Ask or Never is always stored.
   - An Item whose entry is now of another type (a Balor's Fire Aura, once an Action, now a feature) becomes that type in
     place: Foundry allows it when the whole `system` is replaced, and what play changes stays. If its id now belongs to
-    another form (Adamantine Armor's new Action), it refreshes from the entry of its own type and name.
+    another form (Adamantine Armor's new Action), it refreshes from the entry of its own type, source and name;
+    renamed gear from the only one of its type and source. Gear without such an entry is left as it is, as another type
+    would drop its quantity, slot and price.
   - An unlinked Token's own Items (those its ActorDelta manages) are walked too and written through its synthetic
     Actor, which Foundry routes to the delta; the Items it inherits are refreshed on its world Actor.
   - A stat block's Items carry no compendium link of their own (Foundry links only the imported Actor), so each is
@@ -41,7 +43,8 @@ Foundry's Compendium Packs sidebar tab.
     (a Boar's "Gore (Moving Attack)" from 0.10.0) takes no other form's rules, and is listed for removal.
   - Parts a rebuild added (2026-12-27, `missingParts`) are listed apart, and the GM adds the checked ones: what the copy of an
     imported stat block has of a source the creature has another Item of (a Stirge's Detach, a Mummy Lord's Teleport), and
-    the same for a spell from a compendium (Vampiric Touch (Again)). Each takes its sibling's `grantedBy` and prepared. A
+    the same for a spell from a compendium (Vampiric Touch (Again)). Each takes its sibling's `grantedBy` and prepared. Also
+    an Action that the copy of an Item it has now brings (`flags.wildpath.grants`: Adamantine Armor's), granted by that Item. A
     character's weapon attacks are not offered. A part the GM deleted is offered again.
   - A summoned creature's Items are left alone (2026-12-26): summoning writes its summoner's attack bonus, save DC, costs and
     level into them, and a refresh undid that (a Steel Defender's Rend fell from +6 to +4). Summon it again for new rules.

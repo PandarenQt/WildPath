@@ -187,16 +187,77 @@ test("an Item whose compendium entry a rebuild changed to another type becomes t
     "Foundry changes a type only with the whole system replaced");
 });
 
-test("an armor whose id a rebuild gave its new Action refreshes from the entry of its own type and name", async () => {
+test("an armor whose id a rebuild gave its new Action refreshes from the entry of its own type, also renamed", async () => {
   const flags = {wildpath: {source: {id: "adamantine"}}};
   const [link, twin] = ["old", "new"].map(id => `Compendium.wildpath.srd-items.Item.${id}`);
-  const gear = {_stats: {compendiumSource: link}, toObject: () => ({type: "gear", name: "Adamantine Armor", system: {description: "old"}, flags})};
+  const owned = (name, type="gear") => ({_stats: {compendiumSource: link}, toObject: () => ({type, name, system: {description: "old"}, flags})});
   const entries = {[link]: {type: "action", name: "Adamantine Armor", system: {}, flags},
     [twin]: {type: "gear", name: "Adamantine Armor", system: {description: "new"}, flags}};
   const pack = {getIndex: async () => Object.entries(entries).map(([uuid, entry]) => ({uuid, ...entry}))};
-  const {stale, removed} = await staleItems({packs: new Map([["wildpath.srd-items", pack]]), items: [gear]},
-    async uuid => ({toObject: () => entries[uuid]}));
-  assert.deepEqual([stale.map(entry => entry.changes), removed], [[{system: {description: "new"}, flags: {}}], []], "it stays gear");
+  const refreshed = async item => {
+    const {stale, removed} = await staleItems({packs: new Map([["wildpath.srd-items", pack]]), items: [item]}, async uuid => ({toObject: () => entries[uuid]}));
+    return [stale.map(entry => entry.changes), removed];
+  };
+  for ( const name of ["Adamantine Armor", "Grandfather's Plate"] ) {
+    assert.deepEqual(await refreshed(owned(name)), [[{system: {description: "new"}, flags: {}}], []], `${name} stays gear`);
+  }
+  entries.other = {...entries[twin], name: "Adamantine Shield"};
+  assert.deepEqual(await refreshed(owned("Grandfather's Plate")), [[], []], "two it may be: left as it is");
+  delete entries.other;
+  delete entries[twin];
+  assert.deepEqual(await refreshed(owned("Adamantine Armor")), [[], []], "none of its type: left as it is");
+  assert.equal((await refreshed(owned("Old Aura", "feature")))[0][0].type, "action", "a feature still becomes the Action it is now");
+});
+
+test("the Action a held Item's compendium copy now brings is offered once for each such Item, brought by it; its weapon attacks are not", async () => {
+  const PACK = "Compendium.wildpath.srd-items.Item.";
+  const item = async file => JSON.parse(await readFile(new URL(`../packs/_source/srd-items/${file}.json`, import.meta.url)));
+  const [action, gear] = [await item("adamantine-armor-dmgAdamantineArm"), await item("adamantine-armor-syp5wiwz72so0000")];
+  const weapon = {_id: "swing", name: "Swing", type: "action", system: {definition: {attack: {weapon: {category: "simple"}}}}, flags: {}};
+  gear.flags.wildpath.grants.push(weapon._id);
+  const entries = [action, gear, weapon].map(data => ({...data, uuid: `${PACK}${data._id}`, toObject: () => structuredClone(data)}));
+  const fromUuid = async uuid => entries.find(entry => entry.uuid === uuid) ?? null;
+  const actor = {name: "Ana", type: "character", items: []};
+  const own = (data, id) => ({...data, id, parent: actor, toObject: () => structuredClone(data)});
+  actor.createEmbeddedDocuments = async (type, parts) => actor.items.push(...parts.map((data, index) => own(data, `new${index}`)));
+  // As 0.10.0 made it: linked to the id its Action has now, and bringing nothing.
+  const old = {...gear, _stats: {compendiumSource: `${PACK}${action._id}`}, flags: {wildpath: {source: gear.flags.wildpath.source}}};
+  actor.items.push(own({...old, name: "Grandfather's Plate"}, "plate"), own(old, "spare"));
+  const game = {packs: new Map([["wildpath.srd-items", {getIndex: async () => entries}]]), actors: [actor]};
+  const {missing} = await staleItems(game, fromUuid);
+  assert.equal(await addParts(missing), 2);
+  assert.deepEqual(actor.items.slice(2).map(({name, type, flags, _stats}) => [name, type, flags.wildpath.grantedBy, _stats.compendiumSource]),
+    ["plate", "spare"].map(id => [action.name, "action", id, `${PACK}${action._id}`]));
+  assert.deepEqual((await staleItems(game, fromUuid)).missing, [], "added once");
+  assert.equal(await addParts(missing), 0, "nor from another GM's window opened before");
+});
+
+test("two quick clicks on Add checked parts add them once, and a failure draws the window again", async () => {
+  const previous = {foundry: globalThis.foundry, game: globalThis.game, ui: globalThis.ui, fromUuid: globalThis.fromUuid};
+  const data = await creature("stirge-mmStirge00000000");
+  const stirge = imported(data, data.items.filter(item => item.name !== "Proboscis (Detach)"));
+  let renders = 0;
+  class ApplicationV2 { element = {querySelectorAll: () => [{value: "0"}]}; async render() { renders++; await this._prepareContext(); } }
+  Object.assign(globalThis, {foundry: {applications: {api: {ApplicationV2, HandlebarsApplicationMixin: base => base}}},
+    game: {user: {isGM: true}, actors: [stirge], i18n: {format: key => key}}, ui: {}, fromUuid: async () => imported(data)});
+  try {
+    const {WildPathRefreshItems} = await import("../module/applications/refresh-items.mjs");
+    const app = new WildPathRefreshItems();
+    await app.render();
+    const {add} = WildPathRefreshItems.DEFAULT_OPTIONS.actions;
+    // As a browser does: a disabled button takes no click.
+    const click = async button => { if ( !button.disabled ) await add.call(app, {}, button); };
+    stirge.createEmbeddedDocuments = async () => { throw new Error("refused"); };
+    await assert.rejects(click({}), /refused/);
+    assert.equal(renders, 2, "drawn again, with a button that works");
+    let created = 0;
+    stirge.createEmbeddedDocuments = async (type, parts) => { await new Promise(resolve => setTimeout(resolve, 5)); created += parts.length; };
+    const button = {};
+    await Promise.all([click(button), click(button)]);
+    assert.equal(created, 1);
+  } finally {
+    Object.assign(globalThis, previous);
+  }
 });
 
 /** `data`'s Item named `name` as another form of it: its own id, name and definition id. */
