@@ -74,7 +74,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     tag: "aside",
     window: {frame: false, positioned: false},
     actions: {use: WildPathActionBar.#onUse, useSlot: WildPathActionBar.#onUseSlot, reactionPolicy: WildPathActionBar.#onReactionPolicy,
-      endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut, endTurn: () => { pressEndTurn(); }}
+      endConcentration: WildPathActionBar.#onEndConcentration, knockOut: WildPathActionBar.#onKnockOut, endTurn: WildPathActionBar.#onEndTurn}
   };
 
   static PARTS = {bar: {template: "systems/wildpath/templates/hud/action-bar.hbs", scrollable: ["", ".bar-groups"]}};
@@ -128,6 +128,10 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     const {i18n} = globals.game;
     const {escapeHTML} = globals.foundry.utils;
     for ( const action of context.groups.flatMap(group => group.actions) ) {
+      // Foundry reads a tooltip as HTML: the names in it are escaped, those on the button are not.
+      const {reason} = action as {reason?: {key: string; name: string; by?: string}};
+      Object.assign(action, {tooltipName: escapeHTML(action.label)},
+        reason && {reason: {...reason, name: escapeHTML(reason.name), by: escapeHTML(reason.by ?? "")}});
       if ( !action.odds ) continue;
       Object.assign(action.odds, {tooltip: (action.odds.lines as OddsLine[]).flatMap(line => [i18n.format(line.key, {...line.data,
         name: escapeHTML(String(line.data.name ?? "")), mode: line.mode ? i18n.localize(line.mode) : "",
@@ -287,6 +291,12 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
     if ( host ) await host.items.get(id)?.use({controllerRef: actor.uuid, ...options});
     else if ( common ) await globals.CONFIG.Item.documentClass.prototype.use.call(common, options);
     else await actor.items.get(id)?.use(options);
+  }
+
+  /** End the shown creature's turn. A bar not yet redrawn since the turn moved on ends no other creature's. */
+  static #onEndTurn(this: WildPathActionBar) {
+    if ( endTurnOf(this.shownActor) ) pressEndTurn();
+    else refreshActionBar();
   }
 
   /** Cast a spell with the slot its button names: no dialog, the authority checks the slot like any choice. */
