@@ -9,7 +9,7 @@ import {slugify} from "./dnd5e-to-wildpath.mjs";
 
 const RARITY = {common: "common", uncommon: "uncommon", rare: "rare", "very rare": "veryRare", legendary: "legendary", artifact: "artifact"};
 const DAMAGE = "acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder";
-const ABILITIES = {strength: "str", dexterity: "dex", constitution: "con", intelligence: "int", wisdom: "wis", charisma: "cha"};
+export const ABILITIES = {strength: "str", dexterity: "dex", constitution: "con", intelligence: "int", wisdom: "wis", charisma: "cha"};
 const ABILITY = Object.keys(ABILITIES).map(name => name[0].toUpperCase() + name.slice(1)).join("|");
 const COUNTS = {a: 1, an: 1, one: 1, once: 1, two: 2, twice: 2, three: 3, four: 4, five: 5, six: 6};
 export const count = word => COUNTS[String(word).toLowerCase()] ?? (Number(word) || null);
@@ -94,7 +94,7 @@ export const USE = /\b(?:(?:use|take|using|spend|spending|taking) (?:an?|your) (
 export const USED_BY_OTHERS = /\b(?:creature|target|it|they|ally|attacker|else|person|wearer|humanoid|anyone|foe|monster) (?:\w+ ){0,6}?(?:can |must |may )?(?:then )?(?:use|uses|take|takes)\b|\b(?:use|uses) (?:its|their) (?:re)?action\b/i;
 export const costOf = match => { const kind = (match[1] ?? match[2] ?? match[3]).toLowerCase(); return /bonus/.test(kind) ? "bonus" : /reaction/.test(kind) ? "reaction" : "action"; };
 
-/** The charges a use's words spend: `{value, scaling}`, or null. */
+/** The charges a use's words spend: `{value, max?, more?}`, or null. */
 export function chargesSpent(text) {
   const found = /\bexpend(?:s|ing)? (?:(up to) )?(\d+|an?|one|two|three|four|five|all|any number)( or more)?(?: of)?(?: (?:its|the|this|that|your)(?: [\w'-]+){0,4}?)?(?: remaining| expended)? charges?\b/i.exec(text);
   if ( !found ) return null;

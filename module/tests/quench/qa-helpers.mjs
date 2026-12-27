@@ -151,11 +151,11 @@ export function verifyMovementQA({state,prepared,after,pending,children=[]}) {
 }
 
 const positionKeys = ["x","y","elevation","width","height","depth","shape"];
-const position = token => Object.fromEntries(positionKeys.map(key => [key,token.toObject(true)[key]]).filter(([,value]) => value !== undefined));
+export const position = token => Object.fromEntries(positionKeys.map(key => [key,token.toObject(true)[key]]).filter(([,value]) => value !== undefined));
 
-function checkedFootprint(adapter, token, point=position(token)) {
+export function checkedFootprint(adapter, token, point=position(token)) {
   const result = adapter.tokenToFootprint(token,{position:{...position(token),...point},strictOccupancy:true});
-  check(result.ok && !result.diagnostics.length,"QA Token occupancy must match its full tactical footprint.");
+  check(result.ok && !result.diagnostics.length,`QA Token occupancy must match its full tactical footprint: ${JSON.stringify(result)}`);
   return result.footprint;
 }
 

@@ -1,6 +1,6 @@
 import {useQuenchFixtures} from "./fixtures.mjs";
-import {QA_FOUNDRY_BUILD, captureMovementQA, footprintSnapshot, largeHexLayout, qaActionData, verifyDigitalRoll,
-  verifyMovementQA, verifyPendingMovementQA} from "./qa-helpers.mjs";
+import {QA_FOUNDRY_BUILD, captureMovementQA, checkedFootprint, footprintSnapshot, largeHexLayout, position, qaActionData,
+  verifyDigitalRoll, verifyMovementQA, verifyPendingMovementQA} from "./qa-helpers.mjs";
 import {createReactionTrigger} from "../../helpers/automation-events.mjs";
 import {actionDefinitionFromAction} from "../../helpers/action-definitions.mjs";
 import {fieldDistance, footprintDistance} from "../../helpers/grid-footprints.mjs";
@@ -16,11 +16,6 @@ import {createMultiplayerActionCoordinator} from "../../resolvers/multiplayer-ac
 import {executeStagedActionResolution} from "../../resolvers/action-pipeline-resolver.mjs";
 
 const clone = value => JSON.parse(JSON.stringify(value));
-const position = token => {
-  const source = token.toObject(true);
-  return Object.fromEntries(["x","y","elevation","width","height","depth","shape"]
-    .filter(key => source[key] !== undefined).map(key => [key,source[key]]));
-};
 
 /** The real coordinator is suspended in request() until the pending proof finishes successfully. */
 export function createScriptedMovementPrompt({mode, provePending}) {
@@ -111,12 +106,7 @@ export function registerStagedMovementTests(quench) {
         const runId = mover.getFlag("wildpath","quenchRunId");
         const persistencePort = createFoundryV14DocumentPersistenceAdapter();
         const adapter = createFoundryV14TacticalGridAdapter({scene});
-        const footprint = (token, point=position(token)) => {
-          const result = adapter.tokenToFootprint(token,{position:{...position(token),...point},strictOccupancy:true});
-          assert.isTrue(result.ok,`Real Token occupancy failed: ${JSON.stringify(result)}`);
-          assert.isEmpty(result.diagnostics,"Foundry occupancy must equal the complete tactical footprint");
-          return result.footprint;
-        };
+        const footprint = (token, point) => checkedFootprint(adapter,token,point);
         const origin = position(mover);
         let route;
         if (hex) {
