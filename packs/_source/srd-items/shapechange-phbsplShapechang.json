@@ -16,7 +16,8 @@
         "spell:shapechange",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": [
@@ -1286,6 +1287,7 @@
       },
       "metadata": {
         "spellLevel": 9,
+        "materials": "a jade circlet worth 1,500+ GP",
         "spellLists": [
           "druid",
           "wizard"

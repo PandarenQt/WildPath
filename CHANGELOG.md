@@ -30,6 +30,8 @@
 - The GM can ask for a check or saving throw from the Token controls: one card with a Roll button for each creature. Only the GM sees the DC and who succeeds.
 - The action bar shows what you concentrate on, wherever its effects are, with a button that ends it. A spell that would end it says so before you cast.
 - The sheet lists Actions in the bar's groups, spells by level, with a box to find one by name. It shows what the creature is immune, resistant and vulnerable to, and how long each effect has left.
+- An Action's tooltip on the action bar says what it does: range, area, save, damage, healing and duration. The keyboard shows it too.
+- A spell with a costly material names it in its tooltip, its choices and its chat card. Nothing is charged for it.
 - An item whose text has a rule WildPath does not run says so to the GM on its sheet.
 - The sheet shows your spell DC, and hovering Armor Class, spell DC, a skill, a check or a save shows what adds up to it.
 

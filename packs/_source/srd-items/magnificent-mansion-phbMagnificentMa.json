@@ -16,7 +16,8 @@
         "spell:magnificent-mansion",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": []
@@ -59,6 +60,7 @@
       ],
       "metadata": {
         "spellLevel": 7,
+        "materials": "a miniature door worth 15+ GP",
         "spellLists": [
           "bard",
           "wizard"

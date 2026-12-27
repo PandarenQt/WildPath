@@ -16,7 +16,8 @@
         "spell:guards-and-wards",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": []
@@ -66,6 +67,7 @@
       ],
       "metadata": {
         "spellLevel": 6,
+        "materials": "a silver rod worth 10+ GP",
         "spellLists": [
           "bard",
           "wizard"

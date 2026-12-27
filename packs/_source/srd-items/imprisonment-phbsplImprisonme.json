@@ -16,7 +16,8 @@
         "spell:imprisonment",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": []
@@ -261,6 +262,7 @@
       ],
       "metadata": {
         "spellLevel": 9,
+        "materials": "a statuette of the target worth 5,000+ GP",
         "spellLists": [
           "warlock",
           "wizard"

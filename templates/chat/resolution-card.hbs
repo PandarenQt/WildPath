@@ -5,6 +5,7 @@
     <h4 class="card-title">{{actionName}}</h4>
   </header>
   {{/if}}
+  {{#if materials}}<p class="card-materials">{{localize "WILDPATH.PROMPT.Configure.Materials"}}: {{materials}}</p>{{/if}}
   {{{rollHtml}}}
   {{#each enteredRolls}}
   <div class="dice-roll">

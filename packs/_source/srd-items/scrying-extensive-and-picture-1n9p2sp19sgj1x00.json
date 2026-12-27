@@ -16,7 +16,8 @@
         "spell:scrying",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": []
@@ -124,6 +125,7 @@
       ],
       "metadata": {
         "spellLevel": 5,
+        "materials": "a focus worth 1,000+ GP, such as a crystal ball, mirror, or water-filled font",
         "spellLists": [
           "bard",
           "cleric",

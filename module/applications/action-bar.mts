@@ -1,14 +1,16 @@
 import {actionBarContext, knownDefensesLines, reasonLines} from "../helpers/action-bar-context.mjs";
 import type {KnownDefenses, OddsEntry} from "../helpers/action-bar-context.mjs";
-import {foundryActionOdds, foundryKnownDefenses, sustainedEffects} from "../resolvers/foundry-multiplayer-runtime.mjs";
+import {actionNumbers, foundryActionOdds, foundryKnownDefenses, sustainedEffects} from "../resolvers/foundry-multiplayer-runtime.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {COMMON_ACTION_IDS, commonAction} from "../helpers/common-actions.mjs";
 import {REACTION_POLICIES, reactionPolicyOf} from "../helpers/automation-events.mjs";
 import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {eligibleTargetInRange} from "../adapters/foundry-v14-auras.mjs";
-import {controllerPaid, startsConcentration} from "../helpers/action-definitions.mjs";
+import {actionDefinitionFromAction, controllerPaid, startsConcentration} from "../helpers/action-definitions.mjs";
 import {concentrationView, endConcentration} from "../adapters/foundry-v14-concentration.mjs";
 import type {Sustained} from "../adapters/foundry-v14-concentration.mjs";
+import {actionLines} from "../adapters/foundry-v14-prompt-adapter.mjs";
+import {foundryActorSystemSnapshot} from "../adapters/foundry-v14-actor-system-adapter.mjs";
 import {followKeyboardFocus} from "./hud-focus.mjs";
 
 type Data = Record<string, unknown>;
@@ -33,7 +35,7 @@ interface Globals {
   canvas?: {scene?: unknown; tokens?: {controlled?: BarToken[]; placeables?: BarToken[]}};
   game: {user?: {character?: BarActor | null; isGM?: boolean; targets?: Iterable<BarToken>}; settings?: {get(scope: string, key: string): unknown};
     i18n: {localize(key: string): string; format(key: string, data: Record<string, unknown>): string; has(key: string): boolean};
-    tooltip?: {activate(element: HTMLElement): void}};
+    tooltip?: {activate(element: HTMLElement): void; deactivate(): void}};
   CONFIG: {WILDPATH: {CONDITIONS: Record<string, {id: string; name: string; img: string; stacking?: boolean}>};
     Item: {documentClass: {prototype: {use(this: unknown, options?: {aim?: boolean}): Promise<unknown>}}}};
   ui?: {notifications?: {warn(text: string): void}};
@@ -130,14 +132,43 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
   override async _onFirstRender(context: Data, options: Data) {
     await super._onFirstRender(context, options);
     followKeyboardFocus(this.element);
-    for ( const type of ["pointerover", "focusin"] ) this.element.addEventListener(type, event => this.#markSpent(event.target as Element));
+    for ( const type of ["pointerover", "focusin"] ) this.element.addEventListener(type, event => {
+      this.#describe(event.target as Element);
+      this.#markSpent(event.target as Element);
+    });
     for ( const type of ["pointerleave", "focusout"] ) this.element.addEventListener(type, () => this.#markSpent(null));
+    // Foundry shows a tooltip under the pointer only; the keyboard's focus shows it too.
+    this.element.addEventListener("focusin", event => {
+      const button = (event.target as Element).closest<HTMLElement>("[data-tooltip]");
+      if ( button?.matches(":focus-visible") ) globals.game.tooltip?.activate(button);
+    });
+    this.element.addEventListener("focusout", () => globals.game.tooltip?.deactivate());
   }
 
   /** @inheritDoc The bar is drawn anew when anything changes, also under a resting pointer. */
   override async _onRender(context: Data, options: Data) {
     await super._onRender(context, options);
     this.#markSpent(this.element.querySelector("[data-spends]:hover"));
+  }
+
+  /** Write what an Action does into its tooltip, after its name, the first time it is pointed at: worked out for one, not all. */
+  #describe(from: Element) {
+    const button = from.closest<HTMLElement>(".bar-action");
+    if ( !button || button.dataset.described ) return;
+    button.dataset.described = "true";
+    const actor = this.shownActor;
+    const id = button.dataset.itemId ?? "";
+    const hostUuid = button.closest<HTMLElement>("[data-actor-uuid]")?.dataset.actorUuid;
+    const host = hostUuid ? this.#hosts.find(entry => entry.uuid === hostUuid) : actor;
+    if ( !actor || !host ) return;
+    const item = id.startsWith("common-") ? this.#common(actor).find(action => action.id === id) : host.items.get(id);
+    const definition = actionDefinitionFromAction(item as never, {actorSystem: host.system as never}) as {ok: boolean; definition?: unknown};
+    if ( !definition.ok ) return;
+    const {escapeHTML} = globals.foundry.utils;
+    const [name = "", ...rest] = (button.dataset.tooltip ?? "").split("<br>");
+    const lines = (actionLines as unknown as (options: Data) => Array<[string, string]>)({definition: definition.definition,
+      actorSystem: foundryActorSystemSnapshot(host as never), numbers: actionNumbers(host, definition.definition, item)}).map(([label, text]) => `${escapeHTML(label)}: ${escapeHTML(text)}`);
+    button.dataset.tooltip = [`<strong>${name}</strong>`, ...lines, ...rest].join("<br>");
   }
 
   #markSpent(from: Element | null) {

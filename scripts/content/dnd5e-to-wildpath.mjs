@@ -936,6 +936,16 @@ function storedEnergy(document, pool) {
 }
 
 /**
+ * A spell's Material component when it has a cost or is consumed, in its own words ("a diamond worth 300+ GP, which the spell
+ * consumes"), else null. dnd5e's `cost` is mostly 0, so its words count too.
+ */
+function costlyMaterials(system) {
+  const {value, cost, consumed} = system?.materials ?? {};
+  if ( !new Set(system?.properties ?? []).has("material") ) return null;
+  return ((Number(cost) > 0) || consumed || /\bworth (?:at least )?[\d,]+\+? ?[CSEGP]P\b/iu.test(String(value ?? ""))) ? String(value ?? "").trim() || null : null;
+}
+
+/**
  * A spell's component tags from dnd5e's properties (Counterspell, Subtle Spell): a material with a cost, or consumed, is
  * also `costly-material`; none at all is `component:none`.
  */
@@ -944,7 +954,7 @@ function componentTags(system) {
   const material = properties.has("material");
   const tags = [...(properties.has("vocal") ? ["component:verbal"] : []), ...(properties.has("somatic") ? ["component:somatic"] : []),
     ...(material ? ["component:material"] : []),
-    ...((material && ((Number(system?.materials?.cost) > 0) || system?.materials?.consumed)) ? ["component:costly-material"] : [])];
+    ...((costlyMaterials(system) !== null) ? ["component:costly-material"] : [])];
   return tags.length ? tags : [UNCOUNTERABLE];
 }
 
@@ -5166,6 +5176,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     // A spell's level, for what ends spells by level (Dispel Magic); a slot cast at a higher one says so when used. And
     // the class spell lists it is on (`spellLists`: who may read its Spell Scroll).
     if ( spell && Number.isFinite(Number(level)) ) definition = {...definition, metadata: {...(definition.metadata ?? {}), spellLevel: Number(level),
+      ...((costlyMaterials(system) && !definition.metadata?.followUp) ? {materials: costlyMaterials(system)} : {}),
       ...(spellLists[document._id]?.length ? {spellLists: [...spellLists[document._id]]} : {})}};
     // A spell's tags say what it is, for rules on spell damage: a cantrip, its school (`school:evocation`: Empowered
     // Evocation), itself (`spell:fireball`: a creature immune to it), each damage type it deals (`damage:fire`: Elemental
@@ -10651,6 +10662,11 @@ function castSpell({document, activity, system, notes, pool: itemPool=null, opti
         : cost))} : base.costs);
     const definition = {...spellAction.system.definition, id, label,
       tags: [...new Set([...(spellAction.system.definition.tags ?? []), "spell"])], costs};
+    // A stat block's and a magic item's casts need no Material components (2024); a feature's do.
+    if ( definition.metadata?.materials && (options.creature || (document.type !== "feat")) ) {
+      const {materials: _materials, ...metadata} = definition.metadata;
+      definition.metadata = metadata;
+    }
     // "without suffering the wave of lethargy that typically occurs when the effect ends" (2024 Potion of Speed): nothing
     // befalls its creature when its effect ends (effectEndedTrigger).
     if ( definition.effects && /\bwithout suffering\b[^.]*\bwhen the (?:effect|spell) ends\b/iu.test(plainText(document)) ) {

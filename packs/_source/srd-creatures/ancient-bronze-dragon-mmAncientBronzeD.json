@@ -767,7 +767,8 @@
             "spell:shapechange",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "component:costly-material"
           ],
           "costs": {
             "allOf": [
@@ -1972,7 +1973,8 @@
             "spell:scrying",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "component:costly-material"
           ],
           "costs": {
             "allOf": [
@@ -2100,7 +2102,8 @@
             "spell:scrying",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "component:costly-material"
           ],
           "costs": {
             "allOf": [
@@ -2213,7 +2216,8 @@
             "spell:scrying",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "component:costly-material"
           ],
           "costs": {
             "allOf": [
@@ -2326,7 +2330,8 @@
             "spell:scrying",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "component:costly-material"
           ],
           "costs": {
             "allOf": [
@@ -2439,7 +2444,8 @@
             "spell:scrying",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "component:costly-material"
           ],
           "costs": {
             "allOf": [
@@ -2552,7 +2558,8 @@
             "spell:scrying",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "component:costly-material"
           ],
           "costs": {
             "allOf": [
@@ -2665,7 +2672,8 @@
             "spell:scrying",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "component:costly-material"
           ],
           "costs": {
             "allOf": [
@@ -2773,7 +2781,8 @@
             "spell:scrying",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "component:costly-material"
           ],
           "costs": {
             "allOf": [
@@ -2881,7 +2890,8 @@
             "spell:scrying",
             "component:verbal",
             "component:somatic",
-            "component:material"
+            "component:material",
+            "component:costly-material"
           ],
           "costs": {
             "allOf": [

@@ -44,9 +44,11 @@ export function spellLevelOf(definition) {
 export function scrollDefinition(definition) {
   const level = spellLevelOf(definition);
   const {dc, attack} = SCROLL_STATS[Math.min(Math.max(level, 0), 9)];
+  // A scroll needs no Material components (2024).
+  const {materials: _materials, ...metadata} = definition.metadata ?? {};
   const configuration = (definition.configuration ?? []).filter(choice => choice.id !== "spell-slot");
   return {...definition, id: `${definition.id}:scroll`, label: definition.label, tags: [...new Set([...(definition.tags ?? []), "scroll"])],
-    configuration, scroll: true, metadata: {...(definition.metadata ?? {}), spellLevel: level},
+    configuration, scroll: true, metadata: {...metadata, spellLevel: level},
     ...(definition.save ? {save: {...definition.save, dc: {value: dc}}} : {}),
     ...(definition.attack ? {attack: {...definition.attack, fixedBonus: attack}} : {})};
 }

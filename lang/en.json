@@ -299,6 +299,26 @@
       "Configure": {
         "Title": "Use {name}",
         "Spends": "Spends",
+        "Range": {
+          "Label": "Range",
+          "touch": "Touch",
+          "feet": "{feet} ft."
+        },
+        "Area": {
+          "Label": "Area",
+          "radial": "{feet} ft. radius",
+          "emanation": "{feet} ft. around the user",
+          "cone": "{feet} ft. cone",
+          "line": "{feet} ft. line",
+          "cube": "{feet} ft. cube",
+          "wall": "{feet} ft. wall"
+        },
+        "Duration": "Duration",
+        "Round": "1 round",
+        "Rounds": "{count} rounds",
+        "ToHit": "To hit",
+        "Concentration": "Concentration, up to {time}",
+        "Materials": "Materials",
         "Damage": "Damage",
         "Healing": "Healing",
         "HealingDealt": {

@@ -17,6 +17,7 @@
         "component:verbal",
         "component:somatic",
         "component:material",
+        "component:costly-material",
         "ritual"
       ],
       "costs": {
@@ -95,6 +96,7 @@
       ],
       "metadata": {
         "spellLevel": 2,
+        "materials": "specially marked sticks, bones, cards, or other divinatory tokens worth 25+ GP",
         "spellLists": [
           "cleric",
           "druid",

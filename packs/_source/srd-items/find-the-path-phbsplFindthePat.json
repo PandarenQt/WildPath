@@ -16,7 +16,8 @@
         "spell:find-the-path",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": []
@@ -72,6 +73,7 @@
       },
       "metadata": {
         "spellLevel": 6,
+        "materials": "a set of divination tools—such as cards or runes—worth 100+ GP",
         "spellLists": [
           "bard",
           "cleric",

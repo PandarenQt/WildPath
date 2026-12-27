@@ -179,7 +179,10 @@
 - Gap batch 15 (2026-12-27): the action bar's concentration chip with End (`adapters/foundry-v14-concentration.mts`, query
   `wildpath.endConcentration`), and a warning on what would end it. Checked live as a player.
 - Gap batch 16 (2026-12-27): the sheet's defenses, time left on effects, Actions in the bar's groups (`actionGroupOf`) and a
-  name filter. Checked live. Next: batch 17 (Action tooltips).
+  name filter. Checked live.
+- Gap batch 17 (2026-12-27): the action bar's tooltips say what an Action does (`actionLines`, worked out when pointed at), and
+  `metadata.materials` names a costly Material component (tooltip, choices, chat card; never charged). `component:costly-material`
+  now follows the material's words, as dnd5e leaves most costs at 0. Next: batch 18 (bar folds).
 - Release 0.10.0 (2026-12-27, owner-approved): `scripts/build-release.mjs` lists what ships, `.github/workflows/release.yml`
   tests and packages every push to `main` and publishes a `v*` tag (README, Install). Before it: full Quench run **113/113**
   (14.369, one GM); click to attack with an Unarmed Strike and a thrown Javelin, and Misty Step, live as well.

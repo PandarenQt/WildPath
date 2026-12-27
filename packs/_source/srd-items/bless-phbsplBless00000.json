@@ -16,7 +16,8 @@
         "spell:bless",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": [
@@ -176,6 +177,7 @@
       ],
       "metadata": {
         "spellLevel": 1,
+        "materials": "a Holy Symbol worth 5+ GP",
         "spellLists": [
           "life",
           "cleric",

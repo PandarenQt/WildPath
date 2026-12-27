@@ -1,0 +1,62 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {actionLines, renderConfigurationPreview} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
+import {scrollDefinition} from "../module/helpers/spell-scrolls.mjs";
+import {WILDPATH} from "../module/config.mjs";
+
+const json = path => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+const lang = json("../lang/en.json");
+const find = key => key.split(".").reduce((node, part) => node?.[part], lang);
+globalThis.game = {i18n: {lang: "en", has: key => typeof find(key) === "string", localize: key => find(key) ?? key,
+  format: (key, data={}) => (find(key) ?? key).replace(/\{(\w+)\}/gu, (_, name) => data[name] ?? "")}};
+globalThis.CONFIG = {WILDPATH};
+
+const spell = file => json(`../packs/_source/srd-items/${file}.json`).system.definition;
+const slot = level => ({resources: {action: {value: 1, max: 1}}, pools: [{id: `spell-slot.${level}`, label: `Level ${level} slot`, value: 1, max: 1}]});
+const linesOf = (definition, actorSystem, numbers) => Object.fromEntries(actionLines({definition, actorSystem, numbers}));
+
+test("the user's own numbers join: to hit, the damage modifier on the first roll, a larger die, and a spell's DC", () => {
+  const sword = spell("longsword-phbwepLongsword0");
+  const two = {...sword, damage: [...sword.damage, {id: "fire", expression: {type: "dice", number: 1, faces: 4}, damageType: "fire"}]};
+  const lines = linesOf(two, slot(1), {hit: 5, damage: 3});
+  assert.deepEqual([lines["To hit"], lines.Damage], ["+5", "1d8 + 3 Slashing + 1d4 Fire"]);
+  assert.equal(linesOf(sword, slot(1), {hit: -1, damage: -1, baseExpression: {type: "dice", number: 1, faces: 10}}).Damage, "1d10 − 1 Slashing");
+  assert.equal(linesOf(spell("fireball-phbsplFireball00"), slot(3), {dc: 15}).Save, "Agility DC 15");
+});
+
+test("an Action's lines say its range, area, save and dice, with its lowest slot chosen", () => {
+  const fireball = linesOf(spell("fireball-phbsplFireball00"), slot(3));
+  assert.deepEqual([fireball.Range, fireball.Area, fireball.Damage], ["150 ft.", "20 ft. radius", "8d6 Fire"]);
+  assert.match(fireball.Spends, /Level 3 slot/u);
+  const broke = linesOf(spell("fireball-phbsplFireball00"), {resources: {action: {value: 0, max: 1}}, pools: []});
+  assert.deepEqual([broke.Range, broke.Damage, broke.Spends], ["150 ft.", "8d6 Fire", undefined], "with no slot left it still says what it does");
+});
+
+test("a choice with options is read at its first one, and an attack says both its ranges", () => {
+  const bow = {schemaVersion: 1, id: "action:bow", costs: {allOf: [{capability: "action", amount: 1}]}, targeting: {type: "single", count: 1},
+    range: {type: "ranged", normal: {value: 150, unit: "ft"}, long: {value: 600, unit: "ft"}},
+    damage: [{id: "damage-1", damageType: "acid", expression: {type: "dice", number: 1, faces: 8}}],
+    configuration: [{id: "type", type: "damage-type", label: "Type", required: true, allowedDamageTypes: ["fire", "cold"],
+      effects: [{type: "replaceDamageType", componentIds: ["damage-1"], damageTypeChoiceId: "type"}]}]};
+  const lines = linesOf(bow, slot(1));
+  assert.deepEqual([lines.Range, lines.Damage], ["150/600 ft.", "1d8 Fire"]);
+});
+
+test("a spell says its healing, how long it lasts, and what it concentrates on", () => {
+  const cure = presence => linesOf(spell("cure-wounds-phbsplCureWounds"), {...slot(1), abilities: {presence: {value: presence}},
+    spellcasting: {ability: "presence"}}).Healing;
+  assert.deepEqual([cure(18), cure(8)], ["2d8 + 4", "2d8 − 1"], "the caster's own modifier, not its shorthand");
+  assert.equal(linesOf(spell("bless-phbsplBless00000"), slot(1)).Duration, "Concentration, up to 1 minute");
+});
+
+test("a costly Material component is shown, in the choices too; a follow-up, a scroll and a magic item's cast need none", () => {
+  const revivify = spell("revivify-phbsplRevivify00");
+  assert.equal(linesOf(revivify, slot(3)).Materials, "a diamond worth 300+ GP, which the spell consumes");
+  assert.match(renderConfigurationPreview({definition: revivify, actorSystem: slot(3), choices: {"spell-slot": {resourceId: "spell-slot.3"}}}),
+    /<dt>Materials<\/dt><dd>a diamond worth 300\+ GP/u);
+  assert.equal(scrollDefinition(revivify).metadata.materials, undefined);
+  for ( const file of ["crystal-ball-scrying-11x9k74lkt6k0000", "heroes-feast-consume-feast-17dt0mevl6cby000"] ) {
+    assert.equal(spell(file).metadata?.materials, undefined, file);
+  }
+});

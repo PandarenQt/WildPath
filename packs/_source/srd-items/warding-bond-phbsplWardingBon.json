@@ -16,7 +16,8 @@
         "spell:warding-bond",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": [
@@ -173,6 +174,7 @@
       ],
       "metadata": {
         "spellLevel": 2,
+        "materials": "a pair of platinum rings worth 50+ GP each, which you and the target must wear for the duration",
         "spellLists": [
           "cleric",
           "paladin"

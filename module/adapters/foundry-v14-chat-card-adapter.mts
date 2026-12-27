@@ -93,7 +93,9 @@ export function createFoundryV14ChatCardAdapter({
     // test (named, no dice: Guided Strike) reads as the bonus it is ("+10").
     const enteredRolls = view.enteredRolls.map(entry => ({...entry, flavor: rollFlavor(entry.label, foundry.game?.i18n),
       ...((entry.label?.name && !entry.formula) ? {total: (entry.total < 0) ? `${entry.total}` : `+${entry.total}`} : {})}));
-    const content = await foundry.renderTemplate(RESOLUTION_CARD_TEMPLATE, {...view, enteredRolls, actionImg, rollHtml});
+    const content = await foundry.renderTemplate(RESOLUTION_CARD_TEMPLATE, {...view, enteredRolls, actionImg, rollHtml,
+      // A costly Material component, so its table can take it: nothing is charged.
+      materials: (action as {system?: {definition?: {metadata?: {materials?: string}}}}).system?.definition?.metadata?.materials ?? null});
     const gmUserIds = [...(foundry.game?.users ?? [])].flatMap(user => (user.isGM && user.id ? [user.id] : []));
     const visibility = chatVisibilityForMode(messageMode, {initiatorUserId, gmUserIds});
     // The Token it acted from speaks: given only the Actor, Foundry picks a linked one on this (the authority's) canvas.

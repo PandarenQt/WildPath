@@ -16,7 +16,8 @@
         "spell:clairvoyance",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": []
@@ -94,6 +95,7 @@
       },
       "metadata": {
         "spellLevel": 3,
+        "materials": "a focus worth 100+ GP, either a jeweled horn for hearing or a glass eye for seeing",
         "spellLists": [
           "bard",
           "cleric",

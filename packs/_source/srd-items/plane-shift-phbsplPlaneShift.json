@@ -16,7 +16,8 @@
         "spell:plane-shift",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": [
@@ -64,6 +65,7 @@
       ],
       "metadata": {
         "spellLevel": 7,
+        "materials": "a forked, metal rod worth 250+ GP and attuned to a plane of existence",
         "spellLists": [
           "cleric",
           "druid",

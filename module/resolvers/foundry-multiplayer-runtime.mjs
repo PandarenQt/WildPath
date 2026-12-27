@@ -3558,6 +3558,18 @@ export function spellSaveDcBonus(actor, definition, item) {
 }
 
 /**
+ * What `actor`'s own numbers make of its Action, for a tooltip: its attack bonus, the modifier its damage and its healing
+ * add, a larger die in place of its weapon's, and its save DC. What only some targets or rolls add is not told.
+ */
+export function actionNumbers(actor, definition, action) {
+  const {attack, damage, healing} = actionCombatStatistics(actor, definition, {item: action});
+  const save = definition.save ? actionDefinitionToResolverInput(definition, {actorSystem: foundryActorSystemSnapshot(actor),
+    save: {dcBonus: spellSaveDcBonus(actor, definition, action)}}).save : null;
+  return {hit: attack?.modifierTotal ?? null, damage: damage?.modifierTotal ?? 0, baseExpression: damage?.baseExpression ?? null,
+    healing: healing?.modifierTotal ?? 0, dc: save?.dc?.value ?? null};
+}
+
+/**
  * The save input of `definition`, used by `actor` (from `item`, its Token `sourceToken`) on `savers` ({actor, token} each),
  * each saver prepared as the target loop prepares a target (prepareTargetSave), keyed by its Token, with `actor`'s spell
  * save DC bonus: a reaction's child (reaction services: Hellish Rebuke's attacker, the creatures a `targetChoice` may pick),

@@ -17,6 +17,7 @@
         "component:verbal",
         "component:somatic",
         "component:material",
+        "component:costly-material",
         "ritual"
       ],
       "costs": {
@@ -102,6 +103,7 @@
       ],
       "metadata": {
         "spellLevel": 1,
+        "materials": "a pearl worth 100+ GP",
         "spellLists": [
           "bard",
           "wizard"

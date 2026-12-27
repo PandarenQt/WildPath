@@ -16,7 +16,8 @@
         "school:divination",
         "spell:true-strike",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": [
@@ -120,6 +121,7 @@
       ],
       "metadata": {
         "spellLevel": 0,
+        "materials": "a weapon with which you have proficiency and that is worth 1+ CP",
         "spellLists": [
           "bard",
           "sorcerer",

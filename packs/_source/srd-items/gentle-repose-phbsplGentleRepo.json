@@ -101,6 +101,7 @@
       ],
       "metadata": {
         "spellLevel": 2,
+        "materials": "2 Copper Pieces, which the spell consumes",
         "spellLists": [
           "cleric",
           "paladin",

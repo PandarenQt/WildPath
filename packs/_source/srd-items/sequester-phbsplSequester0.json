@@ -16,7 +16,8 @@
         "spell:sequester",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": [
@@ -89,6 +90,7 @@
       ],
       "metadata": {
         "spellLevel": 7,
+        "materials": "gem dust worth 5,000+ GP, which the spell consumes",
         "spellLists": [
           "wizard"
         ]

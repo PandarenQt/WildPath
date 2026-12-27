@@ -16,7 +16,8 @@
         "spell:summon-dragon",
         "component:verbal",
         "component:somatic",
-        "component:material"
+        "component:material",
+        "component:costly-material"
       ],
       "costs": {
         "allOf": [
@@ -275,6 +276,7 @@
       },
       "metadata": {
         "spellLevel": 5,
+        "materials": "an object with the image of a dragon engraved on it worth 500+ GP",
         "spellLists": [
           "draconic",
           "wizard"

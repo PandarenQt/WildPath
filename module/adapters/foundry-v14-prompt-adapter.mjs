@@ -3,7 +3,8 @@ import {ACTION_CHOICE_TYPES, createResolvedActionPreview, discoverActionConfigur
 import {RESOLUTION_REQUEST_TYPES} from "../helpers/resolution-state.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
-import {selectTableRows} from "../helpers/value-expressions.mjs";
+import {signed} from "../helpers/breakdowns.mjs";
+import {evaluateValueExpression, selectTableRows} from "../helpers/value-expressions.mjs";
 import {reactionChoiceValueFromForm} from "./foundry-v14-reaction-choice-adapter.mjs";
 import {
   PROMPT_CONTROL_TYPES,
@@ -278,35 +279,132 @@ async function askChoices({definition, actorSystem, name, concentration, request
 
 /** What the chosen configuration makes, in a few plain lines. */
 export function renderConfigurationPreview({definition, actorSystem, choices, concentration=null}) {
+  const lines = configurationLines({definition, actorSystem, choices});
+  if ( !lines ) return `<p class="notes">${escapeHtml(localize("WILDPATH.PROMPT.Configure.Invalid"))}</p>`;
+  return `<dl>${lines.map(([label, text]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>${
+    (concentration && startsConcentration(definition)) ? `<p>${escapeHtml(localize("WILDPATH.CONCENTRATION.Ends", {name: concentration}))}</p>` : ""}`;
+}
+
+/** An answer to each of the Action's choices, its first option (the lowest slot it can pay), those one opens included. */
+function firstChoices({definition, actorSystem}) {
+  let choices = {};
+  // Each round answers what the last opened; one that asks nothing new ends it.
+  for (;;) {
+    const {ok, requests} = discoverActionConfigurationChoices({definition, actorSystem, choices});
+    const open = ok ? requests.filter(request => !(request.id in choices)) : [];
+    if ( !open.length ) return choices;
+    choices = {...choices, ...Object.fromEntries(open.map(request => {
+      const first = request.options?.[0];
+      switch ( request.type ) {
+        case ACTION_CHOICE_TYPES.BOOLEAN: return [request.id, false];
+        case ACTION_CHOICE_TYPES.NUMBER: return [request.id, request.min ?? 0];
+        case ACTION_CHOICE_TYPES.SELECT_MANY: return [request.id, {values: (request.options ?? []).slice(0, Number(request.min) || 0).map(option => option.id)}];
+        case ACTION_CHOICE_TYPES.RESOURCE: return [request.id, {paymentOptionId: first?.paymentOptionId ?? first?.id}];
+        case ACTION_CHOICE_TYPES.DAMAGE_TYPE: return [request.id, {damageType: first?.id}];
+        default: return [request.id, {optionId: first?.id}];
+      }
+    }))};
+  }
+}
+
+/**
+ * What an Action does, as the bar's tooltip says it: [label, text] lines, its choices at their first options. One that
+ * can't be paid now (no slot left) is read as it is written, its slot's extra dice left out. `numbers` are its user's own
+ * (actionNumbers), which a definition does not hold.
+ */
+export function actionLines({definition, actorSystem, numbers={}}) {
+  definition = {...definition, configuration: (definition?.configuration ?? []).filter(choice => !choice?.fromCast)};
+  return configurationLines({definition, actorSystem, choices: firstChoices({definition, actorSystem}), numbers})
+    ?? writtenLines({definition, actorSystem, numbers});
+}
+
+const writtenLines = ({definition, ...rest}) => previewLines({definition, ...rest, preview: {...definition,
+  damageExpressions: (definition.damage ?? []).map(({id, expression}) => ({componentId: id, expression})),
+  damageTypes: (definition.damage ?? []).map(({id, damageType}) => ({componentId: id, damageType})),
+  healing: {components: definition.healing ?? []}, costs: null}});
+
+/** An Action's lines as `choices` configure it; null when they can't be used. */
+function configurationLines({definition, actorSystem, choices, numbers}) {
   const result = createResolvedActionPreview({definition, actorSystem, choices});
-  if ( !result.ok ) return `<p class="notes">${escapeHtml(localize("WILDPATH.PROMPT.Configure.Invalid"))}</p>`;
-  const preview = result.preview ?? {};
+  return result.ok ? previewLines({definition, actorSystem, numbers, preview: result.preview ?? {}}) : null;
+}
+
+/** "150/600 ft.", "Touch"; null for an Action on its user, or with a range its text gives. */
+function rangeText(range) {
+  if ( range?.type === "touch" ) return localize("WILDPATH.PROMPT.Configure.Range.touch");
+  const near = range?.normal?.value ?? range?.distance?.value;
+  if ( !Number.isFinite(near) ) return null;
+  return localize("WILDPATH.PROMPT.Configure.Range.feet", {feet: Number.isFinite(range.long?.value) ? `${near}/${range.long.value}` : near});
+}
+
+const SECONDS = {second: 1, turn: 6, round: 6, minute: 60, hour: 3600, day: 86400};
+
+/** How long what it leaves lasts, the longest of it: "Concentration, up to 1 minute"; null for one that leaves nothing timed. */
+function durationText(definition, {area, effects}) {
+  const held = [area?.persistence, definition.summon, definition.transform, definition.concentration, ...(effects ?? [])].filter(Boolean);
+  const seconds = Math.max(0, ...held.map(({duration}) => (Number(duration?.value) || 0) * (SECONDS[String(duration?.units ?? duration?.unit).replace(/s$/u, "")] ?? 0)));
+  if ( !seconds ) return null;
+  const lang = globalThis.game?.i18n?.lang ?? "en";
+  const unit = ["day", "hour", "minute"].find(each => (seconds % SECONDS[each]) === 0);
+  const time = unit ? new Intl.NumberFormat(lang, {style: "unit", unit, unitDisplay: "long"}).format(seconds / SECONDS[unit])
+    : localize(`WILDPATH.PROMPT.Configure.${(seconds > 6) ? "Rounds" : "Round"}`, {count: Math.ceil(seconds / 6)});
+  return startsConcentration(definition) ? localize("WILDPATH.PROMPT.Configure.Concentration", {time}) : time;
+}
+
+// The terms a creature's own numbers settle, shown as those numbers ("2d8 + 4", not "2d8 + spellmod").
+const CREATURE_TERMS = new Set(["ability-score", "ability-modifier", "proficiency-bonus", "character-level", "class-level", "spellcasting-modifier"]);
+
+function withOwnNumbers(expression, actorSystem) {
+  if ( Array.isArray(expression) ) return expression.map(entry => withOwnNumbers(entry, actorSystem));
+  if ( !expression || (typeof expression !== "object") ) return expression;
+  if ( CREATURE_TERMS.has(expression.type) ) {
+    const worked = evaluateValueExpression(expression, {actorSystem});
+    return worked.ok ? {type: "constant", value: worked.value} : expression;
+  }
+  return Object.fromEntries(Object.entries(expression).map(([key, value]) => [key, withOwnNumbers(value, actorSystem)]));
+}
+
+function previewLines({definition, actorSystem, preview, numbers={}}) {
   const pools = new Map((actorSystem?.pools ?? []).map(pool => [pool.id, pool.label ?? pool.id]));
   // The configured types (a Breath Weapon's chosen fire), and each formula at the creature's own levels ("2d10", not a table).
   const typeOf = new Map((preview.damageTypes ?? []).map(entry => [entry.componentId, entry.damageType ?? ""]));
-  const shown = entry => formatFormula(selectTableRows(entry.expression, {actorSystem})) ?? entry.formula;
+  const shown = entry => formatFormula(withOwnNumbers(selectTableRows(entry.expression, {actorSystem}), actorSystem))?.replaceAll("+ -", "− ") ?? entry.formula;
   const lines = [];
   // A built-in resource ("economy.action") reads as its own label ("Action"); a pool as its name.
   const labelOf = id => pools.get(id) ?? localize(globalThis.CONFIG?.WILDPATH?.ECONOMY_RESOURCES?.[id]?.label ?? id);
   const spends = (preview.costs?.payment?.selectedPaymentPlan?.resources ?? [])
     .map(resource => `${labelOf(resource.resourceId)}${resource.amount > 1 ? ` ×${resource.amount}` : ""}`);
   if ( spends.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Spends"), spends.join(", ")]);
+  const range = rangeText(preview.range);
+  if ( range ) lines.push([localize("WILDPATH.PROMPT.Configure.Range.Label"), range]);
+  const size = preview.area?.size?.value;
+  if ( preview.area?.shape && Number.isFinite(size) ) {
+    lines.push([localize("WILDPATH.PROMPT.Configure.Area.Label"), localize(`WILDPATH.PROMPT.Configure.Area.${preview.area.shape}`, {feet: size})]);
+  }
   const i18n = globalThis.game?.i18n;
   const typeLabel = type => (type && i18n ? damageTypeLabel(type, i18n) : type ?? "");
   // A formula neither formatter can write is left out rather than shown as an id.
-  const damage = (preview.damageExpressions ?? []).filter(entry => shown(entry) != null)
-    .map(entry => `${shown(entry)} ${typeLabel(typeOf.get(entry.componentId))}`.trim());
+  const plus = (text, modifier) => (modifier ? `${text} ${modifier < 0 ? "−" : "+"} ${Math.abs(modifier)}` : text);
+  if ( Number.isFinite(numbers.hit) ) lines.push([localize("WILDPATH.PROMPT.Configure.ToHit"), signed(numbers.hit)]);
+  const own = new Set((definition.damage ?? []).filter(entry => entry.provenance === "weapon-base").map(entry => entry.id));
+  const damage = (preview.damageExpressions ?? [])
+    .map(entry => ((numbers.baseExpression && own.has(entry.componentId)) ? {...entry, expression: numbers.baseExpression} : entry))
+    .filter(entry => shown(entry) != null)
+    .map((entry, index) => `${plus(shown(entry), index ? 0 : numbers.damage)} ${typeLabel(typeOf.get(entry.componentId))}`.trim());
   if ( damage.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Damage"), damage.join(" + ")]);
   const healing = (preview.healing?.components ?? []).map(entry => (entry.amount?.damage ? dealtShare(entry, typeLabel) : shown(entry)))
     .filter(Boolean);
-  if ( healing.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Healing"), healing.join(" + ")]);
-  const dc = definition.save?.dc?.value;
+  if ( healing.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Healing"), plus(healing.join(" + "), numbers.healing)]);
+  const dc = definition.save?.dc?.value ?? numbers.dc;
   if ( definition.save ) {
     const ability = localize(globalThis.CONFIG?.WILDPATH?.ABILITIES?.[definition.save.ability]?.label ?? definition.save.ability ?? "");
     lines.push([localize("WILDPATH.PROMPT.Configure.Save"), (dc != null) ? localize("WILDPATH.PROMPT.Configure.SaveDC", {ability, dc}) : ability]);
   }
-  return `<dl>${lines.map(([label, text]) => `<dt>${escapeHtml(label)}</dt><dd>${escapeHtml(text)}</dd>`).join("")}</dl>${
-    (concentration && startsConcentration(definition)) ? `<p>${escapeHtml(localize("WILDPATH.CONCENTRATION.Ends", {name: concentration}))}</p>` : ""}`;
+  const duration = durationText(definition, preview);
+  if ( duration ) lines.push([localize("WILDPATH.PROMPT.Configure.Duration"), duration]);
+  // A Material component with a cost, shown and never charged.
+  if ( definition.metadata?.materials ) lines.push([localize("WILDPATH.PROMPT.Configure.Materials"), String(definition.metadata.materials)]);
+  return lines;
 }
 
 /**

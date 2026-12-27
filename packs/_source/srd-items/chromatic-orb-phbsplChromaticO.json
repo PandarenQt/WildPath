@@ -17,6 +17,7 @@
         "component:verbal",
         "component:somatic",
         "component:material",
+        "component:costly-material",
         "damage:acid"
       ],
       "costs": {
@@ -173,6 +174,7 @@
       ],
       "metadata": {
         "spellLevel": 1,
+        "materials": "a diamond worth 50+ GP",
         "spellLists": [
           "draconic",
           "sorcerer",
