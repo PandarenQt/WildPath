@@ -1337,10 +1337,13 @@ const PALADIN_AURAS = Object.freeze({
   "aura-of-devotion": [{schemaVersion: 1, id: "devotion", type: "ConditionImmunity", data: {conditions: ["charmed"]}}]
 });
 
+/** A paladin's auras reach 10 feet, 30 from Aura Expansion (level 18). */
+const PALADIN_AURA_FEET = Object.freeze({1: 10, 18: 30});
+
 /** A paladin aura's Aura rule. */
 const paladinAura = identifier => ({schemaVersion: 1, id: identifier, type: "Aura",
   predicate: {missingCondition: "incapacitated"},
-  data: {radius: {type: "table", key: {type: "class-level", class: "paladin"}, rows: {1: 10, 18: 30}}, affects: "allies",
+  data: {radius: {type: "table", key: {type: "class-level", class: "paladin"}, rows: PALADIN_AURA_FEET}, affects: "allies",
     ruleElements: PALADIN_AURAS[identifier]}});
 
 /**
@@ -4597,6 +4600,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
   // A Resistance it picks on its own cast, which dnd5e gives no activity (chosenResistanceCast: an Earth Essence Shard's).
   const resisting = chosenResistanceCast(document);
   if ( resisting ) initiativeRules.push(resisting);
+  // Cover in its paladin's aura on its own cast (auraCoverCast: Smite of Protection), which dnd5e gives no activity.
+  initiativeRules.push(...auraCoverCast(document, img));
   // A lower spell slot regained on its own cast (lowerSlotCast: Expert Divination): its passive utility (dnd5e's slot given
   // back) is that rule, its "passive or triggered" note dropped.
   const regaining = lowerSlotCast(document);
@@ -15562,6 +15567,41 @@ function chosenResistanceCast(document) {
   return {schemaVersion: 1, id: `after-cast-${slugify(document.name)}-resistance`, type: "Trigger", data: {...afterCastData(document, cast),
     action: {schemaVersion: 1, id: `action:srd-${slugify(document.name)}-resistance`, label: document.name, costs: {allOf: []},
       range: {type: "self"}, targeting: {type: "self"}, effects, configuration: [choice, useChoice(document.name)]}}};
+}
+
+/** "you and your allies have Half Cover while in your Aura of Protection. ... until the start of your next turn." */
+const COVER_IN_AURA = /\byou and your allies have (half|three-quarters|total) cover while in your (Aura of \w+)\b.*?\buntil the start of your next turn\b/iu;
+
+/**
+ * Cover "you and your allies" have in a paladin's aura (PALADIN_AURAS) after a named cast (AFTER_NAMED_CAST and
+ * COVER_IN_AURA: Smite of Protection): an automatic Trigger for each size of that aura, by paladin level, whose Action puts
+ * on its creature an effect carrying an area of that size around it (`CarriedArea`), which holds the cover on whoever of
+ * them is in it. The effect lasts until the start of its next turn, and ends once it is Incapacitated, as the aura is off.
+ * shortcut: the cover does not come back if it recovers before that turn; upgrade if an effect can be off while a
+ * condition holds.
+ */
+function auraCoverCast(document, img) {
+  const text = plainText(document);
+  const cast = AFTER_NAMED_CAST.exec(text);
+  const aura = COVER_IN_AURA.exec(text);
+  if ( !cast || !aura || !PALADIN_AURAS[slugify(aura[2])] ) return [];
+  const conditionId = {half: "coverHalf", "three-quarters": "coverThreeQuarters", total: "coverTotal"}[aura[1].toLowerCase()];
+  const id = slugify(document.name);
+  const levels = Object.keys(PALADIN_AURA_FEET).map(Number);
+  return levels.map((level, index) => {
+    const feet = PALADIN_AURA_FEET[level];
+    const held = {schemaVersion: 1, id: `action:srd-${id}:held`, label: document.name, costs: {allOf: []},
+      effects: [{id: "cover", type: "condition", conditionId, metadata: {endsWhen: "leavesArea"}}]};
+    const carried = {schemaVersion: 1, id, type: "CarriedArea", data: {label: document.name, area: {shape: "emanation",
+      size: {value: feet, unit: "ft"}, persistence: {affects: "allies", includesAnchor: true, triggers: [{on: ["area.entered"], action: held}]}}}};
+    const until = levels[index + 1];
+    const data = afterCastData(document, cast);
+    return {schemaVersion: 1, id: `after-cast-${id}-${feet}`, type: "Trigger", data: {...data,
+      predicate: bothPredicates(data.predicate, {classLevel: {class: "paladin", atLeast: level, ...(until ? {atMost: until - 1} : {})}}),
+      action: {schemaVersion: 1, id: `action:srd-${id}`, label: document.name, costs: {allOf: []}, range: {type: "self"},
+        targeting: {type: "self"}, effects: [{id: "aura", type: "effect", name: document.name, img,
+          duration: {value: 1, units: "rounds", expiry: "sourceTurnStart"}, ruleElements: [carried], metadata: {endsWhen: "incapacitated"}}]}}};
+  });
 }
 
 /**

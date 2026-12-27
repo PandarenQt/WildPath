@@ -5582,6 +5582,55 @@ test("the Djinni's Create Whirlwind stays while it concentrates: it holds whoeve
     .filter(item => item.name.startsWith("Create Whirlwind")).length, 2);
 });
 
+test("Smite of Protection: Divine Smite alone gives its paladin and the allies in its aura Half Cover, an aura of 30 feet from level 18", async t => {
+  const feature = JSON.parse(readFileSync("packs/_source/srd-items/smite-of-protection-phbpdnSmiteOfPro.json", "utf8"));
+  const fixture = lastingAreaFixture(t);
+  const {scene, areas, automation, sourceActor, sourceToken, targetActor, targetToken, far, farToken} = fixture;
+  const level = value => { sourceActor.system.classes = [{id: "paladin", name: "Paladin", level: value}]; };
+  level(17);
+  sourceActor.items = [{id: "smite", ...feature}];
+  const foeToken = summonedToken(fixture, "foe", {i: 0, j: 1});
+  const foe = foeToken.actor;
+  for ( const token of [sourceToken, targetToken, farToken] ) token.disposition = 1;
+  foeToken.disposition = -1;
+  for ( const actor of [sourceActor, targetActor, far, foe] ) {
+    actor.effects = [];
+    actor.deleteEmbeddedDocuments = async (_type, ids) => { actor.effects = [...actor.effects].filter(effect => !ids.includes(effect.id)); };
+  }
+  const covered = () => [sourceActor, targetActor, far, foe].map(actor => [...actor.effects].filter(effect => effect.statuses?.has?.("coverHalf")
+    || (effect.system?.type === "coverHalf")).length);
+  const aura = () => [...sourceActor.effects].filter(effect => effect.name === "Smite of Protection");
+  let key = 0;
+  const cast = spell => automation.dispatch("action.cast", {actor: sourceActor, token: sourceToken, targets: [], tags: ["spell", "cast", `spell:${spell}`],
+    key: `cast-${++key}`});
+  for ( const {data: {action}} of feature.system.ruleElements ) {
+    assert.deepEqual([validateActionDefinition(action).errors, validateCarriedArea(action.effects[0].ruleElements[0]).errors], [[], []]);
+  }
+  assert.deepEqual([(await cast("searing-smite")).length, aura().length], [0, 0], "another smite does nothing");
+  await cast("divine-smite");
+  assert.equal(aura().length, 1);
+  assert.deepEqual([aura()[0].duration, aura()[0].flags.wildpath.conditionEffect.metadata.endsWhen],
+    [{value: 1, units: "rounds", expiry: "turnStart"}, "incapacitated"], "until its next turn starts, or it is Incapacitated");
+  await areas.ownAreas(sourceToken);
+  const [region] = scene.regions;
+  assert.deepEqual(covered(), [1, 1, 0, 0], "itself and the ally beside it as it appears; not the ally 25 feet away, nor the enemy");
+  const flag = region.flags.wildpath.area;
+  await areas.apply(region, flag, targetToken, "area.exited");
+  await areas.apply(region, flag, farToken, "area.entered");
+  await areas.apply(region, flag, foeToken, "area.entered");
+  assert.deepEqual(covered(), [1, 0, 1, 0], "an ally leaving loses it, one entering gains it, an enemy entering does not");
+  // Its effect ends (the start of its next turn): so do the area and the cover.
+  sourceActor.effects = [...sourceActor.effects].filter(effect => !aura().includes(effect));
+  await areas.ownAreas(sourceToken);
+  assert.equal(scene.regions.length, 0);
+  await areas.onRegionDeleted(region);
+  assert.deepEqual(covered(), [0, 0, 0, 0]);
+  level(18);
+  await cast("divine-smite");
+  await areas.ownAreas(sourceToken);
+  assert.deepEqual([scene.regions.length, covered()], [1, [1, 1, 1, 0]], "30 feet from level 18, once");
+});
+
 test("an area's leavesArea ending is read in any form: in a list, as {when}, as a custom effect's own endsWhen (wave E A16)", async t => {
   const {scene, targetActor, targetToken, player, areas, intent} = lastingAreaFixture(t, {on: ["area.entered"]});
   await player.declareActionIntent({...intent, area: {points: [{x: 125, y: 25}]}});

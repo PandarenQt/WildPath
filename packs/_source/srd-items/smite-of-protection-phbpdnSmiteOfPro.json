@@ -7,7 +7,203 @@
   "system": {
     "active": true,
     "description": "<p>Your magical smite now radiates protective energy. Whenever you cast Divine Smite, you and your allies have Half Cover while in your Aura of Protection. The aura has this benefit until the start of your next turn.</p><section class=\"secret\" id=\"secret-zaNpOup6oPMC6RtV\"><p><strong>Foundry Note</strong></p><p>This feature includes an Active Effect which provides the Half Cover status but it is not automatically granted as creatures enter/exit your aura.</p></section>",
-    "ruleElements": []
+    "ruleElements": [
+      {
+        "schemaVersion": 1,
+        "id": "after-cast-smite-of-protection-10",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "action.cast",
+          "match": {
+            "tagsAll": [
+              "cast",
+              "spell:divine-smite"
+            ]
+          },
+          "predicate": {
+            "classLevel": {
+              "class": "paladin",
+              "atLeast": 1,
+              "atMost": 17
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-smite-of-protection",
+            "label": "Smite of Protection",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "aura",
+                "type": "effect",
+                "name": "Smite of Protection",
+                "img": "icons/magic/symbols/cog-shield-white-blue.webp",
+                "duration": {
+                  "value": 1,
+                  "units": "rounds",
+                  "expiry": "sourceTurnStart"
+                },
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "smite-of-protection",
+                    "type": "CarriedArea",
+                    "data": {
+                      "label": "Smite of Protection",
+                      "area": {
+                        "shape": "emanation",
+                        "size": {
+                          "value": 10,
+                          "unit": "ft"
+                        },
+                        "persistence": {
+                          "affects": "allies",
+                          "includesAnchor": true,
+                          "triggers": [
+                            {
+                              "on": [
+                                "area.entered"
+                              ],
+                              "action": {
+                                "schemaVersion": 1,
+                                "id": "action:srd-smite-of-protection:held",
+                                "label": "Smite of Protection",
+                                "costs": {
+                                  "allOf": []
+                                },
+                                "effects": [
+                                  {
+                                    "id": "cover",
+                                    "type": "condition",
+                                    "conditionId": "coverHalf",
+                                    "metadata": {
+                                      "endsWhen": "leavesArea"
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ],
+                "metadata": {
+                  "endsWhen": "incapacitated"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "schemaVersion": 1,
+        "id": "after-cast-smite-of-protection-30",
+        "type": "Trigger",
+        "data": {
+          "kind": "automation",
+          "event": "action.cast",
+          "match": {
+            "tagsAll": [
+              "cast",
+              "spell:divine-smite"
+            ]
+          },
+          "predicate": {
+            "classLevel": {
+              "class": "paladin",
+              "atLeast": 18
+            }
+          },
+          "action": {
+            "schemaVersion": 1,
+            "id": "action:srd-smite-of-protection",
+            "label": "Smite of Protection",
+            "costs": {
+              "allOf": []
+            },
+            "range": {
+              "type": "self"
+            },
+            "targeting": {
+              "type": "self"
+            },
+            "effects": [
+              {
+                "id": "aura",
+                "type": "effect",
+                "name": "Smite of Protection",
+                "img": "icons/magic/symbols/cog-shield-white-blue.webp",
+                "duration": {
+                  "value": 1,
+                  "units": "rounds",
+                  "expiry": "sourceTurnStart"
+                },
+                "ruleElements": [
+                  {
+                    "schemaVersion": 1,
+                    "id": "smite-of-protection",
+                    "type": "CarriedArea",
+                    "data": {
+                      "label": "Smite of Protection",
+                      "area": {
+                        "shape": "emanation",
+                        "size": {
+                          "value": 30,
+                          "unit": "ft"
+                        },
+                        "persistence": {
+                          "affects": "allies",
+                          "includesAnchor": true,
+                          "triggers": [
+                            {
+                              "on": [
+                                "area.entered"
+                              ],
+                              "action": {
+                                "schemaVersion": 1,
+                                "id": "action:srd-smite-of-protection:held",
+                                "label": "Smite of Protection",
+                                "costs": {
+                                  "allOf": []
+                                },
+                                "effects": [
+                                  {
+                                    "id": "cover",
+                                    "type": "condition",
+                                    "conditionId": "coverHalf",
+                                    "metadata": {
+                                      "endsWhen": "leavesArea"
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                ],
+                "metadata": {
+                  "endsWhen": "incapacitated"
+                }
+              }
+            ]
+          }
+        }
+      }
+    ]
   },
   "flags": {
     "wildpath": {

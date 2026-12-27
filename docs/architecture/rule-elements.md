@@ -2717,6 +2717,12 @@ counts. `area` is `summon.area`'s shape. It contributes nothing to any rule read
   `mover: "anchor"`), a gelatinous cube's Ooze Cube (size 0, `includesSpace`, a trigger with `mover: "creature"` running
   its Engulf at Disadvantage), a cloak of moving silence (an effect carrying Silence's held effects), a briar golem's Spike
   Growth ring (`area.moved` with `per: 5`), a rage that carries an enemies-only aura (`affects: "enemies"`).
+- **Cover in a paladin's aura (2026-12-27, `auraCoverCast`: Smite of Protection).** "Whenever you cast Divine Smite, you
+  and your allies have Half Cover while in your Aura of Protection ... until the start of your next turn": an
+  `action.cast` Trigger on that spell's tag puts on the paladin an effect carrying an allies-only area
+  (`includesAnchor`) that holds the cover condition on whoever of them is in it. An area's size is a number, so there is
+  one Trigger for each size of the aura, by `classLevel`: 10 feet, and 30 from level 18. shortcut: the effect ends once
+  the paladin is Incapacitated, and does not come back if it recovers before that turn.
 
 ## Compel (2026-11-29, gap-analysis framework 8)
 
