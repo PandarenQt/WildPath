@@ -32,7 +32,8 @@ export async function offerRestPicks(actor, {party=false, ask=askRestPicks}={}) 
   if ( !restSwapsOf(actor.items ?? [], {skills: []}).length ) return;
   const {game} = globalThis;
   const users = [...(game.users?.values?.() ?? [])];
-  const player = !game.user.isGM ? game.user : (users.find(user => user.active && !user.isGM && (user.character?.id === actor.id))
+  const player = !game.user.isGM ? game.user : (users.find(user => user.active && !user.isGM && (user.character?.id === actor.id)
+    && actor.testUserPermission(user, "OWNER"))
     ?? users.find(user => user.id === playerOf(game, actor)));
   if ( player && (player !== game.user) ) await player.query(REST_PICKS_QUERY, {actorUuid: actor.uuid});
   else if ( player || !party ) await ask(actor);

@@ -19,7 +19,7 @@ interface ProgressionSystem {
 }
 export interface LevelItem {id: string; name: string; type: string; system: ProgressionSystem; update(data: Data): Promise<unknown>}
 export interface LevelActor {
-  name: string; system: Data & {abilities?: Record<string, {value?: number; base?: number}>; skills?: Record<string, {proficiency?: number}>;
+  uuid: string; name: string; system: Data & {abilities?: Record<string, {value?: number; base?: number}>; skills?: Record<string, {proficiency?: number}>;
     training?: Record<string, string[]>; currency?: Record<string, number>; resources: {health: {base: number; value: number; perLevelFortitude?: number | null}}};
   items: {filter(fn: (item: LevelItem) => boolean): LevelItem[]; get?(id: string): {update(data: Data): Promise<unknown>} | undefined};
   toObject(source?: boolean): {system: {pools: Array<{id: string; value: number}>}};
@@ -34,7 +34,7 @@ interface IndexEntry {uuid: string; uuids?: string[]; name: string; type?: strin
   system?: {classIdentifier?: string; definition?: {metadata?: {spellLists?: string[]; spellLevel?: number}; tags?: string[]}}; flags?: {wildpath?: {source?: {feat?: string;
   system?: string; book?: string; rules?: string; thirdParty?: boolean; identifier?: string; subtype?: string | null; id?: string}; prerequisites?: Prerequisites}}}
 interface Globals {
-  foundry: {applications: {api: {DialogV2: {wait(config: Data): Promise<unknown>}}};
+  foundry: {applications: {api: {DialogV2: {wait(config: Data): Promise<unknown>}}; instances: Map<string, {close(): Promise<unknown>}>};
     utils: {escapeHTML(text: string): string; mergeObject(target: Data, source: Data): Data}};
   game: {i18n: {localize(key: string): string; format(key: string, data: Data): string};
     packs: Iterable<{documentName: string; metadata?: {packageName?: string}; getIndex(options: {fields: string[]}): Promise<Iterable<IndexEntry>>}>;
@@ -562,10 +562,13 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
 
 /**
  * After a Long Rest, ask which of its picks a creature changes (restSwapsOf: 2024 Weapon Mastery), the present ones ticked.
- * Keeping them, or closing the window, changes nothing. No window when nothing else can be picked.
+ * Keeping them, or closing the window, changes nothing. No window when nothing else can be picked. A window still open from
+ * an earlier rest closes; one answered on another client first leaves this one's answer unused, with a warning.
  */
 export async function changeRestPicks(actor: LevelActor): Promise<void> {
-  const {foundry: {applications: {api: {DialogV2}}}, CONFIG: {WILDPATH}} = globals();
+  const {foundry: {applications: {api: {DialogV2}, instances}}, CONFIG: {WILDPATH}, ui} = globals();
+  const id = `wildpath-rest-picks-${actor.uuid.replaceAll(".", "-")}`;
+  await instances.get(id)?.close();
   const swaps = restSwapsOf(actor.items.filter(() => true) as HeldItem[], {skills: Object.keys(WILDPATH.SKILLS)}).map(swap => ({...swap,
     options: swap.options.filter(key => !hasTrait(key, actor.system) && canMaster(key, actor, []))})).filter(swap => swap.options.length);
   if ( !swaps.length ) return;
@@ -573,7 +576,7 @@ export async function changeRestPicks(actor: LevelActor): Promise<void> {
     escape((owner === feature) ? feature.name : `${feature.name} (${owner.name})`)}</legend><p class="hint">${
     format("WILDPATH.REST.Swap", {count: picked.length, swaps: count})}</p>${[...picked, ...options].map(key => ({key, label: traitLabel(key, {kindless: true})}))
     .sort((a, b) => a.label.localeCompare(b.label)).map(({key, label}) => checkbox(`s${index}`, key, label, picked.includes(key))).join("")}</fieldset>`).join("");
-  const form = await DialogV2.wait({classes: ["wildpath", "themed", "theme-light"],
+  const form = await DialogV2.wait({classes: ["wildpath", "themed", "theme-light"], id,
     window: {title: format("WILDPATH.REST.LongRestTitle", {name: actor.name})}, position: {width: 520},
     content: `<div class="wildpath level-up">${sections}</div><p class="level-up-missing" role="status"></p>`,
     // Keep first: Enter in a checkbox presses a form's first button.
@@ -591,6 +594,10 @@ export async function changeRestPicks(actor: LevelActor): Promise<void> {
     if ( keys.every(key => picked.includes(key)) ) continue;
     // What it has now, as a level may have been gained while the window was open.
     const now = owner.flags?.wildpath?.training ?? [];
+    if ( !picked.every(key => now.includes(key)) ) {
+      ui.notifications.warn(format("WILDPATH.REST.SwapStale", {name: actor.name}));
+      continue;
+    }
     await owner.update({"flags.wildpath.training": [...new Set([...now.filter(key => !picked.includes(key)), ...keys])]});
   }
 }

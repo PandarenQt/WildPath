@@ -181,7 +181,22 @@ test("every button of the HUD and of the windows that redraw has a name or an id
   }
 });
 
-test("a portrait's tooltip shows its creature's name as text, not as HTML", async () => {
+test("a tooltip shows a creature's or an effect's name as text, not as HTML", async t => {
   const {readFileSync} = await import("node:fs");
-  assert.doesNotMatch(readFileSync(new URL("../templates/hud/combat-carousel.hbs", import.meta.url), "utf8"), /data-tooltip="\{\{turn\.name/u);
+  const template = file => readFileSync(new URL(`../templates/hud/${file}.hbs`, import.meta.url), "utf8");
+  assert.doesNotMatch(template("combat-carousel"), /data-tooltip="(?:\{\{turn\.name|[^"]*condition\.name)/u);
+  assert.doesNotMatch(template("landing-page"), /data-tooltip="[^"]*condition\.name/u);
+  const keys = ["foundry", "game", "CONFIG", "Hooks"];
+  const saved = Object.fromEntries(keys.map(key => [key, globalThis[key]]));
+  t.after(() => { for ( const key of keys ) globalThis[key] = saved[key]; });
+  globalThis.foundry = {utils: {escapeHTML: text => text.replaceAll("<", "&lt;").replaceAll(">", "&gt;")},
+    applications: {api: {HandlebarsApplicationMixin: base => base, ApplicationV2: class {}}}};
+  globalThis.CONFIG = {WILDPATH: {CONDITIONS: {}}};
+  const flask = {id: "e", name: "Flask <full>", img: "flask.svg", flags: {wildpath: {conditionEffect: {conditionId: "flask"}}}};
+  const turns = [{id: "hero", name: "Hero", isOwner: true, actor: creature(true, 15, [flask])}];
+  globalThis.game = {user: {isGM: true}, settings: {get: () => false}, i18n: {lang: "en", localize: key => key, format: key => key},
+    combat: {id: "c", started: true, round: 1, turn: 0, turns, combatant: turns[0]}};
+  const {WildPathCombatCarousel} = await import("../module/applications/combat-carousel.mjs?names");
+  const [{conditions: [shown]}] = (await new WildPathCombatCarousel()._prepareContext()).turns;
+  assert.deepEqual([shown.name, shown.tooltipName], ["Flask <full>", "Flask &lt;full&gt;"]);
 });

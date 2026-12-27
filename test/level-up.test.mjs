@@ -358,7 +358,8 @@ async function srdCreature(name, {level, held=[], training={}}) {
   const classItem = own({...classData, system: {...classData.system, levels: level - 1}});
   for ( const wanted of held ) own(globalThis.game.items.fromCompendium(documents.get(uuidOf(wanted))));
   globalThis.ui = {notifications: {warned: [], warn(message) { this.warned.push(message); }}};
-  const actor = {name: "Hero", items: {filter: fn => items.filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
+  globalThis.foundry.applications.instances = new Map();
+  const actor = {uuid: "Actor.hero", name: "Hero", items: {filter: fn => items.filter(fn)}, getActiveTokens: () => [], toObject: () => ({system: {pools: []}}),
     system: {abilities: {}, training, resources: {health: {base: 0, value: 0}}},
     update: async changes => {
       for ( const field of ["base", "value"] ) actor.system.resources.health[field] = changes[`system.resources.health.${field}`] ?? actor.system.resources.health[field];
@@ -507,7 +508,7 @@ test("Weapon Mastery offers only weapons its creature is proficient with, counti
 });
 
 /** The window after a Long Rest for `name`'s Weapon Mastery with these picks, answered with `answer`: what it shows and leaves. */
-async function restPicks(name, {picks, training={}, answer=null, active=true, own=[], watch=null}) {
+async function restPicks(name, {picks, training={}, answer=null, active=true, own=[], watch=null, meanwhile=null}) {
   const {actor, classItem, items} = await srdCreature(name, {level: 2, held: [], training: {masteries: [...picks, ...own].map(key => key.slice(10)), ...training}});
   classItem.flags = {wildpath: {...classItem.flags?.wildpath, training: ["armor:light", ...picks]}};
   const {readdirSync, readFileSync} = await import("node:fs");
@@ -519,6 +520,7 @@ async function restPicks(name, {picks, training={}, answer=null, active=true, ow
   globalThis.foundry.applications.api.DialogV2.wait = async config => {
     shown = config;
     watch?.(config);
+    await meanwhile?.(classItem);
     if ( !answer ) return "keep";
     const form = new FormData();
     for ( const key of answer ) form.append("s0", key);
@@ -547,6 +549,32 @@ test("after a Long Rest a Weapon Mastery offers its class's weapons, the present
     "a Longbow picked before can go; no other Ranged weapon comes");
   assert.equal((await restPicks("Paladin", {picks: []})).offered, null, "no window with no picks recorded");
   assert.equal((await restPicks("Paladin", {picks: ["masteries:mace"], active: false})).offered, null, "nor with the feature switched off");
+});
+
+test("a Long Rest's answer is not used once its picks were changed in another window, so no mastery is gained", async () => {
+  const picks = ["masteries:longsword", "masteries:javelin"];
+  const {training} = await restPicks("Paladin", {picks, training: {weapons: ["simple", "martial"]}, answer: ["masteries:longsword", "masteries:maul"],
+    meanwhile: owner => owner.update({"flags.wildpath.training": ["armor:light", "masteries:halberd", "masteries:javelin"]})});
+  assert.deepEqual(training, ["armor:light", "masteries:halberd", "masteries:javelin"]);
+  assert.deepEqual(globalThis.ui.notifications.warned.length, 1);
+});
+
+test("a creature's next Long Rest closes its window still open from the one before, and no other creature's", async () => {
+  const closed = [];
+  const {actor, classItem, items} = await srdCreature("Paladin", {level: 2, training: {weapons: ["martial"]}});
+  classItem.flags = {wildpath: {training: ["masteries:longsword"]}};
+  items.push({id: "mastery", name: "Weapon Mastery", type: "feature", system: {}, flags: {wildpath: {grantedBy: classItem.id, restSwap: {pool: ["masteries:*"]}}}});
+  globalThis.foundry.applications.api.DialogV2.wait = async config => {
+    const {id} = config;
+    globalThis.foundry.applications.instances.set(id, {close: async () => closed.push(id)});
+    return null;
+  };
+  const {changeRestPicks} = await import("../module/applications/level-up.mjs");
+  await changeRestPicks(actor);
+  await changeRestPicks({...actor, uuid: "Actor.other"});
+  assert.deepEqual(closed, []);
+  await changeRestPicks(actor);
+  assert.deepEqual(closed, ["wildpath-rest-picks-Actor-hero"]);
 });
 
 test("that window lets a Fighter tick one new weapon, and no more, while a present one can always be ticked again", async () => {

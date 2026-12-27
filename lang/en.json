@@ -1267,6 +1267,7 @@
       "Long": "Long Rest",
       "PartyRested": "{rest}: {names}.",
       "Swap": "Choose {count}. You may change {swaps}.",
+      "SwapStale": "{name}'s choices were already changed in another window. This answer was not used.",
       "Keep": "Keep them",
       "Change": "Change"
     },

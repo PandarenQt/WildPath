@@ -48,6 +48,9 @@ test("after a Long Rest a creature's own player is asked what it changes, on the
     at(gm, [gm, bo]);
     await offerRestPicks(actor(), {party: true, ask});
     assert.deepEqual(asked.splice(0), [`ana:${query}`, `bo:${query}`], "else another player who owns it");
+    at(gm, [gm, user("observer", {character: {id: "ana"}}), bo]);
+    await offerRestPicks(actor({testUserPermission: each => each.id === "bo"}), {party: true, ask});
+    assert.deepEqual(asked.splice(0), [`bo:${query}`], "not one whose character it is but who only observes it");
     at(gm, [gm, {...ana, active: false}]);
     await offerRestPicks(actor(), {party: true, ask});
     assert.deepEqual(here, [], "with none connected, a Party Rest asks no one");

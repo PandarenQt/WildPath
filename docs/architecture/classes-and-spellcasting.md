@@ -212,10 +212,12 @@ only what one level asks, and adds what it grants:
   after a Long Rest that gave a benefit. The picks are those of the pool's kind in the training of the feature itself or
   else of the Item that gave it (`grantedBy`: a class; `restSwapsOf`), so the change is written there. The window
   (`changeRestPicks`) offers what the level-up window would, the present picks ticked; Keep them is the default.
+  A creature has one such window on a client: a new Long Rest closes the earlier one. An answer whose picks were changed
+  elsewhere meanwhile (the GM's window and the player's) is not used, with a warning.
   - Who is asked (`offerRestPicks`, party-rest.mjs): a player who took the rest; on a GM's client the creature's connected
-    player, through the user query `wildpath.restPicks {actorUuid}`, which answers at once and is refused from anyone
-    but a GM. With no player connected, the GM is asked for a creature rested from its own sheet, and no one in a
-    Party Rest.
+    player who owns it (its assigned one first), through the user query `wildpath.restPicks {actorUuid}`,
+    which answers at once and is refused from anyone but a GM. With no player connected, the GM is asked for a creature
+    rested from its own sheet, and no one in a Party Rest.
   - A character made before this needs Refresh items for its feature's flag. Masteries typed on the sheet are not on a
     class, so they are changed there.
 - Shortcuts: removing a class does not take back its hit points or ability increases; a subclass dropped directly gets no dialog.

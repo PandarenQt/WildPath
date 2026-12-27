@@ -27,7 +27,7 @@
       {{/if}}
       <span class="bar-conditions">
         {{#each conditions as |condition|}}
-          <span class="bar-condition" data-tooltip="<strong>{{localize condition.name}}</strong>{{#if condition.summary}}<br>{{localize condition.summary}}{{/if}}{{#if condition.remaining}}<br>{{condition.remaining}}{{/if}}">
+          <span class="bar-condition" data-tooltip="<strong>{{condition.tooltipName}}</strong>{{#if condition.summary}}<br>{{localize condition.summary}}{{/if}}{{#if condition.remaining}}<br>{{condition.remaining}}{{/if}}">
             <img src="{{condition.img}}" alt="{{localize condition.name}}" width="20" height="20">
             {{#if condition.level}}<span class="condition-level">{{condition.level}}</span>{{/if}}
           </span>

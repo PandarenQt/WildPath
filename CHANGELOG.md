@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- After a Long Rest, a character with Weapon Mastery is asked whether to change the weapons it masters: one for a Barbarian or Fighter, any number for a Paladin, Ranger or Rogue. After a Party Rest, each connected player is asked on their own screen. Use Refresh items on characters you already have.
+- After a Long Rest, a character with Weapon Mastery is asked whether to change the weapons it masters: one for a Barbarian or Fighter, any number for a Paladin, Ranger or Rogue. After a Party Rest, each connected player is asked on their own screen. A new Long Rest closes a question still open from the last one. Use Refresh items on characters you already have.
 - Magical Discoveries, Evocation Savant and Pact of the Tome ask which spells you choose as you take them. Before, you had to know to add them by hand. One you already have doesn't ask. Evocation Savant's one more spell at each new slot level, and later changes of a choice, are still by hand.
 - A Barbarian's Weapon Mastery offers only Melee weapons, as its text says. Before, it offered Longbows and Darts too. Use Refresh items on Barbarians you already have.
 - Abjure Foes works: it refused every target. The same goes for your own Actions whose number of targets comes from an ability modifier.
@@ -16,7 +16,7 @@
 - In a reaction prompt, one press of Tab reaches the first reaction. Before, Tab left the prompt. Enter still declines.
 - The Bastion Map can be drawn from the keyboard: Tab to its squares, move with the arrow keys, Space adds a square to the picked facility and Delete clears it.
 - The keyboard keeps its place on the buttons of the Bastion Map, the Rules Inspector and Refresh items when they redraw. Before, it went back to the Scene.
-- A name with angle brackets, such as `Flask <full>`, shows whole in the tooltips of the action bar and the turn order.
+- A name with angle brackets, such as `Flask <full>`, shows whole in the tooltips of the action bar and the turn order, also as an effect's name there and on the landing page.
 - With a screen reader, every field on the sheets has a name, and Use, Delete, Equipped and the other buttons on each row say which item or effect they act on. The action bar and turn order have names too. The value box of an item's modifiers says what it is.
 - The reason an Action can't be used is easy to read on the sheet: it shows whole, in plain sentence case and full strength. Before, it was faded, Written Like This, and cut off on a narrow sheet.
 - A switched-off effect looks switched off on the sheet, with a dashed border and a faded picture. An Equipped, Attuned or Prepared button is tinted while it is on.

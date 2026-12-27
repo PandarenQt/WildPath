@@ -137,6 +137,7 @@ export class WildPathActionBar extends HandlebarsApplicationMixin(ApplicationV2)
         name: escapeHTML(String(line.data.name ?? "")), mode: line.mode ? i18n.localize(line.mode) : "",
         ability: line.ability ? i18n.localize(line.ability) : ""}), ...reasonLines(line.reasons, i18n).map(escapeHTML)]).join("<br>")});
     }
+    for ( const condition of context.conditions ) Object.assign(condition, {tooltipName: escapeHTML(i18n.localize(condition.name))});
     // A concentration spell cast now ends the one it has.
     if ( concentration ) for ( const action of context.groups.flatMap(group => group.actions) ) {
       const definition = actor.items.get(action.id ?? "")?.system?.definition;
