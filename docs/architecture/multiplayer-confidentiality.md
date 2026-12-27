@@ -228,7 +228,9 @@ to the GM). Target names come from the Token, not the Actor, and hidden Tokens g
 is the Token the Action was used from (the projection's `source.tokenRef`), not `ChatMessage.getSpeaker({actor})`,
 which on the authority's client picks a linked Token on the Scene the GM is viewing (2026-11-13). A turn's own roll
 cards (Recharge, a drawn turn table) speak as the turn's Token the same way, and Dispel Magic's caster check, rolled
-on the authority, as the Action's source Token (`Actor#rollTest({token})`).
+on the authority, as the Action's source Token (`Actor#rollTest({token})`). A GM-hidden Token never speaks a public
+card: the Action's card and a drawn turn table are spoken by "A creature" with no document (`hiddenSpeaker`), and an
+Action's whispered card names it, as only GMs and its user read that.
 
 A reaction is an Action too. When its child resolution completes, it posts its own card from that
 child's `BROADCAST_SAFE` projection. The card is posted once and authored by the reactor's controller.

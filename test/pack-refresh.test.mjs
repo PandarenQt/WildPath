@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {refreshChanges} from "../module/helpers/pack-refresh.mjs";
+import {packItemFor, refreshChanges} from "../module/helpers/pack-refresh.mjs";
+import {readFile} from "node:fs/promises";
 import {refreshItems, removeItems, staleItems} from "../module/adapters/foundry-v14-pack-refresh.mjs";
 
 const packed = {type: "action", name: "Fireball", system: {definition: {id: "fireball", damage: [{faces: 6}]}, ruleElements: [],
@@ -115,6 +116,45 @@ test("a stat block's Items, which carry no link of their own, refresh from the I
   assert.deepEqual(loads, [actorUuid], "the Actor's copy is loaded once");
   await refreshItems(stale, {ForcedReplacement: {create: value => value}, Item: {updateDocuments: async () => assert.fail("not a world Item")}});
   assert.deepEqual(updates, [["bandit", ["scimitar"]], ["token", ["scimitar"]]]);
+});
+
+/** A pack creature's plain data as an Actor of `items` (plain data), linked to that pack creature. */
+function imported(data, items=data.items) {
+  const actor = {name: data.name, _stats: {compendiumSource: "Compendium.wildpath.srd-creatures.Actor.x"}};
+  actor.items = items.map(item => ({...item, id: item._id, parent: actor, _stats: {}, toObject: () => structuredClone(item)}));
+  return actor;
+}
+const creature = async file => JSON.parse(await readFile(new URL(`../packs/_source/srd-creatures/${file}.json`, import.meta.url)));
+
+test("each form one source gives refreshes from its own copy, and a form an earlier refresh wrote over comes back", async () => {
+  for ( const [file, first, form] of [["goblin-warrior-mmGoblinWarrior0", "Nimble Escape (Disengage)", "Nimble Escape (Hide)"],
+    ["adult-black-dragon-mmAdultBlackDrag", "Fear", "Fear"], ["nightmare-mmNightmare00000", "Confer Fire Resistance", "Confer Fire Resistance"]] ) {
+    const data = await creature(file);
+    const fromUuid = async () => imported(data);
+    assert.deepEqual(await staleItems({actors: [imported(data)]}, fromUuid), {stale: [], removed: []}, `${file}: an up-to-date import has nothing to refresh`);
+    const copy = data.items.find(item => (item.name === first) && (item.type === "action"));
+    const damaged = data.items.findLast(item => (item.name === form) && (item.type === "action"));
+    if ( copy === damaged ) continue;
+    const items = data.items.map(item => ((item !== damaged) ? item : {...item, system: {...item.system, definition: copy.system.definition}}));
+    // Its other form's place taken by the GM's deletion of it, too.
+    for ( const left of [items, items.filter(item => item._id !== copy._id)] ) {
+      const {stale} = await staleItems({actors: [imported(data, left)]}, fromUuid);
+      assert.deepEqual(stale.map(entry => [entry.item.id, entry.changes.system.definition]), [[damaged._id, damaged.system.definition]]);
+    }
+  }
+});
+
+test("without its document id, a form is matched by its place, then its name and definition id, its name, its definition id", () => {
+  const entry = (id, name, definition=name) => ({id, name, type: "action", flags: {wildpath: {source: {id: "s"}}}, system: {definition: {id: definition}}});
+  const pack = [entry("a", "Fear", "fear"), entry("b", "Fear", "legendary-fear"), entry("c", "Revert", "revert")];
+  const of = (item, items=[item]) => packItemFor(item, items, pack).id;
+  const twins = [entry("x", "Fear", "fear"), entry("y", "Fear", "fear")];
+  assert.deepEqual(twins.map(item => of(item, twins)), ["a", "b"], "as many as the copy has: by place");
+  assert.equal(of(entry("x", "Fear", "legendary-fear")), "b", "fewer: by definition id");
+  assert.equal(of(entry("x", "Revert", "fear")), "c", "by name");
+  assert.equal(of(entry("x", "My Revert", "revert")), "c", "renamed: by definition id");
+  assert.equal(of(entry("a", "Revert", "revert")), "c", "a document id a rebuild gave another form does not count");
+  assert.equal(packItemFor({...entry("x", "Fear"), flags: {}}, [], pack), null);
 });
 
 test("a summoned creature keeps the numbers its summoner wrote into its Items; the import it came from still refreshes", async () => {

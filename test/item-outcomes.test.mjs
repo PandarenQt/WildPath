@@ -371,7 +371,7 @@ test("wearDown: one more -1 as a transferred effect on its Item, the armor gone 
 
 test("wearDown: a stat block weapon's other modes (one converted source) share its penalty and go with it", async () => {
   const mode = (id, source, extra={}) => ({id, type: "action", flags: {wildpath: {source: {id: source}}}, ...extra,
-    system: {active: true, definition: {attack: {weapon: {category: "simple"}}}}});
+    system: {active: true, definition: {id, attack: {weapon: {category: "simple"}}}}});
   const spear = mode("spear", "src-spear");
   const entries = [spear, mode("spear2", "src-spear"), mode("javelin", "src-javelin"),
     {id: "bite", type: "action", flags: {wildpath: {source: {id: "src-spear"}}}, system: {definition: {attack: {}}}}];

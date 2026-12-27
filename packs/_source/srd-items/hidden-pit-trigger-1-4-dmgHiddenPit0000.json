@@ -40,18 +40,9 @@
                 "costs": {
                   "allOf": []
                 },
-                "damage": [
-                  {
-                    "id": "damage-1",
-                    "expression": {
-                      "type": "dice",
-                      "number": 1,
-                      "faces": 6
-                    },
-                    "damageType": "bludgeoning",
-                    "provenance": "additional"
-                  }
-                ]
+                "fall": {
+                  "feet": 10
+                }
               }
             }
           ]

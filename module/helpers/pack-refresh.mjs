@@ -26,6 +26,29 @@ const same = (a, b) => text(a) === text(b);
 const clone = value => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
 
 /**
+ * The Item of `packItems` (its Actor's compendium copy's) that `item`, one of `items` with no compendium link of its own,
+ * came from. One converted source gives several Items (Nimble Escape's Disengage and Hide), so among those of its source
+ * id: its own document id under its name (an import keeps ids); else, with as many of its name on both sides, its place
+ * among them; else its name and definition id, its name, its definition id (a renamed Item), the first. The definition id
+ * comes late because an earlier refresh may have written another form's over it.
+ */
+export function packItemFor(item, items, packItems) {
+  const sourceId = item.flags?.wildpath?.source?.id;
+  if ( !sourceId ) return null;
+  const idOf = entry => entry.id ?? entry._id;
+  const kin = list => [...(list ?? [])].filter(entry => entry?.flags?.wildpath?.source?.id === sourceId);
+  const copies = kin(packItems);
+  const typed = copies.filter(entry => entry.type === item.type);
+  const candidates = typed.length ? typed : copies;
+  const named = candidates.filter(entry => entry.name === item.name);
+  const twins = kin(items).filter(entry => (entry.name === item.name) && (entry.type === item.type));
+  const defined = entry => entry.system?.definition?.id === item.system?.definition?.id;
+  return named.find(entry => idOf(entry) === idOf(item))
+    ?? ((named.length === twins.length) ? named[twins.findIndex(entry => idOf(entry) === idOf(item))] : undefined)
+    ?? named.find(defined) ?? named[0] ?? candidates.find(defined) ?? candidates[0] ?? null;
+}
+
+/**
  * What an Item (`source`, its plain data) would take from its compendium copy (`packSource`): `{system, flags}`, each
  * field or `flags.wildpath` key whose value differs, or null when nothing does or the two are of different types.
  */

@@ -1,4 +1,5 @@
 import {gmNotice} from "./gm-notice.mjs";
+import {packItemFor} from "./pack-refresh.mjs";
 
 /**
  * World migrations: each runs once, in order, on the active GM's client at `ready`, and the world setting
@@ -233,7 +234,7 @@ export async function fillFeatureShapes(game, fromUuid=globalThis.fromUuid) {
       const source = item.toObject(true);
       const id = source.flags?.wildpath?.source?.id;
       const packItem = (await copy(source._stats?.compendiumSource))
-        ?? (id ? (packActor?.items ?? []).find(entry => entry?.flags?.wildpath?.source?.id === id) : null) ?? (await sourceCopy(id)) ?? null;
+        ?? packItemFor(source, actor.items, packActor?.items) ?? (await sourceCopy(id)) ?? null;
       const fix = featureShapeFix(source, packItem);
       if ( fix ) updates.push({_id: item.id, ...fix});
     }

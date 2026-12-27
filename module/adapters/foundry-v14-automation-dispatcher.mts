@@ -14,6 +14,7 @@ import {conditionsFrom, effectGiverActor, effectsFrom, itemCounts, sourceSuppres
 import {durationSeconds} from "../helpers/combat-timeline.mjs";
 import {creatureToken, creatureTokens, deadCreature, firstTurnOf} from "./foundry-v14-creature-tokens.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
+import {hiddenSpeaker} from "../helpers/entity-refs.mjs";
 import {atCastLevel} from "../helpers/spellcasting.mjs";
 import {configurationDeclined} from "../helpers/action-configuration.mjs";
 import {enchantmentsOf} from "./foundry-v14-enchantments.mjs";
@@ -31,7 +32,7 @@ interface Owner {id: string; type?: string; name?: string; disabled?: boolean;
   flags?: {wildpath?: {elapsed?: Record<string, number>; source?: unknown; grantedBy?: string}}; update?(data: Data): Promise<unknown>}
 interface AutomationActor {id: string; uuid: string; items?: Iterable<Owner>; effects?: Iterable<Owner>;
   testUserPermission?(user: unknown, level: string): boolean}
-interface AutomationToken {id: string; parent?: {id: string} | null}
+interface AutomationToken {id: string; hidden?: boolean; parent?: {id: string} | null}
 type PlacedActor = AutomationActor & {isToken?: boolean; token?: AutomationToken | null;
   getDependentTokens?(options: {linked?: boolean; concreteOnly?: boolean}): AutomationToken[]};
 interface QueryUser {id: string; query?(name: string, data: Data, options: {timeout: number}): Promise<unknown>}
@@ -1064,6 +1065,7 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
 
   /** Each table its creature's enabled effects draw as its turn starts (`drawsAtTurnStart`), to chat as its creature's. */
   async function drawTurnTables(actor: AutomationActor, token: AutomationToken | null) {
+    const {i18n} = game as {i18n?: {localize?(key: string): string}};
     const drawn = [];
     for ( const effect of [...(actor.effects ?? [])] as Array<{disabled?: boolean; flags?: {wildpath?: {conditionEffect?: {definition?: Data}}}}> ) {
       const uuid = effect.flags?.wildpath?.conditionEffect?.definition?.drawsAtTurnStart;
@@ -1072,8 +1074,9 @@ export function createFoundryAutomationDispatcher({game, coordinator, resolveAct
         toMessage?(results: unknown[], options: Data): Promise<unknown>} | null;
       const result = await table?.draw?.({displayChat: false});
       if ( !result?.results?.length ) continue;
-      // Its turn's Token speaks (an Actor alone would get a linked Token on the GM's canvas).
-      const speaker = (globalThis as {ChatMessage?: {getSpeaker?(data: Data): unknown}}).ChatMessage?.getSpeaker?.({actor, token});
+      // Its turn's Token speaks (an Actor alone would get a linked Token on the GM's canvas), unnamed while hidden.
+      const speaker = hiddenSpeaker(token, i18n?.localize?.("WILDPATH.REACTIONS.Event.Someone") ?? "")
+        ?? (globalThis as {ChatMessage?: {getSpeaker?(data: Data): unknown}}).ChatMessage?.getSpeaker?.({actor, token});
       await table?.toMessage?.(result.results, {roll: result.roll, messageData: {speaker}});
       drawn.push(result);
     }

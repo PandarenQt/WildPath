@@ -46,6 +46,36 @@ export default class WildPathCombat extends FoundryCombatDocument {
   /* -------------------------------------------- */
 
   /**
+   * A fight begun again (from round 0) runs its first round's turns anew.
+   * @override
+   */
+  async _preUpdate(changes, options, user) {
+    if ( (await super._preUpdate(changes, options, user)) === false ) return false;
+    if ( this.round || !(changes.round > 0) ) return undefined;
+    const ran = [...this.combatants].filter(({flags}) => flags?.wildpath?.turnStarted || flags?.wildpath?.turnEnded);
+    if ( ran.length ) await this.updateEmbeddedDocuments("Combatant",
+      ran.map(({id}) => ({_id: id, "flags.wildpath.turnStarted": 0, "flags.wildpath.turnEnded": 0})), {turnEvents: false});
+    return undefined;
+  }
+
+  /**
+   * Whether this combatant's turn start or end (`key`: "turnStarted" or "turnEnded", the last round whose one ran, on its
+   * flags) has yet to run in its context's round, recorded before it runs. Foundry sends both again when the turn order is
+   * stepped back and forward, which is no new turn: such a start only refills and ends what lasts until it (_onStartTurn).
+   * shortcut: a combatant moved later in the order after its turn gets no second turn that round, and one dying or burning
+   * only since its first start waits for the next round's; upgrade if a table asks.
+   */
+  async #firstTime(combatant, key, {round}) {
+    if ( Number(round) <= (combatant?.flags?.wildpath?.[key] ?? 0) ) return false;
+    await this.#recordTurn(combatant, key, round);
+    return true;
+  }
+
+  async #recordTurn(combatant, key, round) {
+    await combatant?.update?.({[`flags.wildpath.${key}`]: round}, {render: false, turnEvents: false});
+  }
+
+  /**
    * Foundry V14 invokes this after the Combat update, on one designated GM user, for the actual
    * incoming Combatant. This is the authoritative place for turn-start resource recovery.
    * @param {Combatant} combatant
@@ -54,7 +84,9 @@ export default class WildPathCombat extends FoundryCombatDocument {
    */
   async _onStartTurn(combatant, context={}) {
     await super._onStartTurn(combatant, context);
-    await this.#refillLairActions();
+    const previous = combatant?.flags?.wildpath?.turnStarted ?? 0;
+    const first = await this.#firstTime(combatant, "turnStarted", context);
+    if ( first ) await this.#refillLairActions();
 
     const actor = combatant?.actor ?? null;
     if ( !actor ) {
@@ -67,10 +99,13 @@ export default class WildPathCombat extends FoundryCombatDocument {
       combat: this,
       combatant,
       context,
-      events
+      events,
+      again: !first
     });
     await this.#startAnyTurn(); // after its own refill, which such a pool may read (a Marilith's own Reaction)
     if ( recovery?.ok === false ) {
+      // The combat had already moved on, so its turn never started: stepping back to it and forward still can.
+      await this.#recordTurn(combatant, "turnStarted", previous);
       console.warn("Wild Path | Managed Combat turn recovery rejected", recovery);
       return {ok: false, recovery, events};
     }
@@ -89,6 +124,8 @@ export default class WildPathCombat extends FoundryCombatDocument {
     if ( !lifecycle.ok ) {
       console.warn("Wild Path | Managed Combat turn lifecycle commit failed", lifecycle);
     }
+    // Stepped back to and forward again: its dice, damage and triggers of this turn start have run.
+    if ( !first ) return {ok: lifecycle.ok !== false, recovery, lifecycle, events};
     // A condition's damage at turn start follows the dying rules too.
     // Its conditions' damage at turn start (Bleeding, applied by startTurn) and the lifecycle's: a drop to 0 may be kept
     // up first (Relentless Endurance, Undead Fortitude: rescue).
@@ -126,6 +163,7 @@ export default class WildPathCombat extends FoundryCombatDocument {
    */
   async _onEndTurn(combatant, context={}) {
     await super._onEndTurn(combatant, context);
+    if ( !(await this.#firstTime(combatant, "turnEnded", context)) ) return;
     await this.#applyTurnEvent("turn.ended", combatant, context);
     // The damage its turn-end Triggers read as stopping them ("unless it has taken Fire damage since its last turn") counts
     // again from now.

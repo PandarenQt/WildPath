@@ -205,6 +205,12 @@ test("an attack with a bound weapon carries its weapon and enchanted:<key> for e
   assert.equal(actionCombatStatistics(hero([gear("sword", []), granted]), sword, {item: granted}).attack.weaponId, "sword");
   assert.equal(actionCombatStatistics(hero([dagger]), sword, {item: dagger}).attack.weaponId, "dagger");
   assert.equal(actionCombatStatistics(hero([dagger]), sword).attack.weaponId, undefined);
+  // The other forms of a weapon whose attacks are Items of their own, with their bindings.
+  const form = (id, effects=[]) => ({...strike(id, null, effects), flags: {wildpath: {source: {id: "spear"}}}, system: {active: true, modifiers: [],
+    definition: {id, attack: sword.attack}}});
+  const [stab, thrown] = [form("stab", [binding("slayer")]), form("thrown")];
+  const {weaponId, weaponFormIds, enchantments, magical} = actionCombatStatistics(hero([stab, thrown]), sword, {item: thrown}).attack;
+  assert.deepEqual({weaponId, weaponFormIds, enchantments, magical}, {weaponId: "thrown", weaponFormIds: ["stab"], enchantments: ["slayer"], magical: true});
 });
 
 test("2024 Armor Class: a typed AC wins; else worn armor, else the best unarmored way; a Shield adds", () => {

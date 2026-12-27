@@ -15,6 +15,7 @@ import {chatVisibilityForMode} from "../helpers/chat-card-view-model.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
 import {magicalItem} from "../helpers/action-definitions.mjs";
+import {weaponForms} from "../helpers/combat-statistics.mjs";
 
 type Data = Record<string, unknown>;
 interface OutcomeRule {type?: string; id?: string | null; data?: {resourceId?: unknown; resource?: unknown; id?: unknown; armor?: unknown;
@@ -138,16 +139,8 @@ export function kinOf(item: OutcomeItem) {
     && !other.flags?.wildpath?.grantedBy && grantKeys(other).some(key => keys.has(key)));
 }
 
-/**
- * A stat block's or converted weapon's other modes: the top-level weapon Actions converted from the same source
- * (`flags.wildpath.source.id`: Spear and Spear (Two-Handed)), which are one object as gear's granted Actions are.
- */
-export function weaponKin(item: OutcomeItem) {
-  const source = item.flags?.wildpath?.source?.id;
-  if ( !source || (item.type !== "action") || item.flags?.wildpath?.grantedBy ) return [];
-  return [...(item.actor?.items ?? [])].filter(other => (other.id !== item.id) && (other.type === "action")
-    && !other.flags?.wildpath?.grantedBy && (other.flags?.wildpath?.source?.id === source) && other.system?.definition?.attack?.weapon?.category);
-}
+/** A stat block's or converted weapon's other modes (weaponForms), not those of a second such weapon. */
+export const weaponKin = (item: OutcomeItem) => weaponForms(item, item.actor?.items).slice(1) as OutcomeItem[];
 
 /** One fewer of `item`, and gone (with the Actions it brought, its kin when `withPool`, and `kin`) at none. */
 export async function destroyOne(item: OutcomeItem, {withPool=false, kin: also=[]}: {withPool?: boolean; kin?: OutcomeItem[]} = {}) {

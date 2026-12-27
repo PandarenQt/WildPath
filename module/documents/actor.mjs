@@ -1246,9 +1246,11 @@ export default class WildPathActor extends Actor {
    * Action, Reaction, Movement by default, plus any custom pool sharing that recovery cadence).
    * This is only a managed Combat turn-start operation; callers must provide the committed
    * Combat, incoming Combatant, Foundry turn context, and semantic turn-start events.
+   * `again`: this start already ran this round (the order was stepped back and forward), so nothing is rolled for Recharge
+   * and its conditions deal no damage a second time.
    * @returns {Promise<object>}
    */
-  async startTurn({combat=null, combatant=null, context=null, events=[]}={}) {
+  async startTurn({combat=null, combatant=null, context=null, events=[], again=false}={}) {
     const validation = validateTurnRecoveryContext({
       actor: this,
       combat,
@@ -1278,7 +1280,7 @@ export default class WildPathActor extends Actor {
     // the turn start) with the table's dice, as the GM's monster saves are; closed unrolled, it stays spent. Rolled after
     // the turn's refills are written, and written from pools read after the rolls: its prompt may wait on the GM.
     const recharged = {};
-    for ( const grant of this.getGrantedResources().filter(entry => entry.recharge) ) {
+    for ( const grant of again ? [] : this.getGrantedResources().filter(entry => entry.recharge) ) {
       const pool = this.system.pools.find(entry => entry.id === grant.id);
       if ( !pool || (pool.value >= pool.max) ) continue;
       const shown = await requestShownDice("1d6", {title: game.i18n.format("WILDPATH.ROLL.Whose", {name: this.name, roll: grant.label})});
@@ -1295,7 +1297,7 @@ export default class WildPathActor extends Actor {
     // 2024 Command, Drop: "The target drops whatever it is holding": its weapons and Shield are no longer held.
     if ( this.statuses?.has("commanded-drop") ) await this.dropHeld();
     // Its condition damage resolves on its Token in this combat (which may be on a Scene no one is viewing).
-    const triggers = await this.applyConditionTriggers({events, token: combatant?.token ?? null});
+    const triggers = again ? null : await this.applyConditionTriggers({events, token: combatant?.token ?? null});
     return {
       ok: true,
       code: TURN_RECOVERY_CODES.OK,

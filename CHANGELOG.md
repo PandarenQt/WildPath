@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- The chat card of a creature the GM keeps hidden says "A creature" instead of its name. A card only the GM reads still names it.
+- A Hidden Pit or Spiked Pit drops the creature that walks onto it: it lands at the bottom, Prone, and Feather Fall and Slow Fall can answer. Import the trap again to get this, or use Refresh items on the creature that holds it.
+- When two players share a creature, or the GM acts for a player's character, the rolls and choices of its Action open for whoever used it.
+- Previous Turn and then Next no longer runs a turn's end and start twice: one death save, one save at the end of a turn, one burn and one recharge roll each round. The creature still gets its Action, Bonus Action, Reaction and movement back when its turn starts again.
+- A magic bonus on a weapon counts on all its attacks: a +1 Longsword, Magic Weapon, Sacred Weapon, Shillelagh, Flame Tongue or Holy Avenger also when it is swung in two hands or thrown. The choice lists the weapon once.
+- Refresh items keeps each form of a monster's Action. Before, a Goblin's Nimble Escape (Hide) became Disengage, an Archmage's ranged Arcane Burst became melee, and a dragon's Legendary spell became its normal one. Run Refresh items again to put such creatures right.
 - A reaction prompt has a button for each option, with its cost: one click answers. A spell has a button for each slot it can use.
 - End Turn shows what you have not spent, and asks once while your Action is left. A setting for each player turns the question off.
 - Hovering an Action or a spell slot outlines the counters it would spend.

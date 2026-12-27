@@ -6,6 +6,7 @@ import {
   type RollLabel
 } from "../helpers/chat-card-view-model.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
+import {hiddenSpeaker} from "../helpers/entity-refs.mjs";
 
 export const RESOLUTION_CARD_TEMPLATE = "systems/wildpath/templates/chat/resolution-card.hbs";
 
@@ -103,7 +104,9 @@ export function createFoundryV14ChatCardAdapter({
     const token = tokenRef ? (globalThis as {fromUuidSync?(uuid: string): unknown}).fromUuidSync?.(tokenRef) ?? undefined : undefined;
     const message = await foundry.ChatMessage.create({
       ...(initiatorUserId ? {author: initiatorUserId} : {}),
-      speaker: foundry.ChatMessage.getSpeaker({actor, token}),
+      // A hidden one is not named to the table; a whispered card is read only by GMs and by who used it.
+      speaker: (visibility.whisper.length ? null : hiddenSpeaker(token as {hidden?: boolean} | undefined,
+        foundry.game?.i18n?.localize("WILDPATH.REACTIONS.Event.Someone") ?? "")) ?? foundry.ChatMessage.getSpeaker({actor, token}),
       content,
       rolls: rolls.map(roll => roll.toJSON()),
       whisper: [...visibility.whisper],

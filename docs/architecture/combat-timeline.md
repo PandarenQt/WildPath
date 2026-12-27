@@ -39,6 +39,16 @@ reset, or non-GM client observation is not a valid turn recovery source. The rec
 `combatant.actor`, preserving synthetic/unlinked Token Actors instead of resolving through
 `game.actors`.
 
+**A turn runs once a round (2026-12-27).** Previous Turn undoes nothing, and Foundry sends a turn's end and start again when
+the order is then stepped forward. Each Combatant therefore keeps the last round whose start and whose end ran
+(`flags.wildpath.turnStarted` and `turnEnded`, compared with `context.round`). An end that ran does nothing again. A start
+that ran does only its repeatable part: it refills the creature's turn resources and pools and the movement of those it
+controls, and ends the effects that last until it, so nothing it spent since a mistaken Next stays spent. It gives no
+second death save, turn-start trigger, burning or recharge (`startTurn({again: true})`). A start the Combat had
+already passed (`actor.startTurn` refuses it) is not kept as run. A fight begun again from round 0 clears both. shortcut:
+a combatant moved later in the order after its turn gets no second one that round, and one that began dying or burning
+only after its first start waits for the next round's.
+
 **Turn-end offers (Q61, 2026-11-21).** `turn.ended` runs in `_onEndTurn`, after the advance and on the GM only, so
 nothing there can come before the turn ends. An Action Item with `flags.wildpath.turnEndOffer: true` is instead offered
 by the `WildPathCombat#nextTurn` override, on the client ending the turn (the carousel and Foundry's tracker both call

@@ -114,7 +114,7 @@ On a character's **Bastion map**, the **Make a Scene** button builds a Scene of 
 
 ## Traps, poisons and contagions
 
-- **Traps.** Each trap tier is an Action. Give it to a creature you control (a "Dungeon" NPC with a Token works) and use it to set the trap: a lasting 5-foot square anywhere. It springs its save or attack on each creature entering it. Delete its Region when it is found and disarmed.
+- **Traps.** Each trap tier is an Action. Give it to a creature you control (a "Dungeon" NPC with a Token works) and use it to set the trap: a lasting 5-foot square anywhere. It springs its save or attack on each creature entering it. Delete its Region when it is found and disarmed. A pit drops the creature to its bottom: keep the Token that set it on the Scene, and move a creature that climbs out to a neighbouring square, or delete the Region, so the pit does not spring again.
 - **Contagions.** "Infect: Cackle Fever", "Infect: Sewer Plague" and "Infect: Sight Rot" are in the WildPath Actions compendium.
   - A failed save infects the creature, and its incubation is rolled.
   - When enough of the world's time has passed, its symptoms start.

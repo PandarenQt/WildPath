@@ -724,7 +724,8 @@ function attackKindTags(state, input) {
  * keyed on one fact reads it the same on each: its kind (attackKindTags); `hit` and `critical` (any hit a Critical Hit:
  * Slasher's Enhanced Critical); each extra damage rule riding it (`extra:<rule id>`: Cunning Strike's Sneak Attack, a
  * slaying weapon's natural-20 rule), one gated on the d20 (`natural`) only when a hit showed it; a rider's tags
- * (`brutal-strike`); its weapon (`weapon:<id>`, `input.attack.weaponId`: a binding's own hit rider answers
+ * (`brutal-strike`); its weapon and that one's other forms (`weapon:<id>`, `input.attack.weaponId` and `weaponFormIds`: a
+ * binding's own hit rider answers
  * `weapon:{{host}}`, Nine Lives Stealer's Life Stealing), the piece of ammunition it fires (`weapon:<id>` too,
  * `input.attack.ammunitionId`: a magic piece's rider) and each working binding on them (`enchanted:<key>`,
  * `input.attack.enchantments`), all from actionCombatStatistics. An Action with no attack roll gives only its extras'
@@ -733,7 +734,7 @@ function attackKindTags(state, input) {
 export function attackEventTags(state, input) {
   const hits = state.results?.attackResolution?.hits ?? [];
   return [...attackKindTags(state, input), hits.length ? "hit" : null,
-    input.attack?.weaponId ? `weapon:${input.attack.weaponId}` : null,
+    ...[input.attack?.weaponId, ...normalizeArray(input.attack?.weaponFormIds)].map(id => (id ? `weapon:${id}` : null)),
     input.attack?.ammunitionId ? `weapon:${input.attack.ammunitionId}` : null,
     ...normalizeArray(input.attack?.enchantments).map(key => `enchanted:${key}`),
     hits.some(hit => hit.outcome === "criticalHit") ? "critical" : null,

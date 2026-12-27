@@ -3865,8 +3865,8 @@ test("includesSpace is a boolean on an area that surrounds a Token, a size-0 las
  * A lasting area fixture whose Scene keeps Wall documents and whose Tokens move: each Token's footprint follows its x/y
  * (50-px fields, field {x, y} the offset {i: x, j: y}) and its update moves it.
  */
-function walledAreaFixture(t) {
-  const fixture = lastingAreaFixture(t);
+function walledAreaFixture(t, options) {
+  const fixture = lastingAreaFixture(t, options);
   const {scene} = fixture;
   const created = scene.createEmbeddedDocuments;
   scene.walls = [];
@@ -4618,6 +4618,30 @@ test("a lasting area made in effect answers area.created at once; the Action it 
   assert.equal(options.ok, true, JSON.stringify(options.reason ?? ""));
   assert.deepEqual(options.options.parentArea, {sceneId: scene.id, regionId: region.id, topology: "square",
     fields: [{x: 2, y: 0}, {x: 3, y: 0}], castLevel: 7, depth: 40});
+});
+
+test("an SRD pit's square drops the creature that enters it: the spikes hurt it, then a fall that gives Prone", async t => {
+  const {readdirSync, readFileSync} = await import("node:fs");
+  const {createFoundryFalling} = await import("../module/adapters/foundry-v14-falling.mjs");
+  const folder = new URL("../packs/_source/srd-items/", import.meta.url);
+  const pit = JSON.parse(readFileSync(new URL(readdirSync(folder).find(name => name.startsWith("spiked-pit-trigger-1-4-")), folder), "utf8"));
+  const {scene, areas, gm, sourceToken, targetToken, targetActor, game} = walledAreaFixture(t, {
+    rollProviders: [createTestRollProvider({result: {total: 6}})]});
+  const region = await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x: 2, y: 0}]},
+    definition: pit.system.definition, sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+  const health = targetActor.system.resources.health.value;
+  const [state] = await areas.apply(region, region.flags.wildpath.area, targetToken, "area.entered");
+  assert.equal(state.status, "completed");
+  assert.equal(targetActor.system.resources.health.value, health - 6, "the spikes");
+  const falls = [];
+  const falling = createFoundryFalling({game, coordinator: gm, fromUuid: () => sourceToken, resolveAction: options => {
+    falls.push(options.action.system.definition);
+    return foundryActionIntentToStagedOptions({...options, game, persistencePort: createTestDocumentPersistenceAdapter()});
+  }});
+  assert.deepEqual((await falling.afterResolution({state, options: {}})).map(token => token.id), [targetToken.id]);
+  assert.equal(targetToken.elevation, -10);
+  assert.equal(targetActor.system.resources.health.value, health - 12, "then the fall");
+  assert.deepEqual([falls[0].tags, falls[0].effects[0].conditionId], [["fall"], "prone"], "what Feather Fall and Slow Fall answer");
 });
 
 test("an area without walls: \"open\" leaves the walls under it alone, as before", async t => {
