@@ -8,6 +8,7 @@ import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {tokensHostile} from "../adapters/foundry-v14-hostility.mjs";
 import {rangeBandForDistance} from "../resolvers/action-pipeline-resolver.mjs";
 import {cancelPicking, isPicking} from "./area-placement.mjs";
+import {movementLeft} from "../adapters/foundry-v14-movement-adapter.mjs";
 import {walkWithin, type WalkToken} from "../adapters/foundry-v14-walk-path.mjs";
 import {actionCover, foundryActionOdds} from "../resolvers/foundry-multiplayer-runtime.mjs";
 
@@ -138,8 +139,8 @@ async function planWalk(attack: AttackNow, target: ClickToken): Promise<boolean>
     distance?: {value?: unknown}; reach?: {value?: unknown}}}})(attack.action, {actorSystem: actor.system});
   const range = definition?.range;
   const feet = Number(range?.normal?.value ?? range?.distance?.value ?? range?.reach?.value);
-  const left = Number((actor.system?.resources as {movement?: {value?: unknown}} | undefined)?.movement?.value) || 0;
   const source = attack.source as unknown as Walker;
+  const left = movementLeft({actor, movementMode: source.document.movementAction ?? "walk", grid: source.document.parent?.grid as never});
   const way = Number.isFinite(feet) ? walkWithin({token: source, target: target as unknown as WalkToken, feet, most: left,
     clear: point => !covered(attack.source, target, definition, point)}) : null;
   if ( !way ) return false;
@@ -162,7 +163,8 @@ async function walkWay({source, points}: Walk) {
   const end = points.at(-1)!;
   await source.document.move(points.slice(1).map(point => ({...point, ...(action ? {action} : {})})), {method: "dragging"});
   await source.movementAnimationPromise;
-  return (source.document._source.x === end.x) && (source.document._source.y === end.y);
+  // Foundry stores whole pixels; a hex's own corner is none.
+  return (source.document._source.x === Math.round(end.x)) && (source.document._source.y === Math.round(end.y));
 }
 
 let attacking = false;

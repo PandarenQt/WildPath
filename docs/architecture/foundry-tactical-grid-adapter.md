@@ -263,7 +263,9 @@ share the movement adapter's `tokenFootprintAtMovementState()` helper. See
 
 A Token measured without a `position` stands at its prepared `x` and `y`, except while its move is being animated: V14 writes
 each frame onto the document, so `committedPosition` answers its `_source` then. Otherwise the GM's client, whose animation
-ends later than the player's, refused an attack made on arrival as out of range. Cover reads the same position.
+ends later than the player's (and not at all in a background tab), refused an attack made on arrival as out of range. Read a
+Token's own place anywhere else through `standingAt`, `centreOf` and `spacesOf`: cover, pushes, carrying, teleports and area
+heights do.
 
 Foundry remains responsible for token interaction, ruler/waypoint UI, canvas constraints, animation,
 Scene/Token persistence, Regions, and movement history. WildPath validates the resulting mechanical

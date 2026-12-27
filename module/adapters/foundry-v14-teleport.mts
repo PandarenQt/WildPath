@@ -4,6 +4,7 @@
  * Action completes the active GM moves the Token as a teleport: V14's Blink, so it spends no movement, provokes no
  * Opportunity Attack and walks no path (`movementKind: "teleport"`).
  */
+import {centreOf, spacesOf, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {completedTargetRefs} from "../helpers/target-actor-refs.mjs";
 import {pushedTargets} from "../helpers/forced-movement.mjs";
 import {liesOnCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
@@ -41,7 +42,7 @@ export function teleportDestination({token, point, distance, occupied=false}: {t
   const position = scene.grid.getTopLeftPoint(scene.grid.getOffset(point));
   const center = token.getCenterPoint(position);
   if ( !(scene.dimensions?.sceneRect?.contains(center.x, center.y) ?? true) ) return {ok: false, code: "OffScene"};
-  const feet = scene.grid.measurePath([token.getCenterPoint(), center]).distance;
+  const feet = scene.grid.measurePath([centreOf(token), center]).distance;
   if ( !(feet <= (Number(distance) || 0)) ) return {ok: false, code: "OutOfRange"};
   return occupied ? {ok: true, position: {x: position.x, y: position.y}} : freeLanding(token, position);
 }
@@ -57,7 +58,7 @@ export function freeLanding(token: TeleportToken, position: Point, ignoring?: Te
   if ( !(scene.dimensions?.sceneRect?.contains(center.x, center.y) ?? true) ) return {ok: false, code: "OffScene"};
   const others = new Set([...scene.tokens].filter(other => (other !== token) && (other !== ignoring) && !liesOnCreature(other)
     && (planeOf(other.actor) === planeOf(token.actor)))
-    .flatMap(other => (other.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
+    .flatMap(other => spacesOf(other).map(key)));
   if ( (token.getOccupiedGridSpaceOffsets?.(position) ?? []).some(offset => others.has(key(offset))) ) return {ok: false, code: "Occupied"};
   return {ok: true, position: {x: position.x, y: position.y}};
 }
@@ -71,14 +72,14 @@ export function spaceBeside(token: TeleportToken, nextTo: Pick<TeleportToken, "g
   accept: (position: Point) => boolean = () => true): Point | null {
   const scene = token.parent;
   if ( !scene ) return null;
-  const occupied = nextTo.getOccupiedGridSpaceOffsets?.() ?? [];
+  const occupied = spacesOf(nextTo);
   const taken = new Set(occupied.map(key));
   const around = new Map<string, Offset>();
   for ( const {i, j} of occupied ) for ( const di of [-1, 0, 1] ) for ( const dj of [-1, 0, 1] ) {
     const offset = {i: i + di, j: j + dj};
     if ( !taken.has(key(offset)) ) around.set(key(offset), offset);
   }
-  const from = token.getCenterPoint();
+  const from = centreOf(token);
   const landings = [...around.values()].map(offset => teleportDestination({token, point: scene.grid.getTopLeftPoint(offset), distance: Infinity}))
     .flatMap(result => ((result.ok && accept(result.position)) ? [result.position] : []));
   const far = (point: Point) => scene.grid.measurePath([from, token.getCenterPoint(point)]).distance;
@@ -114,9 +115,9 @@ export function swapLandings(a: TeleportToken | null | undefined, b: TeleportTok
   {ok: true; a: Point; b: Point} | {ok: false; code: TeleportCode} {
   if ( !a || !b || (a === b) || !a.parent || (a.parent !== b.parent) ) return {ok: false, code: "NoToken"};
   // Each Token's own x/y, not snapped again: on a hex grid a hex's top-left corner lies in its neighbour.
-  const toA = freeLanding(a, {x: b.x, y: b.y}, b);
+  const toA = freeLanding(a, standingAt(b), b);
   if ( !toA.ok ) return toA;
-  const toB = freeLanding(b, {x: a.x, y: a.y}, a);
+  const toB = freeLanding(b, standingAt(a), a);
   if ( !toB.ok ) return toB;
   const spaces = new Set((a.getOccupiedGridSpaceOffsets?.(toA.position) ?? []).map(key));
   if ( (planeOf(a.actor) === planeOf(b.actor))

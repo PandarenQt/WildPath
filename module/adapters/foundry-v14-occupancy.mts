@@ -136,13 +136,15 @@ export function sharingSpace(token: OccupantToken | null | undefined, at?: Footp
  * `terrain` (the step cost policy of Difficult Terrain) with another creature's space as Difficult Terrain too: with
  * `always` (the world setting), the space of a creature that isn't Tiny or the mover's ally (2024); with the mover's own
  * `occupancy.difficult`, every creature's. Difficult Terrain doesn't stack: a step costs the most either makes it.
- * Freedom of Movement's `terrain.ignore` ignores this terrain as well. `elevation` is where the move ends.
+ * Freedom of Movement's `terrain.ignore` ignores this terrain as well. `elevation` is where the move ends; `seen` as in
+ * `creatureOccupancyPolicy`.
  */
 export function creatureSpaceTerrainPolicy(token: OccupantToken | null | undefined, terrain: StepCost | null,
-  {always=false, elevation}: {always?: boolean; elevation?: number | null} = {}) {
+  {always=false, elevation, seen}: {always?: boolean; elevation?: number | null; seen?: (token: OccupantToken) => boolean} = {}) {
   const own = has(token?.actor, "occupancy.difficult");
   if ( !token?.actor || !(always || own) || has(token.actor, "terrain.ignore") ) return terrain;
-  const occupants = occupantsAround(token).filter(occupant => own || (!occupant.ally && (occupant.size !== 0)));
+  const occupants = occupantsAround(token).filter(occupant => (!seen || seen(occupant.token))
+    && (own || (!occupant.ally && (occupant.size !== 0))));
   if ( !occupants.length ) return terrain;
   const levelsAt = moverLevels(token, elevation);
   return ((step: Parameters<StepCost>[0]) => {

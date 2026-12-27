@@ -5,6 +5,7 @@ import {actionDefinitionActivationCost, actionDefinitionFromAction} from "../mod
 import {discoverActionConfigurationChoices} from "../module/helpers/action-configuration.mjs";
 import {chooseClickAttack, isPlainWeaponAttack} from "../module/helpers/click-attack.mjs";
 import {clickAttack, clickAttackOn, registerClickAttack} from "../module/applications/click-attack.mjs";
+import {movementLeft} from "../module/adapters/foundry-v14-movement-adapter.mjs";
 import {walkWithin} from "../module/adapters/foundry-v14-walk-path.mjs";
 import {pickFoundryTargets} from "../module/applications/area-placement.mjs";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
@@ -122,10 +123,10 @@ function table(t, {apart=1}={}) {
   const me = place("me", hero, 0, 1, true);
   const foe = place("foe", goblin, apart, -1, false);
   const combat = {id: "c", started: true, round: 1, turn: 0, scene, combatant: {id: "1", tokenId: "me", sceneId: "scene"},
-    combatants: [{id: "1", tokenId: "me", sceneId: "scene"}, {id: "2", tokenId: "foe", sceneId: "scene"}]};
+    combatants: [{id: "1", tokenId: "me", sceneId: "scene", actor: hero}, {id: "2", tokenId: "foe", sceneId: "scene", actor: goblin}]};
   globalThis.canvas = {ready: true, scene, tokens: {active: true, controlled: [me], placeables: [me, foe]}, controls: {ruler: {active: false}}, regions: {},
     clientCoordinatesFromCanvas: point => point};
-  globalThis.game = {activeTool: "select", user: {isGM: false}, combats: [combat], combat, settings: {get: (_scope, key) => key === "clickToAttack"},
+  globalThis.game = {activeTool: "select", user: {isGM: false}, combats: [combat], combat, settings: {get: (_scope, key) => (key === "clickToAttack") || undefined},
     i18n: {localize: key => key, format: key => key}};
   globalThis.ui = {notifications: {warn: message => warned.push(message), info: () => {}}};
   globalThis.CONFIG = {...saved.CONFIG, Item: {documentClass: {prototype: {use: async function() { used.push(this.id); }}}}};
@@ -162,12 +163,12 @@ function walks(token, walls=[]) {
   document.moves = [];
   document.move = async (path, options) => {
     document.moves.push([path.map(at), options.method]);
-    Object.assign(document, token.stopsAt ?? {x: path.at(-1).x, y: path.at(-1).y});
+    // Whole pixels, as Foundry stores them.
+    Object.assign(document, token.stopsAt ?? {x: Math.round(path.at(-1).x), y: Math.round(path.at(-1).y)});
     return true;
   };
   return Object.assign(token, {getSnappedPosition: point => point,
-    constrainMovementPath: path => [path, path.some(point => walls.includes(at(point)))],
-    measureMovementPath: path => ({cost: (path.length - 1) * 5})});
+    constrainMovementPath: path => [path, path.some(point => walls.includes(at(point)))]});
 }
 
 test("the way to an enemy: the cheapest one within the movement left, around walls and creatures, never telling of an unseen one", t => {
@@ -189,6 +190,23 @@ test("the way to an enemy: the cheapest one within the movement left, around wal
   assert.equal(way(), null);
   other.hidden = true;
   assert.equal(way().cost, 15);
+  other.hidden = false;
+  game.settings.get = (_scope, key) => (key === "creaturesBlockMovement") ? false : undefined;
+  assert.equal(way().cost, 15, "a world where creatures bar no one");
+  // Difficult Terrain in the lane costs what the authority charges.
+  me.document.parent.regions = [{testPoint: ({x}) => (x > 100) && (x < 300), behaviors: [{type: "modifyMovementCost", system: {difficulties: {walk: 2}}}]}];
+  assert.equal(way(15), null);
+  assert.equal(way().cost, 25);
+});
+
+test("the feet left are those of the mode the Token moves in, as the authority budgets them", () => {
+  const actor = {statuses: new Set(), system: {resources: {movement: {value: 0, max: 5, spent: 5}}, speeds: {walk: 5, fly: 60}}};
+  const [previous, own] = [globalThis.game, {combats: [{started: true, combatants: [{actor}]}], settings: {get: () => undefined}}];
+  globalThis.game = own;
+  try {
+    const feet = movementMode => movementLeft({actor, movementMode, grid: {distance: 5, units: "ft"}});
+    assert.deepEqual([feet("fly"), feet("walk")], [55, 0]);
+  } finally { globalThis.game = previous; }
 });
 
 test("a click on an enemy out of range shows the way, the next one walks it and attacks; stopped on the way, it does not", async t => {
@@ -202,6 +220,8 @@ test("a click on an enemy out of range shows the way, the next one walks it and 
     const {me, foe, used, warned} = scene;
     walks(me); walks(foe);
     if ( stopped ) me.stopsAt = {x: 100, y: 0};
+    // A snapped place may lie between pixels (a hex's corner).
+    me.getSnappedPosition = ({x, y}) => ({x: Math.round(x) + 0.25, y});
     const drawn = [];
     Object.assign(canvas, {grid: {units: "ft"}, interface: {grid: {addHighlightLayer: () => {}, destroyHighlightLayer: () => drawn.push("gone"),
       highlightPosition: (_name, {x, y}) => drawn.push([x, y])}}});

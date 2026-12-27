@@ -1,12 +1,12 @@
 /**
  * The way a creature would walk to bring another within `feet` of it, for click to attack (applications/click-attack.mts).
- * Only a preview: the walk itself goes through the staged movement authority like any other move. Walls and terrain are
- * Foundry's own answer for each step, other creatures' spaces the occupancy policy's; a creature this user can't see is
- * left out, so the way never bends around one and gives it away.
+ * Only a preview: the walk itself goes through the staged movement authority like any other move. Walls are Foundry's own
+ * answer for each step; terrain, creatures' spaces and what a creature may not walk toward are the authority's
+ * (voluntaryMovementPolicies). A creature this user can't see is left out, so the way never bends around one and gives it away.
  */
 import { footprintDistance } from "../helpers/grid-footprints.mjs";
 import { findWalk } from "../helpers/walk-path.mjs";
-import { creatureOccupancyPolicy } from "./foundry-v14-occupancy.mjs";
+import { voluntaryMovementPolicies } from "./foundry-v14-movement-adapter.mjs";
 import { createFoundryV14TacticalGridAdapter } from "./foundry-v14-tactical-grid-adapter.mjs";
 /** `clear`: whether the attack can be made from a place at all (no Total Cover between them there). */
 export function walkWithin({ token, target, feet, most, clear = () => true }) {
@@ -34,9 +34,10 @@ export function walkWithin({ token, target, feet, most, clear = () => true }) {
     };
     const action = document.movementAction;
     const waypoint = (point) => ({ ...point, ...(action ? { action } : {}) });
-    const occupancy = creatureOccupancyPolicy(document, { seen: (other) => !other.hidden && (other.object?.visible !== false) });
+    const { transitionPolicy, occupancyPolicy, stepCostPolicy } = voluntaryMovementPolicies(document, { elevation: document._source.elevation,
+        seen: (other) => !other.hidden && (other.object?.visible !== false) });
     // A step between, and the last one, which may not end in anyone's space: the policy tells them by their place in the path.
-    const free = (point, last) => occupancy?.({ footprint: footprintAt(document, point), stepIndex: 1,
+    const free = (point, last) => occupancyPolicy?.({ footprint: footprintAt(document, point), stepIndex: 1,
         path: { anchors: last ? [0, 1] : [0, 1, 2] } })?.ok !== false;
     const found = findWalk({ start, key, most,
         neighbours: point => {
@@ -50,14 +51,11 @@ export function walkWithin({ token, target, feet, most, clear = () => true }) {
         stepCost: (from, to) => {
             if (!free(to, false) || token.constrainMovementPath([waypoint(from), waypoint(to)], { preview: true })[1])
                 return null;
-            const { cost } = token.measureMovementPath([waypoint(from), waypoint(to)], { preview: true });
-            return Number.isFinite(cost) ? cost : null;
+            const step = { fromFootprint: footprintAt(document, from), toFootprint: footprintAt(document, to), movementKind: "voluntary",
+                movementMode: action ?? "walk", transitionIndex: 0, defaultAmount: grid.distance, path: { anchors: [0, 1, 2] } };
+            return (transitionPolicy?.(step)?.ok === false) ? null : (stepCostPolicy?.(step)?.amount ?? grid.distance);
         },
         arrives: point => (distance(point) <= feet) && free(point, true) && clear(point),
         toGo: point => Math.max(distance(point) - feet, 0) });
-    if (!found)
-        return null;
-    // The whole way at once: where every second diagonal costs more, single steps say too little.
-    const { cost } = token.measureMovementPath(found.places.map(waypoint), { preview: true });
-    return (cost <= most) ? { points: found.places, cost } : null;
+    return found && { points: found.places, cost: found.cost };
 }

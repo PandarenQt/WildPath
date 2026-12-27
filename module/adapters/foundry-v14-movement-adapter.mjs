@@ -455,6 +455,36 @@ function translateFoundryMovementWaypoints({intent: sanitized, token, adapter, s
 
 /* -------------------------------------------- */
 
+/**
+ * What judges each step of `token`'s voluntary move, for the authority and for a preview of it (foundry-v14-walk-path.mts,
+ * whose `seen` leaves out the creatures it may not tell of). `elevation` is where the move ends.
+ * @param {object} token
+ * @param {{game?: object, elevation?: number|null, byGM?: boolean, seen?: ((token: object) => boolean)|undefined}} [options]
+ */
+export function voluntaryMovementPolicies(token, {game=globalThis.game, elevation, byGM=false, seen}={}) {
+  const setting = key => game?.settings?.get?.("wildpath", key);
+  // 2024 Frightened (and a Command to flee or approach): a willing step toward (or away from) its source is refused; so is
+  // one across a lasting area's edge its `bars` keep the creature from crossing. Both judge the GM's drags too; the first
+  // refusal wins.
+  const bars = areaBarPolicy(token, {elevation});
+  const policies = [directedMovementPolicy(token), bars].filter(Boolean);
+  return {bars,
+    transitionPolicy: policies.length ? step => policies.map(policy => policy(step)).find(result => result?.ok === false) ?? {ok: true} : null,
+    // 2024 Difficult Terrain: a step into it costs 1 extra foot per foot (foundry-v14-terrain.mts); another creature's
+    // space too, with the world's optional rule on (foundry-v14-occupancy.mts).
+    stepCostPolicy: creatureSpaceTerrainPolicy(token, difficultTerrainPolicy(token),
+      {always: setting("creatureSpaceDifficultTerrain") === true, elevation, seen}),
+    // 2024 creatures' spaces: not through a hostile one, never ending in one. The world may turn it off; the GM's own
+    // drags place a Token anywhere.
+    occupancyPolicy: (!byGM && (setting("creaturesBlockMovement") !== false)) ? creatureOccupancyPolicy(token, {elevation, seen}) : null};
+}
+
+/** The feet `actor` may still move in `movementMode` now, as the authority budgets them. @returns {number} */
+export function movementLeft({actor, movementMode="walk", grid=null, game=globalThis.game}) {
+  const {budget} = movementBudgetForActor({actor, movementMode, grid, measurementMode: resolveMovementMeasurementMode({game})});
+  return Number(budget?.metadata.actorResourceCurrent) || 0;
+}
+
 export async function authorizeFoundryMovementIntent({
   intent={},
   game=globalThis.game,
@@ -497,13 +527,13 @@ export async function authorizeFoundryMovementIntent({
     intent: documents.intent
   });
 
-  // 2024 Frightened (and a Command to flee or approach): a willing step toward (or away from) its source is refused; so is
-  // one across a lasting area's edge its `bars` keep the creature from crossing. Both judge the GM's drags too; the first
-  // refusal wins.
-  if ( !transitionPolicy && (documents.intent.movementKind === MOVEMENT_KINDS.VOLUNTARY) ) {
-    const bars = areaBarPolicy(documents.token, {elevation: documents.intent.destination?.elevation});
-    const policies = [directedMovementPolicy(documents.token), bars].filter(Boolean);
-    if ( policies.length ) transitionPolicy = step => policies.map(policy => policy(step)).find(result => result?.ok === false) ?? {ok: true};
+  if ( documents.intent.movementKind === MOVEMENT_KINDS.VOLUNTARY ) {
+    const own = voluntaryMovementPolicies(documents.token, {game, elevation: documents.intent.destination?.elevation,
+      byGM: game?.users?.get?.(documents.intent.sourceUserId)?.isGM === true});
+    const bars = transitionPolicy ? null : own.bars;
+    transitionPolicy ??= own.transitionPolicy;
+    stepCostPolicy ??= own.stepCostPolicy;
+    occupancyPolicy ??= own.occupancyPolicy;
     // A move that only changes elevation keeps one anchor and so has no step to judge: its rise or drop through a banded
     // area's top or bottom is judged as one step in place.
     const [anchor] = translated.path.anchors;
@@ -512,20 +542,6 @@ export async function authorizeFoundryMovementIntent({
       path: {anchors: [anchor, anchor]}}) : null;
     if ( inPlace?.ok === false ) return movementApproval(false, {code: inPlace.code, reason: inPlace.reason, intent: documents.intent,
       path: translated.path});
-  }
-  // 2024 Difficult Terrain: a step into it costs 1 extra foot per foot (foundry-v14-terrain.mts); another creature's space
-  // too, with the world's optional rule on (foundry-v14-occupancy.mts).
-  if ( !stepCostPolicy && (documents.intent.movementKind === MOVEMENT_KINDS.VOLUNTARY) ) {
-    stepCostPolicy = creatureSpaceTerrainPolicy(documents.token, difficultTerrainPolicy(documents.token),
-      {always: game?.settings?.get?.("wildpath", "creatureSpaceDifficultTerrain") === true,
-        elevation: documents.intent.destination?.elevation});
-  }
-  // 2024 creatures' spaces: not through a hostile one, never ending in one. The world may turn it off; the GM's own drags
-  // place a Token anywhere.
-  if ( !occupancyPolicy && (documents.intent.movementKind === MOVEMENT_KINDS.VOLUNTARY)
-    && (game?.settings?.get?.("wildpath", "creaturesBlockMovement") !== false)
-    && !game?.users?.get?.(documents.intent.sourceUserId)?.isGM ) {
-    occupancyPolicy = creatureOccupancyPolicy(documents.token, {elevation: documents.intent.destination?.elevation});
   }
   const resolvedMode = resolveMovementMeasurementMode({game, measurementMode});
   const budgetResult = movementBudgetForActor({

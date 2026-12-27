@@ -15,7 +15,7 @@ import {
   createFoundryV14ResolutionSocketAdapter,
   foundryUserDirectory
 } from "../adapters/foundry-v14-resolution-socket-adapter.mjs";
-import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
+import {createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize, standingAt} from "../adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {brokenConcentrationTargets, outcomeTargets, pushable, rolledTargets} from "../helpers/forced-movement.mjs";
 import {createFoundryV14UserQueryTransport} from "../adapters/foundry-v14-user-query-transport.mjs";
 import {createDisclosureRoutedTransport} from "../adapters/disclosure-routed-transport.mjs";
@@ -2922,7 +2922,7 @@ function foundryAttackBonuses({actor, action, definition, targets, targetEntries
     const own = Number(entry.actor?.getStatistic?.("attacked", {tags: [...tags, ...from], auras: true,
       context: attackContext(definition.attack.type ?? null, spatial, entry, game, sourceToken, actor)})?.totalModifier) || 0;
     const key = targets[index].tokenId ?? targets[index].id;
-    const bonus = (token ? highGroundBonus(sourceToken.elevation, token.elevation) : 0) + own;
+    const bonus = (token ? highGroundBonus(standingAt(sourceToken).elevation, standingAt(token).elevation) : 0) + own;
     if ( bonus ) bonuses[key] = bonus;
     // Its cover raises its AC (2024), as its card and its Heroic Inspiration question show, not lowers the roll.
     const cover = COVER_BONUS[entry.cover ?? "none"] ?? 0;

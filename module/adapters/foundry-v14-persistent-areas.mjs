@@ -1,4 +1,4 @@
-import { createFoundryV14TacticalGridAdapter, foundryOffsetToGridField, gridFieldToFoundryCenterPoint, gridFieldToFoundryOffset } from "./foundry-v14-tactical-grid-adapter.mjs";
+import { createFoundryV14TacticalGridAdapter, foundryOffsetToGridField, gridFieldToFoundryCenterPoint, gridFieldToFoundryOffset, standingAt } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { createReachFootprint, fieldDistance, fieldKey, footprintDistance, offsetGridField } from "../helpers/grid-footprints.mjs";
 import { AREA_SHAPES, createRadialFootprint, suggestLanes, wallSections } from "../helpers/tactical-areas.mjs";
 import { rollAmount } from "./foundry-digital-roll-provider.mjs";
@@ -274,7 +274,7 @@ export function areaCovers(flag, token, { fields = null, position = null } = {})
     const footprint = adapter.tokenToFootprint(token, position ? { position } : {});
     if (!footprint.ok)
         return false;
-    return footprintCovered(flag, covered, footprint.footprint?.fields, token, Number(position?.elevation ?? token.elevation ?? 0));
+    return footprintCovered(flag, covered, footprint.footprint?.fields, token, Number(position?.elevation ?? standingAt(token).elevation));
 }
 /** Whether a footprint's fields, `token` standing in them with its feet at `feet`, are in an area's `covered` fields and band. */
 function footprintCovered(flag, covered, footprint, token, feet) {

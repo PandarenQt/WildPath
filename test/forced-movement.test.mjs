@@ -54,6 +54,12 @@ test("a push steps a field at a time straight away from its source; a pull steps
   assert.deepEqual(forcedDestination(far.tokens.get("far"), from, 2, {toward: true, blocked: never}), {x: 1400, y: 1000});
 });
 
+test("a push starts where its creature arrived, not at the frame its move is drawn at", () => {
+  const goblin = scene([["goblin", 1000, 1000]]).tokens.get("goblin");
+  Object.assign(goblin, {_source: {x: 1400, y: 1000, elevation: 0}, object: {movementAnimationPromise: Promise.resolve()}});
+  assert.deepEqual(forcedDestination(goblin, {x: 1350, y: 1050}, 2, {blocked: never}), {x: 1600, y: 1000});
+});
+
 test("an Action's push moves the creatures it hit or that failed their saves, as forced movement, stopping at walls and creatures", async () => {
   const world = scene([["caster", 1000, 1000], ["failed", 1100, 1000], ["saved", 900, 1000], ["blocked", 1000, 1100],
     ["wall", 1000, 900], ["giant", 1000, 1300, 3]]);

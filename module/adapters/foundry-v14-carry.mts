@@ -1,7 +1,7 @@
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {effectsFrom} from "../helpers/effect-sources.mjs";
 import {parseEntityRef} from "../helpers/entity-refs.mjs";
-import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-adapter.mjs";
+import {createFoundryV14TacticalGridAdapter, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {footprintDistance} from "../helpers/grid-footprints.mjs";
 import {forcedStepBlocker, type PushScene, type PushToken} from "./foundry-v14-forced-movement.mjs";
 import {blink} from "./foundry-v14-teleport.mjs";
@@ -81,9 +81,10 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
       // It passes through its carrier's spaces on the way, but never stops on the one the carrier ends in.
       const blocked = forcedStepBlocker(scene, token, {except: [carrier]});
       const waypoints: Point[] = [];
-      let at = {x: token.x, y: token.y};
+      const from = standingAt(token);
+      let at: Point = {x: from.x, y: from.y};
       for ( const point of (points as Point[]).slice(1) ) {
-        const next = {x: token.x + point.x - start!.x, y: token.y + point.y - start!.y};
+        const next = {x: from.x + point.x - start!.x, y: from.y + point.y - start!.y};
         if ( blocked(token.getCenterPoint(at), token.getCenterPoint(next), next, at) ) break;
         waypoints.push(next);
         at = next;
@@ -111,10 +112,11 @@ export function createFoundryCarry({game}: {game: {user?: {id?: string}; users?:
       return fields.length > 0 && fields.every(field => deck.has(`${field.x}.${field.y}`));
     });
     // The one furthest along the way first, so none lands where another still stands.
-    const ahead = (token: CarryToken) => (token.x * (end.x - start.x)) + (token.y * (end.y - start.y));
+    const ahead = (token: CarryToken) => (standingAt(token).x * (end.x - start.x)) + (standingAt(token).y * (end.y - start.y));
     const moved = [];
     for ( const token of riders.sort((a, b) => ahead(b) - ahead(a)) ) {
-      const to = {x: token.x + end.x - start.x, y: token.y + end.y - start.y};
+      const from = standingAt(token);
+      const to = {x: from.x + end.x - start.x, y: from.y + end.y - start.y};
       // One jump, so a teleport's kind: a forced move must walk adjacent steps (found live: the jump was refused).
       await blink(token, to);
       moved.push(token);

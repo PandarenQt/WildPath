@@ -1,6 +1,6 @@
 import { sceneCollision } from "./foundry-v14-walls.mjs";
 import { conditionsFrom } from "../helpers/effect-sources.mjs";
-import { committedPosition } from "./foundry-v14-tactical-grid-adapter.mjs";
+import { spacesOf } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { liesOnCreature, planeOf } from "./foundry-v14-creature-tokens.mjs";
 /** What each degree adds to AC and Dexterity (Agility) saves. */
 export const COVER_BONUS = Object.freeze({ none: 0, half: 2, threeQuarters: 5, total: 0 });
@@ -15,7 +15,7 @@ const centerOf = (points) => ({ x: points.reduce((sum, p) => sum + p.x, 0) / poi
     y: points.reduce((sum, p) => sum + p.y, 0) / points.length });
 /** The corners of each space `token` occupies, each inset toward its space's center. */
 function spaceCorners(token, scene) {
-    return (token.getOccupiedGridSpaceOffsets?.(committedPosition(token) ?? undefined) ?? []).map(offset => {
+    return spacesOf(token).map(offset => {
         const corners = scene.grid.getVertices(offset);
         const center = centerOf(corners);
         return corners.map(corner => inset(corner, center));

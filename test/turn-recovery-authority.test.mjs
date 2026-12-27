@@ -225,6 +225,12 @@ test("Reactions beyond the one: counted from its parts on its own turn, or one o
 
   await turn();
   assert.deepEqual([held(hydra, "extra"), held(marilith, "every")], [4, 1], "five heads: four extra; a spent Reaction is made up");
+  // Slowed as its turn starts (a Reaction cap of 0), it still has them once that ends within the turn.
+  const extra = hydra.system.pools.find(pool => pool.id === "extra");
+  Object.assign(extra, {value: 0, max: 0, uncapped: 19});
+  await turn();
+  assert.equal(held(hydra, "extra"), 4);
+  Object.assign(extra, {max: 19});
   hydra.system.pools.find(pool => pool.id === "heads").value = 2;
   await turn();
   assert.equal(held(hydra, "extra"), 1, "a lost head's Reaction is gone, and none pile up");

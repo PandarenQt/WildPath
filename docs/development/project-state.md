@@ -117,16 +117,17 @@
   asks for a choice or a place, instead of "a choice is missing" or a start from the first Token.
 - Review fixes (2026-12-27): an Opportunity Attack names its target by its Token alone, so nothing its damage should set off
   ran (`plannedActor`, `damagedBy` in `foundry-v14-dying.mts`); live, an Ochre Jelly now splits during its own paused move.
-  Declared attacks measure from `committedPosition`, not from the frame the GM's canvas is drawing. An extra-Reaction pool is
+  Attacks, pushes, carrying, teleports and area heights read where a Token was written to (`standingAt`), not the frame
+  the GM's canvas is drawing. An extra-Reaction pool is
   capped with the Reaction (live: Stunned Marilith). A pit's falls start together (live: one Feather Fall for four).
 - Click to attack (2026-12-26, owner-approved plan): on its own turn a player's plain click on a hostile Token targets it and uses
   the first usable plain weapon attack in range (`helpers/click-attack.mts` chooses, `applications/click-attack.mts` is the
   Token class, the hover card and the client setting `clickToAttack`), through `Item#use`. A single-target Action clicked on
   the bar with nothing targeted is aimed by the next click (`pickFoundryTarget`).
 - Walk, then attack (2026-12-27, step 5b): a click on an enemy out of range, or behind Total Cover, draws the cheapest way within
-  the movement left (`helpers/walk-path.mts`, A*; `adapters/foundry-v14-walk-path.mts` asks Foundry for each step's walls and
-  cost, and never bends around a creature the player can't see). The second click moves with `TokenDocument#move`, through the
-  staged movement authority, and attacks only where it arrived. Live with a player: around a wall, through an Opportunity
+  the movement left (`helpers/walk-path.mts`, A*; `adapters/foundry-v14-walk-path.mts` asks Foundry for each step's walls,
+  takes terrain, spaces and the feet left from the authority's own `voluntaryMovementPolicies` and `movementLeft`, and never bends around a creature the player can't see). The second click moves with `TokenDocument#move`, through the
+  staged movement authority, and attacks only where it arrived. Live with a player: on hexes, through mud, around a wall, through an Opportunity
   Attack, and stopped by Restrained. Limits: gridded Scenes only, at most 800 places tried, and a weapon that already reaches
   (a thrown Javelin) is used from where the creature stands.
 - Landing page (2026-12-26, owner's request): a Scene with `flags.wildpath.landing` (`enabled`, `title`, `party`, `links`: UUIDs;

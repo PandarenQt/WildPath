@@ -1116,6 +1116,13 @@ export function committedPosition(tokenDocument) {
   return (source && object?.movementAnimationPromise) ? {x: source.x, y: source.y, elevation: source.elevation} : null;
 }
 
+/** Where `token` stands (`committedPosition`), and its center and spaces there. @returns {{x: number, y: number, elevation: number}} */
+export const standingAt = token => committedPosition(token) ?? {x: token.x, y: token.y, elevation: Number(token.elevation) || 0};
+/** @returns {{x: number, y: number}} */
+export const centreOf = token => token.getCenterPoint(committedPosition(token) ?? undefined);
+/** @returns {{i: number, j: number}[]} */
+export const spacesOf = token => token.getOccupiedGridSpaceOffsets?.(committedPosition(token) ?? undefined) ?? [];
+
 function getFoundryTokenOccupiedGridSpaceFields(tokenDocument, {scene=null, grid=null, position=null}={}) {
   if ( typeof tokenDocument?.getOccupiedGridSpaceOffsets !== "function" ) {
     return {

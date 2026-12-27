@@ -1211,8 +1211,8 @@ export default class WildPathActor extends Actor {
         console.warn(`Wild Path | ${this.name}: what ${grant.label} holds as a turn starts can't be worked out`, amount);
         continue;
       }
-      const value = Math.min(Math.max(Math.floor(amount.value), 0), pool.max);
-      if ( value !== pool.value ) values[grant.id] = value;
+      const value = Math.min(Math.max(Math.floor(amount.value), 0), pool.uncapped ?? pool.max);
+      if ( value !== (this._source?.system?.pools?.find(entry => entry.id === grant.id)?.value ?? pool.value) ) values[grant.id] = value;
     }
     return values;
   }
@@ -1248,7 +1248,7 @@ export default class WildPathActor extends Actor {
       if ( "spent" in resource ) updates[`system.resources.${id}.spent`] = 0;
     }
     const values = {};
-    for ( const resource of this.system.pools ) if ( resource.recovery === "turn" ) values[resource.id] = resource.max;
+    for ( const resource of this.system.pools ) if ( resource.recovery === "turn" ) values[resource.id] = resource.uncapped ?? resource.max;
     // Multiattack's attacks last only the turn it is used.
     for ( const grant of this.getGrantedResources().filter(entry => entry.emptiesAtTurnStart) ) {
       const pool = this.system.pools.find(entry => entry.id === grant.id);

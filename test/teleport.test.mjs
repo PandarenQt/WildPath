@@ -130,6 +130,16 @@ test("blinkAll: several Tokens move as Blinks in one Scene update, with the move
     wildpath: {movementKind: "forced"}});
 });
 
+test("a teleport is measured from where its creature arrived, not from the frame its move is drawn at", () => {
+  const {tokens: [wizard, rogue]} = scene([["wizard", 0, 0], ["rogue", 300, 500]]);
+  const arrived = (token, x, y) => Object.assign(token, {_source: {x, y, elevation: 0}, object: {movementAnimationPromise: Promise.resolve()}});
+  arrived(wizard, 600, 0);
+  assert.equal(teleportDestination({token: wizard, point: {x: 1250, y: 50}, distance: 30}).ok, true);
+  arrived(rogue, 1200, 0);
+  assert.equal(teleportDestination({token: wizard, point: {x: 1250, y: 50}, distance: 30}).code, "Occupied");
+  assert.deepEqual(swapLandings(wizard, rogue), {ok: true, a: {x: 1200, y: 0}, b: {x: 600, y: 0}});
+});
+
 test("swapLandings: each lands on the other's top-left, refused onto a third creature, off the Scene or onto each other (Q113)", () => {
   const {tokens: [goblin, ally]} = scene([["goblin", 500, 500], ["ally", 600, 500]]);
   assert.deepEqual(swapLandings(goblin, ally), {ok: true, a: {x: 600, y: 500}, b: {x: 500, y: 500}}, "the partner's space is no obstacle");

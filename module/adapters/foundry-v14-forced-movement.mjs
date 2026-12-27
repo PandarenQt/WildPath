@@ -1,3 +1,4 @@
+import { centreOf, spacesOf, standingAt } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { sceneCollision } from "./foundry-v14-walls.mjs";
 import { gmNotice } from "../helpers/gm-notice.mjs";
 import { outcomeTargets, pushDistance, pushable, pushedTargets } from "../helpers/forced-movement.mjs";
@@ -29,7 +30,7 @@ export function movedToward(token, target) {
     const path = token?.movementHistory ?? [];
     if (!grid || !target || (path.length < 2) || !ownTurnCombat(token))
         return 0;
-    const goal = target.getCenterPoint();
+    const goal = centreOf(target);
     const points = path.map(point => token.getCenterPoint(point));
     const end = points.at(-1);
     const field = grid.sizeX ?? grid.size ?? 100;
@@ -51,15 +52,16 @@ export function movedToward(token, target) {
  * `until` (a chosen landing's top-left, `from` its centre): it stops there rather than walking on past it.
  */
 export function forcedDestination(token, from, fields, { toward = false, blocked, until }) {
-    const centre = token.getCenterPoint();
+    const centre = centreOf(token);
     const [dx, dy] = toward ? [from.x - centre.x, from.y - centre.y] : [centre.x - from.x, centre.y - from.y];
     const scale = lineFields(token.parent.grid, dx, dy);
     if (!scale)
         return null;
-    let position = { x: token.x, y: token.y };
+    const start = standingAt(token);
+    let position = { x: start.x, y: start.y };
     const last = until ? Math.min(fields, Math.ceil(scale)) : fields;
     for (let step = 1; step <= last; step++) {
-        const next = token.getSnappedPosition({ x: token.x + ((dx / scale) * step), y: token.y + ((dy / scale) * step) });
+        const next = token.getSnappedPosition({ x: start.x + ((dx / scale) * step), y: start.y + ((dy / scale) * step) });
         if ((next.x === position.x) && (next.y === position.y))
             continue;
         if (blocked(token.getCenterPoint(position), token.getCenterPoint(next), next, position))
@@ -68,7 +70,7 @@ export function forcedDestination(token, from, fields, { toward = false, blocked
         if (until && (position.x === until.x) && (position.y === until.y))
             break;
     }
-    return ((position.x === token.x) && (position.y === token.y)) ? null : position;
+    return ((position.x === start.x) && (position.y === start.y)) ? null : position;
 }
 /** The Tokens whose spaces stop a forced step of `token`: those on its plane, without `except`. */
 function inTheWay(scene, token, except = []) {
@@ -85,7 +87,7 @@ function inTheWay(scene, token, except = []) {
  * `except` Token (its carrier's own emanation moves with it).
  */
 export function forcedStepBlocker(scene, token, { collides = sceneCollision(scene), except = [] } = {}) {
-    const others = new Set(inTheWay(scene, token, except).flatMap(other => (other.getOccupiedGridSpaceOffsets?.() ?? []).map(key)));
+    const others = new Set(inTheWay(scene, token, except).flatMap(other => spacesOf(other).map(key)));
     return (origin, destination, position, from) => !(scene.dimensions?.sceneRect?.contains(destination.x, destination.y) ?? true)
         || Boolean(collides(origin, destination, { type: "move" }))
         || (token.getOccupiedGridSpaceOffsets?.(position) ?? []).some(offset => others.has(key(offset)))
@@ -117,7 +119,7 @@ export function pushLanding({ token, sourceToken, point, push, definition }) {
     // shortcut: sight is walls only, from centre to centre (not darkness, invisibility or each field it covers); upgrade with tokenSees.
     const refusal = (at) => ((push.thrown && !foundryPointInRange({ definition: throwReach, sourceToken: sourceToken, point: at }))
         ? "WILDPATH.PUSH.OutOfRange"
-        : (push.seen && collides(sourceToken.getCenterPoint(), at, { type: "sight" })) ? "WILDPATH.PUSH.NotSeen" : null);
+        : (push.seen && collides(centreOf(sourceToken), at, { type: "sight" })) ? "WILDPATH.PUSH.NotSeen" : null);
     const at = token.getCenterPoint(landing.position);
     if (push.inRange && !foundryPointInRange({ definition, sourceToken: sourceToken, point }))
         return { ok: false, key: "WILDPATH.PUSH.OutOfReach" };
@@ -136,11 +138,11 @@ export function pushLanding({ token, sourceToken, point, push, definition }) {
         // hold's body lying on one.
         const there = [...scene.tokens].filter(other => (other !== token) && !liesOnCreature(other) && ((other.level ?? null) === (token.level ?? null))
             && !deadCreature({ statuses: statuses(other) }) && (planeOf({ statuses: statuses(other) }) === planeOf({ statuses: statuses(token) }))
-            && (other.getOccupiedGridSpaceOffsets?.() ?? []).some(offset => spaces.has(key(offset))));
+            && spacesOf(other).some(offset => spaces.has(key(offset))));
         if (there.some(other => other === sourceToken))
             return { ok: false, key: "WILDPATH.TELEPORT.Occupied" };
         // Those in the air above it are not where it lands.
-        const occupants = there.filter(other => (Number(other.elevation) || 0) <= floor(other));
+        const occupants = there.filter(other => standingAt(other).elevation <= floor(other));
         if (!occupants.length)
             return { ...landing, occupants };
         if (push.on)
@@ -153,9 +155,9 @@ export function pushLanding({ token, sourceToken, point, push, definition }) {
     if (push.choose === "line") {
         const line = [];
         // Toward ends at its user's space: the walk (forcedStepBlocker) never passes through it to the far side.
-        const source = new Set((sourceToken.getOccupiedGridSpaceOffsets?.() ?? []).map(key));
+        const source = new Set(spacesOf(sourceToken).map(key));
         for (const toward of [false, true])
-            forcedDestination(token, sourceToken.getCenterPoint(), fields, { toward,
+            forcedDestination(token, centreOf(sourceToken), fields, { toward,
                 blocked: (_origin, _destination, at) => {
                     if (toward && (token.getOccupiedGridSpaceOffsets?.(at) ?? []).some(offset => source.has(key(offset))))
                         return true;
@@ -188,12 +190,12 @@ export async function stepOut(token, fields, movementKind) {
         const offset = offsetOf(field, { grid: scene?.grid }).offset;
         return offset ? [key(offset)] : [];
     }));
-    if (!(token.getOccupiedGridSpaceOffsets?.() ?? []).some(offset => covered.has(key(offset))))
+    if (!spacesOf(token).some(offset => covered.has(key(offset))))
         return null;
     const collides = sceneCollision(scene);
     // A Blink passes walls, so a landing behind one (the next room, solid rock) is refused here.
     const landing = spaceBeside(token, token, position => !(token.getOccupiedGridSpaceOffsets?.(position) ?? [])
-        .some(offset => covered.has(key(offset))) && !collides(token.getCenterPoint(), token.getCenterPoint(position), { type: "move" }));
+        .some(offset => covered.has(key(offset))) && !collides(centreOf(token), token.getCenterPoint(position), { type: "move" }));
     if (!landing) {
         gmNotice("WILDPATH.NOTICE.AreaNoRoom", { name: token.name ?? "" });
         return null;
@@ -262,7 +264,7 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
         const feet = pushDistance(spec, { actorSystem: state.input?.actorSystem ?? null,
             castLevel: castLevelOf(state) });
         const reduction = state.input?.pushReduction ?? {};
-        const own = source.getCenterPoint();
+        const own = centreOf(source);
         const reached = pushedTargets(state, definition ?? {}).map(target => scene.tokens.get(String(target?.tokenId ?? "")));
         const others = spec.self ? reached.filter((token) => Boolean(token) && (token !== source)) : [];
         if (spec.self && !others.length)
@@ -273,12 +275,12 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
         const line = (spec.from === "line") ? areaHeading((options?.areaFootprints?.footprints[0] ?? options?.parentArea), scene) : null;
         const centres = (spec.from === "line") ? (line ? [own] : []) : spec.from ? (options?.areaFootprints?.footprints ?? [options?.parentArea ?? {}])
             .flatMap(({ fields }) => ((spec.from === "nearest") ? (fields ?? []).map(field => [field]) : [fields ?? []]))
-            .flatMap(fields => areaFieldsCenter(fields, scene) ?? []) : spec.self ? others.map(token => token.getCenterPoint()) : [own];
+            .flatMap(fields => areaFieldsCenter(fields, scene) ?? []) : spec.self ? others.map(token => centreOf(token)) : [own];
         if (!centres.length) {
             gmNotice("WILDPATH.NOTICE.PushNoArea", {}, undefined, { logger });
             return [];
         }
-        const away = (token, point) => Math.hypot(token.getCenterPoint().x - point.x, token.getCenterPoint().y - point.y);
+        const away = (token, point) => Math.hypot(centreOf(token).x - point.x, centreOf(token).y - point.y);
         // Of an area's fields as near as each other (a wall two fields face), the middle.
         const fromOf = (token) => {
             const nearest = Math.min(...centres.map(point => away(token, point)));
@@ -339,7 +341,7 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
                     stopped = { origin, destination: end, position };
                 return stop;
             };
-            const at = token.getCenterPoint();
+            const at = centreOf(token);
             let origin = line ? { x: at.x - line.x, y: at.y - line.y } : fromOf(token);
             if (spec.random) {
                 const ways = randomDirections(scene.grid);
@@ -348,12 +350,12 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
                 if (!rolled)
                     continue;
                 const way = ways[Math.max(1, Math.min(rolled.total, ways.length)) - 1];
-                const centre = token.getCenterPoint();
+                const centre = centreOf(token);
                 const size = scene.grid.sizeX ?? scene.grid.size ?? 100;
                 origin = { x: centre.x - (way.x * size), y: centre.y - (way.y * size) };
             }
             const destination = aimed ? forcedDestination(token, token.getCenterPoint({ x: aimed.x, y: aimed.y }), fields, { toward: true, blocked, until: { x: aimed.x, y: aimed.y } }) : forcedDestination(token, origin, fields, { toward: spec.toward === true, blocked });
-            const start = { x: token.x, y: token.y };
+            const start = standingAt(token);
             if (destination) {
                 await token.update({ ...destination }, { wildpath: { movementKind: "forced" } });
                 moved.push(token);
@@ -362,7 +364,7 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
             if (!spec.impact || !stop)
                 continue;
             const spaces = new Set((token.getOccupiedGridSpaceOffsets?.(stop.position) ?? []).map(key));
-            const struck = inTheWay(scene, token).filter(other => (other.getOccupiedGridSpaceOffsets?.() ?? []).some(offset => spaces.has(key(offset))));
+            const struck = inTheWay(scene, token).filter(other => spacesOf(other).some(offset => spaces.has(key(offset))));
             // The Scene's edge, or a lasting area's, is nothing to run into.
             if (!struck.length && !collides(stop.origin, stop.destination, { type: "move" }))
                 continue;

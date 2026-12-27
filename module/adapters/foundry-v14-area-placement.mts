@@ -1,4 +1,4 @@
-import {createFoundryV14TacticalGridAdapter} from "./foundry-v14-tactical-grid-adapter.mjs";
+import {createFoundryV14TacticalGridAdapter, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {
   AREA_SHAPES, createCubeFootprint, createRadialFootprint, createWallFootprint, cubeCornersAgainst, previewSourceBoundaryArea,
   selectSourceBoundaryOrigin
@@ -206,7 +206,7 @@ export function foundryAreaTargetTokens({sourceToken, footprint, definition=null
   const gridDistance = Number(scene.grid?.distance) || 5;
   // The height of the creature standing on a field, the highest of several; null with none.
   const heightOn = (field: Field) => {
-    const standing = tokensOn({topology: footprint.topology, fields: [field]}).map(token => Number(token.elevation) || 0);
+    const standing = tokensOn({topology: footprint.topology, fields: [field]}).map(token => standingAt(token).elevation);
     return standing.length ? Math.max(0, ...standing) : null;
   };
   const point = (footprint.point ?? footprint.origin) as Field | null | undefined;
@@ -214,7 +214,7 @@ export function foundryAreaTargetTokens({sourceToken, footprint, definition=null
   const {bottom, top} = areaHeights({definition, sourceToken, pointHeight, gridDistance});
   const tilt = aimedTilt({footprint, sourceToken, scene, gridDistance, heightOn});
   return tokens.filter(token => {
-    const elevation = Number(token.elevation) || 0;
+    const elevation = standingAt(token).elevation;
     const rise = tilt ? tilt.slope * tilt.distanceTo(token) : 0;
     return (elevation <= (top + rise)) && ((elevation + ((Number(token.depth) || 1) * gridDistance)) >= (bottom + rise));
   });
@@ -232,12 +232,12 @@ function aimedTilt({footprint, sourceToken, scene, gridDistance, heightOn}: {foo
   const size = Number(scene.grid?.size) || 100;
   const field = (createFoundryV14TacticalGridAdapter({scene}).pointToField(aim) as {ok: boolean; field?: Field}).field ?? null;
   if ( !field ) return null;
-  const centerOf = (token: Token) => ({x: (Number(token.x) || 0) + (((Number(token.width) || 1) * size) / 2),
-    y: (Number(token.y) || 0) + (((Number(token.height) || 1) * size) / 2)});
+  const centerOf = (token: Token) => ({x: standingAt(token).x + (((Number(token.width) || 1) * size) / 2),
+    y: standingAt(token).y + (((Number(token.height) || 1) * size) / 2)});
   const from = centerOf(sourceToken);
   const across = (point: Point) => (Math.hypot(point.x - from.x, point.y - from.y) / size) * gridDistance;
   const reach = across(aim);
-  const caster = Number(sourceToken.elevation) || 0;
+  const caster = standingAt(sourceToken).elevation;
   const aimed = heightOn(field);
   const slope = (reach && (aimed !== null)) ? (aimed - caster) / reach : 0;
   return slope ? {slope, distanceTo: (token: Token) => across(centerOf(token))} : null;
@@ -255,7 +255,7 @@ export function areaHeights({definition, sourceToken, pointHeight=0, gridDistanc
   const shape = definition.area?.shape;
   const size = Number(definition.area?.size?.value) || 0;
   const height = definition.area?.height?.value;
-  const caster = Number(sourceToken.elevation) || 0;
+  const caster = standingAt(sourceToken).elevation;
   const casterTop = caster + ((Number(sourceToken.depth) || 1) * gridDistance);
   if ( shape === AREA_SHAPES.LINE ) return {bottom: caster, top: casterTop};
   if ( (shape === AREA_SHAPES.CONE) ) return {bottom: caster - (size / 2), top: casterTop + (size / 2)};
