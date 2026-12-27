@@ -162,8 +162,9 @@ test("pure reaction child callers use plain system maps without a Foundry adapte
     services: {reactions: {actorSystemsByActor: {actorA: system}}}});
   assert.deepEqual(child.input.actorSystem, system);
   assert.equal(validateResolutionStateSerializable(child).ok, true);
-  child.input.actorSystem.resources.reaction.value = 0;
-  assert.equal(system.resources.reaction.value, 1);
+  assert.throws(() => { child.input.actorSystem.resources.reaction.value = 0; }, TypeError, "a state's parts are read-only");
+  system.resources.reaction.value = 0;
+  assert.equal(child.input.actorSystem.resources.reaction.value, 1, "the state keeps its own copy");
   assert.throws(() => createActionReactionChildState({...options,
     services: {reactions: {actorSystemsByActor: {actorA: new FakeActorSystemDataModel(system)}}}}),
   /input.actorSystem must be plain JSON-serializable data/);

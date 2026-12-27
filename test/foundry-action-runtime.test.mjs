@@ -447,7 +447,8 @@ test("ordinary Foundry Action planning snapshots a live Actor DataModel before R
   assert.equal(Object.getPrototypeOf(planned.state.input.actorSystem), Object.prototype);
   assert.equal(validateResolutionStateSerializable(planned.state).ok, true);
   assert.deepEqual(actor.sourceSnapshotCalls, [true]);
-  planned.state.input.actorSystem.resources.action.value = 0;
+  assert.notEqual(planned.state.input.actorSystem, actor.system);
+  assert.throws(() => { planned.state.input.actorSystem.resources.action.value = 0; }, TypeError, "a state's parts are read-only");
   assert.equal(actor.system.resources.action.value, 1);
 });
 

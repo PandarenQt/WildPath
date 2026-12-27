@@ -1008,14 +1008,20 @@ function cloneSerializable(value, path) {
 
 const NOT_PLAIN_DATA = Symbol("not plain data");
 
+/** The copies made here. They are checked and frozen, so a later state shares them instead of copying them again. */
+const OWN_COPIES = new WeakSet();
+
 /**
  * Checks and copies in one pass, with JSON's results (undefined entries dropped, or null in an array).
- * A state is copied hundreds of times per Action, so the walk that names the bad path runs only on a failure.
+ * A state is copied hundreds of times per Action, so the walk that names the bad path runs only on a failure. What it
+ * gives is frozen: code that must write into a part of a state clones that part first.
  */
 function copyPlainData(value, ancestors) {
   if ( value === null || typeof value === "string" || typeof value === "boolean" ) return value;
   if ( typeof value === "number" ) return Number.isFinite(value) ? value + 0 : NOT_PLAIN_DATA;
-  if ( typeof value !== "object" || ancestors.includes(value) ) return NOT_PLAIN_DATA;
+  if ( typeof value !== "object" ) return NOT_PLAIN_DATA;
+  if ( OWN_COPIES.has(value) ) return value;
+  if ( ancestors.includes(value) ) return NOT_PLAIN_DATA;
 
   const isArray = Array.isArray(value);
   if ( !isArray && !isPlainObject(value) ) return NOT_PLAIN_DATA;
@@ -1030,6 +1036,7 @@ function copyPlainData(value, ancestors) {
     else copy[key] = copied;
   }
   ancestors.pop();
+  OWN_COPIES.add(Object.freeze(copy));
   return copy;
 }
 

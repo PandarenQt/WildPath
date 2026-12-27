@@ -2242,9 +2242,11 @@ export const COMPLETION_STEPS = Object.freeze({
 });
 
 /** What a completed reaction does (the coordinator's afterChildCompleted), before the Action it answers goes on. */
-export async function afterReactionCompleted({resolutionId, state, actor, initiatorUserId}, {game, logger, automation, endings, areas, dying,
+export async function afterReactionCompleted({resolutionId, state: settled, actor, initiatorUserId}, {game, logger, automation, endings, areas, dying,
   falling, pushes, steps=COMPLETION_STEPS}) {
   const fromUuid = globalThis.fromUuid ?? (() => null);
+  // A state's parts are frozen, and Foundry writes into the data a document is made from.
+  const state = structuredClone(settled);
   // The earlier copies an effect it gave replaces (`replacesEarlier`), as a declared Action's.
   await steps.endReplacedEffects({options: {actor}, state}, {game});
   // The other falls it spares (Feather Fall), before the fall it answers goes on.
@@ -2286,7 +2288,8 @@ export async function afterReactionCompleted({resolutionId, state, actor, initia
 export async function afterActionCompleted(completed, {game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments,
   teleports, masteries, gmPrompts, steps=COMPLETION_STEPS}) {
   const fromUuid = globalThis.fromUuid ?? (() => null);
-  const event = {...completed, options: configuredOptions(completed)};
+  // Its own copy of the state: a state's parts are frozen, and Foundry writes into the data a document is made from.
+  const event = {...completed, state: structuredClone(completed.state), options: configuredOptions(completed)};
   // First, so the area or summon this Action leaves is not among what it ends.
   await steps.endEarlierConcentration(event);
   await steps.endReplacedEffects(event, {game});

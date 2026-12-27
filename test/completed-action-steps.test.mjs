@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
+import {createResolutionState} from "../module/helpers/resolution-state.mjs";
 import {COMPLETION_STEPS, afterActionCompleted, afterReactionCompleted} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 
 const REPORTS = ["reportDropped", "reportTests", "raiseActionPoolChanges"];
@@ -110,4 +111,17 @@ test("the runtime hands both every adapter they use", () => {
   assert.match(runtime, /afterCompleted: event => afterActionCompleted\(event, completionPorts\(\)\)/u);
   const ports = runtime.match(/const completionPorts = [^;]+;/u)[0];
   for ( const name of ["game", "logger", "automation", "endings", ...Object.keys(ADAPTERS)] ) assert.match(ports, new RegExp(`\\b${name}[,:}]`, "u"), name);
+});
+
+test("the steps after an Action or a reaction get a state Foundry may write into, and leave the settled one alone", async () => {
+  const settled = createResolutionState({id: "r", input: {check: {rules: [{id: "one"}]}}});
+  const settledRules = settled.input.check.rules;
+  assert.ok(Object.isFrozen(settledRules));
+  for (const [complete, step] of [[afterActionCompleted, "summons.afterResolution"], [afterReactionCompleted, "dying.afterResolution"]]) {
+    const run = recording();
+    await complete({resolutionId: "r", options: {}, state: settled}, run.ports);
+    const [{state}] = run.argsOf(step);
+    state.input.check.rules.push({id: "two"});
+    assert.equal(settledRules.length, 1);
+  }
 });
