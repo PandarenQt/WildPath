@@ -250,8 +250,10 @@
   4,251 tests, 0 failures; Quench 113 of 113): a one-round effect (Dodging, Shield) ends with the fight, and an Action for a
   spell's later turns waits for one, both checked live. The sixth
   round has 21 batches (vault `Planning/Gap Batches 6 2026-12-27`), all in but
-  A10, which waits for the owner (Q165): 4,310 tests, 0 failures; Quench 113 of 113; mostly checked live. Next: the owner's answers
-  of 2026-12-06 (`session-handoff.md`), being built, and a seventh gap search. 0.11.0 is not published yet.
+  A10, which waits for the owner (Q165): 4,310 tests, 0 failures; Quench 113 of 113; mostly checked live. The owner's five
+  answers of 2026-12-06 (`session-handoff.md`, marked in `questions-for-owner.md`) are in (`ecbd18cdf`; 4,314 tests, 0 failures):
+  spells from items need no components, a repeated effect restarts its interval, a commanded summon always has its own turn.
+  The seventh round has 14 batches (vault `Planning/Gap Batches 7 2026-12-27`), all but A7 and B8 being built. 0.11.0 is not published yet.
 
 ## State as of 2026-10-31 (history)
 
