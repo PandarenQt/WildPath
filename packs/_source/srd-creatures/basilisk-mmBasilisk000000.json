@@ -188,10 +188,18 @@
               "type": "condition",
               "conditionId": "restrained",
               "saveOutcomePolicy": "failure",
-              "duration": {
-                "value": 1,
-                "units": "turns",
-                "expiry": "turnStart"
+              "repeatSave": "turnEnd",
+              "metadata": {
+                "repeatSave": {
+                  "failures": 1,
+                  "failed": [
+                    {
+                      "id": "failed-1",
+                      "type": "condition",
+                      "conditionId": "petrified"
+                    }
+                  ]
+                }
               }
             }
           ],
@@ -230,84 +238,6 @@
           },
           "conversion": {
             "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "1ikbk8o143uxg800",
-      "_key": "!actors.items!mmBasilisk000000.1ikbk8o143uxg800",
-      "name": "Petrifying Gaze (Second Save)",
-      "type": "action",
-      "img": "icons/magic/defensive/armor-stone-skin.webp",
-      "system": {
-        "active": true,
-        "description": "<p class=\"feature\"><em>Constitution Saving Throw:</em> DC 12, each creature in a 30-foot Cone. If the basilisk sees its reflection in the Cone, the basilisk must make this save. </p><p class=\"feature\"><em>First Failure:</em> The target has the Restrained condition and repeats the save at the end of its next turn if it is still Restrained, ending the effect on itself on a success. </p><p class=\"feature\"><em>Second Failure:</em> The target has the Petrified condition instead of the Restrained condition.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-petrifying-gaze-second-save",
-          "costs": {
-            "allOf": []
-          },
-          "range": {
-            "type": "special"
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "save": {
-            "ability": "fortitude",
-            "dc": {
-              "value": 12
-            }
-          },
-          "effects": [
-            {
-              "id": "effect-1",
-              "type": "condition",
-              "conditionId": "petrified",
-              "saveOutcomePolicy": "failure"
-            }
-          ],
-          "label": "Petrifying Gaze (Second Save)"
-        },
-        "ruleElements": [
-          {
-            "schemaVersion": 1,
-            "id": "petrifying-gaze-uses",
-            "type": "GrantResource",
-            "data": {
-              "resourceId": "petrifying-gaze",
-              "label": "Petrifying Gaze",
-              "maximum": {
-                "type": "constant",
-                "value": 1
-              },
-              "recovery": "none",
-              "recharge": 4
-            }
-          }
-        ]
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmPetrifyingGaze",
-            "type": "feat",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "petrifying-gaze",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": [
-              "activation: turnEnd is not an action-economy cost"
-            ]
           }
         }
       }
@@ -355,9 +285,7 @@
         "challenge": 3
       },
       "conversion": {
-        "notes": [
-          "Petrifying Gaze: activation: turnEnd is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

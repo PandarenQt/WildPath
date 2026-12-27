@@ -191,6 +191,40 @@
               "provenance": "weapon-base"
             }
           ],
+          "effects": [
+            {
+              "id": "effect-1",
+              "type": "effect",
+              "name": "Draining Swipe (Strength)",
+              "img": "icons/svg/downgrade.svg",
+              "stack": "separate",
+              "amount": {
+                "formula": "1d4"
+              },
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "score-drain",
+                  "type": "AbilityScore",
+                  "label": "Draining Swipe",
+                  "data": {
+                    "ability": "might",
+                    "mode": "add",
+                    "value": {
+                      "type": "multiply",
+                      "terms": [
+                        {
+                          "type": "context",
+                          "path": "amount"
+                        },
+                        -1
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ],
           "label": "Draining Swipe (attack)"
         },
         "ruleElements": []
@@ -209,184 +243,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "81opwyf6k25c0000",
-      "_key": "!actors.items!mmShadow00000000.81opwyf6k25c0000",
-      "name": "Draining Swipe (STR Score -1d4)",
-      "type": "action",
-      "img": "icons/magic/unholy/hand-claw-fire-blue.webp",
-      "system": {
-        "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Necrotic damage, and the target's Strength score decreases by 1d4. The target dies if this reduces that score to 0. If a Humanoid is slain by this attack, a <strong>Shadow</strong> rises from the corpse 1d4 hours later.</p><section class=\"secret\" id=\"secret-qqwbOYJqDuTP2N5e\"><p><strong>Foundry Note</strong></p><p>This feature also provides an <strong>Active Effect (AE)</strong> to modify the target's <strong>Strength Score</strong>. When the target roll's their d4 to determine the loss, you can apply the respective AE to the target's sheet.</p></section>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-draining-swipe-str-score-1d4",
-          "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
+            "notes": [
+              "drain: its target dying at a score of 0 is by hand"
             ]
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "effects": [
-            {
-              "id": "effect-1",
-              "type": "effect",
-              "name": "Hit: STR Score -1",
-              "img": "icons/magic/unholy/hand-claw-fire-blue.webp",
-              "ruleElements": [
-                {
-                  "schemaVersion": 1,
-                  "id": "hit-str-score-1-1",
-                  "type": "AbilityScore",
-                  "data": {
-                    "ability": "might",
-                    "mode": "add",
-                    "value": -1
-                  }
-                }
-              ]
-            },
-            {
-              "id": "effect-2",
-              "type": "effect",
-              "name": "Hit: STR Score -2",
-              "img": "icons/magic/unholy/hand-claw-fire-blue.webp",
-              "ruleElements": [
-                {
-                  "schemaVersion": 1,
-                  "id": "hit-str-score-2-1",
-                  "type": "AbilityScore",
-                  "data": {
-                    "ability": "might",
-                    "mode": "add",
-                    "value": -2
-                  }
-                }
-              ]
-            },
-            {
-              "id": "effect-3",
-              "type": "effect",
-              "name": "Hit: STR Score -3",
-              "img": "icons/magic/unholy/hand-claw-fire-blue.webp",
-              "ruleElements": [
-                {
-                  "schemaVersion": 1,
-                  "id": "hit-str-score-3-1",
-                  "type": "AbilityScore",
-                  "data": {
-                    "ability": "might",
-                    "mode": "add",
-                    "value": -3
-                  }
-                }
-              ]
-            },
-            {
-              "id": "effect-4",
-              "type": "effect",
-              "name": "Hit: STR Score -4",
-              "img": "icons/magic/unholy/hand-claw-fire-blue.webp",
-              "ruleElements": [
-                {
-                  "schemaVersion": 1,
-                  "id": "hit-str-score-4-1",
-                  "type": "AbilityScore",
-                  "data": {
-                    "ability": "might",
-                    "mode": "add",
-                    "value": -4
-                  }
-                }
-              ]
-            }
-          ],
-          "configuration": [
-            {
-              "id": "effect-choice",
-              "type": "option",
-              "label": "Effect",
-              "required": true,
-              "options": [
-                {
-                  "id": "effect-option-1",
-                  "label": "Hit: STR Score -1",
-                  "value": "effect-option-1"
-                },
-                {
-                  "id": "effect-option-2",
-                  "label": "Hit: STR Score -2",
-                  "value": "effect-option-2"
-                },
-                {
-                  "id": "effect-option-3",
-                  "label": "Hit: STR Score -3",
-                  "value": "effect-option-3"
-                },
-                {
-                  "id": "effect-option-4",
-                  "label": "Hit: STR Score -4",
-                  "value": "effect-option-4"
-                }
-              ],
-              "effects": [
-                {
-                  "type": "keepEffect",
-                  "effectIds": [
-                    "effect-1",
-                    "effect-2",
-                    "effect-3",
-                    "effect-4"
-                  ],
-                  "keep": {
-                    "effect-option-1": [
-                      "effect-1"
-                    ],
-                    "effect-option-2": [
-                      "effect-2"
-                    ],
-                    "effect-option-3": [
-                      "effect-3"
-                    ],
-                    "effect-option-4": [
-                      "effect-4"
-                    ]
-                  }
-                }
-              ]
-            }
-          ],
-          "label": "Draining Swipe (STR Score -1d4)"
-        },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmDrainingSwipe0",
-            "type": "weapon",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "draining-swipe",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": []
           }
         }
       }
@@ -646,7 +505,9 @@
         "challenge": 0.5
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "Draining Swipe: drain: its target dying at a score of 0 is by hand"
+        ]
       }
     }
   }

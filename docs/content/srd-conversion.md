@@ -142,7 +142,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Bardic Inspiration | classes24 | Bardic Inspiration (automated) | — |
 | Barkskin | spells24 | Barkskin (automated) | — |
 | Barrel | equipment24 | Barrel (gear) | — |
-| Basilisk | actors24 | Basilisk (4 items) | Petrifying Gaze: activation: turnEnd is not an action-economy cost |
+| Basilisk | actors24 | Basilisk (3 items) | — |
 | Basket | equipment24 | Basket (gear) | — |
 | Bat | actors24 | Bat (2 items) | — |
 | Battleaxe | equipment24 | Battleaxe (automated), Battleaxe (Two-Handed) (automated) | — |
@@ -304,7 +304,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Cloudkill | spells24 | Cloudkill (automated) | area: what else its description says is by hand |
 | Club | equipment24 | Club (automated) | — |
 | Cobbler's Tools | equipment24 | Cobbler's Tools (gear), Cobbler's Tools (automated) | — |
-| Cockatrice | actors24 | Cockatrice (4 items) | Petrifying Bite: activation: turnEnd is not an action-economy cost |
+| Cockatrice | actors24 | Cockatrice (3 items) | — |
 | Collapsing Roof | equipment24 | Collapsing Roof (gear), Collapsing Roof (Trigger (1-4)) (automated), Collapsing Roof (Trigger (5-10)) (automated), Collapsing Roof (Trigger (11-16)) (automated), Collapsing Roof (Trigger (17-20)) (automated) | — |
 | College of Lore | classes24 | College of Lore (subclass) | — |
 | Color Spray | spells24 | Color Spray (automated) | — |
@@ -988,7 +988,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Maze | spells24 | Maze (automated) | — |
 | Medallion of Thoughts | equipment24 | Medallion of Thoughts (gear), Medallion of Thoughts: Detect Thoughts (manual), Medallion of Thoughts: Detect Thoughts (Probe Deeper) (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest; concentration: its caster concentrates; what it sustains is by hand; save: a failure marks its creature (narrative) |
 | Medium Animated Object | actors24 | Medium Animated Object (2 items) | — |
-| Medusa | actors24 | Medusa (8 items) | Petrifying Gaze: activation: turnEnd is not an action-economy cost |
+| Medusa | actors24 | Medusa (7 items) | — |
 | Meld into Stone | spells24 | Meld into Stone (damage) (automated), Meld into Stone (damage) (automated) | — |
 | Memorize Spell | classes24 | Memorize Spell (feature) | — |
 | Mending | spells24 | Mending (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest; activation: 1 minute is not an action-economy cost |
@@ -1347,7 +1347,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Sequester | spells24 | Sequester (automated) | — |
 | Serpent Venom | equipment24 | Serpent Venom (automated) | — |
 | Serpentine Owl | equipment24 | Serpentine Owl (gear), Serpentine Owl (automated) | — |
-| Shadow | actors24 | Shadow (7 items) | — |
+| Shadow | actors24 | Shadow (6 items) | Draining Swipe: drain: its target dying at a score of 0 is by hand |
 | Shambling Mound | actors24 | Shambling Mound (5 items) | — |
 | Shapechange | spells24 | Shapechange (automated) | — |
 | Shatter | spells24 | Shatter (automated) | — |

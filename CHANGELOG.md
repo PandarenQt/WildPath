@@ -57,6 +57,8 @@
 - Being Prone costs movement in combat. Stand Up in the Common group spends half your Speed, on your own turn. Until then you can only crawl: every foot costs 1 extra foot, which the ruler shows, and you can't fly or burrow. Players can't take Prone off by hand in combat; the GM still can.
 - Athlete has its own Stand Up, for 5 feet of movement. A copy from a compendium has it after it is converted again.
 - Monster attacks that knock down, grapple or swallow only creatures up to a size leave bigger ones alone (a Wolf's bite, a Boar's charge, a Constrictor Snake), and a Glabrezu pummels only a creature it has Grappled.
+- A Medusa, a Basilisk and a Cockatrice petrify by themselves: the creature is Restrained, saves again at the end of its next turn, and turns to stone if it fails.
+- The save after a Ghast's, Death Dog's or lycanthrope's hit is asked at once and costs nothing, only of the creatures its text names. A Shadow's hit lowers Strength by 1d4 by itself.
 - Crawling, climbing or swimming through Difficult Terrain costs 3 feet per foot, not 4.
 - A creature that can't act has no extra Reaction (a Stunned Marilith). A pit that drops several creatures at once can be answered by one Feather Fall.
 - Shield's +5 Armor Class, Ray of Frost's slowed Speed, Ray of Sickness's Poisoned and other effects that last until a next turn now end on it. Before, they never ended.

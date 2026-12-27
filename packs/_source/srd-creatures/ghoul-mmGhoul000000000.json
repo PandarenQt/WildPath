@@ -354,6 +354,16 @@
                 "tagsAll": [
                   "hit:claw"
                 ]
+              },
+              "triggerPredicate": {
+                "not": {
+                  "oneOf": {
+                    "path": "targetType",
+                    "values": [
+                      "undead"
+                    ]
+                  }
+                }
               }
             }
           }

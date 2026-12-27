@@ -164,7 +164,20 @@
               "id": "effect-1",
               "type": "condition",
               "conditionId": "restrained",
-              "saveOutcomePolicy": "failure"
+              "saveOutcomePolicy": "failure",
+              "repeatSave": "turnEnd",
+              "metadata": {
+                "repeatSave": {
+                  "failures": 1,
+                  "failed": [
+                    {
+                      "id": "failed-1",
+                      "type": "condition",
+                      "conditionId": "petrified"
+                    }
+                  ]
+                }
+              }
             }
           ],
           "range": {
@@ -208,65 +221,6 @@
             "notes": []
           },
           "reactionPolicy": "always"
-        }
-      }
-    },
-    {
-      "_id": "yt5fbe1ryczxo000",
-      "_key": "!actors.items!mmCockatrice0000.yt5fbe1ryczxo000",
-      "name": "Petrifying Bite (Second Save)",
-      "type": "action",
-      "img": "icons/magic/defensive/armor-stone-skin.webp",
-      "system": {
-        "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +3, reach 5 ft. Hit: 3 (1d4 + 1) Piercing damage. If the target is a creature, it is subjected to the following effect.</p><p class=\"feature\"><em>Constitution Saving Throw:</em> DC 11.</p><p class=\"feature\"><em>First Failure:</em> The target has the Restrained condition and repeats the save at the end of its next turn if it is still Restrained, ending the effect on itself on a success.</p><p class=\"feature\"><em>Second Failure:</em> The target has the Petrified condition instead of the Restrained condition.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-petrifying-bite-second-save",
-          "costs": {
-            "allOf": []
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "save": {
-            "ability": "fortitude",
-            "dc": {
-              "value": 11
-            }
-          },
-          "effects": [
-            {
-              "id": "effect-1",
-              "type": "condition",
-              "conditionId": "petrified",
-              "saveOutcomePolicy": "failure"
-            }
-          ],
-          "label": "Petrifying Bite (Second Save)"
-        },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmPetrifyingBite",
-            "type": "weapon",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "petrifying-bite",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": [
-              "activation: turnEnd is not an action-economy cost"
-            ]
-          }
         }
       }
     },
@@ -322,9 +276,7 @@
         "challenge": 0.5
       },
       "conversion": {
-        "notes": [
-          "Petrifying Bite: activation: turnEnd is not an action-economy cost"
-        ]
+        "notes": []
       }
     }
   }

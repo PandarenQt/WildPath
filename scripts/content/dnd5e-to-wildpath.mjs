@@ -1065,6 +1065,15 @@ export function endsOnDamageOf(text) {
     .map(match => CONDITION_MAP[match[1].toLowerCase()]).filter(Boolean))];
 }
 
+/** Whether a save is only the second of its text's two stages (stagedFailure: a Medusa's "Second Save"), which the first repeats itself. */
+function secondStageSave(document, activity) {
+  const staged = (activity?.type === "save") ? stagedFailure(plainText(document)) : null;
+  const gives = entry => (entry.effects ?? []).flatMap(ref => effectStatuses((document.effects ?? []).find(effect => effect._id === ref._id)))
+    .map(status => CONDITION_MAP[status]);
+  return Boolean(staged) && (gives(activity).join() === staged.failed[0].conditionId)
+    && Object.values(document.system?.activities ?? {}).some(entry => (entry?.type === "save") && gives(entry).includes(staged.condition));
+}
+
 /** An effect row repeating its save as a counted repeat says (countedRepeat): its timing and damage, its counts its own. */
 function withCountedRepeat(effect, {repeatSave, damage, ...own}) {
   return {...effect, repeatSave, ...(damage ? {repeatDamage: damage} : {}),
@@ -2637,16 +2646,34 @@ function typeSiblingsMerged(document, entries, activities) {
 }
 
 /**
+ * Whom a hit's "it is subjected to the following effect" is on, as a Trigger's predicate on its target's type: "If the target
+ * is a non-Undead creature" (a Ghast), "a Humanoid" (a Werewolf), "a creature that isn't an Undead or elf" (a Ghoul). Null
+ * for any creature. shortcut: an elf is not spared, as no creature's type says it is one; upgrade when a predicate can read
+ * its target's species.
+ */
+export function riddenTypes(text) {
+  const read = /\bIf the target is an? (?:non-(?<spared>\w+) creature|creature that isn['’]t an? (?<not>\w+(?: or \w+)?)|(?<only>\w+)), it is subject(?:ed)? to the following effect\b/u
+    .exec(String(text ?? ""))?.groups;
+  if ( !read ) return null;
+  const types = String(read.spared ?? read.not ?? read.only).split(" or ").map(creatureTypeOf).filter(Boolean);
+  if ( !types.length ) return null;
+  const of = {oneOf: {path: "targetType", values: types}};
+  return read.only ? of : {not: of};
+}
+
+/**
  * A stat block attack's save on the creature it hits (2024 Ghoul's Claw: "it is subjected to the following effect"): an
- * automatic offer on this Item's own hits (its attack's Action carries `hit:<item>`). Not one with a condition of its own
- * (an Otyugh's after a Long Rest). shortcut: a clause on who is spared ("unless it is an Undead or an Elf") is by hand;
- * upgrade when an offer reads its text's creature types.
+ * automatic offer on this Item's own hits (its attack's Action carries `hit:<item>`), only on the creatures its text says
+ * (riddenTypes). It is free though dnd5e may give it an Action of its own (a Ghast's). Not one with a condition of its own
+ * (an Otyugh's after a Long Rest).
  */
 function attackRider(document, activity, activities) {
-  if ( (activity?.type !== "save") || !["", "none", "special"].includes(activity.activation?.type ?? "") || activity.activation?.condition
+  const follows = /\b(?:is )?subject(?:ed)? to the following effect\b/iu.test(plainText(document));
+  if ( (activity?.type !== "save") || !["", "none", "special", ...(follows ? ["action"] : [])].includes(activity.activation?.type ?? "") || activity.activation?.condition
     || !activities.some(entry => entry.type === "attack") || !saveAbilitiesOf(document, activity).length
-    || !/\b(?:is )?subject(?:ed)? to the following effect\b|\bmust make the following saving throw\b/iu.test(plainText(document)) ) return null;
-  return {spell: true, tagsAll: [`hit:${slugify(document.name)}`], always: true, keepNotes: true,
+    || !(follows || /\bmust make the following saving throw\b/iu.test(plainText(document))) ) return null;
+  const types = riddenTypes(describe(document).replace(/<[^>]+>/g, " ").replace(/\s+/g, " "));
+  return {spell: true, tagsAll: [`hit:${slugify(document.name)}`], always: true, keepNotes: true, ...(types ? {triggerPredicate: types} : {}),
     definition: definition => ({...definition, costs: {allOf: []}})};
 }
 
@@ -4371,6 +4398,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( turnStartDamage(document, activity) || intervalDamage(document, activity) || drainRollOf(document, activity) ) continue;
     // So is the damage and save its effect repeats each turn (turnSaveRepeat: Searing Smite's Start of Turn Save).
     if ( activity === turnSaveActivity ) continue;
+    // And the second of two stages, which the first save's own repeat is (stagedFailure).
+    if ( secondStageSave(document, activity) ) continue;
+    // And the options for how much a hit takes off an ability score, which its attack rolls (scoreDrain: a Shadow).
+    if ( scoreDrainOptions(document, activity) ) continue;
     // And the save its condition's creature makes as it finishes a rest (restSaveEffects: an Otyugh's Bite).
     if ( restSave(document, activity) ) continue;
     // And the heal its creature gets as the creature its save holds dies (heldDeathHealEffects: a Necrohulk's Absorb Body).
@@ -9887,6 +9918,22 @@ function hitPointDrain(document, definition, damage, notes, own=[]) {
   return drainEffect(document, {...(formula ? {formula} : {damage: counted}), ...(cap ? {cap} : {})},
     {restsLeft: 1, ...(outcome ? {saveOutcomePolicy: outcome} : {})});
 }
+
+/** "the target's Strength score decreases by 1d4": the ability and its dice. */
+const SCORE_DRAIN = new RegExp(String.raw`\bthe target's ${ABILITY_WORD} score decreases by \(?(\d+d\d+)\)?`, "u");
+
+/** An ability score lowered by dice rolled as the hit lands, one more each time (a Shadow's Draining Swipe); null without that wording. */
+export function scoreDrain(document) {
+  const read = SCORE_DRAIN.exec(inlineRolls(plainText(document)));
+  return read ? {type: "effect", name: `${document.name} (${read[1]})`, img: "icons/svg/downgrade.svg", stack: "separate", amount: {formula: read[2]},
+    ruleElements: [{schemaVersion: 1, id: "score-drain", type: "AbilityScore", label: document.name, data: {ability: ABILITY_NAMES[read[1].toLowerCase()], mode: "add",
+      value: {type: "multiply", terms: [{type: "context", path: "amount"}, -1]}}}]} : null;
+}
+
+/** Whether a use only offers scoreDrain's amounts as effects to pick from ("STR Score -1" to "-4"). */
+const scoreDrainOptions = (document, activity) => (activity.type === "utility") && Boolean(activity.effects?.length) && Boolean(scoreDrain(document))
+  && activity.effects.every(ref => effectChanges((document.effects ?? []).find(effect => effect._id === ref._id))
+    .some(change => /^system\.abilities\.\w+\.value$/u.test(String(change.key))));
 
 /**
  * The outcome a sentence of a save's text follows ("Failure:", "Failure or Success:", "On a failed save"), read from the
@@ -15625,19 +15672,21 @@ function convertActivity({document, activity, system, spell, level, scales, note
       effects.splice(effects.indexOf(effect), 1, withCountedRepeat(effect, index ? {...counted, damage: null} : counted));
     }
   }
-  // Or two stages one activity carries both conditions of (stagedFailure: a Stone Ray's Restrained, then Petrified): the
-  // first repeated once, its failure giving the second, which is no longer its own row nor an option beside the first.
+  // Or two stages (stagedFailure: a Stone Ray's Restrained, then Petrified): the first repeated once, its failure giving the
+  // second, which is no longer its own row nor an option beside the first, nor an Action of its own (secondStageSave).
   // The first lasts until that repeat settles it (dnd5e's 1-turn duration would end it at its turn's start, before the save).
   const {condition: stagedFirst, ...staged} = (definition.save && !repeat.repeatSave && !counted) ? (stagedFailure(plainText(ownText)) ?? {}) : {};
   const firstStage = stagedFirst ? effects.find(effect => (effect.conditionId === stagedFirst) && (effect.saveOutcomePolicy === "failure")) : null;
   const secondStage = firstStage ? effects.find(effect => effect.conditionId === staged.failed[0].conditionId) : null;
-  if ( secondStage ) {
+  if ( firstStage ) {
     const {duration: _duration, ...lasting} = firstStage;
     effects.splice(effects.indexOf(firstStage), 1, withCountedRepeat(lasting, staged));
+  }
+  if ( secondStage ) {
     effects.splice(effects.indexOf(secondStage), 1);
     for ( const group of groups ) group.ids = group.ids.filter(id => id !== secondStage.id);
     groups.splice(0, groups.length, ...groups.filter(group => group.ids.length));
-  } else if ( numbered && /\bSecond Failure:/u.test(plainText(ownText)) ) notes.push("save: a second failure's outcome is by hand");
+  } else if ( !firstStage && numbered && /\bSecond Failure:/u.test(plainText(ownText)) ) notes.push("save: a second failure's outcome is by hand");
   const repeated = effects.find(effect => effect.repeatOnDamage);
   const advantageIf = definition.save
     ? /\b(?:has Advantage on the sav(?:e|ing throw)|does so with Advantage) if ([^.]+)\./i.exec(plainText(document))?.[1] : null;
@@ -15791,6 +15840,11 @@ function convertActivity({document, activity, system, spell, level, scales, note
   const shares = [];
   const drained = (definition.attack || definition.save) ? hitPointDrain(document, definition, damage, notes, shares) : null;
   if ( drained ) effects.push({id: `effect-${effects.length + 1}`, ...drained});
+  const weakened = (activity.type === "attack") ? scoreDrain(document) : null;
+  if ( weakened ) {
+    effects.push({id: `effect-${effects.length + 1}`, ...weakened});
+    if ( /\bdies if this reduces that score to 0\b/iu.test(plainText(document)) ) notes.push("drain: its target dying at a score of 0 is by hand");
+  }
   const shared = shares[0] ?? (((definition.attack || definition.save) && damage.length) ? ownShare(document, activity, definition, damage) : null);
   if ( shared ) definition.healing = [...(definition.healing ?? []), {id: `healing-${(definition.healing?.length ?? 0) + 1}`, ...shared}];
   effects.push(...intervalDrainEffects(document, effects, notes));
@@ -16911,6 +16965,8 @@ function multiattack(items, notes) {
   const payable = (action, options) => {
     const definition = action.system.definition;
     const original = definition.costs.anyOf ?? [definition.costs.allOf ?? []];
+    // One already free (the save its bite's hit brings) needs no other way to pay.
+    if ( original.some(way => !way.length) ) return;
     const rest = original[0].filter(cost => cost.capability !== "action");
     definition.costs = {anyOf: [...options.map(option => [...option, ...rest]), ...original]};
   };

@@ -389,6 +389,9 @@
               "provenance": "weapon-base"
             }
           ],
+          "tags": [
+            "hit:gore-boar-or-hybrid-form-only"
+          ],
           "label": "Gore  (Boar or Hybrid Form Only) (Attack)"
         },
         "ruleElements": []
@@ -425,24 +428,7 @@
           "schemaVersion": 1,
           "id": "action:srd-gore-boar-or-hybrid-form-only",
           "costs": {
-            "anyOf": [
-              [
-                {
-                  "capability": "multiattack-replace",
-                  "amount": 1
-                },
-                {
-                  "capability": "multiattack",
-                  "amount": 1
-                }
-              ],
-              [
-                {
-                  "capability": "action",
-                  "amount": 1
-                }
-              ]
-            ]
+            "allOf": []
           },
           "targeting": {
             "type": "single",
@@ -513,9 +499,37 @@
           "tags": [
             "creature:wereboar"
           ],
+          "range": {
+            "type": "special"
+          },
           "label": "Gore  (Boar or Hybrid Form Only) (save)"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "reaction",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "attack.hit",
+              "match": {
+                "phase": "interrupt",
+                "sourceTokenId": "{self}",
+                "tagsAll": [
+                  "hit:gore-boar-or-hybrid-form-only"
+                ]
+              },
+              "triggerPredicate": {
+                "oneOf": {
+                  "path": "targetType",
+                  "values": [
+                    "humanoid"
+                  ]
+                }
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {
@@ -532,7 +546,8 @@
           },
           "conversion": {
             "notes": []
-          }
+          },
+          "reactionPolicy": "always"
         }
       }
     },

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {convertActor, convertItem, outcomesOf, sizeStopOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {convertActor, convertItem, outcomesOf, riddenTypes, scoreDrain, sizeStopOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
@@ -309,4 +309,59 @@ test("a stat block's hit puts what hangs on its size limit only on a creature th
   [{_id: "effectall0000000", name: "Held", statuses: ["poisoned", "grappled", "restrained"]}]);
   assert.deepEqual(crab.effects.map(effect => [effect.conditionId, effect.maxSize]), [["poisoned", undefined], ["grappled", "large"], ["restrained", "large"]]);
   valid(crab);
+});
+
+test("riddenTypes: the creatures the save a hit brings is on", () => {
+  const read = who => `Hit: 5 damage. If the target is ${who}, it is subjected to the following effect. Constitution Saving Throw: DC 10.`;
+  assertReads(riddenTypes, {reads: [
+    {name: "all but one type", text: read("a non-Undead creature"), expected: {not: {oneOf: {path: "targetType", values: ["undead"]}}}},
+    {name: "one type", text: read("a Humanoid"), expected: {oneOf: {path: "targetType", values: ["humanoid"]}}},
+    {name: "a spared type, its species by hand", text: read("a creature that isn\u2019t an Undead or elf"), expected: {not: {oneOf: {path: "targetType", values: ["undead"]}}}}
+  ], misses: [
+    {name: "any creature", text: read("a creature")},
+    {name: "a wound it has", text: read("a creature and doesn't already have a wound")},
+    {name: "another effect", text: "If the target is a Humanoid, it has the Paralyzed condition."}
+  ]});
+});
+
+const hitItem = (name, text, activities, effects) => convertItem({_id: "testHitItem00000", name, type: "weapon", img: "icons/svg/sword.svg", effects,
+  system: {source: SRD, identifier: name.toLowerCase(), description: {value: `<p>${text}</p>`}, properties: [], type: {value: "natural"},
+    damage: {base: {number: 1, denomination: 6, types: ["slashing"]}}, activities}}).items;
+
+test("the save a hit brings is free and asked on that hit, even where dnd5e gives it an Action", () => {
+  const claw = follows => hitItem("Claw", `${HIT}. If the target is a non-Undead creature, ${follows} Constitution Saving Throw: DC 10. Failure: The target has the Paralyzed `
+    + "condition until the end of its next turn.", {a: attack(), b: save(10, ["con"], {activation: {type: "action", override: false}, effects: [{_id: "para000000000000"}]})},
+  [{_id: "para000000000000", name: "Paralyzed", statuses: ["paralyzed"]}]).find(item => item.system.definition.save);
+  const rider = claw("it is subjected to the following effect.");
+  assert.deepEqual([rider.system.definition.costs, rider.flags.wildpath.reactionPolicy], [{allOf: []}, "always"]);
+  const [{data}] = triggers(rider);
+  assert.deepEqual([data.event, data.match.tagsAll], ["attack.hit", ["hit:claw"]]);
+  assert.deepEqual(["undead", "humanoid"].map(targetType => evaluatePredicate(data.triggerPredicate, {targetType}).ok), [false, true]);
+  const own = claw("the beast can try to hold it.");
+  assert.deepEqual([own.system.definition.costs.allOf.map(cost => cost.capability), triggers(own)], [["action"], []], "a save of its own keeps its Action");
+});
+
+test("a second stage dnd5e gives an activity of its own is the first save's repeat, and no Action", () => {
+  const staged = "Constitution Saving Throw: DC 11. First Failure: The target has the Restrained condition and repeats the save at the end of its next turn if it is "
+    + "still Restrained, ending the effect on itself on a success. Second Failure: The target has the Petrified condition instead of the Restrained condition.";
+  const items = hitItem("Gaze", staged, {a: save(11, ["con"], {_id: "actfirst", name: "First Save", activation: {type: "bonus", override: false}, effects: [{_id: "restrained000000"}]}),
+    b: save(11, ["con"], {_id: "actsecond", name: "Second Save", activation: {type: "turnEnd", override: false}, effects: [{_id: "petrified0000000"}]})},
+  [{_id: "restrained000000", name: "Restrained", statuses: ["restrained"], duration: {value: 1, units: "turns", expiry: "turnStart"}}, {_id: "petrified0000000", name: "Petrified", statuses: ["petrified"]}]);
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0].system.definition.effects, [{id: "effect-1", type: "condition", conditionId: "restrained", saveOutcomePolicy: "failure", repeatSave: "turnEnd",
+    metadata: {repeatSave: {failures: 1, failed: [{id: "failed-1", type: "condition", conditionId: "petrified"}]}}}]);
+  valid(items[0].system.definition);
+});
+
+test("a hit that lowers an ability score rolls how much as it lands, instead of offering each amount", () => {
+  const read = text => scoreDrain({name: "Swipe", system: {description: {value: text}}})?.amount ?? null;
+  assert.deepEqual(read(`${HIT}, and the target's Strength score decreases by [[/r 1d4]].`), {formula: "1d4"});
+  assert.equal(read("The target's Hit Point maximum decreases by [[/r 1d4]]."), null);
+  const less = value => ({_id: `less${-value}00000000000`, name: `STR -${-value}`, statuses: [], system: {changes: [{key: "system.abilities.str.value", value, type: "add"}]}});
+  const items = hitItem("Swipe", `${HIT}, and the target's Strength score decreases by [[/r 1d4]].`,
+    {a: attack(), b: activity("utility", {effects: [{_id: less(-1)._id}, {_id: less(-2)._id}]})}, [less(-1), less(-2)]);
+  assert.equal(items.length, 1);
+  const [effect] = items[0].system.definition.effects;
+  assert.deepEqual([effect.stack, effect.amount, effect.ruleElements[0].type, effect.ruleElements[0].data.ability], ["separate", {formula: "1d4"}, "AbilityScore", "might"]);
+  valid(items[0].system.definition);
 });

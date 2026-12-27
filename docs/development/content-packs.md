@@ -1397,6 +1397,13 @@ equipped. Equipping it (`system.active`) turns its rules on.
   creature "Grappled by" its user has `sourceCondition` (`targetLimitsOf`: Constrict, Swallow, a Glabrezu's Pummel). By hand
   still: an area whose text only implies a size (a Bulette's Deadly Leap), and a Kraken's Swallow needing a creature it has
   Grappled, whose text dnd5e leaves incomplete.
+- **Second saves and the save a hit brings (2026-12-27).** Two stages ("First Failure ... Second Failure", `stagedFailure`)
+  are one repeated save also where dnd5e splits them over two activities; the second is no Action (`secondStageSave`:
+  Basilisk, Medusa, Cockatrice). The save after "it is subjected to the following effect" is free and asked on the hit even
+  where dnd5e gives it an Action (Ghast, Death Dog, the lycanthropes), only on the creature types its text names
+  (`riddenTypes`); an elf a Ghoul's text spares is by hand. A hit that lowers an ability score by dice rolls them as it lands
+  (`scoreDrain`: a Shadow, its target dying at 0 by hand). By hand still: the Brass Dragons' Sleep Breath, and whether a
+  Death Dog's second bite refreshes its Poisoned.
 - **No damage on a success (2026-12-27, `textOnSave`).** dnd5e's `onSave: "half"` is read as none where the text gives the
   damage to a failure alone ("must succeed on ... or take", "On a failed save, it takes", "Failure: 5 (2d4) Poison
   damage"). Any halving word, `[[lookup @damage.onSave]]` or a table in the text keeps dnd5e's half (Prismatic Spray). A
