@@ -15,7 +15,7 @@
 - On a sheet you can only read (Observer ownership, or a creature in a locked compendium), you can open its Actions, items and effects, see where its Armor Class and other numbers come from, open its Bastion map, and find an Action by name.
 - Point at a condition's icon on the sheet, or move to it with the Tab key, to read what the condition does.
 - A vehicle's sheet shows its name and portrait.
-- The sheet's Long Rest asks before it rests, and the chat says who took a Short or Long Rest. During a fight a player can't rest from the sheet; the GM still can.
+- The sheet's Long Rest asks before it rests, and the chat says who took a Short or Long Rest. During a fight a player can't rest from the sheet, also when the fight began while the rest's window was open; the GM still can.
 - The action bar shows your Hit Points and Temporary Hit Points beside the name, and your death saves while you are at 0.
 - With physical dice, the window for an attack roll names the creature it is against, so the beams of Eldritch Blast can be told apart.
 - When two casters mark the same creature with Hunter's Mark or Hex, each adds only their own extra die.

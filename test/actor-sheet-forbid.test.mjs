@@ -97,6 +97,41 @@ test("a Long Rest asks first and is told in the chat; a player can't rest during
   }
 });
 
+test("a fight that begins while a rest's window is open refuses the player, not the GM", async () => {
+  const {DialogV2} = foundry.applications.api;
+  const kept = {game: globalThis.game, confirm: DialogV2.confirm, input: DialogV2.input};
+  globalThis.ChatMessage = {create: async () => {}, getWhisperRecipients: () => []};
+  const answers = {};
+  DialogV2.confirm = async () => answers.confirm();
+  DialogV2.input = async () => answers.input();
+  try {
+    const rest = async (recovery, isGM) => {
+      warned.length = 0;
+      const {sheet, asked} = sheetOf(null);
+      sheet.actor.system.pools = [{id: "hit-die.d10", value: 3, max: 3}];
+      globalThis.game = {user: {isGM}, combats: [], settings: {get: () => "2024"},
+        i18n: {localize: key => key, format: (key, data) => `${key}:${data.names ?? data.name}`}};
+      const ambush = answer => () => {
+        asked.push("window");
+        game.combats.push({started: true, combatants: [{actorId: "copy", actor: sheet.actor}]});
+        return answer;
+      };
+      Object.assign(answers, {confirm: ambush(true), input: ambush({10: "1"})});
+      await actions.rest.call(sheet, {}, {dataset: {recovery}});
+      return [asked, [...warned]];
+    };
+    for ( const recovery of ["shortRest", "longRest"] ) {
+      assert.deepEqual(await rest(recovery, false), [["window"], ["WILDPATH.REST.InCombat:Ana"]], recovery);
+    }
+    assert.deepEqual(await rest("shortRest", true), [["window", "hit dice", "rest:shortRest"], []]);
+    assert.deepEqual(await rest("longRest", true), [["window", "rest:longRest"], []]);
+  } finally {
+    globalThis.game = kept.game;
+    Object.assign(DialogV2, {confirm: kept.confirm, input: kept.input});
+    delete globalThis.ChatMessage;
+  }
+});
+
 test("Hit Dice spent after a Party Short Rest are not a second rest; at 0 Hit Points a rest asks for none and gives nothing", async () => {
   const kept = {game: globalThis.game, dialog: foundry.applications.api.DialogV2.input};
   const labels = [], reports = [], hours = [];

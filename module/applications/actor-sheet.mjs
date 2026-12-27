@@ -560,20 +560,23 @@ export default class WildPathActorSheet extends HandlebarsApplicationMixin(Actor
     const recovery = target.dataset.recovery;
     // A barred rest spends no Hit Dice either.
     if ( this.actor.forbidsActivity(restTags(recovery)) ) return;
-    if ( !game.user.isGM && movementTracked(this.actor) ) {
+    const refusedInFight = () => {
+      if ( game.user.isGM || !movementTracked(this.actor) ) return false;
       ui.notifications.warn(game.i18n.format("WILDPATH.REST.InCombat", {name: this.actor.name}));
-      return;
-    }
+      return true;
+    };
+    if ( refusedInFight() ) return;
     if ( (recovery === "longRest") && !(await foundry.applications.api.DialogV2.confirm({classes: ["wildpath", "themed", "theme-light"],
       window: {title: game.i18n.format("WILDPATH.REST.LongRestTitle", {name: this.actor.name})},
       content: `<p>${game.i18n.localize("WILDPATH.REST.LongRestAsk")}</p>`, rejectClose: false})) ) return;
     // A short rest first asks which Hit Dice to spend (2024); closing that dialog cancels the rest.
     // At 0 Hit Points there is nothing to ask: rest() says why, and its hour still passes.
-    if ( (recovery === "shortRest") && this.actor.restBenefits(recovery) ) {
-      const dice = await WildPathActorSheet.#askHitDice(this.actor, "WILDPATH.SHEET.ShortRest");
-      if ( dice === null ) return;
-      await this.actor.spendHitDice(dice);
-    }
+    const asksDice = (recovery === "shortRest") && this.actor.restBenefits(recovery);
+    const dice = asksDice ? await WildPathActorSheet.#askHitDice(this.actor, "WILDPATH.SHEET.ShortRest") : {};
+    if ( dice === null ) return;
+    // A fight can begin while either window is open.
+    if ( refusedInFight() ) return;
+    if ( asksDice ) await this.actor.spendHitDice(dice);
     if ( (await this.actor.rest(recovery)) !== false ) await announceRest(recovery, [this.actor]);
   }
 
