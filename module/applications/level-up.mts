@@ -541,7 +541,9 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
   }
   // A feat that gives choices of its own (Eldritch Adept) asks them now, as its own level 0.
   for ( const created of added ) if ( (created.type === "feature") && (created.system.advancement ?? []).length ) {
-    await levelUp(actor, created, {level: 0, confirm: false});
+    if ( !await levelUp(actor, created, {level: 0, confirm: false}) ) {
+      globals().ui.notifications.warn(format("WILDPATH.LEVELUP.LeftOpen", {name: created.name}));
+    }
   }
   // What it replaced stays, inactive, as its history: its rules, training and Actions stop (it can be switched back).
   for ( const {id, by} of replaced ) await actor.items.get?.(id)?.update({"system.active": false,

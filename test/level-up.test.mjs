@@ -455,6 +455,24 @@ test("closing the window of the subclass just chosen still gives its features fo
   assert.deepEqual(globalThis.ui.notifications.warned, ["WILDPATH.LEVELUP.LeftOpen"]);
 });
 
+test("closing the window of a feature the level gives keeps the level and warns once; answering it warns nothing", async () => {
+  for ( const closed of [true, false] ) {
+    const {actor, classItem, items, uuidOf} = await srdCreature("Bard", {level: 6, held: ["College of Lore"]});
+    globalThis.game.i18n.format = (key, {name}) => `${key} ${name}`;
+    globalThis.game.settings.get = (_scope, key) => key !== "rollHitPoints";
+    const spells = new FormData();
+    for ( const name of ["Guidance", "Fireball"] ) spells.append("s0", uuidOf(name));
+    const answers = [new FormData(), closed ? null : spells];
+    globalThis.foundry.applications.api.DialogV2.wait = async () => answers.shift();
+    const {levelUp} = await import("../module/applications/level-up.mjs");
+    assert.equal(await levelUp(actor, classItem, {level: 6}), true);
+    assert.equal(answers.length, 0, "both windows were shown");
+    assert.deepEqual([classItem.system.levels, items.filter(item => item.name === "Magical Discoveries").length], [6, 1]);
+    assert.equal(items.some(item => item.name === "Fireball"), !closed);
+    assert.deepEqual(globalThis.ui.notifications.warned, closed ? ["WILDPATH.LEVELUP.LeftOpen Magical Discoveries"] : []);
+  }
+});
+
 test("a level's features that the compendiums no longer have are named in warnings", async () => {
   const {actor, classItem, items} = await srdCreature("Fighter", {level: 5});
   globalThis.fromUuid = async () => null;

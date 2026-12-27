@@ -29,6 +29,7 @@
 - Foundry's orange glows and doubled letters are gone from Wild Path's windows, headings are the same size in all of them, and the scrollbars of the action bar and turn order can be seen.
 - Two level-up windows open for the same level give that level once. Before, a double click, or the GM and the player confirming one each, gave its Hit Points and features twice.
 - Closing the window of a subclass you just chose, such as College of Lore's skills, no longer loses the subclass's other features for that level. A message says what was left open.
+- Closing the window of a feature or feat that a level just gave you, such as Magical Discoveries, says that its choices were left open. Before, they were lost without a word.
 - A level-up names the features and spells it can't find, such as those of a book that is turned off. Before, the level went up without them and nothing said so.
 - Refresh items has a checkbox on every item it would update, so you can leave out one you changed yourself. A box you clear stays cleared when the list redraws, as it does after each button. A magic item that loses its magic in play is no longer listed, so a refresh doesn't make it magical again. One that lost its magic before this update can still be listed: clear its checkbox.
 - Party Rest counts its hour once for a stable character at 0 Hit Points. Before, a 1-hour rest counted as 2 hours, and the character could wake too early.
