@@ -232,7 +232,7 @@ Disadvantage on Perception, Survival and Stealth checks; Normal: on Stealth; Slo
 the journey passes in one step, so an effect made before it would run out on arrival. The next journey removes it. The
 hours count over the day's journeys (2026-12-27): each traveler keeps `flags.wildpath.travelled` `{hours, at}`, its hours
 and the world time it arrived. It is ignored 8 hours after that and cleared by a Long Rest (`restActor`, party-rest.mjs, for
-the tool and the sheet). The dialog shows the party's highest count; a changed number counts for everyone. shortcut: navigation, foraging and terrain are the GM's. Live (14.369): 9 hours at a Fast
+the tool and the sheet). The dialog shows the party's highest count; a changed number counts for everyone. By vehicle: vehicles-and-mythic.md. shortcut: navigation, foraging and terrain are the GM's. Live (14.369): 9 hours at a Fast
 pace went 36 miles; the forced march's failed save gave Exhaustion, and Perception checks had Disadvantage.
 
 **Party rest (2026-10-21).** The GM's "Party Rest" tool among the Token controls (`applications/party-rest.mjs`) rests

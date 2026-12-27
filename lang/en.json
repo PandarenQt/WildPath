@@ -2500,7 +2500,10 @@
     "JOURNEY": {
       "Title": "Journey",
       "Hint": "The party travels: Fast 4, Normal 3, Slow 2 miles an hour. Past 8 hours in a day, each hour is a forced march (a Fortitude save or 1 Exhaustion level).",
+      "VehicleHint": "Aboard a vehicle, the party goes at its travel Speed, with no forced march. Only characters aboard travel.",
       "PaceLabel": "Pace",
+      "Aboard": "Aboard a vehicle",
+      "VehicleSpeed": "{name}, {mph} miles an hour",
       "Hours": "Hours",
       "Already": "Hours already travelled today",
       "fast": "Fast",
@@ -2508,6 +2511,8 @@
       "slow": "Slow",
       "Pace": "Travel pace: {pace}",
       "Done": "The party travels {miles} miles in {hours} hours at a {pace} pace.",
+      "DoneAboard": "Aboard {vehicle}, {names} travel {miles} miles in {hours} hours.",
+      "LeftBehind": "Not aboard, so left behind: {names}.",
       "Exhausted": "Forced march: {names} gained Exhaustion."
     },
     "COINS": {

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {journeyPlan, paceEffect, registerJourney, travel} from "../module/applications/journey.mjs";
+import {journeyPlan, journeyVehicles, paceEffect, registerJourney, travel} from "../module/applications/journey.mjs";
 import {restParty} from "../module/applications/party-rest.mjs";
 
 test("a journey's distance by pace, its pace effect, and a forced march past 8 hours", async () => {
@@ -34,7 +34,7 @@ test("a forced march asks a creature's situational rules on its first save, and 
 
 /** A traveler who fails every save and keeps its flags, and a clock that moves. */
 function traveler(name) {
-  const actor = {name, type: "character", hasPlayerOwner: true, effects: [], flags: {}, dcs: 0, createEmbeddedDocuments: async () => {},
+  const actor = {name, uuid: `Actor.${name}`, type: "character", hasPlayerOwner: true, effects: [], flags: {}, dcs: 0, createEmbeddedDocuments: async () => {},
     toggleCondition: async () => {}, rollTest: async () => { actor.dcs++; return {total: 1}; }, rest: async () => true,
     setFlag: async (scope, key, value) => { (actor.flags[scope] ??= {})[key] = value; },
     unsetFlag: async (scope, key) => { delete actor.flags[scope][key]; }};
@@ -80,7 +80,7 @@ test("the dialog shows the party's highest count; left alone each keeps its own,
     globalThis.game = {user: {isGM: true}, actors: [ana, bo], time, i18n: {localize: key => key, format: key => key}};
     globalThis.Hooks = {on: (hook, fn) => fn(controls)};
     globalThis.ChatMessage = {create: async () => {}};
-    globalThis.foundry = {applications: {api: {DialogV2: {input: async options => {
+    globalThis.foundry = {utils: {escapeHTML: text => text}, applications: {api: {DialogV2: {input: async options => {
       content = options.content;
       return {pace: "normal", hours: 2, already};
     }}}}};
@@ -95,6 +95,59 @@ test("the dialog shows the party's highest count; left alone each keeps its own,
     assert.deepEqual(await journey(null), [2, 0], "cleared, as left alone");
     assert.deepEqual(await journey(7), [1, 1]);
     assert.deepEqual(await journey(0), [0, 0]);
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+});
+
+test("the vehicles of a journey: with a travel Speed and a party member aboard, an unlinked Token's own Actor too", () => {
+  const ana = traveler("Ana");
+  const vehicle = (travelSpeed, aboard, type="vehicle") => ({type, system: {travelSpeed, aboard: aboard.map(actorUuid => ({actorUuid, role: "crew"}))}});
+  const linked = vehicle(2, ["Actor.Goblin", "Actor.Ana"]);
+  const unlinked = vehicle(1.5, ["Actor.Ana"]);
+  const world = [ana, linked, vehicle(2, []), vehicle(2, ["Actor.Goblin"]), vehicle(0, ["Actor.Ana"])];
+  const scene = {tokens: [{actor: linked}, {actor: unlinked}, {actor: null}, {actor: ana}]};
+  assert.deepEqual(journeyVehicles([ana], {vehicles: world, scene}), [linked, unlinked]);
+  assert.deepEqual(journeyVehicles([ana], {vehicles: world}), [linked], "no Scene viewed");
+});
+
+test("a day aboard a Sailing Ship: its Speed times the hours, no save, no pace, and who is not aboard is named", async () => {
+  const saved = {Hooks: globalThis.Hooks, game: globalThis.game, foundry: globalThis.foundry, ChatMessage: globalThis.ChatMessage};
+  const [ana, bo] = [traveler("Ana"), traveler("Bo")];
+  const time = clock();
+  const chat = [];
+  const done = [];
+  let content;
+  for ( const actor of [ana, bo] ) {
+    actor.effects = [{flags: {wildpath: {journeyPace: "fast"}}, delete: async () => done.push(`${actor.name} pace ends`)}];
+    actor.createEmbeddedDocuments = async () => done.push(`${actor.name} pace`);
+  }
+  const ship = {type: "vehicle", name: "<b>Gull", system: {travelSpeed: 2, aboard: [{actorUuid: "Actor.Ana", role: "passenger"}]}};
+  const controls = {tokens: {tools: {}}};
+  const journey = async (actors, answer) => {
+    globalThis.game = {user: {isGM: true}, actors, time, i18n: {localize: key => key.split(".").at(-1),
+      format: (key, data) => [key.split(".").at(-1), ...Object.values(data)].join("|")}};
+    registerJourney();
+    globalThis.foundry = {utils: {escapeHTML: text => text.replaceAll("<", "&lt;")}, applications: {api: {DialogV2: {input: async options => {
+      content = options.content;
+      return answer;
+    }}}}};
+    controls.tokens.tools.journey.onChange();
+    await new Promise(resolve => setTimeout(resolve, 0));
+  };
+  try {
+    globalThis.Hooks = {on: (hook, fn) => fn(controls)};
+    globalThis.ChatMessage = {create: async data => chat.push(data.content)};
+    await journey([ana, bo, ship], {pace: "vehicle:0", hours: 24, already: 0});
+    assert.ok(content.includes('<option value="vehicle:0">VehicleSpeed|&lt;b>Gull|2</option>'));
+    assert.deepEqual(chat, ["DoneAboard|Ana|&lt;b>Gull|48|24 LeftBehind|Bo"]);
+    assert.deepEqual([ana.dcs, bo.dcs, done, ana.flags, time.worldTime], [0, 0, ["Ana pace ends"], {}, 1000 + (24 * 3600)]);
+    ship.system.travelSpeed = 2.3;
+    await journey([ana, ship], {pace: "vehicle:0", hours: 3, already: 0});
+    assert.equal(chat[1], "DoneAboard|Ana|&lt;b>Gull|6.9|3", "a clean number, and nobody left behind");
+    await journey([ana, bo], {pace: "normal", hours: 8, already: 0});
+    assert.ok(!content.includes("optgroup") && !content.includes("VehicleHint"), "on foot, as before");
+    assert.equal(chat[2], "Done|24|8|normal");
   } finally {
     Object.assign(globalThis, saved);
   }

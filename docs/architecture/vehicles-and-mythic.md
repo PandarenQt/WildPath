@@ -59,6 +59,10 @@ creature. Mythic traits are from Mythic Odysseys of Theros (2014). Build the sea
    **Built 2026-11-01** in the carry adapter (`adapters/foundry-v14-carry.mts`): after a vehicle's voluntary move, the
    active GM moves every Token standing wholly on the spaces it set out from by its offset, in one jump, as forced
    movement. shortcut: nothing checks walls on the riders' jump.
+   **Journeys built 2026-12-27:** the journey tool lists each vehicle with a `travelSpeed` and a player character aboard,
+   the world's Actors and the viewed Scene's Tokens (a ship's Token is unlinked, so its own Actor holds who boarded there).
+   Miles are `travelSpeed` times hours, with no forced march or pace effect and nothing added to the day's hours on foot.
+   Only those aboard travel; the chat names the player characters left behind.
 5. **Converter.** dnd5e `vehicle` Actors with a CC-BY-4.0 2024 source become `vehicle` Actors: numbers from
    `system.attributes` (`ac.flat`, `hp.max`, `hp.dt`, `capacity`), immunities from `traits`, items as Actions.
    **Built 2026-11-01** (`convertVehicle`): the 8 SRD vehicles are in the creature pack. dnd5e keeps a ship's travel Speed,

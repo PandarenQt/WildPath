@@ -80,6 +80,8 @@ The party travels some hours at a pace:
 
 On arrival each player character has the pace's effect for 1 hour, for what the party meets there. Every hour past 8 in a day is a forced march: each character makes a Fortitude save, DC 10 + 1 for each hour past 8, and gains 1 Exhaustion level on a failure. Earlier journeys that day count. **Hours already travelled today** shows the most any character has; change it to set the same count for everyone. The count starts over after a Long Rest, or once 8 hours pass without travel. Time moves on, and the chat says how far the party went. Navigation, foraging and terrain are yours to judge.
 
+To travel by ship, drop the characters on the vehicle's sheet to bring them aboard, then pick the vehicle under **Pace**. It goes at its travel Speed: a Sailing Ship covers 48 miles in 24 hours. There is no forced march and no pace effect, and the hours don't count toward the day's 8. Only the characters aboard travel; the chat names any player character left behind, and time moves on for everyone. The list shows vehicles with a travel Speed and a player character aboard, from the Actors sidebar and from the Scene you are viewing.
+
 ## Share Coins
 
 Splits the coins the party found. Enter them, tick the characters who share, and each one's coins go up by an even part. What doesn't divide is changed into smaller coins: 340 GP and 75 SP among four gives each 85 GP, 18 SP and 7 CP. The chat says what each got, and the few copper left over, which you hand out yourself.
