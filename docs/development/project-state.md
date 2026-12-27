@@ -249,9 +249,9 @@
   and three flaws seen on screen (`f9b115205`; 4,240 tests, 0 failures; Quench 113 of 113). The rest followed (`d65498530`;
   4,251 tests, 0 failures; Quench 113 of 113): a one-round effect (Dodging, Shield) ends with the fight, and an Action for a
   spell's later turns waits for one, both checked live. The sixth
-  round has 21 batches (vault `Planning/Gap Batches 6 2026-12-27`), of which A1-A5 and
-  B1-B5 are in (4,279 tests, 0 failures; mostly checked live) and A6-A9 and B6-B11 are being built; its A10 waits for the owner
-  (Q165). 0.11.0 is not published yet.
+  round has 21 batches (vault `Planning/Gap Batches 6 2026-12-27`), all in but
+  A10, which waits for the owner (Q165): 4,310 tests, 0 failures; Quench 113 of 113; mostly checked live. Next: the owner's answers
+  of 2026-12-06 (`session-handoff.md`), being built, and a seventh gap search. 0.11.0 is not published yet.
 
 ## State as of 2026-10-31 (history)
 

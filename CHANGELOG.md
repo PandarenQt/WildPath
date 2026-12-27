@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A vehicle's sheet shows the names of its numbers in full, and a class sheet says which box is the spellcasting ability.
 - A WildPath window taller than the screen can be scrolled. Before, its last rows and its button could be out of reach.
 - Homebrew caster classes: a class's sheet has fields for its prepared spells, cantrips and spellbook by level. They set the limit on the character's sheet and make the level-up dialog offer the spells and cantrips each level gives. A subclass has the prepared spells field.
 - A new spellcasting choice, Half caster (2014), has no spell slots at level 1, and rounds down when multiclassed. Existing half casters keep the 2024 rule.

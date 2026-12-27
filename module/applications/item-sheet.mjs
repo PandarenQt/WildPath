@@ -474,7 +474,7 @@ export default class WildPathItemSheet extends HandlebarsApplicationMixin(ItemSh
       tables: ((source.spellcasting?.progression ?? "none") === "none") ? [] : SPELL_TABLES[this.item.type].map(key => ({key,
         label: `WILDPATH.ITEMSHEET.SpellTables.${key}`, text: this.#drafts[key]?.text ?? source.spellcasting[key].join(", "),
         error: this.#drafts[key]?.errors[0] ?? null, errorId: `wildpath-${this.item.id}-${key}-error`})),
-      abilities: Object.fromEntries([["", ""], ...Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label])]),
+      abilities: Object.fromEntries([["", "WILDPATH.SHEET.SpellcastingAbility"], ...Object.entries(CONFIG.WILDPATH.ABILITIES).map(([key, ability]) => [key, ability.label])]),
       sizes: Object.fromEntries(["tiny", "small", "medium", "large", "huge", "gargantuan"].map(size => [size, `WILDPATH.SIZES.${size}`])),
       levels: Object.entries(Object.groupBy(this.item.system.advancement ?? [], entry => Number(entry.level) || 1))
         .sort(([a], [b]) => Number(a) - Number(b))

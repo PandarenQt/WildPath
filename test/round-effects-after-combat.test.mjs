@@ -143,3 +143,12 @@ test("a creature in a started fight the GM does not view has its rounds counted 
   assert.equal(prepare(long, {viewed: elsewhere, context: {combat: elsewhere, round: 9}}).remaining, 8, "another fight's round is not its own");
   assert.equal(prepare(long, {viewed: running, actor: stray}).units, "seconds", "in no fight: world time");
 });
+
+test("a name that is a whole sentence does not float across the map", () => {
+  const shown = [];
+  ActiveEffect.prototype._displayScrollingStatus = function() { shown.push(this.name); };
+  for ( const name of ["Dodging", "Confusion: The target does not move or take actions."] ) {
+    WildPathActiveEffect.prototype._displayScrollingStatus.call({name, __proto__: WildPathActiveEffect.prototype}, true);
+  }
+  assert.deepEqual(shown, ["Dodging"]);
+});

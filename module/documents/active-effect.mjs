@@ -126,6 +126,11 @@ export default class WildPathActiveEffect extends ActiveEffect {
     if ( granted.length ) void holder.deleteEmbeddedDocuments("Item", granted);
   }
 
+  /** @override A name that is a whole sentence (a Confusion row) would cross the map; its chat card says it. */
+  _displayScrollingStatus(enabled) {
+    if ( this.name.length <= 40 ) super._displayScrollingStatus(enabled);
+  }
+
   /** @inheritDoc */
   static async _fromStatusEffect(statusId, effectData, options) {
     const condition = WILDPATH.CONDITIONS[statusId];

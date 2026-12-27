@@ -638,6 +638,8 @@
 .wildpath.level-up [data-one] select { width: auto; max-width: 100%; margin: 0.25rem 0 0 1.25rem; }
 .wildpath.level-up .level-up-option:has(input:disabled), .wildpath.level-up input:disabled { opacity: 0.55; }
 .wildpath .level-up-missing { margin: 0; min-height: 1.25rem; }
+.wildpath.vehicle-sheet .resource .label { white-space: normal; line-height: 1.2; }
+.wildpath.vehicle-sheet .resource.wide { grid-column: span 2; }
 /* Foundry clips a dialog taller than the screen: its buttons would be out of reach. */
 .application.wildpath.dialog .window-content { overflow: hidden auto; }
 .wildpath.dialog .form-footer button:disabled { opacity: 0.55; cursor: not-allowed; }
