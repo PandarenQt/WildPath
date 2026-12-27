@@ -1,4 +1,3 @@
-import {WILDPATH} from "../config.mjs";
 import {
   actorRef,
   uuidRef
@@ -24,20 +23,11 @@ export const EFFECT_LIFECYCLE_COMMIT_CODES = Object.freeze({
 export async function executeEffectLifecycleCommit({
   actors=[],
   events=[],
-  concentrationBreaks=[],
-  concentrationDecisions=[],
-  targetActors=null,
   authority=null,
-  conditionDefinitions=WILDPATH.CONDITIONS,
   metadata={}
 }={}) {
-  const concentration = resolveConcentrationDecisions({
-    decisions: concentrationDecisions,
-    events,
-    metadata
-  });
+  const concentration = resolveConcentrationDecisions({events, metadata});
   const lifecycleEvents = [...collectionContents(events), ...concentration.breakEvents];
-  const lifecycleBreaks = collectionContents(concentrationBreaks);
   const actorList = uniqueActors(collectionContents(actors));
   if ( !actorList.length ) {
     return lifecycleCommitResult({
@@ -58,8 +48,6 @@ export async function executeEffectLifecycleCommit({
       actor,
       effects: actor.effects ?? [],
       events: lifecycleEvents,
-      concentrationBreaks: lifecycleBreaks,
-      conditionDefinitions,
       metadata: {
         ...(clonePlain(metadata) ?? {}),
         targetActorRef: actorRef(actor.id) ?? actor.uuid ?? null
@@ -95,7 +83,7 @@ export async function executeEffectLifecycleCommit({
 
   const targetOperations = prepareTargetMutationCommitOperations({
     mutationPlans,
-    targetActors: targetActors ?? targetActorLookupFromActors(actorList),
+    targetActors: targetActorLookupFromActors(actorList),
     authority,
     metadata: {
       ...(clonePlain(metadata) ?? {}),

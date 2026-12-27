@@ -12,13 +12,6 @@ import {
 } from "../module/resolvers/effect-lifecycle-commit-resolver.mjs";
 import {TARGET_MUTATION_COMMIT_CODES} from "../module/resolvers/target-mutation-commit-resolver.mjs";
 
-const CONDITION_DEFINITIONS = {
-  restrained: {
-    id: "restrained",
-    name: "Restrained"
-  }
-};
-
 function actorWithCondition({duration, concentration=null}={}) {
   const actor = {
     id: "target",
@@ -68,8 +61,7 @@ test("EffectLifecycleCommitResolver commits expired condition removals through a
       type: TIMELINE_EVENT_TYPES.TURN_END,
       actorId: "caster"
     }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"},
-    conditionDefinitions: CONDITION_DEFINITIONS
+    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
   });
 
   assert.equal(result.ok, true);
@@ -93,8 +85,7 @@ test("EffectLifecycleCommitResolver noops when no lifecycle mutation is due", as
       type: TIMELINE_EVENT_TYPES.TURN_END,
       actorId: "someone-else"
     }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"},
-    conditionDefinitions: CONDITION_DEFINITIONS
+    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
   });
 
   assert.equal(result.ok, true);
@@ -118,8 +109,7 @@ test("EffectLifecycleCommitResolver commits rest-duration condition removals", a
       actorIds: ["target"],
       actorId: "target"
     }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"},
-    conditionDefinitions: CONDITION_DEFINITIONS
+    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
   });
 
   assert.equal(result.ok, true);
@@ -139,14 +129,11 @@ test("EffectLifecycleCommitResolver removes linked effects when a concentration 
   });
   const result = await executeEffectLifecycleCommit({
     actors: [actor],
-    concentrationDecisions: [{
-      actorId: "caster",
-      success: false,
-      dc: 10,
-      total: 7
+    events: [{
+      type: CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED,
+      data: {actorId: "caster", success: false, dc: 10, total: 7}
     }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"},
-    conditionDefinitions: CONDITION_DEFINITIONS
+    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
   });
 
   assert.equal(result.ok, true);
@@ -167,12 +154,11 @@ test("EffectLifecycleCommitResolver keeps linked effects when concentration is m
   });
   const result = await executeEffectLifecycleCommit({
     actors: [actor],
-    concentrationDecisions: [{
-      sourceRef: "actor:caster",
-      success: true
+    events: [{
+      type: CONCENTRATION_EVENT_TYPES.SAVE_RESOLVED,
+      data: {sourceRef: "actor:caster", success: true}
     }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"},
-    conditionDefinitions: CONDITION_DEFINITIONS
+    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
   });
 
   assert.equal(result.ok, true);
@@ -199,8 +185,7 @@ test("EffectLifecycleCommitResolver accepts concentration save events", async ()
         outcome: "failed"
       }
     }],
-    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"},
-    conditionDefinitions: CONDITION_DEFINITIONS
+    authority: {isGM: true, userId: "gm-a", activeGMId: "gm-a"}
   });
 
   assert.equal(result.ok, true);
@@ -221,8 +206,7 @@ test("EffectLifecycleCommitResolver rejects lifecycle commits without authority"
       type: TIMELINE_EVENT_TYPES.TURN_END,
       actorId: "caster"
     }],
-    authority: {isGM: false, userId: "player-a"},
-    conditionDefinitions: CONDITION_DEFINITIONS
+    authority: {isGM: false, userId: "player-a"}
   });
 
   assert.equal(result.ok, false);

@@ -312,10 +312,10 @@ function normalizeConditionEffect(effect) {
 function normalizeConditionEvents(events, actor) {
   const supplied = collectionContents(events);
   const sourceEvents = supplied.length ? supplied : [defaultTurnStartedEvent(actor)];
-  return sourceEvents.map(event => normalizeConditionEvent(event, actor)).filter(Boolean);
+  return sourceEvents.map(event => normalizeConditionEvent(event)).filter(Boolean);
 }
 
-function normalizeConditionEvent(event, actor) {
+function normalizeConditionEvent(event) {
   if ( !event || typeof event !== "object" ) return null;
   const type = TIMELINE_TO_AUTOMATION_EVENT[event.type] ?? event.type;
   if ( !type ) return null;

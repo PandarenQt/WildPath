@@ -183,8 +183,7 @@ test("EffectResolver execution requires an explicit commit adapter for mutating 
   const result = await executeConditionEffect({
     actor: {effects: []},
     conditionId: "prone",
-    levels: 1,
-    conditionDefinitions: CONDITION_DEFINITIONS
+    levels: 1
   });
 
   assert.equal(result.ok, false);
@@ -199,7 +198,6 @@ test("EffectResolver execution invokes the supplied commit adapter for condition
     actor: {id: "actor-a", effects: []},
     conditionId: "prone",
     levels: 1,
-    conditionDefinitions: CONDITION_DEFINITIONS,
     commitConditionPlan: async ({actor, plan}) => {
       calls.push({actorId: actor.id, conditionId: plan.conditionId, levels: plan.levels, action: plan.action});
       return effect;
@@ -224,7 +222,6 @@ test("EffectResolver execution does not invoke the commit adapter for no-op cond
     actor: {id: "actor-a", effects: [existing]},
     conditionId: "prone",
     levels: 1,
-    conditionDefinitions: CONDITION_DEFINITIONS,
     commitConditionPlan: async () => {
       calls.push("called");
       return false;
