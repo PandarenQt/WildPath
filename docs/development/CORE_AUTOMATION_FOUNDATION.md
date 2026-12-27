@@ -172,7 +172,7 @@ This document records the current automation foundation. The finished game syste
   2014/2024/house policy providers and structured
   weapon-size damage scaling for explicitly marked damage components.
 - `module/helpers/ui-view-models.mjs` provides the first pure UI/UX state layer for action-bar
-  availability and combat-carousel turn state, with command payloads
+  availability, with command payloads
   and opaque refs instead of DOM, canvas, or Foundry document coupling.
 - `tsconfig.json` and `module/types/contracts.d.ts` provide the first non-disruptive TypeScript
   migration scaffold for shared refs, ActionDefinition, resolver results, mutation plans, action

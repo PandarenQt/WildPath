@@ -310,9 +310,7 @@ export function validateActionDefinition(rawDefinition={}, options={}) {
   if ( definition.schemaVersion !== ACTION_DEFINITION_SCHEMA_VERSION ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_SCHEMA_VERSION, "schemaVersion", "ActionDefinition schemaVersion must be 1."));
   }
-  if ( !definition.id ) {
-    errors.push(error(ACTION_DEFINITION_CODES.MISSING_IDENTITY, "id", "ActionDefinition requires stable identity."));
-  }
+  if ( !definition.id ) errors.push(error(ACTION_DEFINITION_CODES.MISSING_IDENTITY, "id", "ActionDefinition requires stable identity."));
 
   validateCosts(definition.costs, errors);
   validateCosts(definition.controllerCosts, errors, "controllerCosts");
@@ -543,8 +541,10 @@ const onItsUser = (effect, definition) => (effect?.appliesTo === "source") || ((
  * shortcut: a lasting area, summon or transformation the same Action made stays; end those too when a toggle needs it.
  */
 function withToggledOff(raw, item) {
-  const toggles = normalizeArray(raw?.effects).map(normalizeEffectApplicationDefinition).filter(effect => (effect.toggle === true)
-    && (effect.type === "effect") && onItsUser(effect, raw));
+  // Only a toggle is normalized: every Action is read here, and few have one.
+  const toggles = normalizeArray(raw?.effects)
+    .flatMap((effect, index) => ((effect?.toggle === true) ? [normalizeEffectApplicationDefinition(effect, index)] : []))
+    .filter(effect => (effect.type === "effect") && onItsUser(effect, raw));
   if ( !toggles.length || !item?.actor ) return raw;
   const borne = new Set(effectsFrom(item.actor, item.actor).flatMap(effect => [...(effect.statuses ?? [])]));
   // As normalizeActionDefinition names it, which the effect's status is made from.
@@ -939,9 +939,6 @@ function withExtraAttacks(stored, item) {
 export function actionDefinitionFromAction(action, options={}) {
   if ( !action ) {
     return validationFailure(ACTION_DEFINITION_CODES.INVALID_DEFINITION, "Action is required.", "action");
-  }
-  if ( action.definition || action.actionDefinition || action.system?.definition || action.system?.actionDefinition ) {
-    return actionDefinitionFromItem(action, options);
   }
   return actionDefinitionFromItem(action, options);
 }
@@ -1385,30 +1382,20 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
   }, runtimeEffects);
 }
 
-function damageComponentForResolver({component, index, runtimeComponents, evaluationContext}) {
-  const overlay = componentRuntimeOverlay(component, index, runtimeComponents);
-  // A table of dice (damage growing with level) is its row for this creature before anything is rolled.
-  const expression = selectTableRows(overlay.expression ?? overlay.valueExpression ?? expressionFromAmountFields(overlay)
-    ?? component.expression, evaluationContext);
-  const amount = finiteNumber(overlay.amount ?? overlay.total ?? overlay.value)
-    ?? evaluateComponentExpression(expression, evaluationContext);
-  const dice = overlay.dice ?? diceFromExpression(expression);
+function damageComponentForResolver(read) {
+  const {component, index, evaluationContext} = read;
+  const {dice, metadata, ...rolled} = rolledComponent(read);
   // Every die of it given up (a rider's forgone Sneak Attack d6s, on its planned component): nothing to roll.
   if ( dice && (Number(dice.number) === 0) ) return {id: component.id, amount: 0, dice: null, damageType: component.damageType,
     provenance: component.provenance, source: component.source, tags: component.tags,
     metadata: {...(component.metadata ?? {}), actionDefinitionComponent: {id: component.id, index}}};
   return {
-    id: component.id,
-    amount,
+    ...rolled,
     dice,
-    // A rolled sum ("1d8 + 3", "2d8 + mod(wits)") keeps its expression for the dice and its flat part as a bonus.
-    ...((amount == null) ? rolledParts(expression, dice, evaluationContext) : {}),
     damageType: component.damageType,
     provenance: component.provenance,
     scalingCategory: component.scalingCategory,
     weaponSizeScalable: component.weaponSizeScalable,
-    source: component.source,
-    tags: component.tags,
     ...(component.ignoreResistance ? {ignoreResistance: true} : {}),
     ...(component.ignoreImmunity ? {ignoreImmunity: true} : {}),
     ...((component.missOutcomePolicy != null) ? {missOutcomePolicy: clonePlain(component.missOutcomePolicy)} : {}),
@@ -1416,18 +1403,22 @@ function damageComponentForResolver({component, index, runtimeComponents, evalua
     // Its most extra dice worked out for this creature (a spellcasting modifier), as the damage roll stage reads it.
     ...(component.explode ? {explode: {on: component.explode.on,
       max: Math.max(Math.floor(evaluateComponentExpression(component.explode.max, evaluationContext) ?? 0), 0)}} : {}),
-    metadata: {
-      ...(component.metadata ?? {}),
-      ...(overlay.metadata ?? {}),
-      actionDefinitionComponent: {
-        id: component.id,
-        index
-      }
-    }
+    metadata
   };
 }
 
-function healingComponentForResolver({component, index, runtimeComponents, evaluationContext}) {
+function healingComponentForResolver(read) {
+  const {component} = read;
+  return {
+    ...rolledComponent(read),
+    healingType: component.healingType,
+    ...(component.divided ? {divided: true} : {}),
+    ...((component.cap != null) ? {cap: clonePlain(component.cap)} : {})
+  };
+}
+
+/** What a damage and a healing component have in common for the resolver: its amount or dice, source, tags and metadata. */
+function rolledComponent({component, index, runtimeComponents, evaluationContext}) {
   const overlay = componentRuntimeOverlay(component, index, runtimeComponents);
   // A table of dice (damage growing with level) is its row for this creature before anything is rolled.
   const expression = selectTableRows(overlay.expression ?? overlay.valueExpression ?? expressionFromAmountFields(overlay)
@@ -1441,18 +1432,12 @@ function healingComponentForResolver({component, index, runtimeComponents, evalu
     dice,
     // A rolled sum ("1d8 + 3", "2d8 + mod(wits)") keeps its expression for the dice and its flat part as a bonus.
     ...((amount == null) ? rolledParts(expression, dice, evaluationContext) : {}),
-    healingType: component.healingType,
-    ...(component.divided ? {divided: true} : {}),
-    ...((component.cap != null) ? {cap: clonePlain(component.cap)} : {}),
     source: component.source,
     tags: component.tags,
     metadata: {
       ...(component.metadata ?? {}),
       ...(overlay.metadata ?? {}),
-      actionDefinitionComponent: {
-        id: component.id,
-        index
-      }
+      actionDefinitionComponent: {id: component.id, index}
     }
   };
 }
@@ -2083,9 +2068,7 @@ function validatePredicate(predicate, path, errors, bound=null) {
   const tokens = bound?.size ? JSON.parse(JSON.stringify(predicate).replace(/"\{\{([\w-]+)\}\}"/gu,
     (whole, token) => (bound.has(token) ? "0" : whole))) : predicate;
   const result = evaluatePredicate(tokens, {});
-  if ( result.code === PREDICATE_CODES.INVALID ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_PREDICATE, path, result.reason));
-  }
+  if ( result.code === PREDICATE_CODES.INVALID ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_PREDICATE, path, result.reason));
 }
 
 function validateTargeting(definition, errors) {
@@ -2115,9 +2098,7 @@ function validateTargeting(definition, errors) {
 
 function validateArea(area, errors, bound=null) {
   if ( !area ) return;
-  if ( !area.shape ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "area.shape", "AreaDefinition requires a semantic shape."));
-  }
+  if ( !area.shape ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_AREA, "area.shape", "AreaDefinition requires a semantic shape."));
   // A size may be a ValueExpression, worked out for its creature as the Action is read (withAreaSize).
   if ( isPlainObject(area.size?.value) ) validateValueExpressionShape(area.size.value, "area.size.value", errors);
   else if ( area.size ) validateDistanceDefinition(area.size, "area.size", errors);
@@ -2546,9 +2527,7 @@ function validateAreaPersistence(persistence, errors, path="area.persistence", s
 
 function validateAttack(attack, errors) {
   if ( !attack ) return;
-  if ( !attack.type ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_ATTACK, "attack.type", "AttackDefinition requires an attack type."));
-  }
+  if ( !attack.type ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_ATTACK, "attack.type", "AttackDefinition requires an attack type."));
   if ( !attack.statistic && !attack.ability && !attack.statisticSource ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_ATTACK, "attack.statistic", "AttackDefinition requires a statistic or ability source."));
   }
@@ -2563,9 +2542,7 @@ function validateSave(save, errors) {
   if ( !save.ability && !save.saveKey ) {
     errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, "save.ability", "SaveDefinition requires a save ability/key."));
   }
-  if ( !save.dc ) {
-    errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, "save.dc", "SaveDefinition requires a DC source."));
-  }
+  if ( !save.dc ) errors.push(error(ACTION_DEFINITION_CODES.INVALID_SAVE, "save.dc", "SaveDefinition requires a DC source."));
   validateValueExpressionShape(save.dc?.valueExpression ?? save.dc?.expression, "save.dc.valueExpression", errors);
   // The save skips a rule it cannot read without a word, so its outcomes' own data is checked here, where a typo fails.
   (save.rollOutcomes ?? []).forEach((definition, index) => {

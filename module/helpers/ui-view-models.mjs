@@ -6,25 +6,16 @@ import {
 } from "./action-economy.mjs";
 import {computeActivationCost} from "./actions.mjs";
 import {clamp} from "./resources.mjs";
-import {
-  actorRef as createActorRef,
-  createEntityRef,
-  ENTITY_REF_KINDS,
-  itemRef,
-  normalizeEntityRef,
-  tokenRef
-} from "./entity-refs.mjs";
-import {createCombatTimeline} from "./combat-timeline.mjs";
+import {ENTITY_REF_KINDS, itemRef, normalizeEntityRef} from "./entity-refs.mjs";
 import {unpaidRequiredChoice} from "./automation-events.mjs";
-import {actionDefinitionFromItem} from "./action-definitions.mjs";
+import {actionDefinitionActivationCost, actionDefinitionFromItem} from "./action-definitions.mjs";
 import {actionTags} from "./rule-elements.mjs";
 import {clonePlain, labelFromId, uniqueStrings} from "./values.mjs";
 import {collectionContents} from "./collections.mjs";
 
 export const UI_COMMAND_TYPES = Object.freeze({
   USE_ACTION: "action.use",
-  SELECT_ACTION: "action.select",
-  ADVANCE_COMBAT_TURN: "combat.advanceTurn"
+  SELECT_ACTION: "action.select"
 });
 
 export const ACTION_BAR_ENTRY_STATES = Object.freeze({
@@ -78,61 +69,6 @@ export function createActionBarViewModel({
 
 /* -------------------------------------------- */
 
-export function createCombatCarouselViewModel({
-  combat=null,
-  timeline=null,
-  combatants=null,
-  round=null,
-  turn=null,
-  actorNames={},
-  tokenNames={},
-  resourcesByActorRef={},
-  statusesByActorRef={},
-  includeHidden=true
-}={}) {
-  const normalized = normalizeTimeline({combat, timeline, combatants, round, turn});
-  const activeIndex = normalized.combatants.length ? normalized.turn : -1;
-  const allTurns = normalized.combatants.map((combatant, index) => createCarouselTurn({
-    combatId: normalized.id,
-    combatant,
-    index,
-    turnCount: normalized.combatants.length,
-    activeIndex,
-    actorNames,
-    tokenNames,
-    resourcesByActorRef,
-    statusesByActorRef
-  }));
-  const turns = includeHidden ? allTurns : allTurns.filter(entry => !entry.hidden);
-  const active = allTurns[activeIndex] ?? null;
-
-  return {
-    combatRef: createEntityRef(ENTITY_REF_KINDS.COMBAT, normalized.id),
-    round: normalized.round,
-    turn: normalized.turn,
-    activeRef: active?.ref ?? null,
-    activeActorRef: active?.actorRef ?? null,
-    activeTokenRef: active?.tokenRef ?? null,
-    turns,
-    previous: active ? allTurns[previousIndex(activeIndex, allTurns.length)] ?? null : null,
-    next: active ? allTurns[nextIndex(activeIndex, allTurns.length)] ?? null : null,
-    commands: {
-      advanceTurn: normalized.combatants.length ? {
-        type: UI_COMMAND_TYPES.ADVANCE_COMBAT_TURN,
-        combatRef: createEntityRef(ENTITY_REF_KINDS.COMBAT, normalized.id)
-      } : null
-    },
-    summary: {
-      combatantCount: allTurns.length,
-      visibleCount: turns.length,
-      hiddenCount: allTurns.filter(entry => entry.hidden).length,
-      defeatedCount: allTurns.filter(entry => entry.defeated).length
-    }
-  };
-}
-
-/* -------------------------------------------- */
-
 /**
  * One resource as the UI shows it. `cap` is the creature's ResourceCap ceiling on it (`actorSystem.resourceCaps`), if
  * any: a resource the cap holds down (Incapacitated's Action at 0) is `capped`, and empty means unavailable. The
@@ -171,7 +107,11 @@ function createActionBarEntry({
   selectedActionId=null
 }) {
   const ref = normalizeActionRef(action);
-  const activationCost = actionActivationCost(action);
+  // Its definition as the authority builds it from its Item (a Mystic Arcanum's option, Extra Attack's pool): built once
+  // for its cost, tags and other ways to pay, since building it is most of an entry's work.
+  const read = (typeof action?.system?.getActionDefinition === "function") ? action.system.getActionDefinition() : null;
+  const definition = action?.system?.definition ? (read ?? actionDefinitionFromItem(action)).definition : (action?.definition ?? null);
+  const activationCost = (read?.ok && !read.migrated) ? actionDefinitionActivationCost(read.definition) : actionActivationCost(action);
   const cost = summarizeActivationCost(activationCost);
   const actionData = {
     id: action?.id ?? action?.uuid ?? ref,
@@ -180,8 +120,6 @@ function createActionBarEntry({
     name: action?.name ?? null,
     tags: uniqueStrings(action?.tags ?? action?.system?.tags ?? [])
   };
-  // Its definition as the authority builds it from its Item (a Mystic Arcanum's option, Extra Attack's pool).
-  const definition = action?.system?.definition ? actionDefinitionFromItem(action).definition : (action?.definition ?? null);
   // Paid as the authority pays it: by the tags a Forbid tests (`attack`, `id:common:dash`), which a limited extra
   // Action's predicate reads (Haste's Dash once the creature's own Action is spent).
   const paying = definition ? {...actionData, tags: actionTags(definition)} : actionData;
@@ -190,7 +128,7 @@ function createActionBarEntry({
   const selected = Boolean((selectedActionRef && selectedActionRef === ref)
     || (selectedActionId != null && String(selectedActionId) === String(actionData.id)));
   // An option of its own paying another way (Quickened Spell: its Action as a Bonus Action) keeps it usable.
-  const payable = (discovery.status === "available") || costAlternatives(action, activationCost)
+  const payable = (discovery.status === "available") || costAlternatives(read?.definition, activationCost)
     .some(alternative => resolvePaymentOptions({cost: alternative, resources, action: paying, policies}).status === "available");
   // Nor while a required resource choice (its spell slot) can't be paid: no slot left.
   const unpaid = payable ? unpaidRequiredChoice(definition, resources, policies) : null;
@@ -246,11 +184,9 @@ function normalizeActionRef(action) {
 }
 
 /** Its activation cost as each `replace-cost` effect of its configuration's options would make it. */
-function costAlternatives(action, cost) {
-  if ( typeof action?.system?.getActionDefinition !== "function" ) return [];
-  const read = action.system.getActionDefinition({validate: false});
+function costAlternatives(definition, cost) {
   // A resource choice's branch paying another way too (a slot option's pool: a Tome's Bonus Action cast).
-  const swaps = (read?.definition?.configuration ?? []).flatMap(choice => [...(choice?.options ?? []).flatMap(option => option?.effects ?? []),
+  const swaps = (definition?.configuration ?? []).flatMap(choice => [...(choice?.options ?? []).flatMap(option => option?.effects ?? []),
     ...Object.values(choice?.effectsByResourceId ?? {}).flat()])
     .filter(effect => effect?.type === "replace-cost");
   const swap = (branch, {from, to}) => branch.map(entry => ((entry?.capability === from) ? {...entry, capability: to} : entry));
@@ -329,45 +265,6 @@ function isActivationCost(cost) {
 
 /* -------------------------------------------- */
 
-function normalizeTimeline({combat, timeline, combatants, round, turn}) {
-  if ( timeline ) return createCombatTimeline({
-    ...timeline,
-    combatants: prepareCombatants(timeline.combatants ?? [], timeline)
-  });
-  const sourceCombatants = combatants ?? combat?.turns ?? collectionContents(combat?.combatants) ?? [];
-  return createCombatTimeline({
-    id: combat?.id ?? "combat",
-    round: round ?? combat?.round ?? 1,
-    turn: turn ?? combat?.turn ?? 0,
-    combatants: prepareCombatants(sourceCombatants, combat)
-  });
-}
-
-function prepareCombatants(combatants, combat=null) {
-  return combatants.map(combatant => ({
-    id: combatant.id ?? combatant.combatantId ?? combatant.tokenId,
-    actorId: combatant.actorId ?? combatant.actor?.id ?? null,
-    tokenId: combatant.tokenId ?? combatant.token?.id ?? null,
-    initiative: combatant.initiative ?? null,
-    defeated: !!combatant.defeated,
-    hidden: !!combatant.hidden,
-    metadata: {
-      label: combatant.metadata?.label
-        ?? combatant.name
-        ?? combatant.actor?.name
-        ?? combatant.token?.name
-        ?? null,
-      sceneId: combatant.metadata?.sceneId
-        ?? combatant.sceneId
-        ?? combat?.scene?.id
-        ?? combatant.token?.scene?.id
-        ?? combatant.token?.parent?.id
-        ?? null,
-      ...(combatant.metadata ?? {})
-    }
-  }));
-}
-
 function isActionBarAction(action) {
   if ( typeof action === "string" ) return true;
   return action?.type === "action"
@@ -377,82 +274,3 @@ function isActionBarAction(action) {
     || !!action?.system?.cost
     || typeof action?.system?.getActivationCost === "function";
 }
-
-function createCarouselTurn({
-  combatId,
-  combatant,
-  index,
-  turnCount,
-  activeIndex,
-  actorNames,
-  tokenNames,
-  resourcesByActorRef,
-  statusesByActorRef
-}) {
-  const actorRef = combatant.actorId ? createActorRef(combatant.actorId) : null;
-  const tokenReference = combatant.tokenId
-    ? tokenRef(combatant.tokenId, {sceneId: combatant.metadata?.sceneId ?? null})
-    : null;
-  const ref = createEntityRef(ENTITY_REF_KINDS.COMBATANT, combatant.id, {scope: combatId});
-  const resources = resourceViewsForActor(resourcesByActorRef, actorRef, combatant.actorId);
-  const statuses = valuesForActor(statusesByActorRef, actorRef, combatant.actorId);
-
-  return {
-    id: combatant.id,
-    ref,
-    actorRef,
-    tokenRef: tokenReference,
-    label: combatant.metadata?.label
-      ?? combatant.metadata?.name
-      ?? lookupByRefOrId(actorNames, actorRef, combatant.actorId)
-      ?? lookupByRefOrId(tokenNames, tokenReference, combatant.tokenId)
-      ?? combatant.id,
-    index,
-    initiative: combatant.initiative,
-    active: index === activeIndex,
-    previous: index === previousIndex(activeIndex, turnCount),
-    next: index === nextIndex(activeIndex, turnCount),
-    distanceFromActive: activeIndex < 0 ? null : relativeTurnDistance(index, activeIndex, turnCount),
-    defeated: combatant.defeated,
-    hidden: combatant.hidden,
-    resources,
-    statuses,
-    command: null,
-    metadata: clonePlain(combatant.metadata ?? {})
-  };
-}
-
-function resourceViewsForActor(resourcesByActorRef, actorRef, actorId) {
-  const resources = valuesForActor(resourcesByActorRef, actorRef, actorId);
-  return resources.map(resource => resource?.id ? createEconomyResourceView(resource) : clonePlain(resource));
-}
-
-function valuesForActor(valuesByActorRef, actorRef, actorId) {
-  const values = lookupByRefOrId(valuesByActorRef, actorRef, actorId) ?? [];
-  return Array.isArray(values) ? values.map(clonePlain) : [];
-}
-
-function lookupByRefOrId(values, ref, id) {
-  if ( ref && values?.[ref] != null ) return values[ref];
-  if ( id && values?.[id] != null ) return values[id];
-  return null;
-}
-
-function previousIndex(index, count) {
-  if ( count <= 0 ) return -1;
-  return (index - 1 + count) % count;
-}
-
-function nextIndex(index, count) {
-  if ( count <= 0 ) return -1;
-  return (index + 1) % count;
-}
-
-function relativeTurnDistance(index, activeIndex, count) {
-  if ( count <= 0 ) return null;
-  const forward = (index - activeIndex + count) % count;
-  const backward = forward - count;
-  return Math.abs(forward) <= Math.abs(backward) ? forward : backward;
-}
-
-/* -------------------------------------------- */
