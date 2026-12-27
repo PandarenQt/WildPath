@@ -10250,7 +10250,7 @@ const WIND_SOURCE = /\bdisperses gas\b/iu;
  * a creature's thoughts, tagged `mind-reading`; never "doesn't read the thoughts", "unable to read" nor a ward against
  * what "would sense its emotions or read its thoughts" (Telepathic Shroud's own text: any "would" earlier in its sentence).
  */
-export const readsThoughts = text => ((/(?<!(?:n['’]t|\bnot|\bcannot) )(?<!\b(?:would|unable to)\b[^.]*)\b(?:reads?|reading) (?:the |its |their |that creature['’]s |the target['’]s )?(?:surface )?thoughts\b/iu
+export const readsThoughts = text => ((/(?=\bread)(?<!(?:n['’]t|\bnot|\bcannot) )(?<!\b(?:would|unable to)\b[^.]*)\b(?:reads?|reading) (?:the |its |their |that creature['’]s |the target['’]s )?(?:surface )?thoughts\b/iu
   .test(text) || /\blearns? what is most on (?:the|its|that) (?:target['’]s |creature['’]s )?mind\b/iu.test(text)) ? true : null);
 /** "until a strong wind (such as one created by Gust of Wind) disperses it": a lasting area a `wind` Action's area ends. */
 const WIND_DISPERSES = /\buntil (?:a )?strong wind\b[^.]*?\bdisperses (?:it|the \w+)\b/iu;
@@ -10426,8 +10426,17 @@ function siblingAreaMove({document, activity, activities, system, items}) {
 /** A feature's description as plain text, one space between words. */
 // A reference written with its key ("&Reference[condition=frightened]{frightened}": a 2014 Banshee's) is read as the
 // usual "&Reference[frightened]".
-const plainText = document => String(document.system?.description?.value ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")
-  .replace(/(&(?:amp;)?Reference\[)\w+=/gu, "$1");
+// Kept by the description itself, as the readers ask for the same one hundreds of times: a changed one is another key.
+const PLAIN_TEXTS = new Map();
+function plainText(document) {
+  const html = String(document.system?.description?.value ?? "");
+  let text = PLAIN_TEXTS.get(html);
+  if ( text === undefined ) {
+    text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/(&(?:amp;)?Reference\[)\w+=/gu, "$1");
+    PLAIN_TEXTS.set(html, text);
+  }
+  return text;
+}
 
 /**
  * The chance a creature turns a spell aimed at it on its caster (Unaffected's `reflect`): "roll 1d6 ... On a 6, ...

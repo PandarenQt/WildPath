@@ -146,6 +146,12 @@ test("a limit only an item's text gives: a single use returns on a Long Rest or 
       {text: "Once used, this property can't be used again until 10 days have passed.", expected: "10,formula,@item.uses.max"}],
     misses: [{text: "A creature that saves can't be affected again for 24 hours."}, {text: "You can't use this action again until you finish a rest."},
       {text: "Once used, this property can't be used again for 1 hour."}, {text: "The potion lasts for 24 hours."}]});
+  // plainText keeps a description's words by the description itself: the same Item with another text is read again.
+  const changed = {type: "equipment", _id: "changed", system: {description: {value: "<p>Once used, it can't be used again for 24 hours.</p>"},
+    uses: {max: "1", recovery: []}, activities: {}}};
+  assert.equal(withLimitsInText(changed).system.uses.recovery.length, 1);
+  changed.system.description.value = "<p>It has no limit.</p>";
+  assert.equal(withLimitsInText(changed), changed);
   const daily = "it can't be used again for 24 hours.";
   assert.equal(uses(daily, {max: "3", recovery: []}), "3,,1", "several uses keep their own data");
   assert.equal(uses(daily, {max: "1", recovery: [{period: "dawn", type: "formula", formula: "1"}]}), "1,formula,1", "so does a recovery it has");
