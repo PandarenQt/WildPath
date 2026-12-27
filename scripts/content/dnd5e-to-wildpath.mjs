@@ -14,7 +14,7 @@
 import {parseFormula} from "../../module/helpers/formula.mjs";
 import {evaluateValueExpression} from "../../module/helpers/value-expressions.mjs";
 import {simpleFormulaBounds} from "../../module/helpers/rolls.mjs";
-import {assistedEffect, commonAction} from "../../module/helpers/common-actions.mjs";
+import {HELP_CHECK, commonAction} from "../../module/helpers/common-actions.mjs";
 import {MAX_AREA_PLACEMENTS, isKeepEffect, runsUnaimed} from "../../module/helpers/action-definitions.mjs";
 import {applyKeepEffectEffect, withDuration} from "../../module/helpers/action-configuration.mjs";
 import {hitDiePoolId} from "../../module/helpers/spellcasting.mjs";
@@ -13357,16 +13357,6 @@ function magicItemChoice(document, costs) {
       {id: "bonus-action", label: "WILDPATH.RESOURCES.BonusAction", value: "bonus-action",
         effects: [{type: "replace-cost", from: "action", to: "bonus-action"}]}]}};
 }
-
-/**
- * The check half of Help taken at a cost of its own (a 2014 Expert sidekick's Helpful: "the Help action as a bonus
- * action"), 2014 Help (Q119 (a) default): another creature, not a foe, at any distance, has Advantage on its next ability
- * check, whatever it is, until the start of the helper's next turn. It is offered as its creature's turn is about to end
- * while it can still pay for it (`turnEndOffer`, Q61's answer). A 2024 text's would be the common Assist (one of its
- * user's proficient skills, 30 feet), built per creature, so it stays by hand (no converted 2024 text takes Help at a cost).
- */
-const HELP_CHECK = Object.freeze({range: {type: "special"}, targeting: {type: "single", required: true, count: 1, notHostile: true, notSelf: true},
-  effects: [assistedEffect("check")]});
 
 /** "You can take the Dash action as a Bonus Action. When you do so, you gain a number of Temporary Hit Points" (an orc's Adrenaline Rush). */
 export const dashesForTemporary = text => /\bYou can take the Dash action as a Bonus Action\. When you do so, you gain [^.]*\bTemporary Hit Points\b/u.test(text);
