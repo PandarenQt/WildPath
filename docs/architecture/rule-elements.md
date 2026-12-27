@@ -1192,7 +1192,8 @@ test). `affects` is `others` (everyone else) or `enemies` (the opposite disposit
   (the Animal Spirit's Pesky Swarm, Crackling Wave's curse); only in a text with one "Failure:", as in several (Cataclysmic
   Event's) a marker may be another save's.
   In a sentence "While Poisoned, ..." (a Dretch's Fetid Cloud) its rule
-  holds only while its creature has that condition (`predicate: {hasCondition}`). One of a kind its changes or an
+  holds only while its creature has that condition (`predicate: {hasCondition}`, with a rule's own predicate under `all`:
+  "either an action or a Bonus Action on its turn, not both" is two caps, each once the other was spent). One of a kind its changes or an
   earlier effect of the same Action already give is left out (Stony Lethargy's halved Speed; a Beholder's Slowing Ray
   and its copy), and an effect read from its words alone notes that anything else they say is by hand (Mind Whip),
   unless the rest is only the repeated save its Action reads (Fears Manifested).
@@ -1796,7 +1797,8 @@ automatically" is the same with `automatic-failure` and `save.saverType`. Action
 read. The converter writes it from the text (`typedSaveOutcomes`): automatic success on the Vrock's Stunning Screech (demons),
 Flesh to Stone (Constructs), Dust of Sneezing and Choking and the Nine Lives Stealer's slaying rider; automatic failure on
 Blight (Plants) and the Sprite's Heart Sight (Celestials, Fiends and Undead). "After 1 minute, it succeeds
-automatically" (the dragons, the Chuul) is another mechanic. `save.saverSize` (2026-12-27) is the size of the saver's Token,
+automatically" (the dragons, the Chuul) is another mechanic. "Creatures that ... have Immunity to the Exhaustion condition
+automatically succeed" (Sleep) is `{equals: {path: "save.immune.exhaustion", value: true}}` (`immuneSaveOutcomes`). `save.saverSize` (2026-12-27) is the size of the saver's Token,
 null without one: Ensnaring Strike's "A Large or larger creature has Advantage on this save" is a `save.rollModes` entry with
 `{oneOf: {path: "save.saverSize", values: ["large", "huge", "gargantuan"]}}` (`typedSaveModes`); the Net's "Huge or larger"
 outcome is not converted yet. Like `save.rollModes`, only the first save reads it, not a repeated one; and other outcomes (a
@@ -2373,7 +2375,7 @@ rules to the creatures within `radius` feet of its bearer.
   - Data preparation leaves auras out, so an aura does not change Speed or health maxima.
   - Modifiers and (2026-10-22) RollModes reach those inside: `getRollModes` reads the auras around its creature (2024
     Aura of Authority: "the warlord and its allies have Advantage on attack rolls and saving throws"; the converter's
-    `rollModeAura` reads that text). Since 2026-12-25 `getDamageProfile` and `getExtraDamage` read them too: an aura
+    `rollModeAura` reads that text, and `alliesWithin` a Weapon of Warning's "you and allies within 30 feet of you"). Since 2026-12-25 `getDamageProfile` and `getExtraDamage` read them too: an aura
     passes on Modifier (not on `resources.*` or `speed*`), RollMode, ConditionImmunity, GrantResistance, GrantImmunity,
     GrantVulnerability and ExtraDamage (`AURA_KINDS`; all but an ExtraDamage's dice is worked out for its bearer). Any other nested type is a
     rule issue ("An aura does not pass this rule on"), and the aura row offers only these.

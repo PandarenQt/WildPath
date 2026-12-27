@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {activityText, checkOf, convertActor, convertFacility, convertItem, convertTable, withKnownActivations, creatureRef, describe, formulaExpression, houseText, lastingArea, linksOwnItem, typedSaveOutcomes, moveAreaDefinition, isSrd2024, nameIndex,
+import {activityText, immuneSaveOutcomes, checkOf, convertActor, convertFacility, convertItem, convertTable, withKnownActivations, creatureRef, describe, formulaExpression, houseText, lastingArea, linksOwnItem, typedSaveOutcomes, moveAreaDefinition, isSrd2024, nameIndex,
   blindBeyondRange, corpseRisesType, countedRepeat, creatureFormsOf, durationExpression, endsOnDamageOf, failureByMargin, legacyCreatureIds, healingBlockedWhile, immuneConditions, lockedCondition, readsThoughts, reflectChanceOf, retaliationDamageOf, scaleTables, selfSpreadPerLevel, spellEndsToo, stagedFailure, textBoundExpiry, withRedirects} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
@@ -1993,6 +1993,26 @@ test("creatures whose type decides their save pass or fail it on their own (Q126
   assert.deepEqual(read("A Plant creature automatically fails the save."), [["automatic-failure", {equals: {path: "save.saverType", value: "plant"}}]]);
   assert.deepEqual(read("The rakshasa automatically succeeds on saving throws against spells. After 1 minute, it succeeds automatically. "
     + "The target succeeds automatically if it is Huge or larger."), [], "no creature type");
+});
+
+test("a creature immune to the condition its save names succeeds on its own (Sleep, on a Skeleton)", async () => {
+  assertReads(text => immuneSaveOutcomes(text)[0]?.predicate.equals.path, {
+    reads: [{text: "Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed on saves against this spell.",
+      expected: "save.immune.exhaustion"}],
+    misses: [{name: "no immunity", text: "Creatures that don't sleep automatically succeed on saves against this spell."},
+      {name: "immunity it gives", text: "Creatures in the area have Immunity to the Charmed condition."}]
+  });
+  const {readFileSync} = await import("node:fs");
+  const {saveRollOutcomesFor} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
+  const {conditionImmunitiesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+  const source = file => JSON.parse(readFileSync(new URL(`../packs/_source/${file}.json`, import.meta.url), "utf8"));
+  const definition = source("srd-items/sleep-phbsplSleep00000").system.definition;
+  const saver = file => {
+    const owners = source(`srd-creatures/${file}`).items.map(item => ({ruleElements: item.system.ruleElements ?? []}));
+    return {getConditionImmunities: () => conditionImmunitiesFromRuleElements(owners)};
+  };
+  const outcomes = file => saveRollOutcomesFor({targetActor: saver(file), definition, ability: "wits", game: {}}).map(entry => entry.outcome);
+  assert.deepEqual([outcomes("skeleton-mmSkeleton000000"), outcomes("goblin-warrior-mmGoblinWarrior0")], [["automatic-success"], []]);
 });
 
 test("a Fly Speed whose user descends safely when it ends says so (Wind Walk, Winged Boots); the Fly spell's does not", async () => {

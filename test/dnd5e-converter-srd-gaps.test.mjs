@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-import {barredComponentsOf, censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf, ignoredResistanceOf, maximizesAgainstObjects, SILENT_NOTE, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {readdirSync, readFileSync} from "node:fs";
+import {barredComponentsOf, censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf, ignoredResistanceOf, alliesWithin, maximizesAgainstObjects, SILENT_NOTE, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {conditionImmunitiesFromRuleElements, forbiddingRule} from "../module/helpers/rule-elements.mjs";
@@ -1904,6 +1904,13 @@ test("a save or attack that wears down its target's gear gets a wear item row, o
   valid(actions(pseudopod)[0]);
   assert.deepEqual(actions(pseudopod)[0].system.definition.effects, [{id: "effect-1", type: "item", item: "held", outcome: "wear",
     wear: {armor: 10}}], "an attack's rows land on a hit");
+  // dnd5e's own lasting -1 AC beside it (a Black Pudding's) would count twice; another effect stays.
+  const change = (_id, name, key, value) => ({_id, name, system: {changes: [{key, value, type: "add"}]}});
+  const both = convertItem(doc("feat", "Pseudopod", "pseudopod", {description: {value: `<p>${OOZE}</p>`},
+    activities: {a: activity("attack", {attack: {type: {value: "melee", classification: "natural"}}, effects: [{_id: "damaged000000001"}, {_id: "slowed0000000001"}],
+      damage: {parts: [{number: 2, denomination: 8, types: ["acid"]}]}})}},
+  [change("damaged000000001", "Damaged: -1 AC", "system.attributes.ac.bonus", "-1"), change("slowed0000000001", "Slowed", "system.attributes.movement.walk", "-10")]));
+  assert.deepEqual(actions(both)[0].system.definition.effects.map(effect => effect.wear ?? effect.name), ["Slowed", {armor: 10}]);
   const plain = convertItem(doc("feat", "Antennae", "antennae", {description: {value: "<p>The object is touched.</p>"},
     activities: {a: activity("save", {save: {ability: "dex", dc: {formula: "11"}}, damage: {parts: []}})}}));
   assert.equal(actions(plain)[0].system.definition.effects, undefined, "no wording, no row");
@@ -2346,4 +2353,36 @@ test("SRD classes and backgrounds: every one offers its starting equipment, all 
     assert.deepEqual(step.options.at(-1).items, [], name);
     assert.deepEqual(step.options.flatMap(option => option.items.flatMap(item => item.uuids)).filter(uuid => !ids.has(uuid)), [], name);
   }
+});
+
+test("no SRD Action both wears its target's armor down and lowers its AC", () => {
+  const both = [];
+  for ( const pack of ["srd-items", "srd-creatures"] ) for ( const file of readdirSync(new URL(`../packs/_source/${pack}`, import.meta.url)) ) {
+    const document = JSON.parse(readFileSync(new URL(`../packs/_source/${pack}/${file}`, import.meta.url), "utf8"));
+    for ( const {name, system} of document.items ?? [document] ) {
+      const effects = system?.definition?.effects ?? [];
+      if ( effects.some(effect => effect.wear) && effects.some(effect => effect.ruleElements?.some(rule => (rule.type === "Modifier")
+        && rule.data.domains.includes("defense.ac") && (rule.data.value < 0))) ) both.push(`${document.name}: ${name}`);
+    }
+  }
+  assert.deepEqual(both, []);
+});
+
+test("an enchantment for its bearer and allies nearby shares its roll modes as an aura (Weapon of Warning)", () => {
+  assertReads(alliesWithin, {
+    reads: [{text: "While you are attuned to it, you and allies within 30 feet of you gain the following benefits.", expected: 30}],
+    misses: [{name: "its bearer alone", text: "While you are attuned to it, you gain the following benefits."},
+      {name: "allies told something else", text: "You and allies within 30 feet of you hear a bell."}]
+  });
+  const rules = words => actions(convertItem(doc("weapon", "Bell Blade", "bell-blade", {description: {value: `<p>${words}</p>`},
+    activities: {a: activity("enchant", {effects: [{_id: "bell", riders: {effect: ["ready"]}}]})}}, [
+    {_id: "bell", name: "Bell Blade", type: "enchantment", system: {changes: [{key: "system.magicalBonus", value: "1", type: "add"}]}},
+    {_id: "ready", name: "Ready", system: {changes: [{key: "system.attributes.init.roll.mode", value: "1", type: "add"}]}}])))[0]
+    .system.definition.enchant.effects[0].ruleElements;
+  const shared = rules("You and allies within 30 feet of you gain the following benefits.");
+  assert.deepEqual(shared.map(rule => rule.type), ["Modifier", "Modifier", "Aura"], "its own bonus stays its bearer's");
+  assert.deepEqual([shared[2].data.radius, shared[2].data.affects, shared[2].data.ruleElements.map(rule => [rule.type, rule.data])],
+    [30, "allies", [["RollMode", {domains: ["initiative"], mode: "advantage"}]]]);
+  assert.deepEqual(ruleIssues(shared), []);
+  assert.deepEqual(rules("You gain the following benefits.").map(rule => rule.type), ["Modifier", "Modifier", "RollMode"]);
 });

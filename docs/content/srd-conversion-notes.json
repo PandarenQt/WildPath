@@ -957,11 +957,12 @@
     "activation: 12 hour is not an action-economy cost",
     "Simulacrum: its repair as its caster takes a Long Rest (100 GP of components per Hit Point restored, its rules turned off meanwhile) is by hand"
   ],
-  "Sleep [phbsplSleep00000]": [
-    "save: \"Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed\" is by hand"
-  ],
   "Slippers of Spider Climbing [dmgSlippersOfSpi]": [
     "text: it can't climb a slippery surface this way (by hand)"
+  ],
+  "Slow [phbsplSlow000000]": [
+    "effect: its limit of one attack with the Attack action is by hand",
+    "effect: the chance that its spells with a Somatic component fail is by hand"
   ],
   "Sovereign Glue [dmgSovereignGlue]": [
     "not automated (utility, narrative): using it spends its cost; its description says the rest"

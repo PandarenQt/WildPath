@@ -1533,7 +1533,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
 - **Sleep's two stages (2026-12-27).** Its Incapacitated repeats the save once at the end of its creature's turn, and a
   failure gives Unconscious. That second row comes from the creature itself, so a marker effect named for the spell (status
   `sleep`) holds the duration, the caster's Concentration, the damage ending and the shake: each condition ends with the
-  marker (`statusEnds`), and the marker with the last of them. Creatures that don't sleep are by hand.
+  marker (`statusEnds`), and the marker with the last of them. Creatures immune to Exhaustion
+  succeed on the save (`immuneSaveOutcomes`), elves by their Trance.
 - **No damage on a success (2026-12-27, `textOnSave`).** dnd5e's `onSave: "half"` is read as none where the text gives the
   damage to a failure alone ("must succeed on ... or take", "On a failed save, it takes", "Failure: 5 (2d4) Poison
   damage"). Any halving word, `[[lookup @damage.onSave]]` or a table in the text keeps dnd5e's half (Prismatic Spray). A

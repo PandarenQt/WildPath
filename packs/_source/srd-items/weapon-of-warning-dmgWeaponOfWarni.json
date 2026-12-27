@@ -53,13 +53,24 @@
             "ruleElements": [
               {
                 "schemaVersion": 1,
-                "id": "supernatural-readiness-initiative-advantage-1",
-                "type": "RollMode",
+                "id": "supernatural-readiness-initiative-advantage",
+                "type": "Aura",
                 "data": {
-                  "domains": [
-                    "initiative"
-                  ],
-                  "mode": "advantage"
+                  "radius": 30,
+                  "affects": "allies",
+                  "ruleElements": [
+                    {
+                      "schemaVersion": 1,
+                      "id": "supernatural-readiness-initiative-advantage-1",
+                      "type": "RollMode",
+                      "data": {
+                        "domains": [
+                          "initiative"
+                        ],
+                        "mode": "advantage"
+                      }
+                    }
+                  ]
                 }
               }
             ]

@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem, slotDurations, textBoundExpiry} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {resourceCapsFromRuleElements} from "../module/helpers/rule-elements.mjs";
 
 // Gap-analysis G2 read-turnrel: short effects worded to the start or end of its own, or its source's, next turn.
 // Synthetic documents in dnd5e's shape; all wording is our own.
@@ -89,6 +90,27 @@ test("a spell's words choosing a move, an action or a bonus action is Daze, and 
       {name: "a choice of two", text: "On its next turn, it must choose whether it gets a move or an action."},
       {name: "no Reaction with a qualifier", text: "The struck creature can't take a reaction while it can see you."}
     ]
+  });
+});
+
+test("an action or a Bonus Action, not both: each once used caps the other, and movement stays free (Slow, Fetid Cloud)", () => {
+  const read = words => {
+    const rules = definitionOf(feat("Drag", "<p>A drag.</p>", {a: activity("save", {save: SAVE, damage: d6,
+      effects: [{_id: "effmarker0000000", onSave: false}]})}, [effect(`<p>${words}</p>`)])).effects.flatMap(entry => entry.ruleElements ?? []);
+    return rules.some(rule => rule.id === "acted-no-bonus") ? rules : null;
+  };
+  const capped = (words, system, conditions=[]) => resourceCapsFromRuleElements([{ruleElements: read(words)}], {actorSystem: {resources: system}, conditions});
+  const spent = (action, bonus, movement=0) => ({action: {spent: action}, bonus: {spent: bonus}, movement: {spent: movement}});
+  const plain = "On its turns, it can take either an action or a Bonus Action, not both, and it can make only one attack.";
+  assert.deepEqual([spent(0, 0, 30), spent(1, 0), spent(0, 1)].map(system => capped(plain, system)), [{}, {bonus: 0}, {action: 0}]);
+  const poisoned = "While Poisoned, the creature can take either an action or a Bonus Action on its turn, not both, and it can't take Reactions.";
+  assert.deepEqual(capped(poisoned, spent(1, 0), ["poisoned"]), {bonus: 0, reaction: 0});
+  assert.deepEqual(capped(poisoned, spent(1, 0)), {}, "cured, it is free");
+  assertReads(words => read(words)?.map(rule => rule.id) ?? null, {
+    reads: [{name: "a link to the rule", text: "It can take either an action or a &amp;Reference[Bonus Action]{Bonus Action} on its turn, not both.",
+      expected: ["acted-no-bonus", "bonus-no-action"]}],
+    misses: [{name: "both allowed", text: "On its turn it can take either an action or a Bonus Action to end the effect."},
+      {name: "a move among them", text: "It can move or take an action on its turn, not both."}]
   });
 });
 

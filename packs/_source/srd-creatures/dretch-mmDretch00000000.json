@@ -208,6 +208,54 @@
                   "predicate": {
                     "hasCondition": "poisoned"
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "acted-no-bonus",
+                  "type": "ResourceCap",
+                  "predicate": {
+                    "all": [
+                      {
+                        "atLeast": {
+                          "path": "actorSystem.resources.action.spent",
+                          "value": 1
+                        }
+                      },
+                      {
+                        "hasCondition": "poisoned"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "resources": [
+                      "bonus"
+                    ],
+                    "maximum": 0
+                  }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "bonus-no-action",
+                  "type": "ResourceCap",
+                  "predicate": {
+                    "all": [
+                      {
+                        "atLeast": {
+                          "path": "actorSystem.resources.bonus.spent",
+                          "value": 1
+                        }
+                      },
+                      {
+                        "hasCondition": "poisoned"
+                      }
+                    ]
+                  },
+                  "data": {
+                    "resources": [
+                      "action"
+                    ],
+                    "maximum": 0
+                  }
                 }
               ],
               "duration": {

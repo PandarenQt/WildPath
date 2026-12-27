@@ -101,14 +101,17 @@ test("Divine Word's table: each row on its own Hit Points at both edges, on any 
   assert.deepEqual(notes, ["save: sending a Celestial, Fey, or Fiend that fails to its plane of origin is by hand"]);
 });
 
-test("each creature of your choice you can see within range is several targets (Compulsion, Seeming); one creature is one", () => {
+test("each creature of your choice you can see within range is several targets (Compulsion, Seeming, Rod of Rulership, Beacon of Hope); one creature is one", () => {
   const targeting = text => convert(document("spell", text, activity("save", [], {...SAVE, chosen: true}))).definition.targeting;
   for ( const text of ["Each creature of your choice that you can see within range must succeed on a Wisdom saving throw.",
-    "You give an illusory appearance to each creature of your choice that you can see within range."] ) {
+    "You give an illusory appearance to each creature of your choice that you can see within range.",
+    "Command obedience from each creature of your choice that you can see within 120 feet of yourself."] ) {
     const {type, refinementPolicy, eligible} = targeting(text);
     assert.deepEqual([type, refinementPolicy, eligible], ["multiple", {minSelections: 1}, {equals: {path: "seenBySource", value: true}}], text);
   }
-  assert.equal(targeting("One creature of your choice that you can see within range makes a Wisdom saving throw.").type, "single");
+  assert.equal(targeting("Choose any number of creatures within range. Each has Advantage.").type, "multiple");
+  for ( const text of ["One creature of your choice that you can see within range makes a Wisdom saving throw.",
+    "The target glows. Any number of creatures within range can see it."] ) assert.equal(targeting(text).type, "single", text);
 });
 
 test("a condition at 20 Hit Points or fewer comes with no damage, dealt from 21 up; dropping to 0 is by hand", () => {

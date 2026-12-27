@@ -375,26 +375,6 @@
           ],
           "effects": [
             {
-              "id": "effect-1",
-              "type": "effect",
-              "name": "Damaged: -1 AC",
-              "img": "icons/creatures/slimes/slime-movement-dripping-purple.webp",
-              "ruleElements": [
-                {
-                  "schemaVersion": 1,
-                  "id": "damaged-1-ac-1",
-                  "type": "Modifier",
-                  "data": {
-                    "domains": [
-                      "defense.ac"
-                    ],
-                    "modifierType": "untyped",
-                    "value": -1
-                  }
-                }
-              ]
-            },
-            {
               "id": "effect-2",
               "type": "item",
               "item": "held",

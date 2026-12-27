@@ -2154,6 +2154,40 @@
                     ],
                     "maximum": 0
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "acted-no-bonus",
+                  "type": "ResourceCap",
+                  "predicate": {
+                    "atLeast": {
+                      "path": "actorSystem.resources.action.spent",
+                      "value": 1
+                    }
+                  },
+                  "data": {
+                    "resources": [
+                      "bonus"
+                    ],
+                    "maximum": 0
+                  }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "bonus-no-action",
+                  "type": "ResourceCap",
+                  "predicate": {
+                    "atLeast": {
+                      "path": "actorSystem.resources.bonus.spent",
+                      "value": 1
+                    }
+                  },
+                  "data": {
+                    "resources": [
+                      "action"
+                    ],
+                    "maximum": 0
+                  }
                 }
               ],
               "duration": {

@@ -1797,6 +1797,11 @@ function textHitRiders(document, activities, actionId) {
   return {rules, notes};
 }
 
+/** "you and allies within 30 feet of you gain the following benefits" (Weapon of Warning): how far its roll modes reach, in feet. */
+export function alliesWithin(text) {
+  return Number(/\byou and allies within (\d+) feet of you gain the following benefits\b/iu.exec(text)?.[1]) || null;
+}
+
 /**
  * The rules one enchantment (`ref`, its `effect`) puts on its Item: its own changes', those of the effects it brings along
  * (`riders.effect`: Armor of Resistance's Acid Resistance), and its document's text's (ENCHANT_TEXT_RULES). What a rider
@@ -1813,11 +1818,14 @@ function enchantEffectRules(document, ref, effect, riderNotes=[]) {
       riderNotes.push(criticalBonusNote(change.value));
     }
   }
+  const feet = alliesWithin(plainText(document));
   return [...own, ...(ref.riders?.effect ?? []).map(byId).filter(Boolean).flatMap(rider => {
     const said = [];
     const rules = effectRules(rider, said);
     if ( rules.length ) riderNotes.push(...said);
-    return rules;
+    const [shared, held] = [true, false].map(shares => rules.filter(rule => (Boolean(feet) && (rule.type === "RollMode")) === shares));
+    return [...held, ...(shared.length ? [{schemaVersion: 1, id: slugify(rider.name), type: "Aura",
+      data: {radius: feet, affects: "allies", ruleElements: shared}}] : [])];
   }), ...structuredClone(ENCHANT_TEXT_RULES[identifierOf(document)] ?? []), typeExtraDamage(document, {host: true}),
   objectMaximumRule(document, {host: true})].filter(Boolean);
 }
@@ -3818,6 +3826,8 @@ function rangeOf({activity, system, document, attack, creature=null}) {
 // save on each creature of its choice.
 const ONE_IN_AREA = /\b(?:choose (?:one|another) creature (?:that )?(?:you can see )?in (?:the|that) (?:Emanation|area)|one creature of your choice in the (?:Line|Cone|Cube|Sphere|Cylinder) (?:must|makes))\b/iu;
 const CHOSEN_IN_AREA = /\beach creature of your choice (?:in (?:a|an|the|that)\b|within \d+ feet of)/iu;
+/** "Each creature of your choice that you can see within range", "Choose any number of creatures within range" (targetingOf). */
+const CHOSEN_IN_RANGE = /\b(?:each creature of your choice|choose any number of creatures) (?:that you can see )?(?:(?:with)?in range\b|within \d+ feet of yourself\b)/iu;
 /** "itself and each creature of your choice within 10 feet of it" (targetingOf): its user among the creatures near it. */
 const SELF_AND_CHOSEN = /\b(?:itself|yourself|you) and each creature of (?:your|its) choice within (\d+) feet of (?:it|you)\b/iu;
 /** "a 40-foot-tall, 20-foot-radius Cylinder" (Sleet Storm), "a 20-foot-radius, 40-foot-high Cylinder" (Ice Storm). */
@@ -4015,8 +4025,8 @@ export function targetingOf({activity, system, notes, level=0, scales={}}) {
     return {targeting: {type: "multiple", required: true, count: 20, ...UP_TO}};
   }
   // "Each creature of your choice in range makes a Charisma saving throw" (Divine Word), "... that you can see within range"
-  // (Compulsion, Seeming).
-  if ( !affects.count && /\beach creature of your choice (?:that you can see )?(?:with)?in range\b/iu.test(plainText({system})) ) {
+  // (Compulsion, Seeming), "... within 120 feet of yourself" (Rod of Rulership); "Choose any number of creatures within range" (Beacon of Hope).
+  if ( !affects.count && CHOSEN_IN_RANGE.test(plainText({system})) ) {
     return {targeting: {type: "multiple", required: true, count: 20, ...UP_TO}};
   }
   return {targeting: {type: "single", required: true, count: 1}};
@@ -7576,7 +7586,8 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
   const rule = (pattern, made) => {
     const sentence = sentences.find(part => pattern.test(part));
     const conditionId = sentence ? CONDITION_MAP[/^\s*While (\w+),/u.exec(sentence)?.[1]?.toLowerCase()] : null;
-    return sentence ? [{schemaVersion: 1, ...made, ...(conditionId ? {predicate: {hasCondition: conditionId}} : {})}] : [];
+    const predicates = [...(made.predicate ? [made.predicate] : []), ...(conditionId ? [{hasCondition: conditionId}] : [])];
+    return sentence ? [{schemaVersion: 1, ...made, ...(predicates.length ? {predicate: (predicates.length > 1) ? {all: predicates} : predicates[0]} : {})}] : [];
   };
   // A grant's kind is its mode or language (Alter Self's swim Speed, from its changes, is not given again by its words).
   const kinds = entry => (entry.data?.domains ?? entry.data?.resources ?? [entry.data?.mode ?? entry.data?.language].filter(Boolean))
@@ -7608,6 +7619,8 @@ function effectTextRules(document, effect, given=[], failure=null, onUser=false,
     ...rule(NO_REACTION, {id: "no-reaction", type: "ResourceCap",
       data: {resources: ["reaction"], maximum: 0}}),
     ...rule(NO_BONUS_OR_REACTION, {id: "no-bonus-or-reaction", type: "ResourceCap", data: {resources: ["bonus", "reaction"], maximum: 0}}),
+    ...rule(ACTION_OR_BONUS, {id: "acted-no-bonus", type: "ResourceCap", predicate: spentAny("action"), data: {resources: ["bonus"], maximum: 0}}),
+    ...rule(ACTION_OR_BONUS, {id: "bonus-no-action", type: "ResourceCap", predicate: spentAny("bonus"), data: {resources: ["action"], maximum: 0}}),
     ...rule(NO_SPELLS_OR_MAGIC, {id: "no-spells-or-magic", type: "Forbid", data: {actions: structuredClone(SPELLS_OR_MAGIC)}}),
     ...((others && slug) ? [{schemaVersion: 1, id: "others-disadvantage", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"},
       predicate: {not: {equals: {path: `attack.fromTarget.${slug}`, value: true}}}}] : []),
@@ -7780,6 +7793,9 @@ const NO_REACTION_ONLY = sayingOnly(NO_REACTION, String.raw`(?: until the (?:sta
 // "can't take Bonus Actions or Reactions" (effectTextRules: Confusion; outcomesOf: Ice Spear). A link to the rule leaves its
 // first word: "Bonus".
 const NO_BONUS_OR_REACTION = /\bcan(?:not|[’']t) take (?:a )?Bonus(?: Actions?)? or Reactions?\b/iu;
+// "it can take either an action or a Bonus Action on its turn, not both" (effectTextRules: Slow, Fetid Cloud): DAZED without
+// its movement. A link to the rule leaves its first word: "Bonus".
+const ACTION_OR_BONUS = /\bcan take either an action or a Bonus(?: Action)?\b[^.,;]*, (?:but )?not both\b/iu;
 // "can't cast spells or take the Magic action" (effectTextRules: the River Styx's failure), Befuddled's Forbid.
 const NO_SPELLS_OR_MAGIC = /\bcan(?:not|[’']t) cast spells or take the Magic action\b/iu;
 // The Actions those words forbid, one filter for both (a magic item's Actions are tagged `magical`).
@@ -14501,6 +14517,13 @@ export function typedSaveOutcomes(text) {
     data: {domains: ["save"], outcome: `automatic-${((before ?? after).toLowerCase() === "fail") ? "failure" : "success"}`}, predicate})));
 }
 
+/** "Creatures ... that have Immunity to the Exhaustion condition automatically succeed on saves" (Sleep), as `save.rollOutcomes`. */
+export function immuneSaveOutcomes(text) {
+  const conditionId = CONDITION_MAP[/\bcreatures\b[^.]*\bhave Immunity to the (\w+) condition automatically succeed on (?:the save|saves)\b/iu.exec(text)?.[1]?.toLowerCase()];
+  return conditionId ? [{type: "RollOutcome", data: {domains: ["save"], outcome: "automatic-success"},
+    predicate: {equals: {path: `save.immune.${conditionId}`, value: true}}}] : [];
+}
+
 const SAVER_TYPE = "(?:aberration|beast|celestial|construct|dragon|elemental|fey|fiend|giant|humanoid|monstrosity|monstrositie|ooze|plant|undead|demon|devil)s?";
 const SAVER_TYPES = `(?:an? )?${SAVER_TYPE}(?:(?:,? and |,? or |, )(?:an? )?${SAVER_TYPE})*`;
 
@@ -14524,6 +14547,12 @@ export function typedSaveModes(text) {
     .map((predicate, index) => ({schemaVersion: 1, id: `saver-${mode.toLowerCase()}${index ? `-${index + 1}` : ""}`, type: "RollMode",
       data: {domains: ["save"], mode: mode.toLowerCase()}, predicate})));
 }
+
+/** What a failed save limits that no rule expresses (Slow), for a by-hand note. */
+const LIMITS_BY_HAND = Object.freeze([
+  [/\bcan make only one attack if it takes the Attack action\b/iu, "its limit of one attack with the Attack action"],
+  [/\bcasts a spell with a Somatic component\b[^.]*\bthe spell fails\b/iu, "the chance that its spells with a Somatic component fail"]
+]);
 
 function administered(definition, document) {
   const drunk = (document.type === "consumable") && (document.system?.type?.value === "potion")
@@ -16710,7 +16739,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
   if ( modes.length ) definition.save.rollModes = [...(definition.save.rollModes ?? []), ...modes];
   // A save only an unwilling creature makes (True Polymorph, Enlarge/Reduce): its user and its allies fail it.
   const unwilling = definition.save ? unwillingSaveOutcomes(plainText(document)) : null;
-  const typed = definition.save ? typedSaveOutcomes(plainText(document)) : [];
+  const immune = definition.save ? immuneSaveOutcomes(plainText(document)) : [];
+  const typed = definition.save ? [...typedSaveOutcomes(plainText(document)), ...immune] : [];
   if ( unwilling || typed.length ) definition.save.rollOutcomes = [...(unwilling ?? []), ...typed];
   // "it can't end the Prone condition on itself" (Hideous Laughter): that condition's row is locked, so its player cannot
   // take it off (refuseLockedEnding); only a row it can't find is left by hand.
@@ -16803,8 +16833,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( damageEnds.allies ) notes.push("effect: it ends on any damage; only its user's or their allies' damage ending it is by hand");
     for ( const other of damageEnds.others ?? [] ) notes.push(`effect: its end if "${other.trim()}" is by hand`);
   }
-  const sleepless = definition.save ? /\bCreatures that don[’']t sleep\b[^.]*\bautomatically succeed\b/iu.exec(plainText(document))?.[0] : null;
+  // Elves among them succeed by their own Trance (tag `sleep`).
+  const sleepless = (definition.save && !immune.length) ? /\bCreatures that don[’']t sleep\b[^.]*\bautomatically succeed\b/iu.exec(plainText(document))?.[0] : null;
   if ( sleepless ) notes.push(`save: "${sleepless}" is by hand`);
+  if ( definition.save ) for ( const [pattern, limit] of LIMITS_BY_HAND ) if ( pattern.test(plainText(document)) ) notes.push(`effect: ${limit} is by hand`);
   // A turned creature's conditions end as it takes damage (not that of the use that turned it) or the one who turned it is
   // Incapacitated (or dies, which that includes).
   if ( turned ) for ( const effect of effects ) withEndings(effect, ["damaged", {when: "incapacitated", of: "source"}]);
@@ -16990,7 +17022,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // A -1 that wears down its target's armor or weapon until it is gone (a Rust Monster's Antennae, an ooze's Pseudopod):
   // an item row (wearOf), on a failed save or a hit.
   const wear = (definition.save || definition.attack) ? wearOf(plainText(document)) : null;
-  if ( wear ) definition.effects = [...(definition.effects ?? []), {id: `effect-${(definition.effects?.length ?? 0) + 1}`, type: "item",
+  // dnd5e's own lasting -1 AC beside it (a Black Pudding's) would count twice, and with no armor to wear down.
+  const penalty = effect => Boolean(effect.ruleElements?.length) && !effect.conditionId && effect.ruleElements.every(({type, data}) => (type === "Modifier")
+    && (data.value < 0) && data.domains.every(domain => domain === "defense.ac"));
+  if ( wear ) definition.effects = [...(definition.effects ?? []).filter(effect => !penalty(effect)), {id: `effect-${(definition.effects?.length ?? 0) + 1}`, type: "item",
     item: "held", outcome: "wear", wear, ...(definition.save ? {saveOutcomePolicy: "failure"} : {})}];
   // What wornDownItem cannot tell: the object's material (in its text or its target lookup, "metal"), and its user's pick
   // between armor and a weapon.

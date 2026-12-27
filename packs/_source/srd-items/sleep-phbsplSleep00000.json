@@ -65,7 +65,24 @@
               }
             ]
           }
-        }
+        },
+        "rollOutcomes": [
+          {
+            "type": "RollOutcome",
+            "data": {
+              "domains": [
+                "save"
+              ],
+              "outcome": "automatic-success"
+            },
+            "predicate": {
+              "equals": {
+                "path": "save.immune.exhaustion",
+                "value": true
+              }
+            }
+          }
+        ]
       },
       "effects": [
         {
@@ -237,9 +254,7 @@
         "subtype": null
       },
       "conversion": {
-        "notes": [
-          "save: \"Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed\" is by hand"
-        ]
+        "notes": []
       }
     }
   }

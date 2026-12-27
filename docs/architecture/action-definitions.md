@@ -1485,7 +1485,7 @@ An effect row may act on an Item instead of a creature:
   `ArmorClass` value, Leather's 11 of 11 + Agility) minus the penalty is `armor` or less, or the penalty reaches
   `weapon`. Deleting the effect ends the penalty (Mending, by hand). Uses: a Rust Monster's Antennae
   (`{armor: 10, weapon: 5}`, on a failed save), a Gray Ooze's or Black Pudding's Pseudopod (`{armor: 10}`, on a hit),
-  read from their text by the converter's `wearOf`. shortcut: its user does not choose between armor and weapon (armor
+  read from their text by the converter's `wearOf`, which drops dnd5e's own lasting -1 AC effect beside it. shortcut: its user does not choose between armor and weapon (armor
   first) and gear has no material, so "metal" is not checked; upgrade with a choice prompt and a material field. The
   converter notes both as by hand where the text says "metal" or names both kinds. A row cannot yet aim at a given
   weapon (the one that hit, Corrosive Form): a triggered Action does not carry its trigger's weapon.

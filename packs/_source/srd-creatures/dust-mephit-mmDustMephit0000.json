@@ -372,7 +372,24 @@
             "ability": "wits",
             "dc": {
               "value": 10
-            }
+            },
+            "rollOutcomes": [
+              {
+                "type": "RollOutcome",
+                "data": {
+                  "domains": [
+                    "save"
+                  ],
+                  "outcome": "automatic-success"
+                },
+                "predicate": {
+                  "equals": {
+                    "path": "save.immune.exhaustion",
+                    "value": true
+                  }
+                }
+              }
+            ]
           },
           "effects": [
             {
@@ -476,9 +493,7 @@
             "castBy": "Sleep"
           },
           "conversion": {
-            "notes": [
-              "save: \"Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed\" is by hand"
-            ]
+            "notes": []
           }
         }
       }
@@ -566,9 +581,7 @@
         "challenge": 0.5
       },
       "conversion": {
-        "notes": [
-          "Sleep: save: \"Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed\" is by hand"
-        ]
+        "notes": []
       }
     }
   }

@@ -342,7 +342,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Copper Dragon Wyrmling | actors24 | Copper Dragon Wyrmling (4 items) | — |
 | Costume | equipment24 | Costume (gear) | "Costume" is passive or triggered (narrative): not automated |
 | Costume | equipment24 | Costume (gear) | "Costume" is passive or triggered (narrative): not automated |
-| Couatl | actors24 | Couatl (22 items) | Shielded Mind: "Shielded Mind" is passive or triggered (narrative): not automated; Spellcasting: effect: "Detect Evil and Good" marks its creature (narrative); Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated; Spellcasting: save: "Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed" is by hand |
+| Couatl | actors24 | Couatl (22 items) | Shielded Mind: "Shielded Mind" is passive or triggered (narrative): not automated; Spellcasting: effect: "Detect Evil and Good" marks its creature (narrative); Spellcasting: effect: "Detect Magic" marks its creature (narrative); Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: concentration: its caster concentrates; what it sustains is by hand; Spellcasting: save: a failure marks its creature (narrative); Spellcasting: activation: 1 minute is not an action-economy cost; Spellcasting: activation: 10 minute is not an action-economy cost; Spellcasting: "Create Sensor" is passive or triggered (narrative): not automated |
 | Countercharm | classes24 | Countercharm (feature) | — |
 | Counterspell | spells24 | Counterspell (automated) | — |
 | Crab | actors24 | Crab (3 items) | — |
@@ -463,7 +463,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Dulcimer | equipment24 | Dulcimer (gear), Dulcimer (Play a Known Tune) (automated), Dulcimer (Improvise a Song) (automated) | — |
 | Dungeoneer's Pack | equipment24 | Dungeoneer's Pack (gear) | — |
 | Duplicate | actors24 | Duplicate (0 items) | — |
-| Dust Mephit | actors24 | Dust Mephit (5 items) | Sleep: save: "Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed" is by hand |
+| Dust Mephit | actors24 | Dust Mephit (5 items) | — |
 | Dust of Disappearance | equipment24 | Dust of Disappearance (automated) | — |
 | Dust of Dryness | equipment24 | Dust of Dryness (Sprinkle over Water) (manual), Dust of Dryness (Sprinkle on Elemental) (automated) | not automated (utility, narrative): using it spends its cost; its description says the rest |
 | Dust of Sneezing and Choking | equipment24 | Dust of Sneezing and Choking (automated) | effect: Lesser Restoration ending it is by hand |
@@ -1064,7 +1064,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Oil of Slipperiness | equipment24 | Oil of Slipperiness: Freedom of Movement (automated), Oil of Slipperiness: Grease (automated) | activation: 10 minute is not an action-economy cost |
 | Oil of Taggit | equipment24 | Oil of Taggit (automated) | — |
 | One with Shadows | classes24 | One with Shadows (automated) | — |
-| Oni | actors24 | Oni (11 items) | Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: effect: it ends on any damage; only its user's or their allies' damage ending it is by hand; Spellcasting: effect: "Gaseous Form" change img (override) not converted; Spellcasting: save: "Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed" is by hand |
+| Oni | actors24 | Oni (11 items) | Shape-Shift: not automated (utility, narrative): using it spends its cost; its description says the rest; Spellcasting: effect: it ends on any damage; only its user's or their allies' damage ending it is by hand; Spellcasting: effect: "Gaseous Form" change img (override) not converted |
 | Onyx Dog | equipment24 | Onyx Dog (gear), Onyx Dog (automated) | — |
 | Open Hand Technique | classes24 | Open Hand Technique (Addle) (automated), Open Hand Technique (Push) (automated), Open Hand Technique (Topple) (automated) | — |
 | Orb | equipment24 | Orb (gear) | — |
@@ -1379,12 +1379,12 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Skilled | feats24 | Skilled (feature) | — |
 | Skillful | origins24 | Skillful (feature) | — |
 | Skull | equipment24 | Skull (automated) | — |
-| Sleep | spells24 | Sleep (automated) | save: "Creatures that don't sleep, such as elves, or that have Immunity to the Exhaustion condition automatically succeed" is by hand |
+| Sleep | spells24 | Sleep (automated) | — |
 | Sleet Storm | spells24 | Sleet Storm (automated) | — |
 | Sling | equipment24 | Sling (automated) | — |
 | Slippers of Spider Climbing | equipment24 | Slippers of Spider Climbing (gear) | text: it can't climb a slippery surface this way (by hand) |
 | Slippery Mind | classes24 | Slippery Mind (feature) | — |
-| Slow | spells24 | Slow (automated) | — |
+| Slow | spells24 | Slow (automated) | effect: its limit of one attack with the Attack action is by hand; effect: the chance that its spells with a Somatic component fail is by hand |
 | Slow Fall | classes24 | Slow Fall (automated) | — |
 | Small Animated Object | actors24 | Small Animated Object (2 items) | — |
 | Smite of Protection | classes24 | Smite of Protection (feature) | — |
@@ -1464,7 +1464,7 @@ available at https://creativecommons.org/licenses/by/4.0/legalcode.
 | Stinking Cloud | spells24 | Stinking Cloud (Create Cloud) (automated) | — |
 | Stirge | actors24 | Stirge (3 items) | — |
 | Stone Giant | actors24 | Stone Giant (5 items) | — |
-| Stone Golem | actors24 | Stone Golem (7 items) | — |
+| Stone Golem | actors24 | Stone Golem (7 items) | Slow: effect: its limit of one attack with the Attack action is by hand; Slow: effect: the chance that its spells with a Somatic component fail is by hand |
 | Stone of Controlling Earth Elementals | equipment24 | Stone of Controlling Earth Elementals (gear), Stone of Controlling Earth Elementals (automated), Stone of Controlling Earth Elementals (Dismiss) (automated) | — |
 | Stone of Good Luck (Luckstone) | equipment24 | Stone of Good Luck (Luckstone) (gear) | — |
 | Stone Shape | spells24 | Stone Shape (manual) | not automated (utility, narrative): using it spends its cost; its description says the rest |
