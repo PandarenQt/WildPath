@@ -47,6 +47,8 @@ test("above the text a player reads what the Action does: as written in a compen
   const facts = async item => Object.fromEntries((await sheetOf(item)._prepareContext({})).facts.map(({label, text}) => [label, text]));
   assert.deepEqual(await facts(itemOf("fireball-")), {Spends: "Action", Range: "150 ft.", Area: "20 ft. radius", Damage: "8d6 Fire", Save: "Agility"});
   assert.equal((await facts(itemOf("fire-bolt-"))).Damage, "1d10 Fire", "a table by level as its first row");
+  assert.deepEqual([(await facts(itemOf("cure-wounds-"))).Healing, (await facts(itemOf("second-wind-"))).Healing],
+    ["2d8 + spellcasting modifier", "1d10 + Fighter level"], "in no one's hands, its terms are named");
   const system = {abilities: {might: {value: 16}}, resources: {action: {value: 0, max: 1}}, defenses: {}, pools: []};
   const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "pia", uuid: "Actor.pia", effects: [], statuses: new Set(), flags: {},
     items: [], system, allApplicableEffects: () => [], toObject: () => structuredClone({system})});

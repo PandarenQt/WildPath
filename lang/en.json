@@ -369,6 +369,11 @@
           "touch": "Touch",
           "feet": "{feet} ft."
         },
+        "Term": {
+          "Spellcasting": "spellcasting modifier",
+          "Ability": "{ability} modifier",
+          "ClassLevel": "{class} level"
+        },
         "Area": {
           "Label": "Area",
           "Several": "{count} × {area}",

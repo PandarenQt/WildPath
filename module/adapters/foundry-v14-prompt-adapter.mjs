@@ -384,13 +384,21 @@ function withOwnNumbers(expression, actorSystem) {
   return Object.fromEntries(Object.entries(expression).map(([key, value]) => [key, withOwnNumbers(value, actorSystem)]));
 }
 
+/** A formula's terms no creature settles (a compendium's spell), in words: "2d8 + spellcasting modifier". */
+const worded = formula => formula.replace(/\bspellmod\b/gu, () => localize("WILDPATH.PROMPT.Configure.Term.Spellcasting"))
+  .replace(/\bmod\((\w+)\)/gu, (text, ability) => {
+    const {label} = globalThis.CONFIG?.WILDPATH?.ABILITIES?.[ability] ?? {};
+    return label ? localize("WILDPATH.PROMPT.Configure.Term.Ability", {ability: localize(label)}) : text;
+  })
+  .replace(/\blevel\(([\w-]+)\)/gu, (_, name) => localize("WILDPATH.PROMPT.Configure.Term.ClassLevel", {class: name.capitalize()}));
+
 function previewLines({definition, actorSystem, preview, numbers={}}) {
   const pools = new Map((actorSystem?.pools ?? []).map(pool => [pool.id, pool.label ?? pool.id]));
   // The configured types (a Breath Weapon's chosen fire), and each formula at the creature's own levels ("2d10", not a table).
   const typeOf = new Map((preview.damageTypes ?? []).map(entry => [entry.componentId, entry.damageType ?? ""]));
   const shown = entry => {
     const text = formatFormula(withOwnNumbers(selectTableRows(entry.expression, {actorSystem}), actorSystem));
-    return (text === null) ? entry.formula : firstTableRows(text).replaceAll("+ -", "− ");
+    return (text === null) ? entry.formula : worded(firstTableRows(text)).replaceAll("+ -", "− ");
   };
   const lines = [];
   // A built-in resource ("economy.action") reads as its own label ("Action"); a pool as its name.
