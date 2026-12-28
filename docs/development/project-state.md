@@ -264,7 +264,9 @@
   91,348 to 85,047 lines, and a save spell on 20 targets from 7.2 to 0.3 seconds (outside Foundry). A resolution's parts are
   now frozen and shared (`docs/architecture/resolution-state.md`). The owner's answers to Q162-Q167 are in (vault
   `Planning/Owner Answers 2026-12-28`, with B12 and B13 of the ninth round; `6e7f2abb8`; 4,455 tests, 0 failures; Quench 113 of
-  113; mostly checked live). They bring world migration 6 and two world settings. The rest of the ninth round is being built. 0.11.0 is not published yet.
+  113; mostly checked live). They bring world migration 6 and two world settings. The rest of the
+  ninth round and a batch of magic item texts are in (`3a29ea370`; 4,522 tests, 0 failures; Quench 113 of 113; mostly checked
+  live). A tenth gap search is under way. 0.11.0 is not published yet.
 
 Older states (M0 to M6, the Quench phases, staged movement) are in this file's git history, up to 2026-12-27; what they
 decided is in `docs/architecture/`.
