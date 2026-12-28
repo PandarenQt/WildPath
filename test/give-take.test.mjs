@@ -61,6 +61,15 @@ test("a player gives part of a stack and coins to another's character, who agree
   assert.deepEqual([asked.length, asked[0][0], posts.length], [1, "bo", 1]);
 });
 
+test("part of a stack goes with a copy of its other forms, and the giver keeps theirs", async t => {
+  const {creature, send} = table(t);
+  const made = {wildpath: {price: 5, source: {id: "raven", type: "equipment"}}};
+  const [ana, bo] = [creature("Ana", "ana", {items: [{id: "raven", name: "Raven", type: "gear", system: {quantity: 3}, flags: made},
+    {id: "call", name: "Raven (Call)", type: "action", system: {definition: {}}, flags: made}]}), creature("Bo", "bo")];
+  assert.deepEqual(await send("ana", {op: "give", from: ana.uuid, to: bo.uuid, itemId: "raven", quantity: 1}), {ok: true});
+  assert.deepEqual([names(ana), names(bo)], [["Raven 2", "Raven (Call)"], ["Raven (Call)", "Raven 1"]]);
+});
+
 test("a whole Item moves; declined, unanswered, too far, another's or not enough changes nothing", async t => {
   const {creature, scene, answers, send, asked} = table(t);
   const [ana, bo] = [creature("Ana", "ana", {items: [potion, {id: "bite", name: "Bite", type: "action", system: {definition: {}}}], currency: {gp: 5}}), creature("Bo", "bo")];

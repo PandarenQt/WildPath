@@ -122,6 +122,12 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
         if (!created)
             throw new Error(`${item.name} could not be given from ${from.name} to ${to.name}.`);
     };
+    /** Part of a stack: a new one, with a copy of its other forms (a Silver Raven's summon), first: a write that fails leaves no stack behind. */
+    const copyPart = async (item, quantity, to) => {
+        for (const form of otherForms(item))
+            await giveItem(to, form);
+        await giveItem(to, item, quantity);
+    };
     async function give(data, user) {
         const check = async () => {
             const found = await parties(data, user);
@@ -149,7 +155,7 @@ export function createHandOver({ game, fromUuid, askConsent, createItem, post, l
                 const purse = (actor, sign) => [actor, { "system.currency": Object.fromEntries(COIN_KEYS.map(coin => [coin, (Number(actor.system.currency?.[coin]) || 0) + (sign * coins[coin])])) }];
                 const goods = goodsText(item, quantity, coins);
                 await writeInOrder([...(paying ? [purse(from, -1), purse(to, 1)] : []), ...(split ? [[item, { "system.quantity": held - quantity }]] : []),
-                    ...(item ? [() => (split ? giveItem(to, item, quantity) : move(item, from, to))] : [])]);
+                    ...(item ? [() => (split ? copyPart(item, quantity, to) : move(item, from, to))] : [])]);
                 await post(format("WILDPATH.HANDOVER.Gave", { giver: from.name, receiver: to.name, goods }));
                 return { ok: true };
             });
@@ -310,7 +316,7 @@ export async function searchCreature(target, to = searcher(target), name = targe
 export async function askSearch(actor) {
     const { canvas, ui } = globals();
     const scene = canvas?.scene;
-    const near = [...(scene?.tokens ?? [])].filter(token => !token.hidden && canBeSearched(token.actor) && ((feetBetween(actor, token.actor, scene) ?? Infinity) <= REACH));
+    const near = [...(scene?.tokens ?? [])].filter(token => !token.hidden && (token.actor?.uuid !== actor.uuid) && canBeSearched(token.actor) && ((feetBetween(actor, token.actor, scene) ?? Infinity) <= REACH));
     if (!near.length)
         return void ui.notifications?.warn(localize("WILDPATH.HANDOVER.NothingNear"));
     let token = near[0];
