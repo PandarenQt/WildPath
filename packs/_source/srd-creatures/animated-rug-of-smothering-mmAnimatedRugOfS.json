@@ -112,8 +112,8 @@
               "id": "effect-1",
               "type": "condition",
               "conditionId": "grappled",
-              "maxSize": "medium",
               "metadata": {
+                "escapeDC": 13,
                 "endsWhen": [
                   {
                     "when": "incapacitated",
@@ -124,7 +124,8 @@
                     "feet": 5
                   }
                 ]
-              }
+              },
+              "maxSize": "medium"
             },
             {
               "id": "effect-2",
@@ -144,15 +145,16 @@
               "id": "effect-3",
               "type": "condition",
               "conditionId": "restrained",
-              "maxSize": "medium",
               "metadata": {
+                "escapeDC": 13,
                 "endsWhen": [
                   {
                     "when": "statusEnds",
                     "status": "grappled"
                   }
                 ]
-              }
+              },
+              "maxSize": "medium"
             },
             {
               "id": "effect-4",
@@ -169,6 +171,117 @@
                   }
                 ]
               }
+            },
+            {
+              "id": "effect-5",
+              "type": "effect",
+              "name": "Smother (start of turn)",
+              "slug": "smother-turn-damage",
+              "img": "icons/svg/poison.svg",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "smother-turn-damage",
+                  "type": "Trigger",
+                  "data": {
+                    "kind": "automation",
+                    "event": "turn.started",
+                    "predicate": {
+                      "hasCondition": "grappled"
+                    },
+                    "action": {
+                      "schemaVersion": 1,
+                      "id": "action:smother-turn-damage",
+                      "label": "Smother",
+                      "costs": {
+                        "allOf": []
+                      },
+                      "damage": [
+                        {
+                          "id": "turn-1",
+                          "expression": {
+                            "type": "add",
+                            "terms": [
+                              {
+                                "type": "dice",
+                                "number": 2,
+                                "faces": 6
+                              },
+                              {
+                                "type": "context",
+                                "path": "amount"
+                              }
+                            ]
+                          },
+                          "damageType": "bludgeoning",
+                          "provenance": "additional"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "amount": {
+                "expression": {
+                  "type": "ability-modifier",
+                  "ability": "might"
+                }
+              },
+              "maxSize": "medium",
+              "metadata": {
+                "endsWhen": [
+                  {
+                    "when": "statusEnds",
+                    "status": "grappled"
+                  }
+                ]
+              }
+            }
+          ],
+          "configuration": [
+            {
+              "id": "effect-choice",
+              "type": "option",
+              "label": "On a hit",
+              "required": true,
+              "defaultValue": "effect-option-1",
+              "options": [
+                {
+                  "id": "effect-option-1",
+                  "label": "Damage",
+                  "value": "effect-option-1"
+                },
+                {
+                  "id": "effect-option-2",
+                  "label": "Grapple",
+                  "value": "effect-option-2"
+                }
+              ],
+              "effects": [
+                {
+                  "type": "keepEffect",
+                  "effectIds": [
+                    "base",
+                    "effect-1",
+                    "effect-2",
+                    "effect-3",
+                    "effect-4",
+                    "effect-5"
+                  ],
+                  "keep": {
+                    "effect-option-1": [
+                      "base"
+                    ],
+                    "effect-option-2": [
+                      "effect-1",
+                      "effect-2",
+                      "effect-3",
+                      "effect-4",
+                      "effect-5"
+                    ]
+                  }
+                }
+              ]
             }
           ],
           "label": "Smother (attack)"
@@ -189,76 +302,9 @@
             "subtype": null
           },
           "conversion": {
-            "notes": []
-          }
-        }
-      }
-    },
-    {
-      "_id": "1k2igmk6m28u2000",
-      "_key": "!actors.items!mmAnimatedRugOfS.1k2igmk6m28u2000",
-      "name": "Smother (Grappled: Damage)",
-      "type": "action",
-      "img": "icons/commodities/cloth/cloth-bolt-embroidered-pink.webp",
-      "system": {
-        "active": true,
-        "description": "<p class=\"feature\">Melee Attack Roll: +5, reach 5 ft. Hit: 10 (2d6 + 3) Bludgeoning damage. If the target is a Medium or smaller creature, the animated rug of smothering can give it the Grappled condition (escape DC 13) instead of dealing damage. Until the grapple ends, the target has the Blinded and Restrained conditions, is suffocating, and takes 10 (2d6 + 3) Bludgeoning damage at the start of each of its turns. animated rug of smothering rug can smother only one creature at a time.</p><p class=\"feature\">While grappling the target, the animated rug of smothering can't take this action, the animated rug of smothering halves the damage it takes (round down), and the target takes the same amount of damage.</p>",
-        "definition": {
-          "schemaVersion": 1,
-          "id": "action:srd-smother-grappled-damage",
-          "costs": {
-            "allOf": [
-              {
-                "capability": "action",
-                "amount": 1
-              }
+            "notes": [
+              "hold: sharing the damage its holder takes with its target is by hand"
             ]
-          },
-          "targeting": {
-            "type": "single",
-            "required": true,
-            "count": 1
-          },
-          "damage": [
-            {
-              "id": "damage-1",
-              "expression": {
-                "type": "add",
-                "terms": [
-                  {
-                    "type": "dice",
-                    "number": 2,
-                    "faces": 6
-                  },
-                  {
-                    "type": "ability-modifier",
-                    "ability": "might"
-                  }
-                ]
-              },
-              "damageType": "bludgeoning",
-              "provenance": "additional"
-            }
-          ],
-          "label": "Smother (Grappled: Damage)"
-        },
-        "ruleElements": []
-      },
-      "flags": {
-        "wildpath": {
-          "source": {
-            "system": "dnd5e",
-            "pack": "actors24",
-            "id": "mmSmother0000000",
-            "type": "weapon",
-            "book": "SRD 5.2",
-            "license": "CC-BY-4.0",
-            "rules": "2024",
-            "identifier": "smother",
-            "subtype": null
-          },
-          "conversion": {
-            "notes": []
           }
         }
       }
@@ -347,7 +393,9 @@
         "challenge": 2
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "Smother: hold: sharing the damage its holder takes with its target is by hand"
+        ]
       }
     }
   }

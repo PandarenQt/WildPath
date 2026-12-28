@@ -59,6 +59,16 @@
           "saveOutcomePolicy": {
             "success": "none",
             "failure": "full"
+          },
+          "predicate": {
+            "not": {
+              "oneOf": {
+                "path": "actor.system.details.type",
+                "values": [
+                  "fiend"
+                ]
+              }
+            }
           }
         }
       ],

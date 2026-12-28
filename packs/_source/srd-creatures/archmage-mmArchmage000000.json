@@ -616,6 +616,18 @@
                     "modifierType": "untyped",
                     "value": 5
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "no-magic-missile",
+                  "type": "Unaffected",
+                  "data": {
+                    "actions": {
+                      "tagsAny": [
+                        "spell:magic-missile"
+                      ]
+                    }
+                  }
                 }
               ],
               "duration": {
@@ -655,6 +667,28 @@
               "match": {
                 "phase": "interrupt",
                 "targetTokenId": "{self}"
+              }
+            }
+          },
+          {
+            "schemaVersion": 1,
+            "id": "reaction-magic-missile",
+            "type": "Trigger",
+            "data": {
+              "kind": "reaction",
+              "event": "damage.applied",
+              "match": {
+                "phase": "before",
+                "targetTokenId": "{self}",
+                "tagsAll": [
+                  "spell:magic-missile"
+                ]
+              },
+              "rider": {
+                "reduceDamage": {
+                  "all": true,
+                  "every": true
+                }
               }
             }
           }

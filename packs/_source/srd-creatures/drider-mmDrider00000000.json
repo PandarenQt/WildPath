@@ -592,6 +592,25 @@
                     ],
                     "mode": "advantage"
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "faerie-fire-light",
+                  "type": "GrantLight",
+                  "data": {
+                    "bright": 0,
+                    "dim": 10
+                  }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "faerie-fire-visible",
+                  "type": "ConditionImmunity",
+                  "data": {
+                    "conditions": [
+                      "invisible"
+                    ]
+                  }
                 }
               ],
               "duration": {

@@ -362,14 +362,8 @@
             ]
           },
           "range": {
-            "type": "self"
-          },
-          "targeting": {
-            "type": "area"
-          },
-          "area": {
-            "shape": "emanation",
-            "size": {
+            "type": "ranged",
+            "normal": {
               "value": 30,
               "unit": "ft"
             }
@@ -387,9 +381,9 @@
               "conditionId": "frightened",
               "saveOutcomePolicy": "failure",
               "duration": {
-                "value": 1,
+                "value": 0,
                 "units": "turns",
-                "expiry": "turnStart"
+                "expiry": "turnEnd"
               }
             },
             {
@@ -424,9 +418,155 @@
           "tags": [
             "creature:chain-devil"
           ],
+          "targeting": {
+            "type": "single",
+            "required": true,
+            "count": 1,
+            "eligible": {
+              "all": [
+                {
+                  "equals": {
+                    "path": "seesSource",
+                    "value": true
+                  }
+                },
+                {
+                  "equals": {
+                    "path": "seenBySource",
+                    "value": true
+                  }
+                }
+              ]
+            }
+          },
           "label": "Unnerving Gaze"
         },
-        "ruleElements": []
+        "ruleElements": [
+          {
+            "schemaVersion": 1,
+            "id": "turn-start",
+            "type": "Trigger",
+            "data": {
+              "kind": "automation",
+              "event": "turn.started",
+              "around": {
+                "radius": 30,
+                "affects": "enemies",
+                "on": "others"
+              },
+              "action": {
+                "schemaVersion": 1,
+                "id": "action:srd-unnerving-gaze-save",
+                "costs": {
+                  "allOf": [
+                    {
+                      "capability": "reaction",
+                      "amount": 1
+                    }
+                  ]
+                },
+                "range": {
+                  "type": "self"
+                },
+                "save": {
+                  "ability": "wits",
+                  "dc": {
+                    "value": 15
+                  }
+                },
+                "effects": [
+                  {
+                    "id": "effect-1",
+                    "type": "condition",
+                    "conditionId": "frightened",
+                    "saveOutcomePolicy": "failure",
+                    "duration": {
+                      "value": 0,
+                      "units": "turns",
+                      "expiry": "turnEnd"
+                    }
+                  },
+                  {
+                    "id": "effect-2",
+                    "type": "effect",
+                    "name": "Unnerving Gaze: immune",
+                    "saveOutcomePolicy": "success",
+                    "duration": {
+                      "value": 24,
+                      "units": "hours"
+                    },
+                    "ruleElements": [
+                      {
+                        "schemaVersion": 1,
+                        "id": "immune",
+                        "type": "Unaffected",
+                        "data": {
+                          "actions": {
+                            "tagsAll": [
+                              "id:action:srd-unnerving-gaze-save",
+                              "creature:chain-devil"
+                            ],
+                            "notTagsAny": [
+                              "attack"
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "tags": [
+                  "creature:chain-devil"
+                ],
+                "label": "Unnerving Gaze",
+                "targeting": {
+                  "eligible": {
+                    "all": [
+                      {
+                        "equals": {
+                          "path": "seesSource",
+                          "value": true
+                        }
+                      },
+                      {
+                        "equals": {
+                          "path": "seenBySource",
+                          "value": true
+                        }
+                      }
+                    ]
+                  }
+                },
+                "configuration": [
+                  {
+                    "id": "use",
+                    "type": "option",
+                    "label": "Unnerving Gaze",
+                    "required": true,
+                    "defaultValue": "use",
+                    "options": [
+                      {
+                        "id": "use",
+                        "label": "Use it",
+                        "value": "use"
+                      },
+                      {
+                        "id": "decline",
+                        "label": "Not now",
+                        "value": "decline"
+                      }
+                    ],
+                    "effects": [
+                      {
+                        "type": "decline"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "flags": {
         "wildpath": {

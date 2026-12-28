@@ -562,7 +562,73 @@
                 "units": "seconds",
                 "expiry": "turnStart"
               },
-              "concentration": true
+              "concentration": true,
+              "repeatSave": "turnEnd",
+              "metadata": {
+                "repeatSave": {
+                  "when": {
+                    "equals": {
+                      "path": "sourceOutOfSight",
+                      "value": true
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "effect-2",
+              "type": "effect",
+              "name": "Fleeing",
+              "slug": "fleeing",
+              "img": "icons/svg/wingfoot.svg",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "fleeing",
+                  "type": "Forbid",
+                  "data": {
+                    "reason": "WILDPATH.REFUSAL.Fleeing",
+                    "actions": {
+                      "all": [
+                        {
+                          "tagsAny": [
+                            "cost:action"
+                          ]
+                        },
+                        {
+                          "notTagsAny": [
+                            "id:common:dash",
+                            "id:common:escape",
+                            "id:common:free"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "saveOutcomePolicy": "failure",
+              "duration": {
+                "value": 60,
+                "units": "seconds",
+                "expiry": "turnStart"
+              },
+              "concentration": true,
+              "metadata": {
+                "endsWhen": {
+                  "when": "statusEnds",
+                  "status": "frightened"
+                },
+                "repeatSave": {
+                  "when": {
+                    "equals": {
+                      "path": "sourceOutOfSight",
+                      "value": true
+                    }
+                  }
+                }
+              },
+              "repeatSave": "turnEnd"
             },
             {
               "id": "drops",
@@ -594,7 +660,9 @@
             "castBy": "Spellcasting"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "effect: the move away on its turns is by hand"
+            ]
           }
         }
       }
@@ -668,7 +736,8 @@
                 "faces": 4
               },
               "damageType": "acid",
-              "provenance": "spell-base"
+              "provenance": "spell-base",
+              "missOutcomePolicy": "half"
             }
           ],
           "effects": [
@@ -1250,7 +1319,73 @@
                 "units": "seconds",
                 "expiry": "turnStart"
               },
-              "concentration": true
+              "concentration": true,
+              "repeatSave": "turnEnd",
+              "metadata": {
+                "repeatSave": {
+                  "when": {
+                    "equals": {
+                      "path": "sourceOutOfSight",
+                      "value": true
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "id": "effect-2",
+              "type": "effect",
+              "name": "Fleeing",
+              "slug": "fleeing",
+              "img": "icons/svg/wingfoot.svg",
+              "ruleElements": [
+                {
+                  "schemaVersion": 1,
+                  "id": "fleeing",
+                  "type": "Forbid",
+                  "data": {
+                    "reason": "WILDPATH.REFUSAL.Fleeing",
+                    "actions": {
+                      "all": [
+                        {
+                          "tagsAny": [
+                            "cost:action"
+                          ]
+                        },
+                        {
+                          "notTagsAny": [
+                            "id:common:dash",
+                            "id:common:escape",
+                            "id:common:free"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "saveOutcomePolicy": "failure",
+              "duration": {
+                "value": 60,
+                "units": "seconds",
+                "expiry": "turnStart"
+              },
+              "concentration": true,
+              "metadata": {
+                "endsWhen": {
+                  "when": "statusEnds",
+                  "status": "frightened"
+                },
+                "repeatSave": {
+                  "when": {
+                    "equals": {
+                      "path": "sourceOutOfSight",
+                      "value": true
+                    }
+                  }
+                }
+              },
+              "repeatSave": "turnEnd"
             },
             {
               "id": "drops",
@@ -1294,7 +1429,9 @@
             "castBy": "Frightful Presence"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "effect: the move away on its turns is by hand"
+            ]
           }
         }
       }
@@ -1513,7 +1650,9 @@
       "conversion": {
         "notes": [
           "Spellcasting: effect: \"Detect Magic\" marks its creature (narrative)",
-          "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest"
+          "Spellcasting: effect: the move away on its turns is by hand",
+          "Spellcasting: not automated (utility, narrative): using it spends its cost; its description says the rest",
+          "Frightful Presence: effect: the move away on its turns is by hand"
         ]
       }
     }

@@ -1295,7 +1295,9 @@
             "castBy": "Hellfire Spellcasting"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "area: what one side of it does up to 10 feet away is by hand"
+            ]
           }
         }
       }
@@ -1347,6 +1349,10 @@
             "shape": "radial",
             "size": {
               "value": 10,
+              "unit": "ft"
+            },
+            "width": {
+              "value": 5,
               "unit": "ft"
             },
             "height": {
@@ -1472,7 +1478,9 @@
             "castBy": "Hellfire Spellcasting"
           },
           "conversion": {
-            "notes": []
+            "notes": [
+              "area: what one side of it does up to 10 feet away is by hand"
+            ]
           }
         }
       }
@@ -1592,7 +1600,9 @@
         "challenge": 20
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "Hellfire Spellcasting: area: what one side of it does up to 10 feet away is by hand"
+        ]
       }
     }
   }

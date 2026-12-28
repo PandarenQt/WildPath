@@ -38,15 +38,6 @@
         "count": 1,
         "notHostile": true
       },
-      "healing": [
-        {
-          "id": "healing-1",
-          "expression": {
-            "type": "spellcasting-modifier"
-          },
-          "healingType": "temporary"
-        }
-      ],
       "effects": [
         {
           "id": "effect-1",
@@ -63,6 +54,39 @@
                   "frightened"
                 ]
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "heroism-turn-temporary",
+              "type": "Trigger",
+              "data": {
+                "kind": "automation",
+                "event": "turn.started",
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:heroism-turn-temporary",
+                  "label": "Heroism",
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "healing": [
+                    {
+                      "id": "healing-1",
+                      "expression": {
+                        "type": "context",
+                        "path": "amount"
+                      },
+                      "healingType": "temporary"
+                    }
+                  ]
+                }
+              }
             }
           ],
           "duration": {
@@ -70,7 +94,12 @@
             "units": "seconds",
             "expiry": "turnStart"
           },
-          "concentration": true
+          "concentration": true,
+          "amount": {
+            "expression": {
+              "type": "spellcasting-modifier"
+            }
+          }
         }
       ],
       "configuration": [

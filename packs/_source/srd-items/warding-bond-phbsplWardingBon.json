@@ -92,12 +92,70 @@
                   "thunder"
                 ]
               }
+            },
+            {
+              "schemaVersion": 1,
+              "id": "warding-bond-shared-damage",
+              "type": "Trigger",
+              "data": {
+                "kind": "automation",
+                "event": "damage.taken",
+                "actsFor": "giver",
+                "match": {
+                  "notTagsAny": [
+                    "shared-damage"
+                  ]
+                },
+                "action": {
+                  "schemaVersion": 1,
+                  "id": "action:warding-bond-shared-damage",
+                  "label": "Warding Bond",
+                  "tags": [
+                    "shared-damage"
+                  ],
+                  "costs": {
+                    "allOf": []
+                  },
+                  "range": {
+                    "type": "self"
+                  },
+                  "targeting": {
+                    "type": "self"
+                  },
+                  "damage": [
+                    {
+                      "id": "damage-1",
+                      "expression": {
+                        "type": "context",
+                        "path": "event.data.damage"
+                      },
+                      "damageType": "untyped"
+                    }
+                  ]
+                }
+              }
             }
           ],
           "duration": {
             "value": 3600,
             "units": "seconds",
             "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": [
+              {
+                "when": "incapacitated",
+                "of": "source",
+                "status": [
+                  "unconscious",
+                  "dead"
+                ]
+              },
+              {
+                "when": "sourceFar",
+                "feet": 60
+              }
+            ]
           }
         }
       ],

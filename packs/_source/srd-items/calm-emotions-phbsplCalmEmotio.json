@@ -33,7 +33,13 @@
         }
       },
       "targeting": {
-        "type": "area"
+        "type": "area",
+        "eligible": {
+          "equals": {
+            "path": "actor.system.details.type",
+            "value": "humanoid"
+          }
+        }
       },
       "area": {
         "shape": "radial",

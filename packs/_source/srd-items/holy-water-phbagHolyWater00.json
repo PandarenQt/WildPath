@@ -75,6 +75,15 @@
           "saveOutcomePolicy": {
             "success": "none",
             "failure": "full"
+          },
+          "predicate": {
+            "oneOf": {
+              "path": "actor.system.details.type",
+              "values": [
+                "fiend",
+                "undead"
+              ]
+            }
           }
         }
       ],

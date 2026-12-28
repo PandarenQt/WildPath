@@ -169,7 +169,9 @@
         "castBy": "Helm of Brilliance"
       },
       "conversion": {
-        "notes": []
+        "notes": [
+          "area: what one side of it does up to 10 feet away is by hand"
+        ]
       },
       "price": 0,
       "rarity": "veryRare"

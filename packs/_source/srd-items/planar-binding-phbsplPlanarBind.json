@@ -32,7 +32,18 @@
       "targeting": {
         "type": "single",
         "required": true,
-        "count": 1
+        "count": 1,
+        "eligible": {
+          "oneOf": {
+            "path": "actor.system.details.type",
+            "values": [
+              "celestial",
+              "elemental",
+              "fey",
+              "fiend"
+            ]
+          }
+        }
       },
       "save": {
         "ability": "presence",

@@ -77,6 +77,52 @@
             }
           },
           "repeatSave": "turnEnd"
+        },
+        {
+          "id": "effect-3",
+          "type": "effect",
+          "name": "Fleeing",
+          "slug": "fleeing",
+          "img": "icons/svg/wingfoot.svg",
+          "ruleElements": [
+            {
+              "schemaVersion": 1,
+              "id": "fleeing",
+              "type": "Forbid",
+              "data": {
+                "reason": "WILDPATH.REFUSAL.Fleeing",
+                "actions": {
+                  "all": [
+                    {
+                      "tagsAny": [
+                        "cost:action"
+                      ]
+                    },
+                    {
+                      "notTagsAny": [
+                        "id:common:dash",
+                        "id:common:escape",
+                        "id:common:free"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ],
+          "saveOutcomePolicy": "failure",
+          "duration": {
+            "value": 60,
+            "units": "seconds",
+            "expiry": "turnStart"
+          },
+          "metadata": {
+            "endsWhen": {
+              "when": "statusEnds",
+              "status": "frightened"
+            }
+          },
+          "repeatSave": "turnEnd"
         }
       ],
       "label": "Mace of Terror (Wave of Terror)"
@@ -120,7 +166,7 @@
       },
       "conversion": {
         "notes": [
-          "effect: moving away on its turns, with only Dash or an escape as its action, is by hand"
+          "effect: the move away on its turns is by hand"
         ]
       },
       "price": 0,

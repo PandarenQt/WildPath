@@ -1498,6 +1498,23 @@
             "height": {
               "value": 40,
               "unit": "ft"
+            },
+            "persistence": {
+              "duration": {
+                "unit": "turnEnd",
+                "value": 1
+              },
+              "concentration": false,
+              "difficultTerrain": {
+                "types": [
+                  "ice"
+                ]
+              },
+              "elevation": {
+                "bottom": 0,
+                "top": 0
+              },
+              "triggers": []
             }
           },
           "save": {
