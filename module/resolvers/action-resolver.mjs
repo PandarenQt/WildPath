@@ -61,7 +61,7 @@ export const ACTION_RESOLVER_CODES = Object.freeze({
 
 /* -------------------------------------------- */
 
-export async function commitPlannedActionResult({result, actor, targetActors, authority, persistencePort=null, snapshotActor=null}={}) {
+export async function commitPlannedActionResult({result, actor, targetActors, authority, persistencePort=null, snapshotActor=null, onOperations=null}={}) {
   if ( result?.status === ACTION_RESULT_STATUS.FAILED || result?.status === ACTION_RESULT_STATUS.CANCELLED ) {
     return result;
   }
@@ -72,7 +72,8 @@ export async function commitPlannedActionResult({result, actor, targetActors, au
     targetActors,
     authority,
     persistencePort,
-    snapshotActor
+    snapshotActor,
+    onOperations
   });
   if ( !transactionCommit.ok ) {
     return failActionResult(result, {
@@ -105,7 +106,7 @@ export async function commitPlannedActionResult({result, actor, targetActors, au
 
 /* -------------------------------------------- */
 
-export async function executeActionMutationTransaction({result, actor, targetActors, authority, persistencePort=null, snapshotActor=null}={}) {
+export async function executeActionMutationTransaction({result, actor, targetActors, authority, persistencePort=null, snapshotActor=null, onOperations=null}={}) {
   const targetMutationPlans = result.mutationPlans.filter(plan => !["resourcePayment", "sourceUpdate"].includes(plan.type));
   const paymentMutationPlans = result.mutationPlans.filter(plan => plan.type === "resourcePayment");
   // Small updates to the acting creature itself (a once-per-turn use), committed with its payment.
@@ -181,6 +182,7 @@ export async function executeActionMutationTransaction({result, actor, targetAct
   const transaction = await executeResolutionTransaction({
     operations: [...targetOperations.operations, ...updateOperations, ...sourceOperations].map(operation => onDrop(operation, drops)),
     persistencePort,
+    onOperations,
     metadata: {action: result.context?.action ?? null}
   });
   if ( transaction.ok ) {

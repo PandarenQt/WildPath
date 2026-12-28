@@ -22,12 +22,14 @@ export function createActorUpdateTransactionOperation(options={}) {
 
 /* -------------------------------------------- */
 
-/** @param {{operations?: readonly object[], metadata?: object,
+/** `onOperations` is given the operations it is about to commit (the port that can take a completed Action back keeps them).
+ * @param {{operations?: readonly object[], metadata?: object, onOperations?: ((operations: readonly object[]) => void)|null,
  * persistencePort?: import("../types/contracts.js").DocumentPersistencePort|null}} [options] */
 export async function executeResolutionTransaction({
   operations=[],
   metadata={},
-  persistencePort=null
+  persistencePort=null,
+  onOperations=null
 }={}) {
   const prepared = prepareResolutionTransactionOperations(operations, persistencePort);
   if ( !prepared.ok ) {
@@ -50,6 +52,7 @@ export async function executeResolutionTransaction({
     };
   }
 
+  onOperations?.(prepared.operations);
   const committedOperations = [];
   const committed = [];
   for ( const operation of prepared.operations ) {
@@ -147,12 +150,8 @@ async function writeActorUpdates({actor=null, actorRef=null, persistencePort}, u
 
 /* -------------------------------------------- */
 
-async function commitFailedTransaction({
-  commitFailure,
-  committedOperations,
-  committed,
-  metadata
-}) {
+/** Runs each committed operation's own rollback, the last one first; one that fails stops none of the others. */
+export async function rollbackOperations(committedOperations) {
   const rollbackResults = [];
   const rollbackFailures = [];
   for ( const operation of [...committedOperations].reverse() ) {
@@ -175,7 +174,16 @@ async function commitFailedTransaction({
       }));
     }
   }
+  return {results: rollbackResults, failures: rollbackFailures};
+}
 
+async function commitFailedTransaction({
+  commitFailure,
+  committedOperations,
+  committed,
+  metadata
+}) {
+  const {results: rollbackResults, failures: rollbackFailures} = await rollbackOperations(committedOperations);
   const code = rollbackFailures.length
     ? RESOLUTION_TRANSACTION_CODES.ROLLBACK_FAILED
     : RESOLUTION_TRANSACTION_CODES.COMMIT_FAILED;

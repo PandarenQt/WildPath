@@ -37,11 +37,11 @@ function transaction(state) {
   return state.results.actionResult.steps.map(step => step.data?.transaction).filter(Boolean).at(-1);
 }
 
-async function nested(f, {failurePolicy="continue", cancelChild=false}={}) {
+async function nested(f, {failurePolicy="continue", cancelChild=false, takeBack=null}={}) {
   const {actor} = f;
   const hub = createTestResolutionTransportHub({users: [gm, player]});
   const coordinator = createMultiplayerActionCoordinator({userId: gm.id, users: () => hub.userDirectory(),
-    activeGMUserId: gm.id, transport: hub.createEndpoint({userId: gm.id})});
+    activeGMUserId: gm.id, takeBack, transport: hub.createEndpoint({userId: gm.id})});
   coordinator.register();
   const playerTransport = hub.createEndpoint({userId: player.id});
   const event = createAutomationEvent({id: "qa-transition", type: "movement.transition", source: source(actor),
@@ -102,6 +102,16 @@ test("nested child resolution routes its reaction-choice request and answer on t
   assert.equal(request.metadata.multiplayer.expectedChooserUserId, player.id);
   assert.equal(JSON.stringify(hub.broadcastMessages).includes("candidates"), false);
   assert.equal(hub.messages.every(isPlainSerializableData), true);
+});
+
+test("a reaction inside an event with no card of its own is kept for taking back as itself, and a failing port changes nothing", async () => {
+  const kept = [];
+  const f = await fixture();
+  const {record} = await nested(f, {takeBack: {prepare: operations => operations.map(operation => operation.type),
+    commit: (pending, {root}) => { kept.push([pending, root]); throw new Error("kept badly"); }, settled: settled => kept.push(settled.resolutionId)}});
+  assert.equal(record.state.status, "completed");
+  const child = [...record.knownResolutionIds].find(id => id !== record.resolutionId);
+  assert.deepEqual(kept, [[["conditionEffect", "resourcePayment"], child], record.resolutionId]);
 });
 
 test("production-shaped condition creation persists metadata and the target operation succeeds", async () => {

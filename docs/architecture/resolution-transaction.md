@@ -53,6 +53,24 @@ mutation plans
 Target durability commits still require explicit authority before they become transaction
 operations. Target condition-effect commits use the same authority gate.
 
+## Taking A Completed Action Back
+
+`module/adapters/foundry-v14-take-back.mts` is the coordinator's `takeBack` port, on the active GM's client. It keeps the
+newest Action's committed operations in memory: `executeResolutionTransaction({onOperations})` hands them over just before
+it writes, so the port can also snapshot each creature's effects. Nothing is stored; a reload loses it.
+
+- **One group.** A reaction's commit joins the Action it answers. An Action the authority starts joins the newest one while
+  that one's follow-ups still run, or when its id contains the newest one's id. A user's own Action starts a new group and
+  drops the old one. A reaction inside a move or an event (a host record, which has no card) is a group of its own.
+- **Undo.** Payments and Hit Points run their own rollbacks in reverse (`rollbackOperations`). Effects go back from the
+  snapshot with their ids kept, since Dead and Unconscious are given after the transaction; so do death saves, Hit Points a
+  follow-up set, and the turn notes that would refuse using the Action again. All writes carry `wildpath.rollback` or
+  `wildpath.ended: false`, so no Trigger answers them.
+- **Refusal.** Once the follow-ups are written, the values and conditions it would write over are recorded. Any difference
+  since, or a creature that is gone, refuses it before the first write.
+- **Left alone.** Areas, summons, ended concentration, forced movement, forms and Items (`leftInPlace`). The card keeps the
+  list in `flags.wildpath.takenBack`, an optional array of part names.
+
 ## What It Does Not Do Yet
 
 ResolutionTransaction does not:

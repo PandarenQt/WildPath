@@ -57,6 +57,15 @@ For a hazard, a trap you made up, or anything else with no Action of its own.
 
 The amount is rolled once for everyone. Each creature then takes it as from any Action: its Resistances, its temporary Hit Points, its concentration and dropping to 0 Hit Points all count.
 
+## Take back an Action
+
+For a wrong target or a mistyped die. The chat card of the newest Action has a **Take back** link that only you see. It asks first, as it can't be undone.
+
+- What the Action cost, and the Hit Points, Temporary Hit Points, death saves and conditions of every creature it changed, go back to what they were. Reactions to it and what it set off go back too.
+- Lasting areas, summoned creatures, ended concentration, moved creatures, changed forms, items and ammunition stay. The card lists which of these to check. For an area or a summon, end the caster's concentration, or delete it.
+- It works for the newest Action only, until one of its creatures changes again or your page reloads. The link is on the active GM's screen only.
+- An attack made during a move can be taken back once the move is over. The reactions to that attack are included, the move is not.
+
 ## Ask for a Roll
 
 Asks for a skill check, an ability check or a saving throw.

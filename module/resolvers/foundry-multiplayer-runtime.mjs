@@ -134,6 +134,7 @@ import {
   checkProficiency,
   slotRecallFor
 } from "../helpers/combat-statistics.mjs";
+import {createTakeBack} from "../adapters/foundry-v14-take-back.mjs";
 import {answerRollLocally, createMultiplayerActionCoordinator} from "./multiplayer-action-coordinator.mjs";
 import {createPhysicalDiceProvider} from "./roll-provider-resolver.mjs";
 import {poolChanges, resolveActorResourcePayment} from "./resource-resolver.mjs";
@@ -199,7 +200,11 @@ export function registerFoundryV14MultiplayerResolution({
   const completionPorts = () => ({game, logger, automation, endings, areas, dying, falling, pushes, summons, enchantments, masteries, gmPrompts,
     // Kept for endEffectsBeyondGiver, which waits until everyone has landed.
     teleports: {afterResolution: event => (teleporting = teleports.afterResolution(event))}});
+  // The newest Action, kept on the active GM's client so it can be taken back from its card.
+  const takeBack = createTakeBack({isActiveGM: () => Boolean(localUserId) && (game.users?.activeGM?.id === localUserId), records: () => coordinator.records.values()});
+  globalThis.Hooks?.on?.("renderChatMessageHTML", (message, html) => takeBack.onRender(message, html));
   const coordinator = createMultiplayerActionCoordinator({
+    takeBack,
     userId: game.user?.id ?? game.userId ?? null,
     users: () => foundryUserDirectory(game),
     activeGMUserId: () => game.users?.activeGM?.id ?? null,

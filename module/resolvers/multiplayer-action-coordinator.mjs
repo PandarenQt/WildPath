@@ -73,7 +73,8 @@ export function createMultiplayerActionCoordinator({
   afterChildResumed=null,
   afterCancelled=null,
   onClientReady=null,
-  onWaiting=null
+  onWaiting=null,
+  takeBack=null
 }={}) {
   const localUserId = stringOrNull(userId ?? transport?.userId);
   const {activeGMId, userDirectory} = authorityDirectory(users, activeGMUserId);
@@ -470,6 +471,16 @@ export function createMultiplayerActionCoordinator({
     }
   }
 
+  /** A step of the take-back port (what a completed Action committed, kept for the GM); it never changes the Action. */
+  function keepForTakeBack(step) {
+    try {
+      return step();
+    } catch (error) {
+      (logger ?? console).warn("Wild Path | An Action could not be kept for taking back", error);
+      return null;
+    }
+  }
+
   /** An error no step expected ends its resolution, reported, rather than leaving it open and its creature unable to act. */
   async function failUnexpectedly(record, error) {
     (logger ?? console).error("Wild Path | Resolution failed", error);
@@ -523,8 +534,11 @@ export function createMultiplayerActionCoordinator({
       if ( execution.state?.pendingRequests?.length ) return routePendingRequests(record, execution);
       if ( execution.state?.status === RESOLUTION_STATE_STATUS.READY_TO_COMMIT ) {
         record.committing = true;
+        const options = optionsForResolutionState(record, execution.state);
+        let undoable = null;
         const committed = await (record.host && !execution.nested ? record.host.execute : executeResolution)({
-          ...optionsForResolutionState(record, execution.state),
+          ...options,
+          ...(takeBack ? {onOperations: operations => { undoable = keepForTakeBack(() => takeBack.prepare(operations)); }} : {}),
           state: execution.state,
           services: record.services,
           authority: commitAuthorityForUser({
@@ -536,6 +550,9 @@ export function createMultiplayerActionCoordinator({
           persistencePort: record.options.persistencePort
         });
         record.committing = false;
+        // A reaction is taken back with the Action it answers; one inside a move or an event, which has no card, by itself.
+        if ( undoable && committed.ok ) keepForTakeBack(() => takeBack.commit(undoable, {record, state: committed.state, options,
+          root: record.host ? (execution.path[1] ?? record.resolutionId) : record.resolutionId}));
         record.state = replaceResolutionInTree(record.state, execution.path, committed.state);
         rememberResolutionState(record, committed.state);
         if ( !committed.ok && !execution.nested ) return sendAuthorityError(record, committed);
@@ -1198,6 +1215,7 @@ export function createMultiplayerActionCoordinator({
       return await publishResolutionResult(record, result);
     } finally {
       record.followingUp = false;
+      if ( takeBack ) keepForTakeBack(() => takeBack.settled(record));
     }
   }
 

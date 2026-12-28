@@ -469,7 +469,8 @@ export async function executeStagedActionResolution(options={}) {
     targetActors: options.targetActors,
     authority: options.authority,
     persistencePort: options.persistencePort ?? input.persistencePort ?? null,
-    snapshotActor: options.services?.snapshotActor ?? null
+    snapshotActor: options.services?.snapshotActor ?? null,
+    onOperations: options.onOperations ?? null
   });
 
   const committed = markActionPipelineStage(updateResolutionState(committing, {
