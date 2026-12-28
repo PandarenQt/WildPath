@@ -14,6 +14,8 @@ function costText(costs) {
 function amountText(expression) {
     return formatFormula(expression) ?? expression?.type ?? "?";
 }
+/** A formula's text with each table by level as its first row, for a reader who has no level to pick another. */
+export const firstTableRows = (text) => text.replace(/table\([^:]*: ([^,)]*)[^)]*\)/gu, "$1");
 /** How long using an Action takes (`longUse`), in the game's language ("10 minutes"); null when it takes no such time. */
 export function longUseText(longUse) {
     if (!longUse?.value)
@@ -70,5 +72,5 @@ export function optionFacts(definition, localize = (key) => key) {
     const mastery = attack?.weapon?.mastery;
     return [...(school ? [localize(`WILDPATH.BUILDER.School.${school}`)] : []),
         ...(mastery ? [`${localize("WILDPATH.BUILDER.Roll.Mastery")}: ${localize(`WILDPATH.MASTERY.${mastery}`)}`] : []),
-        ...summarizeActionDefinition(definition).filter(([key]) => FACTS.has(key)).map(([key, text]) => `${localize(key)}: ${localize(text.replace(/table\([^:]*: ([^,)]*)[^)]*\)/gu, "$1").replace(" DC ?", ""))}`)];
+        ...summarizeActionDefinition(definition).filter(([key]) => FACTS.has(key)).map(([key, text]) => `${localize(key)}: ${localize(firstTableRows(text).replace(" DC ?", ""))}`)];
 }

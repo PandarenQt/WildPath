@@ -3,6 +3,7 @@ import {ACTION_CHOICE_TYPES, createResolvedActionPreview, discoverActionConfigur
 import {RESOLUTION_REQUEST_TYPES} from "../helpers/resolution-state.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
 import {finiteNumber} from "../helpers/values.mjs";
+import {firstTableRows} from "../helpers/action-definition-summary.mjs";
 import {formatFormula} from "../helpers/formula.mjs";
 import {refusalMessage} from "../helpers/refusal-messages.mjs";
 import {signed} from "../helpers/breakdowns.mjs";
@@ -387,7 +388,10 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   const pools = new Map((actorSystem?.pools ?? []).map(pool => [pool.id, pool.label ?? pool.id]));
   // The configured types (a Breath Weapon's chosen fire), and each formula at the creature's own levels ("2d10", not a table).
   const typeOf = new Map((preview.damageTypes ?? []).map(entry => [entry.componentId, entry.damageType ?? ""]));
-  const shown = entry => formatFormula(withOwnNumbers(selectTableRows(entry.expression, {actorSystem}), actorSystem))?.replaceAll("+ -", "− ") ?? entry.formula;
+  const shown = entry => {
+    const text = formatFormula(withOwnNumbers(selectTableRows(entry.expression, {actorSystem}), actorSystem));
+    return (text === null) ? entry.formula : firstTableRows(text).replaceAll("+ -", "− ");
+  };
   const lines = [];
   // A built-in resource ("economy.action") reads as its own label ("Action"); a pool as its name.
   const labelOf = id => pools.get(id) ?? localize(globalThis.CONFIG?.WILDPATH?.ECONOMY_RESOURCES?.[id]?.label ?? id);

@@ -21,6 +21,9 @@ function amountText(expression: DiceLike | undefined | null): string {
   return formatFormula(expression) ?? expression?.type ?? "?";
 }
 
+/** A formula's text with each table by level as its first row, for a reader who has no level to pick another. */
+export const firstTableRows = (text: string) => text.replace(/table\([^:]*: ([^,)]*)[^)]*\)/gu, "$1");
+
 /** How long using an Action takes (`longUse`), in the game's language ("10 minutes"); null when it takes no such time. */
 export function longUseText(longUse: {value?: number; units?: string} | null | undefined): string | null {
   if ( !longUse?.value ) return null;
@@ -90,5 +93,5 @@ export function optionFacts(definition: unknown, localize=(key: string) => key):
   return [...(school ? [localize(`WILDPATH.BUILDER.School.${school}`)] : []),
     ...(mastery ? [`${localize("WILDPATH.BUILDER.Roll.Mastery")}: ${localize(`WILDPATH.MASTERY.${mastery}`)}`] : []),
     ...summarizeActionDefinition(definition as Data).filter(([key]) => FACTS.has(key)).map(([key, text]) => `${localize(key)}: ${
-      localize(text.replace(/table\([^:]*: ([^,)]*)[^)]*\)/gu, "$1").replace(" DC ?", ""))}`)];
+      localize(firstTableRows(text).replace(" DC ?", ""))}`)];
 }
