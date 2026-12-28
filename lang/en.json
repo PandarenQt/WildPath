@@ -2523,7 +2523,8 @@
       "StalePools": "removing pools left by deleted Items",
       "Fortitude": "Hit Points that follow Fortitude",
       "CreatureTypes": "creature types",
-      "FeatureShapes": "features' rules"
+      "FeatureShapes": "features' rules",
+      "SpellcastingAbilities": "creatures' spellcasting abilities"
     },
     "COMBAT": {
       "LairActions": "Top of the round: {names} may take a Lair Action.",

@@ -64,9 +64,27 @@ export function fortitudeFix(source) {
  */
 export function creatureTypeFix(source, types) {
   if ( (source?.type !== "npc") || source.system?.details?.type ) return null;
-  const ids = [source.flags?.wildpath?.source?.id, String(source._stats?.compendiumSource ?? "").split(".").pop(), source._id];
-  const found = ids.map(id => (id ? types.get(id) : null)).find(Boolean) ?? types.get(`name:${source.name}`);
+  const found = compendiumDetails(source, types);
   return found?.type ? {"system.details.type": found.type, "system.details.subtype": found.subtype ?? ""} : null;
+}
+
+/** The `details` in `known` (`knownDetails`) of the compendium creature `source` came from. */
+function compendiumDetails(source, known) {
+  const ids = [source.flags?.wildpath?.source?.id, String(source._stats?.compendiumSource ?? "").split(".").pop(), source._id];
+  return ids.map(id => (id ? known.get(id) : null)).find(Boolean) ?? known.get(`name:${source.name}`);
+}
+
+/**
+ * The spellcasting ability an NPC converted before creatures carried one takes from the compendium creature it came from,
+ * found as for `creatureTypeFix` among the creatures that name one (`casters`). Null when it has one.
+ * @param {{type?: string, _id?: string, name?: string, system?: {details?: {spellcastingAbility?: string}}, flags?: object,
+ *   _stats?: {compendiumSource?: string|null}}} source
+ * @param {Map<string, {spellcastingAbility?: string}|null>} casters
+ */
+export function spellcastingAbilityFix(source, casters) {
+  if ( (source?.type !== "npc") || source.system?.details?.spellcastingAbility ) return null;
+  const ability = compendiumDetails(source, casters)?.spellcastingAbility;
+  return ability ? {"system.details.spellcastingAbility": ability} : null;
 }
 
 /**
@@ -111,8 +129,8 @@ export function featureShapeFix(source, packSource) {
 /**
  * The fix an Actor being created (pack import, paste, JSON import) takes at once: the migrations decided by its own
  * source alone (1 and 3), so content older than the world's migrations is not stored stale. Null when it needs none.
- * shortcut: migrations 2, 4 and 5 are not applied on create (2 could drop a pool whose granting Item is added after the
- * Actor; 4 and 5 need compendium lookups on every creation); add them here if stale imports of those turn up.
+ * shortcut: migrations 2, 4, 5 and 6 are not applied on create (2 could drop a pool whose granting Item is added after the
+ * Actor; 4, 5 and 6 need compendium lookups on every creation); add them here if stale imports of those turn up.
  * @param {object} source
  * @returns {object|null}
  */
@@ -173,19 +191,33 @@ async function recordFortitude(game) {
   }
 }
 
-async function recordCreatureTypes(game) {
-  const types = new Map();
+/** The `details` of every compendium creature with a `key`, by id and by `name:<name>`: null where a name has several. */
+async function knownDetails(game, key) {
+  const known = new Map();
   for ( const pack of game.packs ?? [] ) {
     if ( pack.documentName !== "Actor" ) continue;
-    for ( const entry of await pack.getIndex({fields: ["system.details.type", "system.details.subtype"]}) ) {
-      if ( !entry.system?.details?.type ) continue;
-      types.set(entry._id, entry.system.details);
+    for ( const entry of await pack.getIndex({fields: ["system.details.type", "system.details.subtype", "system.details.spellcastingAbility"]}) ) {
+      if ( !entry.system?.details?.[key] ) continue;
+      known.set(entry._id, entry.system.details);
       const name = `name:${entry.name}`;
-      types.set(name, types.has(name) && (types.get(name)?.type !== entry.system.details.type) ? null : entry.system.details);
+      known.set(name, known.has(name) && (known.get(name)?.[key] !== entry.system.details[key]) ? null : entry.system.details);
     }
   }
+  return known;
+}
+
+async function recordCreatureTypes(game) {
+  const types = await knownDetails(game, "type");
   for await ( const actor of migratableActors(game) ) {
     const fix = creatureTypeFix(actor.toObject(true), types);
+    if ( fix ) await actor.update(fix);
+  }
+}
+
+async function recordSpellcastingAbilities(game) {
+  const casters = await knownDetails(game, "spellcastingAbility");
+  for await ( const actor of migratableActors(game) ) {
+    const fix = spellcastingAbilityFix(actor.toObject(true), casters);
     if ( fix ) await actor.update(fix);
   }
 }
@@ -271,7 +303,8 @@ export const MIGRATIONS = Object.freeze([
   // Revision 2: an Item copied without its compendium link is found by its source id. Revision 3: a feature's test
   // offer (Indomitable's reroll, Tactical Mind's die: once engine code keyed on the fighter class). Revision 4: a
   // `cover.ignored` Modifier (Sacred Flame's own), so a copy already on a creature stops giving its target cover.
-  {version: 5, name: "WILDPATH.MIGRATION.FeatureShapes", run: game => fillFeatureShapes(game), rerun: true, revision: 4}
+  {version: 5, name: "WILDPATH.MIGRATION.FeatureShapes", run: game => fillFeatureShapes(game), rerun: true, revision: 4},
+  {version: 6, name: "WILDPATH.MIGRATION.SpellcastingAbilities", run: recordSpellcastingAbilities}
 ]);
 
 /**

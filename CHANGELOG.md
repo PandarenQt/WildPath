@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A monster already in your world gets its spellcasting ability from the compendium, once, when the GM next starts the world. A spell you add to an old Archmage then has a save DC. An ability you set yourself stays, and a monster no compendium knows stays blank.
 - A Cleric and Paladin has Channel Divinity uses from each class, shown as Channel Divinity (Cleric) and Channel Divinity (Paladin). Turn Undead spends the Cleric's, Sacred Weapon the Paladin's, and a Short Rest gives back one of each. Before, both classes shared one number, the larger. Use Refresh items on every Cleric and Paladin you already have, and check all of a character's Items: the uses left are kept.
 - A ranger's beast (Bestial Fury) deals its extra damage against the ranger's Hunter's Mark on an Opportunity Attack and other reactions too. Before, only on its own turn's attacks.
 - On a hex map, a lasting area whose Region the GM drags covers the hexes it is drawn on, and the drag ruler counts the extra cost of a grappled creature from the right hex. Before, both read the hex's row as its column.
@@ -327,7 +328,7 @@
 - Passive Perception is shown under the Perception skill on a character's or monster's sheet, and for each creature in the GM's Ask for a Roll window. Advantage and Disadvantage are counted.
 - Whoever charmed a creature has Advantage on Deception, Intimidation, Performance and Persuasion checks with it: target it before you roll. Creatures charmed before this update need to be charmed again.
 - Seven monster saves have their DC again: the Tarrasque's Thunderous Bellow, the Rust Monster's Antennae and the curses of the five lycanthropes. Before, the save was refused. Stat blocks also show DCs that were left blank, such as the escape DC of a grapple. Refresh items fixes creatures already in your world.
-- A spell added to an SRD monster that casts spells, such as an Archmage, uses that monster's spell save DC. A monster already in your world needs its spellcasting ability set on its sheet; or import it again.
+- A spell added to an SRD monster that casts spells, such as an Archmage, uses that monster's spell save DC.
 - Outside a fight, an Action, Bonus Action or Reaction you use is there again at once, and so is a once-a-turn feature. When a fight ends, everyone gets theirs back. Before, they stayed spent until the creature's next turn in a fight. A character whose Action is still spent from before gets it back with a Short or Long Rest, or in its next fight.
 - Dodge follows its limits: it gives nothing while you are Grappled, Restrained, Incapacitated, Stunned, Paralyzed, Petrified or Unconscious, and no Disadvantage to an attacker you can't see.
 - Rage adds its damage to thrown weapons that use Strength, such as a Handaxe or Javelin. The 2014 Rage still counts melee attacks only.
