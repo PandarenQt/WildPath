@@ -1764,7 +1764,9 @@ function grantOwners(actor) {
     {ruleElements: UNSEEN, source: {type: "rule", uuid: null, id: "unseen", name: "Unseen"}},
     {ruleElements: [CLOSE_COMBAT], source: {type: "rule", uuid: null, id: "close-combat", name: "Close Combat"}},
     {ruleElements: [LONG_RANGE], source: {type: "rule", uuid: null, id: "long-range", name: "Long Range"}},
-    {ruleElements: UNDERWATER, source: {type: "rule", uuid: null, id: "underwater", name: "Underwater"}}];
+    {ruleElements: UNDERWATER, source: {type: "rule", uuid: null, id: "underwater", name: "Underwater"}},
+    {ruleElements: heavyRules(actor), source: {type: "rule", uuid: null, id: "heavy", name: "Heavy"}},
+    {ruleElements: [SHIELD_HAND], source: {type: "rule", uuid: null, id: "shield-hand", name: "Shield"}}];
 }
 
 /**
@@ -1793,6 +1795,28 @@ export const UNDERWATER = Object.freeze([
   Object.freeze({schemaVersion: 1, id: "underwater", type: "RollMode", data: {mode: "disadvantage", domains: ["attack"]},
     predicate: {equals: {path: "attack.hinderedUnderwater", value: true}}})
 ]);
+
+/**
+ * The Heavy property: Disadvantage on an attack roll with a Heavy weapon by a creature too weak for it (2024: Might below 13
+ * with a melee weapon, Agility below 13 with a ranged one), or too small (2014).
+ */
+const heavyWeapon = predicate => Object.freeze({schemaVersion: 1, id: "heavy", type: "RollMode", data: {mode: "disadvantage", domains: ["attack.weapon"]},
+  predicate: {all: [{tagsAll: ["heavy"]}, ...predicate]}});
+const HEAVY = heavyWeapon([{any: [
+  {tagsAll: ["melee-weapon"], atMost: {path: "actorSystem.abilities.might.value", value: 12}},
+  {notTagsAny: ["melee-weapon"], atMost: {path: "actorSystem.abilities.agility.value", value: 12}}]}]);
+const HEAVY_2014 = heavyWeapon([]);
+/** Smaller than Medium, by its Token's size or its species'. */
+const isSmall = actor => (Number(actor.prototypeToken?.width ?? 1) < 1) || ["tiny", "small"].includes(actor.prototypeToken?.flags?.wildpath?.size
+  ?? [...(actor.items ?? [])].find(item => item.type === "species")?.system?.size);
+const heavyRules = actor => ((globalThis.game?.settings?.get?.("wildpath", "rulesVersion") !== "2014") ? [HEAVY] : isSmall(actor) ? [HEAVY_2014] : []);
+
+/**
+ * 2024 (and 2014) Two-Handed with a Shield: a weapon attack that needs two hands is refused while its creature wields one.
+ * What leaves its hands free (an Animated Shield) lifts it: `{type: "Allow", data: {lifts: "shield-hand", actions}}`.
+ */
+const SHIELD_HAND = Object.freeze({schemaVersion: 1, id: "shield-hand", type: "Forbid", predicate: {wearing: {shield: true}},
+  data: {actions: {tagsAll: ["attack:weapon", "attack:two-handed"]}, reason: "WILDPATH.REFUSAL.ShieldHand"}});
 
 /**
  * 2024 Unseen Attackers and Targets, where light hides a creature (darkness, magical Darkness: `attack.targetHidden`,

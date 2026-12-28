@@ -38,7 +38,8 @@ export const SPELL_SCHOOLS = Object.freeze(["abjuration", "conjuration", "divina
 const isSchool = (tag) => String(tag).startsWith("school:");
 const isFreeTag = (tag) => !isSchool(tag) && !Object.values(TAG_FIELDS).includes(String(tag));
 /** The attack properties with a checkbox, by field. */
-const ATTACK_PROPERTIES = Object.freeze({ finesse: "finesse", light: "light", thrown: "thrown", twoHanded: "two-handed" });
+const ATTACK_PROPERTIES = Object.freeze({ finesse: "finesse", light: "light", thrown: "thrown", twoHanded: "two-handed",
+    heavy: "heavy", loading: "loading" });
 /** Known parts of a predicate that asks for all of them: `read` takes each part and says whether it knew it. */
 function everyPart(predicate, read) {
     const parts = (same(Object.keys(predicate), ["all"]) && Array.isArray(predicate.all)) ? predicate.all : [predicate];
@@ -422,6 +423,8 @@ export function definitionToBuilder(definition, { abilities = null } = {}) {
             light: properties.includes("light"),
             thrown: properties.includes("thrown"),
             twoHanded: properties.includes("two-handed"),
+            heavy: properties.includes("heavy"),
+            loading: properties.includes("loading"),
             // The kind of ammunition each attack spends ("arrow").
             ammunition: d.ammunition ?? "",
             proficient: d.attack?.proficient === true,

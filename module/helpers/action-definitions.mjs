@@ -953,8 +953,30 @@ function withExtraAttacks(stored, item) {
   const pool = (actor.system?.pools ?? []).find(entry => entry.id === resourceId);
   if ( !pool ) return raw;
   const others = allOf.filter(cost => cost?.capability !== "action");
-  return {...raw, costs: {anyOf: [[{capability: resourceId, amount: 1}, ...others], allOf]},
-    restores: [...(raw.restores ?? []), {resourceId, amount: Math.max(Number(pool.max) || 0, 1)}]};
+  const {fired=false, ...loading} = loadingShots(raw, item);
+  return {...raw, ...(fired ? {} : {costs: {anyOf: [[{capability: resourceId, amount: 1}, ...others], allOf]}}),
+    restores: [...(raw.restores ?? []), {resourceId, amount: Math.max(Number(pool.max) || 0, 1)}],
+    ...(Object.keys(loading).length ? {metadata: {...raw.metadata, ...loading}} : {})};
+}
+
+/**
+ * The Loading property: one shot with that weapon per Action, however many attacks the Action gives. What an attack of the
+ * Attack action records of it with its payment (`metadata.loadingShot`, in `flags.wildpath.onceUsed` as `loading:<weapon Item
+ * id>`), the shots a new Action's attack forgets (`metadata.reloads`), and whether this weapon was already `fired` with this
+ * one, so the pool the Action filled does not pay for it. A `loading.ignored` Modifier above 0 lifts it (Crossbow Expert).
+ */
+function loadingShots(raw, item) {
+  const actor = item?.actor ?? null;
+  const turn = combatTurnKey(actor);
+  if ( !turn || !raw?.attack ) return {};
+  const reloads = Object.entries(actor.flags?.wildpath?.onceUsed ?? {}).filter(([key, when]) => (when === turn) && key.startsWith("loading:"))
+    .map(([key]) => ({key, turn}));
+  const forget = reloads.length ? {reloads} : {};
+  if ( !raw.attack.properties?.includes("loading") ) return forget;
+  const {weaponId, tags} = attackTags(actor, raw, {item});
+  if ( Number(actor.getStatistic?.("loading.ignored", {item, tags})?.totalModifier) > 0 ) return forget;
+  const key = `loading:${weaponId ?? item.id}`;
+  return {loadingShot: {key, turn}, ...forget, fired: reloads.some(entry => entry.key === key)};
 }
 
 /**

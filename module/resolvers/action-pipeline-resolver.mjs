@@ -4946,10 +4946,16 @@ function oncePerTurnPlans(once) {
  * one, or that it opens one, being part of the Attack action (paid with the Action or a pool that Action fills).
  */
 function attackOpeningPlans(definition, paymentPlan) {
-  const {opensAttack, openedAttack} = definition?.metadata ?? {};
+  const {opensAttack, openedAttack, loadingShot, reloads} = definition?.metadata ?? {};
   const attackAction = new Set(["action", ...normalizeArray(definition?.restores).map(entry => entry?.resourceId)]);
   const paid = (paymentPlan?.resources ?? []).some(entry => attackAction.has(entry.capability) && !entry.alternativeFor);
-  return [openedAttack, ...(paid ? normalizeArray(opensAttack) : [])].flatMap(oncePerTurnPlans);
+  // A new Action: the Loading weapons fired with the last one are ready again (loadingShots).
+  const anew = (paymentPlan?.resources ?? []).some(entry => (entry.capability === "action") && !entry.alternativeFor);
+  const ready = (anew ? normalizeArray(reloads) : []).filter(({key}) => key !== loadingShot?.key).map(({key, turn}) => {
+    const path = `flags.wildpath.onceUsed.${key}`;
+    return {type: "sourceUpdate", resolver: "ActionPipeline", updates: {[path]: null}, rollbackUpdates: {[path]: turn}};
+  });
+  return [...[openedAttack, ...(paid ? [loadingShot, ...normalizeArray(opensAttack)] : [])].flatMap(oncePerTurnPlans), ...ready];
 }
 
 /**

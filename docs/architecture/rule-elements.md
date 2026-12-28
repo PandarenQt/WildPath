@@ -1938,6 +1938,18 @@ mastery its creature uses with that weapon:
   is one more rule with an id of its own. shortcut: WildPath does not know what is in which hand, so any other
   Light weapon Action the creature has counts as held; upgrade when gear has hands.
 
+**Weapon properties (2026-12-28).** `attack.properties` holds a weapon attack's own: `finesse`, `light`, `thrown`,
+`two-handed`, `heavy`, `loading` (checkboxes in the Builder; the converter leaves Heavy and Loading off a stat block's own
+attacks). Rules see them as tags, and a `Forbid` as `attack:<property>`. Every creature has these rules (documents/actor.mjs):
+- `heavy`, a `RollMode`: Disadvantage with a Heavy weapon while Might (a melee weapon) or Agility (a ranged one) is below 13.
+  In a 2014 world: while the creature is Small or Tiny (its species' size) instead.
+- `shield-hand`, a `Forbid`: no weapon attack with `two-handed` while wielding a Shield (`wearing.shield`), on the bar, by the
+  authority and as a reaction. Another form of the weapon (a Longsword in one hand) is its own Action, so it still works.
+  `{type: "Allow", data: {lifts: "shield-hand", actions}}` lifts it: an Animated Shield's effect.
+- Loading is no rule but part of what Extra Attack pays (`loadingShots`, action-definitions.mjs): a Loading weapon already
+  fired with this Action is not fired again from the pool it filled. A new Action, a Bonus Action or a reaction may.
+  A `loading.ignored` Modifier above 0 lifts it for the attacks its predicate admits (Crossbow Expert).
+
 Live (GM): a Rogue 5 duelist with Extra Attack and a Rapier attacked the Bandit Captain three times in one turn.
 The first was paid with the Action and filled the pool (it missed). The second was paid from the pool, hit, and
 added 3d6 Sneak Attack. The third was refused.

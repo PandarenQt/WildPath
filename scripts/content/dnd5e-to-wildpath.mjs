@@ -6789,9 +6789,8 @@ const MAGICAL_INSPIRATION = Object.freeze({related: {creature: "giver", predicat
  * Features whose rule nothing in play exercises, so their text is their rule (an informational note, not a gap): what a
  * creature can't carry (Ephemeral), thoughts no one reads (Shielded Mind), rock it tunnels through (Tunneler), an object's own
  * stat block (Magic Rope, Soul Bag), a revival a day later (Undead Restoration), an object a fiend keeps its soul in (Soul
- * Tome, Soul Gem), a warding of a place against travel (Forbiddance). Two feats lift penalties WildPath doesn't impose:
- * Crossbow Expert (Loading, the Light attack's modifier) and Mounted Combatant (there are no mounts). Move them out when
- * those rules come. Crossbow Expert's firing with an enemy beside it is read first (TRAITS["crossbow-expert"]).
+ * Tome, Soul Gem), a warding of a place against travel (Forbiddance). Mounted Combatant lifts penalties WildPath doesn't
+ * impose (there are no mounts); move it out when they come. Crossbow Expert's rules are read first (TRAITS["crossbow-expert"]).
  */
 const NARRATIVE_FEATURES = new Set(["ephemeral", "shielded-mind", "tunneler", "magic-rope", "soul-bag",
   "undead-restoration", "soul-tome", "soul-gem", "forbiddance", "crossbow-expert", "mounted-combatant",
@@ -8640,10 +8639,14 @@ const TRAITS = Object.freeze(Object.fromEntries(Object.entries({
   // weapon. Without either sentence it is a narrative feature (NARRATIVE_FEATURES).
   "crossbow-expert": document => {
     const lift = closeCombatLift(document, "crossbow-expert", ["ranged"]);
-    if ( !lift.length ) return {rules: [], notes: []};
+    // Both editions: "you ignore the Loading property" of crossbows (`loading.ignored`: action-definitions.mjs).
+    const loading = /\bignore the loading (?:property|quality)\b/iu.test(plainText(document)) ? [{schemaVersion: 1, id: "crossbow-expert-loading",
+      type: "Modifier", predicate: {tagsAny: ["base:hand-crossbow", "base:light-crossbow", "base:heavy-crossbow"]},
+      data: {domains: ["loading.ignored"], modifierType: "untyped", value: 1}}] : [];
+    if ( !lift.length ) return {rules: loading, notes: []};
     return /disadvantage on your ranged attack rolls/iu.test(plainText(document))
-      ? {rules: lift, notes: ["a Bonus Action attack after the Attack action is by hand"]}
-      : {rules: [], notes: ["close combat: a lift for crossbow attacks only is by hand"]};
+      ? {rules: [...lift, ...loading], notes: ["a Bonus Action attack after the Attack action is by hand"]}
+      : {rules: loading, notes: ["close combat: a lift for crossbow attacks only is by hand"]};
   },
   // 2024 Improved Elemental Fury: with Potent Spellcasting, a cantrip with a range of 10 feet or more reaches 300 feet farther
   // (withRangeBonus reads only those). Like Potent Spellcasting it reads any cantrip: spells carry no class. Primal Strike's
@@ -10473,11 +10476,11 @@ const NARRATIVE_MARKERS = new Set(["Detect Magic", "Detect Evil and Good", "Dete
   "Masked", "Psychic Whispers", "Telepathically Linked", "Universal Speech",
   // Levitate's hovering (heights are not tracked), Divine Sense, a cloak's water breathing, a changed look, a ring's sight.
   "Levitating", "Divine Sense", "Water Breather", "Changed Appearance", "X-Ray Vision",
-  // An Animated Shield hovering (hands are not tracked; its AC counts while equipped), Arcane Hand's Interposing Hand
+  // Arcane Hand's Interposing Hand
   // (its Half Cover is the other option), a Fan token's wind (a ship's travel speed is not a rule), and Alter Self's
   // chosen Natural Weapons (their attacks are Actions of their own). Not Phantasmal Force's "Seeing Illusions": its
   // phantasm's damage each turn is by hand, noted on the marker.
-  "Animated Shield", "Interposed", "Feather Token: Fan", "Natural Weapon",
+  "Interposed", "Feather Token: Fan", "Natural Weapon",
   // A cap's bubble of air to breathe in (dnd5e also tags it "transformed", which it is not).
   "Air Bubble"]);
 
@@ -14348,6 +14351,9 @@ const EFFECTS_BY_NAME = Object.freeze({
   "Next Attack: Disadv.": NEXT_ATTACK_DISADVANTAGE,
   "Disadv.: Attacks": NEXT_ATTACK_DISADVANTAGE,
   "Brief Enfeeblement": {...NEXT_ATTACK_DISADVANTAGE, saveOutcomePolicy: "success"},
+  // An Animated Shield hovering, "leaving your hands free": a two-handed weapon is no longer refused (its AC counts while equipped).
+  "Animated Shield": {ruleElements: [{schemaVersion: 1, id: "animated-shield-hands", type: "Allow",
+    data: {lifts: "shield-hand", actions: {tagsAny: ["attack"]}}}]},
   "Attack: Advantage": {ruleElements: [rollModeRule("attack-advantage", ["attack"], "advantage")]},
   "Concentration Disadvantage": {ruleElements: [rollModeRule("concentration-disadvantage", ["concentration"], "disadvantage")]},
   "Damaged: −2 AC": {ruleElements: [{schemaVersion: 1, id: "ac-penalty", type: "Modifier",
@@ -16736,8 +16742,10 @@ function convertActivity({document, activity, system, spell, level, scales, note
     proficient: true} : null;
   if ( attack ) {
     // Its properties a rule or the engine reads: finesse (its better ability), light (a Monk weapon, two-weapon fighting).
-    // Thrown too (Thrown Weapon Fighting's bonus reads it), and Two-Handed (Great Weapon Fighting's).
-    const properties = [["fin", "finesse"], ["lgt", "light"], ["thr", "thrown"], ["two", "two-handed"]].filter(([key]) => (system.properties ?? []).includes(key)).map(([, name]) => name);
+    // Thrown too (Thrown Weapon Fighting's bonus reads it), and Two-Handed (Great Weapon Fighting's). Heavy and Loading
+    // limit whoever picks the weapon up; a stat block's own attacks are written with them in mind.
+    const properties = [["fin", "finesse"], ["lgt", "light"], ["thr", "thrown"], ["two", "two-handed"],
+      ...(creature ? [] : [["hvy", "heavy"], ["lod", "loading"]])].filter(([key]) => (system.properties ?? []).includes(key)).map(([, name]) => name);
     if ( properties.length ) attack.properties = properties;
     if ( attackData.ability && ABILITY_MAP[attackData.ability] ) attack.ability = ABILITY_MAP[attackData.ability];
     // A flat attack's number is the whole bonus, with no ability in its damage (a Violet Fungus's +2); one flat with no

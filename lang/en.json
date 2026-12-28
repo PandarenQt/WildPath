@@ -2026,6 +2026,8 @@
         "Light": "Light",
         "Thrown": "Thrown",
         "TwoHanded": "Two-handed",
+        "Heavy": "Heavy",
+        "Loading": "Loading",
         "Ammunition": "Ammunition"
       },
       "Damage": {
@@ -2459,6 +2461,7 @@
       "ArmorCasting": "{name} can't cast spells while wearing {by} without training in it.",
       "Quickened": "{name} cast a Quickened spell this turn: no other spell of level 1 or higher.",
       "Mythic": "{name}'s mythic actions are available once its mythic phase begins.",
+      "ShieldHand": "{name} needs both hands for that attack: unequip the Shield first.",
       "Flee": "{name} was Commanded to flee: only Dash or Disengage.",
       "CompelAway": "{effect}: it can't willingly move closer to its source.",
       "CompelToward": "{effect}: it can't willingly move away from its source.",

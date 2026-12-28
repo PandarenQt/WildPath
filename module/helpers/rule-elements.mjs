@@ -1150,7 +1150,8 @@ function actionsRuleElement(type, key, {lifts=false, reflects=false}={}) {
 
 /**
  * The tags a Forbid or Unaffected tests an Action by: its own, `attack` when it makes an attack roll (and
- * `attack:<type>`, `attack:ranged`: a Tarrasque's Reflective Carapace, and its statistic, `attack:weapon` or `attack:spell`),
+ * `attack:<type>`, `attack:ranged`: a Tarrasque's Reflective Carapace, and its statistic, `attack:weapon` or `attack:spell`, and
+ * its weapon's properties, `attack:two-handed`),
  * `check` when it makes an ability check (an escape check: not a magic item's Magic action, for Fast Hands), `teleport`
  * when it teleports (Dimensional Shackles), `spell:leveled` for a spell of level 1+, its id (`id:common:dash`), what
  * it always costs (`cost:action`, `cost:bonus-action`), and `restore:<family>` for each pool it may refill, its own
@@ -1161,7 +1162,7 @@ function actionsRuleElement(type, key, {lifts=false, reflects=false}={}) {
 export function actionTags(definition, pools=[]) {
   const leveled = definition?.tags?.includes("spell") && (Number(definition.metadata?.spellLevel) >= 1);
   const attack = definition?.attack ? ["attack", ...[definition.attack.type, definition.attack.statistic].filter(Boolean)
-    .map(kind => `attack:${kind}`)] : [];
+    .map(kind => `attack:${kind}`), ...(definition.attack.properties ?? []).map(property => `attack:${property}`)] : [];
   // shortcut: one restoring option bars the whole Action, its other options too; filter options if such an Action appears.
   // A choice's own effects apply with whichever option it takes (Regain Sorcery Points' restore), its options' with each.
   const effectsOf = entry => (Array.isArray(entry?.effects) ? entry.effects : []);
