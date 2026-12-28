@@ -591,5 +591,9 @@ summon dismissed the first.
   (`onSceneActivated`): a linked mount whose ride was left on the last map is free on the next, and the riders left behind forget
   it where they are. Placing Tokens on a map that isn't active yet ends no ride. A Token on its way from another Scene (V14 makes it with `keepId`) is left to the deletion of the old one,
   after which a rider that came without its mount forgets it (the mount would keep its id if it followed).
+- **A whole Scene** duplicated or deleted (`onSceneCreated`, `onSceneDeleted`) calls no hook for its Tokens. A duplicate's keep
+  their ids, so its riders would ride there too (and the first one's dismount would set them down): they forget it, and an
+  unlinked mount's copy its `ridden` effects. Deleting one frees a linked mount no Token of which is ridden on another. Neither
+  moves anyone, nor ends a ride that goes on elsewhere.
 - shortcut: the save is asked after the mount has moved; nobody checks that a controlled mount is trained; a rider stays behind
   when its mount is taken to another Scene; a pasted linked rider sits on its original's mount.

@@ -486,6 +486,8 @@ export function registerFoundryV14MultiplayerResolution({
   globalThis.Hooks?.on?.("updateScene", (scene, changed) => {
     if ( changed?.active === true ) void mounts.onSceneActivated(scene).catch(stepFailed("Mount"));
   });
+  globalThis.Hooks?.on?.("createScene", scene => void mounts.onSceneCreated(scene).catch(stepFailed("Mount")));
+  globalThis.Hooks?.on?.("deleteScene", scene => void mounts.onSceneDeleted(scene).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("createActiveEffect", effect => void takeBack.follow(() => mounts.onEffectCreated(effect), "moved").catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("deleteActiveEffect", effect => void mounts.onEffectDeleted(effect).catch(stepFailed("Mount")));
   globalThis.Hooks?.on?.("createCombatant", combatant => void mounts.onInitiative(combatant).catch(stepFailed("Mount")));

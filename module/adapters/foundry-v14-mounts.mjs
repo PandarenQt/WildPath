@@ -22,10 +22,14 @@ export function mayMount(rider, mount) {
 }
 /**
  * Takes the update of `token` that is landing off this client's undo list. Foundry adds it just before the update's hook, in
- * the same step, so it is the newest entry; with the Scene not in view none is added, and the newest is not `token`'s.
+ * the same step, so it is the newest entry; with the Scene not in view none is added (and a duplicated Scene's Token has the
+ * id of the one in view).
  */
 function forgetUndo(token) {
-    const history = globalThis.canvas?.tokens?.history;
+    const { scene, tokens } = globalThis.canvas ?? {};
+    if (scene && (scene !== token.parent))
+        return;
+    const history = tokens?.history;
     const last = history?.at(-1);
     if ((last?.type === "update") && (last.data.length === 1) && (last.data[0]._id === token.id))
         history.pop();
@@ -121,13 +125,14 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
     /**
      * Ends the rides of `token`'s creature when none of its Tokens carries a rider. On the active Scene only those there count:
      * play has moved on from a ride left behind on another, whose riders forget it first, so that nobody there gets off (and falls).
+     * One whose Scene is gone tells nothing of where play is.
      */
     async function endEmptyRide(token) {
         const given = [...(token.actor?.effects ?? [])].filter(ridden);
         if (!given.length)
             return;
         const tokens = creatureTokens(token.actor);
-        const here = token.parent?.active ? tokens.filter(each => each.parent === token.parent) : tokens;
+        const here = (token.parent?.active && tokens.includes(token)) ? tokens.filter(each => each.parent === token.parent) : tokens;
         if (here.some(each => ridersOf(each).length))
             return;
         for (const rider of tokens.flatMap(each => ridersOf(each)))
@@ -298,6 +303,36 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
                     await endEmptyRide(token);
         });
     }
+    /** `scene`'s Tokens that name a mount, and those mounts. */
+    function ridesOn(scene) {
+        const riders = [...(scene.tokens ?? [])].filter(token => token.flags?.wildpath?.mount);
+        return { riders, mounts: new Set(riders.map(mountOf).filter((mount) => Boolean(mount))) };
+    }
+    /**
+     * A Scene made with its Tokens (duplicated, imported), for which V14 calls no createToken: the copies keep their ids, so a
+     * rider there names the copied mount. As pasted ones do, they forget the ride, which goes on where it was.
+     */
+    function onSceneCreated(scene) {
+        if (!isActiveGM())
+            return Promise.resolve();
+        return tidy(async () => {
+            const { riders, mounts } = ridesOn(scene);
+            for (const rider of riders)
+                await forgetMount(rider);
+            for (const mount of mounts)
+                await endEmptyRide(mount);
+        });
+    }
+    /** A Scene deleted with its Tokens, for which V14 calls no deleteToken: a linked mount ridden nowhere else is free. */
+    function onSceneDeleted(scene) {
+        if (!isActiveGM())
+            return Promise.resolve();
+        return tidy(async () => {
+            for (const mount of ridesOn(scene).mounts)
+                if (mount.actorLink)
+                    await endEmptyRide(mount);
+        });
+    }
     /** Prone on either shakes the rider (its own fall's never again), and death ends the ride. */
     async function onEffectCreated(effect) {
         const statuses = [...(effect.statuses ?? [])];
@@ -338,5 +373,5 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
                 await keepOrder(mount, rider);
         }
     }
-    return { afterResolution, catchUp, onTokenUpdated, onTokenCreated, onTokenDeleted, onSceneActivated, onEffectCreated, onEffectDeleted, onInitiative };
+    return { afterResolution, catchUp, onTokenUpdated, onTokenCreated, onTokenDeleted, onSceneActivated, onSceneCreated, onSceneDeleted, onEffectCreated, onEffectDeleted, onInitiative };
 }
