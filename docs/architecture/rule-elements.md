@@ -1963,7 +1963,7 @@ mastery its creature uses with that weapon:
 `two-handed`, `heavy`, `loading` (checkboxes in the Builder; the converter leaves Heavy and Loading off a stat block's own
 attacks). Rules see them as tags, and a `Forbid` as `attack:<property>`. Every creature has these rules (documents/actor.mjs):
 - `heavy`, a `RollMode`: Disadvantage with a Heavy weapon while Might (a melee weapon) or Agility (a ranged one) is below 13.
-  In a 2014 world: while the creature is Small or Tiny (its species' size) instead.
+  In a 2014 world: while the creature is Small or Tiny instead, by its Token (Enlarge/Reduce) or else its species' size.
 - `shield-hand`, a `Forbid`: no weapon attack with `two-handed` while wielding a Shield (`wearing.shield`), on the bar, by the
   authority and as a reaction. Another form of the weapon (a Longsword in one hand) is its own Action, so it still works.
   `{type: "Allow", data: {lifts: "shield-hand", actions}}` lifts it: an Animated Shield's effect.

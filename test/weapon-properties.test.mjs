@@ -48,6 +48,11 @@ test("Heavy: Disadvantage below 13 Might with a melee weapon and Agility with a 
   assert.deepEqual(each({might: 8, agility: 8, rules: "2014"}), [0, 0, 0], "2014: not by score");
   const halfling = hero(t, [...items(), {id: "s", type: "species", effects: [], flags: {}, system: {active: true, size: "small"}}], {might: 18, agility: 18, rules: "2014"});
   assert.deepEqual(items().map(item => hindered(halfling, item)), [1, 1, 0]);
+  // Its size now is its Token's (Enlarge and Reduce write it there), whatever its prototype and species say.
+  const placed = (actor, size) => Object.assign(actor, {getDependentTokens: () => [{id: "t", width: 1, flags: size ? {wildpath: {size}} : {}}]});
+  assert.equal(hindered(placed(halfling, "medium"), sword), 0, "an enlarged halfling");
+  assert.equal(hindered(placed(halfling), sword), 1, "a halfling whose Token tells no size");
+  assert.equal(hindered(placed(hero(t, items(), {rules: "2014"}), "small"), sword), 1, "a reduced human");
 });
 
 test("a two-handed weapon attack is refused while wielding a Shield, unless a rule leaves the hands free", t => {

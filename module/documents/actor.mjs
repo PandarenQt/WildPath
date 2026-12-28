@@ -1816,9 +1816,12 @@ const HEAVY = heavyWeapon([{any: [
   {tagsAll: ["melee-weapon"], atMost: {path: "actorSystem.abilities.might.value", value: 12}},
   {notTagsAny: ["melee-weapon"], atMost: {path: "actorSystem.abilities.agility.value", value: 12}}]}]);
 const HEAVY_2014 = heavyWeapon([]);
-/** Smaller than Medium, by its Token's size or its species'. */
-const isSmall = actor => (Number(actor.prototypeToken?.width ?? 1) < 1) || ["tiny", "small"].includes(actor.prototypeToken?.flags?.wildpath?.size
-  ?? [...(actor.items ?? [])].find(item => item.type === "species")?.system?.size);
+/** Smaller than Medium now, by its Token (Enlarge/Reduce resize it: foundry-v14-token-size), else its species'. */
+const isSmall = actor => {
+  const token = creatureToken(actor) ?? actor.prototypeToken;
+  return (Number(token?.width ?? 1) < 1) || ["tiny", "small"].includes(token?.flags?.wildpath?.size
+    ?? [...(actor.items ?? [])].find(item => item.type === "species")?.system?.size);
+};
 const heavyRules = actor => ((globalThis.game?.settings?.get?.("wildpath", "rulesVersion") !== "2014") ? [HEAVY] : isSmall(actor) ? [HEAVY_2014] : []);
 
 /**
