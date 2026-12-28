@@ -13,6 +13,7 @@ import {offersReaction, ownReactionRule, runsByItself, withoutOwnReaction} from 
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {attunementRequirements, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {normalizeRuleElementType} from "../helpers/rule-elements.mjs";
+import {itemActionLines} from "./action-facts.mjs";
 import {RULE_ROWS_TEMPLATE, ruleButtonPath, ruleRowsContext} from "./rule-rows.mjs";
 import {KeepsTyping, nameInnerControls, restoreBlankNumbers} from "./sheet-form.mjs";
 import {previewAction} from "../helpers/action-preview.mjs";
@@ -34,7 +35,8 @@ const choices = (values, prefix) => Object.fromEntries(values.map(value => [valu
  * The WildPath ItemSheet. An Action is built on the Builder tab (homebrew-content-builder.md, second slice): plain
  * fields that write into its definition, checked by the engine's validator before anything is saved. Every Item's
  * RuleElements are rows on the Rules tab (third slice). The Advanced tab keeps the JSON editors, and an invalid draft
- * on any tab stays on the sheet with its errors and is not saved.
+ * on any tab stays on the sheet with its errors and is not saved. Those tabs are the GM's: a player's sheet is the Item to
+ * read, its text under what an Action does with its creature's numbers.
  */
 export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplicationMixin(ItemSheetV2)) {
 
@@ -91,17 +93,12 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     return this.isEditable && (game.user?.isGM === true);
   }
 
-  /** Its Builder, Rules and Advanced tabs are read-only for a player, with a line saying why. @override */
+  /** @override */
   _onRender(context, options) {
     super._onRender(context, options);
     nameInnerControls(this.element);
     // Foundry keeps a part it no longer renders: a sheet open while its Item is hidden would go on showing it.
     for ( const id of this.#withoutTabs ) this.element.querySelector(`[data-application-part=${id}]`)?.remove();
-    if ( !this.isEditable || this.#mechanicsEditable ) return;
-    for ( const part of this.element.querySelectorAll("[data-application-part=builder], [data-application-part=rules], [data-application-part=advanced]") ) {
-      for ( const control of part.querySelectorAll("input, select, multi-select, textarea, button") ) control.disabled = true;
-      if ( !part.querySelector(".gm-only") ) part.insertAdjacentHTML("afterbegin", `<p class="hint gm-only">${game.i18n.localize("WILDPATH.ITEMSHEET.GmOnly")}</p>`);
-    }
   }
 
   /**
@@ -140,9 +137,9 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     return !game.user?.isGM && (unidentifiedName(this.item) !== null);
   }
 
-  /** The tabs it has not: only an Action has a Builder and a Test tab, and what an unidentified Item does is not shown. */
+  /** The tabs it has not: only an Action has a Builder and a Test tab, and only the GM builds. */
   get #withoutTabs() {
-    if ( this.#lookOnly ) return ["builder", "rules", "test", "advanced"];
+    if ( !game.user?.isGM ) return ["builder", "rules", "test", "advanced"];
     return (this.item.type === "action") ? [] : ["builder", "test"];
   }
 
@@ -585,6 +582,8 @@ export default class WildPathItemSheet extends KeepsTyping(HandlebarsApplication
     context.modifiers = this.item.system.modifiers.map((modifier, index) => ({
       ...modifier, index, domainsText: Array.from(modifier.domains).join(", ")
     }));
+    // What it does, above a player's text (the GM's is on the Builder); not of an unidentified one.
+    context.facts = (context.isAction && !context.isGM && !context.lookOnly) ? itemActionLines(this.item).map(([label, text]) => ({label, text})) : [];
     if ( context.isAction ) {
       const definition = source.definition ?? {};
       context.definitionJson = this.#drafts.definition?.text ?? JSON.stringify(definition, null, 2);

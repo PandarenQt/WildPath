@@ -2,6 +2,7 @@ import {experienceOf, xpForLevel} from "../helpers/encounters.mjs";
 import {ENLARGE_COST, bastionGroups, pooledSquares, sharedGrid, specialSlots} from "../helpers/bastions.mjs";
 import {canCraft, enlargeFacility, shareBastion} from "./bastions.mjs";
 import {receiveItem} from "./hand-over.mjs";
+import {itemActionLines} from "./action-facts.mjs";
 import {WildPathBastionMap} from "./bastion-map.mjs";
 import {createActorSheetViewModel} from "../helpers/character-sheet-view-models.mjs";
 import {actorProficiencyBonus, saveProficiency, skillProficiency} from "../helpers/combat-statistics.mjs";
@@ -324,6 +325,11 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
       const item = this.actor.items.get(row.id);
       const time = longUseText(item?.system?.definition?.longUse);
       row.longUse = time ? game.i18n.format("WILDPATH.SHEET.LongUse", {time}) : null;
+      // shortcut: only attacks that are no spell say their numbers here, as working out every spell's slows each redraw; a
+      // spell's are on its sheet and the action bar. Upgrade when they are kept between redraws.
+      const definition = item?.system?.definition;
+      row.facts = (definition?.attack && !definition.tags?.includes("spell"))
+        ? itemActionLines(item, {costs: false}).map(line => line.join(" ")).join(" · ") : null;
       row.prepares = preparesSpell(item);
       row.prepared = item?.system?.prepared !== false;
       row.barredUnprepared = barredUnprepared(item);

@@ -52,7 +52,7 @@ With two or more effects, **Which of these apply** says whether all of them do, 
 
 Other items have a **Rules** tab of rows: bonuses, Advantage or Disadvantage, resistances, speeds, light and more. Input that isn't valid isn't saved.
 
-Only the GM changes what an item or effect does. Players see the Builder, Rules and Advanced tabs read-only; they can still rename their items, write their descriptions and equip them.
+Only the GM changes what an item or effect does, so a player's item sheet has none of these tabs. It shows the description, and for an Action what it costs, its range, attack bonus or save, and damage above it. Players can still rename their items, write their descriptions and equip them.
 
 ## Your own classes and feats
 

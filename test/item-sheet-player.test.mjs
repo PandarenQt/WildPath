@@ -1,0 +1,62 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {srdItem} from "./fixtures/packed.mjs";
+import "./fixtures/foundry-actor-globals.mjs";
+import {WILDPATH} from "../module/config.mjs";
+
+/* What a player opening an Item gets: its text and what it does, not the GM's Builder. */
+const lang = JSON.parse(readFileSync("lang/en.json", "utf8"));
+const find = key => key.split(".").reduce((node, part) => node?.[part], lang);
+globalThis.CONFIG = {...globalThis.CONFIG, WILDPATH};
+globalThis.game = {user: {isGM: false}, settings: {get: () => null}, i18n: {lang: "en", has: key => typeof find(key) === "string",
+  localize: key => find(key) ?? key, format: (key, data={}) => (find(key) ?? key).replace(/\{(\w+)\}/gu, (_, name) => data[name] ?? "")}};
+Object.assign(globalThis.foundry.applications ??= {}, {api: {HandlebarsApplicationMixin: base => base},
+  ux: {TextEditor: {implementation: {enrichHTML: async text => text}}}, sheets: {ItemSheetV2: class {
+    async _prepareContext() { return {}; }
+    _getTabsConfig() { return {tabs: ["builder", "rules", "test", "advanced", "description"].map(id => ({id})), initial: "builder"}; }
+    _configureRenderParts() { return Object.fromEntries(["header", "tabs", "builder", "rules", "test", "advanced", "description"].map(id => [id, {}])); }
+  }}});
+// Foundry's own.
+String.prototype.capitalize ??= function() { return this.charAt(0).toUpperCase() + this.slice(1); };
+const {default: WildPathItemSheet} = await import("../module/applications/item-sheet.mjs");
+const {itemActionLines} = await import("../module/applications/action-facts.mjs");
+const {default: WildPathActor} = await import("../module/documents/actor.mjs");
+
+const itemOf = (name, actor=null) => {
+  const {type, system, ...rest} = srdItem(name);
+  return {...rest, id: name, uuid: `Item.${name}`, name, type, actor, flags: {}, system: {active: true, modifiers: [], ruleElements: [], ...system},
+    toObject: () => structuredClone({system})};
+};
+const sheetOf = item => Object.assign(new WildPathItemSheet(), {item, isEditable: true, tabGroups: {}});
+const tabs = sheet => sheet._getTabsConfig("sheet").tabs.map(({id}) => id);
+
+test("a player's item sheet has only its description; the GM keeps the Builder", () => {
+  const sheet = sheetOf(itemOf("fireball-"));
+  assert.deepEqual(tabs(sheet), ["description"]);
+  assert.equal(sheet._getTabsConfig("sheet").initial, "description");
+  assert.deepEqual(Object.keys(sheet._configureRenderParts({})), ["header", "tabs", "description"]);
+  game.user.isGM = true;
+  try {
+    assert.deepEqual(tabs(sheet), ["builder", "rules", "test", "advanced", "description"]);
+    assert.equal(sheet._getTabsConfig("sheet").initial, "builder");
+  } finally { game.user.isGM = false; }
+});
+
+test("above the text a player reads what the Action does: as written in a compendium, with its creature's numbers on a sheet", async () => {
+  const facts = async item => Object.fromEntries((await sheetOf(item)._prepareContext({})).facts.map(({label, text}) => [label, text]));
+  assert.deepEqual(await facts(itemOf("fireball-")), {Spends: "Action", Range: "150 ft.", Area: "20 ft. radius", Damage: "8d6 Fire", Save: "Agility"});
+  const system = {abilities: {might: {value: 16}}, resources: {action: {value: 0, max: 1}}, defenses: {}, pools: []};
+  const actor = Object.assign(Object.create(WildPathActor.prototype), {id: "pia", uuid: "Actor.pia", effects: [], statuses: new Set(), flags: {},
+    items: [], system, allApplicableEffects: () => [], toObject: () => structuredClone({system})});
+  const sword = itemOf("longsword-", actor);
+  actor.items.push(sword);
+  const held = await facts(sword);
+  assert.deepEqual([held.Spends, held["To hit"], held.Damage], ["Action", "+5", "1d8 + 3 Slashing"], "its Action spent, it still says what it costs");
+  assert.ok(itemActionLines(sword, {costs: false}).every(([label]) => label !== "Spends"), "a row of the actor sheet leaves the cost out");
+  sword._source = {system: {identified: false, unidentified: {name: "Old sword"}}};
+  sword.system.identified = false;
+  assert.deepEqual((await sheetOf(sword)._prepareContext({})).facts, [], "not of an unidentified one");
+  assert.match(readFileSync("templates/item/description.hbs", "utf8"), /\{\{#each facts/u);
+  assert.match(readFileSync("templates/actor/actor-sheet.hbs", "utf8"), /\{\{item\.facts\}\}/u);
+});

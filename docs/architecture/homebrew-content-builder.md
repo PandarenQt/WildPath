@@ -257,8 +257,10 @@ the others.
 
 The owner decided on 2026-10-30 that players may not edit their Actions or rule elements. An Item's or ActiveEffect's
 `_preUpdate` refuses a non-GM's change to `system.definition` or `system.ruleElements`, written nested or dotted
-(`refusePlayerMechanics`, rule-guard.mjs), and tells the player so. The item sheet shows a player the Builder, Rules
-and Advanced tabs read-only, and the effect sheet its Rule Elements tab, each with a line saying why. Names,
+(`refusePlayerMechanics`, rule-guard.mjs), and tells the player so. A player's item sheet has none of the
+Builder, Rules, Test and Advanced tabs: it is the description, under what the Action does with its creature's numbers
+(`itemActionLines`, the action bar tooltip's lines). The effect sheet shows a player its Rule Elements tab read-only,
+with a line saying why. Names,
 descriptions, equipping and the reaction setting (a flag) stay the player's.
 - Creating a document is not an edit: compendium drops, level-ups and applied conditions carry their rules.
 - `_preUpdate` runs on the client making the change. A player using the browser console is outside this guard, by the
