@@ -57,7 +57,8 @@ Hooks.on("wildpath.automationEvent", event => {
 ```
 
 - The types are `movement.started`, `movement.transition` (each step), `movement.completed` and `movement.interrupted`.
-- It runs on the active GM's browser only. It tells what happened: it can't stop or change a move.
+- It runs on one browser: the active GM's, or the moving player's when no GM is connected. It tells what happened: it can't stop or change a move.
+- A Scene without a grid sends none of these: use Foundry's own `moveToken` there.
 - Other moments, such as a hit or a creature dropping, have no hook of WildPath's yet. Foundry's own `updateActor`, `createChatMessage` and `updateCombat` run as in any system.
 
 For something that should happen in play, a row **Something happens when...** on an item's **Rules** tab often does it without code: see the page Books and homebrew.
