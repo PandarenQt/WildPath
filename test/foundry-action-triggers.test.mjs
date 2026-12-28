@@ -2861,3 +2861,24 @@ test("Flash of Genius: any failed check or save of an ally within 30 ft, adding 
   inventor.system.resources.reaction.value = 0;
   assert.equal(withAllyTestOffers(null, targetToken, {effects: []}, {}, "save", {chooser: "target-controller"}), null, "no Reaction left");
 });
+
+test("the Resistance cantrip: a die off the damage of its type, without asking and once a turn", async t => {
+  setGlobal(t, "game", {combat: {id: "c", round: 1, turn: 0, started: true}});
+  const row = srdItem("resistance-phb").system.definition.effects.find(effect => effect.name === "Slashing Protection");
+  const run = async (effectRow, used=null) => {
+    const fixture = counterattackFixture(t, {holderItems: [], gmQueue: [{natural: 3, total: 3}]});
+    const held = {id: "warded", name: effectRow.name, statuses: new Set(), system: {level: 1, ruleElements: effectRow.ruleElements},
+      flags: {wildpath: {conditionEffect: {conditionId: "warded", sourceRef: fixture.targetActor.uuid}}}};
+    fixture.targetActor.effects = [{...held, toObject: () => structuredClone(held)}];
+    if ( used ) fixture.targetActor.flags = {wildpath: {onceUsed: used}};
+    const record = fixture.gm.getRecord((await fixture.player.declareActionIntent(fixture.intent)).resolutionId);
+    assert.equal(record.state.status, RESOLUTION_STATE_STATUS.COMPLETED, JSON.stringify(record.state.errors).slice(0, 1500));
+    assert.equal(fixture.offers.length, 0, "never asked");
+    return [fixture.targetActor.system.resources.health.value, fixture.targetActor.flags?.wildpath?.onceUsed ?? {}];
+  };
+  const [left, used] = await run(row);
+  assert.equal(left, 27, "6 Slashing less the 3 rolled, not halved");
+  assert.deepEqual(Object.keys(used), ["resistance-reduction"]);
+  assert.equal((await run(row, used))[0], 24, "its next hit this turn lands whole");
+  assert.equal((await run(srdItem("resistance-phb").system.definition.effects.find(effect => effect.name === "Fire Protection")))[0], 24, "another type");
+});

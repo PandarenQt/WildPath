@@ -310,6 +310,11 @@ debuff with its own rules.
     rolled for.
   - `cap`: at most this, read on that creature as it is now. Harm: `resource-max` of `health` less 1, so the maximum
     stays at 1 or more. A cap that can't be read fails the Action, rather than applying an uncapped amount.
+  - `expression` (`amount: {expression: <ValueExpression>}`, 2026-12-28): a number worked out on the Action's user as the
+    Action is prepared (`withUserAmount`), the same for every creature, and written into the effect's rules at once, so the
+    effect's own Triggers never read its bearer's modifier: Heroism's Temporary Hit Points at the start of each of its
+    creature's turns are its caster's spellcasting modifier. Below 0 it is 0, and the effect still lands. No `cap` (write a
+    `min`). One that can't be read fails the Action.
   - An amount of 0 or less gives no effect (except a `temporaryHealth` one), as `whenDamaged` skips a creature that took no damage. Without a way to
     work the number out (the plain action resolver) it fails with `AMOUNT_UNAVAILABLE` and never applies an unread
     rule.

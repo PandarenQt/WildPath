@@ -3998,6 +3998,8 @@ function effectAmounts(state, services, drawn, missing) {
   const systemsNow = () => (systems ??= preparePlanningDurabilityOptions(state.input?.durability || {}, services.targetActors,
     services.snapshotActor)?.targetSystems ?? null);
   return (spec, target, request) => {
+    // One worked out on the Action's user is already in its rules (withUserAmount); one still here can't be read.
+    if ( spec.expression ) return null;
     let amount;
     if ( spec.formula != null ) {
       const key = `amount:${request.id}:${rollModeTargetKey(target)}`;

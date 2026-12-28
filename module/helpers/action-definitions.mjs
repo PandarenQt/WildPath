@@ -1,7 +1,7 @@
 import {ECONOMY_CAPABILITIES, economyResourcesFromActorResources, normalizeActivationCost, resolvePaymentOptions} from "./action-economy.mjs";
 import {computeActivationCost} from "./actions.mjs";
 import {evaluatePredicate, PREDICATE_CODES} from "./predicates.mjs";
-import {evaluateValueExpression, selectTableRows} from "./value-expressions.mjs";
+import {evaluateValueExpression, fillContextPaths, selectTableRows} from "./value-expressions.mjs";
 import {RELATED_CREATURES} from "./related-creatures.mjs";
 import {
   DEFAULT_RULE_ELEMENT_REGISTRY,
@@ -1371,6 +1371,19 @@ function repeatSaveMetadata(effect, evaluationContext, dcBonus=0) {
   return {repeatSave: {...repeat, dc: Number.isFinite(dc) ? dc + (Number(dcBonus) || 0) : dc}};
 }
 
+/**
+ * An effect whose amount is worked out on the Action's user (`amount: {expression}`: Heroism's spellcasting modifier), with
+ * that number written into its rules as a constant and no amount left to work out; one it can't read keeps it, which fails
+ * the Action (AMOUNT_UNAVAILABLE). 0 is a number, so the rest of the effect still lands.
+ */
+function withUserAmount(effect, evaluationContext) {
+  if ( !effect.amount?.expression ) return effect;
+  const worked = evaluateValueExpression(effect.amount.expression, evaluationContext ?? {});
+  if ( !worked.ok ) return effect;
+  const {amount: _amount, ...rest} = effect;
+  return {...rest, ruleElements: fillContextPaths(clonePlain(effect.ruleElements ?? []), {amount: Math.max(0, Math.trunc(worked.value))})};
+}
+
 function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evaluationContext) {
   if ( !definition.effects.length ) return runtimeEffects ?? null;
   // The DC of a save its effect carries is this cast's, a number from here on, its caster's bonus and all (Exhale, Sanctuary).
@@ -1380,6 +1393,7 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
   });
   const conditions = definition.effects
     .filter(effect => (effect.type === "condition") || (effect.type === "effect"))
+    .map(effect => withUserAmount(effect, evaluationContext))
     .map(effect => ({
       id: effect.id,
       conditionId: (effect.type === "effect") ? customEffectId(definition.id, effect) : (effect.conditionId ?? effect.ref),
@@ -3096,14 +3110,17 @@ function validStoredCast(stored) {
 
 /**
  * An effect's amount, worked out for each creature as it lands: the damage its Action dealt it (`damage`: "all", or the
- * damage types counted), dice its Action's user rolls (`formula`), or the Temporary Hit Points its Action gave it
- * (`temporaryHealth: true`); at most `cap` (a ValueExpression over that creature).
+ * damage types counted), dice its Action's user rolls (`formula`), the Temporary Hit Points its Action gave it
+ * (`temporaryHealth: true`), or a ValueExpression over its Action's user (`expression`, the same for every creature); at
+ * most `cap` (a ValueExpression over that creature; not with `expression`).
  */
 function validateEffectAmount(amount, path, errors) {
   const fail = message => errors.push(error(ACTION_DEFINITION_CODES.INVALID_EFFECT, path, message));
-  if ( [amount.damage, amount.formula, amount.temporaryHealth].filter(value => value != null).length !== 1 ) {
-    return fail("An effect's amount is one of its damage taken, a formula or the Temporary Hit Points given.");
+  if ( [amount.damage, amount.formula, amount.temporaryHealth, amount.expression].filter(value => value != null).length !== 1 ) {
+    return fail("An effect's amount is one of its damage taken, a formula, an expression or the Temporary Hit Points given.");
   }
+  if ( amount.expression && amount.cap ) return fail("An effect's amount expression takes no cap: use a min in it.");
+  validateValueExpressionShape(amount.expression, `${path}.expression`, errors);
   if ( (amount.temporaryHealth != null) && (amount.temporaryHealth !== true) ) return fail("An effect's temporaryHealth amount is true.");
   if ( (amount.damage != null) && (amount.damage !== "all")
     && !(Array.isArray(amount.damage) && amount.damage.length && amount.damage.every(type => typeof type === "string")) ) {

@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertActor, convertItem, damageTypeLimit, targetTypesOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {actionDefinitionToResolverInput} from "../module/helpers/action-definitions.mjs";
 import {assertReads, SRD, id, spellActivity, valid} from "./fixtures/converter-reads.mjs";
 
 // SRD spell and stat-block wording read into rules. Synthetic documents in dnd5e 6.x's shape (mechanics only).
@@ -46,6 +47,34 @@ test("damage only some creature types take is limited to them", () => {
     {a: spellActivity("act1", "save", {save, damage: {onSave: "none", parts: [{number: 2, denomination: 8, types: ["radiant"]}]}})}));
   assert.deepEqual(water.damage[0].predicate, some);
   valid(water);
+});
+
+test("the Resistance cantrip takes a die off its type's damage once a turn, not Resistance to it", () => {
+  const text = "Choose a damage type. When the creature takes damage of the chosen type before the spell ends, the creature reduces the total damage "
+    + "taken by [[/r 1d4]]. A creature can benefit from this spell only once per turn.";
+  const ward = words => definitionOf(spell("Test Ward", words, {a: spellActivity("act1", "utility", {effects: [{_id: "eff1"}, {_id: "eff2"}]})},
+    [effect("eff1", "Acid Protection"), effect("eff2", "Fire Protection")]));
+  const [, fire] = ward(text).effects;
+  assert.deepEqual([fire.ruleElements.length, fire.ruleElements[0].type, fire.ruleElements[0].data.action.rider],
+    [1, "Trigger", {reduceDamage: {dice: {type: "dice", number: 1, faces: 4}, types: ["fire"]}}]);
+  assert.deepEqual([fire.ruleElements[0].data.policy, fire.ruleElements[0].data.once], ["always", "turn"]);
+  assert.equal(ward("The creature has Resistance to that type.").effects[1].ruleElements[0].type, "GrantResistance");
+  valid(ward(text));
+});
+
+test("Heroism's Temporary Hit Points come at the start of each turn, as many as its caster's modifier at the cast", () => {
+  const give = words => definitionOf(spell("Test Bravery", words, {a: spellActivity("act1", "heal", {effects: [{_id: "eff1"}],
+    healing: {custom: {enabled: true, formula: "@mod"}, types: ["temphp"]}})}, [effect("eff1", "Bravery", {changes: [{key: "system.traits.ci.value", mode: 2, value: "frightened"}]})]));
+  const each = give("The creature gains Temporary Hit Points equal to your spellcasting ability modifier at the start of each of its turns.");
+  assert.equal(each.healing?.length ?? 0, 0, "none at the cast");
+  assert.deepEqual(each.effects[0].amount, {expression: {type: "spellcasting-modifier"}});
+  const trigger = each.effects[0].ruleElements.at(-1);
+  assert.deepEqual([trigger.data.event, trigger.data.action.healing[0].healingType], ["turn.started", "temporary"]);
+  valid(each);
+  const landed = level => actionDefinitionToResolverInput(each, {actorSystem: {abilities: {presence: {value: level}}, spellcasting: {ability: "presence"}}});
+  const amount = level => Object.values(landed(level).effects.conditions[0].conditionDefinitions)[0].ruleElements.at(-1).data.action.healing[0].expression;
+  assert.deepEqual([amount(16), amount(8)], [{type: "constant", value: 3}, {type: "constant", value: 0}], "the caster's, a constant once it lands");
+  assert.equal(give("The creature gains Temporary Hit Points equal to your spellcasting ability modifier.").healing.length, 1);
 });
 
 test("a grapple's escape DC is its creature's looked-up skill, a save's own DC when its text names none, else noted", () => {

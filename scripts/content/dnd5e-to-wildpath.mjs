@@ -751,6 +751,23 @@ function resistsDamageTaken(document, definition) {
   })};
 }
 
+/**
+ * "When the creature takes damage of the chosen type before the spell ends, the creature reduces the total damage taken by
+ * 1d4. A creature can benefit from this spell only once per turn" (the Resistance cantrip), where dnd5e gives Resistance to
+ * the type: `rules` with each such Resistance as a free Trigger, always used, taking those dice off that damage once a turn.
+ */
+const REDUCES_CHOSEN_TYPE = /\btakes damage of the chosen type\b[^.]*?, the creature reduces the total damage taken by (\d+)d(\d+)\. A creature can benefit from this \w+ only once per turn\b/iu;
+function reducedByDice(document, rules) {
+  const [, number, faces] = REDUCES_CHOSEN_TYPE.exec(rolledText(document)) ?? [];
+  if ( !faces ) return rules;
+  const slug = `${slugify(document.name)}-reduction`;
+  return rules.map(rule => ((rule.type !== "GrantResistance") || (rule.data?.damageTypes?.length !== 1)) ? rule
+    : {schemaVersion: 1, id: slug, type: "Trigger", data: {kind: "reaction", event: "damage.applied", match: {phase: "before", targetTokenId: "{self}"},
+      policy: "always", once: "turn", onceKey: slug, triggerPredicate: {atLeast: {path: `event.data.relations.{self}.damageByType.${rule.data.damageTypes[0]}`, value: 1}},
+      action: {schemaVersion: 1, id: `action:${slug}`, label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+        rider: {reduceDamage: {dice: {type: "dice", number: Number(number), faces: Number(faces)}, types: [...rule.data.damageTypes]}}}}});
+}
+
 /** A reaction cancelling a spell as it is cast: "cancel a spell", "absorb a spell", "absorbs the magic of the spell". */
 const SPELL_ANSWER = /\b(?:cancel|absorb)s? (?:a spell|the magic of the spell)\b/iu;
 /** The level the spell it answers is cast at (the declared event's `castLevel`), what a level-scaled pool spends or gains. */
@@ -10872,6 +10889,25 @@ function raisedHealth(text, effects, healing) {
   return raising.length > 0;
 }
 
+/** "gains Temporary Hit Points equal to your spellcasting ability modifier at the start of each of its turns" (Heroism). */
+const TEMPORARY_EACH_TURN = /\bgains Temporary Hit Points equal to [^.]*? at the start of each of its turns\b/iu;
+
+/**
+ * Temporary Hit Points its creature gains as each of its turns starts, which dnd5e gives once at the cast: the effect beside
+ * them gets a `turn.started` Trigger giving them instead, their number its caster's as cast (`amount: {expression}`).
+ */
+function turnStartTemporary(document, effects, healing) {
+  const given = healing.find(entry => entry.healingType === "temporary");
+  const carrier = effects.find(effect => (effect.type === "effect") && !effect.amount);
+  if ( !given || !carrier || !TEMPORARY_EACH_TURN.test(plainText(document)) ) return;
+  healing.splice(healing.indexOf(given), 1);
+  const slug = `${slugify(document.name)}-turn-temporary`;
+  carrier.amount = {expression: given.expression};
+  carrier.ruleElements = [...(carrier.ruleElements ?? []), {schemaVersion: 1, id: slug, type: "Trigger", data: {kind: "automation", event: "turn.started",
+    action: {schemaVersion: 1, id: `action:${slug}`, label: document.name, costs: {allOf: []}, range: {type: "self"}, targeting: {type: "self"},
+      healing: [{id: "healing-1", expression: {type: "context", path: "amount"}, healingType: "temporary"}]}}}];
+}
+
 /** A Hit Point drain's rule: a Modifier lowering the maximum by the amount its effect stamps as it lands (action-definitions.md). */
 const drainRule = label => ({schemaVersion: 1, id: "hit-point-drain", type: "Modifier", label,
   data: {domains: ["resources.health.max"], valueExpression: {type: "multiply", terms: [{type: "context", path: "amount"}, -1]}}});
@@ -17159,7 +17195,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
     if ( named && !known.length && !EFFECTS_BY_NAME[effect.name] && (effect.name !== "Lingering Acid") && read.length && unread.length ) {
       notes.push(`effect: "${effect.name}" takes ${read.join(", ")} from its words; anything else they say is by hand`);
     }
-    const rules = [...abilityTestRules(effect?.description, describedText(document), named?.ruleElements ?? [...converted, ...(hand ? [] : told.ruleElements)]), ...(byHand?.extraRules ?? []),
+    const rules = [...abilityTestRules(effect?.description, describedText(document), reducedByDice(document, named?.ruleElements ?? [...converted, ...(hand ? [] : told.ruleElements)])), ...(byHand?.extraRules ?? []),
       // "Advantage on saving throws to avoid or end the Poisoned condition" beside its changes (Protection from Poison).
       ...((converted.length && !hand) ? savesAgainstRules(effect?.description, slugify(effect?.name)) : []),
       ...structuredClone(EFFECT_REACTIONS[`${identifierOf(document)}/${effect?.name}`] ?? []),
@@ -17308,6 +17344,7 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // Or by a consumable's own wording (Potion of Vitality: all Exhaustion levels and Poisoned).
   if ( !removal ) for ( const ended of consumedRemovals(document) ) effects.push({id: `effect-${effects.length + 1}`, type: "condition", ...ended});
 
+  turnStartTemporary(document, effects, healing);
   if ( raisedHealth(plainText(document), effects, healing) ) for ( const choice of definition.configuration ?? [] ) {
     if ( choice.effects ) choice.effects = choice.effects.filter(effect => effect.type !== "scaleHealing");
   }
