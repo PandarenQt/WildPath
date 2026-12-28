@@ -1,23 +1,18 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {convertActor, convertItem, hitTeleport, outcomesOf, riddenTypes, scoreDrain, sizeStopOf, stagedFailure} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {assertReads, SRD, activity, valid} from "./fixtures/converter-reads.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {packed} from "./fixtures/packed.mjs";
 
 // Hit riders read from a magic weapon's wording (wave E C4: W1-W5 and Vorpal Sword). Synthetic documents in dnd5e 6.x's
 // shape (mechanics only); the wording is the SRD's so each read is pinned to the sentence it reads.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const activity = (type, data={}) => ({_id: `act${type}`, type, sort: 0, activation: {type: "action", override: false},
-  range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
 const passive = (type, data={}) => activity(type, {activation: {type: "", override: false}, ...data});
 const save = (dc, ability, data={}) => passive("save", {_id: `actsave${dc}${ability}`, save: {ability, dc: {calculation: "", formula: String(dc)}},
   damage: {parts: []}, ...data});
 const attack = (data={}) => activity("attack", {attack: {type: {value: "melee", classification: "weapon"}}, damage: {includeBase: true, parts: []}, ...data});
 const actions = result => result.items.filter(item => item.type === "action");
 const triggers = item => item.system.ruleElements.filter(rule => rule.type === "Trigger");
-const valid = definition => assert.deepEqual(validateActionDefinition(definition).errors, [], definition.label);
 
 /** A magic item made from any base weapon (a template): its one enchantment, a +N, carrying its other activities. */
 const template = (name, text, {bonus=1, others={}, critical=null}={}) => ({_id: name.replace(/\W/g, "").padEnd(16, "0").slice(0, 16), name,
@@ -307,7 +302,7 @@ test("a stat block's hit gives the condition its text names, once, and times the
 });
 
 test("an Ice Spear, thrown or not, takes the Bonus Action and Reaction of whom it hits, and lets it move or act", () => {
-  const {items} = JSON.parse(readFileSync(new URL("../packs/_source/srd-creatures/ice-devil-mmIceDevil000000.json", import.meta.url), "utf8"));
+  const {items} = packed("srd-creatures", "ice-devil-mmIceDevil000000");
   const spears = items.filter(entry => entry.name.startsWith("Ice Spear"));
   assert.equal(spears.length, 2);
   for ( const {system: {definition}} of spears ) {
@@ -323,7 +318,7 @@ test("an Ice Spear, thrown or not, takes the Bonus Action and Reaction of whom i
 
 test("a hit that bars Reactions until its attacker's next turn caps them (a Balor's Lightning Blade), once", () => {
   const cap = {schemaVersion: 1, id: "no-reaction", type: "ResourceCap", data: {resources: ["reaction"], maximum: 0}};
-  const {items} = JSON.parse(readFileSync(new URL("../packs/_source/srd-creatures/balor-mmBalor000000000.json", import.meta.url), "utf8"));
+  const {items} = packed("srd-creatures", "balor-mmBalor000000000");
   const {definition} = items.find(entry => entry.name === "Lightning Blade").system;
   valid(definition);
   assert.deepEqual(definition.effects.map(({ruleElements, duration}) => [ruleElements, duration]), [[[cap], untilTurn("sourceTurnStart")]]);
@@ -336,7 +331,7 @@ test("a hit that bars Reactions until its attacker's next turn caps them (a Balo
 
 test("the committed grapples end beyond their own reach, and what lasts until the grapple ends with them", () => {
   const read = (file, item) => {
-    const document = JSON.parse(readFileSync(new URL(`../packs/_source/${file}.json`, import.meta.url), "utf8"));
+    const document = packed(...file.split("/"));
     return (document.items ?? [document]).find(entry => entry.name.startsWith(item)).system;
   };
   const endings = (file, item) => {

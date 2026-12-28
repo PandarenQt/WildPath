@@ -8,6 +8,7 @@ import {validateActionDefinition} from "../module/helpers/action-definitions.mjs
 import {discoverActionConfigurationChoices, resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {resolveActionEffects} from "../module/resolvers/action-resolver.mjs";
 import {projectPendingRequestPayloadForChooser} from "../module/helpers/multiplayer-authority.mjs";
+import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 
 // Prismatic Spray's shape: a d8 for each creature picks its ray; Indigo and Violet are effects, 8 is two more rolls.
 const colors = [["red", "fire"], ["orange", "acid"], ["yellow", "lightning"], ["green", "poison"], ["blue", "cold"]];
@@ -329,8 +330,7 @@ test("one ray keeping a part another option also keeps is one damage, not two", 
   assert.deepEqual(state.results.concentrationResolution.checks.decisions.map(check => check.damageTaken), [14], "one check for its one ray");
 });
 
-test("Cosmic Omen's Long Rest roll (Q69): its self-targeted d6 keeps Weal on an even number, Woe on an odd one", async () => {
-  const {convertItem} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
+test("Cosmic Omen's Long Rest roll (Q69): its self-targeted d6 keeps Weal on an even number, Woe on an odd one", () => {
   const item = convertItem({_id: "testcosmicomen00", name: "Cosmic Omen", type: "feat", img: "icons/svg/sun.svg", effects: [],
     system: {source: {license: "CC-BY-4.0", rules: "2024", book: ""}, identifier: "cosmic-omen", type: {value: "class"}, description: {value: "<p>Text.</p>"},
       uses: {max: "@abilities.wis.mod", recovery: [{period: "lr", type: "recoverAll"}]}, activities: {}}}).items[0];

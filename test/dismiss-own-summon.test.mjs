@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem, dismissedAsBonusAction, dismissesOwnSummon} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD} from "./fixtures/converter-reads.mjs";
 import {endEffectsOnTargets} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {createFoundryPersistentAreas} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 
@@ -20,7 +20,6 @@ test("dismissesOwnSummon: text turning a summon back into its object", () => {
   ]});
 });
 
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const MOP = "<p>As a Magic action you can wake the mop into a Dancing Mop under your control. It keeps moving until you take a"
   + " Bonus Action to render it inanimate.</p>";
 const activity = (id, type, activation, extra={}) => ({_id: id, type, sort: 0, activation: {type: activation, override: false},

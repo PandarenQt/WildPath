@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem, d20FloorRules, effectRules} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, id} from "./fixtures/converter-reads.mjs";
 
 // Gap cluster min-natural: a state that floors its creature's d20 on attack rolls, checks and saves and bars Advantage
 // against it (2014 and 2024 Trance of Order). Synthetic documents in dnd5e's shape; the wording is this project's own,
@@ -37,7 +37,6 @@ test("effect changes: a save's roll.min is a floor on that ability's saves, besi
 });
 
 const BOOK = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
 const changes = ["str", "dex", "con", "int", "wis", "cha"].flatMap(ability => ["check", "save"]
   .map(kind => ({key: `system.abilities.${ability}.${kind}.roll.min`, mode: 4, value: "10"})));
 const stance = (text, effectChanges) => ({_id: id("Steady Mind"), name: "Steady Mind", type: "feat", img: "icons/svg/item-bag.svg",

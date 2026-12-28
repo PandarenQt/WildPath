@@ -1,10 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync, readdirSync} from "node:fs";
 import {conditionalHit, convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {packed, packDocuments} from "./fixtures/packed.mjs";
 import "./fixtures/foundry-actor-globals.mjs";
 
 // What a stat block's hit adds under a condition (conditionalHit), in its one attack. The converted SRD creatures are read
@@ -12,9 +12,7 @@ import "./fixtures/foundry-actor-globals.mjs";
 const {default: WildPathActor} = await import("../module/documents/actor.mjs");
 const {actionCombatStatistics} = await import("../module/helpers/combat-statistics.mjs");
 
-const folder = new URL("../packs/_source/srd-creatures/", import.meta.url);
-const files = readdirSync(folder);
-const creature = name => JSON.parse(readFileSync(new URL(files.find(file => file.startsWith(`${name}-mm`)), folder), "utf8"));
+const creature = name => packed("srd-creatures", `${name}-mm`);
 const attackOf = (name, item) => creature(name).items.find(entry => entry.name === item);
 
 const roll = expression => ((expression.type === "add") ? expression.terms.map(roll).join("+")
@@ -93,7 +91,7 @@ test("Allosaurus: its charge fills a one-attack pool its Bite is paid from", () 
 });
 
 test("no SRD creature keeps a second attack to pick for a condition, and a second attack of another kind stays", () => {
-  const kept = files.flatMap(file => JSON.parse(readFileSync(new URL(file, folder), "utf8")).items ?? [])
+  const kept = packDocuments("srd-creatures").flatMap(({items}) => items ?? [])
     .filter(item => item.system.definition?.attack && /\((?:Moving Attack|Bloodied Attack|Attack (?:with|at) Advantage|Attacked if Grappling)\)/u.test(item.name));
   assert.deepEqual(kept.map(item => item.name), []);
   const attack = (_id, name, sort) => ({_id, name, type: "attack", sort, activation: {type: "action"}, range: {}, target: {template: {}, affects: {}}, effects: [],

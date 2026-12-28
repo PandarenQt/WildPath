@@ -5,7 +5,8 @@ import {convertItem, speciesSpells} from "../scripts/content/dnd5e-to-wildpath.m
 import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
 import {grantedResourcesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
-import {srdItem} from "./fixtures/packed.mjs";
+import {srdItem, packed} from "./fixtures/packed.mjs";
+import {fitsSpellChoice, spellChoices} from "../module/helpers/spellcasting.mjs";
 
 // Gap-analysis G2 read-freecast: spells a feat or feature lets its creature cast without a slot (FREE_CASTS). Synthetic
 // documents in dnd5e's shape; all wording is our own.
@@ -96,7 +97,7 @@ test("a species' spells: the abilities they are cast with, and a pool for each i
 });
 
 test("an Infernal tiefling with no spell slots casts each legacy spell free from its level on, with its best ability", () => {
-  const species = name => ({...JSON.parse(fs.readFileSync(`packs/_source/srd-classes/${name}`, "utf8")), id: "species"});
+  const species = name => ({...packed("srd-classes", name), id: "species"});
   const actorAt = (level, own) => {
     const system = {details: {level}, abilities: {intellect: {value: 8}, wits: {value: 10}, presence: {value: 16}}};
     const actor = {items: [own], system};
@@ -156,8 +157,7 @@ test("a free cast in play: its spell may spend its pool, the marked spell of its
   assert.deepEqual(free({item: srdItem("magic-missile-phb"), flags: {feyTouched: true}}), [], "an evocation does not fit its schools");
 });
 
-test("a spell choice's tagsAny: only a spell with one of its tags may be marked", async () => {
-  const {fitsSpellChoice, spellChoices} = await import("../module/helpers/spellcasting.mjs");
+test("a spell choice's tagsAny: only a spell with one of its tags may be marked", () => {
   const choice = tagsAny => spellChoices({items: [{name: "Homebrew", flags: {wildpath: {spellChoice: {flag: "mark", levels: [1], tagsAny}}}}]})[0];
   const [charm, missile] = [srdItem("charm-person-phb"), srdItem("magic-missile-phb")].map(spell => spell.system.definition);
   assert.deepEqual([fitsSpellChoice(choice(["school:enchantment"]), charm), fitsSpellChoice(choice(["school:enchantment"]), missile)], [true, false]);

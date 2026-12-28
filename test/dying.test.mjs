@@ -5,6 +5,7 @@ import {createFoundryDying, deathSaveResult, dyingAfterChange, stableRecovered} 
 import {commonAction} from "../module/helpers/common-actions.mjs";
 import {makesDeathSaves} from "../module/helpers/death-saves.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
+import {packed} from "./fixtures/packed.mjs";
 
 const damage = (from, amount, max=20) => ({type: "damage", from, to: Math.max(from - amount, 0), max, amount,
   overflow: Math.max(amount - from, 0)});
@@ -208,7 +209,7 @@ test("who makes death saves: characters, and companions or sidekicks a Player co
   assert.equal(makesDeathSaves({type: "npc", dyingMode: "deathSaves"}), true, "an important NPC");
   assert.equal(makesDeathSaves({type: "character", dyingMode: "dies"}), false);
   // A Shield Guardian as converted, its amulet's wearer (a player's character) its controller.
-  const {type, system: {dyingMode}} = JSON.parse(readFileSync("packs/_source/srd-creatures/shield-guardian-mmShieldGuardian.json", "utf8"));
+  const {type, system: {dyingMode}} = packed("srd-creatures", "shield-guardian-mmShieldGuardian");
   assert.equal(makesDeathSaves({type, dyingMode, companion, playerControlled: true}), true);
   assert.equal(makesDeathSaves({type, dyingMode: "dies", companion, playerControlled: true}), false, "unless the GM sets it to die");
 });

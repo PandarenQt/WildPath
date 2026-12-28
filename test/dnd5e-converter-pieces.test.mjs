@@ -1,10 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {convertItem, piecesOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Gap-analysis multi-area: several lasting areas placed by one Action (a Ring of Shooting Stars' Lightning Spheres).
 const SPRINGS = "The first time the sphere comes within 5 feet of a creature other than you that isn't behind Total Cover, the sphere"
@@ -78,9 +78,8 @@ test("without a chosen count, or with damage by number but no table, the pieces 
 });
 
 test("the SRD Ring of Shooting Stars places its spheres and moves each with one Bonus Action", () => {
-  const read = name => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8"));
-  const spheres = read("ring-of-shooting-stars-create-lightning-spheres-3ekh4lbxpk1d0000");
+  const spheres = srdItem("ring-of-shooting-stars-create-lightning-spheres-3ekh4lbxpk1d0000");
   assert.equal(spheres.system.definition.area.persistence.count, "{{pieces}}");
   assert.equal(validateActionDefinition(spheres.system.definition).ok, true);
-  assert.ok(!read("ring-of-shooting-stars-dmgRingOfShootin").flags.wildpath.conversion.notes.some(note => note.includes("Lightning Sphere")));
+  assert.ok(!srdItem("ring-of-shooting-stars-dmgRingOfShootin").flags.wildpath.conversion.notes.some(note => note.includes("Lightning Sphere")));
 });

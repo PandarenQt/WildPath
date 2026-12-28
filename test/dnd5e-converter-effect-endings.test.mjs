@@ -1,8 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {abilityTestRules, activityText, behaviorRows, convertItem, endsWhenIncapacitated, noOpportunityWhile, oneThingWhile, turnEndRoll} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD, id, valid} from "./fixtures/converter-reads.mjs";
 import {forbiddingRule, resourceCapsFromRuleElements, rollModesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {normalizeActionDefinition, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {effectGrantedItems} from "../module/helpers/effect-sources.mjs";
@@ -10,11 +9,11 @@ import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-
 import {RESOLUTION_REQUEST_TYPES} from "../module/helpers/resolution-state.mjs";
 import {endEffectsOnStatusChange, endEffectsOnTargets, endEffectsWhenDamaged} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
+import {packed, srdItem} from "./fixtures/packed.mjs";
+import {commonAction} from "../module/helpers/common-actions.mjs";
 
 // Wave E C8 (effect-end-conditions phase 5): how an effect ends early, read from wording into its `endsWhen` list.
 // Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
 const activity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "action", override: false, condition: ""},
   range: {units: "touch", override: false}, target: {override: false, prompt: true, template: {}, affects: {type: "creature", count: "1"}},
   effects: [], consumption: {targets: []}, duration: {units: "inst", override: false}, ...data});
@@ -25,7 +24,6 @@ const item = (type, name, text, activities, effects=[], system={}) => convertIte
     ...(type === "spell" ? {level: 2, school: "ill", properties: ["vocal", "concentration"], preparation: {mode: "prepared"},
       activation: {type: "action"}, duration: {value: "1", units: "hour"}, range: {units: "touch"}} : {type: {value: "monster"}}), ...system}},
 {creature: {name: "Monster", itemNames: {}, modifier: () => 3, proficiency: 3, challenge: 5, passive: () => 10}});
-const valid = definition => assert.deepEqual(validateActionDefinition(definition).errors, [], definition.label);
 const ACTING = ["attacks", "damages", {when: "acts", actions: {tagsAny: ["cast"]}}];
 
 const invisible = (text, description="") => item("spell", "Invisibility", `<p>${text}</p>`,
@@ -94,9 +92,8 @@ test("a wound a spell's healing closes ends on that healing, and with its stanch
 });
 
 test("the SRD documents carry their endings, as reconverted", () => {
-  const read = (pack, name) => JSON.parse(readFileSync(`packs/_source/${pack}/${name}.json`, "utf8"));
   const own = (pack, name, item=null) => {
-    const document = read(pack, name);
+    const document = packed(pack, name);
     const definition = item ? document.items.find(entry => entry.name === item).system.definition : document.system.definition;
     valid(definition);
     return definition.effects[0];
@@ -126,7 +123,7 @@ test("an effect dnd5e times by a turn alone lasts until that turn, its caster's 
 });
 
 test("the committed SRD: Shield and the rays end on their turn, and Power Word Stun's Stunned waits for its save", () => {
-  const named = (name, find) => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8"))
+  const named = (name, find) => srdItem(name)
     .system.definition.effects.find(find ?? (() => true));
   for ( const [name, expiry] of [["shield-phbsplShield0000", "sourceTurnStart"], ["ray-of-frost-phbsplRayofFrost", "sourceTurnStart"],
     ["ray-of-sickness-phbsplRayofSickn", "sourceTurnEnd"]] ) {
@@ -147,7 +144,7 @@ test("the committed SRD: the save decides Ray of Enfeeblement's and Irresistible
   for ( const [name, success, failure] of [["ray-of-enfeeblement-phbsplRayofEnfee", "Brief Enfeeblement", ["Enervated"]],
     ["staff-of-power-ray-of-enfeeblement-5qac8fa9bj4r0000", "Brief Enfeeblement", ["Enervated"]],
     ["irresistible-dance-phbsplOttosIrres", "Short Dance", ["charmed", "irresistible-dance"]]] ) {
-    const {definition} = JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8")).system;
+    const {definition} = srdItem(name).system;
     assert.equal((definition.configuration ?? []).some(choice => choice.id === "effect-choice"), false, `${name}: nothing to choose`);
     const brief = definition.effects.find(effect => effect.name === success);
     assert.deepEqual([brief.saveOutcomePolicy, brief.concentration, brief.repeatSave], ["success", undefined, undefined], name);
@@ -178,7 +175,6 @@ const sleep = () => item("spell", "Slumber", "<p>Each creature of your choice mu
 
 /** The statuses left on a creature under these effect rows once the one giving `gone` ends. */
 async function run(rows, gone) {
-  const {endEffectsOnStatusChange} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const held = rows.map((row, index) => ({id: String(index), statuses: new Set([row.slug ?? row.conditionId]),
     flags: {wildpath: {conditionEffect: {metadata: row.metadata, definition: row}}}}));
   const actor = {uuid: "Actor.goblin", documentName: "Actor", effects: held.filter(effect => !effect.statuses.has(gone)),
@@ -209,7 +205,6 @@ test("Sleep: Incapacitated, then Unconscious on a second failure, both ending wi
   assert.deepEqual(await run([marker, second], "slumber"), [], "damage, a shake or lost Concentration wakes it");
 
   // Another creature shakes it awake, with no check.
-  const {commonAction} = await import("../module/helpers/common-actions.mjs");
   const creature = (uuid, effects=[]) => ({uuid, items: [], effects, system: {abilities: {}, skills: {}, details: {level: 1}}});
   const sleeper = creature("Actor.goblin", [{id: "marker", name: "Slumber", system: {type: ""}, flags: {wildpath: {conditionEffect: {metadata: marker.metadata}}}}]);
   const free = commonAction(creature("Actor.friend"), "free", {target: sleeper})?.system.definition;
@@ -219,7 +214,7 @@ test("Sleep: Incapacitated, then Unconscious on a second failure, both ending wi
 });
 
 test("Flesh to Stone: Restrained until three of a kind, then Petrified while the spell lasts; Speed 0 on a success, no choice", async () => {
-  const {system: {definition}, flags} = JSON.parse(readFileSync("packs/_source/srd-items/flesh-to-stone-phbsplFleshtoSto.json", "utf8"));
+  const {system: {definition}, flags} = srdItem("flesh-to-stone-phbsplFleshtoSto");
   valid(definition);
   assert.deepEqual(definition.configuration.map(choice => choice.id), ["spell-slot"], "the save decides, not its caster");
   const [restrained, still, marker] = definition.effects;
@@ -274,12 +269,12 @@ test("a charm its caster's side breaks ends on that side's damage only, with no 
 });
 
 test("the committed SRD: what damage ends, and what it does not", () => {
-  const rows = file => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${file}.json`, import.meta.url), "utf8")).system.definition.effects;
+  const rows = file => srdItem(file).system.definition.effects;
   const damaged = file => rows(file).filter(row => [row.metadata?.endsWhen ?? []].flat().includes("damaged")).map(row => row.conditionId ?? row.name);
   assert.deepEqual(damaged("sleep-phbsplSleep00000"), ["Sleep"]);
   assert.deepEqual(damaged("hypnotic-pattern-phbsplHypnoticPa"), ["charmed", "incapacitated", "Hypnotized"]);
   assert.deepEqual(damaged("abjure-foes-phbpdnAbjureFoes"), ["frightened", "Abjure Foes"]);
-  const charm = JSON.parse(readFileSync(new URL("../packs/_source/srd-items/charm-person-phbsplCharmPerso.json", import.meta.url), "utf8"));
+  const charm = srdItem("charm-person-phbsplCharmPerso");
   assert.deepEqual([charm.system.definition.effects.map(row => [row.conditionId, row.metadata?.endsWhen]), charm.flags.wildpath.conversion.notes],
     [[["charmed", ["damagedByAllyOfSource"]]], []], "only its caster's side's, and nothing by hand");
   assert.deepEqual(damaged("eyebite-initial-cast-phbsplEyebite000"), ["unconscious"], "not Panicked nor Sickened");
@@ -297,30 +292,29 @@ test("what its user gets ends once it is Incapacitated, and a Rage bars spells a
     {name: "a turned creature's", text: "This effect ends early on the creature if it takes any damage, if you have the Incapacitated condition, or if you die."},
     {name: "given, not an end", text: "On a failed save, you take 6d6 Psychic damage and have the Incapacitated condition until you finish a Long Rest."}
   ]});
-  const committed = name => JSON.parse(readFileSync(new URL(`../packs/_source/srd-items/${name}.json`, import.meta.url), "utf8"));
-  const rage = committed("rage-phbbrbRage000000").system.definition;
+  const rage = srdItem("rage-phbbrbRage000000").system.definition;
   assert.deepEqual([rage.ends, rage.effects[0].metadata.endsWhen, rage.effects[0].ruleElements.at(-1).data],
     [{concentration: true}, ["incapacitated"], {actions: {tagsAny: ["spell"], notTagsAny: ["spell-effect"]}}]);
   valid(rage);
   // A potion that gives "the effect of" a spell is drunk, not cast; one its drinker casts a spell from, and a wand, are not.
   const raging = [{ruleElements: rage.effects[0].ruleElements}];
-  const barred = name => Boolean(forbiddingRule(raging, committed(name).system.definition, {conditions: []}));
+  const barred = name => Boolean(forbiddingRule(raging, srdItem(name).system.definition, {conditions: []}));
   for ( const name of ["potion-of-speed-haste-1epg8pfsxegr5000", "potion-of-growth-enlarge-reduce-1xz8ofwyz3jsk000",
     "potion-of-mind-reading-detect-thoughts-probe-deeper-1vl8r8e15m6b3y00", "oil-of-slipperiness-grease-1cblc691i2xq8700"] ) {
     assert.equal(barred(name), false, name);
-    assert.ok(committed(name).system.definition.tags.includes("spell"), "still a spell's effect");
+    assert.ok(srdItem(name).system.definition.tags.includes("spell"), "still a spell's effect");
   }
   assert.equal(barred("potion-of-animal-friendship-animal-friendship-14sfk11mp7cp3000"), true);
   assert.equal(barred("wand-of-fireballs-fireball-1jmo8r3pdhyg3000"), true);
   for ( const name of ["superior-defense-phbmnkSuperiorDe", "draconic-flight-phbsptDraconicFl"] ) {
-    const {definition} = committed(name).system;
+    const {definition} = srdItem(name).system;
     assert.deepEqual([definition.ends, definition.effects[0].metadata.endsWhen], [undefined, ["incapacitated"]], name);
   }
-  assert.match(committed("persistent-rage-phbbrbPersistent").flags.wildpath.conversion.notes.join(), /until Unconscious/u);
+  assert.match(srdItem("persistent-rage-phbbrbPersistent").flags.wildpath.conversion.notes.join(), /until Unconscious/u);
 });
 
 const srd = (pack, file, name=null) => {
-  const document = JSON.parse(readFileSync(new URL(`../packs/_source/${pack}/${file}.json`, import.meta.url), "utf8"));
+  const document = packed(pack, file);
   const {definition} = (name ? document.items.find(item => item.name === name) : document).system;
   assert.equal(validateActionDefinition(definition).ok, true, file);
   return definition;
@@ -557,7 +551,7 @@ test("Irresistible Dance gives its creature an Action repeating the save at its 
 });
 
 test("Compulsion's save after its directed move stays by hand, and says so", () => {
-  const compulsion = JSON.parse(readFileSync("packs/_source/srd-items/compulsion-phbsplCompulsion.json", "utf8"));
+  const compulsion = srdItem("compulsion-phbsplCompulsion");
   assert.equal(compulsion.system.definition.effects[0].repeatSave, undefined);
   assert.match(compulsion.flags.wildpath.conversion.notes.join(), /directed move/u);
 });

@@ -5,6 +5,7 @@ import {
   EFFECT_LIFECYCLE_REASONS,
   planEffectLifecycle
 } from "../module/resolvers/effect-lifecycle-resolver.mjs";
+import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-effect-commit-resolver.mjs";
 
 /** The break of one caster's concentration, as ConcentrationResolver reports it. */
 const broken = ref => ({type: "concentration.broken", ref, sourceRef: ref});
@@ -265,7 +266,6 @@ test("a custom effect (an Action's buff) ends when its concentration breaks, and
 });
 
 test("a concentration break ends its own instance of a condition, not another source's (Q19)", async () => {
-  const {commitConditionEffectMutationPlan} = await import("../module/resolvers/condition-effect-commit-resolver.mjs");
   const web = conditionEffect({id: "web", sourceRef: "actor:mage",
     concentration: {required: true, sourceRef: "actor:mage", originRef: "item:web", breakRemovesEffect: true}});
   const net = conditionEffect({id: "net", sourceRef: "actor:hunter", originRef: "item:net"});

@@ -1,20 +1,17 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {assertReads, id, valid} from "./fixtures/converter-reads.mjs";
 
 // Gap read-marker: effects the converter left as bare markers (their rules by hand), now read from their words or their
 // item's. Synthetic documents in dnd5e 6.x's shape; all wording is our own.
 const SOURCE = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
 const activity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "bonus", override: false, condition: ""},
   range: {units: "self", override: false}, target: {override: false, prompt: true, template: {}, affects: {type: "self"}}, effects: [],
   consumption: {targets: []}, duration: {units: "inst", override: false}, ...data});
 const effect = (_id, name, description="", duration={}) => ({_id, name, description, statuses: [], changes: [], duration, transfer: false});
 const feat = (name, text, activities, effects=[]) => convertItem({_id: id(name), name, type: "feat", img: "icons/svg/item-bag.svg", effects,
   system: {source: SOURCE, identifier: name.toLowerCase().replace(/\W+/g, "-"), type: {value: "class"}, description: {value: text}, activities}});
-const valid = definition => assert.deepEqual(validateActionDefinition(definition).errors, [], definition.label);
 
 // A self Bonus Action whose one effect says `text`: what its effects read (rules, ending, slug), or null for a bare marker.
 const onSelf = text => {

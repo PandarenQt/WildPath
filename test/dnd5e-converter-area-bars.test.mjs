@@ -1,14 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {PICKS_EACH, areaWardTrigger, convertItem, ownAreaHitAllRead, ownAreaHitRules, sourceIncapacitatedEnding, spellWardOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {discoverActionConfigurationChoices, resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
 
 // Wave E C2 (area-eligibility-bars): the chosen creature types, edge bars, sides, the widened lasting-area gate, an area
 // from text and moving it from a sibling. Synthetic documents in dnd5e 6.x's shape (mechanics only).
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const activity = (type, data={}) => ({_id: `act${type}${data.name ?? ""}`.replaceAll(" ", "").padEnd(16, "0").slice(0, 16), type, sort: 0,
   activation: {type: "action", override: false}, range: {override: false}, target: {override: false, template: {}, affects: {}},
   duration: {units: "inst", override: false}, effects: [], consumption: {targets: []}, ...data});

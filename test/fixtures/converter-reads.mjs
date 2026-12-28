@@ -1,4 +1,17 @@
 import assert from "node:assert/strict";
+import {validateActionDefinition} from "../../module/helpers/action-definitions.mjs";
+
+/** A synthetic dnd5e document's source, the 16-character id of its name, and its default activity. */
+export const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
+export const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
+export const activity = (type, data={}) => ({_id: `act${type}`, type, sort: 0, activation: {type: "action", override: false},
+  range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
+export const paddedActivity = (type, data) => activity(type, {_id: `act${type}`.padEnd(16, "0").slice(0, 16), ...data});
+/** One that spends a spell slot. */
+export const spellActivity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "action", override: false, condition: ""},
+  range: {override: false}, target: {override: false, prompt: true, template: {}, affects: {}}, effects: [],
+  consumption: {targets: [], spellSlot: true}, duration: {units: "inst", override: false}, ...data});
+export const valid = definition => assert.deepEqual(validateActionDefinition(definition).errors, [], definition.label);
 
 // Runs a converter read's wording fixtures: each `reads` case must give its `expected`, and each `misses` case must give
 // nothing (null or undefined, or `none` when the read's empty answer is another value, such as []). A read ships at

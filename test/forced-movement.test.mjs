@@ -1,8 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createFoundryForcedMovement, forcedDestination, pushLanding, stepOut} from "../module/adapters/foundry-v14-forced-movement.mjs";
-import {brokenConcentrationTargets, outcomeTargets, pushable, pushedTargets} from "../module/helpers/forced-movement.mjs";
+import {brokenConcentrationTargets, outcomeTargets, pushable, pushedTargets, pushDistance} from "../module/helpers/forced-movement.mjs";
 import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {fillContextPaths} from "../module/helpers/value-expressions.mjs";
 
 /** A square 100-px, 5-ft grid Scene of 1x1 Tokens (`[id, x, y, width]`), and a wall document along `wallX` if given. */
 function scene(tokens, {wallX=null}={}) {
@@ -480,8 +482,7 @@ test("a push from its area's centre, half as far on a success; a pull toward it;
   assert.deepEqual((await push({distance: 10, from: "area", toward: true}, wide))[0], [1000, 1200], "a pull");
 });
 
-test("push.from and push.half are validated", async () => {
-  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+test("push.from and push.half are validated", () => {
   const ok = push => validateActionDefinition({schemaVersion: 1, id: "gust", label: "Gust", targeting: {type: "area"},
     area: {shape: "radial", size: {value: 10, unit: "ft"}}, save: {ability: "might", dc: {value: 12}}, push}).ok;
   assert.deepEqual([ok({distance: 10, from: "area", half: true}), ok({distance: 10, from: "sky"}), ok({distance: 10, half: true, on: "failure"}),
@@ -500,7 +501,6 @@ test("push.self moves its user away from, or toward, the nearest creature it wou
   assert.deepEqual(await run({distance: 30, self: true, toward: true}, ["far"]), [[{x: 1000, y: 1600}], [], []]);
   assert.deepEqual(await run({distance: 30, self: true, toward: true}, ["east"]), [[{x: 1100, y: 1000}], [], []], "stopping beside it");
   assert.deepEqual(await run({distance: 10, self: true}, []), [[], [], []], "a miss moves nobody");
-  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
   const paths = push => validateActionDefinition({schemaVersion: 1, id: "action:recoil", label: "Recoil", attack: {type: "melee", statistic: "weapon"},
     targeting: {type: "single", required: true, count: 1}, push}).errors.map(error => error.path);
   assert.deepEqual([paths({distance: 10, self: true}), paths({distance: 10, self: "yes"}), paths({distance: 10, self: true, half: true}),
@@ -605,7 +605,6 @@ test("push from line: every creature goes the way the Line runs, wherever it sta
 });
 
 test("a throw with on: only who failed is set down, on a free space near its user", async () => {
-  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
   const push = {distance: 10, choose: "space", thrown: true, on: "failure"};
   const world = scene([["caster", 1000, 1000], ["orc", 1800, 1000], ["ally", 1000, 1100]]);
   const definition = {save: {ability: "might"}, push};
@@ -632,8 +631,6 @@ test("a throw with on: only who failed is set down, on a free space near its use
 });
 
 test("push.distanceExpression: the feet worked out for its user (5 feet plus five times its spellcasting modifier), distance when unreadable", async () => {
-  const {pushDistance} = await import("../module/helpers/forced-movement.mjs");
-  const {fillContextPaths} = await import("../module/helpers/value-expressions.mjs");
   const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}};
   const fivePlus = mod => ({type: "add", terms: [{type: "constant", value: 5}, {type: "multiply", terms: [{type: "constant", value: 5}, mod]}]});
   const push = async (spec, input={}) => {
@@ -653,8 +650,7 @@ test("push.distanceExpression: the feet worked out for its user (5 feet plus fiv
   assert.equal(pushDistance({distance: 10}), 10, "without one, its distance");
 });
 
-test("push.distanceExpression is a ValueExpression on a straight push only", async () => {
-  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+test("push.distanceExpression is a ValueExpression on a straight push only", () => {
   const definition = {schemaVersion: 1, id: "action:shove", label: "Shove", costs: {allOf: []}, targeting: {type: "single", count: 1},
     save: {ability: "might", dc: {value: 15}}};
   const expression = {type: "add", terms: [{type: "constant", value: 5}, {type: "spellcasting-modifier"}]};

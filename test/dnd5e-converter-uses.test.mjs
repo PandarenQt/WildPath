@@ -1,17 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync, readdirSync} from "node:fs";
 import {convertActor, convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {SRD, id, spellActivity as activity, valid} from "./fixtures/converter-reads.mjs";
+import {packed, srdItem, packFiles} from "./fixtures/packed.mjs";
 
 // Wave E C10 (use-action-within, the converter): an Action using another, read from wording. Synthetic documents in dnd5e
 // 6.x's shape (mechanics only); the wording is the SRD's.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
-const activity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "action", override: false, condition: ""},
-  range: {override: false}, target: {override: false, prompt: true, template: {}, affects: {}}, effects: [],
-  consumption: {targets: [], spellSlot: true}, duration: {units: "inst", override: false}, ...data});
-const valid = definition => assert.deepEqual(validateActionDefinition(definition).errors, [], definition.label);
 
 const TRUE_STRIKE = "<p>Guided by a flash of magical insight, you make one attack with the weapon used in the spell's casting. The attack"
   + " uses your spellcasting ability for the attack and damage rolls instead of using Strength or Dexterity. If the attack deals damage,"
@@ -106,15 +100,13 @@ test("a Response doing more, or naming no Action of its creature, is not read an
 });
 
 // The reconverted SRD packs (convert-dnd5e-srd.mjs), read from packs/_source.
-const files = folder => readdirSync(`packs/_source/${folder}`);
-const read = (folder, prefix) => JSON.parse(readFileSync(`packs/_source/${folder}/${files(folder).find(file => file.startsWith(prefix))}`, "utf8"));
 
 test("the reconverted SRD: True Strike uses the weapon picked, its attack documents are gone, and Reflexive Antennae uses Antennae", () => {
-  const strike = read("srd-items", "true-strike-phbsplTrueStrike");
+  const strike = srdItem("true-strike-phbsplTrueStrike");
   valid(strike.system.definition);
   assert.deepEqual([strike.name, strike.system.definition.uses[0].action, strike.system.definition.uses[0].target], ["True Strike", "{{weapon}}", "pick"]);
-  assert.deepEqual(files("srd-items").filter(file => file.startsWith("true-strike-")), ["true-strike-phbsplTrueStrike.json"]);
-  const rust = read("srd-creatures", "rust-monster-");
+  assert.deepEqual(packFiles("srd-items").filter(file => file.startsWith("true-strike-")), ["true-strike-phbsplTrueStrike.json"]);
+  const rust = packed("srd-creatures", "rust-monster-");
   const trigger = rust.items.find(item => item.name === "Reflexive Antennae").system.ruleElements.find(rule => rule.type === "Trigger");
   assert.deepEqual([trigger.data.reaction, trigger.data.triggerPredicate.atMost.value], [{actionId: "action:srd-antennae"}, 5]);
   assert.ok(rust.items.some(item => item.system?.definition?.id === "action:srd-antennae"), "the Action it names is its creature's");

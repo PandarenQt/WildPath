@@ -5,7 +5,9 @@ import {actionDefinitionToResolverInput, normalizeActionDefinition, validateActi
 import {commonAction} from "../module/helpers/common-actions.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {endEffectsOnActing, endEffectsWhenAttacked, endEffectsWhenChecked, endEffectsWhenDamaged, endEffectsWhenHealed,
-  endEffectsWhenSaved} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+  endEffectsWhenSaved, afterActionCancelled, endEffectsOnStatusChange, endEffectsWhenMoved, endEffects, endEffectsBeyondGiver} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
+import {createFoundryAutomationDispatcher} from "../module/adapters/foundry-v14-automation-dispatcher.mjs";
 
 const applied = (id, {definition, metadata}={}) => ({id, flags: {wildpath: {conditionEffect: {
   ...(definition ? {definition} : {}), ...(metadata ? {metadata} : {})}}}});
@@ -186,7 +188,6 @@ test("a held die a cast added (its spent-effect:<id> tag, a cast choice) is spen
 });
 
 test("a countered cast is still cast: a Verbal one ends Hide's Invisible (acts, with counteredCastEvent's tags), a Somatic one does not", async () => {
-  const {afterActionCancelled} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const [row] = commonAction({}, "hide").system.definition.effects;
   const cancelled = async (tags, used=true) => {
     const rogue = holder([applied("hidden", {metadata: row.metadata})]);
@@ -264,7 +265,6 @@ const ended = (parent, statuses, definition) => ({id: "gone", parent, statuses: 
   flags: {wildpath: {conditionEffect: {definition}}}});
 
 test("the status watcher: a lost status ends its creature's own watchers and the ones it gave (statusEnds, of)", async () => {
-  const {endEffectsOnStatusChange} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const make = (statuses=[]) => {
     const barbarian = creature("barb", {statuses, effects: [
       {id: "own", endsWhen: {when: "statusEnds", status: ["raging", "frenzied"]}},
@@ -298,7 +298,6 @@ test("the status watcher: a lost status ends its creature's own watchers and the
 });
 
 test("the status watcher: one batch deleting two statuses ends each watcher once", async () => {
-  const {endEffectsOnStatusChange} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const barbarian = creature("barb", {effects: [{id: "own", endsWhen: {when: "statusEnds", status: ["raging", "prone"]}}]});
   const ally = creature("ally", {effects: [{id: "vitality", sourceRef: "actor:barb", endsWhen: {when: "statusEnds", status: ["raging", "prone"], of: "source"}}]});
   // Foundry's collection drops a deleted effect once the deletion resolves.
@@ -315,7 +314,6 @@ test("the status watcher: one batch deleting two statuses ends each watcher once
 });
 
 test("an ending that takes back its Temporary Hit Points clears its creature's pool when no larger than it gave", async () => {
-  const {endEffectsOnStatusChange} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const armor = {temporaryHealthVanishes: true, amount: {temporaryHealth: true, value: 5}};
   const clears = async (temp, definition=armor, options={}) => {
     const ally = creature("ally", {temp});
@@ -331,7 +329,6 @@ test("an ending that takes back its Temporary Hit Points clears its creature's p
 });
 
 test("sourceAway: a plane status coming or going ends the effects whose giver and creature are on different planes", async () => {
-  const {endEffectsOnStatusChange} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const charm = {id: "charm", sourceRef: "actor:aboleth", metadata: {endsWhen: ["sourceDies", "sourceAway"]}};
   const make = ({aboleth=[], victim=[]}={}) => {
     const giver = creature("aboleth", {statuses: aboleth});
@@ -434,7 +431,6 @@ const recorded = (id, effects) => {
 const endedBy = when => ({wildpath: {endedBy: when}});
 
 test("moves: a finished move of at least feet ends its creature's effect, a willing one only its own move (Booming Blade)", async () => {
-  const {endEffectsWhenMoved} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   // Each step's movement.transition, then the move's end, as the movement authority delivers them.
   let moves = 0;
   const run = async (route, {type="movement.completed", kind="voluntary", user="gm"}={}) => {
@@ -483,7 +479,6 @@ test("moves: a finished move of at least feet ends its creature's effect, a will
 });
 
 test("moves with feet: summed over the turn, ended inside a long move, once; a new turn starts again", async () => {
-  const {endEffectsWhenMoved} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const make = () => recorded("runner", [{id: "slick", endsWhen: {when: "moves", feet: 10, willing: true}}]);
   let runner = make();
   const scene = {grid: {distance: 5}, tokens: {get: () => ({actor: runner})}};
@@ -524,7 +519,6 @@ test("moves with feet: summed over the turn, ended inside a long move, once; a n
 });
 
 test("every ending passes its cause to its deletion, one deletion per ending (endedBy)", async () => {
-  const {endEffects} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const actor = recorded("caster", [{id: "a"}, {id: "b"}, {id: "c"}]);
   const [a, b, c] = actor.effects;
   assert.deepEqual(await endEffects(actor, [{effect: a, when: "acts"}, {effect: b, when: "damages"}, {effect: c, when: "acts"}]), ["a", "b", "c"]);
@@ -549,9 +543,7 @@ test("every ending passes its cause to its deletion, one deletion per ending (en
 });
 
 test("an effect.ended Trigger reads its ending's cause (event.data.endedBy), from any client's deletion", async () => {
-  const fs = await import("node:fs");
-  const {createFoundryAutomationDispatcher} = await import("../module/adapters/foundry-v14-automation-dispatcher.mjs");
-  const haste = JSON.parse(fs.readFileSync("packs/_source/srd-items/haste-cast-phbsplHaste00000.json", "utf8"));
+  const haste = srdItem("haste-cast-phbsplHaste00000");
   // Booming Blade's shape on Haste's Trigger: it answers only an ending by moving.
   const rules = structuredClone(haste.system.definition.effects[0].ruleElements).map(rule => ((rule.type === "Trigger")
     ? {...rule, data: {...rule.data, triggerPredicate: {equals: {path: "event.data.endedBy", value: "moves"}}}} : rule));
@@ -581,7 +573,6 @@ test("sourceFar needs a positive feet and nothing else", () => {
 });
 
 test("sourceFar: a move that leaves an effect's creature and giver farther apart than its feet ends it, whoever moved", async () => {
-  const {endEffectsBeyondGiver} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
   const run = async ({moved, type="movement.completed", user="gm", x={}, up=0, settled=null}={}) => {
     const leash = (id, giver, feet) => ({id, flags: {wildpath: {conditionEffect: {sourceRef: `actor:${giver}`, definition: {endsWhen: {when: "sourceFar", feet}}}}}});
     const actor = (id, effects) => {

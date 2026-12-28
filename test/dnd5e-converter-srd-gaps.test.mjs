@@ -1,20 +1,21 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readdirSync, readFileSync} from "node:fs";
-import {barredComponentsOf, burnsOil, censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf, ignoredResistanceOf, alliesWithin, maximizesAgainstObjects, SILENT_NOTE, wearOf} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {barredComponentsOf, burnsOil, censusNotes, convertActor, convertItem, foldAppliedEnchantments, holderTurnDamageOf,
+  ignoredResistanceOf, alliesWithin, maximizesAgainstObjects, SILENT_NOTE, wearOf, convertProgression, equipmentGold} from "../scripts/content/dnd5e-to-wildpath.mjs";
+import {assertReads, SRD, activity} from "./fixtures/converter-reads.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {conditionImmunitiesFromRuleElements, forbiddingRule} from "../module/helpers/rule-elements.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {ruleIssues} from "../module/helpers/rule-builder.mjs";
 import {poolOptions} from "../module/helpers/level-up.mjs";
 import {noteReason, realGapNotes} from "../module/helpers/conversion-notes.mjs";
+import {packed, srdItem, packDocuments} from "./fixtures/packed.mjs";
+import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {srdItemUuids} from "../scripts/content/module-conversion.mjs";
+import * as fs from "node:fs";
 
 // Synthetic documents in dnd5e 6.x's shape (mechanics only), not copies of its compendium. Identifiers name the converter
 // rows they exercise.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const activity = (type, data={}) => ({_id: `act${type}`, type, sort: 0, activation: {type: "action", override: false},
-  range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
 const passive = (type, data={}) => activity(type, {activation: {type: "", override: false}, ...data});
 const doc = (type, name, identifier, system={}, effects=[]) => ({_id: `${identifier.replace(/-/g, "")}`.padEnd(16, "0").slice(0, 16), name, type,
   img: "icons/svg/item-bag.svg", effects, system: {source: SRD, identifier, description: {value: ""}, properties: [], ...system}});
@@ -296,8 +297,7 @@ const gateway = ({text, end=null, scaling={mode: "whole", number: 1}}={}) => doc
     c: end ?? passive("save", {_id: "actend", name: "End of Turn Save", consumption: {targets: [], spellSlot: false},
       save: {ability: "dex", dc: {calculation: "spellcasting"}}, damage: {onSave: "none", parts: [{number: 2, denomination: 6, types: ["acid"], scaling}]}})}});
 
-test("a lasting area repeats each of several passive activities on its own turn boundary, and a higher slot scales the one chosen", async () => {
-  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+test("a lasting area repeats each of several passive activities on its own turn boundary, and a higher slot scales the one chosen", () => {
   const converted = convertItem(gateway());
   const [cast] = actions(converted);
   valid(cast);
@@ -344,8 +344,7 @@ test("a lasting area repeats each of several passive activities on its own turn 
     [false, [[["turn.started", "area.entered"], "turn"], [["turn.ended"], undefined]]]);
 });
 
-test("a creature casting a spell whose repeats it chooses to scale keeps the slot level the choice reads", async () => {
-  const {resolveActionConfiguration} = await import("../module/helpers/action-configuration.mjs");
+test("a creature casting a spell whose repeats it chooses to scale keeps the slot level the choice reads", () => {
   const spell = {...gateway(), _id: "testGateway00001"};
   const casting = doc("feat", "Test Gateway", "test-gateway-cast", {activities: {a: activity("cast", {consumption: {targets: [], spellSlot: true},
     spell: {uuid: "Compendium.dnd5e.spells24.Item.testGateway00001", level: 5, ability: "cha"}})}});
@@ -2028,7 +2027,7 @@ test("a \"Success: Half damage\" that goes on is halved with a by-hand note for 
   assert.ok(!engulf("Dexterity Saving Throw: DC 12. Failure: 10 (3d6) Acid damage. Success: Half damage, and the target is pushed 5 feet straight away from it.")
     .notes.includes(SUCCESS_MORE), "the push is automated");
   // The SRD Gelatinous Cube's Engulf keeps the note.
-  const cube = JSON.parse(readFileSync(new URL("../packs/_source/srd-creatures/gelatinous-cube-mmGelatinousCube.json", import.meta.url), "utf8"));
+  const cube = packed("srd-creatures", "gelatinous-cube-mmGelatinousCube");
   const save = cube.items.find(item => item.name === "Engulf (Save)");
   assert.deepEqual(save.system.definition.damage[0].saveOutcomePolicy, {success: "half", failure: "full"});
   assert.deepEqual(save.flags.wildpath.conversion.notes, [SUCCESS_MORE]);
@@ -2248,9 +2247,9 @@ test("2024 worn items: Displacement off after damage and at Speed 0, Warmth's 2d
 });
 
 test("a feat with Actions keeps its passive rules on its feature, which count for its creature; Merge with Shadows ends as its creature acts, out of bright light only", () => {
-  const boon = JSON.parse(readFileSync("packs/_source/srd-items/boon-of-the-night-spirit-phbBoonoftheNigh.json", "utf8"));
+  const boon = srdItem("boon-of-the-night-spirit-phbBoonoftheNigh");
   const {definition} = boon.system;
-  const {system: {ruleElements}, type} = JSON.parse(readFileSync("packs/_source/srd-items/boon-of-the-night-spirit-1jv9twj1d2tkxl00.json", "utf8"));
+  const {system: {ruleElements}, type} = srdItem("boon-of-the-night-spirit-1jv9twj1d2tkxl00");
   assert.deepEqual([boon.system.ruleElements, type], [[], "feature"]);
   assert.deepEqual(definition.effects[0].metadata.endsWhen, ["acts"]);
   assert.equal(evaluatePredicate(definition.requires, {inBrightLight: true}).ok, false);
@@ -2263,7 +2262,7 @@ test("a feat asks the proficiencies its data offers as it is taken: Skilled's th
   const [skilled] = convertItem(doc("feat", "Skilled", "skilled", {type: {value: "feat", subtype: "origin"}, advancement: {a: {type: "Trait", level: 0,
     title: "", configuration: {mode: "default", grants: [], choices: [{count: 3, pool: ["skills:*", "tool:*"]}]}}}})).items;
   assert.deepEqual(skilled.system.advancement, [{level: 0, type: "trait", title: null, grants: [], choices: [{count: 3, pool: ["skills:*", "tools:*"]}]}]);
-  const shipped = JSON.parse(readFileSync("packs/_source/srd-items/skilled-phbftSkilled0000.json", "utf8"));
+  const shipped = srdItem("skilled-phbftSkilled0000");
   assert.deepEqual(shipped.system.advancement, skilled.system.advancement);
   const options = poolOptions(shipped.system.advancement[0].choices[0].pool, {skills: ["stealth"]});
   assert.ok(options.includes("skills:stealth") && options.includes("tools:thief"));
@@ -2287,9 +2286,7 @@ test("a feat asks its ability increase as it is taken: from the abilities it nam
   assert.equal(none.system.advancement, undefined);
 });
 
-test("starting equipment: groups as options, picks by kind, a retired link by its label, the wealth last; what is missing is noted", async () => {
-  const {convertProgression, equipmentGold} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
-  const {assertReads} = await import("./fixtures/converter-reads.mjs");
+test("starting equipment: groups as options, picks by kind, a retired link by its label, the wealth last; what is missing is noted", () => {
   assertReads(equipmentGold, {
     reads: [{text: "Equipment: Choose A or B: (A) 2 Daggers, Parchment (10 sheets), Robe, 8 GP; or (B) 50 GP", expected: [8, 50]},
       {text: "Choose A, B, or C: (A) Mace, and 4 GP; (B) Robe; or (C) 155 GP", expected: [4, 0, 155]},
@@ -2339,12 +2336,8 @@ test("starting equipment: groups as options, picks by kind, a retired link by it
   assert.deepEqual(gold.item.system.advancement[0].options.map(({coins}) => coins.gp), [8, 8, 5]);
 });
 
-test("a book's starting equipment links the SRD pack's gear, not its Action", async () => {
-  const {convertProgression} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
-  const {srdItemUuids} = await import("../scripts/content/module-conversion.mjs");
-  const fs = await import("node:fs");
-  const packed = new Map(fs.readdirSync("packs/_source/srd-items").map(file => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${file}`, "utf8")))
-    .map(item => [`Compendium.wildpath.srd-items.Item.${item._id}`, item]));
+test("a book's starting equipment links the SRD pack's gear, not its Action", () => {
+  const byUuid = new Map(packDocuments("srd-items").map(item => [`Compendium.wildpath.srd-items.Item.${item._id}`, item]));
   const good = (_id, name, type, value) => ({_id, name, type, system: {type: {value}}});
   const equipment = [good("phbtulTinkersToo", "Tinker's Tools", "tool", "art"), good("phbwepDagger0000", "Dagger", "weapon", "simpleM"),
     good("phbmusLute000000", "Lute", "tool", "music"), good("phbmusDrum000000", "Drum", "tool", "music")];
@@ -2352,20 +2345,18 @@ test("a book's starting equipment links the SRD pack's gear, not its Action", as
   const uuidOf = srdItemUuids({phbsplFireball00: "Fireball", phbrgrFavoredEne: "Favored Enemy"});
   const {item, notes} = convertProgression({_id: "testTinker000000", name: "Tinker", type: "background", system: {source: {license: "CC-BY-4.0", rules: "2024"},
     startingEquipment: [link("phbtulTinkersToo"), link("phbwepDagger0000", 2), {_id: "music", group: null, type: "tool", key: "music"}]}}, {uuidOf, equipment});
-  assert.deepEqual(item.system.advancement[0].options[0].items.map(({uuids}) => uuids.map(uuid => [packed.get(uuid).name, packed.get(uuid).type])),
+  assert.deepEqual(item.system.advancement[0].options[0].items.map(({uuids}) => uuids.map(uuid => [byUuid.get(uuid).name, byUuid.get(uuid).type])),
     [[["Tinker's Tools", "gear"]], [["Dagger", "action"]], [["Drum", "gear"], ["Lute", "gear"]]]);
   assert.deepEqual(notes, []);
-  const namesOf = id => uuidOf(`Compendium.dnd5e.spells24.Item.${id}`).map(uuid => packed.get(uuid).name);
+  const namesOf = id => uuidOf(`Compendium.dnd5e.spells24.Item.${id}`).map(uuid => byUuid.get(uuid).name);
   assert.deepEqual(namesOf("phbsplFireball00"), ["Fireball"], "not the Fireballs of wands and staffs");
   assert.deepEqual(namesOf("phbrgrFavoredEne").sort(), ["Favored Enemy: Hunter's Mark", "Favored Enemy: Hunter's Mark (Move Mark)"], "a feature that is only the spell it casts");
   assert.deepEqual(namesOf("notInTheSrdPack0"), []);
 });
 
-test("SRD classes and backgrounds: every one offers its starting equipment, all of it in the SRD packs", async () => {
-  const fs = await import("node:fs");
-  const read = folder => fs.readdirSync(`packs/_source/${folder}`).map(file => JSON.parse(fs.readFileSync(`packs/_source/${folder}/${file}`, "utf8")));
-  const ids = new Set(read("srd-items").map(item => `Compendium.wildpath.srd-items.Item.${item._id}`));
-  const holders = read("srd-classes").filter(item => ["class", "background"].includes(item.type));
+test("SRD classes and backgrounds: every one offers its starting equipment, all of it in the SRD packs", () => {
+  const ids = new Set(packDocuments("srd-items").map(item => `Compendium.wildpath.srd-items.Item.${item._id}`));
+  const holders = packDocuments("srd-classes").filter(item => ["class", "background"].includes(item.type));
   assert.equal(holders.length, 16);
   for ( const {name, system} of holders ) {
     const [step, ...more] = system.advancement.filter(entry => entry.type === "equipment");
@@ -2378,8 +2369,7 @@ test("SRD classes and backgrounds: every one offers its starting equipment, all 
 
 test("no SRD Action both wears its target's armor down and lowers its AC", () => {
   const both = [];
-  for ( const pack of ["srd-items", "srd-creatures"] ) for ( const file of readdirSync(new URL(`../packs/_source/${pack}`, import.meta.url)) ) {
-    const document = JSON.parse(readFileSync(new URL(`../packs/_source/${pack}/${file}`, import.meta.url), "utf8"));
+  for ( const document of ["srd-items", "srd-creatures"].flatMap(packDocuments) ) {
     for ( const {name, system} of document.items ?? [document] ) {
       const effects = system?.definition?.effects ?? [];
       if ( effects.some(effect => effect.wear) && effects.some(effect => effect.ruleElements?.some(rule => (rule.type === "Modifier")

@@ -1,20 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {convertItem, deathSaveFloorRule} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {assertReads, SRD, id, spellActivity as activity, valid} from "./fixtures/converter-reads.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Wave E C11 (hit-dice-spend, the converter): healing with Hit Point Dice, what spent Hit Point Dice heal, and a
 // consumable's removals, read from dnd5e data and wording. Synthetic documents in dnd5e 6.x's shape (mechanics only); the
 // wording is the SRD's.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
-const activity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "action", override: false, condition: ""},
-  range: {override: false}, target: {override: false, prompt: true, template: {}, affects: {}}, effects: [],
-  consumption: {targets: [], spellSlot: true}, duration: {units: "inst", override: false}, ...data});
-const valid = definition => assert.deepEqual(validateActionDefinition(definition).errors, [], definition.label);
 const POOLS = [12, 10, 8, 6].map(faces => ({resourceId: `hit-die.d${faces}`, faces}));
 const passiveHeal = (_id, name, faces, value, formula) => activity(_id, "heal", {name, activation: {type: "", override: true, condition: ""},
   consumption: {targets: [{type: "hitDice", value: String(value), target: faces, scaling: {mode: "amount", formula: "1"}}], spellSlot: false},
@@ -167,8 +160,7 @@ test("a death-save floor is read from its change-a-roll wording only; other word
 });
 
 test("the reconverted SRD packs: Arcane Vigor's dice up to its slot level, Lifedrinker's one die, the Potion and the Periapt", () => {
-  const read = name => JSON.parse(readFileSync(`packs/_source/srd-items/${name}.json`, "utf8"));
-  const cast = read("arcane-vigor-cast-phbsplArcaneVigo").system.definition;
+  const cast = srdItem("arcane-vigor-cast-phbsplArcaneVigo").system.definition;
   valid(cast);
   const system = {resources: {action: {value: 1, max: 1}, bonus: {value: 1, max: 1}, reaction: {value: 1, max: 1}, movement: {value: 30, max: 30}},
     pools: [{id: "spell-slot.2", value: 1, max: 1}, {id: "spell-slot.3", value: 1, max: 1}, {id: "hit-die.d10", value: 1, max: 1},
@@ -182,18 +174,18 @@ test("the reconverted SRD packs: Arcane Vigor's dice up to its slot level, Lifed
     {type: "spellcasting-modifier"}]});
   assert.deepEqual(healing.metadata.hitDie, {count: 3});
   assert.equal(configure(cast, {"spell-slot": "spell-slot.2", "hit-dice": 0}).ok, false, "at least one die");
-  const life = read("lifedrinker-damage-phbinvLifedrinke").system.definition;
+  const life = srdItem("lifedrinker-damage-phbinvLifedrinke").system.definition;
   valid(life);
   const none = configure(life, {"damage-type-1": "radiant", "hit-dice": 0});
   assert.equal(none.ok, true, JSON.stringify(none.errors));
   assert.deepEqual(none.configuration.effectiveDefinition.healing ?? [], [], "no die spent: no healing");
   const one = configure(life, {"damage-type-1": "radiant", "hit-dice": 1}).configuration.effectiveDefinition.healing[0];
   assert.deepEqual([one.appliesTo, one.metadata.hitDie], ["source", {count: 1, minimum: 1}]);
-  const vitality = read("potion-of-vitality-dmgPotionOfVital");
+  const vitality = srdItem("potion-of-vitality-dmgPotionOfVital");
   assert.deepEqual(vitality.system.definition.effects.map(effect => effect.ruleElements?.[0]?.data.outcome ?? effect.conditionId),
     ["maximum", "exhaustion", "poisoned"]);
   assert.deepEqual(vitality.flags.wildpath.conversion.notes, []);
-  const periapt = read("periapt-of-wound-closure-dmgPeriaptOfWoun");
+  const periapt = srdItem("periapt-of-wound-closure-dmgPeriaptOfWoun");
   assert.deepEqual(periapt.system.ruleElements.map(rule => rule.data.outcome), ["double", "minimum-natural"]);
   assert.deepEqual(periapt.flags.wildpath.conversion.notes, []);
 });

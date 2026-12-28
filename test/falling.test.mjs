@@ -1,6 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createFoundryFalling, fallDamageDice} from "../module/adapters/foundry-v14-falling.mjs";
+import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {grantedMovementFromRuleElements} from "../module/helpers/rule-elements.mjs";
 
 test("a fall hurts 1d6 per full 10 feet, 20d6 at most", () => {
   assert.deepEqual([0, 9, 10, 35, 500].map(fallDamageDice), [0, 0, 1, 3, 20]);
@@ -261,8 +263,7 @@ test("an Action's fall drops each creature that failed its save (every target wi
   assert.match(String(warned.mock.calls[0]?.arguments[0]), /WILDPATH\.NOTICE\.FallNoToken/, "no source Token: the GM is told");
 });
 
-test("a fall's feet are a positive number, kept on the Action, or none: as deep as the opening that ran it", async () => {
-  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+test("a fall's feet are a positive number, kept on the Action, or none: as deep as the opening that ran it", () => {
   const definition = {schemaVersion: 1, id: "action:pit", label: "Pit", costs: {allOf: []}, targeting: {type: "self"}};
   assert.equal(validateActionDefinition({...definition, fall: {feet: 10}}).ok, true);
   assert.equal(validateActionDefinition({...definition, fall: {}}).ok, true, "its depth is the area's (parentArea)");
@@ -271,8 +272,7 @@ test("a fall's feet are a positive number, kept on the Action, or none: as deep 
   }
 });
 
-test("a push out of an area has no distance, direction or landing, and out is true or false", async () => {
-  const {validateActionDefinition} = await import("../module/helpers/action-definitions.mjs");
+test("a push out of an area has no distance, direction or landing, and out is true or false", () => {
   const definition = {schemaVersion: 1, id: "action:edge", label: "Edge", costs: {allOf: []}, targeting: {type: "self"},
     save: {ability: "agility", dc: {value: 15}}};
   assert.equal(validateActionDefinition({...definition, push: {out: true, on: "success", maxSize: "large"}}).ok, true);
@@ -283,8 +283,7 @@ test("a push out of an area has no distance, direction or landing, and out is tr
   assert.ok(validateActionDefinition({...definition, push: {out: "yes"}}).errors.some(error => error.path === "push.out"));
 });
 
-test("a fly Speed that can hover says so (GrantMovement hover)", async () => {
-  const {grantedMovementFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
+test("a fly Speed that can hover says so (GrantMovement hover)", () => {
   const owners = [{ruleElements: [{schemaVersion: 1, id: "fly", type: "GrantMovement", data: {mode: "fly", distance: 90, hover: true}},
     {schemaVersion: 1, id: "swim", type: "GrantMovement", data: {mode: "swim", distance: 30}}]}];
   assert.deepEqual(grantedMovementFromRuleElements(owners).map(movement => [movement.mode, movement.hover ?? false]),

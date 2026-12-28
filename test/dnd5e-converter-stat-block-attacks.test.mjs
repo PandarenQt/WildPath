@@ -1,12 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readdirSync, readFileSync} from "node:fs";
 import {convertActor, multiattackPlans, oncePerRound} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {attackAbility, damageMultiplier} from "../module/helpers/combat-statistics.mjs";
 import {rollOutcomesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {resolveActorResourcePayment} from "../module/resolvers/resource-resolver.mjs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {packDocuments} from "./fixtures/packed.mjs";
 
 // Synthetic stat blocks in dnd5e 6.x's shape (mechanics only), not copies of its compendium.
 const SRD = {license: "CC-BY-4.0", rules: "2024"};
@@ -168,13 +168,10 @@ test("a Multiattack's use is the Action it names, not an attack whose name is pa
   assert.deepEqual(ways(action("Test Summon Chain")), ["multiattack-test-summon-chain", "action"]);
 });
 
-const FOLDER = new URL("../packs/_source/srd-creatures/", import.meta.url);
-const srdCreatures = () => readdirSync(FOLDER).filter(name => name.endsWith(".json")).map(file => JSON.parse(readFileSync(new URL(file, FOLDER), "utf8")));
-
 test("every attack an SRD creature's Multiattack names can be paid from it", () => {
   const bare = name => name.replace(/\s*\(.*\)\s*$/u, "");
   const unpaid = [];
-  for ( const {name, items=[]} of srdCreatures() ) {
+  for ( const {name, items=[]} of packDocuments("srd-creatures") ) {
     const text = items.find(entry => entry.name.startsWith("Multiattack"))?.system.description ?? "";
     for ( const entry of items ) if ( entry.system.definition?.attack && !entry.flags.wildpath.source.castBy && text.includes(bare(entry.name))
       && !JSON.stringify(entry.system.definition.costs).includes('"multiattack') ) unpaid.push(`${name}: ${entry.name}`);
@@ -220,7 +217,7 @@ test("Siege Monster doubles its creature's damage to an object, not to a creatur
 
 test("an SRD creature's damage has a type, but for a wound's lost Hit Points, and some Action spends each Recharge", () => {
   const untyped = [], unspent = [];
-  for ( const {name, items=[]} of srdCreatures() ) {
+  for ( const {name, items=[]} of packDocuments("srd-creatures") ) {
     const costs = JSON.stringify(items.map(entry => entry.system.definition?.costs ?? null));
     for ( const entry of items ) {
       if ( JSON.stringify(entry.system).includes('"damageType":"untyped"') ) untyped.push(`${name}: ${entry.name}`);

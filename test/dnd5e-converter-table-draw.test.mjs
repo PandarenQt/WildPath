@@ -1,13 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync, readdirSync} from "node:fs";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {SRD, id, valid} from "./fixtures/converter-reads.mjs";
+import {packDocuments} from "./fixtures/packed.mjs";
 
 // Wave E C6b (srd-effect-reads R10): a use that rolls the table its item embeds is numberedDraw's roll, each table row an
 // option. Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
 const spends = {targets: [{type: "itemUses", value: "1", target: ""}]};
 // dnd5e leaves a table result's activities passive (no activation).
 const activity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "", override: false, condition: ""},
@@ -44,7 +42,6 @@ const ACTIVITIES = {
 const wand = ({text=USE, rows=ROWS, activities=ACTIVITIES}={}) => convertItem({_id: id("Test Wand"), name: "Test Wand", type: "equipment",
   img: "icons/svg/item-bag.svg", effects: [], system: {source: SRD, identifier: "test-wand", description: {value: text}, activities,
     uses: {max: "7", spent: 0, recovery: []}, type: {value: "wand"}}}, {spells: SPELLS, rollTables: {testWandTable001: table(rows)}});
-const valid = definition => assert.deepEqual(validateActionDefinition(definition).errors, [], definition.label);
 const actions = result => result.items.filter(item => item.type === "action");
 const byName = (result, name) => actions(result).find(item => item.name === name);
 
@@ -104,9 +101,8 @@ test("a table draw needs the use's charge sentence, rows tiling the dice and a r
 });
 
 // The reconverted SRD packs (convert-dnd5e-srd.mjs), read from packs/_source.
-const PACKS = "packs/_source/srd-items";
-const files = readdirSync(PACKS);
-const read = name => files.map(file => JSON.parse(readFileSync(`${PACKS}/${file}`, "utf8"))).find(item => (item.name === name) && (item.type === "action"));
+const srdItems = packDocuments("srd-items");
+const read = name => srdItems.find(item => (item.name === name) && (item.type === "action"));
 
 test("the SRD Wand of Wonder draws its d100 table: Invisibility and the burst run, the rest are the GM's", () => {
   const rolled = read("Wand of Wonder");

@@ -1,13 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem, restatedActivity, stableId} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD, activity} from "./fixtures/converter-reads.mjs";
 
 // Synthetic documents in dnd5e 6.x's shape (mechanics only, in our own words), not copies of any compendium: activities
 // that do nothing of their own, and drain rolls and failures already converted elsewhere.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const activity = (type, data={}) => ({_id: `act${type}`, type, sort: 0, activation: {type: "action", override: false},
-  range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
 const doc = (type, name, identifier, system={}) => ({_id: identifier.replace(/-/g, "").padEnd(16, "0").slice(0, 16), name, type,
   img: "icons/svg/item-bag.svg", effects: [], system: {source: SRD, identifier, description: {value: ""}, properties: [], ...system}});
 const blankAttack = (data={}) => activity("attack", {attack: {type: {}}, damage: {parts: []}, description: {}, ...data});

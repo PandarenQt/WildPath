@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertActor, missOnFailedSave} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD} from "./fixtures/converter-reads.mjs";
 
 // Gap cluster p-certain-miss: a stat block reaction whose save, made by the attacker, turns its hit into a miss (the 2024
 // Goblin Hexer's Jinx). Synthetic documents in dnd5e's shape; the wording is this project's own, shaped as the book row.
@@ -25,7 +25,6 @@ test("missOnFailedSave: a hit on itself the attacker's failed save makes a miss"
   ]});
 });
 
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const hexer = text => ({_id: "testHexer0000001", name: "Test Hexer", type: "npc", system: {source: SRD, details: {cr: 1},
   abilities: {wis: {value: 14}}, attributes: {hp: {max: 20}, movement: {walk: "30"}}, traits: {size: "sm"}},
 items: [{_id: "testHex000000001", name: "Test Hex", type: "feat", system: {source: SRD, description: {value: `<p>${text}</p>`},

@@ -2,14 +2,12 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, paddedActivity as activity} from "./fixtures/converter-reads.mjs";
 
 // Gap-analysis G2 read-castspell: an item's cast whose spell its data names only by an old id, a copy, or a rest. Synthetic
 // documents in dnd5e's shape; all wording is our own.
 const SRD = {license: "CC-BY-4.0", rules: "2024"};
 const LEGACY = {book: "", license: "", rules: "2014"};
-const activity = (type, data={}) => ({_id: `act${type}`.padEnd(16, "0").slice(0, 16), type, sort: 0, activation: {type: "action", override: false},
-  range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
 const holding = (id, name, level, activities) => ({_id: id, name, type: "spell", effects: [{_id: "paralyze", name: "Paralyzed", statuses: ["paralyzed"]}],
   system: {source: SRD, level, preparation: {mode: "prepared"}, activation: {type: "action"}, range: {value: "60", units: "ft"},
     target: {affects: {count: "1"}, template: {}}, duration: {value: "1", units: "minute"}, description: {value: "<p>A test spell.</p>"},

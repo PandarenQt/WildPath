@@ -1,11 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {SRD, valid} from "./fixtures/converter-reads.mjs";
 
 // A reaction's reduction read from its wording, and what it does once the damage is 0 (wave E C5, reduce-to-zero-redirect).
 // Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
 const FOCUS = "Compendium.dnd5e.classes24.Item.phbmnkMonksFocus";
 const names = {phbmnkMonksFocus: "Monk's Focus"};
 const target = (affects={}, template={}) => ({override: false, prompt: false, template: {contiguous: false, units: "ft", type: "", ...template},
@@ -23,7 +22,6 @@ const redirect = ({condition="If you reduce the damage to 0", range={units: "sel
 const feature = (name, identifier, text, activities) => ({_id: name.replace(/\W/g, "").padEnd(16, "0").slice(0, 16), name, type: "feat",
   img: "icons/svg/shield.svg", effects: [], system: {source: SRD, identifier, description: {value: text}, activities}});
 const trigger = (item, event) => item.system.ruleElements.filter(rule => (rule.type === "Trigger") && (rule.data.event === event));
-const valid = definition => assert.deepEqual(validateActionDefinition(definition).errors, [], definition.label);
 
 const DEFLECT = "<p>When an attack roll hits you and its damage includes Bludgeoning, Piercing, or Slashing damage, you can take a Reaction to"
   + " reduce the attack's total damage against you.</p><p>If you reduce the damage to 0, you can expend 1 Focus Point to redirect some of the"

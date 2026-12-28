@@ -1,15 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {convertActor, convertItem, enteredSpaceRead, nameIndex} from "../scripts/content/dnd5e-to-wildpath.mjs";
 import {validateActionDefinition, validateCarriedArea} from "../module/helpers/action-definitions.mjs";
 import {ineligibleTarget} from "../module/adapters/foundry-v14-senses.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, SRD, id} from "./fixtures/converter-reads.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Wave E C7 (escape-any-effect reads 1-4 and 6-10): a hold on any effect, its body, its lockout, its release and its
 // puller, read from wording. Synthetic documents in dnd5e 6.x's shape (mechanics only); the wording is the SRD's.
-const SRD = {license: "CC-BY-4.0", rules: "2024", book: ""};
-const id = name => `test${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16);
 const activity = (_id, type, data={}) => ({_id, type, sort: 0, activation: {type: "action", override: false, condition: ""},
   range: {units: "self", override: false}, target: {override: false, prompt: true, template: {}, affects: {}}, effects: [],
   consumption: {targets: []}, duration: {units: "inst", override: false}, ...data});
@@ -180,12 +178,11 @@ test("the Net's failure is read whole: Restrained up to Large, its escape and it
 });
 
 test("the reconverted SRD Net: its hold carries its size limit, escape and body, and neither copy keeps a by-hand note", () => {
-  const read = name => JSON.parse(readFileSync(`packs/_source/srd-items/${name}.json`, "utf8"));
-  const net = read("net-phbagNet00000000");
+  const net = srdItem("net-phbagNet00000000");
   const [hold] = net.system.definition.effects;
   assert.deepEqual([hold.conditionId, hold.maxSize, hold.metadata.escapeDC, hold.metadata.escapeByOthers, hold.metadata.holder.ac,
     hold.metadata.holder.hp], ["restrained", "large", 10, true, 10, 5]);
-  assert.deepEqual([net, read("net-16as9mdk67yfn000")].map(item => item.flags.wildpath.conversion.notes), [[], []]);
+  assert.deepEqual([net, srdItem("net-16as9mdk67yfn000")].map(item => item.flags.wildpath.conversion.notes), [[], []]);
 });
 
 const BANDS = "On a hit, the target has the Restrained condition until you take a Bonus Action to issue a command that releases it."

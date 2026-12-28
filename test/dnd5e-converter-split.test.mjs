@@ -1,12 +1,12 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {packed} from "./fixtures/packed.mjs";
 
 // The SRD oozes as converted: when each splits.
 for ( const file of ["black-pudding-mmBlackPudding00", "ochre-jelly-mmOchreJelly0000"] ) test(`${file}: when it splits`, () => {
-  const creature = JSON.parse(readFileSync(new URL(`../packs/_source/srd-creatures/${file}.json`, import.meta.url), "utf8"));
+  const creature = packed("srd-creatures", file);
   const split = creature.items.find(item => item.name === "Split");
   assert.equal(validateActionDefinition(split.system.definition).ok, true);
   assert.equal(validateActionDefinition({...split.system.definition, summon: {...split.system.definition.summon, replacesSource: {sizeSteps: "one"}}}).ok, false);

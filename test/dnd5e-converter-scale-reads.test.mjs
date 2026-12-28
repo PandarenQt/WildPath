@@ -1,13 +1,11 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {convertItem, formulaExpression, scaleTables} from "../scripts/content/dnd5e-to-wildpath.mjs";
-import {assertReads} from "./fixtures/converter-reads.mjs";
+import {assertReads, paddedActivity as activity} from "./fixtures/converter-reads.mjs";
 
 // Gap-analysis G2 read-scale: roll-data spellings and scale shapes the formula reader missed. Synthetic documents in
 // dnd5e's shape; all wording is our own.
 const LEGACY = {license: "", rules: "2014", book: ""};
-const activity = (type, data={}) => ({_id: `act${type}`.padEnd(16, "0").slice(0, 16), type, sort: 0, activation: {type: "action", override: false},
-  range: {override: false}, target: {override: false, template: {}, affects: {}}, effects: [], consumption: {targets: []}, ...data});
 const doc = (type, name, text, activities={}, system={}) => ({_id: `t${name.replace(/\W/g, "")}`.padEnd(16, "0").slice(0, 16), name, type,
   img: "icons/svg/item-bag.svg", effects: [], system: {source: LEGACY, identifier: name.toLowerCase().replace(/\W+/g, "-"),
     description: {value: `<p>${text}</p>`}, properties: [], activities, ...system}});

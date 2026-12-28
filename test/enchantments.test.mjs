@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {enchantEffectFor, enchantmentsPastLimit} from "../module/adapters/foundry-v14-enchantments.mjs";
+import {enchantEffectFor, enchantmentsPastLimit, createFoundryEnchantments} from "../module/adapters/foundry-v14-enchantments.mjs";
 import {attunedCount, hostedRules, itemEffectSuppressed, unattunedOnArrival} from "../module/helpers/effect-sources.mjs";
 import {actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 
@@ -97,7 +97,6 @@ test("a nonmagical weapon only (optionsFrom.magical: false): no magic item's, bo
 });
 
 test("an enchantment of several options applies the one chosen (Shield, +1, +2, or +3)", async () => {
-  const {createFoundryEnchantments} = await import("../module/adapters/foundry-v14-enchantments.mjs");
   const created = [];
   const shield = {id: "shield", effects: [], createEmbeddedDocuments: async (type, data) => { created.push(...data); return data; }};
   const actor = {uuid: "Actor.a", system: {details: {level: 1}}, items: {get: id => (id === "shield" ? shield : null)}};
@@ -110,7 +109,6 @@ test("an enchantment of several options applies the one chosen (Shield, +1, +2, 
 });
 
 test("a spell's enchantment keeps the level it was cast at, so Dispel Magic can end it; one that is no spell keeps none", async () => {
-  const {createFoundryEnchantments} = await import("../module/adapters/foundry-v14-enchantments.mjs");
   const enchant = async (tags, configuration) => {
     const created = [];
     const sword = {id: "sword", effects: [], createEmbeddedDocuments: async (type, data) => { created.push(...data); return data; }};
@@ -127,7 +125,6 @@ test("a spell's enchantment keeps the level it was cast at, so Dispel Magic can 
 });
 
 test("an enchantment that needs attunement is made unattuned, and gives nothing until attuned (Q43)", async () => {
-  const {createFoundryEnchantments} = await import("../module/adapters/foundry-v14-enchantments.mjs");
   const bind = async attunement => {
     const created = [];
     const sword = {id: "sword", effects: [], createEmbeddedDocuments: async (type, data) => { created.push(...data); return data; }};
@@ -149,7 +146,6 @@ test("an enchantment that needs attunement is made unattuned, and gives nothing 
 });
 
 test("a binding brought by gear that needs attunement counts only while that gear is attuned on its creature (Q43, Armor of Resistance)", async () => {
-  const {createFoundryEnchantments} = await import("../module/adapters/foundry-v14-enchantments.mjs");
   const bind = async gearAttunement => {
     const created = [];
     const gear = {id: "resistance", system: {attunement: gearAttunement}};
@@ -201,7 +197,6 @@ test("a template's tier is its granting gear's rarity; a blank or unmatched rari
 });
 
 test("a binding replaced on its Item is deleted as no ending, so its effect.ended does not run; one past its creator's limit ends", async () => {
-  const {createFoundryEnchantments} = await import("../module/adapters/foundry-v14-enchantments.mjs");
   const deleted = [];
   // Foundry's delete and deleteEmbeddedDocuments write into the options they are given (operation.parent), as these do.
   const old = (id, at) => ({id, flags: {wildpath: {enchantment: {key: "vessel", creatorRef: "Actor.a", at}}},

@@ -1,6 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {directedMovementPolicy, directedSources, fearContext} from "../module/adapters/foundry-v14-fear.mjs";
+import {directedMovementPolicy, directedSources, fearContext, compelledAttackBarred} from "../module/adapters/foundry-v14-fear.mjs";
+import {rollModesFromRuleElements} from "../module/helpers/rule-elements.mjs";
+import {WILDPATH} from "../module/config.mjs";
 
 /** A 100-px, 5-ft square Scene with a Frightened creature at x 0 and the dragon that frightened it at x 1000. */
 function world({statuses=["frightened"], sourceRef="Actor.dragon", extra=[]}={}) {
@@ -32,9 +34,7 @@ test("a Frightened creature can't willingly move closer to the source of its fea
   assert.equal(directedMovementPolicy(world({statuses: ["prone"]}).hero), null);
 });
 
-test("Frightened gives Disadvantage only while the source of its fear is within line of sight", async () => {
-  const {rollModesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
-  const {WILDPATH} = await import("../module/config.mjs");
+test("Frightened gives Disadvantage only while the source of its fear is within line of sight", () => {
   const modes = context => rollModesFromRuleElements([{ruleElements: WILDPATH.CONDITIONS.frightened.ruleElements}],
     {domains: ["attack"], context}).length;
   assert.deepEqual([modes({}), modes({fearSourceOutOfSight: true})], [1, 0]);
@@ -64,8 +64,7 @@ test("a Compel on an effect leashes its creature to the giver or keeps it out, m
   assert.equal(directedMovementPolicy(compelled({...ruled({move: "away"}), disabled: true}).hero), null, "a disabled effect");
 });
 
-test("a Compel to attack the nearest creature bars an attack on any farther one it can see", async () => {
-  const {compelledAttackBarred} = await import("../module/adapters/foundry-v14-fear.mjs");
+test("a Compel to attack the nearest creature bars an attack on any farther one it can see", () => {
   const {scene, hero} = world({extra: [["near", 200], ["far", 500]]});
   const [, dragon, near, far] = scene.tokens;
   assert.deepEqual([near, far, dragon].map(target => compelledAttackBarred(hero, target)), [false, false, false], "no Compel, no bar");

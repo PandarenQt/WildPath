@@ -2,6 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {effectReactionItems} from "../module/adapters/foundry-v14-reaction-provider.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
+import {endEffectsAfterAction, spendDecoys} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {actionDefinitionToResolverInput} from "../module/helpers/action-definitions.mjs";
 
 test("an effect's reaction saves at the DC of the creature that gave it, and one set to Always needs no prompt (Sanctuary)", () => {
   const caster = {uuid: "Actor.caster", system: {spellcasting: {modifier: 3}, attributes: {proficiency: 2}, details: {level: 1}}};
@@ -27,8 +29,6 @@ test("an effect's reaction saves at the DC of the creature that gave it, and one
 });
 
 test("Mirror Image: its reaction rolls a d6 per duplicate left, its effect's level; a decoyed hit takes a level off", async () => {
-  const {endEffectsAfterAction, spendDecoys} = await import("../module/resolvers/foundry-multiplayer-runtime.mjs");
-  const {actionDefinitionToResolverInput} = await import("../module/helpers/action-definitions.mjs");
   const spell = srdItem("mirror-image-");
   const [effect] = spell.system.definition.effects;
   assert.deepEqual([effect.name, effect.levels, spell.flags.wildpath.conversion.notes], ["Mirror Image", 3, []], "one effect: three duplicates");

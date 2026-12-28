@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import {srdItem} from "./fixtures/packed.mjs";
 
 // Only the globals needed to import the real ActiveEffect class; no Foundry schema emulation.
 globalThis.ActiveEffect = class {
@@ -50,7 +51,7 @@ test("a custom effect's grantedActions: only its shape is checked before binding
 });
 
 test("bindChoice fills a cast's slot (a number) and damage type into its granted Action", () => {
-  const slot = JSON.parse(fs.readFileSync("packs/_source/srd-items/magic-weapon-phbsplMagicWeapo.json", "utf8"))
+  const slot = srdItem("magic-weapon-phbsplMagicWeapo")
     .system.definition.configuration.find(choice => choice.id === "spell-slot");
   const definition = {...cast(), configuration: [slot, {id: "damage-type-1", type: "damage-type", label: "Damage type", required: true,
     allowedDamageTypes: ["fire", "cold"], effects: [{type: "bindChoice"}]}]};

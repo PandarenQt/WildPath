@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {assertReads} from "./fixtures/converter-reads.mjs";
+import {srdItem, packFiles} from "./fixtures/packed.mjs";
 
 // Only the globals needed to import the real ActiveEffect class; no Foundry schema emulation.
 globalThis.ActiveEffect ??= class {
@@ -17,11 +18,10 @@ const {requiresContext} = await import("../module/helpers/combat.mjs");
 const {evaluatePredicate} = await import("../module/helpers/predicates.mjs");
 const {armorCategories, enchantmentDrops, exceptedArmor} = await import("../scripts/content/dnd5e-to-wildpath.mjs");
 
-const srd = name => JSON.parse(fs.readFileSync(`packs/_source/srd-items/${name}`, "utf8"));
 const MITHRAL_DROPS = [{type: "Modifier", domain: "speed"}, {type: "RollMode", domain: "check.stealth"}];
 
 test("a working binding drops its Item's own rules of a type and domain (Mithral Armor on SRD Plate Armor)", () => {
-  const plate = srd("plate-armor-phbarmPlateArmor.json");
+  const plate = srdItem("plate-armor-phbarmPlateArmor.json");
   const binding = (extra={}, host={active: true}) => ({disabled: false, parent: {documentName: "Item", system: host},
     flags: {wildpath: {enchantment: {key: "mithral-armor", dropsRules: MITHRAL_DROPS, ...extra}}}});
   const worn = effects => ({system: {...plate.system, active: true}, effects});
@@ -37,7 +37,7 @@ test("a working binding drops its Item's own rules of a type and domain (Mithral
 });
 
 test("Heavy Armor worn by an armor-unhindered creature drops its Strength speed penalty and keeps the rest", () => {
-  const plate = srd("plate-armor-phbarmPlateArmor.json");
+  const plate = srdItem("plate-armor-phbarmPlateArmor.json");
   const worn = (armorUnhindered, armor=plate.system.armor, extra=[]) => keptItemRules({system: {...plate.system, armor, active: true,
     ruleElements: [...plate.system.ruleElements, ...extra]}, effects: [], actor: {system: {armorUnhindered}}}).map(rule => rule.id);
   assert.equal(plate.system.armor, "heavy");
@@ -136,7 +136,7 @@ test("enchantmentDrops reads the Item rules an enchantment's changes take away, 
 });
 
 test("the SRD Mithral Armor binds a creature's armor and drops its drawbacks", () => {
-  const action = srd("mithral-armor-dmgMithralArmor0.json");
+  const action = srdItem("mithral-armor-dmgMithralArmor0.json");
   const validated = validateActionDefinition(action.system.definition);
   assert.equal(validated.ok, true, JSON.stringify(validated.errors));
   const {enchant, configuration} = validated.definition;
@@ -150,7 +150,7 @@ test("the SRD Mithral Armor binds a creature's armor and drops its drawbacks", (
 test("the SRD Adamantine Armor makes a creature's armor one no hit on it is critical against", async () => {
   const {attackForcedOutcome} = await import("../module/helpers/combat-statistics.mjs");
   const {rollOutcomesFromRuleElements} = await import("../module/helpers/rule-elements.mjs");
-  const {definition} = srd("adamantine-armor-dmgAdamantineArm.json").system;
+  const {definition} = srdItem("adamantine-armor-dmgAdamantineArm.json").system;
   assert.equal(validateActionDefinition(definition).ok, true);
   assert.deepEqual(definition.configuration[0].optionsFrom, {type: "gear", kinds: ["medium", "heavy"], notBases: ["hide-armor"]});
   const {ruleElements} = definition.enchant.effects[0];
@@ -228,10 +228,10 @@ test("an Item reaching a new holder brings its bindings' Actions (WildPathItem#_
 });
 
 test("the SRD Luck Blade's binding hands Wish, with its charges, to whoever the bound weapon is handed to", async () => {
-  const template = srd("luck-blade-luck-blade-dmgLuckBlade0000.json");
-  assert.equal(fs.existsSync("packs/_source/srd-items/luck-blade-wish-kfkr2s16vqne6000.json"), false, "no Wish Item of its own");
+  const template = srdItem("luck-blade-luck-blade-dmgLuckBlade0000.json");
+  assert.equal(packFiles("srd-items").includes("luck-blade-wish-kfkr2s16vqne6000.json"), false, "no Wish Item of its own");
   // A template's reaction (a Trigger on its Item) is not moved: Sword of Wounding's save stays its own, gated creature-wide.
-  assert.deepEqual(srd("sword-of-wounding-sword-of-wounding-save-lycuamth6bi40000.json").system.definition.requires,
+  assert.deepEqual(srdItem("sword-of-wounding-sword-of-wounding-save-lycuamth6bi40000.json").system.definition.requires,
     {equals: {path: "enchantments.sword-of-wounding", value: true}});
   // The receiving creature binds its Longsword.
   const created = [];
