@@ -133,7 +133,9 @@ passing back is an option the GM may use, so nothing changes unless they do. No 
 - **A return.** When the active GM's client is ready, `announceReady()` sends `CLIENT_READY` to everyone. A client that
   gets it from the active GM withdraws the requests it was sent (`openRequests`; its own sheet rolls stay) and forgets its
   unfinished Actions (`unfinishedIntents`: declared to another authority, no result or final error heard). If there was
-  either, it shows one notice (`AUTHORITY_RESTARTED`), so a first login says nothing. The withdrawn prompt sends no
+  either, it shows one notice (`AUTHORITY_RESTARTED`), so a first login says nothing. Its moves go the same way (the
+  movement authority's own `authorityRestarted`): an approval still waited for is refused, and a move held on its Token
+  for a reaction stops where it stands. The withdrawn prompt sends no
   answer. A GM's brief network drop does nothing, as their page and its resolutions live on.
 - **A takeover.** `game.users.activeGM` is the active GM with the highest role, so it can change when a GM logs in, and
   only the active GM may commit. On `userConnected` a client that is no longer the authority calls `yieldAuthority()`:
@@ -591,8 +593,9 @@ Only this adapter calls Foundry resume/stop primitives. Suffix revalidation and 
 inside the existing per-root authority queue. No movement or child Action costs are refunded.
 
 The existing no-GM policy still supports ordinary movement. The new triggered-event hosting port
-currently requires an active GM; a configured reaction without one fails closed. Reload, disconnect,
-GM handoff, or transport failure can leave a hold requiring the initiator to stop movement. There is
+currently requires an active GM; a configured reaction without one fails closed. A GM's reload lets go of a held move once
+their page is ready. A disconnect without a return, a GM
+handoff, or transport failure can leave a hold requiring the initiator to stop movement. There is
 no automatic timeout release, durable recovery, or claim of distributed exactly-once processing.
 See [synchronization details](movement-paths.md#generic-movementreaction-synchronization). The movement/reaction composition passed its real
 Foundry V14.367 multiplayer gate on `ddb26f6591c95db9b5dc21a856d3bfa5f15f90e4`.

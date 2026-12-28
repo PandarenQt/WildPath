@@ -972,16 +972,31 @@ export function createFoundryAutomationDispatcher({ game, coordinator, resolveAc
         }
         return states;
     }
-    /** From any client: the active GM dispatches at once, another client reports the event to it. */
+    /**
+     * From any client: the active GM dispatches at once, another client reports the event to it. With no GM to hear it, the
+     * user is told which of the creature's automatic Actions did not run; nothing is said when it has none for the event.
+     */
     async function report(type, { actor, data = {} }) {
+        const token = creatureToken(actor);
         if (isActiveGM())
-            return dispatch(type, { actor, token: creatureToken(actor), data });
+            return dispatch(type, { actor, token, data });
+        const activeGM = game.users?.activeGM;
         try {
-            await game.users?.activeGM?.query?.(AUTOMATION_QUERY, { type, actorUuid: actor.uuid, data }, { timeout: 15000 });
+            if (activeGM?.query) {
+                await activeGM.query(AUTOMATION_QUERY, { type, actorUuid: actor.uuid, data }, { timeout: 15000 });
+                return [];
+            }
         }
         catch (error) {
             logger.warn(`Wild Path | The GM could not be told about ${type}`, error);
         }
+        const event = automationEvent({ id: `${type}:${actor.uuid}:unheard`, type, actorId: actor.id, tokenId: token?.id ?? null, data });
+        const names = automationTriggers(actor, event, { conditions: [...(actor.statuses ?? [])] }, null, token)
+            .map(entry => String(entry.label ?? "")).filter(Boolean);
+        const { ui } = globalThis;
+        const { i18n } = game;
+        if (names.length)
+            ui?.notifications?.warn(i18n?.format?.("WILDPATH.NOTIFY.AutomationNoGM", { name: String(actor.name ?? ""), actions: [...new Set(names)].join(", ") }) ?? names.join(", "));
         return [];
     }
     /** The GM's query handler: a reportable event, on an Actor the server-attested sender owns. */

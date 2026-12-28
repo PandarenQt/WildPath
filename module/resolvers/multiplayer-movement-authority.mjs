@@ -150,6 +150,8 @@ export function createMultiplayerMovementAuthority({
       code: MULTIPLAYER_AUTHORITY_CODES.OK,
       ignored: true
     };
+    if ( (data.messageType === MULTIPLAYER_MESSAGE_TYPES.CLIENT_READY) && (data.senderUserId === activeGMId())
+      && (data.senderUserId !== localUserId) ) return authorityRestarted(data.senderUserId);
     if ( !isMovementMessageType(data.messageType) ) return {
       ok: true,
       code: MULTIPLAYER_AUTHORITY_CODES.OK,
@@ -181,6 +183,22 @@ export function createMultiplayerMovementAuthority({
         return reactionPauseAdapter?.release(data.payload) ?? failure("MOVEMENT_BOUNDARY_MISMATCH", "No local reaction pause exists.");
       }
     }
+  }
+
+  /**
+   * The active GM's page loaded (again): it knows no move this client asked it about. Each approval still waited for is
+   * refused, and a move held on its Token stops where it stands, with one notice when there was either.
+   */
+  function authorityRestarted(authorityUserId) {
+    const waiting = [...pendingApprovals.values()].filter(pending => pending.authorityUserId === authorityUserId);
+    const held = reactionPauseAdapter?.cancelAll?.() === true;
+    const refusal = failure(MULTIPLAYER_AUTHORITY_CODES.AUTHORITY_RESTARTED, "The GM reloaded; make the move again.");
+    if ( waiting.length || held ) failAndNotify(refusal);
+    for ( const pending of waiting ) {
+      pendingApprovals.delete(pending.intent.resolutionId);
+      pending.resolve({...refusal, approved: false, movementId: pending.intent.movementId});
+    }
+    return {ok: true, code: MULTIPLAYER_AUTHORITY_CODES.OK, refused: waiting.length};
   }
 
   async function requestMovementApproval(intent={}) {
