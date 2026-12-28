@@ -184,13 +184,16 @@ only what one level asks, and adds what it grants:
   holds the ids of the Items it made (also through its subclass, species and feats), the picked spells it took over and the
   Items it replaced, the training and increases each Item had before it, the Hit Points it added and the Fortitude modifier
   they count. The class's own sheet has an "Undo" button (`undoLevel`) while its present level has a record and is its
-  creature's last one (`undoableLevel`: the record's character level is the present one), so levels are undone newest first.
+  creature's last one (`undoableLevel`: no other class has a later record, by `order`), so levels are undone newest first,
+  whatever class was deleted since.
   - It asks first, then deletes what the level made, gives back what it replaced or took over, restores training and
     scores, and takes off the Hit Points and one Hit Die. A Weapon Mastery changed at a rest since goes back too. A spell
     list chosen by class level (Circle of the Land) loses the rows above the new level.
   - The level a class was dropped with takes the class along. Starting equipment and coins stay.
   - Full Hit Points stay full; others lose what the level added, down to 1. A base that counts another Fortitude modifier by
-    now is brought to the record's first.
+    now is brought to the one before the level, for the levels left, so the maximum falls by this level's alone.
+  - A spell picked at a level that something dropped since (a species, background or feat) gives too became that Item's: the
+    records forget it (`addItems`), so undoing the level leaves it.
   - A class copied to another creature starts without records (`WildPathItem#_preCreate`).
   - shortcut: a species dropped after a level gives what it gives up to that level as its own, so undoing the level leaves it.
 - **Two windows, closed windows, missing content (2026-12-27).** A window for a class's next level applies nothing, with a

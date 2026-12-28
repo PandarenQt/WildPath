@@ -426,6 +426,27 @@ test("undoing a level: what it gave goes, a spell it took over is picked again, 
   }
 });
 
+test("undoing a level leaves a spell picked at it that a species dropped since gives", async () => {
+  const {levelUp, undoLevel} = await import("../module/applications/level-up.mjs");
+  const {actor, classItem, items, uuidOf} = await srdCreature("Wizard", {level: 1});
+  classItem.system.levels = 1;
+  actor.items.get = id => items.find(item => item.id === id);
+  actor.deleteEmbeddedDocuments = async (_type, ids) => { for ( const id of ids ) items.splice(items.findIndex(item => item.id === id), 1); };
+  globalThis.foundry.applications.api.DialogV2.confirm = async () => true;
+  const form = new FormData();
+  const at = stepsForLevel(classItem, 1).findIndex(step => step.kind === "cantrips");
+  for ( const name of ["Prestidigitation", "Light"] ) form.append(`s${at}`, uuidOf(name));
+  const answers = [form];
+  globalThis.foundry.applications.api.DialogV2.wait = async () => answers.shift() ?? new FormData();
+  assert.equal(await levelUp(actor, classItem, {level: 1}), true);
+  const [gnome] = await actor.createEmbeddedDocuments("Item", [globalThis.game.items.fromCompendium(await globalThis.fromUuid(uuidOf("Gnome, Rock")))]);
+  assert.equal(await levelUp(actor, gnome, {level: 0}), true);
+  const givers = name => items.filter(item => item.name === name).map(item => item.flags.wildpath.grantedBy ?? null);
+  assert.deepEqual([givers("Prestidigitation"), givers("Light")], [[gnome.id], [null]]);
+  assert.equal(await undoLevel(actor, classItem), true);
+  assert.deepEqual([givers("Prestidigitation"), givers("Light"), items.includes(classItem)], [[gnome.id], [], false]);
+});
+
 test("a second window open for the same level gives nothing more, not even while the first one's Hit Points are rolled", async () => {
   for ( const rolled of [false, true] ) {
     const {actor, classItem, items} = await srdCreature("Fighter", {level: 5});

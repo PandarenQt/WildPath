@@ -297,6 +297,34 @@ test("only the last recorded level can be undone, and only once by two windows",
   assert.equal(await undoLevel(actor, first), false);
 });
 
+test("deleting another class changes neither which level is the last, nor what undoing it takes off", async t => {
+  const {undoLevel} = await import("../module/applications/level-up.mjs");
+  const {undoableLevel} = await import("../module/helpers/level-up.mjs");
+  setGlobals(t, {game: {...game, user: {id: "user"}}});
+  foundry.applications.api.DialogV2.confirm = async () => true;
+  t.after(() => { delete foundry.applications.api.DialogV2.confirm; });
+  const {actor, drop, hitPoints, remove} = deletingCharacter({fortitude: 14});
+  answers.push(form({}), form({}), form({}), form({}));
+  await drop(fighter);
+  await drop({...fighter, name: "Rogue", system: {...fighter.system, identifier: "rogue"}});
+  actor.system.abilities.fortitude.value = 16;
+  const [first] = actor.items;
+  await actions.levelUp.call({actor}, {}, {dataset: {itemId: first.id}});
+  await remove("Rogue");
+  assert.equal(undoableLevel(first, actor.items)?.level, 2, "still the last one taken");
+  await drop({...fighter, name: "Wizard", system: {...fighter.system, identifier: "wizard"}});
+  const wizard = actor.items.at(-1);
+  assert.deepEqual([undoableLevel(first, actor.items), undoableLevel(wizard, actor.items)?.level], [null, 1], "newest first");
+  assert.equal(undoableLevel({type: "species", system: {}}, actor.items), null, "only a class has levels");
+  first.system.levels = 1;
+  assert.equal(undoableLevel(wizard, actor.items)?.level, 1);
+  first.system.levels = 2;
+  assert.equal(await undoLevel(actor, wizard), true);
+  const [, max] = hitPoints();
+  assert.equal(await undoLevel(actor, first), true);
+  assert.equal(max - hitPoints()[1], 9, "a d10's 6 and Fortitude +3");
+});
+
 test("an Item copied to another creature forgets what it added to the first one's scores", async () => {
   const {default: WildPathItem} = await import("../module/documents/item.mjs");
   const changes = [];

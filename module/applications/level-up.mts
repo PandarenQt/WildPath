@@ -362,7 +362,7 @@ function without(actor: LevelActor, replacing: readonly LevelItem[]): Pick<View,
 /**
  * Compendium Items onto the creature, with `changes`: by default, as given by `item` (they go when it goes). A spell its
  * player picked before (given by nothing) becomes the given one, always prepared, so it is not on the creature twice.
- * `record` learns which it made and which it took over.
+ * `record` learns which it made and which it took over. Without one, no class level's undoing takes back what was taken over.
  */
 async function addItems(actor: LevelActor, uuids: string[], item: LevelItem, {changes, record=null}: {changes?: Data | undefined; record?: LevelRecord | null}={}) {
   const {foundry: {utils}, game} = globals();
@@ -374,6 +374,10 @@ async function addItems(actor: LevelActor, uuids: string[], item: LevelItem, {ch
   }) as HeldItem[];
   record?.adopted.push(...picked.map(spell => ({id: spell.id, prepared: spell.system.prepared !== false})));
   for ( const spell of picked ) await spell.update({...given, "system.prepared": true});
+  if ( !record && picked.length ) for ( const entry of actor.items.filter(({type}) => type === "class") ) {
+    const levelUps = levelRecords(entry).map(level => ({...level, made: level.made.filter(id => !picked.some(spell => spell.id === id))}));
+    if ( levelUps.length ) await entry.update({"flags.wildpath.levelUps": levelUps});
+  }
   const held = new Set(picked.map(spell => spell._stats?.compendiumSource));
   const found = await Promise.all(uuids.filter(uuid => !held.has(uuid)).map(async uuid => ({uuid, document: await globals().fromUuid(uuid)})));
   for ( const {uuid, document} of found ) if ( !document ) warnMissing(uuid);
@@ -443,7 +447,7 @@ export async function levelUp(actor: LevelActor, item: LevelItem, {level, confir
 async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, first, hitDie, fortitude, rolled, earlier, replacing, record: outer}: {level: number;
   steps: LevelStep[]; form: FormData; first: boolean; hitDie: number; fortitude: number; rolled: boolean; earlier: number;
   replacing: readonly LevelItem[]; record: LevelRecord | null}): Promise<boolean> {
-  const record: LevelRecord | null = (item.type !== "class") ? outer : {level, total: earlier + 1, ...((level <= (Number(item.system.levels) || 1)) ? {dropped: true} : {}),
+  const record: LevelRecord | null = (item.type !== "class") ? outer : {level, order: 0, ...((level <= (Number(item.system.levels) || 1)) ? {dropped: true} : {}),
     made: [], adopted: [], replaced: [], owners: {}, health: {value: 0, gained: 0, counted: fortitude, before: actor.system.resources.health.perLevelFortitude ?? null}};
   const note = (owner: LevelItem) => {
     const {training=[], increases=null} = (owner as HeldItem).flags?.wildpath ?? {};
@@ -546,7 +550,7 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     const counted = Number.isInteger(health.perLevelFortitude) ? health.perLevelFortitude! : fortitude;
     updates["system.resources.health.base"] = first ? gained : health.base + ((fortitude - counted) * Math.max(earlier, 0)) + gained;
     updates["system.resources.health.value"] = first ? gained : health.value + gained;
-    Object.assign(record!.health, {gained: Number(updates["system.resources.health.base"]) - health.base,
+    Object.assign(record!.health, {gained: first ? gained - health.base : gained,
       value: Number(updates["system.resources.health.value"]) - health.value});
     updates["system.resources.health.perLevelFortitude"] = fortitude;
     // One more Hit Die to spend (a new class's pool starts full; the maximum is its classes' levels), read once the
@@ -599,7 +603,10 @@ async function apply(actor: LevelActor, item: LevelItem, {level, steps, form, fi
     if ( created ) await levelUp(actor, created, {level, confirm: false, record});
   }
   await levelChoiceGrants(actor);
-  if ( record && (item.type === "class") ) await item.update({"flags.wildpath.levelUps": [...levelRecords(item, level), record]});
+  if ( record && (item.type === "class") ) {
+    record.order = 1 + Math.max(0, ...actor.items.filter(entry => entry.type === "class").flatMap(entry => levelRecords(entry)).map(({order}) => order));
+    await item.update({"flags.wildpath.levelUps": [...levelRecords(item, level), record]});
+  }
   // Its own from now on, not `grantedBy` its class: it stays when the class goes, and can be handed over.
   for ( const {uuid, count} of equipment ) {
     const document = await globals().fromUuid(uuid);
@@ -629,6 +636,7 @@ export async function undoLevel(actor: LevelActor, item: LevelItem): Promise<boo
     return false;
   }
   const {value, max=value} = actor.system.resources.health;
+  const levels = all().reduce((sum, entry) => sum + ((entry.type === "class") ? (Number(entry.system.levels) || 0) : 0), 0);
   // First, so a second window's undo finds nothing left to take back.
   await item.update({"flags.wildpath.levelUps": levelRecords(item, record.level), ...(record.dropped ? {} : {"system.levels": record.level - 1})});
   const held = new Map(all().map(entry => [entry.id, entry]));
@@ -655,8 +663,8 @@ export async function undoLevel(actor: LevelActor, item: LevelItem): Promise<boo
   const {gained, counted, before} = record.health;
   const updates: Data = {...Object.fromEntries(Object.entries(lost).filter(([key, points]) => points && actor.system.abilities?.[key])
     .map(([key, points]) => [`system.abilities.${key}.value`, Math.max(storedScore(actor.system.abilities![key]) - points, 0)])),
-    // A base that counts another Fortitude modifier by now is brought back to this level's first.
-    "system.resources.health.base": health.base + ((counted - (health.perLevelFortitude ?? counted)) * record.total) - gained,
+    // The maximum falls by this level's alone: the levels left (a class may have been deleted since) count the modifier from before.
+    "system.resources.health.base": health.base - gained + counted + ((before ?? counted) * (levels - 1)) - ((health.perLevelFortitude ?? counted) * levels),
     "system.resources.health.perLevelFortitude": before};
   const pools = actor.toObject(true).system.pools;
   const hitDie = Number(item.system.hitDie) || 8;

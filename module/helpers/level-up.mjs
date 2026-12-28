@@ -458,11 +458,16 @@ export function increasesOf(items) {
 }
 /** The levels recorded on a class, those below `level`. */
 export const levelRecords = (item, level = Infinity) => (item.flags?.wildpath?.levelUps ?? []).filter(record => record.level < level);
-/** The record of a class's level that can be undone: its present one, when it is also its creature's last. Else null. */
+/**
+ * The record of a class's level that can be undone: its present one, when no other class's level was recorded later. Else
+ * null. Levels typed above or below a record don't count.
+ */
 export function undoableLevel(item, items) {
     const last = levelRecords(item).at(-1);
-    const total = [...items].reduce((sum, entry) => sum + ((entry.type === "class") ? (Number(entry.system.levels) || 0) : 0), 0);
-    return (last && (last.level === item.system.levels) && (last.total === total)) ? last : null;
+    if (!last || (last.level !== item.system.levels))
+        return null;
+    const later = [...items].some(entry => (entry.type === "class") && levelRecords(entry, (Number(entry.system.levels) || 0) + 1).some(({ order }) => order > last.order));
+    return later ? null : last;
 }
 /** Multiclassing (2024): the classes whose primary abilities are below 13 (all of them, or one when `all` is false). */
 export function multiclassShortfalls(classes, scores) {

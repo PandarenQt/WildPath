@@ -202,9 +202,9 @@ test("a class's sheet offers to undo its last recorded level, and not without a 
     item.actor = {items: [item]};
     return (await Object.assign(new WildPathItemSheet(), {isEditable: editable, item})._prepareContext({})).undoLevel;
   };
-  const levelUps = [{level: 2, total: 2}];
+  const levelUps = [{level: 2, order: 1}];
   assert.match(await shown({levelUps}), /WILDPATH\.LEVELUP\.Undo/u);
-  assert.deepEqual([await shown({}), await shown({levelUps, editable: false}), await shown({levelUps: [{level: 1, total: 1}]})], [null, null, null]);
+  assert.deepEqual([await shown({}), await shown({levelUps, editable: false}), await shown({levelUps: [{level: 1, order: 1}]})], [null, null, null]);
   assert.match(read("templates/item/header.hbs"), /\{\{#if undoLevel\}\}<button type="button" data-action="undoLevel">/u);
 });
 
