@@ -577,6 +577,9 @@ Beside them (2026-11-21, Q59; `placeContext`, `adapters/foundry-v14-senses.mts`,
   each foe the better of the cover condition it holds, `heldCover`, and `coverBetween`, as that foe's attack counts it;
   `tokensHostile`; a dead or GM-hidden foe left out), absent with no foe. 2024 Hide reads it. Other uses: a "while you
   have cover" Action, a sniper's "unseen" Action.
+- `cramped` (2026-12-28, `roomToGrow` in `foundry-v14-occupancy.mts`): true where the Token has no room to be one size
+  larger, the creatures the GM hides not counted. Large Form ("if you're in a big enough space") requires
+  `{not: {equals: {path: "cramped", value: true}}}`.
 - `holding.<status>` (2026-12-27, `holdingOf`): true while another living creature on the Scene has that status from this one
   (`conditionsFrom`). A Stirge's Proboscis requires `{not: {equals: {path: "holding.attached", value: true}}}`. Other uses: a
   "while you are grappling a creature" Action (`holding.grappled`), an attack barred while its creature has someone swallowed.

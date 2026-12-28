@@ -1041,7 +1041,8 @@ the Adult Red Dragon Common and Draconic.
 - **Enlarge/Reduce (2026-10-23):** dnd5e's `system.traits.size` change is a `size` Modifier (+1, -1). A creature's size
   is its Token's squares, so the active GM resizes its Tokens while the Modifiers' total is not 0, keeping their own size
   in `flags.wildpath.ownSize`, and gives it back when they end (adapters/foundry-v14-token-size.mts). The resize is an
-  unmeasured `displace` waypoint, which the movement authority approves as a resize. Its species' size counts: a Small
+  unmeasured `displace` waypoint, which the movement authority approves as a resize. It never grows into another creature's
+  space (2026-12-28, `roomToGrow`): it moves over, its own square still within it, or stays the largest size that fits. Its species' size counts: a Small
   creature enlarged is Medium, still 1 square. Live: QA Fighter grew to 2×2 and was 1×1 again when Enlarged ended;
   Reduced left it 1 square (Small). Reduced's 1d4 less weapon damage stays a note.
 

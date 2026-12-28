@@ -6854,6 +6854,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     withEndings(effect, ["acts"]);
     if ( merges[1] ) definition.requires = structuredClone(NOT_IN_BRIGHT_LIGHT);
   }
+  // "you can change your size to Large as a Bonus Action if you're in a big enough space" (Large Form).
+  if ( /\bif you(?:['’]re| are) in a big enough space\b/iu.test(plainText(document)) ) for ( const {system: {definition}} of items ) {
+    if ( !definition?.effects?.some(effect => effect.ruleElements?.some(rule => rule.data.domains?.includes("size"))) ) continue;
+    definition.requires = bothPredicates(definition.requires, structuredClone(ROOM_TO_GROW));
+    definition.metadata = {...(definition.metadata ?? {}), requiresReason: "WILDPATH.ACTIONBAR.Reason.Cramped"};
+  }
   // A spell's later use (Vampiric Touch again) is no casting: Counterspell doesn't answer it, nor does Silence stop it.
   for ( const {system: {definition}} of items ) if ( definition?.metadata?.followUp && definition.tags?.includes("spell") ) {
     definition.tags = withoutComponentTags(definition.tags);
@@ -8745,6 +8751,7 @@ const INCAPACITATING = Object.freeze(["incapacitated", "stunned", "paralyzed", "
 /** Not Incapacitated: none of the conditions that include it. */
 const NOT_INCAPACITATED = Object.freeze({not: {any: INCAPACITATING
   .map(condition => ({hasCondition: condition}))}});
+const ROOM_TO_GROW = Object.freeze({not: {equals: {path: "cramped", value: true}}});
 const NOT_IN_BRIGHT_LIGHT = Object.freeze({not: {equals: {path: "inBrightLight", value: true}}});
 /** The 2024 damage types, as a text names them. */
 export const DAMAGE_TYPES = Object.freeze(["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison",

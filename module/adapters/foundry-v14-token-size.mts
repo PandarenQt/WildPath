@@ -3,13 +3,19 @@
  * active GM resizes its Tokens when the `size` Modifiers on it change (their total is the steps), and gives them back
  * their own size, kept in `flags.wildpath.ownSize`, when those end. One square is Small or Medium, so the Token says which
  * in `flags.wildpath.size` meanwhile, and a Token that already did (what an ooze split into) counts from it.
+ *
+ * It never grows into another creature's space: it moves over as far as it must, its own space still within it
+ * (roomToGrow), and with no room it "attains the maximum possible size in the space available" (Enlarge).
+ * shortcut: one that had no room grows only when an effect on it next changes, not as the space clears.
  */
 
 import {CREATURE_SIZE_ORDER} from "../helpers/grid-footprints.mjs";
 import {creatureTokens} from "./foundry-v14-creature-tokens.mjs";
+import {roomToGrow} from "./foundry-v14-occupancy.mjs";
+import {blink} from "./foundry-v14-teleport.mjs";
 
 interface SizedToken {
-  id: string; width: number; height: number; flags?: {wildpath?: {ownSize?: {width: number; height: number; size?: string} | null; size?: string | null}};
+  id: string; x?: number; y?: number; width: number; height: number; flags?: {wildpath?: {ownSize?: {width: number; height: number; size?: string} | null; size?: string | null}};
   update(data: Record<string, unknown>, operation?: Record<string, unknown>): Promise<unknown>;
 }
 interface SizedActor {
@@ -44,10 +50,18 @@ export function createFoundryTokenSize({game}: {game: {users?: {activeGM?: {id?:
     for ( const token of tokens ) {
       const own = token.flags?.wildpath?.ownSize 
         ?? {width: token.width, height: token.height, ...(token.flags?.wildpath?.size ? {size: token.flags.wildpath.size} : {})};
-      const sized = steps ? steppedSize(sizeName(Math.max(own.width, own.height), species ?? own.size ?? null), steps) : null;
+      const stepped = (by: number) => by ? steppedSize(sizeName(Math.max(own.width, own.height), species ?? own.size ?? null), by) : null;
+      let sized = stepped(steps), place: {x: number; y: number} | null = null;
+      for ( let by = steps; sized && (by > 0) && (sized.squares > token.width); sized = stepped(--by) ) {
+        // One the GM hides gives way only when nothing else would leave room: its place is not told by a refusal.
+        place = roomToGrow(token as never, sized.squares) ?? roomToGrow(token as never, sized.squares, {seen: other => !other.hidden});
+        if ( place ) break;
+      }
       const target = sized ? {width: sized.squares, height: sized.squares} : {width: own.width, height: own.height};
       const size = sized?.size ?? own.size ?? null;
       if ( (token.width === target.width) && (token.height === target.height) && ((token.flags?.wildpath?.size ?? null) === size) ) continue;
+      // Moved over first, as the movement authority takes no move and resize in one; no move of its own ("forced").
+      if ( place && ((place.x !== (token.x ?? 0)) || (place.y !== (token.y ?? 0))) ) await blink(token, place, "forced");
       // A resize in place, not a move: an unmeasured displacement, which the movement authority approves as a resize.
       await token.update({...target, "flags.wildpath.ownSize": sized ? own : null, "flags.wildpath.size": size}, {animate: false,
         movement: {[token.id]: {waypoints: [{...target, action: "displace"}], showRuler: false}}});

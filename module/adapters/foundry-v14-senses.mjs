@@ -9,6 +9,8 @@
 import { obscured, onGround, perceives } from "../helpers/senses.mjs";
 import { inBrightLight, lightAt, sunlightContext } from "./foundry-v14-sunlight.mjs";
 import { areaObscurityAt, heavilyObscuredAt } from "./foundry-v14-persistent-areas.mjs";
+import { roomToGrow } from "./foundry-v14-occupancy.mjs";
+import { steppedSize } from "./foundry-v14-token-size.mjs";
 import { environmentContext } from "./foundry-v14-environment.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { COVER_ORDER, coverBetween, curtainBetween, foundrySightCollision, heldCover } from "./foundry-v14-cover.mjs";
@@ -247,12 +249,14 @@ export function underwaterContext(token, definition) {
  * What an Action's `requires` reads of where its Token stands: its light (sunlightContext: `inSunlight`, `inBrightLight`),
  * its place's tags (environmentContext: `environment.<tag>`), its enemies near (enemiesWithin), what conditions the creatures
  * there have from it (`holding.<status>`: holdingOf), how obscured it is (`obscured`: obscurityAt) and the least
- * cover it has from its foes (`coverFromFoes`); none of them without a Token. The authority and the action bar both read it.
+ * cover it has from its foes (`coverFromFoes`), and `cramped` where it has no room to be a size larger (roomToGrow); none of them without a Token. The authority and the action bar both read it.
  */
 export function placeContext(token) {
+    const room = token ? roomToGrow(token, steppedSize(foundryTokenCreatureSize(token), 1).squares, { seen: other => !other.hidden }) : true;
     const obscured = obscurityAt(token);
     const cover = coverFromFoes(token);
-    return { ...sunlightContext(token), ...environmentContext(token), ...(token ? { enemiesWithin: enemiesWithin(token), holding: holdingOf(token) } : {}), ...(obscured ? { obscured } : {}), ...(cover ? { coverFromFoes: cover } : {}) };
+    return { ...sunlightContext(token), ...environmentContext(token), ...(token ? { enemiesWithin: enemiesWithin(token), holding: holdingOf(token) } : {}), ...(obscured ? { obscured } : {}), ...(cover ? { coverFromFoes: cover } : {}),
+        ...(room ? {} : { cramped: true }) };
 }
 /**
  * The conditions a creature can't be given, as facts (`{charmed: true}`): its `ConditionImmunity` rules, those that hold only

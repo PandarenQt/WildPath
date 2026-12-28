@@ -78,7 +78,18 @@
           }
         }
       ],
-      "label": "Large Form"
+      "label": "Large Form",
+      "requires": {
+        "not": {
+          "equals": {
+            "path": "cramped",
+            "value": true
+          }
+        }
+      },
+      "metadata": {
+        "requiresReason": "WILDPATH.ACTIONBAR.Reason.Cramped"
+      }
     },
     "ruleElements": [
       {

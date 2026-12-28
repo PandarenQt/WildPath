@@ -1258,6 +1258,7 @@
         "ItemNotReady": "{name} must be equipped, and attuned if it needs it",
         "Requires": "Can't be used now",
         "HidingPlace": "Needs a Heavily Obscured place, or Three-Quarters or Total Cover from every foe",
+        "Cramped": "Needs a space big enough to grow into",
         "OwnTurn": "Only on its own turn",
         "NotMoved": "Only before moving this turn"
       },
