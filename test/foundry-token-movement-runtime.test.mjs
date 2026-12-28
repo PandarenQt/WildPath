@@ -418,6 +418,13 @@ test("a GM's reload lets go of a move held for a reaction and of an approval sti
   await gmReady(held);
   assert.deepEqual([held.stopCount(), held.resumeCount(), codes(held)], [1, 0, ["AUTHORITY_RESTARTED"]]);
 
+  // One its Player stopped by hand is over: nothing to let go of.
+  const stopped = movementReactionFixture();
+  await openMovementReaction(stopped);
+  stopped.token.stopMovement();
+  await gmReady(stopped);
+  assert.deepEqual([stopped.stopCount(), codes(stopped)], [1, []]);
+
   // The GM's page was asked and went before it answered.
   const asking = createMovementRuntimeFixture();
   asking.hub.createEndpoint({userId: GM.id}).register(() => ({ok: true}));

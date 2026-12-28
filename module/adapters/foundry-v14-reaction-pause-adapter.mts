@@ -48,7 +48,8 @@ export function createFoundryV14ReactionPauseAdapter() {
     /** The authority these moves wait on is gone: each one held here stops, and one still to be held stops where it would be. Whether any was held. */
     cancelAll() {
       const waiting = [...entries.values()].filter(entry => !entry.released && !entry.directive);
-      const held = waiting.some(entry => entry.paused);
+      // One its user stopped meanwhile holds nothing any more.
+      const held = waiting.some(({token, boundary}) => (token?.movement.id === boundary.operationId) && (token.movement.state === "paused"));
       for ( const entry of waiting ) {
         entry.directive = {boundary: entry.boundary, directive: "cancel-parent"};
         apply(entry);
