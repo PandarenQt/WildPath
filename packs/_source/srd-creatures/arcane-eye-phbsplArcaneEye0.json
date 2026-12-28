@@ -66,6 +66,9 @@
     "height": 0.5,
     "disposition": -1,
     "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true,
     "texture": {
       "src": "icons/svg/eye.svg"
     }

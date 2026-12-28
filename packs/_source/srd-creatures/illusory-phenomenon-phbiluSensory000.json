@@ -54,6 +54,9 @@
     "height": 1,
     "disposition": -1,
     "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true,
     "texture": {
       "src": "icons/magic/light/explosion-star-glow-blue-purple.webp"
     }

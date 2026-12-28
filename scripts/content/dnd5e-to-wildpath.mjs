@@ -11,6 +11,7 @@
  * - What WildPath cannot automate is listed in `flags.wildpath.conversion.notes`. It is never approximated.
  */
 
+import {CLASS_ICON, creatureIcon, progressionIcon} from "./default-icons.mjs";
 import {parseFormula} from "../../module/helpers/formula.mjs";
 import {evaluateValueExpression} from "../../module/helpers/value-expressions.mjs";
 import {simpleFormulaBounds} from "../../module/helpers/rolls.mjs";
@@ -8468,8 +8469,10 @@ export function convertProgression(document, {uuidOf=() => [], documentOf=() => 
   }
   const source = {system: "dnd5e", pack, id: document._id, type: document.type, book,
     license: system.source?.license || null, rules: system.source?.rules || "2024", identifier: identifierOf(document)};
+  // dnd5e's own class icons are one book here (coreIcons), which tells no class from another nor from a subclass.
+  const own = kept(document.img, images);
   return {ok: true, notes, item: {_id: document._id, _key: `!items!${document._id}`, name: document.name, type,
-    img: kept(document.img, images) ?? "icons/svg/book.svg",
+    img: (own && (own !== CLASS_ICON)) ? own : progressionIcon(type, source.identifier),
     system: {active: true, description: describe(document, {names}), ...fields},
     flags: {wildpath: {source, conversion: {notes: [...new Set(notes)]}, ...spells?.flags}}}};
 }
@@ -18339,13 +18342,15 @@ export function convertActor(document, options={}) {
   const walk = items.some(item => commandedMove(item.system?.definition)) ? 0 : (number(speedsOf(system).walk) ?? 30);
   const health = number(system.attributes?.hp?.max) ?? number(system.attributes?.hp?.value) ?? 1;
   const size = SIZES[system.traits?.size] ?? 1;
+  // Its creature type; a custom one ("custom") is its own label ("object").
+  const creatureType = slugify(String(((system.details?.type?.value === "custom") ? system.details.type.custom : system.details?.type?.value) ?? ""));
   // The dnd5e documents its Items are (their own id, or the compendium Item they were taken from): a Monster Manual feature
   // kept as an Item of its own is counted on the stat block holding it (censusDocuments).
   const holds = [...new Set((document.items ?? []).flatMap(own => [own._id, own._stats?.compendiumSource, own.flags?.core?.sourceId]
     .filter(Boolean).map(id => String(id).split(".").pop())))];
   return {ok: true, notes, castNotes: [...new Set(castNotes)], holds, actor: {
     ...(effects.length ? {effects} : {}), _id: actorId, _key: `!actors!${actorId}`, name: document.name, type: "npc",
-    img: kept(document.img, images) ?? "icons/svg/mystery-man.svg",
+    img: portrait(document, creatureType, images),
     system: {
       abilities: Object.fromEntries(Object.entries(ABILITY_MAP).map(([key, ability]) => [ability, {value: score(key),
         ...((number(system.abilities?.[key]?.proficient) ?? 0) >= 1 ? {saveProficient: true} : {})}])),
@@ -18359,13 +18364,11 @@ export function convertActor(document, options={}) {
       ...(creatureLanguages(system.traits?.languages).length ? {training: {languages: creatureLanguages(system.traits?.languages)}} : {}),
       defenses: {ac: {value: armorClass(document, modifier, notes)}},
       resources: {health: {base: health, value: health}, movement: {base: walk, value: walk}},
-      // Its creature type; a custom one ("custom") is its own label ("object").
-      details: {threat: challenge, type: slugify(String(((system.details?.type?.value === "custom") ? system.details.type.custom
-        : system.details?.type?.value) ?? "")), subtype: String(system.details?.type?.subtype ?? "").toLowerCase(),
+      details: {threat: challenge, type: creatureType, subtype: String(system.details?.type?.subtype ?? "").toLowerCase(),
         ...((castsWith && items.some(item => item.system?.definition?.tags?.includes("spell"))) ? {spellcastingAbility: castsWith} : {})},
       dyingMode: "auto"
     },
-    prototypeToken: {name: document.name, width: size, height: size, disposition: -1, actorLink: false,
+    prototypeToken: {name: document.name, width: size, height: size, disposition: -1, actorLink: false, ...TOKEN_LABELS,
       ...(kept(document.prototypeToken?.texture?.src, images) ? {texture: {src: document.prototypeToken.texture.src},
         // A wildcard path ("goblin-*.webp") picks one of several images.
         ...(document.prototypeToken.randomImg ? {randomImg: true} : {})} : {}),
@@ -18375,6 +18378,18 @@ export function convertActor(document, options={}) {
       license: document.system?.source?.license || null, rules: document.system?.source?.rules || "2024", challenge}, conversion: {notes}}}
   }};
 }
+
+/** A stat block's own picture, else one of Foundry's by its name and creature type (Foundry gives a Token without art the same). */
+function portrait(document, creatureType, images) {
+  const own = kept(document.img, images);
+  return (own && (own !== "icons/svg/mystery-man.svg")) ? own : creatureIcon(document.name, creatureType);
+}
+
+/**
+ * How a stat block's Tokens are told apart: their name for whoever points at them (Foundry's HOVER: the turn order names
+ * them to every player already), their Hit Points for the GM and their owner (OWNER), and a number on each copy.
+ */
+const TOKEN_LABELS = Object.freeze({displayName: 30, displayBars: 40, appendNumber: true});
 
 /**
  * The light a creature's token sheds as dnd5e set it (a Fire Elemental's fire, the Light cantrip's flame), in Foundry's
@@ -18445,7 +18460,7 @@ export function convertVehicle(document, {scales={}, pack=null, names={}, licens
   const crew = line("Crew") ?? holds;
   return {ok: true, notes, actor: {
     _id: actorId, _key: `!actors!${actorId}`, name: document.name, type: "vehicle",
-    img: kept(document.img, images) ?? "icons/svg/mystery-man.svg",
+    img: portrait(document, "vehicle", images),
     system: {
       defenses: {ac: {value: number(attributes.ac?.flat) ?? 10}},
       resources: {health: {base: health, value: health, damageThreshold: number(attributes.hp?.dt) ?? 0}, movement: {base: walk, value: walk}},
@@ -18455,7 +18470,7 @@ export function convertVehicle(document, {scales={}, pack=null, names={}, licens
       aboard: []
     },
     prototypeToken: {name: document.name, width: number(document.prototypeToken?.width) ?? size, height: number(document.prototypeToken?.height) ?? size,
-      disposition: 0, actorLink: false,
+      disposition: 0, actorLink: false, ...TOKEN_LABELS,
       ...(kept(document.prototypeToken?.texture?.src, images) ? {texture: {src: document.prototypeToken.texture.src}} : {}),
       ...tokenLight(document.prototypeToken)},
     items,

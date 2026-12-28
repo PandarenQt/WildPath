@@ -3,7 +3,7 @@
   "_key": "!actors!mmDrider00000000",
   "name": "Drider",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/invertebrates/spider-web-red.webp",
   "system": {
     "abilities": {
       "might": {
@@ -67,7 +67,10 @@
     "width": 2,
     "height": 2,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

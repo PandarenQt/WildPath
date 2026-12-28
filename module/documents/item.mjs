@@ -24,6 +24,7 @@ import {placeContext} from "../adapters/foundry-v14-senses.mjs";
 import {evaluateValueExpressionNumber} from "../helpers/value-expressions.mjs";
 import {createEffectGrantedItems, hiddenBy, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {otherForms} from "../helpers/crafting.mjs";
+import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 
 /** Which of `skills` the creature checks (Search, Study, Influence), each with its bonus; null when closed. */
 async function chooseTestSkill(actor, skills, name) {
@@ -138,6 +139,7 @@ export default class WildPathItem extends Item {
    */
   async _preCreate(data, options, user) {
     if ( (await super._preCreate(data, options, user)) === false ) return false;
+    clearForeignFolder(this);
     // What it added to another creature is not this one's to lose, when it is deleted or its level undone.
     for ( const key of ["increases", "levelUps"] ) if ( this.flags?.wildpath?.[key] ) this.updateSource({[`flags.wildpath.${key}`]: null});
     if ( (this.type === "facility") && this.actor && !options?.wildpath?.free && (user?.id === globalThis.game?.user?.id) ) {

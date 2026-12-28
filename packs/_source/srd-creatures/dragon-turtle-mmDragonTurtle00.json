@@ -3,7 +3,7 @@
   "_key": "!actors!mmDragonTurtle00",
   "name": "Dragon Turtle",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/reptiles/turtle-shell-glowing-green.webp",
   "system": {
     "abilities": {
       "might": {
@@ -61,7 +61,10 @@
     "width": 4,
     "height": 4,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

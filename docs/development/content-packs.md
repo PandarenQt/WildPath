@@ -10,6 +10,16 @@ Foundry's Compendium Packs sidebar tab.
 - **Build.** `npm run build:packs` compiles every source folder into the LevelDB pack Foundry reads at
   `packs/<pack>/`, using `@foundryvtt/foundryvtt-cli` 3.0.4, pinned exactly (approved by the maintainer on
   2026-10-14).
+- **Folders (2026-12-28).** The build sorts each pack into folders (`scripts/content/pack-folders.mjs`; a local book module's
+  packs too): spells by level, class features by class, feats by kind, weapons, armor, tools, gear, magic items by rarity,
+  creatures by type, and classes, subclasses, species and backgrounds apart. "Actions Items Bring" holds what an object
+  brings with it, often under the object's own name; "Duplicates" the further copies of an object (a Tinderbox in each
+  equipment pack), kept because worlds link to them. The sources have no folders, so ids, links, the content stamp and
+  Refresh items are unaffected. A folder's id comes from its pack and path, the same on every build. A copy taken out of a
+  compendium drops that folder (`clearForeignFolder`, in both documents' `_preCreate`). `system.json`'s `packFolders` puts the
+  packs in one folder of the sidebar, except a pack the GM already keeps in a folder or took out of one.
+- **Pictures (2026-12-28).** A stat block without art takes one of Foundry's own icons by its name's words and creature type,
+  a class by its identifier (`scripts/content/default-icons.mjs`).
 - **Versioning.** Only the sources are in git. Compiled packs are build output (`.gitignore`).
 - **Manifest.** `system.json` declares each pack. Its label is a `lang/en.json` key, which Foundry
   localizes.

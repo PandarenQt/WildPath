@@ -3,7 +3,7 @@
   "_key": "!actors!mmSphinxOfLore00",
   "name": "Sphinx of Lore",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/abilities/lion-roar-yellow.webp",
   "system": {
     "abilities": {
       "might": {
@@ -73,7 +73,10 @@
     "width": 2,
     "height": 2,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

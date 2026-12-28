@@ -13,6 +13,7 @@ import {invalidateRules, rulesVersion} from "../helpers/rules-version.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
 import {gmNotice} from "../helpers/gm-notice.mjs";
 import {actorCreateFix, pruneActorPools} from "../helpers/migrations.mjs";
+import {clearForeignFolder} from "../helpers/pack-refresh.mjs";
 import {WildPathModifier, WildPathStatistic} from "../helpers/modifiers.mjs";
 import {carriesSuppress, conditionsFrom, effectAddedDice, effectGiverActor, effectsFrom, endsOn, hostedRules, itemEffectSuppressed, keptItemRules, sourceSuppressed, unidentifiedName} from "../helpers/effect-sources.mjs";
 import {
@@ -49,7 +50,7 @@ const grantedPool = ({id, label, maximum, recovery}, value) => ({id, label: labe
   value: Math.min(value, maximum), recovery: ["turn", "shortRest", "longRest"].includes(recovery) ? recovery : "none"});
 
 /** An Item's identifier, else its name as one ("Fighter" is "fighter"). */
-const identifierOf = item => item.system?.identifier || String(item.name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+export const identifierOf = item => item.system?.identifier || String(item.name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /**
  * Class records from class and subclass Items: each class with its levels, Hit Die, spellcasting and the subclasses
@@ -113,20 +114,25 @@ export default class WildPathActor extends Actor {
    * Content older than the world's migrations (a pack import, paste or JSON import) is fixed before it is stored
    * (`actorCreateFix`); the world migrations only reach what existed when they ran.
    * A new character is one person, so its Tokens share its sheet, stand with the party and see (Foundry's are unlinked,
-   * hostile and blind by default). Creation data that says either way (a duplicate, an import, a summon) is kept.
+   * hostile and blind by default). Any new creature's Tokens show their name to whoever points at them, as the turn order
+   * does, and their Hit Points to their owners and the GM; the copies of an unlinked one are numbered. Creation data that
+   * says either way (a duplicate, an import, a summon) is kept.
    */
   async _preCreate(data, options, user) {
     if ( (await super._preCreate(data, options, user)) === false ) return false;
+    clearForeignFolder(this);
     const fix = actorCreateFix(this._source);
     if ( fix ) this.updateSource(fix);
-    if ( this.type === "character" ) {
-      const token = data?.prototypeToken;
-      this.updateSource({prototypeToken: {
-        ...((token?.actorLink === undefined) ? {actorLink: true} : {}),
-        ...((token?.disposition === undefined) ? {disposition: CONST.TOKEN_DISPOSITIONS.FRIENDLY} : {}),
-        ...((token?.sight?.enabled === undefined) ? {sight: {enabled: true}} : {})
-      }});
-    }
+    const token = data?.prototypeToken;
+    const character = this.type === "character";
+    this.updateSource({prototypeToken: {
+      ...((token?.displayName === undefined) ? {displayName: CONST.TOKEN_DISPLAY_MODES.HOVER} : {}),
+      ...((token?.displayBars === undefined) ? {displayBars: CONST.TOKEN_DISPLAY_MODES.OWNER} : {}),
+      ...((!character && (token?.appendNumber === undefined)) ? {appendNumber: true} : {}),
+      ...((character && (token?.actorLink === undefined)) ? {actorLink: true} : {}),
+      ...((character && (token?.disposition === undefined)) ? {disposition: CONST.TOKEN_DISPOSITIONS.FRIENDLY} : {}),
+      ...((character && (token?.sight?.enabled === undefined)) ? {sight: {enabled: true}} : {})
+    }});
     return undefined;
   }
 

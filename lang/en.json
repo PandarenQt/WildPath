@@ -938,6 +938,8 @@
       "Confirm": "Confirm",
       "Nothing": "Nothing to choose at this level.",
       "Closed": "{name} was not added, because its choices were closed.",
+      "SubclassNoClass": "{name} is a subclass of the class {class}, which {actor} does not have. Add the class first.",
+      "SubclassTwice": "{actor} already has {name}.",
       "SwapTitle": "Replace {old}",
       "Swap": "Replace {old} with {name}? {old} goes, with its features, training and ability score increases, once you confirm the choices of {name}.",
       "SwapKeeps": "Starting equipment and coins from {old} stay.",

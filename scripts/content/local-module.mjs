@@ -1,9 +1,8 @@
-import {existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync} from "node:fs";
-import {tmpdir} from "node:os";
+import {existsSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync} from "node:fs";
 import {dirname, isAbsolute, join, relative, resolve, sep} from "node:path";
 import {fileURLToPath} from "node:url";
-import {compilePack} from "@foundryvtt/foundryvtt-cli";
-import {slugify} from "./dnd5e-to-wildpath.mjs";
+import {withFolders} from "./pack-folders.mjs";
+import {compileDocuments} from "./packs.mjs";
 import {validateActionDefinition} from "../../module/helpers/action-definitions.mjs";
 
 /** This repository's root, wherever the script is run from. */
@@ -28,6 +27,7 @@ export function insideRepository(target) {
  * - Every Action must be valid and every id unique within its pack, or nothing is written.
  * - The new package is built beside the old one and swapped in: the old one is renamed aside first, which fails without
  *   changing anything while Foundry holds its packs open (return to the setup screen, then run it again).
+ * - Its documents are sorted into folders, as the built-in packs are (pack-folders.mjs).
  * `packs`: `[name, type ("Item" | "Actor" | "RollTable"), documents, label]`; empty ones are left out.
  */
 export async function writeLocalModule({target, id, title, description, version="1.0.0", packs, flags={}, notes=[]}) {
@@ -39,17 +39,12 @@ export async function writeLocalModule({target, id, title, description, version=
   const duplicates = written.flatMap(([, , list]) => list.map(document => document._id).filter((entry, index, ids) => ids.indexOf(entry) !== index));
   if ( invalid.length || duplicates.length ) throw new Error(`Not written. Invalid Actions: ${invalid.join(", ") || "none"}; duplicate ids: ${duplicates.join(", ") || "none"}`);
 
-  const work = mkdtempSync(join(tmpdir(), `${id}-`));
   const fresh = `${target}.new`;
   rmSync(fresh, {recursive: true, force: true});
   mkdirSync(fresh, {recursive: true});
   try {
-    for ( const [name, , list] of written ) {
-      const folder = join(work, name);
-      mkdirSync(folder, {recursive: true});
-      for ( const document of list ) writeFileSync(join(folder, `${slugify(document.name)}-${document._id}.json`), JSON.stringify(document));
-      await compilePack(folder, join(fresh, "packs", name), {log: false});
-    }
+    const sorted = withFolders(Object.fromEntries(written.map(([name, type, documents]) => [name, {type, documents}])));
+    for ( const [name, documents] of Object.entries(sorted) ) await compileDocuments(documents, join(fresh, "packs", name), {log: false});
     writeFileSync(join(fresh, "module.json"), `${JSON.stringify({
       id, title, description, version,
       compatibility: {minimum: "14", verified: "14.369"},
@@ -72,7 +67,6 @@ export async function writeLocalModule({target, id, title, description, version=
     }
     rmSync(old, {recursive: true, force: true});
   } finally {
-    rmSync(work, {recursive: true, force: true});
     rmSync(fresh, {recursive: true, force: true});
   }
   return target;

@@ -3,7 +3,7 @@
   "_key": "!actors!mmWeasel00000000",
   "name": "Weasel",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/mammals/rodent-rat-diseaed-gray.webp",
   "system": {
     "abilities": {
       "might": {
@@ -63,7 +63,10 @@
     "width": 0.5,
     "height": 0.5,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

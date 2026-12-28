@@ -3,7 +3,7 @@
   "_key": "!actors!mmGrayOoze000000",
   "name": "Gray Ooze",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/slimes/slime-face-melting-green.webp",
   "system": {
     "abilities": {
       "might": {
@@ -57,7 +57,10 @@
     "width": 1,
     "height": 1,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

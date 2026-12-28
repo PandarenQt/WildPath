@@ -3,7 +3,7 @@
   "_key": "!actors!mmBulette0000000",
   "name": "Bulette",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/invertebrates/beetle-stag-yellow-green.webp",
   "system": {
     "abilities": {
       "might": {
@@ -57,7 +57,10 @@
     "width": 2,
     "height": 2,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

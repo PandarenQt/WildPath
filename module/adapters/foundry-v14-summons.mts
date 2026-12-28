@@ -391,6 +391,20 @@ export function filledCopyData(data: Data, prepared: {system?: {resources?: {hea
   return data;
 }
 
+/**
+ * Tells apart several Tokens made at once: Foundry numbers a copy ("Wolf (2)") by the Tokens already on the Scene, so all of
+ * them got the same number. Each whose name is taken takes the next free one; a name without a number stays.
+ */
+function numberApart(data: Data[], tokens: Iterable<SummonToken>) {
+  const taken = new Set([...tokens].map(token => token.name));
+  for ( const entry of data ) {
+    const [, name, number] = /^(.*) \((\d+)\)$/u.exec(String(entry.name ?? "")) ?? [];
+    for ( let next = Number(number); taken.has(entry.name as string) && next; next++ ) entry.name = `${name} (${next})`;
+    taken.add(entry.name as string);
+  }
+  return data;
+}
+
 export function createFoundrySummons({game, companions, fromUuid, logger=globalThis.console}: {
   game: {user: {id: string}; users?: {activeGM?: {id: string} | null; get?(id: string): {isGM?: boolean} | undefined};
     combat?: Combat | null; combats?: Iterable<Combat>; scenes?: Iterable<SummonScene>;
@@ -805,7 +819,8 @@ export function createFoundrySummons({game, companions, fromUuid, logger=globalT
         flags: {wildpath: {...(flag ? {summon: flag} : {}), ...(sized ? {size: sized.size} : {}),
           ...(ownSized ? {ownSize: {width: ownSized.squares, height: ownSized.squares, size: ownSized.size}} : {}), ...(spec.replacesSource ? {replaced: true} : {}), ...(spec.leavesAtDeath ? {leavesAtDeath: true} : {})}}},
         {parent: scene})).toObject()));
-      tokens = await scene.createEmbeddedDocuments("Token", data);
+      const {appendNumber} = (creature.prototypeToken ?? {}) as {appendNumber?: boolean};
+      tokens = await scene.createEmbeddedDocuments("Token", (appendNumber && !copied) ? numberApart(data, scene.tokens) : data);
     } catch ( error ) {
       // A copy whose Token was never placed is no one's: its Actor goes too, as nothing else would ever remove it.
       if ( copied ) await (creature as {delete?(): Promise<unknown>}).delete?.();

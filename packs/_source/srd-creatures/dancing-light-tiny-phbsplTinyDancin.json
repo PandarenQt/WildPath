@@ -3,7 +3,7 @@
   "_key": "!actors!phbsplTinyDancin",
   "name": "Dancing Light (Tiny)",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/magic/light/orb-lightbulb-gray.webp",
   "system": {
     "abilities": {
       "might": {
@@ -54,6 +54,9 @@
     "height": 0.5,
     "disposition": -1,
     "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true,
     "light": {
       "bright": 0,
       "dim": 10,

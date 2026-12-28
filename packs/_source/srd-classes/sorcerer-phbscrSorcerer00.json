@@ -3,7 +3,7 @@
   "_key": "!items!phbscrSorcerer00",
   "name": "Sorcerer",
   "type": "class",
-  "img": "icons/svg/book.svg",
+  "img": "icons/magic/fire/elemental-fire-humanoid.webp",
   "system": {
     "active": true,
     "description": "<h3>Core Sorcerer Traits</h3><table class=\"core-class-traits\"><tbody><tr><th scope=\"row\"><p><strong>Primary Ability</strong></p></th><td><p>Charisma</p></td></tr><tr><th scope=\"row\"><p><strong>Hit Point Die</strong></p></th><td><p>D6 per Sorcerer level</p></td></tr><tr><th scope=\"row\"><p><strong>Saving Throw Proficiencies</strong></p></th><td><p>Constitution and Charisma</p></td></tr><tr><th scope=\"row\"><p><strong>Skill Proficiencies</strong></p></th><td><p><em>Choose 2:</em> Arcana, Deception, Insight, Intimidation, Persuasion, or Religion</p></td></tr><tr><th scope=\"row\"><p><strong>Weapon Proficiencies</strong></p></th><td><p>Simple weapons</p></td></tr><tr><th scope=\"row\"><p><strong>Armor Training</strong></p></th><td><p>None</p></td></tr><tr><th scope=\"row\"><p><strong>Starting Equipment</strong></p></th><td><p><em>Choose A or B: </em>(A) Spear, 2 Daggers, Arcane Focus (crystal), Dungeoneer's Pack, and 28GP; or (B) 50GP</p></td></tr></tbody></table><p></p><h2>Becoming a Sorcerer …</h2><h3>As a Level 1 Character</h3><ul><li>Gain all the traits in the Core Sorcerer Traits table.</li><li>Gain the Sorcerer's level 1 features, which are listed in the Sorcerer Features table.</li></ul><h3>As a Multiclass Character</h3><ul><li>Gain the Hit Point Die from the Core Sorcerer Traits table.</li><li>Gain the Sorcerer's level 1 features, which are listed in the Sorcerer Features table. See the multiclassing rules to determine your available spell slots.</li></ul>",

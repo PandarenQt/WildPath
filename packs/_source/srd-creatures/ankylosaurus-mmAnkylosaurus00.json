@@ -3,7 +3,7 @@
   "_key": "!actors!mmAnkylosaurus00",
   "name": "Ankylosaurus",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/reptiles/lizard-iguana-green.webp",
   "system": {
     "abilities": {
       "might": {
@@ -54,7 +54,10 @@
     "width": 3,
     "height": 3,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

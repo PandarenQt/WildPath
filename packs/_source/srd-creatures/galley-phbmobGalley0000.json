@@ -52,6 +52,9 @@
     "height": 2,
     "disposition": 0,
     "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true,
     "texture": {
       "src": "icons/environment/settlement/ship.webp"
     }

@@ -34,6 +34,13 @@ For any other creature, the same window sets what players see of its sheet. **Li
 
 A new character's Token is friendly and can see. For a character made before this, or a Token already on a Scene, open its Token configuration: set **Token Disposition** to Friendly on the **Identity** tab, and tick **Vision Enabled** on the **Vision** tab. Do it on the character's **Prototype Token** too, so its next Tokens have it.
 
+## Names, bars and numbers on Tokens
+
+A creature from the compendiums, or one you make, shows its name to everyone who points at its Token, and its Hit Points in a bar to you and its owners. Each copy on a Scene has a number, such as Ogre (1) and Ogre (2), in the turn order too. A compendium creature without art of its own has a picture for its kind.
+
+- To show names to their owners and you only, open Foundry's setting **Prototype Token Overrides** and set **Display Name** to **Hovered by Owner**. One creature has the same field in its Token configuration.
+- Creatures already in your world keep their picture and settings. Import them again to get the new ones.
+
 ## Deleting a Token
 
 When you delete a monster's Token, its Grapple, the spells it concentrates on, their areas and its summons end too. A player character keeps its spells, except an aura around the deleted Token; its Grapple on that Scene ends. Undo brings the Token back, not what ended. Taking a Token to another Scene, through a portal or by cut and paste, is no deletion: nothing ends, and an aura goes along unless the new Scene has no grid. While a duplicated Scene has a copy of the monster, deleting either one ends nothing: end those effects yourself.

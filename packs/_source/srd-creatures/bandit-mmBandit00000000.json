@@ -3,7 +3,7 @@
   "_key": "!actors!mmBandit00000000",
   "name": "Bandit",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/equipment/head/hood-leather-orange-mask.webp",
   "system": {
     "abilities": {
       "might": {
@@ -59,7 +59,10 @@
     "width": 1,
     "height": 1,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [
     {

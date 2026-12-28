@@ -3,7 +3,7 @@
   "_key": "!actors!dmgIllusoryCreat",
   "name": "Illusory Creature",
   "type": "npc",
-  "img": "icons/svg/mystery-man.svg",
+  "img": "icons/creatures/magical/humanoid-silhouette-glowing-pink.webp",
   "system": {
     "abilities": {
       "might": {
@@ -53,7 +53,10 @@
     "width": 1,
     "height": 1,
     "disposition": -1,
-    "actorLink": false
+    "actorLink": false,
+    "displayName": 30,
+    "displayBars": 40,
+    "appendNumber": true
   },
   "items": [],
   "flags": {
