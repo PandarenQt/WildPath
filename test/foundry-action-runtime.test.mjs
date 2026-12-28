@@ -4663,9 +4663,12 @@ test("up to a number of creatures of a player's choice in an area: a GM-hidden o
   // Nobody shown: asked nothing, as for an empty area, never an empty list.
   const none = await chosenAreaPlan(t, upTo(1), hide("targetToken", "farToken"));
   assert.deepEqual([none.request, ...result(none.planned, none.plans)], [null, ready, ["target-token"]]);
-  // One that must keep everyone shown leaves no choice (a storm's "six creatures" over fewer): not asked because of a hidden one.
-  const all = await chosenAreaPlan(t, {count: 1, refinementPolicy: {requiresSelection: true, minSelections: 1}}, hide("farToken"));
+  // One that must keep everyone shown leaves no choice (a storm's "six creatures" over fewer): not asked, hidden one or not.
+  const must = count => ({count, refinementPolicy: {requiresSelection: true, minSelections: count}});
+  const all = await chosenAreaPlan(t, must(1), hide("farToken"));
   assert.deepEqual([all.request, ...result(all.planned, all.plans)], [null, ready, ["target-token"]]);
+  const open = await chosenAreaPlan(t, must(2), hide());
+  assert.deepEqual([open.request, ...result(open.planned, open.plans)], [null, ready, ["target-token", "far-token"]], "nobody hidden");
   // The GM's own creature is shown both, and still told when it keeps too many.
   const gm = await chosenAreaPlan(t, upTo(1), fixture => { fixture.farToken.hidden = true; });
   assert.equal(gm.answer([]).ok, false);
