@@ -33,6 +33,11 @@ test("the tool puts the object in the middle of the view, and nothing when close
   answer = {name: " Oak chest ", material: "wood", size: "small", resilient: true, ac: null, hp: null};
   await askAndPlace({canvas, Actor, Folder, game});
   assert.deepEqual(made, [["Token", {name: "Oak chest", x: 200, y: 100, level: "upper", elevation: 10}]]);
+  assert.equal(actors[0].prototypeToken.appendNumber, false, "not \"Oak chest (1)\"");
+  canvas.scene.tokens = [{name: "Oak chest"}, {name: "Oak chest (2)"}];
+  await askAndPlace({canvas, Actor, Folder, game});
+  assert.equal(made.at(-1)[1].name, "Oak chest (3)");
+  actors.pop();
   await askAndPlace({canvas, Actor, Folder, game});
   assert.deepEqual([actors.map(({folder}) => folder), folders.slice(1)], [["folder1", "folder1"],
     [{id: "folder1", name: "WILDPATH.OBJECT.Folder", type: "Actor", flags: {wildpath: {objects: true}}}]],

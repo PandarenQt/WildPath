@@ -3409,7 +3409,7 @@ const CHOOSE_ACTIONS = Object.freeze({
     // against a different creature that is within 5 feet of the original target ... that you haven't attacked this turn."
     {id: "horde-breaker", label: "Horde Breaker", ruleElements: [{schemaVersion: 1, id: "horde-breaker", type: "AttackOpening", label: "Horde Breaker",
       data: {opener: {tagsAny: ["melee", "ranged"]}, attack: {tagsAny: ["melee", "ranged"]}, free: {tagsAny: ["melee", "ranged"]}, weapon: "same", near: 5,
-        unattacked: true, anyAttack: true, abilityDamage: true}}]}], "option", "Option"),
+        unattacked: true, anyAttack: true, abilityDamage: true}}]}], "option", document.name),
   // 2024 Defensive Tactics (Hunter 7): one of two options, which a Short or Long Rest lets it change (its pool), as Fiendish
   // Resilience's types. Escape the Horde: Opportunity Attacks against it have Disadvantage (`attack.opportunity`, the
   // reaction's). Multiattack Defense: "When a creature hits you with an attack roll, that creature has Disadvantage on all
@@ -6077,7 +6077,9 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       const contributes = choiceFor(actionDefinition);
       const requires = bothPredicates(actionDefinition.requires, gate);
       return {_id: actionId, _key: `!items!${actionId}`, name, type: "action", img,
-        system: {active: true, description, definition: {...actionDefinition, label: name, ...(requires ? {requires} : {})},
+        system: {active: true, description, definition: {...actionDefinition,
+          // Players read the label of the area a trap's tier sets, so it leaves out the levels, which its Item's name gives its GM.
+          label: trapTier ? itemName : name, ...(requires ? {requires} : {})},
           ruleElements: [pool?.rule, energy?.rule, activityPool({document, activity, scales})?.rule,
             ...(byHand?.rules?.({document, activities, scales}) ?? []), ...attackModifiers({activity, system,
             definition: actionDefinition, notes, document}), ...(actionDefinition.attack ? structuredClone(varied.rules) : []), ownCoverIgnored(document, actionDefinition)].filter(Boolean)},
@@ -6853,6 +6855,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( effect.conditionId !== merges[2].toLowerCase() ) continue;
     withEndings(effect, ["acts"]);
     if ( merges[1] ) definition.requires = structuredClone(NOT_IN_BRIGHT_LIGHT);
+  }
+  // "you can change your size to Large as a Bonus Action if you're in a big enough space" (Large Form).
+  if ( /\bif you(?:['’]re| are) in a big enough space\b/iu.test(plainText(document)) ) for ( const {system: {definition}} of items ) {
+    if ( !definition?.effects?.some(effect => effect.ruleElements?.some(rule => rule.data.domains?.includes("size"))) ) continue;
+    definition.requires = bothPredicates(definition.requires, structuredClone(ROOM_TO_GROW));
+    definition.metadata = {...(definition.metadata ?? {}), requiresReason: "WILDPATH.ACTIONBAR.Reason.Cramped"};
   }
   // A spell's later use (Vampiric Touch again) is no casting: Counterspell doesn't answer it, nor does Silence stop it.
   for ( const {system: {definition}} of items ) if ( definition?.metadata?.followUp && definition.tags?.includes("spell") ) {
@@ -8744,6 +8752,7 @@ const INCAPACITATING = Object.freeze(["incapacitated", "stunned", "paralyzed", "
 /** Not Incapacitated: none of the conditions that include it. */
 const NOT_INCAPACITATED = Object.freeze({not: {any: INCAPACITATING
   .map(condition => ({hasCondition: condition}))}});
+const ROOM_TO_GROW = Object.freeze({not: {equals: {path: "cramped", value: true}}});
 const NOT_IN_BRIGHT_LIGHT = Object.freeze({not: {equals: {path: "inBrightLight", value: true}}});
 /** The 2024 damage types, as a text names them. */
 export const DAMAGE_TYPES = Object.freeze(["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison",
@@ -17678,7 +17687,6 @@ function convertActivity({document, activity, system, spell, level, scales, note
       notes.splice(0, notes.length, ...notes.filter(note => note !== `effect: "${effect.name}" marks its creature only; its rules are by hand`));
     }
   }
-  // shortcut: a creature immune to that condition loses its Opportunity Attacks too; upgrade when a row's predicate reads immunities.
   const unwatchful = definition.save ? effects.find(effect => (effect.type === "condition") && (effect.conditionId === noOpportunityWhile(plainText(document)))) : null;
   if ( unwatchful ) {
     effects.push({id: `effect-${effects.length + 1}`, type: "effect", name: "No Opportunity Attacks", slug: "no-opportunity-attacks", img: "icons/svg/daze.svg",

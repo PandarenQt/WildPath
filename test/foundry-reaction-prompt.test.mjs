@@ -51,12 +51,18 @@ test("a reaction's button answers at once and says what it costs, a pool by its 
   const saved = {game: globalThis.game, CONFIG: globalThis.CONFIG};
   t.after(() => Object.assign(globalThis, saved));
   globalThis.CONFIG = {WILDPATH: {ECONOMY_RESOURCES: {"economy.reaction": {label: "Reaction"}}}};
-  globalThis.game = {i18n: {localize: key => key, format: (key, data) => key.endsWith("SlotCost") ? `Level ${data.level} spell slot` : data.cost ? `${data.name} (${data.cost})` : `${data.name}'s reaction`},
+  globalThis.game = {i18n: {localize: key => key, format: (key, data) => key.endsWith("SlotCost") ? `Level ${data.level} spell slot` : data.cost ? `${data.name} (${data.cost})` : `${data.name}'s ${key.endsWith("ChoiceOf") ? "choice" : "reaction"}`},
     actors: new Map([["hero", {name: "Hero", system: {pools: [{id: "spell-slot.1", label: "Level 1 spell slots"}, {id: "ki", label: "Focus Points"}]}}]])};
   const request = reactionRequest();
   const [option, decline] = request.payload.options;
   Object.assign(option, {label: "Shield", metadata: {reactor: {actorId: "hero"}}, resources: [{resourceId: "economy.reaction", amount: 1},
     {resourceId: "spell-slot.1", amount: 1}, {resourceId: "ki", amount: 2}, {resourceId: "unknown", amount: 1}]});
+  // Divine Smite costs a Bonus Action: it is no reaction.
+  let title = null;
+  const smite = {...option, resources: [{resourceId: "economy.bonusAction", amount: 1}]};
+  await createFoundryV14PromptAdapter({DialogV2: {async input({window}) { title = window.title; return {"choice:choice": "decline"}; }}})
+    .request({...request, payload: {options: [smite, decline]}});
+  assert.equal(title, "Hero's choice");
   const slotted = {...option, id: "candidate:A:2", resources: [{resourceId: "economy.reaction", amount: 1}],
     metadata: {...option.metadata, slot: {label: "2nd-level slot", labelData: null}},
     value: {decision: "use", candidateId: "candidate:A", configuration: {choices: {slot: {paymentOptionId: "2"}}}}};

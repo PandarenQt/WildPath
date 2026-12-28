@@ -2110,10 +2110,11 @@ function createSaveRollStage() {
   });
 }
 
-/** The request for a saving throw of `targets`. */
+/** The request for a saving throw of `targets`, naming its ability and the Action it is against (`cause`). */
 function saveRollResolutionRequest(state, input, rollRequest, targets) {
   return rollResolutionRequest(state, rollRequest, {stageId: ACTION_PIPELINE_STAGE_IDS.SAVE_ROLL, rollKind: "save",
-    payload: {save: input.save, targets, targeting: input.targeting ?? null}});
+    payload: {save: input.save, targets, targeting: input.targeting ?? null, ability: rollRequest.metadata?.saveKey ?? null,
+      cause: state.actionDefinition?.label ?? null}});
 }
 
 /**

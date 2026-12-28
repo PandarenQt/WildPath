@@ -1,3 +1,4 @@
+import {WILDPATH} from "../config.mjs";
 import {ACTION_CHOICE_TYPES} from "./action-configuration.mjs";
 import {RESOLUTION_REQUEST_TYPES} from "./resolution-state.mjs";
 import {ROLL_INPUT_MODES, rollBounds, rollFormulaForRequest, simpleFormulaBounds} from "./rolls.mjs";
@@ -33,7 +34,7 @@ export function createPromptViewModel(request, {state=null, metadata={}}={}) {
     ? (payload.targets[0].name ?? payload.targets[0].target?.name ?? null) : null);
   // So does an attack roll against one creature (Eldritch Blast's beams ask for theirs all at once).
   const attacked = payload.attacked ?? attackedName(payload);
-  const named = saver ? {title: "WILDPATH.PROMPT.Title.Save", titleData: {name: saver}}
+  const named = saver ? saveTitle(saver, payload)
     : drawer ? {title: "WILDPATH.PROMPT.Title.Draw", titleData: {label: payload.label || "WILDPATH.PROMPT.Title.Roll", name: drawer}}
       : attacked ? {title: "WILDPATH.PROMPT.Title.Attack", titleData: {name: attacked}} : configurationTitle(normalized) ?? {title: promptTitle(normalized)};
   const base = {
@@ -300,6 +301,13 @@ function formulaForRollRequest(request) {
   } catch {
     return request.formula ?? null;
   }
+}
+
+/** "Goblin: Agility saving throw against Fireball", or as much of it as the request tells; a death save by its own name. */
+function saveTitle(name, {ability=null, cause=null}) {
+  const label = WILDPATH.ABILITIES[ability]?.label ?? null;
+  if ( label ) return {title: `WILDPATH.PROMPT.Title.${cause ? "SaveAgainst" : "SaveWith"}`, titleData: {name, ability: label, cause}};
+  return cause ? {title: "WILDPATH.PROMPT.Title.ActionBy", titleData: {name, label: cause}} : {title: "WILDPATH.PROMPT.Title.Save", titleData: {name}};
 }
 
 /** "Chain Devil (1): Unnerving Gaze (Sister Maren)": an Action's choices asked by the authority; null for any other request. */

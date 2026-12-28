@@ -1379,7 +1379,8 @@ three more creatures, and each saved against 3d10.
 
 ## Traps (2026-10-21)
 
-A 2024 trap's tiers ("Trigger (1-4)" to "Trigger (17-20)", by the characters' levels) each convert to an Action
+A 2024 trap's tiers ("Trigger (1-4)" to "Trigger (17-20)", by the characters' levels; in the Item's name only, as players
+read its label on the area) each convert to an Action
 (`trapDefinition` in the converter) the GM uses to set it:
 - a lasting 5-foot square (`area.persistence` with no duration), placed anywhere (`range: {type: "special"}`) from the
   Token of the creature holding the trap;

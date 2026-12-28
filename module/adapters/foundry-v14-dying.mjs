@@ -14,6 +14,7 @@ import { damageFacts } from "../helpers/damage-facts.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { rolledTargets } from "../helpers/forced-movement.mjs";
+import { hiddenSpeaker } from "../helpers/entity-refs.mjs";
 import { KNOCKED_OUT, isDying, knockOutEffects, savesForDeath } from "../helpers/death-saves.mjs";
 export const DEATH_SAVE_DC = 10;
 const RESET = Object.freeze({ successes: 0, failures: 0 });
@@ -770,13 +771,26 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         const success = decided ? result.success === true : (natural === 20) || ((natural !== 1) && (total >= DEATH_SAVE_DC));
         const consequence = deathSaveResult({ ...(decided ? { natural: 0, total: success ? DEATH_SAVE_DC : 0 } : { natural: natural, total: total }),
             deathSaves: deathSavesOf(actor) });
-        await apply(actor, consequence);
+        // The save's own card is out by now, and reads "Failed save" for the third as for the first.
+        if (await apply(actor, consequence))
+            await tellDeath(actor, token);
         // Its own Triggers on the save, once its outcome counts: what it rolled, and where that leaves it.
         const { successes, failures } = deathSavesOf(actor);
         await raise("deathSave.resolved", actor, { success,
             natural: roll ? Number(roll.die ?? roll.natural) : null, total, margin: (total === null) ? null : total - DEATH_SAVE_DC,
             successes, failures, stable: successes >= 3, died: consequence.die === true }, "Wild Path | A death save trigger failed");
         return consequence;
+    }
+    /** Everyone is told that a failed death save killed `actor`, by its name only where its Token is not hidden. */
+    async function tellDeath(actor, token) {
+        const { ChatMessage, foundry } = globalThis;
+        if (!ChatMessage || !foundry)
+            return;
+        const someone = game.i18n?.localize("WILDPATH.REACTIONS.Event.Someone") ?? "";
+        const hidden = hiddenSpeaker(token, someone);
+        const name = hidden ? someone : (token?.name ?? actor.name ?? "");
+        await ChatMessage.create({ speaker: hidden ?? ChatMessage.getSpeaker({ actor, token }),
+            content: `<p>${foundry.utils.escapeHTML(game.i18n?.format?.("WILDPATH.DYING.Died", { name }) ?? "")}</p>` });
     }
     /** A stable creature that has waited long enough regains 1 health and wakes (2024); one no longer dying stops waiting. */
     async function recoverIfDue(actor, now = worldTime()) {

@@ -6,6 +6,7 @@ import {
   type RollLabel
 } from "../helpers/chat-card-view-model.mjs";
 import {damageTypeLabel} from "../helpers/damage-type-label.mjs";
+import {needsImmuneStatus} from "../helpers/effect-sources.mjs";
 import {hiddenSpeaker} from "../helpers/entity-refs.mjs";
 
 export const RESOLUTION_CARD_TEMPLATE = "systems/wildpath/templates/chat/resolution-card.hbs";
@@ -41,6 +42,7 @@ export function rollFlavor(label: RollLabel | null | undefined, i18n: GameLike["
   if ( label.name && label.damageType ) return i18n.format(label.key, {name: label.name, type: damageTypeLabel(label.damageType, i18n)});
   if ( label.name ) return Number.isFinite(label.total) ? i18n.format(label.key, {name: label.name, total: String(label.total)})
     : label.name;
+  if ( label.creature ) return i18n.format("WILDPATH.CHAT.Roll.By", {name: label.creature, roll: i18n.localize(label.key)});
   if ( !label.damageType ) return i18n.localize(label.key);
   return i18n.format("WILDPATH.CHAT.Roll.TypedDamage", {type: damageTypeLabel(label.damageType, i18n)});
 }
@@ -78,16 +80,19 @@ export function createFoundryV14ChatCardAdapter({
     const conditions = (globalThis as {CONFIG?: {WILDPATH?: {CONDITIONS?: Record<string, {name?: string}>}}}).CONFIG?.WILDPATH?.CONDITIONS ?? {};
     const shown = createResolutionCardViewModel(result, {conditionNames: Object.fromEntries(Object.entries(conditions)
       .flatMap(([id, condition]) => (condition?.name ? [[id, condition.name]] : [])))});
-    // A condition its target is immune to was never given ("Immune" floats over it instead); one immune only to some givers
-    // (ConditionImmunity's `from`) is judged on the acting creature, which gave it.
+    // A condition its target is immune to was never given ("Immune" floats over it instead), nor an effect that lasts only
+    // while it has one (needsImmuneStatus); one immune only to some givers (ConditionImmunity's `from`) is judged on the
+    // acting creature, which gave it.
+    const rows = (action as {system?: {definition?: {effects?: {name?: string}[]}}}).system?.definition?.effects ?? [];
     const view = {...shown, targets: shown.targets.map(target => {
       if ( !target.uuid ) return target;
       const document = (globalThis as {fromUuidSync?(uuid: string): unknown}).fromUuidSync?.(target.uuid) as {actor?: ImmuneActor; hidden?: boolean} | null;
       // An area's targets come from the Tokens in it, names and all: a GM-hidden one is not named to the table.
       const {name, uuid} = (document?.hidden === true) ? {name: null, uuid: null} : target;
       if ( !target.effects?.length ) return {...target, name, uuid};
-      const immune = new Set(((document?.actor ?? document) as ImmuneActor | null)?.getConditionImmunities?.(actor, {giving: true}) ?? []);
-      return {...target, name, uuid, effects: target.effects.filter(effect => effect.removed || !effect.conditionId || !immune.has(effect.conditionId))};
+      const immune = ((document?.actor ?? document) as ImmuneActor | null)?.getConditionImmunities?.(actor, {giving: true}) ?? [];
+      return {...target, name, uuid, effects: target.effects.filter(effect => effect.removed || (effect.conditionId ? !immune.includes(effect.conditionId)
+        : !rows.some(row => (row.name === effect.label) && needsImmuneStatus(row, immune))))};
     })};
     const rolls = view.rolls.map(data => foundry.Roll.fromData(data));
     const rollHtml = (await Promise.all(rolls.map((roll, index) => roll.render({flavor: rollFlavor(view.rollLabels[index], foundry.game?.i18n)}))))

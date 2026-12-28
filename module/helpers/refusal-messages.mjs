@@ -1,3 +1,4 @@
+import {WILDPATH} from "../config.mjs";
 import {MULTIPLAYER_AUTHORITY_CODES} from "./multiplayer-authority.mjs";
 
 /**
@@ -93,6 +94,42 @@ function message(error, game, patterns, failedKey, genericKey, codes={}) {
   if ( known ) return i18n?.localize?.(known[1]) ?? reason;
   if ( Object.hasOwn(codes, reason) ) return i18n?.localize?.(codes[reason]) ?? reason;
   return game?.user?.isGM ? (i18n?.format?.(failedKey, {reason}) ?? reason) : (i18n?.localize?.(genericKey) ?? reason);
+}
+
+/** What one part of a `targeting.eligible` asks, `{kind, values, not?}`; null for one there are no plain words for. */
+function eligibilityRule(part) {
+  if ( part?.any ) {
+    const rules = part.any.map(eligibilityRule);
+    return rules.length && rules.every(rule => rule && !rule.not && (rule.kind === rules[0].kind)) ? {kind: rules[0].kind, values: rules.flatMap(rule => rule.values)} : null;
+  }
+  const denied = part?.not ?? (part?.missingCondition ? {hasCondition: part.missingCondition} : null);
+  if ( denied ) {
+    const rule = eligibilityRule(denied);
+    return ["Condition", "Type", "Size"].includes(rule?.kind) && !rule.not ? {...rule, not: true} : null;
+  }
+  if ( part?.hasCondition ) return {kind: "Condition", values: [part.hasCondition]};
+  const {path, value, values=[value]} = part?.equals ?? part?.oneOf ?? {};
+  if ( path === "actor.system.details.type" ) return {kind: "Type", values};
+  if ( path === "size" ) return {kind: "Size", values};
+  if ( (path === "seesSource") && (value === true) ) return {kind: "SeesYou", values: []};
+  if ( (path === "actor.system.resources.health.value") && (value === 0) ) return {kind: "Down", values: []};
+  if ( path?.startsWith("fromSource.") && (value === true) ) return {kind: "Held", values: [path.slice("fromSource.".length)]};
+  return null;
+}
+
+/**
+ * Why a target isn't one an Action's `targeting.eligible` admits, as a lang key and its data: the rule of the first part it
+ * fails (`fails(part)`), never a fact about the creature, else that it isn't a valid target.
+ */
+export function eligibilityRefusal(predicate, fails, i18n=globalThis.game?.i18n) {
+  const rule = eligibilityRule((predicate?.all ?? [predicate]).find(fails));
+  const labelOf = {Type: value => `WILDPATH.CREATURE_TYPES.${String(value).charAt(0).toUpperCase()}${String(value).slice(1)}`, Size: value => `WILDPATH.SIZES.${value}`}[rule?.kind]
+    ?? (value => WILDPATH.CONDITIONS[value]?.name);
+  const keys = rule?.values.map(labelOf) ?? [];
+  // A custom mark or type, or one its user's choice names, has no words.
+  if ( !rule || keys.some(key => !key || (i18n?.has && !i18n.has(key))) ) return ["WILDPATH.COMMON.NotEligible", {}];
+  const list = new Intl.ListFormat(i18n?.lang ?? "en", {type: "disjunction"}).format(keys.map(key => i18n?.localize?.(key) ?? key));
+  return [`WILDPATH.COMMON.${rule.not ? "Not" : "Only"}${rule.kind}`, {list}];
 }
 
 /** An Action's failure, in its user's words. */

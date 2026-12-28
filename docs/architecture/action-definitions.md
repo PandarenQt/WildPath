@@ -577,6 +577,9 @@ Beside them (2026-11-21, Q59; `placeContext`, `adapters/foundry-v14-senses.mts`,
   each foe the better of the cover condition it holds, `heldCover`, and `coverBetween`, as that foe's attack counts it;
   `tokensHostile`; a dead or GM-hidden foe left out), absent with no foe. 2024 Hide reads it. Other uses: a "while you
   have cover" Action, a sniper's "unseen" Action.
+- `cramped` (2026-12-28, `roomToGrow` in `foundry-v14-occupancy.mts`): true where the Token has no room to be one size
+  larger, the creatures the GM hides not counted. Large Form ("if you're in a big enough space") requires
+  `{not: {equals: {path: "cramped", value: true}}}`.
 - `holding.<status>` (2026-12-27, `holdingOf`): true while another living creature on the Scene has that status from this one
   (`conditionsFrom`). A Stirge's Proboscis requires `{not: {equals: {path: "holding.attached", value: true}}}`. Other uses: a
   "while you are grappling a creature" Action (`holding.grappled`), an attack barred while its creature has someone swallowed.
@@ -1159,8 +1162,9 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
     none of `status` (a status id or a list) any more. `status` is required, and `status` and `of` are refused on any
     other ending. Vitality of the Tree's ally's pool "when your Rage ends" is `{when: "statusEnds", status: <the Rage's
     status>, of: "source"}`, since the ally never rages; a homebrew aura's blessing "while its bearer is Hidden" is
-    `of: "self"`. Nothing is checked as the effect lands, so one applied in the same batch as its status is not ended
-    before the status arrives.
+    `of: "self"`. Whether it has the status is not checked as the effect lands, so one applied in the same batch as its status is
+    not ended before the status arrives; but a creature immune to every `status` its own watcher names is not given the
+    effect (`needsImmuneStatus`: Fear's Fleeing on one immune to Frightened).
   - **`sourceAway`**: its giver and its creature are on different planes (`planeOf`: Ethereal, or Banished's plane of
     its own). An Aboleth's charm "until the aboleth dies or is on a different plane" is `["sourceDies", "sourceAway"]`;
     a homebrew bond that holds only while both are on one plane is the same.
@@ -1521,7 +1525,7 @@ An effect row may act on an Item instead of a creature:
 - **Applied after the commit.** The effects stage records `results.itemOutcomes` (`[{rowId, item, outcome, target,
   source?}]`), not mutation plans: deleting an Item cannot be rolled back. The runtime's `afterCompleted` applies them
   on the authority (`applyItemOutcomes`, `foundry-v14-item-outcomes.mts`) after its other steps and before the
-  follow-up Triggers, and posts one line per Item destroyed or dropped, seen as the Action's card is. An outcome this
+  follow-up Triggers, and posts one line per Item destroyed or dropped, seen as the Action's card is ("A creature" for a hidden Token's where everyone reads it). An outcome this
   client cannot apply (no Item, no rights while no GM is connected) is told to the GM (`ItemOutcomeFailed`).
 - **The granting Item** (`owningItem`): from the run's `item` (runAuthorityAction's: a Trigger's owner, a used Action
   Item), else the Action Item, else the Item a reaction's Trigger is on (2026-12-25), up its `flags.wildpath.grantedBy` to the first gear (a wand's Fireball: the wand). A

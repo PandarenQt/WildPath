@@ -5,7 +5,7 @@ import {
 import {clampLevel, conditionEffectSourceKey, conditionSourceKey, normalizeExistingLevel} from "./effect-resolver.mjs";
 import {collectionContents} from "../helpers/collections.mjs";
 import {startedCombats} from "../helpers/combat.mjs";
-import {effectGiverActor} from "../helpers/effect-sources.mjs";
+import {effectGiverActor, needsImmuneStatus} from "../helpers/effect-sources.mjs";
 import {CUSTOM_EFFECT_CONTENT_KEYS} from "../helpers/action-definitions.mjs";
 import {clonePlain} from "../helpers/values.mjs";
 
@@ -45,9 +45,11 @@ export async function commitConditionEffectMutationPlan(actor, plan, {persistenc
   }
 
   // A creature immune to the condition (`ConditionImmunity`, one limited by `from` judged on the plan's giver) is
-  // unaffected; removing one still works. A `suppressOnly` one lets it be given, to be suppressed (isSuppressed).
+  // unaffected; removing one still works. A `suppressOnly` one lets it be given, to be suppressed (isSuppressed). So is
+  // one given an effect that lasts only while it has such a condition (needsImmuneStatus).
   const giver = () => effectGiverActor({flags: {wildpath: {conditionEffect: plan}}});
-  if ( (Number(plan.levels) > 0) && actor.getConditionImmunities?.(giver, {giving: true}).includes(plan.conditionId) ) {
+  const immunities = (Number(plan.levels) > 0) ? actor.getConditionImmunities?.(giver, {giving: true}) ?? [] : [];
+  if ( immunities.includes(plan.conditionId) || needsImmuneStatus(plan, immunities) ) {
     return {ok: true, code: CONDITION_EFFECT_COMMIT_CODES.OK, action: "immune", conditionId: plan.conditionId, immune: true,
       before: null, after: null, effectId: null};
   }

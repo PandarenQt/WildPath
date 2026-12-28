@@ -24,7 +24,7 @@ test("every creature's common actions are valid Actions, built fresh from their 
   assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "ready", "readyspell", "readymove", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
     "improvised", "improvisedthrown", "search", "study", "influence", "escape", "free", "slip", "stand", "mount", "dismount", "extinguish", "disarm", "utilize", "opportunity"]);
   assert.deepEqual(commonAction({uuid: "Actor.hero"}, "search").system.definition.metadata.test.skills,
-    ["insight", "medicine", "perception", "survival"], "2024 Search: the Action, then one of these checks");
+    ["perception", "insight", "medicine", "survival"], "2024 Search: the Action, then one of these checks, Perception first");
   const actor = {uuid: "Actor.hero"};
   for ( const id of COMMON_ACTION_IDS.filter(id => !["escape", "free", "slip", "stand", "mount", "dismount", "extinguish", "disarm", "assist", "stabilize", "readyspell", "readymove"].includes(id)) ) {
     const action = commonAction(actor, id, {localize: key => key.split(".").pop()});

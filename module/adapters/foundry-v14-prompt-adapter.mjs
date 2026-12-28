@@ -87,11 +87,15 @@ function reactionButtons(viewModel) {
     callback: () => ({[`choice:${control.choiceId ?? control.id}`]: option.id})}));
 }
 
-/** Whose reaction it is, for a user with several creatures: a prompt offers one creature's reactions (`nextOfferGroup`). */
+/**
+ * Whose reaction it is, for a user with several creatures: a prompt offers one creature's reactions (`nextOfferGroup`). One
+ * of which none costs a Reaction (Divine Smite, a Bonus Action on its own hit) asks for its choice instead.
+ */
 function reactionTitle(viewModel) {
   const reactor = viewModel.controls[0]?.options.find(option => option.metadata?.reactor)?.metadata.reactor;
   const name = globalThis.canvas?.scene?.tokens?.get(reactor?.tokenId)?.name ?? globalThis.game?.actors?.get(reactor?.actorId)?.name;
-  return name ? localize("WILDPATH.PROMPT.Title.ReactionOf", {name}) : viewModel.title;
+  const reacts = viewModel.controls[0]?.options.some(option => option.resources.some(({resourceId}) => resourceId === "economy.reaction"));
+  return name ? localize(`WILDPATH.PROMPT.Title.${reacts ? "ReactionOf" : "ChoiceOf"}`, {name}) : viewModel.title;
 }
 
 export function createFoundryV14PromptAdapter({
@@ -188,7 +192,7 @@ export function createFoundryV14PromptAdapter({
       const keys = requests.map(request => promptKey(request.resolutionId, request.id));
       const response = await Dialog.input({classes: ["wildpath", "themed", "theme-light"],
         render: (_event, dialog) => { for ( const key of keys ) openPrompts.set(key, dialog); },
-        window: {title: localize("WILDPATH.PROMPT.Batch.Title")},
+        window: {title: batchTitle(rows)},
         content: renderBatchContent(rows),
         ok: {label: localize("WILDPATH.PROMPT.Batch.RollRest")},
         rejectClose: false,
@@ -204,6 +208,13 @@ export function createFoundryV14PromptAdapter({
       });
     }
   };
+}
+
+/** "Agility saving throws against Fireball" when every row's save is that one, else "Saving throws". */
+function batchTitle(rows) {
+  const {ability, cause} = rows[0]?.viewModel.titleData ?? {};
+  return (ability && cause && rows.every(({viewModel}) => viewModel.titleData?.ability === ability))
+    ? localize("WILDPATH.PROMPT.Batch.TitleAgainst", {ability, cause}) : localize("WILDPATH.PROMPT.Batch.Title");
 }
 
 /** The batch window: a hint, then one row per save, its creature and formula, with the die (and total) to type. */
@@ -256,11 +267,20 @@ export async function promptActionConfiguration({definition, actorSystem, name=n
     const requests = discovery.requests.filter(request => !asked.has(request.id));
     if ( !requests.length || !Dialog?.input ) return answered;
     for ( const {id} of requests ) asked.add(id);
+    // Nothing to decide and nothing spent (a readied Fireball's slot, paid as it was readied): no dialog.
+    if ( requests.every(freeOnly) && !(concentration && startsConcentration(definition)) ) {
+      answered = {...answered, ...Object.fromEntries(requests.map(({id, options}) => [id, {paymentOptionId: options[0].id}]))};
+      continue;
+    }
     const choices = await askChoices({definition, actorSystem, name, concentration, requests, answered: answered ?? {}, Dialog});
     if ( !choices ) return null;
     answered = {...answered, ...choices};
   }
 }
+
+/** Whether a payment choice has one option, which spends nothing; a Ritual is still asked, as it takes longer (`freeCastAs`). */
+const freeOnly = ({type, options=[]}) => (type === ACTION_CHOICE_TYPES.RESOURCE) && (options.length === 1) && !options[0].resources?.length
+  && !options[0].metadata?.freeCastAs;
 
 /** One dialog of an Action's choices (`requests`), its preview made with those already `answered`; null when cancelled. */
 async function askChoices({definition, actorSystem, name, concentration, requests, answered, Dialog}) {
@@ -458,7 +478,13 @@ function previewLines({definition, actorSystem, preview, numbers={}}) {
   if ( damage.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Damage"), damage.join(" + ") + extra.join("")]);
   const healing = (preview.healing?.components ?? []).map(entry => (entry.amount?.damage ? dealtShare(entry, typeLabel) : shown(entry)))
     .filter(Boolean);
-  if ( healing.length ) lines.push([localize("WILDPATH.PROMPT.Configure.Healing"), plus(healing.join(" + "), numbers.healing)]);
+  const temporary = definition.healing?.every(entry => entry.healingType === "temporary");
+  if ( healing.length ) lines.push([localize(temporary ? "WILDPATH.CHAT.Roll.TemporaryHitPoints" : "WILDPATH.PROMPT.Configure.Healing"), plus(healing.join(" + "), numbers.healing)]);
+  // What its effects add to a Hit Point maximum (Aid's 5, more with a higher slot).
+  const maximum = (preview.effects ?? definition.effects ?? []).flatMap(effect => effect.ruleElements ?? [])
+    .filter(rule => (rule.type === "Modifier") && rule.data?.domains?.includes("resources.health.max") && !rule.predicate)
+    .map(rule => shown({expression: rule.data.valueExpression ?? {type: "constant", value: rule.data.value}})).filter(Boolean);
+  if ( maximum.length ) lines.push([localize("WILDPATH.PROMPT.Configure.MaxHitPoints"), `+${maximum.join(" + ")}`]);
   // Its user's bonus to its spells' DC counts on a written one too (a scroll's), as when it is used.
   const dc = numbers.dc ?? definition.save?.dc?.value;
   if ( definition.save ) {

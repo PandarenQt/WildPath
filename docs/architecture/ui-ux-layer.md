@@ -80,7 +80,8 @@ Clicking it went straight to placing the area; the 3rd-level slot was spent. Wit
 "Fireball: no Action left".
 
 **When the bar redraws.** `refreshActionBar(wait)` works the bar out again, odds included, once nothing asked for 50 ms. A
-Token's step (only `x`, `y` or `elevation` changed) waits 250 ms, so a walk saved step by step redraws when it pauses;
+Token's step (only `x`, `y` or `elevation` changed) and a changed Actor, Item or effect wait 250 ms (`SETTLE_MS`), so a
+walk saved step by step, or an Action's cost, damage and effects saved one after another, redraw once, when they pause;
 it never puts off a redraw already waiting. A creature's own walk still redraws its bar as its spent movement is stored.
 
 **Movement that warns (2026-10-14, after Baldur's Gate 3).** `WildPathTokenRuler` (`module/applications/token-ruler.mts`,
@@ -198,12 +199,13 @@ Action Economy so the previewed configuration is the same configuration later co
 - The dialog (`promptActionConfiguration`, foundry-v14-prompt-adapter.mjs) shows the authority's own configuration
   controls. Only payable options are offered.
 - Under them is a live preview from `createResolvedActionPreview`, refreshed on every change: what the choice
-  spends, the damage dice it makes, its healing, and the save. Healing read from the damage dealt (`amount.damage`)
+  spends, the damage dice it makes, its healing, what it adds to a Hit Point maximum (Aid), and the save. Healing read from the damage dealt (`amount.damage`)
   reads as its share in words ("Half the Necrotic damage dealt"; the whole amount, half of it rounded down, or "Based
   on" for any other expression). A formula neither `formatFormula` nor the preview's own `formula` can write is left
   out, never shown as its expression type.
 - Confirming sends `{choices}` with the intent, and the authority checks them again. Cancelling cancels the use.
-- An Action with no active choices opens no dialog.
+- An Action with no active choices opens no dialog, nor does one whose only choice is a payment with one option that spends
+  nothing (a readied spell's slot), unless it would end Concentration or is a Ritual.
 - Live (Player1, action bar): a slot spell offered the 1st- and 2nd-level slots. The preview went from 2d6 fire to
   3d6 fire, and confirming spent the 2nd-level slot and rolled 3d6.
 

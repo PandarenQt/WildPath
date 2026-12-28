@@ -117,7 +117,9 @@ The window (`requestBatch` on the Foundry prompt port) has a row per creature: i
 formula below it. A typed row is taken as rolled (with physical provenance under physical dice), and an empty
 row is rolled digitally ("Roll the rest"). A row the rules reject is asked again on its own. A single save is
 asked for alone. Heroic Inspiration's questions stay one per creature. Other users' saves are separate prompts,
-each titled with its creature's name (`saver`, the only part of the target sent to its roller).
+each titled with its creature's name (`saver`, the only part of the target sent to its roller), the save's ability and the
+Action it is against (`cause`: "Goblin: Agility saving throw against Fireball"). A cause whose chat card is whispered (a GM's
+private roll) is not sent (`postsPrivately`). The batch window's title names both when every row makes the same save.
 An attack roll against one creature is titled with that creature's name (`attacked`), unless the GM keeps it hidden.
 
 Live (two browsers, 14.369, physical dice):

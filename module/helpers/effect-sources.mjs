@@ -206,6 +206,15 @@ export function endsOn(effect, when, tags=[]) {
 }
 
 /**
+ * Whether `effect` lasts only while its creature has a status it is immune to (`immunities`, condition ids): it is not
+ * given at all (Fear's Fleeing on a creature Frightened never reaches).
+ */
+export function needsImmuneStatus(effect, immunities) {
+  return effectEndings(effect).some(ending => (ending.when === "statusEnds") && ((ending.of ?? "self") === "self")
+    && [ending.status].flat().every(status => immunities.includes(status)));
+}
+
+/**
  * The dice `effect` lets its creature add to a d20 test (`metadata.addDie: {faces, number?, tests?, predicate?, anyResult?}`;
  * `anyResult: true` offers them whatever the roll shows, read by the runtime's withAddedDice), worked
  * out from its giver (a bard's or sidekick's level), as `{number, faces}`. Null when it has none, it names other `tests`

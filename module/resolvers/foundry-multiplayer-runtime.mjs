@@ -1,5 +1,5 @@
 import {gmNotice, noticeText} from "../helpers/gm-notice.mjs";
-import {movementMessage, refusalMessage} from "../helpers/refusal-messages.mjs";
+import {eligibilityRefusal, movementMessage, refusalMessage} from "../helpers/refusal-messages.mjs";
 export {refusalMessage};
 import {createFoundryEnchantments} from "../adapters/foundry-v14-enchantments.mjs";
 import {controllerAuthority, portentOffer} from "../adapters/foundry-v14-portent.mjs";
@@ -1329,7 +1329,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
     || definition.configuration.some(choice => (choice?.id === definition.draw?.choiceId) && (choice.options ?? []).some(option => option?.useAction))
     || (definition.uses ?? []).some(use => ((use?.target ?? "same") === "same") && !["self", "none"].includes(usedTargeting(use?.action))));
   const charms = target => harmful && !unchecked && conditionsFrom(actor, target, game).charmed;
-  // Its targeting's limits: each a creature it can't target and the refusal saying so.
+  // Its targeting's limits: each a creature it can't target and the refusal saying so (or how to work it out for that one).
   const tokenOf = entry => targetTokenFor(entry.actor, entry.hint, game);
   const above = Number(definition?.targeting?.maxSizeAboveSource);
   const rank = token => CREATURE_SIZE_ORDER.indexOf(foundryTokenCreatureSize(token));
@@ -1350,7 +1350,8 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
       .some(part => (part?.equals?.path === "seenBySource") && ineligibleTarget(part, tokenOf(entry), sourceToken)), ["WILDPATH.COMMON.NotSeen"]],
     // Only a creature its `targeting.eligible` admits (Dreadful Glare: one that sees the mummy); refused, nothing spent (Q127
     // default). An area leaves the others out instead (foundryActionArea).
-    [entry => (definition?.targeting?.type !== "area") && ineligible(definition, tokenOf(entry), sourceToken), ["WILDPATH.COMMON.NotEligible"]],
+    [entry => (definition?.targeting?.type !== "area") && ineligible(definition, tokenOf(entry), sourceToken),
+      entry => eligibilityRefusal(definition.targeting.eligible, part => ineligibleTarget(part, tokenOf(entry), sourceToken))],
     // A compulsion's attack (`Compel` `attack: "nearest"`: a berserk golem) only at the nearest creature it can see.
     [entry => !unchecked && Boolean(definition?.attack) && compelledAttackBarred(sourceToken, tokenOf(entry)),
       ["WILDPATH.REFUSAL.CompelledNearest", {name: actor.name ?? ""}]],
@@ -1412,7 +1413,7 @@ export async function foundryActionIntentToStagedOptions({intent={}, senderUserI
 
   const spatial = buildFoundryActionSpatialContext({sourceToken, targetEntries, game, defenseKey});
   const failed = limits.find(([fails]) => chosenEntries.some(fails));
-  if ( failed ) return refused(...failed[1]);
+  if ( failed ) return refused(...((typeof failed[1] === "function") ? failed[1](chosenEntries.find(failed[0])) : failed[1]));
   // One that must be willing unless this holds of it (`targeting.willingUnless`): the pipeline asks its controller.
   const askWilling = definition?.targeting?.willingUnless ? targets.filter((_target, index) => {
     const entry = targetEntries[index];

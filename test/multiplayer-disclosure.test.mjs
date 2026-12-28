@@ -861,6 +861,14 @@ test("chooser minimization: per-request-type allow-lists send only what the choo
     payload: {rollRequest, rollKind: "save", targets: [{id: "g", target: {name: "Goblin"}, defenses: {ac: 12}}], save: {dc: 15}}});
   assert.deepEqual(Object.keys(save.payload).sort(), ["rollRequest", "saver"], "a save's roller learns only the saver's name");
   assert.equal(save.payload.saver, "Goblin");
+  // With what it saves and against which Action; not against which when that card is whispered to the GMs.
+  const savePrompt = (payload, options) => createPromptViewModel(sanitizePendingRequestForTransport({id: "s2", resolutionId: "res", type: "roll",
+    payload: {rollRequest, rollKind: "save", targets: [{id: "g", name: "Goblin"}], ability: "agility", cause: "Fireball", ...payload}}, options));
+  assert.deepEqual([savePrompt({}), savePrompt({}, {privateCause: true}), savePrompt({ability: "death", cause: "Death Saving Throw"})]
+    .map(({title, titleData}) => [title.split(".").at(-1), titleData]), [
+    ["SaveAgainst", {name: "Goblin", ability: "WILDPATH.ABILITIES.Agility", cause: "Fireball"}],
+    ["SaveWith", {name: "Goblin", ability: "WILDPATH.ABILITIES.Agility", cause: null}],
+    ["ActionBy", {name: "Goblin", label: "Death Saving Throw"}]]);
   // An attack's roller too, but not of a creature the GM keeps hidden, nor of several.
   const attackPrompt = targets => sanitizePendingRequestForTransport({id: "a1", resolutionId: "res", type: "roll",
     payload: {rollRequest, rollKind: "attack", targets, attack: {bonus: 5}}});

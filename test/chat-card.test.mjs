@@ -178,6 +178,18 @@ test("a public added die on a GM's private save is named by its offer but never 
   assert.equal(sanitizeResolutionResultForTransport({state}).rolls[1].label.total, 12, "a die as open as its save shows it");
 });
 
+test("an area's saves each name their creature; a hidden one's has no name, and a single target's needs none", async () => {
+  const {sanitizeResolutionResultForTransport} = await import("../module/helpers/multiplayer-authority.mjs");
+  const {rollFlavor} = await import("../module/adapters/foundry-v14-chat-card-adapter.mjs");
+  const save = (id, name) => ({requestId: id, type: "save-roll", rollResult: {total: 11},
+    rollRequest: {id, type: "saving-throw", visibility: "public", source: {tokenRef: `token:${id}`, ...(name ? {name} : {})}}});
+  const flavors = (...rollResults) => projectResolutionResultForDisclosure(sanitizeResolutionResultForTransport({state: {id: "resolution:area",
+    targets: rollResults.map(entry => entry.rollRequest.source), rollResults}}), DISCLOSURE_CLASSIFICATIONS.BROADCAST_SAFE).rolls
+    .map(roll => rollFlavor(roll.label, {has: () => true, localize: () => "Save", format: (_key, {name, roll: kind}) => `${name}: ${kind}`}));
+  assert.deepEqual(flavors(save("a", "Goblin"), save("b", "Orc"), save("c")), ["Goblin: Save", "Orc: Save", "Save"]);
+  assert.deepEqual(flavors(save("a", "Goblin")), ["Save"]);
+});
+
 test("chat visibility follows the initiator's message mode, never the authority's", () => {
   const options = {initiatorUserId: "player-a", gmUserIds: ["gm-a", "gm-b"]};
   assert.deepEqual(chatVisibilityForMode("public", options), {whisper: [], blind: false});

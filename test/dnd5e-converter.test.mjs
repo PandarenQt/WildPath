@@ -2838,6 +2838,10 @@ test("a trap's tier is an Action that sets it: a lasting 5-foot square anywhere 
       save: {ability: ["dex"], dc: {calculation: "", formula: "15"}}, damage: {parts: [{number: 4, denomination: 10, types: ["bludgeoning"], bonus: ""}]}})}}};
   const tier = convertItem(roof).items.find(item => item.type === "action");
   const {area, targeting, range, costs} = tier.system.definition;
+  const {a} = roof.system.activities;
+  const tiers = convertItem({...roof, system: {...roof.system, activities: {a, b: {...a, _id: "b", name: "Trigger (11-16)"}}}}).items.filter(item => item.type === "action");
+  assert.deepEqual(tiers.map(item => [item.name, item.system.definition.label]), ["5-10", "11-16"].map(levels =>
+    [`Collapsing Roof (Trigger (${levels}))`, "Collapsing Roof"]), "the area players see doesn't name its level range");
   assert.deepEqual([targeting, range, costs, area.shape, area.size.value, area.persistence.duration], [{type: "area"}, {type: "special"},
     {allOf: []}, "cube", 5, null]);
   const [sprung] = area.persistence.triggers;

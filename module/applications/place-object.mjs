@@ -19,7 +19,7 @@ export function placedObjectData({name, material="wood", size="medium", resilien
   const {hp: points, width} = OBJECT_SIZES[size];
   const data = objectActorData({ac: typed(ac) ?? OBJECT_AC[material], hp: typed(hp) ?? points[resilient ? 1 : 0],
     ruleElements: [{schemaVersion: 1, id: "object-immunity", type: "GrantImmunity", data: {damageTypes: ["poison", "psychic"]}}]}, name);
-  return {...data, prototypeToken: {...data.prototypeToken, name, width, height: width, flags: {wildpath: {leavesAtDeath: true}}}};
+  return {...data, prototypeToken: {...data.prototypeToken, name, appendNumber: false, width, height: width, flags: {wildpath: {leavesAtDeath: true}}}};
 }
 
 /**
@@ -63,7 +63,12 @@ export async function askAndPlace({canvas=globalThis.canvas, ui=globalThis.ui, g
   // The view's middle is the stage's pivot; the Scene as it is now, as the dialog doesn't stop the GM changing it.
   const {x, y} = canvas.grid.getTopLeftPoint({x: canvas.stage.pivot.x, y: canvas.stage.pivot.y});
   const token = await actor.getTokenDocument({x, y, ...(canvas.level ? {level: canvas.level.id, elevation: canvas.level.elevation.base} : {})}, {parent: canvas.scene});
-  await canvas.scene.createEmbeddedDocuments("Token", [token.toObject()]);
+  // Each has an Actor of its own, so Foundry would number every one "Door (1)": only a second Door has a number.
+  const taken = new Set([...(canvas.scene.tokens ?? [])].map(each => each.name));
+  const data = token.toObject();
+  let name = data.name;
+  for ( let next = 2; taken.has(name); next++ ) name = `${data.name} (${next})`;
+  await canvas.scene.createEmbeddedDocuments("Token", [{...data, name}]);
 }
 
 export function registerPlaceObject() {

@@ -9,6 +9,7 @@ import {
 import {collectionContents} from "./collections.mjs";
 import {MAX_AREA_PLACEMENTS} from "./action-definitions.mjs";
 import {mutationTargetIdentity} from "./mutation-target.mjs";
+import {resolveTargetLookupValue} from "./target-actor-refs.mjs";
 import {chatVisibilityForMode} from "./chat-card-view-model.mjs";
 import {CONCENTRATION_OUTCOMES} from "../resolvers/concentration-resolver.mjs";
 import {clonePlainData, findNonPlainData, normalizeArray, stringOrNull, uniqueStrings} from "./values.mjs";
@@ -317,7 +318,7 @@ export function attackedName({rollKind, targets}) {
  * Default-deny chooser payloads: each request type sends only what the chooser-side prompt, roll
  * provider, and response validation read. Unknown request types send nothing.
  */
-export function projectPendingRequestPayloadForChooser(type, payload) {
+export function projectPendingRequestPayloadForChooser(type, payload, {privateCause=false}={}) {
   const data = payload ?? {};
   switch ( type ) {
     case RESOLUTION_REQUEST_TYPES.ROLL: {
@@ -330,7 +331,11 @@ export function projectPendingRequestPayloadForChooser(type, payload) {
         ? stringOrNull(target?.name ?? target?.target?.name) : null;
       // And the one an attack is against: several rays ask for their rolls at once.
       const attacked = attackedName(data);
-      return {rollRequest: projectRollRequestForChooser(data.rollRequest ?? null), ...(saver ? {saver} : {}), ...(attacked ? {attacked} : {}),
+      // What it saves with, and against which Action, as its public card will name it; not one whose card only some may
+      // read (`privateCause`).
+      const ability = saver ? stringOrNull(data.ability) : null;
+      const cause = (saver && !privateCause) ? stringOrNull(data.cause) : null;
+      return {rollRequest: projectRollRequestForChooser(data.rollRequest ?? null), ...(saver ? {saver} : {}), ...(ability ? {ability} : {}), ...(cause ? {cause} : {}), ...(attacked ? {attacked} : {}),
         ...(drawer ? {drawer, label: stringOrNull(data.label) ?? ""} : {})};
     }
     case RESOLUTION_REQUEST_TYPES.TARGET_SELECTION:
@@ -366,7 +371,7 @@ export function projectPendingRequestPayloadForChooser(type, payload) {
   }
 }
 
-export function sanitizePendingRequestForTransport(request, {expectedChooserUserId=null, authority=null}={}) {
+export function sanitizePendingRequestForTransport(request, {expectedChooserUserId=null, authority=null, privateCause=false}={}) {
   const data = clonePlainData(request, "pendingRequest") ?? {};
   return {
     id: stringOrNull(data.id),
@@ -377,7 +382,7 @@ export function sanitizePendingRequestForTransport(request, {expectedChooserUser
     chooser: clonePlainData(data.chooser ?? null, "pendingRequest.chooser"),
     authority: clonePlainData(data.authority ?? null, "pendingRequest.authority"),
     validation: clonePlainData(data.validation ?? {}, "pendingRequest.validation") ?? {},
-    payload: projectPendingRequestPayloadForChooser(stringOrNull(data.type), data.payload),
+    payload: projectPendingRequestPayloadForChooser(stringOrNull(data.type), data.payload, {privateCause}),
     metadata: {
       ...pick(data.metadata ?? {}, ["title", "required", "promptPortId"]),
       multiplayer: {
@@ -439,6 +444,8 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
     ?? actionResult?.steps?.[actionResult.steps.length - 1]?.data?.transaction
     ?? current.results?.transaction
     ?? null;
+  // Several creatures' saves say whose each is.
+  const several = normalizeArray(current.targets).length > 1;
   return clonePlainData({
     resolutionId: current.id ?? result?.resolutionId ?? null,
     status: current.status ?? result?.status ?? null,
@@ -485,7 +492,7 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
         visibility,
         // Who rolls and what was rolled, from the authority's own request; the roller's copies are not trusted.
         rollerKind: request?.authority?.kind ?? null,
-        label: label ?? rollLabel(request),
+        label: label ?? (several ? withSaver(rollLabel(request), request) : rollLabel(request)),
         formula: request ? (rollFormulaForRequest(request).formula ?? null) : null,
         rollResult: entry.rollResult ?? null
       }];
@@ -506,7 +513,8 @@ export function sanitizeResolutionResultForTransport({state=null, result=null, a
       ...(current.input?.context?.unaffected?.length ? {unaffected: current.input.context.unaffected} : {}),
       ...(current.input?.context?.untargeted ? {untargeted: current.input.context.untargeted} : {}),
       // Each target given more than one of the Action's instances (Magic Missile's darts at one creature): its share.
-      ...(instanceShares(current).length ? {shares: instanceShares(current)} : {})
+      ...(instanceShares(current).length ? {shares: instanceShares(current)} : {}),
+      ...(stoppedDamage(current).length ? {stopped: stoppedDamage(current)} : {})
     },
     committedMutations: sanitizeCommittedMutations(transaction),
     trace: (current.trace ?? []).map(entry => ({
@@ -551,19 +559,26 @@ export function rollLabel(request) {
     case ROLL_TYPES.ABILITY_CHECK: case ROLL_TYPES.SKILL_CHECK: return {key: "WILDPATH.CHAT.Roll.Check"};
     case ROLL_TYPES.DAMAGE: return component?.metadata?.subtract ? {key: "WILDPATH.CHAT.Roll.LessDamage"}
       : {key: "WILDPATH.CHAT.Roll.Damage", ...(damageType ? {damageType} : {})};
-    case ROLL_TYPES.HEALING: return {key: "WILDPATH.CHAT.Roll.Healing"};
+    case ROLL_TYPES.HEALING: return {key: (component?.healingType === "temporary") ? "WILDPATH.CHAT.Roll.TemporaryHitPoints" : "WILDPATH.CHAT.Roll.Healing"};
     case ROLL_TYPES.CONCENTRATION: return {key: "WILDPATH.CHAT.Roll.Concentration"};
     default: return null;
   }
 }
 
+/** `label` with the creature that rolled this save (`creature`), by its public name: a hidden Token has none (publicName). */
+function withSaver(label, request) {
+  const saver = [ROLL_TYPES.SAVING_THROW, ROLL_TYPES.CONCENTRATION].includes(request?.type) ? (request.source?.target ?? request.source) : null;
+  return (label && saver?.name && !saver.hidden) ? {...label, creature: saver.name} : label;
+}
+
 /**
- * A roll's label as published: a card key, a damage type of plain letters, and an added die's offer name and the test's
- * new total; or null.
+ * A roll's label as published: a card key, a damage type of plain letters, whose save it is, and an added die's offer name
+ * and the test's new total; or null.
  */
 function projectRollLabel(label) {
   if ( (typeof label?.key !== "string") || !label.key.startsWith("WILDPATH.CHAT.Roll.") ) return null;
   return {key: label.key, ...((typeof label.damageType === "string") && /^[a-z]+$/u.test(label.damageType) ? {damageType: label.damageType} : {}),
+    ...(stringOrNull(label.creature) ? {creature: label.creature} : {}),
     ...(stringOrNull(label.name) ? {name: label.name} : {}), ...(Number.isFinite(label.total) ? {total: label.total} : {})};
 }
 
@@ -661,6 +676,9 @@ function projectPublicResolutionResult(data, shown=entry => entry?.visibility ==
       // How many of its darts or rays each target was given, as the table sees them strike.
       ...(normalizeArray(data.outcomes?.shares).length ? {shares: normalizeArray(data.outcomes.shares).filter(entry => entry?.target)
         .map(entry => ({target: projectEntityRefForDisclosure(entry.target), count: Number(entry.count) || 0}))} : {}),
+      // Whose damage a reaction took off whole (Shield against Magic Missile), as its Hit Points staying as they are shows.
+      ...(normalizeArray(data.outcomes?.stopped).length ? {stopped: normalizeArray(data.outcomes.stopped)
+        .map(projectEntityRefForDisclosure)} : {}),
       // The conditions and effects it gave or ended, by target, as their icons on its Tokens show anyway: a condition by
       // its id, an Action's own effect by its name; never their rules, durations or sources.
       ...(publicEffectOutcomes(data.outcomes?.effects).length ? {effects: publicEffectOutcomes(data.outcomes.effects)} : {})
@@ -685,6 +703,20 @@ function instanceShares(state) {
   return normalizeArray(state.results?.targetResolution?.targetContexts)
     .filter(context => !context?.excluded && context.target && Number.isInteger(context.instances) && (context.instances > 1))
     .map(context => ({target: mutationTargetIdentity(context.target), count: context.instances}));
+}
+
+/** The targets a reaction's reduction (`reductionsByTarget`) left with no damage from any of the Action's hits on them. */
+function stoppedDamage(state) {
+  const reduced = state.input?.durability?.reductionsByTarget;
+  if ( !reduced ) return [];
+  const totals = new Map();
+  for ( const {target, total} of normalizeArray(state.results?.damageDurabilityResolution?.adjustedDamageResults) ) {
+    if ( !target || !resolveTargetLookupValue(reduced, target) ) continue;
+    const identity = mutationTargetIdentity(target);
+    const key = JSON.stringify(identity);
+    totals.set(key, {identity, total: (totals.get(key)?.total ?? 0) + (Number(total) || 0)});
+  }
+  return [...totals.values()].filter(entry => entry.total === 0).map(entry => entry.identity);
 }
 
 /** A damage resolution's redirected results as the card shows them: whose damage it was, and who took it. */

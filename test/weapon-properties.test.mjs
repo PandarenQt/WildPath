@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {actionUnavailableReason} from "../module/helpers/action-bar-context.mjs";
 import {actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
 import {commonAction} from "../module/helpers/common-actions.mjs";
 import {attackRollModeSources, attackTags} from "../module/helpers/combat-statistics.mjs";
@@ -81,6 +82,14 @@ test("Loading: one shot with that weapon per Action, whatever Extra Attack gives
   assert.deepEqual([costs(read(fresh, "crossbow")), read(fresh, "crossbow").metadata.loadingShot], [["extra-attack", "action"], {key: "loading:crossbow", turn: TURN}]);
   const fired = hero(t, items(), {pool: 1, used: {"loading:crossbow": TURN}});
   assert.deepEqual([costs(read(fired, "crossbow")), read(fired, "crossbow").restores.length], [["action"], 1], "a new Action still fires it, and fills the pool");
+  const why = pool => {
+    const actor = hero(t, items(), {action: 0, pool, used: {"loading:crossbow": TURN}});
+    const [crossbow] = actor.items;
+    crossbow.system.getActionDefinition = () => actionDefinitionFromItem(crossbow);
+    return actionUnavailableReason({actor, action: {id: "crossbow"}});
+  };
+  assert.deepEqual([why(1), why(0).key], [{key: "WILDPATH.ACTIONBAR.Reason.LoadingShot", name: ""}, "WILDPATH.ACTIONBAR.Reason.Spent"],
+    "an attack is left, but not for this weapon");
   assert.deepEqual([costs(read(fired, "sword")), read(fired, "sword").metadata.reloads], [["extra-attack", "action"], [{key: "loading:crossbow", turn: TURN}]]);
   assert.deepEqual(costs(read(hero(t, items(), {pool: 1, used: {"loading:crossbow": "c:1:1"}}), "crossbow")), ["extra-attack", "action"], "another turn's shot");
   const expert = feature({schemaVersion: 1, id: "expert", type: "Modifier", predicate: {tagsAny: ["base:light-crossbow"]},

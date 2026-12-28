@@ -58,7 +58,7 @@ export function createActionBarViewModel({
     actorName: actor?.name ?? null,
     resources: resourceViews,
     actions: actionViews,
-    groups: groupActionEntries(actionViews),
+    groups: groupActionEntries(actionViews, resourceViews),
     summary: {
       actionCount: actionViews.length,
       readyCount: actionViews.filter(action => action.enabled).length,
@@ -158,7 +158,9 @@ function createActionBarEntry({
       options: discovery.options.map(summarizePaymentOption),
       failures: [...discovery.failures, ...(unpaid?.failures ?? [])].map(summarizePaymentFailure),
       // The required choice nothing can pay (Fireball's "Spell slot"), for a refusal to name.
-      unpaidChoice: unpaid?.choiceLabel ?? null
+      unpaidChoice: unpaid?.choiceLabel ?? null,
+      // Why what would pay doesn't, when its definition says (a Loading weapon's Extra Attack).
+      unpaidReason: definition?.metadata?.unpaidReason ?? null
     },
     command: enabled ? {
       type: UI_COMMAND_TYPES.USE_ACTION,
@@ -243,12 +245,12 @@ function summarizePaymentFailure(failure) {
 
 const GROUP_ORDER = ["action", "bonus-action", "reaction", "free"];
 
-/** The Actions by cost, each group in the same place for every creature; other costs follow in the creature's own order. */
-function groupActionEntries(actions) {
+/** The Actions by cost, each group in the same place for every creature; other costs, named as their pool is, follow in the creature's own order. */
+function groupActionEntries(actions, resources) {
   const groups = new Map();
   for ( const action of actions ) {
     const group = action.group ?? "other";
-    const entry = groups.get(group) ?? {id: group, label: labelFromId(group), actions: []};
+    const entry = groups.get(group) ?? {id: group, label: resources.find(({id}) => id === group)?.label ?? labelFromId(group), actions: []};
     entry.actions.push(action.ref);
     groups.set(group, entry);
   }

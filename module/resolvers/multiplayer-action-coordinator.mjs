@@ -29,6 +29,7 @@ import {
   validateResolutionSocketEnvelope
 } from "../helpers/multiplayer-authority.mjs";
 import {DISCLOSURE_CLASSIFICATIONS, DISCLOSURE_CODES, isPrivateDisclosure} from "../helpers/multiplayer-disclosure.mjs";
+import {chatVisibilityForMode} from "../helpers/chat-card-view-model.mjs";
 import {configurationDeclined} from "../helpers/action-configuration.mjs";
 import {REACTION_WINDOW_STATUS} from "./reaction-resolver.mjs";
 import {ROLL_CODES, ROLL_PROVENANCE_TYPES, ROLL_PROVIDER_OUTCOMES, ROLL_VISIBILITY, normalizeRollVisibility} from "../helpers/rolls.mjs";
@@ -707,6 +708,7 @@ export function createMultiplayerActionCoordinator({
         payload: {
           request: sanitizePendingRequestForTransport(request, {
             expectedChooserUserId: chooser.userId,
+            privateCause: postsPrivately(record, execution),
             authority: {
               userId: localUserId,
               requestAuthority: chooser
@@ -1139,6 +1141,12 @@ export function createMultiplayerActionCoordinator({
     } catch (error) {
       (logger ?? console).warn("Wild Path | Result publication failed", error);
     }
+  }
+
+  /** Whether the card of this Action (or of the reaction it now resolves) will be whispered, as the chat card adapter decides it. */
+  function postsPrivately(record, {state, parent=null}) {
+    const mode = parent ? record.messageModeByUser?.[childInitiatorUserId(record, state)] : record.options?.context?.messageMode;
+    return (chatVisibilityForMode(mode, {gmUserIds: ["gm"]}).whisper.length > 0) || (state.actionDefinition?.area?.persistence?.hidden === true);
   }
 
   /** The user who answered a reaction for its creature (its controller), who authors its card and its follow-ups. */

@@ -174,7 +174,7 @@ const COMMON = {
     // 2024 Search, Study and Influence: the Action, then a check of one of its skills, which the GM judges (no DC). A check of
     // a skill it `finds` with also finds hidden creatures whose `foundDC` it meets (foundry-v14-search.mts).
     search: { name: "WILDPATH.COMMON.Search", img: "icons/svg/eye.svg", definition: { costs: ACTION, ...SELF,
-            metadata: { test: { skills: ["insight", "medicine", "perception", "survival"], finds: ["perception"] } } } },
+            metadata: { test: { skills: ["perception", "insight", "medicine", "survival"], finds: ["perception"] } } } },
     study: { name: "WILDPATH.COMMON.Study", img: "icons/svg/book.svg", definition: { costs: ACTION, ...SELF,
             metadata: { test: { skills: ["arcana", "history", "investigation", "nature", "religion"], findsAreas: ["investigation"] } } } },
     influence: { name: "WILDPATH.COMMON.Influence", img: "icons/svg/sound.svg", definition: { costs: ACTION, ...SELF,
