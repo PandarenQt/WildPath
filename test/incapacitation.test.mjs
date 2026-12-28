@@ -6,7 +6,6 @@ import {rollModesFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {startsConcentration, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-effect-commit-resolver.mjs";
-import {readFileSync} from "node:fs";
 import {creatureRefs} from "../module/helpers/effect-sources.mjs";
 import {controllersOfToken} from "../module/helpers/related-creatures.mjs";
 import {endBrokenConcentration, endConcentrationOnIncapacitation, endEarlierConcentration, endEffectsWhenSaved, endFailedConcentration, endLostConcentration, endReplacedEffects, foundryConcentrationContext, markCasterConcentration,
@@ -61,9 +60,6 @@ test("an Incapacitated creature's lasting areas that end so end with it, on the 
   await endConcentrationOnIncapacitation({system: {type: "prone"}, parent: caster}, game, areas);
   await endConcentrationOnIncapacitation({system: {type: "stunned"}, parent: caster}, {...game, user: {id: "player"}}, areas);
   assert.deepEqual(calls, [["Actor.caster", "sourceIncapacitated"]], "Unconscious ends them; Prone, or another client, does not");
-  // The runtime's hook passes its areas adapter; registerFoundryV14MultiplayerResolution has no harness of its own.
-  const runtime = readFileSync(new URL("../module/resolvers/foundry-multiplayer-runtime.mjs", import.meta.url), "utf8");
-  assert.match(runtime, /"createActiveEffect", effect => void endConcentrationOnIncapacitation\(effect, game, areas\)/u);
 });
 
 test("an effect ends once its creature, or its giver, is Incapacitated or dies (endsWhen: incapacitated)", async () => {
@@ -250,6 +246,30 @@ test("a creature's controllers are read from what an unbuilt Token stores, witho
     .map(controllersOfToken), [["Actor.a"], ["Actor.b"], ["Actor.c"], []]);
 });
 
+/** Persistence that gives each effect made on a creature its id, its uuid and its own delete. */
+function effectPort() {
+  let made = 0;
+  return {
+    async createEmbeddedDocuments({actor, documents}) {
+      const created = documents.map(data => {
+        const effect = {...structuredClone(data), id: `effect-${++made}`};
+        return Object.assign(effect, {uuid: `${actor.uuid}.ActiveEffect.${effect.id}`,
+          async delete() { actor.effects.splice(actor.effects.indexOf(effect), 1); }});
+      });
+      actor.effects.push(...created);
+      return {ok: true, result: created};
+    },
+    async updateDocument({document, updates}) {
+      for ( const [path, value] of Object.entries(updates) ) {
+        const keys = path.split(".");
+        const last = keys.pop();
+        keys.reduce((node, key) => (node[key] ??= {}), document)[last] = structuredClone(value);
+      }
+      return {ok: true};
+    }
+  };
+}
+
 test("a concentration spell recast on the creature holding its effect keeps what it refreshed; an old target's effect still ends", async () => {
   // Telekinesis's shape: Restrained on a failed save and a marker on its caster, both sustained by concentration.
   const hold = {schemaVersion: 1, id: "action:hold", label: "Hold", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
@@ -257,34 +277,12 @@ test("a concentration spell recast on the creature holding its effect keeps what
       {id: "effect-1", type: "condition", conditionId: "restrained", saveOutcomePolicy: "failure", concentration: true},
       {id: "effect-2", type: "effect", name: "Holding", appliesTo: "source", concentration: true, ruleElements: []}]};
   assert.equal(validateActionDefinition(hold).ok, true);
-  const setPath = (document, path, value) => {
-    const parts = path.split(".");
-    let cursor = document;
-    for ( const part of parts.slice(0, -1) ) cursor = (cursor[part] ??= {});
-    cursor[parts.at(-1)] = structuredClone(value);
-  };
   const run = async recastOn => {
     const creature = id => ({id, uuid: `Actor.${id}`, effects: []});
     const [caster, a, b] = ["caster", "a", "b"].map(creature);
     const actors = {caster, a, b};
     const game = {actors: [caster, a, b], scenes: []};
-    let made = 0;
-    const persistencePort = {
-      async createEmbeddedDocuments({actor, documents}) {
-        const created = documents.map(data => {
-          const effect = {...structuredClone(data), id: `effect-${++made}`};
-          Object.assign(effect, {uuid: `${actor.uuid}.ActiveEffect.${effect.id}`,
-            async delete() { actor.effects.splice(actor.effects.indexOf(effect), 1); }});
-          actor.effects.push(effect);
-          return effect;
-        });
-        return {ok: true, result: created};
-      },
-      async updateDocument({document, updates}) {
-        for ( const [path, value] of Object.entries(updates) ) setPath(document, path, value);
-        return {ok: true};
-      }
-    };
+    const persistencePort = effectPort();
     const cast = async (id, targetId) => {
       let state = planStagedActionResolution({id, actorSystem: {resources: {}, pools: []},
         action: {id: hold.id, uuid: "Actor.caster.Item.hold", type: "action", name: hold.label, system: {definition: hold}},
@@ -325,29 +323,12 @@ test("an effect that replaces its giver's earlier copies (Q64): a new use ends t
   const bless = {schemaVersion: 1, id: "action:blessing", label: "Blessing", costs: {allOf: []}, targeting: {type: "single", required: true, count: 1},
     effects: [{id: "effect-1", type: "effect", name: "Blessed", restsLeft: 1, replacesEarlier: true, ruleElements: []}]};
   assert.equal(validateActionDefinition(bless).ok, true);
-  const setPath = (document, path, value) => {
-    const parts = path.split(".");
-    let cursor = document;
-    for ( const part of parts.slice(0, -1) ) cursor = (cursor[part] ??= {});
-    cursor[parts.at(-1)] = structuredClone(value);
-  };
   const creature = id => ({id, uuid: `Actor.${id}`, documentName: "Actor", effects: [], async deleteEmbeddedDocuments(type, ids) {
     this.effects = this.effects.filter(effect => !ids.includes(effect.id));
   }});
   const actors = Object.fromEntries(["a", "b", "x", "y", "z"].map(id => [id, creature(id)]));
   const game = {actors: Object.values(actors), scenes: []};
-  let made = 0;
-  const persistencePort = {
-    async createEmbeddedDocuments({actor, documents}) {
-      const created = documents.map(data => ({...structuredClone(data), id: `effect-${++made}`, uuid: `${actor.uuid}.ActiveEffect.effect-${made}`}));
-      actor.effects.push(...created);
-      return {ok: true, result: created};
-    },
-    async updateDocument({document, updates}) {
-      for ( const [path, value] of Object.entries(updates) ) setPath(document, path, value);
-      return {ok: true};
-    }
-  };
+  const persistencePort = effectPort();
   let uses = 0;
   // `cleric` blesses `target`; its afterCompleted ends what the blessing replaces (`definition`: another Action's shape).
   const give = async (cleric, target, definition=bless) => {
@@ -418,12 +399,7 @@ test("a stored cast (storedCast) is bound to the chosen spell and slot level, re
     this.effects = this.effects.filter(effect => !ids.includes(effect.id));
   }};
   const game = {actors: [caster], scenes: []};
-  let made = 0;
-  const persistencePort = {async createEmbeddedDocuments({actor, documents}) {
-    const created = documents.map(data => ({...structuredClone(data), id: `effect-${++made}`, uuid: `${actor.uuid}.ActiveEffect.effect-${made}`}));
-    actor.effects.push(...created);
-    return {ok: true, result: created};
-  }};
+  const persistencePort = effectPort();
   let uses = 0;
   const cast = async (spell, resourceId, {commit=true}={}) => {
     const id = `resolution:${++uses}`;

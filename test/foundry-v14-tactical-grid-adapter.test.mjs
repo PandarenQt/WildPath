@@ -22,7 +22,7 @@ import {
   createFoundryV14TacticalGridAdapter,
   sceneDistanceToGridFields
 } from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
-import {FakeHexGrid, SnappingSquareGrid, axialToOffset, fakeScene, offsetToAxial} from "./fixtures/foundry-grids.mjs";
+import {FakeHexGrid, SnappingSquareGrid, axialToOffset, fakeScene, offsetToAxial, explicitFoundryPosition, tokenGridUnitsForSize} from "./fixtures/foundry-grids.mjs";
 
 /** Foundry V14's own square convention: offset `i` is the row, `j` the column; vertices clockwise from top-left. */
 class FoundryOrderSquareGrid extends SnappingSquareGrid {
@@ -588,25 +588,6 @@ function occupiedOffsetsForSize({grid, offset, size}) {
     : {x: offset.i, y: offset.j};
   const footprint = createTokenGridFootprint({size, topology, anchor});
   return footprint.fields.map(field => fieldToOffset(field, grid));
-}
-
-function explicitFoundryPosition(data) {
-  return data && typeof data === "object"
-    && Number.isFinite(Number(data.x))
-    && Number.isFinite(Number(data.y));
-}
-
-function tokenGridUnitsForSize(size) {
-  switch ( size ) {
-    case CREATURE_SIZES.LARGE:
-      return 2;
-    case CREATURE_SIZES.HUGE:
-      return 3;
-    case CREATURE_SIZES.GARGANTUAN:
-      return 4;
-    default:
-      return 1;
-  }
 }
 
 test("square vertices map to their own canvas corners when Foundry's offset i is the row (V14)", () => {
