@@ -674,6 +674,8 @@ dnd5e equipment, consumables, tools, loot and containers become WildPath gear (`
 equipped. Equipping it (`system.active`) turns its rules on.
 - **Armor** gets an `ArmorClass` rule (rule-elements.md): its AC plus its magic bonus, with the whole Agility
   modifier for light armor, up to 2 for medium, none for heavy. A Shield is a `defense.ac` Modifier.
+  - A Shield's bonus "against ranged attack rolls while you wield this Shield" is a second one with the predicate
+    `{tagsAny: ["ranged"]}` (`rangedArmorBonus`: Arrow-Catching Shield).
   - Heavy armor's Strength requirement is a Speed Modifier: -10 feet below that Might score.
   - Armor that gives Disadvantage on Stealth has a `RollMode` on `check.stealth`.
   - Magic armor naming only its base (Dwarven Plate) gets that armor's kind. Armor of any kind ("Armor, +1, +2, or

@@ -1719,7 +1719,7 @@ export function redirectCandidates(scene, game, targetActors, {tokenIds=null, ar
       try { actorSystem = foundryActorSystemSnapshot(actor); } catch { return []; }
       const keys = targetControllerKeys(actor, {tokenId: token.id, sceneId: scene.id}, game);
       for ( const key of keys ) targetActors[key] ??= actor;
-      const ac = Number(resolveActorDefense(actor, "ac")?.value ?? NaN);
+      const ac = Number(resolveActorDefense(actor, "ac", {tags: coverFrom?.tags ?? []})?.value ?? NaN);
       return [{target: {id: actor.id ?? null, actorId: actor.id ?? null, actorRef: actor.uuid ?? null, uuid: actor.uuid ?? null,
         tokenId: token.id, name: token.name ?? actor.name ?? ""}, keys, actorSystem,
       // Its AC, for an attack that becomes its (Cloud Rune: "using the same roll").
@@ -4002,10 +4002,11 @@ export function foundryActionOdds({actor, action, sourceToken=null, targetTokens
     .map(token => ({token, actor: token.actor, hint: {tokenId: token.id, sceneId: token.parent?.id ?? null}}));
   if ( definition.attack ) {
     const turn = combatTurnKey(actor, game);
+    const {tags} = attackTags(actor, definition, {item: action, ability: attackAbility(actor, definition.attack, {tags: definition.tags ?? []})});
     const defenseKey = actionCombatStatistics(actor, definition, {item: action, turn}).defenseKey ?? definition.attack.defenseKey ?? "ac";
     const spatial = buildFoundryActionSpatialContext({sourceToken, targetEntries: entries, game, defenseKey});
     return entries.flatMap(entry => {
-      const armor = resolveActorDefense(entry.actor, defenseKey)?.value;
+      const armor = resolveActorDefense(entry.actor, defenseKey, {tags})?.value;
       if ( !Number.isFinite(armor) ) return [];
       const seen = attackContext(definition.attack.type ?? null, spatial, entry, game, sourceToken, actor);
       const seenOf = () => seen;

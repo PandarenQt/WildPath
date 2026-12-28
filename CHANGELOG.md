@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An Arrow-Catching Shield gives +2 AC against ranged attacks, as well as its normal +2. The hit chance you see while aiming counts it, and so does a reaction's attack. The AC on the sheet leaves it out. Before, you had to add it by hand. Use Refresh items on characters you already have.
 - A Black Pudding or an Ochre Jelly also splits when it is hemmed in: with no free square beside it, its halves share its space. Before, it stayed whole, or a half appeared behind the creatures around it. Both halves start with its conditions, such as Poisoned or Slowed, for the time they have left, also for one given before the fight. Before, they had none. On a map with several floors they appear on its floor. Before, on the map's starting floor.
 - Identical monsters share one Initiative roll: four Goblins ask for one roll, one card names them, and they act on the same number. One that joins later takes that number, and a reroll changes all that share it. One that is Poisoned, surprised or otherwise rolls differently rolls apart, and a number the GM changes by hand stays. Player characters and creatures a player owns always roll their own. The GM can turn it off with the setting "Identical monsters share one Initiative roll". Before, every monster rolled its own.
 - A monster already in your world gets its spellcasting ability from the compendium, once, when the GM next starts the world. A spell you add to an old Archmage then has a save DC. An ability you set yourself stays, and a monster no compendium knows stays blank.

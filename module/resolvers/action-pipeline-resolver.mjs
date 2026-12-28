@@ -1971,6 +1971,7 @@ function createAttackOutcomeStage() {
       const {actionContext} = planning;
       let {actionResult} = planning;
       const attack = attackInputWithCurrentDefenses(input.attack, {
+        state,
         targetActors: services.targetActors ?? null,
         targetContexts: state.results?.targetResolution?.targetContexts ?? [],
         targets: state.results?.targetResolution ? [] : actionContext.targets
@@ -5296,6 +5297,7 @@ function reevaluateParentAfterReaction({parentState, childState, window, service
   if ( !input.attack ) return null;
 
   const attack = attackInputWithCurrentDefenses(input.attack, {
+    state,
     targetActors: services.targetActors ?? reactionOptionsForState(state, services).targetActors ?? null
   });
   const actionContext = state.results?.actionResult?.context ?? state.actionContext ?? createActionContext({
@@ -5844,13 +5846,15 @@ function withDamageReduction(durability, key, reduction) {
   return {...options, reductionsByTarget: {...byTarget, [key]: [...normalizeArray(byTarget[key]), reduction]}};
 }
 
-function attackInputWithCurrentDefenses(attack, {targetActors=null, targetContexts: fallbackTargetContexts=[], targets: fallbackTargets=[]}={}) {
+function attackInputWithCurrentDefenses(attack, {state, targetActors=null, targetContexts: fallbackTargetContexts=[], targets: fallbackTargets=[]}={}) {
+  // The tags its events carry (attackEventTags), for a defense that counts against some attacks only.
+  const tags = [...(state.actionContext?.action?.tags ?? state.actionDefinition?.tags ?? []), ...attackEventTags(state, {attack})];
   const defenseKey = attack?.defenseKey ?? "ac";
   const hasTargetContexts = attack?.targetContexts != null || normalizeArray(fallbackTargetContexts).length > 0;
   const hasTargets = attack?.targets != null || normalizeArray(fallbackTargets).length > 0;
   // Its Actor's defense as it is now, not as declared.
   const withDefense = entry => {
-    const defense = resolveActorDefense(actorForTarget(targetActors, entry), defenseKey);
+    const defense = resolveActorDefense(actorForTarget(targetActors, entry), defenseKey, {tags});
     return defense ? {...clonePlain(entry), defenses: {...(entry?.defenses ?? {}), [defenseKey]: defense}} : entry;
   };
   return {

@@ -2449,6 +2449,9 @@ or a ValueExpression: Chain Mail is `16`, a Breastplate `14 + min(Agility modifi
 - **Which counts.** `armor: true` marks armor its owner wears. While it wears any, only those count; otherwise its
   unarmored ways do (Unarmored Defense, Mage Armor). The AC is the best that counts, plus `defense.ac` Modifiers (a
   Shield's +2, a Cloak of Protection's +1). `resolveActorDefense` reads them through `actor.getArmorClasses()`.
+- **Against some attacks only.** A `defense.ac` Modifier's predicate sees the attack's tags (`resolveActorDefense`'s
+  `tags`): an Arrow-Catching Shield's `{tagsAny: ["ranged"]}` is +2 against ranged attack rolls. The attack, its shown
+  hit chance, a reaction's attack and an attack redirected to the creature read the same tags; the sheet's AC has none.
 - **Unarmored.** Every creature also has the 2024 unarmored AC, 10 + its Agility modifier.
 - **A typed AC wins** (maintainer, 2026-10-15). The AC typed on the sheet (`system.defenses.ac.value`) replaces the
   worked-out one; bonuses still add. Blank (null, the default for new creatures) means worked out. A converted

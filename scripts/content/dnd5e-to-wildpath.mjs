@@ -8345,6 +8345,9 @@ export function armorKind(system) {
   return ["light", "medium", "heavy", "shield"].includes(kind) ? kind : null;
 }
 
+/** "You gain a +2 bonus to Armor Class against ranged attack rolls while you wield this Shield" (Arrow-Catching Shield): the bonus. */
+export const rangedArmorBonus = text => Number(/\bYou gain a \+(\d+) bonus to (?:Armor Class|AC) against ranged attack(?: roll)?s while you wield this shield\b/iu.exec(text)?.[1]) || null;
+
 /**
  * Armor's rules (2024): its AC, the whole Agility modifier for light armor, up to its cap for medium (2), none for
  * heavy, plus any magic bonus; a Shield adds its AC. Heavy armor whose Strength the wearer lacks costs 10 feet of
@@ -8363,7 +8366,12 @@ function armorRules(document, notes) {
   }
   const id = slugify(document.name);
   const value = base + (number(system.armor?.magicalBonus) ?? 0);
-  if ( kind === "shield" ) return [{schemaVersion: 1, id, type: "Modifier", data: {domains: ["defense.ac"], modifierType: "untyped", value}}];
+  if ( kind === "shield" ) {
+    const ranged = rangedArmorBonus(plainText(document));
+    return [{schemaVersion: 1, id, type: "Modifier", data: {domains: ["defense.ac"], modifierType: "untyped", value}},
+      ...(ranged ? [{schemaVersion: 1, id: `${id}-ranged`, type: "Modifier", predicate: {tagsAny: ["ranged"]},
+        data: {domains: ["defense.ac"], modifierType: "untyped", value: ranged}}] : [])];
+  }
   const limit = cap ?? {medium: 2, heavy: 0}[kind] ?? null;
   const agility = {type: "ability-modifier", ability: "agility"};
   const bonus = (limit == null) ? agility : {type: "min", terms: [agility, {type: "constant", value: limit}]};

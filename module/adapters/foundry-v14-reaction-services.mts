@@ -101,8 +101,6 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
   if (underwater.weaponUnderwater && definition.range?.long) definition = {...definition, range: {...definition.range, long: null}} as typeof definition;
   const actor = target.actor;
   const defenseKey = definition.attack?.defenseKey ?? "ac";
-  const defense = resolveActorDefense(actor, defenseKey);
-  const targetEntry = {...targetFootprint, defense, defenses: {[defenseKey]: defense}};
   const reactionItem = [...(reactor.actor.items ?? [])].find(entry => entry.type === "action"
     && entry.system?.definition?.id === definition.id) ?? null;
   // The same advantage, disadvantage and forced critical hits as any attack: a Prone target within 5 ft, a Paralyzed one.
@@ -114,6 +112,8 @@ function reactionChildState({args, game, reactor, target, targetFootprint, sourc
     {tags: attackDefinitionTags}) : null;
   // Its tags, as an Action's own attacks see them (its weapon, the weapon's kind, melee or ranged).
   const {tags} = (attackTags as unknown as (a: unknown, d: unknown, o: Data) => {tags: string[]})(reactor.actor, definition, {item: reactionItem, ability});
+  const defense = resolveActorDefense(actor, defenseKey, {tags});
+  const targetEntry = {...targetFootprint, defense, defenses: {[defenseKey]: defense}};
   // shortcut: a reaction's healing bonus by cast level reads the spell's own level; upgrade when its slot is known here.
   const spellLevel = (definition as {metadata?: {spellLevel?: unknown}}).metadata?.spellLevel;
   // What its attack's rules see, as a declared attack's do, its target where it stands (a mover at its step), and its own:
