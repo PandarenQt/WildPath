@@ -75,11 +75,11 @@ test("a hold that ends while its body is being made leaves no body behind", asyn
   const {log, actors, creature, hold, holders, restore, bodyToken} = fixture();
   try {
     const making = holders.onEffectChanged(hold);
-    // Its Actor is still being made.
-    await creature.deleteEmbeddedDocuments("ActiveEffect", [hold.id]);
-    await holders.onEffectDeleted(hold);
-    assert.equal(log.created.length, 0, "no body yet to remove");
-    await making;
+    // At once, its Actor still being made: there is no body yet to remove.
+    creature.effects = creature.effects.filter(effect => effect !== hold);
+    const ended = holders.onEffectDeleted(hold);
+    assert.equal(log.created.length, 0);
+    await Promise.all([making, ended]);
     assert.deepEqual([log.created.length, log.deletedTokens.length, bodyToken()], [1, 1, undefined]);
     // Foundry then calls the deleteToken hook.
     await holders.onTokenDeleted({id: "body", actorId: "actor0", parent: null, flags: log.created[0].data[0].flags});
