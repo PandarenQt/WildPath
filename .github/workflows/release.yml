@@ -32,11 +32,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: system, path: dist}
       - run: |
-          notes() { awk -v v="## ${1#v} " 'index($0, "## ") == 1 {on = index($0, v) == 1; next} on' CHANGELOG.md; }
-          notes "$TAG" > notes.md
+          awk -v v="## ${TAG#v} " 'index($0, "## ") == 1 {on = index($0, v) == 1; next} on' CHANGELOG.md > notes.md
           gh release create "$TAG" dist/system.json dist/system.zip --title "WildPath ${TAG#v}" --notes-file notes.md --verify-tag
-          # 0.11.0's upgrade steps were corrected with 0.11.1: its page takes them too. Remove after that release.
-          if [ "$TAG" = v0.11.1 ]; then notes v0.11.0 > old.md; gh release edit v0.11.0 --notes-file old.md; fi
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
