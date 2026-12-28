@@ -354,6 +354,11 @@ export function registerClickAttack(config: {Token?: {objectClass?: unknown}}) {
   for ( const hook of ["controlToken", "updateToken", "deleteToken", "updateActor", "updateCombat", "deleteCombat"] ) {
     globals.Hooks.on(hook, () => { forgetWalk(); if ( shown || globals.canvas?.tokens?.hover ) refreshCard(); });
   }
+  // A creature that dies is no longer aimed at, so the next Action asks for its target; one targeted when dead (Revivify) stays.
+  globals.Hooks.on("applyTokenStatusEffect", (token, statusId, active) => {
+    const target = token as {targeted?: Set<unknown>; setTarget(on: boolean, options: Data): void};
+    if ( active && (statusId === "dead") && target.targeted?.has(globals.game.user) ) target.setTarget(false, {releaseOthers: false});
+  });
   // Another Scene has none of the creatures being aimed at.
   globals.Hooks.on("canvasTearDown", cancelPicking);
   // The card stands on the screen, not on the canvas: a pan or zoom leaves it behind.
