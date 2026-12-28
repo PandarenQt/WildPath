@@ -268,7 +268,7 @@
             {{#if preparedSpells.limit}}{{localize "WILDPATH.SHEET.PreparedCount" count=preparedSpells.count limit=preparedSpells.limit}}{{else}}{{localize "WILDPATH.SHEET.PreparedOnly" count=preparedSpells.count}}{{/if}}
           </span>
         {{/if}}
-        <button type="button" class="row-command" data-action="createItem" data-type="action">{{localize "WILDPATH.SHEET.Create"}}</button>
+        <button type="button" class="row-command" data-action="createItem" data-type="action" aria-label="{{localize "WILDPATH.SHEET.Create"}}: {{localize "WILDPATH.SHEET.Section.Actions"}}">{{localize "WILDPATH.SHEET.Create"}}</button>
       </div>
 
       {{#if actionGroups}}
@@ -324,7 +324,7 @@
           <div class="list-heading">
             <h4>{{localize "WILDPATH.SHEET.Features"}}</h4>
             <span>{{summary.featureCount}}</span>
-            <button type="button" class="row-command" data-action="createItem" data-type="feature">{{localize "WILDPATH.SHEET.Create"}}</button>
+            <button type="button" class="row-command" data-action="createItem" data-type="feature" aria-label="{{localize "WILDPATH.SHEET.Create"}}: {{localize "WILDPATH.SHEET.Features"}}">{{localize "WILDPATH.SHEET.Create"}}</button>
           </div>
           <ol class="sheet-list">
             {{#each featureItems as |item|}}
@@ -345,7 +345,7 @@
                 <button type="button" class="row-command" data-action="give" aria-label="{{localize "WILDPATH.HANDOVER.GiveButton"}}: {{actor.name}}" title="{{localize "WILDPATH.HANDOVER.GiveHint"}}">{{localize "WILDPATH.HANDOVER.GiveButton"}}</button>
                 <button type="button" class="row-command" data-action="search" aria-label="{{localize "WILDPATH.HANDOVER.SearchButton"}}: {{actor.name}}" title="{{localize "WILDPATH.HANDOVER.SearchHint"}}">{{localize "WILDPATH.HANDOVER.SearchButton"}}</button>
               {{/if}}
-              <button type="button" class="row-command" data-action="createItem" data-type="gear">{{localize "WILDPATH.SHEET.Create"}}</button>
+              <button type="button" class="row-command" data-action="createItem" data-type="gear" aria-label="{{localize "WILDPATH.SHEET.Create"}}: {{localize "WILDPATH.SHEET.Gear"}}">{{localize "WILDPATH.SHEET.Create"}}</button>
             </div>
           </div>
           {{#if summary.carryingStatus}}<span class="row-detail wp-warning">{{localize summary.carryingStatus}}</span>{{/if}}
@@ -458,7 +458,7 @@
       <div class="section-heading">
         <h3>{{localize "WILDPATH.SHEET.ActiveEffects"}}</h3>
         <span>{{summary.effectCount}}</span>
-        <button type="button" class="row-command" data-action="createEffect">{{localize "WILDPATH.SHEET.Create"}}</button>
+        <button type="button" class="row-command" data-action="createEffect" aria-label="{{localize "WILDPATH.SHEET.Create"}}: {{localize "WILDPATH.SHEET.ActiveEffects"}}">{{localize "WILDPATH.SHEET.Create"}}</button>
       </div>
 
       <ol class="sheet-list effect-list">

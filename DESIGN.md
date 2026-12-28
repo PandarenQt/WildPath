@@ -259,7 +259,7 @@ An actor sheet scrolls to the edge of its window, so that padding is its only ma
   minimums); a resource's name wraps rather than being cut.
 - **Rows:** one line of icon, name and detail, then the commands as one group. Long names truncate with an
   ellipsis rather than wrapping; the detail wraps, so a damage formula or a reason always shows whole. The commands go
-  below the name as a group before it gets less than 9rem.
+  below the name as a group before it gets less than 8rem (14rem where an enchantment has buttons there).
 - **Narrow sheets (30rem or less):** a 56px portrait, narrower commands, and a nav whose tabs are each as
   wide as their label (0.85rem), so all five stay on one row at 380px. This is a container query on the
   sheet, not a media query: the sheet is a window, so its width has nothing to do with the screen's.

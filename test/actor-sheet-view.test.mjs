@@ -21,6 +21,9 @@ test("each list says what its count counts, and the header's counts read right f
   for ( const [label, count] of [["Features", "featureCount"], ["Gear", "gearCount"]] ) {
     assert.match(sheet, new RegExp(`<h4>\\{\\{localize "WILDPATH\\.SHEET\\.${label}"\\}\\}</h4>\\s*<span>\\{\\{summary\\.${count}\\}\\}</span>`, "u"));
   }
+  const adds = sheet.match(/<button[^\n]*data-action="create(?:Item|Effect)"[^\n]*/gu);
+  assert.equal(adds.length, 4);
+  for ( const add of adds ) assert.match(add, /aria-label="\{\{localize "WILDPATH\.SHEET\.Create"\}\}: /u, "each Add names its list to a screen reader");
   const {ActionCount, ConditionCount} = JSON.parse(read("lang/en.json")).WILDPATH.SHEET;
   assert.deepEqual([ActionCount, ConditionCount], ["Actions {count}", "Conditions {count}"]);
 });

@@ -425,7 +425,7 @@
   gap: 0.35rem;
 }
 
-/* The commands share the name's line, and go below it as a group before they leave it less than 9rem. */
+/* The commands share the name's line, and go below it as a group before they leave it less than 8rem. */
 .wildpath.actor-sheet .sheet-row {
   display: flex;
   flex-wrap: wrap;
@@ -469,7 +469,7 @@
 }
 
 .wildpath.actor-sheet .row-main {
-  flex: 1 1 9rem;
+  flex: 1 1 8rem;
   display: grid;
   gap: 0.1rem;
   min-width: 0;
@@ -491,6 +491,8 @@
 /* A line breaks between an attack's facts, inside one only when it is wider than the row. */
 .wildpath.actor-sheet .row-fact { display: inline-block; }
 .wildpath.actor-sheet .row-enchantment { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem; }
+/* Room for an enchantment's name and its buttons on one line: the row's own commands go below first. */
+.wildpath.actor-sheet .row-main:has(.row-enchantment) { flex-basis: 14rem; }
 
 /* What a load does (over capacity, encumbered): read as a warning. */
 .wildpath.actor-sheet .row-detail.wp-warning {
@@ -1025,6 +1027,7 @@ body:has(#wildpath-landing) #wildpath-action-bar { display: none; }
 .wildpath.sheet .bastion-shared button:not(.row-command) { width: auto; }
 .wildpath.sheet .bastion-shared input[type="number"] { width: 5rem; }
 .wildpath.sheet .bastion-shared select { width: auto; }
+.wildpath.sheet .bastion-shared :is(label, .bastion-member) { display: inline-flex; align-items: center; gap: 0.25rem; }
 
 /* Touch. Any touch screen, a touchscreen laptop included: every target reaches 24px (WCAG 2.5.8); mouse sizes stay. */
 @media (any-pointer: coarse) {
