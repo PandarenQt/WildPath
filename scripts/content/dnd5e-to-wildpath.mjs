@@ -3014,16 +3014,19 @@ function typeSiblingsMerged(document, entries, activities) {
 /**
  * Whom a hit's "it is subjected to the following effect" is on, as a Trigger's predicate on its target's type: "If the target
  * is a non-Undead creature" (a Ghast), "a Humanoid" (a Werewolf), "a creature that isn't an Undead or elf" (a Ghoul). Null
- * for any creature. shortcut: an elf is not spared, as no creature's type says it is one; upgrade when a predicate can read
- * its target's species.
+ * for any creature. A word that is no creature type is a species (`targetSpecies.elf`).
  */
 export function riddenTypes(text) {
   const read = /\bIf the target is an? (?:non-(?<spared>\w+) creature|creature that isn['’]t an? (?<not>\w+(?: or \w+)?)|(?<only>\w+)), it is subject(?:ed)? to the following effect\b/u
     .exec(String(text ?? ""))?.groups;
   if ( !read ) return null;
-  const types = String(read.spared ?? read.not ?? read.only).split(" or ").map(creatureTypeOf).filter(Boolean);
-  if ( !types.length ) return null;
-  const of = {oneOf: {path: "targetType", values: types}};
+  const words = String(read.spared ?? read.not ?? read.only).split(" or ");
+  const types = words.map(creatureTypeOf).filter(Boolean);
+  // "If the target is a creature" is any.
+  const kinds = [...(types.length ? [{oneOf: {path: "targetType", values: types}}] : []), ...words.filter(word => !creatureTypeOf(word) && !/^(?:creature|target)$/iu.test(word))
+    .map(word => ({equals: {path: `targetSpecies.${word.toLowerCase()}`, value: true}}))];
+  if ( !kinds.length ) return null;
+  const of = (kinds.length === 1) ? kinds[0] : {any: kinds};
   return read.only ? of : {not: of};
 }
 

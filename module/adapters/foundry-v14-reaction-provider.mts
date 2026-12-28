@@ -14,7 +14,7 @@ import {movedToward} from "./foundry-v14-forced-movement.mjs";
 import {alliedTokens} from "./foundry-v14-auras.mjs";
 import {piercesIllusion} from "../helpers/senses.mjs";
 import {foundryActorSystemSnapshot} from "./foundry-v14-actor-system-adapter.mjs";
-import {carriedAction, conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, shownName, summonedOwners} from "../helpers/effect-sources.mjs";
+import {carriedAction, conditionsFrom, effectActionDefinition, effectGiverActor, hostedRules, shownName, speciesFacts, summonedOwners} from "../helpers/effect-sources.mjs";
 import {bindOwn, bindRelated, evaluatePredicate} from "../helpers/predicates.mjs";
 import {actionTags} from "../helpers/rule-elements.mjs";
 import {withReplacedCosts} from "../helpers/action-configuration.mjs";
@@ -258,6 +258,8 @@ export function createFoundryReactionProvider({resolve = defaultResolve} = {}) {
         targetEffects: Object.fromEntries([...(target?.actor?.effects ?? [])].filter(effect => !effect.disabled && !effect.isSuppressed)
           .map(effect => [slug(effect.name), true])),
         targetType: (target?.actor?.system as {details?: {type?: string}} | undefined)?.details?.type || null,
+        // Its species by name and family (`targetSpecies.elf`: a Ghoul's Claw spares elves).
+        targetSpecies: speciesFacts(target?.actor),
         // That creature's Hit Points as they stand now (`targetHealth.value`; on `attack.hit`, before its damage: "a creature
         // that has fewer than 100 Hit Points"), null with no creature, so a number check on it fails.
         targetHealth: healthOf(target?.actor?.system as {resources?: {health?: {value?: number; max?: number; temp?: number}}} | undefined),
