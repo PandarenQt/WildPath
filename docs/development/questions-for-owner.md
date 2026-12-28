@@ -1899,7 +1899,10 @@ Asked by the wave E srd-area-reads design.
 - **Also answered 2026-12-06: a Shield Guardian's amulet wearer is its controller**, and with a player's character as
   controller it makes death saves at 0 Hit Points unless its dying mode is "Dies". Built: the GM ticks the wearer in its
   Companion window; the SRD has no amulet Item that could do it.
-- (b) to (e) are open; mounts (c) and improvised weapons (d) still wait for you.
+- **(d) answered 2026-12-28: use the 2024 rules.** Built: two common actions beside the Unarmed Strike, Improvised Weapon and
+  its throw: 1d4 of a type chosen to fit the object, no Proficiency Bonus, thrown 20/60. Swung by Might, thrown by Agility.
+  For an object that resembles a weapon the GM hands out that weapon, so nothing is built for it.
+- (b), (c) and (e) are open; mounts (c) still wait for you.
 
 ### Q162. An ooze that splits (2026-12-27)
 - (a) The Split runs by itself, with no question to the GM. (b) With no room for both halves it does not split.

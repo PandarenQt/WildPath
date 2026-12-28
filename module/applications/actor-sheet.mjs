@@ -13,7 +13,7 @@ import {levelUp, pickFromCompendiums, poolMaxima} from "./level-up.mjs";
 import {announceRest, earlyRestText, restActor} from "./party-rest.mjs";
 import {askCompanion, controllersOf} from "./companion-control.mjs";
 import {identifierOf, restTags} from "../documents/actor.mjs";
-import {donningOf, movementTracked} from "../helpers/combat.mjs";
+import {movementTracked, payDonning} from "../helpers/combat.mjs";
 import {ruleProblems} from "../helpers/rule-guard.mjs";
 import {ATTUNEMENT_SLOTS, attunedCount, effectGiverActor, sourceRefDocument, unmetAttunement} from "../helpers/effect-sources.mjs";
 import {portentDice, portentFeature} from "../adapters/foundry-v14-portent.mjs";
@@ -747,15 +747,13 @@ export default class WildPathActorSheet extends KeepsTyping(HandlebarsApplicatio
 
   /**
    * @this {WildPathActorSheet} Equipping gear turns its rules on (`system.active`). In an encounter a player's Shield takes
-   * the Action and its body armor stays as it is (donningOf); the GM's never does.
+   * the Action and its body armor stays as it is (payDonning); the GM's never does.
    */
   static async #onToggleEquipped(event, target) {
     const item = this.actor.items.get(target.closest("[data-item-id]")?.dataset.itemId);
     if ( !item ) return;
-    const donning = game.user.isGM ? null : donningOf(item, this.actor);
-    const refuse = key => void ui.notifications.warn(game.i18n.format(`WILDPATH.SHEET.${key}`, {name: item.name}));
-    if ( donning && !donning.action ) return refuse("ArmorInCombat");
-    if ( donning && (!donning.ownTurn || !(await this.actor.spendResource("action", 1))) ) return refuse("ShieldAction");
+    const refusal = game.user.isGM ? null : await payDonning(item, this.actor);
+    if ( refusal ) return void ui.notifications.warn(game.i18n.format(`WILDPATH.SHEET.${refusal}`, {name: item.name}));
     await item.update({"system.active": !item.system.active});
   }
 

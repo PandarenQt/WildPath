@@ -108,6 +108,24 @@ test("worn armor given in a fight arrives stowed, outside one as it was", async 
   assert.deepEqual(bo.items.map(item => item.system.active), [true, false]);
 });
 
+test("in a fight a worn Shield costs its giver's Action on their own turn, and worn body armor stays; stowed, they go free", async t => {
+  const {creature, asked, send} = table(t);
+  const piece = (id, armor, active=true) => ({id, name: id, type: "gear", system: {quantity: 1, armor, active}});
+  const [ana, bo] = [creature("Ana", "ana", {items: [piece("shield", "shield"), piece("plate", "heavy"), piece("spare", "shield", false)]}), creature("Bo", "bo")];
+  let action = 1;
+  Object.assign(ana, {canAfford: costs => action >= costs.action, spendResource: async (_id, amount) => (action >= amount) && ((action -= amount), true)});
+  const give = async (itemId, user="ana") => (await send(user, {op: "give", from: ana.uuid, to: bo.uuid, itemId})).reason;
+  const turn = actor => { globalThis.game.combats = [{started: true, combatants: [{actor: ana}, {actor: bo}], combatant: {actor}}]; };
+  turn(bo);
+  assert.deepEqual([await give("shield"), await give("plate"), asked.length], ["ShieldAction", "ArmorInCombat", 0]);
+  turn(ana);
+  assert.equal(await give("spare"), undefined);
+  assert.equal(action, 1);
+  assert.equal(await give("shield"), undefined);
+  assert.deepEqual([action, names(ana)], [0, ["plate 1"]]);
+  assert.equal(await give("plate", "gm"), undefined, "a GM hands anything over");
+});
+
 test("with the receiver's player away the GM is asked; reach holds for one's own creature too", async t => {
   const {creature, users, asked, send} = table(t);
   const [ana, bo, pet] = [creature("Ana", "ana", {items: [potion]}), creature("Bo", "bo"), creature("Pet", "ana")];

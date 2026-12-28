@@ -653,6 +653,9 @@
       "Shove": "Shove: Prone",
       "Push": "Shove: Push",
       "UnarmedStrike": "Unarmed Strike",
+      "Improvised": "Improvised Weapon",
+      "ImprovisedThrown": "Improvised Weapon (Thrown)",
+      "ImprovisedType": "Damage type that fits the object",
       "OpportunityAttack": "Opportunity Attack",
       "Search": "Search",
       "Study": "Study",
@@ -2806,7 +2809,9 @@
         "TooFew": "You don't have that many.",
         "WholeStack": "This stack can only be given whole.",
         "Waiting": "This is already offered. Wait for the answer.",
-        "Declined": "It was not accepted."
+        "Declined": "It was not accepted.",
+        "ArmorInCombat": "Armor you wear can't come off during a fight. The GM can still hand it over.",
+        "ShieldAction": "Taking off your Shield takes your Action, on your own turn."
       }
     },
     "SHARE": {

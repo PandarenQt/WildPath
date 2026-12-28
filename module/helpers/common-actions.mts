@@ -1,6 +1,6 @@
 /**
  * The 2024 actions every creature has, after Baldur's Gate 3's common actions: Dash, Disengage, Dodge, Hide,
- * Grapple, Shove, an Unarmed Strike, and the Opportunity Attack reaction. They are not Items. The authority builds
+ * Grapple, Shove, an Unarmed Strike, an improvised weapon, and the Opportunity Attack reaction. They are not Items. The authority builds
  * each from its id (an intent's `actionRef: "common:dash"`), so a client can name one but never supply its rules,
  * and no creature carries copies.
  */
@@ -35,6 +35,12 @@ const TOUCH = {range: {type: "reach", distance: {value: 5, unit: "ft"}}, targeti
 /** Grapple and Shove (2024): "no more than one size larger than you". */
 const GRAB = {...TOUCH, targeting: {...TOUCH.targeting, maxSizeAboveSource: 1}};
 const UNTIL_TURN_END = {value: 0, units: "turns", expiry: "turnEnd"};
+/** An improvised weapon's 1d4, of the type that fits the object (its user picks, the GM judges). */
+const IMPROVISED_DAMAGE = {
+  damage: [{id: "improvised", expression: {type: "dice", number: 1, faces: 4}, damageType: "bludgeoning", provenance: "weapon-base"}],
+  configuration: [{id: "damage-type", type: "damage-type", label: "WILDPATH.COMMON.ImprovisedType", required: true, defaultValue: "bludgeoning",
+    allowedDamageTypes: ["bludgeoning", "piercing", "slashing", "acid", "cold", "fire", "lightning", "poison"],
+    effects: [{type: "replaceDamageType", componentIds: ["improvised"], damageTypeChoiceId: "damage-type"}]}]};
 /**
  * What a Dodge lasts by: "you lose these benefits if you have the Incapacitated condition or if your Speed is 0". The
  * conditions that leave a creature Incapacitated are named, as they don't give that status here.
@@ -167,6 +173,14 @@ const COMMON: Record<string, {name: string; img: string; definition: Data}> = {
   unarmed: {name: "WILDPATH.COMMON.UnarmedStrike", img: "icons/svg/combat.svg", definition: {costs: ACTION, ...TOUCH, tags: ["unarmed"],
     attack: {type: "melee", statistic: "weapon", defenseKey: "ac", proficient: true},
     damage: [{id: "unarmed", expression: {type: "constant", value: 1}, damageType: "bludgeoning", provenance: "weapon-base"}]}},
+  // 2024 Improvised Weapons: an object at hand, swung, or thrown 20/60. No Proficiency Bonus (`proficient` unset). Thrown it is
+  // a ranged attack by Agility, as only a weapon's Thrown property keeps Might; `melee` says it is no Ranged weapon (Archery).
+  improvised: {name: "WILDPATH.COMMON.Improvised", img: "icons/svg/barrel.svg", definition: {costs: ACTION, ...TOUCH,
+    attack: {type: "melee", statistic: "weapon", defenseKey: "ac", weapon: {category: "improvised"}}, ...IMPROVISED_DAMAGE}},
+  improvisedthrown: {name: "WILDPATH.COMMON.ImprovisedThrown", img: "icons/svg/tankard.svg", definition: {costs: ACTION, targeting: TOUCH.targeting,
+    range: {type: "ranged", normal: {value: 20, unit: "ft"}, long: {value: 60, unit: "ft"}},
+    attack: {type: "ranged", statistic: "weapon", defenseKey: "ac", ability: "agility", properties: ["thrown"],
+      weapon: {category: "improvised", melee: true}}, ...IMPROVISED_DAMAGE}},
   // 2024 Search, Study and Influence: the Action, then a check of one of its skills, which the GM judges (no DC). A check of
   // a skill it `finds` with also finds hidden creatures whose `foundDC` it meets (foundry-v14-search.mts).
   search: {name: "WILDPATH.COMMON.Search", img: "icons/svg/eye.svg", definition: {costs: ACTION, ...SELF,

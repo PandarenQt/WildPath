@@ -4,6 +4,7 @@ import {COMMON_ACTION_IDS, commonAction, commonActionId} from "../module/helpers
 import {validateActionDefinition, actionDefinitionActivationCost, actionDefinitionFromItem, usedDefinition} from "../module/helpers/action-definitions.mjs";
 import {actionBarContext} from "../module/helpers/action-bar-context.mjs";
 import {forbiddingRule} from "../module/helpers/rule-elements.mjs";
+import {attackTags, resolveActorAttackStatistic} from "../module/helpers/combat-statistics.mjs";
 import {resolveActionConfiguration} from "../module/helpers/action-configuration.mjs";
 import {endEffectsWhenEscaped, endEffectsWhenAttacked, bestSaveAbility, endEffectsWhenChecked, endEffectsOnActing} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {planStagedActionResolution, resumeStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
@@ -20,7 +21,7 @@ import {rollReply} from "./fixtures/roll-reply.mjs";
 
 test("every creature's common actions are valid Actions, built fresh from their id", () => {
   assert.deepEqual([...COMMON_ACTION_IDS], ["dash", "disengage", "dodge", "ready", "readyspell", "readymove", "help", "assist", "stabilize", "hide", "grapple", "shove", "push", "unarmed",
-    "search", "study", "influence", "escape", "free", "slip", "stand", "extinguish", "disarm", "utilize", "opportunity"]);
+    "improvised", "improvisedthrown", "search", "study", "influence", "escape", "free", "slip", "stand", "extinguish", "disarm", "utilize", "opportunity"]);
   assert.deepEqual(commonAction({uuid: "Actor.hero"}, "search").system.definition.metadata.test.skills,
     ["insight", "medicine", "perception", "survival"], "2024 Search: the Action, then one of these checks");
   const actor = {uuid: "Actor.hero"};
@@ -73,6 +74,18 @@ test("every creature's common actions are valid Actions, built fresh from their 
   assert.equal(made({type: "npc", items: [summoned]}), null, "a Spiritual Weapon has nothing else to strike with");
   assert.equal(made({type: "npc", items: [summoned, axe]}), "action:axe");
   assert.equal(made({type: "character", items: [summoned]}), "common:unarmed");
+});
+
+test("2024 Improvised Weapon: 1d4 of a chosen type, no Proficiency Bonus; thrown 20/60 by Agility, no Ranged weapon", () => {
+  const actor = {uuid: "Actor.hero", type: "character", system: {details: {level: 5},
+    abilities: {might: {value: 18}, agility: {value: 14}}}};
+  const [swung, thrown] = ["improvised", "improvisedthrown"].map(id => commonAction(actor, id).system.definition);
+  const bonus = ({attack}) => resolveActorAttackStatistic(actor, attack).totalModifier;
+  assert.deepEqual([bonus(swung), bonus(thrown), bonus(commonAction(actor, "unarmed").system.definition)], [4, 2, 7]);
+  assert.deepEqual([thrown.range.normal.value, thrown.range.long.value], [20, 60]);
+  assert.equal(attackTags(actor, thrown).tags.includes("ranged-weapon"), false);
+  const typed = choices => resolveActionConfiguration({definition: swung, actorSystem: {resources: {action: {value: 1, max: 1}}, pools: []}, choices}).configuration.effectiveDefinition.damage[0];
+  assert.equal(typed({"damage-type": "slashing"}).damageType, "slashing");
 });
 
 test("2024 first aid: Stabilize is offered only for another creature that is dying", () => {

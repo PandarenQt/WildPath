@@ -7,7 +7,7 @@
 3. Choose a class and answer its dialog.
 4. Press **Ability Scores**: the standard array, point buy, or rolls. You can also type the scores.
 5. Choose a species and a background, which raises your scores. If you choose the background first and your scores are all still 10, it asks for them before it is added.
-6. Equip the armor your starting equipment gave you (in a fight a Shield takes your Action to put on or take off, and other armor stays as it is), and drop any other weapons and gear. A weapon brings all its attacks: a Dagger comes with its throw, a Staff of Healing with its spells.
+6. Equip the armor your starting equipment gave you (in a fight a Shield takes your Action to put on, take off or give away, and other armor stays as it is), and drop any other weapons and gear. A weapon brings all its attacks: a Dagger comes with its throw, a Staff of Healing with its spells.
 
 Your subclass comes in the dialog of the level that gives it. One you drop on the sheet yourself needs its class there first, and brings no features of levels you already have.
 

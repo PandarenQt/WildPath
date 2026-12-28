@@ -197,6 +197,17 @@ export function donningOf(item, actor, {game=globalThis.game}={}) {
   return (armor === "shield") ? {action: true, ownTurn: movementTurn(actor, {game})} : {action: false};
 }
 
+/**
+ * Has `actor` pay for putting `item` on, or taking it off, now (donningOf). Null once it may, else why not, with nothing
+ * spent: `ArmorInCombat` or `ShieldAction` (`WILDPATH.SHEET`, `WILDPATH.HANDOVER.Refused`).
+ */
+export async function payDonning(item, actor, {game=globalThis.game}={}) {
+  const donning = donningOf(item, actor, {game});
+  if ( !donning ) return null;
+  if ( !donning.action ) return "ArmorInCombat";
+  return (donning.ownTurn && await actor.spendResource("action", 1)) ? null : "ShieldAction";
+}
+
 /* -------------------------------------------- */
 
 /**

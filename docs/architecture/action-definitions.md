@@ -969,6 +969,7 @@ Every creature has the 2024 actions anyone can take, with no Items (`module/help
 | Shove: Prone | The same save; on a failure, Prone |
 | Shove: Push | The same save; on a failure, pushed 5 feet away (forced movement, areas.md) |
 | Unarmed Strike | A melee attack for 1 + Might modifier bludgeoning damage |
+| Improvised Weapon | `improvised`: a melee weapon attack for 1d4 + Might modifier of the type its user picks for the object, with no Proficiency Bonus. `improvisedthrown`: thrown 20/60, by Agility (no Thrown property keeps Might), and no Ranged weapon (Archery) (Q161 (d), 2026-12-28) |
 | Search | The Action, then a Wits check: Insight, Medicine, Perception or Survival (chosen); the GM judges the total. Perception (`test.finds`) also finds hidden creatures (not allies) whose found DC it meets (Q18.2), and hidden traps (areas.md, Traps) |
 | Study | The Action, then an Intellect check: Arcana, History, Investigation, Nature or Religion. Investigation (`test.findsAreas`) also finds the hidden traps it is the skill for |
 | Influence | The Action, then a check: Deception, Intimidation, Performance, Persuasion or Animal Handling |

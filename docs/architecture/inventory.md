@@ -115,7 +115,8 @@ Domain code should not directly manipulate arbitrary Foundry storage documents.
 ## Putting armor on (2026-12-28)
 
 In an encounter a player's Shield takes the Action, on its creature's own turn, to equip or unequip, and body armor (minutes
-in the rules) can't change (`donningOf`, `helpers/combat.mjs`, asked by the sheet's Equip). Weapons and other gear are free,
+in the rules) can't change (`donningOf`, `helpers/combat.mjs`, asked by the sheet's Equip). Giving away what
+it wears costs the same (`payDonning`: Give, and a drop on another sheet of the same player). Weapons and other gear are free,
 and so is everything outside an encounter and for the GM.
 
 ## Carrying (2026-10-21)
