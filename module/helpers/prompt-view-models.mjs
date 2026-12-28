@@ -190,7 +190,7 @@ function targetListControl(payload, requestType) {
     id: "targets",
     type: PROMPT_CONTROL_TYPES.TARGET_LIST,
     label: instances != null ? "WILDPATH.PROMPT.TargetShares"
-      : requestType === RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT ? `WILDPATH.PROMPT.TargetRefinement${limited ? "UpTo" : ""}` : "WILDPATH.PROMPT.Targets",
+      : requestType === RESOLUTION_REQUEST_TYPES.TARGET_REFINEMENT ? (limited ? "WILDPATH.PROMPT.TargetRefinementUpTo" : "WILDPATH.PROMPT.TargetRefinement") : "WILDPATH.PROMPT.Targets",
     ...(instances != null ? {labelData: {count: instances}, instances} : limited ? {labelData: {count: max}} : {}),
     description: null,
     required: payload.validation?.required === true || payload.targeting?.required === true,
