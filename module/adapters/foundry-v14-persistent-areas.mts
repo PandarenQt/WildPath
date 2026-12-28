@@ -167,8 +167,11 @@ export interface AreaFlag {
   concentrationEffect?: string | null;
   /** The ambient light the area sheds (its id on the Scene). */
   lightId?: string | null;
-  /** The Token whose own light the area sheds while it lasts, and that light as it was before. */
-  lightToken?: {id: string; previous: {light: Data | null; sunlight: boolean}} | null;
+  /**
+   * The Token whose own light the area sheds while it lasts, and that light as it was before any area shed one; `order`
+   * counts up among the areas on one Token, the last made being the one it shows (an older world's has none: 0).
+   */
+  lightToken?: {id: string; previous: {light: Data | null; sunlight: boolean}; order?: number} | null;
   /** The Token an attached area surrounds and follows, when not its caster's (Daylight cast on an object). */
   anchorTokenId?: string | null;
   /**
@@ -1255,19 +1258,31 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     return made;
   }
 
+  /** The radii a light or darkness is shed with, on a Token or as an ambient light. */
+  const lightConfig = (light: AreaLight) => ({bright: Number(light.bright) || 0,
+    dim: Math.max(Number(light.dim) || 0, Number(light.bright) || 0), negative: light.darkness === true});
+
+  /** The areas shedding light through the Token of this id, in the order made. */
+  const lightsOn = (scene: AreaScene, tokenId: string) => sceneAreas(scene).filter(({flag}) => flag.lightToken?.id === tokenId)
+    .sort((a, b) => (a.flag.lightToken!.order ?? 0) - (b.flag.lightToken!.order ?? 0));
+
   /**
    * A lasting area that sheds light (Daylight) or darkness (Darkness) gets it at its center, tagged as sunlight when its
    * light is; it goes when the area goes. An attached area's light is its Token's own, so it moves with the Token; the
-   * Token's own light comes back after.
+   * Token's own light comes back after the last such area on it (onRegionDeleted).
    */
   async function shedLight(region: AreaRegion, scene: AreaScene, flag: AreaFlag, light: AreaLight) {
-    const config = {bright: Number(light.bright) || 0, dim: Math.max(Number(light.dim) || 0, Number(light.bright) || 0),
-      negative: light.darkness === true};
+    const config = lightConfig(light);
     const anchor = flag.attached ? scene.tokens.get(anchorOf(flag) ?? "") : null;
     if ( anchor?.update ) {
-      const previous = {light: (anchor.toObject?.().light as Data | undefined) ?? null, sunlight: anchor.flags?.wildpath?.sunlight === true};
+      // Another area's light on it is not its own: what it had before that one is.
+      const others = lightsOn(scene, anchor.id).filter(other => other.region.id !== region.id);
+      const previous = others[0]?.flag.lightToken?.previous
+        ?? {light: (anchor.toObject?.().light as Data | undefined) ?? null, sunlight: anchor.flags?.wildpath?.sunlight === true};
+      // Kept before the Token is lit, so an older area ending meanwhile sees this one.
+      await region.update({"flags.wildpath.area.lightToken": {id: anchor.id, previous: structuredClone(previous),
+        order: (others.at(-1)?.flag.lightToken?.order ?? 0) + 1}});
       await anchor.update({light: config, "flags.wildpath.sunlight": light.sunlight === true});
-      await region.update({"flags.wildpath.area.lightToken": {id: anchor.id, previous}});
       return;
     }
     const center = areaFieldsCenter(flag.fields, scene);
@@ -1701,13 +1716,14 @@ export function createFoundryPersistentAreas({game, coordinator, resolveAction, 
     if ( children.length ) await scene?.deleteEmbeddedDocuments?.("Region", children);
     // The walls it opened stand again, but where another opening area still lies (syncOpenedWalls).
     if ( area.persistence.walls === "open" ) await syncOpenedWalls(region, {ended: true});
-    // Its light goes with it; a Token whose light it was gets its own back.
+    // Its light goes with it; a Token whose light it was shows the last made area's still on it, or gets its own back.
     if ( area.lightId ) await scene?.lights?.get(area.lightId)?.delete();
     const {lightToken} = area;
     const holder = lightToken ? scene?.tokens.get(lightToken.id) : null;
     if ( lightToken && holder?.update ) {
-      await holder.update({light: lightToken.previous.light ?? {bright: 0, dim: 0, negative: false},
-        "flags.wildpath.sunlight": lightToken.previous.sunlight});
+      const left = lightsOn(scene!, lightToken.id).at(-1)?.flag.persistence.light;
+      await holder.update({light: left ? lightConfig(left) : lightToken.previous.light ?? {bright: 0, dim: 0, negative: false},
+        "flags.wildpath.sunlight": left ? left.sunlight === true : lightToken.previous.sunlight});
     }
     // What it held only while in it ends with it (Web's Restrained once the webs are gone).
     if ( releases(area) ) {

@@ -50,7 +50,9 @@ export function createTargetCandidate(data) {
     tags: [...(data.tags ?? [])],
     conditions: [...(data.conditions ?? [])],
     metadata: clonePlain(data.metadata ?? {}),
-    eligibility: data.eligibility ?? {ok: true, code: TARGET_CODES.OK}
+    eligibility: data.eligibility ?? {ok: true, code: TARGET_CODES.OK},
+    // Kept from its chooser (a GM-hidden creature in a player's area).
+    ...((data.undisclosed === true) ? {undisclosed: true} : {})
   };
 }
 
@@ -194,7 +196,8 @@ export function refineTargetSet({targetSet, policy={}, decisions=[], context={}}
     applyDecision({decision, selected, excluded, overrides, marks});
   }
 
-  validateSelectionLimits({selected, decisions, policy, context, validation});
+  spareUndisclosed({candidates: targetSet.candidates, selected, policy, context});
+  validateSelectionLimits({candidates: targetSet.candidates, selected, decisions, policy, context, validation});
 
   const finalTargets = targetSet.candidates.filter(candidate => selected.has(candidate.id) && !excluded.has(candidate.id))
     .map(cloneCandidate);
@@ -321,7 +324,18 @@ function applyDecision({decision, selected, excluded, overrides, marks}) {
   }
 }
 
-function validateSelectionLimits({selected, decisions, policy, context, validation}) {
+/**
+ * A chooser never shown a candidate (`undisclosed`) can't leave it out: past the most its policy keeps, those chosen come
+ * first and the undisclosed ones left over are spared, rather than a refusal that would tell of them.
+ */
+function spareUndisclosed({candidates, selected, policy, context}) {
+  if ( policy.maxSelections == null ) return;
+  const most = evaluateLimit(policy.maxSelections, context);
+  const undisclosed = candidates.filter(candidate => candidate.undisclosed && selected.has(candidate.id));
+  while ( (selected.size > most) && undisclosed.length ) selected.delete(undisclosed.pop().id);
+}
+
+function validateSelectionLimits({candidates, selected, decisions, policy, context, validation}) {
   const choiceCount = new Set(decisions.map(decision => decision.targetId)).size;
   const maxChoices = policy.maxChoices == null ? Infinity : evaluateLimit(policy.maxChoices, context);
   const minChoices = policy.minChoices == null ? 0 : evaluateLimit(policy.minChoices, context);
@@ -331,7 +345,10 @@ function validateSelectionLimits({selected, decisions, policy, context, validati
   if ( choiceCount > maxChoices || selected.size > maxSelections ) {
     validation.push({code: TARGET_CODES.SELECTION_LIMIT_REACHED, reason: "too many target choices"});
   }
-  if ( choiceCount < minChoices || selected.size < minSelections ) {
+  // Nor does an undisclosed one make up for too few of those shown, as that acceptance would tell of it as well.
+  const shown = candidates.filter(candidate => !candidate.undisclosed && candidate.eligibility?.ok);
+  const kept = shown.filter(candidate => selected.has(candidate.id)).length;
+  if ( choiceCount < minChoices || selected.size < minSelections || kept < Math.min(minSelections, shown.length) ) {
     validation.push({code: TARGET_CODES.SELECTION_MINIMUM_NOT_MET, reason: "not enough target choices"});
   }
 }

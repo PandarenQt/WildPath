@@ -170,7 +170,9 @@ drawn option's `useAction`) with every creature ticked, and its user unticks tho
 only decisions about the authority's own candidates, so a forged id is refused. An area that caught no one asks no
 one. A GM-hidden creature in the area of a player-owned creature's Action is not offered (`undisclosed` on its
 candidate, which the chooser's payload leaves out) and so stays chosen. With `targeting.count` its user keeps at most
-that many ("up to six creatures of your choice in": Slow). An `appliesTo: {from: "area"}` healing entry with no save
+that many ("up to six creatures of your choice in": Slow); a hidden creature then stays chosen only while those its user
+kept leave room for it, and is spared otherwise, so no refusal tells of it (2026-12-28). An area that covers only hidden
+creatures asks its player nothing, as an empty one does. An `appliesTo: {from: "area"}` healing entry with no save
 outcome or `share` may go to any creature the area covered, chosen or not, and comes even when none was chosen (Land's
 Aid, Q77): only the healing stages run with no chosen target; attacks, saves, damage and effects do not. The converter
 writes it on "each creature of your choice in a/an/the/that ..." and "... within N feet of" (Land's Aid, Sleep, Weird,
@@ -533,7 +535,7 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
     Storm of Vengeance's third round is `{count: 6, refinementPolicy: {requiresSelection: true, minSelections: 6}}`
     behind a `ticks: {from: 2, to: 2}` gate; other uses: a homebrew ward that each round smites one intruder of its
     caster's choice, a healing spring that mends up to two creatures in it. A GM-hidden creature stays chosen
-    (`undisclosed`).
+    while the count has room for it (`undisclosed`).
     ```js
     {on: ["turn.started"], turnOf: "source", ticks: {from: 2, to: 2},
       action: {targeting: {type: "multiple", count: 6, refinementPolicy: {requiresSelection: true, minSelections: 6}} /* … */}}
@@ -884,8 +886,10 @@ Scene's units):
   Region. The Region keeps the light's id (`flags.wildpath.area.lightId`), and deleting the Region deletes the light.
 - **Darkness:** `darkness: true` makes it a darkness source (`negative`).
 - **Attached areas:** an attached area (an emanation, or one cast on an object) uses its Token's own light instead,
-  so the light moves with the Token. The Token's own light is kept in `flags.wildpath.area.lightToken` and restored
-  when the area ends.
+  so the light moves with the Token. The Token's own light is kept in `flags.wildpath.area.lightToken.previous` and
+  restored when the area ends. With several areas on one Token (Darkness from two casters, Daylight cast again), each
+  keeps the light from before the first of them, the Token shows the last made (`lightToken.order`), and its own light
+  comes back when none is left, whichever ends first.
 - **Cast on an object:** `persistence.onObject: <choice id>` names a yes/no configuration choice. When it is chosen,
   the area surrounds the Token at its center and follows it (`anchorTokenId`, and the Region's attachment).
 - **Dispelling:** `dispels: N` ends each overlapping area of the opposite kind, light against darkness, cast at level N
