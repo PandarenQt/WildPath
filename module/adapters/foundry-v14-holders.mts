@@ -80,6 +80,8 @@ export function createFoundryHolders({game, fromUuid=(globalThis as {fromUuid?: 
     const token = await actor.getTokenDocument({name, x: held.x, y: held.y, width: held.width ?? 1, height: held.height ?? 1,
       elevation: held.elevation ?? 0, ...(held.level ? {level: held.level} : {}), flags: {wildpath: flags}}, {parent: scene});
     await scene.createEmbeddedDocuments("Token", [token.toObject()]);
+    // The hold ended while its body was being made: its deletion found no body to remove.
+    if ( !(await fromUuid?.(uuid)) ) await onEffectDeleted(effect);
   }
 
   /** A hold with a body ended: its Token goes (onTokenDeleted then deletes its Actor). */
