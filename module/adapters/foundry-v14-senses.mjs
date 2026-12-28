@@ -18,7 +18,7 @@ import { conditionsFrom } from "../helpers/effect-sources.mjs";
 import { movementSpeeds } from "../helpers/movement-modes.mjs";
 import { evaluatePredicate } from "../helpers/predicates.mjs";
 import { actionTags } from "../helpers/rule-elements.mjs";
-import { alliedTokens, enemiesWithin } from "./foundry-v14-auras.mjs";
+import { alliedTokens, enemiesWithin, tokenDistance } from "./foundry-v14-auras.mjs";
 import { deadCreature, ownTurnCombat, planeOf } from "./foundry-v14-creature-tokens.mjs";
 import { WILDPATH } from "../config.mjs";
 /** Its creature's senses applied to a Token's prepared sight and detection modes (before Foundry fills the rest). */
@@ -108,12 +108,8 @@ export function tokenSees(scene, viewer, seen, { distance, lit = false, space = 
         return false;
     if (viewer.id === seen.id)
         return true;
-    if (distance === undefined) {
-        const grid = createFoundryV14TacticalGridAdapter({ scene: scene });
-        const [from, to] = [viewer, seen].map(token => { const result = grid.tokenToFootprint(token); return result.ok ? result.footprint : null; });
-        const fields = (from && to) ? footprintDistance(from, to) : NaN;
-        distance = Number.isFinite(fields) ? fields * (Number(scene?.grid?.distance) || 5) : null;
-    }
+    if (distance === undefined)
+        distance = tokenDistance(viewer, seen);
     const collides = foundrySightCollision(scene);
     if (collides && (coverBetween({ source: viewer, target: seen, collides }) === "total"))
         return false;
@@ -158,10 +154,9 @@ export function coverFromFoes(token) {
     const collides = foundrySightCollision(scene);
     if (!token || !scene || !collides)
         return null;
-    const defeated = globalThis.CONFIG?.specialStatusEffects?.DEFEATED ?? "dead";
     let least = null;
     for (const foe of scene.tokens ?? []) {
-        if (!foe.actor || (foe.id === token.id) || (foe.hidden === true) || foe.actor.statuses?.has?.(defeated) || !tokensHostile(token, foe))
+        if (!foe.actor || (foe.id === token.id) || (foe.hidden === true) || deadCreature(foe.actor) || !tokensHostile(token, foe))
             continue;
         const held = heldCover(token, foe);
         const walls = (held === "total") ? held : coverBetween({ source: foe, target: token, collides });

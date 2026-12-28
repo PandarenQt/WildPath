@@ -3,32 +3,18 @@ import { foundryActorSystemSnapshot } from "./foundry-v14-actor-system-adapter.m
 import { createActionResolutionState, createActionReactionChildState } from "../resolvers/action-pipeline-resolver.mjs";
 import { reactionTargetTokenId } from "../resolvers/reaction-resolver.mjs";
 import { actionCombatStatistics, attackAbility, attackForcedOutcome, attackRollMode, attackTags, damageMultiplier, ignoredDefenses, resolveActorDefense, slotRecallFor } from "../helpers/combat-statistics.mjs";
-import { conditionsFrom } from "../helpers/effect-sources.mjs";
-import { combatTurnContext } from "./foundry-v14-creature-tokens.mjs";
-import { movedToward } from "./foundry-v14-forced-movement.mjs";
 import { hitDieContext } from "../helpers/spellcasting.mjs";
 import { footprintDistance } from "../helpers/grid-footprints.mjs";
 import { combatTurnKey } from "../helpers/combat.mjs";
-import { alliesOf, allyNearTarget, enemiesWithin, helpedByAlly, inTheAir } from "./foundry-v14-auras.mjs";
-import { sunlightContext } from "./foundry-v14-sunlight.mjs";
-import { environmentContext } from "./foundry-v14-environment.mjs";
-import { attackSight, closeCombatContext, longRangeContext, targetFacts, underwaterContext } from "./foundry-v14-senses.mjs";
-import { fearContext } from "./foundry-v14-fear.mjs";
+import { closeCombatContext, longRangeContext, underwaterContext } from "./foundry-v14-senses.mjs";
 import { economyResourcesFromActorResources } from "../helpers/action-economy.mjs";
 import { createAutomationEvent } from "../helpers/automation-events.mjs";
 import { publicName, tokenRef } from "../helpers/entity-refs.mjs";
 import { movementTransitionRelations } from "../helpers/movement-transition.mjs";
 import { zeroHpAgainst } from "./foundry-v14-zero-hp.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
-import { addConcentrationHolders, foundryConcentrationContext, reducedToZeroFor } from "../resolvers/foundry-multiplayer-runtime.mjs";
+import { addConcentrationHolders, attackFacts, foundryConcentrationContext, reducedToZeroFor } from "../resolvers/foundry-multiplayer-runtime.mjs";
 const PROPOSED_EVENT = "movement.transition-proposed";
-/** Whether its target is missing Hit Points (`targetDamaged`) and is Bloodied (`targetBloodied`), as the runtime's attacks read. */
-function healthContext(actor) {
-    const health = actor?.system?.resources?.health;
-    const max = Number(health?.max);
-    const value = Number(health?.value) || 0;
-    return { targetDamaged: Number.isFinite(Number(health?.value)) && (value < max), targetBloodied: (max > 0) && (value <= max / 2) };
-}
 const DISPOSITIONS = { "-1": "hostile", "0": "neutral", "1": "friendly", "-2": "secret" };
 /**
  * Actor documents and controllers for every creature a reaction may involve, and live resource snapshots.
@@ -95,33 +81,17 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
     const { tags } = attackTags(reactor.actor, definition, { item: reactionItem, ability });
     // shortcut: a reaction's healing bonus by cast level reads the spell's own level; upgrade when its slot is known here.
     const spellLevel = definition.metadata?.spellLevel;
-    const context = { tags, ...(Number.isFinite(spellLevel) ? { castLevel: spellLevel } : {}), attack: { type, ...(Number.isFinite(fields) ? { adjacent: distance <= 5, distance } : {}),
-            ...attackSight({ attacker: reactor.actor, target: actor, attackerToken: reactor, targetToken: target, distance }),
-            // A ranged one beside an enemy, as the runtime's own attacks see it, its target where it stands (a mover at its step).
-            ...closeCombatContext(reactor, { item: reactionItem, definition,
-                footprints: { [target.id]: targetFootprint.footprint } }),
+    // What its attack's rules see, as a declared attack's do, its target where it stands (a mover at its step), and its own:
+    const footprint = targetFootprint.footprint ?? null;
+    const facts = attackFacts({ type, attacker: reactor.actor, target: actor, attackerToken: reactor, targetToken: target, distance, footprint, game });
+    const context = { tags, ...(Number.isFinite(spellLevel) ? { castLevel: spellLevel } : {}), ...facts, attack: { ...facts.attack,
+            // a ranged one beside an enemy,
+            ...closeCombatContext(reactor, { item: reactionItem, definition, footprints: { [target.id]: footprint } }),
             ...longRangeContext(definition, distance), ...underwater,
-            fromTarget: conditionsFrom(reactor.actor, actor),
-            fromAttacker: conditionsFrom(actor, reactor.actor),
-            allyNearTarget: allyNearTarget(reactor, target, targetFootprint.footprint ?? null),
-            helpedByAlly: helpedByAlly(reactor, actor), attackerAllies: alliesOf(reactor),
-            // Its target's health, as an Action's own attacks see it (Colossus Slayer, Blood Frenzy; Warrior's Wrath).
-            ...healthContext(actor),
-            // What it is and whether it is in the air, and what attacks it.
-            targetType: actor.system?.details?.type || null, attackerType: reactor.actor.system?.details?.type || null,
-            targetSubtype: actor.system?.details?.subtype || null, attackerSubtype: reactor.actor.system?.details?.subtype || null,
-            movedToward: movedToward(reactor, target), targetFlying: inTheAir(target),
-            // ... the combat's round and whether it has taken a turn (Assassinate).
-            ...combatTurnContext(reactor, target, game),
-            // Whose turn it is, and its target's side, immunities and place.
-            ...targetFacts(reactor, target, { attacker: reactor.actor, target: actor, game }),
-            // An attack answering a creature's move is an Opportunity Attack (2024 Escape the Horde gives it Disadvantage).
-            // ... or one a feature makes as one (Sentinel's, tagged "opportunity").
+            // and whether it is an Opportunity Attack: one answering a creature's move (2024 Escape the Horde gives it
+            // Disadvantage), or one a feature makes as one (Sentinel's, tagged "opportunity").
             opportunity: ((args.baseChildState.sourceEvent ?? args.candidate.event)?.type === PROPOSED_EVENT)
-                || attackDefinitionTags.includes("opportunity") },
-        // Its target as a related creature, as an Action's own attacks see it (Terror Frenzy's Frightened creature).
-        related: { target: actor }, enemiesWithin: enemiesWithin(reactor),
-        ...sunlightContext(reactor), ...environmentContext(reactor), ...fearContext(reactor) };
+                || attackDefinitionTags.includes("opportunity") } };
     const rollMode = definition.attack ? attackRollMode(reactor.actor, actor, { type, statistic: definition.attack.statistic ?? null, item: reactionItem, ability, context }) : null;
     const criticalBy = { type, context, attacker: reactor.actor, definition, item: reactionItem };
     const forced = definition.attack ? attackForcedOutcome(actor, criticalBy) : null;
@@ -134,6 +104,9 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
     // and extra damage sees this attack (Sneak Attack on an Opportunity Attack).
     const statistics = actionCombatStatistics(reactor.actor, definition, { item: reactionItem,
         turn: combatTurnKey(reactor.actor), context: { ...context, attack: { ...context.attack, rollMode } }, target: actor });
+    // Its Modifiers only make up `modifierTotal`; the rest goes with it as on a declared attack (its critical range, its weapon
+    // and working bindings, which its attack events carry).
+    const { modifiers: _modifiers, ...attackStatistics } = (statistics.attack ?? {});
     const ignored = ignoredDefenses(reactor.actor, { tags: attackDefinitionTags, attack: definition.attack, context,
         item: reactionItem });
     const targetSystem = foundryActorSystemSnapshot(actor);
@@ -181,19 +154,7 @@ function reactionChildState({ args, game, reactor, target, targetFootprint, sour
             // The reactor's Hit Die outcomes, for the healing it pays with Hit Point Dice (Lifedrinker's).
             ...hitDieContext(reactor.actor.hitDieOutcomes?.()) },
         attack: (statistics.attack || rollMode) ? {
-            ...(statistics.attack ? { statistic: statistics.attack.statistic, modifierTotal: statistics.attack.modifierTotal,
-                ...(statistics.attack.dice ? { dice: statistics.attack.dice } : {}),
-                // Its critical range (Improved Critical) and its d20's floor (Trance of Order), as on a declared attack.
-                ...(statistics.attack.policy ? { policy: statistics.attack.policy } : {}),
-                ...(statistics.attack.naturalMinimum ? { naturalMinimum: statistics.attack.naturalMinimum } : {}),
-                // Its weapon and its working bindings, which its attack events carry (`weapon:<id>`, `enchanted:<key>`): an
-                // Opportunity Attack's too.
-                ...(statistics.attack.weaponId ? { weaponId: statistics.attack.weaponId } : {}),
-                ...(statistics.attack.weaponFormIds ? { weaponFormIds: statistics.attack.weaponFormIds } : {}),
-                ...(statistics.attack.ammunitionId ? { ammunitionId: statistics.attack.ammunitionId } : {}),
-                ...(statistics.attack.itemIds ? { itemIds: statistics.attack.itemIds } : {}),
-                ...(statistics.attack.enchantments ? { enchantments: statistics.attack.enchantments } : {}),
-                ...(statistics.attack.magical ? { magical: true } : {}) } : {}),
+            ...attackStatistics,
             ...(attackedBonus ? { bonusByTarget: { [target.id]: attackedBonus } } : {}),
             ...(rollMode ? { rollMode } : {}), ...(forced ? { outcomesByTarget: { [target.id]: forced } } : {})
         } : null,
