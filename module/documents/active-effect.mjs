@@ -13,6 +13,15 @@ import {refuseBrokenRules, refuseLockedEnding, refusePlayerMechanics} from "../h
 export default class WildPathActiveEffect extends ActiveEffect {
 
   /**
+   * Effects from packs before 0.11.0 may name a picture of the dnd5e system, which a world without it cannot load.
+   * @inheritDoc
+   */
+  static migrateData(source, options) {
+    if ( source.img?.startsWith?.("systems/dnd5e/icons/") ) source.img = "icons/svg/aura.svg";
+    return super.migrateData(source, options);
+  }
+
+  /**
    * A player's edit of its RuleElements is refused: only a GM changes what it does. An edit adding problems to them is
    * refused, with them in words (a macro's too, not only a sheet's).
    */
