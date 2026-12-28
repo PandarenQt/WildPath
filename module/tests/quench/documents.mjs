@@ -16,6 +16,7 @@ export function registerDocumentTests(quench) {
           assert.equal(actor.toObject(true).prototypeToken.actorLink,type === "character","only a character's Tokens share its sheet");
           assert.equal(actor.toObject(true).prototypeToken.disposition,(type === "character") ? CONST.TOKEN_DISPOSITIONS.FRIENDLY : CONST.TOKEN_DISPOSITIONS.HOSTILE,"a character starts friendly");
           assert.equal(actor.toObject(true).prototypeToken.sight.enabled,type === "character","a character's Tokens can see");
+          assert.equal(actor.toObject(true).prototypeToken.displayName,CONST.TOKEN_DISPLAY_MODES.HOVER,"a new creature's name shows on hover");
           assert.equal(actor.system.details[detail],1,`${type} detail should receive its schema default`);
           assert.equal(actor.system.resources.health.max,10,`${type} health maximum should prepare correctly`);
           assert.equal(actor.system.resources.reaction.value,1,`${type} reaction should receive its schema default`);

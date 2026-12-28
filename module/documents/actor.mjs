@@ -113,20 +113,24 @@ export default class WildPathActor extends Actor {
    * Content older than the world's migrations (a pack import, paste or JSON import) is fixed before it is stored
    * (`actorCreateFix`); the world migrations only reach what existed when they ran.
    * A new character is one person, so its Tokens share its sheet, stand with the party and see (Foundry's are unlinked,
-   * hostile and blind by default). Creation data that says either way (a duplicate, an import, a summon) is kept.
+   * hostile and blind by default). Any new creature's Tokens show their name to whoever points at them, as the turn order
+   * does, and their Hit Points to their owners and the GM; the copies of an unlinked one are numbered. Creation data that
+   * says either way (a duplicate, an import, a summon) is kept.
    */
   async _preCreate(data, options, user) {
     if ( (await super._preCreate(data, options, user)) === false ) return false;
     const fix = actorCreateFix(this._source);
     if ( fix ) this.updateSource(fix);
-    if ( this.type === "character" ) {
-      const token = data?.prototypeToken;
-      this.updateSource({prototypeToken: {
-        ...((token?.actorLink === undefined) ? {actorLink: true} : {}),
-        ...((token?.disposition === undefined) ? {disposition: CONST.TOKEN_DISPOSITIONS.FRIENDLY} : {}),
-        ...((token?.sight?.enabled === undefined) ? {sight: {enabled: true}} : {})
-      }});
-    }
+    const token = data?.prototypeToken;
+    const character = this.type === "character";
+    this.updateSource({prototypeToken: {
+      ...((token?.displayName === undefined) ? {displayName: CONST.TOKEN_DISPLAY_MODES.HOVER} : {}),
+      ...((token?.displayBars === undefined) ? {displayBars: CONST.TOKEN_DISPLAY_MODES.OWNER} : {}),
+      ...((!character && (token?.appendNumber === undefined)) ? {appendNumber: true} : {}),
+      ...((character && (token?.actorLink === undefined)) ? {actorLink: true} : {}),
+      ...((character && (token?.disposition === undefined)) ? {disposition: CONST.TOKEN_DISPOSITIONS.FRIENDLY} : {}),
+      ...((character && (token?.sight?.enabled === undefined)) ? {sight: {enabled: true}} : {})
+    }});
     return undefined;
   }
 
