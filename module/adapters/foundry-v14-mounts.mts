@@ -32,7 +32,7 @@ import {sceneCollision} from "./foundry-v14-walls.mjs";
 
 type Data = Record<string, unknown>;
 interface RideEffect {id?: string; parent?: MountActor | null; statuses?: Iterable<string>; delete?(): Promise<unknown>;
-  flags?: {wildpath?: {conditionEffect?: {metadata?: {ridden?: boolean; control?: boolean; actionDefinitionId?: string}}}}}
+  flags?: {wildpath?: {conditionEffect?: {metadata?: {ridden?: boolean; control?: boolean}}}}}
 type RiderFlags = {wildpath?: {mount?: string | null}} | undefined;
 interface MountActor {uuid: string; type?: string; statuses?: Iterable<string>; effects?: Iterable<RideEffect>;
   isToken?: boolean; getGrantedMovement?(): Array<{mode?: string}>; refillTurn?(): Promise<unknown>}
@@ -42,7 +42,6 @@ interface MountCombatant {id: string; initiative?: number | null; token?: MountT
   update(data: Data): Promise<unknown>}
 interface MountCombat {started?: boolean; combatants?: Iterable<MountCombatant> | null; createEmbeddedDocuments(type: string, data: Data[]): Promise<unknown>}
 
-const FALLING_OFF = "action:falling-off";
 /** Marks a ride's own update of its rider's Token (`options.wildpath`): the GM's undo list doesn't keep it. */
 const OF_RIDE = {ofRide: true};
 /** How far ahead of its rider a controlled mount stands in the turn order; a summon stands thousandths behind its caster. */
@@ -91,6 +90,8 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
   // The riders this client is moving now, and those whose save is still to come: one save for one shove, however many steps.
   const moving = new Set<string>();
   const shaken = new Set<string>();
+  // Those making that save now.
+  const saving = new Set<string>();
   // One rider's move at a time, each to where its mount stands by then.
   let queue: Promise<unknown> = Promise.resolve();
   // One at a time too: two Tokens of one creature would each end the same ride.
@@ -205,12 +206,13 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
     if ( !mountOf(rider) || !rider.actor ) return;
     const label = game.i18n?.localize?.("WILDPATH.COMMON.FallingOff") ?? "Falling Off";
     const self = {actorRef: rider.actor.uuid, tokenId: rider.id, sceneId: rider.parent!.id};
-    await runAuthorityAction({coordinator: coordinator as never, resolveAction: resolveAction as never, logger, senderUserId: String(game.user?.id),
+    saving.add(rider.id);
+    try { await runAuthorityAction({coordinator: coordinator as never, resolveAction: resolveAction as never, logger, senderUserId: String(game.user?.id),
       resolutionId: `falling-off:${rider.actor.uuid}:${++sequence}`, label, actorRef: rider.actor.uuid,
       source: {tokenId: rider.id, sceneId: rider.parent!.id}, target: self,
-      definition: {schemaVersion: 1, id: FALLING_OFF, label, costs: {allOf: []}, metadata: {sourceless: true}, mount: "off",
+      definition: {schemaVersion: 1, id: "action:falling-off", label, costs: {allOf: []}, metadata: {sourceless: true}, mount: "off",
         save: {ability: "agility", dc: {value: 10}},
-        effects: [{id: "fell-off", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]}});
+        effects: [{id: "fell-off", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure"}]}}); } finally { saving.delete(rider.id); }
   }
 
   /** A controlled mount's place in the turn order: just before its rider's, in the rider's fight. Whether that changed it. */
@@ -317,7 +319,8 @@ export function createFoundryMounts({game, coordinator, resolveAction, falling, 
       const mount = mountOf(rider);
       if ( !mount ) continue;
       if ( dead ) await getOff(rider, mount, {fell: true});
-      else if ( effect.flags?.wildpath?.conditionEffect?.metadata?.actionDefinitionId !== FALLING_OFF ) await shake(rider);
+      // Not by its flags: a core condition is made bare, and gets them in an update after.
+      else if ( !saving.has(rider.id) || (effect.parent !== rider.actor) ) await shake(rider);
     }
   }
 

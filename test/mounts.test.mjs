@@ -62,6 +62,7 @@ function world({metadata=RIDE, movement=[], inCombat=true, realFalls=false}={}) 
   const saves = [], falls = [];
   const coordinator = {resolveAuthorityAction: async ({resolved, onComplete}) => {
     saves.push(resolved.action.system.definition);
+    await world.during?.();
     onComplete({state: {status: "completed"}});
     return {ok: true, state: {status: "completed"}};
   }};
@@ -178,12 +179,14 @@ test("a rider saves or falls off when its mount is shoved or either is knocked P
   assert.equal(saves.length, 1);
   assert.deepEqual([saves[0].save, saves[0].effects[0].conditionId, saves[0].mount], [{ability: "agility", dc: {value: 10}}, "prone", "off"]);
   assert.equal(validateActionDefinition(saves[0]).ok, true);
-  const prone = (token, metadata={}) => mounts.onEffectCreated({parent: token.actor, statuses: new Set(["prone"]), flags: {wildpath: {conditionEffect: {metadata}}}});
+  // As Foundry makes a core condition: bare, with its flags in an update after.
+  const prone = token => mounts.onEffectCreated({parent: token.actor, statuses: new Set(["prone"]), flags: {}});
   await prone(horse);
   await prone(hero);
   assert.equal(saves.length, 3);
-  await prone(hero, {actionDefinitionId: saves[0].id});
-  assert.equal(saves.length, 3, "the Prone of its own fall asks no second save");
+  world.during = () => { world.during = null; return prone(hero); };
+  await prone(horse);
+  assert.equal(saves.length, 4, "the Prone of its own fall asks no second save");
   const result = success => ({saveResolution: {results: [{ok: true, success, target: target(hero)}]}});
   await mounts.afterResolution({state: state(saves[0], hero, result(true))});
   assert.equal(mountOf(hero), horse, "a success stays on");

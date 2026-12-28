@@ -9,7 +9,6 @@ import { tokensHostile } from "./foundry-v14-hostility.mjs";
 import { centreOf, foundryTokenCreatureSize, standingAt } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { blink, spaceBeside } from "./foundry-v14-teleport.mjs";
 import { sceneCollision } from "./foundry-v14-walls.mjs";
-const FALLING_OFF = "action:falling-off";
 /** Marks a ride's own update of its rider's Token (`options.wildpath`): the GM's undo list doesn't keep it. */
 const OF_RIDE = { ofRide: true };
 /** How far ahead of its rider a controlled mount stands in the turn order; a summon stands thousandths behind its caster. */
@@ -50,6 +49,8 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
     // The riders this client is moving now, and those whose save is still to come: one save for one shove, however many steps.
     const moving = new Set();
     const shaken = new Set();
+    // Those making that save now.
+    const saving = new Set();
     // One rider's move at a time, each to where its mount stands by then.
     let queue = Promise.resolve();
     // One at a time too: two Tokens of one creature would each end the same ride.
@@ -178,12 +179,18 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
             return;
         const label = game.i18n?.localize?.("WILDPATH.COMMON.FallingOff") ?? "Falling Off";
         const self = { actorRef: rider.actor.uuid, tokenId: rider.id, sceneId: rider.parent.id };
-        await runAuthorityAction({ coordinator: coordinator, resolveAction: resolveAction, logger, senderUserId: String(game.user?.id),
-            resolutionId: `falling-off:${rider.actor.uuid}:${++sequence}`, label, actorRef: rider.actor.uuid,
-            source: { tokenId: rider.id, sceneId: rider.parent.id }, target: self,
-            definition: { schemaVersion: 1, id: FALLING_OFF, label, costs: { allOf: [] }, metadata: { sourceless: true }, mount: "off",
-                save: { ability: "agility", dc: { value: 10 } },
-                effects: [{ id: "fell-off", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure" }] } });
+        saving.add(rider.id);
+        try {
+            await runAuthorityAction({ coordinator: coordinator, resolveAction: resolveAction, logger, senderUserId: String(game.user?.id),
+                resolutionId: `falling-off:${rider.actor.uuid}:${++sequence}`, label, actorRef: rider.actor.uuid,
+                source: { tokenId: rider.id, sceneId: rider.parent.id }, target: self,
+                definition: { schemaVersion: 1, id: "action:falling-off", label, costs: { allOf: [] }, metadata: { sourceless: true }, mount: "off",
+                    save: { ability: "agility", dc: { value: 10 } },
+                    effects: [{ id: "fell-off", type: "condition", conditionId: "prone", saveOutcomePolicy: "failure" }] } });
+        }
+        finally {
+            saving.delete(rider.id);
+        }
     }
     /** A controlled mount's place in the turn order: just before its rider's, in the rider's fight. Whether that changed it. */
     async function keepOrder(mount, rider) {
@@ -310,7 +317,8 @@ export function createFoundryMounts({ game, coordinator, resolveAction, falling,
                 continue;
             if (dead)
                 await getOff(rider, mount, { fell: true });
-            else if (effect.flags?.wildpath?.conditionEffect?.metadata?.actionDefinitionId !== FALLING_OFF)
+            // Not by its flags: a core condition is made bare, and gets them in an update after.
+            else if (!saving.has(rider.id) || (effect.parent !== rider.actor))
                 await shake(rider);
         }
     }
