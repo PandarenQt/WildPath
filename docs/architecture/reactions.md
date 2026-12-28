@@ -273,7 +273,9 @@ therefore takes off a creature's resources what the Action it opens on, and ever
 (`unpaidCosts`, `afterUnpaidCosts`); a reaction's state keeps the list as `metadata.unpaid` (`[{actorId, resources}]`), and
 its own `actorSystem` starts without that part. So a creature in the middle of a Counterspell isn't offered another
 Reaction, and the slot a spell is being cast with isn't offered for a Counterspell. It holds for every cost: a Bonus Action
-attack's hit no longer offers its creature a reaction that costs a Bonus Action. The commit works out each payment on the
+attack's hit no longer offers its creature a reaction that costs a Bonus Action. The options taken on the Action's rolls
+count too, each for its payer (`takenOptionCosts`): a creature that spent its Reaction to succeed on a save (Ring of Evasion)
+isn't offered Hellish Rebuke for the damage, unless it has a second Reaction. The commit works out each payment on the
 live Actor as before. shortcuts: a companion's `controllerCosts` are not counted; a slot Boon of Spell Recall may keep counts as spent.
 
 A caster may answer a reaction to its own spell: `ownActionReactions` keeps its triggers with `notSourceTokenId: "{self}"`,

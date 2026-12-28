@@ -6,7 +6,9 @@ import {
   createTokenGridFootprint,
   fieldDistance,
   fieldKey,
-  footprintDistance
+  footprintDistance,
+  getGridDirections,
+  offsetGridField
 } from "../module/helpers/grid-footprints.mjs";
 import {
   AREA_SHAPES,
@@ -92,7 +94,8 @@ test("a hex source's corner supports deterministic line and cone footprints", ()
   const dragon = createTokenGridFootprint({size: CREATURE_SIZES.HUGE, topology: GRID_TOPOLOGIES.HEX});
   const options = {topology: GRID_TOPOLOGIES.HEX, originVertex: dragon.boundaryVertices[0], direction: {q: 1, r: 0}, sourceFootprint: dragon, gridDistance: 5};
   const line = createLineFootprint({...options, rangeDistance: 30});
-  const cone = createConeFootprint({...options, rangeDistance: 15});
+  // This corner's outward side is up and to the left; aimed back through the dragon, a cone leaves out its own fields.
+  const cone = createConeFootprint({...options, direction: {q: 0, r: -1}, rangeDistance: 15});
 
   assert.equal(line.footprint.fields.length, 6);
   assert.equal(cone.footprint.fields.length, 9);
@@ -291,4 +294,52 @@ test("a 10-foot-wide line is two lanes centred on its corner, three narrower one
     assert.equal(lanes.fields.some(field => occupied.has(fieldKey(field, GRID_TOPOLOGIES.HEX))) && !line(hex, id, {q: 1, r: 0}, 5).fields
       .some(field => occupied.has(fieldKey(field, GRID_TOPOLOGIES.HEX))), false, "a second lane adds none of its source's own fields");
   }
+});
+
+/** Fields missing between two of a footprint's along one of the grid's lines. */
+function gaps(fields, topology, directions) {
+  const inside = new Set(fields.map(field => fieldKey(field, topology)));
+  return fields.flatMap(field => directions.flatMap(step => {
+    const missing = [];
+    let at = offsetGridField(field, step, topology);
+    for ( let i = 0; i < 30; i++, at = offsetGridField(at, step, topology) ) {
+      if ( inside.has(fieldKey(at, topology)) ) return missing;
+      missing.push(at);
+    }
+    return [];
+  })).map(field => fieldKey(field, topology));
+}
+
+for ( const topology of Object.values(GRID_TOPOLOGIES) ) {
+  test(`a cone on a ${topology} grid keeps to its size, has no holes and leaves its caster out, from every corner in every direction`, () => {
+    const directions = getGridDirections(topology, {includeDiagonals: true});
+    for ( const size of [CREATURE_SIZES.MEDIUM, CREATURE_SIZES.LARGE, CREATURE_SIZES.HUGE, CREATURE_SIZES.GARGANTUAN] ) {
+      const caster = createTokenGridFootprint({size, topology});
+      const own = new Set(caster.fields.map(field => fieldKey(field, topology)));
+      for ( const originVertex of caster.boundaryVertices ) for ( const direction of directions ) for ( const layers of [1, 3, 6, 12] ) {
+        const where = [size, originVertex.id, JSON.stringify(direction), layers].join(" ");
+        const options = {topology, originVertex, direction, rangeDistance: layers * 5, gridDistance: 5};
+        const {fields} = createConeFootprint({...options, sourceFootprint: caster}).footprint;
+        const farthest = Math.max(...fields.map(field => footprintDistance(caster, {topology, fields: [field]})));
+        assert.ok(farthest <= layers, `${where}: reaches ${farthest}`);
+        assert.equal(fields.some(field => own.has(fieldKey(field, topology))), false, `${where}: covers its caster`);
+        assert.deepEqual(gaps(fields, topology, directions).filter(key => !own.has(key)), [], `${where}: a hole`);
+        // Without a caster to leave out, 1 field, then 3, then 5.
+        assert.equal(createConeFootprint(options).footprint.fields.length, layers * layers, where);
+      }
+    }
+  });
+}
+
+test("a 15-foot cone: straight on squares it is 1, 3 and 5 across, diagonally a 3 by 3 block, on hexes two wedges side by side", () => {
+  const square = [{x: 0, y: 0}, {x: 1, y: 0}, {x: 0, y: 1}, {x: 1, y: 1}];
+  const cone = (topology, incidentFields, direction) => createConeFootprint({topology, direction, rangeDistance: 15,
+    originVertex: {incidentFields}, sourceFootprint: {fields: [incidentFields[0]]}}).footprint.fieldKeys;
+  const keys = (topology, fields) => fields.map(([a, b]) => fieldKey(topology === "hex" ? {q: a, r: b} : {x: a, y: b}, topology)).sort();
+  const same = (topology, incident, direction, fields) => assert.deepEqual([...cone(topology, incident, direction)].sort(), keys(topology, fields));
+  same("square", square, {x: 1, y: 0}, [[1, 0], [2, -1], [2, 0], [2, 1], [3, -2], [3, -1], [3, 0], [3, 1], [3, 2]]);
+  same("square", square, {x: 1, y: 1}, [[1, 1], [1, 2], [1, 3], [2, 1], [2, 2], [2, 3], [3, 1], [3, 2], [3, 3]]);
+  // From either corner of its east side, a cone aimed east starts on the hex to the east.
+  for ( const other of [{q: 1, r: -1}, {q: 0, r: 1}] ) same("hex", [{q: 0, r: 0}, other, {q: 1, r: 0}], {q: 1, r: 0},
+    [[1, 0], [2, 0], [2, -1], [1, 1], [3, 0], [3, -1], [3, -2], [2, 1], [1, 2]]);
 });
