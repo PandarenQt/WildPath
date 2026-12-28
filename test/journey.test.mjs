@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {journeyPlan, journeyVehicles, paceEffect, registerJourney, travel} from "../module/applications/journey.mjs";
 import {restParty} from "../module/applications/party-rest.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 test("a journey's distance by pace, its pace effect, and a forced march past 8 hours", async () => {
   assert.deepEqual(journeyPlan("fast", 8), {miles: 32, forcedMarch: []});
@@ -67,8 +68,8 @@ test("the forced march counts the day's earlier journeys, until a Long Rest or 8
   assert.equal(await saves(ana, {hours: 8, time, already: 0}), 0, "the GM's own count goes first");
 });
 
-test("the dialog shows the party's highest count; left alone each keeps its own, changed it counts for all", async () => {
-  const saved = {Hooks: globalThis.Hooks, game: globalThis.game, foundry: globalThis.foundry, ChatMessage: globalThis.ChatMessage};
+test("the dialog shows the party's highest count; left alone each keeps its own, changed it counts for all", async t => {
+  restoreGlobals(t, "Hooks", "game", "foundry", "ChatMessage");
   const [ana, bo] = [traveler("Ana"), traveler("Bo")];
   const time = clock();
   let content;
@@ -89,15 +90,11 @@ test("the dialog shows the party's highest count; left alone each keeps its own,
     await new Promise(resolve => setTimeout(resolve, 0));
     return [ana.dcs, bo.dcs];
   };
-  try {
-    assert.deepEqual(await journey(8), [2, 0]);
-    assert.match(content, /name="already" value="8"/);
-    assert.deepEqual(await journey(null), [2, 0], "cleared, as left alone");
-    assert.deepEqual(await journey(7), [1, 1]);
-    assert.deepEqual(await journey(0), [0, 0]);
-  } finally {
-    Object.assign(globalThis, saved);
-  }
+  assert.deepEqual(await journey(8), [2, 0]);
+  assert.match(content, /name="already" value="8"/);
+  assert.deepEqual(await journey(null), [2, 0], "cleared, as left alone");
+  assert.deepEqual(await journey(7), [1, 1]);
+  assert.deepEqual(await journey(0), [0, 0]);
 });
 
 test("the vehicles of a journey: with a travel Speed and a party member aboard, an unlinked Token's own Actor too", () => {
@@ -111,8 +108,8 @@ test("the vehicles of a journey: with a travel Speed and a party member aboard, 
   assert.deepEqual(journeyVehicles([ana], {vehicles: world}), [linked], "no Scene viewed");
 });
 
-test("a day aboard a Sailing Ship: its Speed times the hours, no save, no pace, and who is not aboard is named", async () => {
-  const saved = {Hooks: globalThis.Hooks, game: globalThis.game, foundry: globalThis.foundry, ChatMessage: globalThis.ChatMessage};
+test("a day aboard a Sailing Ship: its Speed times the hours, no save, no pace, and who is not aboard is named", async t => {
+  restoreGlobals(t, "Hooks", "game", "foundry", "ChatMessage");
   const [ana, bo] = [traveler("Ana"), traveler("Bo")];
   const time = clock();
   const chat = [];
@@ -135,20 +132,16 @@ test("a day aboard a Sailing Ship: its Speed times the hours, no save, no pace, 
     controls.tokens.tools.journey.onChange();
     await new Promise(resolve => setTimeout(resolve, 0));
   };
-  try {
-    globalThis.Hooks = {on: (hook, fn) => fn(controls)};
-    globalThis.ChatMessage = {create: async data => chat.push(data.content)};
-    await journey([ana, bo, ship], {pace: "vehicle:0", hours: 24, already: 0});
-    assert.ok(content.includes('<option value="vehicle:0">VehicleSpeed|&lt;b>Gull|2</option>'));
-    assert.deepEqual(chat, ["DoneAboard|Ana|&lt;b>Gull|48|24 LeftBehind|Bo"]);
-    assert.deepEqual([ana.dcs, bo.dcs, done, ana.flags, time.worldTime], [0, 0, ["Ana pace ends"], {}, 1000 + (24 * 3600)]);
-    ship.system.travelSpeed = 2.3;
-    await journey([ana, ship], {pace: "vehicle:0", hours: 3, already: 0});
-    assert.equal(chat[1], "DoneAboard|Ana|&lt;b>Gull|6.9|3", "a clean number, and nobody left behind");
-    await journey([ana, bo], {pace: "normal", hours: 8, already: 0});
-    assert.ok(!content.includes("optgroup") && !content.includes("VehicleHint"), "on foot, as before");
-    assert.equal(chat[2], "Done|24|8|normal");
-  } finally {
-    Object.assign(globalThis, saved);
-  }
+  globalThis.Hooks = {on: (hook, fn) => fn(controls)};
+  globalThis.ChatMessage = {create: async data => chat.push(data.content)};
+  await journey([ana, bo, ship], {pace: "vehicle:0", hours: 24, already: 0});
+  assert.ok(content.includes('<option value="vehicle:0">VehicleSpeed|&lt;b>Gull|2</option>'));
+  assert.deepEqual(chat, ["DoneAboard|Ana|&lt;b>Gull|48|24 LeftBehind|Bo"]);
+  assert.deepEqual([ana.dcs, bo.dcs, done, ana.flags, time.worldTime], [0, 0, ["Ana pace ends"], {}, 1000 + (24 * 3600)]);
+  ship.system.travelSpeed = 2.3;
+  await journey([ana, ship], {pace: "vehicle:0", hours: 3, already: 0});
+  assert.equal(chat[1], "DoneAboard|Ana|&lt;b>Gull|6.9|3", "a clean number, and nobody left behind");
+  await journey([ana, bo], {pace: "normal", hours: 8, already: 0});
+  assert.ok(!content.includes("optgroup") && !content.includes("VehicleHint"), "on foot, as before");
+  assert.equal(chat[2], "Done|24|8|normal");
 });

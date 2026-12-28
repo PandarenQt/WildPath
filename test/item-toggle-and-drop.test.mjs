@@ -8,6 +8,7 @@ import {createFoundryWeaponMastery} from "../module/adapters/foundry-v14-weapon-
 import {endEffectsOnTargets, foundryActionIntentToStagedOptions, reportDropped} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {planStagedActionResolution} from "../module/resolvers/action-pipeline-resolver.mjs";
 import {withFoundryActorSystem} from "./fixtures/foundry-actor-system.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 /* `toggle`: an Action used again while its user bears its effect ends that effect. */
 
@@ -55,28 +56,24 @@ test("a toggle's Action ends its effect only while its user bears it from itself
   assert.deepEqual(read([borne("Actor.hero", "cloaked")], cloaked).targeting.type, "self");
 });
 
-test("the action bar, the authority and the pipeline agree: usable with its pool empty, only the Bonus Action spent, its effect ended", async () => {
+test("the action bar, the authority and the pipeline agree: usable with its pool empty, only the Bonus Action spent, its effect ended", async t => {
   const usable = ({actor}) => actionBarContext({actor: {...actor, items: [...actor.items.values()]}, conditions: []}).groups.flatMap(group => group.actions)
     .find(action => action.id === "glow-item").enabled;
   assert.deepEqual([usable(hero()), usable(hero([borne()]))], [false, true]);
   const other = borne("Actor.friend", "action:glow:effect-1", "theirs");
   const {actor, item} = hero([borne(), other]);
-  const previous = {fromUuid: globalThis.fromUuid, ChatMessage: globalThis.ChatMessage};
+  restoreGlobals(t, "fromUuid", "ChatMessage");
   globalThis.fromUuid = async uuid => ({[actor.uuid]: actor, [item.uuid]: item})[uuid] ?? null;
   globalThis.ChatMessage = {create: async data => data};
-  try {
-    const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player", intent: {actorRef: actor.uuid, actionRef: item.uuid},
-      game: {actors: new Map([[actor.id, actor]]), scenes: new Map(), users: new Map([["player", {id: "player"}]])}});
-    assert.equal(resolved.ok, true, resolved.reason);
-    const planned = await planStagedActionResolution(resolved.options);
-    assert.equal(planned.ok, true, JSON.stringify(planned.state.errors));
-    assert.deepEqual(planned.state.mutationPlans.map(plan => plan.type), ["resourcePayment"]);
-    assert.deepEqual(planned.state.mutationPlans[0].plan.payments.map(payment => payment.resourceId), ["economy.bonus-action"]);
-    await endEffectsOnTargets({options: resolved.options, state: planned.state}, {fromUuid: globalThis.fromUuid, game: {actors: [actor], scenes: []}});
-    assert.deepEqual(actor.removed, ["glowing"], "without a Token too; another giver's stays");
-  } finally {
-    Object.assign(globalThis, previous);
-  }
+  const resolved = await foundryActionIntentToStagedOptions({senderUserId: "player", intent: {actorRef: actor.uuid, actionRef: item.uuid},
+    game: {actors: new Map([[actor.id, actor]]), scenes: new Map(), users: new Map([["player", {id: "player"}]])}});
+  assert.equal(resolved.ok, true, resolved.reason);
+  const planned = await planStagedActionResolution(resolved.options);
+  assert.equal(planned.ok, true, JSON.stringify(planned.state.errors));
+  assert.deepEqual(planned.state.mutationPlans.map(plan => plan.type), ["resourcePayment"]);
+  assert.deepEqual(planned.state.mutationPlans[0].plan.payments.map(payment => payment.resourceId), ["economy.bonus-action"]);
+  await endEffectsOnTargets({options: resolved.options, state: planned.state}, {fromUuid: globalThis.fromUuid, game: {actors: [actor], scenes: []}});
+  assert.deepEqual(actor.removed, ["glowing"], "without a Token too; another giver's stays");
 });
 
 test("toggle is validated: true or false, on a custom effect its user gets", () => {

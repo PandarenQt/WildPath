@@ -12,6 +12,7 @@ import {pickEligible} from "../module/resolvers/reaction-resolver.mjs";
 import {redirectCandidates} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {withEventNumbers} from "../module/helpers/value-expressions.mjs";
 import {v14Dimensions, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 /** A square 100-px, 5-ft grid Scene of 1x1 creature Tokens, `[id, column, {disposition, size, ...actor}]`, in one row. */
 function scene(creatures) {
@@ -85,7 +86,7 @@ test("around.on others reads its condition beside its radius, its Action's limit
   assert.equal(await ran({around: {condition: "grappled", from: "it", radius: undefined}, column: 15}), 1, "no radius: wherever it is");
 });
 
-test("damage repeats no save of an effect its own Action, or a reaction to it, gave", async () => {
+test("damage repeats no save of an effect its own Action, or a reaction to it, gave", async t => {
   const cursed = {id: "cursed", name: "Cursed", flags: {wildpath: {conditionEffect: {metadata: {resolutionIds: ["child", "hit"],
     repeatSave: {onDamage: true, ability: "wits", dc: 12}}}}}};
   assert.equal(repeatSaveGroups([cursed], "damage.taken", "hit").length, 0);
@@ -93,17 +94,13 @@ test("damage repeats no save of an effect its own Action, or a reaction to it, g
   assert.equal(repeatSaveGroups([cursed], "damage.taken").length, 1, "damage of no Action");
   // The dying rules name the Action that dealt it.
   const raised = [];
-  const previous = globalThis.game;
+  restoreGlobals(t, "game");
   globalThis.game = {wildpath: {automation: {dispatch: async (type, {data}) => raised.push([type, data.resolutionId])}}};
-  try {
-    const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []}, coordinator: {}, resolveAction: async () => ({ok: false})});
-    const hurt = {type: "npc", uuid: "Actor.hurt", system: {resources: {health: {value: 5, max: 9}}}, items: [], effects: [cursed], flags: {}};
-    const plan = {from: 9, to: 5, max: 9, amount: 4, metadata: {damageResult: {byDamageType: {fire: 4}}}};
-    await dying.afterResolution({options: {targetActors: {"Actor.hurt": hurt}}, state: {id: "hit", mutationPlans: [{type: "durabilityDamage",
-      target: {actorRef: "Actor.hurt", uuid: "Actor.hurt"}, plan}]}});
-  } finally {
-    globalThis.game = previous;
-  }
+  const dying = createFoundryDying({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combats: []}, coordinator: {}, resolveAction: async () => ({ok: false})});
+  const hurt = {type: "npc", uuid: "Actor.hurt", system: {resources: {health: {value: 5, max: 9}}}, items: [], effects: [cursed], flags: {}};
+  const plan = {from: 9, to: 5, max: 9, amount: 4, metadata: {damageResult: {byDamageType: {fire: 4}}}};
+  await dying.afterResolution({options: {targetActors: {"Actor.hurt": hurt}}, state: {id: "hit", mutationPlans: [{type: "durabilityDamage",
+    target: {actorRef: "Actor.hurt", uuid: "Actor.hurt"}, plan}]}});
   assert.deepEqual(raised, [["damage.taken", "hit"]]);
 });
 

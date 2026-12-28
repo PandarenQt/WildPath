@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {offerRestPicks, partyMembers, registerPartyRest, REST_PICKS_QUERY, restParty} from "../module/applications/party-rest.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 test("a party rest rests each player character, then moves the world's time on by its hours", async () => {
   const rested = [];
@@ -26,8 +27,8 @@ test("a party rest names only the creatures that rested: not one a Forbid barred
   assert.deepEqual(advanced, [8 * 3600], "the world's time still moves on");
 });
 
-test("after a Long Rest a creature's own player is asked what it changes, on their client; no one when it has nothing to change", async () => {
-  const saved = {game: globalThis.game, CONFIG: globalThis.CONFIG, fromUuidSync: globalThis.fromUuidSync, Hooks: globalThis.Hooks};
+test("after a Long Rest a creature's own player is asked what it changes, on their client; no one when it has nothing to change", async t => {
+  restoreGlobals(t, "game", "CONFIG", "fromUuidSync", "Hooks");
   const paladin = {id: "class", name: "Paladin", flags: {wildpath: {training: ["masteries:longsword"]}}};
   const mastery = {id: "wm", name: "Weapon Mastery", flags: {wildpath: {grantedBy: "class", restSwap: {pool: ["masteries:*"]}}}};
   const asked = [];
@@ -39,56 +40,48 @@ test("after a Long Rest a creature's own player is asked what it changes, on the
   const here = [];
   const ask = async each => here.push(each.name);
   const query = `${REST_PICKS_QUERY}:Actor.ana`;
-  try {
-    at(gm, [gm, bo, ana]);
-    await restParty("longRest", {actors: [actor()], time: null});
-    await restParty("shortRest", {actors: [actor()], time: null});
-    await restParty("longRest", {actors: [actor({restBenefits: () => false}), actor({rest: async () => false}), actor({items: [paladin]})], time: null});
-    assert.deepEqual(asked, [`ana:${query}`], "once: not after a Short Rest, a rest without benefit or barred, nor with nothing to change");
-    at(gm, [gm, bo]);
-    await offerRestPicks(actor(), {party: true, ask});
-    assert.deepEqual(asked.splice(0), [`ana:${query}`, `bo:${query}`], "else another player who owns it");
-    at(gm, [gm, user("observer", {character: {id: "ana"}}), bo]);
-    await offerRestPicks(actor({testUserPermission: each => each.id === "bo"}), {party: true, ask});
-    assert.deepEqual(asked.splice(0), [`bo:${query}`], "not one whose character it is but who only observes it");
-    at(gm, [gm, {...ana, active: false}]);
-    await offerRestPicks(actor(), {party: true, ask});
-    assert.deepEqual(here, [], "with none connected, a Party Rest asks no one");
-    await offerRestPicks(actor(), {ask});
-    at(bo, [gm, bo, ana]);
-    await offerRestPicks(actor(), {ask});
-    assert.deepEqual([here, asked], [["Ana", "Ana"], []], "from its sheet: whoever took the rest");
-    // On the player's client: only a GM's question, about a creature of theirs.
-    globalThis.CONFIG = {queries: {}};
-    globalThis.Hooks = {on: () => {}};
-    registerPartyRest();
-    globalThis.fromUuidSync = () => ({isOwner: true, items: []});
-    assert.deepEqual(globalThis.CONFIG.queries[REST_PICKS_QUERY]({actorUuid: "Actor.ana"}, {user: bo}), {ok: false});
-    globalThis.fromUuidSync = () => ({isOwner: false});
-    assert.deepEqual(globalThis.CONFIG.queries[REST_PICKS_QUERY]({actorUuid: "Actor.ana"}, {user: gm}), {ok: false});
-  } finally {
-    Object.assign(globalThis, saved);
-  }
+  at(gm, [gm, bo, ana]);
+  await restParty("longRest", {actors: [actor()], time: null});
+  await restParty("shortRest", {actors: [actor()], time: null});
+  await restParty("longRest", {actors: [actor({restBenefits: () => false}), actor({rest: async () => false}), actor({items: [paladin]})], time: null});
+  assert.deepEqual(asked, [`ana:${query}`], "once: not after a Short Rest, a rest without benefit or barred, nor with nothing to change");
+  at(gm, [gm, bo]);
+  await offerRestPicks(actor(), {party: true, ask});
+  assert.deepEqual(asked.splice(0), [`ana:${query}`, `bo:${query}`], "else another player who owns it");
+  at(gm, [gm, user("observer", {character: {id: "ana"}}), bo]);
+  await offerRestPicks(actor({testUserPermission: each => each.id === "bo"}), {party: true, ask});
+  assert.deepEqual(asked.splice(0), [`bo:${query}`], "not one whose character it is but who only observes it");
+  at(gm, [gm, {...ana, active: false}]);
+  await offerRestPicks(actor(), {party: true, ask});
+  assert.deepEqual(here, [], "with none connected, a Party Rest asks no one");
+  await offerRestPicks(actor(), {ask});
+  at(bo, [gm, bo, ana]);
+  await offerRestPicks(actor(), {ask});
+  assert.deepEqual([here, asked], [["Ana", "Ana"], []], "from its sheet: whoever took the rest");
+  // On the player's client: only a GM's question, about a creature of theirs.
+  globalThis.CONFIG = {queries: {}};
+  globalThis.Hooks = {on: () => {}};
+  registerPartyRest();
+  globalThis.fromUuidSync = () => ({isOwner: true, items: []});
+  assert.deepEqual(globalThis.CONFIG.queries[REST_PICKS_QUERY]({actorUuid: "Actor.ana"}, {user: bo}), {ok: false});
+  globalThis.fromUuidSync = () => ({isOwner: false});
+  assert.deepEqual(globalThis.CONFIG.queries[REST_PICKS_QUERY]({actorUuid: "Actor.ana"}, {user: gm}), {ok: false});
 });
 
-test("the GM's party rest posts no chat line when a Forbid barred every party member", async () => {
-  const saved = {Hooks: globalThis.Hooks, game: globalThis.game, foundry: globalThis.foundry, ChatMessage: globalThis.ChatMessage};
+test("the GM's party rest posts no chat line when a Forbid barred every party member", async t => {
+  restoreGlobals(t, "Hooks", "game", "foundry", "ChatMessage");
   const posted = [];
   const controls = {tokens: {tools: {}}};
   const member = barred => ({name: "Ana", type: "character", hasPlayerOwner: true, rest: async () => !barred});
-  try {
-    globalThis.Hooks = {on: (hook, fn) => fn(controls)};
-    globalThis.foundry = {applications: {api: {DialogV2: {wait: async () => "longRest"}}}};
-    globalThis.ChatMessage = {create: async message => posted.push(message.content)};
-    for ( const barred of [true, false] ) {
-      globalThis.game = {user: {isGM: true}, actors: [member(barred)], time: {advance: async () => {}},
-        i18n: {localize: key => key, format: (key, data) => `${data.rest}: ${data.names}.`}};
-      registerPartyRest();
-      controls.tokens.tools.partyRest.onChange();
-      await new Promise(resolve => setTimeout(resolve, 0));
-    }
-  } finally {
-    Object.assign(globalThis, saved);
+  globalThis.Hooks = {on: (hook, fn) => fn(controls)};
+  globalThis.foundry = {applications: {api: {DialogV2: {wait: async () => "longRest"}}}};
+  globalThis.ChatMessage = {create: async message => posted.push(message.content)};
+  for ( const barred of [true, false] ) {
+    globalThis.game = {user: {isGM: true}, actors: [member(barred)], time: {advance: async () => {}},
+      i18n: {localize: key => key, format: (key, data) => `${data.rest}: ${data.names}.`}};
+    registerPartyRest();
+    controls.tokens.tools.partyRest.onChange();
+    await new Promise(resolve => setTimeout(resolve, 0));
   }
   assert.deepEqual(posted, ["WILDPATH.REST.Long: Ana."], "only the rest that named someone");
 });

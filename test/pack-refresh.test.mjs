@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {packItemFor, refreshChanges} from "../module/helpers/pack-refresh.mjs";
 import {readFile} from "node:fs/promises";
 import {addParts, announceStale, onRefreshCardRender, refreshItems, removeItems, staleItems} from "../module/adapters/foundry-v14-pack-refresh.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 const packed = {type: "action", name: "Fireball", system: {definition: {id: "fireball", damage: [{faces: 6}]}, ruleElements: [],
   description: "<p>new</p>", active: true}, flags: {wildpath: {source: {id: "f"}, reactionPolicy: "never"}}};
@@ -232,106 +233,94 @@ test("the Action a held Item's compendium copy now brings is offered once for ea
   assert.equal(await addParts(missing), 0, "nor from another GM's window opened before");
 });
 
-test("two quick clicks on Add checked parts add them once, and a failure draws the window again", async () => {
-  const previous = {foundry: globalThis.foundry, game: globalThis.game, ui: globalThis.ui, fromUuid: globalThis.fromUuid};
+test("two quick clicks on Add checked parts add them once, and a failure draws the window again", async t => {
+  restoreGlobals(t, "foundry", "game", "ui", "fromUuid");
   const data = await creature("stirge-mmStirge00000000");
   const stirge = imported(data, data.items.filter(item => item.name !== "Proboscis (Detach)"));
   let renders = 0;
   class ApplicationV2 { element = {querySelectorAll: selector => (selector.endsWith("]:checked") ? [{value: "0"}] : [])}; async render() { renders++; await this._prepareContext(); } }
   Object.assign(globalThis, {foundry: {applications: {api: {ApplicationV2, HandlebarsApplicationMixin: base => base}}},
     game: {user: {isGM: true}, actors: [stirge], i18n: {format: key => key}}, ui: {}, fromUuid: async () => imported(data)});
-  try {
-    const {WildPathRefreshItems} = await import("../module/applications/refresh-items.mjs");
-    const app = new WildPathRefreshItems();
-    await app.render();
-    const {add} = WildPathRefreshItems.DEFAULT_OPTIONS.actions;
-    // As a browser does: a disabled button takes no click.
-    const click = async button => { if ( !button.disabled ) await add.call(app, {}, button); };
-    stirge.createEmbeddedDocuments = async () => { throw new Error("refused"); };
-    await assert.rejects(click({}), /refused/);
-    assert.equal(renders, 2, "drawn again, with a button that works");
-    let created = 0;
-    stirge.createEmbeddedDocuments = async (type, parts) => { await new Promise(resolve => setTimeout(resolve, 5)); created += parts.length; };
-    const button = {};
-    await Promise.all([click(button), click(button)]);
-    assert.equal(created, 1);
-  } finally {
-    Object.assign(globalThis, previous);
-  }
+  const {WildPathRefreshItems} = await import("../module/applications/refresh-items.mjs");
+  const app = new WildPathRefreshItems();
+  await app.render();
+  const {add} = WildPathRefreshItems.DEFAULT_OPTIONS.actions;
+  // As a browser does: a disabled button takes no click.
+  const click = async button => { if ( !button.disabled ) await add.call(app, {}, button); };
+  stirge.createEmbeddedDocuments = async () => { throw new Error("refused"); };
+  await assert.rejects(click({}), /refused/);
+  assert.equal(renders, 2, "drawn again, with a button that works");
+  let created = 0;
+  stirge.createEmbeddedDocuments = async (type, parts) => { await new Promise(resolve => setTimeout(resolve, 5)); created += parts.length; };
+  const button = {};
+  await Promise.all([click(button), click(button)]);
+  assert.equal(created, 1);
 });
 
-test("Refresh items refreshes only the checked Items, and none when none is checked", async () => {
+test("Refresh items refreshes only the checked Items, and none when none is checked", async t => {
   const updates = [];
   const noted = [];
-  const kept = {foundry: globalThis.foundry, game: globalThis.game, ui: globalThis.ui, Item: globalThis.Item, fromUuid: globalThis.fromUuid};
-  try {
-    globalThis.foundry = {applications: {api: {ApplicationV2: class {}, HandlebarsApplicationMixin: Base => Base}},
-      data: {operators: {ForcedReplacement: {create: value => value}}}};
-    globalThis.game = {user: {isGM: true}, i18n: {localize: key => key, format: (key, {count}) => `${key} ${count}`}, items: [fromPack("staff", oldSystem), fromPack("bow", oldSystem)]};
-    globalThis.ui = {notifications: {info: message => noted.push(message)}};
-    globalThis.Item = {implementation: {updateDocuments: async data => updates.push(data.map(update => update._id))}};
-    globalThis.fromUuid = loadPacked;
-    const {WildPathRefreshItems} = await import("../module/applications/refresh-items.mjs");
-    const app = new WildPathRefreshItems();
-    app.render = async () => {};
-    assert.deepEqual((await app._prepareContext()).entries.map(entry => entry.name), ["staff", "bow"]);
-    const click = async values => {
-      app.element = {querySelectorAll: selector => (selector === 'input[name="refresh"]:checked') ? values.map(value => ({value})) : []};
-      await WildPathRefreshItems.DEFAULT_OPTIONS.actions.refresh.call(app);
-    };
-    await click([]);
-    assert.deepEqual([updates, noted], [[], []]);
-    await click(["1"]);
-    assert.deepEqual([updates, noted], [[["bow"]], ["WILDPATH.REFRESH.Done 1"]]);
-  } finally {
-    Object.assign(globalThis, kept);
-  }
+  restoreGlobals(t, "foundry", "game", "ui", "Item", "fromUuid");
+  globalThis.foundry = {applications: {api: {ApplicationV2: class {}, HandlebarsApplicationMixin: Base => Base}},
+    data: {operators: {ForcedReplacement: {create: value => value}}}};
+  globalThis.game = {user: {isGM: true}, i18n: {localize: key => key, format: (key, {count}) => `${key} ${count}`}, items: [fromPack("staff", oldSystem), fromPack("bow", oldSystem)]};
+  globalThis.ui = {notifications: {info: message => noted.push(message)}};
+  globalThis.Item = {implementation: {updateDocuments: async data => updates.push(data.map(update => update._id))}};
+  globalThis.fromUuid = loadPacked;
+  const {WildPathRefreshItems} = await import("../module/applications/refresh-items.mjs");
+  const app = new WildPathRefreshItems();
+  app.render = async () => {};
+  assert.deepEqual((await app._prepareContext()).entries.map(entry => entry.name), ["staff", "bow"]);
+  const click = async values => {
+    app.element = {querySelectorAll: selector => (selector === 'input[name="refresh"]:checked') ? values.map(value => ({value})) : []};
+    await WildPathRefreshItems.DEFAULT_OPTIONS.actions.refresh.call(app);
+  };
+  await click([]);
+  assert.deepEqual([updates, noted], [[], []]);
+  await click(["1"]);
+  assert.deepEqual([updates, noted], [[["bow"]], ["WILDPATH.REFRESH.Done 1"]]);
 });
 
-test("a redraw of Refresh items keeps the boxes the GM cleared, though the lists shift", async () => {
-  const kept = {foundry: globalThis.foundry, game: globalThis.game, ui: globalThis.ui, Item: globalThis.Item, fromUuid: globalThis.fromUuid};
-  try {
-    globalThis.foundry = {applications: {api: {ApplicationV2: class {}, HandlebarsApplicationMixin: Base => Base}},
-      data: {operators: {ForcedReplacement: {create: value => value}}}};
-    const data = await creature("stirge-mmStirge00000000");
-    const stirge = Object.assign(imported(data, data.items.filter(item => item.name !== "Proboscis (Detach)")), {uuid: "Actor.stirge"});
-    const items = ["bow", "sword"].map(id => ({...fromPack(id, oldSystem), uuid: `Item.${id}`}));
-    items.push(...["lost", "gone"].map(id => ({...fromPack(id, oldSystem, null, "Compendium.wildpath.srd-items.Item.z"), uuid: `Item.${id}`})));
-    globalThis.game = {user: {isGM: true}, i18n: {localize: key => key, format: key => key}, items, actors: [stirge],
-      packs: new Map([["wildpath.srd-items", {}]])};
-    globalThis.ui = {};
-    const updates = [];
-    globalThis.Item = {implementation: {updateDocuments: async changes => {
-      updates.push(changes.map(update => update._id));
-      for ( const {_id} of changes ) items.splice(items.findIndex(item => item.id === _id), 1);
-    }}};
-    globalThis.fromUuid = async uuid => (uuid.includes(".Actor.") ? imported(data) : loadPacked(uuid));
-    const {WildPathRefreshItems} = await import("../module/applications/refresh-items.mjs");
-    const app = new WildPathRefreshItems();
-    let rows;
-    // As the template draws them, and as Foundry replaces them.
-    app.render = async () => {
-      const {entries, missing, removed} = await app._prepareContext();
-      rows = Object.entries({refresh: entries, add: missing, remove: removed})
-        .flatMap(([box, list]) => list.map(({name, checked}, index) => ({box, name, checked, value: String(index)})));
-      app.element = {querySelectorAll: selector => rows.filter(row =>
-        selector === `input[name="${row.box}"]${row.checked ? ":checked" : ":not(:checked)"}`)};
-    };
-    const shown = () => rows.map(({box, name, checked}) => [box, name, checked]);
-    await app.render();
-    assert.deepEqual(shown(), [["refresh", "bow", true], ["refresh", "sword", true], ["add", "Proboscis (Detach)", true],
-      ["remove", "lost", true], ["remove", "gone", true]], "all checked at first");
-    for ( const row of rows ) if ( ["sword", "Proboscis (Detach)", "gone"].includes(row.name) ) row.checked = false;
-    const {refresh} = WildPathRefreshItems.DEFAULT_OPTIONS.actions;
-    await refresh.call(app);
-    const left = [["refresh", "sword", false], ["add", "Proboscis (Detach)", false], ["remove", "lost", true], ["remove", "gone", false]];
-    assert.deepEqual(shown(), left);
-    await refresh.call(app);
-    await app.render();
-    assert.deepEqual([updates, shown()], [[["bow"]], left], "a second click leaves the cleared sword alone");
-  } finally {
-    Object.assign(globalThis, kept);
-  }
+test("a redraw of Refresh items keeps the boxes the GM cleared, though the lists shift", async t => {
+  restoreGlobals(t, "foundry", "game", "ui", "Item", "fromUuid");
+  globalThis.foundry = {applications: {api: {ApplicationV2: class {}, HandlebarsApplicationMixin: Base => Base}},
+    data: {operators: {ForcedReplacement: {create: value => value}}}};
+  const data = await creature("stirge-mmStirge00000000");
+  const stirge = Object.assign(imported(data, data.items.filter(item => item.name !== "Proboscis (Detach)")), {uuid: "Actor.stirge"});
+  const items = ["bow", "sword"].map(id => ({...fromPack(id, oldSystem), uuid: `Item.${id}`}));
+  items.push(...["lost", "gone"].map(id => ({...fromPack(id, oldSystem, null, "Compendium.wildpath.srd-items.Item.z"), uuid: `Item.${id}`})));
+  globalThis.game = {user: {isGM: true}, i18n: {localize: key => key, format: key => key}, items, actors: [stirge],
+    packs: new Map([["wildpath.srd-items", {}]])};
+  globalThis.ui = {};
+  const updates = [];
+  globalThis.Item = {implementation: {updateDocuments: async changes => {
+    updates.push(changes.map(update => update._id));
+    for ( const {_id} of changes ) items.splice(items.findIndex(item => item.id === _id), 1);
+  }}};
+  globalThis.fromUuid = async uuid => (uuid.includes(".Actor.") ? imported(data) : loadPacked(uuid));
+  const {WildPathRefreshItems} = await import("../module/applications/refresh-items.mjs");
+  const app = new WildPathRefreshItems();
+  let rows;
+  // As the template draws them, and as Foundry replaces them.
+  app.render = async () => {
+    const {entries, missing, removed} = await app._prepareContext();
+    rows = Object.entries({refresh: entries, add: missing, remove: removed})
+      .flatMap(([box, list]) => list.map(({name, checked}, index) => ({box, name, checked, value: String(index)})));
+    app.element = {querySelectorAll: selector => rows.filter(row =>
+      selector === `input[name="${row.box}"]${row.checked ? ":checked" : ":not(:checked)"}`)};
+  };
+  const shown = () => rows.map(({box, name, checked}) => [box, name, checked]);
+  await app.render();
+  assert.deepEqual(shown(), [["refresh", "bow", true], ["refresh", "sword", true], ["add", "Proboscis (Detach)", true],
+    ["remove", "lost", true], ["remove", "gone", true]], "all checked at first");
+  for ( const row of rows ) if ( ["sword", "Proboscis (Detach)", "gone"].includes(row.name) ) row.checked = false;
+  const {refresh} = WildPathRefreshItems.DEFAULT_OPTIONS.actions;
+  await refresh.call(app);
+  const left = [["refresh", "sword", false], ["add", "Proboscis (Detach)", false], ["remove", "lost", true], ["remove", "gone", false]];
+  assert.deepEqual(shown(), left);
+  await refresh.call(app);
+  await app.render();
+  assert.deepEqual([updates, shown()], [[["bow"]], left], "a second click leaves the cleared sword alone");
   const template = await readFile(new URL("../templates/apps/refresh-items.hbs", import.meta.url), "utf8");
   for ( const box of ["refresh", "add", "remove"] ) assert.ok(template.includes(`name="${box}" value="{{@index}}" {{checked entry.checked}}>`), box);
 });
@@ -475,22 +464,18 @@ test("after an update the GMs are told once how many Items to refresh; a new wor
   for ( const none of [{before: ""}, {before: "new"}, {items: []}, {active: false}] ) assert.deepEqual(await cards(none), [], JSON.stringify(none));
 });
 
-test("that card's button opens Refresh items for a GM; other messages and players get no button", () => {
-  const previous = globalThis.document;
+test("that card's button opens Refresh items for a GM; other messages and players get no button", t => {
+  restoreGlobals(t, "document");
   globalThis.document = {createElement: () => ({addEventListener(_type, listener) { this.click = listener; }})};
-  try {
-    let opened = 0;
-    const buttons = (flags, isGM) => {
-      const appended = [];
-      onRefreshCardRender({flags}, {querySelector: () => ({append: button => appended.push(button)})},
-        {game: {user: {isGM}, i18n: {localize: key => key}}, open: () => opened++});
-      return appended;
-    };
-    const [button] = buttons({wildpath: {refreshItems: true}}, true);
-    button.click();
-    assert.deepEqual([button.textContent, opened], ["WILDPATH.REFRESH.Open", 1]);
-    assert.deepEqual([buttons({wildpath: {refreshItems: true}}, false), buttons({}, true)], [[], []]);
-  } finally {
-    globalThis.document = previous;
-  }
+  let opened = 0;
+  const buttons = (flags, isGM) => {
+    const appended = [];
+    onRefreshCardRender({flags}, {querySelector: () => ({append: button => appended.push(button)})},
+      {game: {user: {isGM}, i18n: {localize: key => key}}, open: () => opened++});
+    return appended;
+  };
+  const [button] = buttons({wildpath: {refreshItems: true}}, true);
+  button.click();
+  assert.deepEqual([button.textContent, opened], ["WILDPATH.REFRESH.Open", 1]);
+  assert.deepEqual([buttons({wildpath: {refreshItems: true}}, false), buttons({}, true)], [[], []]);
 });

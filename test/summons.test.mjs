@@ -4,10 +4,8 @@ import {summonBonusesAt, summonExpired, summonInitiative, summonPlacements, crea
   matchedSaves, commandedActions} from "../module/adapters/foundry-v14-summons.mjs";
 import {areaExpired} from "../module/adapters/foundry-v14-persistent-areas.mjs";
 import {validateActionDefinition, actionDefinitionFromItem} from "../module/helpers/action-definitions.mjs";
-
-// A square grid's eight neighbours.
-const square = ({i, j}) => [-1, 0, 1].flatMap(di => [-1, 0, 1].map(dj => ({i: i + di, j: j + dj})))
-  .filter(offset => (offset.i !== i) || (offset.j !== j));
+import {square, summonRig} from "./fixtures/summon-rig.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 test("summons go on the nearest free fields around the caster, skipping occupied ones", () => {
   const placed = summonPlacements({start: {i: 5, j: 5}, count: 3, occupied: new Set(["4,4", "4,5", "5,5"]), adjacent: square});
@@ -86,23 +84,16 @@ test("summons join their caster's combat with one Initiative roll of their own, 
     rollInitiative: async ids => { calls.push(["roll", ids]); combatants.get(ids[0]).initiative = 17; },
     updateEmbeddedDocuments: async (type, data) => calls.push(["update", type, data]),
     deleteEmbeddedDocuments: async (type, ids) => calls.push(["delete", type, ids])};
-  const tokens = new Map();
-  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
-    grid: {getOffset: () => ({i: 0, j: 0}), getAdjacentOffsets: square, getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100})},
-    createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `t${i}`, actorId: "wolf", parent: scene}; tokens.set(token.id, token); return token; }),
-    deleteEmbeddedDocuments: async (type, ids) => { calls.push(["delete", type, ids]); for ( const id of ids ) tokens.delete(id); }};
-  const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
-  tokens.set("caster", casterToken);
   const bite = {type: "action", system: {definition: {costs: {allOf: [{capability: "action", amount: 1}]}}}};
-  const wolf = {uuid: "Actor.wolf", items: [bite], getTokenDocument: async data => ({toObject: () => ({...data})})};
+  const wolf = {uuid: "Actor.wolf", items: [bite]};
   // The GM's tracker (`game.combat`) shows a fight on another Scene.
   const elsewhere = {id: "e", round: 4, turn: 2, started: true, combatants: [{id: "x", tokenId: "other", sceneId: "s2"}],
     createEmbeddedDocuments: async () => calls.push(["create elsewhere"])};
-  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, combat: elsewhere,
-    combats: [elsewhere, combat], scenes: [scene]},
-    companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.wolf": wolf})[uuid] ?? null});
-  await summons.afterResolution({options: {actor: {uuid: "Actor.caster"}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
-    actionDefinition: {summon: {actorRef: "Actor.wolf", count: 2, rounds: 1}}}});
+  const {scene, tokens, summons, cast} = summonRig(wolf, {token: () => ({actorId: "wolf"}),
+    game: {combat: elsewhere, combats: [elsewhere, combat]}});
+  const removeTokens = scene.deleteEmbeddedDocuments;
+  scene.deleteEmbeddedDocuments = async (type, ids) => { calls.push(["delete", type, ids]); await removeTokens(type, ids); };
+  await cast({count: 2, rounds: 1});
   const joined = calls.find(call => call[0] === "create")[2];
   assert.deepEqual(joined.map(entry => [entry.tokenId, entry.initiative]), [["t0", null], ["t1", null]]);
   assert.deepEqual(calls.filter(call => ["roll", "update"].includes(call[0])), [["roll", ["w0"]],
@@ -114,29 +105,25 @@ test("summons join their caster's combat with one Initiative roll of their own, 
   // An encounter set up but not begun yet: they still join and roll.
   calls.length = 0;
   combat.started = false;
-  await summons.afterResolution({options: {actor: {uuid: "Actor.caster"}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
-    actionDefinition: {summon: {actorRef: "Actor.wolf", count: 1, rounds: 1}}}});
+  await cast({count: 1, rounds: 1});
   assert.deepEqual(calls.filter(call => call[0] !== "delete").map(call => call[0]), ["create", "roll"]);
   // The physical-dice prompt closed: the first stays unrolled, and the rest of the cast are not given a number either.
   calls.length = 0;
   combatants.splice(1); // The earlier wolves (their stub ids repeat).
   const rolls = combat.rollInitiative;
   combat.rollInitiative = async ids => { calls.push(["roll", ids]); };
-  await summons.afterResolution({options: {actor: {uuid: "Actor.caster"}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
-    actionDefinition: {summon: {actorRef: "Actor.wolf", count: 2, rounds: 1}}}});
+  await cast({count: 2, rounds: 1});
   assert.deepEqual(calls.filter(call => call[0] !== "delete").map(call => call[0]), ["create", "roll"]);
   combat.rollInitiative = rolls;
   // A controlled mount (Find Steed) keeps its rider's turn, right after it; no roll.
   calls.length = 0;
-  await summons.afterResolution({options: {actor: {uuid: "Actor.caster"}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
-    actionDefinition: {summon: {actorRef: "Actor.wolf", count: 1, initiative: "summoner"}}}});
+  await cast({count: 1, initiative: "summoner"});
   assert.deepEqual(calls.filter(call => call[0] !== "delete").map(call => [call[0], call[2]?.map(entry => entry.initiative)]),
     [["create", [11.999]]]);
   // A summon that never acts (an Arcane Eye: its Move is its summoner's) gets no combat turn.
   calls.length = 0;
   wolf.items = [{type: "action", system: {definition: {controllerCosts: {allOf: [{capability: "bonus-action", amount: 1}]}}}}];
-  await summons.afterResolution({options: {actor: {uuid: "Actor.caster"}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
-    actionDefinition: {summon: {actorRef: "Actor.wolf", count: 1}}}});
+  await cast({count: 1});
   assert.deepEqual(calls.filter(call => call[0] !== "delete"), []);
 });
 
@@ -154,34 +141,19 @@ test("a Large summon needs its whole footprint free, summons never overlap each 
 
 test("a clicked point is where a summon appears; the rest go near the caster; the intent carries at most 20 points", async () => {
   const {sanitizeActionIntentPayload} = await import("../module/helpers/multiplayer-authority.mjs");
-  const tokens = new Map();
-  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
-    dimensions: {sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0)}},
-    grid: {getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getAdjacentOffsets: square,
-      getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100})},
-    createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `t${i}`, parent: scene};
-      tokens.set(token.id, token); return token; }),
-    deleteEmbeddedDocuments: async () => {}};
-  const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
-  tokens.set("caster", casterToken);
-  const wolf = {uuid: "Actor.wolf", getTokenDocument: async data => ({toObject: () => ({...data})})};
-  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]},
-    companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.wolf": wolf})[uuid] ?? null});
-  const placed = await summons.afterResolution({options: {actor: {uuid: "Actor.caster"}, summonPoints: [{x: 950, y: 350}]},
-    state: {source: {tokenRef: "Scene.s.Token.caster"}, actionDefinition: {summon: {actorRef: "Actor.wolf", count: 2}}}});
+  const {scene, tokens, cast} = summonRig({uuid: "Actor.wolf"});
+  const placed = await cast({count: 2}, {summonPoints: [{x: 950, y: 350}]});
   assert.deepEqual(placed.map(token => [token.x, token.y]), [[900, 300], [100, 0]],
     "the clicked field, then the first field beside the caster that is on the Scene");
   // A creature on another plane (planeOf: an Ethereal one) holds no field for a summon; one in the world does.
   const standing = (id, x, statuses) => tokens.set(id, {id, x, y: 0, parent: scene, actor: {uuid: `Actor.${id}`, statuses: new Set(statuses)},
     getOccupiedGridSpaceOffsets: () => [{i: 0, j: x / 100}]});
   standing("ghost", 100, ["ethereal"]);
-  const summonOne = () => summons.afterResolution({options: {actor: {uuid: "Actor.caster"}},
-    state: {source: {tokenRef: "Scene.s.Token.caster"}, actionDefinition: {summon: {actorRef: "Actor.wolf", count: 1}}}});
-  assert.deepEqual((await summonOne()).map(token => [token.x, token.y]), [[100, 0]], "on the Ethereal creature's field");
+  assert.deepEqual((await cast({count: 1})).map(token => [token.x, token.y]), [[100, 0]], "on the Ethereal creature's field");
   standing("ghost", 100, []);
-  assert.deepEqual((await summonOne()).map(token => [token.x, token.y]), [[0, 100]], "beside a creature in the world");
+  assert.deepEqual((await cast({count: 1})).map(token => [token.x, token.y]), [[0, 100]], "beside a creature in the world");
   tokens.get("ghost").flags = {wildpath: {holds: {effectUuid: "Actor.x.ActiveEffect.hold", tokenId: "x"}}};
-  assert.deepEqual((await summonOne()).map(token => [token.x, token.y]), [[100, 0]], "on a hold's body's field (holds)");
+  assert.deepEqual((await cast({count: 1})).map(token => [token.x, token.y]), [[100, 0]], "on a hold's body's field (holds)");
 
   const points = Array.from({length: 25}, (_, i) => ({x: i, y: i}));
   const sanitized = sanitizeActionIntentPayload({intent: {actorRef: "Actor.a", summon: {points: [...points, {x: "nope"}], extra: 1}}});
@@ -191,22 +163,10 @@ test("a clicked point is where a summon appears; the rest go near the caster; th
 
 test("an uncontrolled summon is no one's: no controller and its own disposition (Pipes of the Sewers' called swarms, Q18.6)", async () => {
   const place = async summon => {
-    const tokens = new Map();
-    const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
-      grid: {getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getAdjacentOffsets: square,
-        getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100})},
-      createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `t${i}`, parent: scene,
-        actor: {uuid: `Scene.s.Token.t${i}.Actor.rats`}}; tokens.set(token.id, token); return token; })};
-    const casterToken = {id: "caster", x: 0, y: 0, disposition: 1, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
-    tokens.set("caster", casterToken);
-    const rats = {uuid: "Actor.rats", getTokenDocument: async data => ({toObject: () => ({...data})})};
     const controlled = [];
-    const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]},
-      companions: {setControllers: async (actor, options) => controlled.push([actor.uuid, options])},
-      fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.rats": rats})[uuid] ?? null});
-    const placed = await summons.afterResolution({options: {actor: {uuid: "Actor.piper"}},
-      state: {source: {tokenRef: "Scene.s.Token.caster"}, actionDefinition: {summon: {actorRef: "Actor.rats", count: 2, ...summon}}}});
-    return {placed, controlled};
+    const {cast} = summonRig({uuid: "Actor.rats"}, {token: i => ({actor: {uuid: `Scene.s.Token.t${i}.Actor.rats`}}),
+      companions: {setControllers: async (actor, options) => controlled.push([actor.uuid, options])}});
+    return {placed: await cast({count: 2, ...summon}, {actor: {uuid: "Actor.piper"}}), controlled};
   };
   const own = await place({});
   assert.deepEqual(own.controlled.map(([, options]) => options), [{controllers: ["Actor.piper"], kind: "summon"},
@@ -243,25 +203,12 @@ test("what a summon gains with the spell's level: Hit Points, AC, and its attack
 });
 
 test("a summon's count from its creature's own formula, at the cast level (Animate Dead), or none below 1", async () => {
-  const tokens = new Map();
-  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
-    dimensions: {sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0)}},
-    grid: {getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getAdjacentOffsets: square,
-      getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100})},
-    createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `t${tokens.size}-${i}`, parent: scene};
-      tokens.set(token.id, token); return token; }),
-    deleteEmbeddedDocuments: async () => {}};
-  const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
-  tokens.set("caster", casterToken);
-  const skeleton = {uuid: "Actor.skeleton", getTokenDocument: async data => ({toObject: () => ({...data})})};
   const warnings = [];
-  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]}, logger: {warn: message => warnings.push(message)},
-    companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.skeleton": skeleton})[uuid] ?? null});
+  const rig = summonRig({uuid: "Actor.skeleton"}, {logger: {warn: message => warnings.push(message)}});
   const animateDead = {type: "add", terms: [{type: "constant", value: 1}, {type: "multiply", terms: [{type: "subtract",
     left: {type: "context", path: "castLevel"}, right: {type: "constant", value: 3}}, {type: "constant", value: 2}]}]};
-  const cast = (castLevel, count) => summons.afterResolution({options: {actor: {uuid: "Actor.caster", system: {}}},
-    state: {source: {tokenRef: "Scene.s.Token.caster"}, configuration: {castingLevel: castLevel},
-      actionDefinition: {label: "Animate Dead", summon: {actorRef: "Actor.skeleton", count: 1, counts: [{actorRef: "Actor.skeleton", count}]}}}});
+  const cast = (castLevel, count) => rig.cast({count: 1, counts: [{actorRef: "Actor.skeleton", count}]},
+    {label: "Animate Dead", configuration: {castingLevel: castLevel}});
   assert.equal((await cast(5, animateDead)).length, 5, "1 + 2 per slot level above 3rd");
   assert.equal((await cast(3, {type: "constant", value: 0})).length, 0, "none below 1");
   assert.equal(warnings.length, 1);
@@ -269,25 +216,12 @@ test("a summon's count from its creature's own formula, at the cast level (Anima
 });
 
 test("a summon's Hit Points set from its own and its summoner's (Split: half the original's 51, rounded down)", async () => {
-  const tokens = new Map();
   const updates = [];
-  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
-    dimensions: {sceneRect: {contains: (x, y) => (x >= 0) && (y >= 0)}},
-    grid: {getOffset: ({x, y}) => ({i: Math.floor(y / 100), j: Math.floor(x / 100)}), getAdjacentOffsets: square,
-      getTopLeftPoint: ({i, j}) => ({x: j * 100, y: i * 100})},
-    createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `t${tokens.size}-${i}`, parent: scene,
-      actor: {uuid: `Actor.copy${i}`, system: {resources: {health: {base: 68, value: 68}}}, update: async data => updates.push(data)}};
-    tokens.set(token.id, token); return token; }),
-    deleteEmbeddedDocuments: async () => {}};
-  const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
-  tokens.set("caster", casterToken);
-  const pudding = {uuid: "Actor.pudding", getTokenDocument: async data => ({toObject: () => ({...data})})};
-  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]}, logger: {warn: () => {}},
-    companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.pudding": pudding})[uuid] ?? null});
+  const {cast} = summonRig({uuid: "Actor.pudding"}, {logger: {warn: () => {}}, token: i => ({actor: {uuid: `Actor.copy${i}`,
+    system: {resources: {health: {base: 68, value: 68}}}, update: async data => updates.push(data)}})});
   const hp = {type: "subtract", terms: [{type: "divide", numerator: {type: "resource-current", resource: "health"},
     denominator: {type: "constant", value: 2}, round: "floor"}, {type: "context", path: "summon.hp"}]};
-  await summons.afterResolution({options: {actor: {uuid: "Actor.caster", system: {resources: {health: {value: 51, max: 68}}}}},
-    state: {source: {tokenRef: "Scene.s.Token.caster"}, actionDefinition: {label: "Split", summon: {actorRef: "Actor.pudding", count: 2, bonuses: {hp}}}}});
+  await cast({count: 2, bonuses: {hp}}, {label: "Split", actor: {uuid: "Actor.caster", system: {resources: {health: {value: 51, max: 68}}}}});
   assert.deepEqual(updates, [1, 2].map(() => ({"system.resources.health.base": 25, "system.resources.health.value": 25})), "each copy at 25");
 });
 
@@ -509,45 +443,24 @@ test("match.saves: a summon's save and escape DCs, its Actions' and its Triggers
 });
 
 test("match.saves alone is applied as the summon appears (Guardian of Faith has no bonuses)", async () => {
-  const tokens = new Map();
   const updated = [];
-  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
-    grid: {getOffset: () => ({i: 0, j: 0}), getAdjacentOffsets: square, getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100})},
-    createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `g${i}`, parent: scene,
-      actor: {items: [{id: "roll", type: "action", system: {definition: {save: {ability: "agility", dc: {value: 5}}}}}],
-        updateEmbeddedDocuments: async (kind, list) => updated.push(...list)}}; tokens.set(token.id, token); return token; }),
-    deleteEmbeddedDocuments: async () => {}};
-  const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
-  tokens.set("caster", casterToken);
-  const guardian = {uuid: "Actor.guardian", getTokenDocument: async data => ({toObject: () => ({...data})})};
-  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]},
-    companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.guardian": guardian})[uuid] ?? null});
+  const {cast} = summonRig({uuid: "Actor.guardian"}, {token: () => ({actor: {
+    items: [{id: "roll", type: "action", system: {definition: {save: {ability: "agility", dc: {value: 5}}}}}],
+    updateEmbeddedDocuments: async (kind, list) => updated.push(...list)}})});
   const caster = {uuid: "Actor.caster", system: {abilities: {spirit: {value: 16}}, spellcasting: {ability: "spirit"}, details: {level: 7}}};
-  await summons.afterResolution({options: {actor: caster}, state: {source: {tokenRef: "Scene.s.Token.caster"},
-    actionDefinition: {summon: {actorRef: "Actor.guardian", count: 1, match: {saves: true}}}}});
+  await cast({count: 1, match: {saves: true}}, {actor: caster});
   assert.deepEqual(updated.map(update => [update._id, update["system.definition"].save.dc]), [["roll", {value: 14}]], "8 + 3 + 3");
   updated.length = 0;
-  await summons.afterResolution({options: {actor: caster}, state: {source: {tokenRef: "Scene.s.Token.caster"},
-    actionDefinition: {summon: {actorRef: "Actor.guardian", count: 1, match: {saves: 16}}}}});
+  await cast({count: 1, match: {saves: 16}}, {actor: caster});
   assert.deepEqual(updated.map(update => update["system.definition"].save.dc), [{value: 16}], "a fixed DC (a held spell's storer's)");
 });
 
 test("summon.rules: what its summoning gives a creature is a feature of it, with or without bonuses", async () => {
   const run = async summon => {
     const made = [];
-    const tokens = new Map();
-    const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
-      grid: {getOffset: () => ({i: 0, j: 0}), getAdjacentOffsets: square, getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100})},
-      createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `s${i}`, parent: scene,
-        actor: {items: [], system: {}, update: async () => {}, createEmbeddedDocuments: async (kind, list) => made.push(...list)}}; tokens.set(token.id, token); return token; }),
-      deleteEmbeddedDocuments: async () => {}};
-    const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
-    tokens.set("caster", casterToken);
-    const steed = {uuid: "Actor.steed", getTokenDocument: async data => ({toObject: () => ({...data})})};
-    const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]},
-      companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.steed": steed})[uuid] ?? null});
-    await summons.afterResolution({options: {actor: {uuid: "Actor.caster", system: {}}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
-      actionDefinition: {label: "Horn", summon: {actorRef: "Actor.steed", ...summon}}}});
+    const {cast} = summonRig({uuid: "Actor.steed"}, {token: () => ({actor: {items: [], system: {}, update: async () => {},
+      createEmbeddedDocuments: async (kind, list) => made.push(...list)}})});
+    await cast(summon, {label: "Horn"});
     return made.map(item => [item.type, item.name, item.system.ruleElements.map(rule => rule.id)]);
   };
   const rules = [{schemaVersion: 1, id: "fly", type: "GrantMovement", data: {mode: "fly", distance: 60}}];
@@ -576,20 +489,10 @@ test("summon.controllerCosts: a commanded summon's Actions costing its Action al
     {_id: "claw", "system.definition": {id: "action:claw", costs: {anyOf: [[multi]]}}},
     {_id: "heavy", "system.definition": {id: "action:heavy", costs: pack.items[3].system.definition.costs, controllerCosts: BONUS}}
   ], "a Multiattack's attack loses its Action way; every way spending its Action is commanded; no Action way is left alone");
-  const tokens = new Map();
   const updated = [];
-  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
-    grid: {getOffset: () => ({i: 0, j: 0}), getAdjacentOffsets: square, getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100})},
-    createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `g${i}`, parent: scene,
-      actor: {items: beast.items, updateEmbeddedDocuments: async (kind, list) => updated.push(...list)}}; tokens.set(token.id, token); return token; }),
-    deleteEmbeddedDocuments: async () => {}};
-  const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
-  tokens.set("caster", casterToken);
-  const source = {uuid: "Actor.beast", getTokenDocument: async data => ({toObject: () => ({...data})})};
-  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]},
-    companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.beast": source})[uuid] ?? null});
-  const summon = async spec => summons.afterResolution({options: {actor: {uuid: "Actor.ranger"}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
-    actionDefinition: {id: "action:companion", label: "Companion", summon: {actorRef: "Actor.beast", count: 1, ...spec}}}});
+  const {cast} = summonRig({uuid: "Actor.beast"}, {token: () => ({actor: {items: beast.items,
+    updateEmbeddedDocuments: async (kind, list) => updated.push(...list)}})});
+  const summon = spec => cast({count: 1, ...spec}, {id: "action:companion", label: "Companion", actor: {uuid: "Actor.ranger"}});
   await summon({controllerCosts: BONUS});
   assert.deepEqual(updated.map(update => [update._id, update["system.definition"].controllerCosts]), [["strike", BONUS]]);
   updated.length = 0;
@@ -603,20 +506,9 @@ test("summon.controllerCosts: a commanded summon's Actions costing its Action al
 
 test("SummonRules: a summon's link keeps its Action's tags, by which its summoner's rules name it; empty or unknown rules give nothing", async () => {
   const {summonRulesFromRuleElements, validateRuleElementDefinition} = await import("../module/helpers/rule-elements.mjs");
-  const tokens = new Map();
-  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
-    grid: {getOffset: () => ({i: 0, j: 0}), getAdjacentOffsets: square, getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100})},
-    createEmbeddedDocuments: async (type, data) => data.map((entry, i) => { const token = {...entry, id: `g${i}`, parent: scene};
-      tokens.set(token.id, token); return token; }),
-    deleteEmbeddedDocuments: async () => {}};
-  const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
-  tokens.set("caster", casterToken);
-  const beast = {uuid: "Actor.beast", getTokenDocument: async data => ({toObject: () => ({...data})})};
-  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene]},
-    companions: {setControllers: async () => {}}, fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.beast": beast})[uuid] ?? null});
-  await summons.afterResolution({options: {actor: {uuid: "Actor.ranger"}}, state: {source: {tokenRef: "Scene.s.Token.caster"},
-    actionDefinition: {id: "action:companion", tags: ["feature"], label: "Companion", summon: {actorRef: "Actor.beast", count: 1}}}});
-  assert.deepEqual(tokens.get("g0").flags.wildpath.summon.tags, ["feature", "id:action:companion"]);
+  const {tokens, cast} = summonRig({uuid: "Actor.beast"});
+  await cast({count: 1}, {id: "action:companion", tags: ["feature"], label: "Companion", actor: {uuid: "Actor.ranger"}});
+  assert.deepEqual(tokens.get("t0").flags.wildpath.summon.tags, ["feature", "id:action:companion"]);
   assert.equal(validateRuleElementDefinition({schemaVersion: 1, id: "x", type: "SummonRules", data: {rules: []}}).ok, true,
     "the definition's shape alone; its handler refuses empty rules");
   assert.deepEqual(summonRulesFromRuleElements([{ruleElements: [{schemaVersion: 1, id: "x", type: "SummonRules", data: {rules: []}},
@@ -625,29 +517,18 @@ test("SummonRules: a summon's link keeps its Action's tags, by which its summone
 });
 
 test("a lasting spell's summon keeps its cast level; its cast leaves together, and its caster's concentration with its last creature (Q31, Q99 (f))", async () => {
-  const tokens = new Map();
-  let made = 0;
-  const scene = {id: "s", tokens: {[Symbol.iterator]: () => tokens.values(), get: id => tokens.get(id)},
-    grid: {getOffset: () => ({i: 0, j: 0}), getAdjacentOffsets: square, getTopLeftPoint: ({i, j}) => ({x: i * 100, y: j * 100})},
-    createEmbeddedDocuments: async (type, data) => data.map(entry => { const token = {...entry, id: `w${made++}`, parent: scene};
-      tokens.set(token.id, token); return token; }),
-    deleteEmbeddedDocuments: async (type, ids) => { for ( const id of ids ) tokens.delete(id); }};
-  const casterToken = {id: "caster", x: 0, y: 0, parent: scene, getOccupiedGridSpaceOffsets: () => [{i: 0, j: 0}]};
-  tokens.set("caster", casterToken);
-  const wolf = {uuid: "Actor.wolf", getTokenDocument: async data => ({toObject: () => ({...data})})};
   const caster = {uuid: "Actor.caster", system: {}, effects: [],
     createEmbeddedDocuments: async (type, data) => { caster.effects.push(...data.map((entry, i) => ({...structuredClone(entry), id: `m${caster.effects.length + i}`,
       async update(data) { for ( const [path, uuid] of Object.entries(data) ) (this.flags.wildpath.summonTokens.moved ??= {})[path.split(".").at(-1)] = uuid; }}))); },
     deleteEmbeddedDocuments: async (type, ids) => { caster.effects = caster.effects.filter(effect => !ids.includes(effect.id)); }};
-  const scenes = [scene];
   let gm = "gm";
-  const summons = createFoundrySummons({game: {user: {id: "gm"}, users: {get activeGM() { return {id: gm}; }}, scenes},
-    companions: {setControllers: async () => {}},
-    fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, "Actor.wolf": wolf, "Actor.caster": caster})[uuid] ?? null});
+  let casts = 0;
+  const {scene, scenes, tokens, summons, cast: conjuring} = summonRig({uuid: "Actor.wolf"}, {documents: {"Actor.caster": caster},
+    game: {users: {get activeGM() { return {id: gm}; }}}});
   const cast = async (spec, castingLevel=null, metadata=undefined) => {
-    const placed = await summons.afterResolution({options: {actor: caster}, state: {source: {tokenRef: "Scene.s.Token.caster"},
-      configuration: {castingLevel}, actionDefinition: {id: "action:conjure", metadata, summon: {actorRef: "Actor.wolf", ...spec}}}});
-    for ( const token of placed ) token.flags.wildpath.summon.at = made; // Each cast its own moment.
+    const placed = await conjuring(spec, {id: "action:conjure", metadata, actor: caster, configuration: {castingLevel}});
+    casts++;
+    for ( const token of placed ) token.flags.wildpath.summon.at = casts; // Each cast its own moment.
     return placed.map(token => token.id);
   };
   const conjure = {count: 2, rounds: 100, concentration: true, spellLevel: 3};
@@ -814,7 +695,7 @@ test("a summon's carried area is an emanation lasting as its summon does; a budg
     {type: "durabilityDamage", plan: {ok: false, amount: 9}}, {type: "healing", plan: {amount: 4}}]}), 8);
 });
 
-test("a compendium summon's world import is reused while out and deleted by the GM with its last Token, never a GM's own Actor", async () => {
+test("a compendium summon's world import is reused while out and deleted by the GM with its last Token, never a GM's own Actor", async t => {
   const tokens = new Map();
   const actors = [];
   let made = 0;
@@ -853,108 +734,104 @@ test("a compendium summon's world import is reused while out and deleted by the 
   };
   const sphere = {uuid: "Compendium.wildpath.srd-creatures.Actor.sphere", pack: "wildpath.srd-creatures", name: "Sphere",
     toObject: () => ({name: "Sphere", flags: {}})};
-  const previous = {CONFIG: globalThis.CONFIG, foundry: globalThis.foundry};
+  restoreGlobals(t, "CONFIG", "foundry");
   // Foundry keeps a given _id only with keepId; otherwise the new Actor gets its own.
   globalThis.CONFIG = {Actor: {documentClass: {create: async (data, {keepId} = {}) => worldActor(data, keepId ? data._id : undefined)}}};
   globalThis.foundry = {utils: {randomID: () => `r${++made}`}};
-  try {
-    summons = createFoundrySummons({game: {user: {id: "gm"}, users: {get activeGM() { return {id: gm}; }, get: id => ({isGM: id === "gm"})},
-      get scenes() { return [scene]; }, get actors() { return actors; }, combats: []},
-    companions: {setControllers: async () => {}}, logger: {warn: (...args) => warnings.push(args)},
-    fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, [sphere.uuid]: sphere})[uuid] ?? null});
-    const cast = (summon) => summons.afterResolution({options: {actor: {uuid: "Actor.caster"}},
-      state: {source: {tokenRef: "Scene.s.Token.caster"}, actionDefinition: {id: "action:sphere", summon: {actorRef: sphere.uuid, ...summon}}}});
-    const [first] = await cast({count: 1});
-    const [second] = await cast({count: 1});
-    assert.equal(actors.length, 1, "one import, reused by the next summon");
-    assert.equal(second.actorId, first.actorId);
-    assert.equal(second.flags.wildpath.summon.sourceUuid, sphere.uuid, "its Token names the creature it was imported from");
-    await summons.dismiss(scene, [first.id]);
-    assert.equal(actors.length, 1, "kept while a summon of it is still out");
-    await summons.dismiss(scene, [second.id]);
-    assert.equal(actors.length, 0, "deleted with its last Token");
-    // Its deletion undone (Ctrl+Z): the Token comes back with no Actor, and the GM imports its creature again for it.
-    const updates = [];
-    await summons.onTokenCreated({...second, actor: null, update: async data => updates.push(data)});
-    assert.equal(actors.length, 1);
-    assert.deepEqual(updates, [{actorId: actors[0].id}], "the restored Token stands for the new import");
-    await summons.onTokenCreated({...second, actor: {uuid: "x"}, update: async data => updates.push(data)});
-    assert.equal(updates.length, 1, "a Token with its Actor is left alone");
-    actors.length = 0;
-    // A summon cast while its import's deletion is still in flight imports a fresh copy, never the one going.
-    const [lone] = await cast({count: 1});
-    let release;
-    hold = {promise: new Promise(resolve => { release = resolve; })};
-    const going = summons.dismiss(scene, [lone.id]);
-    await new Promise(resolve => setImmediate(resolve));
-    hold = null;
-    const [next] = await cast({count: 1});
-    release();
-    await going;
-    assert.notEqual(next.actorId, lone.actorId);
-    assert.deepEqual(actors.map(actor => actor.id), [next.actorId], "the new summon stands for a live import");
-    await summons.dismiss(scene, [next.id]);
-    assert.equal(actors.length, 0);
-    // An import whose delete fails is told to the GM and never fails the Action (a cast that placed nothing).
-    fail = true;
-    assert.deepEqual(await cast({counts: [{actorRef: sphere.uuid, count: 0}]}), []);
-    fail = false;
-    assert.ok(warnings.some(([text]) => String(text).includes("WILDPATH.NOTICE.StepFailed")));
-    // Any other Action leaves every import alone, and so does a Token the GM placed of one by hand.
-    const left = actors[0];
-    assert.deepEqual(await summons.afterResolution({options: {actor: {uuid: "Actor.caster"}}, state: {actionDefinition: {id: "action:hit"}}}), []);
-    await summons.onTokenDeleted({actorId: left.id});
-    assert.deepEqual(actors, [left]);
-    await cast({counts: [{actorRef: sphere.uuid, count: 0}]});
-    assert.equal(actors.length, 0, "a cast that placed nothing removes its import");
-    // A limited summon cast again: the old one dismissed while the new one is placed keeps the import under it.
-    const [old] = await cast({count: 1, limit: 1});
-    const [fresh] = await cast({count: 1, limit: 1});
-    assert.equal(tokens.has(old.id), false);
-    assert.deepEqual(actors.map(actor => actor.id), [fresh.actorId], "the new summon's Token stands for a live import");
-    await summons.dismiss(scene, [fresh.id]);
-    assert.equal(actors.length, 0);
-    // A GM's copy of an import (the sidebar's Duplicate, or Actor.create(import.toObject())) carries its flags under a
-    // new id, and an import made before summonImport existed names no id: neither is reused nor deleted.
-    const [out] = await cast({count: 1});
-    const real = actors.find(actor => actor.id === out.actorId);
-    assert.equal(real.flags.wildpath.summonImport, real.id, "an import names its own id");
-    const copy = worldActor(real.toObject());
-    const legacy = worldActor({name: "Sphere", ownership: {default: 0, gm: 3}, flags: {wildpath: {summonSource: sphere.uuid}}});
-    await summons.dismiss(scene, [out.id]);
-    assert.deepEqual(actors, [copy, legacy], "the real import still goes with its last Token");
-    const [again] = await cast({count: 1});
-    assert.ok(![copy.id, legacy.id].includes(again.actorId), "the next summon imports afresh");
-    await summons.dismiss(scene, [again.id]);
-    assert.deepEqual(actors, [copy, legacy], "and its dismissal deletes only its own import");
-    // A summon Token standing for either (one placed before summonImport existed, or a Token of the copy) leaves it too.
-    await summons.onTokenDeleted({actorId: legacy.id, flags: {wildpath: {summon: {kind: "summon"}}}});
-    await summons.onTokenDeleted({actorId: copy.id, flags: {wildpath: {summon: {kind: "summon"}}}});
-    assert.deepEqual(actors, [copy, legacy], "a summon Token's deletion never deletes a copy or an older import");
-    actors.length = 0;
-    // Kept: a GM's own Actor, an import a GM gave a Player by hand, and any import while a Player's client sees a Token go.
-    const own = worldActor({name: "Wolf"});
-    const given = worldActor({name: "Sphere", ownership: {default: 0, gm: 3, player: 3},
-      flags: {wildpath: {summonSource: sphere.uuid, summonImport: "given"}}}, "given");
-    const summoned = {wildpath: {summon: {kind: "summon"}}};
-    await summons.onTokenDeleted({actorId: own.id, flags: summoned});
-    await summons.onTokenDeleted({actorId: given.id, flags: summoned});
-    assert.equal(actors.length, 2);
-    const stale = worldActor({name: "Sphere", ownership: {default: 0, gm: 3},
-      flags: {wildpath: {summonSource: "Compendium.x.y.Actor.z", summonImport: "stale"}}}, "stale");
-    gm = "other";
-    await summons.onTokenDeleted({actorId: stale.id, flags: summoned});
-    assert.equal(actors.length, 3, "only the active GM deletes");
-    gm = "gm";
-    await summons.onTokenDeleted({actorId: stale.id, flags: summoned});
-    assert.deepEqual(actors.map(actor => actor.name), ["Wolf", "Sphere"]);
-    assert.equal(actors[1], given);
-  } finally {
-    Object.assign(globalThis, previous);
-  }
+  summons = createFoundrySummons({game: {user: {id: "gm"}, users: {get activeGM() { return {id: gm}; }, get: id => ({isGM: id === "gm"})},
+    get scenes() { return [scene]; }, get actors() { return actors; }, combats: []},
+  companions: {setControllers: async () => {}}, logger: {warn: (...args) => warnings.push(args)},
+  fromUuid: uuid => ({"Scene.s.Token.caster": casterToken, [sphere.uuid]: sphere})[uuid] ?? null});
+  const cast = (summon) => summons.afterResolution({options: {actor: {uuid: "Actor.caster"}},
+    state: {source: {tokenRef: "Scene.s.Token.caster"}, actionDefinition: {id: "action:sphere", summon: {actorRef: sphere.uuid, ...summon}}}});
+  const [first] = await cast({count: 1});
+  const [second] = await cast({count: 1});
+  assert.equal(actors.length, 1, "one import, reused by the next summon");
+  assert.equal(second.actorId, first.actorId);
+  assert.equal(second.flags.wildpath.summon.sourceUuid, sphere.uuid, "its Token names the creature it was imported from");
+  await summons.dismiss(scene, [first.id]);
+  assert.equal(actors.length, 1, "kept while a summon of it is still out");
+  await summons.dismiss(scene, [second.id]);
+  assert.equal(actors.length, 0, "deleted with its last Token");
+  // Its deletion undone (Ctrl+Z): the Token comes back with no Actor, and the GM imports its creature again for it.
+  const updates = [];
+  await summons.onTokenCreated({...second, actor: null, update: async data => updates.push(data)});
+  assert.equal(actors.length, 1);
+  assert.deepEqual(updates, [{actorId: actors[0].id}], "the restored Token stands for the new import");
+  await summons.onTokenCreated({...second, actor: {uuid: "x"}, update: async data => updates.push(data)});
+  assert.equal(updates.length, 1, "a Token with its Actor is left alone");
+  actors.length = 0;
+  // A summon cast while its import's deletion is still in flight imports a fresh copy, never the one going.
+  const [lone] = await cast({count: 1});
+  let release;
+  hold = {promise: new Promise(resolve => { release = resolve; })};
+  const going = summons.dismiss(scene, [lone.id]);
+  await new Promise(resolve => setImmediate(resolve));
+  hold = null;
+  const [next] = await cast({count: 1});
+  release();
+  await going;
+  assert.notEqual(next.actorId, lone.actorId);
+  assert.deepEqual(actors.map(actor => actor.id), [next.actorId], "the new summon stands for a live import");
+  await summons.dismiss(scene, [next.id]);
+  assert.equal(actors.length, 0);
+  // An import whose delete fails is told to the GM and never fails the Action (a cast that placed nothing).
+  fail = true;
+  assert.deepEqual(await cast({counts: [{actorRef: sphere.uuid, count: 0}]}), []);
+  fail = false;
+  assert.ok(warnings.some(([text]) => String(text).includes("WILDPATH.NOTICE.StepFailed")));
+  // Any other Action leaves every import alone, and so does a Token the GM placed of one by hand.
+  const left = actors[0];
+  assert.deepEqual(await summons.afterResolution({options: {actor: {uuid: "Actor.caster"}}, state: {actionDefinition: {id: "action:hit"}}}), []);
+  await summons.onTokenDeleted({actorId: left.id});
+  assert.deepEqual(actors, [left]);
+  await cast({counts: [{actorRef: sphere.uuid, count: 0}]});
+  assert.equal(actors.length, 0, "a cast that placed nothing removes its import");
+  // A limited summon cast again: the old one dismissed while the new one is placed keeps the import under it.
+  const [old] = await cast({count: 1, limit: 1});
+  const [fresh] = await cast({count: 1, limit: 1});
+  assert.equal(tokens.has(old.id), false);
+  assert.deepEqual(actors.map(actor => actor.id), [fresh.actorId], "the new summon's Token stands for a live import");
+  await summons.dismiss(scene, [fresh.id]);
+  assert.equal(actors.length, 0);
+  // A GM's copy of an import (the sidebar's Duplicate, or Actor.create(import.toObject())) carries its flags under a
+  // new id, and an import made before summonImport existed names no id: neither is reused nor deleted.
+  const [out] = await cast({count: 1});
+  const real = actors.find(actor => actor.id === out.actorId);
+  assert.equal(real.flags.wildpath.summonImport, real.id, "an import names its own id");
+  const copy = worldActor(real.toObject());
+  const legacy = worldActor({name: "Sphere", ownership: {default: 0, gm: 3}, flags: {wildpath: {summonSource: sphere.uuid}}});
+  await summons.dismiss(scene, [out.id]);
+  assert.deepEqual(actors, [copy, legacy], "the real import still goes with its last Token");
+  const [again] = await cast({count: 1});
+  assert.ok(![copy.id, legacy.id].includes(again.actorId), "the next summon imports afresh");
+  await summons.dismiss(scene, [again.id]);
+  assert.deepEqual(actors, [copy, legacy], "and its dismissal deletes only its own import");
+  // A summon Token standing for either (one placed before summonImport existed, or a Token of the copy) leaves it too.
+  await summons.onTokenDeleted({actorId: legacy.id, flags: {wildpath: {summon: {kind: "summon"}}}});
+  await summons.onTokenDeleted({actorId: copy.id, flags: {wildpath: {summon: {kind: "summon"}}}});
+  assert.deepEqual(actors, [copy, legacy], "a summon Token's deletion never deletes a copy or an older import");
+  actors.length = 0;
+  // Kept: a GM's own Actor, an import a GM gave a Player by hand, and any import while a Player's client sees a Token go.
+  const own = worldActor({name: "Wolf"});
+  const given = worldActor({name: "Sphere", ownership: {default: 0, gm: 3, player: 3},
+    flags: {wildpath: {summonSource: sphere.uuid, summonImport: "given"}}}, "given");
+  const summoned = {wildpath: {summon: {kind: "summon"}}};
+  await summons.onTokenDeleted({actorId: own.id, flags: summoned});
+  await summons.onTokenDeleted({actorId: given.id, flags: summoned});
+  assert.equal(actors.length, 2);
+  const stale = worldActor({name: "Sphere", ownership: {default: 0, gm: 3},
+    flags: {wildpath: {summonSource: "Compendium.x.y.Actor.z", summonImport: "stale"}}}, "stale");
+  gm = "other";
+  await summons.onTokenDeleted({actorId: stale.id, flags: summoned});
+  assert.equal(actors.length, 3, "only the active GM deletes");
+  gm = "gm";
+  await summons.onTokenDeleted({actorId: stale.id, flags: summoned});
+  assert.deepEqual(actors.map(actor => actor.name), ["Wolf", "Sphere"]);
+  assert.equal(actors[1], given);
 });
 
-test("copyTarget: the GM copies the target Token's creature into one linked world Actor, at its own halved maximum (Simulacrum, Q137)", async () => {
+test("copyTarget: the GM copies the target Token's creature into one linked world Actor, at its own halved maximum (Simulacrum, Q137)", async t => {
   const events = [];
   const tokens = new Map();
   const actors = [];
@@ -1007,74 +884,70 @@ test("copyTarget: the GM copies the target Token's creature into one linked worl
   const warnings = [];
   const combat = {id: "c", round: 1, turn: 0, started: true, combatants: [{id: "cc", tokenId: "caster", sceneId: "s", initiative: 15}],
     createEmbeddedDocuments: async (type, data) => { created.push(...data); return data.map((entry, i) => ({id: `cb${i}`, ...entry})); }};
-  const previous = {CONFIG: globalThis.CONFIG, foundry: globalThis.foundry};
+  restoreGlobals(t, "CONFIG", "foundry");
   globalThis.CONFIG = {Actor: {documentClass: ActorClass}};
   globalThis.foundry = {utils: {randomID: () => `copy${actors.length}`}};
-  try {
-    const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene], combats: [combat],
-      i18n: {format: (key, data) => ((key === "WILDPATH.SUMMON.CopyName") ? `${data.name} (${data.action})` : key)}};
-    const summons = createFoundrySummons({game,
-      companions: {setControllers: async (actor, options) => controlled.push([actor.uuid, options])}, logger: {warn: (...args) => warnings.push(args)},
-      fromUuid: uuid => ({"Scene.s.Token.caster": tokens.get("caster")})[uuid] ?? null});
-    const rules = [{schemaVersion: 1, id: "half", type: "Modifier", data: {domains: ["resources.health.max.multiplier"], modifierType: "untyped", value: 0.5}},
-      {schemaVersion: 1, id: "bars", type: "Forbid", data: {actions: {tagsAny: ["spell:simulacrum", "rest"]}}}];
-    const cast = (summon, targets) => summons.afterResolution({options: {actor: {uuid: "Actor.caster"}},
-      state: {source: {tokenRef: "Scene.s.Token.caster"}, targets, configuration: {castingLevel: 7},
-        actionDefinition: {id: "action:simulacrum", label: "Simulacrum", metadata: {spellLevel: 7}, summon}}});
-    const spec = {copyTarget: {pools: {"spell-slot": "full", "heroic-inspiration": "empty"}}, limit: 1, initiative: "summoner",
-      system: {details: {type: "construct"}, dyingMode: "dies"}, rules};
-    // A second GM's client makes nothing: only the active GM copies, so two GMs never make two world Actors.
-    game.user = {id: "gm2"};
-    assert.deepEqual(await cast(spec, [{tokenId: "target"}]), []);
-    assert.deepEqual([events, actors.length, tokens.size], [[], 0, 3]);
-    game.user = {id: "gm"};
-    const [token] = await cast(spec, [{tokenId: "target"}]);
-    assert.deepEqual(events, ["delete old", "create"], "the old copy goes before the new one is made, in one create");
-    const [copy] = actors;
-    assert.deepEqual([copy.name, copy.img], ["Merchant (Simulacrum)", "merchant.webp"], "named and pictured as the Token the caster saw");
-    assert.deepEqual([copy._id, copy.id, copy._stats, copy.folder, copy.ownership, copy.effects], ["copy0", "copy0", undefined, null, {default: 0}, []],
-      "its own id, chosen as it is created");
-    assert.deepEqual(copy.flags, {core: {sheetClass: "x"}, wildpath: {source: {identifier: "spy"}, summonLevel: 3, summonCopy: "copy0"}},
-      "turn and import flags dropped, its own summon level kept, and the mark naming its own id (B10)");
-    assert.deepEqual(copy.items.map(item => item.name), ["Dagger", "Simulacrum"], "its gear, and one feature with the spell's rules");
-    assert.deepEqual(copy.items[1].system, {active: true, ruleElements: rules});
-    const system = copy.system;
-    assert.deepEqual([system.biography, system.companion, system.deathSaves, system.status.turnsTaken], ["",
-      {kind: "summon", controllers: []}, {successes: 0, failures: 0}, 0]);
-    assert.deepEqual([system.details.type, system.dyingMode], ["construct", "dies"], "summon.system merged in");
-    assert.deepEqual([system.resources.health.value, system.resources.health.temp, system.resources.action.spent, system.resources.movement.spent],
-      [30, 0, 0, 0], "at its halved maximum, prepared in memory before the create");
-    assert.equal(constructed.length, 1);
-    assert.deepEqual(system.pools.map(pool => pool.value), [4, 4, 1, 0, 2], "slots full, Heroic Inspiration empty, the rest as they were");
-    const made = copy.prototypeToken.flags.wildpath.summon;
-    const flag = {casterUuid: "Actor.caster", kind: "summon", rounds: null, createdAt: made.createdAt, actionId: "action:simulacrum", tags: ["id:action:simulacrum"],
-      at: made.at, of: spy.uuid};
-    assert.deepEqual(copy.prototypeToken, {name: "Merchant (Simulacrum)", actorLink: true, disposition: 1, texture: {src: "merchant.webp"},
-      flags: {wildpath: {summon: flag}}}, "a Token of it from the sidebar is linked and its summon too");
-    assert.deepEqual([token.actorLink, token.actorId, token.disposition, token.flags.wildpath.summon], [true, copy.id, 1, flag]);
-    assert.deepEqual(controlled, [[copy.uuid, {controllers: ["Actor.caster"], kind: "summon"}]], "its caster's Players command it");
-    assert.deepEqual(created.map(entry => [entry.tokenId, entry.initiative]), [[token.id, 14.999]], "it acts right after its caster");
-    assert.deepEqual(flagged, [], "the cast level is not written over its own summonLevel");
-    assert.equal(source.name, "Spy", "the original is untouched");
-    // An uncontrolled copy keeps the original's disposition and has no controller; with no target nothing is made.
-    controlled.length = 0;
-    const [twin] = await cast({...spec, limit: undefined, uncontrolled: true}, [{tokenId: "target"}]);
-    assert.deepEqual([controlled, "disposition" in twin, "disposition" in actors[1].prototypeToken], [[], false, false]);
-    assert.deepEqual(await cast(spec, []), []);
-    assert.equal(actors.length, 2);
-    assert.ok(warnings.some(([text]) => String(text).includes("WILDPATH.NOTICE.SummonNoTarget")));
-    // Its Token refused: the copy's Actor, which nothing else would remove, is deleted and the failure still raised.
-    const createTokens = scene.createEmbeddedDocuments;
-    scene.createEmbeddedDocuments = async () => { throw new Error("refused"); };
-    await assert.rejects(cast({...spec, limit: undefined}, [{tokenId: "target"}]), /refused/u);
-    scene.createEmbeddedDocuments = createTokens;
-    assert.deepEqual([actors.length, events.at(-1)], [3, "delete copy2"]);
-  } finally {
-    Object.assign(globalThis, previous);
-  }
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes: [scene], combats: [combat],
+    i18n: {format: (key, data) => ((key === "WILDPATH.SUMMON.CopyName") ? `${data.name} (${data.action})` : key)}};
+  const summons = createFoundrySummons({game,
+    companions: {setControllers: async (actor, options) => controlled.push([actor.uuid, options])}, logger: {warn: (...args) => warnings.push(args)},
+    fromUuid: uuid => ({"Scene.s.Token.caster": tokens.get("caster")})[uuid] ?? null});
+  const rules = [{schemaVersion: 1, id: "half", type: "Modifier", data: {domains: ["resources.health.max.multiplier"], modifierType: "untyped", value: 0.5}},
+    {schemaVersion: 1, id: "bars", type: "Forbid", data: {actions: {tagsAny: ["spell:simulacrum", "rest"]}}}];
+  const cast = (summon, targets) => summons.afterResolution({options: {actor: {uuid: "Actor.caster"}},
+    state: {source: {tokenRef: "Scene.s.Token.caster"}, targets, configuration: {castingLevel: 7},
+      actionDefinition: {id: "action:simulacrum", label: "Simulacrum", metadata: {spellLevel: 7}, summon}}});
+  const spec = {copyTarget: {pools: {"spell-slot": "full", "heroic-inspiration": "empty"}}, limit: 1, initiative: "summoner",
+    system: {details: {type: "construct"}, dyingMode: "dies"}, rules};
+  // A second GM's client makes nothing: only the active GM copies, so two GMs never make two world Actors.
+  game.user = {id: "gm2"};
+  assert.deepEqual(await cast(spec, [{tokenId: "target"}]), []);
+  assert.deepEqual([events, actors.length, tokens.size], [[], 0, 3]);
+  game.user = {id: "gm"};
+  const [token] = await cast(spec, [{tokenId: "target"}]);
+  assert.deepEqual(events, ["delete old", "create"], "the old copy goes before the new one is made, in one create");
+  const [copy] = actors;
+  assert.deepEqual([copy.name, copy.img], ["Merchant (Simulacrum)", "merchant.webp"], "named and pictured as the Token the caster saw");
+  assert.deepEqual([copy._id, copy.id, copy._stats, copy.folder, copy.ownership, copy.effects], ["copy0", "copy0", undefined, null, {default: 0}, []],
+    "its own id, chosen as it is created");
+  assert.deepEqual(copy.flags, {core: {sheetClass: "x"}, wildpath: {source: {identifier: "spy"}, summonLevel: 3, summonCopy: "copy0"}},
+    "turn and import flags dropped, its own summon level kept, and the mark naming its own id (B10)");
+  assert.deepEqual(copy.items.map(item => item.name), ["Dagger", "Simulacrum"], "its gear, and one feature with the spell's rules");
+  assert.deepEqual(copy.items[1].system, {active: true, ruleElements: rules});
+  const system = copy.system;
+  assert.deepEqual([system.biography, system.companion, system.deathSaves, system.status.turnsTaken], ["",
+    {kind: "summon", controllers: []}, {successes: 0, failures: 0}, 0]);
+  assert.deepEqual([system.details.type, system.dyingMode], ["construct", "dies"], "summon.system merged in");
+  assert.deepEqual([system.resources.health.value, system.resources.health.temp, system.resources.action.spent, system.resources.movement.spent],
+    [30, 0, 0, 0], "at its halved maximum, prepared in memory before the create");
+  assert.equal(constructed.length, 1);
+  assert.deepEqual(system.pools.map(pool => pool.value), [4, 4, 1, 0, 2], "slots full, Heroic Inspiration empty, the rest as they were");
+  const made = copy.prototypeToken.flags.wildpath.summon;
+  const flag = {casterUuid: "Actor.caster", kind: "summon", rounds: null, createdAt: made.createdAt, actionId: "action:simulacrum", tags: ["id:action:simulacrum"],
+    at: made.at, of: spy.uuid};
+  assert.deepEqual(copy.prototypeToken, {name: "Merchant (Simulacrum)", actorLink: true, disposition: 1, texture: {src: "merchant.webp"},
+    flags: {wildpath: {summon: flag}}}, "a Token of it from the sidebar is linked and its summon too");
+  assert.deepEqual([token.actorLink, token.actorId, token.disposition, token.flags.wildpath.summon], [true, copy.id, 1, flag]);
+  assert.deepEqual(controlled, [[copy.uuid, {controllers: ["Actor.caster"], kind: "summon"}]], "its caster's Players command it");
+  assert.deepEqual(created.map(entry => [entry.tokenId, entry.initiative]), [[token.id, 14.999]], "it acts right after its caster");
+  assert.deepEqual(flagged, [], "the cast level is not written over its own summonLevel");
+  assert.equal(source.name, "Spy", "the original is untouched");
+  // An uncontrolled copy keeps the original's disposition and has no controller; with no target nothing is made.
+  controlled.length = 0;
+  const [twin] = await cast({...spec, limit: undefined, uncontrolled: true}, [{tokenId: "target"}]);
+  assert.deepEqual([controlled, "disposition" in twin, "disposition" in actors[1].prototypeToken], [[], false, false]);
+  assert.deepEqual(await cast(spec, []), []);
+  assert.equal(actors.length, 2);
+  assert.ok(warnings.some(([text]) => String(text).includes("WILDPATH.NOTICE.SummonNoTarget")));
+  // Its Token refused: the copy's Actor, which nothing else would remove, is deleted and the failure still raised.
+  const createTokens = scene.createEmbeddedDocuments;
+  scene.createEmbeddedDocuments = async () => { throw new Error("refused"); };
+  await assert.rejects(cast({...spec, limit: undefined}, [{tokenId: "target"}]), /refused/u);
+  scene.createEmbeddedDocuments = createTokens;
+  assert.deepEqual([actors.length, events.at(-1)], [3, "delete copy2"]);
 });
 
-test("a copy ends whole, its Tokens on every Scene and then its Actor: by its limit (with a Token or none), at its death, dispelled; never by a hand-deleted Token (wave D B10)", async () => {
+test("a copy ends whole, its Tokens on every Scene and then its Actor: by its limit (with a Token or none), at its death, dispelled; never by a hand-deleted Token (wave D B10)", async t => {
   const {createFoundryDying} = await import("../module/adapters/foundry-v14-dying.mjs");
   const events = [];
   const actors = [];
@@ -1112,79 +985,75 @@ test("a copy ends whole, its Tokens on every Scene and then its Actor: by its li
       return actor;
     }
   }
-  const previous = {CONFIG: globalThis.CONFIG, foundry: globalThis.foundry};
+  restoreGlobals(t, "CONFIG", "foundry");
   globalThis.CONFIG = {Actor: {documentClass: ActorClass}};
   globalThis.foundry = {utils: {randomID: () => `copy${made++}`}};
-  try {
-    const raised = [];
-    const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes, actors, combats: [],
-      wildpath: {automation: {dispatch: async (type, {token}) => raised.push([type, token.id])}}};
-    const summons = createFoundrySummons({game, companions: {setControllers: async () => {}},
-      fromUuid: uuid => ((uuid === "Scene.s.Token.caster") ? caster : actors.find(actor => actor.uuid === uuid) ?? null)});
-    const warnings = [];
-    const dying = createFoundryDying({game, coordinator: {}, resolveAction: async () => ({ok: false}), logger: {warn: (...args) => warnings.push(args)},
-      fromUuid: uuid => actors.find(actor => actor.uuid === uuid) ?? null, removeTokens: (scene, ids) => summons.dismiss(scene, ids)});
-    const cast = summon => summons.afterResolution({options: {actor: {uuid: "Actor.caster"}},
-      state: {source: {tokenRef: "Scene.s.Token.caster"}, targets: [{tokenId: target.id}], configuration: {castingLevel: 7},
-        actionDefinition: {id: "action:simulacrum", label: "Simulacrum", metadata: {spellLevel: 7}, summon}}});
-    // The GM drags a Token of the copy from the sidebar onto the other Scene: it carries the prototype's flags.
-    const dragged = copy => there.createEmbeddedDocuments("Token", [{actorId: copy.id, flags: structuredClone(copy.prototypeToken.flags)}]);
-    const spec = {copyTarget: true, limit: 1, leavesAtDeath: true, dispellable: true};
-    const [first] = await cast(spec);
-    const [old] = actors;
-    assert.deepEqual([first.flags.wildpath.leavesAtDeath, old.prototypeToken.flags.wildpath.leavesAtDeath], [true, true],
-      "its placed Token and one dragged from the sidebar leave at its death");
-    assert.equal(first.flags.wildpath.summon.castLevel, 7, "dispellable: it lasts until dispelled, at the level it was cast at");
-    // A recast counts the copy once, with its two Tokens, and ends it whole before the new one is made.
-    const [far] = await dragged(old);
-    events.length = 0;
-    await cast(spec);
-    assert.deepEqual(events, [`delete ${first.id}`, `delete ${far.id}`, `delete ${old.id}`], "its Tokens on every Scene, then its Actor");
-    assert.deepEqual(raised, [["creature.dismissed", first.id]], "pushed out by its limit, it leaves as any summon does, once");
-    // A Token the GM deletes by hand leaves the copy; a recast still ends that copy, though no Token stands for it.
-    const [second] = actors;
-    await here.deleteEmbeddedDocuments("Token", [...here.tokens].filter(token => token.actorId === second.id).map(token => token.id));
-    assert.deepEqual(actors, [second], "a hand-deleted Token never deletes its copy");
-    events.length = 0;
-    const [third] = await cast(spec);
-    assert.deepEqual([events, actors.length], [[`delete ${second.id}`], 1], "the copy with no Token went before the new one");
-    // Its death settles: every Token of it leaves and its Actor is deleted, once.
-    const [thirdFar] = await dragged(actors[0]);
-    events.length = 0;
-    await dying.settleDeaths([actors[0].uuid]);
-    assert.deepEqual([events, actors, warnings], [[`delete ${third.id}`, `delete ${thirdFar.id}`, `delete ${third.actorId}`], [], []]);
-    // Dispelled (the runtime's endSummon is dismissCast): the same.
-    const [fourth] = await cast(spec);
-    await summons.dismissCast(here, [fourth.id]);
-    assert.deepEqual([here.tokens.get(fourth.id), actors], [undefined, []]);
-    // Without leavesAtDeath its Tokens stay at its death (a plain summon's corpse stays too).
-    const [fifth] = await cast({copyTarget: true});
-    assert.equal("leavesAtDeath" in fifth.flags.wildpath, false);
-    await dying.settleDeaths([actors[0].uuid]);
-    assert.deepEqual([Boolean(here.tokens.get(fifth.id)), actors.length], [true, 1]);
-    // The GM's Duplicate of a copy carries its flags, its mark naming the other id, so it is the GM's Actor: a recast,
-    // or its death, dismisses its Tokens but never deletes it.
-    const [original] = actors;
-    const {name, flags, prototypeToken, system} = structuredClone({name: original.name, flags: original.flags,
-      prototypeToken: original.prototypeToken, system: original.system});
-    const duplicate = {name, flags, prototypeToken, system, effects: [], id: "dup", uuid: "Actor.dup", delete: async () => events.push("delete dup"),
-      getDependentTokens: () => scenes.flatMap(scene => [...scene.tokens].filter(token => token.actorId === "dup"))};
-    actors.push(duplicate);
-    const [dupToken] = await dragged(duplicate);
-    events.length = 0;
-    const [sixth] = await cast(spec);
-    assert.deepEqual([events.includes(`delete ${original.id}`), events.includes("delete dup"), Boolean(there.tokens.get(dupToken.id))],
-      [true, false, false], "the copy ends whole; the Duplicate's Token is dismissed and the Duplicate kept");
-    assert.deepEqual(actors.map(actor => actor.id), ["dup", sixth.actorId]);
-    const [dying2] = await there.createEmbeddedDocuments("Token", [{actorId: "dup",
-      flags: {wildpath: {...structuredClone(duplicate.prototypeToken.flags.wildpath), leavesAtDeath: true}}}]);
-    events.length = 0;
-    await dying.settleDeaths(["Actor.dup"]);
-    assert.deepEqual([events, actors.map(actor => actor.id)], [[`delete ${dying2.id}`], ["dup", sixth.actorId]],
-      "its Token leaves at its death; the Duplicate stays");
-  } finally {
-    Object.assign(globalThis, previous);
-  }
+  const raised = [];
+  const game = {user: {id: "gm"}, users: {activeGM: {id: "gm"}}, scenes, actors, combats: [],
+    wildpath: {automation: {dispatch: async (type, {token}) => raised.push([type, token.id])}}};
+  const summons = createFoundrySummons({game, companions: {setControllers: async () => {}},
+    fromUuid: uuid => ((uuid === "Scene.s.Token.caster") ? caster : actors.find(actor => actor.uuid === uuid) ?? null)});
+  const warnings = [];
+  const dying = createFoundryDying({game, coordinator: {}, resolveAction: async () => ({ok: false}), logger: {warn: (...args) => warnings.push(args)},
+    fromUuid: uuid => actors.find(actor => actor.uuid === uuid) ?? null, removeTokens: (scene, ids) => summons.dismiss(scene, ids)});
+  const cast = summon => summons.afterResolution({options: {actor: {uuid: "Actor.caster"}},
+    state: {source: {tokenRef: "Scene.s.Token.caster"}, targets: [{tokenId: target.id}], configuration: {castingLevel: 7},
+      actionDefinition: {id: "action:simulacrum", label: "Simulacrum", metadata: {spellLevel: 7}, summon}}});
+  // The GM drags a Token of the copy from the sidebar onto the other Scene: it carries the prototype's flags.
+  const dragged = copy => there.createEmbeddedDocuments("Token", [{actorId: copy.id, flags: structuredClone(copy.prototypeToken.flags)}]);
+  const spec = {copyTarget: true, limit: 1, leavesAtDeath: true, dispellable: true};
+  const [first] = await cast(spec);
+  const [old] = actors;
+  assert.deepEqual([first.flags.wildpath.leavesAtDeath, old.prototypeToken.flags.wildpath.leavesAtDeath], [true, true],
+    "its placed Token and one dragged from the sidebar leave at its death");
+  assert.equal(first.flags.wildpath.summon.castLevel, 7, "dispellable: it lasts until dispelled, at the level it was cast at");
+  // A recast counts the copy once, with its two Tokens, and ends it whole before the new one is made.
+  const [far] = await dragged(old);
+  events.length = 0;
+  await cast(spec);
+  assert.deepEqual(events, [`delete ${first.id}`, `delete ${far.id}`, `delete ${old.id}`], "its Tokens on every Scene, then its Actor");
+  assert.deepEqual(raised, [["creature.dismissed", first.id]], "pushed out by its limit, it leaves as any summon does, once");
+  // A Token the GM deletes by hand leaves the copy; a recast still ends that copy, though no Token stands for it.
+  const [second] = actors;
+  await here.deleteEmbeddedDocuments("Token", [...here.tokens].filter(token => token.actorId === second.id).map(token => token.id));
+  assert.deepEqual(actors, [second], "a hand-deleted Token never deletes its copy");
+  events.length = 0;
+  const [third] = await cast(spec);
+  assert.deepEqual([events, actors.length], [[`delete ${second.id}`], 1], "the copy with no Token went before the new one");
+  // Its death settles: every Token of it leaves and its Actor is deleted, once.
+  const [thirdFar] = await dragged(actors[0]);
+  events.length = 0;
+  await dying.settleDeaths([actors[0].uuid]);
+  assert.deepEqual([events, actors, warnings], [[`delete ${third.id}`, `delete ${thirdFar.id}`, `delete ${third.actorId}`], [], []]);
+  // Dispelled (the runtime's endSummon is dismissCast): the same.
+  const [fourth] = await cast(spec);
+  await summons.dismissCast(here, [fourth.id]);
+  assert.deepEqual([here.tokens.get(fourth.id), actors], [undefined, []]);
+  // Without leavesAtDeath its Tokens stay at its death (a plain summon's corpse stays too).
+  const [fifth] = await cast({copyTarget: true});
+  assert.equal("leavesAtDeath" in fifth.flags.wildpath, false);
+  await dying.settleDeaths([actors[0].uuid]);
+  assert.deepEqual([Boolean(here.tokens.get(fifth.id)), actors.length], [true, 1]);
+  // The GM's Duplicate of a copy carries its flags, its mark naming the other id, so it is the GM's Actor: a recast,
+  // or its death, dismisses its Tokens but never deletes it.
+  const [original] = actors;
+  const {name, flags, prototypeToken, system} = structuredClone({name: original.name, flags: original.flags,
+    prototypeToken: original.prototypeToken, system: original.system});
+  const duplicate = {name, flags, prototypeToken, system, effects: [], id: "dup", uuid: "Actor.dup", delete: async () => events.push("delete dup"),
+    getDependentTokens: () => scenes.flatMap(scene => [...scene.tokens].filter(token => token.actorId === "dup"))};
+  actors.push(duplicate);
+  const [dupToken] = await dragged(duplicate);
+  events.length = 0;
+  const [sixth] = await cast(spec);
+  assert.deepEqual([events.includes(`delete ${original.id}`), events.includes("delete dup"), Boolean(there.tokens.get(dupToken.id))],
+    [true, false, false], "the copy ends whole; the Duplicate's Token is dismissed and the Duplicate kept");
+  assert.deepEqual(actors.map(actor => actor.id), ["dup", sixth.actorId]);
+  const [dying2] = await there.createEmbeddedDocuments("Token", [{actorId: "dup",
+    flags: {wildpath: {...structuredClone(duplicate.prototypeToken.flags.wildpath), leavesAtDeath: true}}}]);
+  events.length = 0;
+  await dying.settleDeaths(["Actor.dup"]);
+  assert.deepEqual([events, actors.map(actor => actor.id)], [[`delete ${dying2.id}`], ["dup", sixth.actorId]],
+    "its Token leaves at its death; the Duplicate stays");
 });
 
 test("copyTarget's shape: one creature source, pools full or empty, and system only on a copy, never its companion", () => {

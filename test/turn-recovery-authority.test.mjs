@@ -6,6 +6,7 @@ import {
   TURN_RECOVERY_CODES,
   getCombatTurnStartLifecycleEvents
 } from "../module/helpers/combat.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 
 class FakeField {
   constructor(config={}) {
@@ -230,7 +231,7 @@ test("Reactions beyond the one: counted from its parts on its own turn, or one o
   assert.equal(held(hydra, "extra"), 0, "never below none");
 });
 
-test("a creature with no turn its incoming combatant controls has its movement back then (Q99 (c)); others do not", async () => {
+test("a creature with no turn its incoming combatant controls has its movement back then (Q99 (c)); others do not", async t => {
   const caster = fakeActor("actor-a");
   const {combat, combatantA} = managedTurnContext({actorA: caster, turn: 0});
   combat.combatants = [combatantA];
@@ -243,13 +244,9 @@ test("a creature with no turn its incoming combatant controls has its movement b
   const rested = creature("rested", [caster.uuid], 0);
   const another = creature("another", ["Actor.other"], 30);
   const listed = creature("token-a", [caster.uuid], 30); // Has a Combatant here: its own turn refills it.
-  const previous = globalThis.game;
+  restoreGlobals(t, "game");
   globalThis.game = {scenes: [{tokens: [eye, rested, another, listed]}]};
-  try {
-    await combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
-  } finally {
-    globalThis.game = previous;
-  }
+  await combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
   assert.deepEqual(eye.updates, [{"system.resources.movement.spent": 0}]);
   assert.deepEqual([rested.updates, another.updates, listed.updates], [[], [], []]);
 });
@@ -272,24 +269,20 @@ test("managed start turn emits semantic turnStart for condition triggers exactly
   }]);
 });
 
-test("a turn's start and end hand lasting areas Foundry's turn context, since a turn ends after the Combat has advanced", async () => {
+test("a turn's start and end hand lasting areas Foundry's turn context, since a turn ends after the Combat has advanced", async t => {
   const actor = fakeActor("actor-a");
   const {combat, combatantA} = managedTurnContext({actorA: actor, turn: 0});
-  const previous = globalThis.game;
+  restoreGlobals(t, "game");
   const calls = [];
   globalThis.game = {wildpath: {areas: {onTurn: async (event, {combatant, context}) => { calls.push([event, combatant, context]); }}}};
-  try {
-    await combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
-    combat.turn = 1;
-    await combat._onEndTurn(combatantA, {round: 1, turn: 0, skipped: false});
-  } finally {
-    globalThis.game = previous;
-  }
+  await combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
+  combat.turn = 1;
+  await combat._onEndTurn(combatantA, {round: 1, turn: 0, skipped: false});
   assert.deepEqual(calls, [["turn.started", combatantA, {round: 1, turn: 0, skipped: false}],
     ["turn.ended", combatantA, {round: 1, turn: 0, skipped: false}]]);
 });
 
-test("stepping the turn back and forward runs nothing twice; the next round, a missed start and a fight begun again do", async () => {
+test("stepping the turn back and forward runs nothing twice; the next round, a missed start and a fight begun again do", async t => {
   const actor = fakeActor("actor-a");
   const {combat, combatantA, combatantB} = managedTurnContext({actorA: actor, actorB: fakeActor("actor-b"), turn: 0});
   for ( const combatant of [combatantA, combatantB] ) {
@@ -301,49 +294,45 @@ test("stepping the turn back and forward runs nothing twice; the next round, a m
     for ( const {_id, ...changes} of updates ) await combat.combatants.find(({id}) => id === _id).update(changes);
   };
   const calls = [];
-  const previous = globalThis.game;
+  restoreGlobals(t, "game");
   globalThis.game = {wildpath: {areas: {onTurn: async () => {}}, automation: {dispatch: async (event, {data}) => { calls.push(`${event} ${data.round}`); }},
     dying: {onTurnStart: async () => { calls.push("death save"); }, onTurnEnd: async () => {}}}};
   const at = (round, turn) => Object.assign(combat, {round, turn, combatant: combat.turns[turn]});
   const start = async round => { at(round, 0); await combat._onStartTurn(combatantA, {round, turn: 0, skipped: false}); };
   const end = async round => { at(round, 1); await combat._onEndTurn(combatantA, {round, turn: 0, skipped: false}); };
-  try {
-    await start(1);
-    await end(1);
-    // Previous only moves the order back; Next then ends its turn again, and from before it starts it again.
-    await start(1);
-    await end(1);
-    assert.deepEqual(calls.splice(0), ["turn.started 1", "death save", "turn.ended 1"]);
-    // The combat had passed its turn before its start ran: refused, and not kept as run.
-    at(2, 1);
-    assert.equal((await combat._onStartTurn(combatantA, {round: 2, turn: 0, skipped: true})).ok, false);
-    await start(2);
-    await end(2);
-    // Back across the round's edge and forward again.
-    await end(1);
-    await start(2);
-    assert.deepEqual(calls.splice(0), ["turn.started 2", "death save", "turn.ended 2"], "the next round runs once");
-    at(2, 0);
-    await combat._preUpdate({round: 3}, {}, null);
-    await start(2);
-    assert.deepEqual(calls, [], "no reset while it runs");
-    at(0, null);
-    // As Foundry applies what _preUpdate leaves in the changes; the fight's last round 1 already gave the Lair Action back.
-    const pool = {id: "lair", value: 0, max: 1};
-    actor.system.pools.push(pool);
-    actor.getGrantedResources = () => [{id: "lair", refillsAtInitiative: 20}];
-    actor.updatePools = async values => { if ( values.lair ) pool.value = values.lair; };
-    combat.flags = {wildpath: {lairRound: 1, kept: true}};
-    const changes = {round: 1, turn: 0};
-    await combat._preUpdate(changes, {}, null);
-    assert.deepEqual(changes, {round: 1, turn: 0, flags: {wildpath: {lairRound: 0}}});
-    combat.flags.wildpath = {...combat.flags.wildpath, ...changes.flags.wildpath};
-    await start(1);
-    assert.deepEqual(calls, ["turn.started 1", "death save"], "begun again");
-    assert.equal(pool.value, 1, "with its Lair Action");
-  } finally {
-    globalThis.game = previous;
-  }
+  await start(1);
+  await end(1);
+  // Previous only moves the order back; Next then ends its turn again, and from before it starts it again.
+  await start(1);
+  await end(1);
+  assert.deepEqual(calls.splice(0), ["turn.started 1", "death save", "turn.ended 1"]);
+  // The combat had passed its turn before its start ran: refused, and not kept as run.
+  at(2, 1);
+  assert.equal((await combat._onStartTurn(combatantA, {round: 2, turn: 0, skipped: true})).ok, false);
+  await start(2);
+  await end(2);
+  // Back across the round's edge and forward again.
+  await end(1);
+  await start(2);
+  assert.deepEqual(calls.splice(0), ["turn.started 2", "death save", "turn.ended 2"], "the next round runs once");
+  at(2, 0);
+  await combat._preUpdate({round: 3}, {}, null);
+  await start(2);
+  assert.deepEqual(calls, [], "no reset while it runs");
+  at(0, null);
+  // As Foundry applies what _preUpdate leaves in the changes; the fight's last round 1 already gave the Lair Action back.
+  const pool = {id: "lair", value: 0, max: 1};
+  actor.system.pools.push(pool);
+  actor.getGrantedResources = () => [{id: "lair", refillsAtInitiative: 20}];
+  actor.updatePools = async values => { if ( values.lair ) pool.value = values.lair; };
+  combat.flags = {wildpath: {lairRound: 1, kept: true}};
+  const changes = {round: 1, turn: 0};
+  await combat._preUpdate(changes, {}, null);
+  assert.deepEqual(changes, {round: 1, turn: 0, flags: {wildpath: {lairRound: 0}}});
+  combat.flags.wildpath = {...combat.flags.wildpath, ...changes.flags.wildpath};
+  await start(1);
+  assert.deepEqual(calls, ["turn.started 1", "death save"], "begun again");
+  assert.equal(pool.value, 1, "with its Lair Action");
 });
 
 test("a turn start or end cut off by a reload is told once, and nothing of it runs again; a finished one and an old combat are not", async () => {
@@ -411,7 +400,7 @@ test("cut-off turns are told by the active GM's client as it is ready, and by th
   }
 });
 
-test("a start stepped back to and forward again refills what was spent since, and ends what lasts until it, without its dice", async () => {
+test("a start stepped back to and forward again refills what was spent since, and ends what lasts until it, without its dice", async t => {
   const actor = fakeActor("actor-a");
   // Spent and recharging: a second Recharge roll would reach for the dice, which this fixture has none of.
   const recharge = {id: "breath", label: "Breath", recharge: 5};
@@ -427,36 +416,32 @@ test("a start stepped back to and forward again refills what was spent since, an
   const eye = {id: "eye", actor: {system: {companion: {controllers: [actor.uuid]}, resources: {movement: {spent: 0}}},
     async update(data) { this.system.resources.movement.spent = data["system.resources.movement.spent"]; }}};
   const calls = [];
-  const previous = globalThis.game;
+  restoreGlobals(t, "game");
   globalThis.game = {scenes: [{tokens: [eye]}], wildpath: {automation: {dispatch: async event => { calls.push(event); }},
     dying: {onTurnStart: async () => { calls.push("death save"); }}}};
   const start = () => combat._onStartTurn(combatantA, {round: 1, turn: 0, skipped: false});
-  try {
-    await start();
-    const {resources} = actor.system;
-    const pool = id => actor.system.pools.find(entry => entry.id === id);
-    resources.reaction.value = 0;
-    resources.movement.value = 5;
-    pool("focus").value = 1;
-    eye.actor.system.resources.movement.spent = 20;
-    actor.getGrantedResources = () => [recharge];
-    const removed = [];
-    actor.effects = [{id: "until-start", type: "condition", name: "Until", system: {type: "blinded", level: 1},
-      flags: {wildpath: {conditionEffect: {conditionId: "blinded", level: 1,
-        duration: {id: "d", unit: "turns", remaining: 1, tickOn: "turnStart", ownerId: actor.id}}}},
-      async delete() { removed.push(this.id); actor.effects = []; }}];
-    const again = await start();
-    assert.equal(again.ok, true);
-    assert.deepEqual([resources.reaction.value, resources.movement.value, pool("focus").value,
-      eye.actor.system.resources.movement.spent], [1, 30, 3, 0]);
-    assert.deepEqual(removed, ["until-start"]);
-    assert.deepEqual(flagged, ["lairRound"], "Lair Actions come back once");
-    assert.equal(pool("breath").value, 0, "no second Recharge roll");
-    assert.equal(actor.triggerCalls.length, 1, "its conditions deal their damage once");
-    assert.deepEqual(calls, ["turn.started", "death save"]);
-  } finally {
-    globalThis.game = previous;
-  }
+  await start();
+  const {resources} = actor.system;
+  const pool = id => actor.system.pools.find(entry => entry.id === id);
+  resources.reaction.value = 0;
+  resources.movement.value = 5;
+  pool("focus").value = 1;
+  eye.actor.system.resources.movement.spent = 20;
+  actor.getGrantedResources = () => [recharge];
+  const removed = [];
+  actor.effects = [{id: "until-start", type: "condition", name: "Until", system: {type: "blinded", level: 1},
+    flags: {wildpath: {conditionEffect: {conditionId: "blinded", level: 1,
+      duration: {id: "d", unit: "turns", remaining: 1, tickOn: "turnStart", ownerId: actor.id}}}},
+    async delete() { removed.push(this.id); actor.effects = []; }}];
+  const again = await start();
+  assert.equal(again.ok, true);
+  assert.deepEqual([resources.reaction.value, resources.movement.value, pool("focus").value,
+    eye.actor.system.resources.movement.spent], [1, 30, 3, 0]);
+  assert.deepEqual(removed, ["until-start"]);
+  assert.deepEqual(flagged, ["lairRound"], "Lair Actions come back once");
+  assert.equal(pool("breath").value, 0, "no second Recharge roll");
+  assert.equal(actor.triggerCalls.length, 1, "its conditions deal their damage once");
+  assert.deepEqual(calls, ["turn.started", "death save"]);
 });
 
 test("a death the turn start's condition damage brought ends its creature's areas before turn.started, and settles last", async () => {

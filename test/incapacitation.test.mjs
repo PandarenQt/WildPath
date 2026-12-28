@@ -9,6 +9,7 @@ import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-e
 import {creatureRefs} from "../module/helpers/effect-sources.mjs";
 import {controllersOfToken} from "../module/helpers/related-creatures.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
+import {restoreGlobals} from "./fixtures/restore-globals.mjs";
 import {endBrokenConcentration, endConcentrationOnIncapacitation, endEarlierConcentration, endEffectsWhenSaved, endFailedConcentration, endLostConcentration, endReplacedEffects, foundryConcentrationContext, markCasterConcentration,
   sustainedEffects}
   from "../module/resolvers/foundry-multiplayer-runtime.mjs";
@@ -453,7 +454,7 @@ test("an effect that ends when its creature saves (Staggering Blow) ends after a
   assert.deepEqual(deleted, ["staggered"]);
 });
 
-test("an effect that ends on a save against its source (Eldritch Strike) ends only on that creature's Action, not on one it just applied", async () => {
+test("an effect that ends on a save against its source (Eldritch Strike) ends only on that creature's Action, not on one it just applied", async t => {
   const deleted = [];
   const knight = {uuid: "Actor.knight", id: "knight"};
   const marked = (id, sourceRef, resolutionIds=[]) => ({id, flags: {wildpath: {conditionEffect: {sourceRef, definition: {endsWhen: "savedBySource"},
@@ -463,12 +464,8 @@ test("an effect that ends on a save against its source (Eldritch Strike) ends on
   const scene = {tokens: {get: id => (id === "orc-token" ? {actor} : null)}};
   const state = {id: "resolution:now", source: {tokenRef: "Scene.s.Token.knight"},
     results: {saveResolution: {results: [{ok: true, success: false, target: {tokenId: "orc-token"}}]}}};
-  const previous = globalThis.game;
+  restoreGlobals(t, "game");
   globalThis.game = {scenes: []};
-  try {
-    assert.deepEqual(await endEffectsWhenSaved({state}, {fromUuid: async () => ({parent: scene, actor: knight})}), ["mine"]);
-  } finally {
-    globalThis.game = previous;
-  }
+  assert.deepEqual(await endEffectsWhenSaved({state}, {fromUuid: async () => ({parent: scene, actor: knight})}), ["mine"]);
   assert.deepEqual(deleted, ["mine"]);
 });
