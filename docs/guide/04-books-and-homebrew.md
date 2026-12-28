@@ -46,6 +46,8 @@ A book you own on paper can become a local module too. Steps 1 to 3 above are al
 
 An Action's sheet opens on its **Builder** tab, a set of tabletop questions: its cost, range, targets, area, attack, save or check, damage, healing and effects. Formulas like `2d6 + mod(wits)` work. The **Test** tab previews the result, and the **Advanced** tab holds the raw data.
 
+A lasting area can be **Hidden from players until it goes off**, for a trap or a glyph; not one that moves with a creature or an object. An ability check can be a contest: write the skills the target may answer with, such as `athletics, acrobatics`, in **Against the target's (skills)**. The target's roll then takes the place of the DC, and the Action needs exactly one target.
+
 With two or more effects, **Which of these apply** says whether all of them do, the user picks one, or a die roll picks one. Each effect is one number on the die, in the order listed.
 
 Other items have a **Rules** tab of rows: bonuses, Advantage or Disadvantage, resistances, speeds, light and more. Input that isn't valid isn't saved.

@@ -820,7 +820,11 @@ area: {shape: "radial", size: {value: 10, unit: "ft"},
   when nobody was targeted.
 - **Elevation.** The `elevation` band is relative to the floor of the caster's Level. A missing bound is
   open, so a ground hazard is `{bottom: 0, top: 0}`. A creature is inside only if its height overlaps
-  the band. Without its own band, a placed area (not an emanation) keeps its `area.height` from the floor (Sleet
+  the band. A floor between the area and a creature stops it too (Q168, 2026-12-28: `shutByFloor`): the area's own height
+  and Level are `flags.wildpath.area.floor: {height, level}`, an attached area's are its Token's. Every
+  Level's floors count, so a step up the stairs is judged before its Token changes Level. What an area leaves lies where it lay
+  (`floorOf`); one its caster moves from another Level takes that Level's floor, `band` and Region `levels`; a GM's drag keeps
+  its height. An area placed before that field goes by heights alone. Without its own band, a placed area (not an emanation) keeps its `area.height` from the floor (Sleet
   Storm's 40-foot Cylinder; shortcut: not the cast's point height). Several areas can share a field, for example one on the ground and one in the air, and each
   one acts independently.
 - **Duration.** It is counted in rounds. An area runs out N rounds after the turn it was created on, and
@@ -1073,7 +1077,12 @@ went with it, and the Dagger was back to 75%.
   `["move", "sight"]`, Wall of Force `["move"]`, a homebrew portcullis. It is copied into
   `flags.wildpath.area.persistence.blocks`. Validation refuses it on an `emanation`, beside `onObject` and on a summon's
   carried area (`summon.area.persistence`): walls stay where they are raised and do not follow a Token.
-  - On creation (active GM, `create`, after the Region): each creature on the caster's Level and plane (`planeOf`:
+  - **A wall that only hides (Q168, 2026-12-28).** Without `move` in `blocks` (Wall of Fire and Wall of Thorns: `["sight"]`,
+    from "opaque" or "blocks line of sight") it moves nobody out and gives no cover (`foundrySightCollision` leaves such
+    walls, `isCurtain`, out). An attack through it has Disadvantage, its target being unseen (`curtainBetween`); that the
+    target doesn't see its attacker gives no Advantage to cancel it, but an attacker that sees past it has that Advantage. "Can see", fear and Hide's cover read it as any wall
+    blocking sight. Blindsight reaching past it perceives.
+  - On creation (active GM, `create`, after the Region), when it blocks `move`: each creature on the caster's Level and plane (`planeOf`:
     an Ethereal creature, or a Trapped one's hidden Token, is left where it is) over the fields
     (`areaCovers` without the band: a V14 Wall has no elevation bounds, only `levels`, so it stands the Level's whole
     height and a flier above the band is walled in too) first steps out to the nearest free space beside its own space
@@ -1568,7 +1577,8 @@ An Action with `push: {distance, toward?, maxSize?, on?, half?, self?, from?, ra
   - A Legendary Resistance that turns a failure into a success stops the push.
 - **Where.** The active GM moves each creature a field at a time along the line from the source's center through
   the creature's: away from it, or toward it for a pull. On a square grid each step is one field on the longer axis,
-  so a diagonal push crosses diagonals.
+  so a diagonal push crosses diagonals. On squares over 5 feet, a push of 5 feet or more goes one square at least (Q168:
+  `pushFields`).
   - The creature stops before a wall, another living creature's field, or the Scene's edge. A dead one's is free, as for a walk.
   - On a gridless Scene it goes a foot at a time and stops before its Token's box would overlap another creature's, height
     aside (`overlapping`), so a pull ends against its source. A `choose: "line"` push takes the point on the line nearest

@@ -325,6 +325,11 @@
                               }
                             }
                           ],
+                          "metadata": {
+                            "tags": [
+                              "hit-point-drain"
+                            ]
+                          },
                           "saveOutcomePolicy": "failure",
                           "restsLeft": 1
                         },
@@ -373,6 +378,11 @@
                   }
                 }
               ],
+              "metadata": {
+                "tags": [
+                  "hit-point-drain"
+                ]
+              },
               "saveOutcomePolicy": "failure",
               "restsLeft": 1,
               "predicate": {

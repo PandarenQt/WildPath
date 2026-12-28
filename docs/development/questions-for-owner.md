@@ -1969,4 +1969,5 @@ A: (a) yes; (b) count from an intersection, just like a even square grid (if it 
 - (e) A monster only a premium book knows keeps a blank spellcasting ability if that book is converted again later. Should the
   migration run again after each conversion? It would then also refill a field a GM had blanked on purpose.
 - Default until answered: (a) nothing is built; (b) height only; (c) as it is; (d) an Action; (e) once.
-- Recommendation: (a) with Disadvantage; (b) yes; (c) round a push up to one square, leave areas; (d) free outside combat; (e) once.
+- Recommendation: (a) with Disadvantage; (b) yes; (c) we will only support 5 or 1ft squares/fields/spaces, leave areas; (d) free outside combat; (e) once.
+A: (a) with Disadvantage; (b) yes; (c) round a push up to one square, leave areas; (d) free outside combat; (e) once.

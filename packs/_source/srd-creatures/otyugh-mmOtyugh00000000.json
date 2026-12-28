@@ -286,6 +286,11 @@
                               }
                             }
                           ],
+                          "metadata": {
+                            "tags": [
+                              "hit-point-drain"
+                            ]
+                          },
                           "saveOutcomePolicy": "failure"
                         },
                         {

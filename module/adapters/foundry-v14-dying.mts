@@ -25,7 +25,8 @@ import {KNOCKED_OUT, isDying, knockOutEffects, savesForDeath} from "../helpers/d
 
 type Data = Record<string, unknown>;
 export interface DeathSaves {successes: number; failures: number}
-export interface DurabilityChange {type?: string; from?: number; to?: number; max?: number; amount?: number; overflow?: number}
+export interface DurabilityChange {type?: string; from?: number; to?: number; max?: number; amount?: number; overflow?: number;
+  metadata?: {notHealing?: boolean} | null}
 /** A creature an Action reduced to 0 Hit Points: its refs and what `creature.dropped` tells of it (`event.data`). */
 export interface DroppedCreature {actorRef: string; actorId: string; tokenId: string | null;
   data: {killed: boolean; targetType: string | null; targetSubtype: string | null; hostile: boolean; size: string | null; challenge: number | null} & DamageFacts}
@@ -330,10 +331,11 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
   }
 
   /** True when it killed `actor`: one already dead (a corpse, even one healed since) is never killed again. */
-  async function apply(actor: DyingActor, given: DyingConsequence | null): Promise<boolean> {
+  async function apply(actor: DyingActor, given: DyingConsequence | null, notHealing=false): Promise<boolean> {
     if ( !given || isDead(actor) ) return false;
-    // A creature that can't regain Hit Points (Chill Touch) neither heals nor wakes, and its death saves don't start over.
-    const blocked = ((actor as unknown as {system?: {resourceCaps?: {healing?: number}}}).system?.resourceCaps?.healing === 0)
+    // A creature that can't regain Hit Points (Chill Touch) neither heals nor wakes, and its death saves don't start over;
+    // Hit Points gained with their maximum (Aid) are no healing.
+    const blocked = !notHealing && ((actor as unknown as {system?: {resourceCaps?: {healing?: number}}}).system?.resourceCaps?.healing === 0)
       && Boolean(given.heal || given.wake);
     const {deathSaves: _reset, ...kept} = given;
     const consequence: DyingConsequence = blocked ? {...kept, heal: 0, wake: false} : given;
@@ -476,7 +478,8 @@ export function createFoundryDying({game, coordinator, resolveAction, logger=glo
         await dropForm(actor, entry, {...change, type}, critical, killed);
         continue;
       }
-      died = await apply(actor, consequenceOf(actor, {...change, type}, critical, kills, stable, knockOut)) || died;
+      died = await apply(actor, consequenceOf(actor, {...change, type}, critical, kills, stable, knockOut),
+        change.metadata?.notHealing === true) || died;
     }
     if ( fell && !dropped.has(actor.uuid) && (hitPoints(actor) === 0) ) tellSummoner(actor);
     return died;

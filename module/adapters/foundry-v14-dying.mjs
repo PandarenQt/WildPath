@@ -259,11 +259,12 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
         }
     }
     /** True when it killed `actor`: one already dead (a corpse, even one healed since) is never killed again. */
-    async function apply(actor, given) {
+    async function apply(actor, given, notHealing = false) {
         if (!given || isDead(actor))
             return false;
-        // A creature that can't regain Hit Points (Chill Touch) neither heals nor wakes, and its death saves don't start over.
-        const blocked = (actor.system?.resourceCaps?.healing === 0)
+        // A creature that can't regain Hit Points (Chill Touch) neither heals nor wakes, and its death saves don't start over;
+        // Hit Points gained with their maximum (Aid) are no healing.
+        const blocked = !notHealing && (actor.system?.resourceCaps?.healing === 0)
             && Boolean(given.heal || given.wake);
         const { deathSaves: _reset, ...kept } = given;
         const consequence = blocked ? { ...kept, heal: 0, wake: false } : given;
@@ -417,7 +418,7 @@ export function createFoundryDying({ game, coordinator, resolveAction, logger = 
                 await dropForm(actor, entry, { ...change, type }, critical, killed);
                 continue;
             }
-            died = await apply(actor, consequenceOf(actor, { ...change, type }, critical, kills, stable, knockOut)) || died;
+            died = await apply(actor, consequenceOf(actor, { ...change, type }, critical, kills, stable, knockOut), change.metadata?.notHealing === true) || died;
         }
         if (fell && !dropped.has(actor.uuid) && (hitPoints(actor) === 0))
             tellSummoner(actor);

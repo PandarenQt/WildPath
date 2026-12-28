@@ -983,3 +983,13 @@ test("knocking out: 1 Hit Point and Unconscious in 2024, stable at 0 in 2014; ma
   }
   assert.equal((await run({definition: {stableAtZero: true}})).health, 0, "an Action that says so itself stays as written");
 });
+
+test("a creature that can't regain Hit Points stays down when healed, but wakes when its maximum brings it Hit Points (Aid)", async () => {
+  const wakes = async metadata => {
+    const hero = creature({health: 5, saves: {successes: 0, failures: 2}, conditions: ["unconscious"]});
+    hero.system.resourceCaps = {healing: 0};
+    await dyingRules().afterPlans(hero, [{type: "healing", from: 0, to: 5, max: 30, amount: 5, metadata}]);
+    return [hero.effects.length, hero.system.deathSaves.failures];
+  };
+  assert.deepEqual([await wakes({}), await wakes({notHealing: true})], [[1, 2], [0, 0]]);
+});

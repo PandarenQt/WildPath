@@ -176,3 +176,10 @@ test("without a creature, the pools an Action's own rules grant are full; one it
   assert.equal(await status([]), "failed", "a pool it does not grant");
   assert.equal(await status(grant(3), {actorSystem: sampleActorSystem()}), "failed", "a creature has what it has");
 });
+
+test("a contest its target may answer with either of two skills previews to its end, with the first", async () => {
+  const contest = skills => previewAction({schemaVersion: 1, id: "action:trip", label: "Trip", costs: {allOf: []},
+    targeting: {type: "single", required: true, count: 1}, check: {skill: "athletics", contest: {skills}},
+    effects: [{id: "effect-1", type: "condition", conditionId: "prone"}]}, {d20: 15});
+  for ( const skills of [["athletics"], ["athletics", "acrobatics"]] ) assert.deepEqual((await contest(skills)).notes, [], skills.join());
+});

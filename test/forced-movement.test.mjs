@@ -731,3 +731,31 @@ test("a push, its landing and a step out read the walls of each moved creature's
   assert.equal(await stepped("upper"), null);
   assert.deepEqual(await stepped("ground"), {x: 1400, y: 1000});
 });
+
+test("on 10-foot squares a 5-foot push still goes one square, aimed too (Q168); a halved one below 5 feet goes none", async () => {
+  const on = distance => {
+    const world = scene([["caster", 1000, 1000], ["foe", 1100, 1000]]);
+    Object.assign(world.grid, {distance, measurePath: ([a, b]) => ({distance: Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / 100 * distance})});
+    return world;
+  };
+  const pushed = async (push, success=false, distance=10) => {
+    const world = on(distance);
+    await resolvePush(world, {actionDefinition: {save: {ability: "fortitude"}, push},
+      results: {saveResolution: {results: [(success ? savedSave : failedSave)("foe")]}}});
+    return (world.tokens.get("foe").x - 1100) / 100;
+  };
+  assert.deepEqual([await pushed({distance: 5}), await pushed({distance: 10}), await pushed({distance: 15}), await pushed({distance: 20})], [1, 1, 1, 2]);
+  assert.equal(await pushed({distance: 5, half: true}, true), 0, "half of 5 feet");
+  assert.equal(await pushed({distance: 5, half: true}, true, 5), 0, "on 5-foot squares too");
+  const world = on(10);
+  const land = x => pushLanding({token: world.tokens.get("foe"), sourceToken: world.tokens.get("caster"), point: {x, y: 1050},
+    push: {distance: 5, choose: "space"}, definition: {}}).ok;
+  assert.deepEqual([land(1250), land(1350)], [true, false]);
+});
+
+test("push.impact on 10-foot squares counts the feet pushed, not the whole square a short push goes", async () => {
+  const world = scene([["caster", 1100, 1000], ["orc", 1200, 1000]], {wallX: 1290});
+  world.grid.distance = 10;
+  const {ran} = await pushing(world, {distance: 5, impact: slam}, ["orc"]);
+  assert.equal(actionOf(ran[0]).damage[0].expression.number, 1);
+});

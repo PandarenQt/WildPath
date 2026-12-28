@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import {COVER_BONUS, coverBetween, foundrySightCollision} from "../module/adapters/foundry-v14-cover.mjs";
 import {createResolutionCardViewModel} from "../module/helpers/chat-card-view-model.mjs";
 import {srdItem} from "./fixtures/packed.mjs";
-import {actionCover} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
+import {actionCover, attackFacts} from "../module/resolvers/foundry-multiplayer-runtime.mjs";
 import {evaluatePredicate} from "../module/helpers/predicates.mjs";
-import {coverFromFoes, placeContext, closeCombatContext, enemyNear} from "../module/adapters/foundry-v14-senses.mjs";
+import {attackSight, coverFromFoes, tokenSees, placeContext, closeCombatContext, enemyNear} from "../module/adapters/foundry-v14-senses.mjs";
 import {commonAction} from "../module/helpers/common-actions.mjs";
 import {FOUNDRY_GRID_TYPES, createFoundryV14TacticalGridAdapter} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {withFloors} from "./fixtures/foundry-grids.mjs";
@@ -256,4 +256,49 @@ test("2024 Ranged Attacks in Close Combat: an enemy within 5 ft who sees the att
   assert.deepEqual(closeCombatContext(world([["foe", 0, 3, -1]], {ignored: 1}), {definition: {attack: {type: "melee", statistic: "weapon"}}}), {},
     "nothing for a melee attack");
   assert.equal(enemyNear(null), false, "no Token");
+});
+
+const CURTAIN = {c: [250, -5000, 250, 5000], move: 0, sight: 20, flags: {wildpath: {areaRegion: "fire"}}};
+
+test("a wall that only hides (Wall of Fire, Q168): no cover, but its target unseen, so Disadvantage; Blindsight reaching past it sees", () => {
+  const creature = senses => ({statuses: new Set(), system: {senses}});
+  const between = (wall, senses={}) => {
+    const s = Object.assign(scene([wall]), {tokenVision: false});
+    const at = (id, j) => ({...token(s, id, 0, j), x: j * 100, y: 0, actor: {uuid: id, ...creature(id === "attacker" ? senses : {})}});
+    const [source, target] = [at("attacker", 0), at("target", 4)];
+    s.tokens.push(source, target);
+    const cover = curtains => coverBetween({source, target, collides: foundrySightCollision(s, {curtains})});
+    const {seesTarget, targetHidden, attackerHidden} = attackSight({attacker: source.actor, target: target.actor, attackerToken: source,
+      targetToken: target, distance: 20});
+    return {cover: cover(false), sight: cover(true), seesTarget, targetHidden, attackerHidden, sees: tokenSees(s, source, target, {distance: 20})};
+  };
+  assert.deepEqual(between(CURTAIN), {cover: "none", sight: "total", seesTarget: false, targetHidden: true, attackerHidden: false, sees: false});
+  assert.deepEqual(between(CURTAIN, {blindsight: 30}), {cover: "none", sight: "total", seesTarget: true, targetHidden: false, attackerHidden: true, sees: true});
+  assert.equal(between(CURTAIN, {blindsight: 10}).seesTarget, false, "out of its reach");
+  // Beside a stone wall, each cutting some of the lines: together they hide it.
+  const s = Object.assign(scene([{c: [300, -5000, 300, 0], move: 20, sight: 20, flags: {}}, {...CURTAIN, c: [300, 0, 300, 5000]}]), {tokenVision: false});
+  const at = (id, x, y) => ({...token(s, id, y / 100, x / 100), x, y, actor: {uuid: id, ...creature({})}});
+  const [source, target] = [at("attacker", 100, -100), at("target", 400, 0)];
+  s.tokens.push(source, target);
+  assert.equal(coverBetween({source, target, collides: foundrySightCollision(s)}), "half");
+  assert.deepEqual([tokenSees(s, source, target, {distance: 15}), tokenSees(s, target, source, {distance: 15})], [false, false]);
+  // A wall nobody passes, a hand-drawn one that stops only sight and an object's section are cover, as before.
+  for ( const wall of [{...CURTAIN, move: 20}, {...CURTAIN, flags: {}}, {...CURTAIN, flags: {wildpath: {areaRegion: "ice", section: 0}}}] ) {
+    assert.deepEqual([between(wall).cover, between(wall).targetHidden], ["total", false]);
+  }
+});
+
+test("Blur gives Disadvantage unless the attacker perceives by Blindsight or Truesight reaching its target, or is Blinded", () => {
+  const rule = srdItem("blur-").system.definition.effects.flatMap(effect => effect.ruleElements ?? effect.changes ?? []).find(entry => entry.predicate);
+  const blurred = (senses, statuses=[]) => {
+    const s = scene([]);
+    const actor = {uuid: "attacker", system: {senses}, statuses: new Set(statuses), effects: [], items: []};
+    const at = (id, j, held) => ({...token(s, id, 0, j), x: j * 100, y: 0, actor: held});
+    const attackerToken = at("attacker", 0, actor), targetToken = at("target", 4, {uuid: "target", system: {}, statuses: new Set(), effects: [], items: []});
+    s.tokens.push(attackerToken, targetToken);
+    return evaluatePredicate(rule.predicate, attackFacts({type: "melee", attacker: actor, target: targetToken.actor, attackerToken, targetToken,
+      distance: 20, game: {}})).ok;
+  };
+  assert.deepEqual([blurred({}), blurred({blindsight: 10}), blurred({blindsight: 30}), blurred({truesight: 60}), blurred({}, ["blinded"])],
+    [true, true, false, false, false]);
 });

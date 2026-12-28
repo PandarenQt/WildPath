@@ -81,8 +81,10 @@ Hooks.once("init", () => {
 
   // Document class overrides
   CONFIG.Actor.documentClass = WildPathActor;
-  // A moved Token, a changed Scene, combat or setting may change who stands in which aura, and who provokes.
+  // A moved Token, a changed Scene, floor (a Region's Define Surface), combat or setting may change who stands in which aura,
+  // and who provokes.
   for ( const hook of ["createToken", "updateToken", "deleteToken", "canvasReady", "updateScene", "createCombat", "updateCombat",
+    "createRegion", "updateRegion", "deleteRegion", "createRegionBehavior", "updateRegionBehavior", "deleteRegionBehavior",
     "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant", "updateSetting", "updateWorldTime"] ) {
     Hooks.on(hook, invalidateRules);
   }

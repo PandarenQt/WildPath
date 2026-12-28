@@ -1280,7 +1280,8 @@ equipped. Equipping it (`system.active`) turns its rules on.
   is a "noop" there; the commit deletes or reduces the condition on the live creature, and does nothing when it lacks
   it. A small table (`REMOVALS`) gives the 2024 rules dnd5e leaves to the text:
   - Lesser Restoration: one of Blinded, Deafened, Paralyzed or Poisoned (a choice);
-  - Greater Restoration: one level of Exhaustion, Charmed or Petrified (a choice; curses and reductions by hand);
+  - Greater Restoration: one level of Exhaustion, Charmed or Petrified, every curse, or every Hit Point drain (a choice;
+    the last two by tag, `ends`). A lowered ability score and a cursed item's attunement are by hand;
   - Heal: Blinded, Deafened and Poisoned; Power Word Heal: Charmed, Frightened, Paralyzed, Poisoned and Stunned;
   - Protection from Poison and Lay on Hands' Remove Poison: Poisoned.
   SRD automated Items rose from 719 to 724, with the items and creatures that cast them. The Builder's condition rows

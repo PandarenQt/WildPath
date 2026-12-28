@@ -92,7 +92,7 @@ export function fearContext(token: FearToken | null | undefined): Data {
     && [...(effect.statuses ?? [])].includes("frightened"));
   if ( !fears.length ) return {};
   const givers = fears.map(effect => giversOf(token!, effect));
-  const collides = foundrySightCollision((token as {parent?: unknown} | null | undefined)?.parent);
+  const collides = foundrySightCollision((token as {parent?: unknown} | null | undefined)?.parent, {curtains: true});
   if ( givers.some(list => !list.length) || !collides ) return {};
   const outOfSight = givers.flat().every(giver => coverBetween({source: token as never, target: giver as never, collides}) === "total");
   return outOfSight ? {fearSourceOutOfSight: true} : {};

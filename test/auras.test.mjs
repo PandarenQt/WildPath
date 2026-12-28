@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {allyNearTarget, createFoundryAuras, tokensAround} from "../module/adapters/foundry-v14-auras.mjs";
 import {FOUNDRY_GRID_TYPES} from "../module/adapters/foundry-v14-tactical-grid-adapter.mjs";
 import {invalidateRules} from "../module/helpers/rules-version.mjs";
-import {v14HexGrid, v14SquareGrid} from "./fixtures/foundry-grids.mjs";
+import {v14HexGrid, v14SquareGrid, withFloors} from "./fixtures/foundry-grids.mjs";
 
 /** Creatures `[id, column, row, {size, auras, disposition}]` on a Scene; `measured` counts how often one is asked where it stands. */
 function world(grid, creatures) {
@@ -52,4 +52,19 @@ test("who stands where is worked out once for every creature's auras and every a
   scene.measured = 0;
   allyNearTarget(scene.paladin, scene.orc);
   assert.equal(scene.measured, once[2], "only the target is measured again");
+});
+
+test("a floor between an aura's bearer and a creature stops it (Q168); a hole over them, or one height, does not", () => {
+  const aura = {id: "protection", radius: 15, affects: "allies", ruleElements: [{type: "FlatModifier"}]};
+  const reached = (floors, elevation=10) => {
+    const scene = withFloors(world(v14SquareGrid(), [["paladin", 4, 4, {auras: [aura]}], ["upstairs", 5, 4]]), floors);
+    Object.assign(scene.paladin, {level: "ground"});
+    Object.assign(scene.upstairs, {level: "upper", elevation});
+    invalidateRules();
+    const held = createFoundryAuras().ownersFor(scene.upstairs.actor).length > 0;
+    assert.equal(tokensAround(scene.paladin, {radius: 15}).length > 0, held);
+    return held;
+  };
+  assert.deepEqual([reached([]), reached([{elevation: 10}]), reached([{elevation: 10, hole: () => true}]), reached([{elevation: 10}], 0)],
+    [true, false, true, true]);
 });

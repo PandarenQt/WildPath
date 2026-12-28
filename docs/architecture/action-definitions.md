@@ -337,6 +337,15 @@ debuff with its own rules.
     the amount of Necrotic damage dealt": Vampiric Touch, the Rod of Lordly Might's Drain Life) from its activity's
     own paragraph, and folds a passive heal activity into its rolled Action when the text says who gets it (a Will-o'-Wisp,
     Land's Aid, a Celestial Spirit's Radiant Mace).
+    A converted drain carries `metadata.tags: ["hit-point-drain"]`, which Greater Restoration ends.
+  - **Hit Points with the maximum: `raisesHealth: true` (2026-12-28).** On an effect raising `resources.health.max`, its
+    creature also gains as many Hit Points as its flat Modifiers raise it by (a stamped `amount` included): Aid, Heroes'
+    Feast. The gain is planned after the effect, and each plan is redone on the creature as it then is, so one at full Hit
+    Points gains it whole. It is no healing
+    (`metadata.notHealing`): nothing that stops healing stops it, and it wakes a creature at 0. A creature already under the same
+    effect gains only what the new one raises beyond it. The converter reads "Hit Point maximum
+    and current Hit Points increase by" and "Hit Point maximum also increases by 2d10, and it gains the same number of Hit
+    Points" (`raisedHealth`), in place of a heal beside the effect, which stopped at the old maximum.
   - shortcut: stored health above a lowered maximum stays stored. Derived data clamps it, and the next damage or
     healing writes from the clamped value, so only a drain the GM deletes by hand before then gives health back.
     Upgrade by storing the clamp with the effect.

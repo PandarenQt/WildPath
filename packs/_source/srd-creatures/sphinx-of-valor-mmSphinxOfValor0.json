@@ -1079,6 +1079,11 @@
             "required": true,
             "count": 1
           },
+          "ends": {
+            "tags": [
+              "{{effect-choice}}"
+            ]
+          },
           "effects": [
             {
               "id": "effect-1",
@@ -1103,7 +1108,7 @@
             {
               "id": "effect-choice",
               "type": "option",
-              "label": "Condition",
+              "label": "Effect",
               "required": true,
               "options": [
                 {
@@ -1120,6 +1125,16 @@
                   "id": "effect-option-3",
                   "label": "Petrified",
                   "value": "effect-option-3"
+                },
+                {
+                  "id": "curse",
+                  "label": "Curse",
+                  "value": "curse"
+                },
+                {
+                  "id": "hit-point-drain",
+                  "label": "Hit Point maximum reduction",
+                  "value": "hit-point-drain"
                 }
               ],
               "effects": [
@@ -1139,8 +1154,13 @@
                     ],
                     "effect-option-3": [
                       "effect-3"
-                    ]
+                    ],
+                    "curse": [],
+                    "hit-point-drain": []
                   }
+                },
+                {
+                  "type": "bindChoice"
                 }
               ]
             }
@@ -1322,17 +1342,6 @@
             "required": true,
             "count": 1
           },
-          "healing": [
-            {
-              "id": "healing-1",
-              "expression": {
-                "type": "dice",
-                "number": 2,
-                "faces": 10
-              },
-              "healingType": "healing"
-            }
-          ],
           "effects": [
             {
               "id": "effect-1",
@@ -1360,13 +1369,31 @@
                       "poisoned"
                     ]
                   }
+                },
+                {
+                  "schemaVersion": 1,
+                  "id": "raised-hit-points",
+                  "type": "Modifier",
+                  "data": {
+                    "domains": [
+                      "resources.health.max"
+                    ],
+                    "valueExpression": {
+                      "type": "context",
+                      "path": "amount"
+                    }
+                  }
                 }
               ],
               "duration": {
                 "value": 86400,
                 "units": "seconds",
                 "expiry": "turnStart"
-              }
+              },
+              "amount": {
+                "formula": "2d10"
+              },
+              "raisesHealth": true
             }
           ],
           "metadata": {

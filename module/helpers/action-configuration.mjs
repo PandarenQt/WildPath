@@ -1021,7 +1021,7 @@ function applyScaleFeetEffect({definition, effect, selection, selectionsById, pa
  * (a number: `{type: "constant", value: "{{spell-slot}}"}`). A token alone in a list takes a select-many's picks as
  * its members (`["{{creature-types}}"]` is `["fiend", "undead"]`). It reaches the effects deep (a granted Action's
  * too), how many areas it places, the lasting area's persistence (its bars, each trigger's Action, what it leaves), a summon's carried area and the
- * Actions it uses (`uses`), and a reaction's `rider`.
+ * Actions it uses (`uses`), a reaction's `rider`, and what it `ends` (Greater Restoration's chosen tag).
  */
 function applyBindChoiceEffect({definition, effect, selection}) {
   const token = `{{${effect.token ?? selection.id}}}`;
@@ -1041,6 +1041,7 @@ function applyBindChoiceEffect({definition, effect, selection}) {
   if ( definition.uses ) definition.uses = bind(normalizeArray(definition.uses));
   // What it changes in the Action it answers (`rider.rerollDamage.count`: as many dice as charges spent).
   if ( definition.rider ) definition.rider = bind(definition.rider);
+  if ( definition.ends ) definition.ends = bind(definition.ends);
   return {ok: true, trace: [appliedTrace(selection, "bind-choice", {token, value})], errors: []};
 }
 

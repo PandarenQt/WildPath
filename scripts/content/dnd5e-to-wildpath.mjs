@@ -398,14 +398,16 @@ function withEndings(entry, endings) {
 
 /**
  * Its user's choice of one group of effects (`{label, ids}`) as it is used; the others of `effectIds` are dropped. A group
- * marked `preselected` is the choice's default.
+ * marked `preselected` is the choice's default. A group's `value` is its option's own (a tag `ends` reads: Greater
+ * Restoration's curse), else the option's id; `bind` fills that value into the definition's `{{effect-choice}}`.
  */
-function effectChoice(groups, effectIds, label) {
-  const option = index => `effect-option-${index + 1}`;
+function effectChoice(groups, effectIds, label, {bind=false}={}) {
+  const option = index => groups[index].value ?? `effect-option-${index + 1}`;
   const preselected = groups.findIndex(group => group.preselected);
   return {id: "effect-choice", type: "option", label, required: true, ...((preselected >= 0) ? {defaultValue: option(preselected)} : {}),
     options: groups.map((group, index) => ({id: option(index), label: group.label, value: option(index)})),
-    effects: [{type: "keepEffect", effectIds, keep: Object.fromEntries(groups.map((group, index) => [option(index), group.ids]))}]};
+    effects: [{type: "keepEffect", effectIds, keep: Object.fromEntries(groups.map((group, index) => [option(index), group.ids]))},
+      ...(bind ? [{type: "bindChoice"}] : [])]};
 }
 
 /**
@@ -9427,6 +9429,9 @@ function sectionedWall({document, system, definition, activity, repeat}) {
     ...(leaves ? {leaves: {triggers: [{on, ...(/\bfirst time\b.*\bon a turn\b/iu.test(sentence) ? {once: "turn"} : {}), action: leaves.action}]}} : {})}};
 }
 
+/** A wall seen through by nobody yet passed by anyone (Wall of Fire "is opaque", Wall of Thorns "blocks line of sight"). */
+const OPAQUE_WALL = /\bThe wall (?:is opaque|blocks line of sight)\b/iu;
+
 /** "while in the webs", "while within the Emanation", "halved in the area": what an area gives only while its creature is in it. */
 const WHILE_IN = /\b(?:while (?:with)?in|halved (?:with)?in) (?:the|its|that) \w+/iu;
 /** The cover conditions by the words a text names them with ("You and your allies have Half Cover while in that area"). */
@@ -10215,7 +10220,8 @@ export function lastingArea({document, system, definition, activity=null, repeat
     ...(floor ? {elevation: {bottom: 0, top: Number(floor[2])}} : ON_THE_GROUND.test(text) ? {elevation: {bottom: 0, top: 0}}
       : sinks ? {elevation: {bottom: 0, top: Number(definition.area.height.value)}} : {}),
     ...(bars ? {bars} : {}), ...(clock ? {clock} : {}), ...(sourceRules ? {sourceRules} : {}),
-    ...(sectioned ? {blocks: sectioned.blocks, ...(sectioned.sections ? {sections: sectioned.sections} : {})} : {}),
+    ...(sectioned ? {blocks: sectioned.blocks, ...(sectioned.sections ? {sections: sectioned.sections} : {})}
+      : (OPAQUE_WALL.test(text) && (definition.area?.shape !== "emanation")) ? {blocks: ["sight"]} : {}),
     // "can't be dispelled by Dispel Magic" (Wall of Force) keeps no cast level (persistent-areas), whatever its shape.
     ...(/\bcan[’']t be dispelled by\s+Dispel Magic\b/iu.test(linkLabels(plainText(document)))
       ? {dispellable: false} : {}),
@@ -10812,13 +10818,38 @@ function intervalDamageEffects(document, effects, {spell, scales, notes}) {
         targeting: {type: "self"}, damage}}}]);
 }
 
+/** "Its Hit Point maximum also increases by 2d10, and it gains the same number of Hit Points" (Heroes' Feast). */
+const RAISES_BY = /\bHit Point maximum also increases by (\d+d\d+), and it gains the same number of Hit Points\b/iu;
+/** "Hit Point maximum and current Hit Points increase by 5" (Aid). */
+const RAISES_BOTH = /\bHit Point maximum and current Hit Points increase by\b/iu;
+
+/**
+ * An effect raising its creature's Hit Point maximum and its Hit Points alike, where dnd5e heals beside it: its effect's
+ * own `raisesHealth` does both (a healing would stop at the maximum before it rose), so `healing` is emptied. Whether it was.
+ */
+function raisedHealth(text, effects, healing) {
+  const maximum = effect => effect.ruleElements?.some(rule => rule.data?.domains?.includes("resources.health.max"));
+  const [, formula] = RAISES_BY.exec(text) ?? [];
+  if ( !healing.length || !(formula || RAISES_BOTH.test(text)) ) return false;
+  const own = effects.find(effect => effect.type === "effect");
+  if ( formula && own && !own.amount && !effects.some(maximum) ) {
+    own.amount = {formula};
+    own.ruleElements = [...(own.ruleElements ?? []), {schemaVersion: 1, id: "raised-hit-points", type: "Modifier",
+      data: {domains: ["resources.health.max"], valueExpression: {type: "context", path: "amount"}}}];
+  }
+  const raising = effects.filter(maximum);
+  for ( const effect of raising ) effect.raisesHealth = true;
+  if ( raising.length ) healing.length = 0;
+  return raising.length > 0;
+}
+
 /** A Hit Point drain's rule: a Modifier lowering the maximum by the amount its effect stamps as it lands (action-definitions.md). */
 const drainRule = label => ({schemaVersion: 1, id: "hit-point-drain", type: "Modifier", label,
   data: {domains: ["resources.health.max"], valueExpression: {type: "multiply", terms: [{type: "context", path: "amount"}, -1]}}});
 
 /** A drain's effect: one more each time it lands (`stack: "separate"`), its amount `amount` (`damage` or `formula`). */
 const drainEffect = (document, amount, extra={}) => ({type: "effect", name: `${document.name} (Hit Point maximum)`,
-  img: "icons/svg/blood.svg", stack: "separate", amount, ruleElements: [drainRule(document.name)], ...extra});
+  img: "icons/svg/blood.svg", stack: "separate", amount, ruleElements: [drainRule(document.name)], metadata: {tags: ["hit-point-drain"]}, ...extra});
 
 /**
  * Its text with each inline roll as its dice in brackets: "[[/r 3d6#HP Max Decrease]]{10 (3d6)}" and "[[/damage 1d10 average]]";
@@ -11329,7 +11360,9 @@ const EFFECTS_BY_HAND = Object.freeze({
   // "until it dies or until dawn 7 days later": it lasts until removed.
   "oathbow/Swear Oath": {slug: "sworn-enemy", ruleElements: []},
   // "Any creature has Disadvantage on attack rolls against you."
-  "blur": {ruleElements: [{schemaVersion: 1, id: "blur", type: "RollMode", data: {domains: ["attacked"], mode: "disadvantage"}}]},
+  // An attacker perceiving its creature with Blindsight or Truesight is not fooled (piercesIllusion).
+  "blur": {ruleElements: [{schemaVersion: 1, id: "blur", type: "RollMode", data: {domains: ["attacked"], mode: "disadvantage"},
+    predicate: {not: {equals: {path: "attack.undeceived", value: true}}}}]},
   // "It has Disadvantage on the next attack roll it makes before the end of its next turn."
   "vicious-mockery": {endsWhen: "attacks", duration: {value: 1, units: "rounds", expiry: "targetTurnEnd"},
     ruleElements: [{schemaVersion: 1, id: "vicious-mockery", type: "RollMode", data: {domains: ["attack"], mode: "disadvantage"}}]},
@@ -11407,7 +11440,10 @@ const CHOICES_BY_HAND = Object.freeze({
  */
 const REMOVALS = Object.freeze({
   "lesser-restoration": {conditions: ["blinded", "deafened", "paralyzed", "poisoned"], chooseOne: "Condition"},
-  "greater-restoration": {conditions: ["exhaustion", "charmed", "petrified"], chooseOne: "Condition"},
+  // shortcut: one use ends every curse or every Hit Point drain on its creature, not one of them; ask which when a table
+  // meets two. A reduced ability score and an Attunement to a cursed item are by hand.
+  "greater-restoration": {conditions: ["exhaustion", "charmed", "petrified"], chooseOne: "Effect",
+    ends: [["curse", "Curse"], ["hit-point-drain", "Hit Point maximum reduction"]]},
   "heal": {conditions: ["blinded", "deafened", "poisoned"]},
   "power-word-heal": {conditions: ["charmed", "frightened", "paralyzed", "poisoned", "stunned"]},
   "protection-from-poison": {conditions: ["poisoned"]},
@@ -17222,12 +17258,18 @@ function convertActivity({document, activity, system, spell, level, scales, note
       effects.push({id: `effect-${effects.length + 1}`, type: "condition", conditionId, levels: -1, ...(removal.whenHealed ? {whenHealed: true} : {})});
       if ( removal.chooseOne ) groups.push({label: conditionId.charAt(0).toUpperCase() + conditionId.slice(1), ids: [effects.at(-1).id]});
     }
+    // Or every effect with a tag (a curse, a Hit Point drain), when that is what is chosen: bound into `ends` below.
+    for ( const [value, label] of removal.ends ?? [] ) groups.push({label, value, ids: []});
+    if ( removal.ends ) definition.ends = {tags: ["{{effect-choice}}"]};
     // More than any maximum, as dnd5e writes Power Word Heal's.
     if ( removal.healsAll && !healing.length ) healing.push({id: "healing-1", expression: {type: "constant", value: 1000}, healingType: "healing"});
   }
   // Or by a consumable's own wording (Potion of Vitality: all Exhaustion levels and Poisoned).
   if ( !removal ) for ( const ended of consumedRemovals(document) ) effects.push({id: `effect-${effects.length + 1}`, type: "condition", ...ended});
 
+  if ( raisedHealth(plainText(document), effects, healing) ) for ( const choice of definition.configuration ?? [] ) {
+    if ( choice.effects ) choice.effects = choice.effects.filter(effect => effect.type !== "scaleHealing");
+  }
   if ( damage.length ) definition.damage = damage.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
   if ( healing.length ) definition.healing = healing.map(({scaleDice: _scale, scaleBonus: _bonus, ...component}) => component);
   // Its healer's rules know a Channel Divinity's healing from any other's (highestHealingRule).
@@ -17543,7 +17585,8 @@ function convertActivity({document, activity, system, spell, level, scales, note
   // What a successful save gives is the save's to decide, not its user's (Ray of Enfeeblement, Irresistible Dance).
   const chosen = groups.filter(group => !effects.some(effect => (effect.saveOutcomePolicy === "success") && group.ids.includes(effect.id)));
   if ( (chosen.length > 1) && !settled && !revives ) definition.configuration = [...(definition.configuration ?? []),
-    effectChoice(chosen, effects.map(entry => entry.id), removal?.chooseOne ?? byHand?.chooseOne ?? choices?.chooseOne ?? "Effect")];
+    effectChoice(chosen, effects.map(entry => entry.id), removal?.chooseOne ?? byHand?.chooseOne ?? choices?.chooseOne ?? "Effect",
+      {bind: Boolean(removal?.ends)})];
   // Its Hit Point maximum lowered as it lands (a Wraith's Life Drain, Harm), or every so often while its condition lasts
   // (a Mummy's curse): whichever option above was kept.
   // Its user's healing by the damage it deals: the drain's "regains Hit Points equal to that amount", else its own words

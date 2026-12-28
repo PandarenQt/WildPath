@@ -62,7 +62,7 @@ const ALSO_READ_AT = {
     + "summon.endsWithSummoner summon.endsWhen summon.endsWhen.when summon.endsWhen.feet "
     + "summon.controllerCosts summon.controllerCosts.allOf summon.controllerCosts.allOf.capability summon.controllerCosts.allOf.amount",
   "Action:rider": "teleportNextTo healing.expression addRollMode saveOutcomePolicy rerollDamage rerollDamage.count rerollDamage.damageTypes reduceDamage.types reduceDamage.all",
-  "Action:effects": "toggle maxSize amount.temporaryHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
+  "Action:effects": "toggle maxSize amount.temporaryHealth raisesHealth temporaryHealthVanishes replacesEarlier whenDamaged whenHealed whenDropped endsWhen.feet endsWhen.willing endsWhen.status endsWhen.of endsWhen.where",
   AttunementRequirement: "label classes species spellcaster ability score requires",
   "Action:area.persistence": "replacesEarlier endsBeyond includesSpace budget.damage budget.springs budget.leaves",
   "Action:configuration.effects": `per ${CHOICE_EFFECT_KEYS}`,

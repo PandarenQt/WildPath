@@ -1166,6 +1166,9 @@
                 "value": 10
               },
               "concentration": true,
+              "blocks": [
+                "sight"
+              ],
               "oncePerTurn": false,
               "triggers": [
                 {
@@ -1356,6 +1359,9 @@
                 "value": 10
               },
               "concentration": true,
+              "blocks": [
+                "sight"
+              ],
               "oncePerTurn": false,
               "triggers": [
                 {

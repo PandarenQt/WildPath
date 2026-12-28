@@ -53,6 +53,9 @@
             "value": 100
           },
           "concentration": true,
+          "blocks": [
+            "sight"
+          ],
           "triggers": [
             {
               "on": [

@@ -37,6 +37,7 @@ import {
 } from "./save-resolver.mjs";
 import {planConditionEffect} from "./effect-resolver.mjs";
 import {evaluatePredicate} from "../helpers/predicates.mjs";
+import {evaluateValueExpression} from "../helpers/value-expressions.mjs";
 import {
   actionDefinitionActivationCost,
   CREATURE_SIZE_ORDER
@@ -579,6 +580,8 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
   const mutationPlans = [];
   const skipped = [];
   const failures = [];
+  // What each creature gains with its Hit Point maximum (`raisesHealth`: Aid), healed once the effect has landed.
+  const raised = [];
   // Item rows (`effects.items`): who each reaches, through the same targets and gates as a condition, recorded as
   // `{rowId, item, outcome, target, source?}` (`source`: on its user) for the authority to apply once the Action is committed (no mutation plan: deleting
   // an Item cannot be rolled back).
@@ -697,6 +700,9 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
       if ( request.whenDropped ) conditionPlan.mutationPlan.whenDropped = {targets: [conditionPlan.mutationPlan.target], down: true};
       conditionPlans.push(conditionPlan);
       mutationPlans.push(conditionPlan.mutationPlan);
+      const landing = conditionDefinitions?.[request.conditionId];
+      const total = landing?.raisesHealth ? raisedMaximum(landing.ruleElements) : 0;
+      if ( total > 0 ) raised.push({target: entry.target, total, ...(landing.separate ? {} : {conditionId: request.conditionId})});
     }
   }
 
@@ -708,6 +714,7 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
     conditionPlans,
     mutationPlans,
     itemOutcomes,
+    raised,
     skipped,
     failures,
     context: {
@@ -715,6 +722,14 @@ export function resolveActionEffects({effects, targetResolution, attackResolutio
       source: actionContext.source
     }
   };
+}
+
+/** How much an effect's rules, its amount stamped in, raise the Hit Point maximum: their flat Modifiers. */
+export function raisedMaximum(rules=[]) {
+  return rules.filter(rule => (rule.type === "Modifier") && rule.data?.domains?.includes("resources.health.max")).reduce((sum, {data}) => {
+    const worked = data.valueExpression ? evaluateValueExpression(data.valueExpression, {}) : {ok: true, value: Number(data.value)};
+    return sum + ((worked.ok && Number(worked.value)) || 0);
+  }, 0);
 }
 
 /** Its condition rows (as `resolverRequestFromEffectsDefinition` made them, or a plain list), each with what it shares filled in. */

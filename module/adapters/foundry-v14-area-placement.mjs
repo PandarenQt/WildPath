@@ -2,7 +2,7 @@ import { createFoundryV14TacticalGridAdapter, standingAt, tokenBox } from "./fou
 import { AREA_SHAPES, createConeFootprint, createCubeFootprint, createLineFootprint, createRadialFootprint, createWallFootprint, cubeCornersAgainst, hexCubeCoresAgainst } from "../helpers/tactical-areas.mjs";
 import { GRID_TOPOLOGIES, createReachFootprint, feetApart, fieldsToFeet, footprintDistance } from "../helpers/grid-footprints.mjs";
 import { deadCreature } from "./foundry-v14-creature-tokens.mjs";
-import { coverBetween, foundryFloorCollision } from "./foundry-v14-cover.mjs";
+import { floorBetween } from "./foundry-v14-cover.mjs";
 // The JS area helpers infer narrow default types; these are the only places their shapes are asserted.
 const radialFootprint = createRadialFootprint;
 const createCone = createConeFootprint;
@@ -243,9 +243,8 @@ function groundHeight(sourceToken, field, from = standingAt(sourceToken).elevati
  * none. One a floor hides from the caster (upstairs, over the same field) is not what it aims at.
  */
 function heightStanding(sourceToken, topology, field) {
-    const floors = foundryFloorCollision(sourceToken.parent);
     const standing = foundryAreaTokens({ sourceToken, footprint: { topology, fields: [field] } })
-        .filter(token => !floors || (coverBetween({ source: sourceToken, target: token, collides: floors }) !== "total"))
+        .filter(token => !floorBetween(sourceToken, token))
         .map(token => standingAt(token).elevation);
     return standing.length ? Math.max(...standing) : null;
 }

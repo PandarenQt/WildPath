@@ -108,6 +108,7 @@ import {INCAPACITATING} from "../adapters/foundry-v14-occupancy.mjs";
 import {mutationTargetIdentity} from "../helpers/mutation-target.mjs";
 import {completedTargetRefs, resolveTargetLookupValue, sameTargetRefs, targetLookupRefs} from "../helpers/target-actor-refs.mjs";
 import {feetApart, fieldDistance} from "../helpers/grid-footprints.mjs";
+import {piercesIllusion} from "../helpers/senses.mjs";
 import {AUTOMATION_EVENT_TYPES} from "../helpers/automation-events.mjs";
 import {attackEventTags, damagedTargetsOf, dealtDamageResults, planTaken} from "./action-pipeline-resolver.mjs";
 import {damageFacts} from "../helpers/damage-facts.mjs";
@@ -3244,6 +3245,8 @@ export function attackFacts({type, attacker, target, attackerToken, targetToken,
   const summoner = summonerFromToken(attackerToken);
   return {attack: {type, ...(distance === null ? {} : {adjacent: distance <= 5, distance}),
     ...((attacker && target) ? attackSight({attacker, target, attackerToken, targetToken, distance}) : {}),
+    // Whether an illusion around the target doesn't fool the attacker (Blur).
+    undeceived: piercesIllusion(attacker, {distance}),
     fromTarget: conditionsFrom(attacker, target, game), fromAttacker: conditionsFrom(target, attacker, game),
     // ... and from its summoner (`fromSummoner`: a beast's extra damage against its ranger's Hunter's Mark, Bestial Fury).
     fromSummoner: summoner ? conditionsFrom(target, summoner, game) : {},

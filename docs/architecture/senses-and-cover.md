@@ -189,7 +189,8 @@ Scene, viewed or not.
   (`resolveAreaTargetCandidates`'s Level test doesn't read V14's string `level`; repairing it would shield a balcony).
 - **An area's point** (`areaPointHeight`, areas.md "Elevation") gives cover's origin its height, and the caster its Level.
 - What follows from it: attacks and instant areas, "can see" (`tokenSees`), fear's line of sight, Hide's cover from foes.
-- Not covered: a lasting area's or aura's own trigger has no cover at all (Q37), so it goes by its band of heights; walls
+- A lasting area's or aura's own trigger has no cover (Q37), but a floor between stops it (Q168, `floorBetween`).
+- Not covered: walls
   are still read on the target's Level only; a creature on another floor whose square a line crosses still gives Half
   Cover; the placement preview marks creatures behind a floor, as it does those behind a wall.
 

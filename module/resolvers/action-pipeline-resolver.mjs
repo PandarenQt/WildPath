@@ -87,6 +87,7 @@ import {
   finalTargetRefs,
   gateShown,
   resolveActionDamage,
+  raisedMaximum,
   resolveActionEffects,
   resolveActionHealing,
   sameEffectTarget,
@@ -3829,12 +3830,14 @@ function effectDurations(state, input, drawn, missing, unread) {
   };
 }
 
+/** A target's Actor: by its lookup refs (a user's scene-less Token ref) first, else its Actor's own keys (`actor:<id>`). */
+const targetActorOf = (services, target) => (services.targetActors ? resolveTargetLookupValue(services.targetActors, target) : null)
+  ?? actorForTarget(services.targetActors, target);
+
 /** What a row's or a damage part's `predicate` reads of its creature, null when no Actor stands for it. */
 function targetStateOf(services) {
   return target => {
-    // Its lookup refs (a user's scene-less Token ref) first, else its Actor's own keys (`actor:<id>`).
-    const actor = (services.targetActors ? resolveTargetLookupValue(services.targetActors, target) : null)
-      ?? actorForTarget(services.targetActors, target);
+    const actor = targetActorOf(services, target);
     return actor ? relatedContext(actor) : null;
   };
 }
@@ -3861,6 +3864,27 @@ function withDeathWards(state, input, resolution) {
   return {records: [...used.values()], effectResolution: used.size ? {...resolution, mutationPlans,
     conditionPlans: resolution.conditionPlans.filter(entry => !warded(entry.mutationPlan)),
     skipped: [...resolution.skipped, ...[...used.values()].map(({target, name}) => ({reason: `kept from death by ${name}`, target}))]} : resolution};
+}
+
+/**
+ * The Hit Points creatures gain with their maximum (resolveActionEffects' `raised`: Aid), as plans to commit after the
+ * effects that raise it: a creature at its old maximum gains them in full, as each plan is redone on its creature as it is
+ * then (rebaseActorDurabilityMutationPlan). No healing (`notHealing`), so no "can't regain Hit Points" stops them and no
+ * healing bonus adds to them. One already under the same effect gains only what this
+ * one raises beyond it (Aid cast again: nothing). On the card beside what the Action healed. Null when no one gains any.
+ */
+function raisedHealing(state, services, raised, actionContext) {
+  const gained = (raised ?? []).map(({target, total, conditionId}) => {
+    const actor = conditionId ? targetActorOf(services, target) : null;
+    const own = [...(actor?.effects ?? [])].find(effect => !effect.disabled && [...(effect.statuses ?? [])].includes(conditionId));
+    return {target, total: total - raisedMaximum(own?.system?.ruleElements)};
+  }).filter(entry => entry.total > 0);
+  if ( !gained.length ) return null;
+  const results = gained.map(({target, total}) => ({ok: true, code: "OK", target, components: [], total, byHealingType: {healing: total}}));
+  const plans = resolveHealingDurability({healing: {}, actionContext, healingResolution: {ok: true, results}, metadata: {notHealing: true},
+    durability: preparePlanningDurabilityOptions(state.input?.durability, services.targetActors, services.snapshotActor)})?.mutationPlans ?? [];
+  const before = state.results?.healingResolution ?? {ok: true, code: "OK", results: [], totals: {}, failures: [], skipped: []};
+  return {plans, healingResolution: {...before, results: [...before.results, ...results]}};
 }
 
 function createEffectStage() {
@@ -3931,6 +3955,8 @@ function createEffectStage() {
       }
       const warded = withDeathWards(state, input, effectResolution);
       effectResolution = warded.effectResolution;
+      const raised = raisedHealing(current, services, effectResolution.raised, actionContext);
+      if ( raised?.plans.length ) effectResolution = {...effectResolution, mutationPlans: [...effectResolution.mutationPlans, ...raised.plans]};
 
       actionResult = addResolutionStep(actionResult, {
         stage: ACTION_RESOLUTION_STAGES.EFFECTS,
@@ -3946,7 +3972,7 @@ function createEffectStage() {
         state: stateWithActionResult(current, {
           input: {...input, drawn},
           actionResult,
-          results: {effectResolution, ...(effectResolution.itemOutcomes?.length ? {itemOutcomes: effectResolution.itemOutcomes} : {}),
+          results: {effectResolution, ...(raised ? {healingResolution: raised.healingResolution} : {}), ...(effectResolution.itemOutcomes?.length ? {itemOutcomes: effectResolution.itemOutcomes} : {}),
             ...(warded.records.length ? {zeroHp: [...(state.results?.zeroHp ?? []), ...warded.records]} : {})}
         }),
         data: {

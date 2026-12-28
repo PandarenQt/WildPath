@@ -1,6 +1,8 @@
 import { createFoundryV14TacticalGridAdapter, foundryOffsetToGridField, gridFieldToFoundryCenterPoint, gridFieldToFoundryOffset, standingAt } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { createReachFootprint, fieldDistance, fieldKey, fieldsToFeet, footprintDistance, offsetGridField } from "../helpers/grid-footprints.mjs";
 import { AREA_SHAPES, createRadialFootprint, suggestLanes, wallSections } from "../helpers/tactical-areas.mjs";
+import { areaPointHeight } from "./foundry-v14-area-placement.mjs";
+import { foundryFloorCollision } from "./foundry-v14-cover.mjs";
 import { rollAmount } from "./foundry-digital-roll-provider.mjs";
 import { AREA_ENDS_WHEN, AREA_TURN_UNITS, customEffectId, damageExpressionOf, validateCarriedArea } from "../helpers/action-definitions.mjs";
 import { MAX_INTERVAL_RUNS, playerOf, runAuthorityAction } from "./foundry-v14-automation-dispatcher.mjs";
@@ -200,12 +202,14 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
     const turnBound = AREA_TURN_UNITS.includes(String(lasting?.unit));
     const clock = !turnBound ? persistence.clock : { at: (lasting.unit === "turnEnd") ? AREA_EVENTS.TURN_ENDED : AREA_EVENTS.TURN_STARTED,
         ends: (Number(lasting.value) || 1) + (((lasting.unit === "turnEnd") && (combat?.combatant?.tokenId === sourceToken.id)) ? 1 : 0) };
+    const placedAt = attached ? null : placedFloor(sourceToken, placement.footprint);
     const flag = {
         schemaVersion: 1,
         actionDefinitionId: definition.id ?? null, label: definition.label ?? "Area",
         sourceActorRef: sourceToken.actor?.uuid ?? "", sourceTokenId: sourceToken.id,
         topology: placement.footprint.topology, fields: placement.footprint.fields, shape: String(area.shape),
         size: Number(area.size?.value) || 0, attached, band,
+        ...(placedAt ? { floor: placedAt } : {}),
         ...((area.shape === "line") && placement.footprint.direction ? { direction: placement.footprint.direction } : {}),
         ...((Number(area.width?.value) > 0) ? { width: Number(area.width?.value) } : {}),
         persistence: { oncePerTurn: persistence.oncePerTurn !== false, concentration: persistence.concentration === true,
@@ -251,6 +255,38 @@ export function persistentAreaRegionData({ placement, sourceToken, combat, color
         flags: { wildpath: { area: flag } }
     };
 }
+const ORIGINS = new WeakMap();
+/** The height and Level of an area its caster placed: its point's (areaPointHeight), an aimed one's (a cone, a line) its caster's. */
+function placedFloor(sourceToken, footprint) {
+    const { origin, point, aim, fields } = footprint;
+    const scene = sourceToken.parent;
+    if (!foundryFloorCollision(scene))
+        return null;
+    const at = aim ? null : areaFieldsCenter((point ?? origin) ? [(point ?? origin)] : fields, scene);
+    return { height: at ? areaPointHeight(sourceToken, at) : standingAt(sourceToken).elevation, level: sourceToken.level ?? null };
+}
+/** Where an area lies now, for one it leaves: a placed one's `floor`, an attached one's the Token's it surrounds. */
+function floorOf(flag, scene) {
+    const anchor = flag.attached ? scene?.tokens.get(anchorOf(flag) ?? "") : null;
+    return anchor ? { height: standingAt(anchor).elevation, level: anchor.level ?? null } : (flag.attached ? null : (flag.floor ?? null));
+}
+/**
+ * Whether a floor (foundryFloorCollision) shuts a creature with its feet at `feet` off from an area covering its `fields`
+ * (Q168): from the creature an attached area surrounds, else straight up or down from the height it was placed at.
+ */
+function shutByFloor(flag, covered, fields, token, feet) {
+    const scene = token.parent;
+    const origin = ORIGINS.get(covered) ?? ((!flag.attached && flag.floor) ? { elevation: flag.floor.height, level: flag.floor.level } : null);
+    const floors = origin ? foundryFloorCollision(scene) : null;
+    if (!origin || !floors)
+        return false;
+    const elevation = feet + ((Number(token.depth) || 1) * scene.grid.distance / 2);
+    // Every Level's floors, as the two heights decide: a step up the stairs is judged before its Token is on the new Level.
+    return fields.every(field => {
+        const { point } = toCenter(field, { scene, grid: scene.grid });
+        return !!point && Boolean(floors({ x: origin.x ?? point.x, y: origin.y ?? point.y, elevation: origin.elevation }, { ...point, elevation }, { levels: [undefined] }));
+    });
+}
 /**
  * The fields an area covers: an emanation is recomputed around its caster's footprint, now or at `position`
  * (where a step takes it) or around `anchorFields` (the fields its caster stands on at a step start).
@@ -266,10 +302,15 @@ export function areaFields(flag, scene, { position = null, anchorFields = null }
         : createFoundryV14TacticalGridAdapter({ scene }).tokenToFootprint(caster, position ? { position } : {});
     if (!footprint.ok || !footprint.footprint)
         return [];
-    return reachFootprint({ source: footprint.footprint, reachDistance: flag.size, gridDistance: scene.grid.distance,
+    const fields = reachFootprint({ source: footprint.footprint, reachDistance: flag.size, gridDistance: scene.grid.distance,
         includeOccupied: flag.persistence?.includesSpace === true }).fields;
+    const center = areaFieldsCenter(footprint.footprint.fields, scene);
+    if (center)
+        ORIGINS.set(fields, { ...center, level: caster.level ?? null,
+            elevation: Number(position?.elevation ?? standingAt(caster).elevation) + ((Number(caster.depth) || 1) * scene.grid.distance / 2) });
+    return fields;
 }
-/** Whether a Token stands in an area: any of its fields is covered and its height overlaps the area's band. */
+/** Whether a Token stands in an area: any of its fields is covered, its height overlaps the area's band and no floor shuts it off. */
 export function areaCovers(flag, token, { fields = null, position = null } = {}) {
     // An emanation surrounds its caster (or object), outside it unless it `includesAnchor`: then inside wherever it steps.
     if ((token.id === anchorOf(flag)) && flag.attached)
@@ -300,10 +341,12 @@ function coveredKeys(covered, topology) {
 /** Whether a footprint's fields, `token` standing in them with its feet at `feet`, are in an area's `covered` fields and band. */
 function footprintCovered(flag, covered, footprint, token, feet) {
     const keys = coveredKeys(covered, flag.topology);
-    if (!footprint?.some(field => keys.has(keyOf(field, flag.topology))))
+    const within = (footprint ?? []).filter(field => keys.has(keyOf(field, flag.topology)));
+    if (!within.length)
         return false;
     const head = feet + ((Number(token.depth) || 0) * token.parent.grid.distance);
-    return ((flag.band.bottom === null) || (head >= flag.band.bottom)) && ((flag.band.top === null) || (feet <= flag.band.top));
+    return ((flag.band.bottom === null) || (head >= flag.band.bottom)) && ((flag.band.top === null) || (feet <= flag.band.top))
+        && !shutByFloor(flag, covered, within, token, feet);
 }
 /**
  * The way ("in" or "out") a step from the fields `from` to `to` would cross an area's edge that its `bars` keep `token`
@@ -974,14 +1017,16 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const scene = caster.parent;
         // A V14 Wall has no elevation bounds (only `levels`): it stands the whole height of the caster's Level, so every
         // creature on that Level over the fields steps out, whatever the area's band.
-        const open = { ...flag, band: { bottom: null, top: null } };
+        const open = { ...flag, band: { bottom: null, top: null }, floor: null };
         // A creature on another plane than the caster (an Ethereal one, a Trapped one's hidden Token; planeOf) is not caught, nor
         // one its rules leave untouched by the area's Action (an object: another wall's section stays by its own walls).
         const caught = [...scene.tokens].filter(token => ((token.level ?? null) === (caster.level ?? null))
             && (planeOf(token.actor) === planeOf(caster.actor)) && areaCovers(open, token)
             && !((token.actor?.uuid !== flag.sourceActorRef) && token.actor?.unaffectingRule?.(definition)));
-        for (const covered of caught)
-            await stepOut(covered, flag.fields, "forced");
+        // Walls that stop only sight (Wall of Fire) leave everyone where they stand.
+        if (flag.persistence.blocks?.includes("move"))
+            for (const covered of caught)
+                await stepOut(covered, flag.fields, "forced");
         if (flag.persistence.sections)
             return raiseSections(region, caster, flag, flag.persistence.sections);
         const walls = areaWallData(outlineEdges(cellPolygons(scene, flag.fields)), { blocks: flag.persistence.blocks ?? [],
@@ -1172,6 +1217,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 continue;
             const keys = new Set(reached.flatMap(footprint => footprint.fields.map(field => keyOf(field, flag.topology))));
             const fields = areaFields(flag, scene);
+            const floor = floorOf(flag, scene);
             const lost = fields.filter(field => keys.has(keyOf(field, flag.topology)));
             if (!lost.length)
                 continue;
@@ -1189,7 +1235,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
                 continue;
             }
             // Ended whole, it lost every field, not only those reached.
-            await deriveArea(region, flag, caster, kept.length ? lost : fields, { shape: flag.attached ? AREA_SHAPES.RADIAL : flag.shape, persistence: ending.leaves }, { combat: combatOf(caster, game) ?? game.combat ?? null });
+            await deriveArea(region, flag, caster, kept.length ? lost : fields, { shape: flag.attached ? AREA_SHAPES.RADIAL : flag.shape, persistence: ending.leaves }, { combat: combatOf(caster, game) ?? game.combat ?? null, floor });
         }
     }
     /**
@@ -1499,6 +1545,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
             return [];
         // Where it stood, read before its end takes an emanation's carrier along.
         const center = areaFieldsCenter(areaFields(flag, scene), scene);
+        const floor = floorOf(flag, scene);
         await end(region);
         const leaves = flag.persistence.budget?.leaves;
         if (!leaves)
@@ -1514,7 +1561,7 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const { fields } = radialFootprint({ topology: flag.topology, origin: origin.field, radiusDistance: Number(leaves.size.value),
             gridDistance: scene.grid.distance });
         const created = [];
-        await deriveArea(region, flag, caster, fields, { shape: AREA_SHAPES.RADIAL, size: leaves.size, persistence: leaves.persistence }, { combat: combatOf(caster, game) ?? game.combat ?? null, created });
+        await deriveArea(region, flag, caster, fields, { shape: AREA_SHAPES.RADIAL, size: leaves.size, persistence: leaves.persistence }, { combat: combatOf(caster, game) ?? game.combat ?? null, created, floor });
         return created;
     }
     /**
@@ -1522,12 +1569,13 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
      * same caster over `fields`, with the other's band, Level and cast level, named after its first trigger's Action.
      * `combat`: where its rounds count (null: they never pass, for one that lasts as its parent does).
      */
-    async function deriveArea(other, flag, caster, fields, area, { combat = null, parentRegionId = null, created = [] }) {
+    async function deriveArea(other, flag, caster, fields, area, { combat = null, parentRegionId = null, created = [], floor = floorOf(flag, other.parent) }) {
         const triggers = area.persistence?.triggers;
         const definition = { id: `${flag.actionDefinitionId}:leaves`, label: triggers?.[0]?.action?.label ?? flag.label, area };
         const data = persistentAreaRegionData({ placement: { footprint: { topology: flag.topology, fields }, sceneId: caster.parent.id,
                 sourceTokenId: caster.id, definition }, sourceToken: caster, combat, color: DERIVED_AREA_COLORS.derived });
-        Object.assign(data.flags.wildpath.area, { band: flag.band, castLevel: flag.castLevel ?? null,
+        // Where the other lay, not where its caster stands by now.
+        Object.assign(data.flags.wildpath.area, { band: flag.band, floor: floor ?? null, castLevel: flag.castLevel ?? null,
             ...(flag.actionTags ? { actionTags: flag.actionTags } : {}), ...(parentRegionId ? { parentRegionId } : {}) });
         await workDuration(data.flags.wildpath.area, caster, flag.castLevel ?? null);
         Object.assign(data, { elevation: { ...flag.band }, ...(other.levels ? { levels: [...other.levels] } : {}) });
@@ -2120,20 +2168,29 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
     /**
      * A placed lasting area now covers `fields` (moved by its caster's Action, or dragged by the GM). They become its
      * fields, and each creature newly inside it is entered ("when the Cylinder moves into its space"), once per turn.
-     * Its triggers, cast level included, go with it.
+     * Its triggers, cast level included, go with it. `floor`: how high it lies now, when its caster moved it; else as it did
+     * (a GM's drag, a drift or a resize goes along its floor).
      */
-    async function relocate(region, fields, { drawn = false, before = null, direction = null } = {}) {
+    async function relocate(region, fields, { drawn = false, before = null, direction = null, floor = null } = {}) {
         const flag = region.flags?.wildpath?.area;
         const scene = region.parent;
         if (!flag || flag.attached || !scene)
             return [];
         // `before`: whom it covered before its creatures moved along with it (driftArea), else whom it covers now.
         before ??= new Set(coveredTokens(flag, scene).map(token => token.id));
+        // Moved by its caster on another Level, its heights go along to that Level's floor.
+        const from = flag.floor?.level ?? [...(region.levels ?? [])][0] ?? null;
+        const bottom = (level) => Number(scene.levels?.get(String(level))?.elevation?.bottom) || 0;
+        const rise = (floor?.level && from && (floor.level !== from)) ? bottom(floor.level) - bottom(from) : null;
+        const raised = (height) => (height === null) ? null : height + (rise ?? 0);
+        const band = { bottom: raised(flag.band.bottom), top: raised(flag.band.top) };
         await region.update({ ...(drawn ? {} : { shapes: gridShapes(fields, scene) }), "flags.wildpath.area.fields": fields,
-            ...(direction ? { "flags.wildpath.area.direction": direction } : {}) }, { wildpath: { areaMove: true } });
+            ...(direction ? { "flags.wildpath.area.direction": direction } : {}),
+            ...(floor ? { "flags.wildpath.area.floor": floor } : {}),
+            ...((rise === null) ? {} : { "flags.wildpath.area.band": band, elevation: { ...band }, levels: [floor.level] }) }, { wildpath: { areaMove: true } });
         if (flag.persistence.walls === "open")
             await syncOpenedWalls(region);
-        const states = await rehome(region, before, { ...flag, fields });
+        const states = await rehome(region, before, { ...flag, fields, band, ...(floor ? { floor } : {}) });
         await endBeyond(scene);
         return states;
     }
@@ -2171,8 +2228,12 @@ export function createFoundryPersistentAreas({ game, coordinator, resolveAction,
         const states = [];
         for (const moving of moves) {
             const region = [...(game.scenes?.get(moving.sceneId)?.regions ?? [])].find(entry => entry.id === moving.regionId);
-            if (region)
-                states.push(...await relocate(region, moving.fields, { direction: moving.direction ?? null }));
+            if (!region)
+                continue;
+            const caster = region.parent?.tokens.get(region.flags?.wildpath?.area?.sourceTokenId ?? "");
+            const direction = moving.direction ?? null;
+            states.push(...await relocate(region, moving.fields, { direction,
+                floor: caster ? placedFloor(caster, { fields: moving.fields, aim: direction }) : null }));
         }
         return states;
     }

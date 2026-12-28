@@ -5,7 +5,7 @@ import {
 } from "../helpers/tactical-areas.mjs";
 import {GRID_TOPOLOGIES, createReachFootprint, feetApart, fieldsToFeet, footprintDistance} from "../helpers/grid-footprints.mjs";
 import {deadCreature} from "./foundry-v14-creature-tokens.mjs";
-import {coverBetween, foundryFloorCollision} from "./foundry-v14-cover.mjs";
+import {floorBetween} from "./foundry-v14-cover.mjs";
 
 type Data = Record<string, unknown>;
 interface Point {x: number; y: number}
@@ -265,9 +265,8 @@ function groundHeight(sourceToken: Token, field: Field, from=standingAt(sourceTo
  * none. One a floor hides from the caster (upstairs, over the same field) is not what it aims at.
  */
 function heightStanding(sourceToken: Token, topology: string, field: Field) {
-  const floors = foundryFloorCollision(sourceToken.parent);
   const standing = foundryAreaTokens({sourceToken, footprint: {topology, fields: [field]}})
-    .filter(token => !floors || (coverBetween({source: sourceToken as never, target: token as never, collides: floors}) !== "total"))
+    .filter(token => !floorBetween(sourceToken, token))
     .map(token => standingAt(token).elevation);
   return standing.length ? Math.max(...standing) : null;
 }

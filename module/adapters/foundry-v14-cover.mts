@@ -1,4 +1,4 @@
-import {sceneCollision} from "./foundry-v14-walls.mjs";
+import {sceneCollision, wallsBlock} from "./foundry-v14-walls.mjs";
 import {conditionsFrom} from "../helpers/effect-sources.mjs";
 import {spacesOf, standingAt} from "./foundry-v14-tactical-grid-adapter.mjs";
 import {liesOnCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
@@ -126,15 +126,44 @@ export function heldCover(target: HoldingToken, source: HoldingToken | null = nu
   return status ? HELD[status]! : "none";
 }
 
+interface CurtainWall {move?: number; sight?: number; flags?: {wildpath?: {areaRegion?: string; section?: number}}}
+interface WalledScene {walls?: Iterable<CurtainWall> | null}
+/** Whether a wall is a curtain: one an area raised that stops sight but nobody's way (Wall of Fire), no object's section. */
+const isCurtain = (wall: CurtainWall) => Boolean(wall.flags?.wildpath?.areaRegion) && (wall.flags?.wildpath?.section === undefined)
+  && !Number(wall.move) && (Number(wall.sight) > 0);
+const curtainsOf = (scene: unknown) => [...((scene as WalledScene | null | undefined)?.walls ?? [])].filter(isCurtain);
+
 /**
  * What blocks sight between two points on `scene`, for `coverBetween`: a floor (foundryFloorCollision) or a wall, whether
- * or not the canvas shows the Scene (foundry-v14-walls.mts); null with no Scene.
+ * or not the canvas shows the Scene (foundry-v14-walls.mts); null with no Scene. A curtain (isCurtain) hides but gives no
+ * cover, so attacks and areas pass it (Q168); only `curtains: true` counts it (line of sight alone: a fear's source, Hide).
+ * shortcut: while a curtain stands, the wall documents decide in place of the canvas, so a Proximity or Distance wall
+ * blocks at any distance; upgrade if a threshold matters beside one.
  */
-export function foundrySightCollision(scene: unknown): Collides | null {
+export function foundrySightCollision(scene: unknown, {curtains = false}: {curtains?: boolean} = {}): Collides | null {
   if ( !scene ) return null;
-  const collides = sceneCollision(scene as never);
+  const walls = [...((scene as WalledScene).walls ?? [])];
+  const solid = curtains ? walls : walls.filter(wall => !isCurtain(wall));
+  const collides: Collides = (solid.length === walls.length) ? sceneCollision(scene as never)
+    : (a, b, options) => wallsBlock({walls: solid as never}, a, b, options);
   const floors = foundryFloorCollision(scene);
   return (a, b, {levels, ...options}) => floors?.(a, b, {levels}) || collides(a, b, {...options, type: "sight"});
+}
+
+/** Whether curtains (isCurtain), with any other wall beside them, hide `target` from `source`: every line between them crosses one. */
+export function curtainBetween(source: unknown, target: unknown): boolean {
+  const scene = (target as CoverToken | null)?.parent;
+  if ( !source || !scene || !curtainsOf(scene).length ) return false;
+  return coverBetween({source: source as CoverToken, target: target as CoverToken, collides: foundrySightCollision(scene, {curtains: true})!}) === "total";
+}
+
+/** Whether a floor lies between `source` and `target` (one upstairs from the other): every line between them crosses one. */
+export function floorBetween(source: unknown, target: unknown): boolean {
+  const [from, to] = [source as CoverToken, target as CoverToken];
+  // On one height none can.
+  if ( !to?.parent || !from || (standingAt(from).elevation === standingAt(to).elevation) ) return false;
+  const floors = foundryFloorCollision(to.parent);
+  return !!floors && (coverBetween({source: from, target: to, collides: floors}) === "total");
 }
 
 interface FloorScene {testSurfaceCollision?(origin: Point, destination: Point, options: Data): boolean}

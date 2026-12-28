@@ -423,6 +423,8 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       replaces: persistence?.replacesEarlier === true,
       beyond: persistence?.endsBeyond ?? null,
       blocks: AREA_WALL_SENSES.filter((sense: string) => (persistence?.blocks ?? []).includes(sense)),
+      // Not for players until it goes off (a glyph).
+      hidden: persistence?.hidden === true,
       endedBy: textOf(reachedTags(persistence?.endsWhenReached))
     },
     endedByReadOnly: reachedTags(persistence?.endsWhenReached) === null,
@@ -448,6 +450,8 @@ export function definitionToBuilder(definition: Data | null | undefined, {abilit
       checkAbility: d.check?.ability ?? "",
       checkSkill: d.check?.skill ?? "",
       checkTool: d.check?.tool ?? "",
+      // A contest: the skills its target may answer with, in place of a DC.
+      contest: textOf(d.check?.contest?.skills),
       dc: dc ?? "",
       onSuccess: saveSuccessDamage(damage)
     },
@@ -860,6 +864,9 @@ const WRITERS = {
         const tags = listOf(value("endedBy"));
         set("endsWhenReached", tags.length && [{actions: {tagsAny: tags}}]);
       }
+      if ( changed("hidden") ) set("hidden", Boolean(value("hidden")));
+      // Only a placed area can be hidden: one around a creature or on an object is seen with it.
+      if ( (area.shape === "emanation") || area.persistence.onObject ) delete area.persistence.hidden;
     } else delete area.persistence;
     next.area = area;
   },
@@ -955,8 +962,15 @@ const WRITERS = {
           if ( value("checkTool") ) roll.tool = String(value("checkTool")).trim();
           else delete roll.tool;
         }
+        if ( changed("contest") ) {
+          const skills = listOf(value("contest")).map(skill => skill.toLowerCase().replace(/\s+/gu, "-"));
+          if ( skills.length ) roll.contest = {...(roll.contest ?? {}), skills};
+          else delete roll.contest;
+        }
       }
-      if ( set("dc") ) {
+      // A contest's DC is its target's own roll; without one any more, it needs a DC again.
+      if ( roll.contest ) delete roll.dc;
+      else if ( set("dc") || !roll.dc ) {
         // An empty DC becomes a valid default: a spell's save DC, or 13.
         const text = String(value("dc") ?? "").trim() || (spell ? "8 + prof + spellmod" : "13");
         const expression = readFormula(text, "roll.dc", errors, {dice: false, abilities: options.abilities ?? null});
@@ -1376,6 +1390,10 @@ export function builderIssues(definition: Data, {pools=null, offered=true}: {poo
   // Neither a cantrip nor cast from a slot: the level-up dialog can't tell which level to offer it at.
   if ( definition.metadata?.spellLists?.length && (definition.metadata.spellLevel == null) ) issues.push({level: "warning", section: "basics", key: "NoSpellLevel"});
   if ( ["single", "multiple"].includes(definition.targeting?.type) && !definition.range ) issues.push({level: "warning", section: "range", key: "NoRange"});
+  // A contest is against one creature.
+  if ( definition.check?.contest && !((definition.targeting?.type === "single") && ((definition.targeting.count ?? 1) === 1)) ) {
+    issues.push({level: "warning", section: "roll", key: "ContestNeedsTarget"});
+  }
   if ( definition.summon?.actorRef && !/(^|\.)Actor\./.test(definition.summon.actorRef) ) issues.push({level: "warning", section: "summon", key: "NoCreature"});
   const ways = costGroups(definition.costs);
   if ( !offered && ways.length && ways.every(way => way.some(cost => cost?.capability === "reaction")) ) {
@@ -1446,12 +1464,12 @@ const GAP_SPEC: GapSpec = {
   summon: {actorRef: true, count: (count: unknown) => gapIf(!Number.isInteger(count)), rounds: true, concentration: true, spellLevel: true},
   area: {shape: (shape: string) => gapIf(!AREA_SHAPES.includes(shape)), size: distance, width: distance, height: distance,
     persistence: {oncePerTurn: true, duration: {value: true, unit: true}, concentration: true,
-      obscures: true, affects: true, difficultTerrain: {}, blocks: true, replacesEarlier: true, endsBeyond: true, endsWhenReached: (entries: unknown) => gapIf(reachedTags(entries) === null),
+      obscures: true, affects: true, difficultTerrain: {}, blocks: true, hidden: true, replacesEarlier: true, endsBeyond: true, endsWhenReached: (entries: unknown) => gapIf(reachedTags(entries) === null),
       triggers: [{on: true, once: true, per: true, action: triggerGaps}]}},
   attack: {type: true, statistic: true, defenseKey: true, proficient: true, ability: true, weapon: {category: true, base: true, mastery: true, melee: true},
     properties: (properties: string[]) => gapIf(properties.some(property => !Object.values(ATTACK_PROPERTIES).includes(property)))},
   save: {ability: true, dc: dcSpec},
-  check: {ability: true, skill: true, tool: true, dc: dcSpec},
+  check: {ability: true, skill: true, tool: true, contest: {skills: true}, dc: dcSpec},
   damage: [{id: true, expression: formulaSpec, damageType: true, provenance: true, saveOutcomePolicy: true}],
   healing: [{id: true, expression: formulaSpec, healingType: true, appliesTo: (who: unknown) => gapIf(who !== "source")}],
   effects: [{id: true, type: (type: string) => gapIf(!["condition", "effect"].includes(type)), conditionId: true, levels: true, concentration: true,

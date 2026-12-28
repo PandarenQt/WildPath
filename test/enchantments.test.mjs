@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {enchantEffectFor, enchantmentsPastLimit, createFoundryEnchantments} from "../module/adapters/foundry-v14-enchantments.mjs";
 import {attunedCount, hostedRules, itemEffectSuppressed, unattunedOnArrival} from "../module/helpers/effect-sources.mjs";
 import {actionDefinitionFromItem, validateActionDefinition} from "../module/helpers/action-definitions.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
+import {setGlobals} from "./fixtures/restore-globals.mjs";
 
 test("an enchantment's effect by level, and how many of its creator's oldest end past its limit", () => {
   const effects = [{name: "+1", level: {max: 9, class: "artificer"}, ruleElements: []}, {name: "+2", level: {min: 10, class: "artificer"}, ruleElements: []}];
@@ -226,4 +228,25 @@ test("dropHeld lets go of a weapon, not armor whose binding gives its holder an 
     updateEmbeddedDocuments: async (type, data) => updates.push(...data.map(entry => entry._id))};
   await WildPathActor.prototype.dropHeld.call(actor);
   assert.deepEqual(updates, ["sword"]);
+});
+
+test("binding a template's enchantment costs no Action outside combat (Q168), and an Action in one; its other costs stay", t => {
+  const elven = srdItem("elven-chain-dmg");
+  const actor = {uuid: "Actor.smith", system: {}, items: [], effects: [], statuses: new Set()};
+  const costs = (item, combat) => {
+    setGlobals(t, {game: {combat, combats: combat ? [combat] : []}});
+    return actionDefinitionFromItem({id: "item", name: item.name, type: "action", system: item.system, flags: item.flags, actor}).definition.costs.allOf
+      .map(cost => cost.capability);
+  };
+  const fight = {id: "fight", started: true, round: 1, turn: 0, combatants: [], combatant: null};
+  assert.deepEqual([costs(elven, null), costs(elven, fight)], [[], ["action"]]);
+  // An Unconscious creature still can't: its Action stays, unpayable.
+  setGlobals(t, {game: {combat: null, combats: []}});
+  const out = {...actor, system: {resourceCaps: {action: 0}}};
+  const read = (definition, holder=actor) => actionDefinitionFromItem({id: "item", name: "Elven", type: "action", system: {definition}, actor: holder});
+  assert.equal(read(elven.system.definition, out).definition.costs.allOf.length, 1);
+  const {definition: replacing} = read({...elven.system.definition, replacesAttack: true});
+  assert.deepEqual(validateActionDefinition(replacing).errors, [], "no Action to replace an attack with");
+  const oil = srdItem("oil-of-sharpness-apply-oil-to-weapon");
+  assert.deepEqual(costs(oil, null), ["oil-of-sharpness"]);
 });

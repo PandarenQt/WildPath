@@ -46,6 +46,14 @@
                   "attacked"
                 ],
                 "mode": "disadvantage"
+              },
+              "predicate": {
+                "not": {
+                  "equals": {
+                    "path": "attack.undeceived",
+                    "value": true
+                  }
+                }
               }
             }
           ],

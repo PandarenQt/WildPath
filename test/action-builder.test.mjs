@@ -882,3 +882,27 @@ test("a save chosen while the sheet holds a mistake still halves damage, unless 
   assert.equal(shown({roll: {kind: "attack"}}).roll.onSuccess, "full");
   assert.deepEqual(shown({triggers: {0: {save: "wits"}, 1: {save: "wits"}}}).triggers.map(row => row.onSuccess), ["half", "full"]);
 });
+
+test("a lasting area out of sight until found (a rune, a trap) is a field, for a placed area alone", () => {
+  const lasting = invented({area: {shape: "radial", size: {value: 10, unit: "ft"}, persistence: {duration: {value: 1, unit: "minute"}, triggers: []}},
+    targeting: {type: "area"}});
+  const rune = built(lasting, {area: {hidden: true}});
+  assert.equal(rune.area.persistence.hidden, true);
+  assert.equal(definitionToBuilder(rune).area.hidden, true);
+  assert.equal("hidden" in built(rune, {area: {hidden: false}}).area.persistence, false);
+  assert.equal("hidden" in submit(rune, {area: {shape: "emanation"}}).definition.area.persistence, false, "one around a creature is seen with it");
+});
+
+test("a contest's skills are a field: they stand in for the DC, keep what else the contest has, and need one target", () => {
+  const shove = invented({check: {skill: "athletics", dc: {type: "fixed", value: 13}}});
+  const contest = built(shove, {roll: {contest: "Athletics, acrobatics"}});
+  assert.deepEqual(contest.check, {skill: "athletics", contest: {skills: ["athletics", "acrobatics"]}});
+  assert.equal(definitionToBuilder(contest).roll.contest, "athletics, acrobatics");
+  assert.deepEqual(submit(shove, {roll: {contest: "Sleight of Hand"}}).definition.check.contest.skills, ["sleight-of-hand"]);
+  const more = {...contest, check: {...contest.check, contest: {...contest.check.contest, incapacitatedFails: true}}};
+  assert.deepEqual(submit(more, {roll: {contest: "acrobatics"}}).definition.check.contest, {skills: ["acrobatics"], incapacitatedFails: true});
+  const back = built(contest, {roll: {contest: ""}}).check;
+  assert.deepEqual([back.contest, back.dc], [undefined, {value: 13}], "a DC again");
+  const warned = definition => builderIssues(definition).some(issue => issue.key === "ContestNeedsTarget");
+  assert.deepEqual([warned(contest), warned({...contest, targeting: {...contest.targeting, count: 2}}), warned(shove)], [false, true, false]);
+});

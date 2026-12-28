@@ -533,7 +533,9 @@ its pool so: options valued at the spell's level and up, each above the first ad
   Action's definition inside an effect too) and, since wave E S2, the whole `area.persistence` (each trigger's Action with
   its `targeting.eligible`, what it leaves, and every other key, such as the area bars lane A adds), a summon's
   carried area (`summon.area.persistence`) and, since wave E B26, the Actions it uses (`uses`: the chosen attack's id
-  into `action: "{{weapon}}"`, and anything its `with` names). A token standing alone as a list member takes a `select-many`'s picks as members
+  into `action: "{{weapon}}"`, and anything its `with` names) and what it `ends` (2026-12-28: `ends: {tags:
+  ["{{effect-choice}}"]}`, Greater Restoration's chosen "curse" or "hit-point-drain"; a value no effect is tagged with ends
+  nothing). A token standing alone as a list member takes a `select-many`'s picks as members
   (`["{{creature-types}}", "dragon"]` becomes `["fiend", "undead", "dragon"]`: a ward against the chosen creature
   types; a homebrew aura harming only the chosen types), so the stored list stays a list of strings. A token inside a
   longer string takes the value's text.

@@ -1090,7 +1090,7 @@ any creature that enters" (Oil's Douse Space) is noted: its damage is rolled as 
 
 **Around its creature (2026-10-21).** `data.around: {radius, affects, on?, notSummoner?}` makes the Action reach the creatures in its
 creature's Emanation instead of the creature itself (`tokensAround` in `foundry-v14-auras.mts`, the aura coverage
-test). `affects` is `others` (everyone else) or `enemies` (the opposite disposition: "of its choice").
+test: a floor between the two stops it, as it does an aura, Q168). `affects` is `others` (everyone else) or `enemies` (the opposite disposition: "of its choice").
 - Without `on`, it runs when its own creature's event happens, on each creature within `radius` feet (2024 Azer
   Sentinel's Fire Aura: "At the end of each of the azer's turns, each creature of the azer's choice in a 5-foot
   Emanation ... takes 5 (1d10) Fire damage").
@@ -2253,7 +2253,9 @@ with Dexterity in place of Strength (a Modifier adding the difference when bette
 the attack type, the Action's tags, the attack's ability, the weapon's properties (`finesse`) and the creature's
 conditions. They also see the attack against its first target: `attack.rollMode`, `attack.allyNearTarget` and (2026-11-29)
 `attack.distance`, the feet between the attacker's and the target's footprints, as `attack.adjacent` is measured (absent
-without a measure, and on a save's or other non-attack damage). With no `damageType`, it deals the Action's own (2026-10-14).
+without a measure, and on a save's or other non-attack damage). `attack.undeceived` (2026-12-28) says an illusion around the
+target doesn't fool the attacker (`piercesIllusion`: Blinded, or Blindsight or Truesight reaching that far): Blur's
+Disadvantage has `{not: {equals: {path: "attack.undeceived", value: true}}}`. With no `damageType`, it deals the Action's own (2026-10-14).
 
 **Its attacker's pick of types: `damageTypes` (2026-11-29, gap-analysis p-own-emanation).** `damageTypes: [...]` (two or
 more; additive, an empty list refused) is "This damage is Acid, Cold, Fire, or Lightning (your choice when you make the

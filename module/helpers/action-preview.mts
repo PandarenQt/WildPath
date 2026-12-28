@@ -137,5 +137,11 @@ async function answer(request: Data, d20: number) {
     }
     return {choices};
   }
+  // A contest's target picks its skill: the first.
+  if ( request.type === RESOLUTION_REQUEST_TYPES.CHOICE ) {
+    const {id, defaultValue, options} = request.payload ?? {};
+    const value = defaultValue ?? options?.[0]?.value;
+    return (id && (value != null)) ? {choices: {[id]: value}} : null;
+  }
   return null;
 }

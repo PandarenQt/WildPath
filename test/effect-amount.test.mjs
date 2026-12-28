@@ -9,6 +9,8 @@ import {resolveActionEffects} from "../module/resolvers/action-resolver.mjs";
 import {commitConditionEffectMutationPlan} from "../module/resolvers/condition-effect-commit-resolver.mjs";
 import {modifiersFromRuleElements} from "../module/helpers/rule-elements.mjs";
 import {WildPathStatistic} from "../module/helpers/modifiers.mjs";
+import {rebaseActorDurabilityMutationPlan} from "../module/resolvers/durability-resolver.mjs";
+import {srdItem} from "./fixtures/packed.mjs";
 import {answerRoll} from "./fixtures/roll-reply.mjs";
 
 // A Hit Point drain: an ordinary Modifier on the maximum, reading the amount stamped as the effect lands.
@@ -208,4 +210,40 @@ test("an amount is exactly one of damage, formula or temporaryHealth, and tempor
   // Kept through both normalizations onto the applied effect's definition.
   const [entry] = actionDefinitionToResolverInput(action({effects: [drain({temporaryHealth: true}, {temporaryHealthVanishes: true})]})).effects.conditions;
   assert.equal(Object.values(entry.conditionDefinitions)[0].temporaryHealthVanishes, true);
+});
+
+test("raisesHealth (Heroes' Feast, Aid): its creature gains what its maximum rose by, after the effect, at full Hit Points too", () => {
+  const packedAction = (item, effectOption=null) => {
+    const definition = {...item.system.definition, costs: {allOf: []}, range: undefined, targeting: {type: "single", required: true, count: 1},
+      configuration: []};
+    return effectOption ? {...definition, effects: definition.effects.filter(effect => effect.id === effectOption)} : definition;
+  };
+  const gained = state => {
+    assert.equal(state.status, RESOLUTION_STATE_STATUS.READY_TO_COMMIT, JSON.stringify(state.errors));
+    assert.deepEqual(state.mutationPlans.map(entry => entry.type), ["conditionEffect", "durabilityHealing", "resourcePayment"], "the maximum rises first");
+    const {plan: healing} = state.mutationPlans[1];
+    assert.equal(healing.metadata.notHealing, true, "no healing: a Chill Touch does not stop it");
+    const amount = state.results.healingResolution.results[0].total;
+    // As the commit redoes it, once the maximum has risen.
+    const live = rebaseActorDurabilityMutationPlan({resources: {health: {value: healing.from, max: healing.max + amount}}, pools: []}, healing);
+    return [amount, live.to];
+  };
+  const feast = packedAction(srdItem("heroes-feast-consume-feast"));
+  assert.equal(feast.healing, undefined);
+  const eaten = health => gained(answer(plan(feast, health), {total: 11}));
+  assert.deepEqual(eaten({value: 30, max: 30}), [11, 41], "at full Hit Points");
+  assert.deepEqual(eaten({value: 12, max: 30}), [11, 23]);
+  const aid = packedAction(srdItem("aid-"), "effect-2");
+  assert.deepEqual(gained(plan(aid, {value: 30, max: 30})), [10, 40], "a level 3 slot's 10");
+  // Cast again on one already under it, the maximum stays and so do its Hit Points.
+  const again = {id: "aided", statuses: new Set([`${aid.id}:effect-2`]), system: {ruleElements: aid.effects[0].ruleElements}};
+  const recast = planStagedActionResolution({id: "resolution:aid", actorSystem: {resources: {}, pools: []},
+    action: {id: aid.id, type: "action", name: aid.label, system: {definition: aid}}, source: {actorId: "actor-cleric"}, targets: [target],
+    targetActors: {"token-foe": {id: "actor-foe", system: {resources: {health: {value: 10, max: 40}}}, effects: [again]}},
+    durability: {targetSystems: {"token-foe": {resources: {health: {value: 10, max: 40}}, pools: []}}}}).state;
+  assert.equal(recast.mutationPlans.filter(entry => entry.type === "conditionEffect").length, 1);
+  assert.equal(recast.mutationPlans.some(entry => entry.type === "durabilityHealing"), false);
+  // An ordinary effect raising the maximum heals nothing.
+  const {raisesHealth: _raises, ...plain} = aid.effects[0];
+  assert.equal(plan({...aid, effects: [plain]}).mutationPlans.some(entry => entry.type === "durabilityHealing"), false);
 });

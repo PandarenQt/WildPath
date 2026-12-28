@@ -5,6 +5,7 @@ import {fieldDistance, feetApart, feetToFields} from "../helpers/grid-footprints
 import {WILDPATH} from "../config.mjs";
 import {bestAuraCopies} from "../helpers/rule-elements.mjs";
 import {creatureTokens, deadCreature, planeOf} from "./foundry-v14-creature-tokens.mjs";
+import {floorBetween} from "./foundry-v14-cover.mjs";
 import {ineligibleTarget} from "./foundry-v14-senses.mjs";
 import {onGround} from "../helpers/senses.mjs";
 import {rulesVersion} from "../helpers/rules-version.mjs";
@@ -14,7 +15,8 @@ import {rulesVersion} from "../helpers/rules-version.mjs";
  * effects grants its nested rules to the creatures within its radius. Who is inside is worked out when a statistic
  * is read, from the Tokens on the Scene, so nothing is written to the affected creatures and it is never stale.
  * `allies` and `all` auras include their bearer; `enemies` auras do not. A `bearerOnly` aura grants its bearer alone,
- * while another creature it `affects` stands within its radius (Steadfast: no Frightened with an ally near).
+ * while another creature it `affects` stands within its radius (Steadfast: no Frightened with an ally near). A floor
+ * between them stops it (Q168; floorBetween), walls do not.
  */
 
 type Data = Record<string, unknown>;
@@ -162,7 +164,7 @@ function within(scene: AuraScene, from: Footprint | null, there: Footprint | nul
  * The other Tokens within `radius` feet of `bearer` on its Scene (a creature's own Emanation, 2024): all of them, or
  * only its enemies (the opposite disposition: "each creature of its choice"). With `notSummoner`, never the creature that
  * summoned it (a spirit's "(other than you)": Festering Aura, Whispering Aura); a summon placed by hand names nobody.
- * Never a dead one (deadCreature).
+ * Never a dead one (deadCreature), nor one a floor shuts off (floorBetween).
  */
 export function tokensAround(bearer: AuraToken | null | undefined, {radius, affects="others", notSummoner=false}:
   {radius: number; affects?: string; notSummoner?: boolean}) {
@@ -172,7 +174,8 @@ export function tokensAround(bearer: AuraToken | null | undefined, {radius, affe
   const from = footprintOf(adapter, bearer);
   const summoner = notSummoner ? summonerUuid(bearer) : null;
   return [...scene.tokens].filter(token => (token.id !== bearer.id) && token.actor && !deadCreature(token.actor) && (!summoner || (token.actor.uuid !== summoner))
-    && ((affects !== "enemies") || affectsToken("enemies", bearer, token)) && within(scene, from, footprintOf(adapter, token), Number(radius)));
+    && ((affects !== "enemies") || affectsToken("enemies", bearer, token)) && within(scene, from, footprintOf(adapter, token), Number(radius))
+    && !floorBetween(bearer, token));
 }
 
 const NEAR_FEET = Object.freeze(Array.from({length: 12}, (_, index) => (index + 1) * 5));
@@ -218,7 +221,7 @@ export function createFoundryAuras() {
       if ( !scene ) continue;
       const adapter = createFoundryV14TacticalGridAdapter({scene});
       const near = (bearer: AuraToken, other: AuraToken, radius: number) => within(scene, keptFootprint(adapter, bearer),
-        keptFootprint(adapter, other), radius);
+        keptFootprint(adapter, other), radius) && !floorBetween(bearer, other);
       for ( const bearer of scene.tokens ) {
         for ( const aura of bearer.actor?.getAuras?.() ?? [] ) {
           const reaches = aura.bearerOnly

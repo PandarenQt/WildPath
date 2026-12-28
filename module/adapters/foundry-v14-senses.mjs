@@ -11,7 +11,7 @@ import { inBrightLight, lightAt, sunlightContext } from "./foundry-v14-sunlight.
 import { areaObscurityAt, heavilyObscuredAt } from "./foundry-v14-persistent-areas.mjs";
 import { environmentContext } from "./foundry-v14-environment.mjs";
 import { tokensHostile } from "./foundry-v14-hostility.mjs";
-import { COVER_ORDER, coverBetween, foundrySightCollision, heldCover } from "./foundry-v14-cover.mjs";
+import { COVER_ORDER, coverBetween, curtainBetween, foundrySightCollision, heldCover } from "./foundry-v14-cover.mjs";
 import { createFoundryV14TacticalGridAdapter, foundryTokenCreatureSize } from "./foundry-v14-tactical-grid-adapter.mjs";
 import { CREATURE_SIZE_ORDER, feetApart } from "../helpers/grid-footprints.mjs";
 import { conditionsFrom } from "../helpers/effect-sources.mjs";
@@ -88,13 +88,19 @@ export function attackSight({ attacker, target, attackerToken = null, targetToke
     const attackerLight = at(attackerToken);
     const ownLight = at(targetToken);
     const targetLight = (targetLit && (ownLight === "dark")) ? "light" : ownLight;
+    const curtain = curtainBetween(attackerToken, targetToken);
     const perceivesTarget = perceives(attacker, target, { distance, grounded: onGround(targetToken) });
     const perceivedByTarget = perceives(target, attacker, { distance, grounded: onGround(attackerToken) });
     const targetHidden = perceivesTarget && obscured(attacker, { distance, grounded: onGround(targetToken), observerLight: attackerLight,
-        observedLight: targetLight });
-    const attackerHidden = perceivedByTarget && obscured(target, { distance, grounded: onGround(attackerToken), observerLight: targetLight,
-        observedLight: attackerLight });
-    return { seesTarget: perceivesTarget && !targetHidden, seenByTarget: perceivedByTarget && !attackerHidden, targetHidden, attackerHidden };
+        // A wall that only hides (Wall of Fire) hides as fog does: Blindsight reaching past it still perceives.
+        observedLight: curtain ? "heavilyObscured" : targetLight });
+    const hidesAttacker = (observedLight) => perceivedByTarget && obscured(target, { distance,
+        grounded: onGround(attackerToken), observerLight: targetLight, observedLight });
+    const seesTarget = perceivesTarget && !targetHidden;
+    // Q168 (a): an attack through such a wall has Disadvantage, so the target not seeing its attacker either gives no
+    // Advantage to cancel it; an attacker that perceives past it (Blindsight) has that Advantage.
+    const attackerHidden = hidesAttacker((curtain && seesTarget) ? "heavilyObscured" : attackerLight);
+    return { seesTarget, seenByTarget: perceivedByTarget && !hidesAttacker(curtain ? "heavilyObscured" : attackerLight), targetHidden, attackerHidden };
 }
 /**
  * Whether `viewer`'s creature sees `seen`'s on `scene` ("a creature you can see", one way): it perceives it (Blinded,
@@ -145,13 +151,13 @@ function holdingOf(token) {
 }
 /**
  * The least cover a Token has from the creatures hostile to it on its Scene, from each the better of the cover condition
- * it holds (heldCover) and the walls and creatures between (coverBetween), as an attack from that foe counts it: what 2024
+ * it holds (heldCover) and the walls and creatures between (coverBetween), a wall that only hides it counted too: what 2024
  * Hide asks ("behind Three-Quarters Cover or Total Cover"). Null with no Scene or no foe there. A dead foe sees no one,
  * and a GM-hidden one is left out, so a player's action bar doesn't tell of it.
  */
 export function coverFromFoes(token) {
     const scene = token?.parent;
-    const collides = foundrySightCollision(scene);
+    const collides = foundrySightCollision(scene, { curtains: true });
     if (!token || !scene || !collides)
         return null;
     let least = null;

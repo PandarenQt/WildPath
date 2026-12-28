@@ -336,3 +336,12 @@ test("revert: from what landed, so a heal the creature refused (no healing) take
   assert.deepEqual(revertActorDurabilityMutationPlan(health(10), committed, health(10)), {"system.resources.health.value": 10});
   assert.deepEqual(revertActorDurabilityMutationPlan(health(15), committed, health(15)), {"system.resources.health.value": 10});
 });
+
+test("Hit Points gained with their maximum are written as no healing, so no cap or healing bonus touches them", async () => {
+  const operations = [];
+  const commit = metadata => commitActorDurabilityMutationPlan({id: "a"}, {ok: true, updates: {"system.resources.health.value": 12}, metadata},
+    {persistencePort: {updateActor: async ({operation}) => { operations.push(operation?.wildpath?.notHealing ?? null); return {ok: true}; }}});
+  await commit({notHealing: true});
+  await commit({});
+  assert.deepEqual(operations, [true, null]);
+});

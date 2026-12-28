@@ -266,8 +266,9 @@
   `Planning/Owner Answers 2026-12-28`, with B12 and B13 of the ninth round; `6e7f2abb8`; 4,455 tests, 0 failures; Quench 113 of
   113; mostly checked live). They bring world migration 6 and two world settings. The rest of the
   ninth round and a batch of magic item texts are in (`3a29ea370`; 4,522 tests, 0 failures; Quench 113 of 113; mostly checked
-  live). The first 16 of 21 batches of a tenth round are in (4,573 tests, 0 failures; Quench 113 of 113; partly checked live). Left:
-  A7, A9, A10 (waits for Q168 a), A11 and B9. Work is paused there. 0.11.0 is not published yet.
+  live). The tenth round (21 batches) and the owner's answers to Q168 are in (4,589 tests, 0 failures; Quench 113 of 113; the
+  last five batches mostly checked live, some of the first 16 with tests only: Counterspell countered, Meld into Stone, the
+  Rogue's kit). No gap round is running. 0.11.0 is not published yet.
 
 Older states (M0 to M6, the Quench phases, staged movement) are in this file's git history, up to 2026-12-27; what they
 decided is in `docs/architecture/`.

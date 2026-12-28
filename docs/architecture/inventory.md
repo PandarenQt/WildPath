@@ -386,6 +386,8 @@ the local book module.
   - Its riders with rules come only with the enchantment: they are no longer also the gear's own passive rules, which
     gave Armor of Resistance all ten Resistances at once and the Wand of the War Mage +6. A rider with no rules (Demon
     Armor's Abyssal, a language) stays the gear's.
+  - An Action that binds an enchantment (`enchant`) costs no Action outside combat (Q168, 2026-12-28: `withFreeBinding`), and
+    its Action in one or while its creature can take none (Unconscious). Its other costs stay: a use, a slot, a Bonus Action.
   - A template makes one Item at a time (`enchant.limit` 1: using it again moves the enchantment), and suits what its
     name says: a magic Shield a Shield, a magic armor (or mail) armor, a magic weapon a weapon. shortcut: a weapon's
     category (Vorpal Sword's martial melee weapons) is not narrowed; Ring of Resistance and the Wand of the War Mage

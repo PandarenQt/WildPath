@@ -41,16 +41,6 @@
           "minSelections": 1
         }
       },
-      "healing": [
-        {
-          "id": "healing-1",
-          "expression": {
-            "type": "constant",
-            "value": 5
-          },
-          "healingType": "healing"
-        }
-      ],
       "effects": [
         {
           "id": "effect-1",
@@ -75,7 +65,8 @@
             "value": 28800,
             "units": "seconds",
             "expiry": "turnStart"
-          }
+          },
+          "raisesHealth": true
         },
         {
           "id": "effect-2",
@@ -100,7 +91,8 @@
             "value": 28800,
             "units": "seconds",
             "expiry": "turnStart"
-          }
+          },
+          "raisesHealth": true
         },
         {
           "id": "effect-3",
@@ -125,7 +117,8 @@
             "value": 28800,
             "units": "seconds",
             "expiry": "turnStart"
-          }
+          },
+          "raisesHealth": true
         },
         {
           "id": "effect-4",
@@ -150,7 +143,8 @@
             "value": 28800,
             "units": "seconds",
             "expiry": "turnStart"
-          }
+          },
+          "raisesHealth": true
         },
         {
           "id": "effect-5",
@@ -175,7 +169,8 @@
             "value": 28800,
             "units": "seconds",
             "expiry": "turnStart"
-          }
+          },
+          "raisesHealth": true
         },
         {
           "id": "effect-6",
@@ -200,7 +195,8 @@
             "value": 28800,
             "units": "seconds",
             "expiry": "turnStart"
-          }
+          },
+          "raisesHealth": true
         },
         {
           "id": "effect-7",
@@ -225,7 +221,8 @@
             "value": 28800,
             "units": "seconds",
             "expiry": "turnStart"
-          }
+          },
+          "raisesHealth": true
         },
         {
           "id": "effect-8",
@@ -250,7 +247,8 @@
             "value": 28800,
             "units": "seconds",
             "expiry": "turnStart"
-          }
+          },
+          "raisesHealth": true
         }
       ],
       "configuration": [
@@ -321,17 +319,7 @@
             "spell-slot.8": 8,
             "spell-slot.9": 9
           },
-          "effects": [
-            {
-              "type": "scaleHealing",
-              "levelChoiceId": "spell-slot",
-              "baseLevel": 2,
-              "componentIds": [
-                "healing-1"
-              ],
-              "bonus": 5
-            }
-          ]
+          "effects": []
         },
         {
           "id": "effect-choice",

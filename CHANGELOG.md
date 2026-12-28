@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Greater Restoration also offers a curse or a lowered Hit Point maximum: it ends every curse on the creature, or gives back its whole maximum. Before, you did both by hand. Lowered ability scores and a cursed item's attunement still are. Drains and curses already on a creature may need ending by hand.
+- Aid and Heroes' Feast raise current Hit Points along with the maximum, for a creature at full Hit Points too. Heroes' Feast rolls its 2d10 for the maximum as well. Before, you had to add them by hand.
+- Wall of Fire and Wall of Thorns block sight. You can still attack through one, with Disadvantage unless your Blindsight reaches the target: they give no cover. Before, everyone saw through them.
+- Blur doesn't fool an attacker with Blindsight or Truesight that reaches you, nor a Blinded one.
+- On a map with several floors, a floor also stops auras and lasting areas: Spirit Guardians downstairs no longer hurts the creature upstairs. An area already on the map works as before until it is cast again.
+- On a map with 10-foot squares, a 5-foot push moves a creature one square. Before, it didn't move.
+- Making an item magic from a template, such as Elven Chain, costs no Action outside combat.
+- In the Action Builder, a lasting area can be hidden from players until it goes off, and an ability check can be a contest against the target's skills.
 - Geas (Damage) still finds the creature after the Token that cast Geas is deleted or the party moves to a new Scene. So does every other rule that asks whose effect it is, such as Charmed or Frightened of you, for a creature whose Tokens share its sheet. You can use Geas (Damage) while transformed or in armor you aren't trained with, as it casts nothing. A warlock's Magical Cunning takes 1 minute, so it can't be used once combat has started. Use Refresh items on characters and monsters you already have.
 - Geas only charms the creature when you cast it. Use the new Geas (Damage) when the creature acts against your command: it costs nothing, works only on a creature you have under Geas, and hurts each creature at most once in 24 hours. The green dragons, Guardian Naga and Lamia have it too. Before, the failed save dealt the 5d10 at once. Bestow Curse's Curse Resilience no longer deals 1d8 when you cast it, only when you hit the creature later. Use Refresh items on characters and monsters you already have, and add the Geas (Damage) it lists as a new part.
 - Two rangers can mark the same creature with Hunter's Mark, and two warlocks can curse the same one with Hex. Each keeps their own mark and rolls their own extra die. Before, the second cast took over the first, whose caster lost the die but kept concentrating. Shocking Grasp and a monk's Addle stop Opportunity Attacks only until the start of the creature's own next turn, as their text says. Before, they lasted until your next turn. Use Refresh items on characters you already have.

@@ -477,7 +477,8 @@ export function actionDefinitionFromItem(item, options={}) {
   const actor = item?.actor ?? null;
   const written = withCarrier(system.definition ?? system.actionDefinition ?? item?.definition ?? item?.actionDefinition ?? null, item);
   // Before Extra Attack's pool: a readied attack is one attack.
-  const stored = (options.readied === false) ? written : withReadiedCost(written, actor);
+  const bound = withFreeBinding(written, actor);
+  const stored = (options.readied === false) ? bound : withReadiedCost(bound, actor);
   const mastered = withWeaponMastery(withExtraAttacks(stored, item), actor);
   // A reaction's attack is never one another attack opened.
   const attacking = (options.readied === false) ? mastered : withAttackOpenings(mastered, item);
@@ -519,6 +520,18 @@ export function actionDefinitionFromItem(item, options={}) {
 }
 
 /* -------------------------------------------- */
+
+/**
+ * An Action binding an enchantment to an Item (Elven Chain's template, an infusion) costs no Action outside combat (Q168):
+ * there is no turn to take it on. Its other costs (uses, a slot, a Bonus Action) stay, and so does the Action's of a creature
+ * that can take none (Unconscious), which refuses it.
+ */
+function withFreeBinding(raw, actor) {
+  if ( !raw?.enchant || !raw.costs || (combatTurnKey(actor) !== null) || (actor?.system?.resourceCaps?.action === 0) ) return raw;
+  const {replacesAttack: _replaces, ...rest} = raw;
+  const free = way => normalizeArray(way).filter(cost => cost?.capability !== "action");
+  return {...rest, costs: raw.costs.anyOf ? {...raw.costs, anyOf: raw.costs.anyOf.map(free)} : {...raw.costs, allOf: free(raw.costs.allOf)}};
+}
 
 /**
  * An Action costing the Action, while its creature is Readied and the turn is another's (movementTurn): it costs the
@@ -1386,6 +1399,8 @@ function resolverRequestFromEffectsDefinition(definition, runtimeEffects, evalua
         ...(effect.restsLeft ? {restsLeft: effect.restsLeft} : {}),
         // Its ending takes back the Temporary Hit Points it gave (endEffectsOnStatusChange's vanishing, the runtime).
         ...(effect.temporaryHealthVanishes ? {temporaryHealthVanishes: true} : {}),
+        // Its creature's Hit Points rise with their maximum as it lands (resolveActionEffects' `raised`).
+        ...(effect.raisesHealth ? {raisesHealth: true} : {}),
         // Its amount is worked out for each creature as it lands, then written into its rules (stampEffectAmount).
         ...landed(customEffectContent(effect))}}} : {}),
       levels: ((effect.type === "effect") && !(effect.levels > 1)) ? 1 : effect.levels,
@@ -3458,6 +3473,8 @@ function normalizeEffectApplicationDefinition(effect={}, index=0) {
       ...((Number.isInteger(effect.restsLeft) && (effect.restsLeft > 0)) ? {restsLeft: effect.restsLeft} : {}),
       // As it ends, the Temporary Hit Points it gave (its `amount.temporaryHealth`) go too (Armor of Agathys).
       ...((effect.temporaryHealthVanishes === true) ? {temporaryHealthVanishes: true} : {}),
+      // Once it lands, its creature gains as many Hit Points as its rules raise their maximum (Aid, Heroes' Feast).
+      ...((effect.raisesHealth === true) ? {raisesHealth: true} : {}),
       // A number worked out as it lands, which its rules read as `{type: "context", path: "amount"}` (a Hit Point drain).
       ...(effect.amount ? {amount: clonePlain(effect.amount)} : {}),
       // A RollTable its creature draws as each of its turns starts (Confusion's behavior): the automation dispatcher.

@@ -4153,3 +4153,79 @@ test("target snapshots retain all live-document aliases, serialize once, and det
   assert.equal(f.targetActor.system.resources.health.value, 20);
   assert.equal(f.targetBase.system.resources.health.value, 99);
 });
+
+test("walls that stop only sight (Wall of Fire) leave the creatures in them where they stand", async t => {
+  const fixture = walledAreaFixture(t);
+  const {scene, areas, sourceToken, targetToken} = fixture;
+  Object.assign(targetToken, {x: 150, y: 150});
+  const fire = {...ICE_WALL, area: {...ICE_WALL.area, persistence: {...ICE_WALL.area.persistence, blocks: ["sight"]}}};
+  await areas.create({options: {persistentArea: {footprint: {topology: "square", fields: ICE_FIELDS}, definition: fire,
+    sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+  assert.deepEqual([targetToken.x, targetToken.y, fixture.log], [150, 150, ["walls"]]);
+  assert.ok(scene.walls.length && scene.walls.every(wall => (wall.move === 0) && (wall.sight === 20)));
+  for ( const prefix of ["wall-of-fire-create-wall", "wall-of-fire-create-ring", "wall-of-thorns-create-wall"] ) {
+    assert.deepEqual(srdItem(prefix).system.definition.area.persistence.blocks, ["sight"], prefix);
+  }
+  assert.equal(srdItem("fog-cloud-").system.definition.area.persistence.blocks, undefined);
+});
+
+test("a floor stops a lasting area, placed or around its creature (Q168); one made before floors were read keeps its heights alone", async t => {
+  const {areaCovers} = await import("../module/adapters/foundry-v14-persistent-areas.mjs");
+  const covered = async (floors, {emanation=false, up=10, old=false}={}) => {
+    const {scene, areas, sourceToken, targetToken} = lastingAreaFixture(t);
+    withFloors(scene, floors);
+    Object.assign(sourceToken, {elevation: 0, level: "ground"});
+    Object.assign(targetToken, {elevation: up, level: up ? "upper" : "ground"});
+    const definition = {id: "action:fog", label: "Fog", area: {shape: emanation ? "emanation" : "radial", size: {value: 20, unit: "ft"},
+      persistence: {duration: {unit: "round", value: 10}, triggers: []}}};
+    const fields = [{x: 0, y: 0}, {x: 1, y: 0}, {x: 2, y: 0}];
+    const region = await areas.create({options: {persistentArea: {footprint: {topology: "square", fields, origin: {x: 2, y: 0}}, definition,
+      sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+    const flag = region.flags.wildpath.area;
+    if ( old ) delete flag.floor;
+    return areaCovers(flag, targetToken);
+  };
+  const floor = [{elevation: 10}];
+  for ( const emanation of [false, true] ) {
+    assert.deepEqual([await covered([], {emanation}), await covered(floor, {emanation}), await covered(floor, {emanation, up: 0}),
+      await covered([{elevation: 10, hole: () => true}], {emanation})], [true, false, true, true], emanation ? "an emanation" : "placed");
+  }
+  assert.equal(await covered(floor, {old: true}), true);
+});
+
+test("over a floor, what an area leaves lies where that area lay, and one its caster moves lies where they aim it now (Q168)", async t => {
+  const {scene, areas, sourceToken, targetToken, farToken} = lastingAreaFixture(t, glyph({leaves: EMBERS}));
+  withFloors(scene, [{elevation: 10, levels: ["upper"]}]);
+  scene.levels = new Map([["ground", {elevation: {bottom: 0}}], ["upper", {elevation: {bottom: 10}}]]);
+  Object.assign(sourceToken, {elevation: 0, level: "ground"});
+  for ( const token of [targetToken, farToken] ) Object.assign(token, {elevation: 0, level: "ground"});
+  const make = definition => areas.create({options: {persistentArea: {footprint: {topology: "square", fields: [{x: 4, y: 0}], origin: {x: 4, y: 0}},
+    definition, sourceTokenId: sourceToken.id, sceneId: scene.id}}, state: {configuration: {}}});
+  const upstairs = () => Object.assign(sourceToken, {elevation: 10, level: "upper"});
+  const first = await make({id: "action:glyph", label: "Glyph", area: {shape: "radial", size: {value: 5, unit: "ft"},
+    persistence: {duration: {unit: "round", value: 10}, triggers: [{on: ["area.entered"]}], budget: {springs: 1, leaves: EMBERS}}}});
+  upstairs();
+  await areas.apply(first, first.flags.wildpath.area, farToken, "area.entered");
+  const [left] = scene.regions.filter(region => region !== first);
+  assert.deepEqual(left.flags.wildpath.area.floor, {height: 0, level: "ground"}, "its caster upstairs by now");
+  assert.equal(areaCovers(left.flags.wildpath.area, farToken), true);
+  // A step up the stairs, judged before its Token is on the upper Level, which alone has the floor.
+  assert.equal(areaCovers(left.flags.wildpath.area, farToken, {position: {x: farToken.x, y: farToken.y, elevation: 10}}), false);
+
+  Object.assign(sourceToken, {elevation: 0, level: "ground"});
+  const beam = await make({id: "action:beam", label: "Beam", area: {shape: "radial", size: {value: 5, unit: "ft"}, height: {value: 40, unit: "ft"},
+    persistence: {duration: {unit: "round", value: 10}, triggers: []}}});
+  Object.assign(farToken, {elevation: 10, level: "upper"});
+  const fields = createFoundryV14TacticalGridAdapter({scene}).tokenToFootprint(farToken).footprint.fields;
+  await areas.onRegionUpdated(beam, {shapes: beam.shapes});
+  assert.deepEqual(beam.flags.wildpath.area.floor, {height: 0, level: "ground"}, "a GM's drag keeps its height");
+  upstairs();
+  await areas.move({options: {areaMove: {sceneId: scene.id, regionId: beam.id, fields}}});
+  assert.equal(beam.flags.wildpath.area.floor.level, "upper");
+  assert.equal(areaCovers(beam.flags.wildpath.area, farToken), true, "moved onto a creature upstairs by its caster there");
+  assert.deepEqual([beam.flags.wildpath.area.band, beam.levels], [{bottom: 10, top: 50}, ["upper"]], "its heights and Level go along");
+  Object.assign(sourceToken, {elevation: 0, level: "ground"});
+  Object.assign(farToken, {elevation: 0, level: "ground"});
+  await areas.move({options: {areaMove: {sceneId: scene.id, regionId: beam.id, fields}}});
+  assert.deepEqual([beam.flags.wildpath.area.band, areaCovers(beam.flags.wildpath.area, farToken)], [{bottom: 0, top: 40}, true], "and back down");
+});

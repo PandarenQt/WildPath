@@ -46,6 +46,11 @@ export function movedToward(token, target) {
     }
     return feet;
 }
+/** How many whole fields a push of `feet` goes: one at least from 5 feet up, on squares larger than that (Q168). */
+function pushFields(feet, grid) {
+    const fields = Math.floor(Math.max(feet, 0) / (Number(grid.distance) || 5));
+    return (fields || grid.isGridless || (feet < 5)) ? fields : 1;
+}
 /**
  * Where `token` ends up, pushed `fields` fields from `from` (or pulled toward it). Each step is one field along the
  * line between them: on a square grid the longer axis moves a whole field, so a diagonal push crosses diagonals.
@@ -126,7 +131,10 @@ export function forcedStepBlocker(scene, token, { collides = sceneCollision(scen
  * its edge (forcedStepBlocker, areaBarsLanding). A refusal is a lang key.
  */
 export function pushLanding({ token, sourceToken, point, push, definition }) {
-    const chosen = teleportDestination({ token, point, distance: push.thrown ? Infinity : (Number(push.distance) || 0),
+    const grid = token?.parent?.grid;
+    const feet = Number(push.distance) || 0;
+    const chosen = teleportDestination({ token, point,
+        distance: push.thrown ? Infinity : grid ? Math.max(feet, pushFields(feet, grid) * (Number(grid.distance) || 5)) : feet,
         occupied: Boolean(push.thrown && !push.on) });
     if (!chosen.ok)
         return { ok: false, key: { NoToken: "WILDPATH.PUSH.NoTarget", OutOfRange: "WILDPATH.PUSH.OutOfRange",
@@ -174,7 +182,7 @@ export function pushLanding({ token, sourceToken, point, push, definition }) {
             && !collides(at, token.getCenterPoint(position), { type: "move" }), landing.position);
         return beside ? { ok: true, position: beside, occupants } : { ok: false, key: "WILDPATH.TELEPORT.Occupied" };
     }
-    const fields = Math.floor((Number(push.distance) || 0) / (Number(token.parent?.grid.distance) || 5));
+    const fields = pushFields(Number(push.distance) || 0, scene.grid);
     if (push.choose === "line") {
         const line = [];
         // Toward ends at its user's space: the walk (forcedStepBlocker) never passes through it to the far side.
@@ -359,7 +367,8 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
                 moved.push(token);
                 continue;
             }
-            const fields = Math.floor(Math.max((feet / (saved.has(token.id) ? 2 : 1)) - (Number(reduction[token.id]) || 0), 0) / gridDistance);
+            const pushed = (feet / (saved.has(token.id) ? 2 : 1)) - (Number(reduction[token.id]) || 0);
+            const fields = pushFields(pushed, scene.grid);
             if (!fields)
                 continue;
             const collides = sceneCollision(scene, { token });
@@ -404,7 +413,7 @@ export function createFoundryForcedMovement({ game, logger = console, fromUuid, 
             // Whole fields, or whole feet without a grid.
             const unit = scene.grid.isGridless ? gridDistance : 1;
             const walked = destination ? Math.round(lineFields(scene.grid, destination.x - start.x, destination.y - start.y) * unit) / unit : 0;
-            impacts.push([spec.impact, { source, token, struck, left: (fields - walked) * gridDistance, state }]);
+            impacts.push([spec.impact, { source, token, struck, left: Math.min((fields - walked) * gridDistance, pushed), state }]);
         }
         // Once everyone stands where the push left them.
         const hurt = (async () => { for (const [impact, struck] of impacts)

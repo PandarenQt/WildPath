@@ -446,6 +446,11 @@
                   }
                 }
               ],
+              "metadata": {
+                "tags": [
+                  "hit-point-drain"
+                ]
+              },
               "restsLeft": 1,
               "saveOutcomePolicy": "failure"
             }

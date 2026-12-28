@@ -39,6 +39,11 @@
         "required": true,
         "count": 1
       },
+      "ends": {
+        "tags": [
+          "{{effect-choice}}"
+        ]
+      },
       "effects": [
         {
           "id": "effect-1",
@@ -111,7 +116,7 @@
         {
           "id": "effect-choice",
           "type": "option",
-          "label": "Condition",
+          "label": "Effect",
           "required": true,
           "options": [
             {
@@ -128,6 +133,16 @@
               "id": "effect-option-3",
               "label": "Petrified",
               "value": "effect-option-3"
+            },
+            {
+              "id": "curse",
+              "label": "Curse",
+              "value": "curse"
+            },
+            {
+              "id": "hit-point-drain",
+              "label": "Hit Point maximum reduction",
+              "value": "hit-point-drain"
             }
           ],
           "effects": [
@@ -147,8 +162,13 @@
                 ],
                 "effect-option-3": [
                   "effect-3"
-                ]
+                ],
+                "curse": [],
+                "hit-point-drain": []
               }
+            },
+            {
+              "type": "bindChoice"
             }
           ]
         }

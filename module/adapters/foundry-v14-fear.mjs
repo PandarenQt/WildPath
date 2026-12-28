@@ -81,7 +81,7 @@ export function fearContext(token) {
     if (!fears.length)
         return {};
     const givers = fears.map(effect => giversOf(token, effect));
-    const collides = foundrySightCollision(token?.parent);
+    const collides = foundrySightCollision(token?.parent, { curtains: true });
     if (givers.some(list => !list.length) || !collides)
         return {};
     const outOfSight = givers.flat().every(giver => coverBetween({ source: token, target: giver, collides }) === "total");

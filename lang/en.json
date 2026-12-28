@@ -1744,6 +1744,7 @@
       },
       "Issue": {
         "NoTargets": "it has outcomes but no targets.",
+        "ContestNeedsTarget": "a contest needs exactly one target to roll against.",
         "NothingHappens": "it rolls, but deals no damage and applies no effect.",
         "NoRange": "it targets creatures but has no range.",
         "NoSpellLevel": "it has spell lists, but level-up can't offer it: tick Cantrip or choose a spell slot level.",
@@ -1966,6 +1967,7 @@
           "sound": "Sound"
         },
         "EndedBy": "Ends when reached by an area tagged",
+        "Hidden": "Hidden from players until it goes off",
         "Once": {
           "NotSet": "Every time",
           "turn": "Once per turn",
@@ -2012,6 +2014,7 @@
         "SkillOwn": "The skill's own",
         "Skill": "Skill",
         "Tool": "Tool",
+        "Contest": "Against the target's (skills)",
         "DC": "DC",
         "OnSuccess": "On a successful save, damage is",
         "Success": {

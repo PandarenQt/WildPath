@@ -11,7 +11,7 @@ import {
 } from "../module/helpers/action-configuration.mjs";
 import {validateActionDefinition} from "../module/helpers/action-definitions.mjs";
 import {actorSystem as baseSystem, conversionChoices, slotPools} from "./fixtures/action-pipeline.mjs";
-import {srdItem} from "./fixtures/packed.mjs";
+import {packed, srdItem} from "./fixtures/packed.mjs";
 
 const actorSystem = ({resources, pools=[...slotPools(), {id: "pact-slot.5", label: "5th-level Pact Slot", value: 1, max: 1}]}={}) => baseSystem({resources, pools});
 
@@ -1258,4 +1258,20 @@ test("a higher slot can set how long a spell lasts, and free it of Concentration
   assert.deepEqual(at(4), [{value: 10, units: "minutes", expiry: "turnStart"}, true]);
   assert.deepEqual(at(5), [{value: 8, units: "hours", expiry: "turnStart"}, false]);
   assert.deepEqual(at(9), [null, false], "until it is ended");
+});
+
+test("bindChoice reaches what an Action ends: Greater Restoration's curse or Hit Point drain, else only its condition", () => {
+  const {definition} = srdItem("greater-restoration-").system;
+  const actorSystem = {resources: {action: {value: 1, max: 1}}, pools: [{id: "spell-slot.5", value: 1, max: 1}]};
+  const chosen = value => {
+    const result = resolveActionConfiguration({definition, actorSystem, choices: {"spell-slot": {resourceId: "spell-slot.5"}, "effect-choice": value}});
+    assert.equal(result.ok, true, JSON.stringify(result.errors));
+    const {effects, ends} = result.configuration.effectiveDefinition;
+    return [effects.map(effect => effect.conditionId), ends.tags];
+  };
+  assert.deepEqual(chosen("curse"), [[], ["curse"]]);
+  assert.deepEqual(chosen("hit-point-drain"), [[], ["hit-point-drain"]]);
+  assert.deepEqual(chosen("effect-option-1"), [["exhaustion"], ["effect-option-1"]], "a tag nothing has");
+  const [bite] = packed("srd-creatures", "wight-").items.flatMap(item => item.system?.definition?.effects ?? []).filter(effect => effect.amount);
+  assert.deepEqual(bite.metadata.tags, ["hit-point-drain"], "a converted drain carries it");
 });
