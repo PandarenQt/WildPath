@@ -154,6 +154,7 @@ function deletingCharacter(options) {
     };
     return item;
   };
+  actor.deleteEmbeddedDocuments = async (_type, ids) => { for ( const id of ids ) await actor.items.get(id)?.delete(); };
   let count = 0;
   const scores = () => ["might", "agility", "fortitude"].map(key => actor.system.abilities[key].value);
   return {...made, scores, remove: async name => { await actor.items.find(item => item.name === name).delete(); await hero.recordsSettled(); }};
@@ -220,6 +221,82 @@ test("a deleted background, feat or class takes back what it, and the feats it g
   assert.deepEqual(scores(), [15, 15, 14], "one with no record takes nothing");
 });
 
+test("a level and its undoing give the same character, whatever changed since; the level a class came with takes the class along", async t => {
+  const {undoLevel} = await import("../module/applications/level-up.mjs");
+  const asked = [];
+  let yes = true;
+  foundry.applications.api.DialogV2.confirm = async ({content}) => { asked.push(content); return yes; };
+  t.after(() => { delete foundry.applications.api.DialogV2.confirm; });
+  setGlobals(t, {game: {...game, user: {id: "user"}}, fromUuid: async () => feat, fromUuidSync: () => feat});
+  const {actor, drop, names, hitPoints} = deletingCharacter({others: 15, fortitude: 15});
+  const pools = [{id: "hitDice.d10", value: 0}];
+  actor.toObject = () => structuredClone({system: {pools}});
+  const {update} = actor;
+  actor.update = async (data, options) => { if ( data["system.pools"] ) pools.splice(0, 1, ...data["system.pools"]); return update(data, options); };
+  const shown = () => structuredClone({items: actor.items.map(({name, system, flags}) => ({name, levels: system.levels, training: flags.wildpath?.training ?? [],
+    increases: Object.fromEntries(Object.entries(flags.wildpath?.increases ?? {}).filter(([, points]) => points))})), pools,
+    abilities: actor.system.abilities, health: {...actor.system.resources.health, base: actor.system.resources.health.base, max: hitPoints()[1]}});
+  const start = shown();
+  const asi = level => ({type: "improvement", level, abilities: ["might"], points: 2, cap: 2, feat: true});
+  const armed = {...fighter, system: {...fighter.system, advancement: [asi(2), {type: "trait", level: 2, grants: ["armor:heavy"]}, asi(3)]}};
+  answers.push(form({}));
+  await drop(armed);
+  const levelUpClass = () => actions.levelUp.call({actor}, {}, {dataset: {itemId: actor.items[0].id}});
+  const undo = () => undoLevel(actor, actor.items[0]);
+  const first = shown();
+  answers.push(form({"s0.might": 2}));
+  await levelUpClass();
+  await actor.update({"system.resources.health.value": 9});
+  const second = shown();
+  assert.deepEqual([second.items[0].training, second.items[0].increases], [["armor:heavy"], {might: 2}]);
+  // Durable raises Fortitude to 16, so the next level counts +3 for each level.
+  answers.push(form({"s0.feat": "durable"}), form({"s0.fortitude": 1}));
+  await levelUpClass();
+  assert.deepEqual([names(), actor.system.abilities.fortitude.value], [["Fighter", "Durable"], 16]);
+  yes = false;
+  assert.equal(await undo(), false);
+  assert.deepEqual(names(), ["Fighter", "Durable"], "not confirmed, nothing goes");
+  yes = true;
+  assert.equal(await undo(), true);
+  assert.deepEqual(shown(), second, "still as hurt");
+  // The base counting another modifier since (a class of the same creature gone meanwhile): the maximum falls by this level alone.
+  const {health} = actor.system.resources;
+  Object.assign(health, {base: health.base + 2, perLevelFortitude: 3});
+  await actor.update({"system.resources.health.value": health.max});
+  assert.equal(await undo(), true);
+  assert.deepEqual(shown(), first);
+  assert.equal(asked.some(content => /UndoClass/u.test(content)), false);
+  assert.equal(await undo(), true);
+  assert.match(asked.at(-1), /UndoClass/u, "it says the class goes");
+  assert.deepEqual(shown(), start);
+});
+
+test("only the last recorded level can be undone, and only once by two windows", async t => {
+  const {undoLevel} = await import("../module/applications/level-up.mjs");
+  const {undoableLevel} = await import("../module/helpers/level-up.mjs");
+  setGlobals(t, {game: {...game, user: {id: "user"}}});
+  const {actor, drop} = deletingCharacter();
+  const answered = [];
+  foundry.applications.api.DialogV2.confirm = () => new Promise(resolve => answered.push(resolve));
+  t.after(() => { delete foundry.applications.api.DialogV2.confirm; });
+  answers.push(form({}), form({}), form({}));
+  await drop(fighter);
+  const [first] = actor.items;
+  assert.equal(undoableLevel(first, actor.items).level, 1);
+  await drop({...fighter, name: "Barbarian", system: {...fighter.system, identifier: "barbarian", hitDie: 12}});
+  assert.equal(undoableLevel(first, actor.items), null, "the other class's level came later");
+  assert.equal(undoableLevel(actor.items[1], actor.items).level, 1);
+  await actions.levelUp.call({actor}, {}, {dataset: {itemId: first.id}});
+  assert.equal(undoableLevel(first, actor.items).level, 2);
+  const windows = [undoLevel(actor, first), undoLevel(actor, first)];
+  for ( const answer of answered ) answer(true);
+  assert.deepEqual(await Promise.all(windows), [true, false]);
+  assert.equal(first.system.levels, 1);
+  first.system.levels = 3;
+  assert.equal(undoableLevel(first, actor.items), null, "a level typed by hand has no record");
+  assert.equal(await undoLevel(actor, first), false);
+});
+
 test("an Item copied to another creature forgets what it added to the first one's scores", async () => {
   const {default: WildPathItem} = await import("../module/documents/item.mjs");
   const changes = [];
@@ -227,6 +304,10 @@ test("an Item copied to another creature forgets what it added to the first one'
     updateSource: data => changes.push(data)});
   await copy._preCreate({}, {}, {id: "user"});
   assert.deepEqual(changes, [{"flags.wildpath.increases": null}]);
+  changes.length = 0;
+  copy.flags.wildpath = {levelUps: [{level: 1}]};
+  await copy._preCreate({}, {}, {id: "user"});
+  assert.deepEqual(changes, [{"flags.wildpath.levelUps": null}], "nor can its levels be undone there");
 });
 
 test("ability scores generated after an Item raised one keep what it added", async t => {

@@ -138,8 +138,8 @@ export default class WildPathItem extends Item {
    */
   async _preCreate(data, options, user) {
     if ( (await super._preCreate(data, options, user)) === false ) return false;
-    // What it added to another creature's ability scores is not this one's to lose when it is deleted.
-    if ( this.flags?.wildpath?.increases ) this.updateSource({"flags.wildpath.increases": null});
+    // What it added to another creature is not this one's to lose, when it is deleted or its level undone.
+    for ( const key of ["increases", "levelUps"] ) if ( this.flags?.wildpath?.[key] ) this.updateSource({[`flags.wildpath.${key}`]: null});
     if ( (this.type === "facility") && this.actor && !options?.wildpath?.free && (user?.id === globalThis.game?.user?.id) ) {
       // One batch shares its options: what it admitted before this one counts toward the slots and the gold.
       options.wildpath ??= {};

@@ -911,6 +911,9 @@
     },
     "LEVELUP": {
       "Button": "Level up {name}",
+      "Undo": "Undo {name} level {level}",
+      "UndoText": "The Hit Points, features and choices of level {level} go, and what they replaced comes back. Starting equipment and coins stay.",
+      "UndoClass": "This is the level {name} was added with, so {name} goes too.",
       "Title": "{name}: level {level}",
       "Origin": "{name}",
       "Confirm": "Confirm",

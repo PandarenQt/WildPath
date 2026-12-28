@@ -493,6 +493,28 @@ export function increasesOf(items: Iterable<unknown>): Record<string, number> {
   return sum;
 }
 
+/**
+ * What one class level changed on its creature, for undoing it (`flags.wildpath.levelUps`, oldest first, on the class):
+ * the `made` Items; the spells it took over (`adopted`) and Items it switched off (`replaced`); the training and
+ * increases its Items (`owners`, by id) had before it; and what it added to the Hit Points (`value`) and their base
+ * (`gained`), the Fortitude modifier that base counts since (`counted`) and counted before (`before`). `total`: the character level it reached. `dropped`:
+ * the class came with it.
+ */
+export interface LevelRecord {level: number; total: number; dropped?: boolean; made: string[]; adopted: Array<{id: string; prepared: boolean}>;
+  replaced: string[]; owners: Record<string, {training: string[]; increases: Record<string, number> | null}>;
+  health: {value: number; gained: number; counted: number; before: number | null}}
+
+/** The levels recorded on a class, those below `level`. */
+export const levelRecords = (item: unknown, level=Infinity): LevelRecord[] =>
+  ((item as {flags?: {wildpath?: {levelUps?: LevelRecord[] | null}}}).flags?.wildpath?.levelUps ?? []).filter(record => record.level < level);
+
+/** The record of a class's level that can be undone: its present one, when it is also its creature's last. Else null. */
+export function undoableLevel(item: {type?: string; system: {levels?: number}}, items: Iterable<{type?: string; system: {levels?: number}}>): LevelRecord | null {
+  const last = levelRecords(item).at(-1);
+  const total = [...items].reduce((sum, entry) => sum + ((entry.type === "class") ? (Number(entry.system.levels) || 0) : 0), 0);
+  return (last && (last.level === item.system.levels) && (last.total === total)) ? last : null;
+}
+
 /** Multiclassing (2024): the classes whose primary abilities are below 13 (all of them, or one when `all` is false). */
 export function multiclassShortfalls(classes: ReadonlyArray<{name: string; primaryAbility?: {abilities?: string[]; all?: boolean}}>,
   scores: Record<string, number>): string[] {
