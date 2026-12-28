@@ -4246,3 +4246,21 @@ test("damage passed on to an effect's giver (Warding Bond) deals it the same amo
   await taken(["shared-damage"]);
   assert.equal(sourceActor.system.resources.health.value, 23, "damage already passed on stops there");
 });
+
+test("a Reaction used as another's turn starts (Unnerving Gaze) spends the Reaction; spent, it is not used again", async t => {
+  const {sourceActor, targetActor, targetToken, automation} = lastingAreaFixture(t);
+  const use = {id: "use", type: "option", label: "Use", required: true, defaultValue: "use", options: [{id: "use", label: "Use it", value: "use"},
+    {id: "decline", label: "Not now", value: "decline", effects: [{type: "decline"}]}]};
+  const gaze = triggerFeature("gaze", {event: "turn.started", around: {radius: 30, affects: "others", on: "others"},
+    action: {...BURNING, costs: {allOf: [{capability: "reaction", amount: 1}]}, configuration: [use]}});
+  sourceActor.items = [{...gaze, flags: {wildpath: {reactionPolicy: "never"}}}];
+  const health = () => targetActor.system.resources.health.value;
+  const full = health();
+  await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
+  assert.equal(health(), full, "set to Never");
+  sourceActor.items = [{...gaze, flags: {wildpath: {reactionPolicy: "always"}}}];
+  await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
+  assert.equal(health(), full - 4);
+  await automation.dispatch("turn.started", {actor: targetActor, token: targetToken});
+  assert.equal(health(), full - 4, "its Reaction is spent");
+});

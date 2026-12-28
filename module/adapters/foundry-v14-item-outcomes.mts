@@ -36,8 +36,8 @@ export interface OutcomeItem {
   update(data: Data): Promise<unknown>;
   delete(): Promise<unknown>;
 }
-/** A wear row's limits: the AC its armor is gone at, the penalty its weapon is gone at. */
-interface Wear {armor?: number; weapon?: number}
+/** A wear row's limits: the AC its armor is gone at, the penalty its weapon is gone at (`struck`: the one its Trigger's attack used). */
+interface Wear {armor?: number; weapon?: number; struck?: boolean}
 export interface OutcomeActor {
   uuid?: string; name?: string; isOwner?: boolean;
   items?: Iterable<OutcomeItem> & {get?(id: string): OutcomeItem | undefined};
@@ -52,7 +52,7 @@ interface OutcomeEvent {
   options?: {actor?: OutcomeActor | null; action?: {id?: string; name?: string} | null; item?: {id?: string} | null;
     context?: {messageMode?: string | null}} | null;
   state?: {actionDefinition?: {label?: string} | null; results?: {itemOutcomes?: ItemOutcome[] | null} | null;
-    mutationPlans?: {type?: string; payerRef?: unknown; plan?: {payments?: {resourceId?: unknown; amount?: unknown}[]} | null}[] | null} | null;
+    sourceEvent?: {tags?: string[] | null} | null; mutationPlans?: {type?: string; payerRef?: unknown; plan?: {payments?: {resourceId?: unknown; amount?: unknown}[]} | null}[] | null} | null;
   initiatorUserId?: string | null;
 }
 interface OutcomeGame {
@@ -239,11 +239,11 @@ export function armorBaseAC(item: OutcomeItem): number | null {
  * Magical as a "nonmagical" choice judges it (magicalItem), or a magic item's rarity. A Shield is not worn down: its +2
  * has no AC to fall to.
  * shortcut: its user does not choose between armor and weapon (armor first), and whether it is metal is not known (gear
- * has no material), so the Rust Monster corrodes leather too; upgrade with a choice prompt and a material field. A row
- * cannot name the weapon itself (the one that hit, for Corrosive Form) until a triggered Action carries its trigger's
- * weapon; this is where that pick would be read.
+ * has no material), so the Rust Monster corrodes leather too; upgrade with a choice prompt and a material field.
+ * With `wear.struck` only the weapon the attack its Trigger answers was made with (Corrosive Form): the `item:<id>` tags of
+ * that event (attackEventTags), `eventTags`. A magic or natural one then wears nothing else.
  */
-export function wornDownItem(holder: OutcomeActor, wear: Wear): {item: OutcomeItem; kind: "armor" | "weapon"} | null {
+export function wornDownItem(holder: OutcomeActor, wear: Wear, eventTags: readonly string[] = []): {item: OutcomeItem; kind: "armor" | "weapon"} | null {
   const items = [...(holder.items ?? [])];
   // An attack an Item binding gives (grantedBy and grantedByEffect) does not make its Item a weapon (infused armor).
   const attacks = items.filter(item => (item.type === "action") && item.system?.definition?.attack?.weapon
@@ -255,7 +255,7 @@ export function wornDownItem(holder: OutcomeActor, wear: Wear): {item: OutcomeIt
   if ( armor ) return {item: armor, kind: "armor"};
   const weapons = attacks.filter(action => action.system?.definition?.attack?.weapon?.category)
     .map(action => items.find(item => item.id === (action.flags?.wildpath?.grantedBy ?? action.id)));
-  const weapon = wear.weapon ? weapons.find(item => item && ((item.type === "gear") ? (item.system?.active === true)
+  const weapon = wear.weapon ? weapons.find(item => item && (!wear.struck || eventTags.includes(`item:${item.id}`)) && ((item.type === "gear") ? (item.system?.active === true)
     : (item.system?.active !== false)) && !magical(item)) : null;
   return weapon ? {item: weapon, kind: "weapon"} : null;
 }
@@ -276,8 +276,8 @@ export function wearRules(kind: "armor" | "weapon", penalty: number, kin: Outcom
  * `wear.armor` or its weapon's penalty reaches `wear.weapon`. Deleting the effect removes the penalty (Mending). The chat
  * line, or null when it holds nothing to wear down.
  */
-export async function wearDown(holder: OutcomeActor, wear: Wear, format: (key: string, data: Data) => string) {
-  const found = wornDownItem(holder, wear);
+export async function wearDown(holder: OutcomeActor, wear: Wear, format: (key: string, data: Data) => string, eventTags: readonly string[] = []) {
+  const found = wornDownItem(holder, wear, eventTags);
   if ( !found ) return null;
   const {item, kind} = found;
   const kin = (kind === "weapon") ? weaponKin(item) : [];
@@ -342,7 +342,7 @@ export async function applyItemOutcomes({options, state, initiatorUserId=null}: 
       continue;
     }
     if ( entry.wear ) {
-      const line = await wearDown(holder, entry.wear, format);
+      const line = await wearDown(holder, entry.wear, format, state?.sourceEvent?.tags ?? []);
       if ( line ) lines.push(line);
       continue;
     }

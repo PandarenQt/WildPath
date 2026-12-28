@@ -356,6 +356,12 @@ test("wearDown: one more -1 as a transferred effect on its Item, the armor gone 
   await wearDown(wearer([{...sword, system: {active: true, quantity: 3}, effects: worn(4)}, swing], log), {weapon: 5}, format);
   assert.deepEqual(log, [["effect.delete", "sword"], ["update", "sword", {"system.quantity": 2}]], "one of a stack goes, the rest unworn");
   log.length = 0;
+  // `struck`: only the weapon its Trigger's attack was made with, by the event's tags (Corrosive Form).
+  const club = {id: "club", type: "action", system: {active: true, definition: {attack: {weapon: {category: "simple"}}}}};
+  await wearDown(wearer([sword, swing, club], log), {weapon: 5, struck: true}, format, ["hit", "melee", "item:club"]);
+  assert.deepEqual(log.map(entry => entry.slice(0, 2)), [["effect.create", "club"]], "not the sword it holds too");
+  log.length = 0;
+  assert.equal(await wearDown(wearer([sword, swing, club], log), {weapon: 5, struck: true}, format, ["hit", "item:bite"]), null, "a natural attack wears none");
   assert.equal(await wearDown(wearer([], log), {armor: 10, weapon: 5}, format), null, "nothing to wear down");
   assert.deepEqual(log, []);
 });

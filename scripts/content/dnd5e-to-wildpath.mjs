@@ -1030,8 +1030,45 @@ export function focusSpellBonus(text, base) {
  */
 const reactionOf = (document, activity) => REACTIONS[identifierOf(document)] ?? spellAnswer(document, activity)
   ?? reductionAnswer(document, activity) ?? wardAnswer(plainText(document)) ?? entersReachAnswer(document, activity)
-  ?? protectedHitAnswer(document, activity) ?? (hitTeleport(describedText(document)) ? HIT_TELEPORT : null)
+  ?? protectedHitAnswer(document, activity) ?? riposteAnswer(plainText(document)) ?? (hitTeleport(describedText(document)) ? HIT_TELEPORT : null)
   ?? ((activity?.type === "save") ? missOnFailedSave(lookupsRead(plainText(document))) : null);
+
+/**
+ * "is hit by a melee attack roll while holding a weapon. Response: it adds 3 to its AC against that attack, possibly causing it
+ * to miss. On a miss, it makes one Rapier attack against the triggering creature if within range" (a Pirate Captain's Riposte):
+ * that much off the attack roll, then one attack back once it missed, as Glorious Defense's. shortcut: its first melee attack or
+ * Unarmed Strike, not the one its text names; upgrade with a use that names an attack by its Item.
+ */
+export function riposteAnswer(text) {
+  const ac = Number(/\bis hit by a melee attack roll\b[^.]*\. Response: .{0,80}? adds (\d+) to its AC against that attack, possibly causing it to miss\. On a miss, .{0,80}? makes one [\w ]+ attack against the triggering creature\b/u
+    .exec(lookupsRead(text))?.[1]);
+  return ac ? {event: "attack.hit", match: {phase: "interrupt", targetTokenId: "{self}", tagsAny: ["melee"]},
+    attackPenalty: {dice: {type: "constant", value: 0}, bonus: {type: "constant", value: ac}}, uses: [{action: "common:opportunity", target: "same", when: "missed"}]} : null;
+}
+
+/** "Trigger: A creature it can see starts its turn within 30 feet of it and can see it" (a Chain Devil's Unnerving Gaze): the feet. */
+const STARTS_TURN_NEAR = /\bTrigger: An? [^.]*?\bstarts its turn within (\d+|it) feet of [^.]*\./u;
+/**
+ * Such a Reaction, on that creature alone rather than every one in dnd5e's Emanation, with a `turn.started` Trigger offering it
+ * for an enemy (its Item's setting: Ask, Always or Never), its Reaction spent.
+ */
+function answersTurnStart(document, activity, written) {
+  const text = lookupsRead(plainText(document));
+  const [said, number] = STARTS_TURN_NEAR.exec(text) ?? [];
+  const feet = Number(number) || Number(activity.target?.template?.size);
+  if ( !said || !feet || (activity.type !== "save") || !written.save ) return {definition: written, triggers: []};
+  // "until the end of its turn" is the turn that opened it.
+  const definition = {...written, effects: written.effects?.map(effect => (((effect.saveOutcomePolicy === "failure") && /\buntil the end of its turn\b/u.test(text))
+    ? {...effect, duration: {value: 0, units: "turns", expiry: "turnEnd"}} : effect))};
+  const eligible = structuredClone(turnAuraSight(said));
+  const {area: _area, targeting: _all, ...rest} = definition;
+  return {definition: {...rest, range: {type: "ranged", normal: {value: feet, unit: "ft"}},
+    targeting: {type: "single", required: true, count: 1, ...(eligible ? {eligible} : {})}},
+  triggers: [{schemaVersion: 1, id: "turn-start", type: "Trigger", data: {kind: "automation", event: "turn.started",
+    around: {radius: feet, affects: "enemies", on: "others"},
+    action: {...structuredClone(rest), label: document.name, ...(eligible ? {targeting: {eligible: structuredClone(eligible)}} : {}),
+      configuration: [...(rest.configuration ?? []), useChoice(document.name)]}}}]};
+}
 
 /**
  * A creature's answer to a hit on it (a Mummy Lord's Whirlwind of Sand: "adds 2 to its AC against the attack, possibly
@@ -6048,6 +6085,11 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     const fixedPenalty = (typeof reaction?.attackPenalty === "object") ? reaction.attackPenalty : null;
     if ( penaltyDie || fixedPenalty ) {
       const range = fixedPenalty ? {type: "special"} : rangeOf({activity, system, document, attack: null});
+      // On the attacker, so an effect dnd5e raises its user's own AC with has no place (Riposte's).
+      if ( fixedPenalty ) {
+        const {effects: _raised, ...rest} = definition;
+        definition = rest;
+      }
       definition = {...definition, ...(range ? {range} : {}), targeting: {type: "single", required: true, count: 1},
         rider: {attackPenalty: fixedPenalty ? structuredClone(fixedPenalty) : {dice: penaltyDie}}};
       notes.splice(0, notes.length, ...notes.filter(note => !note.startsWith("not automated")));
@@ -6171,6 +6213,8 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     ({definition} = resisting);
     const shielding = shieldsFromSpell(document, definition);
     ({definition} = shielding);
+    const starting = (activation === "reaction") ? answersTurnStart(document, activity, definition) : {definition, triggers: []};
+    ({definition} = starting);
     const named = smite ? (/unholy/i.test(activity.name ?? "") ? " (Undead or Fiend)" : "") : suffix;
     const reacting = action(id, `${itemName}${named}${choices ? title(choices[0]) : ""}`, definition);
     // A spell's hit too, for an offer marked `spell` (Repelling Blast on Eldritch Blast).
@@ -6195,7 +6239,7 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
         ...(trigger.once ? {once: trigger.once} : {}), ...(trigger.whileStatus ? {whileStatus: trigger.whileStatus} : {}),
         ...((trigger.ownTurn || bonusOnHit) ? {ownTurn: true} : {}),
         ...(trigger.onceKey ? {onceKey: trigger.onceKey} : {}), ...(trigger.uses ? {uses: trigger.uses} : {})}});
-    reacting.system.ruleElements.push(...resisting.triggers, ...shielding.triggers);
+    reacting.system.ruleElements.push(...resisting.triggers, ...shielding.triggers, ...starting.triggers);
     if ( away ) reacting.system.ruleElements.push(...away.pools);
     if ( burst?.rule ) reacting.system.ruleElements.push(burst.rule);
     if ( charge ) reacting.system.ruleElements.push(chargeRider(charge, riderTag, reacting.system.definition));
@@ -6216,6 +6260,10 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
     if ( flurry ) reacting.system.ruleElements.push(structuredClone(FLURRY_POOL));
     if ( activity === followUp?.activity ) reacting.system.ruleElements.push({schemaVersion: 1, id: `${followUp.resourceId}-uses`,
       type: "GrantResource", data: {resourceId: followUp.resourceId, label: activity.name || document.name, maximum: 1, recovery: "turn"}});
+    // A Reaction nothing offers says so, unless the note that it is not automated already does. A Split gets its Trigger, or its
+    // own note, with its creature (convertActor).
+    if ( !reacting.system.definition.summon && (reacting.system.definition.costs?.allOf ?? []).some(cost => cost.capability === "reaction") && !reacting.system.ruleElements.some(rule => rule.type === "Trigger")
+      && !notes.some(note => /^(?:not automated|reaction:)/u.test(note)) ) notes.push("reaction: when it is used is by hand");
     // Retaliation is no choice: it happens whenever it is hit (`reactionPolicy: always`); a spell cast in its space alike.
     if ( retaliates || reaction?.always || onHit?.always ) reacting.flags.wildpath.reactionPolicy = "always";
     if ( reaction?.overfillsAs ) overfills.push({item: reacting, name: reaction.overfillsAs});
@@ -6428,6 +6476,12 @@ export function convertItem(document, {scales={}, pack=null, saveDC=null, spellD
       predicate: {equals: {path: `reveal.fromBearer.${marked}`, value: true}}, data: {details: ["damage"], toBearer: true}});
     // A bonus to a spell cast through a chosen focus (focusSpellBonus: Alchemical Savant), gated on its cast option's tag.
     passive.push(...(focusSpellBonus(plainText(document), identifierOf(document))?.rules ?? []));
+    // The weapon that hits it corroding (corrosiveRule), beside what the hit costs its attacker (a Black Pudding's damage).
+    const corrodes = corrosiveRule(plainText(document), document.name);
+    if ( corrodes ) {
+      (items.length ? retaliationTraits : passive).push(corrodes);
+      allNotes.push("wear: the ammunition or thrown weapon that hits it is by hand");
+    }
     // Its damage of a type ignoring Resistance to it (a poisoner's): the feature's, beside any Actions (where no rule is read).
     const ignored = ignoredResistanceOf(plainText(document));
     if ( ignored ) (items.length ? retaliationTraits : passive).push({schemaVersion: 1, id: `${identifierOf(document) || "trait"}-ignore-resistance`,
@@ -19459,13 +19513,29 @@ export function lockedCondition(text) {
  * The wear a text puts on its target's gear, as an item row's `wear` ({armor?, weapon?}), or null: "Armor is destroyed if
  * the penalty reduces its AC to 10" (armor: 10), "a weapon is destroyed if its penalty reaches -5" (weapon: 5). Only its
  * target's object: an ooze's Corrosive Form ("The weapon is destroyed if the penalty reaches −5") wears the weapon that
- * hit it, which is no Action's target.
+ * hit it (corrosiveRule).
  */
 export function wearOf(text) {
   const armor = Number(/\barmor is destroyed if the penalty reduces its AC to (\d+)/i.exec(text ?? "")?.[1]);
   const weapon = Number(/\ba weapon is destroyed if its penalty reaches [-−–](\d+)/i.exec(text ?? "")?.[1]);
   if ( !armor && !weapon ) return null;
   return {...(armor ? {armor} : {}), ...(weapon ? {weapon} : {})};
+}
+
+/**
+ * "Any nonmagical weapon takes a cumulative −1 penalty to attack rolls immediately after dealing damage to the gray ooze ...
+ * The weapon is destroyed if the penalty reaches −5" (a Gray Ooze's or Black Pudding's Corrosive Form): a free Trigger on
+ * its own damage from a melee hit, always used, wearing the weapon that dealt it. Null without that text.
+ */
+export function corrosiveRule(text, label) {
+  const limit = Number(/\bAny nonmagical weapon takes a cumulative [-−–]1 penalty to attack rolls immediately after dealing damage to [^.]*\. The weapon is destroyed if the penalty reaches [-−–](\d+)/u
+    .exec(text ?? "")?.[1]);
+  return limit ? {schemaVersion: 1, id: "corrodes-weapon", type: "Trigger", data: {kind: "reaction", event: "damage.applied",
+    match: {phase: "interrupt", targetTokenId: "{self}", notSourceTokenId: "{self}", tagsAll: ["hit", "melee"]}, policy: "always",
+    triggerPredicate: {atLeast: {path: "event.data.relations.{self}.damage", value: 1}},
+    action: {schemaVersion: 1, id: "action:corrodes-weapon", label, costs: {allOf: []}, range: {type: "special"},
+      targeting: {type: "single", required: true, count: 1},
+      effects: [{id: "worn", type: "item", item: "held", outcome: "wear", wear: {weapon: limit, struck: true}}]}}} : null;
 }
 
 /**

@@ -1536,8 +1536,10 @@ An effect row may act on an Item instead of a creature:
   (`{armor: 10, weapon: 5}`, on a failed save), a Gray Ooze's or Black Pudding's Pseudopod (`{armor: 10}`, on a hit),
   read from their text by the converter's `wearOf`, which drops dnd5e's own lasting -1 AC effect beside it. shortcut: its user does not choose between armor and weapon (armor
   first) and gear has no material, so "metal" is not checked; upgrade with a choice prompt and a material field. The
-  converter notes both as by hand where the text says "metal" or names both kinds. A row cannot yet aim at a given
-  weapon (the one that hit, Corrosive Form): a triggered Action does not carry its trigger's weapon.
+  converter notes both as by hand where the text says "metal" or names both kinds. `struck: true`
+  beside `weapon` alone (optional, 2026-12-28) wears only the weapon the attack its Trigger answers was made with (the
+  event's `item:<id>` tags): a Gray Ooze's or Black Pudding's Corrosive Form (`corrosiveRule`), on a melee hit that deals
+  damage. Nothing else is worn when that weapon is magic or natural; ammunition and thrown weapons are by hand.
 - **The Action sheet** shows an item row as "Edit this on the Advanced tab." and keeps it exactly as written.
 - `destroyOne` is shared: a read Spell Scroll crumbles through it (`consumeScrollOf`), its `scroll: true` branch kept,
   and an escaped hold's Item through `destroyOriginItem` (`escapeItem`, "Escape" above).

@@ -2869,7 +2869,8 @@ function validateEffects(effects, errors, {conditionDefinitions=null, effectDefi
  * An item row: a known `item` and `outcome`; `granting` only on its user (`appliesTo: "source"`), and only `granting` is
  * destroyed, so no Action deletes another creature's equipment outright (wear ends it only at its stated limit). Nothing
  * lasts, so no duration or concentration. `wear` is on a held row that wears, and names at least one kind, each limit a
- * whole number: `armor` the AC its armor is gone at, `weapon` the penalty its weapon is gone at. A `recharge` row (granting
+ * whole number: `armor` the AC its armor is gone at, `weapon` the penalty its weapon is gone at; `struck: true` beside
+ * `weapon` alone wears the weapon its Trigger's attack was made with. A `recharge` row (granting
  * only) has `amount: {formula}` and only it does; `keepAttack: true` is on a `nonmagical` row only.
  */
 function validateItemRow(effect, path, errors) {
@@ -2891,11 +2892,13 @@ function validateItemRow(effect, path, errors) {
     fail("withPool", "withPool is true, on a granting item row that destroys.");
   }
   const {wear} = effect;
-  const limits = isPlainObject(wear) ? Object.entries(wear) : [];
+  const {struck, ...kinds} = isPlainObject(wear) ? wear : {};
+  const limits = Object.entries(kinds);
   if ( (effect.outcome === "wear") !== (wear !== undefined) ) fail("wear", "wear is on an item row whose outcome is wear, and only there.");
   else if ( (wear !== undefined) && ((effect.item !== "held") || !limits.length
-    || limits.some(([kind, limit]) => !["armor", "weapon"].includes(kind) || !Number.isInteger(limit) || (limit < 1))) ) {
-    fail("wear", "wear is on a held row: {armor?, weapon?}, at least one, each a whole number of 1 or more.");
+    || limits.some(([kind, limit]) => !["armor", "weapon"].includes(kind) || !Number.isInteger(limit) || (limit < 1))
+    || ((struck !== undefined) && ((struck !== true) || !kinds.weapon || kinds.armor))) ) {
+    fail("wear", "wear is on a held row: {armor?, weapon?}, at least one, each a whole number of 1 or more; struck is true, beside weapon alone.");
   }
 }
 
