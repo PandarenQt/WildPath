@@ -1022,3 +1022,11 @@ test("secret sentinels planted in authoritative state reach neither the bus nor 
   assert.equal(participant.length, 1);
   assert.deepEqual(leaks(JSON.stringify(participant)), [], "participant result");
 });
+
+test("an Action's choices asked unprompted name their creature and Action; only the GM reads whom it is on", () => {
+  const request = {id: "q", resolutionId: "r", type: "action-configuration",
+    payload: {requests: [], user: "Gazer", actionLabel: "Gaze", onto: "Hidden Hero"}};
+  const title = asked => {const {title: key, titleData: data} = createPromptViewModel(asked); return [key, data?.name, data?.label, data?.target]};
+  assert.deepEqual(title(request), ["WILDPATH.PROMPT.Title.ActionOnto", "Gazer", "Gaze", "Hidden Hero"]);
+  assert.deepEqual(title(sanitizePendingRequestForTransport(request)), ["WILDPATH.PROMPT.Title.ActionBy", "Gazer", "Gaze", undefined]);
+});

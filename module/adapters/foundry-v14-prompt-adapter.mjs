@@ -279,13 +279,36 @@ async function askChoices({definition, actorSystem, name, concentration, request
     ok: {label: localize("WILDPATH.PROMPT.Confirm")},
     render: (_event, dialog) => {
       const form = dialog.element?.querySelector("form") ?? dialog.form ?? null;
-      form?.addEventListener("change", () => refresh(form));
+      form?.addEventListener("change", event => {
+        const changed = String(event?.target?.name ?? "").replace(/^choice:/, "");
+        const choices = FormData ? {...answered, ...actionConfigurationChoicesFromForm(viewModel, new FormData(form).object)} : {};
+        for ( const [id, option] of Object.entries(fittingSlots({definition, actorSystem, choices, changed, requests})) ) {
+          const select = form.elements?.namedItem?.(`choice:${id}`);
+          if ( select ) select.value = option;
+        }
+        refresh(form);
+      });
       refresh(form);
     },
     rejectClose: false,
     modal: true
   });
   return response == null ? null : actionConfigurationChoicesFromForm(viewModel, response);
+}
+
+/**
+ * A slot for an answer that needs another one (a level 3 spell to hold, chosen beside a level 1 slot): the first option of
+ * a slot choice that makes refused `choices` usable, `{choiceId: optionId}`; none when they are usable, for the choice just
+ * `changed` (a slot its user picks is theirs), or when no slot fits.
+ */
+export function fittingSlots({definition, actorSystem, choices, changed, requests}) {
+  if ( configuredAction({definition, actorSystem, choices}) ) return {};
+  for ( const {id, type, options=[]} of requests ) {
+    if ( (type !== ACTION_CHOICE_TYPES.RESOURCE) || (id === changed) ) continue;
+    const fits = options.find(option => configuredAction({definition, actorSystem, choices: {...choices, [id]: {paymentOptionId: option.id}}}));
+    if ( fits ) return {[id]: fits.id};
+  }
+  return {};
 }
 
 /** What the chosen configuration makes, in a few plain lines, or why it can't be used. */

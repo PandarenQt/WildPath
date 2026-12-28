@@ -354,7 +354,8 @@ export function projectPendingRequestPayloadForChooser(type, payload) {
       // (`label`, `labelData`: the public names of its source and one target, reactionEventLine).
       return pick(data, ["candidates", "options", "label", "labelData"]);
     case RESOLUTION_REQUEST_TYPES.ACTION_CONFIGURATION:
-      return pick(data, ["requests"]);
+      // Its own creature and Action name the prompt; whom it is on (`onto`) stays with the GM, who may be hiding it.
+      return pick(data, ["requests", "user", "actionLabel"]);
     // A choice (Legendary Resistance's yes or no; Careful Spell's creatures): its question, options, how many may be
     // picked (`type`, `max`) and what is picked already. Its question's data (`labelData`: an offer's roll total, never an
     // AC or DC, which the pipeline gives only a GM's question).

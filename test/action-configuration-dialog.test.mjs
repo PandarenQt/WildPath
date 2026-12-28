@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {promptActionConfiguration, renderConfigurationPreview} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
+import {fittingSlots, promptActionConfiguration, renderConfigurationPreview} from "../module/adapters/foundry-v14-prompt-adapter.mjs";
 import {WILDPATH} from "../module/config.mjs";
 import {packed, srdItem} from "./fixtures/packed.mjs";
 
@@ -53,6 +53,28 @@ test("an empty number box is no answer, and a number out of bounds is refused in
   assert.deepEqual(await answer(3), {hours: 3});
   assert.match(renderConfigurationPreview({definition: read, actorSystem, choices: {}}), /WILDPATH\.REFUSAL\.ChoiceMissing/u);
   assert.match(renderConfigurationPreview({definition: read, actorSystem, choices: {hours: 49}}), /WILDPATH\.REFUSAL\.InvalidChoice/u);
+});
+
+test("a spell chosen beside a slot it can't use takes the lowest that fits; a slot chosen by hand stays, with the reason in words", t => {
+  const {game} = globalThis;
+  t.after(() => { globalThis.game = game; });
+  globalThis.game = {user: {isGM: false}, i18n: {localize: key => key, format: key => key}};
+  const spell = (id, level) => ({id, value: id, label: id, effects: [{type: "require-level", levelChoiceId: "slot", ...level}]});
+  const ready = {schemaVersion: 1, id: "action:ready", label: "Ready", costs: {allOf: [{capability: "action", amount: 1}]}, configuration: [
+    {id: "spell", type: "select-one", label: "Spell", required: true, options: [spell("light", {min: 0, max: 0}), spell("shatter", {min: 2})]},
+    {id: "slot", type: "resource", label: "Slot", required: true, cost: {anyOf: [[], ...[1, 2].map(level => [{capability: `spell-slot.${level}`, amount: 1}])]},
+      levelByResourceId: {"spell-slot.1": 1, "spell-slot.2": 2}, metadata: {freeCastLevel: 0}}]};
+  const options = [1, 2, 3].map(index => ({id: `payment-${index}-1`}));
+  const requests = [{id: "spell", type: "select-one"}, {id: "slot", type: "resource", options}];
+  const [free, , second] = options.map(option => option.id);
+  const pick = (spellId, slot, changed) => fittingSlots({definition: ready, actorSystem, requests, changed,
+    choices: {spell: {optionId: spellId}, slot: {paymentOptionId: slot}}});
+  assert.deepEqual(pick("light", free, "spell"), {}, "a cantrip goes with no slot");
+  assert.deepEqual(pick("shatter", free, "spell"), {slot: second});
+  assert.deepEqual(pick("light", second, "spell"), {slot: free});
+  assert.deepEqual(pick("shatter", free, "slot"), {}, "the user's own slot is not changed");
+  assert.match(renderConfigurationPreview({definition: ready, actorSystem, choices: {spell: {optionId: "shatter"}, slot: {paymentOptionId: free}}}),
+    /WILDPATH\.REFUSAL\.SlotLevel/u);
 });
 
 test("the preview shows the chosen damage type and a table's dice at the creature's own level (a Breath Weapon's 2d10 fire)", () => {
